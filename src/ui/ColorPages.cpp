@@ -56,14 +56,15 @@ constexpr std::array kBloomControls{
         {kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent, "%.0f%%", 1.0,
             Publish::whileDragging}}};
 
-constexpr std::array kGradingControls{
-    ImageControl{{"grading-strength", "Grading Strength",
-        "How much of the game's color grading applies. 0% removes it."},
-        &HdrSettings::vanillaColorGradingStrengthPercent,
-        {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent, "%.0f%%", 1.0,
-            Publish::whileDragging}},
+constexpr ImageControl kGradingStrength{{"grading-strength", "Grading Strength",
+    "How much of the game's color grading applies. 0% removes it."},
+    &HdrSettings::vanillaColorGradingStrengthPercent,
+    {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent, "%.0f%%", 1.0,
+        Publish::whileDragging}};
+
+constexpr std::array kFallbackGradeControls{
     ImageControl{{"fallback-grade-luminance", "Fallback Grade Luminance",
-        "The grade's luminance response where Weather Response is off or does not apply."},
+        "The grade's luminance response in scenes Weather Response does not cover."},
         &HdrSettings::fallbackGradeLuminancePercent,
         {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent, "%.0f%%"}},
     ImageControl{{"fallback-grade-color", "Fallback Grade Color",
@@ -71,12 +72,42 @@ constexpr std::array kGradingControls{
         &HdrSettings::fallbackGradeColorPercent,
         {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent, "%.0f%%"}}};
 
+dmui::SettingDescriptor& AddImageControl(SettingsPageBuilder& page, const ImageControl& control)
+{
+    return page.Number(control.text, control.range,
+        [value = control.value](HdrSettings& settings) -> double& { return settings.*value; });
+}
+
 template <std::size_t Count>
 void AddImageControls(SettingsPageBuilder& page, const std::array<ImageControl, Count>& controls)
 {
-    for (const auto& control : controls)
-        (void)page.Number(control.text, control.range,
-            [value = control.value](HdrSettings& settings) -> double& { return settings.*value; });
+    for (const auto& control : controls) (void)AddImageControl(page, control);
+}
+
+// The Fallback Grade counts only while Weather Response is on, so its rows stay
+// visible but disabled while it is off.
+[[nodiscard]] bool FallbackGradeApplies() noexcept
+{
+    return EffectiveWeatherGradeResponse(Draft()).enabled;
+}
+
+[[nodiscard]] std::optional<dmui::FieldFeedback> FallbackGradeFeedback()
+{
+    if (FallbackGradeApplies()) return std::nullopt;
+    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
+        "Applies only while Weather Response is on."};
+}
+
+void AddGradingStrength(SettingsPageBuilder& page)
+{
+    page.Group("grading-strength", "Strength", "intersect-three");
+    (void)AddImageControl(page, kGradingStrength);
+    for (const auto& control : kFallbackGradeControls)
+    {
+        auto& row = AddImageControl(page, control);
+        row.isEnabled = FallbackGradeApplies;
+        row.resolveFeedback = FallbackGradeFeedback;
+    }
 }
 
 constexpr std::array<ChoiceEntry<ColorGradingMethod>, 2> kGradingMethods{{
@@ -241,8 +272,7 @@ void BuildAdjustmentsPage(SettingsPageBuilder& page)
 void BuildColorGradingPage(SettingsPageBuilder& page)
 {
     page.Status(ColorSettingsMessages);
-    page.Group("grading-strength", "Strength", "intersect-three");
-    AddImageControls(page, kGradingControls);
+    AddGradingStrength(page);
     if (!page.Sdr()) AddHdrConversion(page);
 }
 

@@ -351,7 +351,8 @@ constexpr SettingKey kSettingKeys[]{
     {"Effects", "VanillaColorGradingStrength", SettingField::vanillaColorGradingStrength,
         SettingProfile::shared,
         "# 0 to 100 percent. The menu shows VanillaColorGradingStrength as Grading\n"
-        "# Strength. The Fallback Grade keys apply where Weather Response does not."},
+        "# Strength. The Fallback Grade keys apply only while Weather Response is on,\n"
+        "# to the scenes it does not cover."},
     {"Effects", "FallbackGradeLuminance", SettingField::fallbackGradeLuminance,
         SettingProfile::shared, nullptr, nullptr, "VanillaGradeLuminanceStrength"},
     {"Effects", "FallbackGradeColor", SettingField::fallbackGradeColor,
@@ -359,6 +360,8 @@ constexpr SettingKey kSettingKeys[]{
     {"Effects", "BloomStrength", SettingField::bloomStrength, SettingProfile::shared},
     {"WeatherLutResponse", "Enabled", SettingField::weatherEnabled, SettingProfile::shared,
         "# Weather Response: one automatic, fixed response per weather ImageSpace.\n"
+        "# While Weather Response is off, only VanillaColorGradingStrength sets how much\n"
+        "# grading applies.\n"
         "# Base, Minimum and Maximum: 0 to 100 percent, Minimum not above Maximum.\n"
         "# Gain: 0 to 2. Intercept and the four weights: -1000 to 1000.\n"
         "# The menu shows Base as Baseline, Gain as Response Amount, Minimum and Maximum\n"

@@ -341,10 +341,9 @@ HdrSettingsMath DeriveHdrSettingsMath(
     result.highlightSaturationScale = settings.highlightSaturationPercent / 100.0;
     result.vanillaColorGradingBlend =
         settings.vanillaColorGradingStrengthPercent / 100.0;
-    result.fallbackGradeLuminanceRemoval =
-        1.0 - settings.fallbackGradeLuminancePercent / 100.0;
-    result.fallbackGradeColorRemoval =
-        1.0 - settings.fallbackGradeColorPercent / 100.0;
+    const auto fallback = EffectiveFallbackGrade(settings);
+    result.fallbackGradeLuminanceRemoval = 1.0 - fallback.luminancePercent / 100.0;
+    result.fallbackGradeColorRemoval = 1.0 - fallback.colorPercent / 100.0;
     result.bloomMultiplier = settings.bloomStrengthPercent / 100.0;
     result.colorBalanceBt709 =
         BuildColorBalanceMatrix(settings.temperature, settings.tint);
@@ -379,9 +378,8 @@ bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
 
 bool SdrGradeControlsNeutral(const HdrSettings& settings) noexcept
 {
+    // With the response off, the Fallback Grade does not count.
     return settings.vanillaColorGradingStrengthPercent == 100.0 &&
-        settings.fallbackGradeLuminancePercent == 100.0 &&
-        settings.fallbackGradeColorPercent == 100.0 &&
         !EffectiveWeatherGradeResponse(settings).enabled;
 }
 

@@ -271,7 +271,7 @@ WeatherResponseState WeatherResponseStatus(const WeatherLutResponseView& view, b
     if (view.gradingBypassed)
         return {"Bypassed", {"Grading replacement bypassed: the response is not applied.",
             StatusSeverity::warning}};
-    if (!active) return {"Off", {"The Fallback Grade settings apply."}};
+    if (!active) return {"Off", {"Only Grading Strength sets how much grading applies."}};
     if (view.held)
         return {"Held", {"The game is changing its LUTs; the last verified response is held."}};
     if (view.validatedSlots == 0)

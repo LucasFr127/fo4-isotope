@@ -24,6 +24,11 @@ namespace ui = dmui::ui;
     return CurrentSettingsFrame().view->weatherLutResponse;
 }
 
+[[nodiscard]] bool ResponseActive() noexcept
+{
+    return EffectiveWeatherGradeResponse(Draft()).enabled;
+}
+
 using ChannelField = WeatherGradeChannel& (*)(HdrSettings&);
 
 // One channel's names and row ids, so both channels share one layout.
@@ -179,6 +184,12 @@ void DrawContributorResponse(const WeatherLutResponseView& view, std::size_t ind
 
 void DrawContributors() noexcept
 {
+    // The draw skips the LUT identity checks that fill this table while the response is off.
+    if (!ResponseActive())
+    {
+        DrawMuted("Contributors are not checked while Weather Response is off.");
+        return;
+    }
     const auto& view = Response();
     constexpr auto flags = ui::TableFlags::kRowBg | ui::TableFlags::kBordersInnerH |
         ui::TableFlags::kSizingStretchProp;
@@ -206,11 +217,6 @@ void DrawContributors() noexcept
     ui::EndTable();
 }
 
-[[nodiscard]] bool ResponseActive() noexcept
-{
-    return EffectiveWeatherGradeResponse(Draft()).enabled;
-}
-
 // The current scene's state, with its explanation as the row's feedback.
 void AddStatus(SettingsPageBuilder& page)
 {
@@ -231,8 +237,10 @@ void AddStatus(SettingsPageBuilder& page)
         };
     page.Messages([] {
         const auto& view = Response();
-        return StatusList{ColorSettingsStatus(*CurrentSettingsFrame().view), view.status,
-            view.imageSpaceStatus};
+        const auto colorSettings = ColorSettingsStatus(*CurrentSettingsFrame().view);
+        // The observers' notes say whether the response applies, which only matters while it is on.
+        if (!ResponseActive()) return StatusList{colorSettings};
+        return StatusList{colorSettings, view.status, view.imageSpaceStatus};
     });
 }
 
@@ -242,7 +250,8 @@ void AddEnabled(SettingsPageBuilder& page)
     page.Group("weather-response", "Response", "cloud-sun");
     auto& enabled = page.Toggle({"weather-enabled", "Enabled",
         "Sets the grade's luminance and color response per weather ImageSpace. "
-        "Other scenes use the Fallback Grade settings."},
+        "Other scenes use the Fallback Grade settings. When off, only Grading Strength "
+        "sets how much grading applies."},
         [](HdrSettings& settings) -> bool& { return settings.weatherGradeResponse.enabled; });
     enabled.binding.get = [] { return dmui::SettingValue{ResponseActive()}; };
     enabled.isEnabled = [] { return !OperatorForcesWeatherResponse(Draft()); };

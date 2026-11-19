@@ -65,6 +65,23 @@ void CheckSdrOperatorSwitches(const HdrSettings& sdr)
     FO4HDR_CHECK(!EffectiveWeatherGradeResponse(hdr).enabled);
 }
 
+// The Fallback Grade counts only while the weather response is on, including the
+// response an SDR operator turns on.
+void CheckFallbackGradeNeedsResponse(const HdrSettings& sdr)
+{
+    auto fallbackOnly = sdr;
+    fallbackOnly.fallbackGradeLuminancePercent = 90.0;
+    fallbackOnly.fallbackGradeColorPercent = 0.0;
+    FO4HDR_CHECK(SdrGradeControlsNeutral(fallbackOnly));
+    FO4HDR_CHECK(EffectiveFallbackGrade(fallbackOnly) == ResolvedLutGrade{});
+    auto operatorOn = fallbackOnly;
+    operatorOn.productionAlgorithm = ProductionToneMapperAlgorithm::agX;
+    FO4HDR_CHECK(EffectiveFallbackGrade(operatorOn) == (ResolvedLutGrade{90.0, 0.0}));
+    FO4HDR_CHECK(DeriveHdrSettingsMath(operatorOn).fallbackGradeColorRemoval == 1.0);
+    fallbackOnly.weatherGradeResponse.enabled = true;
+    FO4HDR_CHECK(EffectiveFallbackGrade(fallbackOnly) == (ResolvedLutGrade{90.0, 0.0}));
+}
+
 void TestSdrProfileDefaults()
 {
     const auto sdr = DefaultSdrSettings();
@@ -128,8 +145,6 @@ void TestSdrProfileDefaults()
              }}})
         FO4HDR_CHECK(sceneOnly(edit));
     for (const Edit edit : {Edit{[](HdrSettings& s) { s.vanillaColorGradingStrengthPercent = 50.0; }},
-             Edit{[](HdrSettings& s) { s.fallbackGradeLuminancePercent = 90.0; }},
-             Edit{[](HdrSettings& s) { s.fallbackGradeColorPercent = 0.0; }},
              Edit{[](HdrSettings& s) { s.weatherGradeResponse.enabled = true; }}})
         FO4HDR_CHECK(gradeOnly(edit));
     // Enabled Selective Color with neutral regions has no effect to draw.
@@ -137,6 +152,7 @@ void TestSdrProfileDefaults()
     selective.selectiveColor.enabled = true;
     FO4HDR_CHECK(SdrSceneControlsNeutral(selective));
     CheckSdrOperatorSwitches(sdr);
+    CheckFallbackGradeNeedsResponse(sdr);
 }
 
 // SDR operator limits apply even while the operator is not selected.
@@ -316,6 +332,13 @@ void TestAdjustedSettingsMath()
     FO4HDR_CHECK(adjustedMath.fallbackGradeLuminanceRemoval == 0.75);
     FO4HDR_CHECK(adjustedMath.fallbackGradeColorRemoval == 0.25);
     FO4HDR_CHECK(adjustedMath.bloomMultiplier == 0.5);
+    // With the response off, only Grading Strength remains.
+    auto responseOff = adjusted;
+    responseOff.weatherGradeResponse.enabled = false;
+    const auto offMath = DeriveHdrSettingsMath(responseOff);
+    FO4HDR_CHECK(offMath.fallbackGradeLuminanceRemoval == 0.0);
+    FO4HDR_CHECK(offMath.fallbackGradeColorRemoval == 0.0);
+    FO4HDR_CHECK(offMath.vanillaColorGradingBlend == 0.25);
     for (const auto strength : {0.0, 100.0})
     {
         HdrSettings bloomOnly{};

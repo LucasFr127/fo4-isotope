@@ -210,6 +210,14 @@ struct HdrSettings
     return response;
 }
 
+// The Fallback Grade covers the sources the response does not, so it counts only
+// while the response is on; off leaves only Grading Strength in every scene.
+[[nodiscard]] constexpr ResolvedLutGrade EffectiveFallbackGrade(const HdrSettings& settings) noexcept
+{
+    if (!EffectiveWeatherGradeResponse(settings).enabled) return {};
+    return {settings.fallbackGradeLuminancePercent, settings.fallbackGradeColorPercent};
+}
+
 // Interface policy is intentionally separate from HdrSettings: it publishes no
 // shader constants, rebuilds no operator LUT and keeps temporal history.
 struct HdrInterfaceSettings
