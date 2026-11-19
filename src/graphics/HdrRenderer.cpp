@@ -507,12 +507,8 @@ void ApplyOperatorKey(
             parameters.acesLookStrength;
         break;
     case ProductionToneMapperAlgorithm::agX:
-        settings.toneMapperParameters.agxMiddleGrayEv =
-            parameters.agxMiddleGrayEv;
-        settings.toneMapperParameters.agxContrast = parameters.agxContrast;
-        settings.toneMapperParameters.agxHdrPurity = parameters.agxHdrPurity;
-        settings.toneMapperParameters.agxHdrShoulderPower =
-            parameters.agxHdrShoulderPower;
+        // The key holds only its look's settings; the profile keeps the others.
+        CopySelectedAgxParameters(parameters, settings.toneMapperParameters);
         break;
     case ProductionToneMapperAlgorithm::gt7:
         settings.toneMapperParameters.gt7ToeStrength =

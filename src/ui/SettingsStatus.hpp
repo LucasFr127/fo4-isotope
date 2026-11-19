@@ -38,6 +38,9 @@ struct SettingsMenuHealth
     const SettingsMenuView& view, const char* saveProblem) noexcept;
 
 [[nodiscard]] const char* SettingsOperatorDisplayName(ProductionToneMapperAlgorithm algorithm) noexcept;
+// With its look, such as "AgX Punchy"; the Default look keeps the plain name.
+[[nodiscard]] const char* SettingsOperatorDisplayName(
+    ProductionToneMapperAlgorithm algorithm, AgxLook look) noexcept;
 // The note on the saved HDR request, or null when it needs none.
 [[nodiscard]] const char* HdrRequestStatus(bool hdrEnabled, const SettingsMenuView& view) noexcept;
 // The note on the saved Render Precision, which the saved Hosted Presentation switch

@@ -114,6 +114,7 @@ struct SettingsMenuView
     // both, only these two fields and developerMode are filled.
     bool presenting{}, drawOnPresentThread{};
     ProductionToneMapperAlgorithm pendingAlgorithm{};
+    AgxLook pendingAgxLook{};
     double pendingPeakNits{};
     const char* affineStatus{};
     const char* armorEncodedStatus{"Off"};

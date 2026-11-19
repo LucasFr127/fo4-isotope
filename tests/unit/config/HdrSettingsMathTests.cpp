@@ -276,6 +276,59 @@ void TestActiveOperatorParameters()
         ToneMapperParameters{});
 }
 
+// Each AgX look keeps its own settings: only the selected one names the table,
+// and every look stays within its own ranges whether selected or not.
+void TestAgxLookSettings()
+{
+    using enum ProductionToneMapperAlgorithm;
+    const ToneMapperParameters parameters{};
+    FO4HDR_CHECK(parameters.agxLook == AgxLook::standard);
+    FO4HDR_CHECK(parameters.agxLooks == kDefaultAgxLooks);
+    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.agxLooks == kDefaultAgxLooks);
+    FO4HDR_CHECK(SelectedAgxParameters(parameters) == StandardAgxParameters(parameters));
+    // Editing another look leaves the selected look's table key alone.
+    auto edited = parameters;
+    const auto punchy = AgxLookSlot(AgxLook::punchy);
+    edited.agxLooks[punchy].contrast = 2.3;
+    FO4HDR_CHECK(ActiveToneMapperParameters(agX, edited) == ActiveToneMapperParameters(agX, parameters));
+    // A selected look's key holds only that look's settings.
+    edited.agxLook = AgxLook::punchy;
+    edited.agxContrast = 3.0;
+    const auto active = ActiveToneMapperParameters(agX, edited);
+    FO4HDR_CHECK(active.agxLook == AgxLook::punchy && active.agxLooks[punchy].contrast == 2.3);
+    FO4HDR_CHECK(active.agxContrast == ToneMapperParameters{}.agxContrast);
+    FO4HDR_CHECK(SelectedAgxParameters(edited).contrast == 2.3);
+    // Applying a key keeps the destination's Default settings.
+    auto destination = parameters;
+    destination.agxContrast = 2.9;
+    CopySelectedAgxParameters(edited, destination);
+    FO4HDR_CHECK(destination.agxLook == AgxLook::punchy && destination.agxLooks[punchy].contrast == 2.3);
+    FO4HDR_CHECK(destination.agxContrast == 2.9);
+    // An unselected look out of range fails, whichever operator is selected.
+    FO4HDR_CHECK(ValidateToneMapperParameters(agX, parameters));
+    auto outOfRange = parameters;
+    outOfRange.agxLooks[punchy].contrast = 2.0;
+    FO4HDR_CHECK(!ValidateToneMapperParameters(agX, outOfRange));
+    HdrSettings settings{};
+    settings.productionAlgorithm = gt7;
+    settings.toneMapperParameters = outOfRange;
+    FO4HDR_CHECK(ValidateHdrSettings(settings) == HdrSettingsValidationError::toneMapperParametersOutOfRange);
+    // SDR keeps every look's Middle Gray at or below neutral.
+    auto sdr = DefaultSdrSettings();
+    sdr.toneMapperParameters.agxLooks[punchy].middleGrayEv = 0.1;
+    FO4HDR_CHECK(ValidateProfileSettings(sdr, true) == HdrSettingsValidationError::toneMapperParametersOutOfRange);
+    // A look outside the enumeration fails closed; a profile refuses a look not offered.
+    auto unknown = parameters;
+    unknown.agxLook = static_cast<AgxLook>(kAgxLookCount);
+    FO4HDR_CHECK(!ValidateToneMapperParameters(agX, unknown));
+    HdrSettings unoffered{};
+    unoffered.toneMapperParameters.agxLook = unknown.agxLook;
+    FO4HDR_CHECK(ValidateHdrSettings(unoffered) == HdrSettingsValidationError::unsupportedAgxLook);
+    unoffered.toneMapperParameters.agxLook = AgxLook::punchy;
+    FO4HDR_CHECK(ValidateHdrSettings(unoffered) == (IsSelectableAgxLook(AgxLook::punchy, false) ?
+        HdrSettingsValidationError::none : HdrSettingsValidationError::unsupportedAgxLook));
+}
+
 void TestDefaultSettingsMath()
 {
     const HdrSettings defaults{};
@@ -384,6 +437,7 @@ void TestSettingsDefaultsAndMath()
     TestSdrOperatorLimits();
     TestSettingsEquality();
     TestActiveOperatorParameters();
+    TestAgxLookSettings();
     TestDefaultSettingsMath();
     TestAdjustedSettingsMath();
     TestColorBalanceMath();

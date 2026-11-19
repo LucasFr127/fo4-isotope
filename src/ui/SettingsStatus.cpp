@@ -148,6 +148,17 @@ const char* SettingsOperatorDisplayName(ProductionToneMapperAlgorithm algorithm)
         "ACES 2" : ToString(algorithm).data();
 }
 
+const char* SettingsOperatorDisplayName(
+    ProductionToneMapperAlgorithm algorithm, AgxLook look) noexcept
+{
+    if (algorithm != ProductionToneMapperAlgorithm::agX) return SettingsOperatorDisplayName(algorithm);
+    switch (look)
+    {
+    case AgxLook::punchy: return "AgX Punchy";
+    default: return SettingsOperatorDisplayName(algorithm);
+    }
+}
+
 const char* HdrRequestStatus(bool hdrEnabled, const SettingsMenuView& view) noexcept
 {
     // Defaults from an unreadable INI cannot save the request; the reason names the fix.

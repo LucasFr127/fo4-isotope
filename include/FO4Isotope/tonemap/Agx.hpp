@@ -30,6 +30,7 @@ public:
         double intercept{};
     };
 
+    [[nodiscard]] AgxLook Look() const noexcept;
     [[nodiscard]] double DisplayPeakNits() const noexcept;
     [[nodiscard]] double HdrSdrRatio() const noexcept;
     [[nodiscard]] double DarkMaximumExponent() const noexcept;
@@ -49,6 +50,7 @@ private:
 
     AgxTransform() noexcept = default;
 
+    AgxLook look_{AgxLook::standard};
     double displayPeakNits_{};
     double hdrSdrRatio_{};
     double darkMaximumExponent_{};
@@ -104,6 +106,13 @@ inline constexpr double kAgxSdrColorReferencePeakNits{1000.0};
 [[nodiscard]] LinearRgb ApplyAgxDisplayGamut(
     LinearRgb displayLinearBt2020Nits,
     double displayPeakNits) noexcept;
+
+// Punchy's shadow curve lifts black above zero, so exact black keeps that
+// lifted black instead of the LUT's black endpoint.
+[[nodiscard]] constexpr bool AgxLookLiftsBlack(AgxLook look) noexcept
+{
+    return look == AgxLook::punchy;
+}
 
 // Explicit pinned-source reference. This bypasses FO4Isotope's production
 // gamut containment and retains the source's final per-channel clamp.

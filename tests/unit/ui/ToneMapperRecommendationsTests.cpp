@@ -106,6 +106,20 @@ void TestToneMapperRecommendedIntervals()
     FO4HDR_CHECK(gt7.minimum == 0.35 && gt7.maximum == 0.6);
 }
 
+// Each AgX look's controls take that look's own recorded ranges at the same peaks.
+void TestAgxLookRecommendedRanges()
+{
+    const auto punchy = GetAgxLookRecommendedRange(AgxLook::punchy, 1000.0, &AgxLookParameters::contrast);
+    FO4HDR_CHECK(punchy.available && punchy.testedPeakNits == 1000.0);
+    FO4HDR_CHECK(punchy.minimum == 2.2 && punchy.maximum == 3.0);
+    // A tie between 1000 and 1200 nits takes the lower peak.
+    FO4HDR_CHECK(GetAgxLookRecommendedRange(AgxLook::punchy, 1100.0, &AgxLookParameters::hdrPurity)
+        .testedPeakNits == 1000.0);
+    FO4HDR_CHECK(!GetAgxLookRecommendedRange(AgxLook::standard, 1000.0, &AgxLookParameters::contrast).available);
+    FO4HDR_CHECK(!GetAgxLookRecommendedRange(AgxLook::punchy, 399.0, &AgxLookParameters::middleGrayEv).available);
+    FO4HDR_CHECK(!GetAgxLookRecommendedRange(AgxLook::punchy, 1000.0, nullptr).available);
+}
+
 }  // namespace
 
 void TestToneMapperRecommendations()
@@ -114,6 +128,7 @@ void TestToneMapperRecommendations()
     TestToneMapperRecommendationFloatEndpoints();
     TestToneMapperRecommendedPeaks();
     TestToneMapperRecommendedIntervals();
+    TestAgxLookRecommendedRanges();
 }
 
 }  // namespace fo4hdr::tests

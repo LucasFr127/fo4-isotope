@@ -2,6 +2,8 @@
 
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 
+#include "OperatorLutLattice.hpp"
+
 #include "FO4Isotope/tonemap/Aces2.hpp"
 #include "FO4Isotope/tonemap/Agx.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
@@ -189,11 +191,9 @@ struct PreparedOperator
         peak <= kMaximumDisplayPeakNits;
 }
 
-[[nodiscard]] std::uint32_t TargetLutEdge(
-    ProductionToneMapperAlgorithm algorithm, OperatorLutTarget target) noexcept
+[[nodiscard]] bool IsSupportedLatticeEdge(std::uint32_t edge) noexcept
 {
-    return target == OperatorLutTarget::sdr ?
-        SdrOperatorLutEdge(algorithm) : OperatorLutEdge(algorithm);
+    return edge >= kMinimumOperatorLutEdge && edge <= kMaximumOperatorLutEdge;
 }
 
 [[nodiscard]] bool MatchesTargetPeak(const OperatorLutData& data) noexcept
@@ -506,6 +506,10 @@ struct LatticeSampler
     constexpr std::size_t channels{4};
     result.textureEdge = result.edge + kOperatorLutCoefficientPadding;
     result.rgba16.reserve(nodes.size() * channels);
+    // Alpha is the shader's black endpoint switch: 0 for a look whose black is lifted.
+    const auto liftedBlack = result.algorithm == ProductionToneMapperAlgorithm::agX &&
+        AgxLookLiftsBlack(result.toneMapperParameters.agxLook);
+    const auto alpha = FloatToHalf(liftedBlack ? 0.0F : 1.0F);
     for (const auto value : nodes)
     {
         if ((result.rgba16.size() % (result.textureEdge * channels)) == 0U &&
@@ -517,7 +521,7 @@ struct LatticeSampler
         result.rgba16.push_back(FloatToHalf(static_cast<float>(value.red)));
         result.rgba16.push_back(FloatToHalf(static_cast<float>(value.green)));
         result.rgba16.push_back(FloatToHalf(static_cast<float>(value.blue)));
-        result.rgba16.push_back(FloatToHalf(1.0F));
+        result.rgba16.push_back(alpha);
     }
     return true;
 }
@@ -571,13 +575,24 @@ std::uint32_t SdrOperatorLutEdge(
             kSdrAgxOperatorLutEdge : kSdrGt7OperatorLutEdge);
 }
 
+std::uint32_t QualifiedOperatorLutEdge(
+    ProductionToneMapperAlgorithm algorithm, OperatorLutTarget target,
+    AgxLook look) noexcept
+{
+    const auto sdr = target == OperatorLutTarget::sdr;
+    if (algorithm != ProductionToneMapperAlgorithm::agX)
+        return sdr ? SdrOperatorLutEdge(algorithm) : OperatorLutEdge(algorithm);
+    const auto index = static_cast<std::size_t>(look);
+    return index < kAgxLookOperatorLutEdges.size() ? kAgxLookOperatorLutEdges[index][sdr ? 1U : 0U] : 0U;
+}
+
 bool OperatorLutData::IsValid() const noexcept
 {
     constexpr std::size_t channels{4};
     const auto expected = static_cast<std::size_t>(textureEdge) * textureEdge * textureEdge *
         channels;
     return MatchesAlgorithm(*this) &&
-        edge == TargetLutEdge(algorithm, target) &&
+        IsSupportedLatticeEdge(edge) &&
         textureEdge == edge + kOperatorLutCoefficientPadding &&
         MatchesTargetPeak(*this) &&
         MatchesShaper(*this) &&
@@ -674,14 +689,12 @@ std::array<float, 4> OperatorLutShaperParameters(
 
 namespace {
 
-[[nodiscard]] OperatorLutData PrepareTable(
-    ProductionToneMapperAlgorithm algorithm,
-    OperatorLutTarget target,
-    double displayPeakNits,
-    const ToneMapperParameters& parameters) noexcept
+[[nodiscard]] OperatorLutData PrepareTable(const OperatorLutLatticeRequest& request) noexcept
 {
+    const auto [algorithm, target, displayPeakNits, parameters, edge] = request;
     OperatorLutData result;
-    result.edge = TargetLutEdge(algorithm, target);
+    result.edge = edge != 0U ? edge :
+        QualifiedOperatorLutEdge(algorithm, target, parameters.agxLook);
     result.textureEdge = result.edge;
     result.inputShaperMinimum =
         OperatorLutInputShaperMinimum(algorithm, displayPeakNits);
@@ -795,16 +808,31 @@ struct LuminanceChroma
 
 }  // namespace
 
+OperatorLutData BuildOperatorLutAtEdge(
+    const OperatorLutLatticeRequest& request,
+    OperatorLutCancellation cancellation) noexcept
+{
+    auto table = request;
+    // SDR tables use the operator's fixed white instead of an HDR display peak.
+    const auto sdr = table.target == OperatorLutTarget::sdr;
+    if (sdr) table.displayPeakNits = SdrOperatorWhiteNits(table.algorithm);
+    const auto validOperator = sdr ?
+        IsValidSdrOperator(table.algorithm, table.parameters) :
+        IsValidBuildRequest(table.algorithm, table.displayPeakNits, table.parameters);
+    // Edge 0 asks for the measured edge.
+    if (table.edge != 0U && !IsSupportedLatticeEdge(table.edge)) return {};
+    if (cancellation.IsCancelled() || !validOperator) return {};
+    return BakeTable(PrepareTable(table), cancellation);
+}
+
 OperatorLutData BuildOperatorLut(
     ProductionToneMapperAlgorithm algorithm,
     double displayPeakNits,
     const ToneMapperParameters& parameters,
     OperatorLutCancellation cancellation) noexcept
 {
-    if (cancellation.IsCancelled() ||
-        !IsValidBuildRequest(algorithm, displayPeakNits, parameters)) return {};
-    return BakeTable(PrepareTable(algorithm, OperatorLutTarget::hdr10, displayPeakNits,
-        parameters), cancellation);
+    return BuildOperatorLutAtEdge({.algorithm = algorithm, .target = OperatorLutTarget::hdr10,
+        .displayPeakNits = displayPeakNits, .parameters = parameters}, cancellation);
 }
 
 OperatorLutData BuildSdrOperatorLut(
@@ -812,10 +840,8 @@ OperatorLutData BuildSdrOperatorLut(
     const ToneMapperParameters& parameters,
     OperatorLutCancellation cancellation) noexcept
 {
-    // SDR tables use the operator's fixed white instead of an HDR display peak.
-    if (cancellation.IsCancelled() || !IsValidSdrOperator(algorithm, parameters)) return {};
-    return BakeTable(PrepareTable(algorithm, OperatorLutTarget::sdr,
-        SdrOperatorWhiteNits(algorithm), parameters), cancellation);
+    return BuildOperatorLutAtEdge({.algorithm = algorithm, .target = OperatorLutTarget::sdr,
+        .parameters = parameters}, cancellation);
 }
 
 double SdrOperatorWhiteNits(ProductionToneMapperAlgorithm algorithm) noexcept

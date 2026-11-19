@@ -249,7 +249,7 @@ if has_config("fo4hdr_build_tests") then
         add_files("src/graphics/d3d11/ContextQuerySafety.cpp",
             "src/graphics/d3d11/ScopedD3D11ComputeConstantBuffer.cpp")
         add_includedirs("include", "src/config", "src/game", "src/graphics", "src/ui",
-            "src/runtime", "tests/support")
+            "src/runtime", "src/tonemap", "tests/support")
     target_end()
 
     target("fo4hdr-shader-tests")
@@ -269,7 +269,7 @@ if has_config("fo4hdr_build_tests") then
             "src/graphics/resources/AffineResources.cpp",
             "src/graphics/resources/SharedUiComposition.cpp")
         add_includedirs(
-            "include", "src/graphics", "tests/support",
+            "include", "src/graphics", "src/tonemap", "tests/support",
             path.join(os.projectdir(), "build", "generated"))
         add_syslinks("d3d11", "dxgi", "user32")
 

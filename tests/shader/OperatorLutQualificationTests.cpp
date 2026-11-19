@@ -1,0 +1,476 @@
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
+
+#include "ShaderTestSuite.hpp"
+
+#include "FO4Isotope/config/HdrSettings.hpp"
+#include "FO4Isotope/tonemap/OperatorLut.hpp"
+#include "OperatorLutLattice.hpp"
+#include "reference/OperatorLutTestSupport.hpp"
+
+#include <algorithm>
+#include <array>
+#include <atomic>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <execution>
+#include <functional>
+#include <iostream>
+#include <span>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+// Opt-in LUT-size qualification.
+// None runs in the default suite; each prints its measurements for the record.
+namespace {
+
+using Algorithm = fo4hdr::ProductionToneMapperAlgorithm;
+using Parameters = fo4hdr::ToneMapperParameters;
+using fo4hdr::OperatorLutTarget;
+
+void CheckPolicy(bool condition, const char *failure)
+{
+    if (!condition)
+        throw std::runtime_error(failure);
+}
+
+// One control swept at its displayed precision, the others at their defaults.
+struct SweepControl
+{
+    Algorithm algorithm;
+    const char *name;
+    double &(*field)(Parameters &);
+    double minimum, maximum, ticksPerUnit;
+};
+
+constexpr std::array<SweepControl, 8> kHdrSweepControls{{
+    {Algorithm::aces2, "Contrast Look Strength", [](Parameters &p) -> double & { return p.acesLookStrength; },
+     fo4hdr::kMinimumAcesLookStrength, fo4hdr::kMaximumAcesLookStrength, 100.0},
+    {Algorithm::agX, "Middle Gray", [](Parameters &p) -> double & { return p.agxMiddleGrayEv; },
+     fo4hdr::kMinimumAgxMiddleGrayEv, fo4hdr::kMaximumAgxMiddleGrayEv, 100.0},
+    {Algorithm::agX, "Curve Contrast", [](Parameters &p) -> double & { return p.agxContrast; },
+     fo4hdr::kMinimumAgxContrast, fo4hdr::kMaximumAgxContrast, 100.0},
+    {Algorithm::agX, "Highlight Shoulder", [](Parameters &p) -> double & { return p.agxHdrShoulderPower; },
+     fo4hdr::kMinimumAgxHdrShoulderPower, fo4hdr::kMaximumAgxHdrShoulderPower, 100.0},
+    {Algorithm::agX, "Color Response", [](Parameters &p) -> double & { return p.agxHdrPurity; },
+     fo4hdr::kMinimumAgxHdrPurity, fo4hdr::kMaximumAgxHdrPurity, 100.0},
+    {Algorithm::gt7, "Shadow Toe", [](Parameters &p) -> double & { return p.gt7ToeStrength; },
+     fo4hdr::kMinimumGt7ToeStrength, fo4hdr::kMaximumGt7ToeStrength, 100.0},
+    {Algorithm::gt7, "Shoulder Start", [](Parameters &p) -> double & { return p.gt7ShoulderStart; },
+     fo4hdr::kMinimumGt7ShoulderStart, fo4hdr::kMaximumGt7ShoulderStart, 1000.0},
+    {Algorithm::gt7, "Color Blend", [](Parameters &p) -> double & { return p.gt7ColorBlend; },
+     fo4hdr::kMinimumGt7ColorBlend, fo4hdr::kMaximumGt7ColorBlend, 100.0},
+}};
+
+// SDR has no Highlight Shoulder, keeps AgX Middle Gray at or below neutral and
+// lets GT7's shoulder start where its toe ends.
+constexpr std::array<SweepControl, 7> kSdrSweepControls{{
+    kHdrSweepControls[0],
+    {Algorithm::agX, "Middle Gray", [](Parameters &p) -> double & { return p.agxMiddleGrayEv; },
+     fo4hdr::kMinimumAgxMiddleGrayEv, fo4hdr::kMaximumSdrAgxMiddleGrayEv, 100.0},
+    kHdrSweepControls[2],
+    kHdrSweepControls[4],
+    kHdrSweepControls[5],
+    {Algorithm::gt7, "Shoulder Start", [](Parameters &p) -> double & { return p.gt7ShoulderStart; },
+     fo4hdr::kMinimumSdrGt7ShoulderStart, fo4hdr::kMaximumGt7ShoulderStart, 1000.0},
+    kHdrSweepControls[7],
+}};
+
+using fo4hdr::AgxLook;
+using fo4hdr::AgxLookParameters;
+
+// The AgX looks qualified here.
+constexpr std::array kQualifiedAgxLooks{AgxLook::punchy};
+
+template <AgxLook Look, double AgxLookParameters::*Field> double &LookField(Parameters &parameters)
+{
+    return parameters.agxLooks[fo4hdr::AgxLookSlot(Look)].*Field;
+}
+
+// A look's own controls, at the standard look's ranges.
+template <AgxLook Look>
+constexpr std::array<SweepControl, 4> kLookHdrControls{{
+    {Algorithm::agX, "Middle Gray", &LookField<Look, &AgxLookParameters::middleGrayEv>,
+     fo4hdr::kMinimumAgxMiddleGrayEv, fo4hdr::kMaximumAgxMiddleGrayEv, 100.0},
+    {Algorithm::agX, "Curve Contrast", &LookField<Look, &AgxLookParameters::contrast>,
+     fo4hdr::kMinimumAgxContrast, fo4hdr::kMaximumAgxContrast, 100.0},
+    {Algorithm::agX, "Highlight Shoulder", &LookField<Look, &AgxLookParameters::hdrShoulderPower>,
+     fo4hdr::kMinimumAgxHdrShoulderPower, fo4hdr::kMaximumAgxHdrShoulderPower, 100.0},
+    {Algorithm::agX, "Color Response", &LookField<Look, &AgxLookParameters::hdrPurity>,
+     fo4hdr::kMinimumAgxHdrPurity, fo4hdr::kMaximumAgxHdrPurity, 100.0},
+}};
+
+template <AgxLook Look>
+constexpr std::array<SweepControl, 3> kLookSdrControls{{
+    {Algorithm::agX, "Middle Gray", &LookField<Look, &AgxLookParameters::middleGrayEv>,
+     fo4hdr::kMinimumAgxMiddleGrayEv, fo4hdr::kMaximumSdrAgxMiddleGrayEv, 100.0},
+    kLookHdrControls<Look>[1],
+    kLookHdrControls<Look>[3],
+}};
+
+const char *LookName(AgxLook look)
+{
+    return look == AgxLook::punchy ? "Punchy" : "Default";
+}
+
+// The menu's recommendation peaks.
+constexpr std::array kRecommendationPeaks{400.0, 430.0, 600.0, 800.0, 1000.0, 1200.0, 1500.0, 2000.0};
+
+// Default size qualification: 400-2000 nits in 50-nit steps plus 430.
+std::vector<double> QualificationPeaks()
+{
+    std::vector<double> peaks{430.0};
+    for (int step = 0; step <= 32; ++step)
+        peaks.push_back(400.0 + 50.0 * step);
+    std::ranges::sort(peaks);
+    return peaks;
+}
+
+Parameters Defaults(OperatorLutTarget target, AgxLook look = AgxLook::standard)
+{
+    auto defaults = target == OperatorLutTarget::sdr ? fo4hdr::kDefaultSdrToneMapperParameters : Parameters{};
+    defaults.agxLook = look;
+    return defaults;
+}
+
+double CasePeak(Algorithm algorithm, OperatorLutTarget target, double peak)
+{
+    return target == OperatorLutTarget::sdr ? fo4hdr::SdrOperatorWhiteNits(algorithm) : peak;
+}
+
+template <AgxLook Look> std::span<const SweepControl> LookControls(OperatorLutTarget target)
+{
+    if (target == OperatorLutTarget::sdr)
+        return kLookSdrControls<Look>;
+    return kLookHdrControls<Look>;
+}
+
+std::span<const SweepControl> SweepControls(OperatorLutTarget target, AgxLook look = AgxLook::standard)
+{
+    if (look == AgxLook::punchy)
+        return LookControls<AgxLook::punchy>(target);
+    if (target == OperatorLutTarget::sdr)
+        return kSdrSweepControls;
+    return kHdrSweepControls;
+}
+
+// The integer tick grid of one control and the default's position on it.
+struct TickGrid
+{
+    long first, last, defaultTick;
+    double defaultValue;
+};
+
+TickGrid Ticks(const SweepControl &control, const Parameters &defaults)
+{
+    auto base = defaults;
+    const auto defaultValue = control.field(base);
+    const TickGrid grid{std::lround(control.minimum * control.ticksPerUnit),
+                        std::lround(control.maximum * control.ticksPerUnit),
+                        std::lround(defaultValue * control.ticksPerUnit), defaultValue};
+    CheckPolicy(static_cast<double>(grid.defaultTick) / control.ticksPerUnit == defaultValue,
+                "Swept defaults must lie on the displayed tick grid");
+    return grid;
+}
+
+Parameters AtTick(const SweepControl &control, const Parameters &defaults, long tick)
+{
+    auto parameters = defaults;
+    control.field(parameters) = static_cast<double>(tick) / control.ticksPerUnit;
+    return parameters;
+}
+
+struct PassingRun
+{
+    std::size_t first, last;
+    bool found;
+};
+
+// The contiguous passing run containing the default; a failed default has none.
+PassingRun DefaultPassingRun(const std::vector<bool> &passes, std::size_t defaultIndex)
+{
+    if (defaultIndex >= passes.size() || !passes[defaultIndex])
+        return {};
+    auto first = defaultIndex, last = defaultIndex;
+    while (first > 0 && passes[first - 1])
+        --first;
+    while (last + 1 < passes.size() && passes[last + 1])
+        ++last;
+    return {first, last, true};
+}
+
+void CheckPassingRunPolicy()
+{
+    const std::vector<bool> passes{true, false, true, true, true, false, true};
+    const auto run = DefaultPassingRun(passes, 3);
+    CheckPolicy(run.found && run.first == 2 && run.last == 4, "A recommendation must not bridge failed ticks");
+    CheckPolicy(!DefaultPassingRun(passes, 5).found, "A failed default must yield no recommendation");
+}
+
+// One control's sweep: its target, peak and the AgX look whose settings it moves.
+struct SweepCase
+{
+    OperatorLutTarget target;
+    double peak;
+    AgxLook look;
+};
+
+// Sweeps one control at one peak on CPU and GPU and prints its default-containing run.
+int SweepControlAtPeak(ID3D11Device &device, ID3D11DeviceContext &context, const SweepControl &control,
+                       const SweepCase &sweep)
+{
+    const auto [target, peak, look] = sweep;
+    const auto defaults = Defaults(target, look);
+    const auto grid = Ticks(control, defaults);
+    std::vector<bool> passes;
+    int failures{};
+    for (auto tick = grid.first; tick <= grid.last; ++tick) {
+        const auto outcome = MeasureOperatorLutCase(device, context,
+            {control.algorithm, CasePeak(control.algorithm, target, peak), AtTick(control, defaults, tick), target});
+        failures += outcome.failures;
+        passes.push_back(outcome.qualifies);
+    }
+    const auto run = DefaultPassingRun(passes, static_cast<std::size_t>(grid.defaultTick - grid.first));
+    const auto value = [&](std::size_t index) {
+        return static_cast<double>(grid.first + static_cast<long>(index)) / control.ticksPerUnit;
+    };
+    const auto sdr = target == OperatorLutTarget::sdr;
+    std::cout << (sdr ? "sdr_recommendation" : "hdr_recommendation") << " operator="
+              << OperatorLutName(control.algorithm);
+    if (look != AgxLook::standard)
+        std::cout << " look=" << LookName(look);
+    if (!sdr)
+        std::cout << " peak=" << peak;
+    std::cout << " control=\"" << control.name << "\" default=" << grid.defaultValue
+              << " passed_ticks=" << std::count(passes.begin(), passes.end(), true) << '/' << passes.size();
+    if (run.found)
+        std::cout << " minimum=" << value(run.first) << " maximum=" << value(run.last) << '\n';
+    else
+        std::cout << " recommendation=none\n";
+    return failures;
+}
+
+// A configuration an edge must qualify on CPU, and the swept control it moves.
+struct EdgeConfiguration
+{
+    double peak;
+    Parameters parameters;
+    const char *control{};
+    double value{};
+};
+
+// The operator and AgX look whose table an edge search sizes.
+struct EdgeSubject
+{
+    Algorithm algorithm;
+    OperatorLutTarget target;
+    AgxLook look;
+};
+
+// The defaults at each size peak, or at the SDR white.
+std::vector<EdgeConfiguration> DefaultConfigurations(const EdgeSubject &subject)
+{
+    const auto defaults = Defaults(subject.target, subject.look);
+    if (subject.target == OperatorLutTarget::sdr)
+        return {{fo4hdr::SdrOperatorWhiteNits(subject.algorithm), defaults}};
+    std::vector<EdgeConfiguration> configurations;
+    for (const auto peak : QualificationPeaks())
+        configurations.push_back({peak, defaults});
+    return configurations;
+}
+
+// A sweep configuration and its tick's distance from the default, relative to
+// the farther end of the control's range.
+using RankedConfiguration = std::pair<double, EdgeConfiguration>;
+
+void AppendControlSweep(std::vector<RankedConfiguration> &ranked, const SweepControl &control,
+                        const Parameters &defaults, std::span<const double> peaks)
+{
+    const auto grid = Ticks(control, defaults);
+    const auto span = static_cast<double>(std::max({grid.defaultTick - grid.first, grid.last - grid.defaultTick, 1L}));
+    for (auto tick = grid.first; tick <= grid.last; ++tick)
+        for (const auto peak : peaks)
+            ranked.push_back({std::abs(tick - grid.defaultTick) / span,
+                              {peak, AtTick(control, defaults, tick), control.name, tick / control.ticksPerUnit}});
+}
+
+// Each sweep tick at each recommendation peak, or at the SDR white. The ticks
+// farthest from their default, which fail first, lead.
+std::vector<EdgeConfiguration> SweepConfigurations(const EdgeSubject &subject)
+{
+    const auto [algorithm, target, look] = subject;
+    const auto defaults = Defaults(target, look);
+    std::vector<double> peaks(kRecommendationPeaks.begin(), kRecommendationPeaks.end());
+    if (target == OperatorLutTarget::sdr)
+        peaks = {fo4hdr::SdrOperatorWhiteNits(algorithm)};
+    std::vector<RankedConfiguration> ranked;
+    for (const auto &control : SweepControls(target, look))
+        if (control.algorithm == algorithm)
+            AppendControlSweep(ranked, control, defaults, peaks);
+    std::ranges::stable_sort(ranked, std::ranges::greater{}, &RankedConfiguration::first);
+    std::vector<EdgeConfiguration> configurations;
+    for (const auto &entry : ranked)
+        configurations.push_back(entry.second);
+    return configurations;
+}
+
+// A configuration whose CPU approximation misses the size gates at this edge, or
+// none. Work stops once one fails, so the index is any failing one.
+std::size_t FailingConfiguration(Algorithm algorithm, OperatorLutTarget target,
+                                 std::span<const EdgeConfiguration> configurations, std::uint32_t edge)
+{
+    std::atomic<std::size_t> failing{configurations.size()};
+    std::for_each(std::execution::par, configurations.begin(), configurations.end(),
+                  [&](const EdgeConfiguration &configuration) {
+                      if (failing.load(std::memory_order_relaxed) != configurations.size())
+                          return;
+                      const auto lut = fo4hdr::BuildOperatorLutAtEdge(
+                          {algorithm, target, configuration.peak, configuration.parameters, edge});
+                      if (!lut.IsValid() || !fo4hdr::test::EvaluateOperatorLutQuality(lut).MeetsPracticalLimit(algorithm))
+                          failing.store(static_cast<std::size_t>(&configuration - configurations.data()),
+                                        std::memory_order_relaxed);
+                  });
+    return failing.load();
+}
+
+const char *TargetName(OperatorLutTarget target)
+{
+    return target == OperatorLutTarget::sdr ? "sdr" : "hdr10";
+}
+
+void PrintSweepFailure(const EdgeSubject &subject, std::uint32_t edge, const EdgeConfiguration &failing)
+{
+    std::cout << "lut_edge_sweep_failure look=" << LookName(subject.look) << " target=" << TargetName(subject.target)
+              << " edge=" << edge << " control=\"" << failing.control << "\" value=" << failing.value
+              << " peak=" << failing.peak << '\n';
+}
+
+// How far a failing default misses the size gates.
+void PrintDefaultsFailure(const EdgeSubject &subject, std::uint32_t edge, const EdgeConfiguration &failing)
+{
+    const auto quality = fo4hdr::test::EvaluateOperatorLutQuality(fo4hdr::BuildOperatorLutAtEdge(
+        {subject.algorithm, subject.target, failing.peak, failing.parameters, edge}));
+    std::cout << "lut_edge_defaults_failure look=" << LookName(subject.look) << " target="
+              << TargetName(subject.target) << " edge=" << edge << " peak=" << failing.peak
+              << " max_delta_e_itp=" << quality.maximumDeltaEItp << " broad_p99=" << quality.broadP99DeltaEItp
+              << " holdout_p99=" << quality.holdoutP99DeltaEItp << '\n';
+}
+
+// Whether the defaults qualify at this edge; failing defaults are reported at
+// the first and last edge searched.
+bool DefaultsQualify(const EdgeSubject &subject, std::span<const EdgeConfiguration> defaults, std::uint32_t edge,
+                     std::uint32_t start)
+{
+    const auto failing = FailingConfiguration(subject.algorithm, subject.target, defaults, edge);
+    if (failing == defaults.size())
+        return true;
+    if (edge == start || edge == fo4hdr::kMaximumOperatorLutEdge)
+        PrintDefaultsFailure(subject, edge, defaults[failing]);
+    return false;
+}
+
+// The smallest edge from the start at which the defaults qualify, and the
+// smallest at which every control also keeps its full range. Each edge whose
+// defaults pass but whose sweep fails names one failing tick.
+void SearchEdges(const EdgeSubject &subject, std::uint32_t start)
+{
+    const auto [algorithm, target, look] = subject;
+    const auto defaults = DefaultConfigurations(subject);
+    const auto sweep = SweepConfigurations(subject);
+    std::uint32_t defaultsEdge{}, fullRangeEdge{};
+    for (auto edge = start; edge <= fo4hdr::kMaximumOperatorLutEdge && fullRangeEdge == 0U; ++edge) {
+        if (!DefaultsQualify(subject, defaults, edge, start))
+            continue;
+        if (defaultsEdge == 0U)
+            defaultsEdge = edge;
+        const auto failing = FailingConfiguration(algorithm, target, sweep, edge);
+        if (failing == sweep.size())
+            fullRangeEdge = edge;
+        else
+            PrintSweepFailure(subject, edge, sweep[failing]);
+    }
+    std::cout << "lut_edge operator=" << OperatorLutName(algorithm) << " look=" << LookName(look)
+              << " target=" << TargetName(target) << " start=" << start
+              << " configurations=" << defaults.size() << '+' << sweep.size() << " defaults_edge=" << defaultsEdge
+              << " full_range_edge=" << fullRangeEdge
+              << " qualified_edge=" << fo4hdr::QualifiedOperatorLutEdge(algorithm, target, look) << '\n';
+}
+
+// The defaults of one operator or AgX look at the 34 size peaks.
+int VerifyPeaks(ID3D11Device &device, ID3D11DeviceContext &context, Algorithm algorithm, AgxLook look)
+{
+    int failures{};
+    double cpuMaximum{}, gpuMaximum{};
+    const auto peaks = QualificationPeaks();
+    for (const auto peak : peaks) {
+        const auto outcome =
+            MeasureOperatorLutCase(device, context, {algorithm, peak, Defaults(OperatorLutTarget::hdr10, look)});
+        failures += outcome.failures;
+        cpuMaximum = std::max(cpuMaximum, outcome.cpuMaximumDeltaEItp);
+        gpuMaximum = std::max(gpuMaximum, outcome.gpuMaximumDeltaEItp);
+    }
+    std::cout << "lut_peaks operator=" << OperatorLutName(algorithm) << " look=" << LookName(look)
+              << " peaks=" << peaks.size() << " cpu_lut_max_delta_e_itp=" << cpuMaximum
+              << " gpu_total_max_delta_e_itp=" << gpuMaximum << '\n';
+    return failures;
+}
+
+} // namespace
+
+int SearchOperatorLutEdges()
+{
+    // shortcut: AgX and its looks only, which need sizes now; the standard look's
+    // measured 66 and 49 are the self-check. Add the others to re-measure them.
+    for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr}) {
+        const auto start = target == OperatorLutTarget::sdr ? 32U : 64U;
+        SearchEdges({Algorithm::agX, target, AgxLook::standard}, start);
+        for (const auto look : kQualifiedAgxLooks)
+            SearchEdges({Algorithm::agX, target, look}, start);
+    }
+    return 0;
+}
+
+int VerifyOperatorLutPeaks(ID3D11Device &device, ID3D11DeviceContext &context)
+{
+    int failures{};
+    for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7})
+        failures += VerifyPeaks(device, context, algorithm, AgxLook::standard);
+    for (const auto look : kQualifiedAgxLooks)
+        failures += VerifyPeaks(device, context, Algorithm::agX, look);
+    return failures;
+}
+
+int SweepHdrOperatorRecommendations(ID3D11Device &device, ID3D11DeviceContext &context)
+{
+    CheckPassingRunPolicy();
+    int failures{};
+    for (const auto &control : kHdrSweepControls)
+        for (const auto peak : kRecommendationPeaks)
+            failures += SweepControlAtPeak(device, context, control, {OperatorLutTarget::hdr10, peak, AgxLook::standard});
+    return failures;
+}
+
+int SweepSdrOperatorRecommendations(ID3D11Device &device, ID3D11DeviceContext &context)
+{
+    CheckPassingRunPolicy();
+    int failures{};
+    for (const auto &control : kSdrSweepControls)
+        failures += SweepControlAtPeak(device, context, control, {OperatorLutTarget::sdr, 0.0, AgxLook::standard});
+    return failures;
+}
+
+int SweepAgxLookRecommendations(ID3D11Device &device, ID3D11DeviceContext &context)
+{
+    CheckPassingRunPolicy();
+    int failures{};
+    for (const auto look : kQualifiedAgxLooks) {
+        for (const auto &control : SweepControls(OperatorLutTarget::hdr10, look))
+            for (const auto peak : kRecommendationPeaks)
+                failures += SweepControlAtPeak(device, context, control, {OperatorLutTarget::hdr10, peak, look});
+        for (const auto &control : SweepControls(OperatorLutTarget::sdr, look))
+            failures += SweepControlAtPeak(device, context, control, {OperatorLutTarget::sdr, 0.0, look});
+    }
+    return failures;
+}

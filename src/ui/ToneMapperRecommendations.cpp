@@ -58,25 +58,58 @@ constexpr std::array kControlRanges{
     return control == ranges.end() ? nullptr : &*control;
 }
 
+struct LookControlRange
+{
+    AgxLook look;
+    double AgxLookParameters::* parameter;
+    double minimum, maximum;
+};
+
+// Each AgX look's recorded sweep, measured like kControlRanges.
+constexpr std::array kLookControlRanges{
+    LookControlRange{AgxLook::punchy, &AgxLookParameters::middleGrayEv, -0.5, 0.5},
+    LookControlRange{AgxLook::punchy, &AgxLookParameters::contrast, 2.2, 3.0},
+    LookControlRange{AgxLook::punchy, &AgxLookParameters::hdrPurity, 0.25, 0.6},
+    LookControlRange{AgxLook::punchy, &AgxLookParameters::hdrShoulderPower, 1.75, 2.25}};
+
+// The nearest reference peak, or none outside the tested 400-2000 nits.
+[[nodiscard]] const ReferencePeak* NearestReferencePeak(double requestedPeakNits) noexcept
+{
+    if (!std::isfinite(requestedPeakNits)) return nullptr;
+    if (requestedPeakNits < kReferencePeaks.front().nits) return nullptr;
+    if (requestedPeakNits > kReferencePeaks.back().nits) return nullptr;
+    return &*std::min_element(kReferencePeaks.begin(), kReferencePeaks.end(),
+        [=](const auto& left, const auto& right) {
+            return std::abs(left.nits - requestedPeakNits) <
+                std::abs(right.nits - requestedPeakNits);
+        });
+}
+
 } // namespace
 
 ToneMapperRecommendedRange GetToneMapperRecommendedRange(
     ProductionToneMapperAlgorithm algorithm, double requestedPeakNits,
     double ToneMapperParameters::* parameter) noexcept
 {
-    if (!std::isfinite(requestedPeakNits)) return {};
-    if (requestedPeakNits < kReferencePeaks.front().nits) return {};
-    if (requestedPeakNits > kReferencePeaks.back().nits) return {};
+    const auto* reference = NearestReferencePeak(requestedPeakNits);
+    if (reference == nullptr) return {};
     const auto* control = FindControlRange(kControlRanges, algorithm, parameter);
     if (control == nullptr) return {};
-    const auto reference = std::min_element(kReferencePeaks.begin(), kReferencePeaks.end(),
-        [=](const auto& left, const auto& right) {
-            return std::abs(left.nits - requestedPeakNits) <
-                std::abs(right.nits - requestedPeakNits);
-        });
     const auto minimum = algorithm == ProductionToneMapperAlgorithm::aces2 ?
         reference->acesLookMinimum : control->minimum;
     return {true, minimum, control->maximum, reference->nits};
+}
+
+ToneMapperRecommendedRange GetAgxLookRecommendedRange(
+    AgxLook look, double requestedPeakNits, double AgxLookParameters::* parameter) noexcept
+{
+    const auto* reference = NearestReferencePeak(requestedPeakNits);
+    if (reference == nullptr) return {};
+    const auto control = std::ranges::find_if(kLookControlRanges, [=](const auto& range) {
+        return range.look == look && range.parameter == parameter;
+    });
+    if (control == kLookControlRanges.end()) return {};
+    return {true, control->minimum, control->maximum, reference->nits};
 }
 
 const char* ToneMapperRecommendationStatus(

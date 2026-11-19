@@ -14,6 +14,7 @@
 #include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
+#include "OperatorLutLattice.hpp"
 #include "reference/OperatorLutTestSupport.hpp"
 
 #include <algorithm>
@@ -471,11 +472,12 @@ struct OperatorMeasurements
                maximumNeutralDrawdownPqCodes <= neutralRippleBoundPqCodes;
     }
 
-    // Each target's own default profile qualifies size.
+    // Each target's own default profile qualifies size, for each AgX look its own.
     bool MeasuresDefaults() const
     {
-        const auto defaultParameters =
+        auto defaultParameters =
             sdrReference != nullptr ? fo4hdr::kDefaultSdrToneMapperParameters : fo4hdr::ToneMapperParameters{};
+        defaultParameters.agxLook = parameters.agxLook;
         return fo4hdr::ActiveToneMapperParameters(algorithm, parameters) ==
                fo4hdr::ActiveToneMapperParameters(algorithm, defaultParameters);
     }
@@ -532,10 +534,14 @@ struct OperatorMeasurements
         const auto verdict = Evaluate();
         const auto &[broadMeanError, holdoutMeanError, total, approximation, sampler, defaults, passed] = verdict;
         const char *label = Label();
-        std::cout << label << Name(algorithm) << " peak=" << peak << " parameters=" << parameters.acesLookStrength
-                  << ',' << parameters.agxMiddleGrayEv << ',' << parameters.agxContrast << ','
-                  << parameters.agxHdrPurity << ',' << parameters.agxHdrShoulderPower << ','
-                  << parameters.gt7ToeStrength << ',' << parameters.gt7ShoulderStart << ',' << parameters.gt7ColorBlend
+        // The AgX values are the selected look's; a look other than Default is named by index.
+        const auto agx = fo4hdr::SelectedAgxParameters(parameters);
+        std::cout << label << Name(algorithm) << " peak=" << peak;
+        if (parameters.agxLook != fo4hdr::AgxLook::standard)
+            std::cout << " agx_look=" << static_cast<int>(parameters.agxLook);
+        std::cout << " parameters=" << parameters.acesLookStrength << ',' << agx.middleGrayEv << ',' << agx.contrast
+                  << ',' << agx.hdrPurity << ',' << agx.hdrShoulderPower << ',' << parameters.gt7ToeStrength << ','
+                  << parameters.gt7ShoulderStart << ',' << parameters.gt7ColorBlend
                   << " colors=" << corpus.size() << " gpu_total_max_nits=" << maximumError
                   << " cpu_lut_max_nits=" << maximumApproximationError << " broad_mean_nits=" << broadMeanError
                   << " holdout_mean_nits=" << holdoutMeanError
@@ -620,7 +626,7 @@ struct OperatorExecution
     ID3D11ComputeShader &sdrShader;
 };
 
-// An SDR case's peak is its operator's fixed SDR white.
+// An SDR case's peak is its operator's fixed SDR white; edge 0 is the measured edge.
 struct OperatorCase
 {
     Algorithm algorithm;
@@ -628,13 +634,12 @@ struct OperatorCase
     bool benchmark;
     fo4hdr::ToneMapperParameters parameters{};
     fo4hdr::OperatorLutTarget target{fo4hdr::OperatorLutTarget::hdr10};
+    std::uint32_t edge{};
 };
 
 fo4hdr::OperatorLutData BuildCaseLut(const OperatorCase &test)
 {
-    return test.target == fo4hdr::OperatorLutTarget::sdr
-               ? fo4hdr::BuildSdrOperatorLut(test.algorithm, test.parameters)
-               : fo4hdr::BuildOperatorLut(test.algorithm, test.peak, test.parameters);
+    return fo4hdr::BuildOperatorLutAtEdge({test.algorithm, test.target, test.peak, test.parameters, test.edge});
 }
 
 struct UploadedOperatorLut
@@ -724,7 +729,7 @@ ID3D11ComputeShader &CaseShader(const OperatorExecution &execution, const Operat
 template <class Consume> int MeasureCase(const OperatorExecution &execution, const OperatorCase &test, Consume &&consume)
 {
     const auto &[device, context, hdrShader, sampler, sdrShader] = execution;
-    const auto &[algorithm, peak, benchmark, parameters, target] = test;
+    const auto &[algorithm, peak, benchmark, parameters, target, edge] = test;
     auto &shader = CaseShader(execution, test);
     const OperatorCorpus dataset(peak);
     const auto &[corpus, broadEnd, holdoutBegin, holdoutEnd, darkBegin, darkEnd, neutralBegin, neutralEnd, height,
@@ -818,6 +823,42 @@ fo4hdr::ToneMapperParameters Gt7CornerParameters(unsigned corner)
     return parameters;
 }
 
+// A corner of one AgX look's own settings, which share the standard look's ranges.
+fo4hdr::ToneMapperParameters AgxLookCornerParameters(fo4hdr::AgxLook look, unsigned corner)
+{
+    fo4hdr::ToneMapperParameters parameters{};
+    parameters.agxLook = look;
+    parameters.agxLooks[fo4hdr::AgxLookSlot(look)] = fo4hdr::StandardAgxParameters(AgxCornerParameters(corner));
+    return parameters;
+}
+
+// Each AgX look's defaults qualify its own tables at the maintained peaks and at
+// SDR white; its corners check safety at the highest peak and in SDR.
+int VerifyAgxLookSampling(const OperatorExecution &execution, bool benchmark)
+{
+    int failures{};
+    for (const auto look : {fo4hdr::AgxLook::punchy}) {
+        fo4hdr::ToneMapperParameters defaults{};
+        defaults.agxLook = look;
+        for (const auto peak : {400.0, 430.0, 1000.0, 2000.0})
+            failures += VerifyCase(execution, {Algorithm::agX, peak, benchmark, defaults});
+        auto sdrDefaults = fo4hdr::kDefaultSdrToneMapperParameters;
+        sdrDefaults.agxLook = look;
+        const auto sdrWhite = fo4hdr::SdrOperatorWhiteNits(Algorithm::agX);
+        failures += VerifyCase(execution, {Algorithm::agX, sdrWhite, benchmark, sdrDefaults, fo4hdr::OperatorLutTarget::sdr});
+        for (unsigned corner = 0; corner < 16; ++corner) {
+            auto parameters = AgxLookCornerParameters(look, corner);
+            failures += VerifyCase(execution, {Algorithm::agX, 2000.0, false, parameters});
+            if ((corner & 8U) != 0U)
+                continue;
+            auto &own = parameters.agxLooks[fo4hdr::AgxLookSlot(look)];
+            own.middleGrayEv = std::min(own.middleGrayEv, fo4hdr::kMaximumSdrAgxMiddleGrayEv);
+            failures += VerifyCase(execution, {Algorithm::agX, sdrWhite, false, parameters, fo4hdr::OperatorLutTarget::sdr});
+        }
+    }
+    return failures;
+}
+
 // SDR corners check safety and report quality; defaults alone qualify size.
 // SDR AgX Middle Gray tops out at zero, and Shoulder Power has no SDR effect.
 // SDR GT7's shoulder may start lower, where its toe ends.
@@ -871,124 +912,31 @@ struct OperatorShaders
     }
 };
 
-// A swept tick qualifies when it is safe and also meets the default size gates.
-struct TickOutcome
-{
-    int failures;
-    bool qualifies;
-};
+} // namespace
 
-TickOutcome MeasureTick(const OperatorExecution &execution, const OperatorCase &test)
+OperatorLutCaseOutcome MeasureOperatorLutCase(ID3D11Device &device, ID3D11DeviceContext &context,
+                                              const OperatorLutCaseRequest &request)
 {
-    TickOutcome outcome{};
+    const OperatorShaders shaders(device);
+    const auto execution = shaders.Execution(device, context);
+    const OperatorCase test{request.algorithm, request.peak, false, request.parameters, request.target, request.edge};
+    OperatorLutCaseOutcome outcome{};
     outcome.failures =
         MeasureCase(execution, test, [&](OperatorMeasurements &measurements, const OperatorTimings &timing) {
             const auto verdict = measurements.Evaluate();
+            // A configured case qualifies when it is safe and also meets the default size gates.
             outcome.qualifies = verdict.passed && verdict.total.MeetsPracticalLimit(test.algorithm) &&
                                 verdict.approximation.MeetsPracticalLimit(test.algorithm);
+            outcome.cpuMaximumDeltaEItp = verdict.approximation.maximumDeltaEItp;
+            outcome.gpuMaximumDeltaEItp = verdict.total.maximumDeltaEItp;
             return measurements.Report(timing);
         });
     return outcome;
 }
 
-// One SDR control swept at its displayed precision, the others at SDR defaults.
-struct SweepControl
+const char *OperatorLutName(Algorithm algorithm)
 {
-    Algorithm algorithm;
-    const char *name;
-    double fo4hdr::ToneMapperParameters::*parameter;
-    double minimum, maximum, ticksPerUnit;
-};
-
-using Parameters = fo4hdr::ToneMapperParameters;
-constexpr std::array<SweepControl, 7> kSdrSweepControls{{
-    {Algorithm::aces2, "Contrast Look Strength", &Parameters::acesLookStrength, fo4hdr::kMinimumAcesLookStrength,
-     fo4hdr::kMaximumAcesLookStrength, 100.0},
-    {Algorithm::agX, "Middle Gray", &Parameters::agxMiddleGrayEv, fo4hdr::kMinimumAgxMiddleGrayEv,
-     fo4hdr::kMaximumSdrAgxMiddleGrayEv, 100.0},
-    {Algorithm::agX, "Curve Contrast", &Parameters::agxContrast, fo4hdr::kMinimumAgxContrast, fo4hdr::kMaximumAgxContrast,
-     100.0},
-    {Algorithm::agX, "Color Response", &Parameters::agxHdrPurity, fo4hdr::kMinimumAgxHdrPurity,
-     fo4hdr::kMaximumAgxHdrPurity, 100.0},
-    {Algorithm::gt7, "Shadow Toe", &Parameters::gt7ToeStrength, fo4hdr::kMinimumGt7ToeStrength,
-     fo4hdr::kMaximumGt7ToeStrength, 100.0},
-    {Algorithm::gt7, "Shoulder Start", &Parameters::gt7ShoulderStart, fo4hdr::kMinimumSdrGt7ShoulderStart,
-     fo4hdr::kMaximumGt7ShoulderStart, 1000.0},
-    {Algorithm::gt7, "Color Blend", &Parameters::gt7ColorBlend, fo4hdr::kMinimumGt7ColorBlend,
-     fo4hdr::kMaximumGt7ColorBlend, 100.0},
-}};
-
-struct PassingRun
-{
-    std::size_t first, last;
-    bool found;
-};
-
-// The contiguous passing run containing the default; a failed default has none.
-PassingRun DefaultPassingRun(const std::vector<bool> &passes, std::size_t defaultIndex)
-{
-    if (defaultIndex >= passes.size() || !passes[defaultIndex])
-        return {};
-    auto first = defaultIndex, last = defaultIndex;
-    while (first > 0 && passes[first - 1])
-        --first;
-    while (last + 1 < passes.size() && passes[last + 1])
-        ++last;
-    return {first, last, true};
-}
-
-void CheckPassingRunPolicy()
-{
-    const std::vector<bool> passes{true, false, true, true, true, false, true};
-    const auto run = DefaultPassingRun(passes, 3);
-    CheckQualityVerdict(run.found && run.first == 2 && run.last == 4, "A recommendation must not bridge failed ticks");
-    CheckQualityVerdict(!DefaultPassingRun(passes, 5).found, "A failed default must yield no recommendation");
-}
-
-int SweepSdrControl(const OperatorExecution &execution, const SweepControl &control)
-{
-    const auto &[algorithm, name, parameter, minimum, maximum, ticksPerUnit] = control;
-    const auto firstTick = std::lround(minimum * ticksPerUnit);
-    const auto &base = fo4hdr::kDefaultSdrToneMapperParameters;
-    const auto defaultValue = base.*parameter;
-    const auto defaultTick = std::lround(defaultValue * ticksPerUnit);
-    CheckQualityVerdict(static_cast<double>(defaultTick) / ticksPerUnit == defaultValue,
-                        "Swept defaults must lie on the displayed tick grid");
-    std::vector<bool> passes;
-    int failures{};
-    for (auto tick = firstTick; tick <= std::lround(maximum * ticksPerUnit); ++tick) {
-        auto parameters = base;
-        parameters.*parameter = static_cast<double>(tick) / ticksPerUnit;
-        const auto outcome = MeasureTick(execution, {algorithm, fo4hdr::SdrOperatorWhiteNits(algorithm), false,
-                                                     parameters, fo4hdr::OperatorLutTarget::sdr});
-        failures += outcome.failures;
-        passes.push_back(outcome.qualifies);
-    }
-    const auto run = DefaultPassingRun(passes, static_cast<std::size_t>(defaultTick - firstTick));
-    const auto value = [&](std::size_t index) {
-        return static_cast<double>(firstTick + static_cast<long>(index)) / ticksPerUnit;
-    };
-    std::cout << "sdr_recommendation operator=" << Name(algorithm) << " control=\"" << name
-              << "\" default=" << defaultValue << " passed_ticks=" << std::count(passes.begin(), passes.end(), true) << '/'
-              << passes.size();
-    if (run.found)
-        std::cout << " minimum=" << value(run.first) << " maximum=" << value(run.last) << '\n';
-    else
-        std::cout << " recommendation=none\n";
-    return failures;
-}
-
-} // namespace
-
-int SweepSdrOperatorRecommendations(ID3D11Device &device, ID3D11DeviceContext &context)
-{
-    CheckPassingRunPolicy();
-    const OperatorShaders shaders(device);
-    const auto execution = shaders.Execution(device, context);
-    int failures{};
-    for (const auto &control : kSdrSweepControls)
-        failures += SweepSdrControl(execution, control);
-    return failures;
+    return Name(algorithm);
 }
 
 int VerifyOperatorLutSampling(ID3D11Device &device, ID3D11DeviceContext &context, bool benchmark)
@@ -1006,6 +954,7 @@ int VerifyOperatorLutSampling(ID3D11Device &device, ID3D11DeviceContext &context
                                            fo4hdr::kDefaultSdrToneMapperParameters, fo4hdr::OperatorLutTarget::sdr});
     }
     failures += VerifySdrCorners(execution);
+    failures += VerifyAgxLookSampling(execution, benchmark);
     // Configured corners check safety and report quality; defaults alone qualify size.
     for (const auto peak : {400.0, 2000.0}) {
         for (const double strength : {0.0, 0.25, 0.5, 0.75}) {

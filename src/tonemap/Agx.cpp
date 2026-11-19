@@ -2,6 +2,8 @@
 
 #include "FO4Isotope/tonemap/Agx.hpp"
 
+#include "AgxLooks.hpp"
+
 #include "FO4Isotope/output/Hdr10Color.hpp"
 
 #include <algorithm>
@@ -174,7 +176,7 @@ struct Log2Encoding
 // SPDX-SnippetBegin
 // SPDX-License-Identifier: MIT
 // SPDX-SnippetCopyrightText: Copyright (c) 2025 Akihiro Noguchi
-// SPDX-SnippetComment: adapted the selected neutral AgX core from aki-null/CustomToneMappingURP@ba6c68b5deafe4896115500d12cf976169d402ff/Runtime/Baker/AgX/AgXToneMapping.cs and Runtime/Baker/AgX/Sigmoid.cs. Modifications: translated the Unity C# float3 baker to dependency-free C++ double; exposed bounded middle-gray, contrast, HDR-purity, and shoulder controls around the source defaults; fixed P3Limit=false and SdrMaxNits=203; adapted scene-linear BT.709 input to absolute display-linear BT.2020-nit output; and added fail-closed finite/range handling. This adaptation omits ApplyLuminanceCompensation and the P3 limiter. See THIRD_PARTY_NOTICES.md.
+// SPDX-SnippetComment: adapted the selected neutral AgX core from aki-null/CustomToneMappingURP@ba6c68b5deafe4896115500d12cf976169d402ff/Runtime/Baker/AgX/AgXToneMapping.cs and Runtime/Baker/AgX/Sigmoid.cs. Modifications: translated the Unity C# float3 baker to dependency-free C++ double; exposed bounded middle-gray, contrast, HDR-purity, and shoulder controls around the source defaults; fixed P3Limit=false and SdrMaxNits=203; adapted scene-linear BT.709 input to absolute display-linear BT.2020-nit output; added fail-closed finite/range handling; and applies only the Punchy look after the inset, where the source applies its look. This adaptation omits ApplyLuminanceCompensation, the P3 limiter and the other looks. See THIRD_PARTY_NOTICES.md.
 [[nodiscard]] double LinearBreakpoint(
     double numerator,
     double slope,
@@ -331,6 +333,7 @@ struct SigmoidShape
     const AgxTransform& transform) noexcept
 {
     auto formation = Multiply(kInsetMatrix, rec2020);
+    if (transform.Look() == AgxLook::punchy) formation = ApplyPunchyLook(formation);
     const auto preFormationHsv = RgbToHsv(formation);
 
     constexpr Log2Encoding encoding{kLog2Minimum, kLog2Maximum, kMidGrey};
@@ -492,7 +495,23 @@ constexpr double kGamutScaleKnee = 0.05;
     };
 }
 
+// SDR AgX's color reference: the same settings with each look's default
+// Highlight Shoulder.
+[[nodiscard]] ToneMapperParameters SdrColorReferenceParameters(
+    ToneMapperParameters parameters) noexcept
+{
+    parameters.agxHdrShoulderPower = ToneMapperParameters{}.agxHdrShoulderPower;
+    for (std::size_t slot = 0; slot < parameters.agxLooks.size(); ++slot)
+        parameters.agxLooks[slot].hdrShoulderPower = kDefaultAgxLooks[slot].hdrShoulderPower;
+    return parameters;
+}
+
 }  // namespace
+
+AgxLook AgxTransform::Look() const noexcept
+{
+    return look_;
+}
 
 double AgxTransform::DisplayPeakNits() const noexcept
 {
@@ -542,11 +561,9 @@ std::optional<AgxTransform> CreateSdrAgxTransform(
 {
     if (!ValidateSdrToneMapperParameters(ProductionToneMapperAlgorithm::agX, parameters))
         return std::nullopt;
-    auto referenceParameters = parameters;
-    referenceParameters.agxHdrShoulderPower = ToneMapperParameters{}.agxHdrShoulderPower;
     auto transform = AgxTransform::Prepare(kAgxSdrPeakNits, parameters);
     const auto reference = AgxTransform::Prepare(
-        kAgxSdrColorReferencePeakNits, referenceParameters);
+        kAgxSdrColorReferencePeakNits, SdrColorReferenceParameters(parameters));
     if (!transform || !reference) return std::nullopt;
     try
     {
@@ -566,13 +583,14 @@ std::optional<AgxTransform> AgxTransform::Prepare(
     if (!ValidateToneMapperParameters(
             ProductionToneMapperAlgorithm::agX, parameters))
         return std::nullopt;
+    const auto selected = SelectedAgxParameters(parameters);
 
     constexpr double fulcrumInput =
         -kLog2Minimum / (kLog2Maximum - kLog2Minimum);
     const auto fulcrumOutput = std::pow(kMidGrey, 1.0 / 2.4);
     const auto hdrSdrRatio = displayPeakNits / kSceneReferenceWhiteNits;
     const auto hdrShoulderPower = std::pow(
-        hdrSdrRatio, std::log10(parameters.agxHdrShoulderPower));
+        hdrSdrRatio, std::log10(selected.hdrShoulderPower));
     const auto shoulderExponent = kExponentShoulder * hdrShoulderPower;
     constexpr double minimumExponent = -20.0;
     const auto maximumExponent = std::log2(1.0 / kMidGrey);
@@ -580,17 +598,18 @@ std::optional<AgxTransform> AgxTransform::Prepare(
     const auto originalMiddleGrey = Log2Encode(
         kMidGrey, encoding);
     const auto darkenedMiddleGrey = Log2Encode(
-        kMidGrey * std::exp2(parameters.agxMiddleGrayEv) / hdrSdrRatio,
+        kMidGrey * std::exp2(selected.middleGrayEv) / hdrSdrRatio,
         encoding);
 
     AgxTransform transform;
+    transform.look_ = parameters.agxLook;
     transform.displayPeakNits_ = displayPeakNits;
     transform.hdrSdrRatio_ = hdrSdrRatio;
     transform.darkMaximumExponent_ = maximumExponent;
-    transform.hdrPurity_ = parameters.agxHdrPurity;
+    transform.hdrPurity_ = selected.hdrPurity;
     transform.formationSigmoid_ = PrepareSigmoid(
         {fulcrumInput, fulcrumOutput},
-        {parameters.agxContrast, kExponentToe, shoulderExponent});
+        {selected.contrast, kExponentToe, shoulderExponent});
     transform.darkeningSigmoid_ = PrepareSigmoid(
         {originalMiddleGrey, darkenedMiddleGrey}, {1.000001, 3.0, 1.0});
     return transform;

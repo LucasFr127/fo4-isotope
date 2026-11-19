@@ -162,6 +162,10 @@
       {
         "path": "Runtime/Baker/ColorUtility.cs",
         "gitBlobSha1": "533b91c279e8929cc9f2097edd647568de4e0685"
+      },
+      {
+        "path": "Runtime/Baker/AgX/AgXLook.cs",
+        "gitBlobSha1": "056c7c3ae44329f4c3885a566c1ea626c9717815"
       }
     ]
   },

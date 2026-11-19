@@ -232,12 +232,17 @@ void CheckSdrProfileRewrite()
     sdr.weatherGradeResponse.enabled = true;
     sdr.toneMapperParameters.agxContrast = 2.5;
     sdr.toneMapperParameters.gt7ShoulderStart = kMinimumSdrGt7ShoulderStart;
+    sdr.toneMapperParameters.agxLook = AgxLook::punchy;
+    sdr.toneMapperParameters.agxLooks[AgxLookSlot(AgxLook::punchy)].contrast = 2.3;
     const HdrSettingsProfiles profiles{.hdr = HdrSettings{}, .sdr = sdr};
     // Every SDR section is written under its own name, without HDR-only keys.
     const auto saved = RewriteHdrSettingsIni(MinimalProductionConfiguration(), profiles, {});
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrToneMapper"), "Algorithm=Vanilla"));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgX"), "Contrast=2.5"));
     FO4HDR_CHECK(!IniSection(saved, "SdrAgX").contains("\r\nShoulderPower="));
+    FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgX"), "Look=Punchy"));
+    FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgXPunchy"), "Contrast=2.3"));
+    FO4HDR_CHECK(!IniSection(saved, "SdrAgXPunchy").contains("\r\nShoulderPower="));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrGT7"), "ToeStrength=1.28"));
     // The SDR-only key is written only to its SDR section.
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrToneMapper"), "AutomaticWeatherResponse=1"));
@@ -256,6 +261,7 @@ void CheckSdrProfileRewrite()
     FO4HDR_CHECK(reloaded.valid);
     FO4HDR_CHECK(reloaded.value.sdrSettings == sdr);
     FO4HDR_CHECK(reloaded.value.exposureEv == 0.0);
+    FO4HDR_CHECK(reloaded.value.toneMapperParameters.agxLook == AgxLook::standard);
     FO4HDR_CHECK(reloaded.value.bloomStrengthPercent == HdrSettings{}.bloomStrengthPercent);
 
     // Foreign and HDR-only names in an SDR section are dropped.
@@ -279,7 +285,10 @@ void TestSettingsPersistenceRewrite()
         .agxHdrShoulderPower = 2.05,
         .gt7ToeStrength = 1.4,
         .gt7ShoulderStart = 0.52,
-        .gt7ColorBlend = 0.3};
+        .gt7ColorBlend = 0.3,
+        .agxLook = AgxLook::punchy,
+        .agxLooks = {{{.middleGrayEv = -0.2, .contrast = 2.3, .hdrPurity = 0.45,
+            .hdrShoulderPower = 2.1}}}};
     settings.colorGradingMethod = ColorGradingMethod::affine;
     settings.colorGradingCurve = ColorGradingCurve::srgb;
     settings.displayPeakNits = 430.0;

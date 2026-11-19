@@ -47,6 +47,13 @@ namespace {
     return ContainBt2020Nits(mapped, lut.displayPeakNits);
 }
 
+// The shader's black endpoint reads texel (0,0,0)'s alpha: zero marks a table
+// whose black is lifted, which looks exact black up like any other input.
+[[nodiscard]] bool KeepsExactBlack(const OperatorLutData& lut) noexcept
+{
+    return lut.rgba16.size() >= 4U && HalfToDouble(lut.rgba16[3]) > 0.5;
+}
+
 } // namespace
 
 LinearRgb OperatorLutMetricNits(const OperatorLutData& lut, LinearRgb value) noexcept
@@ -71,7 +78,7 @@ LinearRgb OperatorLutMetricNits(const OperatorLutData& lut, LinearRgb value) noe
         coordinate(scene.red), coordinate(scene.green),
         coordinate(scene.blue)};
     // The production exact-black bypass applies after input sanitization.
-    if (position == std::array{0.0, 0.0, 0.0}) return {};
+    if (position == std::array{0.0, 0.0, 0.0} && KeepsExactBlack(lut)) return {};
     std::array<std::uint32_t, 3> base{};
     std::array<std::array<double, 4>, 3> weights{};
     for (std::size_t axis = 0; axis < 3U; ++axis)
@@ -161,7 +168,7 @@ struct SampleAxis
     const OperatorLutData& lut, LinearRgb scene) noexcept
 {
     // Match the shader's exact-black endpoint without flattening colored shadows.
-    if (IsExactBlack(scene)) return {};
+    if (IsExactBlack(scene) && KeepsExactBlack(lut)) return {};
     const auto red = PrepareAxis(lut, scene.red);
     const auto green = PrepareAxis(lut, scene.green);
     const auto blue = PrepareAxis(lut, scene.blue);

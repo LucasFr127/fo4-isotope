@@ -56,7 +56,8 @@ void AddStatusRows(SettingsPageBuilder& page)
     AddFormattedRow(page, {"tone-mapper", "Tone Mapper"}, [](Text& text) {
         const auto& view = View();
         std::snprintf(text.data(), text.size(), "%s at %.0f nits%s",
-            SettingsOperatorDisplayName(view.activeSettings.productionAlgorithm),
+            SettingsOperatorDisplayName(view.activeSettings.productionAlgorithm,
+                view.activeSettings.toneMapperParameters.agxLook),
             view.activeSettings.displayPeakNits, view.lutPending ? " (replacement pending)" : "");
     });
     AddFormattedRow(page, {"settings-generation", "Settings"}, [](Text& text) {

@@ -134,17 +134,33 @@ constexpr std::array<double, 3> kD65Xyz{
 
 namespace {
 
-bool ValidateAgxParameters(const ToneMapperParameters& parameters) noexcept
+bool ValidateAgxLook(const AgxLookParameters& parameters) noexcept
 {
-    return InRange(parameters.agxMiddleGrayEv,
+    return InRange(parameters.middleGrayEv,
                    kMinimumAgxMiddleGrayEv, kMaximumAgxMiddleGrayEv) &&
-            InRange(parameters.agxContrast,
-                kMinimumAgxContrast, kMaximumAgxContrast) &&
-            InRange(parameters.agxHdrPurity,
+            InRange(parameters.contrast, kMinimumAgxContrast, kMaximumAgxContrast) &&
+            InRange(parameters.hdrPurity,
                 kMinimumAgxHdrPurity, kMaximumAgxHdrPurity) &&
-            InRange(parameters.agxHdrShoulderPower,
+            InRange(parameters.hdrShoulderPower,
                 kMinimumAgxHdrShoulderPower,
                 kMaximumAgxHdrShoulderPower);
+}
+
+// Every look's settings stay valid, selected or not.
+bool ValidateAgxParameters(const ToneMapperParameters& parameters) noexcept
+{
+    return static_cast<std::size_t>(parameters.agxLook) < kAgxLookCount &&
+        ValidateAgxLook(StandardAgxParameters(parameters)) &&
+        std::ranges::all_of(parameters.agxLooks, ValidateAgxLook);
+}
+
+// At the SDR white AgX can only lower middle gray, in every look.
+bool AgxMiddleGrayFitsSdr(const ToneMapperParameters& parameters) noexcept
+{
+    return parameters.agxMiddleGrayEv <= kMaximumSdrAgxMiddleGrayEv &&
+        std::ranges::all_of(parameters.agxLooks, [](const AgxLookParameters& look) {
+            return look.middleGrayEv <= kMaximumSdrAgxMiddleGrayEv;
+        });
 }
 
 bool ValidateGt7Parameters(const ToneMapperParameters& parameters,
@@ -185,8 +201,7 @@ bool ValidateSdrToneMapperParameters(
     if (algorithm == ProductionToneMapperAlgorithm::gt7)
         return ValidateGt7Parameters(parameters, kMinimumSdrGt7ShoulderStart);
     return ValidateToneMapperParameters(algorithm, parameters) &&
-        (algorithm != ProductionToneMapperAlgorithm::agX ||
-            parameters.agxMiddleGrayEv <= kMaximumSdrAgxMiddleGrayEv);
+        (algorithm != ProductionToneMapperAlgorithm::agX || AgxMiddleGrayFitsSdr(parameters));
 }
 
 namespace {
@@ -211,6 +226,9 @@ HdrSettingsValidationError ValidateToneMappers(
     const auto supported = sdrProfile ? IsSelectableSdrToneMapper(selected) :
         std::ranges::find(algorithms, selected) != algorithms.end();
     if (!supported) return HdrSettingsValidationError::unsupportedAlgorithm;
+    // The selected AgX look must be offered, whichever operator is selected.
+    if (!IsSelectableAgxLook(settings.toneMapperParameters.agxLook, sdrProfile))
+        return HdrSettingsValidationError::unsupportedAgxLook;
     // Every operator's settings stay valid, including those not selected.
     const auto validParameters = [&settings, sdrProfile](auto algorithm) {
         const auto& parameters = settings.toneMapperParameters;

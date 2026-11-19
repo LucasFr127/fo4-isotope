@@ -148,6 +148,7 @@ SettingsMenuView UiSettingsSnapshot() noexcept
     result.exposureFailed = g_developerExposure.failed;
     result.threadCompatible = g_liveSettingsThreadCompatible.load();
     result.pendingAlgorithm = g_pendingLutRequest.algorithm;
+    result.pendingAgxLook = g_pendingLutRequest.toneMapperParameters.agxLook;
     result.pendingPeakNits = g_pendingLutRequest.displayPeakNits;
     result.affineStatus = g_affineStatus;
     result.armorEncodedStatus = g_armor.armorEncodedStatus;

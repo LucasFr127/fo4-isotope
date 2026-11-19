@@ -8,8 +8,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
+#include <functional>
 #include <optional>
+#include <span>
 #include <string>
 
 namespace fo4hdr {
@@ -199,17 +202,20 @@ struct OperatorControl
     SliderRange range;
 };
 
+// A control's recommended range at the draft's peak, and the value it judges.
+struct Recommendation
+{
+    std::function<ToneMapperRecommendedRange()> range;
+    std::function<double()> value;
+};
+
 // HDR descriptions name the measured range at the nearest tested peak, and
 // values outside it warn.
-void Recommend(dmui::SettingDescriptor& setting, const OperatorControl& control)
+void Recommend(dmui::SettingDescriptor& setting, const char* description, const SliderRange& slider,
+    const Recommendation& recommendation)
 {
-    const auto range = [parameter = control.parameter] {
-        const auto& settings = Draft();
-        return GetToneMapperRecommendedRange(
-            settings.productionAlgorithm, settings.displayPeakNits, parameter);
-    };
-    setting.resolveDescription = [range, description = std::string{control.text.description},
-                                     slider = control.range] {
+    setting.resolveDescription = [range = recommendation.range, description = std::string{description},
+                                     slider] {
         const auto recommended = range();
         if (!recommended.available) return description;
         std::array<char, 32> minimum{}, maximum{};
@@ -222,16 +228,15 @@ void Recommend(dmui::SettingDescriptor& setting, const OperatorControl& control)
             description.c_str(), recommended.testedPeakNits, minimum.data(), maximum.data());
         return std::string{text.data()};
     };
-    setting.resolveFeedback = [range, parameter = control.parameter]()
-        -> std::optional<dmui::FieldFeedback> {
-        const auto* status = ToneMapperRecommendationStatus(
-            Draft().toneMapperParameters.*parameter, range());
+    setting.resolveFeedback = [recommendation]() -> std::optional<dmui::FieldFeedback> {
+        const auto* status = ToneMapperRecommendationStatus(recommendation.value(), recommendation.range());
         if (status == nullptr) return std::nullopt;
         return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kWarning, status};
     };
 }
 
-// Only the selected operator's controls show; SDR has no recommendations.
+// Only the selected operator's controls show, for AgX only with its Default
+// look; SDR has no recommendations.
 void AddOperatorControl(SettingsPageBuilder& page, ProductionToneMapperAlgorithm algorithm,
     const OperatorControl& control)
 {
@@ -239,8 +244,88 @@ void AddOperatorControl(SettingsPageBuilder& page, ProductionToneMapperAlgorithm
         [parameter = control.parameter](HdrSettings& settings) -> double& {
             return settings.toneMapperParameters.*parameter;
         });
-    setting.isVisible = [algorithm] { return Draft().productionAlgorithm == algorithm; };
-    if (!page.Sdr()) Recommend(setting, control);
+    setting.isVisible = [algorithm] {
+        const auto& draft = Draft();
+        return draft.productionAlgorithm == algorithm &&
+            (algorithm != agX || draft.toneMapperParameters.agxLook == AgxLook::standard);
+    };
+    if (page.Sdr()) return;
+    Recommend(setting, control.text.description, control.range, {
+        [parameter = control.parameter] {
+            const auto& settings = Draft();
+            return GetToneMapperRecommendedRange(
+                settings.productionAlgorithm, settings.displayPeakNits, parameter);
+        },
+        [parameter = control.parameter] { return Draft().toneMapperParameters.*parameter; }});
+}
+
+// Every AgX look in look order; the menu offers those its gate admits.
+constexpr std::array<ChoiceEntry<AgxLook>, kAgxLookCount> kAgxLooks{{
+    {AgxLook::standard, "default", "Default"}, {AgxLook::punchy, "punchy", "Punchy"}}};
+
+struct AgxControl
+{
+    const char* suffix;
+    const char* label;
+    const char* description;
+    double ToneMapperParameters::* standard;
+    double AgxLookParameters::* look;
+    SliderRange range;
+};
+
+// A look's own copy of an AgX row, shown only while that look is selected,
+// with that look's recorded recommendation in HDR.
+void AddAgxLookControl(SettingsPageBuilder& page, const ChoiceEntry<AgxLook>& entry,
+    const AgxControl& control)
+{
+    std::array<char, 48> id{};
+    std::snprintf(id.data(), id.size(), "agx-%s-%s", entry.key, control.suffix);
+    const auto look = entry.value;
+    const auto slot = AgxLookSlot(look);
+    auto& setting = page.Number({id.data(), control.label, control.description}, control.range,
+        [slot, value = control.look](HdrSettings& settings) -> double& {
+            return settings.toneMapperParameters.agxLooks[slot].*value;
+        });
+    setting.isVisible = [look] {
+        const auto& draft = Draft();
+        return draft.productionAlgorithm == agX && draft.toneMapperParameters.agxLook == look;
+    };
+    if (page.Sdr()) return;
+    Recommend(setting, control.description, control.range, {
+        [look, value = control.look] { return GetAgxLookRecommendedRange(look, Draft().displayPeakNits, value); },
+        [slot, value = control.look] { return Draft().toneMapperParameters.agxLooks[slot].*value; }});
+}
+
+// Each AgX row for Default, then for every other look.
+void AddAgxSettings(SettingsPageBuilder& page)
+{
+    const auto sdr = page.Sdr();
+    const std::array controls{
+        AgxControl{"middle-gray", "Middle Gray", sdr ?
+            "Middle-gray brightness; SDR white stays fixed." :
+            "Middle-gray brightness; the display peak stays fixed.",
+            &ToneMapperParameters::agxMiddleGrayEv, &AgxLookParameters::middleGrayEv,
+            {kMinimumAgxMiddleGrayEv, sdr ? kMaximumSdrAgxMiddleGrayEv : kMaximumAgxMiddleGrayEv,
+                "%+.2f EV"}},
+        AgxControl{"contrast", "Curve Contrast", "Slope of the curve around middle gray.",
+            &ToneMapperParameters::agxContrast, &AgxLookParameters::contrast,
+            {kMinimumAgxContrast, kMaximumAgxContrast, "%.2f"}},
+        AgxControl{"shoulder", "Highlight Shoulder", "Highlight compression near the display peak.",
+            &ToneMapperParameters::agxHdrShoulderPower, &AgxLookParameters::hdrShoulderPower,
+            {kMinimumAgxHdrShoulderPower, kMaximumAgxHdrShoulderPower, "%.2fx"}},
+        AgxControl{"color-response", "Color Response",
+            "Hue and saturation balance through the curve. Higher values can also shift brightness.",
+            &ToneMapperParameters::agxHdrPurity, &AgxLookParameters::hdrPurity,
+            {kMinimumAgxHdrPurity, kMaximumAgxHdrPurity, "%.2f"}}};
+    for (const auto& control : controls)
+    {
+        if (sdr && control.look == &AgxLookParameters::hdrShoulderPower) continue;
+        std::array<char, 48> id{};
+        std::snprintf(id.data(), id.size(), "agx-%s", control.suffix);
+        AddOperatorControl(page, agX, {{id.data(), control.label, control.description},
+            control.standard, control.range});
+        for (const auto& entry : std::span{kAgxLooks}.subspan(1)) AddAgxLookControl(page, entry, control);
+    }
 }
 
 // SDR keeps Middle Gray at or below neutral, has no HDR shoulder and lets
@@ -253,23 +338,7 @@ void AddToneMapperSettings(SettingsPageBuilder& page)
         "Strength of the ACES 2 contrast look. 0% removes it."},
         &ToneMapperParameters::acesLookStrength,
         {kMinimumAcesLookStrength, kMaximumAcesLookStrength, "%.0f%%", 100.0}});
-    AddOperatorControl(page, agX, {{"agx-middle-gray", "Middle Gray", sdr ?
-        "Middle-gray brightness; SDR white stays fixed." :
-        "Middle-gray brightness; the display peak stays fixed."},
-        &ToneMapperParameters::agxMiddleGrayEv,
-        {kMinimumAgxMiddleGrayEv, sdr ? kMaximumSdrAgxMiddleGrayEv : kMaximumAgxMiddleGrayEv,
-            "%+.2f EV"}});
-    AddOperatorControl(page, agX, {{"agx-contrast", "Curve Contrast",
-        "Slope of the curve around middle gray."},
-        &ToneMapperParameters::agxContrast, {kMinimumAgxContrast, kMaximumAgxContrast, "%.2f"}});
-    if (!sdr)
-        AddOperatorControl(page, agX, {{"agx-shoulder", "Highlight Shoulder",
-            "Highlight compression near the display peak."},
-            &ToneMapperParameters::agxHdrShoulderPower,
-            {kMinimumAgxHdrShoulderPower, kMaximumAgxHdrShoulderPower, "%.2fx"}});
-    AddOperatorControl(page, agX, {{"agx-color-response", "Color Response",
-        "Hue and saturation balance through the curve. Higher values can also shift brightness."},
-        &ToneMapperParameters::agxHdrPurity, {kMinimumAgxHdrPurity, kMaximumAgxHdrPurity, "%.2f"}});
+    AddAgxSettings(page);
     AddOperatorControl(page, gt7, {{"gt7-toe", "Shadow Toe",
         "Shadow compression. Higher values deepen shadows."},
         &ToneMapperParameters::gt7ToeStrength, {kMinimumGt7ToeStrength, kMaximumGt7ToeStrength, "%.2f"}});
@@ -291,11 +360,66 @@ constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 4> kToneMappers
 static_assert(IsSelectableSdrToneMapper(aces2) && IsSelectableSdrToneMapper(agX) &&
     IsSelectableSdrToneMapper(gt7));
 
+constexpr auto kLookDescription =
+    "A variant of the selected tone mapper. Each look keeps its own settings.";
+
+struct LookEntries
+{
+    std::array<ChoiceEntry<AgxLook>, kAgxLookCount> entries{};
+    std::size_t count{};
+};
+
+[[nodiscard]] constexpr LookEntries SelectableAgxLooks(bool sdr) noexcept
+{
+    LookEntries offered;
+    for (const auto& entry : kAgxLooks)
+        if (IsSelectableAgxLook(entry.value, sdr)) offered.entries[offered.count++] = entry;
+    return offered;
+}
+
+// Choice rows keep their entries, so these live as long as the pages.
+constexpr auto kHdrAgxLooks = SelectableAgxLooks(false);
+constexpr auto kSdrAgxLooks = SelectableAgxLooks(true);
+static_assert(kHdrAgxLooks.entries[0].value == AgxLook::standard &&
+    kSdrAgxLooks.entries[0].value == AgxLook::standard);
+
+// AgX's Look, shown while AgX is the method and greyed out while AgX has no
+// other look. Its enablement never depends on the method: Reset all skips
+// disabled rows and would leave a stale look behind.
+void AddAgxLook(SettingsPageBuilder& page)
+{
+    const auto& offered = page.Sdr() ? kSdrAgxLooks : kHdrAgxLooks;
+    const std::span<const ChoiceEntry<AgxLook>> entries{offered.entries.data(), offered.count};
+    auto& look = page.Choice<AgxLook>({"look", "Look", kLookDescription},
+        [](HdrSettings& settings) -> AgxLook& { return settings.toneMapperParameters.agxLook; },
+        entries);
+    look.isVisible = [] { return Draft().productionAlgorithm == agX; };
+    look.isEnabled = [count = entries.size()] { return count > 1; };
+}
+
+// The other methods have no look besides Default: a greyed-out row in its place.
+void AddUnavailableLook(SettingsPageBuilder& page)
+{
+    dmui::ChoiceSettingControl control;
+    control.options.push_back({"default", "Default"});
+    dmui::SettingDescriptor setting{.id = "look-unavailable", .label = "Look",
+        .description = kLookDescription, .control = std::move(control),
+        .defaultValue = std::string{"default"}};
+    setting.binding = dmui::BindSetting([] { return std::string{"default"}; },
+        [](std::string) { return std::string{"default"}; });
+    setting.isVisible = [] { return Draft().productionAlgorithm != agX; };
+    setting.isEnabled = [] { return false; };
+    setting.isModified = [] { return false; };
+    setting.isDirty = [] { return false; };
+    setting.showReset = false;
+    (void)page.Custom(std::move(setting), [] {});
+}
+
 [[nodiscard]] std::optional<dmui::FieldFeedback> PendingOperatorFeedback()
 {
     const auto& view = View();
     if (!view.lutPending) return std::nullopt;
-    const auto* name = SettingsOperatorDisplayName(view.pendingAlgorithm);
+    const auto* name = SettingsOperatorDisplayName(view.pendingAlgorithm, view.pendingAgxLook);
     Text text{};
     if (view.sdrMode)
         std::snprintf(text.data(), text.size(), "Applying %s...", name);
@@ -315,6 +439,8 @@ void AddToneMapper(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> ProductionToneMapperAlgorithm& {
             return settings.productionAlgorithm;
         }, sdr ? entries : entries.subspan(1)).resolveFeedback = PendingOperatorFeedback;
+    AddAgxLook(page);
+    AddUnavailableLook(page);
     if (!sdr) return;
     // Vanilla follows the Weather Response page instead.
     page.Toggle({"sdr-weather-response", "Weather Response (Recommended)",

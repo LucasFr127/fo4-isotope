@@ -4,9 +4,47 @@
 #include "d3d11/GpuHarness.hpp"
 #include "reference/ShaderReference.hpp"
 
+#include "FO4Isotope/config/HdrSettings.hpp"
+#include "FO4Isotope/tonemap/OperatorLut.hpp"
+
+#include <cstdint>
+
 int VerifyOperatorLutSampling(ID3D11Device& device, ID3D11DeviceContext& context, bool benchmark);
-// Opt-in: sweeps each SDR operator control and prints its recommended range.
+
+// One operator table measured on CPU and GPU against its analytical response,
+// at an explicit lattice edge (0 is the measured edge). It prints its line like
+// the operator-lut section and qualifies when it meets the default size gates.
+struct OperatorLutCaseRequest
+{
+    fo4hdr::ProductionToneMapperAlgorithm algorithm{};
+    double peak{};
+    fo4hdr::ToneMapperParameters parameters{};
+    fo4hdr::OperatorLutTarget target{fo4hdr::OperatorLutTarget::hdr10};
+    std::uint32_t edge{};
+};
+
+struct OperatorLutCaseOutcome
+{
+    int failures{};
+    bool qualifies{};
+    double cpuMaximumDeltaEItp{};
+    double gpuMaximumDeltaEItp{};
+};
+
+[[nodiscard]] OperatorLutCaseOutcome MeasureOperatorLutCase(
+    ID3D11Device& device, ID3D11DeviceContext& context, const OperatorLutCaseRequest& request);
+[[nodiscard]] const char* OperatorLutName(fo4hdr::ProductionToneMapperAlgorithm algorithm);
+
+// Opt-in LUT-size qualification runs; each prints its measurements.
+// CPU edge search: the smallest edges at which the defaults, then every control, qualify.
+int SearchOperatorLutEdges();
+// The defaults at the 34 size peaks.
+int VerifyOperatorLutPeaks(ID3D11Device& device, ID3D11DeviceContext& context);
+// Each control's recommended range at the menu's reference peaks, and at the SDR whites.
+int SweepHdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& context);
 int SweepSdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& context);
+// Each built AgX look's controls, at the reference peaks and at its SDR white.
+int SweepAgxLookRecommendations(ID3D11Device& device, ID3D11DeviceContext& context);
 
 namespace fo4hdr::tests::gpu {
 

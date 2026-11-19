@@ -119,10 +119,11 @@ void TestExpectedDefaultConfiguration()
 // The INIs that 1.3.0 to 1.3.2 shipped upgrade to the expected default, keeping their values.
 void TestReleasedConfigurationUpgrade()
 {
-    // [General] HostedPresentation and [Performance] RenderPrecision came after 1.3.2,
-    // so every released INI adds them.
+    // [General] HostedPresentation, [Performance] RenderPrecision and the AgX Punchy look
+    // came after 1.3.2, so every released INI adds them: Look in both profiles and
+    // Punchy's section, its SDR twin without ShoulderPower.
     auto addedOnly = RepairCounts{};
-    addedOnly[static_cast<std::size_t>(added)] = 2;
+    addedOnly[static_cast<std::size_t>(added)] = 2 + 2 + 7;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =
         ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.3.1.ini"));
@@ -492,6 +493,31 @@ void TestToneMapperConfigurationRanges()
     }
 }
 
+// Each AgX look reads its own section in both profiles, within its own ranges.
+void TestAgxLookConfiguration()
+{
+    const auto parse = [](std::string_view extra) { return ParseWith(extra).value; };
+    const auto punchy = AgxLookSlot(AgxLook::punchy);
+    const auto edited = parse("[AgXPunchy]\nContrast=2.3\n[SdrAgXPunchy]\nContrast=2.5\n");
+    FO4HDR_CHECK(edited.toneMapperParameters.agxLooks[punchy].contrast == 2.3);
+    FO4HDR_CHECK(edited.toneMapperParameters.agxContrast == ToneMapperParameters{}.agxContrast);
+    FO4HDR_CHECK(edited.sdrSettings.toneMapperParameters.agxLooks[punchy].contrast == 2.5);
+    FO4HDR_CHECK(parse("[AgXPunchy]\nContrast=3.1\n").toneMapperParameters.agxLooks[punchy]
+        .contrast == kMaximumAgxContrast);
+    FO4HDR_CHECK(ExtraRepairs("[AgXPunchy]\nContrast=3.1\n", clamped) == 1);
+    // At the SDR white every look can only lower middle gray, and has no shoulder key.
+    FO4HDR_CHECK(parse("[SdrAgXPunchy]\nMiddleGrayOffsetEV=0.1\n").sdrSettings
+        .toneMapperParameters.agxLooks[punchy].middleGrayEv == kMaximumSdrAgxMiddleGrayEv);
+    FO4HDR_CHECK(ExtraRepairs("[SdrAgXPunchy]\nShoulderPower=2\n", dropped) == 1);
+    // Tokens match without regard to case; any other, a removed look's name included,
+    // keeps Default.
+    FO4HDR_CHECK(parse("[AgX]\nLook=PUNCHY\n").toneMapperParameters.agxLook == AgxLook::punchy);
+    FO4HDR_CHECK(ExtraRepairs("[AgX]\nLook=PUNCHY\n", defaulted) == 0);
+    FO4HDR_CHECK(parse("[AgX]\nLook=Kraken\n").toneMapperParameters.agxLook == AgxLook::standard);
+    FO4HDR_CHECK(ExtraRepairs("[AgX]\nLook=Kraken\n", defaulted) == 1);
+    FO4HDR_CHECK(ExtraRepairs("[SdrAgX]\nLook=Unknown\n", defaulted) == 1);
+}
+
 void TestConfigurationEndpoints()
 {
     for (const auto blacks : {-100.0, 100.0})
@@ -683,6 +709,7 @@ void TestConfigurationValues()
     TestOptionalDiagnosticKeys();
     TestHostedPresentationConfiguration();
     TestToneMapperConfigurationRanges();
+    TestAgxLookConfiguration();
     TestConfigurationEndpoints();
     TestExtendedConfiguration();
     TestConfigurationNormalization();

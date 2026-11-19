@@ -15,6 +15,11 @@ struct ToneMapperRecommendedRange
     ProductionToneMapperAlgorithm algorithm, double requestedPeakNits,
     double ToneMapperParameters::* parameter) noexcept;
 
+// The same guidance for a control of an AgX look other than Default, from that
+// look's own sweep.
+[[nodiscard]] ToneMapperRecommendedRange GetAgxLookRecommendedRange(
+    AgxLook look, double requestedPeakNits, double AgxLookParameters::* parameter) noexcept;
+
 // A warning for a value outside the range, or null when none is needed.
 [[nodiscard]] const char* ToneMapperRecommendationStatus(
     double value, const ToneMapperRecommendedRange& range) noexcept;

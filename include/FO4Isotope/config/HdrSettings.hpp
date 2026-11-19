@@ -40,6 +40,24 @@ enum class ProductionToneMapperAlgorithm : std::uint8_t
     return algorithm == native || algorithm == aces2 || algorithm == agX || algorithm == gt7;
 }
 
+// AgX looks. The standard look, "Default" in the menu and INI, is
+// the CustomToneMappingURP AgX; each other look keeps its own settings and table.
+enum class AgxLook : std::uint8_t
+{
+    standard,
+    punchy
+};
+inline constexpr std::size_t kAgxLookCount{2};
+
+// Looks the menu and INI offer. A look joins once its tables qualify on CPU,
+// WARP and hardware and its recommendation sweep is recorded; tests and
+// qualification build every look.
+[[nodiscard]] constexpr bool IsSelectableAgxLook(
+    AgxLook look, [[maybe_unused]] bool sdrProfile) noexcept
+{
+    return static_cast<std::size_t>(look) < kAgxLookCount;
+}
+
 enum class ColorGradingMethod : std::uint8_t
 {
     rgbRatio,
@@ -113,6 +131,31 @@ inline constexpr double kMaximumSelectiveExposureEv{2.0};
          qualifiedDrawThread == presentThread);
 }
 
+// One AgX look's own settings, at the standard look's ranges.
+struct AgxLookParameters
+{
+    double middleGrayEv{};
+    double contrast{2.7};
+    double hdrPurity{0.5};
+    double hdrShoulderPower{2.0};
+    bool operator==(const AgxLookParameters&) const = default;
+};
+
+// Each look after the standard one, in look order: Punchy, at Blender's base contrast.
+inline constexpr std::array<AgxLookParameters, kAgxLookCount - 1> kDefaultAgxLooks{{
+    {.contrast = 2.4}}};
+
+// A non-standard look's place in ToneMapperParameters::agxLooks.
+[[nodiscard]] constexpr bool IsAgxLookSlot(AgxLook look) noexcept
+{
+    return look != AgxLook::standard && static_cast<std::size_t>(look) < kAgxLookCount;
+}
+
+[[nodiscard]] constexpr std::size_t AgxLookSlot(AgxLook look) noexcept
+{
+    return static_cast<std::size_t>(look) - 1U;
+}
+
 // Plain persisted/live values only. D3D resources and publication state do not
 // belong here.
 struct ToneMapperParameters
@@ -125,8 +168,46 @@ struct ToneMapperParameters
     double gt7ToeStrength{1.28};
     double gt7ShoulderStart{0.444};
     double gt7ColorBlend{0.6};
+    // The selected AgX look; the agx* values above are the standard look's.
+    AgxLook agxLook{AgxLook::standard};
+    std::array<AgxLookParameters, kAgxLookCount - 1> agxLooks{kDefaultAgxLooks};
     bool operator==(const ToneMapperParameters&) const = default;
 };
+
+[[nodiscard]] constexpr AgxLookParameters StandardAgxParameters(
+    const ToneMapperParameters& parameters) noexcept
+{
+    return {parameters.agxMiddleGrayEv, parameters.agxContrast,
+        parameters.agxHdrPurity, parameters.agxHdrShoulderPower};
+}
+
+// The selected look's settings. Validation rejects a look outside the
+// enumeration before anything reads them.
+[[nodiscard]] constexpr AgxLookParameters SelectedAgxParameters(
+    const ToneMapperParameters& parameters) noexcept
+{
+    return IsAgxLookSlot(parameters.agxLook) ?
+        parameters.agxLooks[AgxLookSlot(parameters.agxLook)] :
+        StandardAgxParameters(parameters);
+}
+
+// Copies the selected look and only its settings, so an AgX table's key ignores
+// every other look.
+constexpr void CopySelectedAgxParameters(
+    const ToneMapperParameters& source, ToneMapperParameters& destination) noexcept
+{
+    destination.agxLook = source.agxLook;
+    if (IsAgxLookSlot(source.agxLook))
+    {
+        const auto slot = AgxLookSlot(source.agxLook);
+        destination.agxLooks[slot] = source.agxLooks[slot];
+        return;
+    }
+    destination.agxMiddleGrayEv = source.agxMiddleGrayEv;
+    destination.agxContrast = source.agxContrast;
+    destination.agxHdrPurity = source.agxHdrPurity;
+    destination.agxHdrShoulderPower = source.agxHdrShoulderPower;
+}
 
 // SDR operator defaults, tuned in game separately from the HDR defaults.
 inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
@@ -145,10 +226,7 @@ inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
         active.acesLookStrength = parameters.acesLookStrength;
         break;
     case ProductionToneMapperAlgorithm::agX:
-        active.agxMiddleGrayEv = parameters.agxMiddleGrayEv;
-        active.agxContrast = parameters.agxContrast;
-        active.agxHdrPurity = parameters.agxHdrPurity;
-        active.agxHdrShoulderPower = parameters.agxHdrShoulderPower;
+        CopySelectedAgxParameters(parameters, active);
         break;
     case ProductionToneMapperAlgorithm::gt7:
         active.gt7ToeStrength = parameters.gt7ToeStrength;
@@ -235,6 +313,7 @@ enum class HdrSettingsValidationError : std::uint8_t
 {
     none,
     unsupportedAlgorithm,
+    unsupportedAgxLook,
     unsupportedColorGradingMethod,
     unsupportedColorGradingCurve,
     displayPeakOutOfRange,

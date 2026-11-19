@@ -102,6 +102,7 @@ function Assert-Fo4HdrAgxNotices {
             "CustomToneMappingURP",
             "Copyright (c) 2025 Akihiro Noguchi",
             "Copyright 2013 Colour Developers",
+            "Copyright Contributors to the OpenColorIO Project.",
             "MIT",
             "BSD-3-Clause"
     )) {
@@ -129,6 +130,10 @@ function Assert-Fo4HdrAgxAuthority {
         @{
             Path = "Runtime/Baker/ColorUtility.cs"
             Blob = "533b91c279e8929cc9f2097edd647568de4e0685"
+        },
+        @{
+            Path = "Runtime/Baker/AgX/AgXLook.cs"
+            Blob = "056c7c3ae44329f4c3885a566c1ea626c9717815"
         }
     )
     $expectedIdentity = [ordered]@{

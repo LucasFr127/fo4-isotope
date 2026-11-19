@@ -2,6 +2,7 @@
 
 #include "../UnitTestSuite.hpp"
 
+#include "OperatorLutLattice.hpp"
 #include "OperatorLutWorker.hpp"
 #include "TestHarness.hpp"
 #include <Windows.h>
@@ -43,6 +44,18 @@ void TestOperatorParameterMatching(const OperatorLutBuildRequest& desired)
             inactiveMismatch, parameterDesired, true) ==
             OperatorLutCompletionAction::publish);
     }
+    // An AgX table ignores every look but the selected one.
+    auto agx = desired;
+    agx.algorithm = ProductionToneMapperAlgorithm::agX;
+    agx.toneMapperParameters = {};
+    auto otherLook = agx;
+    otherLook.toneMapperParameters.agxLooks[AgxLookSlot(AgxLook::punchy)].contrast = 2.3;
+    FO4HDR_CHECK(ClassifyOperatorLutCompletion(otherLook, agx, true) ==
+        OperatorLutCompletionAction::publish);
+    auto selectedLook = agx;
+    selectedLook.toneMapperParameters.agxLook = AgxLook::punchy;
+    FO4HDR_CHECK(ClassifyOperatorLutCompletion(selectedLook, agx, true) ==
+        OperatorLutCompletionAction::retire);
 }
 
 void TestOperatorLutDeviceReplacementTransitions()
@@ -169,6 +182,12 @@ void TestOperatorLutWorkerAndPreparedCache()
     if (!prepared) return;
     FO4HDR_CHECK(TakeFailedOperatorLutBuildGeneration() == 0);
     FO4HDR_CHECK(PreparedOperatorLutMatches(prepared->data, request));
+    // A valid table at another lattice edge never publishes.
+    const auto candidate = BuildOperatorLutAtEdge({.algorithm = request.algorithm,
+        .displayPeakNits = request.displayPeakNits,
+        .edge = QualifiedOperatorLutEdge(request.algorithm, request.target) + 1U});
+    FO4HDR_CHECK(candidate.IsValid());
+    FO4HDR_CHECK(!PreparedOperatorLutMatches(candidate, request));
     const auto* coefficients = prepared->data.rgba16.data();
     ++request.deviceGeneration;
     ++request.settingsGeneration;
@@ -225,6 +244,19 @@ void TestSdrOperatorLutRequests()
     auto hdrAtWhite = sdr;
     hdrAtWhite.target = OperatorLutTarget::hdr10;
     FO4HDR_CHECK(!PreparedOperatorLutMatches(prepared->data, hdrAtWhite));
+}
+
+// An AgX look's table publishes only at that look's own edge, not at Default's.
+void TestAgxLookTableEdges()
+{
+    OperatorLutBuildRequest punchy{.algorithm = ProductionToneMapperAlgorithm::agX, .displayPeakNits = 1000.0};
+    punchy.toneMapperParameters.agxLook = AgxLook::punchy;
+    const auto parameters = ActiveToneMapperParameters(punchy.algorithm, punchy.toneMapperParameters);
+    const auto own = BuildOperatorLut(punchy.algorithm, punchy.displayPeakNits, parameters);
+    const auto atDefaultEdge = BuildOperatorLutAtEdge({.algorithm = punchy.algorithm,
+        .displayPeakNits = punchy.displayPeakNits, .parameters = parameters, .edge = kAgxOperatorLutEdge});
+    FO4HDR_CHECK(PreparedOperatorLutMatches(own, punchy));
+    FO4HDR_CHECK(atDefaultEdge.IsValid() && !PreparedOperatorLutMatches(atDefaultEdge, punchy));
 }
 
 }  // namespace fo4hdr::tests

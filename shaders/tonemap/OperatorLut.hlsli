@@ -181,8 +181,14 @@ float3 Fo4HdrSampleOperatorLut(
     // The production black endpoint bypasses the coefficient spline, which
     // otherwise reconstructs black by cancelling quantized coefficients with
     // adapter-dependent residuals. Preserve only exact black, never a dark band
-    // or an individual zero channel of a colored input.
-    if (all(sceneLinear == 0.0f)) return 0.0f.xxx;
+    // or an individual zero channel of a colored input. A table whose black is
+    // lifted holds zero alpha and looks its black up like any other input; only
+    // exact black reads that alpha.
+    bool blackEndpoint = false;
+    [branch]
+    if (all(sceneLinear == 0.0f))
+        blackEndpoint = operatorLut.Load(int4(0, 0, 0, 0)).a > 0.5f;
+    if (blackEndpoint) return 0.0f.xxx;
     float3 encoded = log2(sceneLinear + kInputOffset);
     const float center = shaperParameters.x;
     const float width = productionMode == 3u ? 2.5f :

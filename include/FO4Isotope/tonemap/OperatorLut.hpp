@@ -23,7 +23,15 @@ inline constexpr std::uint32_t kGt7OperatorLutEdge{64};
 inline constexpr std::uint32_t kSdrAces2OperatorLutEdge{58};
 inline constexpr std::uint32_t kSdrAgxOperatorLutEdge{49};
 inline constexpr std::uint32_t kSdrGt7OperatorLutEdge{53};
+// Each AgX look's HDR and SDR edges, in look order, by the same full-range
+// rule; Punchy qualifies at the HDR minimum.
+inline constexpr std::array<std::array<std::uint32_t, 2>, kAgxLookCount> kAgxLookOperatorLutEdges{{
+    {kAgxOperatorLutEdge, kSdrAgxOperatorLutEdge}, {64, 48}}};
 inline constexpr std::uint32_t kOperatorLutCoefficientPadding{2};
+// A valid table may hold any edge in this range, so qualification can measure
+// candidates; the renderer publishes only the measured edge.
+inline constexpr std::uint32_t kMinimumOperatorLutEdge{16};
+inline constexpr std::uint32_t kMaximumOperatorLutEdge{128};
 inline constexpr double kOperatorLutSceneMaximum{65504.0};
 
 [[nodiscard]] std::uint32_t OperatorLutEdge(
@@ -44,6 +52,12 @@ enum class OperatorLutTarget : std::uint8_t
     hdr10,
     sdr
 };
+
+// The measured edge a table for this target and AgX look renders with; each
+// look has its own.
+[[nodiscard]] std::uint32_t QualifiedOperatorLutEdge(
+    ProductionToneMapperAlgorithm algorithm, OperatorLutTarget target,
+    AgxLook look = AgxLook::standard) noexcept;
 
 // Fixed white of each operator's SDR configuration in nits: ACES2 100, AgX
 // 203 and GT7 250. Zero for any other algorithm.

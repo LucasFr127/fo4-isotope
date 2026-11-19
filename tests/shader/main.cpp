@@ -10,12 +10,17 @@
 #include <iostream>
 #include <string_view>
 #include <tuple>
+#include <utility>
 
 namespace fo4hdr::tests::gpu {
 
 constexpr auto kSectionNames = std::to_array<std::string_view>({
     "operator-lut",
     "sdr-operator-recommendations",
+    "operator-lut-edges",
+    "operator-lut-peaks",
+    "hdr-operator-recommendations",
+    "agx-look-recommendations",
     "context-query-safety",
 #if !defined(FO4HDR_DISABLE_FRAME_TRACE)
     "frame-trace",
@@ -81,16 +86,29 @@ struct ShippingShaderRun
     {
         return !options.filtering || std::find(kSectionNames.begin(), kSectionNames.end(), options.filter) != kSectionNames.end();
     }
+    // LUT-size qualification runs only when named.
+    void RunQualification(Device& device)
+    {
+        using Run = int (*)(ID3D11Device&, ID3D11DeviceContext&);
+        constexpr std::array<std::pair<std::string_view, Run>, 5> runs{{
+            {"sdr-operator-recommendations", SweepSdrOperatorRecommendations},
+            {"operator-lut-edges", [](ID3D11Device&, ID3D11DeviceContext&) { return SearchOperatorLutEdges(); }},
+            {"operator-lut-peaks", VerifyOperatorLutPeaks},
+            {"hdr-operator-recommendations", SweepHdrOperatorRecommendations},
+            {"agx-look-recommendations", SweepAgxLookRecommendations}}};
+        for (const auto& run : runs)
+            if (options.filter == run.first)
+                RunSection(options.filter, run.first, [&] {
+                    g_failures += run.second(*device.device.Get(), *device.context.Get());
+                });
+    }
     void RunDefault(Device& device)
     {
         RunSection(options.filter, "operator-lut", [&] {
             g_failures += VerifyOperatorLutSampling(
                 *device.device.Get(), *device.context.Get(), false);
         });
-        if (options.filter == "sdr-operator-recommendations")
-            RunSection(options.filter, "sdr-operator-recommendations", [&] {
-                g_failures += SweepSdrOperatorRecommendations(*device.device.Get(), *device.context.Get());
-            });
+        RunQualification(device);
         RunSection(options.filter, "context-query-safety", VerifyContextQuerySafety);
         RunSection(options.filter, "module-exports", VerifyLoadedModuleExports);
 #if !defined(FO4HDR_DISABLE_FRAME_TRACE)

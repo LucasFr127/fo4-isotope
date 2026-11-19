@@ -214,7 +214,12 @@ enum class SettingField : std::size_t
     sdrEnabled,
     sdrOperatorWeatherResponse,
     renderPrecision,
-    hostedPresentation
+    hostedPresentation,
+    agxLook,
+    punchyMiddleGrayEv,
+    punchyContrast,
+    punchyHdrPurity,
+    punchyHdrShoulderPower
 };
 
 // Which sections hold a key: a switch or HDR-only section, both an HDR
@@ -281,6 +286,18 @@ constexpr SettingKey kSettingKeys[]{
     {"AgX", "ColorResponse", SettingField::agxHdrPurity, SettingProfile::shared,
         "# Color Response: 0.25 to 0.60.", nullptr, "HdrColorResponse"},
     {"AgX", "ShoulderPower", SettingField::agxHdrShoulderPower, SettingProfile::hdr,
+        "# Highlight Shoulder, HDR only: 1.75 to 2.25."},
+    {"AgX", "Look", SettingField::agxLook, SettingProfile::shared,
+        "# Look: Default or Punchy. Each look keeps its own settings in its section\n"
+        "# below; the keys above are Default's."},
+    {"AgXPunchy", "MiddleGrayOffsetEV", SettingField::punchyMiddleGrayEv, SettingProfile::shared,
+        "# Punchy: Blender's AgX Punchy. Middle Gray: -0.5 to 0.5 EV.",
+        "# Punchy: Blender's AgX Punchy. Middle Gray: -0.5 to 0 EV."},
+    {"AgXPunchy", "Contrast", SettingField::punchyContrast, SettingProfile::shared,
+        "# Curve Contrast: 2.2 to 3.0."},
+    {"AgXPunchy", "ColorResponse", SettingField::punchyHdrPurity, SettingProfile::shared,
+        "# Color Response: 0.25 to 0.60."},
+    {"AgXPunchy", "ShoulderPower", SettingField::punchyHdrShoulderPower, SettingProfile::hdr,
         "# Highlight Shoulder, HDR only: 1.75 to 2.25."},
     {"GT7", "ToeStrength", SettingField::gt7ToeStrength, SettingProfile::shared,
         "# Shadow Toe: 1.0 to 1.5."},
@@ -426,6 +443,7 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrToneMapper", "ToneMapper"},
     SdrProfileSection{"SdrACES2", "ACES2"},
     SdrProfileSection{"SdrAgX", "AgX"},
+    SdrProfileSection{"SdrAgXPunchy", "AgXPunchy"},
     SdrProfileSection{"SdrGT7", "GT7"},
     SdrProfileSection{"SdrImage", "Image"},
     SdrProfileSection{"SdrSelectiveColor", "SelectiveColor"},
@@ -516,11 +534,28 @@ enum class RenderPass : std::uint8_t
     return found == std::end(targets) ? nullptr : found->value;
 }
 
+// Each AgX look's own settings.
+[[nodiscard]] double* AgxLookNumericTarget(HdrSettings& configuration,
+    SettingField key) noexcept
+{
+    auto& punchy = configuration.toneMapperParameters.agxLooks[AgxLookSlot(AgxLook::punchy)];
+    struct Target { SettingField key; double* value; };
+    const Target targets[]{
+        {SettingField::punchyMiddleGrayEv, &punchy.middleGrayEv},
+        {SettingField::punchyContrast, &punchy.contrast},
+        {SettingField::punchyHdrPurity, &punchy.hdrPurity},
+        {SettingField::punchyHdrShoulderPower, &punchy.hdrShoulderPower},
+    };
+    const auto found = std::ranges::find(targets, key, &Target::key);
+    return found == std::end(targets) ? nullptr : found->value;
+}
+
 // Creative controls shared by the HDR settings and the SDR profile.
 [[nodiscard]] double* ProfileNumericTarget(HdrSettings& configuration,
     SettingField key) noexcept
 {
     if (auto* weather = WeatherNumericTarget(configuration, key)) return weather;
+    if (auto* look = AgxLookNumericTarget(configuration, key)) return look;
     auto& regions = configuration.selectiveColor.regions;
     struct Target { SettingField key; double* value; };
     const Target targets[]{
@@ -616,6 +651,10 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::agxContrast, {kMinimumAgxContrast, kMaximumAgxContrast}},
     {SettingField::agxHdrPurity, {kMinimumAgxHdrPurity, kMaximumAgxHdrPurity}},
     {SettingField::agxHdrShoulderPower, {kMinimumAgxHdrShoulderPower, kMaximumAgxHdrShoulderPower}},
+    {SettingField::punchyMiddleGrayEv, {kMinimumAgxMiddleGrayEv, kMaximumAgxMiddleGrayEv}},
+    {SettingField::punchyContrast, {kMinimumAgxContrast, kMaximumAgxContrast}},
+    {SettingField::punchyHdrPurity, {kMinimumAgxHdrPurity, kMaximumAgxHdrPurity}},
+    {SettingField::punchyHdrShoulderPower, {kMinimumAgxHdrShoulderPower, kMaximumAgxHdrShoulderPower}},
     {SettingField::gt7ToeStrength, {kMinimumGt7ToeStrength, kMaximumGt7ToeStrength}},
     {SettingField::gt7ShoulderStart, {kMinimumGt7ShoulderStart, kMaximumGt7ShoulderStart}},
     {SettingField::gt7ColorBlend, {kMinimumGt7ColorBlend, kMaximumGt7ColorBlend}},
@@ -659,7 +698,8 @@ constexpr ConfigurationRange kConfigurationRanges[]{
 // The HDR ranges with the SDR AgX Middle Gray and GT7 Shoulder Start limits.
 [[nodiscard]] constexpr std::array<double, 2> SdrNumericRange(SettingField key) noexcept
 {
-    if (key == SettingField::agxMiddleGrayEv)
+    constexpr std::array middleGray{SettingField::agxMiddleGrayEv, SettingField::punchyMiddleGrayEv};
+    if (std::ranges::find(middleGray, key) != middleGray.end())
         return {kMinimumAgxMiddleGrayEv, kMaximumSdrAgxMiddleGrayEv};
     if (key == SettingField::gt7ShoulderStart)
         return {kMinimumSdrGt7ShoulderStart, kMaximumGt7ShoulderStart};
@@ -805,6 +845,18 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
     return false;
 }
 
+// A look the menu doesn't offer yet reads as invalid, so the file falls back to Default.
+[[nodiscard]] bool ParseAgxLook(std::string_view text, AgxLook& target, bool sdr) noexcept
+{
+    for (const auto look : {AgxLook::standard, AgxLook::punchy})
+    {
+        if (!IsSelectableAgxLook(look, sdr) || !EqualsIgnoreCase(text, ToString(look))) continue;
+        target = look;
+        return true;
+    }
+    return false;
+}
+
 [[nodiscard]] bool ParseRenderPrecision(std::string_view text, RenderPrecision& target) noexcept
 {
     for (const auto precision :
@@ -847,15 +899,13 @@ struct AppliedValue
     return flag != nullptr && *flag ? "1" : "0";
 }
 
-[[nodiscard]] AppliedValue ApplySetting(PluginConfiguration& stored,
-    const SettingKey& key, bool sdr, std::string_view text)
+// A setting that takes a name, such as a tone mapper; nullopt for any other.
+[[nodiscard]] std::optional<AppliedValue> ApplyNamedValue(PluginConfiguration& stored,
+    SettingField field, bool sdr, std::string_view text)
 {
-    if (auto* number = KeyNumber(stored, key.field, sdr))
-        return ApplyNumber(*number, text,
-            sdr ? SdrNumericRange(key.field) : NumericRange(key.field), IsPreciseNumber(key.field));
     auto& profile = Profile(stored, sdr);
     AppliedValue applied{};
-    switch (key.field)
+    switch (field)
     {
     case SettingField::algorithm:
         applied.accepted = ParseAlgorithm(text, profile.productionAlgorithm, sdr);
@@ -869,11 +919,23 @@ struct AppliedValue
     case SettingField::renderPrecision:
         applied.accepted = ParseRenderPrecision(text, stored.renderPrecision);
         break;
-    default:
-        applied.accepted = ApplyFlag(stored, key.field, sdr, text);
+    case SettingField::agxLook:
+        applied.accepted = ParseAgxLook(text, profile.toneMapperParameters.agxLook, sdr);
         break;
+    default:
+        return std::nullopt;
     }
     return applied;
+}
+
+[[nodiscard]] AppliedValue ApplySetting(PluginConfiguration& stored,
+    const SettingKey& key, bool sdr, std::string_view text)
+{
+    if (auto* number = KeyNumber(stored, key.field, sdr))
+        return ApplyNumber(*number, text,
+            sdr ? SdrNumericRange(key.field) : NumericRange(key.field), IsPreciseNumber(key.field));
+    if (const auto named = ApplyNamedValue(stored, key.field, sdr, text)) return *named;
+    return {.accepted = ApplyFlag(stored, key.field, sdr, text)};
 }
 
 [[nodiscard]] std::string FormatSetting(PluginConfiguration& stored,
@@ -888,6 +950,7 @@ struct AppliedValue
     case SettingField::colorGradingMethod: return std::string(ToString(profile.colorGradingMethod));
     case SettingField::colorGradingCurve: return std::string(ToString(profile.colorGradingCurve));
     case SettingField::renderPrecision: return std::string(ToString(stored.renderPrecision));
+    case SettingField::agxLook: return std::string(ToString(profile.toneMapperParameters.agxLook));
     default: return FormatFlag(stored, key.field, sdr);
     }
 }
@@ -1172,6 +1235,16 @@ std::string_view ToString(
     {
     case ColorGradingCurve::gamma22: return "Gamma22";
     case ColorGradingCurve::srgb: return "sRGB";
+    }
+    return "unknown";
+}
+
+std::string_view ToString(AgxLook look) noexcept
+{
+    switch (look)
+    {
+    case AgxLook::standard: return "Default";
+    case AgxLook::punchy: return "Punchy";
     }
     return "unknown";
 }

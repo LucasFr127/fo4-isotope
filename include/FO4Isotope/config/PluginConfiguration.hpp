@@ -127,6 +127,7 @@ void IgnoreHostedPresentation(PluginConfigurationResult& configuration) noexcept
     ColorGradingMethod method) noexcept;
 [[nodiscard]] std::string_view ToString(
     ColorGradingCurve curve) noexcept;
+[[nodiscard]] std::string_view ToString(AgxLook look) noexcept;
 [[nodiscard]] std::string_view ToString(
     RenderPrecision precision) noexcept;
 [[nodiscard]] std::string_view ToString(
