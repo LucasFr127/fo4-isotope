@@ -18,8 +18,7 @@ extern std::atomic<bool> g_hostedHdrActive;
 // module's export, resolved once per device generation and asked once per Present.
 struct HostedPresentationState
 {
-    using Query = bool (*)(HostHdrOutputState*) noexcept;
-    Query query{};
+    CS_GetHdrOutputStateFn query{};
     // Hosted HDR can follow the host's live HDR setting this device generation.
     std::atomic<bool> available{};
     // The device generation's SDR mode inputs, for a later switch.

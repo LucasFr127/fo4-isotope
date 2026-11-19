@@ -110,11 +110,11 @@ struct PresentationResizeHookScope
 
 void VerifyLoadedModuleExports()
 {
-    FO4HDR_WARP_CHECK(LoadedModuleExports("GetProcAddress"));
-    FO4HDR_WARP_CHECK(!LoadedModuleExports("FO4IsotopeNoSuchExport"));
-    FO4HDR_WARP_CHECK(!LoadedModuleExports(nullptr));
+    FO4HDR_WARP_CHECK(FindLoadedModuleExport("GetProcAddress") != nullptr);
+    FO4HDR_WARP_CHECK(FindLoadedModuleExport("FO4IsotopeNoSuchExport") == nullptr);
+    FO4HDR_WARP_CHECK(FindLoadedModuleExport(nullptr) == nullptr);
     // The suite's HDR coverage depends on running without the ENB SDK export.
-    FO4HDR_WARP_CHECK(!LoadedModuleExports("ENBGetSDKVersion"));
+    FO4HDR_WARP_CHECK(FindLoadedModuleExport("ENBGetSDKVersion") == nullptr);
 }
 
 // An HDR add-on below the hook may answer the R10 request with an FP16 chain;

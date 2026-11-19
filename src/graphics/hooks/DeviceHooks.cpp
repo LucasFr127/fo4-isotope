@@ -694,16 +694,17 @@ HdrCandidateRejection ClassifyCreatedHdrCandidate(IDXGISwapChain* swapChain, ID3
     return HdrCandidateRejection::none;
 }
 
-bool LoadedModuleExports(const char* symbol) noexcept
+FARPROC FindLoadedModuleExport(const char* symbol) noexcept
 {
     std::array<HMODULE, 1024> modules{};
     DWORD needed{};
     if (symbol == nullptr || !K32EnumProcessModules(GetCurrentProcess(), modules.data(),
             static_cast<DWORD>(sizeof(modules)), &needed))
-        return false;
+        return nullptr;
     const auto count = std::min<std::size_t>(needed / sizeof(HMODULE), modules.size());
-    return std::any_of(modules.begin(), modules.begin() + count,
-        [symbol](HMODULE module) { return module != nullptr && GetProcAddress(module, symbol) != nullptr; });
+    for (const auto module : std::span{modules}.first(count))
+        if (const auto address = module ? GetProcAddress(module, symbol) : nullptr) return address;
+    return nullptr;
 }
 
 struct D3dCreationRequest
@@ -801,7 +802,7 @@ private:
     {
         const auto& description = *request_.description;
         candidateDecision_ = DecideHdrCandidate({
-            .enbDetected = LoadedModuleExports("ENBGetSDKVersion"),
+            .enbDetected = FindLoadedModuleExport("ENBGetSDKVersion") != nullptr,
             .displayHdr10 = DisplayHdr10(description.OutputWindow),
             .facadeRequired = g_configuration.productionRequested,
             .facadeDescriptorSupported = PresentationFacadeDescriptorSupported(description)});
@@ -947,7 +948,7 @@ private:
         // SDR mode or hosted HDR is ready before the renderer publishes.
         PrepareLatchedModes({.requested = g_configuration.sdrEnabled,
             .hdrPathRequested = HdrPathRequested(), .hdrCandidate = candidateDecision_,
-            .enbDetected = LoadedModuleExports("ENBGetSDKVersion"),
+            .enbDetected = FindLoadedModuleExport("ENBGetSDKVersion") != nullptr,
             .hdrChainCreated = hdrDescriptor_, .hdrInstallFailed = hdrInstallFailed_,
             .configurationDefaults = g_configuration.configurationDefaults},
             *request_.swapChain, *request_.device);

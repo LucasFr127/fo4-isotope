@@ -5,14 +5,10 @@
 #include "GraphicsDiagnostics.hpp"
 #include "LiveSettings.hpp"
 #include "RendererLifetime.hpp"
+#include "hooks/DeviceHooks.hpp"
 #include "resources/ReplacementShaders.hpp"
 #include "FO4Isotope/ui/SettingsMenu.hpp"
-#include <Windows.h>
-#include <psapi.h>
 #include <wrl/client.h>
-#include <algorithm>
-#include <array>
-#include <cstddef>
 
 namespace fo4hdr {
 using Microsoft::WRL::ComPtr;
@@ -21,23 +17,6 @@ std::atomic<bool> g_hostedHdrActive{};
 HostedPresentationState g_hostedState;
 
 namespace {
-
-// The first loaded module's export of that name, or null.
-[[nodiscard]] FARPROC FindLoadedModuleExport(const char* symbol) noexcept
-{
-    std::array<HMODULE, 1024> modules{};
-    DWORD needed{};
-    if (!K32EnumProcessModules(GetCurrentProcess(), modules.data(),
-            static_cast<DWORD>(sizeof(modules)), &needed))
-        return nullptr;
-    const auto count = std::min<std::size_t>(needed / sizeof(HMODULE), modules.size());
-    for (std::size_t index = 0; index < count; ++index)
-    {
-        if (modules[index] == nullptr) continue;
-        if (const auto address = GetProcAddress(modules[index], symbol)) return address;
-    }
-    return nullptr;
-}
 
 // The host's HDR container reports R8G8B8A8_UNORM while its back buffer is FP16.
 struct HostedChainFormats
@@ -74,7 +53,7 @@ struct HostedLatch
     g_hostedState.query = nullptr;
     // Hosted SDR asks too: SDR mode yields while the host shows HDR.
     if (!g_configuration.hostedPresentation) return latch;
-    g_hostedState.query = reinterpret_cast<HostedPresentationState::Query>(
+    g_hostedState.query = reinterpret_cast<CS_GetHdrOutputStateFn>(
         FindLoadedModuleExport(kHostStateQueryExport));
     latch.answered = g_hostedState.query != nullptr && g_hostedState.query(&latch.state);
     const auto* answer = latch.answered ? &latch.state : nullptr;
