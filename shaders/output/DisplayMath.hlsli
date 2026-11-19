@@ -64,6 +64,9 @@ float3 Fo4HdrEncodeHostedScene(float3 relativeBt2020, bool contain709)
         if (luminance <= 0.0f) linear709 = 0.0f;
         else if (lowest < 0.0f)
             linear709 = luminance + (linear709 - luminance) * (luminance / (luminance - lowest));
+        // The contraction cancels the lowest channel only up to rounding, which
+        // hardware can leave just below zero.
+        linear709 = max(linear709, 0.0f);
     }
     const float3 encoded = pow(abs(linear709), 1.0f / 2.2f);
     return linear709 < 0.0f ? -encoded : encoded;

@@ -97,9 +97,11 @@ namespace {
     const double lowest = std::min({value.red, value.green, value.blue});
     if (lowest >= 0.0) return value;
     const double scale = luminance / (luminance - lowest);
-    return {luminance + (value.red - luminance) * scale,
-        luminance + (value.green - luminance) * scale,
-        luminance + (value.blue - luminance) * scale};
+    // The contraction zeroes the lowest channel only up to rounding.
+    const auto contract = [luminance, scale](double channel) {
+        return std::max(luminance + (channel - luminance) * scale, 0.0);
+    };
+    return {contract(value.red), contract(value.green), contract(value.blue)};
 }
 
 [[nodiscard]] double EncodeSignedGamma22(double value) noexcept
