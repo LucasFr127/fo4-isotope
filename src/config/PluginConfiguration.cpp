@@ -292,7 +292,8 @@ constexpr SettingKey kSettingKeys[]{
     {"Performance", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global,
         "# Render Precision, HDR only: High, Medium or Low; applies at game start. Medium keeps\n"
         "# the two lighting buffers and Low every render target at the game's own 11-bit instead\n"
-        "# of 16-bit: half the memory per target, with possible banding in smooth gradients."},
+        "# of 16-bit: half the memory per target, with possible banding in smooth gradients.\n"
+        "# Hosted Presentation keeps the game's own precision."},
     {"Image", "ColorGradingMethod", SettingField::colorGradingMethod, SettingProfile::hdr,
         "# Grading Method, HDR only: RgbRatio or Affine."},
     {"Image", "ColorGradingCurve", SettingField::colorGradingCurve, SettingProfile::hdr,
