@@ -7,17 +7,10 @@
 #define FO4HDR_SDR_OPERATOR_OUTPUT 0
 #endif
 
-// These dimensions and the ACES2 shaper width must match the CPU lattice and
-// coefficient texture.
+// The ACES2 shaper width must match the CPU lattice.
 #if FO4HDR_SDR_OPERATOR_OUTPUT
-static const float kFo4HdrAces2OperatorLutEdge = 58.0f;
-static const float kFo4HdrAgxOperatorLutEdge = 49.0f;
-static const float kFo4HdrGt7OperatorLutEdge = 53.0f;
 static const float kFo4HdrAces2ShaperWidth = 3.0f;
 #else
-static const float kFo4HdrAces2OperatorLutEdge = 94.0f;
-static const float kFo4HdrAgxOperatorLutEdge = 66.0f;
-static const float kFo4HdrGt7OperatorLutEdge = 64.0f;
 static const float kFo4HdrAces2ShaperWidth = 2.0f;
 #endif
 
@@ -180,9 +173,6 @@ float3 Fo4HdrSampleOperatorLut(
     float displayPeakNits, float2 shaperParameters)
 {
     const float kInputOffset = 1.0f / 65536.0f;
-    const float kEdge = productionMode == 1u ?
-        kFo4HdrAces2OperatorLutEdge : (productionMode == 2u ?
-            kFo4HdrAgxOperatorLutEdge : kFo4HdrGt7OperatorLutEdge);
 
     sceneLinear = float3(
         Fo4HdrSanitizeOperatorInput(sceneLinear.r, productionMode),
@@ -203,11 +193,16 @@ float3 Fo4HdrSampleOperatorLut(
     [branch]
     if (productionMode >= 1u && productionMode <= 3u)
     {
+        // The immutable texture is exactly the padded lattice, so its size is
+        // the edge and cannot disagree with the table it holds.
+        uint textureWidth, textureHeight, textureDepth;
+        operatorLut.GetDimensions(textureWidth, textureHeight, textureDepth);
+        const float textureEdge = (float)textureWidth;
         // Eight grouped trilinear reads reconstruct the padded coefficient
         // lattice for the complete selected operator.
         mapped = Fo4HdrSampleOperatorCoefficientLut(
-            operatorLut, operatorSampler, shaped, kEdge,
-            kEdge + 2.0f);
+            operatorLut, operatorSampler, shaped, textureEdge - 2.0f,
+            textureEdge);
     }
     else
     {
