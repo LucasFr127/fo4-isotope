@@ -59,8 +59,10 @@ try {
         Assert-ToolchainResult 'powerShell' $pinned.powerShell '7.7.0' $true
         Assert-ToolchainResult 'powerShell' $pinned.powerShell '8.0.0' $false
         Assert-ToolchainResult 'powerShell' $pinned.powerShell '70.0.0' $false
-        Assert-ToolchainResult 'msvcCompiler' $pinned.msvc.compilerVersion '19.52.0' $false
-        Assert-ToolchainResult 'msvcTools' $pinned.msvc.toolsVersion '14.52.0' $false
+        Assert-ToolchainResult 'msvcCompiler' $pinned.msvc.compilerVersion '19.52.0' ($policy -eq 'hosted-ci')
+        Assert-ToolchainResult 'msvcTools' $pinned.msvc.toolsVersion '14.52.0' ($policy -eq 'hosted-ci')
+        Assert-ToolchainResult 'msvcCompiler' $pinned.msvc.compilerVersion '20.0.0' $false
+        Assert-ToolchainResult 'msvcTools' $pinned.msvc.toolsVersion '15.0.0' $false
         Assert-ToolchainResult 'git' $pinned.git '2.55.0.windows.99' $true
         Assert-ToolchainResult 'git' $pinned.git 'unknown' $false
         foreach ($case in @(
@@ -80,7 +82,8 @@ try {
         }
         Assert-ConfiguredMsvcResult $pinned.msvc.toolsVersion $pinned.windowsSdk.version $true
         Assert-ConfiguredMsvcResult $env:VCToolsVersion $pinned.windowsSdk.version ($policy -eq 'hosted-ci')
-        Assert-ConfiguredMsvcResult '14.52.0' $pinned.windowsSdk.version $false
+        Assert-ConfiguredMsvcResult '14.52.0' $pinned.windowsSdk.version ($policy -eq 'hosted-ci')
+        Assert-ConfiguredMsvcResult '15.0.0' $pinned.windowsSdk.version $false
         Assert-ConfiguredMsvcResult $pinned.msvc.toolsVersion '10.0.99999.0' $false
         Assert-ConfiguredMsvcResult $pinned.msvc.toolsVersion $pinned.windowsSdk.version $false 23
         foreach ($architecture in @('HostArchitecture', 'TargetArchitecture')) {

@@ -37,8 +37,8 @@
     "hostedCi": {
       "servicingFamilies": {
         "visualStudioInstallation": "18",
-        "msvcCompiler": "19.51",
-        "msvcTools": "14.51",
+        "msvcCompiler": "19",
+        "msvcTools": "14",
         "powerShell": "7"
       },
       "git": "available",

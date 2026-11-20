@@ -87,10 +87,10 @@ jobs:
           $before = @{}
           Get-ChildItem Env: | ForEach-Object { $before[$_.Name] = $_.Value }
           Import-Module (Join-Path $instance.installationPath 'Common7/Tools/Microsoft.VisualStudio.DevShell.dll')
-          $family = $lock.toolchain.hostedCi.servicingFamilies.msvcTools
           $sdk = $lock.toolchain.observed.windowsSdk.version
+          # The image's default toolset loads; bootstrap checks it against the lock's family.
           Enter-VsDevShell -VsInstanceId $instance.instanceId -SkipAutomaticLocation `
-            -DevCmdArguments "-arch=x64 -host_arch=x64 -vcvars_ver=$family -winsdk=$sdk"
+            -DevCmdArguments "-arch=x64 -host_arch=x64 -winsdk=$sdk"
           # Developer-shell changes must survive the next workflow step.
           foreach ($entry in Get-ChildItem Env:) {
             if ($entry.Value -ne $before[$entry.Name]) {
