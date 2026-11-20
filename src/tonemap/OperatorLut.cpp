@@ -247,7 +247,7 @@ struct PreparedOperator
     ProductionToneMapperAlgorithm algorithm, double peak) noexcept
 {
     // HDR ACES2 narrows the arctangent onto the bright saturated colors near its
-    // center; its SDR table keeps the width its 58-knot edge was measured with.
+    // center; its SDR table keeps the width its SDR edges were measured with.
     if (IsAces2Algorithm(algorithm) && peak != kAces2SdrPeakNits) return 2.0;
     return algorithm == ProductionToneMapperAlgorithm::gt7 ? 2.5 : 3.0;
 }
@@ -255,9 +255,9 @@ struct PreparedOperator
 [[nodiscard]] double LogarithmicWeight(
     ProductionToneMapperAlgorithm algorithm, double peak) noexcept
 {
-    // Deep-shadow blues need logarithmic knots: weight 0.4 keeps every HDR AgX
-    // control's full recommended range at 66 knots where 0.3 needed 81, and SDR
-    // AgX's 0.5 keeps its range at 49 where 0.3 needed 73.
+    // Deep-shadow blues need logarithmic knots: under the former 2.4 cap, weight
+    // 0.4 kept every HDR AgX control's full recommended range at 66 knots where
+    // 0.3 needed 81, and SDR AgX's 0.5 kept its range at 49 where 0.3 needed 73.
     if (algorithm == ProductionToneMapperAlgorithm::agX && peak == kAgxSdrPeakNits)
         return 0.5;
     return IsAces2Algorithm(algorithm) ? 0.25 : 0.4;

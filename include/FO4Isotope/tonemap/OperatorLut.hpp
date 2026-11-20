@@ -11,19 +11,19 @@
 
 namespace fo4hdr {
 
-// Every edge here was measured under the former 2.4/4.8 caps and awaits
-// re-measurement under a single limit of 3; until then ACES2's HDR and
-// SDR tables exceed it. HDR grids start at 64 per edge. AgX's is the smallest
-// at which every AgX control keeps its full recommended range, and GT7
-// qualifies at the minimum.
-inline constexpr std::uint32_t kAces2OperatorLutEdge{94};
+// Measured under a single limit of 3, from 64 per edge up to the size
+// cap. ACES2 qualifies only at the cap, under its ceiling, and GT7 at the
+// minimum. AgX's CPU search gives 64, where the hardware sampler loses Curve
+// Contrast 2.20-2.29 at 2000 nits; 66 keeps every AgX control's full range.
+inline constexpr std::uint32_t kAces2OperatorLutEdge{96};
 inline constexpr std::uint32_t kAgxOperatorLutEdge{66};
 inline constexpr std::uint32_t kGt7OperatorLutEdge{64};
 // Smallest measured SDR grids, starting at 32 per edge, at which every SDR
-// control keeps its full recommended range.
-inline constexpr std::uint32_t kSdrAces2OperatorLutEdge{58};
-inline constexpr std::uint32_t kSdrAgxOperatorLutEdge{49};
-inline constexpr std::uint32_t kSdrGt7OperatorLutEdge{53};
+// control keeps its full recommended range. ACES2's CPU search gives 62, where
+// the hardware sampler loses Contrast Look 97-100%; 63-66 lose it on CPU.
+inline constexpr std::uint32_t kSdrAces2OperatorLutEdge{67};
+inline constexpr std::uint32_t kSdrAgxOperatorLutEdge{45};
+inline constexpr std::uint32_t kSdrGt7OperatorLutEdge{52};
 // Each AgX look's HDR and SDR edges, in look order, by the same full-range
 // rule. Punchy's guard rail and its lowest intensities need the larger grids.
 inline constexpr std::array<std::array<std::uint32_t, 2>, kAgxLookCount> kAgxLookOperatorLutEdges{{

@@ -21,7 +21,7 @@ constexpr std::array kReferencePeaks{
     ReferencePeak{400.0, 0.0}, ReferencePeak{430.0, 0.0},
     ReferencePeak{600.0, 0.0}, ReferencePeak{800.0, 0.0},
     ReferencePeak{1000.0, 0.0}, ReferencePeak{1200.0, 0.0},
-    ReferencePeak{1500.0, 0.97}, ReferencePeak{2000.0, 0.93}};
+    ReferencePeak{1500.0, 0.58}, ReferencePeak{2000.0, 0.92}};
 
 struct ControlRange
 {
@@ -30,8 +30,8 @@ struct ControlRange
     double minimum, maximum;
 };
 
-// Measured independently with other controls at defaults; slider limits may later change.
-// Recorded under the former 2.4/4.8 caps; re-measurement under a limit of 3 is pending.
+// Measured independently with other controls at defaults, under a
+// limit of 3 and its ceiling of 5 at the size cap; slider limits may later change.
 constexpr std::array kControlRanges{
     ControlRange{ProductionToneMapperAlgorithm::aces2,
         &ToneMapperParameters::acesLookStrength, 0.0, 1.0},
