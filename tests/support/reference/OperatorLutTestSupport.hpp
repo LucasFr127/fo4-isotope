@@ -44,15 +44,20 @@ private:
     Gt7TransformHandle gt7_;
 };
 
-// Maximum errors use two significant digits with positive ties upward; p99 and
-// the one-unit potential-JND goal remain unrounded. BT.2124 Annex 4 reports 2.363
-// as 2.4; using that precision and these caps for acceptance is project policy,
-// not a standard invisibility threshold.
+// Every limit compares unrounded values. The maximum of 3 follows the display
+// calibration tolerance in BT.2124 Annex 4; applying it to LUTs, and the size
+// cap with its ceiling, is project policy, not a standard invisibility threshold.
 // https://www.itu.int/rec/R-REC-BT.2124-0-201901-I/en
-[[nodiscard]] double OperatorLutMaximumDeltaEItp(
-    ProductionToneMapperAlgorithm algorithm) noexcept;
+inline constexpr std::uint32_t kOperatorLutSizeCapEdge{96};
+inline constexpr double kOperatorLutLimitDeltaEItp{3.0};
+// Guards a table that ships at the size cap against regressions; not a target.
+inline constexpr double kOperatorLutSizeCapCeilingDeltaEItp{5.0};
 inline constexpr double kOperatorLutPercentileDeltaEItp{1.0};
 inline constexpr double kOperatorLutGoalDeltaEItp{1.0};
+
+// The maximum a table at this logical edge may reach: the limit below the size
+// cap, the ceiling at it, and zero above it, where no table may ship.
+[[nodiscard]] double OperatorLutMaximumDeltaEItp(std::uint32_t edge) noexcept;
 
 struct OperatorLutQuality
 {
@@ -62,8 +67,8 @@ struct OperatorLutQuality
     double holdoutP99DeltaEItp{};
     std::uint32_t sampleCount{};
 
-    [[nodiscard]] bool MeetsPracticalLimit(ProductionToneMapperAlgorithm algorithm) const noexcept;
-    [[nodiscard]] bool MeetsFidelityGoal(ProductionToneMapperAlgorithm algorithm) const noexcept;
+    [[nodiscard]] bool MeetsPracticalLimit(std::uint32_t edge) const noexcept;
+    [[nodiscard]] bool MeetsFidelityGoal() const noexcept;
 };
 
 enum class OperatorLutQualityRegion : std::uint8_t

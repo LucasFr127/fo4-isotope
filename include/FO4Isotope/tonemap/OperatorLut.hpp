@@ -11,10 +11,11 @@
 
 namespace fo4hdr {
 
-// Measured HDR logical grids, starting at 64 per edge. AgX's is the smallest at
-// which every AgX control keeps its full recommended range, and GT7 qualifies at
-// the minimum. ACES2's smaller qualifying edges, 87 and 91, sit within 0.08 of
-// its cap.
+// Every edge here was measured under the former 2.4/4.8 caps and awaits
+// re-measurement under a single limit of 3; until then ACES2's HDR and
+// SDR tables exceed it. HDR grids start at 64 per edge. AgX's is the smallest
+// at which every AgX control keeps its full recommended range, and GT7
+// qualifies at the minimum.
 inline constexpr std::uint32_t kAces2OperatorLutEdge{94};
 inline constexpr std::uint32_t kAgxOperatorLutEdge{66};
 inline constexpr std::uint32_t kGt7OperatorLutEdge{64};

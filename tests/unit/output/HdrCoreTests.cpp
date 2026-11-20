@@ -27,6 +27,7 @@ namespace {
 
 using test::EvaluateOperatorLutQuality;
 using test::kOperatorLutPercentileDeltaEItp;
+using test::kOperatorLutSizeCapEdge;
 using test::OperatorLutMaximumDeltaEItp;
 using test::OperatorLutQuality;
 using test::OperatorLutQualityMeasurements;
@@ -246,51 +247,45 @@ void TestOperatorLutMaximumPolicy()
 {
     struct Boundary
     {
-        ProductionToneMapperAlgorithm algorithm;
-        double nominal;
-        double cutoff;
+        std::uint32_t edge;
+        double maximum;
     };
+    // One unrounded limit below the size cap, the regression ceiling at it.
     constexpr std::array boundaries{
-        Boundary{ProductionToneMapperAlgorithm::aces2, 4.8, 4.85},
-        Boundary{ProductionToneMapperAlgorithm::agX, 2.4, 2.45},
-        Boundary{ProductionToneMapperAlgorithm::gt7, 2.4, 2.45}
+        Boundary{kMinimumOperatorLutEdge, 3.0},
+        Boundary{kOperatorLutSizeCapEdge - 1U, 3.0},
+        Boundary{kOperatorLutSizeCapEdge, 5.0}
     };
     const auto infinity = std::numeric_limits<double>::infinity();
     for (const auto boundary : boundaries)
     {
-        FO4HDR_CHECK(OperatorLutMaximumDeltaEItp(boundary.algorithm) == boundary.nominal);
-        OperatorLutQuality quality{true, boundary.nominal, 1.0, 1.0, 2U};
-        FO4HDR_CHECK(quality.MeetsPracticalLimit(boundary.algorithm));
-        quality.maximumDeltaEItp = std::nextafter(boundary.nominal, infinity);
-        FO4HDR_CHECK(quality.MeetsPracticalLimit(boundary.algorithm));
-        quality.maximumDeltaEItp = std::nextafter(boundary.cutoff, 0.0);
-        FO4HDR_CHECK(quality.MeetsPracticalLimit(boundary.algorithm));
-        quality.maximumDeltaEItp = boundary.cutoff;
-        FO4HDR_CHECK(!quality.MeetsPracticalLimit(boundary.algorithm));
-        quality.maximumDeltaEItp = std::nextafter(boundary.cutoff, infinity);
-        FO4HDR_CHECK(!quality.MeetsPracticalLimit(boundary.algorithm));
+        FO4HDR_CHECK(OperatorLutMaximumDeltaEItp(boundary.edge) == boundary.maximum);
+        OperatorLutQuality quality{true, boundary.maximum, 1.0, 1.0, 2U};
+        FO4HDR_CHECK(quality.MeetsPracticalLimit(boundary.edge));
+        quality.maximumDeltaEItp = std::nextafter(boundary.maximum, infinity);
+        FO4HDR_CHECK(!quality.MeetsPracticalLimit(boundary.edge));
     }
-    const auto unknown = static_cast<ProductionToneMapperAlgorithm>(0xFF);
-    FO4HDR_CHECK(OperatorLutMaximumDeltaEItp(unknown) == 0.0);
+    // No table may ship above the size cap, even without error.
     const OperatorLutQuality zeroError{true, 0.0, 0.0, 0.0, 2U};
-    FO4HDR_CHECK(!zeroError.MeetsPracticalLimit(unknown));
-    FO4HDR_CHECK(!zeroError.MeetsFidelityGoal(unknown));
+    FO4HDR_CHECK(OperatorLutMaximumDeltaEItp(kOperatorLutSizeCapEdge + 1U) == 0.0);
+    FO4HDR_CHECK(!zeroError.MeetsPracticalLimit(kOperatorLutSizeCapEdge + 1U));
+    FO4HDR_CHECK(!zeroError.MeetsPracticalLimit(kMaximumOperatorLutEdge));
 }
 
 void TestOperatorLutQualityLimits()
 {
-    constexpr auto algorithm = ProductionToneMapperAlgorithm::gt7;
-    OperatorLutQuality quality{true, OperatorLutMaximumDeltaEItp(algorithm),
+    constexpr auto edge = kOperatorLutSizeCapEdge - 1U;
+    OperatorLutQuality quality{true, OperatorLutMaximumDeltaEItp(edge),
         kOperatorLutPercentileDeltaEItp, kOperatorLutPercentileDeltaEItp, 2U};
-    FO4HDR_CHECK(quality.MeetsPracticalLimit(algorithm));
-    FO4HDR_CHECK(!quality.MeetsFidelityGoal(algorithm));
+    FO4HDR_CHECK(quality.MeetsPracticalLimit(edge));
+    FO4HDR_CHECK(!quality.MeetsFidelityGoal());
     const auto infinity = std::numeric_limits<double>::infinity();
     for (const auto field : {&OperatorLutQuality::broadP99DeltaEItp,
              &OperatorLutQuality::holdoutP99DeltaEItp})
     {
         auto exceeded = quality;
         exceeded.*field = std::nextafter(exceeded.*field, infinity);
-        FO4HDR_CHECK(!exceeded.MeetsPracticalLimit(algorithm));
+        FO4HDR_CHECK(!exceeded.MeetsPracticalLimit(edge));
     }
     for (const auto field : {&OperatorLutQuality::maximumDeltaEItp,
              &OperatorLutQuality::broadP99DeltaEItp,
@@ -298,17 +293,17 @@ void TestOperatorLutQualityLimits()
     {
         auto invalid = quality;
         invalid.*field = std::numeric_limits<double>::quiet_NaN();
-        FO4HDR_CHECK(!invalid.MeetsPracticalLimit(algorithm));
+        FO4HDR_CHECK(!invalid.MeetsPracticalLimit(edge));
     }
     quality.maximumDeltaEItp = 1.0;
-    FO4HDR_CHECK(quality.MeetsFidelityGoal(algorithm));
+    FO4HDR_CHECK(quality.MeetsFidelityGoal());
     quality.maximumDeltaEItp = std::nextafter(1.0, infinity);
-    FO4HDR_CHECK(!quality.MeetsFidelityGoal(algorithm));
+    FO4HDR_CHECK(!quality.MeetsFidelityGoal());
     quality.available = false;
-    FO4HDR_CHECK(!quality.MeetsPracticalLimit(algorithm));
+    FO4HDR_CHECK(!quality.MeetsPracticalLimit(edge));
     quality.available = true;
     quality.sampleCount = 0U;
-    FO4HDR_CHECK(!quality.MeetsPracticalLimit(algorithm));
+    FO4HDR_CHECK(!quality.MeetsPracticalLimit(edge));
 }
 
 void TestOperatorLutQualityInvalidMeasurements()

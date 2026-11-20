@@ -328,7 +328,7 @@ std::size_t FailingConfiguration(Algorithm algorithm, OperatorLutTarget target,
                           return;
                       const auto lut = fo4hdr::BuildOperatorLutAtEdge(
                           {algorithm, target, configuration.peak, configuration.parameters, edge});
-                      if (!lut.IsValid() || !fo4hdr::test::EvaluateOperatorLutQuality(lut).MeetsPracticalLimit(algorithm))
+                      if (!lut.IsValid() || !fo4hdr::test::EvaluateOperatorLutQuality(lut).MeetsPracticalLimit(edge))
                           failing.store(static_cast<std::size_t>(&configuration - configurations.data()),
                                         std::memory_order_relaxed);
                   });
@@ -366,21 +366,22 @@ bool DefaultsQualify(const EdgeSubject &subject, std::span<const EdgeConfigurati
     const auto failing = FailingConfiguration(subject.algorithm, subject.target, defaults, edge);
     if (failing == defaults.size())
         return true;
-    if (edge == start || edge == fo4hdr::kMaximumOperatorLutEdge)
+    if (edge == start || edge == fo4hdr::test::kOperatorLutSizeCapEdge)
         PrintDefaultsFailure(subject, edge, defaults[failing]);
     return false;
 }
 
-// The smallest edge from the start at which the defaults qualify, and the
-// smallest at which every control also keeps its full range. Each edge whose
-// defaults pass but whose sweep fails names one failing tick.
+// The smallest edge from the start up to the size cap at which the defaults
+// qualify, and the smallest at which every control also keeps its full range;
+// zero when none does. Each edge whose defaults pass but whose sweep fails
+// names one failing tick.
 void SearchEdges(const EdgeSubject &subject, std::uint32_t start)
 {
     const auto [algorithm, target, look] = subject;
     const auto defaults = DefaultConfigurations(subject);
     const auto sweep = SweepConfigurations(subject);
     std::uint32_t defaultsEdge{}, fullRangeEdge{};
-    for (auto edge = start; edge <= fo4hdr::kMaximumOperatorLutEdge && fullRangeEdge == 0U; ++edge) {
+    for (auto edge = start; edge <= fo4hdr::test::kOperatorLutSizeCapEdge && fullRangeEdge == 0U; ++edge) {
         if (!DefaultsQualify(subject, defaults, edge, start))
             continue;
         if (defaultsEdge == 0U)
@@ -421,11 +422,10 @@ int VerifyPeaks(ID3D11Device &device, ID3D11DeviceContext &context, Algorithm al
 
 int SearchOperatorLutEdges()
 {
-    // shortcut: AgX and its looks only, which need sizes now; the standard look's
-    // measured 66 and 49 are the self-check. Add the others to re-measure them.
     for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr}) {
         const auto start = target == OperatorLutTarget::sdr ? 32U : 64U;
-        SearchEdges({Algorithm::agX, target, AgxLook::standard}, start);
+        for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7})
+            SearchEdges({algorithm, target, AgxLook::standard}, start);
         for (const auto look : kQualifiedAgxLooks)
             SearchEdges({Algorithm::agX, target, look}, start);
     }

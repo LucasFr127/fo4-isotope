@@ -186,6 +186,7 @@ void CheckShaperContract(ProductionToneMapperAlgorithm algorithm, double peak)
 struct CorpusStatistics
 {
     double peak;
+    std::uint32_t edge;
     double maximumError{};
     LinearRgb maximumErrorScene{};
     std::size_t maximumErrorChannel{};
@@ -245,7 +246,7 @@ struct CorpusStatistics
             measured.holdoutP99DeltaEItp,
             maximumErrorScene.red, maximumErrorScene.green,
             maximumErrorScene.blue, maximumErrorChannel);
-        FO4HDR_CHECK(measured.MeetsPracticalLimit(algorithm));
+        FO4HDR_CHECK(measured.MeetsPracticalLimit(edge));
         FO4HDR_CHECK(outsideBt709Observed);
         FO4HDR_CHECK(finiteAndContained);
     }
@@ -401,7 +402,7 @@ struct LutTestCase
         corpus.insert(corpus.end(), holdout.begin(), holdout.end());
         FO4HDR_CHECK(broadCount != 0U);
         FO4HDR_CHECK(holdoutCount == 32768U);
-        CorpusStatistics statistics{peak};
+        CorpusStatistics statistics{peak, lut.edge};
         for (std::size_t sampleIndex = 0;
              sampleIndex < corpus.size(); ++sampleIndex)
         {
@@ -422,7 +423,7 @@ struct LutTestCase
             static_cast<unsigned>(parameters.agxLook), peak,
             evaluatedQuality.sampleCount, evaluatedQuality.maximumDeltaEItp,
             evaluatedQuality.broadP99DeltaEItp, evaluatedQuality.holdoutP99DeltaEItp);
-        FO4HDR_CHECK(evaluatedQuality.MeetsPracticalLimit(algorithm));
+        FO4HDR_CHECK(evaluatedQuality.MeetsPracticalLimit(lut.edge));
         FO4HDR_CHECK(evaluatedQuality.sampleCount == 78687U);
         FO4HDR_CHECK(test::Approx(evaluatedQuality.broadP99DeltaEItp,
             independentQuality.broadP99DeltaEItp, 1.0e-8));

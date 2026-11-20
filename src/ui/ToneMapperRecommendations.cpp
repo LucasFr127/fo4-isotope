@@ -31,6 +31,7 @@ struct ControlRange
 };
 
 // Measured independently with other controls at defaults; slider limits may later change.
+// Recorded under the former 2.4/4.8 caps; re-measurement under a limit of 3 is pending.
 constexpr std::array kControlRanges{
     ControlRange{ProductionToneMapperAlgorithm::aces2,
         &ToneMapperParameters::acesLookStrength, 0.0, 1.0},

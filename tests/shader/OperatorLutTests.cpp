@@ -495,8 +495,8 @@ struct OperatorMeasurements
         // Full control ranges remain usable beyond the default-only quality envelope.
         const bool passed = contained && total.available && approximation.available &&
             sampler.available &&
-            (!defaults || (total.MeetsPracticalLimit(algorithm) &&
-                approximation.MeetsPracticalLimit(algorithm) && NeutralPassed()));
+            (!defaults || (total.MeetsPracticalLimit(lut.edge) &&
+                approximation.MeetsPracticalLimit(lut.edge) && NeutralPassed()));
         return {broadMeanError, holdoutMeanError, total, approximation, sampler, defaults, passed};
     }
 
@@ -511,7 +511,7 @@ struct OperatorMeasurements
                   << " worst_input=(" << worst[0] << ',' << worst[1] << ',' << worst[2] << ')'
                   << " channel=" << worstChannel << " actual=" << worstActual << " expected=" << worstExpected
                   << " gpu_total_max_delta_e_itp=" << total.maximumDeltaEItp << '/'
-                  << fo4hdr::test::OperatorLutMaximumDeltaEItp(algorithm)
+                  << fo4hdr::test::OperatorLutMaximumDeltaEItp(lut.edge)
                   << " broad_p99_delta_e_itp=" << total.broadP99DeltaEItp << '/'
                   << fo4hdr::test::kOperatorLutPercentileDeltaEItp
                   << " holdout_p99_delta_e_itp=" << total.holdoutP99DeltaEItp << '/'
@@ -550,7 +550,7 @@ struct OperatorMeasurements
                   << " holdout_p99_delta_e_itp=" << total.holdoutP99DeltaEItp
                   << " cpu_lut_max_delta_e_itp=" << approximation.maximumDeltaEItp
                   << " gpu_sampler_max_delta_e_itp=" << sampler.maximumDeltaEItp
-                  << " quality_warning=" << !total.MeetsPracticalLimit(algorithm)
+                  << " quality_warning=" << !total.MeetsPracticalLimit(lut.edge)
                   << " contained=" << contained << " default_qualification=" << defaults
                   << " gpu_vs_cpu_sampler_max_nits=" << maximumSamplerError
                   << " dark_cpu_approximation_max_pq_codes=" << darkApproximationCodes
@@ -600,13 +600,13 @@ void CheckQualityVerdictPolicy()
         measurements.approximationQuality.Record(0.5, region);
         measurements.samplerQuality.Record(0.5, region);
     }
-    measurements.totalQuality.Record(2.45,
+    measurements.totalQuality.Record(3.01,
         fo4hdr::test::OperatorLutQualityRegion::other);
     CheckQualityVerdict(!measurements.Evaluate().passed,
         "Default GPU total must qualify independently of component errors");
     parameters.gt7ColorBlend = fo4hdr::kMaximumGt7ColorBlend;
     const auto configured = measurements.Evaluate();
-    CheckQualityVerdict(configured.passed && !configured.total.MeetsPracticalLimit(Algorithm::gt7),
+    CheckQualityVerdict(configured.passed && !configured.total.MeetsPracticalLimit(lut.edge),
         "Valid configured quality overruns must remain warning-only");
     measurements.totalQuality.Record(std::numeric_limits<double>::infinity(),
         fo4hdr::test::OperatorLutQualityRegion::other);
@@ -925,8 +925,8 @@ OperatorLutCaseOutcome MeasureOperatorLutCase(ID3D11Device &device, ID3D11Device
         MeasureCase(execution, test, [&](OperatorMeasurements &measurements, const OperatorTimings &timing) {
             const auto verdict = measurements.Evaluate();
             // A configured case qualifies when it is safe and also meets the default size gates.
-            outcome.qualifies = verdict.passed && verdict.total.MeetsPracticalLimit(test.algorithm) &&
-                                verdict.approximation.MeetsPracticalLimit(test.algorithm);
+            outcome.qualifies = verdict.passed && verdict.total.MeetsPracticalLimit(measurements.lut.edge) &&
+                                verdict.approximation.MeetsPracticalLimit(measurements.lut.edge);
             outcome.cpuMaximumDeltaEItp = verdict.approximation.maximumDeltaEItp;
             outcome.gpuMaximumDeltaEItp = verdict.total.maximumDeltaEItp;
             return measurements.Report(timing);

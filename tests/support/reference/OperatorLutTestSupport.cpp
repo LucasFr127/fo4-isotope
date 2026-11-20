@@ -230,6 +230,14 @@ struct SampleAxis
         IsValidError(quality.holdoutP99DeltaEItp);
 }
 
+// Valid quality within this maximum and both unrounded p99 gates.
+[[nodiscard]] bool IsWithin(const OperatorLutQuality& quality, double maximum) noexcept
+{
+    return IsValidQuality(quality) && quality.maximumDeltaEItp <= maximum &&
+        quality.broadP99DeltaEItp <= kOperatorLutPercentileDeltaEItp &&
+        quality.holdoutP99DeltaEItp <= kOperatorLutPercentileDeltaEItp;
+}
+
 struct QualityEvaluator
 {
     const OperatorLutReference& reference;
@@ -326,31 +334,20 @@ LinearRgb OperatorLutReference::MapSdr(LinearRgb scene) const noexcept
         {bt709.red / white, bt709.green / white, bt709.blue / white});
 }
 
-double OperatorLutMaximumDeltaEItp(ProductionToneMapperAlgorithm algorithm) noexcept
+double OperatorLutMaximumDeltaEItp(std::uint32_t edge) noexcept
 {
-    switch (algorithm)
-    {
-    case ProductionToneMapperAlgorithm::aces2: return 4.8;
-    case ProductionToneMapperAlgorithm::agX:
-    case ProductionToneMapperAlgorithm::gt7: return 2.4;
-    }
-    return 0.0;
+    if (edge < kOperatorLutSizeCapEdge) return kOperatorLutLimitDeltaEItp;
+    return edge == kOperatorLutSizeCapEdge ? kOperatorLutSizeCapCeilingDeltaEItp : 0.0;
 }
 
-bool OperatorLutQuality::MeetsPracticalLimit(ProductionToneMapperAlgorithm algorithm) const noexcept
+bool OperatorLutQuality::MeetsPracticalLimit(std::uint32_t edge) const noexcept
 {
-    const auto nominalMaximum = OperatorLutMaximumDeltaEItp(algorithm);
-    if (nominalMaximum == 0.0) return false;
-    // Compare raw maxima to the first positive rounding tie, avoiding double rounding.
-    const auto cutoff = (nominalMaximum * 10.0 + 0.5) / 10.0;
-    return IsValidQuality(*this) && maximumDeltaEItp < cutoff &&
-        broadP99DeltaEItp <= kOperatorLutPercentileDeltaEItp &&
-        holdoutP99DeltaEItp <= kOperatorLutPercentileDeltaEItp;
+    return edge <= kOperatorLutSizeCapEdge && IsWithin(*this, OperatorLutMaximumDeltaEItp(edge));
 }
 
-bool OperatorLutQuality::MeetsFidelityGoal(ProductionToneMapperAlgorithm algorithm) const noexcept
+bool OperatorLutQuality::MeetsFidelityGoal() const noexcept
 {
-    return MeetsPracticalLimit(algorithm) && maximumDeltaEItp <= kOperatorLutGoalDeltaEItp;
+    return IsWithin(*this, kOperatorLutGoalDeltaEItp);
 }
 
 void OperatorLutQualityMeasurements::Record(double error, OperatorLutQualityRegion region)
