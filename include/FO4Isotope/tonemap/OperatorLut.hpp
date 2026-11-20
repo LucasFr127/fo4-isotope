@@ -25,9 +25,9 @@ inline constexpr std::uint32_t kSdrAces2OperatorLutEdge{58};
 inline constexpr std::uint32_t kSdrAgxOperatorLutEdge{49};
 inline constexpr std::uint32_t kSdrGt7OperatorLutEdge{53};
 // Each AgX look's HDR and SDR edges, in look order, by the same full-range
-// rule; Punchy qualifies at the HDR minimum.
+// rule. Punchy's guard rail and its lowest intensities need the larger grids.
 inline constexpr std::array<std::array<std::uint32_t, 2>, kAgxLookCount> kAgxLookOperatorLutEdges{{
-    {kAgxOperatorLutEdge, kSdrAgxOperatorLutEdge}, {64, 48}}};
+    {kAgxOperatorLutEdge, kSdrAgxOperatorLutEdge}, {84, 56}}};
 inline constexpr std::uint32_t kOperatorLutCoefficientPadding{2};
 // A valid table may hold any edge in this range, so qualification can measure
 // candidates; the renderer publishes only the measured edge.

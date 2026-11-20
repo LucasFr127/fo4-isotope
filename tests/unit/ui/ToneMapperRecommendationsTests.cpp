@@ -112,6 +112,8 @@ void TestAgxLookRecommendedRanges()
     const auto punchy = GetAgxLookRecommendedRange(AgxLook::punchy, 1000.0, &AgxLookParameters::contrast);
     FO4HDR_CHECK(punchy.available && punchy.testedPeakNits == 1000.0);
     FO4HDR_CHECK(punchy.minimum == 2.2 && punchy.maximum == 3.0);
+    const auto intensity = GetAgxLookRecommendedRange(AgxLook::punchy, 2000.0, &AgxLookParameters::intensity);
+    FO4HDR_CHECK(intensity.available && intensity.minimum == 0.0 && intensity.maximum == 1.0);
     // A tie between 1000 and 1200 nits takes the lower peak.
     FO4HDR_CHECK(GetAgxLookRecommendedRange(AgxLook::punchy, 1100.0, &AgxLookParameters::hdrPurity)
         .testedPeakNits == 1000.0);

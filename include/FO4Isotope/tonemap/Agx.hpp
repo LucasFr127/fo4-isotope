@@ -31,6 +31,7 @@ public:
     };
 
     [[nodiscard]] AgxLook Look() const noexcept;
+    [[nodiscard]] double LookIntensity() const noexcept;
     [[nodiscard]] double DisplayPeakNits() const noexcept;
     [[nodiscard]] double HdrSdrRatio() const noexcept;
     [[nodiscard]] double DarkMaximumExponent() const noexcept;
@@ -51,6 +52,7 @@ private:
     AgxTransform() noexcept = default;
 
     AgxLook look_{AgxLook::standard};
+    double lookIntensity_{};
     double displayPeakNits_{};
     double hdrSdrRatio_{};
     double darkMaximumExponent_{};
@@ -108,10 +110,11 @@ inline constexpr double kAgxSdrColorReferencePeakNits{1000.0};
     double displayPeakNits) noexcept;
 
 // Punchy's shadow curve lifts black above zero, so exact black keeps that
-// lifted black instead of the LUT's black endpoint.
-[[nodiscard]] constexpr bool AgxLookLiftsBlack(AgxLook look) noexcept
+// lifted black instead of the LUT's black endpoint. At zero intensity no look
+// applies and black stays black.
+[[nodiscard]] constexpr bool AgxLookLiftsBlack(const ToneMapperParameters& parameters) noexcept
 {
-    return look == AgxLook::punchy;
+    return parameters.agxLook == AgxLook::punchy && SelectedAgxParameters(parameters).intensity > 0.0;
 }
 
 // Explicit pinned-source reference. This bypasses FO4Isotope's production

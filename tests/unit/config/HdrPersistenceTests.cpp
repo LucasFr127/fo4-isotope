@@ -234,6 +234,7 @@ void CheckSdrProfileRewrite()
     sdr.toneMapperParameters.gt7ShoulderStart = kMinimumSdrGt7ShoulderStart;
     sdr.toneMapperParameters.agxLook = AgxLook::punchy;
     sdr.toneMapperParameters.agxLooks[AgxLookSlot(AgxLook::punchy)].contrast = 2.3;
+    sdr.toneMapperParameters.agxLooks[AgxLookSlot(AgxLook::punchy)].intensity = 0.5;
     const HdrSettingsProfiles profiles{.hdr = HdrSettings{}, .sdr = sdr};
     // Every SDR section is written under its own name, without HDR-only keys.
     const auto saved = RewriteHdrSettingsIni(MinimalProductionConfiguration(), profiles, {});
@@ -242,6 +243,7 @@ void CheckSdrProfileRewrite()
     FO4HDR_CHECK(!IniSection(saved, "SdrAgX").contains("\r\nShoulderPower="));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgX"), "Look=Punchy"));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgXPunchy"), "Contrast=2.3"));
+    FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgXPunchy"), "Intensity=0.5"));
     FO4HDR_CHECK(!IniSection(saved, "SdrAgXPunchy").contains("\r\nShoulderPower="));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrGT7"), "ToeStrength=1.28"));
     // The SDR-only key is written only to its SDR section.
@@ -288,7 +290,7 @@ void TestSettingsPersistenceRewrite()
         .gt7ColorBlend = 0.3,
         .agxLook = AgxLook::punchy,
         .agxLooks = {{{.middleGrayEv = -0.2, .contrast = 2.3, .hdrPurity = 0.45,
-            .hdrShoulderPower = 2.1}}}};
+            .hdrShoulderPower = 2.1, .intensity = 0.65}}}};
     settings.colorGradingMethod = ColorGradingMethod::affine;
     settings.colorGradingCurve = ColorGradingCurve::srgb;
     settings.displayPeakNits = 430.0;

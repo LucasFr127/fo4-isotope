@@ -143,7 +143,8 @@ bool ValidateAgxLook(const AgxLookParameters& parameters) noexcept
                 kMinimumAgxHdrPurity, kMaximumAgxHdrPurity) &&
             InRange(parameters.hdrShoulderPower,
                 kMinimumAgxHdrShoulderPower,
-                kMaximumAgxHdrShoulderPower);
+                kMaximumAgxHdrShoulderPower) &&
+            InRange(parameters.intensity, kMinimumAgxLookIntensity, kMaximumAgxLookIntensity);
 }
 
 // Every look's settings stay valid, selected or not.

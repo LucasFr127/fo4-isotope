@@ -296,11 +296,27 @@ void AddAgxLookControl(SettingsPageBuilder& page, const ChoiceEntry<AgxLook>& en
         [slot, value = control.look] { return Draft().toneMapperParameters.agxLooks[slot].*value; }});
 }
 
-// Each AgX row for Default, then for every other look.
+// One AgX row for Default, then a copy for every other look. Look Intensity has
+// no Default row: Default has no look to blend.
+void AddAgxControlRows(SettingsPageBuilder& page, const AgxControl& control)
+{
+    if (control.standard != nullptr)
+    {
+        std::array<char, 48> id{};
+        std::snprintf(id.data(), id.size(), "agx-%s", control.suffix);
+        AddOperatorControl(page, agX, {{id.data(), control.label, control.description},
+            control.standard, control.range});
+    }
+    for (const auto& entry : std::span{kAgxLooks}.subspan(1)) AddAgxLookControl(page, entry, control);
+}
+
 void AddAgxSettings(SettingsPageBuilder& page)
 {
     const auto sdr = page.Sdr();
     const std::array controls{
+        AgxControl{"intensity", "Look Intensity", "Strength of the look. 0% removes it.",
+            nullptr, &AgxLookParameters::intensity,
+            {kMinimumAgxLookIntensity, kMaximumAgxLookIntensity, "%.0f%%", 100.0}},
         AgxControl{"middle-gray", "Middle Gray", sdr ?
             "Middle-gray brightness; SDR white stays fixed." :
             "Middle-gray brightness; the display peak stays fixed.",
@@ -320,11 +336,7 @@ void AddAgxSettings(SettingsPageBuilder& page)
     for (const auto& control : controls)
     {
         if (sdr && control.look == &AgxLookParameters::hdrShoulderPower) continue;
-        std::array<char, 48> id{};
-        std::snprintf(id.data(), id.size(), "agx-%s", control.suffix);
-        AddOperatorControl(page, agX, {{id.data(), control.label, control.description},
-            control.standard, control.range});
-        for (const auto& entry : std::span{kAgxLooks}.subspan(1)) AddAgxLookControl(page, entry, control);
+        AddAgxControlRows(page, control);
     }
 }
 

@@ -8,7 +8,8 @@
 namespace fo4hdr {
 
 // Blender's AgX Punchy look on linear formation input: two shadow curves and a
-// power in a 25-stop AgX log, before the AgX curve.
-[[nodiscard]] LinearRgb ApplyPunchyLook(LinearRgb formation) noexcept;
+// power in a 25-stop AgX log, before the AgX curve. Intensity in (0, 1] blends
+// that log from the input to the full look.
+[[nodiscard]] LinearRgb ApplyPunchyLook(LinearRgb formation, double intensity) noexcept;
 
 }  // namespace fo4hdr

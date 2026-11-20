@@ -47,7 +47,7 @@ struct ShadowCurve
 // SPDX-SnippetBegin
 // SPDX-License-Identifier: MIT
 // SPDX-SnippetCopyrightText: Copyright (c) 2025 Akihiro Noguchi
-// SPDX-SnippetComment: the Punchy look of aki-null/CustomToneMappingURP@ba6c68b5deafe4896115500d12cf976169d402ff/Runtime/Baker/AgX/AgXLook.cs (Git blob 056c7c3ae44329f4c3885a566c1ea626c9717815), Blender's AgX Punchy, at full intensity; translated from Unity C# float3 to dependency-free C++ double. See THIRD_PARTY_NOTICES.md.
+// SPDX-SnippetComment: the Punchy look of aki-null/CustomToneMappingURP@ba6c68b5deafe4896115500d12cf976169d402ff/Runtime/Baker/AgX/AgXLook.cs (Git blob 056c7c3ae44329f4c3885a566c1ea626c9717815), Blender's AgX Punchy, with that file's look intensity blend; translated from Unity C# float3 to dependency-free C++ double. See THIRD_PARTY_NOTICES.md.
 // The AgX Log encoding the look works in.
 constexpr double kPunchyLogMinimum{-12.47393};
 constexpr double kPunchyLogMaximum{12.5260688117};
@@ -56,24 +56,24 @@ constexpr ShadowCurve kPunchyRgbShadows{0.22, 0.2};
 constexpr ShadowCurve kPunchyMasterShadows{0.225625, 0.35};
 constexpr double kPunchyPower{1.0912};
 
-[[nodiscard]] double ApplyPunchyChannel(double linear) noexcept
+[[nodiscard]] double ApplyPunchyChannel(double linear, double intensity) noexcept
 {
     const auto span = kPunchyLogMaximum - kPunchyLogMinimum;
-    auto encoded = std::clamp(
+    const auto encoded = std::clamp(
         (std::log2(std::max(linear, kSmallestNormal)) - kPunchyLogMinimum) / span, 0.0, 1.0);
-    encoded = ApplyShadows(ApplyShadows(encoded, kPunchyRgbShadows), kPunchyMasterShadows);
+    auto graded = ApplyShadows(ApplyShadows(encoded, kPunchyRgbShadows), kPunchyMasterShadows);
     // The CDL power leaves negative values alone.
-    if (encoded > 0.0) encoded = std::pow(encoded, kPunchyPower);
-    return std::exp2(encoded * span + kPunchyLogMinimum);
+    if (graded > 0.0) graded = std::pow(graded, kPunchyPower);
+    return std::exp2((encoded + intensity * (graded - encoded)) * span + kPunchyLogMinimum);
 }
 // SPDX-SnippetEnd
 
 }  // namespace
 
-LinearRgb ApplyPunchyLook(LinearRgb formation) noexcept
+LinearRgb ApplyPunchyLook(LinearRgb formation, double intensity) noexcept
 {
-    return {ApplyPunchyChannel(formation.red), ApplyPunchyChannel(formation.green),
-        ApplyPunchyChannel(formation.blue)};
+    return {ApplyPunchyChannel(formation.red, intensity), ApplyPunchyChannel(formation.green, intensity),
+        ApplyPunchyChannel(formation.blue, intensity)};
 }
 
 }  // namespace fo4hdr

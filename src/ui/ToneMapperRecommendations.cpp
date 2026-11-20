@@ -68,6 +68,7 @@ struct LookControlRange
 
 // Each AgX look's recorded sweep, measured like kControlRanges.
 constexpr std::array kLookControlRanges{
+    LookControlRange{AgxLook::punchy, &AgxLookParameters::intensity, 0.0, 1.0},
     LookControlRange{AgxLook::punchy, &AgxLookParameters::middleGrayEv, -0.5, 0.5},
     LookControlRange{AgxLook::punchy, &AgxLookParameters::contrast, 2.2, 3.0},
     LookControlRange{AgxLook::punchy, &AgxLookParameters::hdrPurity, 0.25, 0.6},

@@ -508,7 +508,7 @@ struct LatticeSampler
     result.rgba16.reserve(nodes.size() * channels);
     // Alpha is the shader's black endpoint switch: 0 for a look whose black is lifted.
     const auto liftedBlack = result.algorithm == ProductionToneMapperAlgorithm::agX &&
-        AgxLookLiftsBlack(result.toneMapperParameters.agxLook);
+        AgxLookLiftsBlack(result.toneMapperParameters);
     const auto alpha = FloatToHalf(liftedBlack ? 0.0F : 1.0F);
     for (const auto value : nodes)
     {

@@ -97,6 +97,8 @@ inline constexpr double kMinimumAgxHdrPurity{0.25};
 inline constexpr double kMaximumAgxHdrPurity{0.6};
 inline constexpr double kMinimumAgxHdrShoulderPower{1.75};
 inline constexpr double kMaximumAgxHdrShoulderPower{2.25};
+inline constexpr double kMinimumAgxLookIntensity{0.0};
+inline constexpr double kMaximumAgxLookIntensity{1.0};
 inline constexpr double kMinimumGt7ToeStrength{1.0};
 inline constexpr double kMaximumGt7ToeStrength{1.5};
 inline constexpr double kMinimumGt7ShoulderStart{0.35};
@@ -138,6 +140,8 @@ struct AgxLookParameters
     double contrast{2.7};
     double hdrPurity{0.5};
     double hdrShoulderPower{2.0};
+    // How much of the look applies; the standard look has none, so ignores it.
+    double intensity{1.0};
     bool operator==(const AgxLookParameters&) const = default;
 };
 

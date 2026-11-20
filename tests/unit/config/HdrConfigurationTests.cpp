@@ -123,7 +123,7 @@ void TestReleasedConfigurationUpgrade()
     // came after 1.3.2, so every released INI adds them: Look in both profiles and
     // Punchy's section, its SDR twin without ShoulderPower.
     auto addedOnly = RepairCounts{};
-    addedOnly[static_cast<std::size_t>(added)] = 2 + 2 + 7;
+    addedOnly[static_cast<std::size_t>(added)] = 2 + 2 + 9;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =
         ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.3.1.ini"));
@@ -505,6 +505,11 @@ void TestAgxLookConfiguration()
     FO4HDR_CHECK(parse("[AgXPunchy]\nContrast=3.1\n").toneMapperParameters.agxLooks[punchy]
         .contrast == kMaximumAgxContrast);
     FO4HDR_CHECK(ExtraRepairs("[AgXPunchy]\nContrast=3.1\n", clamped) == 1);
+    const auto blended = parse("[AgXPunchy]\nIntensity=0.4\n[SdrAgXPunchy]\nIntensity=0\n");
+    FO4HDR_CHECK(blended.toneMapperParameters.agxLooks[punchy].intensity == 0.4);
+    FO4HDR_CHECK(blended.sdrSettings.toneMapperParameters.agxLooks[punchy].intensity == 0.0);
+    FO4HDR_CHECK(parse("[AgXPunchy]\nIntensity=1.2\n").toneMapperParameters.agxLooks[punchy]
+        .intensity == kMaximumAgxLookIntensity);
     // At the SDR white every look can only lower middle gray, and has no shoulder key.
     FO4HDR_CHECK(parse("[SdrAgXPunchy]\nMiddleGrayOffsetEV=0.1\n").sdrSettings
         .toneMapperParameters.agxLooks[punchy].middleGrayEv == kMaximumSdrAgxMiddleGrayEv);

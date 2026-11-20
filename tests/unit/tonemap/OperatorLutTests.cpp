@@ -379,7 +379,7 @@ struct LutTestCase
         bool uniformAlpha{true};
         // Alpha is the black-endpoint switch: zero for a look whose black is lifted.
         const auto alpha = algorithm == ProductionToneMapperAlgorithm::agX &&
-            AgxLookLiftsBlack(parameters.agxLook) ? 0.0 : 1.0;
+            AgxLookLiftsBlack(parameters) ? 0.0 : 1.0;
         for (std::size_t index = 0;
              index < lut.rgba16.size(); index += 4U)
         {
@@ -598,7 +598,8 @@ void TestDefaultAgxTablesIgnoreLooks()
     using enum ProductionToneMapperAlgorithm;
     auto parameters = kDefaultSdrToneMapperParameters;
     for (auto& look : parameters.agxLooks)
-        look = {.middleGrayEv = -0.5, .contrast = 2.3, .hdrPurity = 0.25, .hdrShoulderPower = 1.75};
+        look = {.middleGrayEv = -0.5, .contrast = 2.3, .hdrPurity = 0.25, .hdrShoulderPower = 1.75,
+            .intensity = 0.4};
     FO4HDR_CHECK(BuildOperatorLut(agX, 1000.0, parameters).rgba16 ==
         BuildOperatorLut(agX, 1000.0, kDefaultSdrToneMapperParameters).rgba16);
     FO4HDR_CHECK(BuildSdrOperatorLut(agX, parameters).rgba16 == BuildSdrOperatorLut(agX).rgba16);
@@ -631,7 +632,7 @@ void TestLiftedBlackLooks()
         parameters.agxLook = look;
         // The look's own response, not the flag under test, says whether its black is lifted.
         const auto lifted = MapAgxToBt2020Nits({}, 1000.0, parameters).green > 1.0e-3;
-        FO4HDR_CHECK(AgxLookLiftsBlack(look) == lifted);
+        FO4HDR_CHECK(AgxLookLiftsBlack(parameters) == lifted);
         FO4HDR_CHECK(HalfToDouble(BuildSdrOperatorLut(agX, parameters).rgba16[3]) == (lifted ? 0.0 : 1.0));
         // The endpoint needs no fine lattice; a lifted black is judged at the look's own edge.
         const auto lut = BuildOperatorLutAtEdge({.algorithm = agX, .displayPeakNits = 1000.0,
@@ -657,7 +658,7 @@ void TestAgxLookEdges()
         std::uint32_t hdr, sdr;
     };
     for (const auto [look, hdr, sdr] : {LookEdges{AgxLook::standard, 66U, 49U},
-             LookEdges{AgxLook::punchy, 64U, 48U}})
+             LookEdges{AgxLook::punchy, 84U, 56U}})
     {
         FO4HDR_CHECK(QualifiedOperatorLutEdge(agX, OperatorLutTarget::hdr10, look) == hdr);
         FO4HDR_CHECK(QualifiedOperatorLutEdge(agX, OperatorLutTarget::sdr, look) == sdr);

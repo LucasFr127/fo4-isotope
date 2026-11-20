@@ -538,7 +538,7 @@ struct OperatorMeasurements
         const auto agx = fo4hdr::SelectedAgxParameters(parameters);
         std::cout << label << Name(algorithm) << " peak=" << peak;
         if (parameters.agxLook != fo4hdr::AgxLook::standard)
-            std::cout << " agx_look=" << static_cast<int>(parameters.agxLook);
+            std::cout << " agx_look=" << static_cast<int>(parameters.agxLook) << " look_intensity=" << agx.intensity;
         std::cout << " parameters=" << parameters.acesLookStrength << ',' << agx.middleGrayEv << ',' << agx.contrast
                   << ',' << agx.hdrPurity << ',' << agx.hdrShoulderPower << ',' << parameters.gt7ToeStrength << ','
                   << parameters.gt7ShoulderStart << ',' << parameters.gt7ColorBlend

@@ -81,7 +81,18 @@ constexpr Matrix kOutsetMatrix{{
     {{-0.141329763498438, 1.157823702216272, -0.016493938717834}},
     {{-0.141329763498438, -0.110606643096603, 1.251936406595040}}
 }};
+
+// Rec2020LuminanceCoeffs, the luminance weights of ApplyLuminanceCompensation.
+constexpr std::array kGuardRailLuminance{0.2589235355689848, 0.6104985346066525, 0.13057792982436284};
 // SPDX-SnippetEnd
+
+// kInsetMatrix inverted exactly in double precision; Blender's AgX Log leaves
+// through it, so a look's result reaches Rec.2020 before AgX forms the image.
+constexpr Matrix kInverseInsetMatrix{{
+    {{1.1974410768877046, -0.14426151269800097, -0.05317956418970371}},
+    {{-0.19647462632134563, 1.3540951314697303, -0.15762050514838485}},
+    {{-0.14655741710660072, -0.10828405878846889, 1.254841475895071}}
+}};
 
 struct Hsv
 {
@@ -176,7 +187,7 @@ struct Log2Encoding
 // SPDX-SnippetBegin
 // SPDX-License-Identifier: MIT
 // SPDX-SnippetCopyrightText: Copyright (c) 2025 Akihiro Noguchi
-// SPDX-SnippetComment: adapted the selected neutral AgX core from aki-null/CustomToneMappingURP@ba6c68b5deafe4896115500d12cf976169d402ff/Runtime/Baker/AgX/AgXToneMapping.cs and Runtime/Baker/AgX/Sigmoid.cs. Modifications: translated the Unity C# float3 baker to dependency-free C++ double; exposed bounded middle-gray, contrast, HDR-purity, and shoulder controls around the source defaults; fixed P3Limit=false and SdrMaxNits=203; adapted scene-linear BT.709 input to absolute display-linear BT.2020-nit output; added fail-closed finite/range handling; and applies only the Punchy look after the inset, where the source applies its look. This adaptation omits ApplyLuminanceCompensation, the P3 limiter and the other looks. See THIRD_PARTY_NOTICES.md.
+// SPDX-SnippetComment: adapted the selected neutral AgX core from aki-null/CustomToneMappingURP@ba6c68b5deafe4896115500d12cf976169d402ff/Runtime/Baker/AgX/AgXToneMapping.cs and Runtime/Baker/AgX/Sigmoid.cs. Modifications: translated the Unity C# float3 baker to dependency-free C++ double; exposed bounded middle-gray, contrast, HDR-purity, and shoulder controls around the source defaults; fixed P3Limit=false and SdrMaxNits=203; adapted scene-linear BT.709 input to absolute display-linear BT.2020-nit output; added fail-closed finite/range handling; applies only the Punchy look after the inset, where the source applies its look; and returns that look's result through the inverse inset, ApplyLuminanceCompensation and the inset, as Blender's AgX forms a look's result. This adaptation omits ApplyLuminanceCompensation on the scene input, where nonnegative values pass unchanged, the P3 limiter and the other looks. See THIRD_PARTY_NOTICES.md.
 [[nodiscard]] double LinearBreakpoint(
     double numerator,
     double slope,
@@ -328,12 +339,45 @@ struct SigmoidShape
     });
 }
 
+[[nodiscard]] double GuardRailLuminance(LinearRgb rgb) noexcept
+{
+    return kGuardRailLuminance[0] * rgb.red + kGuardRailLuminance[1] * rgb.green +
+        kGuardRailLuminance[2] * rgb.blue;
+}
+
+// The inverted color's maximum minus its luminance, plus the color's own.
+[[nodiscard]] double CompensatedLuminance(LinearRgb rgb) noexcept
+{
+    const auto maximum = std::max({rgb.red, rgb.green, rgb.blue});
+    const LinearRgb inverted{maximum - rgb.red, maximum - rgb.green, maximum - rgb.blue};
+    return std::max({inverted.red, inverted.green, inverted.blue}) -
+        GuardRailLuminance(inverted) + GuardRailLuminance(rgb);
+}
+
+// ApplyLuminanceCompensation, AgX's lower guard rail: offsets a negative
+// channel up to zero, then scales back down to the color's compensated
+// luminance. Nonnegative colors pass unchanged.
+[[nodiscard]] LinearRgb CompensateLowSide(LinearRgb rgb) noexcept
+{
+    const auto target = CompensatedLuminance(rgb);
+    const auto offset = std::max(-std::min({rgb.red, rgb.green, rgb.blue}), 0.0);
+    const LinearRgb shifted{rgb.red + offset, rgb.green + offset, rgb.blue + offset};
+    const auto shiftedLuminance = CompensatedLuminance(shifted);
+    const auto ratio = shiftedLuminance > target ? target / shiftedLuminance : 1.0;
+    return {shifted.red * ratio, shifted.green * ratio, shifted.blue * ratio};
+}
+
 [[nodiscard]] LinearRgb ApplyNeutralAgx(
     LinearRgb rec2020,
     const AgxTransform& transform) noexcept
 {
     auto formation = Multiply(kInsetMatrix, rec2020);
-    if (transform.Look() == AgxLook::punchy) formation = ApplyPunchyLook(formation);
+    // Blender grades a look in AgX Log, then forms its result like any scene
+    // input: back in Rec.2020 the guard rail lifts channels the look pushed
+    // below zero, and the inset applies again.
+    if (transform.Look() == AgxLook::punchy && transform.LookIntensity() > 0.0)
+        formation = Multiply(kInsetMatrix, CompensateLowSide(Multiply(
+            kInverseInsetMatrix, ApplyPunchyLook(formation, transform.LookIntensity()))));
     const auto preFormationHsv = RgbToHsv(formation);
 
     constexpr Log2Encoding encoding{kLog2Minimum, kLog2Maximum, kMidGrey};
@@ -513,6 +557,11 @@ AgxLook AgxTransform::Look() const noexcept
     return look_;
 }
 
+double AgxTransform::LookIntensity() const noexcept
+{
+    return lookIntensity_;
+}
+
 double AgxTransform::DisplayPeakNits() const noexcept
 {
     return displayPeakNits_;
@@ -603,6 +652,7 @@ std::optional<AgxTransform> AgxTransform::Prepare(
 
     AgxTransform transform;
     transform.look_ = parameters.agxLook;
+    transform.lookIntensity_ = selected.intensity;
     transform.displayPeakNits_ = displayPeakNits;
     transform.hdrSdrRatio_ = hdrSdrRatio;
     transform.darkMaximumExponent_ = maximumExponent;

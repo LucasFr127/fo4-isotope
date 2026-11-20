@@ -216,6 +216,7 @@ enum class SettingField : std::size_t
     renderPrecision,
     hostedPresentation,
     agxLook,
+    punchyIntensity,
     punchyMiddleGrayEv,
     punchyContrast,
     punchyHdrPurity,
@@ -290,9 +291,12 @@ constexpr SettingKey kSettingKeys[]{
     {"AgX", "Look", SettingField::agxLook, SettingProfile::shared,
         "# Look: Default or Punchy. Each look keeps its own settings in its section\n"
         "# below; the keys above are Default's."},
+    {"AgXPunchy", "Intensity", SettingField::punchyIntensity, SettingProfile::shared,
+        "# Punchy: Blender's AgX Punchy. Look Intensity: 0 to 1.",
+        "# Punchy: Blender's AgX Punchy."},
     {"AgXPunchy", "MiddleGrayOffsetEV", SettingField::punchyMiddleGrayEv, SettingProfile::shared,
-        "# Punchy: Blender's AgX Punchy. Middle Gray: -0.5 to 0.5 EV.",
-        "# Punchy: Blender's AgX Punchy. Middle Gray: -0.5 to 0 EV."},
+        "# Middle Gray: -0.5 to 0.5 EV.",
+        "# Middle Gray: -0.5 to 0 EV."},
     {"AgXPunchy", "Contrast", SettingField::punchyContrast, SettingProfile::shared,
         "# Curve Contrast: 2.2 to 3.0."},
     {"AgXPunchy", "ColorResponse", SettingField::punchyHdrPurity, SettingProfile::shared,
@@ -541,6 +545,7 @@ enum class RenderPass : std::uint8_t
     auto& punchy = configuration.toneMapperParameters.agxLooks[AgxLookSlot(AgxLook::punchy)];
     struct Target { SettingField key; double* value; };
     const Target targets[]{
+        {SettingField::punchyIntensity, &punchy.intensity},
         {SettingField::punchyMiddleGrayEv, &punchy.middleGrayEv},
         {SettingField::punchyContrast, &punchy.contrast},
         {SettingField::punchyHdrPurity, &punchy.hdrPurity},
@@ -651,6 +656,7 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::agxContrast, {kMinimumAgxContrast, kMaximumAgxContrast}},
     {SettingField::agxHdrPurity, {kMinimumAgxHdrPurity, kMaximumAgxHdrPurity}},
     {SettingField::agxHdrShoulderPower, {kMinimumAgxHdrShoulderPower, kMaximumAgxHdrShoulderPower}},
+    {SettingField::punchyIntensity, {kMinimumAgxLookIntensity, kMaximumAgxLookIntensity}},
     {SettingField::punchyMiddleGrayEv, {kMinimumAgxMiddleGrayEv, kMaximumAgxMiddleGrayEv}},
     {SettingField::punchyContrast, {kMinimumAgxContrast, kMaximumAgxContrast}},
     {SettingField::punchyHdrPurity, {kMinimumAgxHdrPurity, kMaximumAgxHdrPurity}},
