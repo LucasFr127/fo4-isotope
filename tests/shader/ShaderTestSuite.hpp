@@ -14,7 +14,8 @@ int VerifyOperatorLutSampling(ID3D11Device& device, ID3D11DeviceContext& context
 
 // One operator table measured on CPU and GPU against its analytical response,
 // at an explicit lattice edge (0 is the measured edge). It prints its line like
-// the operator-lut section and qualifies when it meets the default size gates.
+// the operator-lut section and qualifies when it meets its size gates: the
+// defaults' limit, or the ceiling for any other tick.
 struct OperatorLutCaseRequest
 {
     fo4hdr::ProductionToneMapperAlgorithm algorithm{};
@@ -41,12 +42,12 @@ struct OperatorLutCaseOutcome
 // AgX's looks included.
 // CPU edge search: the smallest edges at which the defaults, then every control, qualify.
 int SearchOperatorLutEdges(std::string_view only);
-// The defaults at the 34 size peaks.
+// The defaults at the 39 size peaks.
 int VerifyOperatorLutPeaks(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
-// Each control's recommended range at the menu's reference peaks, and at the SDR whites.
+// Each control's passing ticks at the sweep peaks, and at the SDR whites.
 int SweepHdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
 int SweepSdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
-// Each built AgX look's controls, at the reference peaks and at its SDR white.
+// Each built AgX look's controls, at the sweep peaks and at its SDR white.
 int SweepAgxLookRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
 
 namespace fo4hdr::tests::gpu {

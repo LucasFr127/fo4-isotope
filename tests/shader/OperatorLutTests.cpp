@@ -511,7 +511,7 @@ struct OperatorMeasurements
                   << " worst_input=(" << worst[0] << ',' << worst[1] << ',' << worst[2] << ')'
                   << " channel=" << worstChannel << " actual=" << worstActual << " expected=" << worstExpected
                   << " gpu_total_max_delta_e_itp=" << total.maximumDeltaEItp << '/'
-                  << fo4hdr::test::OperatorLutMaximumDeltaEItp(lut.edge, fo4hdr::test::UsesOperatorLutCeiling(lut))
+                  << fo4hdr::test::OperatorLutMaximumDeltaEItp(lut)
                   << " broad_p99_delta_e_itp=" << total.broadP99DeltaEItp << '/'
                   << fo4hdr::test::kOperatorLutPercentileDeltaEItp
                   << " holdout_p99_delta_e_itp=" << total.holdoutP99DeltaEItp << '/'
@@ -587,12 +587,22 @@ void CheckQualityVerdict(bool condition, const char* failure)
     if (!condition) throw std::runtime_error(failure);
 }
 
+// A sweep case qualifies when it is safe and meets its size gates: the defaults
+// their table's own maximum, and every other tick the ceiling.
+bool QualifiesSweepCase(const OperatorVerdict &verdict, const fo4hdr::OperatorLutData &lut)
+{
+    const auto meets = [&](const fo4hdr::test::OperatorLutQuality &quality) {
+        return verdict.defaultParameters ? quality.MeetsPracticalLimit(lut) : quality.MeetsPracticalLimit(lut.edge, true);
+    };
+    return verdict.passed && meets(verdict.total) && meets(verdict.approximation);
+}
+
 void CheckQualityVerdictPolicy()
 {
     const OperatorCorpus dataset(1000.0);
     fo4hdr::ToneMapperParameters parameters{};
     const fo4hdr::Aces2TransformHandle aces;
-    // A GT7 table, so the limit of 3 applies rather than ACES2's HDR ceiling.
+    // A table off the ceiling list, so its defaults face the limit of 3.
     fo4hdr::OperatorLutData lut;
     lut.algorithm = Algorithm::gt7;
     OperatorMeasurements measurements{dataset, Algorithm::gt7, 1000.0, parameters, aces, lut};
@@ -610,6 +620,11 @@ void CheckQualityVerdictPolicy()
     const auto configured = measurements.Evaluate();
     CheckQualityVerdict(configured.passed && !configured.total.MeetsPracticalLimit(lut),
         "Valid configured quality overruns must remain warning-only");
+    CheckQualityVerdict(QualifiesSweepCase(configured, lut), "A configured tick under the ceiling must qualify");
+    measurements.totalQuality.Record(5.01, fo4hdr::test::OperatorLutQualityRegion::other);
+    const auto overCeiling = measurements.Evaluate();
+    CheckQualityVerdict(overCeiling.passed && !QualifiesSweepCase(overCeiling, lut),
+        "A configured tick over the ceiling must not qualify");
     measurements.totalQuality.Record(std::numeric_limits<double>::infinity(),
         fo4hdr::test::OperatorLutQualityRegion::other);
     CheckQualityVerdict(!measurements.Evaluate().passed,
@@ -842,7 +857,7 @@ int VerifyAgxLookSampling(const OperatorExecution &execution, bool benchmark)
     for (const auto look : {fo4hdr::AgxLook::punchy}) {
         fo4hdr::ToneMapperParameters defaults{};
         defaults.agxLook = look;
-        for (const auto peak : {400.0, 430.0, 1000.0, 2000.0})
+        for (const auto peak : {300.0, 430.0, 1000.0, 4000.0})
             failures += VerifyCase(execution, {Algorithm::agX, peak, benchmark, defaults});
         auto sdrDefaults = fo4hdr::kDefaultSdrToneMapperParameters;
         sdrDefaults.agxLook = look;
@@ -850,7 +865,7 @@ int VerifyAgxLookSampling(const OperatorExecution &execution, bool benchmark)
         failures += VerifyCase(execution, {Algorithm::agX, sdrWhite, benchmark, sdrDefaults, fo4hdr::OperatorLutTarget::sdr});
         for (unsigned corner = 0; corner < 16; ++corner) {
             auto parameters = AgxLookCornerParameters(look, corner);
-            failures += VerifyCase(execution, {Algorithm::agX, 2000.0, false, parameters});
+            failures += VerifyCase(execution, {Algorithm::agX, 4000.0, false, parameters});
             if ((corner & 8U) != 0U)
                 continue;
             auto &own = parameters.agxLooks[fo4hdr::AgxLookSlot(look)];
@@ -926,9 +941,7 @@ OperatorLutCaseOutcome MeasureOperatorLutCase(ID3D11Device &device, ID3D11Device
     outcome.failures =
         MeasureCase(execution, test, [&](OperatorMeasurements &measurements, const OperatorTimings &timing) {
             const auto verdict = measurements.Evaluate();
-            // A configured case qualifies when it is safe and also meets the default size gates.
-            outcome.qualifies = verdict.passed && verdict.total.MeetsPracticalLimit(measurements.lut) &&
-                                verdict.approximation.MeetsPracticalLimit(measurements.lut);
+            outcome.qualifies = QualifiesSweepCase(verdict, measurements.lut);
             outcome.cpuMaximumDeltaEItp = verdict.approximation.maximumDeltaEItp;
             outcome.gpuMaximumDeltaEItp = verdict.total.maximumDeltaEItp;
             return measurements.Report(timing);
@@ -948,7 +961,7 @@ int VerifyOperatorLutSampling(ID3D11Device &device, ID3D11DeviceContext &context
     const auto execution = shaders.Execution(device, context);
     int failures{};
     for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7}) {
-        for (const auto peak : {400.0, 430.0, 1000.0, 2000.0}) {
+        for (const auto peak : {300.0, 430.0, 1000.0, 4000.0}) {
             failures += VerifyCase(execution, {algorithm, peak, benchmark});
         }
         // Each SDR configuration qualifies its defaults at its fixed white.
@@ -958,7 +971,7 @@ int VerifyOperatorLutSampling(ID3D11Device &device, ID3D11DeviceContext &context
     failures += VerifySdrCorners(execution);
     failures += VerifyAgxLookSampling(execution, benchmark);
     // Configured corners check safety and report quality; defaults alone qualify size.
-    for (const auto peak : {400.0, 2000.0}) {
+    for (const auto peak : {300.0, 4000.0}) {
         for (const double strength : {0.0, 0.25, 0.5, 0.75}) {
             fo4hdr::ToneMapperParameters parameters{};
             parameters.acesLookStrength = strength;

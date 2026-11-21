@@ -86,7 +86,8 @@ void CheckSourcePrecision(LinearRgb actual, LinearRgb expected)
 void CheckAces2PeakReferences()
 {
     // Independent OCIO 2.4.2 values cover custom/preset peaks, hue-interval
-    // boundaries, and the full finite FP16 scene endpoint.
+    // boundaries, and the full finite FP16 scene endpoint. The 300- and
+    // 4000-nit rows come from OCIO 2.5.2, which reproduces every 2.4.2 row.
     struct PeakReference
     {
         double peak;
@@ -94,6 +95,12 @@ void CheckAces2PeakReferences()
         LinearRgb output;
     };
     constexpr std::array peakReferences{
+        PeakReference{300.0, {0.18, 0.18, 0.18},
+            {12.192189693451, 12.192207574844, 12.192198634148}},
+        PeakReference{300.0, {64.0, 22.4, 0.0},
+            {300.0, 276.831912994385, 232.239913940430}},
+        PeakReference{300.0, {65504.0, 0.0, 0.0},
+            {300.0, 300.0, 300.0}},
         PeakReference{400.0, {0.18, 0.18, 0.18},
             {12.757924199104, 12.757939100266, 12.757928669453}},
         PeakReference{400.0, {64.0, 22.4, 0.0},
@@ -129,7 +136,13 @@ void CheckAces2PeakReferences()
         PeakReference{2000.0, {0.0, 0.0, 21.33},
             {88.756132125854, 0.0, 2000.0}},
         PeakReference{2000.0, {0.0, 0.0, 21.34},
-            {106.985712051392, 30.772495269775, 2000.0}}
+            {106.985712051392, 30.772495269775, 2000.0}},
+        PeakReference{4000.0, {0.18, 0.18, 0.18},
+            {16.824193298817, 16.824227571487, 16.824212670326}},
+        PeakReference{4000.0, {64.0, 22.4, 0.0},
+            {3063.534927368164, 2281.337928771973, 1119.951057434082}},
+        PeakReference{4000.0, {65504.0, 0.0, 0.0},
+            {4000.0, 4000.0, 4000.0}}
     };
     for (const auto& reference : peakReferences)
         CheckSourcePrecision(
@@ -270,7 +283,7 @@ void TestAces2TransformAndContainment()
         LinearRgb{0.0, 0.0, 8.0}, LinearRgb{16.0, 2.0, 0.1}
     };
 
-    for (const auto peak : {400.0, 430.0, 500.0, 1000.0, 2000.0})
+    for (const auto peak : {300.0, 400.0, 430.0, 500.0, 1000.0, 2000.0, 4000.0})
     {
         const auto transform = CreateAces2Transform(peak);
         FO4HDR_CHECK(transform != nullptr);
@@ -301,7 +314,7 @@ void TestAces2TransformAndContainment()
         {nan, -infinity, infinity}, 1000.0);
     CheckContainedRgb(sanitized, 1000.0);
     for (const auto invalid :
-         {nan, infinity, -infinity, 0.0, 399.0, 2001.0})
+         {nan, infinity, -infinity, 0.0, 299.0, 4001.0})
     {
         FO4HDR_CHECK(CreateAces2Transform(invalid) == nullptr);
         CheckRgb(MapAces2ToBt2020Nits({1.0, 1.0, 1.0}, invalid), {}, 0.0);
@@ -386,7 +399,7 @@ void CheckLookSemantics(const Aces2Transform& transform)
 
 void TestAces2LookStrength()
 {
-    for (const double peak : {400.0, 418.0, 430.0, 1000.0, 2000.0}) {
+    for (const double peak : {300.0, 400.0, 418.0, 430.0, 1000.0, 2000.0, 4000.0}) {
         const auto transform = CreateAces2Transform(peak);
         FO4HDR_CHECK(transform != nullptr);
         if (!transform) continue;
@@ -474,12 +487,12 @@ void CheckAlgorithmName(std::string_view algorithm, ProductionToneMapperAlgorith
 // Out-of-range peaks clamp; text that does not parse takes the default.
 void CheckConfigurationPeak()
 {
-    for (const auto [peak, expected] : {std::pair{"400", 400.0}, std::pair{"2000", 2000.0},
-             std::pair{"399", 400.0}, std::pair{"2001", 2000.0}, std::pair{"-1", 400.0},
+    for (const auto [peak, expected] : {std::pair{"300", 300.0}, std::pair{"4000", 4000.0},
+             std::pair{"299", 300.0}, std::pair{"4001", 4000.0}, std::pair{"-1", 300.0},
              std::pair{"nan", 1000.0}, std::pair{"inf", 1000.0}, std::pair{"1000junk", 1000.0}})
         FO4HDR_CHECK(ParsedPeak(peak) == expected);
     auto text = ProductionConfiguration();
-    Replace(text, "UiPaperWhiteNits=203", "UiPaperWhiteNits=99");
+    Replace(text, "UiPaperWhiteNits=203", "UiPaperWhiteNits=79");
     FO4HDR_CHECK(ParsePluginConfiguration(text).value.uiPaperWhiteNits ==
         kMinimumUiPaperWhiteNits);
 }

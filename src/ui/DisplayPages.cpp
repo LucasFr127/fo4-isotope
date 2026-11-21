@@ -3,14 +3,13 @@
 #include "SettingsPages.hpp"
 
 #include "SettingsStatus.hpp"
-#include "ToneMapperRecommendations.hpp"
+#include "FO4Isotope/output/Hdr10Color.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
-#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -21,8 +20,9 @@ namespace {
 using enum ProductionToneMapperAlgorithm;
 using Text = std::array<char, 256>;
 
-constexpr double kMinimumPeakNits{400.0}, kMaximumPeakNits{2000.0};
-constexpr double kMinimumWhiteNits{100.0}, kMaximumWhiteNits{300.0};
+// Both white levels share one range; a commit keeps each at or below the peak.
+constexpr SliderRange kWhiteRange{kMinimumUiPaperWhiteNits, kMaximumUiPaperWhiteNits, "%.0f nits", 1.0,
+    Publish::whileDragging};
 constexpr auto kDisplayDescription = "The display the game runs on, as Windows reports it.";
 
 [[nodiscard]] HdrSettings& Draft() noexcept { return *CurrentSettingsFrame().draft; }
@@ -129,14 +129,12 @@ void AddBrightness(SettingsPageBuilder& page)
     page.Group("brightness", "Brightness", "sun");
     (void)page.Number({"display-peak", "Peak Brightness",
         "The brightest level highlights reach. Match your display's HDR peak."},
-        {kMinimumPeakNits, kMaximumPeakNits, "%.0f nits"},
+        {kMinimumDisplayPeakNits, kMaximumDisplayPeakNits, "%.0f nits"},
         [](HdrSettings& settings) -> double& { return settings.displayPeakNits; });
-    page.Number({"ui-white", "Menu & HUD White", "Brightness of white menus and HUD."},
-        {kMinimumWhiteNits, kMaximumWhiteNits, "%.0f nits", 1.0, Publish::whileDragging},
+    page.Number({"ui-white", "Menu & HUD White", "Brightness of white menus and HUD."}, kWhiteRange,
         [](HdrSettings& settings) -> double& { return settings.uiPaperWhiteNits; })
         .isEnabled = OwnsWhiteLevels;
-    page.Number({"video-white", "Video White", "Brightness of white in videos."},
-        {kMinimumWhiteNits, kMaximumWhiteNits, "%.0f nits", 1.0, Publish::whileDragging},
+    page.Number({"video-white", "Video White", "Brightness of white in videos."}, kWhiteRange,
         [](HdrSettings& settings) -> double& { return settings.videoWhiteNits; })
         .isEnabled = OwnsWhiteLevels;
     page.Value({"host-paper-white", "Host Paper White",
@@ -183,14 +181,14 @@ void AddInfo(SettingsPageBuilder& page)
         reported(&SettingsDisplayView::sdrWhiteNits)).isVisible = [] { return View().display.known; };
     page.Action({"use-reported-peak", "Use Reported Peak",
         "Sets Peak Brightness to the reported peak, within the supported range."}, "Use", [] {
-            Draft().displayPeakNits = std::clamp(std::round(
-                static_cast<double>(View().display.peakNits)), kMinimumPeakNits, kMaximumPeakNits);
+            Draft().displayPeakNits = std::clamp(std::round(static_cast<double>(View().display.peakNits)),
+                kMinimumDisplayPeakNits, kMaximumDisplayPeakNits);
             RequestSettingsCommit();
         }, known(&SettingsDisplayView::peakNits));
     page.Action({"use-windows-sdr-white", "Use Windows SDR White",
         "Sets Menu & HUD White to the Windows SDR white, within the supported range."}, "Use", [] {
-            Draft().uiPaperWhiteNits = std::clamp(
-                static_cast<double>(View().display.sdrWhiteNits), kMinimumWhiteNits, kMaximumWhiteNits);
+            Draft().uiPaperWhiteNits = std::clamp(static_cast<double>(View().display.sdrWhiteNits),
+                kMinimumUiPaperWhiteNits, kMaximumUiPaperWhiteNits);
             RequestSettingsCommit();
         }, known(&SettingsDisplayView::sdrWhiteNits)).isEnabled = OwnsWhiteLevels;
 }
@@ -202,41 +200,8 @@ struct OperatorControl
     SliderRange range;
 };
 
-// A control's recommended range at the draft's peak, and the value it judges.
-struct Recommendation
-{
-    std::function<ToneMapperRecommendedRange()> range;
-    std::function<double()> value;
-};
-
-// HDR descriptions name the measured range at the nearest tested peak, and
-// values outside it warn.
-void Recommend(dmui::SettingDescriptor& setting, const char* description, const SliderRange& slider,
-    const Recommendation& recommendation)
-{
-    setting.resolveDescription = [range = recommendation.range, description = std::string{description},
-                                     slider] {
-        const auto recommended = range();
-        if (!recommended.available) return description;
-        std::array<char, 32> minimum{}, maximum{};
-        std::snprintf(minimum.data(), minimum.size(), slider.format,
-            recommended.minimum * slider.displayScale);
-        std::snprintf(maximum.data(), maximum.size(), slider.format,
-            recommended.maximum * slider.displayScale);
-        Text text{};
-        std::snprintf(text.data(), text.size(), "%s\nRecommended at %.0f nits: %s to %s.",
-            description.c_str(), recommended.testedPeakNits, minimum.data(), maximum.data());
-        return std::string{text.data()};
-    };
-    setting.resolveFeedback = [recommendation]() -> std::optional<dmui::FieldFeedback> {
-        const auto* status = ToneMapperRecommendationStatus(recommendation.value(), recommendation.range());
-        if (status == nullptr) return std::nullopt;
-        return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kWarning, status};
-    };
-}
-
 // Only the selected operator's controls show, for AgX only with its Default
-// look; SDR has no recommendations.
+// look.
 void AddOperatorControl(SettingsPageBuilder& page, ProductionToneMapperAlgorithm algorithm,
     const OperatorControl& control)
 {
@@ -249,14 +214,6 @@ void AddOperatorControl(SettingsPageBuilder& page, ProductionToneMapperAlgorithm
         return draft.productionAlgorithm == algorithm &&
             (algorithm != agX || draft.toneMapperParameters.agxLook == AgxLook::standard);
     };
-    if (page.Sdr()) return;
-    Recommend(setting, control.text.description, control.range, {
-        [parameter = control.parameter] {
-            const auto& settings = Draft();
-            return GetToneMapperRecommendedRange(
-                settings.productionAlgorithm, settings.displayPeakNits, parameter);
-        },
-        [parameter = control.parameter] { return Draft().toneMapperParameters.*parameter; }});
 }
 
 // Every AgX look in look order; the menu offers those its gate admits.
@@ -273,8 +230,7 @@ struct AgxControl
     SliderRange range;
 };
 
-// A look's own copy of an AgX row, shown only while that look is selected,
-// with that look's recorded recommendation in HDR.
+// A look's own copy of an AgX row, shown only while that look is selected.
 void AddAgxLookControl(SettingsPageBuilder& page, const ChoiceEntry<AgxLook>& entry,
     const AgxControl& control)
 {
@@ -290,10 +246,6 @@ void AddAgxLookControl(SettingsPageBuilder& page, const ChoiceEntry<AgxLook>& en
         const auto& draft = Draft();
         return draft.productionAlgorithm == agX && draft.toneMapperParameters.agxLook == look;
     };
-    if (page.Sdr()) return;
-    Recommend(setting, control.description, control.range, {
-        [look, value = control.look] { return GetAgxLookRecommendedRange(look, Draft().displayPeakNits, value); },
-        [slot, value = control.look] { return Draft().toneMapperParameters.agxLooks[slot].*value; }});
 }
 
 // One AgX row for Default, then a copy for every other look. Look Intensity has

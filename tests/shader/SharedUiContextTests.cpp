@@ -130,7 +130,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
         // The fixture supplies accepted output evidence; physical display qualification is separate.
         g_presentation.colorSpaceState = 1;
         g_evidence.hdrColorSpaceActive = true;
-        for (const float white : {100.0F, 203.0F, 300.0F})
+        for (const float white : {80.0F, 203.0F, 500.0F})
         {
             g_activeSettings.uiPaperWhiteNits = white;
             FO4HDR_WARP_CHECK(InitializeSharedUiSdr(device.context.Get()));
@@ -165,7 +165,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
 
     void CheckFlatWhitePresentation()
     {
-        for (const float white : {100.0F, 203.0F, 300.0F})
+        for (const float white : {80.0F, 203.0F, 500.0F})
         {
             PrepareFlatScene(white);
             DrawFlatMenu();

@@ -7,6 +7,8 @@
 #include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <vector>
@@ -62,8 +64,13 @@ inline constexpr double kOperatorLutGoalDeltaEItp{1.0};
 [[nodiscard]] double OperatorLutMaximumDeltaEItp(std::uint32_t edge, bool ceiling) noexcept;
 
 // Whether a production table meets the limit at no edge up to the size cap, so
-// that its edge is the one closest to the limit: ACES2's HDR table, as measured.
+// that its edge is the one closest to the limit. The rule applies to every
+// table; the list of such tables records the last edge search.
 [[nodiscard]] bool UsesOperatorLutCeiling(const OperatorLutData& lut) noexcept;
+// The maximum a production table's defaults may reach: the limit, the ceiling
+// for a table at its closest edge, or the recorded maximum of such a table whose
+// closest edge passes the ceiling.
+[[nodiscard]] double OperatorLutMaximumDeltaEItp(const OperatorLutData& lut) noexcept;
 
 struct OperatorLutQuality
 {
@@ -105,6 +112,34 @@ private:
 [[nodiscard]] OperatorLutQuality EvaluateOperatorLutQuality(
     const OperatorLutData& lut,
     OperatorLutCancellation cancellation = {}) noexcept;
+
+// A default HDR table's neutral bounds in 10-bit PQ codes over gray inputs: a
+// channel difference may move 1.25 from the response's, adjacent samples may
+// jitter by half a code, and cumulative ripple has its own 1.75 budget.
+inline constexpr std::size_t kOperatorLutNeutralSampleCount{4096};
+inline constexpr double kOperatorLutNeutralTintPqCodes{1.25};
+inline constexpr double kOperatorLutNeutralJitterPqCodes{0.5};
+inline constexpr double kOperatorLutNeutralDrawdownPqCodes{1.75};
+
+// Sampled gray outputs against the response, recorded in rising input order.
+struct OperatorLutNeutralStatistics
+{
+    std::array<double, 3> previousPqCodes{};
+    std::array<double, 3> runningMaximumPqCodes{};
+    double maximumTintPqCodes{};
+    double maximumAdjacentDecreasePqCodes{};
+    double maximumDrawdownPqCodes{};
+    double maximumErrorNits{};
+
+    void Record(LinearRgb reference, LinearRgb sampled, std::size_t sampleIndex) noexcept;
+    [[nodiscard]] bool Passes() const noexcept;
+};
+
+// Gray input of neutral sample index, from 2^-24 to the FP16 maximum.
+[[nodiscard]] double OperatorLutNeutralSample(std::size_t index) noexcept;
+// An HDR table's neutral statistics against its analytical response.
+[[nodiscard]] OperatorLutNeutralStatistics EvaluateOperatorLutNeutrals(
+    const OperatorLutData& lut) noexcept;
 
 // Binary32 input corpora are shared by offline qualification and CPU/GPU
 // checks; holdout generation stays independent of LUT knots and shapers.

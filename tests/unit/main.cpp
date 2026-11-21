@@ -21,7 +21,6 @@ void RunHdrSettingsTests()
     TestSettingsValidation();
     TestWeatherGradeConfiguration();
     TestWeatherGradeResponse();
-    TestToneMapperRecommendations();
     TestSettingsStatus();
     TestConfigurationValues();
     TestConfigurationRepairs();

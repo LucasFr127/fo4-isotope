@@ -783,7 +783,7 @@ void VerifyNativeGradeColorChain(Device& device,
     std::array<ID3D11SamplerState*, 8> samplers{sceneSampler,nullptr,nullptr,
         shaders.linear.Get(),shaders.linear.Get(),shaders.linear.Get(),shaders.linear.Get(),shaders.linear.Get()};
     for (const auto mapper : {TestedToneMapper::aces2, TestedToneMapper::agX, TestedToneMapper::gt7})
-    for (const float peak : {400.0F, 1000.0F, 2000.0F}) {
+    for (const float peak : {300.0F, 1000.0F, 4000.0F}) {
         const auto algorithm = ProductionAlgorithm(mapper);
         const auto operatorLut = CreateOperatorLut(*device.device.Get(), algorithm, peak);
         const auto aces = CreateNativeGradeOracle(mapper, peak);

@@ -256,8 +256,8 @@ struct PreparedOperator
     ProductionToneMapperAlgorithm algorithm, double peak) noexcept
 {
     // Deep-shadow blues need logarithmic knots: under the former 2.4 cap, weight
-    // 0.4 kept every HDR AgX control's full recommended range at 66 knots where
-    // 0.3 needed 81, and SDR AgX's 0.5 kept its range at 49 where 0.3 needed 73.
+    // 0.4 kept every HDR AgX control's full range at 66 knots where 0.3 needed 81,
+    // and SDR AgX's 0.5 kept its range at 49 where 0.3 needed 73.
     if (algorithm == ProductionToneMapperAlgorithm::agX && peak == kAgxSdrPeakNits)
         return 0.5;
     return IsAces2Algorithm(algorithm) ? 0.25 : 0.4;

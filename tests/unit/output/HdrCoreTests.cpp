@@ -400,7 +400,7 @@ void TestAboveWhiteSurvivesReferencePipeline()
 void TestTemporalIntermediateRoundTrip()
 {
     constexpr std::array samples{0.0, 0.001, 0.01, 0.18, 1.0, 1.9, 4.0, 9.8, 16.0, 65504.0};
-    for (const double peakNits : {400.0, 1000.0, 2000.0})
+    for (const double peakNits : {300.0, 400.0, 1000.0, 2000.0, 4000.0})
     {
         const auto peak = peakNits / kSceneReferenceWhiteNits;
         double priorCode = -1.0;

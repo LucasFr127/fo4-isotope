@@ -111,10 +111,10 @@ void TestInvalidOperatorLuts()
     for (const auto algorithm : algorithms)
     {
         // The shaper also serves the 100-250-nit SDR whites, so only HDR
-        // builds reject 399 nits.
-        FO4HDR_CHECK(!BuildOperatorLut(algorithm, 399.0).IsValid());
+        // builds reject 299 nits.
+        FO4HDR_CHECK(!BuildOperatorLut(algorithm, 299.0).IsValid());
         for (const auto invalidPeak :
-             {nan, infinity, -infinity, -1.0, 0.0, 99.0, 2001.0})
+             {nan, infinity, -infinity, -1.0, 0.0, 99.0, 4001.0})
         {
             FO4HDR_CHECK(!BuildOperatorLut(algorithm, invalidPeak).IsValid());
             FO4HDR_CHECK(OperatorLutInputShaperMinimum(
@@ -190,8 +190,7 @@ void CheckShaperContract(ProductionToneMapperAlgorithm algorithm, double peak)
 struct CorpusStatistics
 {
     double peak;
-    std::uint32_t edge;
-    bool ceiling;
+    const OperatorLutData& lut;
     double maximumError{};
     LinearRgb maximumErrorScene{};
     std::size_t maximumErrorChannel{};
@@ -251,94 +250,31 @@ struct CorpusStatistics
             measured.holdoutP99DeltaEItp,
             maximumErrorScene.red, maximumErrorScene.green,
             maximumErrorScene.blue, maximumErrorChannel);
-        FO4HDR_CHECK(measured.MeetsPracticalLimit(edge, ceiling));
+        FO4HDR_CHECK(measured.MeetsPracticalLimit(lut));
         FO4HDR_CHECK(outsideBt709Observed);
         FO4HDR_CHECK(finiteAndContained);
     }
 };
 
-struct NeutralStatistics
+// Prints one default table's neutral statistics and checks their bounds.
+void ReportNeutral(const test::OperatorLutNeutralStatistics& statistics,
+    ProductionToneMapperAlgorithm algorithm, AgxLook look, double peak)
 {
-    std::array<double, 3> previousNeutralPqCodes{};
-    std::array<double, 3> runningNeutralMaximumPqCodes{};
-    double maximumNeutralTintPqCodes{};
-    double maximumNeutralAdjacentDecreasePqCodes{};
-    double maximumNeutralDrawdownPqCodes{};
-    double maximumNeutralErrorNits{};
-
-    void Record(LinearRgb reference, LinearRgb sampled, std::size_t sampleIndex)
-    {
-        maximumNeutralErrorNits = std::max({maximumNeutralErrorNits,
-            std::abs(sampled.red - reference.red),
-            std::abs(sampled.green - reference.green),
-            std::abs(sampled.blue - reference.blue)});
-        const std::array referencePqCodes{
-            1023.0 * EncodeSt2084Pq(reference.red),
-            1023.0 * EncodeSt2084Pq(reference.green),
-            1023.0 * EncodeSt2084Pq(reference.blue)};
-        const std::array sampledPqCodes{
-            1023.0 * EncodeSt2084Pq(sampled.red),
-            1023.0 * EncodeSt2084Pq(sampled.green),
-            1023.0 * EncodeSt2084Pq(sampled.blue)};
-        for (std::size_t first = 0; first < 3U; ++first)
-        {
-            if (sampleIndex != 0U)
-                maximumNeutralAdjacentDecreasePqCodes = std::max(
-                    maximumNeutralAdjacentDecreasePqCodes,
-                    previousNeutralPqCodes[first] -
-                        sampledPqCodes[first]);
-            previousNeutralPqCodes[first] = sampledPqCodes[first];
-            runningNeutralMaximumPqCodes[first] = std::max(
-                runningNeutralMaximumPqCodes[first],
-                sampledPqCodes[first]);
-            maximumNeutralDrawdownPqCodes = std::max(
-                maximumNeutralDrawdownPqCodes,
-                runningNeutralMaximumPqCodes[first] -
-                    sampledPqCodes[first]);
-            for (std::size_t second = first + 1U;
-                 second < 3U; ++second)
-            {
-                const auto sourceDifference =
-                    referencePqCodes[first] -
-                    referencePqCodes[second];
-                const auto sampledDifference =
-                    sampledPqCodes[first] - sampledPqCodes[second];
-                maximumNeutralTintPqCodes = std::max(
-                    maximumNeutralTintPqCodes,
-                    std::abs(sampledDifference - sourceDifference));
-            }
-        }
-    }
-
-    void Report(ProductionToneMapperAlgorithm algorithm, AgxLook look, double peak) const
-    {
-        constexpr std::size_t neutralSampleCount{4096};
-        constexpr double neutralTintBoundPqCodes{1.25};
-        // Adjacent reconstructed samples may jitter by half a 10-bit
-        // code; cumulative ripple has a separate two-endpoint budget.
-        constexpr double adjacentJitterBoundPqCodes{0.5};
-        constexpr double neutralRippleBoundPqCodes{1.75};
-        std::fprintf(stdout,
-            "neutral LUT CPU algorithm=%u look=%u peak=%.0f samples=%zu "
-            "max_nits=%.9f "
-            "tint_max_pq_codes=%.9f/%.2f "
-            "adjacent_jitter_max_pq_codes=%.9f/%.2f "
-            "running_max_drawdown_pq_codes=%.9f/%.2f\n",
-            static_cast<unsigned>(algorithm), static_cast<unsigned>(look), peak, neutralSampleCount,
-            maximumNeutralErrorNits,
-            maximumNeutralTintPqCodes, neutralTintBoundPqCodes,
-            maximumNeutralAdjacentDecreasePqCodes,
-            adjacentJitterBoundPqCodes,
-            maximumNeutralDrawdownPqCodes,
-            neutralRippleBoundPqCodes);
-        FO4HDR_CHECK(maximumNeutralTintPqCodes <=
-            neutralTintBoundPqCodes);
-        FO4HDR_CHECK(maximumNeutralAdjacentDecreasePqCodes <=
-            adjacentJitterBoundPqCodes);
-        FO4HDR_CHECK(maximumNeutralDrawdownPqCodes <=
-            neutralRippleBoundPqCodes);
-    }
-};
+    std::fprintf(stdout,
+        "neutral LUT CPU algorithm=%u look=%u peak=%.0f samples=%zu "
+        "max_nits=%.9f "
+        "tint_max_pq_codes=%.9f/%.2f "
+        "adjacent_jitter_max_pq_codes=%.9f/%.2f "
+        "running_max_drawdown_pq_codes=%.9f/%.2f\n",
+        static_cast<unsigned>(algorithm), static_cast<unsigned>(look), peak,
+        test::kOperatorLutNeutralSampleCount, statistics.maximumErrorNits,
+        statistics.maximumTintPqCodes, test::kOperatorLutNeutralTintPqCodes,
+        statistics.maximumAdjacentDecreasePqCodes, test::kOperatorLutNeutralJitterPqCodes,
+        statistics.maximumDrawdownPqCodes, test::kOperatorLutNeutralDrawdownPqCodes);
+    FO4HDR_CHECK(statistics.maximumTintPqCodes <= test::kOperatorLutNeutralTintPqCodes);
+    FO4HDR_CHECK(statistics.maximumAdjacentDecreasePqCodes <= test::kOperatorLutNeutralJitterPqCodes);
+    FO4HDR_CHECK(statistics.maximumDrawdownPqCodes <= test::kOperatorLutNeutralDrawdownPqCodes);
+}
 
 struct LutTestCase
 {
@@ -407,7 +343,7 @@ struct LutTestCase
         corpus.insert(corpus.end(), holdout.begin(), holdout.end());
         FO4HDR_CHECK(broadCount != 0U);
         FO4HDR_CHECK(holdoutCount == 32768U);
-        CorpusStatistics statistics{peak, lut.edge, test::UsesOperatorLutCeiling(lut)};
+        CorpusStatistics statistics{peak, lut};
         for (std::size_t sampleIndex = 0;
              sampleIndex < corpus.size(); ++sampleIndex)
         {
@@ -441,25 +377,14 @@ struct LutTestCase
 
     void CheckNeutral() const
     {
-        constexpr double maximumInput = 65504.0;
-        constexpr std::size_t neutralSampleCount{4096};
-        const auto maximumInputEv = std::log2(maximumInput);
-        NeutralStatistics statistics;
-        for (std::size_t sampleIndex = 0;
-             sampleIndex < neutralSampleCount; ++sampleIndex)
+        test::OperatorLutNeutralStatistics statistics;
+        for (std::size_t sampleIndex = 0; sampleIndex < test::kOperatorLutNeutralSampleCount; ++sampleIndex)
         {
-            const auto fraction = static_cast<double>(sampleIndex) /
-                static_cast<double>(neutralSampleCount - 1U);
-            const auto value = std::exp2(
-                -24.0 + (maximumInputEv + 24.0) * fraction);
-            const auto sceneValue = static_cast<double>(
-                static_cast<float>(value));
+            const auto sceneValue = test::OperatorLutNeutralSample(sampleIndex);
             const LinearRgb scene{sceneValue, sceneValue, sceneValue};
-            const auto reference = MapAnalytic(scene);
-            const auto sampled = SampleOperatorLut(lut, scene);
-            statistics.Record(reference, sampled, sampleIndex);
+            statistics.Record(MapAnalytic(scene), SampleOperatorLut(lut, scene), sampleIndex);
         }
-        statistics.Report(algorithm, parameters.agxLook, peak);
+        ReportNeutral(statistics, algorithm, parameters.agxLook, peak);
     }
 
     void CheckNearBlack() const
@@ -560,14 +485,14 @@ void TestOperatorLutContractAndCorpus()
     TestInterpolationFixture();
     TestInvalidOperatorLuts();
     for (const auto algorithm : algorithms)
-        for (const auto peak : {400.0, 430.0, 1000.0, 2000.0})
+        for (const auto peak : {300.0, 430.0, 1000.0, 4000.0})
         {
             CheckOperatorLutCase(algorithm, peak);
         }
     // Each AgX look's own table meets the same CPU gates at its own defaults.
     ToneMapperParameters punchy{};
     punchy.agxLook = AgxLook::punchy;
-    for (const auto peak : {400.0, 430.0, 1000.0, 2000.0})
+    for (const auto peak : {300.0, 430.0, 1000.0, 4000.0})
         CheckOperatorLutCase(ProductionToneMapperAlgorithm::agX, peak, punchy);
 }
 
@@ -660,8 +585,8 @@ void TestAgxLookEdges()
         AgxLook look;
         std::uint32_t hdr, sdr;
     };
-    for (const auto [look, hdr, sdr] : {LookEdges{AgxLook::standard, 66U, 45U},
-             LookEdges{AgxLook::punchy, 84U, 56U}})
+    for (const auto [look, hdr, sdr] : {LookEdges{AgxLook::standard, 67U, 42U},
+             LookEdges{AgxLook::punchy, 79U, 55U}})
     {
         FO4HDR_CHECK(QualifiedOperatorLutEdge(agX, OperatorLutTarget::hdr10, look) == hdr);
         FO4HDR_CHECK(QualifiedOperatorLutEdge(agX, OperatorLutTarget::sdr, look) == sdr);

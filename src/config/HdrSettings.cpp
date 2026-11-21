@@ -402,4 +402,10 @@ bool SdrGradeControlsNeutral(const HdrSettings& settings) noexcept
         !EffectiveWeatherGradeResponse(settings).enabled;
 }
 
+void LimitWhiteLevelsToPeak(HdrSettings& settings) noexcept
+{
+    settings.uiPaperWhiteNits = std::min(settings.uiPaperWhiteNits, settings.displayPeakNits);
+    settings.videoWhiteNits = std::min(settings.videoWhiteNits, settings.displayPeakNits);
+}
+
 }  // namespace fo4hdr

@@ -244,7 +244,7 @@ if has_config("fo4hdr_build_tests") then
         add_files("tests/shader/ShaderTestOptions.cpp")
         add_files("src/game/ImageSpaceState.cpp")
         add_syslinks("bcrypt", "d3d11", "user32")
-        add_files("src/ui/SettingsStatus.cpp", "src/ui/ToneMapperRecommendations.cpp")
+        add_files("src/ui/SettingsStatus.cpp")
         add_files("src/graphics/OperatorLutWorker.cpp")
         add_files("src/graphics/d3d11/ContextQuerySafety.cpp",
             "src/graphics/d3d11/ScopedD3D11ComputeConstantBuffer.cpp")

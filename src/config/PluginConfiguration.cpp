@@ -261,11 +261,11 @@ constexpr SettingKey kSettingKeys[]{
     {"General", "DeveloperMode", SettingField::developerMode, SettingProfile::global,
         "# Required by the [Debug] keys; adds the Diagnostics menu and detailed logging."},
     {"Output", "DisplayPeakNits", SettingField::displayPeakNits, SettingProfile::hdr,
-        "# Peak Brightness: 400 to 2000 nits."},
+        "# Peak Brightness: 300 to 4000 nits."},
     {"Output", "UiPaperWhiteNits", SettingField::uiPaperWhiteNits, SettingProfile::hdr,
-        "# Menu & HUD White: 100 to 300 nits."},
+        "# Menu & HUD White: 80 to 500 nits, at most Peak Brightness."},
     {"Output", "VideoWhiteNits", SettingField::videoWhiteNits, SettingProfile::hdr,
-        "# Video White: 100 to 300 nits."},
+        "# Video White: 80 to 500 nits, at most Peak Brightness."},
     {"ToneMapper", "Algorithm", SettingField::algorithm, SettingProfile::shared,
         "# Tone Mapper: ACES2, AgX or GT7.",
         "# The Sdr sections apply when HDR is off or unavailable. They take the keys and\n"
@@ -979,6 +979,7 @@ public:
         }
         KeepMaximumsAboveMinimums(stored, false);
         KeepMaximumsAboveMinimums(stored, true);
+        KeepWhiteLevelsAtPeak(stored);
         RecordDroppedEntries();
     }
 
@@ -1026,6 +1027,20 @@ private:
             Record(ConfigurationRepairKind::clamped, section, maximum,
                 FormatNumber(channel.maximum, true));
             channel.maximum = channel.minimum;
+        }
+    }
+
+    // Menu & HUD White and Video White must not exceed Peak Brightness.
+    void KeepWhiteLevelsAtPeak(PluginConfiguration& stored)
+    {
+        auto& output = Profile(stored, false);
+        struct White { double& nits; std::string_view key; };
+        for (const auto& [nits, key] : {White{output.uiPaperWhiteNits, "UiPaperWhiteNits"},
+                 White{output.videoWhiteNits, "VideoWhiteNits"}})
+        {
+            if (nits <= output.displayPeakNits) continue;
+            Record(ConfigurationRepairKind::clamped, "Output", key, FormatNumber(nits, true));
+            nits = output.displayPeakNits;
         }
     }
 

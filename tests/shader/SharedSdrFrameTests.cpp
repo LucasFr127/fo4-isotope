@@ -184,7 +184,7 @@ struct SharedSdrContextFixture : SharedPresentationContextFixture
         DrawOriginal(RenoDxShaderPass::taa2, history, lut.srv.Get(), true);
         DrawLateUi();
         CheckSdrPresentation(std::pow(0.5, 2.2) * 203, true);
-        for (const float videoWhite : {100.0F, 203.0F, 300.0F})
+        for (const float videoWhite : {80.0F, 203.0F, 500.0F})
         {
             BeginSdr(videoWhite);
             g_activeSettings.videoWhiteNits = 600;
@@ -216,7 +216,7 @@ struct SharedSdrContextFixture : SharedPresentationContextFixture
                 CheckProducerPresentation(std::pow(0.5, 2.2) * 203, partial);
             }
         }
-        for (const float videoWhite : {100.0F, 203.0F, 300.0F})
+        for (const float videoWhite : {80.0F, 203.0F, 500.0F})
         {
             BeginSdr(videoWhite);
             DrawOriginal(RenoDxShaderPass::video, proxy, nullptr, true);

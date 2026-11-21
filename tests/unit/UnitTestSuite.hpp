@@ -51,7 +51,6 @@ void TestOperatorLutWorkerAndPreparedCache();
 void TestSdrOperatorLutRequests();
 void TestAgxLookTableEdges();
 void TestSelectiveColorMathAndPersistence();
-void TestToneMapperRecommendations();
 void TestSettingsStatus();
 void TestDeveloperExposureLockFramePolicy();
 void TestWeatherResponseDrops();

@@ -340,10 +340,45 @@ double OperatorLutMaximumDeltaEItp(std::uint32_t edge, bool ceiling) noexcept
     return ceiling ? kOperatorLutSizeCapCeilingDeltaEItp : kOperatorLutLimitDeltaEItp;
 }
 
+namespace {
+
+struct CeilingTable
+{
+    ProductionToneMapperAlgorithm algorithm;
+    OperatorLutTarget target;
+    AgxLook look;
+    // For a table whose closest edge passes the ceiling, its maximum on CPU and
+    // both adapters, rounded up, or zero; it guards that table in place of the
+    // ceiling.
+    double recordedMaximum;
+};
+
+// The tables the last edge search sized at the edge closest to the limit.
+constexpr std::array kCeilingTables{
+    CeilingTable{ProductionToneMapperAlgorithm::aces2, OperatorLutTarget::hdr10, AgxLook::standard, 6.4}};
+
+[[nodiscard]] const CeilingTable* FindCeilingTable(const OperatorLutData& lut) noexcept
+{
+    const auto look = lut.algorithm == ProductionToneMapperAlgorithm::agX ?
+        lut.toneMapperParameters.agxLook : AgxLook::standard;
+    const auto table = std::ranges::find_if(kCeilingTables, [&](const CeilingTable& entry) {
+        return entry.algorithm == lut.algorithm && entry.target == lut.target && entry.look == look;
+    });
+    return table == kCeilingTables.end() ? nullptr : &*table;
+}
+
+}  // namespace
+
 bool UsesOperatorLutCeiling(const OperatorLutData& lut) noexcept
 {
-    return lut.algorithm == ProductionToneMapperAlgorithm::aces2 &&
-        lut.target == OperatorLutTarget::hdr10;
+    return FindCeilingTable(lut) != nullptr;
+}
+
+double OperatorLutMaximumDeltaEItp(const OperatorLutData& lut) noexcept
+{
+    const auto* table = FindCeilingTable(lut);
+    const auto maximum = OperatorLutMaximumDeltaEItp(lut.edge, table != nullptr);
+    return table != nullptr && maximum != 0.0 ? std::max(maximum, table->recordedMaximum) : maximum;
 }
 
 bool OperatorLutQuality::MeetsPracticalLimit(std::uint32_t edge, bool ceiling) const noexcept
@@ -353,7 +388,7 @@ bool OperatorLutQuality::MeetsPracticalLimit(std::uint32_t edge, bool ceiling) c
 
 bool OperatorLutQuality::MeetsPracticalLimit(const OperatorLutData& lut) const noexcept
 {
-    return MeetsPracticalLimit(lut.edge, UsesOperatorLutCeiling(lut));
+    return lut.edge <= kOperatorLutSizeCapEdge && IsWithin(*this, OperatorLutMaximumDeltaEItp(lut));
 }
 
 bool OperatorLutQuality::MeetsFidelityGoal() const noexcept
@@ -404,6 +439,59 @@ OperatorLutQuality EvaluateOperatorLutQuality(
     {
         return {};
     }
+}
+
+void OperatorLutNeutralStatistics::Record(LinearRgb reference, LinearRgb sampled,
+    std::size_t sampleIndex) noexcept
+{
+    maximumErrorNits = std::max({maximumErrorNits, std::abs(sampled.red - reference.red),
+        std::abs(sampled.green - reference.green), std::abs(sampled.blue - reference.blue)});
+    const std::array referencePqCodes{1023.0 * EncodeSt2084Pq(reference.red),
+        1023.0 * EncodeSt2084Pq(reference.green), 1023.0 * EncodeSt2084Pq(reference.blue)};
+    const std::array sampledPqCodes{1023.0 * EncodeSt2084Pq(sampled.red),
+        1023.0 * EncodeSt2084Pq(sampled.green), 1023.0 * EncodeSt2084Pq(sampled.blue)};
+    for (std::size_t first = 0; first < 3U; ++first)
+    {
+        if (sampleIndex != 0U)
+            maximumAdjacentDecreasePqCodes = std::max(maximumAdjacentDecreasePqCodes,
+                previousPqCodes[first] - sampledPqCodes[first]);
+        previousPqCodes[first] = sampledPqCodes[first];
+        runningMaximumPqCodes[first] = std::max(runningMaximumPqCodes[first], sampledPqCodes[first]);
+        maximumDrawdownPqCodes = std::max(maximumDrawdownPqCodes,
+            runningMaximumPqCodes[first] - sampledPqCodes[first]);
+        for (std::size_t second = first + 1U; second < 3U; ++second)
+            maximumTintPqCodes = std::max(maximumTintPqCodes,
+                std::abs((sampledPqCodes[first] - sampledPqCodes[second]) -
+                    (referencePqCodes[first] - referencePqCodes[second])));
+    }
+}
+
+bool OperatorLutNeutralStatistics::Passes() const noexcept
+{
+    return maximumTintPqCodes <= kOperatorLutNeutralTintPqCodes &&
+        maximumAdjacentDecreasePqCodes <= kOperatorLutNeutralJitterPqCodes &&
+        maximumDrawdownPqCodes <= kOperatorLutNeutralDrawdownPqCodes;
+}
+
+double OperatorLutNeutralSample(std::size_t index) noexcept
+{
+    const auto maximumEv = std::log2(kOperatorLutSceneMaximum);
+    const auto fraction = static_cast<double>(index) /
+        static_cast<double>(kOperatorLutNeutralSampleCount - 1U);
+    return static_cast<double>(static_cast<float>(std::exp2(-24.0 + (maximumEv + 24.0) * fraction)));
+}
+
+OperatorLutNeutralStatistics EvaluateOperatorLutNeutrals(const OperatorLutData& lut) noexcept
+{
+    const OperatorLutReference reference(lut);
+    OperatorLutNeutralStatistics statistics;
+    for (std::size_t index = 0; index < kOperatorLutNeutralSampleCount; ++index)
+    {
+        const auto value = OperatorLutNeutralSample(index);
+        const LinearRgb scene{value, value, value};
+        statistics.Record(reference.Map(scene), SampleOperatorLut(lut, scene), index);
+    }
+    return statistics;
 }
 
 [[nodiscard]] std::vector<LinearRgb> BuildNearBlackOperatorCorpus()

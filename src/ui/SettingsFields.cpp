@@ -68,6 +68,8 @@ StatusList ColorSettingsMessages() noexcept { return {ColorSettingsStatus(*g_fra
 
 void RequestSettingsCommit() noexcept
 {
+    // Every edit publishes here, so a white slider stops at the peak.
+    if (g_frame.draft != nullptr) LimitWhiteLevelsToPeak(*g_frame.draft);
     if (g_frame.commitRequested != nullptr) *g_frame.commitRequested = true;
 }
 

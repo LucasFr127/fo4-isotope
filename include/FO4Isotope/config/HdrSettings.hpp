@@ -381,6 +381,8 @@ struct HdrSettingsMath
 // A neutral SDR pass reproduces vanilla, so its original shader draws.
 [[nodiscard]] bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept;
 [[nodiscard]] bool SdrGradeControlsNeutral(const HdrSettings& settings) noexcept;
+// Lowers Menu & HUD White and Video White to Peak Brightness where they exceed it.
+void LimitWhiteLevelsToPeak(HdrSettings& settings) noexcept;
 
 // Both persisted creative profiles; Interface settings stay shared.
 struct HdrSettingsProfiles

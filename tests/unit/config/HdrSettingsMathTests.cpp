@@ -429,6 +429,21 @@ void TestColorBalanceMath()
             colorMatrix[index], expectedColorMatrix[index], 1.0e-12));
 }
 
+// Whites above the peak come down to it; whites at or below it stay.
+void TestWhiteLevelsAtPeak()
+{
+    HdrSettings settings{};
+    settings.displayPeakNits = 300.0;
+    settings.uiPaperWhiteNits = 500.0;
+    settings.videoWhiteNits = 450.0;
+    LimitWhiteLevelsToPeak(settings);
+    FO4HDR_CHECK(settings.uiPaperWhiteNits == 300.0 && settings.videoWhiteNits == 300.0);
+    settings.displayPeakNits = 1000.0;
+    settings.uiPaperWhiteNits = 80.0;
+    LimitWhiteLevelsToPeak(settings);
+    FO4HDR_CHECK(settings.uiPaperWhiteNits == 80.0 && settings.videoWhiteNits == 300.0);
+}
+
 void TestSettingsDefaultsAndMath()
 {
     TestLiveSettingsThreads();
@@ -441,6 +456,7 @@ void TestSettingsDefaultsAndMath()
     TestDefaultSettingsMath();
     TestAdjustedSettingsMath();
     TestColorBalanceMath();
+    TestWhiteLevelsAtPeak();
 }
 
 void TestToneMapperParameterRanges()
@@ -568,11 +584,11 @@ void TestSettingsValidation()
     TestToneMapperParameterRanges();
     TestColorGradingValidation();
     value = {};
-    check(&HdrSettings::displayPeakNits, 399.0,
+    check(&HdrSettings::displayPeakNits, 299.0,
         HdrSettingsValidationError::displayPeakOutOfRange);
-    check(&HdrSettings::uiPaperWhiteNits, 301.0,
+    check(&HdrSettings::uiPaperWhiteNits, 501.0,
         HdrSettingsValidationError::uiPaperWhiteOutOfRange);
-    check(&HdrSettings::videoWhiteNits, 99.0,
+    check(&HdrSettings::videoWhiteNits, 79.0,
         HdrSettingsValidationError::videoWhiteOutOfRange);
     check(&HdrSettings::exposureEv, nan,
         HdrSettingsValidationError::exposureOutOfRange);

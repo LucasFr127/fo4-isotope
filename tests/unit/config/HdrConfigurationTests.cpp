@@ -842,7 +842,7 @@ void TestConfigurationRangeRepairs()
 {
     const auto extended = ParsePluginConfiguration(ExtendedProductionConfiguration());
     for (const auto keyValue : {
-             "VideoWhiteNits=99",
+             "VideoWhiteNits=79",
              "Contrast=-101",
              "Blacks=101",
              "Blacks=nan",
@@ -934,10 +934,25 @@ void TestConfigurationRepairEntries()
     FO4HDR_CHECK(listed(dropped, "Output", "ThirdParty", "kept"));
 }
 
+// Menu & HUD White and Video White above the peak come down to it.
+void TestConfigurationWhiteLevelsAtPeak()
+{
+    auto text = ParsePluginConfiguration("").text;
+    Replace(text, "DisplayPeakNits=1000", "DisplayPeakNits=300");
+    Replace(text, "UiPaperWhiteNits=203", "UiPaperWhiteNits=500");
+    Replace(text, "VideoWhiteNits=203", "VideoWhiteNits=450");
+    const auto parsed = ParsePluginConfiguration(text);
+    FO4HDR_CHECK(parsed.value.uiPaperWhiteNits == 300.0 && parsed.value.videoWhiteNits == 300.0);
+    FO4HDR_CHECK(RepairCount(parsed, clamped) == 2);
+    FO4HDR_CHECK(HasIniLine(parsed.text, "UiPaperWhiteNits=300"));
+    FO4HDR_CHECK(HasIniLine(parsed.text, "VideoWhiteNits=300"));
+}
+
 void TestConfigurationRepairs()
 {
     TestFallbackConfiguration();
     TestConfigurationRepairEntries();
+    TestConfigurationWhiteLevelsAtPeak();
     TestConfigurationMethodRepairs();
     TestConfigurationCurveRepairs();
     TestConfigurationRenderPrecisionRepairs();

@@ -20,7 +20,7 @@ cbuffer cb2 : register(b2) {
 
 // The game applies FXAA's 0.0833 and 0.166 thresholds to gamma-encoded
 // display codes, so linear luma is encoded the same way before every test.
-// shortcut: the 0.0833 floor tracks UI white (about 0.4-1.3 nits), as in RenoDX; bind b13 and scale by UI/scene white if it must not.
+// shortcut: the 0.0833 floor tracks UI white (about 0.3-2.1 nits), as in RenoDX; bind b13 and scale by UI/scene white if it must not.
 float Fo4HdrFxaaLuma(float green) { return pow(max(green, 0.0f), 1.0f / 2.2f); }
 float3 Fo4HdrFxaaLuma(float3 green) { return pow(max(green, 0.0f), 1.0f / 2.2f); }
 
