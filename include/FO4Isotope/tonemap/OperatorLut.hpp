@@ -12,10 +12,11 @@
 namespace fo4hdr {
 
 // Measured under a single limit of 3, from 64 per edge up to the size
-// cap. ACES2 qualifies only at the cap, under its ceiling, and GT7 at the
-// minimum. AgX's CPU search gives 64, where the hardware sampler loses Curve
-// Contrast 2.20-2.29 at 2000 nits; 66 keeps every AgX control's full range.
-inline constexpr std::uint32_t kAces2OperatorLutEdge{96};
+// cap. ACES2 meets it at no edge up to the cap, so it takes the edge whose
+// maximum comes closest to it, under the ceiling; GT7 qualifies at the minimum.
+// AgX's CPU search gives 64, where the hardware sampler loses Curve Contrast
+// 2.20-2.29 at 2000 nits; 66 keeps every AgX control's full range.
+inline constexpr std::uint32_t kAces2OperatorLutEdge{94};
 inline constexpr std::uint32_t kAgxOperatorLutEdge{66};
 inline constexpr std::uint32_t kGt7OperatorLutEdge{64};
 // Smallest measured SDR grids, starting at 32 per edge, at which every SDR
