@@ -170,7 +170,8 @@ void CheckSdrOperatorLut(ProductionToneMapperAlgorithm algorithm)
         "max_delta_e_itp=%.9f broad_p99_delta_e_itp=%.9f holdout_p99_delta_e_itp=%.9f\n",
         static_cast<unsigned>(algorithm), lut.displayPeakNits, quality.sampleCount,
         quality.maximumDeltaEItp, quality.broadP99DeltaEItp, quality.holdoutP99DeltaEItp);
-    FO4HDR_CHECK(quality.MeetsPracticalLimit(lut.edge));
+    FO4HDR_CHECK(quality.MeetsPracticalLimit(lut));
+    FO4HDR_CHECK(!test::UsesOperatorLutCeiling(lut));
     CheckSdrNeutral(lut);
 }
 

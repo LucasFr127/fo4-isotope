@@ -50,14 +50,20 @@ private:
 // https://www.itu.int/rec/R-REC-BT.2124-0-201901-I/en
 inline constexpr std::uint32_t kOperatorLutSizeCapEdge{96};
 inline constexpr double kOperatorLutLimitDeltaEItp{3.0};
-// Guards a table that ships at the size cap against regressions; not a target.
+// Guards a table that meets the limit at no edge up to the size cap, at the edge
+// whose maximum comes closest to it, against regressions; not a target.
 inline constexpr double kOperatorLutSizeCapCeilingDeltaEItp{5.0};
 inline constexpr double kOperatorLutPercentileDeltaEItp{1.0};
 inline constexpr double kOperatorLutGoalDeltaEItp{1.0};
 
-// The maximum a table at this logical edge may reach: the limit below the size
-// cap, the ceiling at it, and zero above it, where no table may ship.
-[[nodiscard]] double OperatorLutMaximumDeltaEItp(std::uint32_t edge) noexcept;
+// The maximum a table at this logical edge may reach: the limit, or the ceiling
+// for a table at the edge closest to the limit, and zero above the size cap,
+// where no table may ship.
+[[nodiscard]] double OperatorLutMaximumDeltaEItp(std::uint32_t edge, bool ceiling) noexcept;
+
+// Whether a production table meets the limit at no edge up to the size cap, so
+// that its edge is the one closest to the limit: ACES2's HDR table, as measured.
+[[nodiscard]] bool UsesOperatorLutCeiling(const OperatorLutData& lut) noexcept;
 
 struct OperatorLutQuality
 {
@@ -67,7 +73,9 @@ struct OperatorLutQuality
     double holdoutP99DeltaEItp{};
     std::uint32_t sampleCount{};
 
-    [[nodiscard]] bool MeetsPracticalLimit(std::uint32_t edge) const noexcept;
+    [[nodiscard]] bool MeetsPracticalLimit(std::uint32_t edge, bool ceiling) const noexcept;
+    // The limit that applies to this production table.
+    [[nodiscard]] bool MeetsPracticalLimit(const OperatorLutData& lut) const noexcept;
     [[nodiscard]] bool MeetsFidelityGoal() const noexcept;
 };
 

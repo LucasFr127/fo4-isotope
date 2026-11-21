@@ -17,6 +17,7 @@
 #include <execution>
 #include <functional>
 #include <iostream>
+#include <limits>
 #include <span>
 #include <stdexcept>
 #include <utility>
@@ -321,8 +322,8 @@ std::vector<EdgeConfiguration> SweepConfigurations(const EdgeSubject &subject)
 
 // A configuration whose CPU approximation misses the size gates at this edge, or
 // none. Work stops once one fails, so the index is any failing one.
-std::size_t FailingConfiguration(Algorithm algorithm, OperatorLutTarget target,
-                                 std::span<const EdgeConfiguration> configurations, std::uint32_t edge)
+std::size_t FailingConfiguration(const EdgeSubject &subject, std::span<const EdgeConfiguration> configurations,
+                                 std::uint32_t edge, bool ceiling)
 {
     std::atomic<std::size_t> failing{configurations.size()};
     std::for_each(std::execution::par, configurations.begin(), configurations.end(),
@@ -330,12 +331,37 @@ std::size_t FailingConfiguration(Algorithm algorithm, OperatorLutTarget target,
                       if (failing.load(std::memory_order_relaxed) != configurations.size())
                           return;
                       const auto lut = fo4hdr::BuildOperatorLutAtEdge(
-                          {algorithm, target, configuration.peak, configuration.parameters, edge});
-                      if (!lut.IsValid() || !fo4hdr::test::EvaluateOperatorLutQuality(lut).MeetsPracticalLimit(edge))
+                          {subject.algorithm, subject.target, configuration.peak, configuration.parameters, edge});
+                      if (!lut.IsValid() ||
+                          !fo4hdr::test::EvaluateOperatorLutQuality(lut).MeetsPracticalLimit(edge, ceiling))
                           failing.store(static_cast<std::size_t>(&configuration - configurations.data()),
                                         std::memory_order_relaxed);
                   });
     return failing.load();
+}
+
+// The largest CPU approximation maximum of these configurations at this edge, or
+// infinity when one misses the ceiling's gates. Work stops once the running
+// maximum passes the bound, so a result above it only bounds the true maximum.
+double CeilingMaximum(const EdgeSubject &subject, std::span<const EdgeConfiguration> configurations,
+                      std::uint32_t edge, double bound)
+{
+    std::atomic<double> maximum{0.0};
+    std::for_each(std::execution::par, configurations.begin(), configurations.end(),
+                  [&](const EdgeConfiguration &configuration) {
+                      if (maximum.load(std::memory_order_relaxed) > bound)
+                          return;
+                      const auto lut = fo4hdr::BuildOperatorLutAtEdge(
+                          {subject.algorithm, subject.target, configuration.peak, configuration.parameters, edge});
+                      const auto quality = fo4hdr::test::EvaluateOperatorLutQuality(lut);
+                      const double value = lut.IsValid() && quality.MeetsPracticalLimit(edge, true)
+                                               ? quality.maximumDeltaEItp
+                                               : std::numeric_limits<double>::infinity();
+                      auto current = maximum.load(std::memory_order_relaxed);
+                      while (value > current && !maximum.compare_exchange_weak(current, value)) {
+                      }
+                  });
+    return maximum.load();
 }
 
 const char *TargetName(OperatorLutTarget target)
@@ -366,7 +392,7 @@ void PrintDefaultsFailure(const EdgeSubject &subject, std::uint32_t edge, const 
 bool DefaultsQualify(const EdgeSubject &subject, std::span<const EdgeConfiguration> defaults, std::uint32_t edge,
                      std::uint32_t start)
 {
-    const auto failing = FailingConfiguration(subject.algorithm, subject.target, defaults, edge);
+    const auto failing = FailingConfiguration(subject, defaults, edge, false);
     if (failing == defaults.size())
         return true;
     if (edge == start || edge == fo4hdr::test::kOperatorLutSizeCapEdge)
@@ -374,31 +400,89 @@ bool DefaultsQualify(const EdgeSubject &subject, std::span<const EdgeConfigurati
     return false;
 }
 
-// The smallest edge from the start up to the size cap at which the defaults
-// qualify, and the smallest at which every control also keeps its full range;
-// zero when none does. Each edge whose defaults pass but whose sweep fails
-// names one failing tick.
+// For defaults that meet the limit at no edge up to the size cap: the edge from
+// the start up to the cap whose maximum comes closest to the limit, at most the
+// ceiling, or zero when none is. The search runs down from the cap, where errors
+// are usually smallest, so the bound tightens early; a tie keeps the smaller edge.
+std::uint32_t ClosestToLimitEdge(const EdgeSubject &subject, std::span<const EdgeConfiguration> defaults,
+                                 std::uint32_t start)
+{
+    std::uint32_t closest{};
+    double best = fo4hdr::test::kOperatorLutSizeCapCeilingDeltaEItp;
+    for (auto edge = fo4hdr::test::kOperatorLutSizeCapEdge; edge >= start; --edge) {
+        const double maximum = CeilingMaximum(subject, defaults, edge, best);
+        std::cout << "lut_edge_ceiling operator=" << OperatorLutName(subject.algorithm) << " look="
+                  << LookName(subject.look) << " target=" << TargetName(subject.target) << " edge=" << edge
+                  << (maximum > best ? " max_delta_e_itp_above=" : " max_delta_e_itp=") << maximum << '\n';
+        if (maximum <= best) {
+            best = maximum;
+            closest = edge;
+        }
+    }
+    return closest;
+}
+
+// Whether every sweep tick meets the limit that applies at this edge; names one
+// failing tick otherwise.
+bool SweepQualifies(const EdgeSubject &subject, std::span<const EdgeConfiguration> sweep, std::uint32_t edge,
+                    bool ceiling)
+{
+    const auto failing = FailingConfiguration(subject, sweep, edge, ceiling);
+    if (failing == sweep.size())
+        return true;
+    PrintSweepFailure(subject, edge, sweep[failing]);
+    return false;
+}
+
+// The edge at which the defaults qualify, the one at which every control also
+// keeps its full range, zero when none does, and whether the ceiling applies.
+struct EdgeResult
+{
+    std::uint32_t defaults{};
+    std::uint32_t fullRange{};
+    bool ceiling{};
+};
+
+// Under the limit: the smallest edges from the start up to the size cap. Each
+// edge whose defaults pass but whose sweep fails names one failing tick.
+EdgeResult SearchLimitEdges(const EdgeSubject &subject, std::span<const EdgeConfiguration> defaults,
+                            std::span<const EdgeConfiguration> sweep, std::uint32_t start)
+{
+    EdgeResult result;
+    for (auto edge = start; edge <= fo4hdr::test::kOperatorLutSizeCapEdge && result.fullRange == 0U; ++edge) {
+        if (!DefaultsQualify(subject, defaults, edge, start))
+            continue;
+        if (result.defaults == 0U)
+            result.defaults = edge;
+        if (SweepQualifies(subject, sweep, edge, false))
+            result.fullRange = edge;
+    }
+    return result;
+}
+
+// Defaults that qualify at no edge take the edge closest to the limit, whose
+// sweep runs under the same ceiling.
+EdgeResult SearchCeilingEdge(const EdgeSubject &subject, std::span<const EdgeConfiguration> defaults,
+                             std::span<const EdgeConfiguration> sweep, std::uint32_t start)
+{
+    EdgeResult result{ClosestToLimitEdge(subject, defaults, start), 0U, true};
+    if (result.defaults != 0U && SweepQualifies(subject, sweep, result.defaults, true))
+        result.fullRange = result.defaults;
+    return result;
+}
+
 void SearchEdges(const EdgeSubject &subject, std::uint32_t start)
 {
     const auto [algorithm, target, look] = subject;
     const auto defaults = DefaultConfigurations(subject);
     const auto sweep = SweepConfigurations(subject);
-    std::uint32_t defaultsEdge{}, fullRangeEdge{};
-    for (auto edge = start; edge <= fo4hdr::test::kOperatorLutSizeCapEdge && fullRangeEdge == 0U; ++edge) {
-        if (!DefaultsQualify(subject, defaults, edge, start))
-            continue;
-        if (defaultsEdge == 0U)
-            defaultsEdge = edge;
-        const auto failing = FailingConfiguration(algorithm, target, sweep, edge);
-        if (failing == sweep.size())
-            fullRangeEdge = edge;
-        else
-            PrintSweepFailure(subject, edge, sweep[failing]);
-    }
+    auto result = SearchLimitEdges(subject, defaults, sweep, start);
+    if (result.defaults == 0U)
+        result = SearchCeilingEdge(subject, defaults, sweep, start);
     std::cout << "lut_edge operator=" << OperatorLutName(algorithm) << " look=" << LookName(look)
               << " target=" << TargetName(target) << " start=" << start
-              << " configurations=" << defaults.size() << '+' << sweep.size() << " defaults_edge=" << defaultsEdge
-              << " full_range_edge=" << fullRangeEdge
+              << " configurations=" << defaults.size() << '+' << sweep.size() << " ceiling=" << result.ceiling
+              << " defaults_edge=" << result.defaults << " full_range_edge=" << result.fullRange
               << " qualified_edge=" << fo4hdr::QualifiedOperatorLutEdge(algorithm, target, look) << '\n';
 }
 

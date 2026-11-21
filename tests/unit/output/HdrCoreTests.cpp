@@ -248,36 +248,35 @@ void TestOperatorLutMaximumPolicy()
     struct Boundary
     {
         std::uint32_t edge;
+        bool ceiling;
         double maximum;
     };
-    // One unrounded limit below the size cap, the regression ceiling at it.
+    // The unrounded limit up to the size cap; the ceiling for a table that meets it at none.
     constexpr std::array boundaries{
-        Boundary{kMinimumOperatorLutEdge, 3.0},
-        Boundary{kOperatorLutSizeCapEdge - 1U, 3.0},
-        Boundary{kOperatorLutSizeCapEdge, 5.0}
-    };
+        Boundary{kMinimumOperatorLutEdge, false, 3.0}, Boundary{kOperatorLutSizeCapEdge, false, 3.0},
+        Boundary{kMinimumOperatorLutEdge, true, 5.0}, Boundary{kOperatorLutSizeCapEdge, true, 5.0}};
     const auto infinity = std::numeric_limits<double>::infinity();
     for (const auto boundary : boundaries)
     {
-        FO4HDR_CHECK(OperatorLutMaximumDeltaEItp(boundary.edge) == boundary.maximum);
+        FO4HDR_CHECK(OperatorLutMaximumDeltaEItp(boundary.edge, boundary.ceiling) == boundary.maximum);
         OperatorLutQuality quality{true, boundary.maximum, 1.0, 1.0, 2U};
-        FO4HDR_CHECK(quality.MeetsPracticalLimit(boundary.edge));
+        FO4HDR_CHECK(quality.MeetsPracticalLimit(boundary.edge, boundary.ceiling));
         quality.maximumDeltaEItp = std::nextafter(boundary.maximum, infinity);
-        FO4HDR_CHECK(!quality.MeetsPracticalLimit(boundary.edge));
+        FO4HDR_CHECK(!quality.MeetsPracticalLimit(boundary.edge, boundary.ceiling));
     }
     // No table may ship above the size cap, even without error.
     const OperatorLutQuality zeroError{true, 0.0, 0.0, 0.0, 2U};
-    FO4HDR_CHECK(OperatorLutMaximumDeltaEItp(kOperatorLutSizeCapEdge + 1U) == 0.0);
-    FO4HDR_CHECK(!zeroError.MeetsPracticalLimit(kOperatorLutSizeCapEdge + 1U));
-    FO4HDR_CHECK(!zeroError.MeetsPracticalLimit(kMaximumOperatorLutEdge));
+    FO4HDR_CHECK(OperatorLutMaximumDeltaEItp(kOperatorLutSizeCapEdge + 1U, true) == 0.0);
+    FO4HDR_CHECK(!zeroError.MeetsPracticalLimit(kOperatorLutSizeCapEdge + 1U, true));
+    FO4HDR_CHECK(!zeroError.MeetsPracticalLimit(kMaximumOperatorLutEdge, false));
 }
 
 void TestOperatorLutQualityLimits()
 {
     constexpr auto edge = kOperatorLutSizeCapEdge - 1U;
-    OperatorLutQuality quality{true, OperatorLutMaximumDeltaEItp(edge),
+    OperatorLutQuality quality{true, OperatorLutMaximumDeltaEItp(edge, false),
         kOperatorLutPercentileDeltaEItp, kOperatorLutPercentileDeltaEItp, 2U};
-    FO4HDR_CHECK(quality.MeetsPracticalLimit(edge));
+    FO4HDR_CHECK(quality.MeetsPracticalLimit(edge, false));
     FO4HDR_CHECK(!quality.MeetsFidelityGoal());
     const auto infinity = std::numeric_limits<double>::infinity();
     for (const auto field : {&OperatorLutQuality::broadP99DeltaEItp,
@@ -285,7 +284,7 @@ void TestOperatorLutQualityLimits()
     {
         auto exceeded = quality;
         exceeded.*field = std::nextafter(exceeded.*field, infinity);
-        FO4HDR_CHECK(!exceeded.MeetsPracticalLimit(edge));
+        FO4HDR_CHECK(!exceeded.MeetsPracticalLimit(edge, false));
     }
     for (const auto field : {&OperatorLutQuality::maximumDeltaEItp,
              &OperatorLutQuality::broadP99DeltaEItp,
@@ -293,17 +292,17 @@ void TestOperatorLutQualityLimits()
     {
         auto invalid = quality;
         invalid.*field = std::numeric_limits<double>::quiet_NaN();
-        FO4HDR_CHECK(!invalid.MeetsPracticalLimit(edge));
+        FO4HDR_CHECK(!invalid.MeetsPracticalLimit(edge, false));
     }
     quality.maximumDeltaEItp = 1.0;
     FO4HDR_CHECK(quality.MeetsFidelityGoal());
     quality.maximumDeltaEItp = std::nextafter(1.0, infinity);
     FO4HDR_CHECK(!quality.MeetsFidelityGoal());
     quality.available = false;
-    FO4HDR_CHECK(!quality.MeetsPracticalLimit(edge));
+    FO4HDR_CHECK(!quality.MeetsPracticalLimit(edge, false));
     quality.available = true;
     quality.sampleCount = 0U;
-    FO4HDR_CHECK(!quality.MeetsPracticalLimit(edge));
+    FO4HDR_CHECK(!quality.MeetsPracticalLimit(edge, false));
 }
 
 void TestOperatorLutQualityInvalidMeasurements()

@@ -334,15 +334,26 @@ LinearRgb OperatorLutReference::MapSdr(LinearRgb scene) const noexcept
         {bt709.red / white, bt709.green / white, bt709.blue / white});
 }
 
-double OperatorLutMaximumDeltaEItp(std::uint32_t edge) noexcept
+double OperatorLutMaximumDeltaEItp(std::uint32_t edge, bool ceiling) noexcept
 {
-    if (edge < kOperatorLutSizeCapEdge) return kOperatorLutLimitDeltaEItp;
-    return edge == kOperatorLutSizeCapEdge ? kOperatorLutSizeCapCeilingDeltaEItp : 0.0;
+    if (edge > kOperatorLutSizeCapEdge) return 0.0;
+    return ceiling ? kOperatorLutSizeCapCeilingDeltaEItp : kOperatorLutLimitDeltaEItp;
 }
 
-bool OperatorLutQuality::MeetsPracticalLimit(std::uint32_t edge) const noexcept
+bool UsesOperatorLutCeiling(const OperatorLutData& lut) noexcept
 {
-    return edge <= kOperatorLutSizeCapEdge && IsWithin(*this, OperatorLutMaximumDeltaEItp(edge));
+    return lut.algorithm == ProductionToneMapperAlgorithm::aces2 &&
+        lut.target == OperatorLutTarget::hdr10;
+}
+
+bool OperatorLutQuality::MeetsPracticalLimit(std::uint32_t edge, bool ceiling) const noexcept
+{
+    return edge <= kOperatorLutSizeCapEdge && IsWithin(*this, OperatorLutMaximumDeltaEItp(edge, ceiling));
+}
+
+bool OperatorLutQuality::MeetsPracticalLimit(const OperatorLutData& lut) const noexcept
+{
+    return MeetsPracticalLimit(lut.edge, UsesOperatorLutCeiling(lut));
 }
 
 bool OperatorLutQuality::MeetsFidelityGoal() const noexcept
