@@ -55,8 +55,8 @@ function Assert-Fo4HdrAcesNotices {
 }
 
 function Assert-Fo4HdrAcesAuthority {
-    $expectedAces2Core = "ee380496a201fd008841ff9399b29241bcd27a3a"
-    $expectedAces2Output = "90cadee61547c006ba8fad320ffacc171095bfad"
+    $expectedAces2Core = "069b0bc3e1f6c62820f19fdae2fecec3f4fc0f80"
+    $expectedAces2Output = "6d8f9071a67b044bac0fbcb3d51ad0543f065e66"
     $expectedAces2Lmt = "dc79dd74554e73a9e1518ec5f00ae0c1725f1686"
     $expectedAces2LmtSourceHash =
     "b5b1022c46758c02edd4c3967375d6daa0cd022e78c85962004a2f628318711f"

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright Contributors to the ACES Project.
-// Upstream: aces-aswf/aces-core@ee380496a201fd008841ff9399b29241bcd27a3a/lib/Lib.Academy.OutputTransform.ctl
-// Upstream: aces-aswf/aces-output@90cadee61547c006ba8fad320ffacc171095bfad/d65/rec2100/Output.Academy.Rec2100-D65_1000nit_in_Rec2100-D65_ST2084.ctl
-// Upstream: aces-aswf/aces-output@90cadee61547c006ba8fad320ffacc171095bfad/d65/rec709/Output.Academy.Rec709-D65_100nit_in_Rec709-D65_BT1886.ctl
+// Upstream: aces-aswf/aces-core@069b0bc3e1f6c62820f19fdae2fecec3f4fc0f80/lib/Lib.Academy.OutputTransform.ctl
+// Upstream: aces-aswf/aces-output@6d8f9071a67b044bac0fbcb3d51ad0543f065e66/d65/rec2100/Output.Academy.Rec2100-D65_1000nit_in_Rec2100-D65_ST2084.ctl
+// Upstream: aces-aswf/aces-output@6d8f9071a67b044bac0fbcb3d51ad0543f065e66/d65/rec709/Output.Academy.Rec709-D65_100nit_in_Rec709-D65_BT1886.ctl
 //
 // Adapted from the ACES 2.0 forward Output Transform at:
-// aces-aswf/aces-core@ee380496a201fd008841ff9399b29241bcd27a3a
+// aces-aswf/aces-core@069b0bc3e1f6c62820f19fdae2fecec3f4fc0f80
 //   lib/Lib.Academy.Utilities.ctl
 //   lib/Lib.Academy.ColorSpaces.ctl
 //   lib/Lib.Academy.Tonescale.ctl
 //   lib/Lib.Academy.OutputTransform.ctl
 // and the Rec.2100/D65 1000-nit and Rec.709/D65 100-nit parameterizations at:
-// aces-aswf/aces-output@90cadee61547c006ba8fad320ffacc171095bfad
+// aces-aswf/aces-output@6d8f9071a67b044bac0fbcb3d51ad0543f065e66
 //   d65/rec2100/Output.Academy.Rec2100-D65_1000nit_in_Rec2100-D65_ST2084.ctl
 //   d65/rec709/Output.Academy.Rec709-D65_100nit_in_Rec709-D65_BT1886.ctl
 //
@@ -27,9 +27,10 @@
 // the reference reach/gamut crossing discontinuity.
 // The official ST 2084 and BT.1886 encoding stages are intentionally omitted:
 // the renderer owns the single final ST 2084 boundary, and SDR output stays
-// display-linear for the game's own passes. Normalized upper-hull hue
-// interpolation and a full bounded interval search correct the pinned CTL's
-// hue interpolation/search issues. See THIRD_PARTY_NOTICES.md.
+// display-linear for the game's own passes. As in OpenColorIO 2.6.0, upper-hull
+// hue interpolation is normalized and the hue tables keep a second upper wrap
+// entry; a full bounded search replaces the CTL's narrowed hue-interval search.
+// See THIRD_PARTY_NOTICES.md.
 
 #pragma once
 
@@ -54,7 +55,8 @@ struct Chromaticities
 constexpr double kPi = 3.1415926535897932384626433832795;
 constexpr double kHueLimit = 360.0;
 constexpr std::size_t kTableSize = 360;
-constexpr std::size_t kTotalTableSize = kTableSize + 2;
+// One lower and two upper wrap entries, as in OpenColorIO 2.6.0.
+constexpr std::size_t kTotalTableSize = kTableSize + 3;
 constexpr std::size_t kBaseIndex = 1;
 constexpr std::size_t kCuspCornerCount = 6;
 constexpr std::size_t kTotalCornerCount = kCuspCornerCount + 2;

@@ -245,6 +245,21 @@ void TestAces2ContinuousColor()
     }
 }
 
+void TestAces2ReachAtHue360()
+{
+    // This scene's input hue is exactly 360. The CTL's reach-M lookup wraps it
+    // to 0 with a fraction of 360 (reach M 1862 instead of 399 at 1000 nits);
+    // OpenColorIO 2.6.0's padded table entry keeps it continuous.
+    const auto transform = CreateAces2Transform(1000.0);
+    FO4HDR_CHECK(transform != nullptr);
+    if (!transform) return;
+    constexpr LinearRgb scene{1.0, 0.0, 0.26499519984456676};
+    const auto center = EvaluateAces2LutNits(*transform, scene);
+    for (const double delta : {-1e-10, 1e-10})
+        CheckRgb(center, EvaluateAces2LutNits(*transform,
+            {scene.red, scene.green, scene.blue + delta}), 1e-6);
+}
+
 void TestAces2TransformAndContainment()
 {
     constexpr std::array corpus{
@@ -614,6 +629,7 @@ void RunToneMappingTests()
     TestIndependentAces2OcioReferenceVectors();
     TestIndependentAces2LmtSourcePrecision();
     TestAces2ContinuousColor();
+    TestAces2ReachAtHue360();
     TestAces2TransformAndContainment();
     TestAces2LookStrength();
     TestSdrAces2Configuration();

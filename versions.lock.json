@@ -122,9 +122,9 @@
     "status": "adapted",
     "aggregateVersion": "v2.0.0+2025.04.04",
     "acesCoreRepository": "https://github.com/aces-aswf/aces-core.git",
-    "acesCoreCommit": "ee380496a201fd008841ff9399b29241bcd27a3a",
+    "acesCoreCommit": "069b0bc3e1f6c62820f19fdae2fecec3f4fc0f80",
     "acesOutputRepository": "https://github.com/aces-aswf/aces-output.git",
-    "acesOutputCommit": "90cadee61547c006ba8fad320ffacc171095bfad",
+    "acesOutputCommit": "6d8f9071a67b044bac0fbcb3d51ad0543f065e66",
     "licenseSha256": "5ad8c213095c573921d7388edf93f6a9f54490b8ebf3b165ae8ef1947cf70846",
     "contrastLmt": {
       "status": "adapted",
