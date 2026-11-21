@@ -22,9 +22,10 @@
 // RGB in the limiting primaries. The direct AP0 forward boundary supports the
 // pinned Contrast LMT; the shared forward path retains the official AP1
 // formation clamp.
-// ACES2 alone blends a recomputed zero-toe shadow response into the scalar
-// tone scale below internal 0.18 and uses a fixed-width gamut shoulder to avoid
-// the reference reach/gamut crossing discontinuity.
+// ACES2 alone blends a recomputed zero-toe shadow response, bounded by a fixed
+// power-curve ceiling, into the scalar tone scale below internal 0.18 and uses a
+// fixed-width gamut shoulder to avoid the reference reach/gamut crossing
+// discontinuity.
 // The official ST 2084 and BT.1886 encoding stages are intentionally omitted:
 // the renderer owns the single final ST 2084 boundary, and SDR output stays
 // display-linear for the game's own passes. As in OpenColorIO 2.6.0, upper-hull
@@ -158,10 +159,40 @@ namespace aces2 {
     return std::lerp(table[low], table[low + 1], fraction);
 }
 
+// The local shadow response: the recomputed zero-toe scale, and the level of
+// the power-curve ceiling that bounds it, in this configuration's output nits.
+struct ShadowResponse
+{
+    ToneScaleParams zeroToe;
+    double ceilingNits;
+};
+
+// The ceiling is ceilingNits * x^1.28 at the internal scalar. Its levels, 250
+// nits in HDR and the SDR white in SDR, sit about a quarter stop under GT7's
+// default shadows in both; GT7's settings do not affect them.
+constexpr double kShadowCeilingExponent = 1.28;
+constexpr double kHdrShadowCeilingNits = 250.0;
+
+[[nodiscard]] double LiftedShadowNits(
+    double linear,
+    const ShadowResponse& shadow) noexcept
+{
+    const double zeroToe = ToneScaleForward(linear, shadow.zeroToe);
+    const double ceiling =
+        shadow.ceilingNits * std::pow(linear, kShadowCeilingExponent);
+    const double lower = std::min(zeroToe, ceiling);
+    if (!(lower > 0.0)) return 0.0;
+    // An order-4 p-norm smooth minimum stays smooth where the two responses
+    // cross and never exceeds either of them.
+    const double ratio = lower / std::max(zeroToe, ceiling);
+    const double ratioSquared = ratio * ratio;
+    return lower / std::sqrt(std::sqrt(1.0 + ratioSquared * ratioSquared));
+}
+
 [[nodiscard]] Vec3 ToneMapAndCompress(
     Vec3 jmh,
     const OdtParams& params,
-    const ToneScaleParams* shadowToneScale = nullptr) noexcept
+    const ShadowResponse* shadow = nullptr) noexcept
 {
     const double linear = JToY(jmh[0], params.input) /
                           kReferenceLuminance;
@@ -169,12 +200,12 @@ namespace aces2 {
     // This scalar is evaluated after the Look and AP1 formation clamp. Keep
     // the Academy response exact above the transition, then let its complete
     // chroma and gamut processing respond to the modified lightness.
-    if (shadowToneScale != nullptr && linear < 0.18)
+    if (shadow != nullptr && linear < 0.18)
     {
         const double q = std::clamp(linear / 0.18, 0.0, 1.0);
         const double weight = 1.0 - q * q * (3.0 - 2.0 * q);
         toneMappedY += weight *
-            (ToneScaleForward(linear, *shadowToneScale) - toneMappedY);
+            (LiftedShadowNits(linear, *shadow) - toneMappedY);
     }
     const double toneMappedJ = YToJ(toneMappedY, params.input);
     double compressedM = jmh[1];
@@ -487,12 +518,15 @@ constexpr double kMaximumSceneValue = 65504.0;
 class Aces2Transform
 {
 public:
-    Aces2Transform(double peak, const Chromaticities& limitingPrimaries) noexcept
+    Aces2Transform(
+        double peak,
+        const Chromaticities& limitingPrimaries,
+        double shadowCeilingNits) noexcept
         : bt709ToAp0(CalculateRgbToRgb(kBt709, kAp0)),
           ap0ToAp1(Multiply(RgbToXyz(kAp0), Invert(RgbToXyz(kAp1)))),
           ap1ToAp0(Multiply(RgbToXyz(kAp1), Invert(RgbToXyz(kAp0)))),
           odt(InitializeOdt(peak, limitingPrimaries)),
-          shadowToneScale(InitializeToneScale(peak, 0.0))
+          shadow{InitializeToneScale(peak, 0.0), shadowCeilingNits}
     {
     }
 
@@ -500,7 +534,7 @@ public:
     Matrix ap0ToAp1;
     Matrix ap1ToAp0;
     OdtParams odt;
-    ToneScaleParams shadowToneScale;
+    ShadowResponse shadow;
 };
 
 void Aces2TransformDeleter::operator()(
@@ -512,14 +546,15 @@ void Aces2TransformDeleter::operator()(
 Aces2TransformHandle CreateAces2Transform(double displayPeakNits) noexcept
 {
     if (!IsPeakValid(displayPeakNits)) return {nullptr};
-    return Aces2TransformHandle(
-        new (std::nothrow) Aces2Transform(displayPeakNits, kBt2020));
+    return Aces2TransformHandle(new (std::nothrow) Aces2Transform(
+        displayPeakNits, kBt2020, kHdrShadowCeilingNits));
 }
 
 Aces2TransformHandle CreateSdrAces2Transform() noexcept
 {
-    return Aces2TransformHandle(
-        new (std::nothrow) Aces2Transform(kAces2SdrPeakNits, kBt709));
+    // The SDR ceiling's level is the SDR white.
+    return Aces2TransformHandle(new (std::nothrow) Aces2Transform(
+        kAces2SdrPeakNits, kBt709, kAces2SdrPeakNits));
 }
 
 namespace {
@@ -527,7 +562,7 @@ namespace {
 [[nodiscard]] Vec3 EvaluateAces2Ap1GamutInput(
     const Aces2Transform& transform,
     Vec3 ap1,
-    const ToneScaleParams* shadowToneScale = nullptr) noexcept
+    const ShadowResponse* shadow = nullptr) noexcept
 {
     for (double& channel : ap1)
         channel = std::clamp(
@@ -535,16 +570,16 @@ namespace {
     const Vec3 aces = Multiply(ap1, transform.ap1ToAp0);
 
     return ToneMapAndCompress(
-        RgbToJMh(aces, transform.odt.input), transform.odt, shadowToneScale);
+        RgbToJMh(aces, transform.odt.input), transform.odt, shadow);
 }
 
 [[nodiscard]] Vec3 EvaluateAces2Ap0GamutInput(
     const Aces2Transform& transform,
     Vec3 aces,
-    const ToneScaleParams* shadowToneScale = nullptr) noexcept
+    const ShadowResponse* shadow = nullptr) noexcept
 {
     return EvaluateAces2Ap1GamutInput(
-        transform, Multiply(aces, transform.ap0ToAp1), shadowToneScale);
+        transform, Multiply(aces, transform.ap0ToAp1), shadow);
 }
 
 [[nodiscard]] Vec3 EvaluateAces2GamutInput(
@@ -601,7 +636,7 @@ namespace {
                 std::lerp(ap0[2], looked.blue, lookStrength)};
     }
     return EvaluateAces2Ap0GamutInput(
-        transform, blended, &transform.shadowToneScale);
+        transform, blended, &transform.shadow);
 }
 
 }  // namespace

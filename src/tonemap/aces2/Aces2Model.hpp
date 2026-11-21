@@ -22,9 +22,10 @@
 // RGB in the limiting primaries. The direct AP0 forward boundary supports the
 // pinned Contrast LMT; the shared forward path retains the official AP1
 // formation clamp.
-// ACES2 alone blends a recomputed zero-toe shadow response into the scalar
-// tone scale below internal 0.18 and uses a fixed-width gamut shoulder to avoid
-// the reference reach/gamut crossing discontinuity.
+// ACES2 alone blends a recomputed zero-toe shadow response, bounded by a fixed
+// power-curve ceiling, into the scalar tone scale below internal 0.18 and uses a
+// fixed-width gamut shoulder to avoid the reference reach/gamut crossing
+// discontinuity.
 // The official ST 2084 and BT.1886 encoding stages are intentionally omitted:
 // the renderer owns the single final ST 2084 boundary, and SDR output stays
 // display-linear for the game's own passes. As in OpenColorIO 2.6.0, upper-hull

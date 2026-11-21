@@ -22,7 +22,7 @@ inline constexpr std::uint32_t kAgxOperatorLutEdge{67};
 inline constexpr std::uint32_t kGt7OperatorLutEdge{64};
 // Smallest measured SDR grids, starting at 32 per edge, at which the defaults
 // meet the limit and every other SDR tick the ceiling.
-inline constexpr std::uint32_t kSdrAces2OperatorLutEdge{59};
+inline constexpr std::uint32_t kSdrAces2OperatorLutEdge{58};
 inline constexpr std::uint32_t kSdrAgxOperatorLutEdge{42};
 inline constexpr std::uint32_t kSdrGt7OperatorLutEdge{52};
 // Each AgX look's HDR and SDR edges, in look order, by the same rule. Punchy's

@@ -419,10 +419,10 @@ void TestAces2LookStrength()
         std::array<double, 3> luminance;
     };
     constexpr std::array shadowReferences{
-        ShadowReference{-8, {0.02317137675, 0.02280762831, 0.02244463193}},
-        ShadowReference{-6, {0.1139578076, 0.1127673634, 0.1115785027}},
-        ShadowReference{-4, {0.5549582792, 0.5548310748, 0.5547038731}},
-        ShadowReference{-2, {2.549380815, 2.666880441, 2.784687172}},
+        ShadowReference{-8, {0.0194209398, 0.01909869002, 0.01877733977}},
+        ShadowReference{-6, {0.1030104025, 0.101893678, 0.1007787591}},
+        ShadowReference{-4, {0.5260187867, 0.5258954314, 0.5257720792}},
+        ShadowReference{-2, {2.48931571, 2.606190239, 2.723474926}},
         ShadowReference{0, {12.84402477, 16.32943947, 19.84860604}},
         ShadowReference{2, {61.97780801, 88.25947097, 111.3253758}}};
     for (const auto& reference : shadowReferences) {
@@ -635,6 +635,36 @@ void TestSdrAces2Configuration()
     FO4HDR_CHECK(test::Approx(EvaluateAces2LutNits(*sdr, middleGray).green, 10.0, 1.0e-3));
     FO4HDR_CHECK(test::Approx(EvaluateAdaptedAces2LutNits(*sdr, middleGray).green, 14.7705, 1.0e-3));
 }
+
+void CheckShadowsUnderCeiling(const Aces2Transform& transform, double look, double ceilingNits)
+{
+    for (int step = 16; step <= 192; ++step)
+    {
+        const double scene = 0.18 * std::exp2(-step / 8.0);
+        const auto mapped = MapAdaptedAces2ToBt2020Nits(transform, {scene, scene, scene}, look);
+        const double luminance = mapped.red * 0.2627 + mapped.green * 0.6780 + mapped.blue * 0.0593;
+        FO4HDR_CHECK(luminance <= ceilingNits * std::pow(scene, 1.28) * (1.0 + 1.0e-9));
+    }
+}
+
+// From two stops below middle gray down, the lifted shadows stay under their
+// fixed ceiling: 250 nits * x^1.28 in HDR, and the SDR white * x^1.28 in SDR.
+void TestAces2ShadowCeiling()
+{
+    for (const double peak : {300.0, 418.0, 1000.0, 2000.0, 4000.0})
+    {
+        const auto transform = CreateAces2Transform(peak);
+        FO4HDR_CHECK(transform != nullptr);
+        if (!transform) continue;
+        for (const double look : {0.0, 0.5, 1.0})
+            CheckShadowsUnderCeiling(*transform, look, 250.0);
+    }
+    const auto sdr = CreateSdrAces2Transform();
+    FO4HDR_CHECK(sdr != nullptr);
+    if (!sdr) return;
+    for (const double look : {0.0, 0.44, 1.0})
+        CheckShadowsUnderCeiling(*sdr, look, kAces2SdrPeakNits);
+}
 }  // namespace
 
 void RunToneMappingTests()
@@ -646,6 +676,7 @@ void RunToneMappingTests()
     TestAces2TransformAndContainment();
     TestAces2LookStrength();
     TestSdrAces2Configuration();
+    TestAces2ShadowCeiling();
     RunOperatorLutTests();
     RunSdrOperatorLutTests();
     TestProductionConfiguration();
