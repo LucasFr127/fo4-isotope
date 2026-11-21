@@ -18,8 +18,10 @@
 #include <functional>
 #include <iostream>
 #include <limits>
+#include <ranges>
 #include <span>
 #include <stdexcept>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -160,6 +162,19 @@ std::span<const SweepControl> SweepControls(OperatorLutTarget target, AgxLook lo
     return kHdrSweepControls;
 }
 
+// Whether a run limited to one operator name covers this operator; empty covers all.
+bool Selected(std::string_view only, Algorithm algorithm)
+{
+    return only.empty() || only == OperatorLutName(algorithm);
+}
+
+// The entries of a control list that belong to the selected operator.
+auto ControlsOf(std::span<const SweepControl> controls, std::string_view only)
+{
+    return controls |
+           std::views::filter([only](const SweepControl &control) { return Selected(only, control.algorithm); });
+}
+
 // The integer tick grid of one control and the default's position on it.
 struct TickGrid
 {
@@ -272,6 +287,19 @@ struct EdgeSubject
     OperatorLutTarget target;
     AgxLook look;
 };
+
+// The tables of one target a run covers: each selected operator, then AgX's looks.
+std::vector<EdgeSubject> SelectedSubjects(OperatorLutTarget target, std::string_view only)
+{
+    std::vector<EdgeSubject> subjects;
+    for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7})
+        if (Selected(only, algorithm))
+            subjects.push_back({algorithm, target, AgxLook::standard});
+    if (Selected(only, Algorithm::agX))
+        for (const auto look : kQualifiedAgxLooks)
+            subjects.push_back({Algorithm::agX, target, look});
+    return subjects;
+}
 
 // The defaults at each size peak, or at the SDR white.
 std::vector<EdgeConfiguration> DefaultConfigurations(const EdgeSubject &subject)
@@ -507,51 +535,47 @@ int VerifyPeaks(ID3D11Device &device, ID3D11DeviceContext &context, Algorithm al
 
 } // namespace
 
-int SearchOperatorLutEdges()
+int SearchOperatorLutEdges(std::string_view only)
 {
-    for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr}) {
-        const auto start = target == OperatorLutTarget::sdr ? 32U : 64U;
-        for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7})
-            SearchEdges({algorithm, target, AgxLook::standard}, start);
-        for (const auto look : kQualifiedAgxLooks)
-            SearchEdges({Algorithm::agX, target, look}, start);
-    }
+    for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr})
+        for (const auto &subject : SelectedSubjects(target, only))
+            SearchEdges(subject, target == OperatorLutTarget::sdr ? 32U : 64U);
     return 0;
 }
 
-int VerifyOperatorLutPeaks(ID3D11Device &device, ID3D11DeviceContext &context)
+int VerifyOperatorLutPeaks(ID3D11Device &device, ID3D11DeviceContext &context, std::string_view only)
 {
     int failures{};
-    for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7})
-        failures += VerifyPeaks(device, context, algorithm, AgxLook::standard);
-    for (const auto look : kQualifiedAgxLooks)
-        failures += VerifyPeaks(device, context, Algorithm::agX, look);
+    for (const auto &subject : SelectedSubjects(OperatorLutTarget::hdr10, only))
+        failures += VerifyPeaks(device, context, subject.algorithm, subject.look);
     return failures;
 }
 
-int SweepHdrOperatorRecommendations(ID3D11Device &device, ID3D11DeviceContext &context)
+int SweepHdrOperatorRecommendations(ID3D11Device &device, ID3D11DeviceContext &context, std::string_view only)
 {
     CheckPassingRunPolicy();
     int failures{};
-    for (const auto &control : kHdrSweepControls)
+    for (const auto &control : ControlsOf(kHdrSweepControls, only))
         for (const auto peak : kRecommendationPeaks)
             failures += SweepControlAtPeak(device, context, control, {OperatorLutTarget::hdr10, peak, AgxLook::standard});
     return failures;
 }
 
-int SweepSdrOperatorRecommendations(ID3D11Device &device, ID3D11DeviceContext &context)
+int SweepSdrOperatorRecommendations(ID3D11Device &device, ID3D11DeviceContext &context, std::string_view only)
 {
     CheckPassingRunPolicy();
     int failures{};
-    for (const auto &control : kSdrSweepControls)
+    for (const auto &control : ControlsOf(kSdrSweepControls, only))
         failures += SweepControlAtPeak(device, context, control, {OperatorLutTarget::sdr, 0.0, AgxLook::standard});
     return failures;
 }
 
-int SweepAgxLookRecommendations(ID3D11Device &device, ID3D11DeviceContext &context)
+int SweepAgxLookRecommendations(ID3D11Device &device, ID3D11DeviceContext &context, std::string_view only)
 {
     CheckPassingRunPolicy();
     int failures{};
+    if (!Selected(only, Algorithm::agX))
+        return failures;
     for (const auto look : kQualifiedAgxLooks) {
         for (const auto &control : SweepControls(OperatorLutTarget::hdr10, look))
             for (const auto peak : kRecommendationPeaks)

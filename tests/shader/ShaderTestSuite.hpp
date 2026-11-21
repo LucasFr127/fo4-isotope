@@ -8,6 +8,7 @@
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 
 #include <cstdint>
+#include <string_view>
 
 int VerifyOperatorLutSampling(ID3D11Device& device, ID3D11DeviceContext& context, bool benchmark);
 
@@ -35,16 +36,18 @@ struct OperatorLutCaseOutcome
     ID3D11Device& device, ID3D11DeviceContext& context, const OperatorLutCaseRequest& request);
 [[nodiscard]] const char* OperatorLutName(fo4hdr::ProductionToneMapperAlgorithm algorithm);
 
-// Opt-in LUT-size qualification runs; each prints its measurements.
+// Opt-in LUT-size qualification runs; each prints its measurements. A nonempty
+// operator name (ACES2, AgX or GT7) limits a run to that operator's tables,
+// AgX's looks included.
 // CPU edge search: the smallest edges at which the defaults, then every control, qualify.
-int SearchOperatorLutEdges();
+int SearchOperatorLutEdges(std::string_view only);
 // The defaults at the 34 size peaks.
-int VerifyOperatorLutPeaks(ID3D11Device& device, ID3D11DeviceContext& context);
+int VerifyOperatorLutPeaks(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
 // Each control's recommended range at the menu's reference peaks, and at the SDR whites.
-int SweepHdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& context);
-int SweepSdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& context);
+int SweepHdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
+int SweepSdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
 // Each built AgX look's controls, at the reference peaks and at its SDR white.
-int SweepAgxLookRecommendations(ID3D11Device& device, ID3D11DeviceContext& context);
+int SweepAgxLookRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
 
 namespace fo4hdr::tests::gpu {
 

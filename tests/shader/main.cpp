@@ -43,6 +43,16 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "gt7-official-reference",
 });
 
+// LUT-size qualification runs; --operator limits them to one operator's tables.
+using QualificationRun = int (*)(ID3D11Device&, ID3D11DeviceContext&, std::string_view);
+constexpr std::array<std::pair<std::string_view, QualificationRun>, 5> kQualificationRuns{{
+    {"sdr-operator-recommendations", SweepSdrOperatorRecommendations},
+    {"operator-lut-edges",
+        [](ID3D11Device&, ID3D11DeviceContext&, std::string_view only) { return SearchOperatorLutEdges(only); }},
+    {"operator-lut-peaks", VerifyOperatorLutPeaks},
+    {"hdr-operator-recommendations", SweepHdrOperatorRecommendations},
+    {"agx-look-recommendations", SweepAgxLookRecommendations}}};
+
 const char* SectionOutcome(int failuresBefore, int skipsBefore)
 {
     if (g_failures != failuresBefore) return "failed";
@@ -86,20 +96,21 @@ struct ShippingShaderRun
     {
         return !options.filtering || std::find(kSectionNames.begin(), kSectionNames.end(), options.filter) != kSectionNames.end();
     }
+    // An operator selects tables only in a qualification run, and the look sweep has only AgX's.
+    bool OperatorSelectionApplies() const
+    {
+        if (options.operatorName.empty()) return true;
+        const auto qualification = std::ranges::find(kQualificationRuns, options.filter,
+            &std::pair<std::string_view, QualificationRun>::first) != kQualificationRuns.end();
+        return qualification && (options.filter != "agx-look-recommendations" || options.operatorName == "AgX");
+    }
     // LUT-size qualification runs only when named.
     void RunQualification(Device& device)
     {
-        using Run = int (*)(ID3D11Device&, ID3D11DeviceContext&);
-        constexpr std::array<std::pair<std::string_view, Run>, 5> runs{{
-            {"sdr-operator-recommendations", SweepSdrOperatorRecommendations},
-            {"operator-lut-edges", [](ID3D11Device&, ID3D11DeviceContext&) { return SearchOperatorLutEdges(); }},
-            {"operator-lut-peaks", VerifyOperatorLutPeaks},
-            {"hdr-operator-recommendations", SweepHdrOperatorRecommendations},
-            {"agx-look-recommendations", SweepAgxLookRecommendations}}};
-        for (const auto& run : runs)
+        for (const auto& run : kQualificationRuns)
             if (options.filter == run.first)
                 RunSection(options.filter, run.first, [&] {
-                    g_failures += run.second(*device.device.Get(), *device.context.Get());
+                    g_failures += run.second(*device.device.Get(), *device.context.Get(), options.operatorName);
                 });
     }
     void RunDefault(Device& device)
@@ -287,6 +298,11 @@ int main(int argumentCount, char** arguments)
     }
     if (!run.KnownFilter()) {
         std::cerr << "Unknown test section: " << run.options.filter << '\n';
+        return 2;
+    }
+    if (!run.OperatorSelectionApplies()) {
+        std::cerr << "--operator " << run.options.operatorName << " selects no tables in section "
+                  << run.options.filter << ".\n";
         return 2;
     }
     run.Execute();

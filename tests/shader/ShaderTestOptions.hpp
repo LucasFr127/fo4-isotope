@@ -20,6 +20,8 @@ struct ShaderTestOptions
     bool presentationBenchmark{};
     bool overlayBenchmark{};
     std::string_view filter;
+    // Limits the LUT qualification runs to one operator; empty runs them all.
+    std::string_view operatorName;
     bool armorEncodedMode{};
 
     bool Parse(int argumentCount, char** arguments);
@@ -27,7 +29,8 @@ struct ShaderTestOptions
 
 private:
     bool SetFlag(std::string_view argument);
-    bool ParseFilter(std::string_view argument, std::span<char*> arguments, int& index);
+    bool ParseValue(std::string_view argument, std::span<char*> arguments, int& index);
+    bool UnknownOperator() const;
     bool Benchmark() const;
     bool ConflictingModes() const;
     bool SelectionConflicts() const;

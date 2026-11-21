@@ -148,6 +148,7 @@ void CheckRejectedArguments()
 {
     const std::array invalid{
         std::vector<std::string>{"shader-tests", "--filter"},
+        std::vector<std::string>{"shader-tests", "--operator"},
         std::vector<std::string>{"shader-tests", "--unknown"}};
     for (auto arguments : invalid)
     {
@@ -161,6 +162,32 @@ void CheckRejectedArguments()
         }
         FO4HDR_CHECK(!accepted);
         FO4HDR_CHECK(diagnostic.starts_with("Usage: fo4hdr-shader-tests "));
+    }
+}
+
+// An operator selection takes a printed operator name and needs a section.
+void CheckOperatorSelection()
+{
+    struct Case
+    {
+        std::vector<std::string> arguments;
+        std::string_view name;
+        std::string_view error;
+    };
+    const std::array cases{
+        Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "AgX"}, "AgX", {}},
+        Case{{"shader-tests", "--operator", "GT7", "--filter", "hdr-operator-recommendations"}, "GT7", {}},
+        Case{{"shader-tests", "--operator", "ACES2"}, "ACES2", "--operator needs --filter.\n"},
+        Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "agx"}, "agx",
+             "--operator takes ACES2, AgX or GT7.\n"}};
+    for (auto test : cases)
+    {
+        gpu::ShaderTestOptions options;
+        FO4HDR_CHECK(Parse(options, test.arguments));
+        FO4HDR_CHECK(options.operatorName == test.name);
+        DiagnosticCapture capture;
+        FO4HDR_CHECK(options.ValidateModes() == test.error.empty());
+        FO4HDR_CHECK(capture.Text() == test.error);
     }
 }
 
@@ -190,6 +217,7 @@ void RunShaderTestOptionsTests()
     CheckRecognizedFlags();
     CheckFilterParsing();
     CheckRejectedArguments();
+    CheckOperatorSelection();
     CheckRuntimeSelection();
 }
 
