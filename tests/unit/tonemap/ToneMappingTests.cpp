@@ -355,10 +355,11 @@ void CheckLookSemantics(const Aces2Transform& transform)
     FO4HDR_CHECK(std::abs(halfLook.red - fullLook.red) > 1e-3);
     // A scene-linear Look blend must not become a blend of rendered outputs.
     FO4HDR_CHECK(std::abs(halfLook.red - (noLook.red + fullLook.red) * 0.5) > 1e-3);
+    // As AgX and GT7, positive infinity takes the FP16 maximum, not black.
     CheckRgb(MapAdaptedAces2ToBt2020Nits(transform,
             {-1, std::numeric_limits<double>::quiet_NaN(),
                 std::numeric_limits<double>::infinity()}, 0.5),
-        MapAdaptedAces2ToBt2020Nits(transform, {}, 0.5), 0);
+        MapAdaptedAces2ToBt2020Nits(transform, {0, 0, 65504}, 0.5), 0);
     for (const double invalid : {-0.01, 1.01,
             std::numeric_limits<double>::quiet_NaN(),
             std::numeric_limits<double>::infinity()}) {

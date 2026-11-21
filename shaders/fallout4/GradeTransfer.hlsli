@@ -29,7 +29,7 @@ float3 Fo4HdrGradeEncode(float3 value, uint curve)
 float3 Fo4HdrGradeCleanScene(float3 rgb)
 {
     [unroll] for (uint channel = 0; channel < 3; ++channel)
-        rgb[channel] = Fo4HdrSanitizeOperatorInput(rgb[channel], 0u);
+        rgb[channel] = Fo4HdrSanitizeOperatorInput(rgb[channel]);
     return rgb;
 }
 

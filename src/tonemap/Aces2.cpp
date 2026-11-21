@@ -455,10 +455,14 @@ void RecordCompressionBoundary(
     return result;
 }
 
+constexpr double kMaximumSceneValue = 65504.0;
+
+// As AgX and GT7: NaN and negatives become black; positive infinity, like any
+// value above the FP16 domain, becomes its upper endpoint.
 [[nodiscard]] double SanitizeScene(double value) noexcept
 {
-    if (!std::isfinite(value) || value <= 0.0) return 0.0;
-    return value;
+    if (std::isnan(value) || value <= 0.0) return 0.0;
+    return std::min(value, kMaximumSceneValue);
 }
 
 [[nodiscard]] bool IsPeakValid(double peak) noexcept

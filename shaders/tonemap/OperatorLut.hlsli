@@ -15,13 +15,11 @@ static const float kFo4HdrAces2ShaperWidth = 2.0f;
 #endif
 
 
-float Fo4HdrSanitizeOperatorInput(float value, uint productionMode)
+float Fo4HdrSanitizeOperatorInput(float value)
 {
-    // Bit tests retain the explicit NaN/Inf policy under FXC's optimized arithmetic.
-    const uint magnitude = asuint(value) & 0x7fffffffu;
-    if (magnitude > 0x7f800000u ||
-        (productionMode == 1u &&
-            magnitude == 0x7f800000u)) return 0.0f;
+    // A bit test retains the NaN policy under FXC's optimized arithmetic;
+    // the clamp takes positive infinity to the upper endpoint.
+    if ((asuint(value) & 0x7fffffffu) > 0x7f800000u) return 0.0f;
     return clamp(value, 0.0f, 65504.0f);
 }
 
@@ -175,9 +173,9 @@ float3 Fo4HdrSampleOperatorLut(
     const float kInputOffset = 1.0f / 65536.0f;
 
     sceneLinear = float3(
-        Fo4HdrSanitizeOperatorInput(sceneLinear.r, productionMode),
-        Fo4HdrSanitizeOperatorInput(sceneLinear.g, productionMode),
-        Fo4HdrSanitizeOperatorInput(sceneLinear.b, productionMode));
+        Fo4HdrSanitizeOperatorInput(sceneLinear.r),
+        Fo4HdrSanitizeOperatorInput(sceneLinear.g),
+        Fo4HdrSanitizeOperatorInput(sceneLinear.b));
     // The production black endpoint bypasses the coefficient spline, which
     // otherwise reconstructs black by cancelling quantized coefficients with
     // adapter-dependent residuals. Preserve only exact black, never a dark band

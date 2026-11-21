@@ -656,10 +656,9 @@ double EncodeOperatorLutCoordinate(
     ProductionToneMapperAlgorithm algorithm,
     double displayPeakNits) noexcept
 {
-    // Preserve each analytical operator's nonfinite policy; finite values
-    // above the FP16 input contract map to the last representable endpoint.
+    // Every operator maps NaN and negatives to 0 and positive infinity, like
+    // finite values above the FP16 input contract, to the last endpoint.
     if (std::isnan(value) || value <= 0.0) value = 0.0;
-    if (IsAces2Algorithm(algorithm) && !std::isfinite(value)) value = 0.0;
     value = std::min(value, kOperatorLutSceneMaximum);
     const auto minimum =
         OperatorLutInputShaperMinimum(algorithm, displayPeakNits);

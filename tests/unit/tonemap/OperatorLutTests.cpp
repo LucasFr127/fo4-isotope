@@ -89,9 +89,10 @@ void TestInterpolationFixture()
             FO4HDR_CHECK(std::isfinite(channel) && channel >= 0.0 &&
                 channel <= interpolationFixture.displayPeakNits);
     }
+    // ACES, like AgX and GT7, takes positive infinity to the input endpoint.
     interpolationFixture.algorithm = ProductionToneMapperAlgorithm::aces2;
-    CheckRgb(SampleOperatorLut(interpolationFixture,
-        {nan, -infinity, infinity}), {}, 0.0);
+    CheckRgb(SampleOperatorLut(interpolationFixture, {nan, -infinity, infinity}),
+        SampleOperatorLut(interpolationFixture, {0.0, 0.0, 65504.0}), 0.0);
 }
 
 void TestInvalidOperatorLuts()
@@ -148,6 +149,9 @@ void CheckShaperContract(ProductionToneMapperAlgorithm algorithm, double peak)
         65504.0, algorithm, peak) == 1.0);
     FO4HDR_CHECK(EncodeOperatorLutCoordinate(
         131008.0, algorithm, peak) == 1.0);
+    // Every operator, ACES included, takes positive infinity to the endpoint.
+    FO4HDR_CHECK(EncodeOperatorLutCoordinate(
+        infinity, algorithm, peak) == 1.0);
     const auto shaper = OperatorLutShaperParameters(algorithm, peak);
     FO4HDR_CHECK(std::isfinite(shaper[0]) && shaper[0] > 0.0F && shaper[0] < 1.0F);
     FO4HDR_CHECK(std::isfinite(shaper[1]) && shaper[1] > 0.0F);
@@ -499,15 +503,12 @@ struct LutTestCase
         FO4HDR_CHECK(!EvaluateOperatorLutQuality(lut).available);
         lut.rgba16.front() = coefficient;
 
-        // Exercise sanitization independently from the finite corpus.
-        // ACES2 maps non-finite input to zero; AgX/GT7 retain their
-        // positive-infinity-to-finite-FP16-maximum input policy.
-        const auto high = algorithm ==
-            ProductionToneMapperAlgorithm::aces2 ? 0.0 : 65504.0;
+        // Exercise sanitization independently from the finite corpus. Every
+        // operator maps positive infinity to the finite FP16 maximum.
         CheckRgb(SampleOperatorLut(lut, {-1.0, 0.18, 1.0}),
             SampleOperatorLut(lut, {0.0, 0.18, 1.0}), 0.0);
         CheckRgb(SampleOperatorLut(lut, {nan, -infinity, infinity}),
-            SampleOperatorLut(lut, {0.0, 0.0, high}), 0.0);
+            SampleOperatorLut(lut, {0.0, 0.0, 65504.0}), 0.0);
 
         // Reuse the coefficient data while checking that invalid metadata
         // is rejected.
