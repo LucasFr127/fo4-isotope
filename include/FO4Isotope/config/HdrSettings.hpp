@@ -139,11 +139,11 @@ inline constexpr double kMaximumSelectiveExposureEv{2.0};
          qualifiedDrawThread == presentThread);
 }
 
-// One AgX look's own settings, at the standard look's ranges.
+// One AgX look's own settings, at the standard look's ranges and defaults.
 struct AgxLookParameters
 {
     double middleGrayEv{};
-    double contrast{2.7};
+    double contrast{2.4};
     double hdrPurity{0.5};
     double hdrShoulderPower{2.0};
     // How much of the look applies; the standard look has none, so ignores it.
@@ -153,9 +153,12 @@ struct AgxLookParameters
     bool operator==(const AgxLookParameters&) const = default;
 };
 
-// Each look after the standard one, in look order: Punchy, at Blender's base contrast.
+// Each look after the standard one, in look order, as tuned in game: Punchy with
+// part of its shadow lift, and in SDR at three quarters of the look.
 inline constexpr std::array<AgxLookParameters, kAgxLookCount - 1> kDefaultAgxLooks{{
-    {.contrast = 2.4}}};
+    {.shadowLift = 0.44}}};
+inline constexpr std::array<AgxLookParameters, kAgxLookCount - 1> kDefaultSdrAgxLooks{{
+    {.intensity = 0.75, .shadowLift = 0.33}}};
 
 // A non-standard look's place in ToneMapperParameters::agxLooks.
 [[nodiscard]] constexpr bool IsAgxLookSlot(AgxLook look) noexcept
@@ -174,7 +177,7 @@ struct ToneMapperParameters
 {
     double acesLookStrength{1.0};
     double agxMiddleGrayEv{};
-    double agxContrast{2.7};
+    double agxContrast{2.4};
     double agxHdrPurity{0.5};
     double agxHdrShoulderPower{2.0};
     double gt7ToeStrength{1.28};
@@ -226,8 +229,8 @@ constexpr void CopySelectedAgxParameters(
 // SDR operator defaults, tuned in game separately from the HDR defaults.
 inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
     .acesLookStrength = 0.44,
-    .agxMiddleGrayEv = -0.39,
-    .gt7ShoulderStart = 0.28};
+    .gt7ShoulderStart = 0.28,
+    .agxLooks = kDefaultSdrAgxLooks};
 
 [[nodiscard]] constexpr ToneMapperParameters ActiveToneMapperParameters(
     ProductionToneMapperAlgorithm algorithm,

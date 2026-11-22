@@ -585,8 +585,8 @@ void TestAgxLookEdges()
         AgxLook look;
         std::uint32_t hdr, sdr;
     };
-    for (const auto [look, hdr, sdr] : {LookEdges{AgxLook::standard, 67U, 42U},
-             LookEdges{AgxLook::punchy, 79U, 55U}})
+    for (const auto [look, hdr, sdr] : {LookEdges{AgxLook::standard, 67U, 45U},
+             LookEdges{AgxLook::punchy, 79U, 49U}})
     {
         FO4HDR_CHECK(QualifiedOperatorLutEdge(agX, OperatorLutTarget::hdr10, look) == hdr);
         FO4HDR_CHECK(QualifiedOperatorLutEdge(agX, OperatorLutTarget::sdr, look) == sdr);

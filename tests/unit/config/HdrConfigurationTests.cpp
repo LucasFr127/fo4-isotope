@@ -48,6 +48,26 @@ void Replace(std::string& text, std::string_view from, std::string_view to)
     if (position != std::string::npos) text.replace(position, from.size(), to);
 }
 
+// Replaces the first occurrence after a section header.
+void ReplaceInSection(
+    std::string& text, std::string_view section, std::string_view from, std::string_view to)
+{
+    const auto start = text.find(section);
+    const auto position = start == std::string::npos ? start : text.find(from, start);
+    FO4HDR_CHECK(position != std::string::npos);
+    if (position != std::string::npos) text.replace(position, from.size(), to);
+}
+
+// The default INI with the AgX values the released INIs saved, AgX's defaults
+// until 2026-11-22, which an upgrade keeps.
+[[nodiscard]] std::string WithReleasedAgxValues(std::string text)
+{
+    ReplaceInSection(text, "[AgX]", "Contrast=2.4", "Contrast=2.7");
+    ReplaceInSection(text, "[SdrAgX]", "MiddleGrayOffsetEV=0", "MiddleGrayOffsetEV=-0.39");
+    ReplaceInSection(text, "[SdrAgX]", "Contrast=2.4", "Contrast=2.7");
+    return text;
+}
+
 }  // namespace
 
 // The INI the plugin writes when none exists is the expected default, byte for byte.
@@ -74,7 +94,7 @@ void TestExpectedDefaultConfiguration()
         ProductionToneMapperAlgorithm::gt7);
     FO4HDR_CHECK(reparsed.value.toneMapperParameters ==
         ToneMapperParameters{});
-    FO4HDR_CHECK(reparsed.value.toneMapperParameters.agxContrast == 2.7);
+    FO4HDR_CHECK(reparsed.value.toneMapperParameters.agxContrast == 2.4);
     FO4HDR_CHECK(reparsed.value.colorGradingMethod == ColorGradingMethod::rgbRatio);
     FO4HDR_CHECK(reparsed.value.colorGradingCurve == ColorGradingCurve::gamma22);
     FO4HDR_CHECK(reparsed.value.exposureEv == 0.0);
@@ -132,13 +152,13 @@ void TestReleasedConfigurationUpgrade()
     renamedAndAdded[static_cast<std::size_t>(renamed)] = 4;
     FO4HDR_CHECK(previous.valid && previous.rewriteNeeded);
     FO4HDR_CHECK(previous.repairs.counts == renamedAndAdded);
-    FO4HDR_CHECK(previous.text == ReadText("config/FO4Isotope.ini"));
+    FO4HDR_CHECK(previous.text == WithReleasedAgxValues(ReadText("config/FO4Isotope.ini")));
 
     const auto released = ReadText("tests/unit/config/FO4Isotope-1.3.2.ini");
     const auto upgraded = ParsePluginConfiguration(released);
     FO4HDR_CHECK(upgraded.valid && upgraded.rewriteNeeded);
     FO4HDR_CHECK(upgraded.repairs.counts == addedOnly);
-    FO4HDR_CHECK(upgraded.text == ReadText("config/FO4Isotope.ini"));
+    FO4HDR_CHECK(upgraded.text == WithReleasedAgxValues(ReadText("config/FO4Isotope.ini")));
 
     auto changed = released;
     Replace(changed, "DisplayPeakNits=1000", "DisplayPeakNits=1400");
@@ -282,16 +302,16 @@ void TestProductionConfiguration()
 
 void TestDefaultRoundTrip(const PluginConfigurationResult& parsed)
 {
-    auto sourceContrastSettings = static_cast<HdrSettings>(parsed.value);
-    sourceContrastSettings.toneMapperParameters.agxContrast = 2.4;
-    const auto sourceContrastSaved = RewriteHdrSettingsIni(
-        MinimalProductionConfiguration(), {sourceContrastSettings}, {});
-    FO4HDR_CHECK(HasIniLine(IniSection(sourceContrastSaved, "AgX"), "Contrast=2.4"));
-    const auto sourceContrastReloaded =
-        ParsePluginConfiguration(sourceContrastSaved);
-    FO4HDR_CHECK(sourceContrastReloaded.valid);
+    auto raisedContrastSettings = static_cast<HdrSettings>(parsed.value);
+    raisedContrastSettings.toneMapperParameters.agxContrast = 2.7;
+    const auto raisedContrastSaved = RewriteHdrSettingsIni(
+        MinimalProductionConfiguration(), {raisedContrastSettings}, {});
+    FO4HDR_CHECK(HasIniLine(IniSection(raisedContrastSaved, "AgX"), "Contrast=2.7"));
+    const auto raisedContrastReloaded =
+        ParsePluginConfiguration(raisedContrastSaved);
+    FO4HDR_CHECK(raisedContrastReloaded.valid);
     FO4HDR_CHECK(
-        sourceContrastReloaded.value.toneMapperParameters.agxContrast == 2.4);
+        raisedContrastReloaded.value.toneMapperParameters.agxContrast == 2.7);
     FO4HDR_CHECK(parsed.value.colorGradingMethod == ColorGradingMethod::rgbRatio);
     for (const auto method : {ColorGradingMethod::rgbRatio,
              ColorGradingMethod::affine})
@@ -336,7 +356,7 @@ void TestMinimalConfiguration()
     FO4HDR_CHECK(parsed.valid);
     FO4HDR_CHECK(parsed.value.toneMapperParameters ==
         ToneMapperParameters{});
-    FO4HDR_CHECK(parsed.value.toneMapperParameters.agxContrast == 2.7);
+    FO4HDR_CHECK(parsed.value.toneMapperParameters.agxContrast == 2.4);
     TestDefaultRoundTrip(parsed);
     TestGradingCurveRoundTrip(parsed);
     FO4HDR_CHECK(parsed.value.videoWhiteNits == 203.0);

@@ -36,7 +36,9 @@ void TestDefaultSettingsValues()
     FO4HDR_CHECK(defaults.toneMapperParameters.acesShadowLift == 0.5);
     FO4HDR_CHECK(kDefaultSdrToneMapperParameters.acesShadowLift == 0.5);
     FO4HDR_CHECK(defaults.toneMapperParameters.agxMiddleGrayEv == 0.0);
-    FO4HDR_CHECK(defaults.toneMapperParameters.agxContrast == 2.7);
+    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.agxMiddleGrayEv == 0.0);
+    FO4HDR_CHECK(defaults.toneMapperParameters.agxContrast == 2.4);
+    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.agxContrast == 2.4);
     FO4HDR_CHECK(defaults.toneMapperParameters.agxHdrPurity == 0.5);
     FO4HDR_CHECK(defaults.toneMapperParameters.agxHdrShoulderPower == 2.0);
     FO4HDR_CHECK(defaults.toneMapperParameters.gt7ToeStrength == 1.28);
@@ -289,11 +291,15 @@ void TestAgxLookSettings()
     const ToneMapperParameters parameters{};
     FO4HDR_CHECK(parameters.agxLook == AgxLook::standard);
     FO4HDR_CHECK(parameters.agxLooks == kDefaultAgxLooks);
-    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.agxLooks == kDefaultAgxLooks);
+    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.agxLooks == kDefaultSdrAgxLooks);
+    const auto punchy = AgxLookSlot(AgxLook::punchy);
+    FO4HDR_CHECK(kDefaultAgxLooks[punchy].intensity == 1.0 &&
+        kDefaultAgxLooks[punchy].shadowLift == 0.44);
+    FO4HDR_CHECK(kDefaultSdrAgxLooks[punchy].intensity == 0.75 &&
+        kDefaultSdrAgxLooks[punchy].shadowLift == 0.33);
     FO4HDR_CHECK(SelectedAgxParameters(parameters) == StandardAgxParameters(parameters));
     // Editing another look leaves the selected look's table key alone.
     auto edited = parameters;
-    const auto punchy = AgxLookSlot(AgxLook::punchy);
     edited.agxLooks[punchy].contrast = 2.3;
     FO4HDR_CHECK(ActiveToneMapperParameters(agX, edited) == ActiveToneMapperParameters(agX, parameters));
     // A selected look's key holds only that look's settings.

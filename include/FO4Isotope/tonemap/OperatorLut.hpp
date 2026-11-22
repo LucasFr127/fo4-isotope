@@ -15,20 +15,20 @@ namespace fo4hdr {
 // from 64 per edge up to the size cap, with every other slider tick held to the
 // ceiling of 5. ACES2 meets the limit at no edge up to the cap, so it takes the
 // edge whose maximum comes closest to it, which passes the ceiling from 2400
-// nits and is recorded. GT7 qualifies at the minimum. AgX's defaults leave gray
-// highlights tinted above 1.25 PQ codes at 64-66; 67 keeps them within it.
+// nits and is recorded. GT7 qualifies at the minimum. AgX's defaults and full
+// ranges qualify from 67; at 64 its gray highlights tint above 1.25 PQ codes.
 inline constexpr std::uint32_t kAces2OperatorLutEdge{95};
 inline constexpr std::uint32_t kAgxOperatorLutEdge{67};
 inline constexpr std::uint32_t kGt7OperatorLutEdge{64};
 // Smallest measured SDR grids, starting at 32 per edge, at which the defaults
 // meet the limit and every other SDR tick the ceiling.
 inline constexpr std::uint32_t kSdrAces2OperatorLutEdge{58};
-inline constexpr std::uint32_t kSdrAgxOperatorLutEdge{42};
+inline constexpr std::uint32_t kSdrAgxOperatorLutEdge{45};
 inline constexpr std::uint32_t kSdrGt7OperatorLutEdge{52};
 // Each AgX look's HDR and SDR edges, in look order, by the same rule. Punchy's
 // guard rail and its lowest intensities need the larger grids.
 inline constexpr std::array<std::array<std::uint32_t, 2>, kAgxLookCount> kAgxLookOperatorLutEdges{{
-    {kAgxOperatorLutEdge, kSdrAgxOperatorLutEdge}, {79, 55}}};
+    {kAgxOperatorLutEdge, kSdrAgxOperatorLutEdge}, {79, 49}}};
 inline constexpr std::uint32_t kOperatorLutCoefficientPadding{2};
 // A valid table may hold any edge in this range, so qualification can measure
 // candidates; the renderer publishes only the measured edge.

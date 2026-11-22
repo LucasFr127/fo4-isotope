@@ -21,11 +21,13 @@ ToneMapperParameters WithLook(AgxLook look, ToneMapperParameters parameters = {}
     return parameters;
 }
 
-// Punchy with its Shadow Lift, which defaults to none, at a strength.
+// Punchy at full intensity with its Shadow Lift at a strength.
 ToneMapperParameters WithShadowLift(double lift, ToneMapperParameters parameters = {})
 {
     parameters = WithLook(AgxLook::punchy, parameters);
-    parameters.agxLooks[AgxLookSlot(AgxLook::punchy)].shadowLift = lift;
+    auto& punchy = parameters.agxLooks[AgxLookSlot(AgxLook::punchy)];
+    punchy.intensity = 1.0;
+    punchy.shadowLift = lift;
     return parameters;
 }
 
@@ -411,10 +413,10 @@ void CheckPunchyShadowColor(const PunchyAtPeak& punchy)
     CheckPunchyRamps(punchy);
 }
 
-// At its default Shadow Lift of 0, production is the look itself.
-void TestPunchyDefaultKeepsTheLook()
+// At a Shadow Lift of 0, production is the look itself.
+void TestPunchyNoLiftKeepsTheLook()
 {
-    const auto parameters = WithLook(AgxLook::punchy);
+    const auto parameters = WithShadowLift(0.0);
     const auto transform = CreateAgxTransform(1000.0, parameters);
     FO4HDR_CHECK(transform.has_value());
     if (!transform) return;
@@ -504,7 +506,7 @@ void RunAgxLooksTests()
     TestPunchyIntensityEnds();
     TestPunchySettings();
     TestPunchyShadowLevels();
-    TestPunchyDefaultKeepsTheLook();
+    TestPunchyNoLiftKeepsTheLook();
     TestPunchyShadowsKeepTheLook();
     TestPunchyLiftScales();
     TestPunchySdrShadows();
