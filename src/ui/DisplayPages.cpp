@@ -270,7 +270,7 @@ void AddAgxSettings(SettingsPageBuilder& page)
             nullptr, &AgxLookParameters::intensity,
             {kMinimumAgxLookIntensity, kMaximumAgxLookIntensity, "%.0f%%", 100.0}},
         AgxControl{"shadow-lift", "Shadow Lift",
-            "Brightens shadows below middle gray and flattens them. 0% keeps the look's.",
+            "Brightens shadows below middle gray. 0% keeps the look's own shadows.",
             nullptr, &AgxLookParameters::shadowLift,
             {kMinimumAgxShadowLift, kMaximumAgxShadowLift, "%.0f%%", 100.0}},
         AgxControl{"middle-gray", "Middle Gray", sdr ?
@@ -307,7 +307,7 @@ void AddToneMapperSettings(SettingsPageBuilder& page)
         &ToneMapperParameters::acesLookStrength,
         {kMinimumAcesLookStrength, kMaximumAcesLookStrength, "%.0f%%", 100.0}});
     AddOperatorControl(page, aces2, {{"aces-shadow-lift", "Shadow Lift",
-        "Brightens shadows below middle gray and flattens them. 0% keeps ACES 2's own."},
+        "Brightens shadows below middle gray. 0% keeps ACES 2's own shadows."},
         &ToneMapperParameters::acesShadowLift,
         {kMinimumAcesShadowLift, kMaximumAcesShadowLift, "%.0f%%", 100.0}});
     AddAgxSettings(page);
