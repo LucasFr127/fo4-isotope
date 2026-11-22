@@ -97,7 +97,7 @@ inline constexpr double kAgxSdrColorReferencePeakNits{1000.0};
 // brightened, never darkened, by the gain a neutral at its brightest formation
 // channel gets at the look's full intensity when Punchy's shadow curves fade
 // toward a tenth, kept at 1 or above by a smooth maximum and scaled in EV by Look
-// Intensity and Shadow Lift, whose default of 0 keeps the look. The pixel keeps
+// Intensity and Shadow Lift, where 0 keeps the look. The pixel keeps
 // the look's RGB ratios and lifted black. The LUT consumer applies
 // ApplyAgxDisplayGamut after interpolation; this result is not suitable for
 // presentation.
