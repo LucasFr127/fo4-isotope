@@ -266,8 +266,8 @@ void AddAgxSettings(SettingsPageBuilder& page)
 {
     const auto sdr = page.Sdr();
     const std::array controls{
-        AgxControl{"intensity", "Look Intensity", "Strength of the look. 0% removes it.",
-            nullptr, &AgxLookParameters::intensity,
+        AgxControl{"look-intensity", "Look Intensity", "Strength of the look. 0% removes it.",
+            nullptr, &AgxLookParameters::lookIntensity,
             {kMinimumAgxLookIntensity, kMaximumAgxLookIntensity, "%.0f%%", 100.0}},
         AgxControl{"shadow-lift", "Shadow Lift",
             "Brightens shadows below middle gray. 0% keeps the look's own shadows.",
@@ -285,7 +285,7 @@ void AddAgxSettings(SettingsPageBuilder& page)
         AgxControl{"shoulder", "Highlight Shoulder", "Highlight compression near the display peak.",
             &ToneMapperParameters::agxHdrShoulderPower, &AgxLookParameters::hdrShoulderPower,
             {kMinimumAgxHdrShoulderPower, kMaximumAgxHdrShoulderPower, "%.2fx"}},
-        AgxControl{"color-response", "Color Response",
+        AgxControl{"purity", "Purity",
             "Saturation of bright colors. Values away from 0.5 can also change their brightness.",
             &ToneMapperParameters::agxHdrPurity, &AgxLookParameters::hdrPurity,
             {kMinimumAgxHdrPurity, kMaximumAgxHdrPurity, "%.2f"}}};
@@ -302,10 +302,10 @@ void AddToneMapperSettings(SettingsPageBuilder& page)
 {
     const auto sdr = page.Sdr();
     page.Group("settings", "Settings", "sliders-horizontal");
-    AddOperatorControl(page, aces2, {{"aces-look", "Contrast Look",
+    AddOperatorControl(page, aces2, {{"aces-look-intensity", "Look Intensity",
         "Strength of the ACES 2 contrast look. 0% removes it."},
-        &ToneMapperParameters::acesLookStrength,
-        {kMinimumAcesLookStrength, kMaximumAcesLookStrength, "%.0f%%", 100.0}});
+        &ToneMapperParameters::acesLookIntensity,
+        {kMinimumAcesLookIntensity, kMaximumAcesLookIntensity, "%.0f%%", 100.0}});
     AddOperatorControl(page, aces2, {{"aces-shadow-lift", "Shadow Lift",
         "Brightens shadows below middle gray. 0% keeps ACES 2's own shadows."},
         &ToneMapperParameters::acesShadowLift,

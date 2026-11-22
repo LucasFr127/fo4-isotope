@@ -61,13 +61,13 @@ inline constexpr double kAces2SdrPeakNits{100.0};
 [[nodiscard]] LinearRgb EvaluateAdaptedAces2LutNits(
     const Aces2Transform& transform,
     LinearRgb sceneLinearBt709,
-    double lookStrength = 1.0,
+    double lookIntensity = 1.0,
     double shadowLift = kDefaultAcesShadowLift) noexcept;
 
 [[nodiscard]] LinearRgb MapAdaptedAces2ToBt2020Nits(
     const Aces2Transform& transform,
     LinearRgb sceneLinearBt709,
-    double lookStrength = 1.0,
+    double lookIntensity = 1.0,
     double shadowLift = kDefaultAcesShadowLift) noexcept;
 
 // Diagnostic context-specific geometry, independent of LUT interpolation error.
@@ -88,7 +88,7 @@ struct Aces2CompressionBoundary
 [[nodiscard]] Aces2CompressionBoundary EvaluateAdaptedAces2CompressionBoundary(
     const Aces2Transform& transform,
     LinearRgb sceneLinearBt709,
-    double lookStrength = 1.0,
+    double lookIntensity = 1.0,
     double shadowLift = kDefaultAcesShadowLift) noexcept;
 
 // Convenience reference wrapper. Production LUT generation should retain the

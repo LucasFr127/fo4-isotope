@@ -631,7 +631,7 @@ namespace {
 [[nodiscard]] Vec3 EvaluateAdaptedAces2GamutInput(
     const Aces2Transform& transform,
     LinearRgb sceneLinearBt709,
-    double lookStrength,
+    double lookIntensity,
     double shadowLift) noexcept
 {
     const Vec3 scene{
@@ -641,15 +641,15 @@ namespace {
     };
     const Vec3 ap0 = Multiply(scene, transform.bt709ToAp0);
     Vec3 blended = ap0;
-    if (lookStrength != 0.0)
+    if (lookIntensity != 0.0)
     {
         const auto looked = ApplyAces2ContrastLmt(
             {ap0[0], ap0[1], ap0[2]});
-        blended = lookStrength == 1.0 ?
+        blended = lookIntensity == 1.0 ?
             Vec3{looked.red, looked.green, looked.blue} : Vec3{
-                std::lerp(ap0[0], looked.red, lookStrength),
-                std::lerp(ap0[1], looked.green, lookStrength),
-                std::lerp(ap0[2], looked.blue, lookStrength)};
+                std::lerp(ap0[0], looked.red, lookIntensity),
+                std::lerp(ap0[1], looked.green, lookIntensity),
+                std::lerp(ap0[2], looked.blue, lookIntensity)};
     }
     ShadowResponse shadow = transform.shadow;
     shadow.strength = shadowLift;
@@ -661,13 +661,13 @@ namespace {
 Aces2CompressionBoundary EvaluateAdaptedAces2CompressionBoundary(
     const Aces2Transform& transform,
     LinearRgb sceneLinearBt709,
-    double lookStrength,
+    double lookIntensity,
     double shadowLift) noexcept
 {
-    if (!IsStrengthValid(lookStrength) || !IsStrengthValid(shadowLift)) return {};
+    if (!IsStrengthValid(lookIntensity) || !IsStrengthValid(shadowLift)) return {};
     Aces2CompressionBoundary boundary{};
     static_cast<void>(CompressGamut(
-        EvaluateAdaptedAces2GamutInput(transform, sceneLinearBt709, lookStrength, shadowLift),
+        EvaluateAdaptedAces2GamutInput(transform, sceneLinearBt709, lookIntensity, shadowLift),
         transform.odt, &boundary, true));
     return boundary;
 }
@@ -684,23 +684,23 @@ LinearRgb EvaluateAces2LutNits(
 LinearRgb EvaluateAdaptedAces2LutNits(
     const Aces2Transform& transform,
     LinearRgb sceneLinearBt709,
-    double lookStrength,
+    double lookIntensity,
     double shadowLift) noexcept
 {
-    if (!IsStrengthValid(lookStrength) || !IsStrengthValid(shadowLift)) return {};
+    if (!IsStrengthValid(lookIntensity) || !IsStrengthValid(shadowLift)) return {};
     return EvaluateAces2GamutOutputNits(transform,
-        EvaluateAdaptedAces2GamutInput(transform, sceneLinearBt709, lookStrength, shadowLift),
+        EvaluateAdaptedAces2GamutInput(transform, sceneLinearBt709, lookIntensity, shadowLift),
         true);
 }
 
 LinearRgb MapAdaptedAces2ToBt2020Nits(
     const Aces2Transform& transform,
     LinearRgb sceneLinearBt709,
-    double lookStrength,
+    double lookIntensity,
     double shadowLift) noexcept
 {
     const auto output = EvaluateAdaptedAces2LutNits(
-        transform, sceneLinearBt709, lookStrength, shadowLift);
+        transform, sceneLinearBt709, lookIntensity, shadowLift);
     return {
         std::clamp(output.red, 0.0, transform.odt.peakLuminance),
         std::clamp(output.green, 0.0, transform.odt.peakLuminance),

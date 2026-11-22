@@ -80,12 +80,12 @@ FallbackGradeLuminance=75
 FallbackGradeColor=40
 BloomStrength=75
 [ACES2]
-ContrastLookStrength=0.25
+LookIntensity=0.25
 ShadowLift=0.75
 [AgX]
 MiddleGrayOffsetEV=-0.25
 Contrast=2.9
-ColorResponse=0.6
+Purity=0.6
 ShoulderPower=2.1
 [GT7]
 ToeStrength=1.4

@@ -31,10 +31,10 @@ void CheckRewrittenOutput(const std::string& rewritten, const std::string& bomRe
     FO4HDR_CHECK(HasIniLine(rewritten, "ColorGradingMethod=Affine"));
     FO4HDR_CHECK(HasIniLine(rewritten, "ColorGradingCurve=sRGB"));
     FO4HDR_CHECK(HasIniLine(IniSection(rewritten, "ToneMapper"), "Algorithm=ACES2"));
-    FO4HDR_CHECK(HasIniLine(IniSection(rewritten, "ACES2"), "ContrastLookStrength=0.35"));
+    FO4HDR_CHECK(HasIniLine(IniSection(rewritten, "ACES2"), "LookIntensity=0.35"));
     FO4HDR_CHECK(HasIniLine(IniSection(rewritten, "ACES2"), "ShadowLift=0.65"));
     const auto agx = IniSection(rewritten, "AgX");
-    for (const auto* line : {"MiddleGrayOffsetEV=-0.25", "Contrast=2.8", "ColorResponse=0.55",
+    for (const auto* line : {"MiddleGrayOffsetEV=-0.25", "Contrast=2.8", "Purity=0.55",
              "ShoulderPower=2.05"})
         FO4HDR_CHECK(HasIniLine(agx, line));
     const auto gt7 = IniSection(rewritten, "GT7");
@@ -123,16 +123,19 @@ void CheckRewrittenMigration(const HdrSettings& settings, const HdrInterfaceSett
     FO4HDR_CHECK(!migrated.contains("GradeTransfer"));
     FO4HDR_CHECK(HasIniLine(migrated, "ExposureEV=0.25"));
 
-    // A save renames HdrColorResponse in both profiles and drops the retired
-    // overlay switch.
+    // A save renames the former ACES 2 and AgX names in both profiles and drops the
+    // retired overlay switch.
     constexpr std::string_view formerNames =
-        "[AgX]\nHdrColorResponse=0.4\n[SdrAgX]\nHdrColorResponse=0.4\n"
+        "[ACES2]\nContrastLookStrength=0.4\n[SdrACES2]\nContrastLookStrength=0.4\n"
+        "[AgX]\nHdrColorResponse=0.4\n[SdrAgX]\nColorResponse=0.4\n"
         "[Debug]\nShowDeveloperOverlay=0\n";
     const auto renamed = RewriteHdrSettingsIni(formerNames, {settings}, interfaceSettings);
-    FO4HDR_CHECK(!renamed.contains("HdrColorResponse"));
-    FO4HDR_CHECK(!renamed.contains("ShowDeveloperOverlay"));
-    FO4HDR_CHECK(HasIniLine(IniSection(renamed, "AgX"), "ColorResponse=0.55"));
-    FO4HDR_CHECK(HasIniLine(IniSection(renamed, "SdrAgX"), "ColorResponse=0.5"));
+    for (const auto* former : {"ContrastLookStrength", "ColorResponse", "ShowDeveloperOverlay"})
+        FO4HDR_CHECK(!renamed.contains(former));
+    FO4HDR_CHECK(HasIniLine(IniSection(renamed, "ACES2"), "LookIntensity=0.35"));
+    FO4HDR_CHECK(HasIniLine(IniSection(renamed, "SdrACES2"), "LookIntensity=0.45"));
+    FO4HDR_CHECK(HasIniLine(IniSection(renamed, "AgX"), "Purity=0.55"));
+    FO4HDR_CHECK(HasIniLine(IniSection(renamed, "SdrAgX"), "Purity=0.5"));
 
     // A save renames the former Fallback Grade keys in both profiles.
     constexpr std::string_view formerGrade =
@@ -235,7 +238,7 @@ void CheckSdrProfileRewrite()
     sdr.toneMapperParameters.gt7ShoulderStart = kMinimumSdrGt7ShoulderStart;
     sdr.toneMapperParameters.agxLook = AgxLook::punchy;
     sdr.toneMapperParameters.agxLooks[AgxLookSlot(AgxLook::punchy)].contrast = 2.3;
-    sdr.toneMapperParameters.agxLooks[AgxLookSlot(AgxLook::punchy)].intensity = 0.5;
+    sdr.toneMapperParameters.agxLooks[AgxLookSlot(AgxLook::punchy)].lookIntensity = 0.5;
     const HdrSettingsProfiles profiles{.hdr = HdrSettings{}, .sdr = sdr};
     // Every SDR section is written under its own name, without HDR-only keys.
     const auto saved = RewriteHdrSettingsIni(MinimalProductionConfiguration(), profiles, {});
@@ -244,7 +247,7 @@ void CheckSdrProfileRewrite()
     FO4HDR_CHECK(!IniSection(saved, "SdrAgX").contains("\r\nShoulderPower="));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgX"), "Look=Punchy"));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgXPunchy"), "Contrast=2.3"));
-    FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgXPunchy"), "Intensity=0.5"));
+    FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgXPunchy"), "LookIntensity=0.5"));
     FO4HDR_CHECK(!IniSection(saved, "SdrAgXPunchy").contains("\r\nShoulderPower="));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrGT7"), "ToeStrength=1.28"));
     // The SDR-only key is written only to its SDR section.
@@ -281,7 +284,7 @@ void TestSettingsPersistenceRewrite()
     const HdrInterfaceSettings interfaceSettings{};
     settings.productionAlgorithm = ProductionToneMapperAlgorithm::aces2;
     settings.toneMapperParameters = {
-        .acesLookStrength = 0.35,
+        .acesLookIntensity = 0.35,
         .agxMiddleGrayEv = -0.25,
         .agxContrast = 2.8,
         .agxHdrPurity = 0.55,
@@ -291,7 +294,7 @@ void TestSettingsPersistenceRewrite()
         .gt7ColorBlend = 0.3,
         .agxLook = AgxLook::punchy,
         .agxLooks = {{{.middleGrayEv = -0.2, .contrast = 2.3, .hdrPurity = 0.45,
-            .hdrShoulderPower = 2.1, .intensity = 0.65}}},
+            .hdrShoulderPower = 2.1, .lookIntensity = 0.65}}},
         .acesShadowLift = 0.65};
     settings.colorGradingMethod = ColorGradingMethod::affine;
     settings.colorGradingCurve = ColorGradingCurve::srgb;
@@ -396,7 +399,7 @@ PersistenceFixture CreatePersistenceFixture()
     settings.weatherGradeResponse.luminance.base = 85.0;
     settings.weatherGradeResponse.color.gain = 0.75;
     settings.toneMapperParameters = {
-        .acesLookStrength = 0.4,
+        .acesLookIntensity = 0.4,
         .agxMiddleGrayEv = 0.25,
         .agxContrast = 3.0,
         .agxHdrPurity = 0.55,
@@ -447,7 +450,7 @@ void TestPersistedMainSettings(PersistenceFixture& fixture)
     std::ifstream distributedInput(profileDirectory / "Z.ini", std::ios::binary);
     const std::string distributedBytes(std::istreambuf_iterator<char>(distributedInput), {});
     FO4HDR_CHECK(distributedBytes == "[LUT:textures/distributed.dds]\nColor=66\n");
-    FO4HDR_CHECK(HasIniLine(IniSection(persisted, "ACES2"), "ContrastLookStrength=0.4"));
+    FO4HDR_CHECK(HasIniLine(IniSection(persisted, "ACES2"), "LookIntensity=0.4"));
     const auto agx = IniSection(persisted, "AgX");
     FO4HDR_CHECK(HasIniLine(agx, "MiddleGrayOffsetEV=0.25") && HasIniLine(agx, "Contrast=3"));
     const auto gt7 = IniSection(persisted, "GT7");

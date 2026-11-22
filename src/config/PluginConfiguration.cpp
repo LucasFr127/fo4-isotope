@@ -144,7 +144,7 @@ enum class SettingField : std::size_t
     displayPeakNits,
     uiPaperWhiteNits,
     algorithm,
-    acesLookStrength,
+    acesLookIntensity,
     acesShadowLift,
     agxMiddleGrayEv,
     agxContrast,
@@ -217,7 +217,7 @@ enum class SettingField : std::size_t
     renderPrecision,
     hostedPresentation,
     agxLook,
-    punchyIntensity,
+    punchyLookIntensity,
     punchyShadowLift,
     punchyMiddleGrayEv,
     punchyContrast,
@@ -243,8 +243,8 @@ struct SettingKey
     SettingProfile profile;
     const char* comment{};
     const char* sdrComment{};
-    // A name that shipped in a release; a launch rewrites it as name.
-    std::string_view formerName{};
+    // Names that shipped in a release, newest first; a launch rewrites them as name.
+    std::array<std::string_view, 2> formerNames{};
 };
 
 // The file's keys in order. The Sdr twins follow the HDR sections,
@@ -278,8 +278,9 @@ constexpr SettingKey kSettingKeys[]{
         SettingProfile::sdr, nullptr,
         "# Weather Response (Recommended): with ACES2, AgX or GT7, turns it on whatever\n"
         "# [SdrWeatherLutResponse] Enabled says; Vanilla follows that setting."},
-    {"ACES2", "ContrastLookStrength", SettingField::acesLookStrength, SettingProfile::shared,
-        "# Contrast Look: 0 to 1."},
+    {"ACES2", "LookIntensity", SettingField::acesLookIntensity, SettingProfile::shared,
+        "# Look Intensity: 0 to 1; 0 removes ACES 2's contrast look.", nullptr,
+        {"ContrastLookStrength"}},
     {"ACES2", "ShadowLift", SettingField::acesShadowLift, SettingProfile::shared,
         "# Shadow Lift: 0 to 1; 0 keeps ACES 2's own shadows."},
     {"AgX", "MiddleGrayOffsetEV", SettingField::agxMiddleGrayEv, SettingProfile::shared,
@@ -288,14 +289,14 @@ constexpr SettingKey kSettingKeys[]{
         "# No ShoulderPower: it has no effect at the SDR white."},
     {"AgX", "Contrast", SettingField::agxContrast, SettingProfile::shared,
         "# Curve Contrast: 2.2 to 3.0."},
-    {"AgX", "ColorResponse", SettingField::agxHdrPurity, SettingProfile::shared,
-        "# Color Response: 0 to 1.", nullptr, "HdrColorResponse"},
+    {"AgX", "Purity", SettingField::agxHdrPurity, SettingProfile::shared,
+        "# Purity: 0 to 1.", nullptr, {"ColorResponse", "HdrColorResponse"}},
     {"AgX", "ShoulderPower", SettingField::agxHdrShoulderPower, SettingProfile::hdr,
         "# Highlight Shoulder, HDR only: 1.75 to 2.25."},
     {"AgX", "Look", SettingField::agxLook, SettingProfile::shared,
         "# Look: Default or Punchy. Each look keeps its own settings in its section\n"
         "# below; the keys above are Default's."},
-    {"AgXPunchy", "Intensity", SettingField::punchyIntensity, SettingProfile::shared,
+    {"AgXPunchy", "LookIntensity", SettingField::punchyLookIntensity, SettingProfile::shared,
         "# Punchy: Blender's AgX Punchy. Look Intensity: 0 to 1.",
         "# Punchy: Blender's AgX Punchy."},
     {"AgXPunchy", "ShadowLift", SettingField::punchyShadowLift, SettingProfile::shared,
@@ -305,8 +306,8 @@ constexpr SettingKey kSettingKeys[]{
         "# Middle Gray: -0.5 to 0 EV."},
     {"AgXPunchy", "Contrast", SettingField::punchyContrast, SettingProfile::shared,
         "# Curve Contrast: 2.2 to 3.0."},
-    {"AgXPunchy", "ColorResponse", SettingField::punchyHdrPurity, SettingProfile::shared,
-        "# Color Response: 0 to 1."},
+    {"AgXPunchy", "Purity", SettingField::punchyHdrPurity, SettingProfile::shared,
+        "# Purity: 0 to 1."},
     {"AgXPunchy", "ShoulderPower", SettingField::punchyHdrShoulderPower, SettingProfile::hdr,
         "# Highlight Shoulder, HDR only: 1.75 to 2.25."},
     {"GT7", "ToeStrength", SettingField::gt7ToeStrength, SettingProfile::shared,
@@ -551,7 +552,7 @@ enum class RenderPass : std::uint8_t
     auto& punchy = configuration.toneMapperParameters.agxLooks[AgxLookSlot(AgxLook::punchy)];
     struct Target { SettingField key; double* value; };
     const Target targets[]{
-        {SettingField::punchyIntensity, &punchy.intensity},
+        {SettingField::punchyLookIntensity, &punchy.lookIntensity},
         {SettingField::punchyShadowLift, &punchy.shadowLift},
         {SettingField::punchyMiddleGrayEv, &punchy.middleGrayEv},
         {SettingField::punchyContrast, &punchy.contrast},
@@ -606,7 +607,7 @@ enum class RenderPass : std::uint8_t
         {SettingField::fallbackGradeLuminance, &configuration.fallbackGradeLuminancePercent},
         {SettingField::fallbackGradeColor, &configuration.fallbackGradeColorPercent},
         {SettingField::bloomStrength, &configuration.bloomStrengthPercent},
-        {SettingField::acesLookStrength, &configuration.toneMapperParameters.acesLookStrength},
+        {SettingField::acesLookIntensity, &configuration.toneMapperParameters.acesLookIntensity},
         {SettingField::acesShadowLift, &configuration.toneMapperParameters.acesShadowLift},
         {SettingField::agxMiddleGrayEv, &configuration.toneMapperParameters.agxMiddleGrayEv},
         {SettingField::agxContrast, &configuration.toneMapperParameters.agxContrast},
@@ -659,13 +660,13 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::uiPaperWhiteNits, {kMinimumUiPaperWhiteNits, kMaximumUiPaperWhiteNits}},
     {SettingField::videoWhiteNits, {kMinimumUiPaperWhiteNits, kMaximumUiPaperWhiteNits}},
     {SettingField::exposureEv, {kMinimumSceneExposureEv, kMaximumSceneExposureEv}},
-    {SettingField::acesLookStrength, {kMinimumAcesLookStrength, kMaximumAcesLookStrength}},
+    {SettingField::acesLookIntensity, {kMinimumAcesLookIntensity, kMaximumAcesLookIntensity}},
     {SettingField::acesShadowLift, {kMinimumAcesShadowLift, kMaximumAcesShadowLift}},
     {SettingField::agxMiddleGrayEv, {kMinimumAgxMiddleGrayEv, kMaximumAgxMiddleGrayEv}},
     {SettingField::agxContrast, {kMinimumAgxContrast, kMaximumAgxContrast}},
     {SettingField::agxHdrPurity, {kMinimumAgxHdrPurity, kMaximumAgxHdrPurity}},
     {SettingField::agxHdrShoulderPower, {kMinimumAgxHdrShoulderPower, kMaximumAgxHdrShoulderPower}},
-    {SettingField::punchyIntensity, {kMinimumAgxLookIntensity, kMaximumAgxLookIntensity}},
+    {SettingField::punchyLookIntensity, {kMinimumAgxLookIntensity, kMaximumAgxLookIntensity}},
     {SettingField::punchyShadowLift, {kMinimumAgxShadowLift, kMaximumAgxShadowLift}},
     {SettingField::punchyMiddleGrayEv, {kMinimumAgxMiddleGrayEv, kMaximumAgxMiddleGrayEv}},
     {SettingField::punchyContrast, {kMinimumAgxContrast, kMaximumAgxContrast}},
@@ -1000,13 +1001,18 @@ private:
         std::string_view name;
     };
 
-    // The current name first, then the released former name.
+    // The current name first, then each released former name, newest first.
     [[nodiscard]] FoundText Find(std::string_view section, const SettingKey& key) const
     {
         if (const auto* text = ini_.GetValue(section.data(), key.name.data(), nullptr))
             return {text, key.name};
-        if (key.formerName.empty()) return {nullptr, key.name};
-        return {ini_.GetValue(section.data(), key.formerName.data(), nullptr), key.formerName};
+        for (const auto former : key.formerNames)
+        {
+            const auto* text =
+                former.empty() ? nullptr : ini_.GetValue(section.data(), former.data(), nullptr);
+            if (text != nullptr) return {text, former};
+        }
+        return {nullptr, key.name};
     }
 
     void ResolveKey(PluginConfiguration& stored, const SettingKey& key, bool sdr)

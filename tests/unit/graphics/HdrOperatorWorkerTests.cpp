@@ -25,16 +25,16 @@ void TestOperatorParameterMatching(const OperatorLutBuildRequest& desired)
         switch (algorithm)
         {
         case ProductionToneMapperAlgorithm::aces2:
-            selectedMismatch.toneMapperParameters.acesLookStrength = 0.5;
+            selectedMismatch.toneMapperParameters.acesLookIntensity = 0.5;
             inactiveMismatch.toneMapperParameters.agxContrast = 3.0;
             break;
         case ProductionToneMapperAlgorithm::agX:
             selectedMismatch.toneMapperParameters.agxContrast = 3.0;
-            inactiveMismatch.toneMapperParameters.acesLookStrength = 0.5;
+            inactiveMismatch.toneMapperParameters.acesLookIntensity = 0.5;
             break;
         case ProductionToneMapperAlgorithm::gt7:
             selectedMismatch.toneMapperParameters.gt7ToeStrength = 1.5;
-            inactiveMismatch.toneMapperParameters.acesLookStrength = 0.5;
+            inactiveMismatch.toneMapperParameters.acesLookIntensity = 0.5;
             break;
         }
         FO4HDR_CHECK(ClassifyOperatorLutCompletion(
@@ -202,7 +202,7 @@ void TestOperatorLutWorkerAndPreparedCache()
     FO4HDR_CHECK(ClassifyOperatorLutCompletion(prepared->request, request, true) ==
         OperatorLutCompletionAction::publish);
     FO4HDR_CHECK(prepared->data.rgba16.data() == coefficients);
-    request.toneMapperParameters.acesLookStrength = 0.5;
+    request.toneMapperParameters.acesLookIntensity = 0.5;
     FO4HDR_CHECK(PreparedOperatorLutMatches(prepared->data, request));
     request.toneMapperParameters.gt7ToeStrength = 1.5;
     FO4HDR_CHECK(!PreparedOperatorLutMatches(prepared->data, request));

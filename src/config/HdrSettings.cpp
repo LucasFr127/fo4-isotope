@@ -144,7 +144,7 @@ bool ValidateAgxLook(const AgxLookParameters& parameters) noexcept
             InRange(parameters.hdrShoulderPower,
                 kMinimumAgxHdrShoulderPower,
                 kMaximumAgxHdrShoulderPower) &&
-            InRange(parameters.intensity, kMinimumAgxLookIntensity, kMaximumAgxLookIntensity) &&
+            InRange(parameters.lookIntensity, kMinimumAgxLookIntensity, kMaximumAgxLookIntensity) &&
             InRange(parameters.shadowLift, kMinimumAgxShadowLift, kMaximumAgxShadowLift);
 }
 
@@ -185,8 +185,8 @@ bool ValidateToneMapperParameters(
     switch (algorithm)
     {
     case ProductionToneMapperAlgorithm::aces2:
-        return InRange(parameters.acesLookStrength,
-                       kMinimumAcesLookStrength, kMaximumAcesLookStrength) &&
+        return InRange(parameters.acesLookIntensity,
+                       kMinimumAcesLookIntensity, kMaximumAcesLookIntensity) &&
                 InRange(parameters.acesShadowLift, kMinimumAcesShadowLift, kMaximumAcesShadowLift);
     case ProductionToneMapperAlgorithm::agX:
         return ValidateAgxParameters(parameters);

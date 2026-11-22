@@ -527,7 +527,7 @@ void TestDefaultAgxTablesIgnoreLooks()
     auto parameters = kDefaultSdrToneMapperParameters;
     for (auto& look : parameters.agxLooks)
         look = {.middleGrayEv = -0.5, .contrast = 2.3, .hdrPurity = 0.25, .hdrShoulderPower = 1.75,
-            .intensity = 0.4};
+            .lookIntensity = 0.4};
     FO4HDR_CHECK(BuildOperatorLut(agX, 1000.0, parameters).rgba16 ==
         BuildOperatorLut(agX, 1000.0, kDefaultSdrToneMapperParameters).rgba16);
     FO4HDR_CHECK(BuildSdrOperatorLut(agX, parameters).rgba16 == BuildSdrOperatorLut(agX).rgba16);

@@ -400,7 +400,7 @@ void CheckLookSemantics(const Aces2Transform& transform)
     }
 }
 
-void TestAces2LookStrength()
+void TestAces2LookIntensity()
 {
     for (const double peak : {300.0, 400.0, 418.0, 430.0, 1000.0, 2000.0, 4000.0}) {
         const auto transform = CreateAces2Transform(peak);
@@ -411,9 +411,9 @@ void TestAces2LookStrength()
         CheckLookSemantics(*transform);
     }
 
-    // Local scalar-adaptation regressions at the default Shadow Lift, separate
-    // from the unchanged OCIO and source-float oracles above. Values are
-    // absolute display-linear nits.
+    // Local scalar-adaptation regressions at a Shadow Lift of 0.5, the default
+    // until 2026-11-23, separate from the unchanged OCIO and source-float oracles
+    // above. Values are absolute display-linear nits.
     const auto transform = CreateAces2Transform(418.0);
     FO4HDR_CHECK(transform != nullptr);
     if (!transform) return;
@@ -433,7 +433,7 @@ void TestAces2LookStrength()
         const double y = 0.18 * std::exp2(reference.stops);
         for (std::size_t index = 0; index < reference.luminance.size(); ++index) {
             const auto mapped = MapAdaptedAces2ToBt2020Nits(
-                *transform, {y, y, y}, static_cast<double>(index) * 0.5);
+                *transform, {y, y, y}, static_cast<double>(index) * 0.5, 0.5);
             const double luminance = mapped.red * 0.2627 +
                 mapped.green * 0.6780 + mapped.blue * 0.0593;
             FO4HDR_CHECK(std::abs(luminance - reference.luminance[index]) <= 1e-6);
@@ -634,7 +634,7 @@ void TestSdrAces2Configuration()
     FO4HDR_CHECK(EvaluateAdaptedAces2LutNits(*sdr, shadow, 0.0).green >
         EvaluateAces2LutNits(*sdr, shadow).green);
     // The direct transform keeps the preset's 10-nit gray; local regression for the
-    // production response, which the Contrast Look lifts.
+    // production response, which ACES 2's contrast look lifts.
     const LinearRgb middleGray{0.18, 0.18, 0.18};
     FO4HDR_CHECK(test::Approx(EvaluateAces2LutNits(*sdr, middleGray).green, 10.0, 1.0e-3));
     FO4HDR_CHECK(test::Approx(EvaluateAdaptedAces2LutNits(*sdr, middleGray).green, 14.7705, 1.0e-3));
@@ -673,7 +673,7 @@ void TestAces2ShadowCeiling()
     const auto sdr = CreateSdrAces2Transform();
     FO4HDR_CHECK(sdr != nullptr);
     if (!sdr) return;
-    for (const double look : {0.0, 0.44, 1.0})
+    for (const double look : {0.0, 0.45, 1.0})
         CheckShadowsUnderCeiling(*sdr, look, kAces2SdrPeakNits);
 }
 
@@ -724,7 +724,7 @@ void RunToneMappingTests()
     TestAces2ContinuousColor();
     TestAces2ReachAtHue360();
     TestAces2TransformAndContainment();
-    TestAces2LookStrength();
+    TestAces2LookIntensity();
     TestSdrAces2Configuration();
     TestAces2ShadowCeiling();
     TestAces2ShadowLift();

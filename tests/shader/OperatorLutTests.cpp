@@ -420,7 +420,7 @@ struct OperatorMeasurements
         if (sdrReference != nullptr)
             return Metric(sdrReference->Map(scene));
         return algorithm == Algorithm::aces2
-                   ? fo4hdr::MapAdaptedAces2ToBt2020Nits(*aces, scene, parameters.acesLookStrength,
+                   ? fo4hdr::MapAdaptedAces2ToBt2020Nits(*aces, scene, parameters.acesLookIntensity,
                                                          parameters.acesShadowLift)
                    : (algorithm == Algorithm::agX ? fo4hdr::MapAgxToBt2020Nits(scene, peak, parameters)
                                                   : fo4hdr::MapGt7ToBt2020Nits(scene, peak, parameters));
@@ -541,9 +541,9 @@ struct OperatorMeasurements
         if (algorithm == Algorithm::aces2)
             std::cout << " shadow_lift=" << parameters.acesShadowLift;
         if (parameters.agxLook != fo4hdr::AgxLook::standard)
-            std::cout << " agx_look=" << static_cast<int>(parameters.agxLook) << " look_intensity=" << agx.intensity
+            std::cout << " agx_look=" << static_cast<int>(parameters.agxLook) << " look_intensity=" << agx.lookIntensity
                       << " shadow_lift=" << agx.shadowLift;
-        std::cout << " parameters=" << parameters.acesLookStrength << ',' << agx.middleGrayEv << ',' << agx.contrast
+        std::cout << " parameters=" << parameters.acesLookIntensity << ',' << agx.middleGrayEv << ',' << agx.contrast
                   << ',' << agx.hdrPurity << ',' << agx.hdrShoulderPower << ',' << parameters.gt7ToeStrength << ','
                   << parameters.gt7ShoulderStart << ',' << parameters.gt7ColorBlend
                   << " colors=" << corpus.size() << " gpu_total_max_nits=" << maximumError
@@ -896,7 +896,7 @@ int VerifySdrCorners(const OperatorExecution &execution)
     for (const double strength : {0.0, 0.5})
         for (const double lift : {fo4hdr::kMinimumAcesShadowLift, fo4hdr::kMaximumAcesShadowLift})
             failures += VerifyCase(execution,
-                                   sdrCase(Algorithm::aces2, {.acesLookStrength = strength, .acesShadowLift = lift}));
+                                   sdrCase(Algorithm::aces2, {.acesLookIntensity = strength, .acesShadowLift = lift}));
     for (unsigned corner = 0; corner < 8; ++corner) {
         auto agx = AgxCornerParameters(corner);
         agx.agxMiddleGrayEv = std::min(agx.agxMiddleGrayEv, fo4hdr::kMaximumSdrAgxMiddleGrayEv);
@@ -984,7 +984,7 @@ int VerifyOperatorLutSampling(ID3D11Device &device, ID3D11DeviceContext &context
         for (const double strength : {0.0, 0.25, 0.5, 0.75}) {
             for (const double lift : {fo4hdr::kMinimumAcesShadowLift, fo4hdr::kMaximumAcesShadowLift}) {
                 fo4hdr::ToneMapperParameters parameters{};
-                parameters.acesLookStrength = strength;
+                parameters.acesLookIntensity = strength;
                 parameters.acesShadowLift = lift;
                 failures += VerifyCase(execution, {Algorithm::aces2, peak, false, parameters});
             }

@@ -26,7 +26,7 @@ ToneMapperParameters WithShadowLift(double lift, ToneMapperParameters parameters
 {
     parameters = WithLook(AgxLook::punchy, parameters);
     auto& punchy = parameters.agxLooks[AgxLookSlot(AgxLook::punchy)];
-    punchy.intensity = 1.0;
+    punchy.lookIntensity = 1.0;
     punchy.shadowLift = lift;
     return parameters;
 }
@@ -229,7 +229,7 @@ void TestPunchySourceVectors()
     auto& punchy = parameters.agxLooks[AgxLookSlot(AgxLook::punchy)];
     punchy.contrast = 2.4;
     CheckSourceReferences(kPunchySourceReferences, parameters);
-    punchy.intensity = 0.5;
+    punchy.lookIntensity = 0.5;
     CheckSourceReferences(kPunchyHalfIntensityReferences, parameters);
 }
 
@@ -238,7 +238,7 @@ void TestPunchySourceVectors()
 void TestPunchyIntensityEnds()
 {
     auto punchy = WithLook(AgxLook::punchy);
-    auto& intensity = punchy.agxLooks[AgxLookSlot(AgxLook::punchy)].intensity;
+    auto& intensity = punchy.agxLooks[AgxLookSlot(AgxLook::punchy)].lookIntensity;
     intensity = 0.0;
     const ToneMapperParameters standard{.agxContrast = kDefaultAgxLooks[0].contrast};
     for (const LinearRgb input : {LinearRgb{}, LinearRgb{0, 0, 0.125}, LinearRgb{4, 1, 0.25}})
@@ -263,7 +263,7 @@ void TestPunchySettings()
     punchy.agxLooks[AgxLookSlot(AgxLook::punchy)].contrast = 2.9;
     const auto punchyMoved = CreateAgxTransform(1000.0, punchy);
     punchy.agxLooks[AgxLookSlot(AgxLook::punchy)].contrast = kDefaultAgxLooks[0].contrast;
-    punchy.agxLooks[AgxLookSlot(AgxLook::punchy)].intensity = 0.7;
+    punchy.agxLooks[AgxLookSlot(AgxLook::punchy)].lookIntensity = 0.7;
     const auto intensityMoved = CreateAgxTransform(1000.0, punchy);
     const auto prepared = reference && standardMoved && punchyMoved && intensityMoved;
     FO4HDR_CHECK(prepared);
@@ -472,7 +472,7 @@ void TestPunchyLiftScales()
     for (const double scale : {0.001, 0.1, 0.5})
     {
         auto partial = parameters;
-        partial.agxLooks[AgxLookSlot(AgxLook::punchy)].intensity = scale;
+        partial.agxLooks[AgxLookSlot(AgxLook::punchy)].lookIntensity = scale;
         CheckPunchyLiftScale(atFull, partial, scale);
         CheckPunchyLiftScale(atFull, WithShadowLift(scale), scale);
     }

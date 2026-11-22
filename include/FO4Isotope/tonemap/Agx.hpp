@@ -72,7 +72,7 @@ private:
 // reference white and Middle Gray can only fall (to 0 EV at most). The response
 // keeps that configuration's BT.2020 luminance but takes its RGB ratios from the
 // same settings at kAgxSdrColorReferencePeakNits, so SDR shows AgX's HDR color
-// and Color Response acts as in HDR. The reference keeps the default
+// and Purity acts as in HDR. The reference keeps the default
 // Shoulder Power, which has no SDR effect.
 inline constexpr double kAgxSdrPeakNits{kSceneReferenceWhiteNits};
 // The shipped default display peak.
@@ -122,7 +122,8 @@ inline constexpr double kAgxSdrColorReferencePeakNits{1000.0};
 // applies and black stays black.
 [[nodiscard]] constexpr bool AgxLookLiftsBlack(const ToneMapperParameters& parameters) noexcept
 {
-    return parameters.agxLook == AgxLook::punchy && SelectedAgxParameters(parameters).intensity > 0.0;
+    return parameters.agxLook == AgxLook::punchy &&
+        SelectedAgxParameters(parameters).lookIntensity > 0.0;
 }
 
 // Explicit pinned-source reference. This bypasses FO4Isotope's production

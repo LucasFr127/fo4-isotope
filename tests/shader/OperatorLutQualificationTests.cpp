@@ -49,8 +49,8 @@ struct SweepControl
 };
 
 constexpr std::array<SweepControl, 9> kHdrSweepControls{{
-    {Algorithm::aces2, "Contrast Look Strength", [](Parameters &p) -> double & { return p.acesLookStrength; },
-     fo4hdr::kMinimumAcesLookStrength, fo4hdr::kMaximumAcesLookStrength, 100.0},
+    {Algorithm::aces2, "Look Intensity", [](Parameters &p) -> double & { return p.acesLookIntensity; },
+     fo4hdr::kMinimumAcesLookIntensity, fo4hdr::kMaximumAcesLookIntensity, 100.0},
     {Algorithm::aces2, "Shadow Lift", [](Parameters &p) -> double & { return p.acesShadowLift; },
      fo4hdr::kMinimumAcesShadowLift, fo4hdr::kMaximumAcesShadowLift, 100.0},
     {Algorithm::agX, "Middle Gray", [](Parameters &p) -> double & { return p.agxMiddleGrayEv; },
@@ -59,7 +59,7 @@ constexpr std::array<SweepControl, 9> kHdrSweepControls{{
      fo4hdr::kMinimumAgxContrast, fo4hdr::kMaximumAgxContrast, 100.0},
     {Algorithm::agX, "Highlight Shoulder", [](Parameters &p) -> double & { return p.agxHdrShoulderPower; },
      fo4hdr::kMinimumAgxHdrShoulderPower, fo4hdr::kMaximumAgxHdrShoulderPower, 100.0},
-    {Algorithm::agX, "Color Response", [](Parameters &p) -> double & { return p.agxHdrPurity; },
+    {Algorithm::agX, "Purity", [](Parameters &p) -> double & { return p.agxHdrPurity; },
      fo4hdr::kMinimumAgxHdrPurity, fo4hdr::kMaximumAgxHdrPurity, 100.0},
     {Algorithm::gt7, "Shadow Toe", [](Parameters &p) -> double & { return p.gt7ToeStrength; },
      fo4hdr::kMinimumGt7ToeStrength, fo4hdr::kMaximumGt7ToeStrength, 100.0},
@@ -99,7 +99,7 @@ template <AgxLook Look, double AgxLookParameters::*Field> double &LookField(Para
 // shadow lift.
 template <AgxLook Look>
 constexpr std::array<SweepControl, 6> kLookHdrControls{{
-    {Algorithm::agX, "Look Intensity", &LookField<Look, &AgxLookParameters::intensity>,
+    {Algorithm::agX, "Look Intensity", &LookField<Look, &AgxLookParameters::lookIntensity>,
      fo4hdr::kMinimumAgxLookIntensity, fo4hdr::kMaximumAgxLookIntensity, 100.0},
     {Algorithm::agX, "Shadow Lift", &LookField<Look, &AgxLookParameters::shadowLift>,
      fo4hdr::kMinimumAgxShadowLift, fo4hdr::kMaximumAgxShadowLift, 100.0},
@@ -109,7 +109,7 @@ constexpr std::array<SweepControl, 6> kLookHdrControls{{
      fo4hdr::kMinimumAgxContrast, fo4hdr::kMaximumAgxContrast, 100.0},
     {Algorithm::agX, "Highlight Shoulder", &LookField<Look, &AgxLookParameters::hdrShoulderPower>,
      fo4hdr::kMinimumAgxHdrShoulderPower, fo4hdr::kMaximumAgxHdrShoulderPower, 100.0},
-    {Algorithm::agX, "Color Response", &LookField<Look, &AgxLookParameters::hdrPurity>,
+    {Algorithm::agX, "Purity", &LookField<Look, &AgxLookParameters::hdrPurity>,
      fo4hdr::kMinimumAgxHdrPurity, fo4hdr::kMaximumAgxHdrPurity, 100.0},
 }};
 

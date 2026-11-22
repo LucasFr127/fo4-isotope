@@ -58,13 +58,16 @@ void ReplaceInSection(
     if (position != std::string::npos) text.replace(position, from.size(), to);
 }
 
-// The default INI with the AgX values the released INIs saved, AgX's defaults
-// until 2026-11-22, which an upgrade keeps.
-[[nodiscard]] std::string WithReleasedAgxValues(std::string text)
+// The default INI with the operator values the released INIs saved, which an
+// upgrade keeps: AgX's defaults until 2026-11-22 and SDR ACES 2's and GT7's
+// until 2026-11-23.
+[[nodiscard]] std::string WithReleasedValues(std::string text)
 {
     ReplaceInSection(text, "[AgX]", "Contrast=2.4", "Contrast=2.7");
+    ReplaceInSection(text, "[SdrACES2]", "LookIntensity=0.45", "LookIntensity=0.44");
     ReplaceInSection(text, "[SdrAgX]", "MiddleGrayOffsetEV=0", "MiddleGrayOffsetEV=-0.39");
     ReplaceInSection(text, "[SdrAgX]", "Contrast=2.4", "Contrast=2.7");
+    ReplaceInSection(text, "[SdrGT7]", "ShoulderStart=0.292", "ShoulderStart=0.28");
     return text;
 }
 
@@ -131,8 +134,9 @@ void TestExpectedDefaultConfiguration()
     FO4HDR_CHECK(reparsed.value.sdrSettings == DefaultSdrSettings());
     // The parser still accepts the former names; the expected file must not use them.
     FO4HDR_CHECK(HasIniLine(expected, "ColorGradingMethod=RgbRatio"));
-    for (const auto* former : {"Radial", "NativeReference", "HdrColorResponse",
-             "VanillaGradeLuminanceStrength", "VanillaGradeColorStrength", "[Interface]"})
+    for (const auto* former : {"Radial", "NativeReference", "ColorResponse",
+             "ContrastLookStrength", "VanillaGradeLuminanceStrength", "VanillaGradeColorStrength",
+             "[Interface]"})
         FO4HDR_CHECK(!expected.contains(former));
 }
 
@@ -143,22 +147,25 @@ void TestReleasedConfigurationUpgrade()
     // and ACES 2's Shadow Lift came after 1.3.2, so every released INI adds them: Look
     // and ShadowLift in both profiles and Punchy's section, its SDR twin without
     // ShoulderPower.
-    auto addedOnly = RepairCounts{};
-    addedOnly[static_cast<std::size_t>(added)] = 2 + 2 + 2 + 11;
+    // Every released INI also has ContrastLookStrength and ColorResponse, now
+    // LookIntensity and Purity, in both profiles.
+    auto upgradeRepairs = RepairCounts{};
+    upgradeRepairs[static_cast<std::size_t>(added)] = 2 + 2 + 2 + 11;
+    upgradeRepairs[static_cast<std::size_t>(renamed)] = 4;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =
         ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.3.1.ini"));
-    auto renamedAndAdded = addedOnly;
-    renamedAndAdded[static_cast<std::size_t>(renamed)] = 4;
+    auto previousRepairs = upgradeRepairs;
+    previousRepairs[static_cast<std::size_t>(renamed)] = 4 + 4;
     FO4HDR_CHECK(previous.valid && previous.rewriteNeeded);
-    FO4HDR_CHECK(previous.repairs.counts == renamedAndAdded);
-    FO4HDR_CHECK(previous.text == WithReleasedAgxValues(ReadText("config/FO4Isotope.ini")));
+    FO4HDR_CHECK(previous.repairs.counts == previousRepairs);
+    FO4HDR_CHECK(previous.text == WithReleasedValues(ReadText("config/FO4Isotope.ini")));
 
     const auto released = ReadText("tests/unit/config/FO4Isotope-1.3.2.ini");
     const auto upgraded = ParsePluginConfiguration(released);
     FO4HDR_CHECK(upgraded.valid && upgraded.rewriteNeeded);
-    FO4HDR_CHECK(upgraded.repairs.counts == addedOnly);
-    FO4HDR_CHECK(upgraded.text == WithReleasedAgxValues(ReadText("config/FO4Isotope.ini")));
+    FO4HDR_CHECK(upgraded.repairs.counts == upgradeRepairs);
+    FO4HDR_CHECK(upgraded.text == WithReleasedValues(ReadText("config/FO4Isotope.ini")));
 
     auto changed = released;
     Replace(changed, "DisplayPeakNits=1000", "DisplayPeakNits=1400");
@@ -166,7 +173,7 @@ void TestReleasedConfigurationUpgrade()
     Replace(changed, "ShoulderStart=0.28", "ShoulderStart=0.3");
     const auto upgradedChanged = ParsePluginConfiguration(changed);
     FO4HDR_CHECK(upgradedChanged.valid);
-    FO4HDR_CHECK(upgradedChanged.repairs.counts == addedOnly);
+    FO4HDR_CHECK(upgradedChanged.repairs.counts == upgradeRepairs);
     FO4HDR_CHECK(upgradedChanged.value.displayPeakNits == 1400.0);
     FO4HDR_CHECK(upgradedChanged.value.productionAlgorithm == ProductionToneMapperAlgorithm::agX);
     FO4HDR_CHECK(upgradedChanged.value.sdrSettings.toneMapperParameters.gt7ShoulderStart == 0.3);
@@ -454,20 +461,36 @@ void TestIgnoredHostedPresentation()
     FO4HDR_CHECK(direct.value == before);
 }
 
-// The former AgX name still loads; with both names the current one wins.
-void TestFormerAgxColorResponseName()
+// The released ACES 2 and AgX names still load in both profiles; the current name
+// wins, then the newer former one. Punchy's keys never shipped under another name.
+void TestFormerOperatorNames()
 {
     for (const auto* key : {"ColorResponse", "HdrColorResponse"})
     {
-        const auto parsed = ParseWith(std::string("[AgX]\n") + key + "=0.4\n");
+        const auto parsed =
+            ParseWith(std::string("[AgX]\n") + key + "=0.4\n[SdrAgX]\n" + key + "=0.3\n");
         FO4HDR_CHECK(parsed.valid && parsed.value.toneMapperParameters.agxHdrPurity == 0.4);
-        FO4HDR_CHECK(HasIniLine(parsed.text, "ColorResponse=0.4"));
-        FO4HDR_CHECK(!parsed.text.contains("HdrColorResponse"));
+        FO4HDR_CHECK(parsed.value.sdrSettings.toneMapperParameters.agxHdrPurity == 0.3);
+        FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "AgX"), "Purity=0.4"));
+        FO4HDR_CHECK(!parsed.text.contains("ColorResponse"));
     }
+    const auto aces =
+        ParseWith("[ACES2]\nContrastLookStrength=0.4\n[SdrACES2]\nContrastLookStrength=0.3\n");
+    FO4HDR_CHECK(aces.valid && aces.value.toneMapperParameters.acesLookIntensity == 0.4);
+    FO4HDR_CHECK(aces.value.sdrSettings.toneMapperParameters.acesLookIntensity == 0.3);
+    FO4HDR_CHECK(HasIniLine(IniSection(aces.text, "SdrACES2"), "LookIntensity=0.3"));
+    FO4HDR_CHECK(!aces.text.contains("ContrastLookStrength"));
     FO4HDR_CHECK(ExtraRepairs("[AgX]\nHdrColorResponse=0.4\n", renamed) == 1);
-    constexpr std::string_view both = "[AgX]\nColorResponse=0.4\nHdrColorResponse=0.5\n";
-    FO4HDR_CHECK(ParseWith(both).value.toneMapperParameters.agxHdrPurity == 0.4);
-    FO4HDR_CHECK(ExtraRepairs(both, dropped) == 1);
+    for (const auto* both : {"Purity=0.4\nColorResponse=0.5\n",
+             "HdrColorResponse=0.5\nColorResponse=0.4\n"})
+    {
+        const auto text = std::string("[AgX]\n") + both;
+        FO4HDR_CHECK(ParseWith(text).value.toneMapperParameters.agxHdrPurity == 0.4);
+        FO4HDR_CHECK(ExtraRepairs(text, dropped) == 1);
+    }
+    for (const auto* unreleased : {"[AgXPunchy]\nIntensity=0.4\n",
+             "[AgXPunchy]\nColorResponse=0.4\n"})
+        FO4HDR_CHECK(ExtraRepairs(unreleased, dropped) == 1);
 }
 
 // The former Fallback Grade names still load in both profiles; with both names
@@ -526,11 +549,12 @@ void TestAgxLookConfiguration()
     FO4HDR_CHECK(parse("[AgXPunchy]\nContrast=3.1\n").toneMapperParameters.agxLooks[punchy]
         .contrast == kMaximumAgxContrast);
     FO4HDR_CHECK(ExtraRepairs("[AgXPunchy]\nContrast=3.1\n", clamped) == 1);
-    const auto blended = parse("[AgXPunchy]\nIntensity=0.4\n[SdrAgXPunchy]\nIntensity=0\n");
-    FO4HDR_CHECK(blended.toneMapperParameters.agxLooks[punchy].intensity == 0.4);
-    FO4HDR_CHECK(blended.sdrSettings.toneMapperParameters.agxLooks[punchy].intensity == 0.0);
-    FO4HDR_CHECK(parse("[AgXPunchy]\nIntensity=1.2\n").toneMapperParameters.agxLooks[punchy]
-        .intensity == kMaximumAgxLookIntensity);
+    const auto blended =
+        parse("[AgXPunchy]\nLookIntensity=0.4\n[SdrAgXPunchy]\nLookIntensity=0\n");
+    FO4HDR_CHECK(blended.toneMapperParameters.agxLooks[punchy].lookIntensity == 0.4);
+    FO4HDR_CHECK(blended.sdrSettings.toneMapperParameters.agxLooks[punchy].lookIntensity == 0.0);
+    FO4HDR_CHECK(parse("[AgXPunchy]\nLookIntensity=1.2\n").toneMapperParameters.agxLooks[punchy]
+        .lookIntensity == kMaximumAgxLookIntensity);
     const auto lifted = parse("[AgXPunchy]\nShadowLift=0.5\n[SdrAgXPunchy]\nShadowLift=1\n");
     FO4HDR_CHECK(lifted.toneMapperParameters.agxLooks[punchy].shadowLift == 0.5);
     FO4HDR_CHECK(lifted.sdrSettings.toneMapperParameters.agxLooks[punchy].shadowLift == 1.0);
@@ -601,7 +625,7 @@ void TestExtendedConfiguration()
     FO4HDR_CHECK(parsed.valid);
     FO4HDR_CHECK(parsed.value.colorGradingMethod == ColorGradingMethod::affine);
     FO4HDR_CHECK(parsed.value.colorGradingCurve == ColorGradingCurve::srgb);
-    FO4HDR_CHECK(parsed.value.toneMapperParameters.acesLookStrength == 0.25);
+    FO4HDR_CHECK(parsed.value.toneMapperParameters.acesLookIntensity == 0.25);
     FO4HDR_CHECK(parsed.value.toneMapperParameters.acesShadowLift == 0.75);
     FO4HDR_CHECK(parsed.value.toneMapperParameters.agxMiddleGrayEv == -0.25);
     FO4HDR_CHECK(parsed.value.toneMapperParameters.agxContrast == 2.9);
@@ -736,7 +760,7 @@ void TestConfigurationValues()
     TestSdrProfileAlgorithms();
     TestProductionConfiguration();
     TestMinimalConfiguration();
-    TestFormerAgxColorResponseName();
+    TestFormerOperatorNames();
     TestFormerFallbackGradeNames();
     TestOptionalDiagnosticKeys();
     TestHostedPresentationConfiguration();
@@ -837,18 +861,18 @@ void TestConfigurationOperatorRepairs()
 {
     const auto retiredLookSection = ParseWith("\n[ACES2LMT]\nContrastLookStrength=0.25\n");
     FO4HDR_CHECK(retiredLookSection.valid);
-    FO4HDR_CHECK(retiredLookSection.value.toneMapperParameters.acesLookStrength ==
-        ToneMapperParameters{}.acesLookStrength);
+    FO4HDR_CHECK(retiredLookSection.value.toneMapperParameters.acesLookIntensity ==
+        ToneMapperParameters{}.acesLookIntensity);
 
     for (const auto invalidParameter : {
-             "[ACES2]\nContrastLookStrength=-0.01\n",
+             "[ACES2]\nLookIntensity=-0.01\n",
              "[ACES2]\nShadowLift=1.01\n",
              "[SdrACES2]\nShadowLift=nan\n",
              "[AgX]\nMiddleGrayOffsetEV=nan\n",
              "[AgX]\nMiddleGrayOffsetEV=0.51\n",
              "[AgX]\nContrast=2.19\n",
              "[AgX]\nContrast=3.51\n",
-             "[AgX]\nColorResponse=-0.01\n",
+             "[AgX]\nPurity=-0.01\n",
              "[AgX]\nColorResponse=1.01\n",
              "[AgX]\nHdrColorResponse=-0.01\n",
              "[AgX]\nShoulderPower=0.99\n",
@@ -943,7 +967,7 @@ void TestConfigurationRepairEntries()
 {
     auto text = ParsePluginConfiguration("").text;
     Replace(text, "UiPaperWhiteNits=203\r\n", "");
-    Replace(text, "ColorResponse=0.5", "HdrColorResponse=0.55");
+    Replace(text, "Purity=0.5", "HdrColorResponse=0.55");
     Replace(text, "ColorGradingCurve=Gamma22", "ColorGradingCurve=Linear");
     Replace(text, "DisplayPeakNits=1000", "DisplayPeakNits=5000");
     Replace(text, "[Output]\r\n", "[Output]\r\nThirdParty=kept\r\n");
@@ -957,7 +981,7 @@ void TestConfigurationRepairEntries()
     };
     FO4HDR_CHECK(parsed.repairs.entries.size() == 5);
     FO4HDR_CHECK(listed(added, "Output", "UiPaperWhiteNits", ""));
-    FO4HDR_CHECK(listed(renamed, "AgX", "ColorResponse", "0.55"));
+    FO4HDR_CHECK(listed(renamed, "AgX", "Purity", "0.55"));
     FO4HDR_CHECK(listed(defaulted, "Image", "ColorGradingCurve", "Linear"));
     FO4HDR_CHECK(listed(clamped, "Output", "DisplayPeakNits", "5000"));
     FO4HDR_CHECK(listed(dropped, "Output", "ThirdParty", "kept"));

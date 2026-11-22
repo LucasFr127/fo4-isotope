@@ -32,9 +32,10 @@ void TestDefaultSettingsValues()
     FO4HDR_CHECK(defaults.productionAlgorithm ==
         ProductionToneMapperAlgorithm::gt7);
     FO4HDR_CHECK(defaults.toneMapperParameters == ToneMapperParameters{});
-    FO4HDR_CHECK(defaults.toneMapperParameters.acesLookStrength == 1.0);
-    FO4HDR_CHECK(defaults.toneMapperParameters.acesShadowLift == 0.5);
-    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.acesShadowLift == 0.5);
+    FO4HDR_CHECK(defaults.toneMapperParameters.acesLookIntensity == 1.0);
+    FO4HDR_CHECK(defaults.toneMapperParameters.acesShadowLift == 0.7);
+    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.acesLookIntensity == 0.45);
+    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.acesShadowLift == 0.7);
     FO4HDR_CHECK(defaults.toneMapperParameters.agxMiddleGrayEv == 0.0);
     FO4HDR_CHECK(kDefaultSdrToneMapperParameters.agxMiddleGrayEv == 0.0);
     FO4HDR_CHECK(defaults.toneMapperParameters.agxContrast == 2.4);
@@ -43,6 +44,7 @@ void TestDefaultSettingsValues()
     FO4HDR_CHECK(defaults.toneMapperParameters.agxHdrShoulderPower == 2.0);
     FO4HDR_CHECK(defaults.toneMapperParameters.gt7ToeStrength == 1.28);
     FO4HDR_CHECK(defaults.toneMapperParameters.gt7ShoulderStart == 0.444);
+    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.gt7ShoulderStart == 0.292);
     FO4HDR_CHECK(defaults.toneMapperParameters.gt7ColorBlend == 0.6);
     FO4HDR_CHECK(defaults.fallbackGradeLuminancePercent == 67.0);
     FO4HDR_CHECK(defaults.fallbackGradeColorPercent == 67.0);
@@ -243,7 +245,7 @@ void TestSettingsEquality()
 void TestActiveOperatorParameters()
 {
     ToneMapperParameters parameters{};
-    parameters.acesLookStrength = 0.25;
+    parameters.acesLookIntensity = 0.25;
     parameters.acesShadowLift = 0.75;
     parameters.agxMiddleGrayEv = 0.25;
     parameters.agxContrast = 3.0;
@@ -254,15 +256,15 @@ void TestActiveOperatorParameters()
     parameters.gt7ColorBlend = 0.25;
     auto active = ActiveToneMapperParameters(
         ProductionToneMapperAlgorithm::aces2, parameters);
-    FO4HDR_CHECK(active.acesLookStrength == 0.25);
+    FO4HDR_CHECK(active.acesLookIntensity == 0.25);
     FO4HDR_CHECK(active.acesShadowLift == 0.75);
     FO4HDR_CHECK(active.agxContrast == ToneMapperParameters{}.agxContrast);
     FO4HDR_CHECK(active.gt7ToeStrength ==
         ToneMapperParameters{}.gt7ToeStrength);
     active = ActiveToneMapperParameters(
         ProductionToneMapperAlgorithm::agX, parameters);
-    FO4HDR_CHECK(active.acesLookStrength ==
-        ToneMapperParameters{}.acesLookStrength);
+    FO4HDR_CHECK(active.acesLookIntensity ==
+        ToneMapperParameters{}.acesLookIntensity);
     FO4HDR_CHECK(active.acesShadowLift == ToneMapperParameters{}.acesShadowLift);
     FO4HDR_CHECK(active.agxMiddleGrayEv == 0.25);
     FO4HDR_CHECK(active.agxContrast == 3.0);
@@ -272,8 +274,8 @@ void TestActiveOperatorParameters()
         ToneMapperParameters{}.gt7ColorBlend);
     active = ActiveToneMapperParameters(
         ProductionToneMapperAlgorithm::gt7, parameters);
-    FO4HDR_CHECK(active.acesLookStrength ==
-        ToneMapperParameters{}.acesLookStrength);
+    FO4HDR_CHECK(active.acesLookIntensity ==
+        ToneMapperParameters{}.acesLookIntensity);
     FO4HDR_CHECK(active.agxContrast == ToneMapperParameters{}.agxContrast);
     FO4HDR_CHECK(active.gt7ToeStrength == 1.5);
     FO4HDR_CHECK(active.gt7ShoulderStart == 0.55);
@@ -293,9 +295,9 @@ void TestAgxLookSettings()
     FO4HDR_CHECK(parameters.agxLooks == kDefaultAgxLooks);
     FO4HDR_CHECK(kDefaultSdrToneMapperParameters.agxLooks == kDefaultSdrAgxLooks);
     const auto punchy = AgxLookSlot(AgxLook::punchy);
-    FO4HDR_CHECK(kDefaultAgxLooks[punchy].intensity == 1.0 &&
+    FO4HDR_CHECK(kDefaultAgxLooks[punchy].lookIntensity == 1.0 &&
         kDefaultAgxLooks[punchy].shadowLift == 0.44);
-    FO4HDR_CHECK(kDefaultSdrAgxLooks[punchy].intensity == 0.75 &&
+    FO4HDR_CHECK(kDefaultSdrAgxLooks[punchy].lookIntensity == 0.75 &&
         kDefaultSdrAgxLooks[punchy].shadowLift == 0.33);
     FO4HDR_CHECK(SelectedAgxParameters(parameters) == StandardAgxParameters(parameters));
     // Editing another look leaves the selected look's table key alone.
@@ -482,8 +484,8 @@ void TestToneMapperParameterRanges()
     };
     constexpr std::array parameterRanges{
         ParameterRange{ProductionToneMapperAlgorithm::aces2,
-            &ToneMapperParameters::acesLookStrength,
-            kMinimumAcesLookStrength, kMaximumAcesLookStrength},
+            &ToneMapperParameters::acesLookIntensity,
+            kMinimumAcesLookIntensity, kMaximumAcesLookIntensity},
         ParameterRange{ProductionToneMapperAlgorithm::aces2,
             &ToneMapperParameters::acesShadowLift,
             kMinimumAcesShadowLift, kMaximumAcesShadowLift},

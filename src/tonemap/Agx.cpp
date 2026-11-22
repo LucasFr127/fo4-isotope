@@ -700,7 +700,7 @@ std::optional<AgxTransform> AgxTransform::Prepare(
 
     AgxTransform transform;
     transform.look_ = parameters.agxLook;
-    transform.lookIntensity_ = selected.intensity;
+    transform.lookIntensity_ = selected.lookIntensity;
     transform.shadowLift_ = selected.shadowLift;
     transform.displayPeakNits_ = displayPeakNits;
     transform.hdrSdrRatio_ = hdrSdrRatio;

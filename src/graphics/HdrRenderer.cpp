@@ -503,8 +503,8 @@ void ApplyOperatorKey(
     switch (algorithm)
     {
     case ProductionToneMapperAlgorithm::aces2:
-        settings.toneMapperParameters.acesLookStrength =
-            parameters.acesLookStrength;
+        settings.toneMapperParameters.acesLookIntensity =
+            parameters.acesLookIntensity;
         settings.toneMapperParameters.acesShadowLift =
             parameters.acesShadowLift;
         break;

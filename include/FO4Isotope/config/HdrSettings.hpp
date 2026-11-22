@@ -84,12 +84,12 @@ enum class RenderPrecision : std::uint8_t
 inline constexpr double kMinimumSceneExposureEv{-4.0};
 inline constexpr double kMaximumSceneExposureEv{4.0};
 inline constexpr double kDefaultProductionSceneExposureEv{0.0};
-inline constexpr double kMinimumAcesLookStrength{0.0};
-inline constexpr double kMaximumAcesLookStrength{1.0};
+inline constexpr double kMinimumAcesLookIntensity{0.0};
+inline constexpr double kMaximumAcesLookIntensity{1.0};
 inline constexpr double kMinimumAcesShadowLift{0.0};
 inline constexpr double kMaximumAcesShadowLift{1.0};
-// Half of ACES 2's shadow lift in EV, in HDR and SDR.
-inline constexpr double kDefaultAcesShadowLift{0.5};
+// 70% of ACES 2's shadow lift in EV, in HDR and SDR, as tuned in game.
+inline constexpr double kDefaultAcesShadowLift{0.7};
 inline constexpr double kMinimumAgxMiddleGrayEv{-0.5};
 inline constexpr double kMaximumAgxMiddleGrayEv{0.5};
 // At the SDR white AgX can only lower middle gray: raising it leaves the
@@ -147,7 +147,7 @@ struct AgxLookParameters
     double hdrPurity{0.5};
     double hdrShoulderPower{2.0};
     // How much of the look applies; the standard look has none, so ignores it.
-    double intensity{1.0};
+    double lookIntensity{1.0};
     // How much of the look's shadow lift applies; only Punchy has one.
     double shadowLift{};
     bool operator==(const AgxLookParameters&) const = default;
@@ -158,7 +158,7 @@ struct AgxLookParameters
 inline constexpr std::array<AgxLookParameters, kAgxLookCount - 1> kDefaultAgxLooks{{
     {.shadowLift = 0.44}}};
 inline constexpr std::array<AgxLookParameters, kAgxLookCount - 1> kDefaultSdrAgxLooks{{
-    {.intensity = 0.75, .shadowLift = 0.33}}};
+    {.lookIntensity = 0.75, .shadowLift = 0.33}}};
 
 // A non-standard look's place in ToneMapperParameters::agxLooks.
 [[nodiscard]] constexpr bool IsAgxLookSlot(AgxLook look) noexcept
@@ -175,7 +175,7 @@ inline constexpr std::array<AgxLookParameters, kAgxLookCount - 1> kDefaultSdrAgx
 // belong here.
 struct ToneMapperParameters
 {
-    double acesLookStrength{1.0};
+    double acesLookIntensity{1.0};
     double agxMiddleGrayEv{};
     double agxContrast{2.4};
     double agxHdrPurity{0.5};
@@ -228,8 +228,8 @@ constexpr void CopySelectedAgxParameters(
 
 // SDR operator defaults, tuned in game separately from the HDR defaults.
 inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
-    .acesLookStrength = 0.44,
-    .gt7ShoulderStart = 0.28,
+    .acesLookIntensity = 0.45,
+    .gt7ShoulderStart = 0.292,
     .agxLooks = kDefaultSdrAgxLooks};
 
 [[nodiscard]] constexpr ToneMapperParameters ActiveToneMapperParameters(
@@ -240,7 +240,7 @@ inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
     switch (algorithm)
     {
     case ProductionToneMapperAlgorithm::aces2:
-        active.acesLookStrength = parameters.acesLookStrength;
+        active.acesLookIntensity = parameters.acesLookIntensity;
         active.acesShadowLift = parameters.acesShadowLift;
         break;
     case ProductionToneMapperAlgorithm::agX:
