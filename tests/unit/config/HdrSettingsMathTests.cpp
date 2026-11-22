@@ -33,6 +33,8 @@ void TestDefaultSettingsValues()
         ProductionToneMapperAlgorithm::gt7);
     FO4HDR_CHECK(defaults.toneMapperParameters == ToneMapperParameters{});
     FO4HDR_CHECK(defaults.toneMapperParameters.acesLookStrength == 1.0);
+    FO4HDR_CHECK(defaults.toneMapperParameters.acesShadowLift == 0.5);
+    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.acesShadowLift == 0.5);
     FO4HDR_CHECK(defaults.toneMapperParameters.agxMiddleGrayEv == 0.0);
     FO4HDR_CHECK(defaults.toneMapperParameters.agxContrast == 2.7);
     FO4HDR_CHECK(defaults.toneMapperParameters.agxHdrPurity == 0.5);
@@ -240,6 +242,7 @@ void TestActiveOperatorParameters()
 {
     ToneMapperParameters parameters{};
     parameters.acesLookStrength = 0.25;
+    parameters.acesShadowLift = 0.75;
     parameters.agxMiddleGrayEv = 0.25;
     parameters.agxContrast = 3.0;
     parameters.agxHdrPurity = 0.6;
@@ -250,6 +253,7 @@ void TestActiveOperatorParameters()
     auto active = ActiveToneMapperParameters(
         ProductionToneMapperAlgorithm::aces2, parameters);
     FO4HDR_CHECK(active.acesLookStrength == 0.25);
+    FO4HDR_CHECK(active.acesShadowLift == 0.75);
     FO4HDR_CHECK(active.agxContrast == ToneMapperParameters{}.agxContrast);
     FO4HDR_CHECK(active.gt7ToeStrength ==
         ToneMapperParameters{}.gt7ToeStrength);
@@ -257,6 +261,7 @@ void TestActiveOperatorParameters()
         ProductionToneMapperAlgorithm::agX, parameters);
     FO4HDR_CHECK(active.acesLookStrength ==
         ToneMapperParameters{}.acesLookStrength);
+    FO4HDR_CHECK(active.acesShadowLift == ToneMapperParameters{}.acesShadowLift);
     FO4HDR_CHECK(active.agxMiddleGrayEv == 0.25);
     FO4HDR_CHECK(active.agxContrast == 3.0);
     FO4HDR_CHECK(active.agxHdrPurity == 0.6);
@@ -473,6 +478,9 @@ void TestToneMapperParameterRanges()
         ParameterRange{ProductionToneMapperAlgorithm::aces2,
             &ToneMapperParameters::acesLookStrength,
             kMinimumAcesLookStrength, kMaximumAcesLookStrength},
+        ParameterRange{ProductionToneMapperAlgorithm::aces2,
+            &ToneMapperParameters::acesShadowLift,
+            kMinimumAcesShadowLift, kMaximumAcesShadowLift},
         ParameterRange{ProductionToneMapperAlgorithm::agX,
             &ToneMapperParameters::agxMiddleGrayEv,
             kMinimumAgxMiddleGrayEv, kMaximumAgxMiddleGrayEv},

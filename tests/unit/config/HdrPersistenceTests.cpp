@@ -32,6 +32,7 @@ void CheckRewrittenOutput(const std::string& rewritten, const std::string& bomRe
     FO4HDR_CHECK(HasIniLine(rewritten, "ColorGradingCurve=sRGB"));
     FO4HDR_CHECK(HasIniLine(IniSection(rewritten, "ToneMapper"), "Algorithm=ACES2"));
     FO4HDR_CHECK(HasIniLine(IniSection(rewritten, "ACES2"), "ContrastLookStrength=0.35"));
+    FO4HDR_CHECK(HasIniLine(IniSection(rewritten, "ACES2"), "ShadowLift=0.65"));
     const auto agx = IniSection(rewritten, "AgX");
     for (const auto* line : {"MiddleGrayOffsetEV=-0.25", "Contrast=2.8", "ColorResponse=0.55",
              "ShoulderPower=2.05"})
@@ -290,7 +291,8 @@ void TestSettingsPersistenceRewrite()
         .gt7ColorBlend = 0.3,
         .agxLook = AgxLook::punchy,
         .agxLooks = {{{.middleGrayEv = -0.2, .contrast = 2.3, .hdrPurity = 0.45,
-            .hdrShoulderPower = 2.1, .intensity = 0.65}}}};
+            .hdrShoulderPower = 2.1, .intensity = 0.65}}},
+        .acesShadowLift = 0.65};
     settings.colorGradingMethod = ColorGradingMethod::affine;
     settings.colorGradingCurve = ColorGradingCurve::srgb;
     settings.displayPeakNits = 430.0;

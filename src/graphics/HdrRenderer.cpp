@@ -505,6 +505,8 @@ void ApplyOperatorKey(
     case ProductionToneMapperAlgorithm::aces2:
         settings.toneMapperParameters.acesLookStrength =
             parameters.acesLookStrength;
+        settings.toneMapperParameters.acesShadowLift =
+            parameters.acesShadowLift;
         break;
     case ProductionToneMapperAlgorithm::agX:
         // The key holds only its look's settings; the profile keeps the others.

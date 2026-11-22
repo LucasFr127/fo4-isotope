@@ -119,11 +119,12 @@ void TestExpectedDefaultConfiguration()
 // The INIs that 1.3.0 to 1.3.2 shipped upgrade to the expected default, keeping their values.
 void TestReleasedConfigurationUpgrade()
 {
-    // [General] HostedPresentation, [Performance] RenderPrecision and the AgX Punchy look
-    // came after 1.3.2, so every released INI adds them: Look in both profiles and
-    // Punchy's section, its SDR twin without ShoulderPower.
+    // [General] HostedPresentation, [Performance] RenderPrecision, the AgX Punchy look
+    // and ACES 2's Shadow Lift came after 1.3.2, so every released INI adds them: Look
+    // and ShadowLift in both profiles and Punchy's section, its SDR twin without
+    // ShoulderPower.
     auto addedOnly = RepairCounts{};
-    addedOnly[static_cast<std::size_t>(added)] = 2 + 2 + 11;
+    addedOnly[static_cast<std::size_t>(added)] = 2 + 2 + 2 + 11;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =
         ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.3.1.ini"));
@@ -581,6 +582,7 @@ void TestExtendedConfiguration()
     FO4HDR_CHECK(parsed.value.colorGradingMethod == ColorGradingMethod::affine);
     FO4HDR_CHECK(parsed.value.colorGradingCurve == ColorGradingCurve::srgb);
     FO4HDR_CHECK(parsed.value.toneMapperParameters.acesLookStrength == 0.25);
+    FO4HDR_CHECK(parsed.value.toneMapperParameters.acesShadowLift == 0.75);
     FO4HDR_CHECK(parsed.value.toneMapperParameters.agxMiddleGrayEv == -0.25);
     FO4HDR_CHECK(parsed.value.toneMapperParameters.agxContrast == 2.9);
     FO4HDR_CHECK(parsed.value.toneMapperParameters.agxHdrPurity == 0.6);
@@ -820,6 +822,8 @@ void TestConfigurationOperatorRepairs()
 
     for (const auto invalidParameter : {
              "[ACES2]\nContrastLookStrength=-0.01\n",
+             "[ACES2]\nShadowLift=1.01\n",
+             "[SdrACES2]\nShadowLift=nan\n",
              "[AgX]\nMiddleGrayOffsetEV=nan\n",
              "[AgX]\nMiddleGrayOffsetEV=0.51\n",
              "[AgX]\nContrast=2.19\n",

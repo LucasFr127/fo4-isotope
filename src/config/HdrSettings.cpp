@@ -186,7 +186,8 @@ bool ValidateToneMapperParameters(
     {
     case ProductionToneMapperAlgorithm::aces2:
         return InRange(parameters.acesLookStrength,
-            kMinimumAcesLookStrength, kMaximumAcesLookStrength);
+                       kMinimumAcesLookStrength, kMaximumAcesLookStrength) &&
+                InRange(parameters.acesShadowLift, kMinimumAcesShadowLift, kMaximumAcesShadowLift);
     case ProductionToneMapperAlgorithm::agX:
         return ValidateAgxParameters(parameters);
     case ProductionToneMapperAlgorithm::gt7:

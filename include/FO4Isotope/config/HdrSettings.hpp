@@ -86,6 +86,10 @@ inline constexpr double kMaximumSceneExposureEv{4.0};
 inline constexpr double kDefaultProductionSceneExposureEv{0.0};
 inline constexpr double kMinimumAcesLookStrength{0.0};
 inline constexpr double kMaximumAcesLookStrength{1.0};
+inline constexpr double kMinimumAcesShadowLift{0.0};
+inline constexpr double kMaximumAcesShadowLift{1.0};
+// Half of ACES 2's shadow lift in EV, in HDR and SDR.
+inline constexpr double kDefaultAcesShadowLift{0.5};
 inline constexpr double kMinimumAgxMiddleGrayEv{-0.5};
 inline constexpr double kMaximumAgxMiddleGrayEv{0.5};
 // At the SDR white AgX can only lower middle gray: raising it leaves the
@@ -179,6 +183,8 @@ struct ToneMapperParameters
     // The selected AgX look; the agx* values above are the standard look's.
     AgxLook agxLook{AgxLook::standard};
     std::array<AgxLookParameters, kAgxLookCount - 1> agxLooks{kDefaultAgxLooks};
+    // ACES 2's Shadow Lift comes last so positional initializers keep their fields.
+    double acesShadowLift{kDefaultAcesShadowLift};
     bool operator==(const ToneMapperParameters&) const = default;
 };
 
@@ -232,6 +238,7 @@ inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
     {
     case ProductionToneMapperAlgorithm::aces2:
         active.acesLookStrength = parameters.acesLookStrength;
+        active.acesShadowLift = parameters.acesShadowLift;
         break;
     case ProductionToneMapperAlgorithm::agX:
         CopySelectedAgxParameters(parameters, active);

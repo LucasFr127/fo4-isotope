@@ -420,7 +420,8 @@ struct OperatorMeasurements
         if (sdrReference != nullptr)
             return Metric(sdrReference->Map(scene));
         return algorithm == Algorithm::aces2
-                   ? fo4hdr::MapAdaptedAces2ToBt2020Nits(*aces, scene, parameters.acesLookStrength)
+                   ? fo4hdr::MapAdaptedAces2ToBt2020Nits(*aces, scene, parameters.acesLookStrength,
+                                                         parameters.acesShadowLift)
                    : (algorithm == Algorithm::agX ? fo4hdr::MapAgxToBt2020Nits(scene, peak, parameters)
                                                   : fo4hdr::MapGt7ToBt2020Nits(scene, peak, parameters));
     }
@@ -537,6 +538,8 @@ struct OperatorMeasurements
         // The AgX values are the selected look's; a look other than Default is named by index.
         const auto agx = fo4hdr::SelectedAgxParameters(parameters);
         std::cout << label << Name(algorithm) << " peak=" << peak;
+        if (algorithm == Algorithm::aces2)
+            std::cout << " shadow_lift=" << parameters.acesShadowLift;
         if (parameters.agxLook != fo4hdr::AgxLook::standard)
             std::cout << " agx_look=" << static_cast<int>(parameters.agxLook) << " look_intensity=" << agx.intensity
                       << " shadow_lift=" << agx.shadowLift;
@@ -891,7 +894,9 @@ int VerifySdrCorners(const OperatorExecution &execution)
     };
     int failures{};
     for (const double strength : {0.0, 0.5})
-        failures += VerifyCase(execution, sdrCase(Algorithm::aces2, {.acesLookStrength = strength}));
+        for (const double lift : {fo4hdr::kMinimumAcesShadowLift, fo4hdr::kMaximumAcesShadowLift})
+            failures += VerifyCase(execution,
+                                   sdrCase(Algorithm::aces2, {.acesLookStrength = strength, .acesShadowLift = lift}));
     for (unsigned corner = 0; corner < 8; ++corner) {
         auto agx = AgxCornerParameters(corner);
         agx.agxMiddleGrayEv = std::min(agx.agxMiddleGrayEv, fo4hdr::kMaximumSdrAgxMiddleGrayEv);
@@ -977,9 +982,12 @@ int VerifyOperatorLutSampling(ID3D11Device &device, ID3D11DeviceContext &context
     // Configured corners check safety and report quality; defaults alone qualify size.
     for (const auto peak : {300.0, 4000.0}) {
         for (const double strength : {0.0, 0.25, 0.5, 0.75}) {
-            fo4hdr::ToneMapperParameters parameters{};
-            parameters.acesLookStrength = strength;
-            failures += VerifyCase(execution, {Algorithm::aces2, peak, false, parameters});
+            for (const double lift : {fo4hdr::kMinimumAcesShadowLift, fo4hdr::kMaximumAcesShadowLift}) {
+                fo4hdr::ToneMapperParameters parameters{};
+                parameters.acesLookStrength = strength;
+                parameters.acesShadowLift = lift;
+                failures += VerifyCase(execution, {Algorithm::aces2, peak, false, parameters});
+            }
         }
         for (unsigned corner = 0; corner < 16; ++corner) {
             const auto parameters = AgxCornerParameters(corner);

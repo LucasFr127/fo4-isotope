@@ -81,6 +81,7 @@ FallbackGradeColor=40
 BloomStrength=75
 [ACES2]
 ContrastLookStrength=0.25
+ShadowLift=0.75
 [AgX]
 MiddleGrayOffsetEV=-0.25
 Contrast=2.9

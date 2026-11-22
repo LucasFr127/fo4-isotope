@@ -314,7 +314,8 @@ LinearRgb OperatorLutReference::Map(LinearRgb scene) const noexcept
     if (data_.target == OperatorLutTarget::sdr) return MapSdr(scene);
     if (aces2_ != nullptr)
         return MapAdaptedAces2ToBt2020Nits(*aces2_, scene,
-            data_.toneMapperParameters.acesLookStrength);
+            data_.toneMapperParameters.acesLookStrength,
+            data_.toneMapperParameters.acesShadowLift);
     if (agx_.has_value()) return MapAgxToBt2020Nits(*agx_, scene);
     return ContainBt2020Nits(EvaluateGt7LutNits(*gt7_, scene), data_.displayPeakNits);
 }
@@ -325,7 +326,8 @@ LinearRgb OperatorLutReference::MapSdr(LinearRgb scene) const noexcept
     LinearRgb bt709{};
     if (aces2_ != nullptr)
         bt709 = EvaluateAdaptedAces2LutNits(*aces2_, scene,
-            data_.toneMapperParameters.acesLookStrength);
+            data_.toneMapperParameters.acesLookStrength,
+            data_.toneMapperParameters.acesShadowLift);
     else
         bt709 = ConvertBt2020ToBt709(agx_.has_value() ?
             EvaluateAgxLutNits(*agx_, scene) : EvaluateGt7LutNits(*gt7_, scene));

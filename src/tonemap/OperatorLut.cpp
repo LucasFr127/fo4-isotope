@@ -143,7 +143,7 @@ struct PreparedOperator
         case ProductionToneMapperAlgorithm::aces2:
             return aces2 != nullptr ?
                 EvaluateAdaptedAces2LutNits(*aces2, sceneLinear,
-                    parameters.acesLookStrength) : LinearRgb{};
+                    parameters.acesLookStrength, parameters.acesShadowLift) : LinearRgb{};
         case ProductionToneMapperAlgorithm::agX:
             return agx.has_value() ? EvaluateAgxLutNits(*agx, sceneLinear) : LinearRgb{};
         case ProductionToneMapperAlgorithm::gt7:

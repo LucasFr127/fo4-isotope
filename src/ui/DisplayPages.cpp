@@ -306,6 +306,10 @@ void AddToneMapperSettings(SettingsPageBuilder& page)
         "Strength of the ACES 2 contrast look. 0% removes it."},
         &ToneMapperParameters::acesLookStrength,
         {kMinimumAcesLookStrength, kMaximumAcesLookStrength, "%.0f%%", 100.0}});
+    AddOperatorControl(page, aces2, {{"aces-shadow-lift", "Shadow Lift",
+        "Brightens shadows below middle gray and flattens them. 0% keeps ACES 2's own."},
+        &ToneMapperParameters::acesShadowLift,
+        {kMinimumAcesShadowLift, kMaximumAcesShadowLift, "%.0f%%", 100.0}});
     AddAgxSettings(page);
     AddOperatorControl(page, gt7, {{"gt7-toe", "Shadow Toe",
         "Shadow compression. Higher values deepen shadows."},

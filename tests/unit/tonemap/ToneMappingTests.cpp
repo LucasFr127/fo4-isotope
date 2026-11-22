@@ -373,7 +373,7 @@ void CheckLookSemantics(const Aces2Transform& transform)
             EvaluateAces2LutNits(transform, input), 0);
     }
     const LinearRgb shadow{0.18 / 64, 0.18 / 64, 0.18 / 64};
-    FO4HDR_CHECK(MapAdaptedAces2ToBt2020Nits(transform, shadow, 0).red >
+    FO4HDR_CHECK(MapAdaptedAces2ToBt2020Nits(transform, shadow, 0, kMaximumAcesShadowLift).red >
         MapAces2ToBt2020Nits(transform, shadow).red * 10.0);
     const LinearRgb chromatic{2, 0.4, 0.05};
     const auto noLook = MapAdaptedAces2ToBt2020Nits(transform, chromatic, 0);
@@ -394,6 +394,9 @@ void CheckLookSemantics(const Aces2Transform& transform)
         CheckRgb(MapAdaptedAces2ToBt2020Nits(transform, {1, 1, 1}, invalid), {}, 0);
         FO4HDR_CHECK(!EvaluateAdaptedAces2CompressionBoundary(
             transform, {0, 0, 8}, invalid).valid);
+        CheckRgb(MapAdaptedAces2ToBt2020Nits(transform, {1, 1, 1}, 0.5, invalid), {}, 0);
+        FO4HDR_CHECK(!EvaluateAdaptedAces2CompressionBoundary(
+            transform, {0, 0, 8}, 0.5, invalid).valid);
     }
 }
 
@@ -408,8 +411,9 @@ void TestAces2LookStrength()
         CheckLookSemantics(*transform);
     }
 
-    // Local scalar-adaptation regressions, separate from the unchanged OCIO
-    // and source-float oracles above. Values are absolute display-linear nits.
+    // Local scalar-adaptation regressions at the default Shadow Lift, separate
+    // from the unchanged OCIO and source-float oracles above. Values are
+    // absolute display-linear nits.
     const auto transform = CreateAces2Transform(418.0);
     FO4HDR_CHECK(transform != nullptr);
     if (!transform) return;
@@ -419,10 +423,10 @@ void TestAces2LookStrength()
         std::array<double, 3> luminance;
     };
     constexpr std::array shadowReferences{
-        ShadowReference{-8, {0.0194209398, 0.01909869002, 0.01877733977}},
-        ShadowReference{-6, {0.1030104025, 0.101893678, 0.1007787591}},
-        ShadowReference{-4, {0.5260187867, 0.5258954314, 0.5257720792}},
-        ShadowReference{-2, {2.48931571, 2.606190239, 2.723474926}},
+        ShadowReference{-8, {0.002027781592, 0.001979432075, 0.001931579711}},
+        ShadowReference{-6, {0.02265956959, 0.02230479893, 0.0219523239}},
+        ShadowReference{-4, {0.2358546891, 0.2357763584, 0.2356980367}},
+        ShadowReference{-2, {1.984759638, 2.106541348, 2.229758781}},
         ShadowReference{0, {12.84402477, 16.32943947, 19.84860604}},
         ShadowReference{2, {61.97780801, 88.25947097, 111.3253758}}};
     for (const auto& reference : shadowReferences) {
@@ -636,19 +640,26 @@ void TestSdrAces2Configuration()
     FO4HDR_CHECK(test::Approx(EvaluateAdaptedAces2LutNits(*sdr, middleGray).green, 14.7705, 1.0e-3));
 }
 
+[[nodiscard]] double NeutralLuminance(LinearRgb rgb)
+{
+    return rgb.red * 0.2627 + rgb.green * 0.6780 + rgb.blue * 0.0593;
+}
+
 void CheckShadowsUnderCeiling(const Aces2Transform& transform, double look, double ceilingNits)
 {
-    for (int step = 16; step <= 192; ++step)
-    {
-        const double scene = 0.18 * std::exp2(-step / 8.0);
-        const auto mapped = MapAdaptedAces2ToBt2020Nits(transform, {scene, scene, scene}, look);
-        const double luminance = mapped.red * 0.2627 + mapped.green * 0.6780 + mapped.blue * 0.0593;
-        FO4HDR_CHECK(luminance <= ceilingNits * std::pow(scene, 1.28) * (1.0 + 1.0e-9));
-    }
+    for (const double lift : {kDefaultAcesShadowLift, kMaximumAcesShadowLift})
+        for (int step = 16; step <= 192; ++step)
+        {
+            const double scene = 0.18 * std::exp2(-step / 8.0);
+            const double luminance = NeutralLuminance(
+                MapAdaptedAces2ToBt2020Nits(transform, {scene, scene, scene}, look, lift));
+            FO4HDR_CHECK(luminance <= ceilingNits * std::pow(scene, 1.28) * (1.0 + 1.0e-9));
+        }
 }
 
 // From two stops below middle gray down, the lifted shadows stay under their
-// fixed ceiling: 250 nits * x^1.28 in HDR, and the SDR white * x^1.28 in SDR.
+// fixed ceiling at the default and the full Shadow Lift: 250 nits * x^1.28 in
+// HDR, and the SDR white * x^1.28 in SDR.
 void TestAces2ShadowCeiling()
 {
     for (const double peak : {300.0, 418.0, 1000.0, 2000.0, 4000.0})
@@ -665,6 +676,45 @@ void TestAces2ShadowCeiling()
     for (const double look : {0.0, 0.44, 1.0})
         CheckShadowsUnderCeiling(*sdr, look, kAces2SdrPeakNits);
 }
+
+// Shadow Lift scales the lift in EV. At 0 neutrals keep the direct Academy
+// response, the full lift leaves middle gray and above alone, and between them
+// a neutral's luminance is the unlifted one times the full lift's gain raised
+// to the strength.
+void CheckShadowLiftScale(const Aces2Transform& transform)
+{
+    for (int stop = -12; stop <= 3; ++stop)
+    {
+        const double scene = 0.18 * std::exp2(stop);
+        const LinearRgb input{scene, scene, scene};
+        const auto own = MapAdaptedAces2ToBt2020Nits(transform, input, 0.0, kMinimumAcesShadowLift);
+        CheckRgb(own, MapAces2ToBt2020Nits(transform, input), 0.0);
+        const double unlifted = NeutralLuminance(own);
+        const double full = NeutralLuminance(
+            MapAdaptedAces2ToBt2020Nits(transform, input, 0.0, kMaximumAcesShadowLift));
+        if (stop >= 0) FO4HDR_CHECK(std::abs(full - unlifted) <= unlifted * 1.0e-12);
+        for (const double lift : {0.25, kDefaultAcesShadowLift, 0.75})
+        {
+            const double expected = unlifted * std::pow(full / unlifted, lift);
+            const double actual =
+                NeutralLuminance(MapAdaptedAces2ToBt2020Nits(transform, input, 0.0, lift));
+            FO4HDR_CHECK(std::abs(actual - expected) <= expected * 1.0e-7);
+        }
+    }
+}
+
+void TestAces2ShadowLift()
+{
+    for (const double peak : {300.0, 1000.0, 4000.0})
+    {
+        const auto transform = CreateAces2Transform(peak);
+        FO4HDR_CHECK(transform != nullptr);
+        if (transform) CheckShadowLiftScale(*transform);
+    }
+    const auto sdr = CreateSdrAces2Transform();
+    FO4HDR_CHECK(sdr != nullptr);
+    if (sdr) CheckShadowLiftScale(*sdr);
+}
 }  // namespace
 
 void RunToneMappingTests()
@@ -677,6 +727,7 @@ void RunToneMappingTests()
     TestAces2LookStrength();
     TestSdrAces2Configuration();
     TestAces2ShadowCeiling();
+    TestAces2ShadowLift();
     RunOperatorLutTests();
     RunSdrOperatorLutTests();
     TestProductionConfiguration();

@@ -23,9 +23,9 @@
 // pinned Contrast LMT; the shared forward path retains the official AP1
 // formation clamp.
 // ACES2 alone blends a recomputed zero-toe shadow response, bounded by a fixed
-// power-curve ceiling, into the scalar tone scale below internal 0.18 and uses a
-// fixed-width gamut shoulder to avoid the reference reach/gamut crossing
-// discontinuity.
+// power-curve ceiling and scaled in EV by Shadow Lift, into the scalar tone scale
+// below internal 0.18 and uses a fixed-width gamut shoulder to avoid the
+// reference reach/gamut crossing discontinuity.
 // The official ST 2084 and BT.1886 encoding stages are intentionally omitted:
 // the renderer owns the single final ST 2084 boundary, and SDR output stays
 // display-linear for the game's own passes. As in OpenColorIO 2.6.0, upper-hull
@@ -159,12 +159,14 @@ namespace aces2 {
     return std::lerp(table[low], table[low + 1], fraction);
 }
 
-// The local shadow response: the recomputed zero-toe scale, and the level of
-// the power-curve ceiling that bounds it, in this configuration's output nits.
+// The local shadow response: the recomputed zero-toe scale, the level of the
+// power-curve ceiling that bounds it, in this configuration's output nits, and
+// how much of the lift applies, in EV.
 struct ShadowResponse
 {
     ToneScaleParams zeroToe;
     double ceilingNits;
+    double strength{1.0};
 };
 
 // The ceiling is ceilingNits * x^1.28 at the internal scalar. Its levels, 250
@@ -189,6 +191,18 @@ constexpr double kHdrShadowCeilingNits = 250.0;
     return lower / std::sqrt(std::sqrt(1.0 + ratioSquared * ratioSquared));
 }
 
+// Shadow Lift scales the lift in EV: the unlifted response times the lift's
+// gain raised to the strength, so 0 keeps ACES 2's own shadows. Black has no
+// gain to scale.
+[[nodiscard]] double ScaleShadowLift(
+    double unlifted,
+    double lifted,
+    const ShadowResponse& shadow) noexcept
+{
+    if (shadow.strength >= 1.0 || !(unlifted > 0.0)) return lifted;
+    return unlifted * std::pow(lifted / unlifted, shadow.strength);
+}
+
 [[nodiscard]] Vec3 ToneMapAndCompress(
     Vec3 jmh,
     const OdtParams& params,
@@ -204,8 +218,9 @@ constexpr double kHdrShadowCeilingNits = 250.0;
     {
         const double q = std::clamp(linear / 0.18, 0.0, 1.0);
         const double weight = 1.0 - q * q * (3.0 - 2.0 * q);
-        toneMappedY += weight *
+        const double lifted = toneMappedY + weight *
             (LiftedShadowNits(linear, *shadow) - toneMappedY);
+        toneMappedY = ScaleShadowLift(toneMappedY, lifted, *shadow);
     }
     const double toneMappedJ = YToJ(toneMappedY, params.input);
     double compressedM = jmh[1];
@@ -508,7 +523,7 @@ constexpr double kMaximumSceneValue = 65504.0;
            peak <= kMaximumDisplayPeakNits;
 }
 
-[[nodiscard]] bool IsLookStrengthValid(double strength) noexcept
+[[nodiscard]] bool IsStrengthValid(double strength) noexcept
 {
     return std::isfinite(strength) && strength >= 0.0 && strength <= 1.0;
 }
@@ -616,7 +631,8 @@ namespace {
 [[nodiscard]] Vec3 EvaluateAdaptedAces2GamutInput(
     const Aces2Transform& transform,
     LinearRgb sceneLinearBt709,
-    double lookStrength) noexcept
+    double lookStrength,
+    double shadowLift) noexcept
 {
     const Vec3 scene{
         SanitizeScene(sceneLinearBt709.red),
@@ -635,8 +651,9 @@ namespace {
                 std::lerp(ap0[1], looked.green, lookStrength),
                 std::lerp(ap0[2], looked.blue, lookStrength)};
     }
-    return EvaluateAces2Ap0GamutInput(
-        transform, blended, &transform.shadow);
+    ShadowResponse shadow = transform.shadow;
+    shadow.strength = shadowLift;
+    return EvaluateAces2Ap0GamutInput(transform, blended, &shadow);
 }
 
 }  // namespace
@@ -644,12 +661,13 @@ namespace {
 Aces2CompressionBoundary EvaluateAdaptedAces2CompressionBoundary(
     const Aces2Transform& transform,
     LinearRgb sceneLinearBt709,
-    double lookStrength) noexcept
+    double lookStrength,
+    double shadowLift) noexcept
 {
-    if (!IsLookStrengthValid(lookStrength)) return {};
+    if (!IsStrengthValid(lookStrength) || !IsStrengthValid(shadowLift)) return {};
     Aces2CompressionBoundary boundary{};
     static_cast<void>(CompressGamut(
-        EvaluateAdaptedAces2GamutInput(transform, sceneLinearBt709, lookStrength),
+        EvaluateAdaptedAces2GamutInput(transform, sceneLinearBt709, lookStrength, shadowLift),
         transform.odt, &boundary, true));
     return boundary;
 }
@@ -666,20 +684,23 @@ LinearRgb EvaluateAces2LutNits(
 LinearRgb EvaluateAdaptedAces2LutNits(
     const Aces2Transform& transform,
     LinearRgb sceneLinearBt709,
-    double lookStrength) noexcept
+    double lookStrength,
+    double shadowLift) noexcept
 {
-    if (!IsLookStrengthValid(lookStrength)) return {};
+    if (!IsStrengthValid(lookStrength) || !IsStrengthValid(shadowLift)) return {};
     return EvaluateAces2GamutOutputNits(transform,
-        EvaluateAdaptedAces2GamutInput(transform, sceneLinearBt709, lookStrength), true);
+        EvaluateAdaptedAces2GamutInput(transform, sceneLinearBt709, lookStrength, shadowLift),
+        true);
 }
 
 LinearRgb MapAdaptedAces2ToBt2020Nits(
     const Aces2Transform& transform,
     LinearRgb sceneLinearBt709,
-    double lookStrength) noexcept
+    double lookStrength,
+    double shadowLift) noexcept
 {
     const auto output = EvaluateAdaptedAces2LutNits(
-        transform, sceneLinearBt709, lookStrength);
+        transform, sceneLinearBt709, lookStrength, shadowLift);
     return {
         std::clamp(output.red, 0.0, transform.odt.peakLuminance),
         std::clamp(output.green, 0.0, transform.odt.peakLuminance),

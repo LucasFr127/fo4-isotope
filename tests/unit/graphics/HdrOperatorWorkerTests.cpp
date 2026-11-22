@@ -43,6 +43,13 @@ void TestOperatorParameterMatching(const OperatorLutBuildRequest& desired)
         FO4HDR_CHECK(ClassifyOperatorLutCompletion(
             inactiveMismatch, parameterDesired, true) ==
             OperatorLutCompletionAction::publish);
+        // ACES 2's Shadow Lift keys only ACES 2's table.
+        auto liftMismatch = parameterDesired;
+        liftMismatch.toneMapperParameters.acesShadowLift = kMaximumAcesShadowLift;
+        FO4HDR_CHECK(ClassifyOperatorLutCompletion(
+            liftMismatch, parameterDesired, true) ==
+            (algorithm == ProductionToneMapperAlgorithm::aces2 ?
+                OperatorLutCompletionAction::retire : OperatorLutCompletionAction::publish));
     }
     // An AgX table ignores every look but the selected one.
     auto agx = desired;
