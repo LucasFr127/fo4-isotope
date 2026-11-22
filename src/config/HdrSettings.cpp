@@ -376,8 +376,10 @@ HdrSettings DefaultSdrSettings() noexcept
     HdrSettings settings{};
     settings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
     settings.toneMapperParameters = kDefaultSdrToneMapperParameters;
-    settings.fallbackGradeLuminancePercent = 100.0;
-    settings.fallbackGradeColorPercent = 100.0;
+    // The Fallback Grade counts only while the weather response is on, so the
+    // vanilla defaults stay neutral.
+    settings.fallbackGradeLuminancePercent = 87.0;
+    settings.fallbackGradeColorPercent = 87.0;
     settings.weatherGradeResponse.enabled = false;
     settings.bloomStrengthPercent = 100.0;
     settings.sdrOperatorWeatherResponse = true;

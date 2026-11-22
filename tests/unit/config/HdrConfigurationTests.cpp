@@ -58,11 +58,14 @@ void ReplaceInSection(
     if (position != std::string::npos) text.replace(position, from.size(), to);
 }
 
-// The default INI with the operator values the released INIs saved, which an
-// upgrade keeps: AgX's defaults until 2026-11-22 and SDR ACES 2's and GT7's
-// until 2026-11-23.
+// The default INI with the values the released INIs saved, which an upgrade
+// keeps: AgX's defaults until 2026-11-22, and SDR ACES 2's and GT7's, HDR Bloom
+// Strength and the SDR Fallback Grade until 2026-11-23.
 [[nodiscard]] std::string WithReleasedValues(std::string text)
 {
+    ReplaceInSection(text, "[Effects]", "BloomStrength=100", "BloomStrength=50");
+    for (const auto* key : {"FallbackGradeLuminance=", "FallbackGradeColor="})
+        ReplaceInSection(text, "[SdrEffects]", std::string(key) + "87", std::string(key) + "100");
     ReplaceInSection(text, "[AgX]", "Contrast=2.4", "Contrast=2.7");
     ReplaceInSection(text, "[SdrACES2]", "LookIntensity=0.45", "LookIntensity=0.44");
     ReplaceInSection(text, "[SdrAgX]", "MiddleGrayOffsetEV=0", "MiddleGrayOffsetEV=-0.39");
@@ -119,7 +122,7 @@ void TestExpectedDefaultConfiguration()
         reparsed.value.vanillaColorGradingStrengthPercent == 100.0);
     FO4HDR_CHECK(reparsed.value.fallbackGradeLuminancePercent == 67.0);
     FO4HDR_CHECK(reparsed.value.fallbackGradeColorPercent == 67.0);
-    FO4HDR_CHECK(reparsed.value.bloomStrengthPercent == 50.0);
+    FO4HDR_CHECK(reparsed.value.bloomStrengthPercent == 100.0);
     FO4HDR_CHECK(reparsed.value.interfaceSettings.hdrEnabled);
     FO4HDR_CHECK(!reparsed.value.hostedPresentation);
     FO4HDR_CHECK(reparsed.value.renderPrecision == RenderPrecision::high);
@@ -379,7 +382,7 @@ void TestMinimalConfiguration()
         parsed.value.vanillaColorGradingStrengthPercent == 100.0);
     FO4HDR_CHECK(parsed.value.fallbackGradeLuminancePercent == 67.0);
     FO4HDR_CHECK(parsed.value.fallbackGradeColorPercent == 67.0);
-    FO4HDR_CHECK(parsed.value.bloomStrengthPercent == 50.0);
+    FO4HDR_CHECK(parsed.value.bloomStrengthPercent == 100.0);
     // Each schema key the file lacks is added with its default.
     const auto present = static_cast<std::uint32_t>(
         std::ranges::count(MinimalProductionConfiguration(), '='));

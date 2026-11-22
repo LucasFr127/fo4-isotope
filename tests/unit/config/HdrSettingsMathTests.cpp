@@ -48,7 +48,7 @@ void TestDefaultSettingsValues()
     FO4HDR_CHECK(defaults.toneMapperParameters.gt7ColorBlend == 0.6);
     FO4HDR_CHECK(defaults.fallbackGradeLuminancePercent == 67.0);
     FO4HDR_CHECK(defaults.fallbackGradeColorPercent == 67.0);
-    FO4HDR_CHECK(defaults.bloomStrengthPercent == 50.0);
+    FO4HDR_CHECK(defaults.bloomStrengthPercent == 100.0);
 }
 
 // The SDR-only switch: by default an SDR operator turns the weather response on
@@ -111,8 +111,8 @@ void TestSdrProfileDefaults()
     brighter.exposureEv = 1.0;
     FO4HDR_CHECK(DeriveHdrSettingsMath(brighter).sceneExposureMultiplier == 2.0);
     FO4HDR_CHECK(sdr.bloomStrengthPercent == 100.0);
-    FO4HDR_CHECK(sdr.fallbackGradeLuminancePercent == 100.0);
-    FO4HDR_CHECK(sdr.fallbackGradeColorPercent == 100.0);
+    FO4HDR_CHECK(sdr.fallbackGradeLuminancePercent == 87.0);
+    FO4HDR_CHECK(sdr.fallbackGradeColorPercent == 87.0);
     FO4HDR_CHECK(!sdr.weatherGradeResponse.enabled);
     FO4HDR_CHECK(SdrSceneControlsNeutral(sdr) && SdrGradeControlsNeutral(sdr));
     // The HDR defaults change the vanilla image, so SDR keeps its own profile.
@@ -364,7 +364,7 @@ void TestDefaultSettingsMath()
     FO4HDR_CHECK(derived.vanillaColorGradingBlend == 1.0);
     FO4HDR_CHECK(test::Approx(derived.fallbackGradeLuminanceRemoval, 0.33, 1.0e-15));
     FO4HDR_CHECK(test::Approx(derived.fallbackGradeColorRemoval, 0.33, 1.0e-15));
-    FO4HDR_CHECK(derived.bloomMultiplier == 0.5);
+    FO4HDR_CHECK(derived.bloomMultiplier == 1.0);
     constexpr std::array<double, 9> identity{
         1.0, 0.0, 0.0,
         0.0, 1.0, 0.0,

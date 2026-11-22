@@ -81,7 +81,7 @@ void CheckRewrittenRoundTrip(const HdrSettings& settings, const HdrInterfaceSett
         resetParametersReloaded.value.fallbackGradeLuminancePercent == 67.0);
     FO4HDR_CHECK(
         resetParametersReloaded.value.fallbackGradeColorPercent == 67.0);
-    FO4HDR_CHECK(resetParametersReloaded.value.bloomStrengthPercent == 50.0);
+    FO4HDR_CHECK(resetParametersReloaded.value.bloomStrengthPercent == 100.0);
 }
 
 void CheckRewrittenEffects(const std::string& rewritten)
@@ -148,8 +148,8 @@ void CheckRewrittenMigration(const HdrSettings& settings, const HdrInterfaceSett
     FO4HDR_CHECK(HasIniLine(effects, "FallbackGradeLuminance=65"));
     FO4HDR_CHECK(HasIniLine(effects, "FallbackGradeColor=35"));
     const auto sdrEffects = IniSection(regraded, "SdrEffects");
-    FO4HDR_CHECK(HasIniLine(sdrEffects, "FallbackGradeLuminance=100"));
-    FO4HDR_CHECK(HasIniLine(sdrEffects, "FallbackGradeColor=100"));
+    FO4HDR_CHECK(HasIniLine(sdrEffects, "FallbackGradeLuminance=87"));
+    FO4HDR_CHECK(HasIniLine(sdrEffects, "FallbackGradeColor=87"));
 
     // Former method names still load, and a save writes the current names.
     for (const auto& [former, method, current] : {

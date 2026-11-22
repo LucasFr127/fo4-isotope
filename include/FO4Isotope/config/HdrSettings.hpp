@@ -282,7 +282,7 @@ struct HdrSettings
     double fallbackGradeLuminancePercent{67.0};
     double fallbackGradeColorPercent{67.0};
     WeatherGradeResponseSettings weatherGradeResponse{};
-    double bloomStrengthPercent{50.0};
+    double bloomStrengthPercent{100.0};
     // SDR profile only; the HDR profile keeps it off. It turns the weather
     // response on while an operator replaces the SDR curve.
     bool sdrOperatorWeatherResponse{};
