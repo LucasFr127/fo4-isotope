@@ -286,7 +286,7 @@ void AddAgxSettings(SettingsPageBuilder& page)
             &ToneMapperParameters::agxHdrShoulderPower, &AgxLookParameters::hdrShoulderPower,
             {kMinimumAgxHdrShoulderPower, kMaximumAgxHdrShoulderPower, "%.2fx"}},
         AgxControl{"color-response", "Color Response",
-            "Hue and saturation balance through the curve. Higher values can also shift brightness.",
+            "Saturation of bright colors. Values away from 0.5 can also change their brightness.",
             &ToneMapperParameters::agxHdrPurity, &AgxLookParameters::hdrPurity,
             {kMinimumAgxHdrPurity, kMaximumAgxHdrPurity, "%.2f"}}};
     for (const auto& control : controls)
