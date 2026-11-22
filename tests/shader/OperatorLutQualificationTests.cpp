@@ -92,11 +92,14 @@ template <AgxLook Look, double AgxLookParameters::*Field> double &LookField(Para
     return parameters.agxLooks[fo4hdr::AgxLookSlot(Look)].*Field;
 }
 
-// A look's own controls, at the standard look's ranges, and its intensity.
+// A look's own controls, at the standard look's ranges, its intensity and its
+// shadow lift.
 template <AgxLook Look>
-constexpr std::array<SweepControl, 5> kLookHdrControls{{
+constexpr std::array<SweepControl, 6> kLookHdrControls{{
     {Algorithm::agX, "Look Intensity", &LookField<Look, &AgxLookParameters::intensity>,
      fo4hdr::kMinimumAgxLookIntensity, fo4hdr::kMaximumAgxLookIntensity, 100.0},
+    {Algorithm::agX, "Shadow Lift", &LookField<Look, &AgxLookParameters::shadowLift>,
+     fo4hdr::kMinimumAgxShadowLift, fo4hdr::kMaximumAgxShadowLift, 100.0},
     {Algorithm::agX, "Middle Gray", &LookField<Look, &AgxLookParameters::middleGrayEv>,
      fo4hdr::kMinimumAgxMiddleGrayEv, fo4hdr::kMaximumAgxMiddleGrayEv, 100.0},
     {Algorithm::agX, "Curve Contrast", &LookField<Look, &AgxLookParameters::contrast>,
@@ -108,12 +111,13 @@ constexpr std::array<SweepControl, 5> kLookHdrControls{{
 }};
 
 template <AgxLook Look>
-constexpr std::array<SweepControl, 4> kLookSdrControls{{
+constexpr std::array<SweepControl, 5> kLookSdrControls{{
     kLookHdrControls<Look>[0],
+    kLookHdrControls<Look>[1],
     {Algorithm::agX, "Middle Gray", &LookField<Look, &AgxLookParameters::middleGrayEv>,
      fo4hdr::kMinimumAgxMiddleGrayEv, fo4hdr::kMaximumSdrAgxMiddleGrayEv, 100.0},
-    kLookHdrControls<Look>[2],
-    kLookHdrControls<Look>[4],
+    kLookHdrControls<Look>[3],
+    kLookHdrControls<Look>[5],
 }};
 
 const char *LookName(AgxLook look)

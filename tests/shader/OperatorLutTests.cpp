@@ -538,7 +538,8 @@ struct OperatorMeasurements
         const auto agx = fo4hdr::SelectedAgxParameters(parameters);
         std::cout << label << Name(algorithm) << " peak=" << peak;
         if (parameters.agxLook != fo4hdr::AgxLook::standard)
-            std::cout << " agx_look=" << static_cast<int>(parameters.agxLook) << " look_intensity=" << agx.intensity;
+            std::cout << " agx_look=" << static_cast<int>(parameters.agxLook) << " look_intensity=" << agx.intensity
+                      << " shadow_lift=" << agx.shadowLift;
         std::cout << " parameters=" << parameters.acesLookStrength << ',' << agx.middleGrayEv << ',' << agx.contrast
                   << ',' << agx.hdrPurity << ',' << agx.hdrShoulderPower << ',' << parameters.gt7ToeStrength << ','
                   << parameters.gt7ShoulderStart << ',' << parameters.gt7ColorBlend
@@ -840,12 +841,15 @@ fo4hdr::ToneMapperParameters Gt7CornerParameters(unsigned corner)
     return parameters;
 }
 
-// A corner of one AgX look's own settings, which share the standard look's ranges.
+// A corner of one AgX look's own settings, which share the standard look's ranges,
+// and of its shadow lift.
 fo4hdr::ToneMapperParameters AgxLookCornerParameters(fo4hdr::AgxLook look, unsigned corner)
 {
     fo4hdr::ToneMapperParameters parameters{};
     parameters.agxLook = look;
-    parameters.agxLooks[fo4hdr::AgxLookSlot(look)] = fo4hdr::StandardAgxParameters(AgxCornerParameters(corner));
+    auto &own = parameters.agxLooks[fo4hdr::AgxLookSlot(look)];
+    own = fo4hdr::StandardAgxParameters(AgxCornerParameters(corner));
+    own.shadowLift = corner & 16U ? fo4hdr::kMaximumAgxShadowLift : fo4hdr::kMinimumAgxShadowLift;
     return parameters;
 }
 
@@ -863,7 +867,7 @@ int VerifyAgxLookSampling(const OperatorExecution &execution, bool benchmark)
         sdrDefaults.agxLook = look;
         const auto sdrWhite = fo4hdr::SdrOperatorWhiteNits(Algorithm::agX);
         failures += VerifyCase(execution, {Algorithm::agX, sdrWhite, benchmark, sdrDefaults, fo4hdr::OperatorLutTarget::sdr});
-        for (unsigned corner = 0; corner < 16; ++corner) {
+        for (unsigned corner = 0; corner < 32; ++corner) {
             auto parameters = AgxLookCornerParameters(look, corner);
             failures += VerifyCase(execution, {Algorithm::agX, 4000.0, false, parameters});
             if ((corner & 8U) != 0U)

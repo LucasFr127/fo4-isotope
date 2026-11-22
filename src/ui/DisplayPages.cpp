@@ -248,8 +248,8 @@ void AddAgxLookControl(SettingsPageBuilder& page, const ChoiceEntry<AgxLook>& en
     };
 }
 
-// One AgX row for Default, then a copy for every other look. Look Intensity has
-// no Default row: Default has no look to blend.
+// One AgX row for Default, then a copy for every other look. Look Intensity and
+// Shadow Lift have no Default row: Default has no look to blend or lift.
 void AddAgxControlRows(SettingsPageBuilder& page, const AgxControl& control)
 {
     if (control.standard != nullptr)
@@ -269,6 +269,10 @@ void AddAgxSettings(SettingsPageBuilder& page)
         AgxControl{"intensity", "Look Intensity", "Strength of the look. 0% removes it.",
             nullptr, &AgxLookParameters::intensity,
             {kMinimumAgxLookIntensity, kMaximumAgxLookIntensity, "%.0f%%", 100.0}},
+        AgxControl{"shadow-lift", "Shadow Lift",
+            "Brightens shadows below middle gray and flattens them. 0% keeps the look's.",
+            nullptr, &AgxLookParameters::shadowLift,
+            {kMinimumAgxShadowLift, kMaximumAgxShadowLift, "%.0f%%", 100.0}},
         AgxControl{"middle-gray", "Middle Gray", sdr ?
             "Middle-gray brightness; SDR white stays fixed." :
             "Middle-gray brightness; the display peak stays fixed.",

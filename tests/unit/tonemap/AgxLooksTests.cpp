@@ -7,6 +7,7 @@
 #include "FO4Isotope/tonemap/Agx.hpp"
 #include "TestHarness.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <span>
@@ -17,6 +18,14 @@ namespace {
 ToneMapperParameters WithLook(AgxLook look, ToneMapperParameters parameters = {})
 {
     parameters.agxLook = look;
+    return parameters;
+}
+
+// Punchy with its Shadow Lift, which defaults to none, at a strength.
+ToneMapperParameters WithShadowLift(double lift, ToneMapperParameters parameters = {})
+{
+    parameters = WithLook(AgxLook::punchy, parameters);
+    parameters.agxLooks[AgxLookSlot(AgxLook::punchy)].shadowLift = lift;
     return parameters;
 }
 
@@ -47,8 +56,9 @@ struct SourceReference
 // End-to-end source oracle: independent scalar float32 execution of the pinned
 // CustomToneMappingURP 1.2.4 AgX equations with AgXLook.cs's Punchy at full
 // intensity, applied after the inset where AgXToneMapping.cs applies it, at
-// Punchy's defaults, then returned the way Blender forms a look's result: the
-// inverse inset, AgXToneMapping.cs's ApplyLuminanceCompensation and the inset.
+// Punchy's other defaults and the source's contrast of 2.4, then returned the way
+// Blender forms a look's result: the inverse inset, AgXToneMapping.cs's
+// ApplyLuminanceCompensation and the inset.
 // Like the AgX source vectors it is fed Rec.2020 through the project BT.709
 // adapter coefficients and keeps their float32 tolerance. The last twelve are
 // saturated darker colors that the look pushes outside Rec.2020.
@@ -183,7 +193,10 @@ constexpr std::array kPunchyHalfIntensityReferences{
 void TestPunchy()
 {
     for (const auto& [input, output] : kOcioPunchyStage)
-        FO4HDR_CHECK(std::abs(ApplyPunchyLook({input, input, input}, 1.0).green / output - 1.0) <= 2.0e-6);
+    {
+        const auto graded = ApplyPunchyLook({input, input, input}, 1.0, 0.0).green;
+        FO4HDR_CHECK(std::abs(graded / output - 1.0) <= 2.0e-6);
+    }
     const auto hdr = CreateAgxTransform(1000.0, WithLook(AgxLook::punchy));
     const auto sdr = CreateSdrAgxTransform(WithLook(AgxLook::punchy, kDefaultSdrToneMapperParameters));
     FO4HDR_CHECK(hdr.has_value() && sdr.has_value());
@@ -205,13 +218,16 @@ void CheckSourceReferences(std::span<const SourceReference> references, const To
     }
 }
 
-// Punchy's whole HDR response at its defaults and at half intensity, against the
-// pinned source.
+// Punchy's whole HDR response at full and half intensity, against the pinned
+// source. Source parity stays at the source's contrast of 2.4 independently of
+// Punchy's default.
 void TestPunchySourceVectors()
 {
     auto parameters = WithLook(AgxLook::punchy);
+    auto& punchy = parameters.agxLooks[AgxLookSlot(AgxLook::punchy)];
+    punchy.contrast = 2.4;
     CheckSourceReferences(kPunchySourceReferences, parameters);
-    parameters.agxLooks[AgxLookSlot(AgxLook::punchy)].intensity = 0.5;
+    punchy.intensity = 0.5;
     CheckSourceReferences(kPunchyHalfIntensityReferences, parameters);
 }
 
@@ -262,6 +278,223 @@ void TestPunchySettings()
     FO4HDR_CHECK(!CreateSdrAgxTransform(WithLook(unknown, kDefaultSdrToneMapperParameters)).has_value());
 }
 
+[[nodiscard]] double Luminance(LinearRgb rgb)
+{
+    return 0.2627 * rgb.red + 0.6780 * rgb.green + 0.0593 * rgb.blue;
+}
+
+[[nodiscard]] bool Same(LinearRgb first, LinearRgb second)
+{
+    return first.red == second.red && first.green == second.green && first.blue == second.blue;
+}
+
+// Whether lifted is the look's color at another brightness.
+[[nodiscard]] bool SameRatios(LinearRgb lifted, LinearRgb look)
+{
+    const auto scale = Luminance(lifted) / Luminance(look);
+    const auto tolerance = 1.0e-9 * std::max({lifted.red, lifted.green, lifted.blue});
+    return std::abs(lifted.red - scale * look.red) <= tolerance &&
+        std::abs(lifted.green - scale * look.green) <= tolerance &&
+        std::abs(lifted.blue - scale * look.blue) <= tolerance;
+}
+
+// The largest share of a color ramp's luminance lost after rising, from 16 stops
+// under the base color to 2 over it.
+template <typename Map>
+[[nodiscard]] double RampDip(const Map& map, LinearRgb base)
+{
+    double highest{}, dip{};
+    for (int step = -16 * 8; step <= 2 * 8; ++step)
+    {
+        const auto scale = std::exp2(step / 8.0);
+        const auto luminance =
+            Luminance(map(LinearRgb{base.red * scale, base.green * scale, base.blue * scale}));
+        highest = std::max(highest, luminance);
+        if (highest > 0.0) dip = std::max(dip, 1.0 - luminance / highest);
+    }
+    return dip;
+}
+
+constexpr std::array kRampBases{
+    LinearRgb{1, 1, 1}, LinearRgb{1, 0.2, 0.05}, LinearRgb{0.05, 0.3, 1}};
+
+// Local lifted-shadow regressions, separate from the source vectors above, which
+// keep testing the look itself. Values are neutral BT.2020 luminance in nits, with
+// the full Shadow Lift, at 1000 nits and in SDR, from two stops under middle gray
+// to black, where the gain returns to 1.
+void TestPunchyShadowLevels()
+{
+    struct LevelReference
+    {
+        double scene;
+        double hdrNits;
+        double sdrNits;
+    };
+    constexpr std::array references{LevelReference{0.045, 3.800568529, 3.794143995},
+        LevelReference{0.01125, 0.69322313, 0.6835960268},
+        LevelReference{0.0028125, 0.1311722737, 0.1238385848},
+        LevelReference{0.000703125, 0.03048075536, 0.02615655207},
+        LevelReference{0.0, 0.02494907505, 0.02118643446}};
+    const auto hdr = CreateAgxTransform(1000.0, WithShadowLift(1.0));
+    const auto sdr = CreateSdrAgxTransform(WithShadowLift(1.0, kDefaultSdrToneMapperParameters));
+    FO4HDR_CHECK(hdr.has_value() && sdr.has_value());
+    if (!hdr || !sdr) return;
+    for (const auto& [scene, hdrNits, sdrNits] : references)
+    {
+        const LinearRgb neutral{scene, scene, scene};
+        FO4HDR_CHECK(std::abs(Luminance(EvaluateAgxLutNits(*hdr, neutral)) - hdrNits) <= 1.0e-6);
+        FO4HDR_CHECK(std::abs(Luminance(EvaluateAgxLutNits(*sdr, neutral)) - sdrNits) <= 1.0e-6);
+    }
+}
+
+// Punchy's production response at one peak and the look itself on the source path.
+struct PunchyAtPeak
+{
+    const AgxTransform& transform;
+    double peak;
+    ToneMapperParameters parameters;
+
+    [[nodiscard]] LinearRgb Lifted(LinearRgb input) const
+    {
+        return ContainBt2020Nits(EvaluateAgxLutNits(transform, input), peak);
+    }
+    [[nodiscard]] LinearRgb Look(LinearRgb input) const
+    {
+        return MapAgxSourceToBt2020Nits(input, peak, parameters);
+    }
+};
+
+// The lift in EV over the look itself.
+[[nodiscard]] double LiftEv(const PunchyAtPeak& punchy, LinearRgb input)
+{
+    return std::log2(Luminance(punchy.Lifted(input)) / Luminance(punchy.Look(input)));
+}
+
+// Black keeps the look's lifted black within a millionth, all the smooth maximum
+// adds there; middle gray and above, and any color whose brightest formation
+// channel is that bright, stay the look's own; neutral shadows read lighter.
+void CheckPunchyShadowLift(const PunchyAtPeak& punchy)
+{
+    const auto black = Luminance(punchy.Lifted({})) / Luminance(punchy.Look({}));
+    FO4HDR_CHECK(std::abs(black - 1.0) <= 1.0e-6);
+    for (const double scene : {0.18, 0.5, 4.0})
+    {
+        const LinearRgb neutral{scene, scene, scene};
+        FO4HDR_CHECK(Same(punchy.Lifted(neutral), punchy.Look(neutral)));
+    }
+    for (const LinearRgb bright : {LinearRgb{0.5, 0.01, 0.01}, LinearRgb{0.02, 0.3, 0.02}})
+        FO4HDR_CHECK(Same(punchy.Lifted(bright), punchy.Look(bright)));
+    for (const double scene : {0.045, 0.01125, 0.0028125})
+        FO4HDR_CHECK(LiftEv(punchy, {scene, scene, scene}) > 0.0);
+}
+
+// No color ramp dips more than the look's own does, within a millionth; the
+// look itself dips on blues at 4000 nits and at its lowest intensities.
+void CheckPunchyRamps(const PunchyAtPeak& punchy)
+{
+    const auto lifted = [&](LinearRgb input) { return punchy.Lifted(input); };
+    const auto look = [&](LinearRgb input) { return punchy.Look(input); };
+    for (const auto base : kRampBases)
+        FO4HDR_CHECK(RampDip(lifted, base) <= RampDip(look, base) + 1.0e-6);
+}
+
+// Dark colors keep the look's RGB ratios and never read darker.
+void CheckPunchyShadowColor(const PunchyAtPeak& punchy)
+{
+    for (const LinearRgb dark : {LinearRgb{0.05, 0.01, 0.002}, LinearRgb{0.002, 0.02, 0.004},
+             LinearRgb{0.003, 0.004, 0.03}, LinearRgb{0.01, 0.007, 0.005},
+             LinearRgb{0.0005, 0.0002, 0.0001}})
+    {
+        FO4HDR_CHECK(SameRatios(punchy.Lifted(dark), punchy.Look(dark)));
+        FO4HDR_CHECK(Luminance(punchy.Lifted(dark)) >= Luminance(punchy.Look(dark)));
+    }
+    CheckPunchyRamps(punchy);
+}
+
+// At its default Shadow Lift of 0, production is the look itself.
+void TestPunchyDefaultKeepsTheLook()
+{
+    const auto parameters = WithLook(AgxLook::punchy);
+    const auto transform = CreateAgxTransform(1000.0, parameters);
+    FO4HDR_CHECK(transform.has_value());
+    if (!transform) return;
+    const PunchyAtPeak punchy{*transform, 1000.0, parameters};
+    for (const LinearRgb input : {LinearRgb{}, LinearRgb{0.0028125, 0.0028125, 0.0028125},
+             LinearRgb{0.003, 0.004, 0.03}, LinearRgb{0.05, 0.01, 0.002},
+             LinearRgb{0.18, 0.18, 0.18}})
+        FO4HDR_CHECK(Same(punchy.Lifted(input), punchy.Look(input)));
+}
+
+void TestPunchyShadowsKeepTheLook()
+{
+    const auto parameters = WithShadowLift(1.0);
+    for (const double peak : {300.0, 1000.0, 4000.0})
+    {
+        const auto transform = CreateAgxTransform(peak, parameters);
+        FO4HDR_CHECK(transform.has_value());
+        if (!transform) continue;
+        const PunchyAtPeak punchy{*transform, peak, parameters};
+        CheckPunchyShadowLift(punchy);
+        CheckPunchyShadowColor(punchy);
+    }
+}
+
+// The lift at partial settings is the full one scaled in EV, and its ramps dip no
+// more than the look's.
+void CheckPunchyLiftScale(
+    const PunchyAtPeak& atFull, const ToneMapperParameters& partial, double scale)
+{
+    const auto transform = CreateAgxTransform(atFull.peak, partial);
+    FO4HDR_CHECK(transform.has_value());
+    if (!transform) return;
+    const PunchyAtPeak punchy{*transform, atFull.peak, partial};
+    for (const LinearRgb dark : {LinearRgb{0.045, 0.045, 0.045}, LinearRgb{0.003, 0.004, 0.03},
+             LinearRgb{0.0028125, 0.0028125, 0.0028125}})
+    {
+        const auto expected = scale * LiftEv(atFull, dark);
+        FO4HDR_CHECK(std::abs(LiftEv(punchy, dark) - expected) <= 1.0e-9);
+    }
+    CheckPunchyRamps(punchy);
+}
+
+// Look Intensity scales the full lift in EV, as it scales the look's log offsets,
+// so the lift fades out with the look down to its lowest ticks; Shadow Lift scales
+// it the same way.
+void TestPunchyLiftScales()
+{
+    const auto parameters = WithShadowLift(1.0);
+    const auto full = CreateAgxTransform(1000.0, parameters);
+    FO4HDR_CHECK(full.has_value());
+    if (!full) return;
+    const PunchyAtPeak atFull{*full, 1000.0, parameters};
+    for (const double scale : {0.001, 0.1, 0.5})
+    {
+        auto partial = parameters;
+        partial.agxLooks[AgxLookSlot(AgxLook::punchy)].intensity = scale;
+        CheckPunchyLiftScale(atFull, partial, scale);
+        CheckPunchyLiftScale(atFull, WithShadowLift(scale), scale);
+    }
+}
+
+// SDR's lifted shadows take their color, as SDR AgX does, from the look at 1000
+// nits.
+void TestPunchySdrShadows()
+{
+    const auto parameters = WithShadowLift(1.0, kDefaultSdrToneMapperParameters);
+    const auto sdr = CreateSdrAgxTransform(parameters);
+    FO4HDR_CHECK(sdr.has_value());
+    if (!sdr) return;
+    for (const LinearRgb dark : {LinearRgb{0.05, 0.01, 0.002}, LinearRgb{0.003, 0.004, 0.03}})
+    {
+        const auto lifted = ContainBt2020Nits(EvaluateAgxLutNits(*sdr, dark), kAgxSdrPeakNits);
+        const auto look = MapAgxSourceToBt2020Nits(dark, kAgxSdrColorReferencePeakNits, parameters);
+        FO4HDR_CHECK(SameRatios(lifted, look));
+    }
+    const auto lifted = [&](LinearRgb input) { return EvaluateAgxLutNits(*sdr, input); };
+    for (const auto base : kRampBases)
+        FO4HDR_CHECK(RampDip(lifted, base) <= 1.0e-9);
+}
+
 }  // namespace
 
 void RunAgxLooksTests()
@@ -270,6 +503,11 @@ void RunAgxLooksTests()
     TestPunchySourceVectors();
     TestPunchyIntensityEnds();
     TestPunchySettings();
+    TestPunchyShadowLevels();
+    TestPunchyDefaultKeepsTheLook();
+    TestPunchyShadowsKeepTheLook();
+    TestPunchyLiftScales();
+    TestPunchySdrShadows();
 }
 
 }  // namespace fo4hdr::tests

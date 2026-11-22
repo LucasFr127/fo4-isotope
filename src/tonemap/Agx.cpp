@@ -187,7 +187,7 @@ struct Log2Encoding
 // SPDX-SnippetBegin
 // SPDX-License-Identifier: MIT
 // SPDX-SnippetCopyrightText: Copyright (c) 2025 Akihiro Noguchi
-// SPDX-SnippetComment: adapted the selected neutral AgX core from aki-null/CustomToneMappingURP@ba6c68b5deafe4896115500d12cf976169d402ff/Runtime/Baker/AgX/AgXToneMapping.cs and Runtime/Baker/AgX/Sigmoid.cs. Modifications: translated the Unity C# float3 baker to dependency-free C++ double; exposed bounded middle-gray, contrast, HDR-purity, and shoulder controls around the source defaults; fixed P3Limit=false and SdrMaxNits=203; adapted scene-linear BT.709 input to absolute display-linear BT.2020-nit output; added fail-closed finite/range handling; applies only the Punchy look after the inset, where the source applies its look; and returns that look's result through the inverse inset, ApplyLuminanceCompensation and the inset, as Blender's AgX forms a look's result. This adaptation omits ApplyLuminanceCompensation on the scene input, where nonnegative values pass unchanged, the P3 limiter and the other looks. See THIRD_PARTY_NOTICES.md.
+// SPDX-SnippetComment: adapted the selected neutral AgX core from aki-null/CustomToneMappingURP@ba6c68b5deafe4896115500d12cf976169d402ff/Runtime/Baker/AgX/AgXToneMapping.cs and Runtime/Baker/AgX/Sigmoid.cs. Modifications: translated the Unity C# float3 baker to dependency-free C++ double; exposed bounded middle-gray, contrast, HDR-purity, and shoulder controls around the source defaults; fixed P3Limit=false and SdrMaxNits=203; adapted scene-linear BT.709 input to absolute display-linear BT.2020-nit output; added fail-closed finite/range handling; applies only the Punchy look after the inset, where the source applies its look, with look intensity and shadow fade arguments for that look; and returns that look's result through the inverse inset, ApplyLuminanceCompensation and the inset, as Blender's AgX forms a look's result. This adaptation omits ApplyLuminanceCompensation on the scene input, where nonnegative values pass unchanged, the P3 limiter and the other looks. See THIRD_PARTY_NOTICES.md.
 [[nodiscard]] double LinearBreakpoint(
     double numerator,
     double slope,
@@ -369,15 +369,17 @@ struct SigmoidShape
 
 [[nodiscard]] LinearRgb ApplyNeutralAgx(
     LinearRgb rec2020,
-    const AgxTransform& transform) noexcept
+    const AgxTransform& transform,
+    double lookIntensity,
+    double shadowFade) noexcept
 {
     auto formation = Multiply(kInsetMatrix, rec2020);
     // Blender grades a look in AgX Log, then forms its result like any scene
     // input: back in Rec.2020 the guard rail lifts channels the look pushed
     // below zero, and the inset applies again.
-    if (transform.Look() == AgxLook::punchy && transform.LookIntensity() > 0.0)
+    if (transform.Look() == AgxLook::punchy && lookIntensity > 0.0)
         formation = Multiply(kInsetMatrix, CompensateLowSide(Multiply(
-            kInverseInsetMatrix, ApplyPunchyLook(formation, transform.LookIntensity()))));
+            kInverseInsetMatrix, ApplyPunchyLook(formation, lookIntensity, shadowFade))));
     const auto preFormationHsv = RgbToHsv(formation);
 
     constexpr Log2Encoding encoding{kLog2Minimum, kLog2Maximum, kMidGrey};
@@ -521,16 +523,57 @@ constexpr double kGamutScaleKnee = 0.05;
     return {reference.red * scale, reference.green * scale, reference.blue * scale};
 }
 
+// Punchy's shadow lift, one gain per pixel from a neutral at the level of its
+// brightest formation channel, with the look at full intensity. Below middle
+// gray that neutral's shadow curves fade by the weight ACES 2 gives its shadow
+// response, 1 at black and 0 from gray up, and the gain follows the faded
+// neutral's brightness over the full one's, never below 1, so a pixel keeps the
+// look's RGB ratios and black and nothing reads darker. Look Intensity scales
+// the look's log offsets, so it scales the gain in EV and the lift fades out
+// with the look; Shadow Lift scales it the same way, and 0 keeps the look.
+[[nodiscard]] double PunchyShadowGain(LinearRgb rec2020, const AgxTransform& transform) noexcept
+{
+    const auto strength = transform.LookIntensity() * transform.ShadowLift();
+    if (transform.Look() != AgxLook::punchy || !(strength > 0.0)) return 1.0;
+    const auto formation = Multiply(kInsetMatrix, rec2020);
+    const auto level = std::max({formation.red, formation.green, formation.blue});
+    const auto q = std::clamp(level / kMidGrey, 0.0, 1.0);
+    const auto shadowFade = 1.0 - q * q * (3.0 - 2.0 * q);
+    if (!(shadowFade > 0.0)) return 1.0;
+    const LinearRgb neutral{level, level, level};
+    const auto full = Bt2020Luminance(ApplyNeutralAgx(neutral, transform, 1.0, 0.0));
+    const auto faded = Bt2020Luminance(ApplyNeutralAgx(neutral, transform, 1.0, shadowFade));
+    if (!(full > 0.0)) return 1.0;
+    // Deep in the shadows the faded curves fall below the look, which lifts black
+    // there. An order-4 p-norm smooth maximum with the full neutral, weighted like
+    // the fade so the gain still settles to 1 at gray, rounds that crossing into a
+    // curve the table's interpolation follows at any edge. Where its two inputs
+    // meet, a p-norm exceeds both, by up to 2^(1/4); at a low intensity the two
+    // neutrals would meet everywhere, so the gain comes from the full look.
+    const auto fadedSquared = faded * faded;
+    const auto weightedSquared = shadowFade * full * shadowFade * full;
+    const auto lifted =
+        std::sqrt(std::sqrt(fadedSquared * fadedSquared + weightedSquared * weightedSquared));
+    const auto gain = std::max(lifted / full, 1.0);
+    return strength < 1.0 ? std::pow(gain, strength) : gain;
+}
+
+// liftShadows selects production, with Punchy's lifted shadows; the explicit
+// source path keeps the look itself.
 [[nodiscard]] LinearRgb EvaluateSourceLutNits(
     const AgxTransform& transform,
-    LinearRgb sceneLinear) noexcept
+    LinearRgb sceneLinear,
+    bool liftShadows) noexcept
 {
     const LinearRgb containedBt709 = SanitizeScene(sceneLinear);
     const auto rec2020 = ConvertBt709ToBt2020(containedBt709);
-    auto relativeDisplay = ApplyNeutralAgx(rec2020, transform);
+    auto relativeDisplay = ApplyNeutralAgx(rec2020, transform, transform.LookIntensity(), 0.0);
+    if (const auto gain = liftShadows ? PunchyShadowGain(rec2020, transform) : 1.0; gain > 1.0)
+        relativeDisplay = {
+            relativeDisplay.red * gain, relativeDisplay.green * gain, relativeDisplay.blue * gain};
     if (const auto* reference = transform.ColorReference())
         relativeDisplay = WithReferenceColor(relativeDisplay,
-            ApplyNeutralAgx(rec2020, *reference));
+            ApplyNeutralAgx(rec2020, *reference, reference->LookIntensity(), 0.0));
 
     return {
         relativeDisplay.red * kSceneReferenceWhiteNits,
@@ -560,6 +603,11 @@ AgxLook AgxTransform::Look() const noexcept
 double AgxTransform::LookIntensity() const noexcept
 {
     return lookIntensity_;
+}
+
+double AgxTransform::ShadowLift() const noexcept
+{
+    return shadowLift_;
 }
 
 double AgxTransform::DisplayPeakNits() const noexcept
@@ -653,6 +701,7 @@ std::optional<AgxTransform> AgxTransform::Prepare(
     AgxTransform transform;
     transform.look_ = parameters.agxLook;
     transform.lookIntensity_ = selected.intensity;
+    transform.shadowLift_ = selected.shadowLift;
     transform.displayPeakNits_ = displayPeakNits;
     transform.hdrSdrRatio_ = hdrSdrRatio;
     transform.darkMaximumExponent_ = maximumExponent;
@@ -669,7 +718,7 @@ LinearRgb EvaluateAgxLutNits(
     const AgxTransform& transform,
     LinearRgb sceneLinear) noexcept
 {
-    return EvaluateSourceLutNits(transform, sceneLinear);
+    return EvaluateSourceLutNits(transform, sceneLinear, true);
 }
 
 LinearRgb EvaluateAgxLutNits(
@@ -716,7 +765,7 @@ LinearRgb MapAgxSourceToBt2020Nits(
 {
     const auto transform = CreateAgxTransform(displayPeakNits, parameters);
     return transform ? ContainBt2020Nits(
-        EvaluateAgxLutNits(*transform, sceneLinear), displayPeakNits) :
+        EvaluateSourceLutNits(*transform, sceneLinear, false), displayPeakNits) :
         LinearRgb{};
 }
 

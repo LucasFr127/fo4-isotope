@@ -32,6 +32,7 @@ public:
 
     [[nodiscard]] AgxLook Look() const noexcept;
     [[nodiscard]] double LookIntensity() const noexcept;
+    [[nodiscard]] double ShadowLift() const noexcept;
     [[nodiscard]] double DisplayPeakNits() const noexcept;
     [[nodiscard]] double HdrSdrRatio() const noexcept;
     [[nodiscard]] double DarkMaximumExponent() const noexcept;
@@ -53,6 +54,7 @@ private:
 
     AgxLook look_{AgxLook::standard};
     double lookIntensity_{};
+    double shadowLift_{};
     double displayPeakNits_{};
     double hdrSdrRatio_{};
     double darkMaximumExponent_{};
@@ -91,8 +93,14 @@ inline constexpr double kAgxSdrColorReferencePeakNits{1000.0};
     LinearRgb sceneLinear) noexcept;
 
 // LUT-bake intermediate only: retains the pinned source's finite signed and
-// over-peak result. The LUT consumer applies ApplyAgxDisplayGamut after
-// interpolation; this result is not suitable for presentation.
+// over-peak result, with AgX Punchy's Shadow Lift: below middle gray a pixel is
+// brightened, never darkened, by the gain a neutral at its brightest formation
+// channel gets at the look's full intensity when Punchy's shadow curves fade
+// toward a tenth, kept at 1 or above by a smooth maximum and scaled in EV by Look
+// Intensity and Shadow Lift, whose default of 0 keeps the look. The pixel keeps
+// the look's RGB ratios and lifted black. The LUT consumer applies
+// ApplyAgxDisplayGamut after interpolation; this result is not suitable for
+// presentation.
 [[nodiscard]] LinearRgb EvaluateAgxLutNits(
     LinearRgb sceneLinear,
     double displayPeakNits,
@@ -118,7 +126,8 @@ inline constexpr double kAgxSdrColorReferencePeakNits{1000.0};
 }
 
 // Explicit pinned-source reference. This bypasses FO4Isotope's production
-// gamut containment and retains the source's final per-channel clamp.
+// gamut containment and Punchy's lifted shadows, and retains the source's final
+// per-channel clamp.
 [[nodiscard]] LinearRgb MapAgxSourceToBt2020Nits(
     LinearRgb sceneLinear,
     double displayPeakNits,

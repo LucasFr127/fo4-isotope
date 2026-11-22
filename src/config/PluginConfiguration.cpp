@@ -217,6 +217,7 @@ enum class SettingField : std::size_t
     hostedPresentation,
     agxLook,
     punchyIntensity,
+    punchyShadowLift,
     punchyMiddleGrayEv,
     punchyContrast,
     punchyHdrPurity,
@@ -294,6 +295,8 @@ constexpr SettingKey kSettingKeys[]{
     {"AgXPunchy", "Intensity", SettingField::punchyIntensity, SettingProfile::shared,
         "# Punchy: Blender's AgX Punchy. Look Intensity: 0 to 1.",
         "# Punchy: Blender's AgX Punchy."},
+    {"AgXPunchy", "ShadowLift", SettingField::punchyShadowLift, SettingProfile::shared,
+        "# Shadow Lift: 0 to 1; 0 keeps the look's shadows."},
     {"AgXPunchy", "MiddleGrayOffsetEV", SettingField::punchyMiddleGrayEv, SettingProfile::shared,
         "# Middle Gray: -0.5 to 0.5 EV.",
         "# Middle Gray: -0.5 to 0 EV."},
@@ -546,6 +549,7 @@ enum class RenderPass : std::uint8_t
     struct Target { SettingField key; double* value; };
     const Target targets[]{
         {SettingField::punchyIntensity, &punchy.intensity},
+        {SettingField::punchyShadowLift, &punchy.shadowLift},
         {SettingField::punchyMiddleGrayEv, &punchy.middleGrayEv},
         {SettingField::punchyContrast, &punchy.contrast},
         {SettingField::punchyHdrPurity, &punchy.hdrPurity},
@@ -657,6 +661,7 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::agxHdrPurity, {kMinimumAgxHdrPurity, kMaximumAgxHdrPurity}},
     {SettingField::agxHdrShoulderPower, {kMinimumAgxHdrShoulderPower, kMaximumAgxHdrShoulderPower}},
     {SettingField::punchyIntensity, {kMinimumAgxLookIntensity, kMaximumAgxLookIntensity}},
+    {SettingField::punchyShadowLift, {kMinimumAgxShadowLift, kMaximumAgxShadowLift}},
     {SettingField::punchyMiddleGrayEv, {kMinimumAgxMiddleGrayEv, kMaximumAgxMiddleGrayEv}},
     {SettingField::punchyContrast, {kMinimumAgxContrast, kMaximumAgxContrast}},
     {SettingField::punchyHdrPurity, {kMinimumAgxHdrPurity, kMaximumAgxHdrPurity}},
