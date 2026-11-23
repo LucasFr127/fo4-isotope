@@ -47,29 +47,32 @@ static_assert(kSdrModeReasonTexts.size() ==
 // The host status for each SdrModeReason. HDR off and hosted presentation are normal
 // setups. Windows HDR off warns, since a new INI turns Enable HDR off on SDR displays,
 // yet carries no diagnostic: turning Enable HDR off settles it without a restart, and
-// the host keeps diagnostics after the cause is gone.
+// the host keeps diagnostics after the cause is gone. Every page shows the status at
+// the bottom, so it stays short; the Output page's rows carry the full reason.
 constexpr std::array<SettingsMenuHealth, 13> kSdrModeHealth{{
-    {HealthSeverity::info, "SDR output."},
-    {HealthSeverity::info, "SDR output: HDR is off."},
-    {HealthSeverity::warning, "SDR output: FO4Isotope.ini could not be read.", "HDR unavailable"},
-    {HealthSeverity::warning, "SDR output: ENB is installed.", "HDR unavailable"},
-    {HealthSeverity::warning,
-        "SDR output: no HDR display. On an SDR display, turn off Enable HDR."},
-    {HealthSeverity::warning, "SDR output: the swap chain cannot carry HDR.", "HDR unavailable"},
-    {HealthSeverity::warning, "SDR output: the HDR swap chain was refused.", "HDR unavailable"},
-    {HealthSeverity::warning, "SDR output: HDR resources could not be created.",
-        "HDR unavailable"},
-    {HealthSeverity::info, "SDR output: Community Shaders presents."},
-    {HealthSeverity::info, "SDR output: Community Shaders reports SDR."},
-    {HealthSeverity::warning, "SDR output: Community Shaders did not report HDR.",
+    {HealthSeverity::info, "SDR shown."},
+    {HealthSeverity::info, "HDR is off, SDR shown."},
+    {HealthSeverity::warning, "FO4Isotope.ini could not be read, SDR shown.", "HDR unavailable"},
+    {HealthSeverity::warning, "ENB is installed, SDR shown.", "HDR unavailable"},
+    {HealthSeverity::warning, "Windows HDR is off, SDR shown."},
+    {HealthSeverity::warning, "Swap chain cannot carry HDR, SDR shown.", "HDR unavailable"},
+    {HealthSeverity::warning, "HDR swap chain refused, SDR shown.", "HDR unavailable"},
+    {HealthSeverity::warning, "HDR resources failed, SDR shown.", "HDR unavailable"},
+    {HealthSeverity::info, "Community Shaders presents, SDR shown."},
+    {HealthSeverity::info, "Community Shaders reports SDR."},
+    {HealthSeverity::warning, "Community Shaders did not report HDR, SDR shown.",
         "HDR unavailable"},
     {HealthSeverity::warning, "Community Shaders' tone mapping is shown.",
         "Unsupported HDR format"},
     {HealthSeverity::info, "Community Shaders' tone mapping is shown."}}};
 static_assert(kSdrModeHealth.size() == kSdrModeReasonTexts.size());
 
-constexpr auto kHostStateMismatchText = "Community Shaders' HDR setting changed since the game "
-    "started, so its tone mapping is shown. Restart the game to use Isotope's.";
+// Community Shaders keeps its Paper White at 80 to 500 nits, which Isotope always
+// accepts, so in practice only its HDR turned off on a session that cannot switch to
+// SDR leaves the latch unmatched.
+constexpr auto kHostStateMismatchText = "Community Shaders' HDR was turned off, but Isotope "
+    "cannot switch to SDR during this session, so Community Shaders' own tone mapping is "
+    "shown. Turn its HDR back on, or restart the game.";
 constexpr auto kHostedShadersFailedText = "The color settings are unavailable this session "
     "because their shaders could not be built. Restart the game to retry.";
 constexpr auto kSdrShadersFailedText = "The SDR color settings are unavailable this session "
@@ -101,15 +104,16 @@ constexpr auto kEnbText = "ENB is installed, so the color settings have no effec
 {
     if (HostedShadersFailed(view))
         return {HealthSeverity::error,
-            "Isotope's tone mapping could not start; Community Shaders' is shown.",
+            "Isotope's shaders failed, Community Shaders' tone mapping is shown.",
             "Color settings unavailable", kHostedShadersFailedText};
+    // Like Windows HDR off, no diagnostic: turning the host's HDR back on settles it at
+    // once, and the host keeps diagnostics after the cause is gone.
     if (view.hostStateMismatch)
-        return {HealthSeverity::warning, "Community Shaders' HDR setting changed.",
-            "Restart needed", kHostStateMismatchText};
+        return {HealthSeverity::warning, "Community Shaders' tone mapping is shown."};
     if (view.hostedHdr)
-        return {HealthSeverity::success, "HDR10 output through Community Shaders."};
-    if (view.hdrActive) return {HealthSeverity::success, "HDR10 output active."};
-    return {HealthSeverity::info, "HDR10 output inactive."};
+        return {HealthSeverity::success, "Community Shaders presents, HDR shown."};
+    if (view.hdrActive) return {HealthSeverity::success, "HDR shown."};
+    return {HealthSeverity::info, "Isotope leaves the image unchanged."};
 }
 
 // HDR runs with Medium from the start, yet no lighting texture kept the game's format.
@@ -132,7 +136,7 @@ SettingsMenuHealth DescribeSettingsMenuHealth(
     const SettingsMenuView& view, const char* saveProblem) noexcept
 {
     if (!view.presenting)
-        return {HealthSeverity::error, "Renderer not running. See FO4Isotope.log.",
+        return {HealthSeverity::error, "Renderer not running, see FO4Isotope.log.",
             "Renderer not running", "FO4Isotope is not presenting this session, so its settings "
             "cannot apply."};
     if (saveProblem != nullptr)
@@ -320,7 +324,7 @@ const char* SdrModeReasonText(const SettingsMenuView& view) noexcept
 WeatherResponseState WeatherResponseStatus(const WeatherLutResponseView& view, bool active) noexcept
 {
     if (view.gradingBypassed)
-        return {"Bypassed", {"Grading replacement bypassed: the response is not applied.",
+        return {"Bypassed", {"The grading replacement is bypassed, so the response is not applied.",
             StatusSeverity::warning}};
     if (!active) return {"Off", {"Only Grading Strength sets how much grading applies."}};
     if (view.held)

@@ -218,7 +218,8 @@ void TestSdrModeReasonText()
     }
 }
 
-// A hosted-HDR session reports HDR through the host, and a changed host setting asks for a restart.
+// A hosted-HDR session reports HDR through the host; the host's HDR turned off on a session
+// that cannot switch names turning it back on.
 void TestHostedHdrStatus()
 {
     SettingsMenuView view{};
@@ -228,11 +229,13 @@ void TestHostedHdrStatus()
     FO4HDR_CHECK(Says(HostedHdrStatus(view), StatusSeverity::info, "presents in HDR"));
     auto health = DescribeSettingsMenuHealth(view, nullptr);
     FO4HDR_CHECK(health.severity == HealthSeverity::success);
-    FO4HDR_CHECK(std::string_view{health.status}.contains("through Community Shaders"));
+    FO4HDR_CHECK(std::string_view{health.status} == "Community Shaders presents, HDR shown.");
     view.hostStateMismatch = true;
-    FO4HDR_CHECK(Says(HostedHdrStatus(view), StatusSeverity::warning, "Restart the game"));
+    FO4HDR_CHECK(Says(HostedHdrStatus(view), StatusSeverity::warning, "Turn its HDR back on"));
     health = DescribeSettingsMenuHealth(view, nullptr);
-    FO4HDR_CHECK(health.severity == HealthSeverity::warning && health.summary != nullptr);
+    // Turning the host's HDR back on settles it at once, so it carries no diagnostic.
+    FO4HDR_CHECK(health.severity == HealthSeverity::warning && health.summary == nullptr);
+    FO4HDR_CHECK(std::string_view{health.status} == "Community Shaders' tone mapping is shown.");
 }
 
 // Failed hosted shaders are an error on the Output page and in the host status.
@@ -244,8 +247,8 @@ void TestHostedHdrFailure()
     view.sdrControlsUnavailable = true;
     FO4HDR_CHECK(Says(HostedHdrStatus(view), StatusSeverity::error, "could not be built"));
     const auto health = DescribeSettingsMenuHealth(view, nullptr);
-    FO4HDR_CHECK(health.severity == HealthSeverity::error &&
-        std::string_view{health.status}.contains("could not start"));
+    FO4HDR_CHECK(health.severity == HealthSeverity::error && std::string_view{health.status} ==
+        "Isotope's shaders failed, Community Shaders' tone mapping is shown.");
 }
 
 // The hosted-presentation switch asks for a restart only when it differs from this session.
@@ -362,7 +365,7 @@ void TestWeatherResponseStatus()
     {
         const auto state = WeatherResponseStatus(view, active);
         FO4HDR_CHECK(std::string_view{state.value} == "Bypassed");
-        FO4HDR_CHECK(state.detail.severity == StatusSeverity::warning);
+        FO4HDR_CHECK(Says(state.detail, StatusSeverity::warning, "is bypassed, so the response"));
     }
 }
 
@@ -375,7 +378,11 @@ void TestSettingsMenuHealth()
     view.hdrActive = true;
     auto health = DescribeSettingsMenuHealth(view, nullptr);
     FO4HDR_CHECK(health.severity == HealthSeverity::success && health.summary == nullptr);
+    FO4HDR_CHECK(std::string_view{health.status} == "HDR shown.");
     view.hdrActive = false;
+    // Neither HDR nor SDR mode leaves the image untouched.
+    FO4HDR_CHECK(std::string_view{DescribeSettingsMenuHealth(view, nullptr).status} ==
+        "Isotope leaves the image unchanged.");
     view.sdrMode = true;
     view.sdrModeReason = SdrModeReason::hdrOff;
     const auto hdrOff = DescribeSettingsMenuHealth(view, nullptr);
@@ -384,10 +391,19 @@ void TestSettingsMenuHealth()
     view.sdrModeReason = SdrModeReason::displayNotHdr10;
     health = DescribeSettingsMenuHealth(view, nullptr);
     FO4HDR_CHECK(health.severity == HealthSeverity::warning && health.summary == nullptr);
-    FO4HDR_CHECK(std::string_view{health.status}.contains("turn off Enable HDR"));
+    FO4HDR_CHECK(std::string_view{health.status} == "Windows HDR is off, SDR shown.");
     auto settled = view;
     ApplyHdrRequest(settled, false);
     FO4HDR_CHECK(DescribeSettingsMenuHealth(settled, nullptr) == hdrOff);
+    // Every page shows the status line, so each SDR status stays short, with no colon.
+    constexpr auto kLastReason = static_cast<unsigned>(SdrModeReason::hostPresentsHdr);
+    for (auto reason = 0U; reason <= kLastReason; ++reason)
+    {
+        auto each = view;
+        each.sdrModeReason = static_cast<SdrModeReason>(reason);
+        const std::string_view status{DescribeSettingsMenuHealth(each, nullptr).status};
+        FO4HDR_CHECK(!status.contains(':'));
+    }
     view.sdrModeReason = SdrModeReason::hdrCandidateRejected;
     health = DescribeSettingsMenuHealth(view, nullptr);
     FO4HDR_CHECK(health.severity == HealthSeverity::warning);
@@ -403,6 +419,7 @@ void TestSettingsMenuHealth()
     view.presenting = false;
     health = DescribeSettingsMenuHealth(view, saveProblem);
     FO4HDR_CHECK(health.severity == HealthSeverity::error);
+    FO4HDR_CHECK(std::string_view{health.status} == "Renderer not running, see FO4Isotope.log.");
     FO4HDR_CHECK(std::string_view{health.summary} == "Renderer not running");
 }
 
