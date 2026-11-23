@@ -6,6 +6,7 @@
 #include "FO4Isotope/output/RenderPipelineContract.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -178,6 +179,9 @@ void ExitNativeSceneCompositePass() noexcept;
 [[nodiscard]] NativeImageSpacePass EnterNativeImageSpacePass(NativeImageSpacePass pass) noexcept;
 void ExitNativeImageSpacePass(NativeImageSpacePass previous) noexcept;
 [[nodiscard]] GraphicsObservationSnapshot ReadGraphicsObservation() noexcept;
+// Whether Windows reports HDR on any attached display, or null when one could not be
+// read. Startup asks before the game window exists, so no monitor is known yet.
+[[nodiscard]] std::optional<bool> AnyDisplayReportsHdr10() noexcept;
 using GraphicsDiagnosticSink = void (*)(std::string_view message);
 // Called from the existing lifecycle callback, never the presenting hot path.
 // The sink consumes each message synchronously; no view is retained.

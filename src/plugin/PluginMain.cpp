@@ -475,6 +475,17 @@ void WriteNormalizedSettings(const std::filesystem::path& settingsPath,
             fo4hdr::ToString(repair.kind), repair.section, repair.key, repair.text);
 }
 
+// A generated INI turns HDR off only when Windows reports it off on every display:
+// the game window, and so its monitor, does not exist yet.
+void ApplyWindowsHdr(fo4hdr::PluginConfigurationResult& configuration)
+{
+    if (!configuration.fileMissing) return;
+    const auto hdr = fo4hdr::AnyDisplayReportsHdr10();
+    (void)fo4hdr::ApplyWindowsHdrToGeneratedFile(configuration, hdr.has_value() && !*hdr);
+    REX::INFO("configuration windows_hdr={} hdr_enabled={}",
+        hdr.has_value() ? (*hdr ? "on" : "off") : "unknown", configuration.stored.enabled);
+}
+
 [[nodiscard]] fo4hdr::PluginConfigurationResult LoadDiagnosticsConfiguration(
     const std::optional<std::filesystem::path>& executable)
 {
@@ -490,6 +501,7 @@ void WriteNormalizedSettings(const std::filesystem::path& settingsPath,
                 *settingsPath);
         if (diagnosticsConfiguration.valid)
         {
+            ApplyWindowsHdr(diagnosticsConfiguration);
             WriteNormalizedSettings(*settingsPath, diagnosticsConfiguration);
             (void)fo4hdr::InitializeSettingsPersistence(*settingsPath);
         }

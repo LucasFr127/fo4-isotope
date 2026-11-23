@@ -117,6 +117,11 @@ LoadPluginConfiguration(
 // Without a plugin that can host it, hosted presentation could only give SDR
 // mode, so the session takes HostedPresentation=0's path. stored and text keep 1.
 void IgnoreHostedPresentation(PluginConfigurationResult& configuration) noexcept;
+// A file generated this launch starts with HdrEnabled=0 when Windows reported HDR
+// off on every display; an existing file keeps its value. Returns whether HDR was
+// turned off; a failed render keeps the default.
+bool ApplyWindowsHdrToGeneratedFile(
+    PluginConfigurationResult& configuration, bool windowsHdrOff) noexcept;
 // The canonical INI text, comments included, for stored values; throws on
 // allocation failure.
 [[nodiscard]] std::string RenderPluginConfiguration(

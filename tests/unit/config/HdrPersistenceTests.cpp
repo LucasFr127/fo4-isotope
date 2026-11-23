@@ -224,6 +224,34 @@ void CheckRewrittenHdrRequest(const HdrSettings& settings,
         FO4HDR_CHECK(HasIniLine(switches, line));
 }
 
+// A generated INI starts with HDR off only when Windows reported HDR off on every
+// display, and changes nothing else; an existing file keeps its HDR request.
+void CheckGeneratedHdrRequest()
+{
+    const auto absent = std::filesystem::temp_directory_path() /
+        ("FO4Isotope-absent-" + std::to_string(GetCurrentProcessId()) + "-" +
+         std::to_string(GetTickCount64()) + ".ini");
+    auto generated = LoadPluginConfiguration(absent);
+    FO4HDR_CHECK(generated.valid && generated.fileMissing);
+    const auto defaults = generated.text;
+    FO4HDR_CHECK(!ApplyWindowsHdrToGeneratedFile(generated, false));
+    FO4HDR_CHECK(generated.text == defaults && generated.value.productionRequested);
+
+    FO4HDR_CHECK(ApplyWindowsHdrToGeneratedFile(generated, true));
+    constexpr std::string_view requested{"HdrEnabled=1"};
+    auto expected = defaults;
+    const auto request = expected.find(requested);
+    FO4HDR_CHECK(request != std::string::npos);
+    if (request != std::string::npos) expected.replace(request, requested.size(), "HdrEnabled=0");
+    FO4HDR_CHECK(generated.text == expected);
+    FO4HDR_CHECK(!generated.stored.enabled && !generated.value.productionRequested);
+    FO4HDR_CHECK(!generated.value.interfaceSettings.hdrEnabled && generated.value.sdrEnabled);
+
+    auto existing = ParsePluginConfiguration(defaults);
+    FO4HDR_CHECK(!ApplyWindowsHdrToGeneratedFile(existing, true));
+    FO4HDR_CHECK(existing.valid && existing.stored.enabled && existing.text == defaults);
+}
+
 void CheckSdrProfileRewrite()
 {
     auto sdr = DefaultSdrSettings();
@@ -326,6 +354,7 @@ void TestSettingsPersistenceRewrite()
     CheckRewrittenMigration(settings, interfaceSettings);
     CheckSdrProfileRewrite();
     CheckRewrittenHdrRequest(settings, interfaceSettings, original);
+    CheckGeneratedHdrRequest();
     settings.colorGradingMethod = static_cast<ColorGradingMethod>(0xFF);
     FO4HDR_CHECK(RewriteHdrSettingsIni(
         original, {settings}, interfaceSettings) == original);

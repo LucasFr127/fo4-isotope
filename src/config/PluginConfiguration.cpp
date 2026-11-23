@@ -1241,6 +1241,26 @@ void IgnoreHostedPresentation(PluginConfigurationResult& configuration) noexcept
     configuration.value.hostedPresentationIgnored = true;
 }
 
+bool ApplyWindowsHdrToGeneratedFile(
+    PluginConfigurationResult& configuration, bool windowsHdrOff) noexcept
+{
+    const auto generated = configuration.valid && configuration.fileMissing;
+    if (!generated || !windowsHdrOff) return false;
+    try
+    {
+        auto stored = configuration.stored;
+        stored.enabled = false;
+        configuration.text = RenderPluginConfiguration(stored);
+        configuration.stored = stored;
+        configuration.value = EffectiveConfiguration(stored);
+        return true;
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
 std::string_view ToString(
     ProductionToneMapperAlgorithm algorithm) noexcept
 {
