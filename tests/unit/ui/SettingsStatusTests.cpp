@@ -271,6 +271,63 @@ void TestHostedPresentationStatus()
     FO4HDR_CHECK(HostedPresentationStatus(false, noHost) == nullptr);
 }
 
+// Enable HDR's row names a needed restart first, then why the requested HDR shows as
+// SDR; Windows HDR off warns, and the hosted causes are left to Hosted Presentation.
+void TestHdrSwitchStatus()
+{
+    SettingsMenuView view{};
+    view.hdrEnabledAtStart = true;
+    view.sdrMode = true;
+    view.sdrModeReason = SdrModeReason::displayNotHdr10;
+    FO4HDR_CHECK(Says(HdrSwitchStatus(true, view), StatusSeverity::warning, "turn off Enable HDR"));
+    auto settled = view;
+    ApplyHdrRequest(settled, false);
+    FO4HDR_CHECK(HdrSwitchStatus(false, settled).text == nullptr);
+    view.sdrModeReason = SdrModeReason::enbDetected;
+    FO4HDR_CHECK(Says(HdrSwitchStatus(true, view), StatusSeverity::warning, "ENB"));
+    view.sdrModeReason = SdrModeReason::hostPresentsHdr;
+    FO4HDR_CHECK(Says(HdrSwitchStatus(true, view), StatusSeverity::info, "Enable HDR"));
+    for (const auto reason : {SdrModeReason::hostedPresentation, SdrModeReason::hostPresentsSdr,
+             SdrModeReason::hostNotFound, SdrModeReason::hostFormatUnknown})
+    {
+        view.sdrModeReason = reason;
+        FO4HDR_CHECK(HdrSwitchStatus(true, view).text == nullptr);
+    }
+    SettingsMenuView off{};
+    off.sdrMode = true;
+    off.sdrModeReason = SdrModeReason::hdrOff;
+    FO4HDR_CHECK(Says(HdrSwitchStatus(true, off), StatusSeverity::warning, "Restart the game"));
+    FO4HDR_CHECK(HdrSwitchStatus(false, off).text == nullptr);
+    SettingsMenuView hdr{};
+    hdr.hdrEnabledAtStart = true;
+    hdr.hdrActive = true;
+    FO4HDR_CHECK(HdrSwitchStatus(true, hdr).text == nullptr);
+}
+
+// Hosted Presentation's row names its restart first, then the hosted causes of SDR,
+// then the hosted-HDR note.
+void TestHostedSwitchStatus()
+{
+    SettingsMenuView view{};
+    view.hostedPresentationAtStart = true;
+    view.sdrMode = true;
+    view.sdrModeReason = SdrModeReason::hostNotFound;
+    FO4HDR_CHECK(Says(HostedSwitchStatus(true, view), StatusSeverity::warning, "HDR Display"));
+    FO4HDR_CHECK(Says(HostedSwitchStatus(false, view), StatusSeverity::warning,
+        "Restart the game"));
+    view.sdrModeReason = SdrModeReason::hostedPresentation;
+    FO4HDR_CHECK(Says(HostedSwitchStatus(true, view), StatusSeverity::info, "Enable HDR is off"));
+    view.sdrModeReason = SdrModeReason::hostPresentsSdr;
+    view.hostedHdrAvailable = true;
+    FO4HDR_CHECK(Says(HostedSwitchStatus(true, view), StatusSeverity::info, "to switch to HDR"));
+    view.sdrModeReason = SdrModeReason::enbDetected;
+    FO4HDR_CHECK(HostedSwitchStatus(true, view).text == nullptr);
+    SettingsMenuView hosted{};
+    hosted.hostedPresentationAtStart = true;
+    hosted.hostedHdr = true;
+    FO4HDR_CHECK(Says(HostedSwitchStatus(true, hosted), StatusSeverity::info, "presents in HDR"));
+}
+
 
 // The status names the first reason the response cannot reach the current draw;
 // only a bypass is a warning, and an active response needs no feedback.
@@ -323,10 +380,10 @@ void TestSettingsMenuHealth()
     view.sdrModeReason = SdrModeReason::hdrOff;
     const auto hdrOff = DescribeSettingsMenuHealth(view, nullptr);
     FO4HDR_CHECK(hdrOff.severity == HealthSeverity::info && hdrOff.summary == nullptr);
-    // An SDR display is informational and points at the HDR switch; turning it off settles it.
+    // Windows HDR off with HDR on warns without a diagnostic: turning HDR off settles it.
     view.sdrModeReason = SdrModeReason::displayNotHdr10;
     health = DescribeSettingsMenuHealth(view, nullptr);
-    FO4HDR_CHECK(health.severity == HealthSeverity::info && health.summary == nullptr);
+    FO4HDR_CHECK(health.severity == HealthSeverity::warning && health.summary == nullptr);
     FO4HDR_CHECK(std::string_view{health.status}.contains("turn off Enable HDR"));
     auto settled = view;
     ApplyHdrRequest(settled, false);
@@ -370,6 +427,8 @@ void TestSettingsStatus()
     TestHostedRenderPrecisionStatus();
     TestSdrModeReasonText();
     TestHostedPresentationStatus();
+    TestHdrSwitchStatus();
+    TestHostedSwitchStatus();
     TestHostedHdrStatus();
     TestHostedHdrFailure();
     TestHostToneMappingReasons();

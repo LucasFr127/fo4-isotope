@@ -44,15 +44,17 @@ constexpr std::array<const char*, 13> kSdrModeReasonTexts{
 static_assert(kSdrModeReasonTexts.size() ==
     static_cast<std::size_t>(SdrModeReason::hostPresentsHdr) + 1U);
 
-// The host status for each SdrModeReason. HDR off, an SDR display and hosted presentation
-// are normal setups, so they carry no diagnostic: the host keeps diagnostics after the
-// cause is gone.
+// The host status for each SdrModeReason. HDR off and hosted presentation are normal
+// setups. Windows HDR off warns, since a new INI turns Enable HDR off on SDR displays,
+// yet carries no diagnostic: turning Enable HDR off settles it without a restart, and
+// the host keeps diagnostics after the cause is gone.
 constexpr std::array<SettingsMenuHealth, 13> kSdrModeHealth{{
     {HealthSeverity::info, "SDR output."},
     {HealthSeverity::info, "SDR output: HDR is off."},
     {HealthSeverity::warning, "SDR output: FO4Isotope.ini could not be read.", "HDR unavailable"},
     {HealthSeverity::warning, "SDR output: ENB is installed.", "HDR unavailable"},
-    {HealthSeverity::info, "SDR output: no HDR display. On an SDR display, turn off Enable HDR."},
+    {HealthSeverity::warning,
+        "SDR output: no HDR display. On an SDR display, turn off Enable HDR."},
     {HealthSeverity::warning, "SDR output: the swap chain cannot carry HDR.", "HDR unavailable"},
     {HealthSeverity::warning, "SDR output: the HDR swap chain was refused.", "HDR unavailable"},
     {HealthSeverity::warning, "SDR output: HDR resources could not be created.",
@@ -221,6 +223,44 @@ StatusMessage HostedHdrStatus(const SettingsMenuView& view) noexcept
     if (view.hostStateMismatch) return {kHostStateMismatchText, StatusSeverity::warning};
     return {"Community Shaders presents in HDR with Isotope's tone mapping and color settings. "
         "Its HDR Display settings set menu and HUD brightness."};
+}
+
+namespace {
+
+// Causes that Hosted Presentation explains; the HDR switch explains the rest.
+[[nodiscard]] constexpr bool HostedSdrReason(SdrModeReason reason) noexcept
+{
+    constexpr std::array kHosted{SdrModeReason::hostedPresentation,
+        SdrModeReason::hostPresentsSdr, SdrModeReason::hostNotFound,
+        SdrModeReason::hostFormatUnknown};
+    return std::ranges::find(kHosted, reason) != kHosted.end();
+}
+
+// Hosted presentation, the host's own HDR and the host's SDR in a session that
+// follows it are normal setups; their notes only point at a switch.
+[[nodiscard]] StatusMessage SdrReasonStatus(const SettingsMenuView& view) noexcept
+{
+    const auto chosen = view.sdrModeReason == SdrModeReason::hostedPresentation ||
+        view.sdrModeReason == SdrModeReason::hostPresentsHdr || FollowsHostSdr(view);
+    return {SdrModeReasonText(view), chosen ? StatusSeverity::info : StatusSeverity::warning};
+}
+
+}  // namespace
+
+StatusMessage HdrSwitchStatus(bool hdrEnabled, const SettingsMenuView& view) noexcept
+{
+    if (const auto* restart = HdrRequestStatus(hdrEnabled, view))
+        return {restart, StatusSeverity::warning};
+    if (!view.sdrMode || HostedSdrReason(view.sdrModeReason)) return {};
+    return SdrReasonStatus(view);
+}
+
+StatusMessage HostedSwitchStatus(bool hosted, const SettingsMenuView& view) noexcept
+{
+    if (const auto* note = HostedPresentationStatus(hosted, view))
+        return {note, StatusSeverity::warning};
+    if (view.sdrMode && HostedSdrReason(view.sdrModeReason)) return SdrReasonStatus(view);
+    return HostedHdrStatus(view);
 }
 
 StatusMessage HostToneMappingStatus(const SettingsMenuView& view) noexcept

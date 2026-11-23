@@ -40,37 +40,13 @@ constexpr auto kDisplayDescription = "The display the game runs on, as Windows r
     return text;
 }
 
-// Whether the SDR color controls act on this session's image.
-[[nodiscard]] StatusMessage SdrControlsMessage(const SettingsMenuView& view) noexcept
-{
-    if (const auto blocked = ColorSettingsStatus(view); blocked.text != nullptr) return blocked;
-    return {"SDR output is active. The color settings apply to the game's SDR image."};
-}
-
-// The SDR menu shows why HDR is off and whether the color controls act; HDR has no notes.
-[[nodiscard]] StatusList OutputMessages() noexcept
-{
-    const auto& view = View();
-    StatusList messages{HostedHdrStatus(view)};
-    if (!view.sdrMode) return messages;
-    // An SDR display, hosted presentation, the host's own HDR and the host's SDR in a
-    // session that follows it are normal setups; their notes only point at the switch.
-    const auto chosen = view.sdrModeReason == SdrModeReason::displayNotHdr10 ||
-        view.sdrModeReason == SdrModeReason::hostedPresentation ||
-        view.sdrModeReason == SdrModeReason::hostPresentsHdr || FollowsHostSdr(view);
-    messages[0] = {SdrModeReasonText(view),
-        chosen ? StatusSeverity::info : StatusSeverity::warning};
-    messages[1] = SdrControlsMessage(view);
-    return messages;
-}
-
 struct RestartSwitch
 {
     FieldText text;
     bool HdrInterfaceSettings::* flag;
     bool defaultValue;
-    // The restart note for the saved value, or null when it needs none.
-    const char* (*status)(bool value, const SettingsMenuView& view) noexcept;
+    // The row's note for the saved value; its text is null when there is none.
+    StatusMessage (*status)(bool value, const SettingsMenuView& view) noexcept;
 };
 
 // These switches are the interface draft's, not the color profile's, and apply at the next start.
@@ -92,9 +68,9 @@ void AddRestartSwitch(SettingsPageBuilder& page, const RestartSwitch& control)
         return frame.interfaceDraft->*flag != frame.sessionInterface.*flag;
     };
     setting.resolveFeedback = [flag, status]() -> std::optional<dmui::FieldFeedback> {
-        const auto* note = status(CurrentSettingsFrame().interfaceDraft->*flag, View());
-        if (note == nullptr) return std::nullopt;
-        return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kWarning, note};
+        const auto note = status(CurrentSettingsFrame().interfaceDraft->*flag, View());
+        if (note.text == nullptr) return std::nullopt;
+        return dmui::FieldFeedback{FeedbackSeverity(note.severity), note.text};
     };
     (void)page.Custom(std::move(setting), [flag] {
         auto& frame = CurrentSettingsFrame();
@@ -107,7 +83,7 @@ void AddHdrRequest(SettingsPageBuilder& page)
     page.Group("hdr", "HDR", "circle-half");
     AddRestartSwitch(page, {{"hdr-enabled", "Enable HDR",
         "Uses HDR10 output on an HDR display with Windows HDR on. Applies after a restart."},
-        &HdrInterfaceSettings::hdrEnabled, true, &HdrRequestStatus});
+        &HdrInterfaceSettings::hdrEnabled, true, &HdrSwitchStatus});
 }
 
 void AddPresentation(SettingsPageBuilder& page)
@@ -117,7 +93,7 @@ void AddPresentation(SettingsPageBuilder& page)
         "Lets Community Shaders present the game, including HDR output, upscaling and "
         "frame generation. Isotope applies its tone mapping and color settings. "
         "For HDR, also turn on Community Shaders' HDR Display. Applies after a restart."},
-        &HdrInterfaceSettings::hostedPresentation, false, &HostedPresentationStatus});
+        &HdrInterfaceSettings::hostedPresentation, false, &HostedSwitchStatus});
 }
 
 // Under hosted HDR the host owns the menu, HUD and video brightness; their rows
@@ -472,9 +448,10 @@ void AddRenderPrecision(SettingsPageBuilder& page)
 
 }  // namespace
 
+// The switches' rows explain the output mode, so Status holds only the shared problems.
 void BuildOutputPage(SettingsPageBuilder& page)
 {
-    page.Status(OutputMessages);
+    page.Status();
     AddHdrRequest(page);
     AddPresentation(page);
     if (page.Sdr()) return;

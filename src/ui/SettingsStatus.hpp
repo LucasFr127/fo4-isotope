@@ -47,10 +47,16 @@ struct SettingsMenuHealth
 // decides too; its text is null when it needs none.
 [[nodiscard]] StatusMessage RenderPrecisionStatus(
     const HdrInterfaceSettings& saved, const SettingsMenuView& view) noexcept;
-// The Output note of a hosted-HDR session; its text is null outside one.
+// The note of a hosted-HDR session; its text is null outside one.
 [[nodiscard]] StatusMessage HostedHdrStatus(const SettingsMenuView& view) noexcept;
 // The note on the saved hosted-presentation request, or null when it needs none.
 [[nodiscard]] const char* HostedPresentationStatus(bool hosted, const SettingsMenuView& view) noexcept;
+// The Enable HDR row's feedback: the restart the saved request needs, else why SDR is
+// shown unless Hosted Presentation explains it. Its text is null when there is none.
+[[nodiscard]] StatusMessage HdrSwitchStatus(bool hdrEnabled, const SettingsMenuView& view) noexcept;
+// The Hosted Presentation row's feedback: its restart or missing host, else a hosted
+// cause of SDR, else the hosted-HDR note. Its text is null when there is none.
+[[nodiscard]] StatusMessage HostedSwitchStatus(bool hosted, const SettingsMenuView& view) noexcept;
 // Whether the next start would be hosted: saved on, unless this start found no host.
 [[nodiscard]] bool HostedAtNextStart(
     const HdrInterfaceSettings& saved, const SettingsMenuView& view) noexcept;
@@ -59,7 +65,7 @@ struct SettingsMenuHealth
 [[nodiscard]] StatusMessage HostToneMappingStatus(const SettingsMenuView& view) noexcept;
 // SDR mode's error after its shaders failed to build; its text is null otherwise.
 [[nodiscard]] StatusMessage SdrShadersStatus(const SettingsMenuView& view) noexcept;
-// What the Output and color pages report when the color settings cannot act: the ENB
+// What the color pages report when the color settings cannot act: the ENB
 // note, then the host's note, then the SDR shader error; its text is null while they act.
 [[nodiscard]] StatusMessage ColorSettingsStatus(const SettingsMenuView& view) noexcept;
 // The renderer rejected the last change, or null when it applied.
