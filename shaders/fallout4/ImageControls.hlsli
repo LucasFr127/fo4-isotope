@@ -16,7 +16,7 @@
 // Upstream: thatcherfreeman/utility-dctls@e78315c3600e23409f0f0cd7e1212af73323cbcb
 // Effects/Subtractive Saturation.dctl and Operations/Luminance Qualifier.dctl.
 // Modification: Density uses the largest-channel norm and one exponent; the stop
-// masks sit around fixed pivots.
+// masks sit around 0.18, the Contrast Midpoint or the Split Tone pivot.
 #ifndef FO4HDR_IMAGE_CONTROLS_HLSLI
 #define FO4HDR_IMAGE_CONTROLS_HLSLI
 
@@ -105,7 +105,8 @@ float3 Fo4HdrApplyColorBalance(float3 color)
 // contrast with a stop qualifier.
 float Fo4HdrRangeContrastLuminance(float luminance, float pivot)
 {
-    // The floor sits below every ratio an FP16 scene reaches, even at a +3 EV pivot.
+    // The floor sits below every ratio an FP16 scene value reaches, even at a +3 EV
+    // pivot; only Color Balance can push a pixel further down, where it goes flat.
     const float stops = log2(max(luminance / pivot, 1.0e-12f));
     const float shadowWeight = 1.0f - smoothstep(-3.0f, -1.0f, stops);
     const float highlightWeight = smoothstep(1.0f, 3.0f, stops);
@@ -136,7 +137,8 @@ float3 Fo4HdrApplyTonalControls(float3 color)
         // contrasts' result, which neutral slopes leave untouched.
         const float pivot = Fo4HdrContrastPivot;
         float ranged = luminance;
-        // Below every ratio an FP16 scene reaches, so the darkest pixels keep falling.
+        // Below every ratio an FP16 scene value reaches, so the darkest pixels keep
+        // falling unless Color Balance pushes them further down.
         float floorRatio = 1.0e-12f;
         [branch] if (Fo4HdrShadowContrastSlope != 1.0f ||
             Fo4HdrHighlightContrastSlope != 1.0f)
