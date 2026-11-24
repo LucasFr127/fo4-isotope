@@ -524,6 +524,12 @@ void BuildGradePage(SettingsPageBuilder& page)
     page.Status(ColorSettingsMessages);
     AddGradeStrengths(page);
     if (!page.Sdr()) AddHdrConversion(page);
+    // Rows disabled while Weather Response is off skip the host's Reset all, so reset them here.
+    page.AlsoOnReset([luminance = page.Defaults().fallbackGradeLuminancePercent,
+                         color = page.Defaults().fallbackGradeColorPercent] {
+        Draft().fallbackGradeLuminancePercent = luminance;
+        Draft().fallbackGradeColorPercent = color;
+    });
 }
 
 void BuildPerHuePage(SettingsPageBuilder& page)

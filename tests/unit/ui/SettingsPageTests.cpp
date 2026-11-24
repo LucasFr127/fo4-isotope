@@ -66,6 +66,13 @@ public:
         throw std::runtime_error("missing row " + std::string(id));
     }
 
+    // The header's Reset all.
+    void ResetAll()
+    {
+        Activate();
+        built.page.actions.reset();
+    }
+
     // Disabled with a note, or enabled without one.
     [[nodiscard]] bool Applies(std::string_view id)
     {
@@ -186,6 +193,31 @@ void TestDisabledDependents()
     FO4HDR_CHECK(grade.Applies("fallback-grade-color"));
 }
 
+// Reset all also resets the rows another row disables and the tables' hidden rows.
+void TestResetAllReachesDisabledRows()
+{
+    const HdrSettings defaults{};
+    TestPage grade(BuildGradePage);
+    grade.draft.weatherGradeResponse.enabled = false;
+    grade.draft.fallbackGradeLuminancePercent = 30.0;
+    grade.draft.fallbackGradeColorPercent = 20.0;
+    grade.draft.vanillaColorGradingLuminancePercent = 50.0;
+    grade.ResetAll();
+    FO4HDR_CHECK(grade.draft.fallbackGradeLuminancePercent == defaults.fallbackGradeLuminancePercent);
+    FO4HDR_CHECK(grade.draft.fallbackGradeColorPercent == defaults.fallbackGradeColorPercent);
+    FO4HDR_CHECK(grade.draft.vanillaColorGradingLuminancePercent ==
+        defaults.vanillaColorGradingLuminancePercent);
+
+    TestPage colors(BuildColorsPage);
+    colors.draft.densityRange = 40.0;
+    colors.draft.splitTone.balance = -30.0;
+    colors.draft.colorBalance[0].slope = 1.2;
+    colors.ResetAll();
+    FO4HDR_CHECK(colors.draft.densityRange == defaults.densityRange);
+    FO4HDR_CHECK(colors.draft.splitTone.balance == defaults.splitTone.balance);
+    FO4HDR_CHECK((colors.draft.colorBalance == defaults.colorBalance));
+}
+
 }  // namespace
 
 void TestSettingsPages()
@@ -193,6 +225,7 @@ void TestSettingsPages()
     TestColorPageStructure();
     TestOperatorGroupLabel();
     TestDisabledDependents();
+    TestResetAllReachesDisabledRows();
 }
 
 }  // namespace fo4hdr::tests
