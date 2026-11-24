@@ -36,8 +36,9 @@ constexpr std::array kContrastCases{
     // Shadow Contrast 100 under Contrast -100 undoes itself, so the darks must keep falling.
     ContrastCase{"steep shadows under low contrast", 1.44F, 2.0F, 1.0F, 0.5F}};
 
+// The second pixel holds FP16's two smallest subnormals, below every former floor.
 constexpr std::array<Float4, kWidth> kContrastCorpus{{
-    {0, 0, 0, 1}, {0.0001F, 0.0002F, 0.00005F, 1}, {0.01F, 0.012F, 0.008F, 1},
+    {0, 0, 0, 1}, {5.9604645e-8F, 1.1920929e-7F, 0, 1}, {0.01F, 0.012F, 0.008F, 1},
     {0.18F, 0.18F, 0.18F, 1}, {0.5F, 0.25F, 0.1F, 1}, {4, 1, 0.25F, 1},
     {64, 16, 4, 1}, {65504, 0, 0, 1}}};
 
@@ -47,24 +48,22 @@ constexpr std::array<Float4, kWidth> kContrastCorpus{{
     return t * t * (3.0 - 2.0 * t);
 }
 
-// Independent double model: Shadow and Highlight Contrast, then Contrast on the result.
+// Independent double model: Shadow and Highlight Contrast, then Contrast on the
+// result. It has no floor, since the shader's sit below every FP16 input.
 [[nodiscard]] double ContrastedLuminance(double luminance, const ContrastCase& test)
 {
     const double pivot = test.pivot;
     double ranged = luminance;
-    // Contrast's floor stays below whatever the range step can reach.
-    double floorRatio = 1.0e-6;
     if (test.shadowSlope != 1.0F || test.highlightSlope != 1.0F)
     {
-        const double stops = std::log2(std::max(luminance / pivot, 1.0e-6));
+        const double stops = std::log2(luminance / pivot);
         const double shadow = 1.0 - SmoothStep(-3.0, -1.0, stops);
         const double highlight = SmoothStep(1.0, 3.0, stops);
         ranged = shadow * pivot * std::exp2(stops * test.shadowSlope) +
             highlight * pivot * std::exp2(stops * test.highlightSlope) +
             (1.0 - shadow - highlight) * luminance;
-        floorRatio = 1.0e-12;
     }
-    return pivot * std::exp2(std::log2(std::max(ranged / pivot, floorRatio)) * test.contrastSlope);
+    return pivot * std::exp2(std::log2(ranged / pivot) * test.contrastSlope);
 }
 
 // One scale for every channel, then the per-channel FP16 containment.
@@ -167,8 +166,8 @@ void CheckContrastRow(const ContrastRow& row, const ContrastCase& test)
     return pixels;
 }
 
-// Contrast's 1e-6 floor and the FP16 cap flatten the ends at the steepest settings,
-// where FP32 rounding may dip by an ulp.
+// The FP16 cap flattens the top at the steepest settings, where FP32 rounding may
+// dip by an ulp.
 void CheckNeverFalls(const ContrastRow& row, const ContrastCase& test, double& highest)
 {
     for (std::size_t i = 0; i < kWidth; ++i)

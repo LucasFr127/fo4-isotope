@@ -105,7 +105,8 @@ float3 Fo4HdrApplyColorBalance(float3 color)
 // contrast with a stop qualifier.
 float Fo4HdrRangeContrastLuminance(float luminance, float pivot)
 {
-    const float stops = log2(max(luminance / pivot, 1.0e-6f));
+    // The floor sits below every ratio an FP16 scene reaches, even at a +3 EV pivot.
+    const float stops = log2(max(luminance / pivot, 1.0e-12f));
     const float shadowWeight = 1.0f - smoothstep(-3.0f, -1.0f, stops);
     const float highlightWeight = smoothstep(1.0f, 3.0f, stops);
     const float shadowLuminance = pivot * exp2(stops * Fo4HdrShadowContrastSlope);
@@ -135,14 +136,15 @@ float3 Fo4HdrApplyTonalControls(float3 color)
         // contrasts' result, which neutral slopes leave untouched.
         const float pivot = Fo4HdrContrastPivot;
         float ranged = luminance;
-        float floorRatio = 1.0e-6f;
+        // Below every ratio an FP16 scene reaches, so the darkest pixels keep falling.
+        float floorRatio = 1.0e-12f;
         [branch] if (Fo4HdrShadowContrastSlope != 1.0f ||
             Fo4HdrHighlightContrastSlope != 1.0f)
         {
             ranged = Fo4HdrRangeContrastLuminance(luminance, pivot);
-            // The range step reaches 1e-6 to the power of its slope, at most 2, so
-            // Contrast floors below that and a lower Contrast cannot flatten the darks.
-            floorRatio = 1.0e-12f;
+            // The range step reaches its 1e-12 floor to the power of its slope, at
+            // most 2, so Contrast floors below that.
+            floorRatio = 1.0e-24f;
         }
         const float contrastedLuminance = pivot * exp2(
             log2(max(ranged / pivot, floorRatio)) * Fo4HdrContrastSlope);
