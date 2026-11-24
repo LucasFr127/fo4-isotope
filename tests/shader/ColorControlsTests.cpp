@@ -334,26 +334,65 @@ void CheckShapingAloneIsExact(const ColorTarget& target)
         FO4HDR_WARP_CHECK(row.actual[i] == row.source[i]);
 }
 
-// One pixel above 100%: no negative channel, Oklab lightness and hue kept, and a
-// chroma from the input's up to the request; a color at the gamut edge keeps its own.
-void CheckPerceptualBoundPixel(const NativeGradeRgb& source, const NativeGradeRgb& actual,
-    double scale, bool atGamutEdge)
+// Linear BT.709 from Oklab with Bjorn Ottosson's inverse matrices, in double.
+[[nodiscard]] NativeGradeRgb Bt709FromOklab(const NativeGradeRgb& lab)
+{
+    constexpr std::array<double, 9> toLms{1.0, 0.3963377774, 0.2158037573,
+        1.0, -0.1055613458, -0.0638541728, 1.0, -0.0894841775, -1.2914855480};
+    constexpr std::array<double, 9> toRgb{4.0767416621, -3.3077115913, 0.2309699292,
+        -1.2684380046, 2.6097574011, -0.3413193965, -0.0041960863, -0.7034186147, 1.7076147010};
+    auto lms = Multiply(toLms, lab);
+    for (auto& value : lms) value = value * value * value;
+    return Multiply(toRgb, lms);
+}
+
+// The Oklab chroma Perceptual must reach: the request, or above 100% the largest
+// chroma scale toward the input's that keeps every BT.709 channel nonnegative.
+[[nodiscard]] double ExpectedPerceptualChroma(const NativeGradeRgb& source, double scale)
+{
+    const auto lab = OklabFromBt709(source);
+    const auto fits = [&](double factor) {
+        const auto rgb = Bt709FromOklab({lab[0], lab[1] * factor, lab[2] * factor});
+        return *std::ranges::min_element(rgb) >= -1.0e-9;
+    };
+    double inside = scale;
+    if (scale > 1.0 && !fits(scale))
+    {
+        inside = 1.0;
+        double outside = scale;
+        for (int step = 0; step < 40; ++step)
+        {
+            const double middle = 0.5 * (inside + outside);
+            (fits(middle) ? inside : outside) = middle;
+        }
+    }
+    return inside * std::hypot(lab[1], lab[2]);
+}
+
+struct PerceptualTolerance
+{
+    double lightness;
+    double hue;
+    double chroma;
+};
+
+// No negative channel, Oklab lightness and hue kept, and the expected chroma.
+void CheckPerceptualPixel(const NativeGradeRgb& source, const NativeGradeRgb& actual,
+    double scale, PerceptualTolerance tolerance)
 {
     const auto before = OklabFromBt709(source);
     const auto after = OklabFromBt709(actual);
-    const double chromaBefore = std::hypot(before[1], before[2]);
-    const double chromaAfter = std::hypot(after[1], after[2]);
-    const double chromaLimit = (atGamutEdge ? 1.0 : scale) * chromaBefore;
+    const double expected = ExpectedPerceptualChroma(source, scale);
     FO4HDR_WARP_CHECK(*std::ranges::min_element(actual) >= 0.0);
-    FO4HDR_WARP_CHECK(std::abs(after[0] - before[0]) <= 2.0e-5 * before[0] + 1.0e-6);
+    FO4HDR_WARP_CHECK(std::abs(after[0] - before[0]) <= tolerance.lightness * before[0] + 1.0e-6);
     FO4HDR_WARP_CHECK(std::abs(std::remainder(std::atan2(after[2], after[1]) -
-        std::atan2(before[2], before[1]), 2.0 * std::numbers::pi)) <= 1.0e-3);
-    FO4HDR_WARP_CHECK(chromaAfter >= chromaBefore * (1.0 - 1.0e-4));
-    FO4HDR_WARP_CHECK(chromaAfter <= chromaLimit * (1.0 + 1.0e-4));
+        std::atan2(before[2], before[1]), 2.0 * std::numbers::pi)) <= tolerance.hue);
+    FO4HDR_WARP_CHECK(std::abs(std::hypot(after[1], after[2]) - expected) <=
+        tolerance.chroma * expected + 1.0e-6);
 }
 
-// Above 100%, Perceptual gives up only the chroma that would leave BT.709, so the
-// primaries keep theirs and no hue moves.
+// Above 100%, Perceptual reaches the request inside BT.709 and gives up only the
+// chroma that would leave it, so the primaries keep theirs and no hue moves.
 void CheckPerceptualBound(const ColorTarget& target)
 {
     constexpr std::array<Float4, kWidth> inputs{{
@@ -367,7 +406,25 @@ void CheckPerceptualBound(const ColorTarget& target)
         settings.saturation = scale;
         const auto row = RenderColorRow(target, inputs, settings);
         for (std::size_t i = 0; i < kWidth; ++i)
-            CheckPerceptualBoundPixel(row.source[i], row.actual[i], scale, i < 3);
+            CheckPerceptualPixel(row.source[i], row.actual[i], scale, {2.0e-5, 1.0e-3, 1.0e-3});
+    }
+}
+
+// Just below 100%, lowering chroma at the blue edge dips red below zero; those
+// colors must still lose the requested chroma, with only the dip clamped.
+void CheckPerceptualEdgeReduction(const ColorTarget& target)
+{
+    constexpr std::array<Float4, kWidth> inputs{{
+        {0, 0, 1, 1}, {0, 0.001953125F, 1, 1}, {0, 0.0078125F, 1, 1}, {0.0625F, 0, 1, 1},
+        {1, 0, 0, 1}, {0, 1, 0, 1}, {0.5F, 0.25F, 0.125F, 1}, {0.03125F, 0.375F, 0.3125F, 1}}};
+    for (const float scale : {0.9F, 0.95F})
+    {
+        auto settings = ImageOnlySettings();
+        settings.saturationMethod = 1U;
+        settings.saturation = scale;
+        const auto row = RenderColorRow(target, inputs, settings);
+        for (std::size_t i = 0; i < kWidth; ++i)
+            CheckPerceptualPixel(row.source[i], row.actual[i], scale, {1.0e-3, 5.0e-3, 2.0e-3});
     }
 }
 
@@ -410,6 +467,7 @@ void VerifyColorControls(Device& device, ID3D11VertexShader* vertexShader,
     CheckContrastPivot(target);
     CheckPerceptualSaturation(target);
     CheckPerceptualBound(target);
+    CheckPerceptualEdgeReduction(target);
     CheckColorBoost(target);
     CheckDensity(target);
     CheckSplitTone(target);
