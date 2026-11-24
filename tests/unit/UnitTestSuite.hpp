@@ -53,6 +53,7 @@ void TestSdrOperatorLutRequests();
 void TestAgxLookTableEdges();
 void TestPerHueMathAndPersistence();
 void TestSettingsStatus();
+void TestSettingsPages();
 void TestDeveloperExposureLockFramePolicy();
 void TestWeatherResponseDrops();
 void TestPipboyScreenObservation();

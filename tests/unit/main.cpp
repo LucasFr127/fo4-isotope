@@ -23,6 +23,7 @@ void RunHdrSettingsTests()
     TestWeatherGradeConfiguration();
     TestWeatherGradeResponse();
     TestSettingsStatus();
+    TestSettingsPages();
     TestConfigurationValues();
     TestConfigurationRepairs();
     TestSettingsPersistenceRewrite();

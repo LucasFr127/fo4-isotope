@@ -236,7 +236,7 @@ if has_config("fo4hdr_build_tests") then
         set_kind("binary")
         set_rundir("$(projectdir)")
         set_default(true)
-        add_deps("fo4hdr-core")
+        add_deps("fo4hdr-core", "dearmoddingui-api")
         add_files("tests/unit/**.cpp")
         add_files("tests/support/reference/OperatorLutTestSupport.cpp",
             "tests/support/reference/Aces2LmtSourceOracle.cpp",
@@ -245,6 +245,8 @@ if has_config("fo4hdr_build_tests") then
         add_files("src/game/ImageSpaceState.cpp")
         add_syslinks("bcrypt", "d3d11", "user32")
         add_files("src/ui/SettingsStatus.cpp")
+        -- The pages build against a client with no host, so their structure has unit tests.
+        add_files("src/ui/SettingsFields.cpp", "src/ui/ColorPages.cpp", "src/ui/DisplayPages.cpp")
         add_files("src/graphics/OperatorLutWorker.cpp")
         add_files("src/graphics/d3d11/ContextQuerySafety.cpp",
             "src/graphics/d3d11/ScopedD3D11ComputeConstantBuffer.cpp")
