@@ -247,7 +247,13 @@ void AddStatus(SettingsPageBuilder& page)
         const auto colorSettings = ColorSettingsStatus(*CurrentSettingsFrame().view);
         // The observers' notes say whether the response applies, which only matters while it is on.
         if (!ResponseActive()) return StatusList{colorSettings};
-        return StatusList{colorSettings, view.status, view.imageSpaceStatus};
+        // A failure the Current Scene row already shows is not repeated here.
+        const auto* shown = WeatherResponseStatus(view, true).detail.text;
+        const auto unlessShown = [shown](const StatusMessage& message) {
+            return message.text == shown ? StatusMessage{} : message;
+        };
+        return StatusList{colorSettings, unlessShown(view.status),
+            unlessShown(view.imageSpaceStatus)};
     });
 }
 

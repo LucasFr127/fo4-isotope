@@ -105,8 +105,6 @@ void PublishImageSpaceStatus(const NativeLutObservation& native) noexcept
             StatusMessage{"ImageSpace contributors matched the vanilla LUT transfer."}},
         std::pair{ImageSpaceObservationStatus::catalogUnavailable,
             StatusMessage{"ImageSpace record catalog unavailable; the Fallback Grade settings apply.", warning}},
-        std::pair{ImageSpaceObservationStatus::differentThread,
-            StatusMessage{"ImageSpace producer and draw threads do not match; the Fallback Grade settings apply.", warning}},
         std::pair{ImageSpaceObservationStatus::overrideActive,
             StatusMessage{"A vanilla ImageSpace override is active; the Fallback Grade settings apply."}},
         std::pair{ImageSpaceObservationStatus::unqualifiedSource,
@@ -303,8 +301,9 @@ bool ValidateLutProfileIdentity(ID3D11DeviceContext* context, const NativeLutObs
     g_lutInspectorLuts = native.luts;
     g_lutInspectorImageSpaces = native.imageSpaces;
     PublishImageSpaceStatus(native);
-    g_lutInspectorStatus = {"LUT identities do not match this draw; the Fallback Grade settings apply.",
-        StatusSeverity::warning};
+    // The game can set its LUTs while this pass draws, so a mismatch is an ordinary state.
+    g_lutInspectorStatus =
+        {"LUT identities do not match this draw; the Fallback Grade settings apply."};
     const bool mismatched = !ValidateLutProfileViews(context, native);
     if (mismatched || g_lutInspectorValidatedSlots == 0) {
         g_lutInspectorImageSpaceStatus = {"ImageSpace identities are not verified for this draw; the Fallback Grade settings apply."};

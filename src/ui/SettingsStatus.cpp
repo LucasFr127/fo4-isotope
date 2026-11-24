@@ -333,12 +333,26 @@ const char* SdrModeReasonText(const SettingsMenuView& view) noexcept
     return index < kSdrModeReasonTexts.size() ? kSdrModeReasonTexts[index] : nullptr;
 }
 
+namespace {
+
+// The observers warn only about failures that last the session, never about scenes.
+[[nodiscard]] const StatusMessage* ObserverFailure(const WeatherLutResponseView& view) noexcept
+{
+    for (const auto* message : {&view.status, &view.imageSpaceStatus})
+        if (message->text != nullptr && message->severity == StatusSeverity::warning)
+            return message;
+    return nullptr;
+}
+
+}  // namespace
+
 WeatherResponseState WeatherResponseStatus(const WeatherLutResponseView& view, bool active) noexcept
 {
     if (view.gradingBypassed)
         return {"Bypassed", {"The grading replacement is bypassed, so the response is not applied.",
             StatusSeverity::error}};
     if (!active) return {"Off", {"Only Grading Strength sets how much grading applies."}};
+    if (const auto* failure = ObserverFailure(view)) return {"Unavailable", *failure};
     if (view.held)
         return {"Held", {"The game is changing its LUTs; the last verified response is held."}};
     if (view.validatedSlots == 0)
