@@ -147,15 +147,16 @@ void TestExpectedDefaultConfiguration()
 void TestReleasedConfigurationUpgrade()
 {
     // [General] HostedPresentation, [Performance] RenderPrecision, the AgX Punchy look,
-    // ACES 2's Shadow Lift, the three contrast keys and the Colors page's 18 keys
-    // came after 1.3.2, so every released INI adds them: Look and ShadowLift in both
-    // profiles and Punchy's section, its SDR twin without ShoulderPower, and the
-    // contrast and Colors keys in both profiles.
+    // ACES 2's Shadow Lift, the three contrast keys, the Colors page's 18 keys and
+    // Per Hue's three Selection keys came after 1.3.2, so every released INI adds
+    // them: Look and ShadowLift in both profiles and Punchy's section, its SDR twin
+    // without ShoulderPower, and the contrast, Colors and Selection keys in both
+    // profiles.
     // Every released INI also has ContrastLookStrength and ColorResponse, now
     // LookIntensity and Purity, Selective Color's 23 keys, now Per Hue's, and
     // VanillaColorGradingStrength, now both Grade keys, in both profiles.
     auto upgradeRepairs = RepairCounts{};
-    upgradeRepairs[static_cast<std::size_t>(added)] = 2 + 2 + 2 + 11 + 6 + 36;
+    upgradeRepairs[static_cast<std::size_t>(added)] = 2 + 2 + 2 + 11 + 6 + 36 + 6;
     upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =
@@ -249,6 +250,7 @@ void TestSdrProfileRanges()
     FO4HDR_CHECK(sdr("[SdrEffects]\nBloomStrength=100.01\n").bloomStrengthPercent == 100.0);
     FO4HDR_CHECK(sdr("[SdrPerHue]\nRedSaturation=151\n").perHue.regions[0]
         .saturationPercent == kMaximumPerHueSaturationPercent);
+    FO4HDR_CHECK(sdr("[SdrPerHue]\nValueMask=-101\n").perHue.valueMask == kMinimumPerHueMask);
     FO4HDR_CHECK(!sdr("[SdrWeatherLutResponse]\nEnabled=2\n").weatherGradeResponse.enabled);
     FO4HDR_CHECK(ExtraRepairs("[SdrWeatherLutResponse]\nEnabled=2\n", defaulted) == 1);
     FO4HDR_CHECK(!ParseWith("[General]\nSdrEnabled=off\n").value.sdrEnabled);
@@ -733,6 +735,9 @@ void TestExtendedConfiguration()
     FO4HDR_CHECK(parsed.value.fallbackGradeLuminancePercent == 75.0);
     FO4HDR_CHECK(parsed.value.fallbackGradeColorPercent == 40.0);
     FO4HDR_CHECK(parsed.value.bloomStrengthPercent == 75.0);
+    FO4HDR_CHECK(parsed.value.perHue.hueRangePercent == 30.0);
+    FO4HDR_CHECK(parsed.value.perHue.saturationMask == -40.0);
+    FO4HDR_CHECK(parsed.value.perHue.valueMask == 60.0);
 }
 
 // Layout, case and spelling differences do not change the settings; the render
@@ -1006,6 +1011,9 @@ void TestConfigurationRangeRepairs()
              "VanillaColorGradingColor=-1",
              "FallbackGradeLuminance=-1",
              "FallbackGradeColor=nan",
+             "HueRange=101",
+             "SaturationMask=nan",
+             "ValueMask=-101",
              "BloomStrength=-1",
              "BloomStrength=100.01",
              "DisplayPeakNits=1e70"})

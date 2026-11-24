@@ -126,14 +126,14 @@ void VerifyCreativeOversaturatedPixels(
     }
 }
 
-std::array<fo4hdr::PerHueSettings, 5> CreativePerHueCases()
+std::array<fo4hdr::PerHueSettings, 7> CreativePerHueCases()
 {
     fo4hdr::PerHueSettings perHue{};
     perHue.enabled = true;
     perHue.regions[0] = {8.0, 125.0, 20.0};
     perHue.regions[1] = {-5.0, 90.0, -10.0};
     perHue.regions[5] = {3.0, 115.0, 30.0};
-    std::array<fo4hdr::PerHueSettings, 5> perHueCases{};
+    std::array<fo4hdr::PerHueSettings, 7> perHueCases{};
     perHueCases[0] = perHue;
     perHueCases[1].enabled = true;
     for (std::size_t region = 0; region < perHue.regions.size(); ++region)
@@ -147,6 +147,15 @@ std::array<fo4hdr::PerHueSettings, 5> CreativePerHueCases()
     perHueCases[3].enabled = false;
     perHueCases[4] = perHueCases[1];
     perHueCases[4].strengthPercent = 0.0;
+    // Selection: the narrowest and widest Hue Range, each with both masks.
+    perHueCases[5] = perHueCases[1];
+    perHueCases[5].hueRangePercent = 0.0;
+    perHueCases[5].saturationMask = 70.0;
+    perHueCases[5].valueMask = -50.0;
+    perHueCases[6] = perHue;
+    perHueCases[6].hueRangePercent = 100.0;
+    perHueCases[6].saturationMask = -100.0;
+    perHueCases[6].valueMask = 100.0;
     return perHueCases;
 }
 
@@ -548,6 +557,10 @@ private:
                 static_cast<float>(perHuePrepared.planeB[0]),
                 static_cast<float>(perHuePrepared.planeB[1]),
                 static_cast<float>(perHuePrepared.planeB[2]), 0.0F};
+            perHueConstants.perHuePolarSmoothness =
+                static_cast<float>(perHuePrepared.polarSmoothness);
+            perHueConstants.perHueSaturationMask = static_cast<float>(perHuePrepared.saturationMask);
+            perHueConstants.perHueValueMask = static_cast<float>(perHuePrepared.valueMask);
             const auto perHueBuffer = CreateConstantBuffer(
                 *device.device.Get(), perHueConstants);
             for (std::size_t batch = 0; batch < perHueInputs.size(); ++batch)
@@ -577,7 +590,8 @@ private:
             }
         }
         resources[0] = scene.srv.Get();
-        std::cout << "Per Hue: 160 shipping samples, max normalized error="
+        std::cout << "Per Hue: " << perHueCases.size() * perHueInputs.size() * kWidth
+            << " shipping samples, max normalized error="
             << perHueReport.maximumNormalizedError << ", max FP16 ULP="
             << perHueReport.maximumHalfDistance << '\n';
     }

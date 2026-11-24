@@ -2,10 +2,14 @@
 // Copyright (c) 2023 Thatcher Freeman
 // Copyright Lucas Farias
 // Upstream: thatcherfreeman/utility-dctls@a495531de3e4704a0a6e0113daa69be303172ed0/Effects/Smooth Tetra Skin.dctl
-// Linear-only bounded adaptation for FO4Isotope. The cylindrical conversion
-// is attributed by the upstream source to Juan Pablo Zambrano.
+// Linear-only bounded adaptation for FO4Isotope. Hue Range sets the Polar
+// Smoothness, and the Saturation and Value Masks blend the result with its input.
+// The cylindrical conversion is attributed by the upstream source to Juan Pablo
+// Zambrano.
 #ifndef FO4HDR_PER_HUE_HLSLI
 #define FO4HDR_PER_HUE_HLSLI
+
+#include "ImageControls.hlsli"
 
 static const float kFo4HdrPerHueNeutralWidth = 0.1f;
 static const float kFo4HdrPerHueMaximumFp16 = 65504.0f;
@@ -37,7 +41,7 @@ float3 Fo4HdrPerHueAdjustment(float2 hueDirection, float saturation)
     [unroll]
     for (uint index = 0u; index < 7u; ++index)
     {
-        exponents[index] = 5.0f * dot(hueDirection,
+        exponents[index] = Fo4HdrPerHuePolarSmoothness * dot(hueDirection,
             kFo4HdrPerHueCenters[index]);
         maximumExponent = max(maximumExponent, exponents[index]);
     }
@@ -69,6 +73,25 @@ float3 Fo4HdrPerHueAdjustment(float2 hueDirection, float saturation)
     const float outputSaturation = saturation * adjustment.y;
     return float3(outputDirection * outputSaturation,
         clamp(saturation, 0.0f, 2.0f) * adjustment.z);
+}
+
+// How much of one mask's selection applies: none at 0, all of it at 1 or -1.
+float Fo4HdrPerHueMaskWeight(float selection, float amount)
+{
+    return lerp(1.0f, amount > 0.0f ? selection : 1.0f - selection, abs(amount));
+}
+
+// Saturation Mask over (max - min) / max and Value Mask over the stops of
+// luminance around 0.18: positive selects saturated or bright colors, negative
+// dull or dark ones.
+float Fo4HdrPerHueSelectionWeight(float3 color)
+{
+    const float largest = max(color.r, max(color.g, color.b));
+    const float smallest = min(color.r, min(color.g, color.b));
+    const float saturated = smoothstep(0.0f, 1.0f, (largest - smallest) / largest);
+    const float bright = Fo4HdrBrightMask(dot(color, kBt709Luma), kFo4HdrImagePivot);
+    return Fo4HdrPerHueMaskWeight(saturated, Fo4HdrPerHueSaturationMask) *
+        Fo4HdrPerHueMaskWeight(bright, Fo4HdrPerHueValueMask);
 }
 
 float3 Fo4HdrApplyPerHue(float3 inputColor)
@@ -127,6 +150,8 @@ float3 Fo4HdrApplyPerHue(float3 inputColor)
     const float maximum = max(result.r, max(result.g, result.b));
     if (maximum > kFo4HdrPerHueMaximumFp16)
         result *= kFo4HdrPerHueMaximumFp16 / maximum;
+    [branch] if (Fo4HdrPerHueSaturationMask != 0.0f || Fo4HdrPerHueValueMask != 0.0f)
+        result = lerp(inputColor, result, Fo4HdrPerHueSelectionWeight(inputColor));
     return max(result, 0.0f);
 }
 

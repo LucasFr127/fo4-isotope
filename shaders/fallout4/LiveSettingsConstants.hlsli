@@ -5,7 +5,7 @@
 // Slot b13 is absent from the matched Fallout 4 shader family. This buffer
 // starts with a fixed 32-byte operator prefix followed by Image/Effects controls.
 // The native renderer owns validation,
-// publication, and preservation/restoration of this complete 432-byte buffer.
+// publication, and preservation/restoration of this complete 448-byte buffer.
 cbuffer Fo4HdrToneMapConstants : register(b13)
 {
     // c0: operator/transport prefix.
@@ -97,6 +97,13 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float Fo4HdrColorBalanceOffsetReserved;
     float3 Fo4HdrColorBalancePower;
     float Fo4HdrColorBalancePowerReserved;
+
+    // c27: Per Hue's Polar Smoothness from Hue Range, and its Saturation and Value
+    // Masks, -1 to 1.
+    float Fo4HdrPerHuePolarSmoothness;
+    float Fo4HdrPerHueSaturationMask;
+    float Fo4HdrPerHueValueMask;
+    float Fo4HdrPerHueSelectionReserved;
 }
 
 #endif

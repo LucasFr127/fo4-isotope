@@ -13,6 +13,7 @@
 #include <limits>
 #include <numbers>
 #include <string>
+#include <utility>
 
 namespace fo4hdr::tests {
 
@@ -49,6 +50,21 @@ void TestPerHuePreparationStrengths(PerHuePrepared& prepared)
     }
 }
 
+// The smallest 1 + d(shift)/d(hue) around the circle; above 0 keeps hue order.
+[[nodiscard]] double MinimumHueOrderSlope(const PerHuePrepared& prepared)
+{
+    constexpr double step = 360.0 / 4096.0;
+    double minimum{std::numeric_limits<double>::infinity()};
+    for (unsigned index = 0; index < 4096; ++index)
+    {
+        const auto hue = index * step;
+        const auto left = EvaluatePerHueShiftDegrees(hue, prepared);
+        const auto right = EvaluatePerHueShiftDegrees(hue + step, prepared);
+        minimum = std::min(minimum, 1.0 + (right - left) / step);
+    }
+    return minimum;
+}
+
 void TestPerHueBasicBehavior(PerHueSettings& settings, PerHuePrepared& prepared)
 {
     const PerHueRgb sample{0.8, 0.2, 0.1};
@@ -73,19 +89,17 @@ void TestPerHueBasicBehavior(PerHueSettings& settings, PerHuePrepared& prepared)
     FO4HDR_CHECK(test::Approx(scaled.green, output.green * 8.0, 2.0e-12));
     FO4HDR_CHECK(test::Approx(scaled.blue, output.blue * 8.0, 2.0e-12));
 
-    // A positive angular derivative prevents hue reversal at the +/-10-degree limits.
+    // A positive angular derivative prevents hue reversal at the +/-10-degree limits
+    // at every Hue Range; the narrowest is the steepest.
     for (std::size_t index = 0; index < settings.regions.size(); ++index)
         settings.regions[index].hueDegrees = (index & 1U) == 0U ? 10.0 : -10.0;
-    FO4HDR_CHECK(PreparePerHue(settings, prepared));
-    constexpr double step = 360.0 / 4096.0;
-    for (unsigned index = 0; index < 4096; ++index)
+    for (const auto hueRange : {0.0, 50.0, 100.0})
     {
-        const auto hue = index * step;
-        const auto left = EvaluatePerHueShiftDegrees(hue, prepared);
-        const auto right = EvaluatePerHueShiftDegrees(
-            hue + step, prepared);
-        FO4HDR_CHECK(1.0 + (right - left) / step >= 0.1270);
+        settings.hueRangePercent = hueRange;
+        FO4HDR_CHECK(PreparePerHue(settings, prepared));
+        FO4HDR_CHECK(MinimumHueOrderSlope(prepared) >= 0.1270);
     }
+    settings.hueRangePercent = kDefaultPerHueHueRangePercent;
 
     settings.strengthPercent = 0.0;
     FO4HDR_CHECK(PreparePerHue(settings, prepared));
@@ -100,6 +114,9 @@ void TestPerHuePersistence()
     HdrSettings persisted{};
     persisted.perHue.enabled = true;
     persisted.perHue.strengthPercent = 75.0;
+    persisted.perHue.hueRangePercent = 30.0;
+    persisted.perHue.saturationMask = -40.0;
+    persisted.perHue.valueMask = 60.0;
     for (std::size_t index = 0; index < persisted.perHue.regions.size(); ++index)
     {
         const auto value = static_cast<double>(index);
@@ -116,6 +133,9 @@ void TestPerHuePersistence()
     FO4HDR_CHECK(HasIniLine(section, "RedHue=-3"));
     FO4HDR_CHECK(HasIniLine(section, "OrangeSaturation=111"));
     FO4HDR_CHECK(HasIniLine(section, "MagentaBrightness=-24"));
+    FO4HDR_CHECK(HasIniLine(section, "HueRange=30"));
+    FO4HDR_CHECK(HasIniLine(section, "SaturationMask=-40"));
+    FO4HDR_CHECK(HasIniLine(section, "ValueMask=60"));
 }
 
 bool CheckPerHueParity(PerHueRgb input, const PerHuePrepared& prepared)
@@ -129,6 +149,19 @@ bool CheckPerHueParity(PerHueRgb input, const PerHuePrepared& prepared)
     FO4HDR_CHECK(test::Approx(actual.green, expected.green, 2.0e-5));
     FO4HDR_CHECK(test::Approx(actual.blue, expected.blue, 2.0e-5));
     return true;
+}
+
+// The number of colors in a 7x7x7 grid that match the oracle.
+[[nodiscard]] std::size_t CountPerHueParity(const PerHuePrepared& prepared)
+{
+    constexpr std::array<double, 7> samples{
+        0.01, 0.03, 0.07, 0.15, 0.32, 0.65, 1.0};
+    std::size_t parityCount{};
+    for (const auto red : samples)
+        for (const auto green : samples)
+            for (const auto blue : samples)
+                parityCount += CheckPerHueParity({red, green, blue}, prepared);
+    return parityCount;
 }
 
 void TestPerHueSourceParity(PerHuePrepared& prepared)
@@ -147,17 +180,84 @@ void TestPerHueSourceParity(PerHuePrepared& prepared)
         paritySettings.regions[index].brightness =
             (static_cast<double>(index) - 3.0) * 4.0;
     }
-    FO4HDR_CHECK(PreparePerHue(paritySettings, prepared));
-    constexpr std::array<double, 7> samples{
-        0.01, 0.03, 0.07, 0.15, 0.32, 0.65, 1.0};
-    std::size_t parityCount{};
-    for (const auto red : samples)
-        for (const auto green : samples)
-            for (const auto blue : samples)
-            {
-                parityCount += CheckPerHueParity({red, green, blue}, prepared);
-            }
-    FO4HDR_CHECK(parityCount >= 300);
+    // The oracle takes the Polar Smoothness that Hue Range sets, as upstream does.
+    for (const auto hueRange : {0.0, 50.0, 100.0})
+    {
+        paritySettings.hueRangePercent = hueRange;
+        FO4HDR_CHECK(PreparePerHue(paritySettings, prepared));
+        FO4HDR_CHECK(CountPerHueParity(prepared) >= 300);
+    }
+}
+
+// Saturation Mask and Value Mask weights computed from their definitions.
+[[nodiscard]] double ExpectedSelectionWeight(PerHueRgb input, const PerHueSettings& settings)
+{
+    const auto smooth = [](double value) {
+        const auto t = std::clamp(value, 0.0, 1.0);
+        return t * t * (3.0 - 2.0 * t);
+    };
+    const auto weight = [](double selection, double mask) {
+        const auto selected = mask > 0.0 ? selection : 1.0 - selection;
+        return 1.0 + (selected - 1.0) * std::abs(mask);
+    };
+    const auto largest = std::max({input.red, input.green, input.blue});
+    const auto smallest = std::min({input.red, input.green, input.blue});
+    const auto luminance =
+        0.212500006 * input.red + 0.715399981 * input.green + 0.0720999986 * input.blue;
+    const auto stops = std::log2(luminance / 0.18);
+    return weight(smooth((largest - smallest) / largest), settings.saturationMask / 100.0) *
+        weight(smooth((stops + 2.0) / 4.0), settings.valueMask / 100.0);
+}
+
+// Each mask setting blends the unmasked result with its input by the selection weight.
+void CheckPerHueMasks(PerHueSettings settings, const PerHuePrepared& unmasked)
+{
+    constexpr std::array inputs{PerHueRgb{0.9, 0.2, 0.1}, PerHueRgb{0.3, 0.28, 0.26},
+        PerHueRgb{0.02, 0.05, 0.01}, PerHueRgb{3.0, 1.0, 0.5}};
+    PerHuePrepared masked{};
+    FO4HDR_CHECK(PreparePerHue(settings, masked));
+    for (const auto input : inputs)
+    {
+        const auto full = ApplyPerHue(input, unmasked);
+        const auto actual = ApplyPerHue(input, masked);
+        const auto weight = ExpectedSelectionWeight(input, settings);
+        FO4HDR_CHECK(test::Approx(actual.red, input.red + weight * (full.red - input.red), 1.0e-12));
+        FO4HDR_CHECK(test::Approx(actual.green,
+            input.green + weight * (full.green - input.green), 1.0e-12));
+        FO4HDR_CHECK(test::Approx(actual.blue,
+            input.blue + weight * (full.blue - input.blue), 1.0e-12));
+    }
+}
+
+// Hue Range sets the Polar Smoothness, 10 to 2.5 with 5 at the default, and the
+// masks select which colors keep the result.
+void TestPerHueSelection(PerHuePrepared& prepared)
+{
+    PerHueSettings settings{};
+    settings.enabled = true;
+    settings.regions[0] = {8.0, 140.0, 40.0};
+    settings.regions[3] = {-6.0, 70.0, -30.0};
+    for (const auto& [hueRange, smoothness] :
+         {std::pair{0.0, 10.0}, std::pair{50.0, 5.0}, std::pair{100.0, 2.5}})
+    {
+        settings.hueRangePercent = hueRange;
+        FO4HDR_CHECK(PreparePerHue(settings, prepared));
+        FO4HDR_CHECK(prepared.polarSmoothness == smoothness);
+    }
+    const auto unmasked = prepared;
+    for (const auto& [saturationMask, valueMask] : {std::pair{100.0, 0.0},
+             std::pair{-100.0, 0.0}, std::pair{0.0, 60.0}, std::pair{-40.0, -70.0}})
+    {
+        settings.saturationMask = saturationMask;
+        settings.valueMask = valueMask;
+        CheckPerHueMasks(settings, unmasked);
+    }
+    // A saturated color keeps the result under a positive Saturation Mask, a dull one
+    // under a negative one.
+    settings.valueMask = 0.0;
+    settings.saturationMask = 100.0;
+    FO4HDR_CHECK(ExpectedSelectionWeight({0.9, 0.2, 0.1}, settings) > 0.9);
+    FO4HDR_CHECK(ExpectedSelectionWeight({0.3, 0.28, 0.26}, settings) < 0.1);
 }
 
 void TestPerHueMixedParity(PerHuePrepared& prepared)
@@ -278,6 +378,14 @@ void TestPerHueInvalidInputs(PerHuePrepared& prepared)
     invalid = {};
     invalid.strengthPercent = std::numeric_limits<double>::quiet_NaN();
     FO4HDR_CHECK(!ValidatePerHueSettings(invalid));
+    for (const auto edit : {+[](PerHueSettings& s) { s.hueRangePercent = 100.01; },
+             +[](PerHueSettings& s) { s.saturationMask = -100.01; },
+             +[](PerHueSettings& s) { s.valueMask = std::numeric_limits<double>::quiet_NaN(); }})
+    {
+        invalid = {};
+        edit(invalid);
+        FO4HDR_CHECK(!ValidatePerHueSettings(invalid));
+    }
     constexpr std::array negativeInputs{
         PerHueRgb{-0.1, 0.2, 0.3},
         PerHueRgb{0.2, -0.1, 0.3},
@@ -321,6 +429,7 @@ void TestPerHueMathAndPersistence()
     TestPerHueBasicBehavior(settings, prepared);
     TestPerHuePersistence();
     TestPerHueSourceParity(prepared);
+    TestPerHueSelection(prepared);
     TestPerHueMixedParity(prepared);
     TestPerHueEndpointGuards(prepared);
     TestPerHueInvalidInputs(prepared);

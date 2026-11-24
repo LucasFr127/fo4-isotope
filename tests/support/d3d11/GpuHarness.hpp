@@ -238,8 +238,13 @@ struct ToneMapConstants
     Float4 colorBalanceSlope{1.0F, 1.0F, 1.0F, 0.0F};
     Float4 colorBalanceOffset{};
     Float4 colorBalancePower{1.0F, 1.0F, 1.0F, 0.0F};
+    float perHuePolarSmoothness{5.0F};
+    float perHueSaturationMask{};
+    float perHueValueMask{};
+    float perHueSelectionReserved{};
 };
-static_assert(sizeof(ToneMapConstants) == 432);
+static_assert(sizeof(ToneMapConstants) == 448);
+static_assert(offsetof(ToneMapConstants, perHuePolarSmoothness) == 432);
 static_assert(offsetof(ToneMapConstants, contrastPivot) == 320);
 static_assert(offsetof(ToneMapConstants, highlightContrastSlope) == 328);
 static_assert(offsetof(ToneMapConstants, saturationMethod) == 332);

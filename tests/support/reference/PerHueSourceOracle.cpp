@@ -42,7 +42,6 @@ namespace {
 
 constexpr float kPi{std::numbers::pi_v<float>};
 constexpr float kTwoPi{2.0F * kPi};
-constexpr float kPolarSmoothness{5.0F};
 constexpr float kNeutralSmoothness{0.1F};
 constexpr std::array<float, kPerHueRegionCount> kCenters{
     0.0F, kPi / 6.0F, kPi / 3.0F, 2.0F * kPi / 3.0F, kPi,
@@ -69,8 +68,8 @@ struct Vec3
     float denominator{};
     for (std::size_t index = 0; index < kCenters.size(); ++index)
     {
-        const auto weight = std::exp(
-            kPolarSmoothness * std::cos(hue - kCenters[index]));
+        const auto weight = std::exp(static_cast<float>(prepared.polarSmoothness) *
+            std::cos(hue - kCenters[index]));
         numerator += weight *
             static_cast<float>(prepared.regions[index][lane]);
         denominator += weight;

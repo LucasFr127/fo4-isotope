@@ -284,6 +284,53 @@ constexpr SettingsTable<ColorBalanceChannelSettings, kColorBalanceChannelCount, 
 
 [[nodiscard]] bool PerHueEnabled() noexcept { return Draft().perHue.enabled; }
 
+[[nodiscard]] std::optional<dmui::FieldFeedback> PerHueFeedback()
+{
+    if (PerHueEnabled()) return std::nullopt;
+    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
+        "Applies only while Per Hue is on."};
+}
+
+struct PerHueControl
+{
+    FieldText text;
+    double PerHueSettings::* value;
+    SliderRange range;
+};
+
+constexpr SliderRange kPerHueMask{
+    kMinimumPerHueMask, kMaximumPerHueMask, "%+.0f", 1.0, Publish::whileDragging};
+
+constexpr std::array kPerHueSelectionControls{
+    PerHueControl{{"per-hue-hue-range", "Hue Range",
+        "How far each color's adjustment reaches into neighboring hues. 50% is the "
+        "original width."},
+        &PerHueSettings::hueRangePercent,
+        {kMinimumPerHueHueRangePercent, kMaximumPerHueHueRangePercent, "%.0f%%", 1.0,
+            Publish::whileDragging}},
+    PerHueControl{{"per-hue-saturation-mask", "Saturation Mask",
+        "Where the adjustments apply: negative values dull colors, positive values "
+        "saturated colors, 0 everywhere."},
+        &PerHueSettings::saturationMask, kPerHueMask},
+    PerHueControl{{"per-hue-value-mask", "Value Mask",
+        "Where the adjustments apply: negative values the darks, positive values the "
+        "brights, 0 everywhere."},
+        &PerHueSettings::valueMask, kPerHueMask}};
+
+void AddPerHueSelection(SettingsPageBuilder& page)
+{
+    page.Group("selection", "Selection", "selection");
+    for (const auto& control : kPerHueSelectionControls)
+    {
+        auto& row = page.Number(control.text, control.range,
+            [value = control.value](HdrSettings& settings) -> double& {
+                return settings.perHue.*value;
+            });
+        row.isEnabled = PerHueEnabled;
+        row.resolveFeedback = PerHueFeedback;
+    }
+}
+
 // The table edits its rows; these hidden rows let the header's Reset all and
 // Revert cover them like every other setting.
 template <class Row, std::size_t Rows, std::size_t Columns>
@@ -490,6 +537,7 @@ void BuildPerHuePage(SettingsPageBuilder& page)
         {0.0, 100.0, "%.0f%%", 1.0, Publish::whileDragging},
         [](HdrSettings& settings) -> double& { return settings.perHue.strengthPercent; })
         .isEnabled = PerHueEnabled;
+    AddPerHueSelection(page);
     AddTableSettings(page, kHueTable, "drop");
     // Rows disabled while Per Hue is off skip the host's Reset all, so reset them here.
     page.AlsoOnReset([defaults = page.Defaults().perHue] {

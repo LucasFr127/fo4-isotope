@@ -367,7 +367,8 @@ void SetColorLanes(const HdrSettingsMath& math, OperatorConstants& settings) noe
     settings.colorBalancePower = OperatorColorVector(math.colorBalancePower);
 }
 
-// Per Hue's regions, and the Fallback Grade removals in its planes' spare lanes.
+// Per Hue's regions and Selection, and the Fallback Grade removals in its planes'
+// spare lanes.
 void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
     OperatorConstants& settings) noexcept
 {
@@ -376,6 +377,9 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
             perHue.regions[index][0], perHue.regions[index][1], perHue.regions[index][2]);
     settings.perHuePlaneA[3] = static_cast<float>(math.fallbackGradeLuminanceRemoval);
     settings.perHuePlaneB[3] = static_cast<float>(math.fallbackGradeColorRemoval);
+    settings.perHuePolarSmoothness = static_cast<float>(perHue.polarSmoothness);
+    settings.perHueSaturationMask = static_cast<float>(perHue.saturationMask);
+    settings.perHueValueMask = static_cast<float>(perHue.valueMask);
 }
 
 } // namespace

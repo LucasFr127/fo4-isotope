@@ -95,6 +95,10 @@ VanillaColorGradingColor=45
 FallbackGradeLuminance=75
 FallbackGradeColor=40
 BloomStrength=75
+[PerHue]
+HueRange=30
+SaturationMask=-40
+ValueMask=60
 [ACES2]
 LookIntensity=0.25
 ShadowLift=0.75

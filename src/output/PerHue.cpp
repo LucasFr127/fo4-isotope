@@ -4,8 +4,10 @@
 // Upstream: thatcherfreeman/utility-dctls@a495531de3e4704a0a6e0113daa69be303172ed0/Effects/Smooth Tetra Skin.dctl
 // Adapted for FO4Isotope: linear input only, fixed bounded hue centers,
 // shared stabilized weights, CPU-prepared neutral planes, and HDR-domain
-// finite/negative-channel containment. Cylindrical conversion in the upstream
-// source is attributed there to Juan Pablo Zambrano.
+// finite/negative-channel containment. Hue Range sets the Polar Smoothness,
+// and the Saturation and Value Masks blend the result with its input.
+// Cylindrical conversion in the upstream source is attributed there to Juan
+// Pablo Zambrano.
 
 #include "FO4Isotope/output/PerHue.hpp"
 
@@ -20,8 +22,10 @@ namespace {
 
 constexpr double kTwoPi{2.0 * std::numbers::pi};
 constexpr double kDegreesToRadians{kTwoPi / 360.0};
-constexpr double kPolarSmoothness{5.0};
 constexpr double kNeutralSmoothness{0.1};
+// The image controls' BT.709 luminance weights and pivot, as the shaders use them.
+constexpr std::array<double, 3> kImageLuma{0.212500006, 0.715399981, 0.0720999986};
+constexpr double kImagePivot{0.18};
 constexpr double kMaximumFiniteFp16{65504.0};
 constexpr std::array<double, kPerHueRegionCount> kCenters{
     0.0,
@@ -45,13 +49,13 @@ constexpr std::array<double, kPerHueRegionCount> kCenters{
 }
 
 [[nodiscard]] std::array<double, kPerHueRegionCount> Weights(
-    double hue) noexcept
+    double hue, const PerHuePrepared& prepared) noexcept
 {
     std::array<double, kPerHueRegionCount> exponents{};
     double maximum{-std::numeric_limits<double>::infinity()};
     for (std::size_t index = 0; index < exponents.size(); ++index)
     {
-        exponents[index] = kPolarSmoothness *
+        exponents[index] = prepared.polarSmoothness *
             std::cos(hue - kCenters[index]);
         maximum = std::max(maximum, exponents[index]);
     }
@@ -70,7 +74,7 @@ constexpr std::array<double, kPerHueRegionCount> kCenters{
     double hue, double saturation,
     const PerHuePrepared& prepared) noexcept
 {
-    const auto weights = Weights(hue);
+    const auto weights = Weights(hue, prepared);
     double hueAdjustment{};
     double saturationMultiplier{};
     double gainStops{};
@@ -101,6 +105,14 @@ constexpr std::array<double, kPerHueRegionCount> kCenters{
             kMinimumPerHueSaturationPercent, kMaximumPerHueSaturationPercent) &&
         InRange(region.brightness,
             kMinimumPerHueBrightness, kMaximumPerHueBrightness);
+}
+
+[[nodiscard]] bool ValidSelection(const PerHueSettings& settings) noexcept
+{
+    return InRange(settings.hueRangePercent,
+               kMinimumPerHueHueRangePercent, kMaximumPerHueHueRangePercent) &&
+        InRange(settings.saturationMask, kMinimumPerHueMask, kMaximumPerHueMask) &&
+        InRange(settings.valueMask, kMinimumPerHueMask, kMaximumPerHueMask);
 }
 
 struct NeutralPlaneFit
@@ -233,6 +245,50 @@ struct CylindricalColor
     return result;
 }
 
+// Smoothstep over 0 to 1.
+[[nodiscard]] double SmoothUnit(double value) noexcept
+{
+    const auto t = std::clamp(value, 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+// One mask's selection, 0 to 1, and its amount, -1 to 1.
+struct Mask
+{
+    double selection;
+    double amount;
+};
+
+// How much of the selection applies: none at 0, all of it at 1 or -1.
+[[nodiscard]] double MaskWeight(Mask mask) noexcept
+{
+    const auto selected = mask.amount > 0.0 ? mask.selection : 1.0 - mask.selection;
+    return std::lerp(1.0, selected, std::abs(mask.amount));
+}
+
+// Saturation Mask over (max - min) / max and Value Mask over the stops of
+// luminance around 0.18, four stops wide.
+[[nodiscard]] double SelectionWeight(PerHueRgb input, const PerHuePrepared& prepared) noexcept
+{
+    const auto largest = std::max({input.red, input.green, input.blue});
+    const auto smallest = std::min({input.red, input.green, input.blue});
+    const auto luminance = kImageLuma[0] * input.red + kImageLuma[1] * input.green +
+        kImageLuma[2] * input.blue;
+    const auto stops = std::log2(std::max(luminance / kImagePivot, 1.0e-6));
+    return MaskWeight({SmoothUnit((largest - smallest) / largest), prepared.saturationMask}) *
+        MaskWeight({SmoothUnit((stops + 2.0) / 4.0), prepared.valueMask});
+}
+
+[[nodiscard]] PerHueRgb ApplySelection(
+    PerHueRgb input, PerHueRgb adjusted, const PerHuePrepared& prepared) noexcept
+{
+    if (prepared.saturationMask == 0.0 && prepared.valueMask == 0.0) return adjusted;
+    const auto weight = SelectionWeight(input, prepared);
+    return {std::lerp(input.red, adjusted.red, weight),
+        std::lerp(input.green, adjusted.green, weight),
+        std::lerp(input.blue, adjusted.blue, weight)};
+}
+
 }  // namespace
 
 bool ValidatePerHueSettings(
@@ -240,7 +296,8 @@ bool ValidatePerHueSettings(
 {
     if (!InRange(settings.strengthPercent,
             kMinimumPerHueStrengthPercent,
-            kMaximumPerHueStrengthPercent))
+            kMaximumPerHueStrengthPercent) ||
+        !ValidSelection(settings))
         return false;
     return std::all_of(settings.regions.begin(), settings.regions.end(), ValidRegion);
 }
@@ -263,6 +320,11 @@ bool PreparePerHue(
 {
     prepared = {};
     if (!ValidatePerHueSettings(settings)) return false;
+    // Hue Range spans Polar Smoothness 10 to 2.5; its 50% default keeps 5.
+    prepared.polarSmoothness = kDefaultPerHuePolarSmoothness *
+        std::exp2(1.0 - 2.0 * settings.hueRangePercent / 100.0);
+    prepared.saturationMask = settings.saturationMask / 100.0;
+    prepared.valueMask = settings.valueMask / 100.0;
     const auto strength = settings.strengthPercent / 100.0;
     for (std::size_t index = 0; index < settings.regions.size(); ++index)
     {
@@ -292,7 +354,8 @@ PerHueRgb ApplyPerHue(
         input.red / scale, input.green / scale, input.blue / scale};
     CylindricalColor color;
     if (!ToCylindrical(normalized, color)) return input;
-    return RestoreScaleAndContain(AdjustCylindrical(color, prepared), scale, input);
+    return ApplySelection(input,
+        RestoreScaleAndContain(AdjustCylindrical(color, prepared), scale, input), prepared);
 }
 
 double EvaluatePerHueShiftDegrees(
@@ -301,7 +364,7 @@ double EvaluatePerHueShiftDegrees(
 {
     if (!prepared.effectiveActive || !std::isfinite(inputHueDegrees))
         return 0.0;
-    const auto weights = Weights(inputHueDegrees * kDegreesToRadians);
+    const auto weights = Weights(inputHueDegrees * kDegreesToRadians, prepared);
     double shift{};
     for (std::size_t index = 0; index < weights.size(); ++index)
         shift += weights[index] * prepared.regions[index][0];

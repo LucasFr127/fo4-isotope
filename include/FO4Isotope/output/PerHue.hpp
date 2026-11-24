@@ -15,6 +15,13 @@ inline constexpr double kMinimumPerHueBrightness{-100.0};
 inline constexpr double kMaximumPerHueBrightness{100.0};
 inline constexpr double kMinimumPerHueStrengthPercent{0.0};
 inline constexpr double kMaximumPerHueStrengthPercent{100.0};
+inline constexpr double kMinimumPerHueHueRangePercent{0.0};
+inline constexpr double kMaximumPerHueHueRangePercent{100.0};
+inline constexpr double kDefaultPerHueHueRangePercent{50.0};
+inline constexpr double kMinimumPerHueMask{-100.0};
+inline constexpr double kMaximumPerHueMask{100.0};
+// The upstream Polar Smoothness, which the default Hue Range keeps.
+inline constexpr double kDefaultPerHuePolarSmoothness{5.0};
 
 struct PerHueRegionSettings
 {
@@ -28,6 +35,11 @@ struct PerHueSettings
 {
     bool enabled{};
     double strengthPercent{100.0};
+    // Selection: how far each region reaches toward its neighbors, and which
+    // colors the result applies to (negative dull or dark, positive saturated or bright).
+    double hueRangePercent{kDefaultPerHueHueRangePercent};
+    double saturationMask{};
+    double valueMask{};
     std::array<PerHueRegionSettings,
         kPerHueRegionCount> regions{};
     bool operator==(const PerHueSettings&) const = default;
@@ -43,6 +55,11 @@ struct PerHueRgb
 struct PerHuePrepared
 {
     bool effectiveActive{};
+    // The weights' exponent scale from Hue Range; larger narrows each region.
+    double polarSmoothness{kDefaultPerHuePolarSmoothness};
+    // Saturation Mask and Value Mask, -1 to 1.
+    double saturationMask{};
+    double valueMask{};
     // Per region: folded hue radians, saturation multiplier, gain stops.
     std::array<std::array<double, 3>,
         kPerHueRegionCount> regions{};

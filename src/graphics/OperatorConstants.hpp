@@ -68,8 +68,13 @@ struct alignas(16) OperatorConstants
     std::array<float, 4> colorBalanceSlope{1.0F, 1.0F, 1.0F, 0.0F};
     std::array<float, 4> colorBalanceOffset{};
     std::array<float, 4> colorBalancePower{1.0F, 1.0F, 1.0F, 0.0F};
+    // Per Hue's Polar Smoothness from Hue Range, and its Saturation and Value Masks.
+    float perHuePolarSmoothness{static_cast<float>(kDefaultPerHuePolarSmoothness)};
+    float perHueSaturationMask{};
+    float perHueValueMask{};
+    float perHueSelectionReserved{};
 };
-static_assert(sizeof(OperatorConstants) == 432);
+static_assert(sizeof(OperatorConstants) == 448);
 static_assert(offsetof(OperatorConstants, bloomStrength) == 32);
 static_assert(offsetof(OperatorConstants, shadowsEv) == 48);
 static_assert(offsetof(OperatorConstants, blacksStrength) == 60);
@@ -103,6 +108,7 @@ static_assert(offsetof(OperatorConstants, splitToneHighlightGain) == 368);
 static_assert(offsetof(OperatorConstants, colorBalanceSlope) == 384);
 static_assert(offsetof(OperatorConstants, colorBalanceOffset) == 400);
 static_assert(offsetof(OperatorConstants, colorBalancePower) == 416);
+static_assert(offsetof(OperatorConstants, perHuePolarSmoothness) == 432);
 static_assert(static_cast<std::uint32_t>(SaturationMethod::perceptual) == 1U);
 // b13 publishes ColorGradingCurve directly; GradeTransfer.hlsli uses these values.
 static_assert(static_cast<std::uint32_t>(ColorGradingCurve::gamma22) == 0U);
