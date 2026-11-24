@@ -73,15 +73,20 @@ public:
         built.page.actions.reset();
     }
 
-    // Disabled with a note, or enabled without one.
-    [[nodiscard]] bool Applies(std::string_view id)
+    // Whether the row takes edits now.
+    [[nodiscard]] bool Enabled(std::string_view id)
     {
         Activate();
         const auto& row = Row(id);
-        const bool enabled = !row.isEnabled || row.isEnabled();
-        const bool noted = row.resolveFeedback && row.resolveFeedback().has_value();
-        if (enabled == noted) throw std::runtime_error("row note disagrees: " + std::string(id));
-        return enabled;
+        return !row.isEnabled || row.isEnabled();
+    }
+
+    // Whether the row shows a note now.
+    [[nodiscard]] bool Noted(std::string_view id)
+    {
+        Activate();
+        const auto& row = Row(id);
+        return row.resolveFeedback && row.resolveFeedback().has_value();
     }
 
     HdrSettings draft;
@@ -169,28 +174,32 @@ void TestOperatorGroupLabel()
 // that row turns it off.
 void TestDisabledDependents()
 {
+    // Density Range, Balance and Per Hue's Selection are disabled without a note.
     TestPage colors(BuildColorsPage);
-    FO4HDR_CHECK(!colors.Applies("density-range"));
+    constexpr std::string_view shaping[]{"density-range", "split-tone-balance"};
+    FO4HDR_CHECK(std::ranges::none_of(shaping,
+        [&](auto id) { return colors.Enabled(id) || colors.Noted(id); }));
     colors.draft.densityPercent = 40.0;
-    FO4HDR_CHECK(colors.Applies("density-range"));
-    FO4HDR_CHECK(!colors.Applies("split-tone-balance"));
     colors.draft.splitTone.highlightStrengthPercent = 20.0;
-    FO4HDR_CHECK(colors.Applies("split-tone-balance"));
+    FO4HDR_CHECK(std::ranges::all_of(shaping, [&](auto id) { return colors.Enabled(id); }));
 
     TestPage perHue(BuildPerHuePage);
     constexpr std::string_view selection[]{
         "per-hue-hue-range", "per-hue-saturation-mask", "per-hue-value-mask"};
-    FO4HDR_CHECK(std::ranges::none_of(selection, [&](auto id) { return perHue.Applies(id); }));
+    FO4HDR_CHECK(std::ranges::none_of(selection,
+        [&](auto id) { return perHue.Enabled(id) || perHue.Noted(id); }));
     perHue.draft.perHue.enabled = true;
-    FO4HDR_CHECK(std::ranges::all_of(selection, [&](auto id) { return perHue.Applies(id); }));
+    FO4HDR_CHECK(std::ranges::all_of(selection, [&](auto id) { return perHue.Enabled(id); }));
 
+    // The Fallback Grade rows say why they are disabled.
     TestPage grade(BuildGradePage);
+    constexpr std::string_view fallback[]{"fallback-grade-luminance", "fallback-grade-color"};
     grade.draft.weatherGradeResponse.enabled = false;
-    FO4HDR_CHECK(!grade.Applies("fallback-grade-luminance"));
-    FO4HDR_CHECK(!grade.Applies("fallback-grade-color"));
+    FO4HDR_CHECK(std::ranges::none_of(fallback, [&](auto id) { return grade.Enabled(id); }));
+    FO4HDR_CHECK(std::ranges::all_of(fallback, [&](auto id) { return grade.Noted(id); }));
     grade.draft.weatherGradeResponse.enabled = true;
-    FO4HDR_CHECK(grade.Applies("fallback-grade-luminance"));
-    FO4HDR_CHECK(grade.Applies("fallback-grade-color"));
+    FO4HDR_CHECK(std::ranges::all_of(fallback,
+        [&](auto id) { return grade.Enabled(id) && !grade.Noted(id); }));
 }
 
 // Reset all also resets the rows another row disables and the tables' hidden rows.

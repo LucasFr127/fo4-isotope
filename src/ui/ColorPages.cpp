@@ -284,13 +284,6 @@ constexpr SettingsTable<ColorBalanceChannelSettings, kColorBalanceChannelCount, 
 
 [[nodiscard]] bool PerHueEnabled() noexcept { return Draft().perHue.enabled; }
 
-[[nodiscard]] std::optional<dmui::FieldFeedback> PerHueFeedback()
-{
-    if (PerHueEnabled()) return std::nullopt;
-    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
-        "Applies only while Per Hue is on."};
-}
-
 struct PerHueControl
 {
     FieldText text;
@@ -321,14 +314,10 @@ void AddPerHueSelection(SettingsPageBuilder& page)
 {
     page.Group("selection", "Selection", "selection");
     for (const auto& control : kPerHueSelectionControls)
-    {
-        auto& row = page.Number(control.text, control.range,
+        page.Number(control.text, control.range,
             [value = control.value](HdrSettings& settings) -> double& {
                 return settings.perHue.*value;
-            });
-        row.isEnabled = PerHueEnabled;
-        row.resolveFeedback = PerHueFeedback;
-    }
+            }).isEnabled = PerHueEnabled;
 }
 
 // The table edits its rows; these hidden rows let the header's Reset all and
@@ -427,33 +416,17 @@ void DrawSettingsTable(const SettingsTable<Row, Rows, Columns>& table,
 
 [[nodiscard]] bool DensityApplies() noexcept { return Draft().densityPercent > 0.0; }
 
-[[nodiscard]] std::optional<dmui::FieldFeedback> DensityRangeFeedback()
-{
-    if (DensityApplies()) return std::nullopt;
-    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
-        "Applies only while Density is above 0%."};
-}
-
 void AddDensity(SettingsPageBuilder& page)
 {
     page.Group("density", "Density", "drop-half-bottom");
     (void)AddImageControl(page, kDensity);
-    auto& range = AddImageControl(page, kDensityRange);
-    range.isEnabled = DensityApplies;
-    range.resolveFeedback = DensityRangeFeedback;
+    AddImageControl(page, kDensityRange).isEnabled = DensityApplies;
 }
 
 [[nodiscard]] bool SplitToneApplies() noexcept
 {
     const auto& split = Draft().splitTone;
     return split.shadowStrengthPercent > 0.0 || split.highlightStrengthPercent > 0.0;
-}
-
-[[nodiscard]] std::optional<dmui::FieldFeedback> SplitToneBalanceFeedback()
-{
-    if (SplitToneApplies()) return std::nullopt;
-    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
-        "Applies only while a Strength is above 0%."};
 }
 
 void AddSplitTone(SettingsPageBuilder& page)
@@ -464,13 +437,12 @@ void AddSplitTone(SettingsPageBuilder& page)
             [value = control.value](HdrSettings& settings) -> double& {
                 return settings.splitTone.*value;
             });
-    auto& balance = page.Number({"split-tone-balance", "Balance",
+    page.Number({"split-tone-balance", "Balance",
         "Where the shadow tint gives way to the highlight tint. Higher values tint more "
         "of the image as shadows."},
         kSignedAdjustment,
-        [](HdrSettings& settings) -> double& { return settings.splitTone.balance; });
-    balance.isEnabled = SplitToneApplies;
-    balance.resolveFeedback = SplitToneBalanceFeedback;
+        [](HdrSettings& settings) -> double& { return settings.splitTone.balance; })
+        .isEnabled = SplitToneApplies;
 }
 
 }  // namespace
