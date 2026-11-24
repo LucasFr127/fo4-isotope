@@ -223,9 +223,12 @@ struct ToneMapConstants
     Float4 lutProfileColorRemoval{};
     std::uint32_t lutProfilesActive{};
     float highlightSaturation{1.0F};
-    std::array<std::uint32_t, 2> lutProfilesReserved{};
+    float gradeLuminanceRemoval{};
+    float gradeColorRemoval{};
 };
 static_assert(sizeof(ToneMapConstants) == 320);
+static_assert(offsetof(ToneMapConstants, gradeLuminanceRemoval) == 312);
+static_assert(offsetof(ToneMapConstants, gradeColorRemoval) == 316);
 static_assert(offsetof(ToneMapConstants, blacksStrength) == 60);
 static_assert(offsetof(ToneMapConstants, colorGradingCurve) == 116);
 static_assert(offsetof(ToneMapConstants, perHuePlaneA) == 240);

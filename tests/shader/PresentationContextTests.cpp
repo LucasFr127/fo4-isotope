@@ -933,7 +933,7 @@ void CheckSdrReplacements(Device& device)
     SdrReplacementFixture fixture(device);
     auto* original = fixture.hudShader.Get();
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapA) == original);
-    g_activeSettings.vanillaColorGradingStrengthPercent = 50.0;
+    g_activeSettings.vanillaColorGradingLuminancePercent = 50.0;
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::lut) == g_replacements.lutSdr.Get());
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapNewB) == original);
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::taa) == original);

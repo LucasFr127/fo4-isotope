@@ -60,19 +60,26 @@ constexpr std::array kBloomControls{
         {kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent, "%.0f%%", 1.0,
             Publish::whileDragging}}};
 
-constexpr ImageControl kGradingStrength{{"grading-strength", "Grading Strength",
-    "How much of the game's color grading applies. 0% removes it."},
-    &HdrSettings::vanillaColorGradingStrengthPercent,
-    {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent, "%.0f%%", 1.0,
-        Publish::whileDragging}};
+constexpr SliderRange kGradePercent{kMinimumVanillaColorGradingPercent,
+    kMaximumVanillaColorGradingPercent, "%.0f%%", 1.0, Publish::whileDragging};
+
+constexpr std::array kGradeMasterControls{
+    ImageControl{{"grade-luminance", "Grade Luminance",
+        "How much the game's grade changes brightness. "
+        "0% keeps the original scene brightness."},
+        &HdrSettings::vanillaColorGradingLuminancePercent, kGradePercent},
+    ImageControl{{"grade-color", "Grade Color",
+        "How much the game's grade changes hue and saturation. "
+        "0% keeps the original scene colors."},
+        &HdrSettings::vanillaColorGradingColorPercent, kGradePercent}};
 
 constexpr std::array kFallbackGradeControls{
     ImageControl{{"fallback-grade-luminance", "Fallback Grade Luminance",
-        "The grade's luminance response in scenes Weather Response does not cover."},
+        "The share of Grade Luminance kept in scenes Weather Response does not cover."},
         &HdrSettings::fallbackGradeLuminancePercent,
         {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent, "%.0f%%"}},
     ImageControl{{"fallback-grade-color", "Fallback Grade Color",
-        "The grade's hue and saturation response there. 0% keeps the original scene colors."},
+        "The share of Grade Color kept in scenes Weather Response does not cover."},
         &HdrSettings::fallbackGradeColorPercent,
         {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent, "%.0f%%"}}};
 
@@ -105,7 +112,7 @@ void AddImageControls(SettingsPageBuilder& page, const std::array<ImageControl, 
 void AddGradeStrengths(SettingsPageBuilder& page)
 {
     page.Group("master", "Master", "faders");
-    (void)AddImageControl(page, kGradingStrength);
+    AddImageControls(page, kGradeMasterControls);
     page.Group("fallback-grade", "Fallback Grade", "intersect-three");
     for (const auto& control : kFallbackGradeControls)
     {

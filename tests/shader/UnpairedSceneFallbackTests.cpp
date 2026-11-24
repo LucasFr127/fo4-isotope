@@ -383,7 +383,7 @@ void CheckExclusions(Device& device)
     {
         UnpairedSceneFixture fixture(device);
         g_activeSettings = DefaultSdrSettings();
-        g_activeSettings.vanillaColorGradingStrengthPercent = 50.0;
+        g_activeSettings.vanillaColorGradingLuminancePercent = 50.0;
         g_sdrModeActive = true;
         FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
         (void)fixture.BindReplacement(Pass::lut, fixture.proxy.rtv.Get());

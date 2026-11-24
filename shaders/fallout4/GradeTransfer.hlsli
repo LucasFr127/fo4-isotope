@@ -64,6 +64,15 @@ void Fo4HdrResolveVanillaGradeRemoval(float4 nativeWeights,
     colorRemoval = dot(normalized, profileColorRemoval);
 }
 
+// Grade Luminance and Grade Color keep their share of the amounts the resolve
+// kept, so one blend applies both. Zero master removals leave them bit-exact.
+void Fo4HdrApplyGradeMaster(float luminanceMasterRemoval, float colorMasterRemoval,
+    inout float luminanceRemoval, inout float colorRemoval)
+{
+    luminanceRemoval += luminanceMasterRemoval * (1.0f - luminanceRemoval);
+    colorRemoval += colorMasterRemoval * (1.0f - colorRemoval);
+}
+
 float3 Fo4HdrApplyVanillaGradeRemoval(float3 hdr, float3 graded,
     float luminanceRemoval, float colorRemoval)
 {

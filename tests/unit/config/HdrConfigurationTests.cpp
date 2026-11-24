@@ -118,8 +118,8 @@ void TestExpectedDefaultConfiguration()
     FO4HDR_CHECK(!reparsed.value.perHue.enabled);
     FO4HDR_CHECK(reparsed.value.perHue.strengthPercent == 100.0);
     FO4HDR_CHECK(!IsPerHueEffective(reparsed.value.perHue));
-    FO4HDR_CHECK(
-        reparsed.value.vanillaColorGradingStrengthPercent == 100.0);
+    FO4HDR_CHECK(reparsed.value.vanillaColorGradingLuminancePercent == 100.0);
+    FO4HDR_CHECK(reparsed.value.vanillaColorGradingColorPercent == 100.0);
     FO4HDR_CHECK(reparsed.value.fallbackGradeLuminancePercent == 67.0);
     FO4HDR_CHECK(reparsed.value.fallbackGradeColorPercent == 67.0);
     FO4HDR_CHECK(reparsed.value.bloomStrengthPercent == 100.0);
@@ -151,16 +151,16 @@ void TestReleasedConfigurationUpgrade()
     // and ShadowLift in both profiles and Punchy's section, its SDR twin without
     // ShoulderPower.
     // Every released INI also has ContrastLookStrength and ColorResponse, now
-    // LookIntensity and Purity, and Selective Color's 23 keys, now Per Hue's, in
-    // both profiles.
+    // LookIntensity and Purity, Selective Color's 23 keys, now Per Hue's, and
+    // VanillaColorGradingStrength, now both Grade keys, in both profiles.
     auto upgradeRepairs = RepairCounts{};
     upgradeRepairs[static_cast<std::size_t>(added)] = 2 + 2 + 2 + 11;
-    upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46;
+    upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =
         ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.3.1.ini"));
     auto previousRepairs = upgradeRepairs;
-    previousRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4;
+    previousRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4 + 4;
     FO4HDR_CHECK(previous.valid && previous.rewriteNeeded);
     FO4HDR_CHECK(previous.repairs.counts == previousRepairs);
     FO4HDR_CHECK(previous.text == WithReleasedValues(ReadText("config/FO4Isotope.ini")));
@@ -379,8 +379,8 @@ void TestMinimalConfiguration()
     FO4HDR_CHECK(parsed.value.highlightSaturationPercent == 100.0);
     FO4HDR_CHECK(parsed.value.temperature == 0.0);
     FO4HDR_CHECK(parsed.value.tint == 0.0);
-    FO4HDR_CHECK(
-        parsed.value.vanillaColorGradingStrengthPercent == 100.0);
+    FO4HDR_CHECK(parsed.value.vanillaColorGradingLuminancePercent == 100.0);
+    FO4HDR_CHECK(parsed.value.vanillaColorGradingColorPercent == 100.0);
     FO4HDR_CHECK(parsed.value.fallbackGradeLuminancePercent == 67.0);
     FO4HDR_CHECK(parsed.value.fallbackGradeColorPercent == 67.0);
     FO4HDR_CHECK(parsed.value.bloomStrengthPercent == 100.0);
@@ -549,6 +549,34 @@ void TestFormerPerHueNames()
     FO4HDR_CHECK(ParseWith("[PerHue]\nAmount=45\n").value.perHue.strengthPercent == 45.0);
 }
 
+// The released Grading Strength loads into both Grade Luminance and Grade Color in
+// both profiles; a current key wins over it.
+void TestFormerGradingStrength()
+{
+    constexpr std::string_view former = "[Effects]\nVanillaColorGradingStrength=60\n"
+        "[SdrEffects]\nVanillaColorGradingStrength=40\n";
+    const auto parsed = ParseWith(former);
+    FO4HDR_CHECK(parsed.valid);
+    FO4HDR_CHECK(parsed.value.vanillaColorGradingLuminancePercent == 60.0);
+    FO4HDR_CHECK(parsed.value.vanillaColorGradingColorPercent == 60.0);
+    FO4HDR_CHECK(parsed.value.sdrSettings.vanillaColorGradingLuminancePercent == 40.0);
+    FO4HDR_CHECK(parsed.value.sdrSettings.vanillaColorGradingColorPercent == 40.0);
+    FO4HDR_CHECK(ExtraRepairs(former, renamed) == 4);
+    FO4HDR_CHECK(ExtraRepairs(former, dropped) == 0);
+    FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "Effects"), "VanillaColorGradingColor=60"));
+    FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "SdrEffects"),
+        "VanillaColorGradingLuminance=40"));
+    FO4HDR_CHECK(!parsed.text.contains("VanillaColorGradingStrength"));
+    constexpr std::string_view mixed =
+        "[Effects]\nVanillaColorGradingLuminance=70\nVanillaColorGradingStrength=60\n";
+    FO4HDR_CHECK(ParseWith(mixed).value.vanillaColorGradingLuminancePercent == 70.0);
+    FO4HDR_CHECK(ParseWith(mixed).value.vanillaColorGradingColorPercent == 60.0);
+    FO4HDR_CHECK(ExtraRepairs(mixed, dropped) == 0);
+    constexpr std::string_view current = "[Effects]\nVanillaColorGradingLuminance=70\n"
+        "VanillaColorGradingColor=50\nVanillaColorGradingStrength=60\n";
+    FO4HDR_CHECK(ExtraRepairs(current, dropped) == 1);
+}
+
 void TestToneMapperConfigurationRanges()
 {
     for (const auto parameters : {
@@ -675,8 +703,8 @@ void TestExtendedConfiguration()
     FO4HDR_CHECK(parsed.value.highlightSaturationPercent == 40.0);
     FO4HDR_CHECK(parsed.value.temperature == 20.0);
     FO4HDR_CHECK(parsed.value.tint == -30.0);
-    FO4HDR_CHECK(
-        parsed.value.vanillaColorGradingStrengthPercent == 60.0);
+    FO4HDR_CHECK(parsed.value.vanillaColorGradingLuminancePercent == 60.0);
+    FO4HDR_CHECK(parsed.value.vanillaColorGradingColorPercent == 45.0);
     FO4HDR_CHECK(parsed.value.fallbackGradeLuminancePercent == 75.0);
     FO4HDR_CHECK(parsed.value.fallbackGradeColorPercent == 40.0);
     FO4HDR_CHECK(parsed.value.bloomStrengthPercent == 75.0);
@@ -793,6 +821,7 @@ void TestConfigurationValues()
     TestFormerOperatorNames();
     TestFormerFallbackGradeNames();
     TestFormerPerHueNames();
+    TestFormerGradingStrength();
     TestOptionalDiagnosticKeys();
     TestHostedPresentationConfiguration();
     TestToneMapperConfigurationRanges();
@@ -935,7 +964,8 @@ void TestConfigurationRangeRepairs()
              "Saturation=201",
              "Temperature=-101",
              "Tint=101",
-             "VanillaColorGradingStrength=101",
+             "VanillaColorGradingLuminance=101",
+             "VanillaColorGradingColor=-1",
              "FallbackGradeLuminance=-1",
              "FallbackGradeColor=nan",
              "BloomStrength=-1",

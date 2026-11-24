@@ -346,6 +346,65 @@ std::array<ID3D11ShaderResourceView*, 8> HdrGradeIntegrationResources(
     return result;
 }
 
+struct HdrGradeMasterTarget
+{
+    Device& device;
+    ID3D11VertexShader* vertexShader;
+    ID3D11PixelShader* gradeShader;
+    std::array<ID3D11ShaderResourceView*, 8> resources;
+    std::array<ID3D11SamplerState*, 8> samplers;
+    Texture& output;
+};
+
+// Each pair is luminance then color removal: the Fallback Grade's and Grade
+// Luminance's and Grade Color's.
+[[nodiscard]] std::array<HdrGradeRgb, kWidth> RenderHdrGradeMaster(
+    const HdrGradeMasterTarget& target, float strength, const std::array<float, 2>& fallback,
+    const std::array<float, 2>& master)
+{
+    auto& gpu = *target.device.device.Get();
+    LutConstants weights{};
+    weights.values[1] = {0.1F, 0.2F, 0.3F, 0.4F};
+    const auto lutConstants = CreateConstantBuffer(gpu, weights);
+    ToneMapConstants settings{0, 1000, 203, 203, 1, 203, 0, 1};
+    settings.vanillaGradeStrength = strength;
+    settings.perHuePlaneA.alpha = fallback[0];
+    settings.perHuePlaneB.alpha = fallback[1];
+    settings.gradeLuminanceRemoval = master[0];
+    settings.gradeColorRemoval = master[1];
+    const auto constants = CreateConstantBuffer(gpu, settings);
+    ID3D11RenderTargetView* output = target.output.rtv.Get();
+    DrawFullscreen(*target.device.context.Get(), {target.vertexShader, target.gradeShader,
+        lutConstants.Get(), constants.Get(), target.resources.data(), 8, target.samplers.data(),
+        8, &output, 1});
+    return ReadHdrGradeRow(target.device, target.output);
+}
+
+// Grade Luminance and Grade Color keep their share of the Fallback Grade's
+// amounts, so together they render as one blend with the combined amounts; both
+// at 0% leave the ungraded scene.
+void VerifyHdrGradeMaster(const HdrGradeMasterTarget& target)
+{
+    constexpr std::array<float, 2> fallback{0.5F, 0.25F};
+    constexpr std::array<float, 2> master{0.4F, 0.6F};
+    std::array<float, 2> combined{};
+    for (std::size_t channel = 0; channel < combined.size(); ++channel)
+        combined[channel] = fallback[channel] + master[channel] * (1.0F - fallback[channel]);
+    const auto shared = RenderHdrGradeMaster(target, 1.0F, fallback, master);
+    const auto single = RenderHdrGradeMaster(target, 1.0F, combined, {});
+    const auto removed = RenderHdrGradeMaster(target, 1.0F, fallback, {1.0F, 1.0F});
+    const auto ungraded = RenderHdrGradeMaster(target, 0.0F, fallback, {});
+    FO4HDR_WARP_CHECK(shared != ungraded);
+    for (std::size_t pixel = 0; pixel < kWidth; ++pixel)
+        for (std::size_t channel = 0; channel < 3; ++channel)
+        {
+            const auto expected = single[pixel][channel];
+            FO4HDR_WARP_CHECK(std::abs(shared[pixel][channel] - expected) <=
+                1.0e-5 * std::max(1.0, std::abs(expected)));
+            FO4HDR_WARP_CHECK(removed[pixel][channel] == ungraded[pixel][channel]);
+        }
+}
+
 void VerifyHdrGradeCurvePacking()
 {
     // The renderer publishes the shared grading curve in b13 byte 116.
@@ -420,6 +479,8 @@ void VerifyHdrGradeTransfer(Device& device,
                 {strength, blacks, black, mix, 0, curve, blackCodes});
         }
     }
+    VerifyHdrGradeMaster({device, vertexShader, gradeShader.Get(),
+        HdrGradeIntegrationResources(scene, blackGrade, grades, false), samplers, transferred});
 }
 
 }  // namespace fo4hdr::tests::gpu

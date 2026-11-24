@@ -278,7 +278,8 @@ struct HdrSettings
     PerHueSettings perHue{};
     ColorGradingMethod colorGradingMethod{ColorGradingMethod::rgbRatio};
     ColorGradingCurve colorGradingCurve{ColorGradingCurve::gamma22};
-    double vanillaColorGradingStrengthPercent{100.0};
+    double vanillaColorGradingLuminancePercent{100.0};
+    double vanillaColorGradingColorPercent{100.0};
     double fallbackGradeLuminancePercent{67.0};
     double fallbackGradeColorPercent{67.0};
     WeatherGradeResponseSettings weatherGradeResponse{};
@@ -307,7 +308,7 @@ struct HdrSettings
 }
 
 // The Fallback Grade covers the sources the response does not, so it counts only
-// while the response is on; off leaves only Grading Strength in every scene.
+// while the response is on; off leaves only Grade Luminance and Grade Color.
 [[nodiscard]] constexpr ResolvedLutGrade EffectiveFallbackGrade(const HdrSettings& settings) noexcept
 {
     if (!EffectiveWeatherGradeResponse(settings).enabled) return {};
@@ -362,7 +363,11 @@ struct HdrSettingsMath
     double shadowsEv{};
     double saturationScale{1.0};
     double highlightSaturationScale{1.0};
+    // 1 while Grade Luminance or Grade Color is above 0: the grade methods then
+    // run at full strength, and the removals below share the grade out.
     double vanillaColorGradingBlend{1.0};
+    double gradeLuminanceRemoval{};
+    double gradeColorRemoval{};
     double fallbackGradeLuminanceRemoval{};
     double fallbackGradeColorRemoval{};
     double bloomMultiplier{1.0};

@@ -187,7 +187,8 @@ enum class SettingField : std::size_t
     perHueMagentaHue,
     perHueMagentaSaturation,
     perHueMagentaBrightness,
-    vanillaColorGradingStrength,
+    vanillaColorGradingLuminance,
+    vanillaColorGradingColor,
     fallbackGradeLuminance,
     fallbackGradeColor,
     colorGradingMethod,
@@ -377,11 +378,15 @@ constexpr SettingKey kSettingKeys[]{
         SettingProfile::shared},
     {"PerHue", "MagentaBrightness", SettingField::perHueMagentaBrightness,
         SettingProfile::shared},
-    {"Effects", "VanillaColorGradingStrength", SettingField::vanillaColorGradingStrength,
+    {"Effects", "VanillaColorGradingLuminance", SettingField::vanillaColorGradingLuminance,
         SettingProfile::shared,
-        "# 0 to 100 percent. The menu shows VanillaColorGradingStrength as Grading\n"
-        "# Strength. The Fallback Grade keys apply only while Weather Response is on,\n"
-        "# to the scenes it does not cover."},
+        "# 0 to 100 percent. The menu shows VanillaColorGradingLuminance and\n"
+        "# VanillaColorGradingColor as Grade Luminance and Grade Color. The Fallback\n"
+        "# Grade keys apply only while Weather Response is on, to the scenes it does not\n"
+        "# cover, as a share of those two.",
+        nullptr, "VanillaColorGradingStrength"},
+    {"Effects", "VanillaColorGradingColor", SettingField::vanillaColorGradingColor,
+        SettingProfile::shared, nullptr, nullptr, "VanillaColorGradingStrength"},
     {"Effects", "FallbackGradeLuminance", SettingField::fallbackGradeLuminance,
         SettingProfile::shared, nullptr, nullptr, "VanillaGradeLuminanceStrength"},
     {"Effects", "FallbackGradeColor", SettingField::fallbackGradeColor,
@@ -389,8 +394,8 @@ constexpr SettingKey kSettingKeys[]{
     {"Effects", "BloomStrength", SettingField::bloomStrength, SettingProfile::shared},
     {"WeatherLutResponse", "Enabled", SettingField::weatherEnabled, SettingProfile::shared,
         "# Weather Response: one automatic, fixed response per weather ImageSpace.\n"
-        "# While Weather Response is off, only VanillaColorGradingStrength sets how much\n"
-        "# grading applies.\n"
+        "# While Weather Response is off, only VanillaColorGradingLuminance and\n"
+        "# VanillaColorGradingColor set how much grading applies.\n"
         "# Base, Minimum and Maximum: 0 to 100 percent, Minimum not above Maximum.\n"
         "# Gain: 0 to 2. Intercept and the four weights: -1000 to 1000.\n"
         "# The menu shows Base as Baseline, Gain as Response Amount, Minimum and Maximum\n"
@@ -617,7 +622,8 @@ enum class RenderPass : std::uint8_t
         {SettingField::perHueMagentaHue, &regions[6].hueDegrees},
         {SettingField::perHueMagentaSaturation, &regions[6].saturationPercent},
         {SettingField::perHueMagentaBrightness, &regions[6].brightness},
-        {SettingField::vanillaColorGradingStrength, &configuration.vanillaColorGradingStrengthPercent},
+        {SettingField::vanillaColorGradingLuminance, &configuration.vanillaColorGradingLuminancePercent},
+        {SettingField::vanillaColorGradingColor, &configuration.vanillaColorGradingColorPercent},
         {SettingField::fallbackGradeLuminance, &configuration.fallbackGradeLuminancePercent},
         {SettingField::fallbackGradeColor, &configuration.fallbackGradeColorPercent},
         {SettingField::bloomStrength, &configuration.bloomStrengthPercent},
@@ -713,7 +719,8 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::perHueMagentaBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
     {SettingField::saturation, {kMinimumSaturationPercent, kMaximumSaturationPercent}},
     {SettingField::highlightSaturation, {kMinimumSaturationPercent, kMaximumSaturationPercent}},
-    {SettingField::vanillaColorGradingStrength, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
+    {SettingField::vanillaColorGradingLuminance, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
+    {SettingField::vanillaColorGradingColor, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::fallbackGradeLuminance, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::fallbackGradeColor, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::bloomStrength, {kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent}},

@@ -87,8 +87,8 @@ void CheckRewrittenRoundTrip(const HdrSettings& settings, const HdrInterfaceSett
 void CheckRewrittenEffects(const std::string& rewritten)
 {
     const auto effects = IniSection(rewritten, "Effects");
-    for (const auto* line : {"VanillaColorGradingStrength=100", "FallbackGradeLuminance=65",
-             "FallbackGradeColor=35", "BloomStrength=75"})
+    for (const auto* line : {"VanillaColorGradingLuminance=100", "VanillaColorGradingColor=100",
+             "FallbackGradeLuminance=65", "FallbackGradeColor=35", "BloomStrength=75"})
         FO4HDR_CHECK(HasIniLine(effects, line));
 }
 

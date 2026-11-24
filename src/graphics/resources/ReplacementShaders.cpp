@@ -299,6 +299,8 @@ void PublishReplacementConfiguration(
     bypass.perHueActive = 0U;
     bypass.perHuePlaneA[3] = 0.0F;
     bypass.perHuePlaneB[3] = 0.0F;
+    bypass.gradeLuminanceRemoval = 0.0F;
+    bypass.gradeColorRemoval = 0.0F;
     D3D11_SUBRESOURCE_DATA bypassData{&bypass, 0, 0};
     if (FAILED(device->CreateBuffer(&description, &bypassData,
             &candidate.bypassConstants)))

@@ -845,12 +845,15 @@ struct NativeGradeDraw
     ID3D11SamplerState* sampler;
     Texture& output;
     const Texture& scene;
-    std::array<Float4, kWidth> Run(float strength, float luminanceRemoval, float colorRemoval)
+    std::array<Float4, kWidth> Run(float strength, float luminanceRemoval, float colorRemoval,
+        std::array<float, 2> master = {})
     {
         ToneMapConstants settings{0, 1000, 203, 203, 1, 203, 0, 0};
         settings.vanillaGradeStrength = strength;
         settings.perHuePlaneA.alpha = luminanceRemoval;
         settings.perHuePlaneB.alpha = colorRemoval;
+        settings.gradeLuminanceRemoval = master[0];
+        settings.gradeColorRemoval = master[1];
         const auto constants = CreateConstantBuffer(*device.device.Get(), settings);
         std::array<ID3D11ShaderResourceView*, 8> resources{
             scene.srv.Get(), nullptr, nullptr, prepared.preblendSrv.Get(),
@@ -1044,6 +1047,12 @@ void VerifyNativeVanillaGradeRemoval(Device& device)
         const auto neutralized = render(1, 0, 1);
         const auto restored = render(1, 1, 0);
         CheckNativeGradeCorners({baseline, neutralized, restored}, corpus, weights[1] == 1);
+        // Grade Luminance and Grade Color keep their share of the Fallback
+        // Grade's 0.35 and 0.65, so 0.4 and 0.6 blend as 0.61 and 0.86.
+        const auto master = rendering.Run(1, 0.35F, 0.65F, {0.4F, 0.6F});
+        for (std::size_t index = 0; index < kWidth; ++index)
+            CheckNativeRemovalPixel(
+                {corpus[index], baseline[index], master[index], {0.61F, 0.86F}, index});
     }
 }
 

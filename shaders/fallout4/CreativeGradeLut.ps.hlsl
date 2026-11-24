@@ -92,6 +92,8 @@ float4 Fo4HdrGradeAndMapScene(float2 texcoord)
         Fo4HdrFallbackGradeColorRemoval,
         Fo4HdrLutProfileLuminanceRemoval,
         Fo4HdrLutProfileColorRemoval, luminanceRemoval, colorRemoval);
+    Fo4HdrApplyGradeMaster(Fo4HdrGradeLuminanceRemoval, Fo4HdrGradeColorRemoval,
+        luminanceRemoval, colorRemoval);
     result = Fo4HdrApplyVanillaGradeRemoval(
         hdrLinear, result, luminanceRemoval, colorRemoval);
     result = Fo4HdrApplyImageControls(result);

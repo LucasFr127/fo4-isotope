@@ -66,6 +66,12 @@ constexpr std::array<double, 3> kD65Xyz{
     return std::isfinite(value) && value >= minimum && value <= maximum;
 }
 
+// Grade Luminance and Color and both Fallback Grade amounts share one range.
+[[nodiscard]] constexpr bool InGradingRange(double percent) noexcept
+{
+    return InRange(percent, kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent);
+}
+
 [[nodiscard]] std::array<double, 2> PlanckianXy(
     double kelvin) noexcept
 {
@@ -301,16 +307,10 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
 {
     if (!ValidatePerHueSettings(settings.perHue))
         return HdrSettingsValidationError::perHueOutOfRange;
-    if (!InRange(settings.vanillaColorGradingStrengthPercent,
-            kMinimumVanillaColorGradingPercent,
-            kMaximumVanillaColorGradingPercent))
-        return HdrSettingsValidationError::vanillaColorGradingOutOfRange;
-    if (!InRange(settings.fallbackGradeLuminancePercent,
-            kMinimumVanillaColorGradingPercent,
-            kMaximumVanillaColorGradingPercent) ||
-        !InRange(settings.fallbackGradeColorPercent,
-            kMinimumVanillaColorGradingPercent,
-            kMaximumVanillaColorGradingPercent))
+    const std::array gradingPercents{settings.vanillaColorGradingLuminancePercent,
+        settings.vanillaColorGradingColorPercent, settings.fallbackGradeLuminancePercent,
+        settings.fallbackGradeColorPercent};
+    if (!std::ranges::all_of(gradingPercents, InGradingRange))
         return HdrSettingsValidationError::vanillaColorGradingOutOfRange;
     if (!ValidateWeatherGradeResponseSettings(settings.weatherGradeResponse))
         return HdrSettingsValidationError::weatherGradeResponseInvalid;
@@ -360,8 +360,12 @@ HdrSettingsMath DeriveHdrSettingsMath(
         settings.shadows / 100.0 * kMaximumSelectiveExposureEv;
     result.saturationScale = settings.saturationPercent / 100.0;
     result.highlightSaturationScale = settings.highlightSaturationPercent / 100.0;
-    result.vanillaColorGradingBlend =
-        settings.vanillaColorGradingStrengthPercent / 100.0;
+    // The grade methods run at full strength; Grade Luminance and Color share it out.
+    const auto anyGrade = settings.vanillaColorGradingLuminancePercent > 0.0 ||
+        settings.vanillaColorGradingColorPercent > 0.0;
+    result.vanillaColorGradingBlend = anyGrade ? 1.0 : 0.0;
+    result.gradeLuminanceRemoval = 1.0 - settings.vanillaColorGradingLuminancePercent / 100.0;
+    result.gradeColorRemoval = 1.0 - settings.vanillaColorGradingColorPercent / 100.0;
     const auto fallback = EffectiveFallbackGrade(settings);
     result.fallbackGradeLuminanceRemoval = 1.0 - fallback.luminancePercent / 100.0;
     result.fallbackGradeColorRemoval = 1.0 - fallback.colorPercent / 100.0;
@@ -402,8 +406,10 @@ bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
 bool SdrGradeControlsNeutral(const HdrSettings& settings) noexcept
 {
     // With the response off, the Fallback Grade does not count.
-    return settings.vanillaColorGradingStrengthPercent == 100.0 &&
-        !EffectiveWeatherGradeResponse(settings).enabled;
+    const std::array neutral{settings.vanillaColorGradingLuminancePercent == 100.0,
+        settings.vanillaColorGradingColorPercent == 100.0,
+        !EffectiveWeatherGradeResponse(settings).enabled};
+    return std::ranges::find(neutral, false) == neutral.end();
 }
 
 void LimitWhiteLevelsToPeak(HdrSettings& settings) noexcept

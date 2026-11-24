@@ -321,8 +321,8 @@ bool ValidateLutProfileIdentity(ID3D11DeviceContext* context, const NativeLutObs
 bool ReportResponseOff() noexcept
 {
     if (EffectiveWeatherGradeResponse(g_activeSettings).enabled) return false;
-    g_lutInspectorStatus = {"Weather Response is off; only Grading Strength sets how much "
-        "grading applies."};
+    g_lutInspectorStatus = {"Weather Response is off; only Grade Luminance and Grade Color set "
+        "how much grading applies."};
     g_lutInspectorFallbackReasons.fill("Weather Response is off");
     return true;
 }

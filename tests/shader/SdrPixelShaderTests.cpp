@@ -374,6 +374,34 @@ void VerifySdrVaryingGradeLuts(Device& device, ID3D11VertexShader* vertexShader,
     }
 }
 
+// The removals are the Fallback Grade's; Grade Luminance's and Grade Color's,
+// in master, keep their share of them.
+struct SdrGradeCase
+{
+    std::string_view label;
+    float strength;
+    float luminanceRemoval;
+    float colorRemoval;
+    std::array<float, 2> master{};
+};
+
+// Full strength without removal returns the codes; anything else blends by
+// strength in display light, then applies the combined removals.
+[[nodiscard]] NativeGradeRgb ExpectedSdrGrade(
+    const NativeGradeRgb& display, const NativeGradeRgb& codes, const SdrGradeCase& test)
+{
+    const double luminanceRemoval =
+        test.luminanceRemoval + test.master[0] * (1.0F - test.luminanceRemoval);
+    const double colorRemoval = test.colorRemoval + test.master[1] * (1.0F - test.colorRemoval);
+    if (test.strength >= 1.0F && std::max(luminanceRemoval, colorRemoval) <= 0.0) return codes;
+    NativeGradeRgb graded{};
+    for (std::size_t channel = 0; channel < 3; ++channel)
+        graded[channel] = display[channel] +
+            test.strength * (std::pow(codes[channel], 2.2) - display[channel]);
+    return EncodeGamma22(
+        ApplyVanillaGradeRemovalOracle(display, graded, luminanceRemoval, colorRemoval));
+}
+
 void VerifySdrGradeLutPixelShader(Device& device, ID3D11VertexShader* vertexShader,
     ID3D11SamplerState* sceneSampler)
 {
@@ -395,15 +423,19 @@ void VerifySdrGradeLutPixelShader(Device& device, ID3D11VertexShader* vertexShad
         0.25 * firstCode.green + 0.75 * secondCode.green,
         0.25 * firstCode.blue + 0.75 * secondCode.blue};
 
-    struct Case { std::string_view label; float strength; float luminanceRemoval; float colorRemoval; };
+    using Case = SdrGradeCase;
     for (const Case test : {Case{"default", 1.0F, 0.0F, 0.0F}, Case{"strength 0", 0.0F, 0.0F, 0.0F},
              Case{"strength half", 0.5F, 0.0F, 0.0F}, Case{"full removal", 1.0F, 1.0F, 1.0F},
-             Case{"luminance removal", 1.0F, 0.5F, 0.0F}, Case{"color removal", 1.0F, 0.0F, 0.75F}})
+             Case{"luminance removal", 1.0F, 0.5F, 0.0F}, Case{"color removal", 1.0F, 0.0F, 0.75F},
+             Case{"grade master", 1.0F, 0.5F, 0.25F, {0.4F, 0.6F}},
+             Case{"grade master 0%", 1.0F, 0.0F, 0.0F, {1.0F, 1.0F}}})
     {
         auto settings = NeutralSdrConstants();
         settings.vanillaGradeStrength = test.strength;
         settings.perHuePlaneA.alpha = test.luminanceRemoval;
         settings.perHuePlaneB.alpha = test.colorRemoval;
+        settings.gradeLuminanceRemoval = test.master[0];
+        settings.gradeColorRemoval = test.master[1];
         const auto settingsBuffer = CreateConstantBuffer(d3d, settings);
         std::array<ID3D11ShaderResourceView*, 7> resources{scene.srv.Get(), nullptr, nullptr,
             first.srv.Get(), second.srv.Get(), identity.srv.Get(), identity.srv.Get()};
@@ -416,19 +448,7 @@ void VerifySdrGradeLutPixelShader(Device& device, ID3D11VertexShader* vertexShad
         for (std::size_t sample = 0; sample < kWidth; ++sample)
         {
             const auto& input = displayPixels[sample];
-            const NativeGradeRgb display = SdrLutDisplay(input);
-            NativeGradeRgb expected = codes;
-            const bool blended = test.strength < 1.0F || test.luminanceRemoval > 0.0F ||
-                test.colorRemoval > 0.0F;
-            if (blended)
-            {
-                NativeGradeRgb graded{};
-                for (std::size_t channel = 0; channel < 3; ++channel)
-                    graded[channel] = display[channel] + test.strength *
-                        (std::pow(codes[channel], 2.2) - display[channel]);
-                expected = EncodeGamma22(ApplyVanillaGradeRemovalOracle(
-                    display, graded, test.luminanceRemoval, test.colorRemoval));
-            }
+            const auto expected = ExpectedSdrGrade(SdrLutDisplay(input), codes, test);
             CheckPixel(pixels[sample], expected, {test.label, sample});
             FO4HDR_WARP_CHECK(pixels[sample].alpha == input.alpha);
         }

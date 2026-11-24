@@ -35,6 +35,8 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target0
         Fo4HdrFallbackGradeColorRemoval,
         Fo4HdrLutProfileLuminanceRemoval,
         Fo4HdrLutProfileColorRemoval, luminanceRemoval, colorRemoval);
+    Fo4HdrApplyGradeMaster(Fo4HdrGradeLuminanceRemoval, Fo4HdrGradeColorRemoval,
+        luminanceRemoval, colorRemoval);
     result = Fo4HdrApplyVanillaGradeRemoval(
         hdrLinear, result, luminanceRemoval, colorRemoval);
     result = Fo4HdrApplyImageControls(result);

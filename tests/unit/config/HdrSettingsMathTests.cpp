@@ -150,7 +150,9 @@ void TestSdrProfileDefaults()
                  s.perHue.regions[2].brightness = 10.0;
              }}})
         FO4HDR_CHECK(sceneOnly(edit));
-    for (const Edit edit : {Edit{[](HdrSettings& s) { s.vanillaColorGradingStrengthPercent = 50.0; }},
+    for (const Edit edit : {
+             Edit{[](HdrSettings& s) { s.vanillaColorGradingLuminancePercent = 50.0; }},
+             Edit{[](HdrSettings& s) { s.vanillaColorGradingColorPercent = 50.0; }},
              Edit{[](HdrSettings& s) { s.weatherGradeResponse.enabled = true; }}})
         FO4HDR_CHECK(gradeOnly(edit));
     // Enabled Per Hue with neutral regions has no effect to draw.
@@ -362,6 +364,8 @@ void TestDefaultSettingsMath()
     FO4HDR_CHECK(derived.saturationScale == 1.0);
     FO4HDR_CHECK(derived.highlightSaturationScale == 1.0);
     FO4HDR_CHECK(derived.vanillaColorGradingBlend == 1.0);
+    FO4HDR_CHECK(derived.gradeLuminanceRemoval == 0.0);
+    FO4HDR_CHECK(derived.gradeColorRemoval == 0.0);
     FO4HDR_CHECK(test::Approx(derived.fallbackGradeLuminanceRemoval, 0.33, 1.0e-15));
     FO4HDR_CHECK(test::Approx(derived.fallbackGradeColorRemoval, 0.33, 1.0e-15));
     FO4HDR_CHECK(derived.bloomMultiplier == 1.0);
@@ -382,7 +386,8 @@ void TestAdjustedSettingsMath()
     adjusted.shadows = -50.0;
     adjusted.saturationPercent = 0.0;
     adjusted.highlightSaturationPercent = 150.0;
-    adjusted.vanillaColorGradingStrengthPercent = 25.0;
+    adjusted.vanillaColorGradingLuminancePercent = 25.0;
+    adjusted.vanillaColorGradingColorPercent = 0.0;
     adjusted.fallbackGradeLuminancePercent = 25.0;
     adjusted.fallbackGradeColorPercent = 75.0;
     adjusted.bloomStrengthPercent = 50.0;
@@ -394,17 +399,24 @@ void TestAdjustedSettingsMath()
     FO4HDR_CHECK(adjustedMath.shadowsEv == -1.0);
     FO4HDR_CHECK(adjustedMath.saturationScale == 0.0);
     FO4HDR_CHECK(adjustedMath.highlightSaturationScale == 1.5);
-    FO4HDR_CHECK(adjustedMath.vanillaColorGradingBlend == 0.25);
+    FO4HDR_CHECK(adjustedMath.vanillaColorGradingBlend == 1.0);
+    FO4HDR_CHECK(adjustedMath.gradeLuminanceRemoval == 0.75);
+    FO4HDR_CHECK(adjustedMath.gradeColorRemoval == 1.0);
     FO4HDR_CHECK(adjustedMath.fallbackGradeLuminanceRemoval == 0.75);
     FO4HDR_CHECK(adjustedMath.fallbackGradeColorRemoval == 0.25);
     FO4HDR_CHECK(adjustedMath.bloomMultiplier == 0.5);
-    // With the response off, only Grading Strength remains.
+    // With the response off, only Grade Luminance and Grade Color remain.
     auto responseOff = adjusted;
     responseOff.weatherGradeResponse.enabled = false;
     const auto offMath = DeriveHdrSettingsMath(responseOff);
     FO4HDR_CHECK(offMath.fallbackGradeLuminanceRemoval == 0.0);
     FO4HDR_CHECK(offMath.fallbackGradeColorRemoval == 0.0);
-    FO4HDR_CHECK(offMath.vanillaColorGradingBlend == 0.25);
+    FO4HDR_CHECK(offMath.vanillaColorGradingBlend == 1.0);
+    FO4HDR_CHECK(offMath.gradeLuminanceRemoval == 0.75);
+    // Both at 0% leave nothing to blend, so the methods skip the grade.
+    auto noGrade = adjusted;
+    noGrade.vanillaColorGradingLuminancePercent = 0.0;
+    FO4HDR_CHECK(DeriveHdrSettingsMath(noGrade).vanillaColorGradingBlend == 0.0);
     for (const auto strength : {0.0, 100.0})
     {
         HdrSettings bloomOnly{};
@@ -631,7 +643,9 @@ void TestSettingsValidation()
         HdrSettingsValidationError::temperatureOutOfRange);
     check(&HdrSettings::tint, 100.01,
         HdrSettingsValidationError::tintOutOfRange);
-    check(&HdrSettings::vanillaColorGradingStrengthPercent, 100.01,
+    check(&HdrSettings::vanillaColorGradingLuminancePercent, 100.01,
+        HdrSettingsValidationError::vanillaColorGradingOutOfRange);
+    check(&HdrSettings::vanillaColorGradingColorPercent, nan,
         HdrSettingsValidationError::vanillaColorGradingOutOfRange);
     check(&HdrSettings::fallbackGradeLuminancePercent, -0.01,
         HdrSettingsValidationError::vanillaColorGradingOutOfRange);

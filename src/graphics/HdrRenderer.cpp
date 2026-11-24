@@ -392,7 +392,9 @@ namespace {
             perHue.planeA[0], perHue.planeA[1], perHue.planeA[2]),
         .perHuePlaneB = OperatorColorVector(
             perHue.planeB[0], perHue.planeB[1], perHue.planeB[2]),
-        .highlightSaturationScale = static_cast<float>(math.highlightSaturationScale)
+        .highlightSaturationScale = static_cast<float>(math.highlightSaturationScale),
+        .gradeLuminanceRemoval = static_cast<float>(math.gradeLuminanceRemoval),
+        .gradeColorRemoval = static_cast<float>(math.gradeColorRemoval)
     };
     for (std::size_t index = 0; index < kPerHueRegionCount; ++index)
         settings.perHueRegions[index] = OperatorColorVector(

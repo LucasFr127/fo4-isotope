@@ -65,11 +65,12 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float4 Fo4HdrLutProfileLuminanceRemoval;
     float4 Fo4HdrLutProfileColorRemoval;
 
-    // c19: profile activity, highlight saturation and explicit ABI padding.
+    // c19: profile activity, highlight saturation and the Grade Luminance and
+    // Grade Color removal amounts, 1 - value, so zero is the 100% default.
     uint Fo4HdrLutProfilesActive;
     float Fo4HdrHighlightSaturation;
-    uint Fo4HdrLutProfilesReserved1;
-    uint Fo4HdrLutProfilesReserved2;
+    float Fo4HdrGradeLuminanceRemoval;
+    float Fo4HdrGradeColorRemoval;
 }
 
 #endif

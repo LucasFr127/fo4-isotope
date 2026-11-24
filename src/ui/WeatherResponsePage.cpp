@@ -263,8 +263,8 @@ void AddEnabled(SettingsPageBuilder& page)
     page.Group("master", "Master", "faders");
     auto& enabled = page.Toggle({"weather-enabled", "Enabled",
         "Sets the grade's luminance and color response per weather ImageSpace. "
-        "Other scenes use the Fallback Grade settings. When off, only Grading Strength "
-        "sets how much grading applies."},
+        "Other scenes use the Fallback Grade settings. When off, only Grade Luminance and "
+        "Grade Color set how much grading applies."},
         [](HdrSettings& settings) -> bool& { return settings.weatherGradeResponse.enabled; });
     enabled.binding.get = [] { return dmui::SettingValue{ResponseActive()}; };
     enabled.isEnabled = [] { return !OperatorForcesWeatherResponse(Draft()); };

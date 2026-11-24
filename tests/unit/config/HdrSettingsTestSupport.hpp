@@ -75,7 +75,8 @@ ColorGradingMethod=Affine
 ColorGradingCurve=sRGB
 GradeTransfer=PreserveHDRColor
 [Effects]
-VanillaColorGradingStrength=60
+VanillaColorGradingLuminance=60
+VanillaColorGradingColor=45
 FallbackGradeLuminance=75
 FallbackGradeColor=40
 BloomStrength=75
