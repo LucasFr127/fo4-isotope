@@ -332,6 +332,43 @@ void CheckShapingAloneIsExact(const ColorTarget& target)
         FO4HDR_WARP_CHECK(row.actual[i] == row.source[i]);
 }
 
+// One pixel above 100%: no negative channel, Oklab lightness and hue kept, and a
+// chroma from the input's up to the request; a color at the gamut edge keeps its own.
+void CheckPerceptualBoundPixel(const NativeGradeRgb& source, const NativeGradeRgb& actual,
+    double scale, bool atGamutEdge)
+{
+    const auto before = OklabFromBt709(source);
+    const auto after = OklabFromBt709(actual);
+    const double chromaBefore = std::hypot(before[1], before[2]);
+    const double chromaAfter = std::hypot(after[1], after[2]);
+    const double chromaLimit = (atGamutEdge ? 1.0 : scale) * chromaBefore;
+    FO4HDR_WARP_CHECK(*std::ranges::min_element(actual) >= 0.0);
+    FO4HDR_WARP_CHECK(std::abs(after[0] - before[0]) <= 2.0e-5 * before[0] + 1.0e-6);
+    FO4HDR_WARP_CHECK(std::abs(std::remainder(std::atan2(after[2], after[1]) -
+        std::atan2(before[2], before[1]), 2.0 * std::numbers::pi)) <= 1.0e-3);
+    FO4HDR_WARP_CHECK(chromaAfter >= chromaBefore * (1.0 - 1.0e-4));
+    FO4HDR_WARP_CHECK(chromaAfter <= chromaLimit * (1.0 + 1.0e-4));
+}
+
+// Above 100%, Perceptual gives up only the chroma that would leave BT.709, so the
+// primaries keep theirs and no hue moves.
+void CheckPerceptualBound(const ColorTarget& target)
+{
+    constexpr std::array<Float4, kWidth> inputs{{
+        {1, 0, 0, 1}, {0, 1, 0, 1}, {0, 0, 1, 1}, {0.0625F, 0.0625F, 0.875F, 1},
+        {0.875F, 0.3125F, 0.0625F, 1}, {4, 0.5F, 0.1875F, 1}, {0.03125F, 0.375F, 0.3125F, 1},
+        {0.625F, 0.375F, 0.3125F, 1}}};
+    for (const float scale : {1.5F, 2.0F})
+    {
+        auto settings = ImageOnlySettings();
+        settings.saturationMethod = 1U;
+        settings.saturation = scale;
+        const auto row = RenderColorRow(target, inputs, settings);
+        for (std::size_t i = 0; i < kWidth; ++i)
+            CheckPerceptualBoundPixel(row.source[i], row.actual[i], scale, i < 3);
+    }
+}
+
 // Every control at a strong setting keeps FP16's largest values finite and contained.
 void CheckLargeValues(const ColorTarget& target)
 {
@@ -365,6 +402,7 @@ void VerifyColorControls(Device& device, ID3D11VertexShader* vertexShader,
     CheckColorBalance(target);
     CheckContrastPivot(target);
     CheckPerceptualSaturation(target);
+    CheckPerceptualBound(target);
     CheckColorBoost(target);
     CheckDensity(target);
     CheckSplitTone(target);

@@ -7,8 +7,9 @@
 // Retains the origin and notices of the containing creative-grade adaptation.
 // Modification: extract its project-authored image controls for both grade methods.
 // Upstream: clshortfuse/renodx@9ac0ad2f0e4a7a28fcdd0c0ece912b5ac4772e27/src/shaders/color/oklab.hlsl
-// and src/shaders/colorgrade.hlsl Saturation(). Modification: Perceptual saturation
-// mixes toward the gray of the same lightness instead of RenoDX's AP1 clamp.
+// and src/shaders/colorgrade.hlsl Saturation(). Modification: in place of RenoDX's
+// AP1 clamp, Perceptual saturation stays within BT.709 by reducing chroma at
+// constant Oklab lightness and hue.
 // Upstream: CeeJayDK/SweetFX@93ddf39b357f5da534ed6d34ba4ec8cc7dcfa361/Shaders/SweetFX/Vibrance.fx.
 // Modification: Color Boost measures saturation relative to the largest channel and
 // only boosts.
@@ -179,19 +180,35 @@ float3 Fo4HdrBt709FromOklab(float3 lab)
     return mul(kToBt709, lms * lms * lms);
 }
 
-// Perceptual saturation scales Oklab a and b at constant lightness. A negative
-// channel mixes the result toward the gray of the same lightness until none is.
+float Fo4HdrSmallestChannel(float3 color)
+{
+    return min(color.r, min(color.g, color.b));
+}
+
+// Perceptual saturation scales Oklab a and b at constant lightness, as RenoDX's
+// Saturation() does. Where that leaves BT.709, the chroma scale is bisected back
+// toward the input's until no channel is negative, so lightness and hue stay and
+// colors at the gamut edge keep their chroma.
 float3 Fo4HdrPerceptualSaturation(float3 color, float scale)
 {
-    float3 lab = Fo4HdrOklabFromBt709(color);
-    lab.yz *= scale;
-    const float3 result = Fo4HdrBt709FromOklab(lab);
-    const float gray = lab.x * lab.x * lab.x;
-    float keep = 1.0f;
-    [unroll] for (uint channel = 0; channel < 3; ++channel)
-        if (result[channel] < 0.0f)
-            keep = min(keep, gray / max(gray - result[channel], 1.0e-6f));
-    return gray + (result - gray) * keep;
+    const float3 lab = Fo4HdrOklabFromBt709(color);
+    float3 result = Fo4HdrBt709FromOklab(float3(lab.x, lab.yz * scale));
+    [branch] if (Fo4HdrSmallestChannel(result) < 0.0f)
+    {
+        // The input's own chroma, scale 1, is in gamut; the request is not.
+        float inside = 1.0f;
+        float outside = scale;
+        [loop] for (uint step = 0; step < 12; ++step)
+        {
+            const float middle = 0.5f * (inside + outside);
+            const bool fits = Fo4HdrSmallestChannel(
+                Fo4HdrBt709FromOklab(float3(lab.x, lab.yz * middle))) >= 0.0f;
+            inside = fits ? middle : inside;
+            outside = fits ? outside : middle;
+        }
+        result = max(Fo4HdrBt709FromOklab(float3(lab.x, lab.yz * inside)), 0.0f);
+    }
+    return result;
 }
 
 // Luminance saturation scales chroma around BT.709 luminance.
