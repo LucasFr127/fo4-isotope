@@ -157,6 +157,7 @@ void CheckRejectedArguments()
     const std::array invalid{
         std::vector<std::string>{"shader-tests", "--filter"},
         std::vector<std::string>{"shader-tests", "--operator"},
+        std::vector<std::string>{"shader-tests", "--hardware", "--adapter"},
         std::vector<std::string>{"shader-tests", "--unknown"}};
     for (auto arguments : invalid)
     {

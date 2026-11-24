@@ -251,6 +251,14 @@ void TestSdrProfileRanges()
     FO4HDR_CHECK(sdr("[SdrPerHue]\nRedSaturation=151\n").perHue.regions[0]
         .saturationPercent == kMaximumPerHueSaturationPercent);
     FO4HDR_CHECK(sdr("[SdrPerHue]\nValueMask=-101\n").perHue.valueMask == kMinimumPerHueMask);
+    FO4HDR_CHECK(sdr("[SdrPerHue]\nHueRange=101\n").perHue.hueRangePercent ==
+        kMaximumPerHueHueRangePercent);
+    FO4HDR_CHECK(sdr("[SdrImage]\nContrastMidpointEV=3.01\n").contrastMidpointEv ==
+        kMaximumContrastMidpointEv);
+    FO4HDR_CHECK(sdr("[SdrImage]\nColorBoost=-1\n").colorBoostPercent == kMinimumColorPercent);
+    FO4HDR_CHECK(sdr("[SdrImage]\nDensity=101\n").densityPercent == kMaximumColorPercent);
+    FO4HDR_CHECK(sdr("[SdrImage]\nOffsetRed=0.06\n").colorBalance[0].offset ==
+        kMaximumColorBalanceOffset);
     FO4HDR_CHECK(!sdr("[SdrWeatherLutResponse]\nEnabled=2\n").weatherGradeResponse.enabled);
     FO4HDR_CHECK(ExtraRepairs("[SdrWeatherLutResponse]\nEnabled=2\n", defaulted) == 1);
     FO4HDR_CHECK(!ParseWith("[General]\nSdrEnabled=off\n").value.sdrEnabled);
@@ -991,6 +999,7 @@ void TestConfigurationRangeRepairs()
              "ShadowContrast=-51",
              "HighlightContrast=101",
              "ContrastMidpointEV=nan",
+             "ContrastMidpointEV=3.01",
              "ColorBoost=101",
              "Density=-1",
              "DensityRange=101",
