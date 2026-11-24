@@ -703,7 +703,7 @@ void TestColorControlsValidation()
              Case{[](HdrSettings& s) { s.colorBoostPercent = 100.01; },
                  Error::colorBoostOutOfRange},
              Case{[](HdrSettings& s) { s.densityPercent = -0.01; }, Error::densityOutOfRange},
-             Case{[](HdrSettings& s) { s.densityRange = 100.01; }, Error::densityOutOfRange},
+             Case{[](HdrSettings& s) { s.densityRange = 100.01; }, Error::densityRangeOutOfRange},
              Case{[](HdrSettings& s) { s.splitTone.shadowHueDegrees = 360.01; },
                  Error::splitToneOutOfRange},
              Case{[](HdrSettings& s) { s.splitTone.highlightStrengthPercent = -1.0; },

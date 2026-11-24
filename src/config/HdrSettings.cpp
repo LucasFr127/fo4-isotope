@@ -403,7 +403,7 @@ HdrSettingsValidationError ValidateHdrColors(const HdrSettings& settings) noexce
         {&HdrSettings::densityPercent, kMinimumColorPercent, kMaximumColorPercent,
             HdrSettingsValidationError::densityOutOfRange},
         {&HdrSettings::densityRange, kMinimumImageAdjustment, kMaximumImageAdjustment,
-            HdrSettingsValidationError::densityOutOfRange},
+            HdrSettingsValidationError::densityRangeOutOfRange},
     };
     if (const auto error = ValidateNumericRules(settings, rules);
         error != HdrSettingsValidationError::none) return error;

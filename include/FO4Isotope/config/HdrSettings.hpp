@@ -413,6 +413,7 @@ enum class HdrSettingsValidationError : std::uint8_t
     unsupportedSaturationMethod,
     colorBoostOutOfRange,
     densityOutOfRange,
+    densityRangeOutOfRange,
     splitToneOutOfRange,
     colorBalanceOutOfRange,
     toneMapperParametersOutOfRange,
