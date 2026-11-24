@@ -796,6 +796,8 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::gt7ColorBlend, {kMinimumGt7ColorBlend, kMaximumGt7ColorBlend}},
     {SettingField::perHueStrength, {kMinimumPerHueStrengthPercent, kMaximumPerHueStrengthPercent}},
     {SettingField::perHueHueRange, {kMinimumPerHueHueRangePercent, kMaximumPerHueHueRangePercent}},
+    {SettingField::perHueSaturationMask, {kMinimumPerHueMask, kMaximumPerHueMask}},
+    {SettingField::perHueValueMask, {kMinimumPerHueMask, kMaximumPerHueMask}},
     {SettingField::perHueRedHue, {kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees}},
     {SettingField::perHueOrangeHue, {kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees}},
     {SettingField::perHueYellowHue, {kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees}},
