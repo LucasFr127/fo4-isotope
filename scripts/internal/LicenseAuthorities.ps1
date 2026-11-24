@@ -187,6 +187,68 @@ function Assert-Fo4HdrSmoothTetraAuthority {
     }
 }
 
+function Test-Fo4HdrSourceFilesMismatch {
+    param($Actual, [object[]]$Expected)
+    $files = @($Actual.sourceFiles)
+    if ($files.Count -ne $Expected.Count) { return $true }
+    for ($index = 0; $index -lt $Expected.Count; ++$index) {
+        if ($files[$index].path -cne $Expected[$index].Path -or
+            $files[$index].sha256 -cne $Expected[$index].Sha256) { return $true }
+    }
+    return $false
+}
+
+function Assert-Fo4HdrNoticeIdentities {
+    param([string]$Name, [string[]]$Identities)
+    foreach ($identity in $Identities) {
+        if (-not $noticesText.Contains($identity, [StringComparison]::Ordinal)) {
+            throw "$Name notice is missing: $identity"
+        }
+    }
+}
+
+function Assert-Fo4HdrPinnedAdaptation {
+    param([string]$Name, $Actual, [Collections.IDictionary]$Identity, [object[]]$Files)
+    if (-not (Test-Fo4HdrIdentityFields $Actual $Identity) -or
+        (Test-Fo4HdrSourceFilesMismatch $Actual $Files)) {
+        throw "The locked $Name authority changed."
+    }
+}
+
+# The image controls' utility-dctls and SweetFX sources.
+function Assert-Fo4HdrImageControlAuthorities {
+    Assert-Fo4HdrPinnedAdaptation "utility-dctls image-control" $lock.utilityDctlsImageControls `
+        ([ordered]@{
+            status = "adapted"
+            sourceRepository = "https://github.com/thatcherfreeman/utility-dctls.git"
+            sourceCommit = "e78315c3600e23409f0f0cd7e1212af73323cbcb"
+            license = "MIT"
+            licensePath = "LICENSE"
+            licenseSha256 = "3b78284da28dedb1c33ff27961a9dede3e030bc3fdfeae2400afe4b22e6f87aa"
+        }) @(
+        @{ Path = "Operations/Luminance Qualifier.dctl"
+            Sha256 = "b4330096862817c4298a5892d10ada8cadcdb84802e66cd98734f3cfbe446f78" },
+        @{ Path = "Effects/Subtractive Saturation.dctl"
+            Sha256 = "762741f372d13e42d0e9b6b25d240548d45e52dd59155ebb98752d8729f1cbb8" },
+        @{ Path = "Effects/LGGO Temperature Tint.dctl"
+            Sha256 = "377cb4d6e55e5a63cd843cb2e066db8c409233fc45eb26a6c5970ae378a90faa" })
+    Assert-Fo4HdrNoticeIdentities "utility-dctls image-control" @(
+        "Subtractive Saturation.dctl", "Luminance Qualifier.dctl",
+        "LGGO Temperature Tint.dctl", "Copyright (c) 2023 Thatcher Freeman")
+    Assert-Fo4HdrPinnedAdaptation "SweetFX Vibrance" $lock.sweetFxVibrance ([ordered]@{
+            status = "adapted"
+            sourceRepository = "https://github.com/CeeJayDK/SweetFX.git"
+            sourceCommit = "93ddf39b357f5da534ed6d34ba4ec8cc7dcfa361"
+            license = "MIT"
+            licensePath = "LICENSE"
+            licenseSha256 = "9b2e0b3ff53493f211e39390947716cd16ee559303dac0713ad4b12228dbce51"
+        }) @(
+        @{ Path = "Shaders/SweetFX/Vibrance.fx"
+            Sha256 = "b9189a28ca4a645a0e188f8396c81889d217e3c706e8900dfe6594d43e7c33eb" })
+    Assert-Fo4HdrNoticeIdentities "SweetFX Vibrance" @(
+        "Shaders/SweetFX/Vibrance.fx", "Copyright (c) 2014 CeeJayDK", "The MIT License (MIT)")
+}
+
 function Assert-Fo4HdrGt7SourceFiles {
     foreach ($requiredPath in @(
             $gt7SourceRelative,

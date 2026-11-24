@@ -51,6 +51,29 @@ try {
     if (-not $invalidRejected) {
         throw "Invalid UTF-8 was accepted."
     }
+
+    # The pinned image-control sources accept the lock and notices as they are and
+    # reject a changed hash, a dropped source file and a missing notice line.
+    $lockText = Get-Content (Join-Path $repoRoot "versions.lock.json") -Raw
+    $noticesSource = Get-Content (Join-Path $repoRoot "THIRD_PARTY_NOTICES.md") -Raw
+    $noticesText = $noticesSource
+    $lock = $lockText | ConvertFrom-Json
+    Assert-Fo4HdrImageControlAuthorities
+    foreach ($case in @("hash", "file", "notice")) {
+        $lock = $lockText | ConvertFrom-Json
+        $noticesText = $noticesSource
+        switch ($case) {
+            "hash" { $lock.sweetFxVibrance.sourceFiles[0].sha256 = "0" * 64 }
+            "file" {
+                $lock.utilityDctlsImageControls.sourceFiles =
+                    @($lock.utilityDctlsImageControls.sourceFiles[0])
+            }
+            "notice" { $noticesText = $noticesSource.Replace("LGGO Temperature Tint.dctl", "") }
+        }
+        $rejected = $false
+        try { Assert-Fo4HdrImageControlAuthorities } catch { $rejected = $true }
+        if (-not $rejected) { throw "The image-control authority accepted a changed $case." }
+    }
 }
 finally {
     if (Test-Path -LiteralPath $tempRoot) {

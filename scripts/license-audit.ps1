@@ -538,6 +538,8 @@ if ($lock.gt7.status -eq "imported" -and
 
 Assert-Fo4HdrSmoothTetraAuthority
 
+Assert-Fo4HdrImageControlAuthorities
+
 $expectedGplHash =
 "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
 $expectedApacheHash =
