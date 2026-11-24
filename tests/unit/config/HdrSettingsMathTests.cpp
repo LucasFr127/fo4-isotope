@@ -88,6 +88,19 @@ void CheckFallbackGradeNeedsResponse(const HdrSettings& sdr)
     FO4HDR_CHECK(EffectiveFallbackGrade(fallbackOnly) == (ResolvedLutGrade{90.0, 0.0}));
 }
 
+// Edits with nothing to draw keep the SDR scene pass neutral.
+void CheckSdrEditsWithoutEffect(const HdrSettings& sdr)
+{
+    // Enabled Per Hue with neutral regions has no effect to draw.
+    auto perHue = sdr;
+    perHue.perHue.enabled = true;
+    FO4HDR_CHECK(SdrSceneControlsNeutral(perHue));
+    // Contrast Midpoint alone only moves the pivot.
+    auto midpoint = sdr;
+    midpoint.contrastMidpointEv = 1.0;
+    FO4HDR_CHECK(SdrSceneControlsNeutral(midpoint));
+}
+
 void TestSdrProfileDefaults()
 {
     const auto sdr = DefaultSdrSettings();
@@ -138,6 +151,8 @@ void TestSdrProfileDefaults()
              }},
              Edit{[](HdrSettings& s) { s.bloomStrengthPercent = 99.0; }},
              Edit{[](HdrSettings& s) { s.contrast = 1.0; }},
+             Edit{[](HdrSettings& s) { s.shadowContrast = 1.0; }},
+             Edit{[](HdrSettings& s) { s.highlightContrast = -1.0; }},
              Edit{[](HdrSettings& s) { s.blacks = -1.0; }},
              Edit{[](HdrSettings& s) { s.highlights = 1.0; }},
              Edit{[](HdrSettings& s) { s.shadows = 1.0; }},
@@ -155,10 +170,7 @@ void TestSdrProfileDefaults()
              Edit{[](HdrSettings& s) { s.vanillaColorGradingColorPercent = 50.0; }},
              Edit{[](HdrSettings& s) { s.weatherGradeResponse.enabled = true; }}})
         FO4HDR_CHECK(gradeOnly(edit));
-    // Enabled Per Hue with neutral regions has no effect to draw.
-    auto perHue = sdr;
-    perHue.perHue.enabled = true;
-    FO4HDR_CHECK(SdrSceneControlsNeutral(perHue));
+    CheckSdrEditsWithoutEffect(sdr);
     CheckSdrOperatorSwitches(sdr);
     CheckFallbackGradeNeedsResponse(sdr);
 }
@@ -358,6 +370,9 @@ void TestDefaultSettingsMath()
     FO4HDR_CHECK(test::Approx(
         derived.sceneExposureMultiplier, 1.0, 1.0e-15));
     FO4HDR_CHECK(derived.contrastSlope == 1.0);
+    FO4HDR_CHECK(derived.shadowContrastSlope == 1.0);
+    FO4HDR_CHECK(derived.highlightContrastSlope == 1.0);
+    FO4HDR_CHECK(derived.contrastPivot == 0.18);
     FO4HDR_CHECK(derived.blacksStrength == 0.0);
     FO4HDR_CHECK(derived.highlightsEv == 0.0);
     FO4HDR_CHECK(derived.shadowsEv == 0.0);
@@ -381,6 +396,9 @@ void TestAdjustedSettingsMath()
     HdrSettings adjusted{};
     adjusted.exposureEv = 4.0;
     adjusted.contrast = 100.0;
+    adjusted.shadowContrast = -50.0;
+    adjusted.highlightContrast = 100.0;
+    adjusted.contrastMidpointEv = 1.0;
     adjusted.blacks = 100.0;
     adjusted.highlights = 50.0;
     adjusted.shadows = -50.0;
@@ -394,6 +412,9 @@ void TestAdjustedSettingsMath()
     const auto adjustedMath = DeriveHdrSettingsMath(adjusted);
     FO4HDR_CHECK(adjustedMath.sceneExposureMultiplier == 16.0);
     FO4HDR_CHECK(adjustedMath.contrastSlope == 2.0);
+    FO4HDR_CHECK(test::Approx(adjustedMath.shadowContrastSlope, std::sqrt(0.5), 1.0e-15));
+    FO4HDR_CHECK(adjustedMath.highlightContrastSlope == 2.0);
+    FO4HDR_CHECK(adjustedMath.contrastPivot == 0.36);
     FO4HDR_CHECK(adjustedMath.blacksStrength == 0.75);
     FO4HDR_CHECK(adjustedMath.highlightsEv == 1.0);
     FO4HDR_CHECK(adjustedMath.shadowsEv == -1.0);
@@ -588,6 +609,23 @@ void TestColorGradingValidation()
     FO4HDR_CHECK(ValidateHdrSettings(value) == HdrSettingsValidationError::none);
 }
 
+// Shadow Contrast, Highlight Contrast and Contrast Midpoint reject values past their ranges.
+void TestContrastValidation()
+{
+    using Error = HdrSettingsValidationError;
+    struct Case { double HdrSettings::* member; double invalid; Error expected; };
+    for (const auto& [member, invalid, expected] : {
+             Case{&HdrSettings::shadowContrast, -50.01, Error::shadowContrastOutOfRange},
+             Case{&HdrSettings::highlightContrast, 100.01, Error::highlightContrastOutOfRange},
+             Case{&HdrSettings::contrastMidpointEv, std::numeric_limits<double>::quiet_NaN(),
+                 Error::contrastMidpointOutOfRange}})
+    {
+        HdrSettings candidate{};
+        candidate.*member = invalid;
+        FO4HDR_CHECK(ValidateHdrSettings(candidate) == expected);
+    }
+}
+
 void TestSettingsValidation()
 {
     HdrSettings value{};
@@ -622,6 +660,7 @@ void TestSettingsValidation()
         HdrSettingsValidationError::exposureOutOfRange);
     check(&HdrSettings::contrast, 100.01,
         HdrSettingsValidationError::contrastOutOfRange);
+    TestContrastValidation();
     check(&HdrSettings::blacks, -100.01,
         HdrSettingsValidationError::blacksOutOfRange);
     check(&HdrSettings::blacks, nan,

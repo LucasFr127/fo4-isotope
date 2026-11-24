@@ -116,6 +116,12 @@ inline constexpr double kMinimumGt7ColorBlend{0.0};
 inline constexpr double kMaximumGt7ColorBlend{1.0};
 inline constexpr double kMinimumImageAdjustment{-100.0};
 inline constexpr double kMaximumImageAdjustment{100.0};
+// Shadow and Highlight Contrast stop at slope 0.71: at 0.5 their two-stop masks
+// fold the tone curve back.
+inline constexpr double kMinimumRangeContrast{-50.0};
+inline constexpr double kMaximumRangeContrast{100.0};
+inline constexpr double kMinimumContrastMidpointEv{-3.0};
+inline constexpr double kMaximumContrastMidpointEv{3.0};
 inline constexpr double kMinimumSaturationPercent{0.0};
 inline constexpr double kMaximumSaturationPercent{200.0};
 inline constexpr double kMinimumVanillaColorGradingPercent{0.0};
@@ -267,6 +273,9 @@ struct HdrSettings
     double videoWhiteNits{kDefaultVideoWhiteNits};
     double exposureEv{kDefaultProductionSceneExposureEv};
     double contrast{};
+    double shadowContrast{};
+    double highlightContrast{};
+    double contrastMidpointEv{};
     double blacks{};
     double highlights{};
     double shadows{};
@@ -340,6 +349,9 @@ enum class HdrSettingsValidationError : std::uint8_t
     videoWhiteOutOfRange,
     exposureOutOfRange,
     contrastOutOfRange,
+    shadowContrastOutOfRange,
+    highlightContrastOutOfRange,
+    contrastMidpointOutOfRange,
     blacksOutOfRange,
     highlightsOutOfRange,
     shadowsOutOfRange,
@@ -358,6 +370,10 @@ struct HdrSettingsMath
 {
     double sceneExposureMultiplier{1.0};
     double contrastSlope{1.0};
+    double shadowContrastSlope{1.0};
+    double highlightContrastSlope{1.0};
+    // Contrast Midpoint's pivot for Contrast and both range contrasts.
+    double contrastPivot{0.18};
     double blacksStrength{};
     double highlightsEv{};
     double shadowsEv{};

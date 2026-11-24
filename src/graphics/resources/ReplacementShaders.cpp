@@ -301,6 +301,9 @@ void PublishReplacementConfiguration(
     bypass.perHuePlaneB[3] = 0.0F;
     bypass.gradeLuminanceRemoval = 0.0F;
     bypass.gradeColorRemoval = 0.0F;
+    bypass.contrastPivot = 0.18F;
+    bypass.shadowContrastSlope = 1.0F;
+    bypass.highlightContrastSlope = 1.0F;
     D3D11_SUBRESOURCE_DATA bypassData{&bypass, 0, 0};
     if (FAILED(device->CreateBuffer(&description, &bypassData,
             &candidate.bypassConstants)))

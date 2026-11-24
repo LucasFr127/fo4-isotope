@@ -69,11 +69,27 @@ float3 Fo4HdrApplyBlacks(float3 color)
     return result;
 }
 
+// Shadow and Highlight Contrast give luminance more than a stop below and above
+// the pivot its own pivoted power, faded in over two stops: OpenColorIO's linear
+// contrast with a stop qualifier.
+float Fo4HdrRangeContrastLuminance(float luminance, float pivot)
+{
+    const float stops = log2(max(luminance / pivot, 1.0e-6f));
+    const float shadowWeight = 1.0f - smoothstep(-3.0f, -1.0f, stops);
+    const float highlightWeight = smoothstep(1.0f, 3.0f, stops);
+    const float shadowLuminance = pivot * exp2(stops * Fo4HdrShadowContrastSlope);
+    const float highlightLuminance = pivot * exp2(stops * Fo4HdrHighlightContrastSlope);
+    return shadowWeight * shadowLuminance + highlightWeight * highlightLuminance +
+        (1.0f - shadowWeight - highlightWeight) * luminance;
+}
+
 bool Fo4HdrOtherImageControlsAreNeutral()
 {
     return Fo4HdrShadowsEv == 0.0f &&
         Fo4HdrHighlightsEv == 0.0f &&
         Fo4HdrContrastSlope == 1.0f &&
+        Fo4HdrShadowContrastSlope == 1.0f &&
+        Fo4HdrHighlightContrastSlope == 1.0f &&
         Fo4HdrSaturation == 1.0f &&
         Fo4HdrHighlightSaturation == 1.0f &&
         all(Fo4HdrColorAdaptationRow0 == float4(1.0f, 0.0f, 0.0f, 0.0f)) &&
@@ -106,9 +122,15 @@ float3 Fo4HdrApplyImageControls(float3 color)
         luminance = dot(color, kBt709Luma);
         if (luminance > 0.0f)
         {
-            const float contrastedLuminance = kFo4HdrImagePivot * exp2(
-                log2(max(luminance / kFo4HdrImagePivot, 1.0e-6f)) *
-                    Fo4HdrContrastSlope);
+            // Contrast Midpoint moves the pivot; Contrast applies to the range
+            // contrasts' result, which neutral slopes leave untouched.
+            const float pivot = Fo4HdrContrastPivot;
+            float ranged = luminance;
+            [branch] if (Fo4HdrShadowContrastSlope != 1.0f ||
+                Fo4HdrHighlightContrastSlope != 1.0f)
+                ranged = Fo4HdrRangeContrastLuminance(luminance, pivot);
+            const float contrastedLuminance = pivot * exp2(
+                log2(max(ranged / pivot, 1.0e-6f)) * Fo4HdrContrastSlope);
             color = Fo4HdrSetLuminance(color, contrastedLuminance);
         }
 

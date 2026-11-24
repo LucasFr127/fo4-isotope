@@ -225,8 +225,14 @@ struct ToneMapConstants
     float highlightSaturation{1.0F};
     float gradeLuminanceRemoval{};
     float gradeColorRemoval{};
+    float contrastPivot{0.18F};
+    float shadowContrastSlope{1.0F};
+    float highlightContrastSlope{1.0F};
+    float contrastReserved{};
 };
-static_assert(sizeof(ToneMapConstants) == 320);
+static_assert(sizeof(ToneMapConstants) == 336);
+static_assert(offsetof(ToneMapConstants, contrastPivot) == 320);
+static_assert(offsetof(ToneMapConstants, highlightContrastSlope) == 328);
 static_assert(offsetof(ToneMapConstants, gradeLuminanceRemoval) == 312);
 static_assert(offsetof(ToneMapConstants, gradeColorRemoval) == 316);
 static_assert(offsetof(ToneMapConstants, blacksStrength) == 60);

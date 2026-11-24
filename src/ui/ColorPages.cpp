@@ -25,13 +25,26 @@ constexpr SliderRange kSignedAdjustment{
     kMinimumImageAdjustment, kMaximumImageAdjustment, "%+.0f", 1.0, Publish::whileDragging};
 constexpr SliderRange kSaturationRange{
     kMinimumSaturationPercent, kMaximumSaturationPercent, "%.0f%%", 1.0, Publish::whileDragging};
+constexpr SliderRange kRangeContrast{
+    kMinimumRangeContrast, kMaximumRangeContrast, "%+.0f", 1.0, Publish::whileDragging};
 
 constexpr std::array kExposureContrastControls{
     ImageControl{{"exposure", "Exposure", "Scene brightness before grading. +1 EV doubles it."},
         &HdrSettings::exposureEv,
         {kMinimumSceneExposureEv, kMaximumSceneExposureEv, "%+.2f EV", 1.0, Publish::whileDragging}},
-    ImageControl{{"contrast", "Contrast", "Tonal separation around middle gray."},
-        &HdrSettings::contrast, kSignedAdjustment}};
+    ImageControl{{"contrast", "Contrast", "Tonal separation around the Contrast Midpoint."},
+        &HdrSettings::contrast, kSignedAdjustment},
+    ImageControl{{"shadow-contrast", "Shadow Contrast",
+        "Tonal separation in the shadows, below the Contrast Midpoint."},
+        &HdrSettings::shadowContrast, kRangeContrast},
+    ImageControl{{"highlight-contrast", "Highlight Contrast",
+        "Tonal separation in the highlights, above the Contrast Midpoint."},
+        &HdrSettings::highlightContrast, kRangeContrast},
+    ImageControl{{"contrast-midpoint", "Contrast Midpoint",
+        "The brightness the contrasts pivot around. 0 EV is middle gray."},
+        &HdrSettings::contrastMidpointEv,
+        {kMinimumContrastMidpointEv, kMaximumContrastMidpointEv, "%+.2f EV", 1.0,
+            Publish::whileDragging}}};
 
 constexpr std::array kHighlightsShadowsControls{
     ImageControl{{"highlights", "Highlights", "Bright scene detail."},

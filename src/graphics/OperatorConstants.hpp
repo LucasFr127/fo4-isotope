@@ -53,8 +53,13 @@ struct alignas(16) OperatorConstants
     // 1 - Grade Luminance and 1 - Grade Color; zero keeps the 100% default.
     float gradeLuminanceRemoval{};
     float gradeColorRemoval{};
+    // Contrast Midpoint's pivot and the Shadow and Highlight Contrast slopes.
+    float contrastPivot{0.18F};
+    float shadowContrastSlope{1.0F};
+    float highlightContrastSlope{1.0F};
+    float contrastReserved{};
 };
-static_assert(sizeof(OperatorConstants) == 320);
+static_assert(sizeof(OperatorConstants) == 336);
 static_assert(offsetof(OperatorConstants, bloomStrength) == 32);
 static_assert(offsetof(OperatorConstants, shadowsEv) == 48);
 static_assert(offsetof(OperatorConstants, blacksStrength) == 60);
@@ -77,6 +82,9 @@ static_assert(offsetof(OperatorConstants, lutProfilesActive) == 304);
 static_assert(offsetof(OperatorConstants, highlightSaturationScale) == 308);
 static_assert(offsetof(OperatorConstants, gradeLuminanceRemoval) == 312);
 static_assert(offsetof(OperatorConstants, gradeColorRemoval) == 316);
+static_assert(offsetof(OperatorConstants, contrastPivot) == 320);
+static_assert(offsetof(OperatorConstants, shadowContrastSlope) == 324);
+static_assert(offsetof(OperatorConstants, highlightContrastSlope) == 328);
 // b13 publishes ColorGradingCurve directly; GradeTransfer.hlsli uses these values.
 static_assert(static_cast<std::uint32_t>(ColorGradingCurve::gamma22) == 0U);
 static_assert(static_cast<std::uint32_t>(ColorGradingCurve::srgb) == 1U);

@@ -285,6 +285,12 @@ HdrSettingsValidationError ValidateHdrImage(const HdrSettings& settings) noexcep
     constexpr HdrNumericRule rules[]{
         {&HdrSettings::contrast, kMinimumImageAdjustment, kMaximumImageAdjustment,
             HdrSettingsValidationError::contrastOutOfRange},
+        {&HdrSettings::shadowContrast, kMinimumRangeContrast, kMaximumRangeContrast,
+            HdrSettingsValidationError::shadowContrastOutOfRange},
+        {&HdrSettings::highlightContrast, kMinimumRangeContrast, kMaximumRangeContrast,
+            HdrSettingsValidationError::highlightContrastOutOfRange},
+        {&HdrSettings::contrastMidpointEv, kMinimumContrastMidpointEv, kMaximumContrastMidpointEv,
+            HdrSettingsValidationError::contrastMidpointOutOfRange},
         {&HdrSettings::blacks, kMinimumImageAdjustment, kMaximumImageAdjustment,
             HdrSettingsValidationError::blacksOutOfRange},
         {&HdrSettings::highlights, kMinimumImageAdjustment, kMaximumImageAdjustment,
@@ -353,6 +359,9 @@ HdrSettingsMath DeriveHdrSettingsMath(
     result.sceneExposureMultiplier = std::exp2(settings.exposureEv);
     // The full slider range maps to a reversible one-stop contrast slope.
     result.contrastSlope = std::exp2(settings.contrast / 100.0);
+    result.shadowContrastSlope = std::exp2(settings.shadowContrast / 100.0);
+    result.highlightContrastSlope = std::exp2(settings.highlightContrast / 100.0);
+    result.contrastPivot = 0.18 * std::exp2(settings.contrastMidpointEv);
     result.blacksStrength = settings.blacks * 0.0075;
     result.highlightsEv =
         settings.highlights / 100.0 * kMaximumSelectiveExposureEv;
@@ -392,10 +401,12 @@ HdrSettings DefaultSdrSettings() noexcept
 
 bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
 {
+    // Contrast Midpoint moves only the pivot, so it changes nothing alone.
     const std::array neutral{
         settings.productionAlgorithm == ProductionToneMapperAlgorithm::native,
         settings.exposureEv == 0.0,
         settings.bloomStrengthPercent == 100.0, settings.contrast == 0.0,
+        settings.shadowContrast == 0.0, settings.highlightContrast == 0.0,
         settings.blacks == 0.0, settings.highlights == 0.0,
         settings.shadows == 0.0, settings.saturationPercent == 100.0,
         settings.highlightSaturationPercent == 100.0, settings.temperature == 0.0, settings.tint == 0.0,

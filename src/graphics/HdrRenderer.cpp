@@ -346,6 +346,17 @@ namespace {
     return true;
 }
 
+// Per Hue's regions, and the Fallback Grade removals in its planes' spare lanes.
+void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
+    OperatorConstants& settings) noexcept
+{
+    for (std::size_t index = 0; index < kPerHueRegionCount; ++index)
+        settings.perHueRegions[index] = OperatorColorVector(
+            perHue.regions[index][0], perHue.regions[index][1], perHue.regions[index][2]);
+    settings.perHuePlaneA[3] = static_cast<float>(math.fallbackGradeLuminanceRemoval);
+    settings.perHuePlaneB[3] = static_cast<float>(math.fallbackGradeColorRemoval);
+}
+
 } // namespace
 
 [[nodiscard]] bool BuildOperatorSettings(
@@ -394,15 +405,12 @@ namespace {
             perHue.planeB[0], perHue.planeB[1], perHue.planeB[2]),
         .highlightSaturationScale = static_cast<float>(math.highlightSaturationScale),
         .gradeLuminanceRemoval = static_cast<float>(math.gradeLuminanceRemoval),
-        .gradeColorRemoval = static_cast<float>(math.gradeColorRemoval)
+        .gradeColorRemoval = static_cast<float>(math.gradeColorRemoval),
+        .contrastPivot = static_cast<float>(math.contrastPivot),
+        .shadowContrastSlope = static_cast<float>(math.shadowContrastSlope),
+        .highlightContrastSlope = static_cast<float>(math.highlightContrastSlope)
     };
-    for (std::size_t index = 0; index < kPerHueRegionCount; ++index)
-        settings.perHueRegions[index] = OperatorColorVector(
-            perHue.regions[index][0], perHue.regions[index][1], perHue.regions[index][2]);
-    settings.perHuePlaneA[3] =
-        static_cast<float>(math.fallbackGradeLuminanceRemoval);
-    settings.perHuePlaneB[3] =
-        static_cast<float>(math.fallbackGradeColorRemoval);
+    SetPerHueLanes(perHue, math, settings);
     // SDR replacements read the scene, grade and operator lanes; the native
     // curve keeps mode 0 and needs no operator LUT.
     if (g_sdrModeActive.load(std::memory_order_acquire))

@@ -64,6 +64,9 @@ ForceHdrSwapChainFailure=0
 VideoWhiteNits=250
 [Image]
 Contrast=-25
+ShadowContrast=-20
+HighlightContrast=35
+ContrastMidpointEV=0.5
 Blacks=-40
 Highlights=50
 Shadows=-75

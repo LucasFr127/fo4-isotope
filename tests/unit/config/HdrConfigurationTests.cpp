@@ -146,15 +146,16 @@ void TestExpectedDefaultConfiguration()
 // The INIs that 1.3.0 to 1.3.2 shipped upgrade to the expected default, keeping their values.
 void TestReleasedConfigurationUpgrade()
 {
-    // [General] HostedPresentation, [Performance] RenderPrecision, the AgX Punchy look
-    // and ACES 2's Shadow Lift came after 1.3.2, so every released INI adds them: Look
-    // and ShadowLift in both profiles and Punchy's section, its SDR twin without
-    // ShoulderPower.
+    // [General] HostedPresentation, [Performance] RenderPrecision, the AgX Punchy look,
+    // ACES 2's Shadow Lift and the three contrast keys came after 1.3.2, so every
+    // released INI adds them: Look and ShadowLift in both profiles and Punchy's
+    // section, its SDR twin without ShoulderPower, and ShadowContrast,
+    // HighlightContrast and ContrastMidpointEV in both profiles.
     // Every released INI also has ContrastLookStrength and ColorResponse, now
     // LookIntensity and Purity, Selective Color's 23 keys, now Per Hue's, and
     // VanillaColorGradingStrength, now both Grade keys, in both profiles.
     auto upgradeRepairs = RepairCounts{};
-    upgradeRepairs[static_cast<std::size_t>(added)] = 2 + 2 + 2 + 11;
+    upgradeRepairs[static_cast<std::size_t>(added)] = 2 + 2 + 2 + 11 + 6;
     upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =
@@ -696,6 +697,9 @@ void TestExtendedConfiguration()
     FO4HDR_CHECK(!parsed.value.developerMode);
     FO4HDR_CHECK(parsed.value.videoWhiteNits == 250.0);
     FO4HDR_CHECK(parsed.value.contrast == -25.0);
+    FO4HDR_CHECK(parsed.value.shadowContrast == -20.0);
+    FO4HDR_CHECK(parsed.value.highlightContrast == 35.0);
+    FO4HDR_CHECK(parsed.value.contrastMidpointEv == 0.5);
     FO4HDR_CHECK(parsed.value.blacks == -40.0);
     FO4HDR_CHECK(parsed.value.highlights == 50.0);
     FO4HDR_CHECK(parsed.value.shadows == -75.0);
@@ -957,6 +961,9 @@ void TestConfigurationRangeRepairs()
     for (const auto keyValue : {
              "VideoWhiteNits=79",
              "Contrast=-101",
+             "ShadowContrast=-51",
+             "HighlightContrast=101",
+             "ContrastMidpointEV=nan",
              "Blacks=101",
              "Blacks=nan",
              "Highlights=101",
