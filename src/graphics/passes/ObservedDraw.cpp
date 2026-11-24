@@ -656,6 +656,12 @@ private:
     bool lut_{};
 };
 
+// Affine was selected, so falling back to RGB Ratio warns.
+[[nodiscard]] constexpr StatusMessage AffineFallback(const char* text) noexcept
+{
+    return {text, StatusSeverity::warning};
+}
+
 class ScopedAffineDraw
 {
 public:
@@ -673,7 +679,7 @@ public:
         ComPtr<ID3D11PixelShader> actual;
         if (!BindShader(resources, actual)) return;
         if (!Prepare(prepare, context1, resources)) return;
-        g_affineStatus = nullptr;
+        g_affineStatus = {};
     }
 
     ~ScopedAffineDraw() noexcept
@@ -700,7 +706,8 @@ private:
     [[nodiscard]] static bool ResourcesReady(const AffineResources& resources) noexcept
     {
         const bool ready = AffineResourcesReady(resources);
-        if (!ready) g_affineStatus = "RGB Ratio fallback: grading resources unavailable.";
+        if (!ready) g_affineStatus = AffineFallback(
+            "RGB Ratio is used because the Affine grading resources are unavailable.");
         return ready;
     }
 
@@ -713,7 +720,8 @@ private:
     [[nodiscard]] bool PreparationAvailable(bool prepare, ID3D11DeviceContext1* context1) const noexcept
     {
         if (!prepare || CanPrepare(context1)) return true;
-        g_affineStatus = "RGB Ratio fallback: preparation is unavailable for this draw.";
+        g_affineStatus = AffineFallback(
+            "RGB Ratio is used for this draw because Affine preparation is unavailable.");
         return false;
     }
     [[nodiscard]] bool BindShader(const AffineResources& resources,
@@ -726,7 +734,8 @@ private:
         if (actual.Get() != resources.shader.Get())
         {
             RestoreShader();
-            g_affineStatus = "RGB Ratio fallback: grading shader binding changed.";
+            g_affineStatus =
+                AffineFallback("RGB Ratio is used because the grading shader binding changed.");
             return false;
         }
         return true;
@@ -742,8 +751,8 @@ private:
             !CaptureAffineInputs(context_, context1, inputs_))
         {
             RestoreShader();
-            g_affineStatus =
-                "RGB Ratio fallback: vanilla LUT inputs or draw state are unsupported.";
+            g_affineStatus = AffineFallback("RGB Ratio is used for this draw because its "
+                "vanilla LUT inputs or draw state are unsupported.");
             return false;
         }
         DispatchAffinePrepare(context_, context1, inputs_, resources);

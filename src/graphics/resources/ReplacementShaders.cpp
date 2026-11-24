@@ -28,7 +28,7 @@ namespace fo4hdr {
 using Microsoft::WRL::ComPtr;
 
 ReplacementShaderSet g_replacements;
-const char* g_affineStatus = "Waiting for a color grading draw.";
+StatusMessage g_affineStatus = kAffineWaitingStatus;
 
 struct ReplacementProgram
 {
@@ -135,7 +135,7 @@ void ResetReplacementShaders() noexcept
 {
     g_replacements.configurationReady = false;
     g_replacements.configurationGeneration = 0;
-    g_affineStatus = "Waiting for a color grading draw.";
+    g_affineStatus = kAffineWaitingStatus;
     g_replacements.toneMapA.Reset();
     g_replacements.toneMapB.Reset();
     g_replacements.toneMapNewA.Reset();

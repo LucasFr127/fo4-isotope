@@ -217,6 +217,14 @@ void DrawContributors() noexcept
     ui::EndTable();
 }
 
+// The scene state takes its explanation's tone; Active alone is a success.
+[[nodiscard]] dmui::TextTone SceneTone(StatusSeverity severity, bool success) noexcept
+{
+    if (severity == StatusSeverity::error) return dmui::TextTone::kError;
+    if (severity == StatusSeverity::warning) return dmui::TextTone::kWarning;
+    return success ? dmui::TextTone::kSuccess : dmui::TextTone::kInherit;
+}
+
 // The current scene's state, with its explanation as the row's feedback.
 void AddStatus(SettingsPageBuilder& page)
 {
@@ -227,9 +235,8 @@ void AddStatus(SettingsPageBuilder& page)
             // No success tone while the page says the settings have no effect.
             const auto success = scene.detail.text == nullptr &&
                 ColorSettingsStatus(*CurrentSettingsFrame().view).text == nullptr;
-            const auto tone = scene.detail.severity != StatusSeverity::info ? dmui::TextTone::kWarning :
-                success ? dmui::TextTone::kSuccess : dmui::TextTone::kInherit;
-            (void)dmui::DrawStyledText(*CurrentSettingsFrame().client, scene.value, {.tone = tone});
+            (void)dmui::DrawStyledText(*CurrentSettingsFrame().client, scene.value,
+                {.tone = SceneTone(scene.detail.severity, success)});
         }).resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
             const auto detail = WeatherResponseStatus(Response(), ResponseActive()).detail;
             if (detail.text == nullptr) return std::nullopt;

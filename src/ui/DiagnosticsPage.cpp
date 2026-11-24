@@ -108,12 +108,14 @@ void AddExposure(SettingsPageBuilder& page)
         [](bool requested) { Renderer().requestExposure(requested); }), {});
     lock.resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
         const auto& view = View();
-        const char* note = view.exposureFailed ?
-            "Unavailable: resources or vanilla source qualification failed." :
-            view.exposureRequested && !view.exposureActive ?
-                "Waiting for a qualified scene capture." : nullptr;
-        if (note == nullptr) return std::nullopt;
-        return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kWarning, note};
+        if (view.exposureFailed)
+            return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kWarning,
+                "Unavailable because resources or vanilla source qualification failed."};
+        // Waiting is an ordinary state, like the other pages' waiting notes.
+        if (view.exposureRequested && !view.exposureActive)
+            return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
+                "Waiting for a qualified scene capture."};
+        return std::nullopt;
     };
     // The capture reads FO4Isotope's own HDR10 present, which a hosted session never draws.
     lock.isEnabled = [] { return !View().hostedHdr; };

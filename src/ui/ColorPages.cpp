@@ -127,9 +127,10 @@ constexpr std::array<ChoiceEntry<ColorGradingCurve>, 2> kGradingCurves{{
         return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
             "Hosted Presentation uses RGB Ratio."};
     if (view.activeSettings.colorGradingMethod != ColorGradingMethod::affine ||
-        view.affineStatus == nullptr)
+        view.affineStatus.text == nullptr)
         return std::nullopt;
-    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo, view.affineStatus};
+    const auto& affine = view.affineStatus;
+    return dmui::FieldFeedback{FeedbackSeverity(affine.severity), affine.text};
 }
 
 // Both lift the game's SDR LUTs into HDR, so SDR has neither.

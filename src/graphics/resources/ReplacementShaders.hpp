@@ -6,6 +6,7 @@
 #include "../OperatorLutWorker.hpp"
 #include "../RenoDxShaderIdentity.hpp"
 #include "FO4Isotope/output/RenderPipelineContract.hpp"
+#include "FO4Isotope/ui/SettingsMenu.hpp"
 #include "AffineResources.hpp"
 #include <d3d11.h>
 #include <wrl/client.h>
@@ -53,7 +54,9 @@ struct ReplacementShaderSet
 };
 
 extern ReplacementShaderSet g_replacements;
-extern const char* g_affineStatus;
+inline constexpr StatusMessage kAffineWaitingStatus{"Waiting for a color grading draw."};
+// The Grading Method row's note; its text is null while Affine grades the draw.
+extern StatusMessage g_affineStatus;
 bool ReplacementProgramsReady() noexcept;
 bool ReplacementConstantBuffersReady() noexcept;
 bool ReplacementSetMatchesConfiguration() noexcept;

@@ -124,7 +124,7 @@ void ResetResources(bool retainColorControl, bool retainPresentationBuffer) noex
 {
     RetireFrameTrace();
     if (!retainPresentationBuffer) SetSharedUiPauseResourcesReady(false);
-    g_affineStatus = "Waiting for a color grading draw.";
+    g_affineStatus = kAffineWaitingStatus;
     CloseArmorEncodedCompositionForLifecycle();
     UnbindPresentationProxy();
     ResetSceneTracking();

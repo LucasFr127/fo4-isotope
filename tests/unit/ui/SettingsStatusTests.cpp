@@ -81,9 +81,9 @@ void TestRenderPrecisionStatus()
              std::pair{medium, low}, std::pair{low, medium}})
         FO4HDR_CHECK(Says(RenderPrecisionStatus(SavedPrecision(choice), HdrSession(atStart)),
             StatusSeverity::warning, "Restart the game"));
-    // Medium from the start, but no lighting texture kept the game's format.
+    // Medium from the start, but no lighting texture kept the game's format: High runs instead.
     FO4HDR_CHECK(Says(RenderPrecisionStatus(SavedPrecision(medium), HdrSession(medium)),
-        StatusSeverity::error, "Medium was not applied"));
+        StatusSeverity::warning, "Medium was not applied"));
     auto inactive = HdrSession(medium);
     inactive.hdrActive = false;
     FO4HDR_CHECK(RenderPrecisionStatus(SavedPrecision(medium), inactive).text == nullptr);
@@ -365,10 +365,26 @@ void TestWeatherResponseStatus()
     {
         const auto state = WeatherResponseStatus(view, active);
         FO4HDR_CHECK(std::string_view{state.value} == "Bypassed");
-        FO4HDR_CHECK(Says(state.detail, StatusSeverity::warning, "is bypassed, so the response"));
+        FO4HDR_CHECK(Says(state.detail, StatusSeverity::error, "is bypassed, so the response"));
     }
 }
 
+
+// The host's SDR warns, as its row does, with a diagnostic since HDR then needs a
+// restart, unless the session can follow it into HDR.
+void TestHostSdrHealth()
+{
+    SettingsMenuView view{};
+    view.presenting = true;
+    view.sdrMode = true;
+    view.sdrModeReason = SdrModeReason::hostPresentsSdr;
+    auto health = DescribeSettingsMenuHealth(view, nullptr);
+    FO4HDR_CHECK(health.severity == HealthSeverity::warning && health.summary != nullptr &&
+        std::string_view{health.summary} == "HDR unavailable");
+    view.hostedHdrAvailable = true;
+    health = DescribeSettingsMenuHealth(view, nullptr);
+    FO4HDR_CHECK(health.severity == HealthSeverity::info && health.summary == nullptr);
+}
 
 // The most severe condition names the host status; only problems carry a diagnostic.
 void TestSettingsMenuHealth()
@@ -453,6 +469,7 @@ void TestSettingsStatus()
     TestColorSettingsStatus();
     TestWeatherResponseStatus();
     TestSettingsMenuHealth();
+    TestHostSdrHealth();
 }
 
 }  // namespace fo4hdr::tests

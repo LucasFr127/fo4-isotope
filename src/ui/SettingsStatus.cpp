@@ -97,6 +97,13 @@ constexpr auto kEnbText = "ENB is installed, so the color settings have no effec
     if (index >= kSdrModeHealth.size() || detail == nullptr) return kSdrModeHealth[1];
     auto health = kSdrModeHealth[index];
     health.detail = detail;
+    // The host's SDR is the user's setup only while the session can follow it into HDR;
+    // otherwise HDR needs a restart, as when the host did not report it.
+    if (view.sdrModeReason == SdrModeReason::hostPresentsSdr && !FollowsHostSdr(view))
+    {
+        health.severity = HealthSeverity::warning;
+        health.summary = "HDR unavailable";
+    }
     return health;
 }
 
@@ -117,6 +124,7 @@ constexpr auto kEnbText = "ENB is installed, so the color settings have no effec
 }
 
 // HDR runs with Medium from the start, yet no lighting texture kept the game's format.
+// The session then runs at High, so nothing breaks.
 [[nodiscard]] bool VanillaLightingMissing(const SettingsMenuView& view) noexcept
 {
     if (!view.hdrActive) return false;
@@ -189,7 +197,8 @@ StatusMessage RenderPrecisionStatus(
     if (saved.renderPrecision != view.renderPrecisionAtStart)
         return {"Restart the game to apply.", StatusSeverity::warning};
     if (VanillaLightingMissing(view))
-        return {"Medium was not applied this session. See FO4Isotope.log.", StatusSeverity::error};
+        return {"Medium was not applied this session. See FO4Isotope.log.",
+            StatusSeverity::warning};
     return {};
 }
 
@@ -325,7 +334,7 @@ WeatherResponseState WeatherResponseStatus(const WeatherLutResponseView& view, b
 {
     if (view.gradingBypassed)
         return {"Bypassed", {"The grading replacement is bypassed, so the response is not applied.",
-            StatusSeverity::warning}};
+            StatusSeverity::error}};
     if (!active) return {"Off", {"Only Grading Strength sets how much grading applies."}};
     if (view.held)
         return {"Held", {"The game is changing its LUTs; the last verified response is held."}};

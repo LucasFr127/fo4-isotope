@@ -66,11 +66,12 @@ dmui::Client& Client() noexcept
     return nullptr;
 }
 
-// Problems that affect every page, after each page's own info and warnings.
+// Problems that affect every page, after each page's own info and warnings. A rejected
+// change keeps the previous settings, so it warns; failed saving loses changes.
 [[nodiscard]] std::array<StatusMessage, 2> PageProblems(const SettingsMenuView& view) noexcept
 {
-    constexpr auto error = StatusSeverity::error;
-    return {StatusMessage{LiveSettingsErrorText(view), error}, StatusMessage{SaveProblemText(), error}};
+    return {StatusMessage{LiveSettingsErrorText(view), StatusSeverity::warning},
+        StatusMessage{SaveProblemText(), StatusSeverity::error}};
 }
 
 // Pages edit only when this callback runs on the thread FO4Isotope presents on.
