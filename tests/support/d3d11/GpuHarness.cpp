@@ -363,15 +363,16 @@ namespace fo4hdr::tests::gpu {
 
 void SetPerHueLanes(ToneMapConstants& settings, const fo4hdr::PerHuePrepared& prepared) noexcept
 {
-    const auto lane = [](const std::array<double, 3>& value) {
+    const auto lane = [](const std::array<double, 3>& value, float w = 0.0F) {
         return Float4{static_cast<float>(value[0]), static_cast<float>(value[1]),
-            static_cast<float>(value[2]), 0.0F};
+            static_cast<float>(value[2]), w};
     };
     settings.perHueActive = prepared.effectiveActive ? 1U : 0U;
     for (std::size_t index = 0; index < prepared.regions.size(); ++index)
         settings.perHueRegions[index] = lane(prepared.regions[index]);
-    settings.perHuePlaneA = lane(prepared.planeA);
-    settings.perHuePlaneB = lane(prepared.planeB);
+    // The planes' w lanes keep the Fallback Grade removals already set.
+    settings.perHuePlaneA = lane(prepared.planeA, settings.perHuePlaneA.alpha);
+    settings.perHuePlaneB = lane(prepared.planeB, settings.perHuePlaneB.alpha);
     settings.perHuePolarSmoothness = static_cast<float>(prepared.polarSmoothness);
     settings.perHueSaturationMask = static_cast<float>(prepared.saturationMask);
     settings.perHueValueMask = static_cast<float>(prepared.valueMask);
