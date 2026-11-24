@@ -150,6 +150,8 @@ struct SdrToneMapFixture
         bool bypass;
         const fo4hdr::OperatorLutData* lut{};
         ID3D11ShaderResourceView* lutView{};
+        // Per Hue as the settings' lanes carry it, for the expected value.
+        const fo4hdr::PerHuePrepared* perHue{};
     };
 
     void Run(const Case& test)
@@ -193,8 +195,16 @@ struct SdrToneMapFixture
         NativeGradeRgb exposed{(scene.red + kSdrBloom.red * bloomScale) * gain,
             (scene.green + kSdrBloom.green * bloomScale) * gain,
             (scene.blue + kSdrBloom.blue * bloomScale) * gain};
+        // Color Balance's slope comes first and Per Hue last, around the other controls.
+        const auto& slope = test.settings.colorBalanceSlope;
+        exposed = {exposed[0] * slope.red, exposed[1] * slope.green, exposed[2] * slope.blue};
         exposed = ApplyImageControlsOracle(exposed, test.settings.shadowsEv,
             test.settings.contrastSlope, test.settings.blacksStrength);
+        if (test.perHue != nullptr)
+        {
+            const auto hues = fo4hdr::ApplyPerHue({exposed[0], exposed[1], exposed[2]}, *test.perHue);
+            exposed = {hues.red, hues.green, hues.blue};
+        }
         if (test.lut == nullptr) return VanillaFilter(VanillaToneCurve(exposed, cb2), cb2, finalAffine);
         // The operator takes the exposed value without the curve's exposure bias.
         const auto mapped = fo4hdr::test::SampleOperatorLut(*test.lut,
@@ -253,6 +263,23 @@ void VerifySdrToneMapPixelShaders(Device& device, ID3D11VertexShader* vertexShad
     controlled.shadowsEv = 0.5F;
     controlled.contrastSlope = 1.25F;
     fixture.Run({"image controls", controlled, 0.02F, false});
+    // So do Color Balance and Per Hue, with its Hue Range and masks, from b13's later lanes.
+    auto balanced = NeutralSdrConstants();
+    balanced.colorBalanceSlope = {1.25F, 1.0F, 0.8F, 0.0F};
+    fixture.Run({"color balance", balanced, 0.02F, false});
+    fo4hdr::PerHueSettings perHueSettings{};
+    perHueSettings.enabled = true;
+    perHueSettings.hueRangePercent = 20.0;
+    perHueSettings.saturationMask = 40.0;
+    perHueSettings.valueMask = -30.0;
+    perHueSettings.regions[0] = {8.0, 130.0, 30.0};
+    perHueSettings.regions[3] = {-6.0, 80.0, -20.0};
+    perHueSettings.regions[5] = {5.0, 120.0, 15.0};
+    fo4hdr::PerHuePrepared perHue{};
+    FO4HDR_WARP_CHECK(fo4hdr::PreparePerHue(perHueSettings, perHue));
+    auto hues = NeutralSdrConstants();
+    SetPerHueLanes(hues, perHue);
+    fixture.Run({"per hue", hues, 0.02F, false, nullptr, nullptr, &perHue});
     // Modes 1-3 replace the curve with the operator's SDR table; the filter
     // still follows, and the depth-mask bypass still skips both.
     for (const auto algorithm : {fo4hdr::ProductionToneMapperAlgorithm::aces2,

@@ -260,14 +260,15 @@ void CheckColorBoost(const ColorTarget& target)
 }
 
 // Density keeps neutrals, primaries and secondaries and deepens the rest as
-// M (RGB / M)^2; at Density Range 100 the darks keep their color.
+// M (RGB / M)^2; Density Range 100 keeps it to the brights and -100 to the darks,
+// and values between blend toward everywhere.
 void CheckDensity(const ColorTarget& target)
 {
     constexpr std::array<Float4, kWidth> inputs{{
         {0.25F, 0.25F, 0.25F, 1}, {0.5F, 0, 0, 1}, {0, 0.375F, 0.375F, 1}, {0.5F, 0.5F, 0, 1},
         {0.5F, 0.25F, 0.125F, 1}, {4, 2, 1, 1}, {0.0125F, 0.01F, 0.0075F, 1},
         {0.25F, 0.4375F, 0.125F, 1}}};
-    for (const float range : {0.0F, 1.0F})
+    for (const float range : {0.0F, 1.0F, -1.0F, 0.5F, -0.5F})
     {
         auto settings = ImageOnlySettings();
         settings.densityExponent = 2.0F;
@@ -280,7 +281,8 @@ void CheckDensity(const ColorTarget& target)
             const double stops = std::log2(ImageControlLuminance(source) / 0.18);
             const double t = std::clamp((stops + 2.0) / 4.0, 0.0, 1.0);
             const double brights = t * t * (3.0 - 2.0 * t);
-            const double exponent = 1.0 + (range > 0.0F ? brights : 1.0);
+            const double selected = range > 0.0F ? brights : 1.0 - brights;
+            const double exponent = 1.0 + (1.0 + (selected - 1.0) * std::abs(range));
             NativeGradeRgb expected{};
             for (std::size_t channel = 0; channel < 3; ++channel)
                 expected[channel] = largest * std::pow(source[channel] / largest, exponent);
@@ -385,9 +387,14 @@ void CheckLargeValues(const ColorTarget& target)
     settings.densityExponent = 2.0F;
     settings.splitToneHighlightGain = {1.5F, 1, 0.5F, 0};
     const auto row = RenderColorRow(target, inputs, settings);
-    for (const auto& pixel : row.actual)
-        for (const double channel : pixel)
+    for (std::size_t i = 0; i < kWidth; ++i)
+    {
+        for (const double channel : row.actual[i])
             FO4HDR_WARP_CHECK(std::isfinite(channel) && channel >= 0.0 && channel <= 65504.0);
+        // A lit pixel stays lit.
+        if (*std::ranges::max_element(row.source[i]) > 0.0)
+            FO4HDR_WARP_CHECK(*std::ranges::max_element(row.actual[i]) > 0.0);
+    }
 }
 
 }  // namespace

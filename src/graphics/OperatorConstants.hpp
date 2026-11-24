@@ -102,6 +102,8 @@ static_assert(offsetof(OperatorConstants, shadowContrastSlope) == 324);
 static_assert(offsetof(OperatorConstants, highlightContrastSlope) == 328);
 static_assert(offsetof(OperatorConstants, saturationMethod) == 332);
 static_assert(offsetof(OperatorConstants, colorBoost) == 336);
+static_assert(offsetof(OperatorConstants, densityExponent) == 340);
+static_assert(offsetof(OperatorConstants, densityRange) == 344);
 static_assert(offsetof(OperatorConstants, splitTonePivot) == 348);
 static_assert(offsetof(OperatorConstants, splitToneShadowGain) == 352);
 static_assert(offsetof(OperatorConstants, splitToneHighlightGain) == 368);
@@ -109,6 +111,8 @@ static_assert(offsetof(OperatorConstants, colorBalanceSlope) == 384);
 static_assert(offsetof(OperatorConstants, colorBalanceOffset) == 400);
 static_assert(offsetof(OperatorConstants, colorBalancePower) == 416);
 static_assert(offsetof(OperatorConstants, perHuePolarSmoothness) == 432);
+static_assert(offsetof(OperatorConstants, perHueSaturationMask) == 436);
+static_assert(offsetof(OperatorConstants, perHueValueMask) == 440);
 static_assert(static_cast<std::uint32_t>(SaturationMethod::perceptual) == 1U);
 // b13 publishes ColorGradingCurve directly; GradeTransfer.hlsli uses these values.
 static_assert(static_cast<std::uint32_t>(ColorGradingCurve::gamma22) == 0U);

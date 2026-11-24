@@ -542,25 +542,7 @@ private:
             FO4HDR_WARP_CHECK(fo4hdr::PreparePerHue(
                 perHueCases[settingIndex], perHuePrepared));
             auto perHueConstants = ungradedSettings;
-            perHueConstants.perHueActive =
-                perHuePrepared.effectiveActive ? 1U : 0U;
-            for (std::size_t index = 0; index < perHuePrepared.regions.size(); ++index)
-                perHueConstants.perHueRegions[index] = {
-                    static_cast<float>(perHuePrepared.regions[index][0]),
-                    static_cast<float>(perHuePrepared.regions[index][1]),
-                    static_cast<float>(perHuePrepared.regions[index][2]), 0.0F};
-            perHueConstants.perHuePlaneA = {
-                static_cast<float>(perHuePrepared.planeA[0]),
-                static_cast<float>(perHuePrepared.planeA[1]),
-                static_cast<float>(perHuePrepared.planeA[2]), 0.0F};
-            perHueConstants.perHuePlaneB = {
-                static_cast<float>(perHuePrepared.planeB[0]),
-                static_cast<float>(perHuePrepared.planeB[1]),
-                static_cast<float>(perHuePrepared.planeB[2]), 0.0F};
-            perHueConstants.perHuePolarSmoothness =
-                static_cast<float>(perHuePrepared.polarSmoothness);
-            perHueConstants.perHueSaturationMask = static_cast<float>(perHuePrepared.saturationMask);
-            perHueConstants.perHueValueMask = static_cast<float>(perHuePrepared.valueMask);
+            SetPerHueLanes(perHueConstants, perHuePrepared);
             const auto perHueBuffer = CreateConstantBuffer(
                 *device.device.Get(), perHueConstants);
             for (std::size_t batch = 0; batch < perHueInputs.size(); ++batch)

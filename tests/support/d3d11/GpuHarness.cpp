@@ -361,6 +361,22 @@ void Dispatch(ID3D11DeviceContext& context, const ComputeDispatch& dispatch)
 
 namespace fo4hdr::tests::gpu {
 
+void SetPerHueLanes(ToneMapConstants& settings, const fo4hdr::PerHuePrepared& prepared) noexcept
+{
+    const auto lane = [](const std::array<double, 3>& value) {
+        return Float4{static_cast<float>(value[0]), static_cast<float>(value[1]),
+            static_cast<float>(value[2]), 0.0F};
+    };
+    settings.perHueActive = prepared.effectiveActive ? 1U : 0U;
+    for (std::size_t index = 0; index < prepared.regions.size(); ++index)
+        settings.perHueRegions[index] = lane(prepared.regions[index]);
+    settings.perHuePlaneA = lane(prepared.planeA);
+    settings.perHuePlaneB = lane(prepared.planeB);
+    settings.perHuePolarSmoothness = static_cast<float>(prepared.polarSmoothness);
+    settings.perHueSaturationMask = static_cast<float>(prepared.saturationMask);
+    settings.perHueValueMask = static_cast<float>(prepared.valueMask);
+}
+
 [[nodiscard]] ComPtr<ID3D11Buffer> CreateConstantBuffer(
     ID3D11Device& device, ToneMapConstants constants)
 {

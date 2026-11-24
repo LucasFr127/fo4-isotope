@@ -90,14 +90,8 @@ constexpr float kBenchmarkPeak = 1000.0F;
         static_cast<float>(fo4hdr::OperatorLutInputShaperMaximum(algorithm, kBenchmarkPeak))};
 }
 
-[[nodiscard]] Float4 Lane(const std::array<double, 3>& value)
-{
-    return {static_cast<float>(value[0]), static_cast<float>(value[1]),
-        static_cast<float>(value[2]), 0.0F};
-}
-
 // Per Hue with three adjusted colors, the narrowest Hue Range and both masks.
-void SetPerHueLanes(ToneMapConstants& settings)
+void AddPerHue(ToneMapConstants& settings)
 {
     fo4hdr::PerHueSettings perHue{};
     perHue.enabled = true;
@@ -110,14 +104,7 @@ void SetPerHueLanes(ToneMapConstants& settings)
     fo4hdr::PerHuePrepared prepared{};
     if (!fo4hdr::PreparePerHue(perHue, prepared))
         throw std::runtime_error("Per Hue benchmark settings were rejected");
-    settings.perHueActive = 1U;
-    for (std::size_t index = 0; index < prepared.regions.size(); ++index)
-        settings.perHueRegions[index] = Lane(prepared.regions[index]);
-    settings.perHuePlaneA = Lane(prepared.planeA);
-    settings.perHuePlaneB = Lane(prepared.planeB);
-    settings.perHuePolarSmoothness = static_cast<float>(prepared.polarSmoothness);
-    settings.perHueSaturationMask = static_cast<float>(prepared.saturationMask);
-    settings.perHueValueMask = static_cast<float>(prepared.valueMask);
+    SetPerHueLanes(settings, prepared);
 }
 
 // Every image control on at once, with Perceptual saturation, the heaviest method.
@@ -144,7 +131,7 @@ void SetPerHueLanes(ToneMapConstants& settings)
     settings.splitToneHighlightGain = {1.08F, 1.0F, 0.88F, 0.0F};
     settings.colorAdaptationRow0 = {1.02F, -0.01F, -0.01F, 0.0F};
     settings.colorAdaptationRow2 = {-0.01F, -0.01F, 0.98F, 0.0F};
-    SetPerHueLanes(settings);
+    AddPerHue(settings);
     return settings;
 }
 

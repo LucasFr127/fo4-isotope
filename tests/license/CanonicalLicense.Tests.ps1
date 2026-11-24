@@ -9,6 +9,13 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
 
+# The image-control authority must reject the lock and notices as the caller changed them.
+function Assert-Fo4HdrImageControlRejects([string]$Change) {
+    $rejected = $false
+    try { Assert-Fo4HdrImageControlAuthorities } catch { $rejected = $true }
+    if (-not $rejected) { throw "The image-control authority accepted a changed $Change." }
+}
+
 $tempRoot = Join-Path `
     ([IO.Path]::GetTempPath()) `
     ("FO4Isotope-license-tests-" + [Guid]::NewGuid().ToString("N"))
@@ -52,27 +59,29 @@ try {
         throw "Invalid UTF-8 was accepted."
     }
 
-    # The pinned image-control sources accept the lock and notices as they are and
-    # reject a changed hash, a dropped source file and a missing notice line.
+    # The pinned image-control sources accept the lock and notices as they are, and
+    # reject a changed hash, commit or file list in either pin and a missing notice line.
     $lockText = Get-Content (Join-Path $repoRoot "versions.lock.json") -Raw
     $noticesSource = Get-Content (Join-Path $repoRoot "THIRD_PARTY_NOTICES.md") -Raw
     $noticesText = $noticesSource
     $lock = $lockText | ConvertFrom-Json
     Assert-Fo4HdrImageControlAuthorities
-    foreach ($case in @("hash", "file", "notice")) {
-        $lock = $lockText | ConvertFrom-Json
-        $noticesText = $noticesSource
-        switch ($case) {
-            "hash" { $lock.sweetFxVibrance.sourceFiles[0].sha256 = "0" * 64 }
-            "file" {
-                $lock.utilityDctlsImageControls.sourceFiles =
-                    @($lock.utilityDctlsImageControls.sourceFiles[0])
+    foreach ($key in @("utilityDctlsImageControls", "sweetFxVibrance")) {
+        foreach ($case in @("hash", "commit", "file")) {
+            $lock = $lockText | ConvertFrom-Json
+            $entry = $lock.$key
+            switch ($case) {
+                "hash" { $entry.sourceFiles[0].sha256 = "0" * 64 }
+                "commit" { $entry.sourceCommit = "0" * 40 }
+                "file" { $entry.sourceFiles = @() }
             }
-            "notice" { $noticesText = $noticesSource.Replace("LGGO Temperature Tint.dctl", "") }
+            Assert-Fo4HdrImageControlRejects "$key $case"
         }
-        $rejected = $false
-        try { Assert-Fo4HdrImageControlAuthorities } catch { $rejected = $true }
-        if (-not $rejected) { throw "The image-control authority accepted a changed $case." }
+    }
+    $lock = $lockText | ConvertFrom-Json
+    foreach ($line in @("LGGO Temperature Tint.dctl", "Copyright (c) 2014 CeeJayDK")) {
+        $noticesText = $noticesSource.Replace($line, "")
+        Assert-Fo4HdrImageControlRejects "notice: $line"
     }
 }
 finally {

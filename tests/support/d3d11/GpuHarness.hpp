@@ -9,6 +9,7 @@
 #include <wrl/client.h>
 
 #include "reference/ShaderPixels.hpp"
+#include "FO4Isotope/output/PerHue.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 #include <array>
 #include <cstddef>
@@ -248,10 +249,20 @@ struct ToneMapConstants
 };
 static_assert(sizeof(ToneMapConstants) == 448);
 static_assert(offsetof(ToneMapConstants, perHuePolarSmoothness) == 432);
+static_assert(offsetof(ToneMapConstants, perHueSaturationMask) == 436);
+static_assert(offsetof(ToneMapConstants, perHueValueMask) == 440);
 static_assert(offsetof(ToneMapConstants, contrastPivot) == 320);
+static_assert(offsetof(ToneMapConstants, shadowContrastSlope) == 324);
 static_assert(offsetof(ToneMapConstants, highlightContrastSlope) == 328);
 static_assert(offsetof(ToneMapConstants, saturationMethod) == 332);
+static_assert(offsetof(ToneMapConstants, colorBoost) == 336);
+static_assert(offsetof(ToneMapConstants, densityExponent) == 340);
+static_assert(offsetof(ToneMapConstants, densityRange) == 344);
+static_assert(offsetof(ToneMapConstants, splitTonePivot) == 348);
 static_assert(offsetof(ToneMapConstants, splitToneShadowGain) == 352);
+static_assert(offsetof(ToneMapConstants, splitToneHighlightGain) == 368);
+static_assert(offsetof(ToneMapConstants, colorBalanceSlope) == 384);
+static_assert(offsetof(ToneMapConstants, colorBalanceOffset) == 400);
 static_assert(offsetof(ToneMapConstants, colorBalancePower) == 416);
 static_assert(offsetof(ToneMapConstants, gradeLuminanceRemoval) == 312);
 static_assert(offsetof(ToneMapConstants, gradeColorRemoval) == 316);
@@ -267,6 +278,9 @@ static_assert(offsetof(ToneMapConstants, lutProfileLuminanceRemoval) == 272);
 static_assert(offsetof(ToneMapConstants, lutProfileColorRemoval) == 288);
 static_assert(offsetof(ToneMapConstants, lutProfilesActive) == 304);
 static_assert(offsetof(ToneMapConstants, highlightSaturation) == 308);
+
+// Per Hue's lanes as the renderer fills them from a preparation.
+void SetPerHueLanes(ToneMapConstants& settings, const fo4hdr::PerHuePrepared& prepared) noexcept;
 
 [[nodiscard]] ComPtr<ID3D11Buffer> CreateConstantBuffer(
     ID3D11Device& device, ToneMapConstants constants);
