@@ -3,6 +3,7 @@
 #include "ShippingPixelShaderTests.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
 #include "FO4Isotope/config/HdrSettings.hpp"
+#include "LiveSettings.hpp"
 #include "d3d11/GpuHarness.hpp"
 #include "reference/ImageControlReference.hpp"
 #include "reference/ShaderReference.hpp"
@@ -10,9 +11,11 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
 #include <numbers>
 #include <string_view>
+#include <utility>
 
 namespace fo4hdr::tests::gpu {
 namespace {
@@ -454,11 +457,87 @@ void CheckLargeValues(const ColorTarget& target)
     }
 }
 
+// Every Color Management control away from its default, and from the default of
+// its b13 lane, so a lane the renderer leaves unset fails the packing check.
+[[nodiscard]] HdrSettings ColorManagementSettings()
+{
+    HdrSettings values{};
+    values.shadowContrast = 40.0;
+    values.highlightContrast = -25.0;
+    values.contrastMidpointEv = 1.0;
+    values.saturationMethod = SaturationMethod::perceptual;
+    values.colorBoostPercent = 35.0;
+    values.densityPercent = 45.0;
+    values.densityRange = -60.0;
+    values.splitTone = {.shadowHueDegrees = 200.0, .shadowStrengthPercent = 50.0,
+        .highlightHueDegrees = 50.0, .highlightStrengthPercent = 30.0, .balance = 20.0};
+    values.colorBalance = {{{0.01, 1.2, 0.9}, {-0.02, 0.8, 1.1}, {0.03, 1.5, 0.7}}};
+    values.vanillaColorGradingLuminancePercent = 60.0;
+    values.vanillaColorGradingColorPercent = 80.0;
+    values.fallbackGradeLuminancePercent = 30.0;
+    values.fallbackGradeColorPercent = 50.0;
+    values.perHue.enabled = true;
+    values.perHue.hueRangePercent = 70.0;
+    values.perHue.saturationMask = 40.0;
+    values.perHue.valueMask = -30.0;
+    values.perHue.regions[2] = {.hueDegrees = 6.0, .saturationPercent = 120.0, .brightness = 25.0};
+    return values;
+}
+
+[[nodiscard]] bool SameXyz(const std::array<float, 4>& lane, const std::array<double, 3>& value)
+{
+    return lane[0] == static_cast<float>(value[0]) && lane[1] == static_cast<float>(value[1]) &&
+        lane[2] == static_cast<float>(value[2]);
+}
+
+// The GPU checks fill b13 through the harness; this one checks that the renderer
+// writes each control's derived value into the lane the shaders read.
+void CheckRendererPacking()
+{
+    const auto values = ColorManagementSettings();
+    const auto math = DeriveHdrSettingsMath(values);
+    PerHuePrepared perHue{};
+    OperatorConstants packed{};
+    FO4HDR_WARP_CHECK(PreparePerHue(values.perHue, perHue) && perHue.effectiveActive);
+    FO4HDR_WARP_CHECK(BuildOperatorSettings(values, packed));
+    FO4HDR_WARP_CHECK(packed.perHueActive == 1U);
+    FO4HDR_WARP_CHECK(packed.saturationMethod == static_cast<std::uint32_t>(math.saturationMethod));
+    const std::array<std::pair<float, double>, 14> scalars{{
+        {packed.contrastPivot, math.contrastPivot},
+        {packed.shadowContrastSlope, math.shadowContrastSlope},
+        {packed.highlightContrastSlope, math.highlightContrastSlope},
+        {packed.gradeLuminanceRemoval, math.gradeLuminanceRemoval},
+        {packed.gradeColorRemoval, math.gradeColorRemoval},
+        {packed.perHuePlaneA[3], math.fallbackGradeLuminanceRemoval},
+        {packed.perHuePlaneB[3], math.fallbackGradeColorRemoval},
+        {packed.colorBoost, math.colorBoost},
+        {packed.densityExponent, math.densityExponent},
+        {packed.densityRange, math.densityRange},
+        {packed.splitTonePivot, math.splitTonePivot},
+        {packed.perHuePolarSmoothness, perHue.polarSmoothness},
+        {packed.perHueSaturationMask, perHue.saturationMask},
+        {packed.perHueValueMask, perHue.valueMask}}};
+    for (const auto& [lane, value] : scalars)
+        FO4HDR_WARP_CHECK(lane == static_cast<float>(value));
+    const std::array<std::pair<std::array<float, 4>, std::array<double, 3>>, 7> vectors{{
+        {packed.splitToneShadowGain, math.splitToneShadowGain},
+        {packed.splitToneHighlightGain, math.splitToneHighlightGain},
+        {packed.colorBalanceSlope, math.colorBalanceSlope},
+        {packed.colorBalanceOffset, math.colorBalanceOffset},
+        {packed.colorBalancePower, math.colorBalancePower},
+        {packed.perHuePlaneA, perHue.planeA}, {packed.perHuePlaneB, perHue.planeB}}};
+    for (const auto& [lane, value] : vectors)
+        FO4HDR_WARP_CHECK(SameXyz(lane, value));
+    for (std::size_t region = 0; region < kPerHueRegionCount; ++region)
+        FO4HDR_WARP_CHECK(SameXyz(packed.perHueRegions[region], perHue.regions[region]));
+}
+
 }  // namespace
 
 void VerifyColorControls(Device& device, ID3D11VertexShader* vertexShader,
     ID3D11SamplerState* sceneSampler)
 {
+    CheckRendererPacking();
     auto& gpu = *device.device.Get();
     const auto shader = CreatePixelShader(gpu, fo4hdr::generated::kCreativeGradeLut);
     auto output = CreateTexture(gpu, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_RENDER_TARGET);
