@@ -16,7 +16,7 @@ constexpr std::array<const char*, 13> kSdrModeReasonTexts{
     nullptr,
     nullptr,
     "FO4Isotope.ini could not be read, so defaults are active and changes are not saved. "
-        "The F4SE log names the error. Check the file's permissions, or delete it so "
+        "FO4Isotope.log names the error. Check the file's permissions, or delete it so "
         "Isotope creates a new one, then restart the game.",
     "SDR is shown because ENB is installed. Remove ENB to use HDR.",
     "SDR is shown because Windows HDR was off or no HDR display was found when the game "
@@ -26,12 +26,13 @@ constexpr std::array<const char*, 13> kSdrModeReasonTexts{
         "fullscreen or with High FPS Physics Fix's sequential swap effect. Use borderless or "
         "windowed mode with a flip or discard swap effect, then restart the game.",
     "SDR is shown because the graphics driver or another graphics mod refused the HDR "
-        "swap chain. The F4SE log names the failed check.",
+        "swap chain. FO4Isotope.log names the failed check.",
     "SDR is shown because HDR resources could not be created on this swap chain, for "
-        "example under another graphics mod. The F4SE log names the failure.",
+        "example under another graphics mod. FO4Isotope.log names the failure.",
     "SDR is shown because Community Shaders presents the game and Enable HDR is off.",
-    "SDR is shown because Community Shaders reports SDR output. Turn on HDR in its HDR "
-        "Display settings, in borderless or windowed mode, then restart the game.",
+    "SDR is shown because Community Shaders reports SDR output. On an SDR display, turn off "
+        "Enable HDR here. On an HDR display, turn on HDR in Community Shaders' HDR Display "
+        "settings, in borderless or windowed mode, then restart the game.",
     "SDR is shown because Community Shaders did not report its HDR output. Load its HDR "
         "Display in a version that supports Isotope, or turn off Hosted Presentation, then "
         "restart the game.",
@@ -46,25 +47,28 @@ static_assert(kSdrModeReasonTexts.size() ==
 
 // The host status for each SdrModeReason. HDR off and hosted presentation are normal
 // setups. Windows HDR off warns, since a new INI turns Enable HDR off on SDR displays,
-// yet carries no diagnostic: turning Enable HDR off settles it without a restart, and
-// the host keeps diagnostics after the cause is gone. Every page shows the status at
+// yet carries no diagnostic: on an SDR display turning Enable HDR off settles it without
+// a restart, and the host keeps diagnostics after the cause is gone. It is read when the
+// swap chain is created, so its status says "at start". Every page shows the status at
 // the bottom, so it stays short; the Output page's rows carry the full reason.
 constexpr std::array<SettingsMenuHealth, 13> kSdrModeHealth{{
     {HealthSeverity::info, "SDR shown."},
     {HealthSeverity::info, "HDR is off, SDR shown."},
     {HealthSeverity::warning, "FO4Isotope.ini could not be read, SDR shown.", "HDR unavailable"},
     {HealthSeverity::warning, "ENB is installed, SDR shown.", "HDR unavailable"},
-    {HealthSeverity::warning, "Windows HDR is off, SDR shown."},
-    {HealthSeverity::warning, "Swap chain cannot carry HDR, SDR shown.", "HDR unavailable"},
-    {HealthSeverity::warning, "HDR swap chain refused, SDR shown.", "HDR unavailable"},
-    {HealthSeverity::warning, "HDR resources failed, SDR shown.", "HDR unavailable"},
+    {HealthSeverity::warning, "Windows HDR was off at start, SDR shown."},
+    {HealthSeverity::warning, "The swap chain cannot carry HDR, SDR shown.", "HDR unavailable"},
+    {HealthSeverity::warning, "The HDR swap chain was refused, SDR shown.", "HDR unavailable"},
+    {HealthSeverity::warning, "HDR resources could not be created, SDR shown.",
+        "HDR unavailable"},
     {HealthSeverity::info, "Community Shaders presents, SDR shown."},
     {HealthSeverity::info, "Community Shaders reports SDR."},
     {HealthSeverity::warning, "Community Shaders did not report HDR, SDR shown.",
         "HDR unavailable"},
-    {HealthSeverity::warning, "Community Shaders' tone mapping is shown.",
+    {HealthSeverity::warning,
+        "Community Shaders' HDR format is unsupported, its tone mapping is shown.",
         "Unsupported HDR format"},
-    {HealthSeverity::info, "Community Shaders' tone mapping is shown."}}};
+    {HealthSeverity::info, "Isotope started in SDR, Community Shaders' tone mapping is shown."}}};
 static_assert(kSdrModeHealth.size() == kSdrModeReasonTexts.size());
 
 // Community Shaders keeps its Paper White at 80 to 500 nits, which Isotope always
@@ -98,12 +102,10 @@ constexpr auto kEnbText = "ENB is installed, so the color settings have no effec
     auto health = kSdrModeHealth[index];
     health.detail = detail;
     // The host's SDR is the user's setup only while the session can follow it into HDR;
-    // otherwise HDR needs a restart, as when the host did not report it.
+    // otherwise it warns like Windows HDR off, also without a diagnostic, since on an SDR
+    // display turning Enable HDR off settles it at once.
     if (view.sdrModeReason == SdrModeReason::hostPresentsSdr && !FollowsHostSdr(view))
-    {
         health.severity = HealthSeverity::warning;
-        health.summary = "HDR unavailable";
-    }
     return health;
 }
 
@@ -116,7 +118,8 @@ constexpr auto kEnbText = "ENB is installed, so the color settings have no effec
     // Like Windows HDR off, no diagnostic: turning the host's HDR back on settles it at
     // once, and the host keeps diagnostics after the cause is gone.
     if (view.hostStateMismatch)
-        return {HealthSeverity::warning, "Community Shaders' tone mapping is shown."};
+        return {HealthSeverity::warning,
+            "Community Shaders' HDR was turned off, its tone mapping is shown."};
     if (view.hostedHdr)
         return {HealthSeverity::success, "Community Shaders presents, HDR shown."};
     if (view.hdrActive) return {HealthSeverity::success, "HDR shown."};
@@ -145,7 +148,7 @@ SettingsMenuHealth DescribeSettingsMenuHealth(
 {
     if (!view.presenting)
         return {HealthSeverity::error, "Renderer not running, see FO4Isotope.log.",
-            "Renderer not running", "FO4Isotope is not presenting this session, so its settings "
+            "Renderer not running", "Isotope is not presenting this session, so its settings "
             "cannot apply."};
     if (saveProblem != nullptr)
         return {HealthSeverity::error, "Settings are not being saved.", "Settings not saved",

@@ -150,8 +150,8 @@ void TestHostedToneMappingStatus()
     FO4HDR_CHECK(Says(HostToneMappingStatus(hosted), StatusSeverity::error, "could not be built"));
 }
 
-// The color pages report what the Output page does: the ENB note, then the host's note,
-// then SDR mode's failed shader build.
+// The color pages report the ENB note, then the host's note, then SDR mode's failed
+// shader build.
 void TestColorSettingsStatus()
 {
     SettingsMenuView view{};
@@ -235,7 +235,8 @@ void TestHostedHdrStatus()
     health = DescribeSettingsMenuHealth(view, nullptr);
     // Turning the host's HDR back on settles it at once, so it carries no diagnostic.
     FO4HDR_CHECK(health.severity == HealthSeverity::warning && health.summary == nullptr);
-    FO4HDR_CHECK(std::string_view{health.status} == "Community Shaders' tone mapping is shown.");
+    FO4HDR_CHECK(std::string_view{health.status} ==
+        "Community Shaders' HDR was turned off, its tone mapping is shown.");
 }
 
 // Failed hosted shaders are an error on the Output page and in the host status.
@@ -370,8 +371,9 @@ void TestWeatherResponseStatus()
 }
 
 
-// The host's SDR warns, as its row does, with a diagnostic since HDR then needs a
-// restart, unless the session can follow it into HDR.
+// The host's SDR warns, as its row does, unless the session can follow it into HDR. Like
+// Windows HDR off it carries no diagnostic: on an SDR display turning Enable HDR off
+// settles it at once, which its text names.
 void TestHostSdrHealth()
 {
     SettingsMenuView view{};
@@ -379,8 +381,12 @@ void TestHostSdrHealth()
     view.sdrMode = true;
     view.sdrModeReason = SdrModeReason::hostPresentsSdr;
     auto health = DescribeSettingsMenuHealth(view, nullptr);
-    FO4HDR_CHECK(health.severity == HealthSeverity::warning && health.summary != nullptr &&
-        std::string_view{health.summary} == "HDR unavailable");
+    FO4HDR_CHECK(health.severity == HealthSeverity::warning && health.summary == nullptr);
+    FO4HDR_CHECK(std::string_view{health.detail}.contains("turn off Enable HDR here"));
+    auto settled = view;
+    ApplyHdrRequest(settled, false);
+    health = DescribeSettingsMenuHealth(settled, nullptr);
+    FO4HDR_CHECK(health.severity == HealthSeverity::info && health.summary == nullptr);
     view.hostedHdrAvailable = true;
     health = DescribeSettingsMenuHealth(view, nullptr);
     FO4HDR_CHECK(health.severity == HealthSeverity::info && health.summary == nullptr);
@@ -407,7 +413,8 @@ void TestSettingsMenuHealth()
     view.sdrModeReason = SdrModeReason::displayNotHdr10;
     health = DescribeSettingsMenuHealth(view, nullptr);
     FO4HDR_CHECK(health.severity == HealthSeverity::warning && health.summary == nullptr);
-    FO4HDR_CHECK(std::string_view{health.status} == "Windows HDR is off, SDR shown.");
+    // The cause is read when the swap chain is created, so the status says so.
+    FO4HDR_CHECK(std::string_view{health.status} == "Windows HDR was off at start, SDR shown.");
     auto settled = view;
     ApplyHdrRequest(settled, false);
     FO4HDR_CHECK(DescribeSettingsMenuHealth(settled, nullptr) == hdrOff);
@@ -420,6 +427,13 @@ void TestSettingsMenuHealth()
         const std::string_view status{DescribeSettingsMenuHealth(each, nullptr).status};
         FO4HDR_CHECK(!status.contains(':'));
     }
+    // Community Shaders' own tone mapping names why it is shown.
+    view.sdrModeReason = SdrModeReason::hostFormatUnknown;
+    FO4HDR_CHECK(std::string_view{DescribeSettingsMenuHealth(view, nullptr).status}.contains(
+        "format is unsupported"));
+    view.sdrModeReason = SdrModeReason::hostPresentsHdr;
+    FO4HDR_CHECK(std::string_view{DescribeSettingsMenuHealth(view, nullptr).status}.starts_with(
+        "Isotope started in SDR"));
     view.sdrModeReason = SdrModeReason::hdrCandidateRejected;
     health = DescribeSettingsMenuHealth(view, nullptr);
     FO4HDR_CHECK(health.severity == HealthSeverity::warning);

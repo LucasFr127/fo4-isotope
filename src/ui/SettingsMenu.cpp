@@ -78,7 +78,7 @@ dmui::Client& Client() noexcept
 [[nodiscard]] const char* UnavailableText(const SettingsMenuView& view) noexcept
 {
     if (g_renderer.refreshView == nullptr || !view.presenting)
-        return "The FO4Isotope renderer is not running this session. See FO4Isotope.log.";
+        return "The Isotope renderer is not running this session. See FO4Isotope.log.";
     if (!view.drawOnPresentThread)
         return "These settings are unavailable because this menu draws on a different thread "
             "than the game presents.";

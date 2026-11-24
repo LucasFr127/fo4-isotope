@@ -48,7 +48,10 @@ void AddStatusRows(SettingsPageBuilder& page)
     page.Group("renderer-status", "Renderer", "cpu");
     AddTextRow(page, {"output", "Output"}, []() -> const char* {
         const auto& view = View();
-        if (view.sdrMode) return "SDR shown";
+        // SDR mode yields while Community Shaders shows HDR with its own tone mapping.
+        if (view.sdrMode)
+            return HostToneMappingStatus(view).text != nullptr ?
+                "Community Shaders' tone mapping shown" : "SDR shown";
         // A hosted chain never activates FO4Isotope's own HDR10 color space.
         if (view.hostedHdr) return "Community Shaders presents HDR";
         return view.hdrActive ? "HDR shown" : "Isotope inactive";
