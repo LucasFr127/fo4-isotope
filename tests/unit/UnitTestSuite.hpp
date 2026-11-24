@@ -40,6 +40,7 @@ void RunSdrOperatorLutTests();
 void RunToneMappingTests();
 void TestSettingsDefaultsAndMath();
 void TestSettingsValidation();
+void TestColorControlsValidation();
 void TestWeatherGradeConfiguration();
 void TestWeatherGradeResponse();
 void TestConfigurationValues();

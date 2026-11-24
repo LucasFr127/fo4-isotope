@@ -34,9 +34,9 @@ struct alignas(16) OperatorConstants
     float saturationScale{1.0F};
     std::uint32_t liveSettingsReserved{}; // Developer exposure lock in diagnostic copy only.
     float blacksStrength{};
-    std::array<float, 4> colorBalanceRow0{1.0F, 0.0F, 0.0F, 0.0F};
-    std::array<float, 4> colorBalanceRow1{0.0F, 1.0F, 0.0F, 0.0F};
-    std::array<float, 4> colorBalanceRow2{0.0F, 0.0F, 1.0F, 0.0F};
+    std::array<float, 4> colorAdaptationRow0{1.0F, 0.0F, 0.0F, 0.0F};
+    std::array<float, 4> colorAdaptationRow1{0.0F, 1.0F, 0.0F, 0.0F};
+    std::array<float, 4> colorAdaptationRow2{0.0F, 0.0F, 1.0F, 0.0F};
     std::uint32_t perHueActive{};
     std::uint32_t colorGradingCurve{}; // ColorGradingCurve; 0 is gamma 2.2.
     std::array<float, 2> operatorShaperParameters{};
@@ -57,15 +57,25 @@ struct alignas(16) OperatorConstants
     float contrastPivot{0.18F};
     float shadowContrastSlope{1.0F};
     float highlightContrastSlope{1.0F};
-    float contrastReserved{};
+    std::uint32_t saturationMethod{}; // SaturationMethod; 0 is Luminance.
+    float colorBoost{};
+    float densityExponent{1.0F};
+    float densityRange{};
+    float splitTonePivot{0.18F};
+    // xyz are gains or channel values; w is padding.
+    std::array<float, 4> splitToneShadowGain{1.0F, 1.0F, 1.0F, 0.0F};
+    std::array<float, 4> splitToneHighlightGain{1.0F, 1.0F, 1.0F, 0.0F};
+    std::array<float, 4> colorBalanceSlope{1.0F, 1.0F, 1.0F, 0.0F};
+    std::array<float, 4> colorBalanceOffset{};
+    std::array<float, 4> colorBalancePower{1.0F, 1.0F, 1.0F, 0.0F};
 };
-static_assert(sizeof(OperatorConstants) == 336);
+static_assert(sizeof(OperatorConstants) == 432);
 static_assert(offsetof(OperatorConstants, bloomStrength) == 32);
 static_assert(offsetof(OperatorConstants, shadowsEv) == 48);
 static_assert(offsetof(OperatorConstants, blacksStrength) == 60);
-static_assert(offsetof(OperatorConstants, colorBalanceRow0) == 64);
-static_assert(offsetof(OperatorConstants, colorBalanceRow1) == 80);
-static_assert(offsetof(OperatorConstants, colorBalanceRow2) == 96);
+static_assert(offsetof(OperatorConstants, colorAdaptationRow0) == 64);
+static_assert(offsetof(OperatorConstants, colorAdaptationRow1) == 80);
+static_assert(offsetof(OperatorConstants, colorAdaptationRow2) == 96);
 static_assert(offsetof(OperatorConstants, perHueActive) == 112);
 static_assert(offsetof(OperatorConstants, colorGradingCurve) == 116);
 static_assert(offsetof(OperatorConstants, operatorShaperParameters) == 120);
@@ -85,6 +95,15 @@ static_assert(offsetof(OperatorConstants, gradeColorRemoval) == 316);
 static_assert(offsetof(OperatorConstants, contrastPivot) == 320);
 static_assert(offsetof(OperatorConstants, shadowContrastSlope) == 324);
 static_assert(offsetof(OperatorConstants, highlightContrastSlope) == 328);
+static_assert(offsetof(OperatorConstants, saturationMethod) == 332);
+static_assert(offsetof(OperatorConstants, colorBoost) == 336);
+static_assert(offsetof(OperatorConstants, splitTonePivot) == 348);
+static_assert(offsetof(OperatorConstants, splitToneShadowGain) == 352);
+static_assert(offsetof(OperatorConstants, splitToneHighlightGain) == 368);
+static_assert(offsetof(OperatorConstants, colorBalanceSlope) == 384);
+static_assert(offsetof(OperatorConstants, colorBalanceOffset) == 400);
+static_assert(offsetof(OperatorConstants, colorBalancePower) == 416);
+static_assert(static_cast<std::uint32_t>(SaturationMethod::perceptual) == 1U);
 // b13 publishes ColorGradingCurve directly; GradeTransfer.hlsli uses these values.
 static_assert(static_cast<std::uint32_t>(ColorGradingCurve::gamma22) == 0U);
 static_assert(static_cast<std::uint32_t>(ColorGradingCurve::srgb) == 1U);

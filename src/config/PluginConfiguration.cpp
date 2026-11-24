@@ -167,6 +167,24 @@ enum class SettingField : std::size_t
     highlightSaturation,
     temperature,
     tint,
+    saturationMethod,
+    colorBoost,
+    density,
+    densityRange,
+    splitToneShadowHue,
+    splitToneShadowStrength,
+    splitToneHighlightHue,
+    splitToneHighlightStrength,
+    splitToneBalance,
+    colorBalanceOffsetRed,
+    colorBalanceOffsetGreen,
+    colorBalanceOffsetBlue,
+    colorBalancePowerRed,
+    colorBalancePowerGreen,
+    colorBalancePowerBlue,
+    colorBalanceSlopeRed,
+    colorBalanceSlopeGreen,
+    colorBalanceSlopeBlue,
     perHueEnabled,
     perHueStrength,
     perHueRedHue,
@@ -348,6 +366,32 @@ constexpr SettingKey kSettingKeys[]{
     {"Image", "HighlightSaturation", SettingField::highlightSaturation, SettingProfile::shared},
     {"Image", "Temperature", SettingField::temperature, SettingProfile::shared},
     {"Image", "Tint", SettingField::tint, SettingProfile::shared},
+    {"Image", "SaturationMethod", SettingField::saturationMethod, SettingProfile::shared,
+        "# SaturationMethod: Luminance or Perceptual. ColorBoost and Density: 0 to 100\n"
+        "# percent; DensityRange: -100 (darks) to 100 (brights)."},
+    {"Image", "ColorBoost", SettingField::colorBoost, SettingProfile::shared},
+    {"Image", "Density", SettingField::density, SettingProfile::shared},
+    {"Image", "DensityRange", SettingField::densityRange, SettingProfile::shared},
+    {"Image", "SplitToneShadowHue", SettingField::splitToneShadowHue, SettingProfile::shared,
+        "# Split Tone hues: 0 to 360 degrees; strengths: 0 to 100 percent; Balance:\n"
+        "# -100 to 100."},
+    {"Image", "SplitToneShadowStrength", SettingField::splitToneShadowStrength,
+        SettingProfile::shared},
+    {"Image", "SplitToneHighlightHue", SettingField::splitToneHighlightHue,
+        SettingProfile::shared},
+    {"Image", "SplitToneHighlightStrength", SettingField::splitToneHighlightStrength,
+        SettingProfile::shared},
+    {"Image", "SplitToneBalance", SettingField::splitToneBalance, SettingProfile::shared},
+    {"Image", "OffsetRed", SettingField::colorBalanceOffsetRed, SettingProfile::shared,
+        "# Color Balance per channel: Offset -0.05 to 0.05; Power and Slope 0.5 to 2."},
+    {"Image", "OffsetGreen", SettingField::colorBalanceOffsetGreen, SettingProfile::shared},
+    {"Image", "OffsetBlue", SettingField::colorBalanceOffsetBlue, SettingProfile::shared},
+    {"Image", "PowerRed", SettingField::colorBalancePowerRed, SettingProfile::shared},
+    {"Image", "PowerGreen", SettingField::colorBalancePowerGreen, SettingProfile::shared},
+    {"Image", "PowerBlue", SettingField::colorBalancePowerBlue, SettingProfile::shared},
+    {"Image", "SlopeRed", SettingField::colorBalanceSlopeRed, SettingProfile::shared},
+    {"Image", "SlopeGreen", SettingField::colorBalanceSlopeGreen, SettingProfile::shared},
+    {"Image", "SlopeBlue", SettingField::colorBalanceSlopeBlue, SettingProfile::shared},
     {"PerHue", "Enabled", SettingField::perHueEnabled, SettingProfile::shared,
         "# Strength: 0 to 100 percent. Per color, Hue: -10 to 10 degrees; Saturation:\n"
         "# 50 to 150 percent; Brightness: -100 to 100."},
@@ -590,12 +634,42 @@ enum class RenderPass : std::uint8_t
     return found == std::end(targets) ? nullptr : found->value;
 }
 
+// The Colors page's Color Boost, Density, Split Tone and Color Balance.
+[[nodiscard]] double* ColorNumericTarget(HdrSettings& configuration, SettingField key) noexcept
+{
+    auto& split = configuration.splitTone;
+    auto& [red, green, blue] = configuration.colorBalance;
+    struct Target { SettingField key; double* value; };
+    const Target targets[]{
+        {SettingField::colorBoost, &configuration.colorBoostPercent},
+        {SettingField::density, &configuration.densityPercent},
+        {SettingField::densityRange, &configuration.densityRange},
+        {SettingField::splitToneShadowHue, &split.shadowHueDegrees},
+        {SettingField::splitToneShadowStrength, &split.shadowStrengthPercent},
+        {SettingField::splitToneHighlightHue, &split.highlightHueDegrees},
+        {SettingField::splitToneHighlightStrength, &split.highlightStrengthPercent},
+        {SettingField::splitToneBalance, &split.balance},
+        {SettingField::colorBalanceOffsetRed, &red.offset},
+        {SettingField::colorBalanceOffsetGreen, &green.offset},
+        {SettingField::colorBalanceOffsetBlue, &blue.offset},
+        {SettingField::colorBalancePowerRed, &red.power},
+        {SettingField::colorBalancePowerGreen, &green.power},
+        {SettingField::colorBalancePowerBlue, &blue.power},
+        {SettingField::colorBalanceSlopeRed, &red.slope},
+        {SettingField::colorBalanceSlopeGreen, &green.slope},
+        {SettingField::colorBalanceSlopeBlue, &blue.slope},
+    };
+    const auto found = std::ranges::find(targets, key, &Target::key);
+    return found == std::end(targets) ? nullptr : found->value;
+}
+
 // Creative controls shared by the HDR settings and the SDR profile.
 [[nodiscard]] double* ProfileNumericTarget(HdrSettings& configuration,
     SettingField key) noexcept
 {
     if (auto* weather = WeatherNumericTarget(configuration, key)) return weather;
     if (auto* look = AgxLookNumericTarget(configuration, key)) return look;
+    if (auto* color = ColorNumericTarget(configuration, key)) return color;
     auto& regions = configuration.perHue.regions;
     struct Target { SettingField key; double* value; };
     const Target targets[]{
@@ -733,6 +807,21 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::perHueMagentaBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
     {SettingField::saturation, {kMinimumSaturationPercent, kMaximumSaturationPercent}},
     {SettingField::highlightSaturation, {kMinimumSaturationPercent, kMaximumSaturationPercent}},
+    {SettingField::colorBoost, {kMinimumColorPercent, kMaximumColorPercent}},
+    {SettingField::density, {kMinimumColorPercent, kMaximumColorPercent}},
+    {SettingField::splitToneShadowHue, {0.0, kMaximumHueDegrees}},
+    {SettingField::splitToneShadowStrength, {kMinimumColorPercent, kMaximumColorPercent}},
+    {SettingField::splitToneHighlightHue, {0.0, kMaximumHueDegrees}},
+    {SettingField::splitToneHighlightStrength, {kMinimumColorPercent, kMaximumColorPercent}},
+    {SettingField::colorBalanceOffsetRed, {kMinimumColorBalanceOffset, kMaximumColorBalanceOffset}},
+    {SettingField::colorBalanceOffsetGreen, {kMinimumColorBalanceOffset, kMaximumColorBalanceOffset}},
+    {SettingField::colorBalanceOffsetBlue, {kMinimumColorBalanceOffset, kMaximumColorBalanceOffset}},
+    {SettingField::colorBalancePowerRed, {kMinimumColorBalanceScale, kMaximumColorBalanceScale}},
+    {SettingField::colorBalancePowerGreen, {kMinimumColorBalanceScale, kMaximumColorBalanceScale}},
+    {SettingField::colorBalancePowerBlue, {kMinimumColorBalanceScale, kMaximumColorBalanceScale}},
+    {SettingField::colorBalanceSlopeRed, {kMinimumColorBalanceScale, kMaximumColorBalanceScale}},
+    {SettingField::colorBalanceSlopeGreen, {kMinimumColorBalanceScale, kMaximumColorBalanceScale}},
+    {SettingField::colorBalanceSlopeBlue, {kMinimumColorBalanceScale, kMaximumColorBalanceScale}},
     {SettingField::vanillaColorGradingLuminance, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::vanillaColorGradingColor, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::fallbackGradeLuminance, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
@@ -886,6 +975,17 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
     return true;
 }
 
+[[nodiscard]] bool ParseSaturationMethod(std::string_view text, SaturationMethod& target) noexcept
+{
+    for (const auto method : {SaturationMethod::luminance, SaturationMethod::perceptual})
+    {
+        if (!EqualsIgnoreCase(text, ToString(method))) continue;
+        target = method;
+        return true;
+    }
+    return false;
+}
+
 [[nodiscard]] bool ParseGradingCurve(std::string_view text, ColorGradingCurve& target) noexcept
 {
     for (const auto curve : {ColorGradingCurve::gamma22, ColorGradingCurve::srgb})
@@ -968,6 +1068,9 @@ struct AppliedValue
     case SettingField::colorGradingCurve:
         applied.accepted = ParseGradingCurve(text, profile.colorGradingCurve);
         break;
+    case SettingField::saturationMethod:
+        applied.accepted = ParseSaturationMethod(text, profile.saturationMethod);
+        break;
     case SettingField::renderPrecision:
         applied.accepted = ParseRenderPrecision(text, stored.renderPrecision);
         break;
@@ -990,21 +1093,30 @@ struct AppliedValue
     return {.accepted = ApplyFlag(stored, key.field, sdr, text)};
 }
 
+// The name a named setting holds; nullopt for any other.
+[[nodiscard]] std::optional<std::string_view> FormatNamedValue(
+    PluginConfiguration& stored, SettingField field, bool sdr)
+{
+    const auto& profile = Profile(stored, sdr);
+    switch (field)
+    {
+    case SettingField::algorithm: return ToString(profile.productionAlgorithm);
+    case SettingField::colorGradingMethod: return ToString(profile.colorGradingMethod);
+    case SettingField::colorGradingCurve: return ToString(profile.colorGradingCurve);
+    case SettingField::saturationMethod: return ToString(profile.saturationMethod);
+    case SettingField::renderPrecision: return ToString(stored.renderPrecision);
+    case SettingField::agxLook: return ToString(profile.toneMapperParameters.agxLook);
+    default: return std::nullopt;
+    }
+}
+
 [[nodiscard]] std::string FormatSetting(PluginConfiguration& stored,
     const SettingKey& key, bool sdr)
 {
     if (const auto* number = KeyNumber(stored, key.field, sdr))
         return FormatNumber(*number, IsPreciseNumber(key.field));
-    const auto& profile = Profile(stored, sdr);
-    switch (key.field)
-    {
-    case SettingField::algorithm: return std::string(ToString(profile.productionAlgorithm));
-    case SettingField::colorGradingMethod: return std::string(ToString(profile.colorGradingMethod));
-    case SettingField::colorGradingCurve: return std::string(ToString(profile.colorGradingCurve));
-    case SettingField::renderPrecision: return std::string(ToString(stored.renderPrecision));
-    case SettingField::agxLook: return std::string(ToString(profile.toneMapperParameters.agxLook));
-    default: return FormatFlag(stored, key.field, sdr);
-    }
+    if (const auto named = FormatNamedValue(stored, key.field, sdr)) return std::string(*named);
+    return FormatFlag(stored, key.field, sdr);
 }
 
 // Resolves every schema key from a loaded INI and records each repair.
@@ -1344,6 +1456,16 @@ std::string_view ToString(
     {
     case ColorGradingCurve::gamma22: return "Gamma22";
     case ColorGradingCurve::srgb: return "sRGB";
+    }
+    return "unknown";
+}
+
+std::string_view ToString(SaturationMethod method) noexcept
+{
+    switch (method)
+    {
+    case SaturationMethod::luminance: return "Luminance";
+    case SaturationMethod::perceptual: return "Perceptual";
     }
     return "unknown";
 }

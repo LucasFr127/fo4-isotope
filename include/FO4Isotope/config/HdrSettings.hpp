@@ -71,6 +71,14 @@ enum class ColorGradingCurve : std::uint8_t
     srgb
 };
 
+// How Saturation, Highlight Saturation and Color Boost change color: Luminance
+// keeps BT.709 luminance; Perceptual keeps Oklab lightness and hue.
+enum class SaturationMethod : std::uint8_t
+{
+    luminance,
+    perceptual
+};
+
 // Storage for the game's scene render targets in HDR mode: high promotes them all to
 // FP16; medium keeps the game's own format for the two lighting-accumulation targets;
 // low keeps it for every target.
@@ -122,6 +130,20 @@ inline constexpr double kMinimumRangeContrast{-50.0};
 inline constexpr double kMaximumRangeContrast{100.0};
 inline constexpr double kMinimumContrastMidpointEv{-3.0};
 inline constexpr double kMaximumContrastMidpointEv{3.0};
+// Color Boost, Density and the Split Tone strengths.
+inline constexpr double kMinimumColorPercent{0.0};
+inline constexpr double kMaximumColorPercent{100.0};
+inline constexpr double kMaximumHueDegrees{360.0};
+inline constexpr double kDefaultSplitToneShadowHueDegrees{210.0};
+inline constexpr double kDefaultSplitToneHighlightHueDegrees{40.0};
+// At 100% Split Tone tints middle gray to Oklab chroma 0.049 at its default hues,
+// as Temperature does at +100.
+inline constexpr double kSplitToneSaturationAt100{0.6};
+inline constexpr double kMinimumColorBalanceOffset{-0.05};
+inline constexpr double kMaximumColorBalanceOffset{0.05};
+// Color Balance's Power and Slope.
+inline constexpr double kMinimumColorBalanceScale{0.5};
+inline constexpr double kMaximumColorBalanceScale{2.0};
 inline constexpr double kMinimumSaturationPercent{0.0};
 inline constexpr double kMaximumSaturationPercent{200.0};
 inline constexpr double kMinimumVanillaColorGradingPercent{0.0};
@@ -263,6 +285,28 @@ inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
     return active;
 }
 
+struct SplitToneSettings
+{
+    double shadowHueDegrees{kDefaultSplitToneShadowHueDegrees};
+    double shadowStrengthPercent{};
+    double highlightHueDegrees{kDefaultSplitToneHighlightHueDegrees};
+    double highlightStrengthPercent{};
+    double balance{};
+    bool operator==(const SplitToneSettings&) const = default;
+};
+
+// One Color Balance channel: the ASC CDL without its saturation step.
+struct ColorBalanceChannelSettings
+{
+    double offset{};
+    double power{1.0};
+    double slope{1.0};
+    bool operator==(const ColorBalanceChannelSettings&) const = default;
+};
+
+// Red, green and blue.
+inline constexpr std::size_t kColorBalanceChannelCount{3};
+
 struct HdrSettings
 {
     ProductionToneMapperAlgorithm productionAlgorithm{
@@ -284,6 +328,13 @@ struct HdrSettings
     double highlightSaturationPercent{100.0};
     double temperature{};
     double tint{};
+    SaturationMethod saturationMethod{SaturationMethod::luminance};
+    double colorBoostPercent{};
+    double densityPercent{};
+    // -100 limits Density to the darks, 100 to the brights.
+    double densityRange{};
+    SplitToneSettings splitTone{};
+    std::array<ColorBalanceChannelSettings, kColorBalanceChannelCount> colorBalance{};
     PerHueSettings perHue{};
     ColorGradingMethod colorGradingMethod{ColorGradingMethod::rgbRatio};
     ColorGradingCurve colorGradingCurve{ColorGradingCurve::gamma22};
@@ -359,6 +410,11 @@ enum class HdrSettingsValidationError : std::uint8_t
     highlightSaturationOutOfRange,
     temperatureOutOfRange,
     tintOutOfRange,
+    unsupportedSaturationMethod,
+    colorBoostOutOfRange,
+    densityOutOfRange,
+    splitToneOutOfRange,
+    colorBalanceOutOfRange,
     toneMapperParametersOutOfRange,
     perHueOutOfRange,
     vanillaColorGradingOutOfRange,
@@ -389,10 +445,22 @@ struct HdrSettingsMath
     double bloomMultiplier{1.0};
     // Row-major linear BT.709 RGB transform. Neutral temperature/tint is the
     // exact identity matrix.
-    std::array<double, 9> colorBalanceBt709{
+    std::array<double, 9> colorAdaptationBt709{
         1.0, 0.0, 0.0,
         0.0, 1.0, 0.0,
         0.0, 0.0, 1.0};
+    SaturationMethod saturationMethod{SaturationMethod::luminance};
+    double colorBoost{};
+    double densityExponent{1.0};
+    // -1 to 1: how far Density Range limits Density to the darks or the brights.
+    double densityRange{};
+    // Where the shadow tint gives way to the highlight tint.
+    double splitTonePivot{0.18};
+    std::array<double, 3> splitToneShadowGain{1.0, 1.0, 1.0};
+    std::array<double, 3> splitToneHighlightGain{1.0, 1.0, 1.0};
+    std::array<double, 3> colorBalanceSlope{1.0, 1.0, 1.0};
+    std::array<double, 3> colorBalanceOffset{};
+    std::array<double, 3> colorBalancePower{1.0, 1.0, 1.0};
 };
 
 [[nodiscard]] HdrSettingsValidationError ValidateHdrSettings(

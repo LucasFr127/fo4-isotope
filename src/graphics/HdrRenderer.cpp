@@ -346,6 +346,27 @@ namespace {
     return true;
 }
 
+[[nodiscard]] std::array<float, 4> OperatorColorVector(const std::array<double, 3>& value) noexcept
+{
+    return OperatorColorVector(value[0], value[1], value[2]);
+}
+
+// The Colors page: the Saturation method, Color Boost, Density, Split Tone and
+// Color Balance.
+void SetColorLanes(const HdrSettingsMath& math, OperatorConstants& settings) noexcept
+{
+    settings.saturationMethod = static_cast<std::uint32_t>(math.saturationMethod);
+    settings.colorBoost = static_cast<float>(math.colorBoost);
+    settings.densityExponent = static_cast<float>(math.densityExponent);
+    settings.densityRange = static_cast<float>(math.densityRange);
+    settings.splitTonePivot = static_cast<float>(math.splitTonePivot);
+    settings.splitToneShadowGain = OperatorColorVector(math.splitToneShadowGain);
+    settings.splitToneHighlightGain = OperatorColorVector(math.splitToneHighlightGain);
+    settings.colorBalanceSlope = OperatorColorVector(math.colorBalanceSlope);
+    settings.colorBalanceOffset = OperatorColorVector(math.colorBalanceOffset);
+    settings.colorBalancePower = OperatorColorVector(math.colorBalancePower);
+}
+
 // Per Hue's regions, and the Fallback Grade removals in its planes' spare lanes.
 void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
     OperatorConstants& settings) noexcept
@@ -390,12 +411,12 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
         .saturationScale = static_cast<float>(math.saturationScale),
         .liveSettingsReserved = 0U,
         .blacksStrength = static_cast<float>(math.blacksStrength),
-        .colorBalanceRow0 = OperatorColorVector(math.colorBalanceBt709[0],
-            math.colorBalanceBt709[1], math.colorBalanceBt709[2]),
-        .colorBalanceRow1 = OperatorColorVector(math.colorBalanceBt709[3],
-            math.colorBalanceBt709[4], math.colorBalanceBt709[5]),
-        .colorBalanceRow2 = OperatorColorVector(math.colorBalanceBt709[6],
-            math.colorBalanceBt709[7], math.colorBalanceBt709[8]),
+        .colorAdaptationRow0 = OperatorColorVector(math.colorAdaptationBt709[0],
+            math.colorAdaptationBt709[1], math.colorAdaptationBt709[2]),
+        .colorAdaptationRow1 = OperatorColorVector(math.colorAdaptationBt709[3],
+            math.colorAdaptationBt709[4], math.colorAdaptationBt709[5]),
+        .colorAdaptationRow2 = OperatorColorVector(math.colorAdaptationBt709[6],
+            math.colorAdaptationBt709[7], math.colorAdaptationBt709[8]),
         .perHueActive = perHue.effectiveActive ? 1U : 0U,
         .colorGradingCurve = static_cast<std::uint32_t>(values.colorGradingCurve),
         .operatorShaperParameters = {shaper[2], shaper[3]},
@@ -411,6 +432,7 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
         .highlightContrastSlope = static_cast<float>(math.highlightContrastSlope)
     };
     SetPerHueLanes(perHue, math, settings);
+    SetColorLanes(math, settings);
     // SDR replacements read the scene, grade and operator lanes; the native
     // curve keeps mode 0 and needs no operator LUT.
     if (g_sdrModeActive.load(std::memory_order_acquire))

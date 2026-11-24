@@ -271,6 +271,22 @@ void PublishReplacementConfiguration(
     return true;
 }
 
+// The Colors page's lanes at their neutral defaults.
+void ResetColorLanes(OperatorConstants& constants) noexcept
+{
+    const OperatorConstants neutral{};
+    constants.saturationMethod = neutral.saturationMethod;
+    constants.colorBoost = neutral.colorBoost;
+    constants.densityExponent = neutral.densityExponent;
+    constants.densityRange = neutral.densityRange;
+    constants.splitTonePivot = neutral.splitTonePivot;
+    constants.splitToneShadowGain = neutral.splitToneShadowGain;
+    constants.splitToneHighlightGain = neutral.splitToneHighlightGain;
+    constants.colorBalanceSlope = neutral.colorBalanceSlope;
+    constants.colorBalanceOffset = neutral.colorBalanceOffset;
+    constants.colorBalancePower = neutral.colorBalancePower;
+}
+
 [[nodiscard]] bool CreateReplacementConstants(ID3D11Device* device,
     ReplacementShaderSet& candidate, const OperatorConstants& settings) noexcept
 {
@@ -293,9 +309,9 @@ void PublishReplacementConfiguration(
     bypass.liveSettingsReserved = 0U;
     bypass.blacksStrength = 0.0F;
     bypass.colorGradingCurve = 0U;
-    bypass.colorBalanceRow0 = {1.0F, 0.0F, 0.0F, 0.0F};
-    bypass.colorBalanceRow1 = {0.0F, 1.0F, 0.0F, 0.0F};
-    bypass.colorBalanceRow2 = {0.0F, 0.0F, 1.0F, 0.0F};
+    bypass.colorAdaptationRow0 = {1.0F, 0.0F, 0.0F, 0.0F};
+    bypass.colorAdaptationRow1 = {0.0F, 1.0F, 0.0F, 0.0F};
+    bypass.colorAdaptationRow2 = {0.0F, 0.0F, 1.0F, 0.0F};
     bypass.perHueActive = 0U;
     bypass.perHuePlaneA[3] = 0.0F;
     bypass.perHuePlaneB[3] = 0.0F;
@@ -304,6 +320,7 @@ void PublishReplacementConfiguration(
     bypass.contrastPivot = 0.18F;
     bypass.shadowContrastSlope = 1.0F;
     bypass.highlightContrastSlope = 1.0F;
+    ResetColorLanes(bypass);
     D3D11_SUBRESOURCE_DATA bypassData{&bypass, 0, 0};
     if (FAILED(device->CreateBuffer(&description, &bypassData,
             &candidate.bypassConstants)))

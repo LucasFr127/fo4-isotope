@@ -147,15 +147,15 @@ void TestExpectedDefaultConfiguration()
 void TestReleasedConfigurationUpgrade()
 {
     // [General] HostedPresentation, [Performance] RenderPrecision, the AgX Punchy look,
-    // ACES 2's Shadow Lift and the three contrast keys came after 1.3.2, so every
-    // released INI adds them: Look and ShadowLift in both profiles and Punchy's
-    // section, its SDR twin without ShoulderPower, and ShadowContrast,
-    // HighlightContrast and ContrastMidpointEV in both profiles.
+    // ACES 2's Shadow Lift, the three contrast keys and the Colors page's 18 keys
+    // came after 1.3.2, so every released INI adds them: Look and ShadowLift in both
+    // profiles and Punchy's section, its SDR twin without ShoulderPower, and the
+    // contrast and Colors keys in both profiles.
     // Every released INI also has ContrastLookStrength and ColorResponse, now
     // LookIntensity and Purity, Selective Color's 23 keys, now Per Hue's, and
     // VanillaColorGradingStrength, now both Grade keys, in both profiles.
     auto upgradeRepairs = RepairCounts{};
-    upgradeRepairs[static_cast<std::size_t>(added)] = 2 + 2 + 2 + 11 + 6;
+    upgradeRepairs[static_cast<std::size_t>(added)] = 2 + 2 + 2 + 11 + 6 + 36;
     upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =
@@ -550,6 +550,27 @@ void TestFormerPerHueNames()
     FO4HDR_CHECK(ParseWith("[PerHue]\nAmount=45\n").value.perHue.strengthPercent == 45.0);
 }
 
+// The Colors page's keys load and render in both profiles; an unknown Saturation
+// method falls back to Luminance.
+void TestColorControlConfiguration()
+{
+    const auto parsed = ParsePluginConfiguration(ExtendedProductionConfiguration());
+    const auto& value = parsed.value;
+    FO4HDR_CHECK(value.saturationMethod == SaturationMethod::perceptual);
+    FO4HDR_CHECK(value.colorBoostPercent == 30.0);
+    FO4HDR_CHECK(value.densityPercent == 40.0);
+    FO4HDR_CHECK(value.densityRange == -50.0);
+    FO4HDR_CHECK((value.splitTone == SplitToneSettings{200.0, 25.0, 45.0, 35.0, 10.0}));
+    FO4HDR_CHECK((value.colorBalance[0] == ColorBalanceChannelSettings{0.01, 1.0, 1.0}));
+    FO4HDR_CHECK((value.colorBalance[1] == ColorBalanceChannelSettings{0.0, 1.2, 1.0}));
+    FO4HDR_CHECK((value.colorBalance[2] == ColorBalanceChannelSettings{0.0, 1.0, 0.9}));
+    FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "Image"), "SaturationMethod=Perceptual"));
+    FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "Image"), "SlopeBlue=0.9"));
+    FO4HDR_CHECK(ParseWith("[SdrImage]\nSaturationMethod=perceptual\n")
+        .value.sdrSettings.saturationMethod == SaturationMethod::perceptual);
+    FO4HDR_CHECK(ExtraRepairs("[Image]\nSaturationMethod=Vivid\n", defaulted) == 1);
+}
+
 // The released Grading Strength loads into both Grade Luminance and Grade Color in
 // both profiles; a current key wins over it.
 void TestFormerGradingStrength()
@@ -826,6 +847,7 @@ void TestConfigurationValues()
     TestFormerFallbackGradeNames();
     TestFormerPerHueNames();
     TestFormerGradingStrength();
+    TestColorControlConfiguration();
     TestOptionalDiagnosticKeys();
     TestHostedPresentationConfiguration();
     TestToneMapperConfigurationRanges();
@@ -964,6 +986,15 @@ void TestConfigurationRangeRepairs()
              "ShadowContrast=-51",
              "HighlightContrast=101",
              "ContrastMidpointEV=nan",
+             "ColorBoost=101",
+             "Density=-1",
+             "DensityRange=101",
+             "SplitToneShadowHue=361",
+             "SplitToneHighlightStrength=nan",
+             "SplitToneBalance=-101",
+             "OffsetRed=0.06",
+             "PowerGreen=2.5",
+             "SlopeBlue=nan",
              "Blacks=101",
              "Blacks=nan",
              "Highlights=101",

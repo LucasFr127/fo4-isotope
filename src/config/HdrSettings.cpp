@@ -99,7 +99,7 @@ constexpr std::array<double, 3> kD65Xyz{
     return {x, y};
 }
 
-[[nodiscard]] Matrix3 BuildColorBalanceMatrix(
+[[nodiscard]] Matrix3 BuildColorAdaptationMatrix(
     double temperature,
     double tint) noexcept
 {
@@ -134,6 +134,54 @@ constexpr std::array<double, 3> kD65Xyz{
         kBradfordInverse,
         Multiply(coneScale, kBradford));
     return Multiply(kXyzToBt709, Multiply(adaptation, kBt709ToXyz));
+}
+
+// The image controls' BT.709 luminance weights, as the shaders use them.
+constexpr std::array<double, 3> kImageLuma{0.212500006, 0.715399981, 0.0720999986};
+
+// Which channel takes the full and which the partial saturation in each 60-degree
+// sextant of utility-dctls' LGGO Temperature Tint hsv_to_rgb.
+constexpr std::array<std::array<std::size_t, 2>, 6> kHueSextants{
+    {{0, 1}, {1, 0}, {1, 2}, {2, 1}, {2, 0}, {0, 2}}};
+
+// LGGO's hue-to-gain helper: an HSV color at value 1, divided by its luminance so a
+// gray keeps its level. 0% is the exact identity.
+[[nodiscard]] std::array<double, 3> SplitToneGain(
+    double hueDegrees, double strengthPercent) noexcept
+{
+    if (!(strengthPercent > 0.0)) return {1.0, 1.0, 1.0};
+    const double saturation = kSplitToneSaturationAt100 * strengthPercent / 100.0;
+    const double hue = std::fmod(std::fmod(hueDegrees, 360.0) + 360.0, 360.0);
+    const auto sextant = std::min(static_cast<std::size_t>(hue / 60.0), std::size_t{5});
+    std::array<double, 3> gain{1.0 - saturation, 1.0 - saturation, 1.0 - saturation};
+    gain[kHueSextants[sextant][0]] += saturation;
+    gain[kHueSextants[sextant][1]] +=
+        saturation * (1.0 - std::abs(std::fmod(hue / 60.0, 2.0) - 1.0));
+    const double luminance =
+        gain[0] * kImageLuma[0] + gain[1] * kImageLuma[1] + gain[2] * kImageLuma[2];
+    for (auto& channel : gain) channel /= luminance;
+    return gain;
+}
+
+// The Colors page's controls, in the units the shaders take.
+void DeriveColorControls(const HdrSettings& settings, HdrSettingsMath& result) noexcept
+{
+    result.saturationMethod = settings.saturationMethod;
+    result.colorBoost = settings.colorBoostPercent / 100.0;
+    result.densityExponent = 1.0 + settings.densityPercent / 100.0;
+    result.densityRange = settings.densityRange / 100.0;
+    const auto& split = settings.splitTone;
+    result.splitTonePivot = 0.18 * std::exp2(2.0 * split.balance / 100.0);
+    result.splitToneShadowGain = SplitToneGain(split.shadowHueDegrees, split.shadowStrengthPercent);
+    result.splitToneHighlightGain =
+        SplitToneGain(split.highlightHueDegrees, split.highlightStrengthPercent);
+    for (std::size_t channel = 0; channel < kColorBalanceChannelCount; ++channel)
+    {
+        const auto& balance = settings.colorBalance[channel];
+        result.colorBalanceSlope[channel] = balance.slope;
+        result.colorBalanceOffset[channel] = balance.offset;
+        result.colorBalancePower[channel] = balance.power;
+    }
 }
 
 }  // namespace
@@ -309,6 +357,62 @@ HdrSettingsValidationError ValidateHdrImage(const HdrSettings& settings) noexcep
     return ValidateNumericRules(settings, rules);
 }
 
+// A value with its inclusive range.
+struct BoundedValue
+{
+    double value;
+    double minimum;
+    double maximum;
+};
+
+[[nodiscard]] bool AllInRange(std::span<const BoundedValue> values) noexcept
+{
+    return std::ranges::all_of(values, [](const BoundedValue& bounded) {
+        return InRange(bounded.value, bounded.minimum, bounded.maximum);
+    });
+}
+
+[[nodiscard]] bool InSplitToneRange(const SplitToneSettings& split) noexcept
+{
+    return AllInRange(std::array{
+        BoundedValue{split.shadowHueDegrees, 0.0, kMaximumHueDegrees},
+        BoundedValue{split.highlightHueDegrees, 0.0, kMaximumHueDegrees},
+        BoundedValue{split.shadowStrengthPercent, kMinimumColorPercent, kMaximumColorPercent},
+        BoundedValue{split.highlightStrengthPercent, kMinimumColorPercent, kMaximumColorPercent},
+        BoundedValue{split.balance, kMinimumImageAdjustment, kMaximumImageAdjustment}});
+}
+
+[[nodiscard]] bool InColorBalanceRange(const ColorBalanceChannelSettings& channel) noexcept
+{
+    return AllInRange(std::array{
+        BoundedValue{channel.offset, kMinimumColorBalanceOffset, kMaximumColorBalanceOffset},
+        BoundedValue{channel.power, kMinimumColorBalanceScale, kMaximumColorBalanceScale},
+        BoundedValue{channel.slope, kMinimumColorBalanceScale, kMaximumColorBalanceScale}});
+}
+
+// The Colors page's Saturation method, Color Boost, Density, Split Tone and Color Balance.
+HdrSettingsValidationError ValidateHdrColors(const HdrSettings& settings) noexcept
+{
+    constexpr std::array methods{SaturationMethod::luminance, SaturationMethod::perceptual};
+    if (std::ranges::find(methods, settings.saturationMethod) == methods.end())
+        return HdrSettingsValidationError::unsupportedSaturationMethod;
+    constexpr HdrNumericRule rules[]{
+        {&HdrSettings::colorBoostPercent, kMinimumColorPercent, kMaximumColorPercent,
+            HdrSettingsValidationError::colorBoostOutOfRange},
+        {&HdrSettings::densityPercent, kMinimumColorPercent, kMaximumColorPercent,
+            HdrSettingsValidationError::densityOutOfRange},
+        {&HdrSettings::densityRange, kMinimumImageAdjustment, kMaximumImageAdjustment,
+            HdrSettingsValidationError::densityOutOfRange},
+    };
+    if (const auto error = ValidateNumericRules(settings, rules);
+        error != HdrSettingsValidationError::none) return error;
+    if (!InSplitToneRange(settings.splitTone))
+        return HdrSettingsValidationError::splitToneOutOfRange;
+    if (!std::ranges::all_of(settings.colorBalance, InColorBalanceRange))
+        return HdrSettingsValidationError::colorBalanceOutOfRange;
+    return HdrSettingsValidationError::none;
+}
+
 HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexcept
 {
     if (!ValidatePerHueSettings(settings.perHue))
@@ -341,6 +445,8 @@ HdrSettingsValidationError ValidateProfileSettings(
     if (const auto error = ValidateHdrLuminance(settings);
         error != HdrSettingsValidationError::none) return error;
     if (const auto error = ValidateHdrImage(settings);
+        error != HdrSettingsValidationError::none) return error;
+    if (const auto error = ValidateHdrColors(settings);
         error != HdrSettingsValidationError::none) return error;
     if (const auto error = ValidateHdrGrading(settings);
         error != HdrSettingsValidationError::none) return error;
@@ -379,8 +485,9 @@ HdrSettingsMath DeriveHdrSettingsMath(
     result.fallbackGradeLuminanceRemoval = 1.0 - fallback.luminancePercent / 100.0;
     result.fallbackGradeColorRemoval = 1.0 - fallback.colorPercent / 100.0;
     result.bloomMultiplier = settings.bloomStrengthPercent / 100.0;
-    result.colorBalanceBt709 =
-        BuildColorBalanceMatrix(settings.temperature, settings.tint);
+    result.colorAdaptationBt709 =
+        BuildColorAdaptationMatrix(settings.temperature, settings.tint);
+    DeriveColorControls(settings, result);
     return result;
 }
 
@@ -401,7 +508,9 @@ HdrSettings DefaultSdrSettings() noexcept
 
 bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
 {
-    // Contrast Midpoint moves only the pivot, so it changes nothing alone.
+    // Contrast Midpoint, the Saturation method, Density Range, the Split Tone hues
+    // and Balance only shape another control, so alone they change nothing.
+    const auto& split = settings.splitTone;
     const std::array neutral{
         settings.productionAlgorithm == ProductionToneMapperAlgorithm::native,
         settings.exposureEv == 0.0,
@@ -410,6 +519,9 @@ bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
         settings.blacks == 0.0, settings.highlights == 0.0,
         settings.shadows == 0.0, settings.saturationPercent == 100.0,
         settings.highlightSaturationPercent == 100.0, settings.temperature == 0.0, settings.tint == 0.0,
+        settings.colorBoostPercent == 0.0, settings.densityPercent == 0.0,
+        split.shadowStrengthPercent == 0.0, split.highlightStrengthPercent == 0.0,
+        settings.colorBalance == HdrSettings{}.colorBalance,
         !IsPerHueEffective(settings.perHue)};
     return std::ranges::find(neutral, false) == neutral.end();
 }

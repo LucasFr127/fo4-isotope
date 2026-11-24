@@ -1,9 +1,21 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2024 Carlos Lopez Jr.
 // Copyright (c) 2025 Carlos Lopez Jr.
+// Copyright (c) 2014 CeeJayDK
+// Copyright (c) 2023 Thatcher Freeman
 // Upstream: clshortfuse/renodx@9ac0ad2f0e4a7a28fcdd0c0ece912b5ac4772e27/src/games/fallout4/12_luts_0x80802E60.ps_5_0.hlsl
 // Retains the origin and notices of the containing creative-grade adaptation.
 // Modification: extract its project-authored image controls for both grade methods.
+// Upstream: clshortfuse/renodx@9ac0ad2f0e4a7a28fcdd0c0ece912b5ac4772e27/src/shaders/color/oklab.hlsl
+// and src/shaders/colorgrade.hlsl Saturation(). Modification: Perceptual saturation
+// mixes toward the gray of the same lightness instead of RenoDX's AP1 clamp.
+// Upstream: CeeJayDK/SweetFX@93ddf39b357f5da534ed6d34ba4ec8cc7dcfa361/Shaders/SweetFX/Vibrance.fx.
+// Modification: Color Boost measures saturation relative to the largest channel and
+// only boosts.
+// Upstream: thatcherfreeman/utility-dctls@e78315c3600e23409f0f0cd7e1212af73323cbcb
+// Effects/Subtractive Saturation.dctl and Operations/Luminance Qualifier.dctl.
+// Modification: Density uses the largest-channel norm and one exponent; the stop
+// masks sit around fixed pivots.
 #ifndef FO4HDR_IMAGE_CONTROLS_HLSLI
 #define FO4HDR_IMAGE_CONTROLS_HLSLI
 
@@ -13,6 +25,7 @@ static const float3 kBt709Luma =
     float3(0.212500006f, 0.715399981f, 0.0720999986f);
 static const float kFo4HdrImagePivot = 0.18f;
 static const float kFo4HdrMaximumFiniteFp16 = 65504.0f;
+static const uint kFo4HdrSaturationPerceptual = 1u;
 
 float Fo4HdrSanitizeImageChannel(float value)
 {
@@ -69,6 +82,23 @@ float3 Fo4HdrApplyBlacks(float3 color)
     return result;
 }
 
+// Color Balance: OpenColorIO's no-clamp ASC CDL per channel, slope and offset,
+// then power on positive values.
+bool Fo4HdrColorBalanceIsNeutral()
+{
+    return all(Fo4HdrColorBalanceSlope == 1.0f) && all(Fo4HdrColorBalanceOffset == 0.0f) &&
+        all(Fo4HdrColorBalancePower == 1.0f);
+}
+
+float3 Fo4HdrApplyColorBalance(float3 color)
+{
+    float3 result = color * Fo4HdrColorBalanceSlope + Fo4HdrColorBalanceOffset;
+    [unroll] for (uint channel = 0; channel < 3; ++channel)
+        if (Fo4HdrColorBalancePower[channel] != 1.0f && result[channel] > 0.0f)
+            result[channel] = pow(abs(result[channel]), Fo4HdrColorBalancePower[channel]);
+    return Fo4HdrSanitizeImage(result);
+}
+
 // Shadow and Highlight Contrast give luminance more than a stop below and above
 // the pivot its own pivoted power, faded in over two stops: OpenColorIO's linear
 // contrast with a stop qualifier.
@@ -83,6 +113,180 @@ float Fo4HdrRangeContrastLuminance(float luminance, float pivot)
         (1.0f - shadowWeight - highlightWeight) * luminance;
 }
 
+// Shadows, Highlights, the range contrasts and Contrast.
+float3 Fo4HdrApplyTonalControls(float3 color)
+{
+    float luminance = dot(color, kBt709Luma);
+    const float shadowMask = 1.0f - smoothstep(
+        0.02f, kFo4HdrImagePivot, luminance);
+    color = Fo4HdrScaleLuminance(
+        color, exp2(Fo4HdrShadowsEv * shadowMask));
+
+    luminance = dot(color, kBt709Luma);
+    const float highlightMask = smoothstep(1.0f, 4.0f, luminance);
+    color = Fo4HdrScaleLuminance(
+        color, exp2(Fo4HdrHighlightsEv * highlightMask));
+
+    luminance = dot(color, kBt709Luma);
+    if (luminance > 0.0f)
+    {
+        // Contrast Midpoint moves the pivot; Contrast applies to the range
+        // contrasts' result, which neutral slopes leave untouched.
+        const float pivot = Fo4HdrContrastPivot;
+        float ranged = luminance;
+        [branch] if (Fo4HdrShadowContrastSlope != 1.0f ||
+            Fo4HdrHighlightContrastSlope != 1.0f)
+            ranged = Fo4HdrRangeContrastLuminance(luminance, pivot);
+        const float contrastedLuminance = pivot * exp2(
+            log2(max(ranged / pivot, 1.0e-6f)) * Fo4HdrContrastSlope);
+        color = Fo4HdrSetLuminance(color, contrastedLuminance);
+    }
+    return color;
+}
+
+// Oklab from linear BT.709 and back, with Bjorn Ottosson's matrices as RenoDX
+// writes them. Nonnegative input keeps every LMS value nonnegative.
+float3 Fo4HdrOklabFromBt709(float3 bt709)
+{
+    static const float3x3 kToLms = {
+        0.4122214708f, 0.5363325363f, 0.0514459929f,
+        0.2119034982f, 0.6806995451f, 0.1073969566f,
+        0.0883024619f, 0.2817188376f, 0.6299787005f};
+    static const float3x3 kToLab = {
+        0.2104542553f, 0.7936177850f, -0.0040720468f,
+        1.9779984951f, -2.4285922050f, 0.4505937099f,
+        0.0259040371f, 0.7827717662f, -0.8086757660f};
+    return mul(kToLab, pow(max(mul(kToLms, bt709), 0.0f), 1.0f / 3.0f));
+}
+
+float3 Fo4HdrBt709FromOklab(float3 lab)
+{
+    static const float3x3 kToLms = {
+        1.0f, 0.3963377774f, 0.2158037573f,
+        1.0f, -0.1055613458f, -0.0638541728f,
+        1.0f, -0.0894841775f, -1.2914855480f};
+    static const float3x3 kToBt709 = {
+        4.0767416621f, -3.3077115913f, 0.2309699292f,
+        -1.2684380046f, 2.6097574011f, -0.3413193965f,
+        -0.0041960863f, -0.7034186147f, 1.7076147010f};
+    const float3 lms = mul(kToLms, lab);
+    return mul(kToBt709, lms * lms * lms);
+}
+
+// Perceptual saturation scales Oklab a and b at constant lightness. A negative
+// channel mixes the result toward the gray of the same lightness until none is.
+float3 Fo4HdrPerceptualSaturation(float3 color, float scale)
+{
+    float3 lab = Fo4HdrOklabFromBt709(color);
+    lab.yz *= scale;
+    const float3 result = Fo4HdrBt709FromOklab(lab);
+    const float gray = lab.x * lab.x * lab.x;
+    float keep = 1.0f;
+    [unroll] for (uint channel = 0; channel < 3; ++channel)
+        if (result[channel] < 0.0f)
+            keep = min(keep, gray / max(gray - result[channel], 1.0e-6f));
+    return gray + (result - gray) * keep;
+}
+
+// Luminance saturation scales chroma around BT.709 luminance.
+float3 Fo4HdrLuminanceSaturation(float3 color, float luminance, float scale)
+{
+    const float3 chroma = color - luminance.xxx;
+    float boundedSaturation = scale;
+    if (boundedSaturation > 1.0f)
+    {
+        // Preserve luminance while preventing an oversaturation request from
+        // driving a channel negative and relying on a later luminance-changing
+        // clamp. Already gamut-bound primaries therefore remain stable.
+        if (chroma.r < 0.0f)
+            boundedSaturation = min(
+                boundedSaturation, luminance / max(-chroma.r, 1.0e-6f));
+        if (chroma.g < 0.0f)
+            boundedSaturation = min(
+                boundedSaturation, luminance / max(-chroma.g, 1.0e-6f));
+        if (chroma.b < 0.0f)
+            boundedSaturation = min(
+                boundedSaturation, luminance / max(-chroma.b, 1.0e-6f));
+    }
+    return luminance.xxx + chroma * boundedSaturation;
+}
+
+// Color Boost, SweetFX's vibrance: dull colors gain the most. Saturation relative
+// to the largest channel holds at any brightness and leaves gamut-edge colors alone.
+float Fo4HdrColorBoostFactor(float3 color)
+{
+    const float largest = max(color.r, max(color.g, color.b));
+    const float smallest = min(color.r, min(color.g, color.b));
+    const float saturation = largest > 0.0f ? (largest - smallest) / largest : 0.0f;
+    return 1.0f + Fo4HdrColorBoost * (1.0f - saturation);
+}
+
+// Saturation, Highlight Saturation and Color Boost make one scale; the Saturation
+// method applies it.
+float3 Fo4HdrApplySaturation(float3 color)
+{
+    const float luminance = dot(color, kBt709Luma);
+    // Highlight Saturation fades in over the Highlights band.
+    float scale = Fo4HdrSaturation * lerp(1.0f,
+        Fo4HdrHighlightSaturation, smoothstep(1.0f, 4.0f, luminance));
+    [branch] if (Fo4HdrColorBoost != 0.0f)
+        scale *= Fo4HdrColorBoostFactor(color);
+    float3 result = color;
+    [branch] if (Fo4HdrSaturationMethod != kFo4HdrSaturationPerceptual)
+        result = Fo4HdrLuminanceSaturation(color, luminance, scale);
+    else if (scale != 1.0f)
+        result = Fo4HdrPerceptualSaturation(color, scale);
+    return result;
+}
+
+// The highlight side of the Luminance Qualifier: none two stops below the pivot,
+// full two stops above, smoothstep in stops between.
+float Fo4HdrBrightMask(float luminance, float pivot)
+{
+    return smoothstep(-2.0f, 2.0f, log2(max(luminance / pivot, 1.0e-6f)));
+}
+
+// Density raises each channel's share of the largest to a power, as film dye
+// deepens a color; Density Range fades it out of the darks or the brights.
+float3 Fo4HdrApplyDensity(float3 color)
+{
+    const float largest = max(color.r, max(color.g, color.b));
+    float3 result = color;
+    [branch] if (largest > 0.0f)
+    {
+        float exponent = Fo4HdrDensityExponent;
+        [branch] if (Fo4HdrDensityRange != 0.0f)
+        {
+            const float brights = Fo4HdrBrightMask(dot(color, kBt709Luma), kFo4HdrImagePivot);
+            const float selected = Fo4HdrDensityRange > 0.0f ? brights : 1.0f - brights;
+            exponent = lerp(1.0f, exponent, lerp(1.0f, selected, abs(Fo4HdrDensityRange)));
+        }
+        result = largest * pow(max(color / largest, 0.0f), exponent);
+    }
+    return result;
+}
+
+// Split Tone multiplies by the shadow tint below its pivot and the highlight tint
+// above it, crossing over four stops.
+bool Fo4HdrSplitToneIsNeutral()
+{
+    return all(Fo4HdrSplitToneShadowGain == 1.0f) && all(Fo4HdrSplitToneHighlightGain == 1.0f);
+}
+
+float3 Fo4HdrApplySplitTone(float3 color)
+{
+    const float highlight = Fo4HdrBrightMask(dot(color, kBt709Luma), Fo4HdrSplitTonePivot);
+    return color * lerp(Fo4HdrSplitToneShadowGain, Fo4HdrSplitToneHighlightGain, highlight);
+}
+
+// The Saturation method, Density Range and the Split Tone pivot only shape another
+// control, so they are left out.
+bool Fo4HdrColorControlsAreNeutral()
+{
+    return Fo4HdrColorBoost == 0.0f && Fo4HdrDensityExponent == 1.0f &&
+        Fo4HdrSplitToneIsNeutral() && Fo4HdrColorBalanceIsNeutral();
+}
+
 bool Fo4HdrOtherImageControlsAreNeutral()
 {
     return Fo4HdrShadowsEv == 0.0f &&
@@ -94,7 +298,8 @@ bool Fo4HdrOtherImageControlsAreNeutral()
         Fo4HdrHighlightSaturation == 1.0f &&
         all(Fo4HdrColorAdaptationRow0 == float4(1.0f, 0.0f, 0.0f, 0.0f)) &&
         all(Fo4HdrColorAdaptationRow1 == float4(0.0f, 1.0f, 0.0f, 0.0f)) &&
-        all(Fo4HdrColorAdaptationRow2 == float4(0.0f, 0.0f, 1.0f, 0.0f));
+        all(Fo4HdrColorAdaptationRow2 == float4(0.0f, 0.0f, 1.0f, 0.0f)) &&
+        Fo4HdrColorControlsAreNeutral();
 }
 
 float3 Fo4HdrApplyImageControls(float3 color)
@@ -108,54 +313,15 @@ float3 Fo4HdrApplyImageControls(float3 color)
     }
     else
     {
-        float luminance = dot(color, kBt709Luma);
-        const float shadowMask = 1.0f - smoothstep(
-            0.02f, kFo4HdrImagePivot, luminance);
-        color = Fo4HdrScaleLuminance(
-            color, exp2(Fo4HdrShadowsEv * shadowMask));
-
-        luminance = dot(color, kBt709Luma);
-        const float highlightMask = smoothstep(1.0f, 4.0f, luminance);
-        color = Fo4HdrScaleLuminance(
-            color, exp2(Fo4HdrHighlightsEv * highlightMask));
-
-        luminance = dot(color, kBt709Luma);
-        if (luminance > 0.0f)
-        {
-            // Contrast Midpoint moves the pivot; Contrast applies to the range
-            // contrasts' result, which neutral slopes leave untouched.
-            const float pivot = Fo4HdrContrastPivot;
-            float ranged = luminance;
-            [branch] if (Fo4HdrShadowContrastSlope != 1.0f ||
-                Fo4HdrHighlightContrastSlope != 1.0f)
-                ranged = Fo4HdrRangeContrastLuminance(luminance, pivot);
-            const float contrastedLuminance = pivot * exp2(
-                log2(max(ranged / pivot, 1.0e-6f)) * Fo4HdrContrastSlope);
-            color = Fo4HdrSetLuminance(color, contrastedLuminance);
-        }
-
+        [branch] if (!Fo4HdrColorBalanceIsNeutral())
+            color = Fo4HdrApplyColorBalance(color);
+        color = Fo4HdrApplyTonalControls(color);
         color = Fo4HdrApplyBlacks(color);
-        luminance = dot(color, kBt709Luma);
-        const float3 chroma = color - luminance.xxx;
-        // Highlight Saturation fades in over the Highlights band.
-        float boundedSaturation = Fo4HdrSaturation * lerp(1.0f,
-            Fo4HdrHighlightSaturation, smoothstep(1.0f, 4.0f, luminance));
-        if (boundedSaturation > 1.0f)
-        {
-            // Preserve luminance while preventing an oversaturation request from
-            // driving a channel negative and relying on a later luminance-changing
-            // clamp. Already gamut-bound primaries therefore remain stable.
-            if (chroma.r < 0.0f)
-                boundedSaturation = min(
-                    boundedSaturation, luminance / max(-chroma.r, 1.0e-6f));
-            if (chroma.g < 0.0f)
-                boundedSaturation = min(
-                    boundedSaturation, luminance / max(-chroma.g, 1.0e-6f));
-            if (chroma.b < 0.0f)
-                boundedSaturation = min(
-                    boundedSaturation, luminance / max(-chroma.b, 1.0e-6f));
-        }
-        color = luminance.xxx + chroma * boundedSaturation;
+        color = Fo4HdrApplySaturation(color);
+        [branch] if (Fo4HdrDensityExponent != 1.0f)
+            color = Fo4HdrApplyDensity(color);
+        [branch] if (!Fo4HdrSplitToneIsNeutral())
+            color = Fo4HdrApplySplitTone(color);
 
         color = float3(
             dot(Fo4HdrColorAdaptationRow0.xyz, color),

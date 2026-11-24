@@ -5,7 +5,7 @@
 // Slot b13 is absent from the matched Fallout 4 shader family. This buffer
 // starts with a fixed 32-byte operator prefix followed by Image/Effects controls.
 // The native renderer owns validation,
-// publication, and preservation/restoration of this complete 336-byte buffer.
+// publication, and preservation/restoration of this complete 432-byte buffer.
 cbuffer Fo4HdrToneMapConstants : register(b13)
 {
     // c0: operator/transport prefix.
@@ -72,11 +72,31 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float Fo4HdrGradeLuminanceRemoval;
     float Fo4HdrGradeColorRemoval;
 
-    // c20: Contrast Midpoint's pivot and the Shadow and Highlight Contrast slopes.
+    // c20: Contrast Midpoint's pivot, the Shadow and Highlight Contrast slopes and
+    // the Saturation method (0 Luminance, 1 Perceptual).
     float Fo4HdrContrastPivot;
     float Fo4HdrShadowContrastSlope;
     float Fo4HdrHighlightContrastSlope;
-    float Fo4HdrContrastReserved;
+    uint Fo4HdrSaturationMethod;
+
+    // c21: Color Boost, Density's exponent and range, and the Split Tone pivot.
+    float Fo4HdrColorBoost;
+    float Fo4HdrDensityExponent;
+    float Fo4HdrDensityRange;
+    float Fo4HdrSplitTonePivot;
+
+    // c22-c26: the Split Tone gains and Color Balance's slope, offset and power,
+    // each with a padding lane.
+    float3 Fo4HdrSplitToneShadowGain;
+    float Fo4HdrSplitToneShadowReserved;
+    float3 Fo4HdrSplitToneHighlightGain;
+    float Fo4HdrSplitToneHighlightReserved;
+    float3 Fo4HdrColorBalanceSlope;
+    float Fo4HdrColorBalanceSlopeReserved;
+    float3 Fo4HdrColorBalanceOffset;
+    float Fo4HdrColorBalanceOffsetReserved;
+    float3 Fo4HdrColorBalancePower;
+    float Fo4HdrColorBalancePowerReserved;
 }
 
 #endif

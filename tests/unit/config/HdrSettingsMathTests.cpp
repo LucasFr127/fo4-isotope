@@ -99,6 +99,27 @@ void CheckSdrEditsWithoutEffect(const HdrSettings& sdr)
     auto midpoint = sdr;
     midpoint.contrastMidpointEv = 1.0;
     FO4HDR_CHECK(SdrSceneControlsNeutral(midpoint));
+    // The Saturation method, Density Range, the Split Tone hues and Balance only
+    // shape a neutral control here.
+    auto shaping = sdr;
+    shaping.saturationMethod = SaturationMethod::perceptual;
+    shaping.densityRange = 50.0;
+    shaping.splitTone.shadowHueDegrees = 90.0;
+    shaping.splitTone.balance = -40.0;
+    FO4HDR_CHECK(SdrSceneControlsNeutral(shaping));
+    using Edit = void (*)(HdrSettings&);
+    for (const Edit edit : {Edit{[](HdrSettings& s) { s.colorBoostPercent = 1.0; }},
+             Edit{[](HdrSettings& s) { s.densityPercent = 1.0; }},
+             Edit{[](HdrSettings& s) { s.splitTone.shadowStrengthPercent = 1.0; }},
+             Edit{[](HdrSettings& s) { s.splitTone.highlightStrengthPercent = 1.0; }},
+             Edit{[](HdrSettings& s) { s.colorBalance[0].slope = 1.01; }},
+             Edit{[](HdrSettings& s) { s.colorBalance[1].power = 0.99; }},
+             Edit{[](HdrSettings& s) { s.colorBalance[2].offset = 0.001; }}})
+    {
+        auto edited = sdr;
+        edit(edited);
+        FO4HDR_CHECK(!SdrSceneControlsNeutral(edited) && SdrGradeControlsNeutral(edited));
+    }
 }
 
 void TestSdrProfileDefaults()
@@ -388,7 +409,50 @@ void TestDefaultSettingsMath()
         1.0, 0.0, 0.0,
         0.0, 1.0, 0.0,
         0.0, 0.0, 1.0};
-    FO4HDR_CHECK(derived.colorBalanceBt709 == identity);
+    FO4HDR_CHECK(derived.colorAdaptationBt709 == identity);
+    const HdrSettingsMath neutral{};
+    FO4HDR_CHECK(derived.saturationMethod == SaturationMethod::luminance);
+    FO4HDR_CHECK(derived.colorBoost == 0.0 && derived.densityExponent == 1.0);
+    FO4HDR_CHECK(derived.densityRange == 0.0 && derived.splitTonePivot == 0.18);
+    FO4HDR_CHECK(derived.splitToneShadowGain == neutral.splitToneShadowGain);
+    FO4HDR_CHECK(derived.splitToneHighlightGain == neutral.splitToneHighlightGain);
+    FO4HDR_CHECK(derived.colorBalanceSlope == neutral.colorBalanceSlope);
+    FO4HDR_CHECK(derived.colorBalanceOffset == neutral.colorBalanceOffset);
+    FO4HDR_CHECK(derived.colorBalancePower == neutral.colorBalancePower);
+}
+
+// Split Tone gains are HSV colors at value 1 and saturation 0.6 at 100%, scaled to
+// luminance 1; the other Colors page values reach the shaders as set.
+void TestColorControlsMath()
+{
+    HdrSettings colors{};
+    colors.saturationMethod = SaturationMethod::perceptual;
+    colors.colorBoostPercent = 40.0;
+    colors.densityPercent = 100.0;
+    colors.densityRange = -50.0;
+    colors.splitTone = {0.0, 100.0, 120.0, 50.0, 50.0};
+    colors.colorBalance[1] = {0.02, 1.5, 0.75};
+    const auto math = DeriveHdrSettingsMath(colors);
+    FO4HDR_CHECK(math.saturationMethod == SaturationMethod::perceptual);
+    FO4HDR_CHECK(math.colorBoost == 0.4 && math.densityExponent == 2.0);
+    FO4HDR_CHECK(math.densityRange == -0.5 && math.splitTonePivot == 0.36);
+    constexpr std::array<double, 3> luma{0.212500006, 0.715399981, 0.0720999986};
+    const auto luminance = [&luma](const std::array<double, 3>& gain) {
+        return gain[0] * luma[0] + gain[1] * luma[1] + gain[2] * luma[2];
+    };
+    // Red at saturation 0.6 is (1, 0.4, 0.4); green at 0.3 is (0.7, 1, 0.7).
+    const auto& shadow = math.splitToneShadowGain;
+    const auto& highlight = math.splitToneHighlightGain;
+    FO4HDR_CHECK(test::Approx(luminance(shadow), 1.0, 1.0e-12));
+    FO4HDR_CHECK(test::Approx(shadow[0] / shadow[1], 2.5, 1.0e-12) && shadow[1] == shadow[2]);
+    FO4HDR_CHECK(test::Approx(luminance(highlight), 1.0, 1.0e-12));
+    FO4HDR_CHECK(test::Approx(highlight[1] / highlight[0], 1.0 / 0.7, 1.0e-12));
+    FO4HDR_CHECK(highlight[0] == highlight[2]);
+    colors.splitTone.shadowHueDegrees = 360.0;
+    FO4HDR_CHECK(DeriveHdrSettingsMath(colors).splitToneShadowGain == shadow);
+    FO4HDR_CHECK(math.colorBalanceOffset == (std::array<double, 3>{0.0, 0.02, 0.0}));
+    FO4HDR_CHECK(math.colorBalancePower == (std::array<double, 3>{1.0, 1.5, 1.0}));
+    FO4HDR_CHECK(math.colorBalanceSlope == (std::array<double, 3>{1.0, 0.75, 1.0}));
 }
 
 void TestAdjustedSettingsMath()
@@ -456,13 +520,13 @@ void TestAdjustedSettingsMath()
     }
 }
 
-void TestColorBalanceMath()
+void TestColorAdaptationMath()
 {
     HdrSettings colorAdjusted{};
     colorAdjusted.temperature = 20.0;
     colorAdjusted.tint = -30.0;
     const auto colorMatrix =
-        DeriveHdrSettingsMath(colorAdjusted).colorBalanceBt709;
+        DeriveHdrSettingsMath(colorAdjusted).colorAdaptationBt709;
     constexpr std::array<double, 9> expectedColorMatrix{
         1.0212627931544651, 0.027566926935249494,
             0.0064129259361357938,
@@ -501,7 +565,8 @@ void TestSettingsDefaultsAndMath()
     TestAgxLookSettings();
     TestDefaultSettingsMath();
     TestAdjustedSettingsMath();
-    TestColorBalanceMath();
+    TestColorAdaptationMath();
+    TestColorControlsMath();
     TestWhiteLevelsAtPeak();
 }
 
@@ -569,7 +634,7 @@ void TestToneMapperParameterRanges()
         static_cast<ProductionToneMapperAlgorithm>(0xFF), {}));
 }
 
-void TestColorBalanceEndpoints()
+void TestColorAdaptationEndpoints()
 {
     for (const auto pair : {
              std::pair{-100.0, -100.0},
@@ -580,7 +645,7 @@ void TestColorBalanceEndpoints()
         HdrSettings value{};
         value.temperature = pair.first;
         value.tint = pair.second;
-        const auto matrix = DeriveHdrSettingsMath(value).colorBalanceBt709;
+        const auto matrix = DeriveHdrSettingsMath(value).colorAdaptationBt709;
         bool differsFromIdentity{};
         for (std::size_t index = 0; index < matrix.size(); ++index)
         {
@@ -622,6 +687,39 @@ void TestContrastValidation()
     {
         HdrSettings candidate{};
         candidate.*member = invalid;
+        FO4HDR_CHECK(ValidateHdrSettings(candidate) == expected);
+    }
+}
+
+// Each Colors page control rejects a value past its range.
+void TestColorControlsValidation()
+{
+    using Error = HdrSettingsValidationError;
+    using Edit = void (*)(HdrSettings&);
+    struct Case { Edit edit; Error expected; };
+    for (const auto& [edit, expected] : {
+             Case{[](HdrSettings& s) { s.saturationMethod = static_cast<SaturationMethod>(7); },
+                 Error::unsupportedSaturationMethod},
+             Case{[](HdrSettings& s) { s.colorBoostPercent = 100.01; },
+                 Error::colorBoostOutOfRange},
+             Case{[](HdrSettings& s) { s.densityPercent = -0.01; }, Error::densityOutOfRange},
+             Case{[](HdrSettings& s) { s.densityRange = 100.01; }, Error::densityOutOfRange},
+             Case{[](HdrSettings& s) { s.splitTone.shadowHueDegrees = 360.01; },
+                 Error::splitToneOutOfRange},
+             Case{[](HdrSettings& s) { s.splitTone.highlightStrengthPercent = -1.0; },
+                 Error::splitToneOutOfRange},
+             Case{[](HdrSettings& s) { s.splitTone.balance = -100.01; },
+                 Error::splitToneOutOfRange},
+             Case{[](HdrSettings& s) { s.colorBalance[0].offset = 0.0501; },
+                 Error::colorBalanceOutOfRange},
+             Case{[](HdrSettings& s) { s.colorBalance[1].power = 0.49; },
+                 Error::colorBalanceOutOfRange},
+             Case{[](HdrSettings& s) {
+                 s.colorBalance[2].slope = std::numeric_limits<double>::quiet_NaN();
+             }, Error::colorBalanceOutOfRange}})
+    {
+        HdrSettings candidate{};
+        edit(candidate);
         FO4HDR_CHECK(ValidateHdrSettings(candidate) == expected);
     }
 }
@@ -694,7 +792,7 @@ void TestSettingsValidation()
         HdrSettingsValidationError::bloomStrengthOutOfRange);
     check(&HdrSettings::bloomStrengthPercent, 100.01,
         HdrSettingsValidationError::bloomStrengthOutOfRange);
-    TestColorBalanceEndpoints();
+    TestColorAdaptationEndpoints();
 }
 
 }  // namespace fo4hdr::tests
