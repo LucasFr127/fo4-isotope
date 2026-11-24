@@ -296,9 +296,9 @@ void PublishReplacementConfiguration(
     bypass.colorBalanceRow0 = {1.0F, 0.0F, 0.0F, 0.0F};
     bypass.colorBalanceRow1 = {0.0F, 1.0F, 0.0F, 0.0F};
     bypass.colorBalanceRow2 = {0.0F, 0.0F, 1.0F, 0.0F};
-    bypass.selectiveColorActive = 0U;
-    bypass.selectiveColorPlaneA[3] = 0.0F;
-    bypass.selectiveColorPlaneB[3] = 0.0F;
+    bypass.perHueActive = 0U;
+    bypass.perHuePlaneA[3] = 0.0F;
+    bypass.perHuePlaneB[3] = 0.0F;
     D3D11_SUBRESOURCE_DATA bypassData{&bypass, 0, 0};
     if (FAILED(device->CreateBuffer(&description, &bypassData,
             &candidate.bypassConstants)))

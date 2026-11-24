@@ -193,8 +193,8 @@ bool ApplyLutProfileGrades(const WeatherGradeResponseHold::Grades& grades,
         constants.lutProfileColorRemoval[i] =
             static_cast<float>(1.0 - grades[i].colorPercent / 100.0);
         customized = customized ||
-            constants.lutProfileLuminanceRemoval[i] != constants.selectiveColorPlaneA[3] ||
-            constants.lutProfileColorRemoval[i] != constants.selectiveColorPlaneB[3];
+            constants.lutProfileLuminanceRemoval[i] != constants.perHuePlaneA[3] ||
+            constants.lutProfileColorRemoval[i] != constants.perHuePlaneB[3];
     }
     return customized;
 }

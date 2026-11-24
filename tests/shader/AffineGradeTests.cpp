@@ -5,7 +5,7 @@
 #include "reference/ShaderReference.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
 #include "reference/NativeGradeReference.hpp"
-#include "FO4Isotope/output/SelectiveColor.hpp"
+#include "FO4Isotope/output/PerHue.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -236,16 +236,16 @@ void VerifyAffineOperators(Device& device, const Render& render,
         settings.shadowsEv = -0.5F;
         settings.blacksStrength = -0.25F;
         settings.saturation = 0.8F;
-        fo4hdr::SelectiveColorSettings selective{};
-        selective.enabled = true;
-        selective.regions[0] = {8, 125, 20};
-        fo4hdr::SelectiveColorPrepared sc{};
-        FO4HDR_WARP_CHECK(fo4hdr::PrepareSelectiveColor(selective, sc));
-        settings.selectiveColorActive = sc.effectiveActive ? 1U : 0U;
+        fo4hdr::PerHueSettings perHue{};
+        perHue.enabled = true;
+        perHue.regions[0] = {8, 125, 20};
+        fo4hdr::PerHuePrepared sc{};
+        FO4HDR_WARP_CHECK(fo4hdr::PreparePerHue(perHue, sc));
+        settings.perHueActive = sc.effectiveActive ? 1U : 0U;
         for (std::size_t i = 0; i < sc.regions.size(); ++i)
-            settings.selectiveColorRegions[i] = {static_cast<float>(sc.regions[i][0]), static_cast<float>(sc.regions[i][1]), static_cast<float>(sc.regions[i][2]), 0};
-        settings.selectiveColorPlaneA = {static_cast<float>(sc.planeA[0]), static_cast<float>(sc.planeA[1]), static_cast<float>(sc.planeA[2]), 0};
-        settings.selectiveColorPlaneB = {static_cast<float>(sc.planeB[0]), static_cast<float>(sc.planeB[1]), static_cast<float>(sc.planeB[2]), 0};
+            settings.perHueRegions[i] = {static_cast<float>(sc.regions[i][0]), static_cast<float>(sc.regions[i][1]), static_cast<float>(sc.regions[i][2]), 0};
+        settings.perHuePlaneA = {static_cast<float>(sc.planeA[0]), static_cast<float>(sc.planeA[1]), static_cast<float>(sc.planeA[2]), 0};
+        settings.perHuePlaneB = {static_cast<float>(sc.planeB[0]), static_cast<float>(sc.planeB[1]), static_cast<float>(sc.planeB[2]), 0};
         settings.vanillaGradeStrength = 1;
         const auto actual = render(test.shader, kReferenceGradeCorpus, settings, op.srv.Get());
         settings.vanillaGradeStrength = 0;
@@ -849,8 +849,8 @@ struct NativeGradeDraw
     {
         ToneMapConstants settings{0, 1000, 203, 203, 1, 203, 0, 0};
         settings.vanillaGradeStrength = strength;
-        settings.selectiveColorPlaneA.alpha = luminanceRemoval;
-        settings.selectiveColorPlaneB.alpha = colorRemoval;
+        settings.perHuePlaneA.alpha = luminanceRemoval;
+        settings.perHuePlaneB.alpha = colorRemoval;
         const auto constants = CreateConstantBuffer(*device.device.Get(), settings);
         std::array<ID3D11ShaderResourceView*, 8> resources{
             scene.srv.Get(), nullptr, nullptr, prepared.preblendSrv.Get(),

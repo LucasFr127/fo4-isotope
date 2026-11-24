@@ -299,8 +299,8 @@ HdrSettingsValidationError ValidateHdrImage(const HdrSettings& settings) noexcep
 
 HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexcept
 {
-    if (!ValidateSelectiveColorSettings(settings.selectiveColor))
-        return HdrSettingsValidationError::selectiveColorOutOfRange;
+    if (!ValidatePerHueSettings(settings.perHue))
+        return HdrSettingsValidationError::perHueOutOfRange;
     if (!InRange(settings.vanillaColorGradingStrengthPercent,
             kMinimumVanillaColorGradingPercent,
             kMaximumVanillaColorGradingPercent))
@@ -395,7 +395,7 @@ bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
         settings.blacks == 0.0, settings.highlights == 0.0,
         settings.shadows == 0.0, settings.saturationPercent == 100.0,
         settings.highlightSaturationPercent == 100.0, settings.temperature == 0.0, settings.tint == 0.0,
-        !IsSelectiveColorEffective(settings.selectiveColor)};
+        !IsPerHueEffective(settings.perHue)};
     return std::ranges::find(neutral, false) == neutral.end();
 }
 

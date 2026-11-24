@@ -119,6 +119,11 @@ void SettingsPageBuilder::DrawAfterRows(std::function<void()> draw)
     built_.drawAfter = std::move(draw);
 }
 
+void SettingsPageBuilder::BeforeEachDraw(std::function<void(dmui::SettingsPage&)> prepare)
+{
+    page_.prepareView = std::move(prepare);
+}
+
 void SettingsPageBuilder::Group(const char* id, const char* label, const char* icon, bool expanded)
 {
     dmui::SettingGroup group{.id = id, .label = label, .expanded = expanded};

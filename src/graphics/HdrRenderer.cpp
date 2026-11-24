@@ -41,7 +41,7 @@
 
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include <FO4Isotope/tonemap/OperatorLut.hpp>
-#include <FO4Isotope/output/SelectiveColor.hpp>
+#include <FO4Isotope/output/PerHue.hpp>
 
 namespace fo4hdr {
 RendererDevice g_rendererDevice;
@@ -353,8 +353,8 @@ namespace {
     OperatorConstants& settings) noexcept
 {
     const auto math = DeriveHdrSettingsMath(values);
-    SelectiveColorPrepared selective{};
-    if (!PrepareSelectiveColor(values.selectiveColor, selective))
+    PerHuePrepared perHue{};
+    if (!PreparePerHue(values.perHue, perHue))
         return false;
     const auto shaper = OperatorLutShaperParameters(
         values.productionAlgorithm, values.displayPeakNits);
@@ -385,21 +385,21 @@ namespace {
             math.colorBalanceBt709[4], math.colorBalanceBt709[5]),
         .colorBalanceRow2 = OperatorColorVector(math.colorBalanceBt709[6],
             math.colorBalanceBt709[7], math.colorBalanceBt709[8]),
-        .selectiveColorActive = selective.effectiveActive ? 1U : 0U,
+        .perHueActive = perHue.effectiveActive ? 1U : 0U,
         .colorGradingCurve = static_cast<std::uint32_t>(values.colorGradingCurve),
         .operatorShaperParameters = {shaper[2], shaper[3]},
-        .selectiveColorPlaneA = OperatorColorVector(
-            selective.planeA[0], selective.planeA[1], selective.planeA[2]),
-        .selectiveColorPlaneB = OperatorColorVector(
-            selective.planeB[0], selective.planeB[1], selective.planeB[2]),
+        .perHuePlaneA = OperatorColorVector(
+            perHue.planeA[0], perHue.planeA[1], perHue.planeA[2]),
+        .perHuePlaneB = OperatorColorVector(
+            perHue.planeB[0], perHue.planeB[1], perHue.planeB[2]),
         .highlightSaturationScale = static_cast<float>(math.highlightSaturationScale)
     };
-    for (std::size_t index = 0; index < kSelectiveColorRegionCount; ++index)
-        settings.selectiveColorRegions[index] = OperatorColorVector(
-            selective.regions[index][0], selective.regions[index][1], selective.regions[index][2]);
-    settings.selectiveColorPlaneA[3] =
+    for (std::size_t index = 0; index < kPerHueRegionCount; ++index)
+        settings.perHueRegions[index] = OperatorColorVector(
+            perHue.regions[index][0], perHue.regions[index][1], perHue.regions[index][2]);
+    settings.perHuePlaneA[3] =
         static_cast<float>(math.fallbackGradeLuminanceRemoval);
-    settings.selectiveColorPlaneB[3] =
+    settings.perHuePlaneB[3] =
         static_cast<float>(math.fallbackGradeColorRemoval);
     // SDR replacements read the scene, grade and operator lanes; the native
     // curve keeps mode 0 and needs no operator LUT.

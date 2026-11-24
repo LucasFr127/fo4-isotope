@@ -115,9 +115,9 @@ void TestExpectedDefaultConfiguration()
     FO4HDR_CHECK(reparsed.value.highlightSaturationPercent == 100.0);
     FO4HDR_CHECK(reparsed.value.temperature == 0.0);
     FO4HDR_CHECK(reparsed.value.tint == 0.0);
-    FO4HDR_CHECK(!reparsed.value.selectiveColor.enabled);
-    FO4HDR_CHECK(reparsed.value.selectiveColor.amountPercent == 100.0);
-    FO4HDR_CHECK(!IsSelectiveColorEffective(reparsed.value.selectiveColor));
+    FO4HDR_CHECK(!reparsed.value.perHue.enabled);
+    FO4HDR_CHECK(reparsed.value.perHue.strengthPercent == 100.0);
+    FO4HDR_CHECK(!IsPerHueEffective(reparsed.value.perHue));
     FO4HDR_CHECK(
         reparsed.value.vanillaColorGradingStrengthPercent == 100.0);
     FO4HDR_CHECK(reparsed.value.fallbackGradeLuminancePercent == 67.0);
@@ -139,7 +139,7 @@ void TestExpectedDefaultConfiguration()
     FO4HDR_CHECK(HasIniLine(expected, "ColorGradingMethod=RgbRatio"));
     for (const auto* former : {"Radial", "NativeReference", "ColorResponse",
              "ContrastLookStrength", "VanillaGradeLuminanceStrength", "VanillaGradeColorStrength",
-             "[Interface]"})
+             "[Interface]", "SelectiveColor", "\nAmount="})
         FO4HDR_CHECK(!expected.contains(former));
 }
 
@@ -151,15 +151,16 @@ void TestReleasedConfigurationUpgrade()
     // and ShadowLift in both profiles and Punchy's section, its SDR twin without
     // ShoulderPower.
     // Every released INI also has ContrastLookStrength and ColorResponse, now
-    // LookIntensity and Purity, in both profiles.
+    // LookIntensity and Purity, and Selective Color's 23 keys, now Per Hue's, in
+    // both profiles.
     auto upgradeRepairs = RepairCounts{};
     upgradeRepairs[static_cast<std::size_t>(added)] = 2 + 2 + 2 + 11;
-    upgradeRepairs[static_cast<std::size_t>(renamed)] = 4;
+    upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =
         ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.3.1.ini"));
     auto previousRepairs = upgradeRepairs;
-    previousRepairs[static_cast<std::size_t>(renamed)] = 4 + 4;
+    previousRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4;
     FO4HDR_CHECK(previous.valid && previous.rewriteNeeded);
     FO4HDR_CHECK(previous.repairs.counts == previousRepairs);
     FO4HDR_CHECK(previous.text == WithReleasedValues(ReadText("config/FO4Isotope.ini")));
@@ -210,7 +211,7 @@ void TestSdrProfileConfiguration()
         "[General]\nSdrEnabled=0\n"
         "[SdrImage]\nExposureEV=0.5\nSaturation=120\nHighlightSaturation=60\nColorGradingMethod=Unknown\n"
         "[SdrEffects]\nBloomStrength=40\nFallbackGradeColor=20\n"
-        "[SdrSelectiveColor]\nEnabled=1\nRedHue=5\n"
+        "[SdrPerHue]\nEnabled=1\nRedHue=5\n"
         "[SdrWeatherLutResponse]\nEnabled=1\nColorGain=0.5\n"
         "[SdrToneMapper]\nAlgorithm=Vanilla\n"
         "[SdrAgX]\nContrast=2.5\nShoulderPower=1.8\n";
@@ -224,8 +225,8 @@ void TestSdrProfileConfiguration()
     expected.highlightSaturationPercent = 60.0;
     expected.bloomStrengthPercent = 40.0;
     expected.fallbackGradeColorPercent = 20.0;
-    expected.selectiveColor.enabled = true;
-    expected.selectiveColor.regions[0].hueDegrees = 5.0;
+    expected.perHue.enabled = true;
+    expected.perHue.regions[0].hueDegrees = 5.0;
     expected.weatherGradeResponse.enabled = true;
     expected.weatherGradeResponse.color.gain = 0.5;
     FO4HDR_CHECK(parsed.value.sdrSettings == expected);
@@ -245,8 +246,8 @@ void TestSdrProfileRanges()
     FO4HDR_CHECK(sdr("[SdrImage]\nContrast=1\n[SdrImage]\nContrast=2\n").contrast == 2.0);
     FO4HDR_CHECK(sdr("[SdrImage]\nExposureEV=4.5\n").exposureEv == kMaximumSceneExposureEv);
     FO4HDR_CHECK(sdr("[SdrEffects]\nBloomStrength=100.01\n").bloomStrengthPercent == 100.0);
-    FO4HDR_CHECK(sdr("[SdrSelectiveColor]\nRedSaturation=151\n").selectiveColor.regions[0]
-        .saturationPercent == kMaximumSelectiveColorSaturationPercent);
+    FO4HDR_CHECK(sdr("[SdrPerHue]\nRedSaturation=151\n").perHue.regions[0]
+        .saturationPercent == kMaximumPerHueSaturationPercent);
     FO4HDR_CHECK(!sdr("[SdrWeatherLutResponse]\nEnabled=2\n").weatherGradeResponse.enabled);
     FO4HDR_CHECK(ExtraRepairs("[SdrWeatherLutResponse]\nEnabled=2\n", defaulted) == 1);
     FO4HDR_CHECK(!ParseWith("[General]\nSdrEnabled=off\n").value.sdrEnabled);
@@ -522,6 +523,32 @@ void TestFormerFallbackGradeNames()
     }
 }
 
+// Selective Color's released sections and its Amount key load into Per Hue in
+// both profiles; with both sections the current one wins.
+void TestFormerPerHueNames()
+{
+    constexpr std::string_view formerNames =
+        "[SelectiveColor]\nEnabled=1\nAmount=40\nRedHue=5\n"
+        "[SdrSelectiveColor]\nAmount=30\nBlueBrightness=-20\n";
+    const auto former = ParseWith(formerNames);
+    FO4HDR_CHECK(former.valid);
+    FO4HDR_CHECK(former.value.perHue.enabled);
+    FO4HDR_CHECK(former.value.perHue.strengthPercent == 40.0);
+    FO4HDR_CHECK(former.value.perHue.regions[0].hueDegrees == 5.0);
+    FO4HDR_CHECK(former.value.sdrSettings.perHue.strengthPercent == 30.0);
+    FO4HDR_CHECK(former.value.sdrSettings.perHue.regions[5].brightness == -20.0);
+    FO4HDR_CHECK(ExtraRepairs(formerNames, renamed) == 5);
+    FO4HDR_CHECK(ExtraRepairs(formerNames, dropped) == 0);
+    FO4HDR_CHECK(HasIniLine(IniSection(former.text, "PerHue"), "Strength=40"));
+    FO4HDR_CHECK(HasIniLine(IniSection(former.text, "SdrPerHue"), "Strength=30"));
+    FO4HDR_CHECK(!former.text.contains("SelectiveColor"));
+    FO4HDR_CHECK(!former.text.contains("\nAmount="));
+    constexpr std::string_view both = "[PerHue]\nStrength=60\n[SelectiveColor]\nAmount=40\n";
+    FO4HDR_CHECK(ParseWith(both).value.perHue.strengthPercent == 60.0);
+    FO4HDR_CHECK(ExtraRepairs(both, dropped) == 1);
+    FO4HDR_CHECK(ParseWith("[PerHue]\nAmount=45\n").value.perHue.strengthPercent == 45.0);
+}
+
 void TestToneMapperConfigurationRanges()
 {
     for (const auto parameters : {
@@ -765,6 +792,7 @@ void TestConfigurationValues()
     TestMinimalConfiguration();
     TestFormerOperatorNames();
     TestFormerFallbackGradeNames();
+    TestFormerPerHueNames();
     TestOptionalDiagnosticKeys();
     TestHostedPresentationConfiguration();
     TestToneMapperConfigurationRanges();

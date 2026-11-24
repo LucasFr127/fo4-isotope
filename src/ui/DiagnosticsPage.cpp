@@ -45,7 +45,7 @@ void AddTextRow(SettingsPageBuilder& page, const FieldText& text, const char* (*
 
 void AddStatusRows(SettingsPageBuilder& page)
 {
-    page.Group("renderer-status", "Renderer", "cpu");
+    page.Group("renderer-state", "Renderer State", "cpu");
     AddTextRow(page, {"output", "Output"}, []() -> const char* {
         const auto& view = View();
         // SDR mode yields while Community Shaders shows HDR with its own tone mapping.

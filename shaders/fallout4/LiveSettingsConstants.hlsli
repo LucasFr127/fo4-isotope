@@ -40,25 +40,25 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float4 Fo4HdrColorAdaptationRow2;
 
     // c7: activity, grading curve and prepared shaper center/logarithmic gain.
-    uint Fo4HdrSelectiveColorActive;
+    uint Fo4HdrPerHueActive;
     // 0 reads native LUT codes as gamma 2.2 (default), 1 as sRGB.
     uint Fo4HdrColorGradingCurve;
     float2 Fo4HdrOperatorShaperParameters;
 
     // c8-c14: hue radians, saturation multiplier, gain stops, padding.
-    float4 Fo4HdrSelectiveRed;
-    float4 Fo4HdrSelectiveOrange;
-    float4 Fo4HdrSelectiveYellow;
-    float4 Fo4HdrSelectiveGreen;
-    float4 Fo4HdrSelectiveCyan;
-    float4 Fo4HdrSelectiveBlue;
-    float4 Fo4HdrSelectiveMagenta;
+    float4 Fo4HdrPerHueRed;
+    float4 Fo4HdrPerHueOrange;
+    float4 Fo4HdrPerHueYellow;
+    float4 Fo4HdrPerHueGreen;
+    float4 Fo4HdrPerHueCyan;
+    float4 Fo4HdrPerHueBlue;
+    float4 Fo4HdrPerHueMagenta;
 
     // c15-c16: precomputed origin-constrained neutral planes and grade-removal
     // amounts. The scalar lanes occupy the former plane padding.
-    float3 Fo4HdrSelectivePlaneA;
+    float3 Fo4HdrPerHuePlaneA;
     float Fo4HdrFallbackGradeLuminanceRemoval;
-    float3 Fo4HdrSelectivePlaneB;
+    float3 Fo4HdrPerHuePlaneB;
     float Fo4HdrFallbackGradeColorRemoval;
 
     // c17-c18: per-native-LUT grade-removal profiles in native slot order.

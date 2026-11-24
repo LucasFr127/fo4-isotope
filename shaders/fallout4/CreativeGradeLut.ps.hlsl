@@ -21,7 +21,7 @@
 #include "../tonemap/OperatorLut.hlsli"
 #include "../output/DisplayMath.hlsli"
 #include "LiveSettingsConstants.hlsli"
-#include "SelectiveColor.hlsli"
+#include "PerHue.hlsli"
 #include "ImageControls.hlsli"
 #include "GradeTransfer.hlsli"
 
@@ -95,7 +95,7 @@ float4 Fo4HdrGradeAndMapScene(float2 texcoord)
     result = Fo4HdrApplyVanillaGradeRemoval(
         hdrLinear, result, luminanceRemoval, colorRemoval);
     result = Fo4HdrApplyImageControls(result);
-    result = Fo4HdrApplySelectiveColor(result);
+    result = Fo4HdrApplyPerHue(result);
     // Modes 1..3 are ACES2, AgX, and GT7. They share the t7/s7 LUT seam.
     if (Fo4HdrProductionMode >= 1u && Fo4HdrProductionMode <= 3u)
     {

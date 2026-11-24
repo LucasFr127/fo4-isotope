@@ -481,7 +481,8 @@ void TestOperatorDisplayNames()
 {
     using enum ProductionToneMapperAlgorithm;
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(agX, AgxLook::standard)} == "AgX");
-    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(agX, AgxLook::punchy)} == "AgX Punchy");
+    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(agX, AgxLook::punchy)} ==
+        "AgX (Punchy)");
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(aces2, AgxLook::punchy)} == "ACES 2");
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(
         agX, static_cast<AgxLook>(kAgxLookCount))} == "AgX");

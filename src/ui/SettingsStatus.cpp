@@ -171,7 +171,7 @@ const char* SettingsOperatorDisplayName(
     if (algorithm != ProductionToneMapperAlgorithm::agX) return SettingsOperatorDisplayName(algorithm);
     switch (look)
     {
-    case AgxLook::punchy: return "AgX Punchy";
+    case AgxLook::punchy: return "AgX (Punchy)";
     default: return SettingsOperatorDisplayName(algorithm);
     }
 }

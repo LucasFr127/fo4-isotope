@@ -138,7 +138,7 @@ void DrawDisplayName() noexcept
 // Reported values are references; the actions copy them into the brightness settings.
 void AddInfo(SettingsPageBuilder& page)
 {
-    page.Group("info", "Info", "info");
+    page.Group("display-info", "Display Info", "info");
     (void)page.Value({"display-name", "Display Name", kDisplayDescription}, DrawDisplayName);
     const auto reported = [](float SettingsDisplayView::* nits) {
         return [nits] { dmui::ui::TextUnformatted(Nits(View().display.*nits).data()); };
@@ -272,12 +272,25 @@ void AddAgxSettings(SettingsPageBuilder& page)
     }
 }
 
+// The group names the selected tone mapper and look, such as "AgX (Punchy) Settings".
+void LabelToneMapperSettings(dmui::SettingsPage& page)
+{
+    const auto& draft = Draft();
+    std::array<char, 64> label{};
+    std::snprintf(label.data(), label.size(), "%s Settings", SettingsOperatorDisplayName(
+        draft.productionAlgorithm, draft.toneMapperParameters.agxLook));
+    for (auto& group : page.groups)
+        if (group.id == "tone-mapper-settings" && group.label != label.data())
+            group.label = label.data();
+}
+
 // SDR keeps Middle Gray at or below neutral, has no HDR shoulder and lets
 // GT7's shoulder start lower, where its toe ends.
 void AddToneMapperSettings(SettingsPageBuilder& page)
 {
     const auto sdr = page.Sdr();
-    page.Group("settings", "Settings", "sliders-horizontal");
+    page.Group("tone-mapper-settings", "Settings", "sliders-horizontal");
+    page.BeforeEachDraw(LabelToneMapperSettings);
     AddOperatorControl(page, aces2, {{"aces-look-intensity", "Look Intensity",
         "Strength of the ACES 2 contrast look. 0% removes it."},
         &ToneMapperParameters::acesLookIntensity,
@@ -405,7 +418,7 @@ constexpr std::array<ChoiceEntry<RenderPrecision>, 3> kRenderPrecisions{{
 // Like Enable HDR, an interface draft: saved now, applied at the next game start.
 void AddRenderPrecision(SettingsPageBuilder& page)
 {
-    page.Group("precision", "Precision", "gradient");
+    page.Group("hdr", "HDR", "gradient");
     const std::span<const ChoiceEntry<RenderPrecision>> entries{kRenderPrecisions};
     dmui::ChoiceSettingControl control;
     for (const auto& entry : entries) control.options.push_back({entry.key, entry.label});

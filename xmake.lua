@@ -189,7 +189,7 @@ target("fo4hdr-core")
     add_files(
         "src/output/Hdr10Color.cpp",
         "src/output/HdrActivationPolicy.cpp",
-        "src/output/SelectiveColor.cpp",
+        "src/output/PerHue.cpp",
         "src/output/PerformanceStatistics.cpp")
     add_headerfiles("include/FO4Isotope/**.hpp")
     add_includedirs("include", { public = true })
@@ -240,7 +240,7 @@ if has_config("fo4hdr_build_tests") then
         add_files("tests/unit/**.cpp")
         add_files("tests/support/reference/OperatorLutTestSupport.cpp",
             "tests/support/reference/Aces2LmtSourceOracle.cpp",
-            "tests/support/reference/SelectiveColorSourceOracle.cpp")
+            "tests/support/reference/PerHueSourceOracle.cpp")
         add_files("tests/shader/ShaderTestOptions.cpp")
         add_files("src/game/ImageSpaceState.cpp")
         add_syslinks("bcrypt", "d3d11", "user32")
@@ -262,7 +262,7 @@ if has_config("fo4hdr_build_tests") then
         end
         add_files("tests/support/**.cpp")
         remove_files("tests/support/reference/Aces2LmtSourceOracle.cpp",
-            "tests/support/reference/SelectiveColorSourceOracle.cpp")
+            "tests/support/reference/PerHueSourceOracle.cpp")
         add_files("src/graphics/d3d11/**.cpp")
         add_files("src/graphics/passes/AffineGradePass.cpp",
             "src/graphics/passes/ArmorEncodedComposition.cpp",

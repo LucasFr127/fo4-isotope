@@ -36,15 +36,15 @@ struct alignas(16) OperatorConstants
     std::array<float, 4> colorBalanceRow0{1.0F, 0.0F, 0.0F, 0.0F};
     std::array<float, 4> colorBalanceRow1{0.0F, 1.0F, 0.0F, 0.0F};
     std::array<float, 4> colorBalanceRow2{0.0F, 0.0F, 1.0F, 0.0F};
-    std::uint32_t selectiveColorActive{};
+    std::uint32_t perHueActive{};
     std::uint32_t colorGradingCurve{}; // ColorGradingCurve; 0 is gamma 2.2.
     std::array<float, 2> operatorShaperParameters{};
-    std::array<std::array<float, 4>, kSelectiveColorRegionCount>
-        selectiveColorRegions{};
-    // xyz remain the selective-color plane coefficients. The spare w lanes
+    std::array<std::array<float, 4>, kPerHueRegionCount>
+        perHueRegions{};
+    // xyz remain the per-hue plane coefficients. The spare w lanes
     // carry independent vanilla-grade removal controls without changing ABI.
-    std::array<float, 4> selectiveColorPlaneA{};
-    std::array<float, 4> selectiveColorPlaneB{};
+    std::array<float, 4> perHuePlaneA{};
+    std::array<float, 4> perHuePlaneB{};
     std::array<float, 4> lutProfileLuminanceRemoval{};
     std::array<float, 4> lutProfileColorRemoval{};
     std::uint32_t lutProfilesActive{};
@@ -58,15 +58,15 @@ static_assert(offsetof(OperatorConstants, blacksStrength) == 60);
 static_assert(offsetof(OperatorConstants, colorBalanceRow0) == 64);
 static_assert(offsetof(OperatorConstants, colorBalanceRow1) == 80);
 static_assert(offsetof(OperatorConstants, colorBalanceRow2) == 96);
-static_assert(offsetof(OperatorConstants, selectiveColorActive) == 112);
+static_assert(offsetof(OperatorConstants, perHueActive) == 112);
 static_assert(offsetof(OperatorConstants, colorGradingCurve) == 116);
 static_assert(offsetof(OperatorConstants, operatorShaperParameters) == 120);
-static_assert(offsetof(OperatorConstants, selectiveColorRegions) == 128);
-static_assert(offsetof(OperatorConstants, selectiveColorPlaneA) == 240);
-static_assert(offsetof(OperatorConstants, selectiveColorPlaneB) == 256);
-static_assert(offsetof(OperatorConstants, selectiveColorPlaneA) +
+static_assert(offsetof(OperatorConstants, perHueRegions) == 128);
+static_assert(offsetof(OperatorConstants, perHuePlaneA) == 240);
+static_assert(offsetof(OperatorConstants, perHuePlaneB) == 256);
+static_assert(offsetof(OperatorConstants, perHuePlaneA) +
     3 * sizeof(float) == 252);
-static_assert(offsetof(OperatorConstants, selectiveColorPlaneB) +
+static_assert(offsetof(OperatorConstants, perHuePlaneB) +
     3 * sizeof(float) == 268);
 static_assert(offsetof(OperatorConstants, lutProfileLuminanceRemoval) == 272);
 static_assert(offsetof(OperatorConstants, lutProfileColorRemoval) == 288);

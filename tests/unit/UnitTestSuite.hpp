@@ -50,7 +50,7 @@ void TestOperatorLutDeviceReplacementTransitions();
 void TestOperatorLutWorkerAndPreparedCache();
 void TestSdrOperatorLutRequests();
 void TestAgxLookTableEdges();
-void TestSelectiveColorMathAndPersistence();
+void TestPerHueMathAndPersistence();
 void TestSettingsStatus();
 void TestDeveloperExposureLockFramePolicy();
 void TestWeatherResponseDrops();

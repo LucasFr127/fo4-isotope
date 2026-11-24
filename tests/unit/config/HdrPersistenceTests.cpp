@@ -259,8 +259,8 @@ void CheckSdrProfileRewrite()
     sdr.contrast = 15.0;
     sdr.highlightSaturationPercent = 70.0;
     sdr.bloomStrengthPercent = 60.0;
-    sdr.selectiveColor.enabled = true;
-    sdr.selectiveColor.regions[3].saturationPercent = 80.0;
+    sdr.perHue.enabled = true;
+    sdr.perHue.regions[3].saturationPercent = 80.0;
     sdr.weatherGradeResponse.enabled = true;
     sdr.toneMapperParameters.agxContrast = 2.5;
     sdr.toneMapperParameters.gt7ShoulderStart = kMinimumSdrGt7ShoulderStart;
@@ -287,7 +287,7 @@ void CheckSdrProfileRewrite()
     for (const auto* line : {"ExposureEV=-0.5", "Contrast=15", "HighlightSaturation=70"})
         FO4HDR_CHECK(HasIniLine(image, line));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrEffects"), "BloomStrength=60"));
-    FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrSelectiveColor"), "Enabled=1"));
+    FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrPerHue"), "Enabled=1"));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrWeatherLutResponse"), "Enabled=1"));
     FO4HDR_CHECK(saved.find("ColorGradingCurve=") == saved.rfind("ColorGradingCurve="));
     FO4HDR_CHECK(RewriteHdrSettingsIni(saved, profiles, {}) == saved);

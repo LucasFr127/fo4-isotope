@@ -22,7 +22,7 @@
 #define FO4HDR_SDR_OPERATOR_OUTPUT 1
 #include "../tonemap/OperatorLut.hlsli"
 #include "ImageControls.hlsli"
-#include "SelectiveColor.hlsli"
+#include "PerHue.hlsli"
 #endif
 
 #ifndef FO4HDR_SCENE_TEXTURE
@@ -146,7 +146,7 @@ void main(
     // ImageSpace filter then runs on display-referred values, as in vanilla.
     float3 controlled = (scene + bloom * Fo4HdrBloomStrength) *
         (exposure * Fo4HdrSceneExposureMultiplier);
-    controlled = Fo4HdrApplySelectiveColor(Fo4HdrApplyImageControls(controlled));
+    controlled = Fo4HdrApplyPerHue(Fo4HdrApplyImageControls(controlled));
     output = float4(Fo4HdrApplySceneFilter(
         Fo4HdrApplySdrToneCurve(controlled), measuredExposure), 1.0f);
 #else

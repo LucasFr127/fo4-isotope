@@ -402,8 +402,8 @@ void VerifySdrGradeLutPixelShader(Device& device, ID3D11VertexShader* vertexShad
     {
         auto settings = NeutralSdrConstants();
         settings.vanillaGradeStrength = test.strength;
-        settings.selectiveColorPlaneA.alpha = test.luminanceRemoval;
-        settings.selectiveColorPlaneB.alpha = test.colorRemoval;
+        settings.perHuePlaneA.alpha = test.luminanceRemoval;
+        settings.perHuePlaneB.alpha = test.colorRemoval;
         const auto settingsBuffer = CreateConstantBuffer(d3d, settings);
         std::array<ID3D11ShaderResourceView*, 7> resources{scene.srv.Get(), nullptr, nullptr,
             first.srv.Get(), second.srv.Get(), identity.srv.Get(), identity.srv.Get()};

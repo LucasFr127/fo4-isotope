@@ -30,7 +30,7 @@ void RunHdrSettingsTests()
     TestOperatorLutWorkerAndPreparedCache();
     TestSdrOperatorLutRequests();
     TestAgxLookTableEdges();
-    TestSelectiveColorMathAndPersistence();
+    TestPerHueMathAndPersistence();
 }
 
 }  // namespace fo4hdr::tests

@@ -146,17 +146,17 @@ void TestSdrProfileDefaults()
              Edit{[](HdrSettings& s) { s.temperature = 1.0; }},
              Edit{[](HdrSettings& s) { s.tint = -1.0; }},
              Edit{[](HdrSettings& s) {
-                 s.selectiveColor.enabled = true;
-                 s.selectiveColor.regions[2].brightness = 10.0;
+                 s.perHue.enabled = true;
+                 s.perHue.regions[2].brightness = 10.0;
              }}})
         FO4HDR_CHECK(sceneOnly(edit));
     for (const Edit edit : {Edit{[](HdrSettings& s) { s.vanillaColorGradingStrengthPercent = 50.0; }},
              Edit{[](HdrSettings& s) { s.weatherGradeResponse.enabled = true; }}})
         FO4HDR_CHECK(gradeOnly(edit));
-    // Enabled Selective Color with neutral regions has no effect to draw.
-    auto selective = sdr;
-    selective.selectiveColor.enabled = true;
-    FO4HDR_CHECK(SdrSceneControlsNeutral(selective));
+    // Enabled Per Hue with neutral regions has no effect to draw.
+    auto perHue = sdr;
+    perHue.perHue.enabled = true;
+    FO4HDR_CHECK(SdrSceneControlsNeutral(perHue));
     CheckSdrOperatorSwitches(sdr);
     CheckFallbackGradeNeedsResponse(sdr);
 }
@@ -191,9 +191,9 @@ void TestSettingsEquality()
     const HdrSettings defaults{};
     auto settingsCopy = defaults;
     FO4HDR_CHECK(settingsCopy == defaults);
-    settingsCopy.selectiveColor.regions[0].hueDegrees = 1.0;
+    settingsCopy.perHue.regions[0].hueDegrees = 1.0;
     FO4HDR_CHECK(settingsCopy != defaults);
-    settingsCopy.selectiveColor = defaults.selectiveColor;
+    settingsCopy.perHue = defaults.perHue;
     FO4HDR_CHECK(settingsCopy == defaults);
     settingsCopy.weatherGradeResponse.color.gain = 0.5;
     FO4HDR_CHECK(settingsCopy != defaults);
@@ -214,7 +214,7 @@ void TestSettingsEquality()
     const PluginConfiguration configurationDefaults{};
     auto configurationCopy = configurationDefaults;
     FO4HDR_CHECK(configurationCopy == configurationDefaults);
-    configurationCopy.selectiveColor.regions[0].hueDegrees = 1.0;
+    configurationCopy.perHue.regions[0].hueDegrees = 1.0;
     FO4HDR_CHECK(configurationCopy != configurationDefaults);
     configurationCopy = configurationDefaults;
     FO4HDR_CHECK(configurationCopy == configurationDefaults);

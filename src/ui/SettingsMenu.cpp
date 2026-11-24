@@ -187,36 +187,45 @@ struct PageEntry
     void (*draw)();
 };
 
-// Two sidebar categories; within each, pages sort by key.
+// Three sidebar categories, and Diagnostics in developer mode; within each, pages sort by key.
 const std::array kCategories{
     dmui::CategoryDescriptor{"display", "Display", 0, "monitor"},
-    dmui::CategoryDescriptor{"image", "Image", 100, "image"}};
+    dmui::CategoryDescriptor{"color-management", "Color Management", 100, "palette"},
+    dmui::CategoryDescriptor{"game-grading", "Game Grading", 200, "film-strip"}};
 const std::array kPages{
     PageEntry{{.id = "output", .displayName = "Output", .categoryId = "display",
                   .summary = "HDR output and display brightness.", .sortKey = 0, .iconName = "sun"},
         &DrawPage<BuildOutputPage>},
-    PageEntry{{.id = "tone-mapping", .displayName = "Tone Mapping", .categoryId = "display",
-                  .summary = "Tone mapper and its settings.", .sortKey = 100, .iconName = "chart-line"},
-        &DrawPage<BuildToneMappingPage>},
     PageEntry{{.id = "performance", .displayName = "Performance", .categoryId = "display",
-                  .summary = "Options that trade image quality for speed.", .sortKey = 200,
+                  .summary = "Options that trade image quality for speed.", .sortKey = 100,
                   .iconName = "gauge"},
         &DrawPage<BuildPerformancePage>},
-    PageEntry{{.id = "adjustments", .displayName = "Adjustments", .categoryId = "image",
-                  .summary = "Exposure, contrast, white balance and bloom.", .sortKey = 0,
-                  .iconName = "sliders"},
-        &DrawPage<BuildAdjustmentsPage>},
-    PageEntry{{.id = "color-grading", .displayName = "Color Grading", .categoryId = "image",
-                  .summary = "How the game's color grading applies.", .sortKey = 100,
+    PageEntry{{.id = "tone-mapping", .displayName = "Tone Mapping",
+                  .categoryId = "color-management", .summary = "Tone mapper and its settings.",
+                  .sortKey = 0, .iconName = "chart-line"},
+        &DrawPage<BuildToneMappingPage>},
+    PageEntry{{.id = "luminance", .displayName = "Luminance", .categoryId = "color-management",
+                  .summary = "Exposure, contrast, highlights and shadows.", .sortKey = 100,
+                  .iconName = "circle-half"},
+        &DrawPage<BuildLuminancePage>},
+    PageEntry{{.id = "colors", .displayName = "Colors", .categoryId = "color-management",
+                  .summary = "White balance and saturation.", .sortKey = 200,
                   .iconName = "palette"},
-        &DrawPage<BuildColorGradingPage>},
-    PageEntry{{.id = "selective-color", .displayName = "Selective Color", .categoryId = "image",
-                  .summary = "Hue, saturation and brightness per color.", .sortKey = 200,
+        &DrawPage<BuildColorsPage>},
+    PageEntry{{.id = "per-hue", .displayName = "Per Hue", .categoryId = "color-management",
+                  .summary = "Hue, saturation and brightness per color.", .sortKey = 300,
                   .iconName = "swatches"},
-        &DrawPage<BuildSelectiveColorPage>},
-    PageEntry{{.id = "weather-response", .displayName = "Weather Response", .categoryId = "image",
-                  .summary = "Color grading response per weather.", .sortKey = 300,
-                  .iconName = "cloud-sun"},
+        &DrawPage<BuildPerHuePage>},
+    PageEntry{{.id = "effects", .displayName = "Effects", .categoryId = "color-management",
+                  .summary = "The game's bloom.", .sortKey = 400, .iconName = "sparkle"},
+        &DrawPage<BuildEffectsPage>},
+    PageEntry{{.id = "grade", .displayName = "Grade", .categoryId = "game-grading",
+                  .summary = "How the game's color grading applies.", .sortKey = 0,
+                  .iconName = "film-reel"},
+        &DrawPage<BuildGradePage>},
+    PageEntry{{.id = "weather-response", .displayName = "Weather Response",
+                  .categoryId = "game-grading", .summary = "Color grading response per weather.",
+                  .sortKey = 100, .iconName = "cloud-sun"},
         &DrawPage<BuildWeatherResponsePage>}};
 
 [[nodiscard]] bool RegisterPages() noexcept

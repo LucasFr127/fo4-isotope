@@ -103,6 +103,8 @@ public:
     void AlsoOnReset(std::function<void()> reset);
     // Draws an editable view after the host's rows; the page decides when.
     void DrawAfterRows(std::function<void()> draw);
+    // Runs before each draw, so the page can relabel a group from the draft.
+    void BeforeEachDraw(std::function<void(dmui::SettingsPage&)> prepare);
 
     // Starts a group; the rows added next belong to it.
     void Group(const char* id, const char* label, const char* icon, bool expanded = true);
@@ -194,11 +196,13 @@ dmui::SettingDescriptor& SettingsPageBuilder::Choice(const FieldText& text,
 }
 
 void BuildOutputPage(SettingsPageBuilder& page);
-void BuildToneMappingPage(SettingsPageBuilder& page);
 void BuildPerformancePage(SettingsPageBuilder& page);
-void BuildAdjustmentsPage(SettingsPageBuilder& page);
-void BuildColorGradingPage(SettingsPageBuilder& page);
-void BuildSelectiveColorPage(SettingsPageBuilder& page);
+void BuildToneMappingPage(SettingsPageBuilder& page);
+void BuildLuminancePage(SettingsPageBuilder& page);
+void BuildColorsPage(SettingsPageBuilder& page);
+void BuildPerHuePage(SettingsPageBuilder& page);
+void BuildEffectsPage(SettingsPageBuilder& page);
+void BuildGradePage(SettingsPageBuilder& page);
 void BuildWeatherResponsePage(SettingsPageBuilder& page);
 void BuildRendererPage(SettingsPageBuilder& page);
 void DrawExposureOverlay(const SettingsMenuView& view) noexcept;

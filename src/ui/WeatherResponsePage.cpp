@@ -260,7 +260,7 @@ void AddStatus(SettingsPageBuilder& page)
 // While an SDR operator holds the response on, the switch shows on and cannot change.
 void AddEnabled(SettingsPageBuilder& page)
 {
-    page.Group("weather-response", "Response", "cloud-sun");
+    page.Group("master", "Master", "faders");
     auto& enabled = page.Toggle({"weather-enabled", "Enabled",
         "Sets the grade's luminance and color response per weather ImageSpace. "
         "Other scenes use the Fallback Grade settings. When off, only Grading Strength "

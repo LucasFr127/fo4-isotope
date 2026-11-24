@@ -164,29 +164,29 @@ enum class SettingField : std::size_t
     highlightSaturation,
     temperature,
     tint,
-    selectiveColorEnabled,
-    selectiveColorAmount,
-    selectiveRedHue,
-    selectiveRedSaturation,
-    selectiveRedBrightness,
-    selectiveOrangeHue,
-    selectiveOrangeSaturation,
-    selectiveOrangeBrightness,
-    selectiveYellowHue,
-    selectiveYellowSaturation,
-    selectiveYellowBrightness,
-    selectiveGreenHue,
-    selectiveGreenSaturation,
-    selectiveGreenBrightness,
-    selectiveCyanHue,
-    selectiveCyanSaturation,
-    selectiveCyanBrightness,
-    selectiveBlueHue,
-    selectiveBlueSaturation,
-    selectiveBlueBrightness,
-    selectiveMagentaHue,
-    selectiveMagentaSaturation,
-    selectiveMagentaBrightness,
+    perHueEnabled,
+    perHueStrength,
+    perHueRedHue,
+    perHueRedSaturation,
+    perHueRedBrightness,
+    perHueOrangeHue,
+    perHueOrangeSaturation,
+    perHueOrangeBrightness,
+    perHueYellowHue,
+    perHueYellowSaturation,
+    perHueYellowBrightness,
+    perHueGreenHue,
+    perHueGreenSaturation,
+    perHueGreenBrightness,
+    perHueCyanHue,
+    perHueCyanSaturation,
+    perHueCyanBrightness,
+    perHueBlueHue,
+    perHueBlueSaturation,
+    perHueBlueBrightness,
+    perHueMagentaHue,
+    perHueMagentaSaturation,
+    perHueMagentaBrightness,
     vanillaColorGradingStrength,
     fallbackGradeLuminance,
     fallbackGradeColor,
@@ -339,42 +339,43 @@ constexpr SettingKey kSettingKeys[]{
     {"Image", "HighlightSaturation", SettingField::highlightSaturation, SettingProfile::shared},
     {"Image", "Temperature", SettingField::temperature, SettingProfile::shared},
     {"Image", "Tint", SettingField::tint, SettingProfile::shared},
-    {"SelectiveColor", "Enabled", SettingField::selectiveColorEnabled, SettingProfile::shared,
-        "# Amount: 0 to 100 percent. Per color, Hue: -10 to 10 degrees; Saturation:\n"
+    {"PerHue", "Enabled", SettingField::perHueEnabled, SettingProfile::shared,
+        "# Strength: 0 to 100 percent. Per color, Hue: -10 to 10 degrees; Saturation:\n"
         "# 50 to 150 percent; Brightness: -100 to 100."},
-    {"SelectiveColor", "Amount", SettingField::selectiveColorAmount, SettingProfile::shared},
-    {"SelectiveColor", "RedHue", SettingField::selectiveRedHue, SettingProfile::shared},
-    {"SelectiveColor", "RedSaturation", SettingField::selectiveRedSaturation, SettingProfile::shared},
-    {"SelectiveColor", "RedBrightness", SettingField::selectiveRedBrightness, SettingProfile::shared},
-    {"SelectiveColor", "OrangeHue", SettingField::selectiveOrangeHue, SettingProfile::shared},
-    {"SelectiveColor", "OrangeSaturation", SettingField::selectiveOrangeSaturation,
+    {"PerHue", "Strength", SettingField::perHueStrength, SettingProfile::shared, nullptr, nullptr,
+        "Amount"},
+    {"PerHue", "RedHue", SettingField::perHueRedHue, SettingProfile::shared},
+    {"PerHue", "RedSaturation", SettingField::perHueRedSaturation, SettingProfile::shared},
+    {"PerHue", "RedBrightness", SettingField::perHueRedBrightness, SettingProfile::shared},
+    {"PerHue", "OrangeHue", SettingField::perHueOrangeHue, SettingProfile::shared},
+    {"PerHue", "OrangeSaturation", SettingField::perHueOrangeSaturation,
         SettingProfile::shared},
-    {"SelectiveColor", "OrangeBrightness", SettingField::selectiveOrangeBrightness,
+    {"PerHue", "OrangeBrightness", SettingField::perHueOrangeBrightness,
         SettingProfile::shared},
-    {"SelectiveColor", "YellowHue", SettingField::selectiveYellowHue, SettingProfile::shared},
-    {"SelectiveColor", "YellowSaturation", SettingField::selectiveYellowSaturation,
+    {"PerHue", "YellowHue", SettingField::perHueYellowHue, SettingProfile::shared},
+    {"PerHue", "YellowSaturation", SettingField::perHueYellowSaturation,
         SettingProfile::shared},
-    {"SelectiveColor", "YellowBrightness", SettingField::selectiveYellowBrightness,
+    {"PerHue", "YellowBrightness", SettingField::perHueYellowBrightness,
         SettingProfile::shared},
-    {"SelectiveColor", "GreenHue", SettingField::selectiveGreenHue, SettingProfile::shared},
-    {"SelectiveColor", "GreenSaturation", SettingField::selectiveGreenSaturation,
+    {"PerHue", "GreenHue", SettingField::perHueGreenHue, SettingProfile::shared},
+    {"PerHue", "GreenSaturation", SettingField::perHueGreenSaturation,
         SettingProfile::shared},
-    {"SelectiveColor", "GreenBrightness", SettingField::selectiveGreenBrightness,
+    {"PerHue", "GreenBrightness", SettingField::perHueGreenBrightness,
         SettingProfile::shared},
-    {"SelectiveColor", "CyanHue", SettingField::selectiveCyanHue, SettingProfile::shared},
-    {"SelectiveColor", "CyanSaturation", SettingField::selectiveCyanSaturation,
+    {"PerHue", "CyanHue", SettingField::perHueCyanHue, SettingProfile::shared},
+    {"PerHue", "CyanSaturation", SettingField::perHueCyanSaturation,
         SettingProfile::shared},
-    {"SelectiveColor", "CyanBrightness", SettingField::selectiveCyanBrightness,
+    {"PerHue", "CyanBrightness", SettingField::perHueCyanBrightness,
         SettingProfile::shared},
-    {"SelectiveColor", "BlueHue", SettingField::selectiveBlueHue, SettingProfile::shared},
-    {"SelectiveColor", "BlueSaturation", SettingField::selectiveBlueSaturation,
+    {"PerHue", "BlueHue", SettingField::perHueBlueHue, SettingProfile::shared},
+    {"PerHue", "BlueSaturation", SettingField::perHueBlueSaturation,
         SettingProfile::shared},
-    {"SelectiveColor", "BlueBrightness", SettingField::selectiveBlueBrightness,
+    {"PerHue", "BlueBrightness", SettingField::perHueBlueBrightness,
         SettingProfile::shared},
-    {"SelectiveColor", "MagentaHue", SettingField::selectiveMagentaHue, SettingProfile::shared},
-    {"SelectiveColor", "MagentaSaturation", SettingField::selectiveMagentaSaturation,
+    {"PerHue", "MagentaHue", SettingField::perHueMagentaHue, SettingProfile::shared},
+    {"PerHue", "MagentaSaturation", SettingField::perHueMagentaSaturation,
         SettingProfile::shared},
-    {"SelectiveColor", "MagentaBrightness", SettingField::selectiveMagentaBrightness,
+    {"PerHue", "MagentaBrightness", SettingField::perHueMagentaBrightness,
         SettingProfile::shared},
     {"Effects", "VanillaColorGradingStrength", SettingField::vanillaColorGradingStrength,
         SettingProfile::shared,
@@ -457,7 +458,7 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrAgXPunchy", "AgXPunchy"},
     SdrProfileSection{"SdrGT7", "GT7"},
     SdrProfileSection{"SdrImage", "Image"},
-    SdrProfileSection{"SdrSelectiveColor", "SelectiveColor"},
+    SdrProfileSection{"SdrPerHue", "PerHue"},
     SdrProfileSection{"SdrEffects", "Effects"},
     SdrProfileSection{"SdrWeatherLutResponse", "WeatherLutResponse"}};
 
@@ -465,6 +466,19 @@ constexpr std::array kSdrProfileSections{
 {
     for (const auto& entry : kSdrProfileSections)
         if (entry.base == base) return entry.sdr;
+    return {};
+}
+
+// Sections renamed after a release; a launch still reads the released name.
+struct FormerSection { std::string_view current; std::string_view former; };
+constexpr std::array kFormerSections{
+    FormerSection{"PerHue", "SelectiveColor"},
+    FormerSection{"SdrPerHue", "SdrSelectiveColor"}};
+
+[[nodiscard]] constexpr std::string_view FormerSectionName(std::string_view current) noexcept
+{
+    for (const auto& entry : kFormerSections)
+        if (entry.current == current) return entry.former;
     return {};
 }
 
@@ -569,7 +583,7 @@ enum class RenderPass : std::uint8_t
 {
     if (auto* weather = WeatherNumericTarget(configuration, key)) return weather;
     if (auto* look = AgxLookNumericTarget(configuration, key)) return look;
-    auto& regions = configuration.selectiveColor.regions;
+    auto& regions = configuration.perHue.regions;
     struct Target { SettingField key; double* value; };
     const Target targets[]{
         {SettingField::exposureEv, &configuration.exposureEv},
@@ -581,28 +595,28 @@ enum class RenderPass : std::uint8_t
         {SettingField::highlightSaturation, &configuration.highlightSaturationPercent},
         {SettingField::temperature, &configuration.temperature},
         {SettingField::tint, &configuration.tint},
-        {SettingField::selectiveColorAmount, &configuration.selectiveColor.amountPercent},
-        {SettingField::selectiveRedHue, &regions[0].hueDegrees},
-        {SettingField::selectiveRedSaturation, &regions[0].saturationPercent},
-        {SettingField::selectiveRedBrightness, &regions[0].brightness},
-        {SettingField::selectiveOrangeHue, &regions[1].hueDegrees},
-        {SettingField::selectiveOrangeSaturation, &regions[1].saturationPercent},
-        {SettingField::selectiveOrangeBrightness, &regions[1].brightness},
-        {SettingField::selectiveYellowHue, &regions[2].hueDegrees},
-        {SettingField::selectiveYellowSaturation, &regions[2].saturationPercent},
-        {SettingField::selectiveYellowBrightness, &regions[2].brightness},
-        {SettingField::selectiveGreenHue, &regions[3].hueDegrees},
-        {SettingField::selectiveGreenSaturation, &regions[3].saturationPercent},
-        {SettingField::selectiveGreenBrightness, &regions[3].brightness},
-        {SettingField::selectiveCyanHue, &regions[4].hueDegrees},
-        {SettingField::selectiveCyanSaturation, &regions[4].saturationPercent},
-        {SettingField::selectiveCyanBrightness, &regions[4].brightness},
-        {SettingField::selectiveBlueHue, &regions[5].hueDegrees},
-        {SettingField::selectiveBlueSaturation, &regions[5].saturationPercent},
-        {SettingField::selectiveBlueBrightness, &regions[5].brightness},
-        {SettingField::selectiveMagentaHue, &regions[6].hueDegrees},
-        {SettingField::selectiveMagentaSaturation, &regions[6].saturationPercent},
-        {SettingField::selectiveMagentaBrightness, &regions[6].brightness},
+        {SettingField::perHueStrength, &configuration.perHue.strengthPercent},
+        {SettingField::perHueRedHue, &regions[0].hueDegrees},
+        {SettingField::perHueRedSaturation, &regions[0].saturationPercent},
+        {SettingField::perHueRedBrightness, &regions[0].brightness},
+        {SettingField::perHueOrangeHue, &regions[1].hueDegrees},
+        {SettingField::perHueOrangeSaturation, &regions[1].saturationPercent},
+        {SettingField::perHueOrangeBrightness, &regions[1].brightness},
+        {SettingField::perHueYellowHue, &regions[2].hueDegrees},
+        {SettingField::perHueYellowSaturation, &regions[2].saturationPercent},
+        {SettingField::perHueYellowBrightness, &regions[2].brightness},
+        {SettingField::perHueGreenHue, &regions[3].hueDegrees},
+        {SettingField::perHueGreenSaturation, &regions[3].saturationPercent},
+        {SettingField::perHueGreenBrightness, &regions[3].brightness},
+        {SettingField::perHueCyanHue, &regions[4].hueDegrees},
+        {SettingField::perHueCyanSaturation, &regions[4].saturationPercent},
+        {SettingField::perHueCyanBrightness, &regions[4].brightness},
+        {SettingField::perHueBlueHue, &regions[5].hueDegrees},
+        {SettingField::perHueBlueSaturation, &regions[5].saturationPercent},
+        {SettingField::perHueBlueBrightness, &regions[5].brightness},
+        {SettingField::perHueMagentaHue, &regions[6].hueDegrees},
+        {SettingField::perHueMagentaSaturation, &regions[6].saturationPercent},
+        {SettingField::perHueMagentaBrightness, &regions[6].brightness},
         {SettingField::vanillaColorGradingStrength, &configuration.vanillaColorGradingStrengthPercent},
         {SettingField::fallbackGradeLuminance, &configuration.fallbackGradeLuminancePercent},
         {SettingField::fallbackGradeColor, &configuration.fallbackGradeColorPercent},
@@ -675,28 +689,28 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::gt7ToeStrength, {kMinimumGt7ToeStrength, kMaximumGt7ToeStrength}},
     {SettingField::gt7ShoulderStart, {kMinimumGt7ShoulderStart, kMaximumGt7ShoulderStart}},
     {SettingField::gt7ColorBlend, {kMinimumGt7ColorBlend, kMaximumGt7ColorBlend}},
-    {SettingField::selectiveColorAmount, {kMinimumSelectiveColorAmountPercent, kMaximumSelectiveColorAmountPercent}},
-    {SettingField::selectiveRedHue, {kMinimumSelectiveColorHueDegrees, kMaximumSelectiveColorHueDegrees}},
-    {SettingField::selectiveOrangeHue, {kMinimumSelectiveColorHueDegrees, kMaximumSelectiveColorHueDegrees}},
-    {SettingField::selectiveYellowHue, {kMinimumSelectiveColorHueDegrees, kMaximumSelectiveColorHueDegrees}},
-    {SettingField::selectiveGreenHue, {kMinimumSelectiveColorHueDegrees, kMaximumSelectiveColorHueDegrees}},
-    {SettingField::selectiveCyanHue, {kMinimumSelectiveColorHueDegrees, kMaximumSelectiveColorHueDegrees}},
-    {SettingField::selectiveBlueHue, {kMinimumSelectiveColorHueDegrees, kMaximumSelectiveColorHueDegrees}},
-    {SettingField::selectiveMagentaHue, {kMinimumSelectiveColorHueDegrees, kMaximumSelectiveColorHueDegrees}},
-    {SettingField::selectiveRedSaturation, {kMinimumSelectiveColorSaturationPercent, kMaximumSelectiveColorSaturationPercent}},
-    {SettingField::selectiveOrangeSaturation, {kMinimumSelectiveColorSaturationPercent, kMaximumSelectiveColorSaturationPercent}},
-    {SettingField::selectiveYellowSaturation, {kMinimumSelectiveColorSaturationPercent, kMaximumSelectiveColorSaturationPercent}},
-    {SettingField::selectiveGreenSaturation, {kMinimumSelectiveColorSaturationPercent, kMaximumSelectiveColorSaturationPercent}},
-    {SettingField::selectiveCyanSaturation, {kMinimumSelectiveColorSaturationPercent, kMaximumSelectiveColorSaturationPercent}},
-    {SettingField::selectiveBlueSaturation, {kMinimumSelectiveColorSaturationPercent, kMaximumSelectiveColorSaturationPercent}},
-    {SettingField::selectiveMagentaSaturation, {kMinimumSelectiveColorSaturationPercent, kMaximumSelectiveColorSaturationPercent}},
-    {SettingField::selectiveRedBrightness, {kMinimumSelectiveColorBrightness, kMaximumSelectiveColorBrightness}},
-    {SettingField::selectiveOrangeBrightness, {kMinimumSelectiveColorBrightness, kMaximumSelectiveColorBrightness}},
-    {SettingField::selectiveYellowBrightness, {kMinimumSelectiveColorBrightness, kMaximumSelectiveColorBrightness}},
-    {SettingField::selectiveGreenBrightness, {kMinimumSelectiveColorBrightness, kMaximumSelectiveColorBrightness}},
-    {SettingField::selectiveCyanBrightness, {kMinimumSelectiveColorBrightness, kMaximumSelectiveColorBrightness}},
-    {SettingField::selectiveBlueBrightness, {kMinimumSelectiveColorBrightness, kMaximumSelectiveColorBrightness}},
-    {SettingField::selectiveMagentaBrightness, {kMinimumSelectiveColorBrightness, kMaximumSelectiveColorBrightness}},
+    {SettingField::perHueStrength, {kMinimumPerHueStrengthPercent, kMaximumPerHueStrengthPercent}},
+    {SettingField::perHueRedHue, {kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees}},
+    {SettingField::perHueOrangeHue, {kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees}},
+    {SettingField::perHueYellowHue, {kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees}},
+    {SettingField::perHueGreenHue, {kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees}},
+    {SettingField::perHueCyanHue, {kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees}},
+    {SettingField::perHueBlueHue, {kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees}},
+    {SettingField::perHueMagentaHue, {kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees}},
+    {SettingField::perHueRedSaturation, {kMinimumPerHueSaturationPercent, kMaximumPerHueSaturationPercent}},
+    {SettingField::perHueOrangeSaturation, {kMinimumPerHueSaturationPercent, kMaximumPerHueSaturationPercent}},
+    {SettingField::perHueYellowSaturation, {kMinimumPerHueSaturationPercent, kMaximumPerHueSaturationPercent}},
+    {SettingField::perHueGreenSaturation, {kMinimumPerHueSaturationPercent, kMaximumPerHueSaturationPercent}},
+    {SettingField::perHueCyanSaturation, {kMinimumPerHueSaturationPercent, kMaximumPerHueSaturationPercent}},
+    {SettingField::perHueBlueSaturation, {kMinimumPerHueSaturationPercent, kMaximumPerHueSaturationPercent}},
+    {SettingField::perHueMagentaSaturation, {kMinimumPerHueSaturationPercent, kMaximumPerHueSaturationPercent}},
+    {SettingField::perHueRedBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
+    {SettingField::perHueOrangeBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
+    {SettingField::perHueYellowBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
+    {SettingField::perHueGreenBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
+    {SettingField::perHueCyanBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
+    {SettingField::perHueBlueBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
+    {SettingField::perHueMagentaBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
     {SettingField::saturation, {kMinimumSaturationPercent, kMaximumSaturationPercent}},
     {SettingField::highlightSaturation, {kMinimumSaturationPercent, kMaximumSaturationPercent}},
     {SettingField::vanillaColorGradingStrength, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
@@ -729,7 +743,7 @@ bool& BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
     const Target targets[]{
         {SettingField::weatherEnabled, &parsed.weatherGradeResponse.enabled},
         {SettingField::developerMode, &parsed.developerMode},
-        {SettingField::selectiveColorEnabled, &parsed.selectiveColor.enabled},
+        {SettingField::perHueEnabled, &parsed.perHue.enabled},
         {SettingField::traceRenderPipeline, &parsed.traceRenderPipeline},
         {SettingField::measurePerformance, &parsed.measurePerformance},
         {SettingField::developerHdr10Reference, &parsed.developerHdr10Reference},
@@ -743,7 +757,7 @@ bool& BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
 bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
 {
     if (key == SettingField::weatherEnabled) return &profile.weatherGradeResponse.enabled;
-    if (key == SettingField::selectiveColorEnabled) return &profile.selectiveColor.enabled;
+    if (key == SettingField::perHueEnabled) return &profile.perHue.enabled;
     if (key == SettingField::sdrOperatorWeatherResponse) return &profile.sdrOperatorWeatherResponse;
     return nullptr;
 }
@@ -998,21 +1012,38 @@ private:
     struct FoundText
     {
         const char* text{};
+        std::string_view section;
         std::string_view name;
+
+        // Found under a released former section or key name.
+        [[nodiscard]] bool Former(std::string_view current, const SettingKey& key) const noexcept
+        {
+            return section != current || name != key.name;
+        }
     };
 
     // The current name first, then each released former name, newest first.
-    [[nodiscard]] FoundText Find(std::string_view section, const SettingKey& key) const
+    [[nodiscard]] FoundText FindInSection(std::string_view section, const SettingKey& key) const
     {
         if (const auto* text = ini_.GetValue(section.data(), key.name.data(), nullptr))
-            return {text, key.name};
+            return {text, section, key.name};
         for (const auto former : key.formerNames)
         {
             const auto* text =
                 former.empty() ? nullptr : ini_.GetValue(section.data(), former.data(), nullptr);
-            if (text != nullptr) return {text, former};
+            if (text != nullptr) return {text, section, former};
         }
-        return {nullptr, key.name};
+        return {nullptr, section, key.name};
+    }
+
+    // The current section first, then its released former name.
+    [[nodiscard]] FoundText Find(std::string_view section, const SettingKey& key) const
+    {
+        const auto found = FindInSection(section, key);
+        const auto former = FormerSectionName(section);
+        if (found.text != nullptr || former.empty()) return found;
+        const auto inFormer = FindInSection(former, key);
+        return inFormer.text != nullptr ? inFormer : found;
     }
 
     void ResolveKey(PluginConfiguration& stored, const SettingKey& key, bool sdr)
@@ -1020,11 +1051,11 @@ private:
         const auto section = SectionOf(key, sdr);
         const auto found = Find(section, key);
         if (found.text == nullptr) return Record(ConfigurationRepairKind::added, section, key.name, {});
-        consumed_.emplace_back(section, found.name);
+        consumed_.emplace_back(found.section, found.name);
         const auto applied = ApplySetting(stored, key, sdr, found.text);
         if (!applied.accepted)
             return Record(ConfigurationRepairKind::defaulted, section, key.name, found.text);
-        if (found.name != key.name || applied.formerName)
+        if (found.Former(section, key) || applied.formerName)
             Record(ConfigurationRepairKind::renamed, section, key.name, found.text);
         if (applied.clamped) Record(ConfigurationRepairKind::clamped, section, key.name, found.text);
     }

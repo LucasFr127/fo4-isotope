@@ -2,7 +2,7 @@
 #pragma once
 
 
-#include "FO4Isotope/output/SelectiveColor.hpp"
+#include "FO4Isotope/output/PerHue.hpp"
 #include "FO4Isotope/output/WeatherGradeResponse.hpp"
 
 #include <array>
@@ -275,7 +275,7 @@ struct HdrSettings
     double highlightSaturationPercent{100.0};
     double temperature{};
     double tint{};
-    SelectiveColorSettings selectiveColor{};
+    PerHueSettings perHue{};
     ColorGradingMethod colorGradingMethod{ColorGradingMethod::rgbRatio};
     ColorGradingCurve colorGradingCurve{ColorGradingCurve::gamma22};
     double vanillaColorGradingStrengthPercent{100.0};
@@ -347,7 +347,7 @@ enum class HdrSettingsValidationError : std::uint8_t
     temperatureOutOfRange,
     tintOutOfRange,
     toneMapperParametersOutOfRange,
-    selectiveColorOutOfRange,
+    perHueOutOfRange,
     vanillaColorGradingOutOfRange,
     weatherGradeResponseInvalid,
     bloomStrengthOutOfRange

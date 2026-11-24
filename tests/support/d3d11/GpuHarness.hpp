@@ -213,12 +213,12 @@ struct ToneMapConstants
     Float4 colorAdaptationRow0{1.0F, 0.0F, 0.0F, 0.0F};
     Float4 colorAdaptationRow1{0.0F, 1.0F, 0.0F, 0.0F};
     Float4 colorAdaptationRow2{0.0F, 0.0F, 1.0F, 0.0F};
-    std::uint32_t selectiveColorActive{};
+    std::uint32_t perHueActive{};
     std::uint32_t colorGradingCurve{};
     std::array<float, 2> operatorShaperParameters{};
-    std::array<Float4, 7> selectiveColorRegions{};
-    Float4 selectiveColorPlaneA{};
-    Float4 selectiveColorPlaneB{};
+    std::array<Float4, 7> perHueRegions{};
+    Float4 perHuePlaneA{};
+    Float4 perHuePlaneB{};
     Float4 lutProfileLuminanceRemoval{};
     Float4 lutProfileColorRemoval{};
     std::uint32_t lutProfilesActive{};
@@ -228,11 +228,11 @@ struct ToneMapConstants
 static_assert(sizeof(ToneMapConstants) == 320);
 static_assert(offsetof(ToneMapConstants, blacksStrength) == 60);
 static_assert(offsetof(ToneMapConstants, colorGradingCurve) == 116);
-static_assert(offsetof(ToneMapConstants, selectiveColorPlaneA) == 240);
-static_assert(offsetof(ToneMapConstants, selectiveColorPlaneA) +
+static_assert(offsetof(ToneMapConstants, perHuePlaneA) == 240);
+static_assert(offsetof(ToneMapConstants, perHuePlaneA) +
     offsetof(Float4, alpha) == 252);
-static_assert(offsetof(ToneMapConstants, selectiveColorPlaneB) == 256);
-static_assert(offsetof(ToneMapConstants, selectiveColorPlaneB) +
+static_assert(offsetof(ToneMapConstants, perHuePlaneB) == 256);
+static_assert(offsetof(ToneMapConstants, perHuePlaneB) +
     offsetof(Float4, alpha) == 268);
 static_assert(offsetof(ToneMapConstants, lutProfileLuminanceRemoval) == 272);
 static_assert(offsetof(ToneMapConstants, lutProfileColorRemoval) == 288);
