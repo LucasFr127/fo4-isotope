@@ -8,6 +8,8 @@
 // and the Saturation and Value Masks blend the result with its input.
 // Cylindrical conversion in the upstream source is attributed there to Juan
 // Pablo Zambrano.
+// Upstream: thatcherfreeman/utility-dctls@e78315c3600e23409f0f0cd7e1212af73323cbcb/Operations/Luminance Qualifier.dctl
+// Modification: its smoothstep in stops, four stops wide around 0.18, is the Value Mask.
 
 #include "FO4Isotope/output/PerHue.hpp"
 

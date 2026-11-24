@@ -6,6 +6,8 @@
 // Smoothness, and the Saturation and Value Masks blend the result with its input.
 // The cylindrical conversion is attributed by the upstream source to Juan Pablo
 // Zambrano.
+// Upstream: thatcherfreeman/utility-dctls@e78315c3600e23409f0f0cd7e1212af73323cbcb/Operations/Luminance Qualifier.dctl
+// Modification: its smoothstep in stops, four stops wide around 0.18, is the Value Mask.
 #ifndef FO4HDR_PER_HUE_HLSLI
 #define FO4HDR_PER_HUE_HLSLI
 
