@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -59,7 +60,29 @@ void CheckDebugMessages(Device& device)
     queue->ClearStoredMessages();
 }
 
-[[nodiscard]] Device CreateDevice(bool hardware, bool debug)
+namespace {
+
+// The adapter at a DXGI enumeration index, or none for the driver's default.
+[[nodiscard]] ComPtr<IDXGIAdapter1> EnumeratedAdapter(std::optional<unsigned> index)
+{
+    ComPtr<IDXGIAdapter1> adapter;
+    if (!index) return adapter;
+    ComPtr<IDXGIFactory1> factory;
+    CheckHresult(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "CreateDXGIFactory1");
+    CheckHresult(factory->EnumAdapters1(*index, &adapter), "IDXGIFactory1::EnumAdapters1");
+    return adapter;
+}
+
+[[nodiscard]] D3D_DRIVER_TYPE DriverType(bool hardware, const IDXGIAdapter1* adapter) noexcept
+{
+    // An explicit adapter takes the unknown driver type.
+    if (adapter != nullptr) return D3D_DRIVER_TYPE_UNKNOWN;
+    return hardware ? D3D_DRIVER_TYPE_HARDWARE : D3D_DRIVER_TYPE_WARP;
+}
+
+}  // namespace
+
+[[nodiscard]] Device CreateDevice(bool hardware, bool debug, std::optional<unsigned> adapterIndex)
 {
     Device result;
     D3D_FEATURE_LEVEL selected{};
@@ -67,10 +90,11 @@ void CheckDebugMessages(Device& device)
         D3D_FEATURE_LEVEL_11_1,
         D3D_FEATURE_LEVEL_11_0,
     };
-    const auto driver = hardware ? D3D_DRIVER_TYPE_HARDWARE : D3D_DRIVER_TYPE_WARP;
+    const auto chosen = EnumeratedAdapter(adapterIndex);
+    const auto driver = DriverType(hardware, chosen.Get());
     const UINT flags = debug ? D3D11_CREATE_DEVICE_DEBUG : 0;
     auto status = D3D11CreateDevice(
-        nullptr,
+        chosen.Get(),
         driver,
         nullptr,
         flags,
@@ -83,7 +107,7 @@ void CheckDebugMessages(Device& device)
     if (status == E_INVALIDARG) {
         constexpr D3D_FEATURE_LEVEL fallback = D3D_FEATURE_LEVEL_11_0;
         status = D3D11CreateDevice(
-            nullptr,
+            chosen.Get(),
             driver,
             nullptr,
             flags,

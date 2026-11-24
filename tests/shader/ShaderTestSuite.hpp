@@ -73,6 +73,8 @@ void VerifySharedUiComposition(Device& device);
 
 void BenchmarkDirectPresentation(Device& device, bool compareHiddenOverlay = false);
 
+void BenchmarkCreativeGrade(Device& device);
+
 void VerifyGt7OperatorAndUi(Device& device);
 
 void VerifyGt7OfficialReference(Device& device);

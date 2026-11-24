@@ -6,6 +6,7 @@
 
 #include <array>
 #include <iostream>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -33,12 +34,19 @@ bool LegacyDisplayConflict(const gpu::ShaderTestOptions& options)
     return display && other;
 }
 
+bool LegacyGradeConflict(const gpu::ShaderTestOptions& options)
+{
+    if (!options.gradeBenchmark) return false;
+    return options.armorEncodedMode || options.operatorLutBenchmark ||
+        options.presentationBenchmark || options.overlayBenchmark;
+}
+
 bool LegacyModeConflict(const gpu::ShaderTestOptions& options)
 {
     if (options.armorEncodedOnly && options.armorEncodedBenchmark) return true;
     if (options.operatorLutBenchmark && options.armorEncodedMode) return true;
     if (options.presentationBenchmark && options.overlayBenchmark) return true;
-    return LegacyDisplayConflict(options);
+    return LegacyDisplayConflict(options) || LegacyGradeConflict(options);
 }
 
 bool LegacySelectionConflict(const gpu::ShaderTestOptions& options, bool benchmark)
@@ -58,7 +66,7 @@ std::string_view LegacySelectionError(const gpu::ShaderTestOptions& options, boo
 bool LegacyBenchmark(const gpu::ShaderTestOptions& options)
 {
     return options.presentationBenchmark || options.overlayBenchmark ||
-        options.operatorLutBenchmark || options.armorEncodedBenchmark;
+        options.operatorLutBenchmark || options.armorEncodedBenchmark || options.gradeBenchmark;
 }
 
 std::string_view LegacyValidationError(const gpu::ShaderTestOptions& options)
@@ -87,7 +95,7 @@ void CheckFlags(unsigned bits)
         &options.hardware, &options.debugLayer, &options.list, &options.filtering,
         &options.armorEncodedOnly, &options.armorEncodedBenchmark,
         &options.operatorLutBenchmark, &options.presentationBenchmark,
-        &options.overlayBenchmark};
+        &options.overlayBenchmark, &options.gradeBenchmark};
     for (unsigned index = 0; index < destinations.size(); ++index)
         *destinations[index] = (bits & (1U << index)) != 0;
     options.armorEncodedMode = options.armorEncodedOnly || options.armorEncodedBenchmark;
@@ -108,7 +116,7 @@ void CheckRecognizedFlags()
     const std::array flags{
         "--hardware", "--debug-layer", "--list", "--armor-encoded-only",
         "--armor-encoded-benchmark", "--operator-lut-benchmark",
-        "--presentation-benchmark", "--overlay-benchmark"};
+        "--presentation-benchmark", "--overlay-benchmark", "--grade-benchmark"};
     for (unsigned flagIndex = 0; flagIndex < flags.size(); ++flagIndex)
     {
         gpu::ShaderTestOptions options;
@@ -117,7 +125,7 @@ void CheckRecognizedFlags()
         const std::array selected{options.hardware, options.debugLayer, options.list,
             options.armorEncodedOnly, options.armorEncodedBenchmark,
             options.operatorLutBenchmark, options.presentationBenchmark,
-            options.overlayBenchmark};
+            options.overlayBenchmark, options.gradeBenchmark};
         for (unsigned index = 0; index < selected.size(); ++index)
             FO4HDR_CHECK(selected[index] == (index == flagIndex));
         FO4HDR_CHECK(!options.filtering);
@@ -165,6 +173,18 @@ void CheckRejectedArguments()
     }
 }
 
+// Parses arguments the caller keeps alive, since the options view them, and
+// checks ValidateModes' answer and diagnostic.
+gpu::ShaderTestOptions ParseAndValidate(std::vector<std::string>& arguments, std::string_view error)
+{
+    gpu::ShaderTestOptions options;
+    FO4HDR_CHECK(Parse(options, arguments));
+    DiagnosticCapture capture;
+    FO4HDR_CHECK(options.ValidateModes() == error.empty());
+    FO4HDR_CHECK(capture.Text() == error);
+    return options;
+}
+
 // An operator selection takes a printed operator name and needs a section.
 void CheckOperatorSelection()
 {
@@ -181,14 +201,26 @@ void CheckOperatorSelection()
         Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "agx"}, "agx",
              "--operator takes ACES2, AgX or GT7.\n"}};
     for (auto test : cases)
+        FO4HDR_CHECK(ParseAndValidate(test.arguments, test.error).operatorName == test.name);
+}
+
+// --adapter takes a DXGI index and needs --hardware.
+void CheckAdapterSelection()
+{
+    struct Case
     {
-        gpu::ShaderTestOptions options;
-        FO4HDR_CHECK(Parse(options, test.arguments));
-        FO4HDR_CHECK(options.operatorName == test.name);
-        DiagnosticCapture capture;
-        FO4HDR_CHECK(options.ValidateModes() == test.error.empty());
-        FO4HDR_CHECK(capture.Text() == test.error);
-    }
+        std::vector<std::string> arguments;
+        std::optional<unsigned> index;
+        std::string_view error;
+    };
+    const std::array cases{
+        Case{{"shader-tests", "--hardware", "--adapter", "1"}, 1U, {}},
+        Case{{"shader-tests", "--hardware"}, std::nullopt, {}},
+        Case{{"shader-tests", "--adapter", "0"}, 0U, "--adapter needs --hardware.\n"},
+        Case{{"shader-tests", "--hardware", "--adapter", "1x"}, std::nullopt,
+             "--adapter takes a DXGI adapter index.\n"}};
+    for (auto test : cases)
+        FO4HDR_CHECK(ParseAndValidate(test.arguments, test.error).AdapterIndex() == test.index);
 }
 
 void CheckRuntimeSelection()
@@ -213,11 +245,12 @@ void CheckRuntimeSelection()
 
 void RunShaderTestOptionsTests()
 {
-    for (unsigned bits = 0; bits < 512; ++bits) CheckFlags(bits);
+    for (unsigned bits = 0; bits < 1024; ++bits) CheckFlags(bits);
     CheckRecognizedFlags();
     CheckFilterParsing();
     CheckRejectedArguments();
     CheckOperatorSelection();
+    CheckAdapterSelection();
     CheckRuntimeSelection();
 }
 

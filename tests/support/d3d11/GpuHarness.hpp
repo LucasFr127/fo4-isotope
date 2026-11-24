@@ -13,6 +13,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 namespace fo4hdr::tests::gpu {
@@ -128,7 +129,9 @@ template <std::size_t Size>
 
 void CheckDebugMessages(Device& device);
 
-[[nodiscard]] Device CreateDevice(bool hardware, bool debug = false);
+// adapter picks a DXGI adapter by enumeration index; none takes the driver's default.
+[[nodiscard]] Device CreateDevice(
+    bool hardware, bool debug = false, std::optional<unsigned> adapter = {});
 
 [[nodiscard]] Texture CreateSizedTexture(ID3D11Device& device, const TextureSpec& spec);
 

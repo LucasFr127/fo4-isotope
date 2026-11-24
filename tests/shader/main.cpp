@@ -182,7 +182,7 @@ struct ShippingShaderRun
     {
         std::cout << "[ SUITE START ] shipping-shaders" << std::endl;
         try {
-            auto device = CreateDevice(options.hardware, options.debugLayer);
+            auto device = CreateDevice(options.hardware, options.debugLayer, options.AdapterIndex());
             RunSelected(device);
             if (options.debugLayer) CheckDebugMessages(device);
         } catch (const std::exception& error) {
@@ -211,6 +211,10 @@ struct ShippingShaderRun
                 g_failures += VerifyOperatorLutSampling(
                     *device.device.Get(), *device.context.Get(), true);
             });
+        }
+        else if (options.gradeBenchmark)
+        {
+            RunSection({}, "creative-grade", [&] { BenchmarkCreativeGrade(device); });
         }
         else
         {
@@ -244,6 +248,10 @@ struct ShippingShaderRun
         if (options.operatorLutBenchmark)
         {
             return ReportBenchmark("Operator LUT");
+        }
+        if (options.gradeBenchmark)
+        {
+            return ReportBenchmark("Creative grade");
         }
         return ReportSuccess();
     }
