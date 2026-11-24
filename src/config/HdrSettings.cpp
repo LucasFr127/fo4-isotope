@@ -140,7 +140,8 @@ constexpr std::array<double, 3> kD65Xyz{
 constexpr std::array<double, 3> kImageLuma{0.212500006, 0.715399981, 0.0720999986};
 
 // Which channel takes the full and which the partial saturation in each 60-degree
-// sextant of utility-dctls' LGGO Temperature Tint hsv_to_rgb.
+// sextant of the hsv_to_rgb in utility-dctls' LGGO Temperature Tint, reimplemented from
+// thatcherfreeman/utility-dctls@e78315c3600e23409f0f0cd7e1212af73323cbcb/Effects/LGGO Temperature Tint.dctl.
 constexpr std::array<std::array<std::size_t, 2>, 6> kHueSextants{
     {{0, 1}, {1, 0}, {1, 2}, {2, 1}, {2, 0}, {0, 2}}};
 
