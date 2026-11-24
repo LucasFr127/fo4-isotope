@@ -476,18 +476,19 @@ void WriteNormalizedSettings(const std::filesystem::path& settingsPath,
 }
 
 // A generated INI turns HDR off only when Windows reports it off on every display:
-// the game window, and so its monitor, does not exist yet.
-void ApplyWindowsHdr(fo4hdr::PluginConfigurationResult& configuration)
+// the game window, and so its monitor, does not exist yet. OG's F4SE calls Load from
+// its own DllMain, where DXGI must not be called, so only Preload asks.
+void ApplyWindowsHdr(fo4hdr::PluginConfigurationResult& configuration, bool dxgiAllowed)
 {
     if (!configuration.fileMissing) return;
-    const auto hdr = fo4hdr::AnyDisplayReportsHdr10();
+    const auto hdr = dxgiAllowed ? fo4hdr::AnyDisplayReportsHdr10() : std::nullopt;
     (void)fo4hdr::ApplyWindowsHdrToGeneratedFile(configuration, hdr.has_value() && !*hdr);
     REX::INFO("configuration windows_hdr={} hdr_enabled={}",
         hdr.has_value() ? (*hdr ? "on" : "off") : "unknown", configuration.stored.enabled);
 }
 
 [[nodiscard]] fo4hdr::PluginConfigurationResult LoadDiagnosticsConfiguration(
-    const std::optional<std::filesystem::path>& executable)
+    const std::optional<std::filesystem::path>& executable, bool dxgiAllowed)
 {
     std::optional<std::filesystem::path> settingsPath;
     auto diagnosticsConfiguration =
@@ -501,7 +502,7 @@ void ApplyWindowsHdr(fo4hdr::PluginConfigurationResult& configuration)
                 *settingsPath);
         if (diagnosticsConfiguration.valid)
         {
-            ApplyWindowsHdr(diagnosticsConfiguration);
+            ApplyWindowsHdr(diagnosticsConfiguration, dxgiAllowed);
             WriteNormalizedSettings(*settingsPath, diagnosticsConfiguration);
             (void)fo4hdr::InitializeSettingsPersistence(*settingsPath);
         }
@@ -771,12 +772,13 @@ PreparedStartup g_startup;
 
 // Worker threads and the IAT hook outlive every later failure, so each step
 // after admission contains its own errors and the plugin stays loaded.
-void PrepareAdmittedStartup() noexcept
+void PrepareAdmittedStartup(StartupStage stage) noexcept
 {
     try
     {
         g_startup.executable = ExecutablePath();
-        g_startup.configuration = LoadDiagnosticsConfiguration(g_startup.executable);
+        g_startup.configuration = LoadDiagnosticsConfiguration(
+            g_startup.executable, stage == StartupStage::preload);
         UseFallbackConfiguration(g_startup.configuration);
         ApplyHostAvailability(g_startup.configuration, g_startup.executable);
         // Non-Debug builds log per-item lifecycle detail only in developer mode.
@@ -815,7 +817,7 @@ void PrepareAdmittedStartup() noexcept
         g_startupState.store(StartupState::rejected, std::memory_order_release);
         return nullptr;
     }
-    PrepareAdmittedStartup();
+    PrepareAdmittedStartup(stage);
     g_startupState.store(StartupState::prepared, std::memory_order_release);
     return &g_startup;
 }
