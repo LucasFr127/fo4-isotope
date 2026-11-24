@@ -9,6 +9,7 @@
 #include <wrl/client.h>
 
 #include "reference/ShaderPixels.hpp"
+#include "reference/ImageControlChain.hpp"
 #include "FO4Isotope/output/PerHue.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 #include <array>
@@ -281,6 +282,9 @@ static_assert(offsetof(ToneMapConstants, highlightSaturation) == 308);
 
 // Per Hue's lanes as the renderer fills them from a preparation.
 void SetPerHueLanes(ToneMapConstants& settings, const fo4hdr::PerHuePrepared& prepared) noexcept;
+
+// The lanes of a chain of image controls the reference model runs.
+void SetImageControlLanes(ToneMapConstants& settings, const ImageControlChain& chain) noexcept;
 
 [[nodiscard]] ComPtr<ID3D11Buffer> CreateConstantBuffer(
     ID3D11Device& device, ToneMapConstants constants);

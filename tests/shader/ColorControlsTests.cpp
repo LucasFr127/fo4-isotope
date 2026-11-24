@@ -5,6 +5,7 @@
 #include "FO4Isotope/config/HdrSettings.hpp"
 #include "LiveSettings.hpp"
 #include "d3d11/GpuHarness.hpp"
+#include "reference/ImageControlChain.hpp"
 #include "reference/ImageControlReference.hpp"
 #include "reference/ShaderReference.hpp"
 #include <algorithm>
@@ -431,6 +432,93 @@ void CheckPerceptualEdgeReduction(const ColorTarget& target)
     }
 }
 
+// Under Perceptual, Color Boost scales each dull color's Oklab chroma by its factor,
+// 1 + boost (1 - (max - min) / max), and keeps lightness and hue.
+void CheckPerceptualColorBoost(const ColorTarget& target)
+{
+    constexpr std::array<Float4, kWidth> inputs{{
+        {0.25F, 0.2F, 0.15F, 1}, {0.5F, 0.4375F, 0.5F, 1}, {0.1F, 0.125F, 0.15F, 1},
+        {2, 1.75F, 1.5F, 1}, {0.2F, 0.1875F, 0.15625F, 1}, {0.03125F, 0.025F, 0.03F, 1},
+        {0.625F, 0.5F, 0.3125F, 1}, {0.375F, 0.4375F, 0.625F, 1}}};
+    constexpr double boost = 0.5;
+    auto settings = ImageOnlySettings();
+    settings.saturationMethod = 1U;
+    settings.colorBoost = static_cast<float>(boost);
+    const auto row = RenderColorRow(target, inputs, settings);
+    for (std::size_t i = 0; i < kWidth; ++i)
+    {
+        const auto& source = row.source[i];
+        const double largest = *std::ranges::max_element(source);
+        const double smallest = *std::ranges::min_element(source);
+        const double factor = 1.0 + boost * (1.0 - (largest - smallest) / largest);
+        CheckPerceptualPixel(source, row.actual[i], factor, {2.0e-5, 1.0e-3, 1.0e-3});
+    }
+}
+
+// Color Balance, the contrasts, Saturation, Density and Split Tone together match the
+// double model of the shaders' order on each grade pass.
+void CheckCombinedOrder(const ColorTarget& target, std::string_view pass)
+{
+    constexpr std::array<Float4, kWidth> inputs{{
+        {0.5F, 0.25F, 0.125F, 1}, {0.0625F, 0.125F, 0.25F, 1}, {0.18F, 0.18F, 0.18F, 1},
+        {1.5F, 0.75F, 0.375F, 1}, {0.03125F, 0.0234375F, 0.015625F, 1}, {4, 2, 3, 1},
+        {0.25F, 0.5F, 0.0625F, 1}, {12, 6, 2, 1}}};
+    const auto chain = CombinedImageControlChain();
+    auto settings = ImageOnlySettings();
+    SetImageControlLanes(settings, chain);
+    const auto row = RenderColorRow(target, inputs, settings);
+    for (std::size_t i = 0; i < kWidth; ++i)
+        CheckPixelNear({pass, i}, row.actual[i], ApplyImageControlChain(row.source[i], chain), 5.0e-5);
+}
+
+[[nodiscard]] std::array<Float4, kWidth> ScaledPixels(std::array<Float4, kWidth> pixels, float scale)
+{
+    for (auto& pixel : pixels)
+        pixel = {pixel.red * scale, pixel.green * scale, pixel.blue * scale, 1};
+    return pixels;
+}
+
+// Each channel of a row rendered from scaled inputs within 2e-5 of the scaled
+// reference, relative to the scaled input's largest channel.
+void CheckScaledRow(const ColorRow& reference, const ColorRow& row, double scale)
+{
+    for (std::size_t i = 0; i < kWidth; ++i)
+    {
+        const double bound = 2.0e-5 * scale * *std::ranges::max_element(reference.source[i]);
+        for (std::size_t channel = 0; channel < 3; ++channel)
+            FO4HDR_WARP_CHECK(std::abs(row.actual[i][channel] - scale * reference.actual[i][channel]) <=
+                bound);
+    }
+}
+
+// Per Hue, with a Saturation Mask, scales with Exposure at every EV of its range; the
+// Value Mask, which selects by absolute brightness, stays 0. Powers of two keep the
+// FP16 inputs exact.
+void CheckPerHueHomogeneity(const ColorTarget& target)
+{
+    PerHueSettings hues{};
+    hues.enabled = true;
+    hues.hueRangePercent = 30.0;
+    hues.saturationMask = 60.0;
+    hues.regions[0] = {8.0, 130.0, 30.0};
+    hues.regions[3] = {-6.0, 80.0, -20.0};
+    hues.regions[5] = {5.0, 120.0, 15.0};
+    PerHuePrepared prepared{};
+    FO4HDR_WARP_CHECK(PreparePerHue(hues, prepared));
+    auto settings = ImageOnlySettings();
+    SetPerHueLanes(settings, prepared);
+    constexpr std::array<Float4, kWidth> base{{
+        {0.5F, 0.25F, 0.125F, 1}, {0.25F, 0.5F, 0.375F, 1}, {0.75F, 0.5F, 0.25F, 1},
+        {0.375F, 0.25F, 0.625F, 1}, {0.5F, 0.4375F, 0.375F, 1}, {0.25F, 0.75F, 0.5F, 1},
+        {0.625F, 0.25F, 0.5F, 1}, {0.25F, 0.375F, 0.75F, 1}}};
+    const auto reference = RenderColorRow(target, base, settings);
+    for (double ev = kMinimumSceneExposureEv; ev <= kMaximumSceneExposureEv; ev += 1.0)
+    {
+        const auto scale = static_cast<float>(std::exp2(ev));
+        CheckScaledRow(reference, RenderColorRow(target, ScaledPixels(base, scale), settings), scale);
+    }
+}
+
 // Every control at a strong setting keeps FP16's largest values finite and contained.
 void CheckLargeValues(const ColorTarget& target)
 {
@@ -457,11 +545,21 @@ void CheckLargeValues(const ColorTarget& target)
     }
 }
 
-// Every Color Management control away from its default, and from the default of
-// its b13 lane, so a lane the renderer leaves unset fails the packing check.
+// Every image control, Bloom, Per Hue and the grade strengths away from their
+// defaults and from their b13 lanes' defaults, so a lane the renderer leaves unset
+// fails the packing check. Exposure's lane depends on the active mode.
 [[nodiscard]] HdrSettings ColorManagementSettings()
 {
     HdrSettings values{};
+    values.contrast = 20.0;
+    values.highlights = -20.0;
+    values.shadows = 30.0;
+    values.blacks = 15.0;
+    values.saturationPercent = 120.0;
+    values.highlightSaturationPercent = 80.0;
+    values.temperature = 25.0;
+    values.tint = -10.0;
+    values.bloomStrengthPercent = 50.0;
     values.shadowContrast = 40.0;
     values.highlightContrast = -25.0;
     values.contrastMidpointEv = 1.0;
@@ -490,19 +588,18 @@ void CheckLargeValues(const ColorTarget& target)
         lane[2] == static_cast<float>(value[2]);
 }
 
-// The GPU checks fill b13 through the harness; this one checks that the renderer
-// writes each control's derived value into the lane the shaders read.
-void CheckRendererPacking()
+// Each scalar color lane and the value it must hold.
+[[nodiscard]] std::array<std::pair<float, double>, 21> ScalarLanes(
+    const OperatorConstants& packed, const HdrSettingsMath& math, const PerHuePrepared& perHue)
 {
-    const auto values = ColorManagementSettings();
-    const auto math = DeriveHdrSettingsMath(values);
-    PerHuePrepared perHue{};
-    OperatorConstants packed{};
-    FO4HDR_WARP_CHECK(PreparePerHue(values.perHue, perHue) && perHue.effectiveActive);
-    FO4HDR_WARP_CHECK(BuildOperatorSettings(values, packed));
-    FO4HDR_WARP_CHECK(packed.perHueActive == 1U);
-    FO4HDR_WARP_CHECK(packed.saturationMethod == static_cast<std::uint32_t>(math.saturationMethod));
-    const std::array<std::pair<float, double>, 14> scalars{{
+    return {{
+        {packed.contrastSlope, math.contrastSlope},
+        {packed.highlightsEv, math.highlightsEv},
+        {packed.shadowsEv, math.shadowsEv},
+        {packed.blacksStrength, math.blacksStrength},
+        {packed.saturationScale, math.saturationScale},
+        {packed.highlightSaturationScale, math.highlightSaturationScale},
+        {packed.bloomStrength, math.bloomMultiplier},
         {packed.contrastPivot, math.contrastPivot},
         {packed.shadowContrastSlope, math.shadowContrastSlope},
         {packed.highlightContrastSlope, math.highlightContrastSlope},
@@ -517,19 +614,48 @@ void CheckRendererPacking()
         {packed.perHuePolarSmoothness, perHue.polarSmoothness},
         {packed.perHueSaturationMask, perHue.saturationMask},
         {packed.perHueValueMask, perHue.valueMask}}};
-    for (const auto& [lane, value] : scalars)
-        FO4HDR_WARP_CHECK(lane == static_cast<float>(value));
-    const std::array<std::pair<std::array<float, 4>, std::array<double, 3>>, 7> vectors{{
+}
+
+// Each three-value color lane and the values it must hold.
+[[nodiscard]] std::array<std::pair<std::array<float, 4>, std::array<double, 3>>, 10> VectorLanes(
+    const OperatorConstants& packed, const HdrSettingsMath& math, const PerHuePrepared& perHue)
+{
+    const auto& adaptation = math.colorAdaptationBt709;
+    return {{
+        {packed.colorAdaptationRow0, {adaptation[0], adaptation[1], adaptation[2]}},
+        {packed.colorAdaptationRow1, {adaptation[3], adaptation[4], adaptation[5]}},
+        {packed.colorAdaptationRow2, {adaptation[6], adaptation[7], adaptation[8]}},
         {packed.splitToneShadowGain, math.splitToneShadowGain},
         {packed.splitToneHighlightGain, math.splitToneHighlightGain},
         {packed.colorBalanceSlope, math.colorBalanceSlope},
         {packed.colorBalanceOffset, math.colorBalanceOffset},
         {packed.colorBalancePower, math.colorBalancePower},
         {packed.perHuePlaneA, perHue.planeA}, {packed.perHuePlaneB, perHue.planeB}}};
-    for (const auto& [lane, value] : vectors)
+}
+
+// The GPU checks fill b13 through the harness; this one checks that the renderer
+// writes each control's derived value into the lane the shaders read.
+void CheckRendererPacking()
+{
+    auto values = ColorManagementSettings();
+    const auto math = DeriveHdrSettingsMath(values);
+    PerHuePrepared perHue{};
+    OperatorConstants packed{};
+    FO4HDR_WARP_CHECK(PreparePerHue(values.perHue, perHue) && perHue.effectiveActive);
+    FO4HDR_WARP_CHECK(BuildOperatorSettings(values, packed));
+    FO4HDR_WARP_CHECK(packed.perHueActive == 1U);
+    FO4HDR_WARP_CHECK(packed.saturationMethod == static_cast<std::uint32_t>(math.saturationMethod));
+    for (const auto& [lane, value] : ScalarLanes(packed, math, perHue))
+        FO4HDR_WARP_CHECK(lane == static_cast<float>(value));
+    for (const auto& [lane, value] : VectorLanes(packed, math, perHue))
         FO4HDR_WARP_CHECK(SameXyz(lane, value));
     for (std::size_t region = 0; region < kPerHueRegionCount; ++region)
         FO4HDR_WARP_CHECK(SameXyz(packed.perHueRegions[region], perHue.regions[region]));
+    // Both Grade values at 0 turn the grade methods off through Grading Strength's lane.
+    values.vanillaColorGradingLuminancePercent = 0.0;
+    values.vanillaColorGradingColorPercent = 0.0;
+    FO4HDR_WARP_CHECK(BuildOperatorSettings(values, packed) &&
+        packed.vanillaColorGradingStrength == 0.0F);
 }
 
 }  // namespace
@@ -548,10 +674,16 @@ void VerifyColorControls(Device& device, ID3D11VertexShader* vertexShader,
     CheckPerceptualBound(target);
     CheckPerceptualEdgeReduction(target);
     CheckColorBoost(target);
+    CheckPerceptualColorBoost(target);
     CheckDensity(target);
     CheckSplitTone(target);
     CheckShapingAloneIsExact(target);
     CheckLargeValues(target);
+    CheckCombinedOrder(target, "combined RGB Ratio");
+    CheckPerHueHomogeneity(target);
+    // Affine at 0% grade skips its LUT and runs the same controls.
+    const auto affine = CreatePixelShader(gpu, fo4hdr::generated::kAffineGrade);
+    CheckCombinedOrder({device, vertexShader, affine.Get(), sceneSampler, output}, "combined Affine");
 }
 
 }  // namespace fo4hdr::tests::gpu

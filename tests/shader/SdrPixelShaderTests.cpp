@@ -3,6 +3,7 @@
 #include "ShippingPixelShaderTests.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
 #include "d3d11/GpuHarness.hpp"
+#include "reference/ImageControlChain.hpp"
 #include "reference/ImageControlReference.hpp"
 #include "reference/NativeGradeReference.hpp"
 #include "reference/OperatorLutTestSupport.hpp"
@@ -152,6 +153,9 @@ struct SdrToneMapFixture
         ID3D11ShaderResourceView* lutView{};
         // Per Hue as the settings' lanes carry it, for the expected value.
         const fo4hdr::PerHuePrepared* perHue{};
+        // A chain of image controls the settings' lanes carry, in place of the
+        // slope, Shadows, Contrast and Blacks model.
+        const ImageControlChain* chain{};
     };
 
     void Run(const Case& test)
@@ -195,11 +199,7 @@ struct SdrToneMapFixture
         NativeGradeRgb exposed{(scene.red + kSdrBloom.red * bloomScale) * gain,
             (scene.green + kSdrBloom.green * bloomScale) * gain,
             (scene.blue + kSdrBloom.blue * bloomScale) * gain};
-        // Color Balance's slope comes first and Per Hue last, around the other controls.
-        const auto& slope = test.settings.colorBalanceSlope;
-        exposed = {exposed[0] * slope.red, exposed[1] * slope.green, exposed[2] * slope.blue};
-        exposed = ApplyImageControlsOracle(exposed, test.settings.shadowsEv,
-            test.settings.contrastSlope, test.settings.blacksStrength);
+        exposed = Controlled(test, exposed);
         if (test.perHue != nullptr)
         {
             const auto hues = fo4hdr::ApplyPerHue({exposed[0], exposed[1], exposed[2]}, *test.perHue);
@@ -210,6 +210,18 @@ struct SdrToneMapFixture
         const auto mapped = fo4hdr::test::SampleOperatorLut(*test.lut,
             {exposed[0], exposed[1], exposed[2]});
         return VanillaFilter({mapped.red, mapped.green, mapped.blue}, cb2, finalAffine);
+    }
+
+    // The image controls before Per Hue. Color Balance's slope comes first, as in the
+    // HDR pass; a chain runs every step it carries in that pass's order.
+    [[nodiscard]] static NativeGradeRgb Controlled(const Case& test, const NativeGradeRgb& exposed)
+    {
+        if (test.chain != nullptr) return ApplyImageControlChain(exposed, *test.chain);
+        const auto& slope = test.settings.colorBalanceSlope;
+        const NativeGradeRgb balanced{exposed[0] * slope.red, exposed[1] * slope.green,
+            exposed[2] * slope.blue};
+        return ApplyImageControlsOracle(balanced, test.settings.shadowsEv,
+            test.settings.contrastSlope, test.settings.blacksStrength);
     }
 };
 
@@ -280,6 +292,11 @@ void VerifySdrToneMapPixelShaders(Device& device, ID3D11VertexShader* vertexShad
     auto hues = NeutralSdrConstants();
     SetPerHueLanes(hues, perHue);
     fixture.Run({"per hue", hues, 0.02F, false, nullptr, nullptr, &perHue});
+    // The controls together keep the HDR pass's order before the curve.
+    const auto chain = CombinedImageControlChain();
+    auto combined = NeutralSdrConstants();
+    SetImageControlLanes(combined, chain);
+    fixture.Run({"combined controls", combined, 0.02F, false, nullptr, nullptr, nullptr, &chain});
     // Modes 1-3 replace the curve with the operator's SDR table; the filter
     // still follows, and the depth-mask bypass still skips both.
     for (const auto algorithm : {fo4hdr::ProductionToneMapperAlgorithm::aces2,

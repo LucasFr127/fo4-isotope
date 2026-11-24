@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
+#pragma once
+
+#include "NativeGradeReference.hpp"
+
+namespace fo4hdr::tests::gpu {
+
+// Color Balance, the range contrasts and Contrast, Saturation by luminance, Density and
+// Split Tone, with the controls left out at their defaults.
+struct ImageControlChain
+{
+    NativeGradeRgb slope{1, 1, 1};
+    NativeGradeRgb offset{};
+    NativeGradeRgb power{1, 1, 1};
+    double pivot{0.18};
+    double shadowContrastSlope{1};
+    double highlightContrastSlope{1};
+    double contrastSlope{1};
+    double saturation{1};
+    double densityExponent{1};
+    double splitTonePivot{0.18};
+    NativeGradeRgb splitToneShadowGain{1, 1, 1};
+    NativeGradeRgb splitToneHighlightGain{1, 1, 1};
+};
+
+// Every step of the chain away from neutral, at values the shaders' float lanes hold
+// exactly, so moving a step out of the shaders' order changes the result.
+[[nodiscard]] ImageControlChain CombinedImageControlChain();
+
+// The chain in the shaders' order, in double precision.
+[[nodiscard]] NativeGradeRgb ApplyImageControlChain(NativeGradeRgb color, const ImageControlChain &chain);
+
+}  // namespace fo4hdr::tests::gpu

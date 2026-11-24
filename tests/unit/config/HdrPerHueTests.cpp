@@ -65,6 +65,22 @@ void TestPerHuePreparationStrengths(PerHuePrepared& prepared)
     return minimum;
 }
 
+// Per Hue scales with Exposure at every EV of its range while the Value Mask, which
+// selects by absolute brightness, is 0.
+void CheckPerHueHomogeneity(PerHueRgb sample, const PerHuePrepared& prepared)
+{
+    const auto output = ApplyPerHue(sample, prepared);
+    for (double ev = kMinimumSceneExposureEv; ev <= kMaximumSceneExposureEv; ev += 1.0)
+    {
+        const double scale = std::exp2(ev);
+        const auto scaled = ApplyPerHue(
+            {sample.red * scale, sample.green * scale, sample.blue * scale}, prepared);
+        FO4HDR_CHECK(test::Approx(scaled.red, output.red * scale, 2.0e-12));
+        FO4HDR_CHECK(test::Approx(scaled.green, output.green * scale, 2.0e-12));
+        FO4HDR_CHECK(test::Approx(scaled.blue, output.blue * scale, 2.0e-12));
+    }
+}
+
 void TestPerHueBasicBehavior(PerHueSettings& settings, PerHuePrepared& prepared)
 {
     const PerHueRgb sample{0.8, 0.2, 0.1};
@@ -82,12 +98,12 @@ void TestPerHueBasicBehavior(PerHueSettings& settings, PerHuePrepared& prepared)
     FO4HDR_CHECK(unchangedGray.red == gray.red);
     FO4HDR_CHECK(unchangedGray.green == gray.green);
     FO4HDR_CHECK(unchangedGray.blue == gray.blue);
-    const auto scaled = ApplyPerHue(
-        {sample.red * 8.0, sample.green * 8.0, sample.blue * 8.0},
-        prepared);
-    FO4HDR_CHECK(test::Approx(scaled.red, output.red * 8.0, 2.0e-12));
-    FO4HDR_CHECK(test::Approx(scaled.green, output.green * 8.0, 2.0e-12));
-    FO4HDR_CHECK(test::Approx(scaled.blue, output.blue * 8.0, 2.0e-12));
+    CheckPerHueHomogeneity(sample, prepared);
+    auto masked = settings;
+    masked.saturationMask = 60.0;
+    PerHuePrepared maskedPrepared{};
+    FO4HDR_CHECK(PreparePerHue(masked, maskedPrepared));
+    CheckPerHueHomogeneity(sample, maskedPrepared);
 
     // A positive angular derivative prevents hue reversal at the +/-10-degree limits
     // at every Hue Range; the narrowest is the steepest.

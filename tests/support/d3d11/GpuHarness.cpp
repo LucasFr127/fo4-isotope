@@ -378,6 +378,26 @@ void SetPerHueLanes(ToneMapConstants& settings, const fo4hdr::PerHuePrepared& pr
     settings.perHueValueMask = static_cast<float>(prepared.valueMask);
 }
 
+void SetImageControlLanes(ToneMapConstants& settings, const ImageControlChain& chain) noexcept
+{
+    const auto lane = [](const NativeGradeRgb& value) {
+        return Float4{static_cast<float>(value[0]), static_cast<float>(value[1]),
+            static_cast<float>(value[2]), 0.0F};
+    };
+    settings.colorBalanceSlope = lane(chain.slope);
+    settings.colorBalanceOffset = lane(chain.offset);
+    settings.colorBalancePower = lane(chain.power);
+    settings.contrastPivot = static_cast<float>(chain.pivot);
+    settings.shadowContrastSlope = static_cast<float>(chain.shadowContrastSlope);
+    settings.highlightContrastSlope = static_cast<float>(chain.highlightContrastSlope);
+    settings.contrastSlope = static_cast<float>(chain.contrastSlope);
+    settings.saturation = static_cast<float>(chain.saturation);
+    settings.densityExponent = static_cast<float>(chain.densityExponent);
+    settings.splitTonePivot = static_cast<float>(chain.splitTonePivot);
+    settings.splitToneShadowGain = lane(chain.splitToneShadowGain);
+    settings.splitToneHighlightGain = lane(chain.splitToneHighlightGain);
+}
+
 [[nodiscard]] ComPtr<ID3D11Buffer> CreateConstantBuffer(
     ID3D11Device& device, ToneMapConstants constants)
 {

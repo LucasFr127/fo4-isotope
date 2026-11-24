@@ -455,6 +455,26 @@ void TestColorControlsMath()
     FO4HDR_CHECK(math.colorBalanceSlope == (std::array<double, 3>{1.0, 0.75, 1.0}));
 }
 
+// Between the sextant edges the partial channel is halfway: at 100%, 30 degrees is
+// HSV (1, 0.7, 0.4), scaled to luminance 1.
+void TestSplitToneHues()
+{
+    constexpr std::array<double, 3> luma{0.212500006, 0.715399981, 0.0720999986};
+    constexpr std::array<std::pair<double, std::array<double, 3>>, 6> hues{{
+        {30.0, {1.0, 0.7, 0.4}}, {90.0, {0.7, 1.0, 0.4}}, {150.0, {0.4, 1.0, 0.7}},
+        {210.0, {0.4, 0.7, 1.0}}, {270.0, {0.7, 0.4, 1.0}}, {330.0, {1.0, 0.4, 0.7}}}};
+    for (const auto& [hue, hsv] : hues)
+    {
+        HdrSettings colors{};
+        colors.splitTone.shadowHueDegrees = hue;
+        colors.splitTone.shadowStrengthPercent = 100.0;
+        const auto gain = DeriveHdrSettingsMath(colors).splitToneShadowGain;
+        const double luminance = hsv[0] * luma[0] + hsv[1] * luma[1] + hsv[2] * luma[2];
+        for (std::size_t channel = 0; channel < hsv.size(); ++channel)
+            FO4HDR_CHECK(test::Approx(gain[channel], hsv[channel] / luminance, 1.0e-12));
+    }
+}
+
 void TestAdjustedSettingsMath()
 {
     HdrSettings adjusted{};
@@ -567,6 +587,7 @@ void TestSettingsDefaultsAndMath()
     TestAdjustedSettingsMath();
     TestColorAdaptationMath();
     TestColorControlsMath();
+    TestSplitToneHues();
     TestWhiteLevelsAtPeak();
 }
 
