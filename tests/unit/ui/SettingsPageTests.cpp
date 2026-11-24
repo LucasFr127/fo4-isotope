@@ -91,6 +91,7 @@ public:
 
     HdrSettings draft;
     BuiltSettingsPage built;
+    SettingsMenuView view{};
 
 private:
     void Activate()
@@ -101,14 +102,13 @@ private:
         frame.draft = &draft;
         frame.session = &session_;
         frame.interfaceDraft = &interface_;
-        frame.view = &view_;
+        frame.view = &view;
         frame.commitRequested = &commitRequested_;
     }
 
     dmui::Client client_{"fo4isotope-tests", "FO4Isotope tests", {1, 0}};
     HdrSettings session_;
     HdrInterfaceSettings interface_{};
-    SettingsMenuView view_{};
     bool commitRequested_{};
 };
 
@@ -182,14 +182,18 @@ void TestDisabledDependents()
     colors.draft.densityPercent = 40.0;
     colors.draft.splitTone.highlightStrengthPercent = 20.0;
     FO4HDR_CHECK(std::ranges::all_of(shaping, [&](auto id) { return colors.Enabled(id); }));
+    // Either Strength enables Balance.
+    colors.draft.splitTone.highlightStrengthPercent = 0.0;
+    colors.draft.splitTone.shadowStrengthPercent = 20.0;
+    FO4HDR_CHECK(colors.Enabled("split-tone-balance"));
 
     TestPage perHue(BuildPerHuePage);
-    constexpr std::string_view selection[]{
+    constexpr std::string_view perHueRows[]{"per-hue-strength",
         "per-hue-hue-range", "per-hue-saturation-mask", "per-hue-value-mask"};
-    FO4HDR_CHECK(std::ranges::none_of(selection,
+    FO4HDR_CHECK(std::ranges::none_of(perHueRows,
         [&](auto id) { return perHue.Enabled(id) || perHue.Noted(id); }));
     perHue.draft.perHue.enabled = true;
-    FO4HDR_CHECK(std::ranges::all_of(selection, [&](auto id) { return perHue.Enabled(id); }));
+    FO4HDR_CHECK(std::ranges::all_of(perHueRows, [&](auto id) { return perHue.Enabled(id); }));
 
     // The Fallback Grade rows say why they are disabled.
     TestPage grade(BuildGradePage);
@@ -211,11 +215,16 @@ void TestResetAllReachesDisabledRows()
     grade.draft.fallbackGradeLuminancePercent = 30.0;
     grade.draft.fallbackGradeColorPercent = 20.0;
     grade.draft.vanillaColorGradingLuminancePercent = 50.0;
+    // Hosted Presentation disables Grading Method.
+    grade.view.hostedHdr = true;
+    grade.draft.colorGradingMethod = ColorGradingMethod::affine;
+    FO4HDR_CHECK(!grade.Enabled("grading-method"));
     grade.ResetAll();
     FO4HDR_CHECK(grade.draft.fallbackGradeLuminancePercent == defaults.fallbackGradeLuminancePercent);
     FO4HDR_CHECK(grade.draft.fallbackGradeColorPercent == defaults.fallbackGradeColorPercent);
     FO4HDR_CHECK(grade.draft.vanillaColorGradingLuminancePercent ==
         defaults.vanillaColorGradingLuminancePercent);
+    FO4HDR_CHECK(grade.draft.colorGradingMethod == defaults.colorGradingMethod);
 
     TestPage colors(BuildColorsPage);
     colors.draft.densityRange = 40.0;
@@ -227,6 +236,27 @@ void TestResetAllReachesDisabledRows()
     FO4HDR_CHECK((colors.draft.colorBalance == defaults.colorBalance));
 }
 
+// Reset all reaches the rows a switch disables: Per Hue's while it is off, and
+// Weather Response's Enabled while an SDR tone mapper holds it on.
+void TestResetAllReachesSwitchedRows()
+{
+    TestPage perHue(BuildPerHuePage);
+    perHue.draft.perHue.strengthPercent = 40.0;
+    perHue.draft.perHue.valueMask = 30.0;
+    perHue.draft.perHue.regions[3].brightness = 20.0;
+    perHue.ResetAll();
+    FO4HDR_CHECK((perHue.draft.perHue == HdrSettings{}.perHue));
+
+    const auto sdrDefaults = DefaultSdrSettings();
+    TestPage weather(BuildWeatherResponsePage, true);
+    weather.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+    weather.draft.weatherGradeResponse.enabled = !sdrDefaults.weatherGradeResponse.enabled;
+    FO4HDR_CHECK(!weather.Enabled("weather-enabled"));
+    weather.ResetAll();
+    FO4HDR_CHECK(weather.draft.weatherGradeResponse.enabled ==
+        sdrDefaults.weatherGradeResponse.enabled);
+}
+
 }  // namespace
 
 void TestSettingsPages()
@@ -235,6 +265,7 @@ void TestSettingsPages()
     TestOperatorGroupLabel();
     TestDisabledDependents();
     TestResetAllReachesDisabledRows();
+    TestResetAllReachesSwitchedRows();
 }
 
 }  // namespace fo4hdr::tests

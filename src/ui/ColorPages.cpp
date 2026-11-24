@@ -496,11 +496,14 @@ void BuildGradePage(SettingsPageBuilder& page)
     page.Status(ColorSettingsMessages);
     AddGradeStrengths(page);
     if (!page.Sdr()) AddHdrConversion(page);
-    // Rows disabled while Weather Response is off skip the host's Reset all, so reset them here.
+    // Rows disabled while Weather Response is off or Hosted Presentation is on skip
+    // the host's Reset all, so reset them here.
     page.AlsoOnReset([luminance = page.Defaults().fallbackGradeLuminancePercent,
-                         color = page.Defaults().fallbackGradeColorPercent] {
+                         color = page.Defaults().fallbackGradeColorPercent,
+                         method = page.Defaults().colorGradingMethod, hdr = !page.Sdr()] {
         Draft().fallbackGradeLuminancePercent = luminance;
         Draft().fallbackGradeColorPercent = color;
+        if (hdr) Draft().colorGradingMethod = method;
     });
 }
 

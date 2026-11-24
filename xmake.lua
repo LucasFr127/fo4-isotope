@@ -246,7 +246,8 @@ if has_config("fo4hdr_build_tests") then
         add_syslinks("bcrypt", "d3d11", "user32")
         add_files("src/ui/SettingsStatus.cpp")
         -- The pages build against a client with no host, so their structure has unit tests.
-        add_files("src/ui/SettingsFields.cpp", "src/ui/ColorPages.cpp", "src/ui/DisplayPages.cpp")
+        add_files("src/ui/SettingsFields.cpp", "src/ui/ColorPages.cpp", "src/ui/DisplayPages.cpp",
+            "src/ui/WeatherResponsePage.cpp")
         add_files("src/graphics/OperatorLutWorker.cpp")
         add_files("src/graphics/d3d11/ContextQuerySafety.cpp",
             "src/graphics/d3d11/ScopedD3D11ComputeConstantBuffer.cpp")

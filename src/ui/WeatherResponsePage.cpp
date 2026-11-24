@@ -273,6 +273,10 @@ void AddEnabled(SettingsPageBuilder& page)
         return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
             "On while Weather Response is on for the selected tone mapper."};
     };
+    // The disabled switch skips the host's Reset all, so reset its saved value here.
+    page.AlsoOnReset([value = page.Defaults().weatherGradeResponse.enabled] {
+        Draft().weatherGradeResponse.enabled = value;
+    });
 }
 
 }  // namespace
