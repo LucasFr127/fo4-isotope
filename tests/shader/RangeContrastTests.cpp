@@ -32,7 +32,9 @@ constexpr std::array kContrastCases{
     ContrastCase{"midpoint and contrast", 0.36F, 1.5F, 0.85F, 1.5F},
     ContrastCase{"low midpoint and contrast", 0.0225F, 0.70710678F, 0.70710678F, 0.5F},
     ContrastCase{"high midpoint and contrast", 1.44F, 2.0F, 2.0F, 2.0F},
-    ContrastCase{"midpoint with Contrast only", 0.72F, 1.0F, 1.0F, 1.5F}};
+    ContrastCase{"midpoint with Contrast only", 0.72F, 1.0F, 1.0F, 1.5F},
+    // Shadow Contrast 100 under Contrast -100 undoes itself, so the darks must keep falling.
+    ContrastCase{"steep shadows under low contrast", 1.44F, 2.0F, 1.0F, 0.5F}};
 
 constexpr std::array<Float4, kWidth> kContrastCorpus{{
     {0, 0, 0, 1}, {0.0001F, 0.0002F, 0.00005F, 1}, {0.01F, 0.012F, 0.008F, 1},
@@ -50,6 +52,8 @@ constexpr std::array<Float4, kWidth> kContrastCorpus{{
 {
     const double pivot = test.pivot;
     double ranged = luminance;
+    // Contrast's floor stays below whatever the range step can reach.
+    double floorRatio = 1.0e-6;
     if (test.shadowSlope != 1.0F || test.highlightSlope != 1.0F)
     {
         const double stops = std::log2(std::max(luminance / pivot, 1.0e-6));
@@ -58,8 +62,9 @@ constexpr std::array<Float4, kWidth> kContrastCorpus{{
         ranged = shadow * pivot * std::exp2(stops * test.shadowSlope) +
             highlight * pivot * std::exp2(stops * test.highlightSlope) +
             (1.0 - shadow - highlight) * luminance;
+        floorRatio = 1.0e-12;
     }
-    return pivot * std::exp2(std::log2(std::max(ranged / pivot, 1.0e-6)) * test.contrastSlope);
+    return pivot * std::exp2(std::log2(std::max(ranged / pivot, floorRatio)) * test.contrastSlope);
 }
 
 // One scale for every channel, then the per-channel FP16 containment.

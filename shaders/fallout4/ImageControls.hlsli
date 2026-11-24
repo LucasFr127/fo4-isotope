@@ -134,11 +134,17 @@ float3 Fo4HdrApplyTonalControls(float3 color)
         // contrasts' result, which neutral slopes leave untouched.
         const float pivot = Fo4HdrContrastPivot;
         float ranged = luminance;
+        float floorRatio = 1.0e-6f;
         [branch] if (Fo4HdrShadowContrastSlope != 1.0f ||
             Fo4HdrHighlightContrastSlope != 1.0f)
+        {
             ranged = Fo4HdrRangeContrastLuminance(luminance, pivot);
+            // The range step reaches 1e-6 to the power of its slope, at most 2, so
+            // Contrast floors below that and a lower Contrast cannot flatten the darks.
+            floorRatio = 1.0e-12f;
+        }
         const float contrastedLuminance = pivot * exp2(
-            log2(max(ranged / pivot, 1.0e-6f)) * Fo4HdrContrastSlope);
+            log2(max(ranged / pivot, floorRatio)) * Fo4HdrContrastSlope);
         color = Fo4HdrSetLuminance(color, contrastedLuminance);
     }
     return color;
