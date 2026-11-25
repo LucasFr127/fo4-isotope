@@ -148,20 +148,15 @@ struct PreparedOperator
         return false;
     }
 
+    // Only the selected algorithm's transform exists, so its handle selects it.
     [[nodiscard]] LinearRgb EvaluateNits(LinearRgb sceneLinear) const noexcept
     {
+        if (aces2 != nullptr)
+            return EvaluateAdaptedAces2LutNits(*aces2, sceneLinear,
+                parameters.acesLookIntensity, parameters.acesShadowLift);
+        if (agx.has_value()) return EvaluateAgxLutNits(*agx, sceneLinear);
+        if (gt7 != nullptr) return EvaluateGt7LutNits(*gt7, sceneLinear);
         if (openDrt != nullptr) return EvaluateOpenDrtLutNits(*openDrt, sceneLinear);
-        switch (algorithm)
-        {
-        case ProductionToneMapperAlgorithm::aces2:
-            return aces2 != nullptr ?
-                EvaluateAdaptedAces2LutNits(*aces2, sceneLinear,
-                    parameters.acesLookIntensity, parameters.acesShadowLift) : LinearRgb{};
-        case ProductionToneMapperAlgorithm::agX:
-            return agx.has_value() ? EvaluateAgxLutNits(*agx, sceneLinear) : LinearRgb{};
-        case ProductionToneMapperAlgorithm::gt7:
-            return gt7 != nullptr ? EvaluateGt7LutNits(*gt7, sceneLinear) : LinearRgb{};
-        }
         return {};
     }
 

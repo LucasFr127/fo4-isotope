@@ -719,25 +719,26 @@ struct OperatorBatch
 };
 
 // The analytical responses a case is measured against: the retained ACES2
-// transform for HDR cases, or the table's own reference for SDR cases.
+// transform for HDR cases, or the table's own reference for SDR cases and
+// OpenDRT's HDR cases.
 struct CaseOracle
 {
     bool sdr;
     fo4hdr::Aces2TransformHandle aces;
-    fo4hdr::test::OperatorLutReference sdrReference;
+    fo4hdr::test::OperatorLutReference tableReference;
 
     CaseOracle(const OperatorCase &test, const fo4hdr::OperatorLutData &lut)
         : sdr(test.target == fo4hdr::OperatorLutTarget::sdr),
           aces(!sdr && IsAces2Family(test.algorithm) ? fo4hdr::CreateAces2Transform(test.peak)
                                                      : fo4hdr::Aces2TransformHandle{}),
-          sdrReference(lut)
+          tableReference(lut)
     {
     }
 
     bool Ready(Algorithm algorithm) const
     {
         if (sdr || algorithm == Algorithm::openDrt)
-            return sdrReference.IsValid();
+            return tableReference.IsValid();
         return !IsAces2Family(algorithm) || aces != nullptr;
     }
 
@@ -748,13 +749,13 @@ struct CaseOracle
 
     const fo4hdr::test::OperatorLutReference *SdrReference() const
     {
-        return sdr ? &sdrReference : nullptr;
+        return sdr ? &tableReference : nullptr;
     }
 
     // OpenDRT's HDR response is its table's own reference.
     const fo4hdr::test::OperatorLutReference *HdrReference(Algorithm algorithm) const
     {
-        return !sdr && algorithm == Algorithm::openDrt ? &sdrReference : nullptr;
+        return !sdr && algorithm == Algorithm::openDrt ? &tableReference : nullptr;
     }
 };
 
