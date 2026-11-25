@@ -114,8 +114,8 @@ NativeGradeRgb ApplyImageControlChain(NativeGradeRgb color, const ImageControlCh
 {
     ApplyChainColorBalance(color, chain);
     ApplyChainContrast(color, chain);
-    ApplyChainSaturation(color, chain);
     ApplyChainDensity(color, chain);
+    ApplyChainSaturation(color, chain);
     ApplyChainSplitTone(color, chain);
     ContainChain(color);
     return color;

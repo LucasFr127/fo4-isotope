@@ -345,9 +345,11 @@ float3 Fo4HdrApplyImageControls(float3 color)
             color = Fo4HdrApplyColorBalance(color);
         color = Fo4HdrApplyTonalControls(color);
         color = Fo4HdrApplyBlacks(color);
-        color = Fo4HdrApplySaturation(color);
+        // Density darkens a color most between gray and the gamut edge, so it runs before
+        // Highlight Saturation fades bright colors toward gray, or brighter lights dim.
         [branch] if (Fo4HdrDensityExponent != 1.0f)
             color = Fo4HdrApplyDensity(color);
+        color = Fo4HdrApplySaturation(color);
         [branch] if (!Fo4HdrSplitToneIsNeutral())
             color = Fo4HdrApplySplitTone(color);
 

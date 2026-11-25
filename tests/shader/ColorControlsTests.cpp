@@ -455,7 +455,7 @@ void CheckPerceptualColorBoost(const ColorTarget& target)
     }
 }
 
-// Color Balance, the contrasts, Saturation, Density and Split Tone together match the
+// Color Balance, the contrasts, Density, Saturation and Split Tone together match the
 // double model of the shaders' order on each grade pass.
 void CheckCombinedOrder(const ColorTarget& target, std::string_view pass)
 {
@@ -469,6 +469,61 @@ void CheckCombinedOrder(const ColorTarget& target, std::string_view pass)
     const auto row = RenderColorRow(target, inputs, settings);
     for (std::size_t i = 0; i < kWidth; ++i)
         CheckPixelNear({pass, i}, row.actual[i], ApplyImageControlChain(row.source[i], chain), 5.0e-5);
+}
+
+// Eight quarter-stop steps of one color's luminance, the first at 2^(first/4).
+[[nodiscard]] std::array<Float4, kWidth> LuminanceRampRow(const NativeGradeRgb& color, int first)
+{
+    std::array<Float4, kWidth> pixels{};
+    for (std::size_t i = 0; i < kWidth; ++i)
+    {
+        const double scale = std::exp2(static_cast<double>(first + static_cast<int>(i)) / 4.0) /
+            ImageControlLuminance(color);
+        pixels[i] = {static_cast<float>(color[0] * scale), static_cast<float>(color[1] * scale),
+            static_cast<float>(color[2] * scale), 1.0F};
+    }
+    return pixels;
+}
+
+// A color brightening from luminance 0.25 to 13.5, across the Highlights band, never
+// comes out darker.
+void CheckRampNeverFalls(const ColorTarget& target, const ToneMapConstants& settings,
+    const NativeGradeRgb& color)
+{
+    double highest = 0.0;
+    for (int first = -8; first < 16; first += static_cast<int>(kWidth))
+    {
+        const auto row = RenderColorRow(target, LuminanceRampRow(color, first), settings);
+        for (std::size_t i = 0; i < kWidth; ++i)
+        {
+            const double luminance = ImageControlLuminance(row.actual[i]);
+            const bool rising = luminance >= highest * (1.0 - 1.0e-6);
+            if (!rising)
+                std::cerr << "Color controls ramp falls: input="
+                          << ImageControlLuminance(row.source[i]) << " output=" << luminance
+                          << " highest=" << highest << '\n';
+            FO4HDR_WARP_CHECK(rising);
+            highest = std::max(highest, luminance);
+        }
+    }
+}
+
+// Highlight Saturation fades bright colors toward gray, and Density darkens a color most
+// between gray and the gamut edge, so Density runs before Saturation: under either
+// method, a light brightening through the band never comes out darker.
+void CheckDensityBeforeSaturation(const ColorTarget& target)
+{
+    constexpr std::array<NativeGradeRgb, 3> colors{{{0, 0, 1}, {1, 0, 0.0625}, {0.125, 0.375, 1}}};
+    for (const std::uint32_t method : {0U, 1U})
+        for (const float saturation : {1.0F, 2.0F})
+        {
+            auto settings = ImageOnlySettings();
+            settings.saturationMethod = method;
+            settings.saturation = saturation;
+            settings.highlightSaturation = 0.0F;
+            settings.densityExponent = 2.0F;
+            for (const auto& color : colors) CheckRampNeverFalls(target, settings, color);
+        }
 }
 
 [[nodiscard]] std::array<Float4, kWidth> ScaledPixels(std::array<Float4, kWidth> pixels, float scale)
@@ -680,6 +735,7 @@ void VerifyColorControls(Device& device, ID3D11VertexShader* vertexShader,
     CheckShapingAloneIsExact(target);
     CheckLargeValues(target);
     CheckCombinedOrder(target, "combined RGB Ratio");
+    CheckDensityBeforeSaturation(target);
     CheckPerHueHomogeneity(target);
     // Affine at 0% grade skips its LUT and runs the same controls.
     const auto affine = CreatePixelShader(gpu, fo4hdr::generated::kAffineGrade);

@@ -5,7 +5,7 @@
 
 namespace fo4hdr::tests::gpu {
 
-// Color Balance, the range contrasts and Contrast, Saturation by luminance, Density and
+// Color Balance, the range contrasts and Contrast, Density, Saturation by luminance and
 // Split Tone, with the controls left out at their defaults.
 struct ImageControlChain
 {
