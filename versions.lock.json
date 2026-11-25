@@ -225,6 +225,20 @@
       }
     ]
   },
+  "oklabGamutClipping": {
+    "status": "adapted",
+    "sourceRepository": "https://github.com/bottosson/bottosson.github.io.git",
+    "sourceCommit": "7561fbab5c8b982020ed212aebb0b8620c44b228",
+    "license": "MIT",
+    "licensePath": "posts/gamutclipping/index.html",
+    "licenseSha256": "94dfab2f7eabd1f11e7c01fe7b3951772b21811f95907415f75158b1f0dcd707",
+    "sourceFiles": [
+      {
+        "path": "posts/gamutclipping/index.html",
+        "sha256": "94dfab2f7eabd1f11e7c01fe7b3951772b21811f95907415f75158b1f0dcd707"
+      }
+    ]
+  },
   "communityShadersApi": {
     "status": "imported",
     "sourceRepository": "https://github.com/LucasFr127/fallout4-community-shaders.git",

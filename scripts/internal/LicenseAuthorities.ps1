@@ -215,7 +215,23 @@ function Assert-Fo4HdrPinnedAdaptation {
     }
 }
 
-# The image controls' utility-dctls and SweetFX sources.
+# Ottosson's gamut clipping, which bounds the image controls' Perceptual saturation.
+function Assert-Fo4HdrOklabGamutClippingAuthority {
+    $page = "posts/gamutclipping/index.html"
+    $pageSha256 = "94dfab2f7eabd1f11e7c01fe7b3951772b21811f95907415f75158b1f0dcd707"
+    Assert-Fo4HdrPinnedAdaptation "Oklab gamut clipping" $lock.oklabGamutClipping ([ordered]@{
+            status = "adapted"
+            sourceRepository = "https://github.com/bottosson/bottosson.github.io.git"
+            sourceCommit = "7561fbab5c8b982020ed212aebb0b8620c44b228"
+            license = "MIT"
+            licensePath = $page
+            licenseSha256 = $pageSha256
+        }) @(@{ Path = $page; Sha256 = $pageSha256 })
+    Assert-Fo4HdrNoticeIdentities "Oklab gamut clipping" @(
+        $page, "Copyright (c) 2021 Bj$([char]0xF6)rn Ottosson")
+}
+
+# The image controls' utility-dctls, SweetFX and Oklab gamut-clipping sources.
 function Assert-Fo4HdrImageControlAuthorities {
     Assert-Fo4HdrPinnedAdaptation "utility-dctls image-control" $lock.utilityDctlsImageControls `
         ([ordered]@{
@@ -247,6 +263,7 @@ function Assert-Fo4HdrImageControlAuthorities {
             Sha256 = "b9189a28ca4a645a0e188f8396c81889d217e3c706e8900dfe6594d43e7c33eb" })
     Assert-Fo4HdrNoticeIdentities "SweetFX Vibrance" @(
         "Shaders/SweetFX/Vibrance.fx", "Copyright (c) 2014 CeeJayDK", "The MIT License (MIT)")
+    Assert-Fo4HdrOklabGamutClippingAuthority
 }
 
 function Assert-Fo4HdrGt7SourceFiles {

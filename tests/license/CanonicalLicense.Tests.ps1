@@ -60,13 +60,13 @@ try {
     }
 
     # The pinned image-control sources accept the lock and notices as they are, and
-    # reject a changed hash, commit or file list in either pin and a missing notice line.
+    # reject a changed hash, commit or file list in any pin and a missing notice line.
     $lockText = Get-Content (Join-Path $repoRoot "versions.lock.json") -Raw
     $noticesSource = Get-Content (Join-Path $repoRoot "THIRD_PARTY_NOTICES.md") -Raw
     $noticesText = $noticesSource
     $lock = $lockText | ConvertFrom-Json
     Assert-Fo4HdrImageControlAuthorities
-    foreach ($key in @("utilityDctlsImageControls", "sweetFxVibrance")) {
+    foreach ($key in @("utilityDctlsImageControls", "sweetFxVibrance", "oklabGamutClipping")) {
         foreach ($case in @("hash", "commit", "file")) {
             $lock = $lockText | ConvertFrom-Json
             $entry = $lock.$key
@@ -79,7 +79,8 @@ try {
         }
     }
     $lock = $lockText | ConvertFrom-Json
-    foreach ($line in @("LGGO Temperature Tint.dctl", "Copyright (c) 2014 CeeJayDK")) {
+    foreach ($line in @("LGGO Temperature Tint.dctl", "Copyright (c) 2014 CeeJayDK",
+            "Copyright (c) 2021 Bj$([char]0xF6)rn Ottosson")) {
         $noticesText = $noticesSource.Replace($line, "")
         Assert-Fo4HdrImageControlRejects "notice: $line"
     }

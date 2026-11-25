@@ -3,13 +3,18 @@
 // Copyright (c) 2025 Carlos Lopez Jr.
 // Copyright (c) 2014 CeeJayDK
 // Copyright (c) 2023 Thatcher Freeman
+// Copyright (c) 2021 Björn Ottosson
 // Upstream: clshortfuse/renodx@9ac0ad2f0e4a7a28fcdd0c0ece912b5ac4772e27/src/games/fallout4/12_luts_0x80802E60.ps_5_0.hlsl
 // Retains the origin and notices of the containing creative-grade adaptation.
 // Modification: extract its project-authored image controls for both grade methods.
 // Upstream: clshortfuse/renodx@9ac0ad2f0e4a7a28fcdd0c0ece912b5ac4772e27/src/shaders/color/oklab.hlsl
 // and src/shaders/colorgrade.hlsl Saturation(). Modification: in place of RenoDX's
-// AP1 clamp, a Perceptual boost stays within BT.709 by reducing chroma at
-// constant Oklab lightness and hue, and a reduction clamps negative channels.
+// AP1 clamp, a Perceptual boost is clipped into BT.709 at constant Oklab lightness
+// and hue, and a reduction clamps negative channels.
+// Upstream: bottosson/bottosson.github.io@7561fbab5c8b982020ed212aebb0b8620c44b228/posts/gamutclipping/index.html
+// compute_max_saturation() and gamut_clip_preserve_chroma(). Modification: the clip
+// keeps only the lower limit, since scene-linear values have no upper one, takes
+// two Halley steps, and runs only for a Perceptual boost.
 // Upstream: CeeJayDK/SweetFX@93ddf39b357f5da534ed6d34ba4ec8cc7dcfa361/Shaders/SweetFX/Vibrance.fx.
 // Modification: Color Boost measures saturation relative to the largest channel and
 // only boosts.
@@ -189,29 +194,64 @@ float Fo4HdrSmallestChannel(float3 color)
     return min(color.r, min(color.g, color.b));
 }
 
+// Ottosson's compute_max_saturation(): the largest Oklab C/L at a hue before a BT.709
+// channel goes negative, for a normalized a and b. A polynomial picks the channel that
+// leaves first and two Halley steps refine it, the second for the blue hues where the
+// source notes one step falls short.
+float Fo4HdrMaxSaturation(float2 hue)
+{
+    float k0, k1, k2, k3, k4;
+    float3 weights;
+    if (-1.88170328f * hue.x - 0.80936493f * hue.y > 1.0f)
+    {
+        // Red goes below zero first.
+        k0 = 1.19086277f; k1 = 1.76576728f; k2 = 0.59662641f; k3 = 0.75515197f; k4 = 0.56771245f;
+        weights = float3(4.0767416621f, -3.3077115913f, 0.2309699292f);
+    }
+    else if (1.81444104f * hue.x - 1.19445276f * hue.y > 1.0f)
+    {
+        // Green goes below zero first.
+        k0 = 0.73956515f; k1 = -0.45954404f; k2 = 0.08285427f; k3 = 0.12541070f; k4 = 0.14503204f;
+        weights = float3(-1.2684380046f, 2.6097574011f, -0.3413193965f);
+    }
+    else
+    {
+        // Blue goes below zero first.
+        k0 = 1.35733652f; k1 = -0.00915799f; k2 = -1.15130210f; k3 = -0.50559606f; k4 = 0.00692167f;
+        weights = float3(-0.0041960863f, -0.7034186147f, 1.7076147010f);
+    }
+    float saturation = k0 + k1 * hue.x + k2 * hue.y + k3 * hue.x * hue.x + k4 * hue.x * hue.y;
+    const float3 k = float3(
+        0.3963377774f * hue.x + 0.2158037573f * hue.y,
+        -0.1055613458f * hue.x - 0.0638541728f * hue.y,
+        -0.0894841775f * hue.x - 1.2914855480f * hue.y);
+    [unroll] for (uint step = 0; step < 2; ++step)
+    {
+        const float3 lms = 1.0f + saturation * k;
+        const float f = dot(weights, lms * lms * lms);
+        const float f1 = dot(weights, 3.0f * k * lms * lms);
+        const float f2 = dot(weights, 6.0f * k * k * lms);
+        saturation -= f * f1 / (f1 * f1 - 0.5f * f * f2);
+    }
+    return saturation;
+}
+
 // Perceptual saturation scales Oklab a and b at constant lightness, as RenoDX's
-// Saturation() does. Where a boost leaves BT.709, the chroma scale is bisected back
-// toward the input's until no channel is negative, so lightness and hue stay and
-// colors at the gamut edge keep their chroma. Lowering chroma at the blue edge
-// dips a channel just below zero on the way in, so a reduction only clamps.
+// Saturation() does. A boost that leaves BT.709 keeps its lightness and hue and is cut
+// to the chroma where a channel reaches zero, Ottosson's constant-lightness gamut clip
+// with only the lower limit, so colors at the gamut edge keep their chroma. Lowering
+// chroma at the blue edge dips a channel just below zero on the way in, so a reduction
+// only clamps.
 float3 Fo4HdrPerceptualSaturation(float3 color, float scale)
 {
     const float3 lab = Fo4HdrOklabFromBt709(color);
     float3 result = Fo4HdrBt709FromOklab(float3(lab.x, lab.yz * scale));
     [branch] if (scale > 1.0f && Fo4HdrSmallestChannel(result) < 0.0f)
     {
-        // The input's own chroma, scale 1, is in gamut; the request is not.
-        float inside = 1.0f;
-        float outside = scale;
-        [loop] for (uint step = 0; step < 12; ++step)
-        {
-            const float middle = 0.5f * (inside + outside);
-            const bool fits = Fo4HdrSmallestChannel(
-                Fo4HdrBt709FromOklab(float3(lab.x, lab.yz * middle))) >= 0.0f;
-            inside = fits ? middle : inside;
-            outside = fits ? outside : middle;
-        }
-        result = Fo4HdrBt709FromOklab(float3(lab.x, lab.yz * inside));
+        const float chroma = max(length(lab.yz) * scale, 1.0e-5f);
+        const float2 hue = lab.yz * scale / chroma;
+        const float limit = lab.x * Fo4HdrMaxSaturation(hue);
+        result = Fo4HdrBt709FromOklab(float3(lab.x, hue * min(chroma, limit)));
     }
     return max(result, 0.0f);
 }

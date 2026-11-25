@@ -395,14 +395,9 @@ void CheckPerceptualPixel(const NativeGradeRgb& source, const NativeGradeRgb& ac
         tolerance.chroma * expected + 1.0e-6);
 }
 
-// Above 100%, Perceptual reaches the request inside BT.709 and gives up only the
-// chroma that would leave it, so the primaries keep theirs and no hue moves.
-void CheckPerceptualBound(const ColorTarget& target)
+// One row at 150% and 200%, with the chroma within 0.02% of the exact boundary.
+void CheckPerceptualBoundRow(const ColorTarget& target, const std::array<Float4, kWidth>& inputs)
 {
-    constexpr std::array<Float4, kWidth> inputs{{
-        {1, 0, 0, 1}, {0, 1, 0, 1}, {0, 0, 1, 1}, {0.0625F, 0.0625F, 0.875F, 1},
-        {0.875F, 0.3125F, 0.0625F, 1}, {4, 0.5F, 0.1875F, 1}, {0.03125F, 0.375F, 0.3125F, 1},
-        {0.625F, 0.375F, 0.3125F, 1}}};
     for (const float scale : {1.5F, 2.0F})
     {
         auto settings = ImageOnlySettings();
@@ -410,8 +405,22 @@ void CheckPerceptualBound(const ColorTarget& target)
         settings.saturation = scale;
         const auto row = RenderColorRow(target, inputs, settings);
         for (std::size_t i = 0; i < kWidth; ++i)
-            CheckPerceptualPixel(row.source[i], row.actual[i], scale, {2.0e-5, 1.0e-3, 1.0e-3});
+            CheckPerceptualPixel(row.source[i], row.actual[i], scale, {2.0e-5, 1.0e-3, 2.0e-4});
     }
+}
+
+// Above 100%, Perceptual reaches the request inside BT.709 and gives up only the
+// chroma that would leave it, so the primaries keep theirs and no hue moves. The second
+// row runs from blue to purple, where one Halley step of the maximum saturation would
+// fall 0.13% short of the boundary, and includes the near-blue colors whose path dips.
+void CheckPerceptualBound(const ColorTarget& target)
+{
+    CheckPerceptualBoundRow(target, {{{1, 0, 0, 1}, {0, 1, 0, 1}, {0, 0, 1, 1},
+        {0.0625F, 0.0625F, 0.875F, 1}, {0.875F, 0.3125F, 0.0625F, 1}, {4, 0.5F, 0.1875F, 1},
+        {0.03125F, 0.375F, 0.3125F, 1}, {0.625F, 0.375F, 0.3125F, 1}}});
+    CheckPerceptualBoundRow(target, {{{0.25F, 0, 1, 1}, {0.5F, 0, 1, 1}, {0.75F, 0, 1, 1},
+        {1, 0, 1, 1}, {0, 0.25F, 1, 1}, {0.125F, 0.0625F, 1, 1}, {0, 0.0078125F, 1, 1},
+        {0, 0.001953125F, 1, 1}}});
 }
 
 // Just below 100%, lowering chroma at the blue edge dips red below zero; those
