@@ -27,8 +27,7 @@ retained with the dependency source.
 OpenDRT v1.1.0, written by Jed Smith,
 `https://github.com/jedypod/open-display-transform`, licensed GPLv3 and used as
 GPL-3.0-only, without the CommonLib exceptions. FO4Isotope's modified
-adaptation in `include/FO4Isotope/tonemap/OpenDrt.hpp` and
-`src/tonemap/OpenDrt.cpp` carries the same license. See
+adaptation in `src/tonemap/OpenDrt.cpp` carries the same license. See
 [GPL-3.0-only terms](LICENSES/GPL-3.0-only.txt).
 
 ## spdlog

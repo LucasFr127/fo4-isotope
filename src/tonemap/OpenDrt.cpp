@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: Jed Smith
 // Upstream: jedypod/open-display-transform@d6e81ea69be2bea68ad93fc08bf4b711d1460395/display-transforms/opendrt/OpenDRT.dctl
-// Modified by FO4Isotope: a double-precision C++ adaptation of OpenDRT v1.1.0's
-// transform for its Standard look and linear Rec.709 input, with two display
+// Modified by FO4Isotope on 2026-11-25: a double-precision C++ adaptation of
+// OpenDRT v1.1.0's transform for its Standard look and linear Rec.709 input, with two display
 // presets: Rec.2100 PQ / Rec.2020 (P3 Limited) at the display peak, returned in
 // absolute nits, and sRGB Display / Rec.709 at 100 nits. Both stop before the
 // preset's clamp and display encoding, and the constraint constants are prepared

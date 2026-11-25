@@ -1,8 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// SPDX-FileCopyrightText: Jed Smith
-// Upstream: jedypod/open-display-transform@d6e81ea69be2bea68ad93fc08bf4b711d1460395/display-transforms/opendrt/OpenDRT.dctl
-// Modified by FO4Isotope: the interface of its C++ adaptation of OpenDRT v1.1.0.
-// The CommonLib exceptions do not apply to this file.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
+// The interface of the GPL-3.0-only OpenDRT adaptation in src/tonemap/OpenDrt.cpp.
 #pragma once
 
 #include "FO4Isotope/config/HdrSettings.hpp"
