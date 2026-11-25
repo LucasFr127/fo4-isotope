@@ -25,6 +25,11 @@ inline constexpr std::uint32_t kGt7OperatorLutEdge{64};
 inline constexpr std::uint32_t kSdrAces2OperatorLutEdge{58};
 inline constexpr std::uint32_t kSdrAgxOperatorLutEdge{45};
 inline constexpr std::uint32_t kSdrGt7OperatorLutEdge{52};
+// OpenDRT by the same rule: its defaults and full ranges qualify at the HDR
+// minimum. In SDR its defaults qualify from 39 and every tick from 42, and it
+// takes 50, where its gray stops tinting above 1.25 PQ codes.
+inline constexpr std::uint32_t kOpenDrtOperatorLutEdge{64};
+inline constexpr std::uint32_t kSdrOpenDrtOperatorLutEdge{50};
 // Each AgX look's HDR and SDR edges, in look order, by the same rule. Punchy's
 // guard rail and its lowest intensities need the larger grids.
 inline constexpr std::array<std::array<std::uint32_t, 2>, kAgxLookCount> kAgxLookOperatorLutEdges{{
@@ -62,7 +67,7 @@ enum class OperatorLutTarget : std::uint8_t
     AgxLook look = AgxLook::standard) noexcept;
 
 // Fixed white of each operator's SDR configuration in nits: ACES2 100, AgX
-// 203 and GT7 250. Zero for any other algorithm.
+// 203, GT7 250 and OpenDRT 100. Zero for any other algorithm.
 [[nodiscard]] double SdrOperatorWhiteNits(
     ProductionToneMapperAlgorithm algorithm) noexcept;
 

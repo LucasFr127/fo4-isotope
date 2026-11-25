@@ -401,11 +401,13 @@ void SetImageControlLanes(ToneMapConstants& settings, const ImageControlChain& c
 [[nodiscard]] ComPtr<ID3D11Buffer> CreateConstantBuffer(
     ID3D11Device& device, ToneMapConstants constants)
 {
-    if (constants.productionMode >= 1U && constants.productionMode <= 3U)
+    // Each production mode's operator, mode 1 first.
+    using enum fo4hdr::ProductionToneMapperAlgorithm;
+    constexpr std::array modeOperators{aces2, agX, gt7, openDrt};
+    if (constants.productionMode >= 1U && constants.productionMode <= modeOperators.size())
     {
         const auto shaper = fo4hdr::OperatorLutShaperParameters(
-            static_cast<fo4hdr::ProductionToneMapperAlgorithm>(constants.productionMode - 1U),
-            constants.displayPeakNits);
+            modeOperators[constants.productionMode - 1U], constants.displayPeakNits);
         constants.operatorShaperAngleGain = shaper[0];
         constants.operatorShaperBias = shaper[1];
         constants.operatorShaperParameters = {shaper[2], shaper[3]};

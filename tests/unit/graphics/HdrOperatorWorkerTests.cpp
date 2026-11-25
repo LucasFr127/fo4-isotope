@@ -15,7 +15,8 @@ void TestOperatorParameterMatching(const OperatorLutBuildRequest& desired)
     for (const auto algorithm : {
              ProductionToneMapperAlgorithm::aces2,
              ProductionToneMapperAlgorithm::agX,
-             ProductionToneMapperAlgorithm::gt7})
+             ProductionToneMapperAlgorithm::gt7,
+             ProductionToneMapperAlgorithm::openDrt})
     {
         auto parameterDesired = desired;
         parameterDesired.algorithm = algorithm;
@@ -35,6 +36,10 @@ void TestOperatorParameterMatching(const OperatorLutBuildRequest& desired)
         case ProductionToneMapperAlgorithm::gt7:
             selectedMismatch.toneMapperParameters.gt7ToeStrength = 1.5;
             inactiveMismatch.toneMapperParameters.acesLookIntensity = 0.5;
+            break;
+        case ProductionToneMapperAlgorithm::openDrt:
+            selectedMismatch.toneMapperParameters.openDrtShadowToe = 0.05;
+            inactiveMismatch.toneMapperParameters.gt7ToeStrength = 1.5;
             break;
         }
         FO4HDR_CHECK(ClassifyOperatorLutCompletion(

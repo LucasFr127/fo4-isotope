@@ -60,6 +60,7 @@ constexpr Section kSections[]{
     {"agx", fo4hdr::tests::RunAgxTests},
     {"agx-looks", fo4hdr::tests::RunAgxLooksTests},
     {"gt7", fo4hdr::tests::RunGt7Tests},
+    {"opendrt", fo4hdr::tests::RunOpenDrtTests},
     {"performance", fo4hdr::tests::RunPerformanceTests},
     {"hdr-settings", fo4hdr::tests::RunHdrSettingsTests},
     {"native-lut-observation", fo4hdr::tests::RunNativeLutObservationTests},

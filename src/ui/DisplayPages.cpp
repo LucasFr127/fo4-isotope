@@ -284,6 +284,29 @@ void LabelToneMapperSettings(dmui::SettingsPage& page)
             group.label = label.data();
 }
 
+// OpenDRT's Middle Gray is set for a 100-nit peak, and HDR raises it with the
+// peak; Purity has no effect at the SDR white, so SDR has no Purity row.
+void AddOpenDrtSettings(SettingsPageBuilder& page)
+{
+    const auto sdr = page.Sdr();
+    AddOperatorControl(page, openDrt, {{"opendrt-middle-gray", "Middle Gray", sdr ?
+        "Middle-gray brightness; SDR white stays fixed." :
+        "Middle-gray brightness at a 100-nit peak; higher peaks raise it."},
+        &ToneMapperParameters::openDrtMiddleGrayNits,
+        {kMinimumOpenDrtMiddleGrayNits, kMaximumOpenDrtMiddleGrayNits, "%.1f nits"}});
+    AddOperatorControl(page, openDrt, {{"opendrt-contrast", "Curve Contrast",
+        "Slope of the curve around middle gray."},
+        &ToneMapperParameters::openDrtContrast, {kMinimumOpenDrtContrast, kMaximumOpenDrtContrast, "%.2f"}});
+    AddOperatorControl(page, openDrt, {{"opendrt-toe", "Shadow Toe",
+        "Shadow compression. Higher values deepen shadows."},
+        &ToneMapperParameters::openDrtShadowToe,
+        {kMinimumOpenDrtShadowToe, kMaximumOpenDrtShadowToe, "%.3f"}});
+    if (sdr) return;
+    AddOperatorControl(page, openDrt, {{"opendrt-purity", "Purity",
+        "Saturation of bright colors. 0 keeps their SDR saturation."},
+        &ToneMapperParameters::openDrtHdrPurity, {kMinimumOpenDrtHdrPurity, kMaximumOpenDrtHdrPurity, "%.2f"}});
+}
+
 // SDR keeps Middle Gray at or below neutral, has no HDR shoulder and lets
 // GT7's shoulder start lower, where its toe ends.
 void AddToneMapperSettings(SettingsPageBuilder& page)
@@ -312,14 +335,15 @@ void AddToneMapperSettings(SettingsPageBuilder& page)
     AddOperatorControl(page, gt7, {{"gt7-color-blend", "Color Blend",
         "Highlight hue and saturation handling. 0 uses per-channel RGB curves."},
         &ToneMapperParameters::gt7ColorBlend, {kMinimumGt7ColorBlend, kMaximumGt7ColorBlend, "%.2f"}});
+    AddOpenDrtSettings(page);
 }
 
 // SDR lists the game's curve and each qualified operator; HDR has no native curve.
-constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 4> kToneMappers{{
+constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 5> kToneMappers{{
     {native, "vanilla", "Vanilla"}, {aces2, "aces2", "ACES 2"},
-    {agX, "agx", "AgX"}, {gt7, "gt7", "GT7"}}};
+    {agX, "agx", "AgX"}, {gt7, "gt7", "GT7"}, {openDrt, "opendrt", "OpenDRT"}}};
 static_assert(IsSelectableSdrToneMapper(aces2) && IsSelectableSdrToneMapper(agX) &&
-    IsSelectableSdrToneMapper(gt7));
+    IsSelectableSdrToneMapper(gt7) && IsSelectableSdrToneMapper(openDrt));
 
 constexpr auto kLookDescription =
     "A variant of the selected tone mapper. Each look keeps its own settings.";
@@ -395,7 +419,7 @@ void AddToneMapper(SettingsPageBuilder& page)
     page.Group("tone-mapper", "Tone Mapper", "chart-line");
     const std::span<const ChoiceEntry<ProductionToneMapperAlgorithm>> entries{kToneMappers};
     page.Choice<ProductionToneMapperAlgorithm>({"method", "Method", sdr ?
-        "Vanilla keeps the game's curve; ACES 2, AgX and GT7 replace it." :
+        "Vanilla keeps the game's curve; ACES 2, AgX, GT7 and OpenDRT replace it." :
         "How scene colors and highlights fit the display."},
         [](HdrSettings& settings) -> ProductionToneMapperAlgorithm& {
             return settings.productionAlgorithm;

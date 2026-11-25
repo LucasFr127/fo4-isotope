@@ -329,6 +329,7 @@ namespace {
     case ProductionToneMapperAlgorithm::aces2: settings.mode = 1U; return true;
     case ProductionToneMapperAlgorithm::agX: settings.mode = 2U; return true;
     case ProductionToneMapperAlgorithm::gt7: settings.mode = 3U; return true;
+    case ProductionToneMapperAlgorithm::openDrt: settings.mode = 4U; return true;
     default: return false;
     }
 }
@@ -463,7 +464,7 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
 
 [[nodiscard]] bool RequiresOperatorLut(std::uint32_t mode) noexcept
 {
-    return mode >= 1U && mode <= 3U;
+    return mode >= 1U && mode <= 4U;
 }
 
 
@@ -555,6 +556,9 @@ void ApplyOperatorKey(
             parameters.gt7ShoulderStart;
         settings.toneMapperParameters.gt7ColorBlend =
             parameters.gt7ColorBlend;
+        break;
+    case ProductionToneMapperAlgorithm::openDrt:
+        CopyOpenDrtParameters(parameters, settings.toneMapperParameters);
         break;
     }
 }

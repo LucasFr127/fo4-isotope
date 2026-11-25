@@ -346,9 +346,9 @@ private:
     static constexpr float uiWhite = 300.0F;
     static constexpr std::array toneMappers{
         TestedToneMapper::aces2, TestedToneMapper::agX,
-        TestedToneMapper::gt7};
+        TestedToneMapper::gt7, TestedToneMapper::openDrt};
     static constexpr std::array algorithmNames{
-        "ACES2", "AgX", "GT7"};
+        "ACES2", "AgX", "GT7", "OpenDRT"};
     Device& device;
     ID3D11VertexShader* vertexShader;
     ID3D11SamplerState* sceneSampler;

@@ -247,7 +247,11 @@ enum class SettingField : std::size_t
     punchyMiddleGrayEv,
     punchyContrast,
     punchyHdrPurity,
-    punchyHdrShoulderPower
+    punchyHdrShoulderPower,
+    openDrtMiddleGrayNits,
+    openDrtContrast,
+    openDrtShadowToe,
+    openDrtHdrPurity
 };
 
 // Which sections hold a key: a switch or HDR-only section, both an HDR
@@ -294,15 +298,16 @@ constexpr SettingKey kSettingKeys[]{
     {"Output", "VideoWhiteNits", SettingField::videoWhiteNits, SettingProfile::hdr,
         "# Video White: 80 to 500 nits, at most Peak Brightness."},
     {"ToneMapper", "Algorithm", SettingField::algorithm, SettingProfile::shared,
-        "# Tone Mapper: ACES2, AgX or GT7.",
+        "# Tone Mapper: ACES2, AgX, GT7 or OpenDRT.",
         "# The Sdr sections apply when HDR is off or unavailable. They take the keys and\n"
         "# ranges of the matching sections above except where noted; these defaults\n"
         "# reproduce the game's own SDR image.\n"
-        "# Tone Mapper: Vanilla keeps the game's curve; ACES2, AgX or GT7 replace it."},
+        "# Tone Mapper: Vanilla keeps the game's curve; ACES2, AgX, GT7 or OpenDRT\n"
+        "# replace it."},
     {"ToneMapper", "AutomaticWeatherResponse", SettingField::sdrOperatorWeatherResponse,
         SettingProfile::sdr, nullptr,
-        "# Weather Response (Recommended): with ACES2, AgX or GT7, turns it on whatever\n"
-        "# [SdrWeatherLutResponse] Enabled says; Vanilla follows that setting."},
+        "# Weather Response (Recommended): with ACES2, AgX, GT7 or OpenDRT, turns it on\n"
+        "# whatever [SdrWeatherLutResponse] Enabled says; Vanilla follows that setting."},
     {"ACES2", "LookIntensity", SettingField::acesLookIntensity, SettingProfile::shared,
         "# Look Intensity: 0 to 1; 0 removes ACES 2's contrast look.", nullptr,
         {"ContrastLookStrength"}},
@@ -342,6 +347,15 @@ constexpr SettingKey kSettingKeys[]{
         "# Shoulder Start: 0.216 to 0.60; 0.216 starts the shoulder where the toe ends."},
     {"GT7", "ColorBlend", SettingField::gt7ColorBlend, SettingProfile::shared,
         "# Color Blend: 0 to 1."},
+    {"OpenDRT", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
+        "# Middle Gray: 3 to 25 nits at a 100-nit peak; higher peaks raise it.",
+        "# No Purity: it has no effect at the SDR white."},
+    {"OpenDRT", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
+        "# Curve Contrast: 1.0 to 2.0."},
+    {"OpenDRT", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
+        "# Shadow Toe: 0 to 0.1."},
+    {"OpenDRT", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
+        "# Purity, HDR only: 0 to 1."},
     {"Performance", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global,
         "# Render Precision, HDR only: High, Medium or Low; applies at game start. Medium keeps\n"
         "# the two lighting buffers and Low every render target at the game's own 11-bit instead\n"
@@ -522,6 +536,7 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrAgX", "AgX"},
     SdrProfileSection{"SdrAgXPunchy", "AgXPunchy"},
     SdrProfileSection{"SdrGT7", "GT7"},
+    SdrProfileSection{"SdrOpenDRT", "OpenDRT"},
     SdrProfileSection{"SdrImage", "Image"},
     SdrProfileSection{"SdrPerHue", "PerHue"},
     SdrProfileSection{"SdrEffects", "Effects"},
@@ -732,6 +747,10 @@ enum class RenderPass : std::uint8_t
         {SettingField::gt7ToeStrength, &configuration.toneMapperParameters.gt7ToeStrength},
         {SettingField::gt7ShoulderStart, &configuration.toneMapperParameters.gt7ShoulderStart},
         {SettingField::gt7ColorBlend, &configuration.toneMapperParameters.gt7ColorBlend},
+        {SettingField::openDrtMiddleGrayNits, &configuration.toneMapperParameters.openDrtMiddleGrayNits},
+        {SettingField::openDrtContrast, &configuration.toneMapperParameters.openDrtContrast},
+        {SettingField::openDrtShadowToe, &configuration.toneMapperParameters.openDrtShadowToe},
+        {SettingField::openDrtHdrPurity, &configuration.toneMapperParameters.openDrtHdrPurity},
     };
     const auto found = std::ranges::find(targets, key, &Target::key);
     return found == std::end(targets) ? nullptr : found->value;
@@ -794,6 +813,10 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::gt7ToeStrength, {kMinimumGt7ToeStrength, kMaximumGt7ToeStrength}},
     {SettingField::gt7ShoulderStart, {kMinimumGt7ShoulderStart, kMaximumGt7ShoulderStart}},
     {SettingField::gt7ColorBlend, {kMinimumGt7ColorBlend, kMaximumGt7ColorBlend}},
+    {SettingField::openDrtMiddleGrayNits, {kMinimumOpenDrtMiddleGrayNits, kMaximumOpenDrtMiddleGrayNits}},
+    {SettingField::openDrtContrast, {kMinimumOpenDrtContrast, kMaximumOpenDrtContrast}},
+    {SettingField::openDrtShadowToe, {kMinimumOpenDrtShadowToe, kMaximumOpenDrtShadowToe}},
+    {SettingField::openDrtHdrPurity, {kMinimumOpenDrtHdrPurity, kMaximumOpenDrtHdrPurity}},
     {SettingField::perHueStrength, {kMinimumPerHueStrengthPercent, kMaximumPerHueStrengthPercent}},
     {SettingField::perHueHueRange, {kMinimumPerHueHueRangePercent, kMaximumPerHueHueRangePercent}},
     {SettingField::perHueSaturationMask, {kMinimumPerHueMask, kMaximumPerHueMask}},
@@ -961,7 +984,7 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
     ProductionToneMapperAlgorithm& target, bool sdr) noexcept
 {
     using enum ProductionToneMapperAlgorithm;
-    for (const auto algorithm : {aces2, agX, gt7, native})
+    for (const auto algorithm : {aces2, agX, gt7, native, openDrt})
     {
         const auto offered = sdr ? IsSelectableSdrToneMapper(algorithm) : algorithm != native;
         if (!offered || !EqualsIgnoreCase(text, ToString(algorithm))) continue;
@@ -1448,6 +1471,7 @@ std::string_view ToString(
     case ProductionToneMapperAlgorithm::agX: return "AgX";
     case ProductionToneMapperAlgorithm::gt7: return "GT7";
     case ProductionToneMapperAlgorithm::native: return "Vanilla";
+    case ProductionToneMapperAlgorithm::openDrt: return "OpenDRT";
     }
     return "unknown";
 }

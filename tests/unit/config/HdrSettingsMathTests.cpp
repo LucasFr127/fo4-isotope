@@ -46,17 +46,29 @@ void TestDefaultSettingsValues()
     FO4HDR_CHECK(defaults.toneMapperParameters.gt7ShoulderStart == 0.444);
     FO4HDR_CHECK(kDefaultSdrToneMapperParameters.gt7ShoulderStart == 0.292);
     FO4HDR_CHECK(defaults.toneMapperParameters.gt7ColorBlend == 0.6);
+    // OpenDRT's Standard look, in HDR and SDR.
+    for (const auto& parameters : {defaults.toneMapperParameters, kDefaultSdrToneMapperParameters})
+    {
+        FO4HDR_CHECK(parameters.openDrtMiddleGrayNits == 10.0);
+        FO4HDR_CHECK(parameters.openDrtContrast == 1.66);
+        FO4HDR_CHECK(parameters.openDrtShadowToe == 0.003);
+        FO4HDR_CHECK(parameters.openDrtHdrPurity == 0.5);
+    }
     FO4HDR_CHECK(defaults.fallbackGradeLuminancePercent == 67.0);
     FO4HDR_CHECK(defaults.fallbackGradeColorPercent == 67.0);
     FO4HDR_CHECK(defaults.bloomStrengthPercent == 100.0);
 }
 
+// The operators an SDR profile can select besides the game's curve.
+constexpr std::array kSdrOperators{ProductionToneMapperAlgorithm::aces2,
+    ProductionToneMapperAlgorithm::agX, ProductionToneMapperAlgorithm::gt7,
+    ProductionToneMapperAlgorithm::openDrt};
+
 // The SDR-only switch: by default an SDR operator turns the weather response on
 // while Native does not.
 void CheckSdrOperatorSwitches(const HdrSettings& sdr)
 {
-    for (const auto algorithm : {ProductionToneMapperAlgorithm::aces2,
-             ProductionToneMapperAlgorithm::agX, ProductionToneMapperAlgorithm::gt7})
+    for (const auto algorithm : kSdrOperators)
     {
         auto selected = sdr;
         selected.productionAlgorithm = algorithm;
@@ -129,8 +141,7 @@ void TestSdrProfileDefaults()
     FO4HDR_CHECK(ValidateProfileSettings(sdr, true) == HdrSettingsValidationError::none);
     // The native curve belongs to the SDR profile; operators join it once selectable.
     FO4HDR_CHECK(ValidateHdrSettings(sdr) == HdrSettingsValidationError::unsupportedAlgorithm);
-    for (const auto algorithm : {ProductionToneMapperAlgorithm::aces2,
-             ProductionToneMapperAlgorithm::agX, ProductionToneMapperAlgorithm::gt7})
+    for (const auto algorithm : kSdrOperators)
     {
         auto selected = sdr;
         selected.productionAlgorithm = algorithm;
@@ -289,6 +300,10 @@ void TestActiveOperatorParameters()
     parameters.gt7ToeStrength = 1.5;
     parameters.gt7ShoulderStart = 0.55;
     parameters.gt7ColorBlend = 0.25;
+    parameters.openDrtMiddleGrayNits = 20.0;
+    parameters.openDrtContrast = 1.2;
+    parameters.openDrtShadowToe = 0.05;
+    parameters.openDrtHdrPurity = 0.9;
     auto active = ActiveToneMapperParameters(
         ProductionToneMapperAlgorithm::aces2, parameters);
     FO4HDR_CHECK(active.acesLookIntensity == 0.25);
@@ -296,6 +311,7 @@ void TestActiveOperatorParameters()
     FO4HDR_CHECK(active.agxContrast == ToneMapperParameters{}.agxContrast);
     FO4HDR_CHECK(active.gt7ToeStrength ==
         ToneMapperParameters{}.gt7ToeStrength);
+    FO4HDR_CHECK(active.openDrtContrast == ToneMapperParameters{}.openDrtContrast);
     active = ActiveToneMapperParameters(
         ProductionToneMapperAlgorithm::agX, parameters);
     FO4HDR_CHECK(active.acesLookIntensity ==
@@ -315,6 +331,15 @@ void TestActiveOperatorParameters()
     FO4HDR_CHECK(active.gt7ToeStrength == 1.5);
     FO4HDR_CHECK(active.gt7ShoulderStart == 0.55);
     FO4HDR_CHECK(active.gt7ColorBlend == 0.25);
+    FO4HDR_CHECK(active.openDrtMiddleGrayNits == ToneMapperParameters{}.openDrtMiddleGrayNits);
+    active = ActiveToneMapperParameters(
+        ProductionToneMapperAlgorithm::openDrt, parameters);
+    FO4HDR_CHECK(active.gt7ToeStrength == ToneMapperParameters{}.gt7ToeStrength);
+    FO4HDR_CHECK(active.agxContrast == ToneMapperParameters{}.agxContrast);
+    FO4HDR_CHECK(active.openDrtMiddleGrayNits == 20.0);
+    FO4HDR_CHECK(active.openDrtContrast == 1.2);
+    FO4HDR_CHECK(active.openDrtShadowToe == 0.05);
+    FO4HDR_CHECK(active.openDrtHdrPurity == 0.9);
     FO4HDR_CHECK(ActiveToneMapperParameters(
         static_cast<ProductionToneMapperAlgorithm>(0xFF), parameters) ==
         ToneMapperParameters{});
@@ -574,11 +599,44 @@ void TestWhiteLevelsAtPeak()
     FO4HDR_CHECK(settings.uiPaperWhiteNits == 80.0 && settings.videoWhiteNits == 300.0);
 }
 
+// OpenDRT is a choice in both profiles, with or without DeveloperMode, and its
+// settings load in each profile's own section; SDR has no Purity key.
+void TestOpenDrtSelection()
+{
+    using enum ProductionToneMapperAlgorithm;
+    for (const bool developerMode : {false, true})
+    {
+        const auto parsed = ParsePluginConfiguration(std::string("[General]\nDeveloperMode=") +
+            (developerMode ? "1" : "0") +
+            "\n[ToneMapper]\nAlgorithm=OpenDRT\n[SdrToneMapper]\nAlgorithm=OpenDRT\n"
+            "[OpenDRT]\nMiddleGrayNits=18\nContrast=1.4\nShadowToe=0.02\nPurity=0.8\n"
+            "[SdrOpenDRT]\nMiddleGrayNits=12.5\nContrast=1.9\nShadowToe=0\nPurity=0.1\n");
+        FO4HDR_CHECK(parsed.valid);
+        FO4HDR_CHECK(parsed.value.productionAlgorithm == openDrt);
+        FO4HDR_CHECK(parsed.value.sdrSettings.productionAlgorithm == openDrt);
+        const auto& hdr = parsed.value.toneMapperParameters;
+        FO4HDR_CHECK(hdr.openDrtMiddleGrayNits == 18.0 && hdr.openDrtContrast == 1.4);
+        FO4HDR_CHECK(hdr.openDrtShadowToe == 0.02 && hdr.openDrtHdrPurity == 0.8);
+        const auto& sdr = parsed.value.sdrSettings.toneMapperParameters;
+        FO4HDR_CHECK(sdr.openDrtMiddleGrayNits == 12.5 && sdr.openDrtContrast == 1.9);
+        FO4HDR_CHECK(sdr.openDrtShadowToe == 0.0);
+        FO4HDR_CHECK(sdr.openDrtHdrPurity == kDefaultSdrToneMapperParameters.openDrtHdrPurity);
+        FO4HDR_CHECK(!parsed.text.contains("Purity=0.1"));
+    }
+    HdrSettings hdr{};
+    hdr.productionAlgorithm = openDrt;
+    auto sdr = DefaultSdrSettings();
+    sdr.productionAlgorithm = openDrt;
+    FO4HDR_CHECK(ValidateHdrSettings(hdr) == HdrSettingsValidationError::none);
+    FO4HDR_CHECK(ValidateProfileSettings(sdr, true) == HdrSettingsValidationError::none);
+}
+
 void TestSettingsDefaultsAndMath()
 {
     TestLiveSettingsThreads();
     TestDefaultSettingsValues();
     TestSdrProfileDefaults();
+    TestOpenDrtSelection();
     TestSdrOperatorLimits();
     TestSettingsEquality();
     TestActiveOperatorParameters();
@@ -591,45 +649,64 @@ void TestSettingsDefaultsAndMath()
     TestWhiteLevelsAtPeak();
 }
 
+namespace {
+
+struct ParameterRange
+{
+    ProductionToneMapperAlgorithm algorithm;
+    double ToneMapperParameters::*member;
+    double minimum;
+    double maximum;
+};
+
+// Every operator setting and its range.
+constexpr std::array kParameterRanges{
+    ParameterRange{ProductionToneMapperAlgorithm::aces2,
+        &ToneMapperParameters::acesLookIntensity,
+        kMinimumAcesLookIntensity, kMaximumAcesLookIntensity},
+    ParameterRange{ProductionToneMapperAlgorithm::aces2,
+        &ToneMapperParameters::acesShadowLift,
+        kMinimumAcesShadowLift, kMaximumAcesShadowLift},
+    ParameterRange{ProductionToneMapperAlgorithm::agX,
+        &ToneMapperParameters::agxMiddleGrayEv,
+        kMinimumAgxMiddleGrayEv, kMaximumAgxMiddleGrayEv},
+    ParameterRange{ProductionToneMapperAlgorithm::agX,
+        &ToneMapperParameters::agxContrast,
+        kMinimumAgxContrast, kMaximumAgxContrast},
+    ParameterRange{ProductionToneMapperAlgorithm::agX,
+        &ToneMapperParameters::agxHdrPurity,
+        kMinimumAgxHdrPurity, kMaximumAgxHdrPurity},
+    ParameterRange{ProductionToneMapperAlgorithm::agX,
+        &ToneMapperParameters::agxHdrShoulderPower,
+        kMinimumAgxHdrShoulderPower, kMaximumAgxHdrShoulderPower},
+    ParameterRange{ProductionToneMapperAlgorithm::gt7,
+        &ToneMapperParameters::gt7ToeStrength,
+        kMinimumGt7ToeStrength, kMaximumGt7ToeStrength},
+    ParameterRange{ProductionToneMapperAlgorithm::gt7,
+        &ToneMapperParameters::gt7ShoulderStart,
+        kMinimumGt7ShoulderStart, kMaximumGt7ShoulderStart},
+    ParameterRange{ProductionToneMapperAlgorithm::gt7,
+        &ToneMapperParameters::gt7ColorBlend,
+        kMinimumGt7ColorBlend, kMaximumGt7ColorBlend},
+    ParameterRange{ProductionToneMapperAlgorithm::openDrt,
+        &ToneMapperParameters::openDrtMiddleGrayNits,
+        kMinimumOpenDrtMiddleGrayNits, kMaximumOpenDrtMiddleGrayNits},
+    ParameterRange{ProductionToneMapperAlgorithm::openDrt,
+        &ToneMapperParameters::openDrtContrast,
+        kMinimumOpenDrtContrast, kMaximumOpenDrtContrast},
+    ParameterRange{ProductionToneMapperAlgorithm::openDrt,
+        &ToneMapperParameters::openDrtShadowToe,
+        kMinimumOpenDrtShadowToe, kMaximumOpenDrtShadowToe},
+    ParameterRange{ProductionToneMapperAlgorithm::openDrt,
+        &ToneMapperParameters::openDrtHdrPurity,
+        kMinimumOpenDrtHdrPurity, kMaximumOpenDrtHdrPurity}};
+
+}  // namespace
+
 void TestToneMapperParameterRanges()
 {
     const auto nan = std::numeric_limits<double>::quiet_NaN();
-    struct ParameterRange
-    {
-        ProductionToneMapperAlgorithm algorithm;
-        double ToneMapperParameters::*member;
-        double minimum;
-        double maximum;
-    };
-    constexpr std::array parameterRanges{
-        ParameterRange{ProductionToneMapperAlgorithm::aces2,
-            &ToneMapperParameters::acesLookIntensity,
-            kMinimumAcesLookIntensity, kMaximumAcesLookIntensity},
-        ParameterRange{ProductionToneMapperAlgorithm::aces2,
-            &ToneMapperParameters::acesShadowLift,
-            kMinimumAcesShadowLift, kMaximumAcesShadowLift},
-        ParameterRange{ProductionToneMapperAlgorithm::agX,
-            &ToneMapperParameters::agxMiddleGrayEv,
-            kMinimumAgxMiddleGrayEv, kMaximumAgxMiddleGrayEv},
-        ParameterRange{ProductionToneMapperAlgorithm::agX,
-            &ToneMapperParameters::agxContrast,
-            kMinimumAgxContrast, kMaximumAgxContrast},
-        ParameterRange{ProductionToneMapperAlgorithm::agX,
-            &ToneMapperParameters::agxHdrPurity,
-            kMinimumAgxHdrPurity, kMaximumAgxHdrPurity},
-        ParameterRange{ProductionToneMapperAlgorithm::agX,
-            &ToneMapperParameters::agxHdrShoulderPower,
-            kMinimumAgxHdrShoulderPower, kMaximumAgxHdrShoulderPower},
-        ParameterRange{ProductionToneMapperAlgorithm::gt7,
-            &ToneMapperParameters::gt7ToeStrength,
-            kMinimumGt7ToeStrength, kMaximumGt7ToeStrength},
-        ParameterRange{ProductionToneMapperAlgorithm::gt7,
-            &ToneMapperParameters::gt7ShoulderStart,
-            kMinimumGt7ShoulderStart, kMaximumGt7ShoulderStart},
-        ParameterRange{ProductionToneMapperAlgorithm::gt7,
-            &ToneMapperParameters::gt7ColorBlend,
-            kMinimumGt7ColorBlend, kMaximumGt7ColorBlend}};
-    for (const auto& range : parameterRanges)
+    for (const auto& range : kParameterRanges)
     {
         ToneMapperParameters parameters{};
         parameters.*range.member = range.minimum;

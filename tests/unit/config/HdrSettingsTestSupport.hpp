@@ -111,6 +111,11 @@ ShoulderPower=2.1
 ToeStrength=1.4
 ShoulderStart=0.55
 ColorBlend=0.25
+[OpenDRT]
+MiddleGrayNits=18.5
+Contrast=1.45
+ShadowToe=0.02
+Purity=0.75
 )ini";
     return text;
 }

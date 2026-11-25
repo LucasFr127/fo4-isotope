@@ -8,6 +8,7 @@
 #include "FO4Isotope/tonemap/Agx.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "FO4Isotope/tonemap/Gt7.hpp"
+#include "FO4Isotope/tonemap/OpenDrt.hpp"
 
 #include <algorithm>
 #include <array>
@@ -105,6 +106,13 @@ namespace {
         CreateGt7Transform(data.displayPeakNits, data.toneMapperParameters);
 }
 
+[[nodiscard]] OpenDrtTransformHandle PrepareOpenDrt(const OperatorLutData& data) noexcept
+{
+    return data.target == OperatorLutTarget::sdr ?
+        CreateSdrOpenDrtTransform(data.toneMapperParameters) :
+        CreateOpenDrtTransform(data.displayPeakNits, data.toneMapperParameters);
+}
+
 struct PreparedOperator
 {
     explicit PreparedOperator(const OperatorLutData& data) noexcept :
@@ -115,7 +123,9 @@ struct PreparedOperator
         agx(algorithm == ProductionToneMapperAlgorithm::agX ?
             PrepareAgx(data) : std::optional<AgxTransform>{}),
         gt7(algorithm == ProductionToneMapperAlgorithm::gt7 ?
-            PrepareGt7(data) : Gt7TransformHandle{})
+            PrepareGt7(data) : Gt7TransformHandle{}),
+        openDrt(algorithm == ProductionToneMapperAlgorithm::openDrt ?
+            PrepareOpenDrt(data) : OpenDrtTransformHandle{})
     {}
 
     ProductionToneMapperAlgorithm algorithm;
@@ -124,6 +134,7 @@ struct PreparedOperator
     Aces2TransformHandle aces2;
     std::optional<AgxTransform> agx;
     Gt7TransformHandle gt7;
+    OpenDrtTransformHandle openDrt;
 
     [[nodiscard]] bool IsValid() const noexcept
     {
@@ -132,12 +143,14 @@ struct PreparedOperator
         case ProductionToneMapperAlgorithm::aces2: return aces2 != nullptr;
         case ProductionToneMapperAlgorithm::agX: return agx.has_value();
         case ProductionToneMapperAlgorithm::gt7: return gt7 != nullptr;
+        case ProductionToneMapperAlgorithm::openDrt: return openDrt != nullptr;
         }
         return false;
     }
 
     [[nodiscard]] LinearRgb EvaluateNits(LinearRgb sceneLinear) const noexcept
     {
+        if (openDrt != nullptr) return EvaluateOpenDrtLutNits(*openDrt, sceneLinear);
         switch (algorithm)
         {
         case ProductionToneMapperAlgorithm::aces2:
@@ -152,12 +165,14 @@ struct PreparedOperator
         return {};
     }
 
-    // ACES2's SDR transform already emits Rec.709; AgX and GT7 emit BT.2020.
+    // ACES2's and OpenDRT's SDR transforms already emit Rec.709; AgX and GT7
+    // emit BT.2020.
     [[nodiscard]] LinearRgb Evaluate(LinearRgb sceneLinear) const noexcept
     {
         const auto nits = EvaluateNits(sceneLinear);
         if (target != OperatorLutTarget::sdr) return nits;
-        const auto bt709 = algorithm == ProductionToneMapperAlgorithm::aces2 ?
+        const auto bt709 = algorithm == ProductionToneMapperAlgorithm::aces2 ||
+                algorithm == ProductionToneMapperAlgorithm::openDrt ?
             nits : ConvertBt2020ToBt709(nits);
         const auto white = SdrOperatorWhiteNits(algorithm);
         return {bt709.red / white, bt709.green / white, bt709.blue / white};
@@ -175,7 +190,8 @@ struct PreparedOperator
 {
     return algorithm == ProductionToneMapperAlgorithm::aces2 ||
         algorithm == ProductionToneMapperAlgorithm::agX ||
-        algorithm == ProductionToneMapperAlgorithm::gt7;
+        algorithm == ProductionToneMapperAlgorithm::gt7 ||
+        algorithm == ProductionToneMapperAlgorithm::openDrt;
 }
 
 [[nodiscard]] bool IsValidPeak(double peak) noexcept
@@ -500,16 +516,23 @@ struct LatticeSampler
     return IsLutAlgorithm(algorithm) && ValidateSdrToneMapperParameters(algorithm, parameters);
 }
 
+// Whether the table's response lifts black, as a Punchy look and OpenDRT's
+// offset do.
+[[nodiscard]] bool LiftsBlack(const OperatorLutData& table) noexcept
+{
+    if (table.algorithm == ProductionToneMapperAlgorithm::openDrt) return true;
+    return table.algorithm == ProductionToneMapperAlgorithm::agX &&
+        AgxLookLiftsBlack(table.toneMapperParameters);
+}
+
 [[nodiscard]] bool EncodeCoefficients(const std::vector<LinearRgb>& nodes,
     OperatorLutData& result, OperatorLutCancellation cancellation)
 {
     constexpr std::size_t channels{4};
     result.textureEdge = result.edge + kOperatorLutCoefficientPadding;
     result.rgba16.reserve(nodes.size() * channels);
-    // Alpha is the shader's black endpoint switch: 0 for a look whose black is lifted.
-    const auto liftedBlack = result.algorithm == ProductionToneMapperAlgorithm::agX &&
-        AgxLookLiftsBlack(result.toneMapperParameters);
-    const auto alpha = FloatToHalf(liftedBlack ? 0.0F : 1.0F);
+    // Alpha is the shader's black endpoint switch: 0 for a lifted black.
+    const auto alpha = FloatToHalf(LiftsBlack(result) ? 0.0F : 1.0F);
     for (const auto value : nodes)
     {
         if ((result.rgba16.size() % (result.textureEdge * channels)) == 0U &&
@@ -552,7 +575,8 @@ double OperatorLutInputOffset(ProductionToneMapperAlgorithm algorithm) noexcept
     {
     case ProductionToneMapperAlgorithm::aces2:
     case ProductionToneMapperAlgorithm::agX:
-    case ProductionToneMapperAlgorithm::gt7: return 1.0 / 65536.0;
+    case ProductionToneMapperAlgorithm::gt7:
+    case ProductionToneMapperAlgorithm::openDrt: return 1.0 / 65536.0;
     }
     return 0.0;
 }
@@ -561,6 +585,7 @@ std::uint32_t OperatorLutEdge(
     ProductionToneMapperAlgorithm algorithm) noexcept
 {
     if (!IsLutAlgorithm(algorithm)) return 0U;
+    if (algorithm == ProductionToneMapperAlgorithm::openDrt) return kOpenDrtOperatorLutEdge;
     return IsAces2Algorithm(algorithm) ? kAces2OperatorLutEdge :
         (algorithm == ProductionToneMapperAlgorithm::agX ?
             kAgxOperatorLutEdge : kGt7OperatorLutEdge);
@@ -570,6 +595,7 @@ std::uint32_t SdrOperatorLutEdge(
     ProductionToneMapperAlgorithm algorithm) noexcept
 {
     if (!IsLutAlgorithm(algorithm)) return 0U;
+    if (algorithm == ProductionToneMapperAlgorithm::openDrt) return kSdrOpenDrtOperatorLutEdge;
     return IsAces2Algorithm(algorithm) ? kSdrAces2OperatorLutEdge :
         (algorithm == ProductionToneMapperAlgorithm::agX ?
             kSdrAgxOperatorLutEdge : kSdrGt7OperatorLutEdge);
@@ -850,6 +876,7 @@ double SdrOperatorWhiteNits(ProductionToneMapperAlgorithm algorithm) noexcept
     case ProductionToneMapperAlgorithm::aces2: return kAces2SdrPeakNits;
     case ProductionToneMapperAlgorithm::agX: return kAgxSdrPeakNits;
     case ProductionToneMapperAlgorithm::gt7: return kGt7SdrPaperWhiteNits;
+    case ProductionToneMapperAlgorithm::openDrt: return kOpenDrtSdrPeakNits;
     default: return 0.0;
     }
 }

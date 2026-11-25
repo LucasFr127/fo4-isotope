@@ -43,7 +43,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target0
     result = Fo4HdrApplyPerHue(result);
     // Grading retains scene-linear BT.709; the complete display operator owns
     // highlight convergence and the conversion to absolute linear BT.2020.
-    if (Fo4HdrProductionMode >= 1u && Fo4HdrProductionMode <= 3u)
+    if (Fo4HdrProductionMode >= 1u && Fo4HdrProductionMode <= 4u)
     {
         result = Fo4HdrSampleOperatorLut(OperatorLut, OperatorLutSampler,
             result, Fo4HdrProductionMode, Fo4HdrOperatorShaperAngleGain,

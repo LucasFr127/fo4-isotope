@@ -35,6 +35,7 @@ void RunRuntimeValidationTests();
 void RunAgxTests();
 void RunAgxLooksTests();
 void RunGt7Tests();
+void RunOpenDrtTests();
 void RunOperatorLutTests();
 void RunSdrOperatorLutTests();
 void RunToneMappingTests();

@@ -5,6 +5,7 @@
 #include "FO4Isotope/tonemap/Aces2.hpp"
 #include "FO4Isotope/tonemap/Agx.hpp"
 #include "FO4Isotope/tonemap/Gt7.hpp"
+#include "FO4Isotope/tonemap/OpenDrt.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 
 #include <array>
@@ -44,6 +45,7 @@ private:
     Aces2TransformHandle aces2_;
     std::optional<AgxTransform> agx_;
     Gt7TransformHandle gt7_;
+    OpenDrtTransformHandle openDrt_;
 };
 
 // Every limit compares unrounded values. The maximum of 3 follows the display

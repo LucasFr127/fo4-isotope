@@ -6,6 +6,7 @@
 #include "FO4Isotope/tonemap/Aces2.hpp"
 #include "FO4Isotope/tonemap/Agx.hpp"
 #include "FO4Isotope/tonemap/Gt7.hpp"
+#include "FO4Isotope/tonemap/OpenDrt.hpp"
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -173,6 +174,11 @@ MakeUnorm8Pixels(const std::array<Float4, kWidth>& samples)
         return fo4hdr::MapAgxToBt2020Nits(scene, displayPeakNits);
     case TestedToneMapper::gt7:
         return fo4hdr::MapGt7ToBt2020Nits(scene, displayPeakNits);
+    case TestedToneMapper::openDrt: {
+        const auto transform = fo4hdr::CreateOpenDrtTransform(displayPeakNits);
+        return transform ? fo4hdr::ContainBt2020Nits(
+            fo4hdr::EvaluateOpenDrtLutNits(*transform, scene), displayPeakNits) : fo4hdr::LinearRgb{};
+    }
     }
     return {};
 }
@@ -187,6 +193,8 @@ MakeUnorm8Pixels(const std::array<Float4, kWidth>& samples)
         return fo4hdr::ProductionToneMapperAlgorithm::agX;
     case TestedToneMapper::gt7:
         return fo4hdr::ProductionToneMapperAlgorithm::gt7;
+    case TestedToneMapper::openDrt:
+        return fo4hdr::ProductionToneMapperAlgorithm::openDrt;
     }
     return static_cast<fo4hdr::ProductionToneMapperAlgorithm>(0xFF);
 }
@@ -198,6 +206,7 @@ MakeUnorm8Pixels(const std::array<Float4, kWidth>& samples)
     case TestedToneMapper::aces2: return 1U;
     case TestedToneMapper::agX: return 2U;
     case TestedToneMapper::gt7: return 3U;
+    case TestedToneMapper::openDrt: return 4U;
     }
     return 0U;
 }

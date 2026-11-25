@@ -104,7 +104,7 @@ float3 Fo4HdrApplyNativeToneCurve(float3 color)
     return (1.0f / white) * curved;
 }
 
-// Mode 0 keeps the game's curve. Modes 1-3 read the selected operator's SDR
+// Mode 0 keeps the game's curve. Modes 1-4 read the selected operator's SDR
 // table, which takes the same scene value without the curve's exposure bias.
 float3 Fo4HdrApplySdrToneCurve(float3 color)
 {

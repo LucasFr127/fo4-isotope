@@ -585,7 +585,8 @@ void TestProductionConfiguration()
 
     for (const auto algorithm : {
              std::pair{"AgX", ProductionToneMapperAlgorithm::agX},
-             std::pair{"GT7", ProductionToneMapperAlgorithm::gt7}})
+             std::pair{"GT7", ProductionToneMapperAlgorithm::gt7},
+             std::pair{"OpenDRT", ProductionToneMapperAlgorithm::openDrt}})
     {
         text = ProductionConfiguration();
         Replace(text, "Algorithm=ACES2",
@@ -603,7 +604,8 @@ void TestProductionConfiguration()
         CheckAlgorithmName(retiredOrUnknown, HdrSettings{}.productionAlgorithm);
     for (const auto [name, algorithm] : {std::pair{"aces2", ProductionToneMapperAlgorithm::aces2},
              std::pair{"agx", ProductionToneMapperAlgorithm::agX},
-             std::pair{"gt7", ProductionToneMapperAlgorithm::gt7}})
+             std::pair{"gt7", ProductionToneMapperAlgorithm::gt7},
+             std::pair{"opendrt", ProductionToneMapperAlgorithm::openDrt}})
         CheckAlgorithmName(name, algorithm);
 
     CheckConfigurationPeak();

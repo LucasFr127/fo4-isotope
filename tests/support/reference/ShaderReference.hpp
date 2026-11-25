@@ -17,7 +17,8 @@ enum class TestedToneMapper
 {
     aces2,
     agX,
-    gt7
+    gt7,
+    openDrt
 };
 
 [[nodiscard]] std::array<std::array<std::uint16_t, 4>, kWidth>

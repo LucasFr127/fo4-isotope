@@ -195,7 +195,7 @@ float3 Fo4HdrSampleOperatorLut(
         shaperAngleGain + encoded * shaperParameters.y + shaperBias);
     float3 mapped = 0.0f;
     [branch]
-    if (productionMode >= 1u && productionMode <= 3u)
+    if (productionMode >= 1u && productionMode <= 4u)
     {
         // The immutable texture is exactly the padded lattice, so its size is
         // the edge and cannot disagree with the table it holds.
@@ -216,7 +216,8 @@ float3 Fo4HdrSampleOperatorLut(
     // The source operators' final display clamp belongs here, not at lattice
     // vertices: clipping first creates artificial interpolation knees.
 #if FO4HDR_SDR_OPERATOR_OUTPUT
-    // ACES2 clamps like its Rec.709 preset, and GT7 clips like its official sample.
+    // ACES2 and OpenDRT clamp like their Rec.709 presets, and GT7 clips like its
+    // official sample.
     if (productionMode == 2u) return Fo4HdrSdrDisplayGamut(mapped);
     return productionMode == 3u ? Fo4HdrSdrGt7Containment(mapped) : saturate(mapped);
 #else

@@ -237,10 +237,35 @@ struct SdrToneMapFixture
 {
     using Algorithm = fo4hdr::ProductionToneMapperAlgorithm;
     auto constants = NeutralSdrConstants();
-    constants.productionMode = lut.algorithm == Algorithm::aces2 ? 1U :
-        (lut.algorithm == Algorithm::agX ? 2U : 3U);
+    switch (lut.algorithm)
+    {
+    case Algorithm::aces2: constants.productionMode = 1U; break;
+    case Algorithm::agX: constants.productionMode = 2U; break;
+    case Algorithm::gt7: constants.productionMode = 3U; break;
+    case Algorithm::openDrt: constants.productionMode = 4U; break;
+    default: break;
+    }
     constants.displayPeakNits = static_cast<float>(lut.displayPeakNits);
     return constants;
+}
+
+// Modes 1-4 replace the curve with the operator's SDR table; the filter still
+// follows, and the depth-mask bypass still skips both.
+void VerifySdrOperatorPixels(SdrToneMapFixture& fixture, ID3D11Device& d3d)
+{
+    using Algorithm = fo4hdr::ProductionToneMapperAlgorithm;
+    for (const auto [algorithm, label] : {std::pair{Algorithm::aces2, "ACES2 operator"},
+             std::pair{Algorithm::agX, "AgX operator"}, std::pair{Algorithm::gt7, "GT7 operator"},
+             std::pair{Algorithm::openDrt, "OpenDRT operator"}})
+    {
+        const auto lut = fo4hdr::BuildSdrOperatorLut(algorithm);
+        FO4HDR_WARP_CHECK(lut.IsValid());
+        if (!lut.IsValid()) continue;
+        const auto table = CreateOperatorLut(d3d, lut);
+        const auto constants = OperatorSdrConstants(lut);
+        fixture.Run({label, constants, 0.02F, false, &lut, table.srv.Get()});
+        fixture.Run({"operator bypass", constants, 0.02F, true, &lut, table.srv.Get()});
+    }
 }
 
 void VerifySdrToneMapPixelShaders(Device& device, ID3D11VertexShader* vertexShader,
@@ -297,21 +322,7 @@ void VerifySdrToneMapPixelShaders(Device& device, ID3D11VertexShader* vertexShad
     auto combined = NeutralSdrConstants();
     SetImageControlLanes(combined, chain);
     fixture.Run({"combined controls", combined, 0.02F, false, nullptr, nullptr, nullptr, &chain});
-    // Modes 1-3 replace the curve with the operator's SDR table; the filter
-    // still follows, and the depth-mask bypass still skips both.
-    for (const auto algorithm : {fo4hdr::ProductionToneMapperAlgorithm::aces2,
-             fo4hdr::ProductionToneMapperAlgorithm::agX, fo4hdr::ProductionToneMapperAlgorithm::gt7})
-    {
-        const auto lut = fo4hdr::BuildSdrOperatorLut(algorithm);
-        FO4HDR_WARP_CHECK(lut.IsValid());
-        if (!lut.IsValid()) continue;
-        const auto table = CreateOperatorLut(d3d, lut);
-        const auto constants = OperatorSdrConstants(lut);
-        constexpr std::array labels{"ACES2 operator", "AgX operator", "GT7 operator"};
-        fixture.Run({labels[static_cast<std::size_t>(algorithm)], constants, 0.02F, false,
-            &lut, table.srv.Get()});
-        fixture.Run({"operator bypass", constants, 0.02F, true, &lut, table.srv.Get()});
-    }
+    VerifySdrOperatorPixels(fixture, d3d);
 }
 
 [[nodiscard]] Texture3D CreateUniformLut(ID3D11Device& device, Float4 code)

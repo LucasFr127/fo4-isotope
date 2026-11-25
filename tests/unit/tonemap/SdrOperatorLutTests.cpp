@@ -226,6 +226,10 @@ void RunSdrOperatorLutTests()
     const auto punchyLut = BuildSdrOperatorLut(ProductionToneMapperAlgorithm::agX, punchy);
     FO4HDR_CHECK(punchyLut.IsValid());
     if (punchyLut.IsValid()) CheckSdrNeutral(punchyLut);
+    // OpenDRT lifts black too; its table meets the same neutral bounds.
+    const auto openDrtLut = BuildSdrOperatorLut(ProductionToneMapperAlgorithm::openDrt);
+    FO4HDR_CHECK(openDrtLut.IsValid());
+    if (openDrtLut.IsValid()) CheckSdrNeutral(openDrtLut);
 }
 
 }  // namespace fo4hdr::tests

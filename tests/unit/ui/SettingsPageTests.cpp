@@ -168,6 +168,29 @@ void TestOperatorGroupLabel()
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::aces2, AgxLook::punchy) ==
         "ACES 2 Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::gt7, AgxLook::standard) == "GT7 Settings");
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::standard) == "OpenDRT Settings");
+}
+
+// Both profiles list OpenDRT, and its rows show only while it is selected; SDR
+// has no Purity row.
+void TestOpenDrtRows()
+{
+    for (const bool sdr : {false, true})
+    {
+        TestPage toneMapping(BuildToneMappingPage, sdr);
+        const auto& rows = toneMapping.Group("tone-mapper").settings;
+        const auto method = std::ranges::find(rows, "method", &dmui::SettingDescriptor::id);
+        FO4HDR_CHECK(method != rows.end());
+        if (method == rows.end()) continue;
+        const auto& options = std::get<dmui::ChoiceSettingControl>(method->control).options;
+        FO4HDR_CHECK(std::ranges::find(options, "opendrt", &dmui::ChoiceSettingOption::value) != options.end());
+        FO4HDR_CHECK(std::ranges::none_of(toneMapping.RowIds("tone-mapper-settings"),
+            [](const std::string& id) { return id.starts_with("opendrt"); }));
+        toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::openDrt;
+        Ids expected{"opendrt-middle-gray", "opendrt-contrast", "opendrt-toe"};
+        if (!sdr) expected.push_back("opendrt-purity");
+        FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings") == expected);
+    }
 }
 
 // A row that depends on another stays visible and is disabled with a note while
@@ -263,6 +286,7 @@ void TestSettingsPages()
 {
     TestColorPageStructure();
     TestOperatorGroupLabel();
+    TestOpenDrtRows();
     TestDisabledDependents();
     TestResetAllReachesDisabledRows();
     TestResetAllReachesSwitchedRows();

@@ -48,7 +48,7 @@ struct SweepControl
     double minimum, maximum, ticksPerUnit;
 };
 
-constexpr std::array<SweepControl, 9> kHdrSweepControls{{
+constexpr std::array<SweepControl, 13> kHdrSweepControls{{
     {Algorithm::aces2, "Look Intensity", [](Parameters &p) -> double & { return p.acesLookIntensity; },
      fo4hdr::kMinimumAcesLookIntensity, fo4hdr::kMaximumAcesLookIntensity, 100.0},
     {Algorithm::aces2, "Shadow Lift", [](Parameters &p) -> double & { return p.acesShadowLift; },
@@ -67,11 +67,19 @@ constexpr std::array<SweepControl, 9> kHdrSweepControls{{
      fo4hdr::kMinimumGt7ShoulderStart, fo4hdr::kMaximumGt7ShoulderStart, 1000.0},
     {Algorithm::gt7, "Color Blend", [](Parameters &p) -> double & { return p.gt7ColorBlend; },
      fo4hdr::kMinimumGt7ColorBlend, fo4hdr::kMaximumGt7ColorBlend, 100.0},
+    {Algorithm::openDrt, "Middle Gray", [](Parameters &p) -> double & { return p.openDrtMiddleGrayNits; },
+     fo4hdr::kMinimumOpenDrtMiddleGrayNits, fo4hdr::kMaximumOpenDrtMiddleGrayNits, 10.0},
+    {Algorithm::openDrt, "Curve Contrast", [](Parameters &p) -> double & { return p.openDrtContrast; },
+     fo4hdr::kMinimumOpenDrtContrast, fo4hdr::kMaximumOpenDrtContrast, 100.0},
+    {Algorithm::openDrt, "Shadow Toe", [](Parameters &p) -> double & { return p.openDrtShadowToe; },
+     fo4hdr::kMinimumOpenDrtShadowToe, fo4hdr::kMaximumOpenDrtShadowToe, 1000.0},
+    {Algorithm::openDrt, "Purity", [](Parameters &p) -> double & { return p.openDrtHdrPurity; },
+     fo4hdr::kMinimumOpenDrtHdrPurity, fo4hdr::kMaximumOpenDrtHdrPurity, 100.0},
 }};
 
-// SDR has no Highlight Shoulder, keeps AgX Middle Gray at or below neutral and
-// lets GT7's shoulder start where its toe ends.
-constexpr std::array<SweepControl, 8> kSdrSweepControls{{
+// SDR has no Highlight Shoulder or OpenDRT Purity, keeps AgX Middle Gray at or
+// below neutral and lets GT7's shoulder start where its toe ends.
+constexpr std::array<SweepControl, 11> kSdrSweepControls{{
     kHdrSweepControls[0],
     kHdrSweepControls[1],
     {Algorithm::agX, "Middle Gray", [](Parameters &p) -> double & { return p.agxMiddleGrayEv; },
@@ -82,6 +90,9 @@ constexpr std::array<SweepControl, 8> kSdrSweepControls{{
     {Algorithm::gt7, "Shoulder Start", [](Parameters &p) -> double & { return p.gt7ShoulderStart; },
      fo4hdr::kMinimumSdrGt7ShoulderStart, fo4hdr::kMaximumGt7ShoulderStart, 1000.0},
     kHdrSweepControls[8],
+    kHdrSweepControls[9],
+    kHdrSweepControls[10],
+    kHdrSweepControls[11],
 }};
 
 using fo4hdr::AgxLook;
@@ -299,7 +310,7 @@ struct EdgeSubject
 std::vector<EdgeSubject> SelectedSubjects(OperatorLutTarget target, std::string_view only)
 {
     std::vector<EdgeSubject> subjects;
-    for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7})
+    for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7, Algorithm::openDrt})
         if (Selected(only, algorithm))
             subjects.push_back({algorithm, target, AgxLook::standard});
     if (Selected(only, Algorithm::agX))

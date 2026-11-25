@@ -28,7 +28,9 @@ enum class ProductionToneMapperAlgorithm : std::uint8_t
     agX,
     gt7,
     // SDR profile only: the game's own tone curve.
-    native
+    native,
+    // OpenDRT's Standard look.
+    openDrt
 };
 
 // SDR profile choices: the game's curve and each operator whose SDR
@@ -37,7 +39,8 @@ enum class ProductionToneMapperAlgorithm : std::uint8_t
     ProductionToneMapperAlgorithm algorithm) noexcept
 {
     using enum ProductionToneMapperAlgorithm;
-    return algorithm == native || algorithm == aces2 || algorithm == agX || algorithm == gt7;
+    return algorithm == native || algorithm == aces2 || algorithm == agX || algorithm == gt7 ||
+        algorithm == openDrt;
 }
 
 // AgX looks. The standard look, "Default" in the menu and INI, is
@@ -122,6 +125,16 @@ inline constexpr double kMaximumGt7ShoulderStart{0.60};
 inline constexpr double kMinimumSdrGt7ShoulderStart{0.216};
 inline constexpr double kMinimumGt7ColorBlend{0.0};
 inline constexpr double kMaximumGt7ColorBlend{1.0};
+// OpenDRT's Display Grey Luminance, Contrast, Toe and HDR Purity, at upstream's
+// slider ranges.
+inline constexpr double kMinimumOpenDrtMiddleGrayNits{3.0};
+inline constexpr double kMaximumOpenDrtMiddleGrayNits{25.0};
+inline constexpr double kMinimumOpenDrtContrast{1.0};
+inline constexpr double kMaximumOpenDrtContrast{2.0};
+inline constexpr double kMinimumOpenDrtShadowToe{0.0};
+inline constexpr double kMaximumOpenDrtShadowToe{0.1};
+inline constexpr double kMinimumOpenDrtHdrPurity{0.0};
+inline constexpr double kMaximumOpenDrtHdrPurity{1.0};
 inline constexpr double kMinimumImageAdjustment{-100.0};
 inline constexpr double kMaximumImageAdjustment{100.0};
 // Shadow and Highlight Contrast stop at slope 0.71: at 0.5 their two-stop masks
@@ -214,8 +227,15 @@ struct ToneMapperParameters
     // The selected AgX look; the agx* values above are the standard look's.
     AgxLook agxLook{AgxLook::standard};
     std::array<AgxLookParameters, kAgxLookCount - 1> agxLooks{kDefaultAgxLooks};
-    // ACES 2's Shadow Lift comes last so positional initializers keep their fields.
+    // Later settings come last so positional initializers keep their fields.
     double acesShadowLift{kDefaultAcesShadowLift};
+    // OpenDRT's, at the Standard look's values: middle gray in nits at a 100-nit
+    // peak, which HDR raises with the peak, and HDR Purity, which has no effect
+    // at the SDR white.
+    double openDrtMiddleGrayNits{10.0};
+    double openDrtContrast{1.66};
+    double openDrtShadowToe{0.003};
+    double openDrtHdrPurity{0.5};
     bool operator==(const ToneMapperParameters&) const = default;
 };
 
@@ -254,6 +274,15 @@ constexpr void CopySelectedAgxParameters(
     destination.agxHdrShoulderPower = source.agxHdrShoulderPower;
 }
 
+constexpr void CopyOpenDrtParameters(
+    const ToneMapperParameters& source, ToneMapperParameters& destination) noexcept
+{
+    destination.openDrtMiddleGrayNits = source.openDrtMiddleGrayNits;
+    destination.openDrtContrast = source.openDrtContrast;
+    destination.openDrtShadowToe = source.openDrtShadowToe;
+    destination.openDrtHdrPurity = source.openDrtHdrPurity;
+}
+
 // SDR operator defaults, tuned in game separately from the HDR defaults.
 inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
     .acesLookIntensity = 0.45,
@@ -278,6 +307,9 @@ inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
         active.gt7ToeStrength = parameters.gt7ToeStrength;
         active.gt7ShoulderStart = parameters.gt7ShoulderStart;
         active.gt7ColorBlend = parameters.gt7ColorBlend;
+        break;
+    case ProductionToneMapperAlgorithm::openDrt:
+        CopyOpenDrtParameters(parameters, active);
         break;
     default:
         break;

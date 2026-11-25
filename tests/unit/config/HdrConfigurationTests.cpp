@@ -147,16 +147,17 @@ void TestExpectedDefaultConfiguration()
 void TestReleasedConfigurationUpgrade()
 {
     // [General] HostedPresentation, [Performance] RenderPrecision, the AgX Punchy look,
-    // ACES 2's Shadow Lift, the three contrast keys, the Colors page's 18 keys and
-    // Per Hue's three Selection keys came after 1.3.2, so every released INI adds
-    // them: Look and ShadowLift in both profiles and Punchy's section, its SDR twin
-    // without ShoulderPower, and the contrast, Colors and Selection keys in both
-    // profiles.
+    // ACES 2's Shadow Lift, the three contrast keys, the Colors page's 18 keys,
+    // Per Hue's three Selection keys and OpenDRT came after 1.3.2, so every
+    // released INI adds them: Look and ShadowLift in both profiles and Punchy's
+    // section, its SDR twin without ShoulderPower, the contrast, Colors and
+    // Selection keys in both profiles, and OpenDRT's section with its SDR twin
+    // without Purity.
     // Every released INI also has ContrastLookStrength and ColorResponse, now
     // LookIntensity and Purity, Selective Color's 23 keys, now Per Hue's, and
     // VanillaColorGradingStrength, now both Grade keys, in both profiles.
     auto upgradeRepairs = RepairCounts{};
-    upgradeRepairs[static_cast<std::size_t>(added)] = 2 + 2 + 2 + 11 + 6 + 36 + 6;
+    upgradeRepairs[static_cast<std::size_t>(added)] = 2 + 2 + 2 + 11 + 6 + 36 + 6 + 7;
     upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =
@@ -286,7 +287,8 @@ void TestSdrProfileAlgorithms()
     // SDR offers the vanilla curve plus each operator once it is selectable.
     for (const auto [name, algorithm] : {std::pair{"ACES2", ProductionToneMapperAlgorithm::aces2},
              std::pair{"AgX", ProductionToneMapperAlgorithm::agX},
-             std::pair{"GT7", ProductionToneMapperAlgorithm::gt7}})
+             std::pair{"GT7", ProductionToneMapperAlgorithm::gt7},
+             std::pair{"OpenDRT", ProductionToneMapperAlgorithm::openDrt}})
         FO4HDR_CHECK(sdr("[SdrToneMapper]\nAlgorithm=" + std::string(name) + "\n")
             .productionAlgorithm == (IsSelectableSdrToneMapper(algorithm) ? algorithm :
                 ProductionToneMapperAlgorithm::native));
@@ -609,12 +611,27 @@ void TestFormerGradingStrength()
     FO4HDR_CHECK(ExtraRepairs(current, dropped) == 1);
 }
 
+namespace {
+
+// OpenDRT's Middle Gray, Contrast, Shadow Toe and Purity added to positional values.
+[[nodiscard]] ToneMapperParameters WithOpenDrt(
+    ToneMapperParameters parameters, const std::array<double, 4>& openDrt) noexcept
+{
+    parameters.openDrtMiddleGrayNits = openDrt[0];
+    parameters.openDrtContrast = openDrt[1];
+    parameters.openDrtShadowToe = openDrt[2];
+    parameters.openDrtHdrPurity = openDrt[3];
+    return parameters;
+}
+
+}  // namespace
+
 void TestToneMapperConfigurationRanges()
 {
     for (const auto parameters : {
-             ToneMapperParameters{0.0, -0.5, 2.2, 0.25, 1.75, 1.0, 0.35, 0.0},
-             ToneMapperParameters{1.0, 0.5, 3.0, 0.6, 2.25, 1.5, 0.6, 1.0},
-             ToneMapperParameters{0.5, 0.4, 2.3, 0.3, 2.2, 1.2, 0.5, 0.9}})
+             WithOpenDrt({0.0, -0.5, 2.2, 0.25, 1.75, 1.0, 0.35, 0.0}, {3.0, 1.0, 0.0, 0.0}),
+             WithOpenDrt({1.0, 0.5, 3.0, 0.6, 2.25, 1.5, 0.6, 1.0}, {25.0, 2.0, 0.1, 1.0}),
+             WithOpenDrt({0.5, 0.4, 2.3, 0.3, 2.2, 1.2, 0.5, 0.9}, {12.5, 1.5, 0.05, 0.25})})
     {
         HdrSettings settings;
         settings.toneMapperParameters = parameters;
@@ -725,6 +742,10 @@ void TestExtendedConfiguration()
     FO4HDR_CHECK(parsed.value.toneMapperParameters.gt7ToeStrength == 1.4);
     FO4HDR_CHECK(parsed.value.toneMapperParameters.gt7ShoulderStart == 0.55);
     FO4HDR_CHECK(parsed.value.toneMapperParameters.gt7ColorBlend == 0.25);
+    FO4HDR_CHECK(parsed.value.toneMapperParameters.openDrtMiddleGrayNits == 18.5);
+    FO4HDR_CHECK(parsed.value.toneMapperParameters.openDrtContrast == 1.45);
+    FO4HDR_CHECK(parsed.value.toneMapperParameters.openDrtShadowToe == 0.02);
+    FO4HDR_CHECK(parsed.value.toneMapperParameters.openDrtHdrPurity == 0.75);
     FO4HDR_CHECK(!parsed.value.developerMode);
     FO4HDR_CHECK(parsed.value.videoWhiteNits == 250.0);
     FO4HDR_CHECK(parsed.value.contrast == -25.0);
@@ -1025,6 +1046,8 @@ void TestConfigurationRangeRepairs()
              "ValueMask=-101",
              "BloomStrength=-1",
              "BloomStrength=100.01",
+             "MiddleGrayNits=25.1",
+             "ShadowToe=nan",
              "DisplayPeakNits=1e70"})
     {
         auto text = ExtendedProductionConfiguration();

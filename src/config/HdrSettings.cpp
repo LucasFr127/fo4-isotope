@@ -231,6 +231,17 @@ bool ValidateGt7Parameters(const ToneMapperParameters& parameters,
                 kMinimumGt7ColorBlend, kMaximumGt7ColorBlend);
 }
 
+bool ValidateOpenDrtParameters(const ToneMapperParameters& parameters) noexcept
+{
+    return InRange(parameters.openDrtMiddleGrayNits,
+                   kMinimumOpenDrtMiddleGrayNits, kMaximumOpenDrtMiddleGrayNits) &&
+            InRange(parameters.openDrtContrast, kMinimumOpenDrtContrast, kMaximumOpenDrtContrast) &&
+            InRange(parameters.openDrtShadowToe,
+                kMinimumOpenDrtShadowToe, kMaximumOpenDrtShadowToe) &&
+            InRange(parameters.openDrtHdrPurity,
+                kMinimumOpenDrtHdrPurity, kMaximumOpenDrtHdrPurity);
+}
+
 }  // namespace
 
 bool ValidateToneMapperParameters(
@@ -247,6 +258,8 @@ bool ValidateToneMapperParameters(
         return ValidateAgxParameters(parameters);
     case ProductionToneMapperAlgorithm::gt7:
         return ValidateGt7Parameters(parameters);
+    case ProductionToneMapperAlgorithm::openDrt:
+        return ValidateOpenDrtParameters(parameters);
     default:
         return false;
     }
@@ -279,7 +292,8 @@ HdrSettingsValidationError ValidateToneMappers(
     const HdrSettings& settings, bool sdrProfile) noexcept
 {
     constexpr std::array algorithms{ProductionToneMapperAlgorithm::aces2,
-        ProductionToneMapperAlgorithm::agX, ProductionToneMapperAlgorithm::gt7};
+        ProductionToneMapperAlgorithm::agX, ProductionToneMapperAlgorithm::gt7,
+        ProductionToneMapperAlgorithm::openDrt};
     const auto selected = settings.productionAlgorithm;
     const auto supported = sdrProfile ? IsSelectableSdrToneMapper(selected) :
         std::ranges::find(algorithms, selected) != algorithms.end();

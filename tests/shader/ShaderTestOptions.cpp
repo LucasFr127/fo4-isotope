@@ -37,7 +37,7 @@ bool ShaderTestOptions::Parse(int argumentCount, char** arguments)
         if (ParseValue(argument, {arguments, static_cast<std::size_t>(argumentCount)}, index)) continue;
         std::cerr << "Usage: fo4hdr-shader-tests [--hardware [--adapter <index>]] [--debug-layer] "
                      "[--ae-runtime|--ng-runtime] "
-                     "[--list|--filter <section> [--operator <ACES2|AgX|GT7>]] "
+                     "[--list|--filter <section> [--operator <ACES2|AgX|GT7|OpenDRT>]] "
                      "[--presentation-benchmark|--overlay-benchmark|--operator-lut-benchmark|"
                      "--grade-benchmark|--armor-encoded-only|--armor-encoded-benchmark]\n";
         return false;
@@ -60,7 +60,7 @@ bool ShaderTestOptions::ParseValue(std::string_view argument, std::span<char*> a
 bool ShaderTestOptions::UnknownOperator() const
 {
     // The names the qualification runs print.
-    constexpr std::array<std::string_view, 3> names{"ACES2", "AgX", "GT7"};
+    constexpr std::array<std::string_view, 4> names{"ACES2", "AgX", "GT7", "OpenDRT"};
     return !operatorName.empty() && std::ranges::find(names, operatorName) == names.end();
 }
 std::optional<unsigned> ShaderTestOptions::AdapterIndex() const
@@ -100,7 +100,7 @@ bool ShaderTestOptions::ValidateModes() const
         {debugLayer && Benchmark(), "Benchmarks require the debug layer disabled.\n"},
         {list && filtering, "--list and --filter are mutually exclusive.\n"},
         {SelectionConflicts(), "Selection and benchmark/armor-only modes are mutually exclusive.\n"},
-        {UnknownOperator(), "--operator takes ACES2, AgX or GT7.\n"},
+        {UnknownOperator(), "--operator takes ACES2, AgX, GT7 or OpenDRT.\n"},
         {!operatorName.empty() && !filtering, "--operator needs --filter.\n"},
         {InvalidAdapter(), "--adapter takes a DXGI adapter index.\n"},
         {!adapter.empty() && !hardware, "--adapter needs --hardware.\n"}};

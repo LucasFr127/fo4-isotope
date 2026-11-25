@@ -285,7 +285,7 @@ struct ShippingShaderRun
             return 0;
         }
         std::cout << "shipping HDR10, ACES 2, "
-                     "AgX, GT7, CreativeGradeLut, UI, Video, FXAA, "
+                     "AgX, GT7, OpenDRT, CreativeGradeLut, UI, Video, FXAA, "
                      "and both temporal variants passed on "
                   << AdapterName() << '\n';
         return 0;
