@@ -266,6 +266,22 @@ function Assert-Fo4HdrImageControlAuthorities {
     Assert-Fo4HdrOklabGamutClippingAuthority
 }
 
+# OpenDRT, the GPL-3.0-only source of the OpenDRT tone mapper.
+function Assert-Fo4HdrOpenDrtAuthority {
+    Assert-Fo4HdrPinnedAdaptation "OpenDRT" $lock.openDrt ([ordered]@{
+            status = "adapted"
+            sourceRepository = "https://github.com/jedypod/open-display-transform.git"
+            sourceCommit = "d6e81ea69be2bea68ad93fc08bf4b711d1460395"
+            license = "GPL-3.0-only"
+            licensePath = "LICENSE"
+            licenseSha256 = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+        }) @(
+        @{ Path = "display-transforms/opendrt/OpenDRT.dctl"
+            Sha256 = "645ba89745691742c5403f8de5964b5934cd1c59bf06fb1f1a1f6b45f54830a1" })
+    Assert-Fo4HdrNoticeIdentities "OpenDRT" @(
+        "OpenDRT v1.1.0, written by Jed Smith", "https://github.com/jedypod/open-display-transform")
+}
+
 function Assert-Fo4HdrGt7SourceFiles {
     foreach ($requiredPath in @(
             $gt7SourceRelative,

@@ -497,6 +497,7 @@ $projectSpdxId =
 "LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions"
 
 Assert-Fo4HdrProductionSourceLicenseSelfTests
+Assert-Fo4HdrImportedOnlySourceLicenseSelfTests
 
 $noticesText = Get-Content (
     Join-Path $auditRoot "THIRD_PARTY_NOTICES.md"
@@ -539,6 +540,8 @@ if ($lock.gt7.status -eq "imported" -and
 Assert-Fo4HdrSmoothTetraAuthority
 
 Assert-Fo4HdrImageControlAuthorities
+
+Assert-Fo4HdrOpenDrtAuthority
 
 $expectedGplHash =
 "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"

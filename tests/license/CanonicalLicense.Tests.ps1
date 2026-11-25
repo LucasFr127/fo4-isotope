@@ -16,6 +16,27 @@ function Assert-Fo4HdrImageControlRejects([string]$Change) {
     if (-not $rejected) { throw "The image-control authority accepted a changed $Change." }
 }
 
+# The OpenDRT pin accepts the lock and notice as they are and rejects any change.
+function Test-Fo4HdrOpenDrtAuthority([string]$LockText, [string]$NoticesSource) {
+    $script:noticesText = $NoticesSource
+    $script:lock = $LockText | ConvertFrom-Json
+    Assert-Fo4HdrOpenDrtAuthority
+    foreach ($case in @("hash", "commit", "file", "license", "notice")) {
+        $script:lock = $LockText | ConvertFrom-Json
+        $script:noticesText = $NoticesSource
+        switch ($case) {
+            "hash" { $script:lock.openDrt.sourceFiles[0].sha256 = "0" * 64 }
+            "commit" { $script:lock.openDrt.sourceCommit = "0" * 40 }
+            "file" { $script:lock.openDrt.sourceFiles = @() }
+            "license" { $script:lock.openDrt.license = "GPL-3.0-or-later" }
+            "notice" { $script:noticesText = $NoticesSource.Replace("written by Jed Smith", "") }
+        }
+        $rejected = $false
+        try { Assert-Fo4HdrOpenDrtAuthority } catch { $rejected = $true }
+        if (-not $rejected) { throw "The OpenDRT authority accepted a changed $case." }
+    }
+}
+
 $tempRoot = Join-Path `
     ([IO.Path]::GetTempPath()) `
     ("FO4Isotope-license-tests-" + [Guid]::NewGuid().ToString("N"))
@@ -84,6 +105,8 @@ try {
         $noticesText = $noticesSource.Replace($line, "")
         Assert-Fo4HdrImageControlRejects "notice: $line"
     }
+
+    Test-Fo4HdrOpenDrtAuthority $lockText $noticesSource
 }
 finally {
     if (Test-Path -LiteralPath $tempRoot) {

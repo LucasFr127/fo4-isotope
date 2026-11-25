@@ -44,7 +44,7 @@ function Assert-Fo4HdrImportedSource {
     if (-not $copyright -or -not $gitOrigin) {
         throw "Imported source lacks retained copyright or pinned origin: $RelativePath"
     }
-    if ($LicenseExpression -match '\b(?:GPL-3\.0-or-later|Apache-2\.0)\b' -and
+    if ($LicenseExpression -match '\b(?:GPL-3\.0-(?:only|or-later)|Apache-2\.0)\b' -and
         $Text -notmatch '(?i)\bmodif(?:ied|ication|ications)\b') {
         throw "Imported source lacks a modification notice: $RelativePath"
     }
@@ -203,6 +203,21 @@ function Assert-Fo4HdrProductionSourceLicenseSelfTests {
         Assert-Fo4HdrRejectedSourceLicense $case
     }
     Assert-Fo4HdrClientSourceLicenseSelfTests
+}
+
+# An imported GPL-3.0-only file, such as the OpenDRT adaptation, carries its
+# pinned origin, retained copyright and a modification notice.
+function Assert-Fo4HdrImportedOnlySourceLicenseSelfTests {
+    $spdx = 'SPDX-'
+    $imported = @(
+        "// ${spdx}License-Identifier: GPL-3.0-only",
+        "// ${spdx}FileCopyrightText: Upstream Author",
+        '// Upstream: org/repo@0123456789abcdef0123456789abcdef01234567/source.dctl',
+        '// Modified by FO4Isotope'
+    ) -join "`n"
+    Assert-Fo4HdrProductionSourceLicense 'src/imported.cpp' $imported
+    Assert-Fo4HdrRejectedSourceLicense @{ name = 'GPL-3.0-only import without a modification notice'
+        path = 'src/imported.cpp'; text = $imported.Replace('// Modified by FO4Isotope', '') }
 }
 
 function Assert-Fo4HdrClientSourceLicenseSelfTests {

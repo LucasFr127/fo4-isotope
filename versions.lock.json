@@ -175,6 +175,20 @@
     "expectedSha256": "94df7e7e310b9423ebb5aaaa29416f376ebbae66e0948fb259f8688314b29822",
     "importedSha256": "94df7e7e310b9423ebb5aaaa29416f376ebbae66e0948fb259f8688314b29822"
   },
+  "openDrt": {
+    "status": "adapted",
+    "sourceRepository": "https://github.com/jedypod/open-display-transform.git",
+    "sourceCommit": "d6e81ea69be2bea68ad93fc08bf4b711d1460395",
+    "license": "GPL-3.0-only",
+    "licensePath": "LICENSE",
+    "licenseSha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "sourceFiles": [
+      {
+        "path": "display-transforms/opendrt/OpenDRT.dctl",
+        "sha256": "645ba89745691742c5403f8de5964b5934cd1c59bf06fb1f1a1f6b45f54830a1"
+      }
+    ]
+  },
   "smoothTetraSelectiveColor": {
     "status": "adapted",
     "sourceRepository": "https://github.com/thatcherfreeman/utility-dctls.git",
