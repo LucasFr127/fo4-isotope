@@ -169,10 +169,15 @@ void TestOperatorGroupLabel()
         "ACES 2 Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::gt7, AgxLook::standard) == "GT7 Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::standard) == "OpenDRT Settings");
+    toneMapping.draft.toneMapperParameters.openDrtLook = OpenDrtLook::umbra;
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::punchy) ==
+        "OpenDRT (Umbra) Settings");
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::standard) == "AgX Settings");
 }
 
 // Both profiles list OpenDRT, and its rows show only while it is selected; SDR
-// has no Purity row.
+// has no Purity row. Its Look replaces the unavailable one, and each look shows
+// its own copy of the rows after a Look Intensity, which Standard has none of.
 void TestOpenDrtRows()
 {
     for (const bool sdr : {false, true})
@@ -190,6 +195,15 @@ void TestOpenDrtRows()
         Ids expected{"opendrt-middle-gray", "opendrt-contrast", "opendrt-toe"};
         if (!sdr) expected.push_back("opendrt-purity");
         FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings") == expected);
+        const auto lookRows = toneMapping.RowIds("tone-mapper");
+        FO4HDR_CHECK(std::ranges::find(lookRows, "opendrt-look") != lookRows.end());
+        FO4HDR_CHECK(std::ranges::find(lookRows, "look-unavailable") == lookRows.end());
+        FO4HDR_CHECK(toneMapping.Enabled("opendrt-look") == IsSelectableOpenDrtLook(OpenDrtLook::arriba, sdr));
+        toneMapping.draft.toneMapperParameters.openDrtLook = OpenDrtLook::umbra;
+        Ids umbra{"opendrt-umbra-look-intensity", "opendrt-umbra-middle-gray", "opendrt-umbra-contrast",
+            "opendrt-umbra-toe"};
+        if (!sdr) umbra.push_back("opendrt-umbra-purity");
+        FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings") == umbra);
     }
 }
 

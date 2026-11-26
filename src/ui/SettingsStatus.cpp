@@ -165,15 +165,18 @@ const char* SettingsOperatorDisplayName(ProductionToneMapperAlgorithm algorithm)
         "ACES 2" : ToString(algorithm).data();
 }
 
-const char* SettingsOperatorDisplayName(
-    ProductionToneMapperAlgorithm algorithm, AgxLook look) noexcept
+const char* SettingsOperatorDisplayName(ProductionToneMapperAlgorithm algorithm,
+    AgxLook look, OpenDrtLook openDrtLook) noexcept
 {
-    if (algorithm != ProductionToneMapperAlgorithm::agX) return SettingsOperatorDisplayName(algorithm);
-    switch (look)
-    {
-    case AgxLook::punchy: return "AgX (Punchy)";
-    default: return SettingsOperatorDisplayName(algorithm);
-    }
+    constexpr std::array<const char*, kOpenDrtLookCount> openDrtNames{"OpenDRT",
+        "OpenDRT (Arriba)", "OpenDRT (Sylvan)", "OpenDRT (Colorful)", "OpenDRT (Aery)",
+        "OpenDRT (Dystopic)", "OpenDRT (Umbra)"};
+    const auto openDrtIndex = static_cast<std::size_t>(openDrtLook);
+    if (algorithm == ProductionToneMapperAlgorithm::agX && look == AgxLook::punchy)
+        return "AgX (Punchy)";
+    if (algorithm == ProductionToneMapperAlgorithm::openDrt && openDrtIndex < openDrtNames.size())
+        return openDrtNames[openDrtIndex];
+    return SettingsOperatorDisplayName(algorithm);
 }
 
 const char* HdrRequestStatus(bool hdrEnabled, const SettingsMenuView& view) noexcept

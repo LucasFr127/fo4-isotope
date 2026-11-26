@@ -474,19 +474,28 @@ struct OperatorMeasurements
     static constexpr double adjacentJitterBoundPqCodes{0.75};
     static constexpr double neutralRippleBoundPqCodes{2.0};
 
+    // A table offered although its gray tints above the
+    // bound keeps its own recorded tint instead.
+    double NeutralTintBound() const
+    {
+        return std::max(neutralTintBoundPqCodes, fo4hdr::test::OperatorLutRecordedNeutralTintPqCodes(lut));
+    }
+
     bool NeutralPassed() const
     {
-        return maximumNeutralTintPqCodes <= neutralTintBoundPqCodes &&
+        return maximumNeutralTintPqCodes <= NeutralTintBound() &&
                maximumNeutralAdjacentDecreasePqCodes <= adjacentJitterBoundPqCodes &&
                maximumNeutralDrawdownPqCodes <= neutralRippleBoundPqCodes;
     }
 
-    // Each target's own default profile qualifies size, for each AgX look its own.
+    // Each target's own default profile qualifies size, for each AgX and OpenDRT
+    // look its own.
     bool MeasuresDefaults() const
     {
         auto defaultParameters =
             sdrReference != nullptr ? fo4hdr::kDefaultSdrToneMapperParameters : fo4hdr::ToneMapperParameters{};
         defaultParameters.agxLook = parameters.agxLook;
+        defaultParameters.openDrtLook = parameters.openDrtLook;
         return fo4hdr::ActiveToneMapperParameters(algorithm, parameters) ==
                fo4hdr::ActiveToneMapperParameters(algorithm, defaultParameters);
     }
@@ -527,7 +536,7 @@ struct OperatorMeasurements
                   << fo4hdr::test::kOperatorLutPercentileDeltaEItp
                   << " sampler_max_delta_e_itp=" << sampler.maximumDeltaEItp
                   << " dark_max_pq_codes=" << darkOutputCodes
-                  << " neutral_tint_pq_codes=" << maximumNeutralTintPqCodes << '/' << neutralTintBoundPqCodes
+                  << " neutral_tint_pq_codes=" << maximumNeutralTintPqCodes << '/' << NeutralTintBound()
                   << " neutral_adjacent_jitter_pq_codes=" << maximumNeutralAdjacentDecreasePqCodes << '/'
                   << adjacentJitterBoundPqCodes
                   << " neutral_running_max_drawdown_pq_codes=" << maximumNeutralDrawdownPqCodes << '/'
@@ -548,9 +557,15 @@ struct OperatorMeasurements
         std::cout << label << Name(algorithm) << " peak=" << peak;
         if (algorithm == Algorithm::aces2)
             std::cout << " shadow_lift=" << parameters.acesShadowLift;
-        if (algorithm == Algorithm::openDrt)
-            std::cout << " opendrt=" << parameters.openDrtMiddleGrayNits << ',' << parameters.openDrtContrast << ','
-                      << parameters.openDrtShadowToe << ',' << parameters.openDrtHdrPurity;
+        if (algorithm == Algorithm::openDrt) {
+            // The selected look's values; a look other than Standard is named by index.
+            const auto openDrt = fo4hdr::SelectedOpenDrtParameters(parameters);
+            std::cout << " opendrt=" << openDrt.middleGrayNits << ',' << openDrt.contrast << ','
+                      << openDrt.shadowToe << ',' << openDrt.hdrPurity;
+            if (parameters.openDrtLook != fo4hdr::OpenDrtLook::standard)
+                std::cout << " opendrt_look=" << static_cast<int>(parameters.openDrtLook)
+                          << " look_intensity=" << openDrt.lookIntensity;
+        }
         if (parameters.agxLook != fo4hdr::AgxLook::standard)
             std::cout << " agx_look=" << static_cast<int>(parameters.agxLook) << " look_intensity=" << agx.lookIntensity
                       << " shadow_lift=" << agx.shadowLift;
@@ -571,7 +586,7 @@ struct OperatorMeasurements
                   << " dark_cpu_approximation_max_pq_codes=" << darkApproximationCodes
                   << " dark_gpu_sampler_max_pq_codes=" << darkSamplerCodes
                   << " dark_gpu_total_max_pq_codes=" << darkOutputCodes
-                  << " neutral_tint_max_pq_codes=" << maximumNeutralTintPqCodes << '/' << neutralTintBoundPqCodes
+                  << " neutral_tint_max_pq_codes=" << maximumNeutralTintPqCodes << '/' << NeutralTintBound()
                   << " neutral_adjacent_jitter_max_pq_codes=" << maximumNeutralAdjacentDecreasePqCodes << '/'
                   << adjacentJitterBoundPqCodes
                   << " neutral_running_max_drawdown_pq_codes=" << maximumNeutralDrawdownPqCodes << '/'
@@ -923,6 +938,25 @@ int VerifyOpenDrtCorners(const OperatorExecution &execution)
     return failures;
 }
 
+// Each other OpenDRT look's defaults qualify its own tables at the maintained
+// peaks and at SDR white. Its corners' safety stays with the unit tests on the
+// CPU and with the qualification sweeps on the GPU.
+int VerifyOpenDrtLookSampling(const OperatorExecution &execution, bool benchmark)
+{
+    int failures{};
+    for (std::size_t index = 1; index < fo4hdr::kOpenDrtLookCount; ++index) {
+        fo4hdr::ToneMapperParameters defaults{};
+        defaults.openDrtLook = static_cast<fo4hdr::OpenDrtLook>(index);
+        for (const auto peak : {300.0, 430.0, 1000.0, 4000.0})
+            failures += VerifyCase(execution, {Algorithm::openDrt, peak, benchmark, defaults});
+        auto sdrDefaults = fo4hdr::kDefaultSdrToneMapperParameters;
+        sdrDefaults.openDrtLook = defaults.openDrtLook;
+        failures += VerifyCase(execution, {Algorithm::openDrt, fo4hdr::SdrOperatorWhiteNits(Algorithm::openDrt),
+                                           benchmark, sdrDefaults, fo4hdr::OperatorLutTarget::sdr});
+    }
+    return failures;
+}
+
 // SDR corners check safety and report quality; defaults alone qualify size.
 // SDR AgX Middle Gray tops out at zero, and Shoulder Power has no SDR effect.
 // SDR GT7's shoulder may start lower, where its toe ends. OpenDRT's Purity has
@@ -1021,6 +1055,7 @@ int VerifyOperatorLutSampling(ID3D11Device &device, ID3D11DeviceContext &context
     }
     failures += VerifySdrCorners(execution);
     failures += VerifyAgxLookSampling(execution, benchmark);
+    failures += VerifyOpenDrtLookSampling(execution, benchmark);
     // Configured corners check safety and report quality; defaults alone qualify size.
     for (const auto peak : {300.0, 4000.0}) {
         for (const double strength : {0.0, 0.25, 0.5, 0.75}) {

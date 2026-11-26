@@ -47,8 +47,9 @@ int VerifyOperatorLutPeaks(ID3D11Device& device, ID3D11DeviceContext& context, s
 // Each control's passing ticks at the sweep peaks, and at the SDR whites.
 int SweepHdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
 int SweepSdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
-// Each built AgX look's controls, at the sweep peaks and at its SDR white.
+// Each built AgX or OpenDRT look's controls, at the sweep peaks and at its SDR white.
 int SweepAgxLookRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
+int SweepOpenDrtLookRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
 
 namespace fo4hdr::tests::gpu {
 

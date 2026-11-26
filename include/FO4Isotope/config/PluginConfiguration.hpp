@@ -134,6 +134,7 @@ bool ApplyWindowsHdrToGeneratedFile(
     ColorGradingCurve curve) noexcept;
 [[nodiscard]] std::string_view ToString(SaturationMethod method) noexcept;
 [[nodiscard]] std::string_view ToString(AgxLook look) noexcept;
+[[nodiscard]] std::string_view ToString(OpenDrtLook look) noexcept;
 [[nodiscard]] std::string_view ToString(
     RenderPrecision precision) noexcept;
 [[nodiscard]] std::string_view ToString(

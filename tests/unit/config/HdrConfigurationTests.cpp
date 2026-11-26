@@ -22,18 +22,6 @@ namespace {
 using enum ConfigurationRepairKind;
 using RepairCounts = decltype(ConfigurationRepairs{}.counts);
 
-[[nodiscard]] PluginConfigurationResult ParseWith(std::string_view extra)
-{
-    return ParsePluginConfiguration(MinimalProductionConfiguration() + std::string(extra));
-}
-
-// The repairs extra text adds to those of the minimal configuration.
-[[nodiscard]] std::int64_t ExtraRepairs(std::string_view extra, ConfigurationRepairKind kind)
-{
-    const auto baseline = RepairCount(ParsePluginConfiguration(MinimalProductionConfiguration()), kind);
-    return static_cast<std::int64_t>(RepairCount(ParseWith(extra), kind)) - baseline;
-}
-
 [[nodiscard]] std::string ReadText(const std::filesystem::path& path)
 {
     std::ifstream input(path, std::ios::binary);
@@ -152,12 +140,13 @@ void TestReleasedConfigurationUpgrade()
     // released INI adds them: Look and ShadowLift in both profiles and Punchy's
     // section, its SDR twin without ShoulderPower, the contrast, Colors and
     // Selection keys in both profiles, and OpenDRT's section with its SDR twin
-    // without Purity.
+    // without Purity, its Look in both profiles and its six looks' sections with
+    // their Look Intensity, each with its SDR twin without Purity.
     // Every released INI also has ContrastLookStrength and ColorResponse, now
     // LookIntensity and Purity, Selective Color's 23 keys, now Per Hue's, and
     // VanillaColorGradingStrength, now both Grade keys, in both profiles.
     auto upgradeRepairs = RepairCounts{};
-    upgradeRepairs[static_cast<std::size_t>(added)] = 2 + 2 + 2 + 11 + 6 + 36 + 6 + 7;
+    upgradeRepairs[static_cast<std::size_t>(added)] = 2 + 2 + 2 + 11 + 6 + 36 + 6 + 7 + 2 + 6 * 9;
     upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =

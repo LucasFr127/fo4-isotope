@@ -20,13 +20,14 @@ using OpenDrtTransformHandle =
 // The sRGB Display preset's peak, the SDR configuration's white.
 inline constexpr double kOpenDrtSdrPeakNits{100.0};
 
-// OpenDRT's Standard look with the Rec.2100 PQ / Rec.2020 (P3 Limited) preset
-// at the display peak, with the settings' Display Grey Luminance, Contrast, Toe
-// and HDR Purity. Valid peaks are 100-10000 nits; invalid settings fail creation.
+// The OpenDRT look the settings select, at its Look Intensity, with the Rec.2100
+// PQ / Rec.2020 (P3 Limited) preset at the display peak and that look's Display
+// Grey Luminance, Contrast, Toe and HDR Purity. Valid peaks are 100-10000 nits;
+// invalid settings fail creation.
 [[nodiscard]] OpenDrtTransformHandle CreateOpenDrtTransform(
     double displayPeakNits, const ToneMapperParameters& parameters = {}) noexcept;
 
-// The Standard look with the sRGB Display / Rec.709 preset at its 100-nit peak,
+// The selected look with the sRGB Display / Rec.709 preset at its 100-nit peak,
 // where HDR Purity has no effect.
 [[nodiscard]] OpenDrtTransformHandle CreateSdrOpenDrtTransform(
     const ToneMapperParameters& parameters = kDefaultSdrToneMapperParameters) noexcept;

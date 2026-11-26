@@ -35,7 +35,7 @@ struct OperatorLutBuildResult
     return data.IsValid() && data.algorithm == request.algorithm &&
         data.target == request.target &&
         data.edge == QualifiedOperatorLutEdge(request.algorithm, request.target,
-            request.toneMapperParameters.agxLook) &&
+            request.toneMapperParameters.agxLook, request.toneMapperParameters.openDrtLook) &&
         data.displayPeakNits == request.displayPeakNits &&
         data.toneMapperParameters == ActiveToneMapperParameters(
             request.algorithm, request.toneMapperParameters);

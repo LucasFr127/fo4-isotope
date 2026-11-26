@@ -596,15 +596,28 @@ std::uint32_t SdrOperatorLutEdge(
             kSdrAgxOperatorLutEdge : kSdrGt7OperatorLutEdge);
 }
 
+namespace {
+
+// A look's measured edge, or zero for a look outside the table.
+template <std::size_t Count>
+[[nodiscard]] std::uint32_t LookEdge(const std::array<std::array<std::uint32_t, 2>, Count>& edges,
+    std::size_t look, bool sdr) noexcept
+{
+    return look < edges.size() ? edges[look][sdr ? 1U : 0U] : 0U;
+}
+
+}  // namespace
+
 std::uint32_t QualifiedOperatorLutEdge(
     ProductionToneMapperAlgorithm algorithm, OperatorLutTarget target,
-    AgxLook look) noexcept
+    AgxLook look, OpenDrtLook openDrtLook) noexcept
 {
     const auto sdr = target == OperatorLutTarget::sdr;
-    if (algorithm != ProductionToneMapperAlgorithm::agX)
-        return sdr ? SdrOperatorLutEdge(algorithm) : OperatorLutEdge(algorithm);
-    const auto index = static_cast<std::size_t>(look);
-    return index < kAgxLookOperatorLutEdges.size() ? kAgxLookOperatorLutEdges[index][sdr ? 1U : 0U] : 0U;
+    if (algorithm == ProductionToneMapperAlgorithm::agX)
+        return LookEdge(kAgxLookOperatorLutEdges, static_cast<std::size_t>(look), sdr);
+    if (algorithm == ProductionToneMapperAlgorithm::openDrt)
+        return LookEdge(kOpenDrtLookOperatorLutEdges, static_cast<std::size_t>(openDrtLook), sdr);
+    return sdr ? SdrOperatorLutEdge(algorithm) : OperatorLutEdge(algorithm);
 }
 
 bool OperatorLutData::IsValid() const noexcept
@@ -714,7 +727,7 @@ namespace {
     const auto [algorithm, target, displayPeakNits, parameters, edge] = request;
     OperatorLutData result;
     result.edge = edge != 0U ? edge :
-        QualifiedOperatorLutEdge(algorithm, target, parameters.agxLook);
+        QualifiedOperatorLutEdge(algorithm, target, parameters.agxLook, parameters.openDrtLook);
     result.textureEdge = result.edge;
     result.inputShaperMinimum =
         OperatorLutInputShaperMinimum(algorithm, displayPeakNits);

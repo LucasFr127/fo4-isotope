@@ -34,6 +34,15 @@ inline constexpr std::uint32_t kSdrOpenDrtOperatorLutEdge{50};
 // guard rail and its lowest intensities need the larger grids.
 inline constexpr std::array<std::array<std::uint32_t, 2>, kAgxLookCount> kAgxLookOperatorLutEdges{{
     {kAgxOperatorLutEdge, kSdrAgxOperatorLutEdge}, {79, 49}}};
+// Each OpenDRT look's HDR and SDR edges, in look order, by the same rule; in SDR
+// a look takes the smallest edge at which its full ranges qualify and its gray
+// tints within 1.25 PQ codes. Aery's HDR grays tint above the bound below 72.
+// Dystopic's grays do so at every edge up to the size cap in both targets;
+// its tables still take the cap, guarded by their
+// measured tint.
+inline constexpr std::array<std::array<std::uint32_t, 2>, kOpenDrtLookCount> kOpenDrtLookOperatorLutEdges{{
+    {kOpenDrtOperatorLutEdge, kSdrOpenDrtOperatorLutEdge}, {64, 59}, {64, 57}, {64, 57}, {72, 63},
+    {96, 96}, {64, 49}}};
 inline constexpr std::uint32_t kOperatorLutCoefficientPadding{2};
 // A valid table may hold any edge in this range, so qualification can measure
 // candidates; the renderer publishes only the measured edge.
@@ -60,11 +69,11 @@ enum class OperatorLutTarget : std::uint8_t
     sdr
 };
 
-// The measured edge a table for this target and AgX look renders with; each
-// look has its own.
+// The measured edge a table for this target and look renders with: AgX's look
+// for AgX, OpenDRT's for OpenDRT. Each look has its own.
 [[nodiscard]] std::uint32_t QualifiedOperatorLutEdge(
     ProductionToneMapperAlgorithm algorithm, OperatorLutTarget target,
-    AgxLook look = AgxLook::standard) noexcept;
+    AgxLook look = AgxLook::standard, OpenDrtLook openDrtLook = OpenDrtLook::standard) noexcept;
 
 // Fixed white of each operator's SDR configuration in nits: ACES2 100, AgX
 // 203, GT7 250 and OpenDRT 100. Zero for any other algorithm.

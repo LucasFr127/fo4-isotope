@@ -3,6 +3,7 @@
 #include "ShaderTestSuite.hpp"
 
 #include "FO4Isotope/config/HdrSettings.hpp"
+#include "FO4Isotope/config/PluginConfiguration.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 #include "OperatorLutLattice.hpp"
 #include "reference/OperatorLutTestSupport.hpp"
@@ -97,9 +98,22 @@ constexpr std::array<SweepControl, 11> kSdrSweepControls{{
 
 using fo4hdr::AgxLook;
 using fo4hdr::AgxLookParameters;
+using fo4hdr::OpenDrtLook;
+using fo4hdr::OpenDrtLookParameters;
 
-// The AgX looks qualified here.
+// The AgX and OpenDRT looks qualified here.
 constexpr std::array kQualifiedAgxLooks{AgxLook::punchy};
+constexpr std::array kQualifiedOpenDrtLooks{OpenDrtLook::arriba, OpenDrtLook::sylvan, OpenDrtLook::colorful,
+                                            OpenDrtLook::aery, OpenDrtLook::dystopic, OpenDrtLook::umbra};
+
+// A table's look: AgX's or OpenDRT's, the standard one for every other operator.
+struct LookId
+{
+    AgxLook agx{AgxLook::standard};
+    OpenDrtLook openDrt{OpenDrtLook::standard};
+
+    [[nodiscard]] bool Standard() const { return agx == AgxLook::standard && openDrt == OpenDrtLook::standard; }
+};
 
 template <AgxLook Look, double AgxLookParameters::*Field> double &LookField(Parameters &parameters)
 {
@@ -134,9 +148,40 @@ constexpr std::array<SweepControl, 5> kLookSdrControls{{
     kLookHdrControls<Look>[5],
 }};
 
-const char *LookName(AgxLook look)
+template <OpenDrtLook Look, double OpenDrtLookParameters::*Field> double &OpenDrtLookField(Parameters &parameters)
 {
-    return look == AgxLook::punchy ? "Punchy" : "Default";
+    return parameters.openDrtLooks[fo4hdr::OpenDrtLookSlot(Look)].*Field;
+}
+
+// An OpenDRT look's intensity and own controls, at the standard look's ranges and
+// ticks; SDR takes the first four, without Purity.
+template <OpenDrtLook Look> constexpr std::array<SweepControl, 5> OpenDrtLookControlsOf()
+{
+    return {{
+        {Algorithm::openDrt, "Look Intensity", &OpenDrtLookField<Look, &OpenDrtLookParameters::lookIntensity>,
+         fo4hdr::kMinimumOpenDrtLookIntensity, fo4hdr::kMaximumOpenDrtLookIntensity, 100.0},
+        {Algorithm::openDrt, "Middle Gray", &OpenDrtLookField<Look, &OpenDrtLookParameters::middleGrayNits>,
+         fo4hdr::kMinimumOpenDrtMiddleGrayNits, fo4hdr::kMaximumOpenDrtMiddleGrayNits, 10.0},
+        {Algorithm::openDrt, "Curve Contrast", &OpenDrtLookField<Look, &OpenDrtLookParameters::contrast>,
+         fo4hdr::kMinimumOpenDrtContrast, fo4hdr::kMaximumOpenDrtContrast, 100.0},
+        {Algorithm::openDrt, "Shadow Toe", &OpenDrtLookField<Look, &OpenDrtLookParameters::shadowToe>,
+         fo4hdr::kMinimumOpenDrtShadowToe, fo4hdr::kMaximumOpenDrtShadowToe, 1000.0},
+        {Algorithm::openDrt, "Purity", &OpenDrtLookField<Look, &OpenDrtLookParameters::hdrPurity>,
+         fo4hdr::kMinimumOpenDrtHdrPurity, fo4hdr::kMaximumOpenDrtHdrPurity, 100.0},
+    }};
+}
+
+// Each OpenDRT look's controls in look order, after the standard one.
+constexpr std::array<std::array<SweepControl, 5>, fo4hdr::kOpenDrtLookCount - 1> kOpenDrtLookControls{
+    OpenDrtLookControlsOf<OpenDrtLook::arriba>(),   OpenDrtLookControlsOf<OpenDrtLook::sylvan>(),
+    OpenDrtLookControlsOf<OpenDrtLook::colorful>(), OpenDrtLookControlsOf<OpenDrtLook::aery>(),
+    OpenDrtLookControlsOf<OpenDrtLook::dystopic>(), OpenDrtLookControlsOf<OpenDrtLook::umbra>()};
+
+const char *LookName(LookId look)
+{
+    if (look.agx == AgxLook::punchy)
+        return "Punchy";
+    return look.openDrt != OpenDrtLook::standard ? fo4hdr::ToString(look.openDrt).data() : "Default";
 }
 
 // The peaks every HDR sweep tick runs at.
@@ -152,10 +197,11 @@ std::vector<double> QualificationPeaks()
     return peaks;
 }
 
-Parameters Defaults(OperatorLutTarget target, AgxLook look = AgxLook::standard)
+Parameters Defaults(OperatorLutTarget target, LookId look = {})
 {
     auto defaults = target == OperatorLutTarget::sdr ? fo4hdr::kDefaultSdrToneMapperParameters : Parameters{};
-    defaults.agxLook = look;
+    defaults.agxLook = look.agx;
+    defaults.openDrtLook = look.openDrt;
     return defaults;
 }
 
@@ -171,10 +217,14 @@ template <AgxLook Look> std::span<const SweepControl> LookControls(OperatorLutTa
     return kLookHdrControls<Look>;
 }
 
-std::span<const SweepControl> SweepControls(OperatorLutTarget target, AgxLook look = AgxLook::standard)
+std::span<const SweepControl> SweepControls(OperatorLutTarget target, LookId look = {})
 {
-    if (look == AgxLook::punchy)
+    if (look.agx == AgxLook::punchy)
         return LookControls<AgxLook::punchy>(target);
+    if (fo4hdr::IsOpenDrtLookSlot(look.openDrt)) {
+        const std::span<const SweepControl> controls{kOpenDrtLookControls[fo4hdr::OpenDrtLookSlot(look.openDrt)]};
+        return target == OperatorLutTarget::sdr ? controls.first(4) : controls;
+    }
     if (target == OperatorLutTarget::sdr)
         return kSdrSweepControls;
     return kHdrSweepControls;
@@ -246,12 +296,12 @@ void CheckPassingRunPolicy()
     CheckPolicy(!DefaultPassingRun(passes, 5).found, "A failed default must have no passing run");
 }
 
-// One control's sweep: its target, peak and the AgX look whose settings it moves.
+// One control's sweep: its target, peak and the look whose settings it moves.
 struct SweepCase
 {
     OperatorLutTarget target;
     double peak;
-    AgxLook look;
+    LookId look;
 };
 
 // Sweeps one control at one peak on CPU and GPU and prints its default-containing run.
@@ -276,7 +326,7 @@ int SweepControlAtPeak(ID3D11Device &device, ID3D11DeviceContext &context, const
     const auto sdr = target == OperatorLutTarget::sdr;
     std::cout << (sdr ? "sdr_recommendation" : "hdr_recommendation") << " operator="
               << OperatorLutName(control.algorithm);
-    if (look != AgxLook::standard)
+    if (!look.Standard())
         std::cout << " look=" << LookName(look);
     if (!sdr)
         std::cout << " peak=" << peak;
@@ -298,24 +348,28 @@ struct EdgeConfiguration
     double value{};
 };
 
-// The operator and AgX look whose table an edge search sizes.
+// The operator and look whose table an edge search sizes.
 struct EdgeSubject
 {
     Algorithm algorithm;
     OperatorLutTarget target;
-    AgxLook look;
+    LookId look;
 };
 
-// The tables of one target a run covers: each selected operator, then AgX's looks.
+// The tables of one target a run covers: each selected operator, then AgX's and
+// OpenDRT's looks.
 std::vector<EdgeSubject> SelectedSubjects(OperatorLutTarget target, std::string_view only)
 {
     std::vector<EdgeSubject> subjects;
     for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7, Algorithm::openDrt})
         if (Selected(only, algorithm))
-            subjects.push_back({algorithm, target, AgxLook::standard});
+            subjects.push_back({algorithm, target, {}});
     if (Selected(only, Algorithm::agX))
         for (const auto look : kQualifiedAgxLooks)
-            subjects.push_back({Algorithm::agX, target, look});
+            subjects.push_back({Algorithm::agX, target, {.agx = look}});
+    if (Selected(only, Algorithm::openDrt))
+        for (const auto look : kQualifiedOpenDrtLooks)
+            subjects.push_back({Algorithm::openDrt, target, {.openDrt = look}});
     return subjects;
 }
 
@@ -576,11 +630,12 @@ void SearchEdges(const EdgeSubject &subject, std::uint32_t start)
               << " configurations=" << defaults.size() << '+' << sweep.size() << " ceiling=" << result.ceiling
               << " defaults_edge=" << result.defaults << " full_range_edge=" << result.fullRange
               << " selected_edge=" << result.SelectedEdge()
-              << " qualified_edge=" << fo4hdr::QualifiedOperatorLutEdge(algorithm, target, look) << '\n';
+              << " qualified_edge=" << fo4hdr::QualifiedOperatorLutEdge(algorithm, target, look.agx, look.openDrt)
+              << '\n';
 }
 
-// The defaults of one operator or AgX look at the 39 size peaks.
-int VerifyPeaks(ID3D11Device &device, ID3D11DeviceContext &context, Algorithm algorithm, AgxLook look)
+// The defaults of one operator or look at the 39 size peaks.
+int VerifyPeaks(ID3D11Device &device, ID3D11DeviceContext &context, Algorithm algorithm, LookId look)
 {
     int failures{};
     double cpuMaximum{}, gpuMaximum{};
@@ -622,7 +677,7 @@ int SweepHdrOperatorRecommendations(ID3D11Device &device, ID3D11DeviceContext &c
     int failures{};
     for (const auto &control : ControlsOf(kHdrSweepControls, only))
         for (const auto peak : kRecommendationPeaks)
-            failures += SweepControlAtPeak(device, context, control, {OperatorLutTarget::hdr10, peak, AgxLook::standard});
+            failures += SweepControlAtPeak(device, context, control, {OperatorLutTarget::hdr10, peak, {}});
     return failures;
 }
 
@@ -631,9 +686,25 @@ int SweepSdrOperatorRecommendations(ID3D11Device &device, ID3D11DeviceContext &c
     CheckPassingRunPolicy();
     int failures{};
     for (const auto &control : ControlsOf(kSdrSweepControls, only))
-        failures += SweepControlAtPeak(device, context, control, {OperatorLutTarget::sdr, 0.0, AgxLook::standard});
+        failures += SweepControlAtPeak(device, context, control, {OperatorLutTarget::sdr, 0.0, {}});
     return failures;
 }
+
+namespace {
+
+// One look's controls at the sweep peaks and at its SDR white.
+int SweepLook(ID3D11Device &device, ID3D11DeviceContext &context, LookId look)
+{
+    int failures{};
+    for (const auto &control : SweepControls(OperatorLutTarget::hdr10, look))
+        for (const auto peak : kRecommendationPeaks)
+            failures += SweepControlAtPeak(device, context, control, {OperatorLutTarget::hdr10, peak, look});
+    for (const auto &control : SweepControls(OperatorLutTarget::sdr, look))
+        failures += SweepControlAtPeak(device, context, control, {OperatorLutTarget::sdr, 0.0, look});
+    return failures;
+}
+
+} // namespace
 
 int SweepAgxLookRecommendations(ID3D11Device &device, ID3D11DeviceContext &context, std::string_view only)
 {
@@ -641,12 +712,18 @@ int SweepAgxLookRecommendations(ID3D11Device &device, ID3D11DeviceContext &conte
     int failures{};
     if (!Selected(only, Algorithm::agX))
         return failures;
-    for (const auto look : kQualifiedAgxLooks) {
-        for (const auto &control : SweepControls(OperatorLutTarget::hdr10, look))
-            for (const auto peak : kRecommendationPeaks)
-                failures += SweepControlAtPeak(device, context, control, {OperatorLutTarget::hdr10, peak, look});
-        for (const auto &control : SweepControls(OperatorLutTarget::sdr, look))
-            failures += SweepControlAtPeak(device, context, control, {OperatorLutTarget::sdr, 0.0, look});
-    }
+    for (const auto look : kQualifiedAgxLooks)
+        failures += SweepLook(device, context, {.agx = look});
+    return failures;
+}
+
+int SweepOpenDrtLookRecommendations(ID3D11Device &device, ID3D11DeviceContext &context, std::string_view only)
+{
+    CheckPassingRunPolicy();
+    int failures{};
+    if (!Selected(only, Algorithm::openDrt))
+        return failures;
+    for (const auto look : kQualifiedOpenDrtLooks)
+        failures += SweepLook(device, context, {.openDrt = look});
     return failures;
 }

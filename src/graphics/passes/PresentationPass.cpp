@@ -149,6 +149,7 @@ SettingsMenuView UiSettingsSnapshot() noexcept
     result.threadCompatible = g_liveSettingsThreadCompatible.load();
     result.pendingAlgorithm = g_pendingLutRequest.algorithm;
     result.pendingAgxLook = g_pendingLutRequest.toneMapperParameters.agxLook;
+    result.pendingOpenDrtLook = g_pendingLutRequest.toneMapperParameters.openDrtLook;
     result.pendingPeakNits = g_pendingLutRequest.displayPeakNits;
     result.affineStatus = g_affineStatus;
     result.armorEncodedStatus = g_armor.armorEncodedStatus;

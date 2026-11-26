@@ -251,7 +251,9 @@ enum class SettingField : std::size_t
     openDrtMiddleGrayNits,
     openDrtContrast,
     openDrtShadowToe,
-    openDrtHdrPurity
+    openDrtHdrPurity,
+    openDrtLook,
+    openDrtLookIntensity
 };
 
 // Which sections hold a key: a switch or HDR-only section, both an HDR
@@ -274,6 +276,8 @@ struct SettingKey
     const char* sdrComment{};
     // Names that shipped in a release, newest first; a launch rewrites them as name.
     std::array<std::string_view, 2> formerNames{};
+    // In an OpenDRT look's section, the look whose own copy of the field it holds.
+    OpenDrtLook openDrtLook{};
 };
 
 // The file's keys in order. The Sdr twins follow the HDR sections,
@@ -356,6 +360,76 @@ constexpr SettingKey kSettingKeys[]{
         "# Shadow Toe: 0 to 0.1."},
     {"OpenDRT", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
         "# Purity, HDR only: 0 to 1."},
+    {"OpenDRT", "Look", SettingField::openDrtLook, SettingProfile::shared,
+        "# Look: Standard, Arriba, Sylvan, Colorful, Aery, Dystopic or Umbra. Each look\n"
+        "# keeps its own settings, with these keys and ranges, in its section below;\n"
+        "# the keys above are Standard's."},
+    {"OpenDRTArriba", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
+        "# Arriba: OpenDRT's Arriba look. Look Intensity: 0 to 1.",
+        "# Arriba: OpenDRT's Arriba look.", {}, OpenDrtLook::arriba},
+    {"OpenDRTArriba", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::arriba},
+    {"OpenDRTArriba", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::arriba},
+    {"OpenDRTArriba", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::arriba},
+    {"OpenDRTArriba", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
+        nullptr, nullptr, {}, OpenDrtLook::arriba},
+    {"OpenDRTSylvan", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
+        "# Sylvan: OpenDRT's Sylvan look. Look Intensity: 0 to 1.",
+        "# Sylvan: OpenDRT's Sylvan look.", {}, OpenDrtLook::sylvan},
+    {"OpenDRTSylvan", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::sylvan},
+    {"OpenDRTSylvan", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::sylvan},
+    {"OpenDRTSylvan", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::sylvan},
+    {"OpenDRTSylvan", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
+        nullptr, nullptr, {}, OpenDrtLook::sylvan},
+    {"OpenDRTColorful", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
+        "# Colorful: OpenDRT's Colorful look. Look Intensity: 0 to 1.",
+        "# Colorful: OpenDRT's Colorful look.", {}, OpenDrtLook::colorful},
+    {"OpenDRTColorful", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::colorful},
+    {"OpenDRTColorful", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::colorful},
+    {"OpenDRTColorful", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::colorful},
+    {"OpenDRTColorful", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
+        nullptr, nullptr, {}, OpenDrtLook::colorful},
+    {"OpenDRTAery", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
+        "# Aery: OpenDRT's Aery look. Look Intensity: 0 to 1.",
+        "# Aery: OpenDRT's Aery look.", {}, OpenDrtLook::aery},
+    {"OpenDRTAery", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::aery},
+    {"OpenDRTAery", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::aery},
+    {"OpenDRTAery", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::aery},
+    {"OpenDRTAery", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
+        nullptr, nullptr, {}, OpenDrtLook::aery},
+    {"OpenDRTDystopic", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
+        "# Dystopic: OpenDRT's Dystopic look. Look Intensity: 0 to 1.",
+        "# Dystopic: OpenDRT's Dystopic look.", {}, OpenDrtLook::dystopic},
+    {"OpenDRTDystopic", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::dystopic},
+    {"OpenDRTDystopic", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::dystopic},
+    {"OpenDRTDystopic", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::dystopic},
+    {"OpenDRTDystopic", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
+        nullptr, nullptr, {}, OpenDrtLook::dystopic},
+    {"OpenDRTUmbra", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
+        "# Umbra: OpenDRT's Umbra look. Look Intensity: 0 to 1.",
+        "# Umbra: OpenDRT's Umbra look.", {}, OpenDrtLook::umbra},
+    {"OpenDRTUmbra", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::umbra},
+    {"OpenDRTUmbra", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::umbra},
+    {"OpenDRTUmbra", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::umbra},
+    {"OpenDRTUmbra", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
+        nullptr, nullptr, {}, OpenDrtLook::umbra},
     {"Performance", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global,
         "# Render Precision, HDR only: High, Medium or Low; applies at game start. Medium keeps\n"
         "# the two lighting buffers and Low every render target at the game's own 11-bit instead\n"
@@ -537,6 +611,12 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrAgXPunchy", "AgXPunchy"},
     SdrProfileSection{"SdrGT7", "GT7"},
     SdrProfileSection{"SdrOpenDRT", "OpenDRT"},
+    SdrProfileSection{"SdrOpenDRTArriba", "OpenDRTArriba"},
+    SdrProfileSection{"SdrOpenDRTSylvan", "OpenDRTSylvan"},
+    SdrProfileSection{"SdrOpenDRTColorful", "OpenDRTColorful"},
+    SdrProfileSection{"SdrOpenDRTAery", "OpenDRTAery"},
+    SdrProfileSection{"SdrOpenDRTDystopic", "OpenDRTDystopic"},
+    SdrProfileSection{"SdrOpenDRTUmbra", "OpenDRTUmbra"},
     SdrProfileSection{"SdrImage", "Image"},
     SdrProfileSection{"SdrPerHue", "PerHue"},
     SdrProfileSection{"SdrEffects", "Effects"},
@@ -817,6 +897,7 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::openDrtContrast, {kMinimumOpenDrtContrast, kMaximumOpenDrtContrast}},
     {SettingField::openDrtShadowToe, {kMinimumOpenDrtShadowToe, kMaximumOpenDrtShadowToe}},
     {SettingField::openDrtHdrPurity, {kMinimumOpenDrtHdrPurity, kMaximumOpenDrtHdrPurity}},
+    {SettingField::openDrtLookIntensity, {kMinimumOpenDrtLookIntensity, kMaximumOpenDrtLookIntensity}},
     {SettingField::perHueStrength, {kMinimumPerHueStrengthPercent, kMaximumPerHueStrengthPercent}},
     {SettingField::perHueHueRange, {kMinimumPerHueHueRangePercent, kMaximumPerHueHueRangePercent}},
     {SettingField::perHueSaturationMask, {kMinimumPerHueMask, kMaximumPerHueMask}},
@@ -914,9 +995,28 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
     return sdr ? stored.sdrSettings : static_cast<HdrSettings&>(stored);
 }
 
-[[nodiscard]] double* KeyNumber(PluginConfiguration& stored, SettingField field, bool sdr) noexcept
+// An OpenDRT look section's copy of one of [OpenDRT]'s settings.
+[[nodiscard]] double* OpenDrtLookNumericTarget(HdrSettings& profile, SettingField field,
+    OpenDrtLook look) noexcept
 {
-    return sdr ? ProfileNumericTarget(stored.sdrSettings, field) : NumericTarget(stored, field);
+    if (!IsOpenDrtLookSlot(look)) return nullptr;
+    auto& settings = profile.toneMapperParameters.openDrtLooks[OpenDrtLookSlot(look)];
+    switch (field)
+    {
+    case SettingField::openDrtMiddleGrayNits: return &settings.middleGrayNits;
+    case SettingField::openDrtContrast: return &settings.contrast;
+    case SettingField::openDrtShadowToe: return &settings.shadowToe;
+    case SettingField::openDrtHdrPurity: return &settings.hdrPurity;
+    case SettingField::openDrtLookIntensity: return &settings.lookIntensity;
+    default: return nullptr;
+    }
+}
+
+[[nodiscard]] double* KeyNumber(PluginConfiguration& stored, const SettingKey& key, bool sdr) noexcept
+{
+    if (key.openDrtLook != OpenDrtLook::standard)
+        return OpenDrtLookNumericTarget(Profile(stored, sdr), key.field, key.openDrtLook);
+    return sdr ? ProfileNumericTarget(stored.sdrSettings, key.field) : NumericTarget(stored, key.field);
 }
 
 [[nodiscard]] bool* KeyFlag(PluginConfiguration& stored, SettingField field, bool sdr) noexcept
@@ -1046,6 +1146,19 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
     return false;
 }
 
+// The same for OpenDRT, whose file falls back to Standard.
+[[nodiscard]] bool ParseOpenDrtLook(std::string_view text, OpenDrtLook& target, bool sdr) noexcept
+{
+    for (std::size_t index = 0; index < kOpenDrtLookCount; ++index)
+    {
+        const auto look = static_cast<OpenDrtLook>(index);
+        if (!IsSelectableOpenDrtLook(look, sdr) || !EqualsIgnoreCase(text, ToString(look))) continue;
+        target = look;
+        return true;
+    }
+    return false;
+}
+
 [[nodiscard]] bool ParseRenderPrecision(std::string_view text, RenderPrecision& target) noexcept
 {
     for (const auto precision :
@@ -1088,11 +1201,30 @@ struct AppliedValue
     return flag != nullptr && *flag ? "1" : "0";
 }
 
+// A tone mapper's look, which takes a look name; nullopt for any other setting.
+[[nodiscard]] std::optional<bool> ApplyLookName(
+    ToneMapperParameters& parameters, SettingField field, bool sdr, std::string_view text) noexcept
+{
+    if (field == SettingField::agxLook) return ParseAgxLook(text, parameters.agxLook, sdr);
+    if (field == SettingField::openDrtLook) return ParseOpenDrtLook(text, parameters.openDrtLook, sdr);
+    return std::nullopt;
+}
+
+[[nodiscard]] std::optional<std::string_view> FormatLookName(
+    const ToneMapperParameters& parameters, SettingField field) noexcept
+{
+    if (field == SettingField::agxLook) return ToString(parameters.agxLook);
+    if (field == SettingField::openDrtLook) return ToString(parameters.openDrtLook);
+    return std::nullopt;
+}
+
 // A setting that takes a name, such as a tone mapper; nullopt for any other.
 [[nodiscard]] std::optional<AppliedValue> ApplyNamedValue(PluginConfiguration& stored,
     SettingField field, bool sdr, std::string_view text)
 {
     auto& profile = Profile(stored, sdr);
+    if (const auto look = ApplyLookName(profile.toneMapperParameters, field, sdr, text))
+        return AppliedValue{.accepted = *look};
     AppliedValue applied{};
     switch (field)
     {
@@ -1111,9 +1243,6 @@ struct AppliedValue
     case SettingField::renderPrecision:
         applied.accepted = ParseRenderPrecision(text, stored.renderPrecision);
         break;
-    case SettingField::agxLook:
-        applied.accepted = ParseAgxLook(text, profile.toneMapperParameters.agxLook, sdr);
-        break;
     default:
         return std::nullopt;
     }
@@ -1123,7 +1252,7 @@ struct AppliedValue
 [[nodiscard]] AppliedValue ApplySetting(PluginConfiguration& stored,
     const SettingKey& key, bool sdr, std::string_view text)
 {
-    if (auto* number = KeyNumber(stored, key.field, sdr))
+    if (auto* number = KeyNumber(stored, key, sdr))
         return ApplyNumber(*number, text,
             sdr ? SdrNumericRange(key.field) : NumericRange(key.field), IsPreciseNumber(key.field));
     if (const auto named = ApplyNamedValue(stored, key.field, sdr, text)) return *named;
@@ -1135,6 +1264,7 @@ struct AppliedValue
     PluginConfiguration& stored, SettingField field, bool sdr)
 {
     const auto& profile = Profile(stored, sdr);
+    if (const auto look = FormatLookName(profile.toneMapperParameters, field)) return look;
     switch (field)
     {
     case SettingField::algorithm: return ToString(profile.productionAlgorithm);
@@ -1142,7 +1272,6 @@ struct AppliedValue
     case SettingField::colorGradingCurve: return ToString(profile.colorGradingCurve);
     case SettingField::saturationMethod: return ToString(profile.saturationMethod);
     case SettingField::renderPrecision: return ToString(stored.renderPrecision);
-    case SettingField::agxLook: return ToString(profile.toneMapperParameters.agxLook);
     default: return std::nullopt;
     }
 }
@@ -1150,7 +1279,7 @@ struct AppliedValue
 [[nodiscard]] std::string FormatSetting(PluginConfiguration& stored,
     const SettingKey& key, bool sdr)
 {
-    if (const auto* number = KeyNumber(stored, key.field, sdr))
+    if (const auto* number = KeyNumber(stored, key, sdr))
         return FormatNumber(*number, IsPreciseNumber(key.field));
     if (const auto named = FormatNamedValue(stored, key.field, sdr)) return std::string(*named);
     return FormatFlag(stored, key.field, sdr);
@@ -1514,6 +1643,21 @@ std::string_view ToString(AgxLook look) noexcept
     {
     case AgxLook::standard: return "Default";
     case AgxLook::punchy: return "Punchy";
+    }
+    return "unknown";
+}
+
+std::string_view ToString(OpenDrtLook look) noexcept
+{
+    switch (look)
+    {
+    case OpenDrtLook::standard: return "Standard";
+    case OpenDrtLook::arriba: return "Arriba";
+    case OpenDrtLook::sylvan: return "Sylvan";
+    case OpenDrtLook::colorful: return "Colorful";
+    case OpenDrtLook::aery: return "Aery";
+    case OpenDrtLook::dystopic: return "Dystopic";
+    case OpenDrtLook::umbra: return "Umbra";
     }
     return "unknown";
 }

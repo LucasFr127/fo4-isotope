@@ -57,6 +57,18 @@ ForceHdrSwapChainFailure=0
 )ini";
 }
 
+[[nodiscard]] inline PluginConfigurationResult ParseWith(std::string_view extra)
+{
+    return ParsePluginConfiguration(MinimalProductionConfiguration() + std::string(extra));
+}
+
+// The repairs extra text adds to those of the minimal configuration.
+[[nodiscard]] inline std::int64_t ExtraRepairs(std::string_view extra, ConfigurationRepairKind kind)
+{
+    const auto baseline = RepairCount(ParsePluginConfiguration(MinimalProductionConfiguration()), kind);
+    return static_cast<std::int64_t>(RepairCount(ParseWith(extra), kind)) - baseline;
+}
+
 [[nodiscard]] inline std::string ExtendedProductionConfiguration()
 {
     auto text = MinimalProductionConfiguration();

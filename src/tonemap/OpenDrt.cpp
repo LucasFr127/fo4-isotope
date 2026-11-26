@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: Jed Smith
 // Upstream: jedypod/open-display-transform@d6e81ea69be2bea68ad93fc08bf4b711d1460395/display-transforms/opendrt/OpenDRT.dctl
-// Modified by FO4Isotope on 2026-11-25: a double-precision C++ adaptation of
-// OpenDRT v1.1.0's transform for its Standard look and linear Rec.709 input, with two display
-// presets: Rec.2100 PQ / Rec.2020 (P3 Limited) at the display peak, returned in
-// absolute nits, and sRGB Display / Rec.709 at 100 nits. Both stop before the
-// preset's clamp and display encoding, and the constraint constants are prepared
-// once per transform instead of per pixel. Display Grey Luminance and HDR Purity
-// are settings, as in upstream's preset mode, and so are the look's Contrast and
-// Toe, as in its stickshift mode. Other looks and presets, input gamuts and
-// transfer functions, the other stickshift parameters and the tonescale overlay
-// are omitted. The CommonLib exceptions do not apply to this file.
+// Modified by FO4Isotope on 2026-11-25 and 2026-11-26: a double-precision C++
+// adaptation of OpenDRT v1.1.0's transform for linear Rec.709 input and its look
+// presets other than Base: Standard, Arriba, Sylvan, Colorful, Aery, Dystopic
+// and Umbra. Two display presets: Rec.2100 PQ / Rec.2020 (P3 Limited) at the
+// display peak, returned in absolute nits, and sRGB Display / Rec.709 at 100
+// nits. Both stop before the preset's clamp and display encoding, and the
+// constraint constants are prepared once per transform instead of per pixel.
+// Display Grey Luminance and HDR Purity are settings, as in upstream's preset
+// mode, and so are each look's Contrast and Toe, as in its stickshift mode. A
+// project-authored Look Intensity, which upstream lacks, blends each look other
+// than Standard from Standard's values to its own. The Base look, the tonescale
+// and creative-white presets, input gamuts and transfer functions, the other
+// stickshift parameters and the tonescale overlay are omitted. The CommonLib
+// exceptions do not apply to this file.
 
 #include "FO4Isotope/tonemap/OpenDrt.hpp"
 
@@ -53,12 +57,35 @@ constexpr Matrix kP3d65ToRec2020{{
     {0.0457438489653582137, 0.9417772198116936, 0.0124789312229481135},
     {-0.0012103403545183941, 0.0176017173010899926, 0.983608623053428777}}};
 
-// The Standard look's (look_preset 0) other values and HDR Grey Boost's default.
-constexpr double kShoulderClip = 0.5;   // tn_sh
-constexpr double kOffset = 0.005;       // tn_off
-constexpr double kGreyBoost = 0.13;     // tn_gb
-constexpr double kRenderStrength = 0.35;  // rs_sa
-constexpr Vector kRenderWeights{0.25, 1.0 - 0.25 - 0.55, 0.55};  // rs_rw, rs_bw
+// Upstream's CAT02 adaptation from D65 to a creative white, with the factor
+// that keeps that white within the peak in the Rec.709 and in the P3 display
+// gamut.
+struct CreativeWhite
+{
+    Matrix adaptation;
+    double rec709Normalization;
+    double p3Normalization;
+};
+constexpr CreativeWhite kD75White{{{
+    {0.981001079082489014, -0.0116619253531098366, 0.0265614092350006104},
+    {-0.00843488052487373352, 0.996506094932556152, 0.0105696544051170349},
+    {0.000552809564396739006, 0.00179840810596942902, 1.12374722957611084}}},
+    0.873470832146, 0.884054083328};
+constexpr CreativeWhite kD60White{{{
+    {1.01182246208190918, 0.00778879318386316299, -0.0157783031463623047},
+    {0.00561682833358645439, 1.00150644779205322, -0.00628517568111419678},
+    {-0.000335735734552145004, -0.0010509500280022619, 0.927366673946380615}}},
+    0.955936992163, 0.964320186739};
+constexpr CreativeWhite kD50White{{{
+    {1.04257404804229736, 0.03089117631316185, -0.052812620997428894},
+    {0.0221935361623764038, 1.00185668468475342, -0.0210737623274326324},
+    {-0.00116488314233720303, -0.00342052709311246915, 0.761789083480834961}}},
+    0.850004385027, 0.876572837784};
+
+// Every look's Shoulder Clip and Creative White Limit, and HDR Grey Boost's default.
+constexpr double kShoulderClip = 0.5;         // tn_sh
+constexpr double kCreativeWhiteLimit = 0.25;  // cwp_lm
+constexpr double kGreyBoost = 0.13;           // tn_gb
 
 // A display encoding preset: its peak, surround (0 dark, 2 bright) and gamut.
 struct DisplayPreset
@@ -69,12 +96,34 @@ struct DisplayPreset
 };
 constexpr DisplayPreset kSdrDisplay{kOpenDrtSdrPeakNits, 2, true};
 
+// Contrast Low (tn_lcon, tn_lcon_w) and Contrast High (tn_hcon, tn_hcon_pv,
+// tn_hcon_st). An amount of 0 leaves the norm unchanged, as a disabled module does.
+struct ContrastLow
+{
+    double amount, width;
+};
+struct ContrastHigh
+{
+    double amount, pivot, strength;
+};
+
+// The rendering space's strength and luminance weights (rs_sa, rs_rw, rs_bw).
+struct RenderSpace
+{
+    double strength;
+    Vector weights;
+};
+
+[[nodiscard]] constexpr Vector RenderWeights(double red, double blue) noexcept
+{
+    return {red, 1.0 - red - blue, blue};
+}
+
+// Post Brilliance has no range or strength.
 struct Brilliance
 {
-    double base, red, green, blue, range, strength;
+    double base, red, green, blue, range{}, strength{};
 };
-constexpr Brilliance kBrilliance{0.0, -2.5, -1.5, -1.5, 0.5, 0.35};  // brl*
-constexpr Brilliance kPostBrilliance{-0.5, -1.25, -1.25, -0.25, 0.0, 0.0};  // brlp*
 
 // Upstream's Gaussian hue windows: center and width.
 struct HueWindow
@@ -87,14 +136,18 @@ constexpr HueWindows kRgbWindows{{{0.1, 0.66}, {4.3, 0.66}, {2.3, 0.66}}};
 constexpr HueWindows kRgbShiftWindows{{{-0.4, 0.66}, {4.3, 0.66}, {2.5, 0.66}}};
 constexpr HueWindows kCmyWindows{{{3.3, 0.5}, {1.3, 0.5}, {-1.15, 0.5}}};
 
+// Hue Contrast R (hc_r, hc_r_rng).
+struct HueContrast
+{
+    double red, range;
+};
+
 // Hue Shift amounts, signed as upstream applies them, and ranges: hs_r, -hs_g,
 // -hs_b and -hs_c, hs_m, hs_y, each with its _rng.
 struct HueShift
 {
     Vector amount, range;
 };
-constexpr HueShift kRgbShift{{0.6, -0.35, -0.66}, {0.6, 1.0, 1.0}};
-constexpr HueShift kCmyShift{{-0.25, 0.0, 0.0}, {1.0, 1.0, 1.0}};
 
 // Purity Limit Low and High (pt_lml*, pt_lmh*), Mid Purity (ptm_*) and the
 // Purity Softclip widths (ptl_c/m/y).
@@ -104,11 +157,161 @@ struct Purity
     double midLow, midLowRange, midLowStrength, midHigh, midHighRange, midHighStrength;
     Vector softclip;
 };
-constexpr Purity kPurity{0.25, 0.5, 0.0, 0.1, 0.25, 0.5, 0.0,
-    0.4, 0.25, 0.5, -0.8, 0.35, 0.4, {0.06, 0.08, 0.06}};
 
-constexpr double kHueContrastRed = 1.0;    // hc_r
-constexpr double kHueContrastRange = 0.3;  // hc_r_rng
+// One look preset's values, except its Contrast and Toe, which are settings.
+// Every look turns on upstream's purity, brilliance, hue-contrast and hue-shift
+// modules. Contrast Low is off in Standard and Contrast High in every look but
+// Dystopic; an amount of 0 stands for an off module.
+struct LookValues
+{
+    double offset;  // tn_off
+    ContrastLow contrastLow;
+    ContrastHigh contrastHigh;
+    const CreativeWhite* white;  // cwp; none for D65
+    RenderSpace renderSpace;
+    Purity purity;
+    Brilliance brilliance;      // brl*
+    Brilliance postBrilliance;  // brlp*
+    HueContrast hueContrast;
+    HueShift rgbShift;
+    HueShift cmyShift;
+    // How much of the creative white applies: the look's intensity.
+    double whiteStrength{1.0};
+};
+
+// Upstream's look presets in OpenDrtLook order, as its look_preset assigns them.
+constexpr std::array<LookValues, kOpenDrtLookCount> kLooks{{
+    // Standard
+    {0.005, {0.0, 0.5}, {0.0, 1.0, 4.0}, nullptr,
+        {0.35, RenderWeights(0.25, 0.55)},
+        {0.25, 0.5, 0.0, 0.1, 0.25, 0.5, 0.0,
+            0.4, 0.25, 0.5, -0.8, 0.35, 0.4, {0.06, 0.08, 0.06}},
+        {0.0, -2.5, -1.5, -1.5, 0.5, 0.35}, {-0.5, -1.25, -1.25, -0.25},
+        {1.0, 0.3},
+        {{0.6, -0.35, -0.66}, {0.6, 1.0, 1.0}}, {{-0.25, 0.0, 0.0}, {1.0, 1.0, 1.0}}},
+    // Arriba
+    {0.01, {1.5, 0.2}, {0.0, 1.0, 4.0}, nullptr,
+        {0.35, RenderWeights(0.25, 0.55)},
+        {0.25, 0.45, 0.0, 0.1, 0.25, 0.25, 0.0,
+            1.0, 0.4, 0.5, -0.8, 0.66, 0.6, {0.06, 0.08, 0.06}},
+        {0.0, -2.5, -1.5, -1.5, 0.5, 0.35}, {0.0, -1.7, -2.0, -0.5},
+        {1.0, 0.3},
+        {{0.6, -0.35, -0.66}, {0.8, 1.0, 1.0}}, {{-0.15, 0.0, 0.0}, {1.0, 1.0, 1.0}}},
+    // Sylvan
+    {0.01, {0.25, 0.75}, {0.0, 1.0, 4.0}, nullptr,
+        {0.25, RenderWeights(0.25, 0.55)},
+        {0.15, 0.5, 0.15, 0.1, 0.25, 0.15, 0.15,
+            0.5, 0.5, 0.5, -0.8, 0.5, 0.5, {0.05, 0.08, 0.05}},
+        {-1.0, -2.0, -2.0, 0.0, 0.25, 0.25}, {-1.0, -0.5, -0.25, -0.25},
+        {1.0, 0.4},
+        {{0.6, -0.8, -0.6}, {1.15, 1.25, 1.0}}, {{-0.25, 0.25, 0.35}, {0.25, 0.5, 0.5}}},
+    // Colorful
+    {0.003, {0.4, 0.5}, {0.0, 1.0, 4.0}, nullptr,
+        {0.35, RenderWeights(0.25, 0.55)},
+        {0.5, 1.0, 0.0, 0.5, 0.15, 0.15, 0.15,
+            0.8, 0.5, 0.4, -0.8, 0.4, 0.4, {0.05, 0.06, 0.05}},
+        {0.0, -1.25, -1.25, -0.25, 0.3, 0.5}, {-0.5, -1.25, -1.25, -0.5},
+        {1.0, 0.4},
+        {{0.5, -0.35, -0.5}, {0.8, 1.0, 1.0}}, {{-0.25, 0.0, 0.25}, {1.0, 1.0, 1.0}}},
+    // Aery
+    {0.006, {0.5, 2.0}, {0.0, 0.0, 0.5}, &kD75White,
+        {0.25, RenderWeights(0.2, 0.5)},
+        {0.0, 0.5, 0.15, 0.1, 0.0, 0.1, 0.0,
+            0.8, 0.35, 0.5, -0.9, 0.5, 0.3, {0.05, 0.08, 0.05}},
+        {-3.0, 0.0, 0.0, 1.0, 0.8, 0.15}, {-1.0, -1.0, -1.0, 0.0},
+        {0.5, 0.25},
+        {{0.6, -0.35, -0.5}, {1.0, 2.0, 1.5}}, {{-0.35, 0.25, 0.35}, {1.0, 1.0, 0.5}}},
+    // Dystopic
+    {0.008, {1.0, 0.75}, {0.25, 0.0, 1.0}, &kD60White,
+        {0.2, RenderWeights(0.25, 0.55)},
+        {0.15, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+            0.25, 0.25, 0.8, -0.8, 0.6, 0.25, {0.05, 0.08, 0.05}},
+        {-2.0, -2.0, -2.0, 0.0, 0.35, 0.35}, {0.0, -1.0, -1.0, -1.0},
+        {1.0, 0.25},
+        {{0.7, -1.0, -0.75}, {1.33, 2.0, 2.0}}, {{-1.0, 1.0, 1.0}, {0.5, 1.0, 0.765}}},
+    // Umbra
+    {0.015, {1.0, 1.0}, {0.0, 1.0, 4.0}, &kD50White,
+        {0.35, RenderWeights(0.25, 0.55)},
+        {0.0, 0.5, 0.0, 0.15, 0.25, 0.25, 0.0,
+            0.4, 0.35, 0.66, -0.6, 0.45, 0.45, {0.05, 0.06, 0.05}},
+        {-2.0, -4.5, -3.0, -4.0, 0.35, 0.3}, {0.0, -2.0, -1.0, -0.5},
+        {1.0, 0.35},
+        {{0.66, -0.5, -0.85}, {1.0, 2.0, 2.0}}, {{0.0, 0.25, 0.66}, {1.0, 1.0, 0.66}}}}};
+
+// Look Intensity's blend from one value to another, exact at both ends.
+class LookBlend
+{
+public:
+    explicit LookBlend(double intensity) noexcept : intensity_(intensity) {}
+
+    [[nodiscard]] double Intensity() const noexcept { return intensity_; }
+
+    [[nodiscard]] double Mix(double from, double to) const noexcept
+    {
+        return std::lerp(from, to, intensity_);
+    }
+
+    [[nodiscard]] Vector Mix(const Vector& from, const Vector& to) const noexcept
+    {
+        return {Mix(from[0], to[0]), Mix(from[1], to[1]), Mix(from[2], to[2])};
+    }
+
+    [[nodiscard]] Brilliance Mix(const Brilliance& from, const Brilliance& to) const noexcept
+    {
+        return {Mix(from.base, to.base), Mix(from.red, to.red), Mix(from.green, to.green),
+            Mix(from.blue, to.blue), Mix(from.range, to.range), Mix(from.strength, to.strength)};
+    }
+
+    [[nodiscard]] HueShift Mix(const HueShift& from, const HueShift& to) const noexcept
+    {
+        return {Mix(from.amount, to.amount), Mix(from.range, to.range)};
+    }
+
+    [[nodiscard]] Purity Mix(const Purity& from, const Purity& to) const noexcept
+    {
+        return {Mix(from.low, to.low), Mix(from.lowRed, to.lowRed), Mix(from.lowGreen, to.lowGreen),
+            Mix(from.lowBlue, to.lowBlue), Mix(from.high, to.high), Mix(from.highRed, to.highRed),
+            Mix(from.highBlue, to.highBlue), Mix(from.midLow, to.midLow),
+            Mix(from.midLowRange, to.midLowRange), Mix(from.midLowStrength, to.midLowStrength),
+            Mix(from.midHigh, to.midHigh), Mix(from.midHighRange, to.midHighRange),
+            Mix(from.midHighStrength, to.midHighStrength), Mix(from.softclip, to.softclip)};
+    }
+
+private:
+    double intensity_;
+};
+
+// A look at an intensity: each value from Standard's toward the look's. The
+// modules Standard leaves off, Contrast Low and High and the creative white,
+// fade in by their amount at the look's own shape.
+[[nodiscard]] LookValues BlendLook(const LookValues& look, const LookBlend& blend) noexcept
+{
+    const auto& standard = kLooks.front();
+    const auto& high = look.contrastHigh;
+    return {blend.Mix(standard.offset, look.offset),
+        {blend.Mix(0.0, look.contrastLow.amount), look.contrastLow.width},
+        {blend.Mix(0.0, high.amount), high.pivot, high.strength},
+        look.white,
+        {blend.Mix(standard.renderSpace.strength, look.renderSpace.strength),
+            blend.Mix(standard.renderSpace.weights, look.renderSpace.weights)},
+        blend.Mix(standard.purity, look.purity),
+        blend.Mix(standard.brilliance, look.brilliance),
+        blend.Mix(standard.postBrilliance, look.postBrilliance),
+        {blend.Mix(standard.hueContrast.red, look.hueContrast.red),
+            blend.Mix(standard.hueContrast.range, look.hueContrast.range)},
+        blend.Mix(standard.rgbShift, look.rgbShift),
+        blend.Mix(standard.cmyShift, look.cmyShift),
+        blend.Intensity()};
+}
+
+// The selected look at its Look Intensity; Standard has none.
+[[nodiscard]] LookValues LookAt(const ToneMapperParameters& parameters) noexcept
+{
+    const auto look = parameters.openDrtLook;
+    const auto& values = kLooks[static_cast<std::size_t>(look)];
+    if (!IsOpenDrtLookSlot(look)) return values;
+    return BlendLook(values, LookBlend{SelectedOpenDrtParameters(parameters).lookIntensity});
+}
 
 // The tonescale constraint constants; upstream solves them per pixel.
 struct Tonescale
@@ -119,6 +322,19 @@ struct Tonescale
     double constantScale;  // s_Lp100
     double normalization;  // ts_m2
     double toe;            // tn_toe
+};
+
+// Contrast Low's constants: lcon_cnst_sc, lcon_m and lcon_w.
+struct PreparedContrastLow
+{
+    double scale, minimum, width;
+};
+
+// Contrast High's constants: from its start x0 a power p with offset o and gain
+// s0, which turns linear at x1 with slope k1 through y1.
+struct PreparedContrastHigh
+{
+    double power, start, offset, gain, end, slope, endValue;
 };
 
 [[nodiscard]] Vector Multiply(const Matrix& matrix, const Vector& value) noexcept
@@ -156,6 +372,22 @@ struct Tonescale
     return (value + std::sqrt(value * (4.0 * toe + value))) / 2.0;
 }
 
+[[nodiscard]] double CubicToe(double value, double minimum, double width) noexcept
+{
+    const double squared = value * value;
+    return value * (squared + minimum * width) / (squared + width);
+}
+
+[[nodiscard]] double InverseCubicToe(double value, double minimum, double width) noexcept
+{
+    const double squared = value * value;
+    const double p0 = squared - 3.0 * minimum * width;
+    const double p1 = 2.0 * squared + 27.0 * width - 9.0 * minimum * width;
+    const double p2 = std::pow(
+        std::sqrt(squared * p1 * p1 - 4.0 * p0 * p0 * p0) / 2.0 + value * p1 / 2.0, 1.0 / 3.0);
+    return p0 / (3.0 * p2) + p2 / 3.0 + value / 3.0;
+}
+
 // C fmod, as upstream, so a window centered above pi does not wrap across the
 // red hue line.
 [[nodiscard]] Vector WindowWeights(double hue, const HueWindows& windows) noexcept
@@ -170,11 +402,11 @@ struct Tonescale
 }
 
 // Purity Softclip: a per-channel softplus, the identity well above its width.
-[[nodiscard]] Vector PuritySoftclip(Vector rgb) noexcept
+[[nodiscard]] Vector PuritySoftclip(Vector rgb, const Vector& widths) noexcept
 {
     for (std::size_t index = 0; index < rgb.size(); ++index)
     {
-        const double scale = kPurity.softclip[index];
+        const double scale = widths[index];
         if (rgb[index] > 10.0 * scale || scale < 1e-4) continue;
         rgb[index] = scale * std::log(std::max(0.0, 1.0 + std::exp(rgb[index] / scale)));
     }
@@ -213,16 +445,16 @@ struct Opponent
 }
 
 // Display Grey Luminance (tn_Lg), Contrast (tn_con), Toe and HDR Purity (pt_hdr)
-// come from the settings.
+// come from the look's settings, the offset from the look.
 [[nodiscard]] Tonescale PrepareTonescale(const DisplayPreset& display,
-    const ToneMapperParameters& parameters) noexcept
+    const OpenDrtLookParameters& settings, double offset) noexcept
 {
-    const double contrast = parameters.openDrtContrast;
-    const double toe = parameters.openDrtShadowToe;
-    const double gray = parameters.openDrtMiddleGrayNits / 100.0;
+    const double contrast = settings.contrast;
+    const double toe = settings.shadowToe;
+    const double gray = settings.middleGrayNits / 100.0;
     const double x1 = std::pow(2.0, 6.0 * kShoulderClip + 4.0);
     const double y1 = display.peakNits / 100.0;
-    const double x0 = 0.18 + kOffset;
+    const double x0 = 0.18 + offset;
     const double y0 = gray * (1.0 + kGreyBoost * std::log2(y1));
     const double s0 = InverseQuadraticToe(y0, toe);
     const double s10 = x0 * (std::pow(s0, -1.0 / contrast) - 1.0);
@@ -231,10 +463,31 @@ struct Opponent
     const double scale = x0 * (std::pow(s0 / m2, -1.0 / contrast) - 1.0);
     // Purity and hue shift follow the 100-nit scale up to 1000 nits by HDR Purity.
     const double purityBlend =
-        parameters.openDrtHdrPurity * std::min(1.0, (display.peakNits - 100.0) / 900.0);
+        settings.hdrPurity * std::min(1.0, (display.peakNits - 100.0) / 900.0);
     const double constantScale = x0 * (std::pow(gray, -1.0 / contrast) - 1.0);
     return {contrast / (1.0 + display.surround * 0.05), scale,
         scale * purityBlend + constantScale * (1.0 - purityBlend), constantScale, m2, toe};
+}
+
+// Normalized so that middle gray plus the offset keeps its place.
+[[nodiscard]] PreparedContrastLow PrepareContrastLow(const ContrastLow& contrast, double offset) noexcept
+{
+    const double minimum = std::pow(2.0, -contrast.amount);
+    const double width = contrast.width / 4.0 * (contrast.width / 4.0);
+    if (minimum == 1.0) return {1.0, minimum, width};
+    const double gray = 0.18 + offset;
+    return {InverseCubicToe(gray, minimum, width) / gray, minimum, width};
+}
+
+[[nodiscard]] PreparedContrastHigh PrepareContrastHigh(const ContrastHigh& contrast) noexcept
+{
+    const double power = std::pow(2.0, contrast.amount);
+    const double start = 0.18 * std::pow(2.0, contrast.pivot);
+    const double gain = std::pow(start, 1.0 - power) / power;
+    const double end = start * std::pow(2.0, contrast.strength);
+    const double offset = start - start / power;
+    return {power, start, offset, gain, end, power * gain * std::pow(end, power) / end,
+        gain * std::pow(end, power) + offset};
 }
 
 // One pixel between stages, named after upstream's variables.
@@ -251,12 +504,13 @@ struct Pixel
 };
 
 // Input gamut to P3-D65, the rendering space, the offset, the norm and the ratios.
-[[nodiscard]] Pixel FormRatios(LinearRgb sceneLinear) noexcept
+[[nodiscard]] Pixel FormRatios(LinearRgb sceneLinear, const LookValues& look) noexcept
 {
     auto rgb = Multiply(kXyzToP3d65, Multiply(kRec709ToXyz, SanitizeScene(sceneLinear)));
-    const double renderLuminance = Dot(rgb, kRenderWeights);
+    const auto& space = look.renderSpace;
+    const double renderLuminance = Dot(rgb, space.weights);
     for (auto& channel : rgb)
-        channel = renderLuminance * kRenderStrength + channel * (1.0 - kRenderStrength) + kOffset;
+        channel = renderLuminance * space.strength + channel * (1.0 - space.strength) + look.offset;
     Pixel pixel;
     pixel.norm = std::sqrt(std::max(0.0, Dot(rgb, rgb))) / std::numbers::sqrt3;
     for (std::size_t index = 0; index < rgb.size(); ++index)
@@ -283,12 +537,26 @@ void MeasureHue(Pixel& pixel) noexcept
         brilliance.blue * hue[2];
 }
 
-void ApplyBrilliance(Pixel& pixel) noexcept
+void ApplyBrilliance(Pixel& pixel, const Brilliance& brilliance) noexcept
 {
-    const double toneFactor = std::pow(pixel.norm / (pixel.norm + 1.0), 1.0 - kBrilliance.range);
-    const double exponent = BrillianceExponent(kBrilliance, pixel.rgbHue) *
-        std::pow(pixel.achromatic, 1.0 / kBrilliance.strength);
+    const double toneFactor = std::pow(pixel.norm / (pixel.norm + 1.0), 1.0 - brilliance.range);
+    const double exponent = BrillianceExponent(brilliance, pixel.rgbHue) *
+        std::pow(pixel.achromatic, 1.0 / brilliance.strength);
     pixel.norm *= std::pow(2.0, exponent * (exponent < 0.0 ? toneFactor : 1.0 - toneFactor));
+}
+
+void ApplyContrastLow(Pixel& pixel, const PreparedContrastLow& contrast) noexcept
+{
+    if (contrast.minimum == 1.0) return;
+    pixel.norm = CubicToe(pixel.norm * contrast.scale, contrast.minimum, contrast.width);
+}
+
+void ApplyContrastHigh(Pixel& pixel, const PreparedContrastHigh& contrast) noexcept
+{
+    const double value = pixel.norm;
+    if (value < contrast.start || contrast.power == 1.0) return;
+    pixel.norm = value > contrast.end ? contrast.slope * (value - contrast.end) + contrast.endValue :
+        contrast.gain * std::pow(value, contrast.power) + contrast.offset;
 }
 
 void CompressTone(Pixel& pixel, const Tonescale& tonescale) noexcept
@@ -299,14 +567,14 @@ void CompressTone(Pixel& pixel, const Tonescale& tonescale) noexcept
 }
 
 // Hue Contrast R: biased by the tonescale, limited by purity at both ends.
-void ApplyHueContrast(Pixel& pixel) noexcept
+void ApplyHueContrast(Pixel& pixel, const HueContrast& hueContrast) noexcept
 {
     double tone = 1.0 - pixel.constantNorm;
     const double achromatic = pixel.achromatic;
     double contrast = tone * (1.0 - achromatic) + achromatic * (1.0 - tone);
     contrast *= achromatic * pixel.rgbHue[0];
-    tone = std::pow(tone, 1.0 / kHueContrastRange);
-    const double factor = kHueContrastRed * (contrast - 2.0 * contrast * tone) + 1.0;
+    tone = std::pow(tone, 1.0 / hueContrast.range);
+    const double factor = hueContrast.red * (contrast - 2.0 * contrast * tone) + 1.0;
     pixel.rgb[1] *= factor;
     pixel.rgb[2] *= factor;
 }
@@ -322,59 +590,77 @@ void ApplyHueContrast(Pixel& pixel) noexcept
 }
 
 // RGB hues shift more as intensity rises, CMY hues less.
-void ShiftHue(Pixel& pixel) noexcept
+void ShiftHue(Pixel& pixel, const LookValues& look) noexcept
 {
-    const auto rgb = HueShiftOffsets(pixel, kRgbShift, pixel.rgbShiftHue, pixel.purityNorm);
-    const auto cmy = HueShiftOffsets(pixel, kCmyShift, pixel.cmyHue, 1.0 - pixel.purityNorm);
+    const auto rgb = HueShiftOffsets(pixel, look.rgbShift, pixel.rgbShiftHue, pixel.purityNorm);
+    const auto cmy = HueShiftOffsets(pixel, look.cmyShift, pixel.cmyHue, 1.0 - pixel.purityNorm);
     for (std::size_t index = 0; index < pixel.rgb.size(); ++index)
         pixel.rgb[index] += rgb[index] + cmy[index];
 }
 
-[[nodiscard]] double PurityFactor(const Pixel& pixel) noexcept
+[[nodiscard]] double PurityFactor(const Pixel& pixel, const Purity& purity) noexcept
 {
     const auto& hue = pixel.rgbShiftHue;
     const double achromatic = pixel.achromatic;
-    const double lowPower = 1.0 + 4.0 * (1.0 - pixel.purityNorm) * (kPurity.low +
-        kPurity.lowRed * hue[0] + kPurity.lowGreen * hue[1] + kPurity.lowBlue * hue[2]);
-    const double highPower = (1.0 - achromatic * (kPurity.highRed * hue[0] +
-        kPurity.highBlue * hue[2])) * (1.0 - kPurity.high * achromatic);
+    const double lowPower = 1.0 + 4.0 * (1.0 - pixel.purityNorm) * (purity.low +
+        purity.lowRed * hue[0] + purity.lowGreen * hue[1] + purity.lowBlue * hue[2]);
+    const double highPower = (1.0 - achromatic * (purity.highRed * hue[0] +
+        purity.highBlue * hue[2])) * (1.0 - purity.high * achromatic);
     const double factor = std::pow(1.0 - std::pow(pixel.purityNorm, lowPower), highPower);
     // Mid-range purity rises at the low end and falls at the high end.
     const double neutral = -2.0 * achromatic * achromatic;
-    const double midLow = 1.0 + kPurity.midLow * std::exp(neutral / kPurity.midLowStrength) *
-        std::pow(1.0 - pixel.constantNorm, 1.0 / kPurity.midLowRange);
-    const double midHigh = 1.0 + kPurity.midHigh * std::exp(neutral / kPurity.midHighStrength) *
-        std::pow(pixel.purityNorm, 1.0 / (4.0 * kPurity.midHighRange));
+    const double midLow = 1.0 + purity.midLow * std::exp(neutral / purity.midLowStrength) *
+        std::pow(1.0 - pixel.constantNorm, 1.0 / purity.midLowRange);
+    const double midHigh = 1.0 + purity.midHigh * std::exp(neutral / purity.midHighStrength) *
+        std::pow(pixel.purityNorm, 1.0 / (4.0 * purity.midHighRange));
     return factor * midLow * midHigh;
 }
 
 // Lerps the ratios toward peak achromatic, then leaves the rendering space.
-void CompressPurity(Pixel& pixel) noexcept
+void CompressPurity(Pixel& pixel, const LookValues& look) noexcept
 {
-    const double factor = PurityFactor(pixel);
+    const double factor = PurityFactor(pixel, look.purity);
     for (auto& channel : pixel.rgb) channel = channel * factor + 1.0 - factor;
-    const double renderLuminance = Dot(pixel.rgb, kRenderWeights);
+    const auto& space = look.renderSpace;
+    const double renderLuminance = Dot(pixel.rgb, space.weights);
     for (auto& channel : pixel.rgb)
-        channel = (renderLuminance * kRenderStrength - channel) / (kRenderStrength - 1.0);
+        channel = (renderLuminance * space.strength - channel) / (space.strength - 1.0);
 }
 
-// With the Standard look's D65 creative white, upstream's adaptation, range mix
-// and normalization are identities, so only the gamut conversion remains.
-[[nodiscard]] Vector ToDisplayGamut(const Vector& p3d65, const DisplayPreset& display) noexcept
+// The display gamut, with the look's creative white mixed in as the 100-nit
+// tonescale rises and normalized to stay within the peak. D65 leaves only the
+// gamut conversion.
+[[nodiscard]] Vector ToDisplayGamut(const Vector& p3d65, const DisplayPreset& display,
+    const LookValues& look, double constantNorm) noexcept
 {
-    return Multiply(display.rec709 ? kXyzToRec709 : kXyzToP3d65, Multiply(kP3d65ToXyz, p3d65));
+    auto xyz = Multiply(kP3d65ToXyz, p3d65);
+    double normalization = 1.0;
+    if (const auto* white = look.white; white != nullptr)
+    {
+        const double weight =
+            look.whiteStrength * std::pow(constantNorm, 2.0 * kCreativeWhiteLimit);
+        const auto adapted = Multiply(white->adaptation, xyz);
+        for (std::size_t index = 0; index < xyz.size(); ++index)
+            xyz[index] = adapted[index] * weight + xyz[index] * (1.0 - weight);
+        const double peak = display.rec709 ? white->rec709Normalization : white->p3Normalization;
+        normalization = peak * weight + 1.0 - weight;
+    }
+    auto rgb = Multiply(display.rec709 ? kXyzToRec709 : kXyzToP3d65, xyz);
+    for (auto& channel : rgb) channel *= normalization;
+    return rgb;
 }
 
 // Post Brilliance, measured in the display gamut, then Purity Softclip.
-[[nodiscard]] Vector FinishPurity(Vector rgb, const Pixel& pixel) noexcept
+[[nodiscard]] Vector FinishPurity(Vector rgb, const Pixel& pixel, const LookValues& look) noexcept
 {
     double distance = Length(ToOpponent(rgb)) / 4.0;
     distance = 1.1 * (distance * distance / (distance + 0.1));
     const Vector hue{pixel.achromatic * pixel.rgbHue[0], pixel.achromatic * pixel.rgbHue[1],
         pixel.achromatic * pixel.rgbHue[2]};
-    const double gain = std::pow(2.0, BrillianceExponent(kPostBrilliance, hue) * distance * pixel.norm);
+    const double gain = std::pow(2.0,
+        BrillianceExponent(look.postBrilliance, hue) * distance * pixel.norm);
     for (auto& channel : rgb) channel *= gain;
-    return PuritySoftclip(rgb);
+    return PuritySoftclip(rgb, look.purity.softclip);
 }
 
 [[nodiscard]] bool IsValidPeak(double peakNits) noexcept
@@ -387,27 +673,37 @@ void CompressPurity(Pixel& pixel) noexcept
 class OpenDrtTransform
 {
 public:
+    // Creation has validated the look and its settings.
     OpenDrtTransform(const DisplayPreset& display, const ToneMapperParameters& parameters) noexcept :
-        display_(display), tonescale_(PrepareTonescale(display, parameters))
+        display_(display), look_(LookAt(parameters)),
+        tonescale_(PrepareTonescale(display, SelectedOpenDrtParameters(parameters), look_.offset)),
+        contrastLow_(PrepareContrastLow(look_.contrastLow, look_.offset)),
+        contrastHigh_(PrepareContrastHigh(look_.contrastHigh))
     {}
 
     [[nodiscard]] LinearRgb Evaluate(LinearRgb sceneLinear) const noexcept;
 
 private:
     DisplayPreset display_;
+    LookValues look_;
     Tonescale tonescale_;
+    PreparedContrastLow contrastLow_;
+    PreparedContrastHigh contrastHigh_;
 };
 
 LinearRgb OpenDrtTransform::Evaluate(LinearRgb sceneLinear) const noexcept
 {
-    auto pixel = FormRatios(sceneLinear);
+    auto pixel = FormRatios(sceneLinear, look_);
     MeasureHue(pixel);
-    ApplyBrilliance(pixel);
+    ApplyBrilliance(pixel, look_.brilliance);
+    ApplyContrastLow(pixel, contrastLow_);
+    ApplyContrastHigh(pixel, contrastHigh_);
     CompressTone(pixel, tonescale_);
-    ApplyHueContrast(pixel);
-    ShiftHue(pixel);
-    CompressPurity(pixel);
-    auto rgb = FinishPurity(ToDisplayGamut(pixel.rgb, display_), pixel);
+    ApplyHueContrast(pixel, look_.hueContrast);
+    ShiftHue(pixel, look_);
+    CompressPurity(pixel, look_);
+    auto rgb = FinishPurity(
+        ToDisplayGamut(pixel.rgb, display_, look_, pixel.constantNorm), pixel, look_);
     // The tonescale's 1 is 100 nits; upstream rescales it for its encoding instead.
     const double nits = 100.0 * QuadraticToe(pixel.norm * tonescale_.normalization, tonescale_.toe);
     for (auto& channel : rgb) channel *= nits;

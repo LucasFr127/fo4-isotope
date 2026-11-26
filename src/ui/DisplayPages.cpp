@@ -176,8 +176,8 @@ struct OperatorControl
     SliderRange range;
 };
 
-// Only the selected operator's controls show, for AgX only with its Default
-// look.
+// Only the selected operator's controls show, for AgX and OpenDRT only with
+// their standard look.
 void AddOperatorControl(SettingsPageBuilder& page, ProductionToneMapperAlgorithm algorithm,
     const OperatorControl& control)
 {
@@ -187,8 +187,10 @@ void AddOperatorControl(SettingsPageBuilder& page, ProductionToneMapperAlgorithm
         });
     setting.isVisible = [algorithm] {
         const auto& draft = Draft();
+        const auto& parameters = draft.toneMapperParameters;
         return draft.productionAlgorithm == algorithm &&
-            (algorithm != agX || draft.toneMapperParameters.agxLook == AgxLook::standard);
+            (algorithm != agX || parameters.agxLook == AgxLook::standard) &&
+            (algorithm != openDrt || parameters.openDrtLook == OpenDrtLook::standard);
     };
 }
 
@@ -277,11 +279,55 @@ void LabelToneMapperSettings(dmui::SettingsPage& page)
 {
     const auto& draft = Draft();
     std::array<char, 64> label{};
+    const auto& parameters = draft.toneMapperParameters;
     std::snprintf(label.data(), label.size(), "%s Settings", SettingsOperatorDisplayName(
-        draft.productionAlgorithm, draft.toneMapperParameters.agxLook));
+        draft.productionAlgorithm, parameters.agxLook, parameters.openDrtLook));
     for (auto& group : page.groups)
         if (group.id == "tone-mapper-settings" && group.label != label.data())
             group.label = label.data();
+}
+
+// Every OpenDRT look in look order; the menu offers those its gate admits.
+constexpr std::array<ChoiceEntry<OpenDrtLook>, kOpenDrtLookCount> kOpenDrtLooks{{
+    {OpenDrtLook::standard, "standard", "Standard"}, {OpenDrtLook::arriba, "arriba", "Arriba"},
+    {OpenDrtLook::sylvan, "sylvan", "Sylvan"}, {OpenDrtLook::colorful, "colorful", "Colorful"},
+    {OpenDrtLook::aery, "aery", "Aery"}, {OpenDrtLook::dystopic, "dystopic", "Dystopic"},
+    {OpenDrtLook::umbra, "umbra", "Umbra"}}};
+
+struct OpenDrtControl
+{
+    const char* suffix;
+    const char* label;
+    const char* description;
+    double ToneMapperParameters::* standard;
+    double OpenDrtLookParameters::* look;
+    SliderRange range;
+};
+
+// Standard's row, then a copy for every other look, shown only while that look
+// is selected. Look Intensity has no Standard row: Standard has no look to blend.
+void AddOpenDrtControlRows(SettingsPageBuilder& page, const OpenDrtControl& control)
+{
+    std::array<char, 48> id{};
+    if (control.standard != nullptr)
+    {
+        std::snprintf(id.data(), id.size(), "opendrt-%s", control.suffix);
+        AddOperatorControl(page, openDrt, {{id.data(), control.label, control.description},
+            control.standard, control.range});
+    }
+    for (const auto& entry : std::span{kOpenDrtLooks}.subspan(1))
+    {
+        std::snprintf(id.data(), id.size(), "opendrt-%s-%s", entry.key, control.suffix);
+        const auto look = entry.value;
+        auto& setting = page.Number({id.data(), control.label, control.description}, control.range,
+            [slot = OpenDrtLookSlot(look), value = control.look](HdrSettings& settings) -> double& {
+                return settings.toneMapperParameters.openDrtLooks[slot].*value;
+            });
+        setting.isVisible = [look] {
+            const auto& draft = Draft();
+            return draft.productionAlgorithm == openDrt && draft.toneMapperParameters.openDrtLook == look;
+        };
+    }
 }
 
 // OpenDRT's Middle Gray is set for a 100-nit peak, and HDR raises it with the
@@ -289,22 +335,29 @@ void LabelToneMapperSettings(dmui::SettingsPage& page)
 void AddOpenDrtSettings(SettingsPageBuilder& page)
 {
     const auto sdr = page.Sdr();
-    AddOperatorControl(page, openDrt, {{"opendrt-middle-gray", "Middle Gray", sdr ?
-        "Middle-gray brightness; SDR white stays fixed." :
-        "Middle-gray brightness at a 100-nit peak; higher peaks raise it."},
-        &ToneMapperParameters::openDrtMiddleGrayNits,
-        {kMinimumOpenDrtMiddleGrayNits, kMaximumOpenDrtMiddleGrayNits, "%.1f nits"}});
-    AddOperatorControl(page, openDrt, {{"opendrt-contrast", "Curve Contrast",
-        "Slope of the curve around middle gray."},
-        &ToneMapperParameters::openDrtContrast, {kMinimumOpenDrtContrast, kMaximumOpenDrtContrast, "%.2f"}});
-    AddOperatorControl(page, openDrt, {{"opendrt-toe", "Shadow Toe",
-        "Shadow compression. Higher values deepen shadows."},
-        &ToneMapperParameters::openDrtShadowToe,
-        {kMinimumOpenDrtShadowToe, kMaximumOpenDrtShadowToe, "%.3f"}});
-    if (sdr) return;
-    AddOperatorControl(page, openDrt, {{"opendrt-purity", "Purity",
-        "Saturation of bright colors. 0 keeps their SDR saturation."},
-        &ToneMapperParameters::openDrtHdrPurity, {kMinimumOpenDrtHdrPurity, kMaximumOpenDrtHdrPurity, "%.2f"}});
+    const std::array controls{
+        OpenDrtControl{"look-intensity", "Look Intensity", "Strength of the look. 0% removes it.",
+            nullptr, &OpenDrtLookParameters::lookIntensity,
+            {kMinimumOpenDrtLookIntensity, kMaximumOpenDrtLookIntensity, "%.0f%%", 100.0}},
+        OpenDrtControl{"middle-gray", "Middle Gray", sdr ?
+            "Middle-gray brightness; SDR white stays fixed." :
+            "Middle-gray brightness at a 100-nit peak; higher peaks raise it.",
+            &ToneMapperParameters::openDrtMiddleGrayNits, &OpenDrtLookParameters::middleGrayNits,
+            {kMinimumOpenDrtMiddleGrayNits, kMaximumOpenDrtMiddleGrayNits, "%.1f nits"}},
+        OpenDrtControl{"contrast", "Curve Contrast", "Slope of the curve around middle gray.",
+            &ToneMapperParameters::openDrtContrast, &OpenDrtLookParameters::contrast,
+            {kMinimumOpenDrtContrast, kMaximumOpenDrtContrast, "%.2f"}},
+        OpenDrtControl{"toe", "Shadow Toe", "Shadow compression. Higher values deepen shadows.",
+            &ToneMapperParameters::openDrtShadowToe, &OpenDrtLookParameters::shadowToe,
+            {kMinimumOpenDrtShadowToe, kMaximumOpenDrtShadowToe, "%.3f"}},
+        OpenDrtControl{"purity", "Purity", "Saturation of bright colors. 0 keeps their SDR saturation.",
+            &ToneMapperParameters::openDrtHdrPurity, &OpenDrtLookParameters::hdrPurity,
+            {kMinimumOpenDrtHdrPurity, kMaximumOpenDrtHdrPurity, "%.2f"}}};
+    for (const auto& control : controls)
+    {
+        if (sdr && control.look == &OpenDrtLookParameters::hdrPurity) continue;
+        AddOpenDrtControlRows(page, control);
+    }
 }
 
 // SDR keeps Middle Gray at or below neutral, has no HDR shoulder and lets
@@ -348,41 +401,60 @@ static_assert(IsSelectableSdrToneMapper(aces2) && IsSelectableSdrToneMapper(agX)
 constexpr auto kLookDescription =
     "A variant of the selected tone mapper. Each look keeps its own settings.";
 
+template <class Look, std::size_t Count>
 struct LookEntries
 {
-    std::array<ChoiceEntry<AgxLook>, kAgxLookCount> entries{};
+    std::array<ChoiceEntry<Look>, Count> entries{};
     std::size_t count{};
+
+    [[nodiscard]] std::span<const ChoiceEntry<Look>> Offered() const noexcept { return {entries.data(), count}; }
 };
 
-[[nodiscard]] constexpr LookEntries SelectableAgxLooks(bool sdr) noexcept
+// The looks a gate admits, in look order.
+template <class Look, std::size_t Count>
+[[nodiscard]] constexpr LookEntries<Look, Count> SelectableLooks(
+    const std::array<ChoiceEntry<Look>, Count>& looks, bool (*selectable)(Look, bool) noexcept,
+    bool sdr) noexcept
 {
-    LookEntries offered;
-    for (const auto& entry : kAgxLooks)
-        if (IsSelectableAgxLook(entry.value, sdr)) offered.entries[offered.count++] = entry;
+    LookEntries<Look, Count> offered;
+    for (const auto& entry : looks)
+        if (selectable(entry.value, sdr)) offered.entries[offered.count++] = entry;
     return offered;
 }
 
 // Choice rows keep their entries, so these live as long as the pages.
-constexpr auto kHdrAgxLooks = SelectableAgxLooks(false);
-constexpr auto kSdrAgxLooks = SelectableAgxLooks(true);
+constexpr auto kHdrAgxLooks = SelectableLooks(kAgxLooks, IsSelectableAgxLook, false);
+constexpr auto kSdrAgxLooks = SelectableLooks(kAgxLooks, IsSelectableAgxLook, true);
+constexpr auto kHdrOpenDrtLooks = SelectableLooks(kOpenDrtLooks, IsSelectableOpenDrtLook, false);
+constexpr auto kSdrOpenDrtLooks = SelectableLooks(kOpenDrtLooks, IsSelectableOpenDrtLook, true);
 static_assert(kHdrAgxLooks.entries[0].value == AgxLook::standard &&
-    kSdrAgxLooks.entries[0].value == AgxLook::standard);
+    kSdrAgxLooks.entries[0].value == AgxLook::standard &&
+    kHdrOpenDrtLooks.entries[0].value == OpenDrtLook::standard &&
+    kSdrOpenDrtLooks.entries[0].value == OpenDrtLook::standard);
 
-// AgX's Look, shown while AgX is the method and greyed out while AgX has no
-// other look. Its enablement never depends on the method: Reset all skips
-// disabled rows and would leave a stale look behind.
-void AddAgxLook(SettingsPageBuilder& page)
+// A method's Look shows while that method is selected and is greyed out while it
+// has no other look. Its enablement never depends on the method: Reset all
+// skips disabled rows and would leave a stale look behind.
+void ShowLookFor(dmui::SettingDescriptor& look, ProductionToneMapperAlgorithm algorithm, std::size_t count)
 {
-    const auto& offered = page.Sdr() ? kSdrAgxLooks : kHdrAgxLooks;
-    const std::span<const ChoiceEntry<AgxLook>> entries{offered.entries.data(), offered.count};
-    auto& look = page.Choice<AgxLook>({"look", "Look", kLookDescription},
-        [](HdrSettings& settings) -> AgxLook& { return settings.toneMapperParameters.agxLook; },
-        entries);
-    look.isVisible = [] { return Draft().productionAlgorithm == agX; };
-    look.isEnabled = [count = entries.size()] { return count > 1; };
+    look.isVisible = [algorithm] { return Draft().productionAlgorithm == algorithm; };
+    look.isEnabled = [count] { return count > 1; };
 }
 
-// The other methods have no look besides Default: a greyed-out row in its place.
+// AgX's and OpenDRT's Look rows.
+void AddLooks(SettingsPageBuilder& page)
+{
+    const auto& agx = page.Sdr() ? kSdrAgxLooks : kHdrAgxLooks;
+    ShowLookFor(page.Choice<AgxLook>({"look", "Look", kLookDescription},
+        [](HdrSettings& settings) -> AgxLook& { return settings.toneMapperParameters.agxLook; },
+        agx.Offered()), agX, agx.count);
+    const auto& looks = page.Sdr() ? kSdrOpenDrtLooks : kHdrOpenDrtLooks;
+    ShowLookFor(page.Choice<OpenDrtLook>({"opendrt-look", "Look", kLookDescription},
+        [](HdrSettings& settings) -> OpenDrtLook& { return settings.toneMapperParameters.openDrtLook; },
+        looks.Offered()), openDrt, looks.count);
+}
+
+// The methods without looks have only Default: a greyed-out row in its place.
 void AddUnavailableLook(SettingsPageBuilder& page)
 {
     dmui::ChoiceSettingControl control;
@@ -392,7 +464,10 @@ void AddUnavailableLook(SettingsPageBuilder& page)
         .defaultValue = std::string{"default"}};
     setting.binding = dmui::BindSetting([] { return std::string{"default"}; },
         [](std::string) { return std::string{"default"}; });
-    setting.isVisible = [] { return Draft().productionAlgorithm != agX; };
+    setting.isVisible = [] {
+        const auto algorithm = Draft().productionAlgorithm;
+        return algorithm != agX && algorithm != openDrt;
+    };
     setting.isEnabled = [] { return false; };
     setting.isModified = [] { return false; };
     setting.isDirty = [] { return false; };
@@ -404,7 +479,8 @@ void AddUnavailableLook(SettingsPageBuilder& page)
 {
     const auto& view = View();
     if (!view.lutPending) return std::nullopt;
-    const auto* name = SettingsOperatorDisplayName(view.pendingAlgorithm, view.pendingAgxLook);
+    const auto* name = SettingsOperatorDisplayName(
+        view.pendingAlgorithm, view.pendingAgxLook, view.pendingOpenDrtLook);
     Text text{};
     if (view.sdrMode)
         std::snprintf(text.data(), text.size(), "Applying %s...", name);
@@ -424,7 +500,7 @@ void AddToneMapper(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> ProductionToneMapperAlgorithm& {
             return settings.productionAlgorithm;
         }, sdr ? entries : entries.subspan(1)).resolveFeedback = PendingOperatorFeedback;
-    AddAgxLook(page);
+    AddLooks(page);
     AddUnavailableLook(page);
     if (!sdr) return;
     // Vanilla follows the Weather Response page instead.

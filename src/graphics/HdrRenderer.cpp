@@ -558,7 +558,7 @@ void ApplyOperatorKey(
             parameters.gt7ColorBlend;
         break;
     case ProductionToneMapperAlgorithm::openDrt:
-        CopyOpenDrtParameters(parameters, settings.toneMapperParameters);
+        CopySelectedOpenDrtParameters(parameters, settings.toneMapperParameters);
         break;
     }
 }

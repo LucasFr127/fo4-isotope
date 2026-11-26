@@ -231,15 +231,22 @@ bool ValidateGt7Parameters(const ToneMapperParameters& parameters,
                 kMinimumGt7ColorBlend, kMaximumGt7ColorBlend);
 }
 
+bool ValidateOpenDrtLook(const OpenDrtLookParameters& parameters) noexcept
+{
+    return InRange(parameters.middleGrayNits,
+                   kMinimumOpenDrtMiddleGrayNits, kMaximumOpenDrtMiddleGrayNits) &&
+            InRange(parameters.contrast, kMinimumOpenDrtContrast, kMaximumOpenDrtContrast) &&
+            InRange(parameters.shadowToe, kMinimumOpenDrtShadowToe, kMaximumOpenDrtShadowToe) &&
+            InRange(parameters.hdrPurity, kMinimumOpenDrtHdrPurity, kMaximumOpenDrtHdrPurity) &&
+            InRange(parameters.lookIntensity, kMinimumOpenDrtLookIntensity, kMaximumOpenDrtLookIntensity);
+}
+
+// Every look's settings stay valid, selected or not.
 bool ValidateOpenDrtParameters(const ToneMapperParameters& parameters) noexcept
 {
-    return InRange(parameters.openDrtMiddleGrayNits,
-                   kMinimumOpenDrtMiddleGrayNits, kMaximumOpenDrtMiddleGrayNits) &&
-            InRange(parameters.openDrtContrast, kMinimumOpenDrtContrast, kMaximumOpenDrtContrast) &&
-            InRange(parameters.openDrtShadowToe,
-                kMinimumOpenDrtShadowToe, kMaximumOpenDrtShadowToe) &&
-            InRange(parameters.openDrtHdrPurity,
-                kMinimumOpenDrtHdrPurity, kMaximumOpenDrtHdrPurity);
+    return static_cast<std::size_t>(parameters.openDrtLook) < kOpenDrtLookCount &&
+        ValidateOpenDrtLook(StandardOpenDrtParameters(parameters)) &&
+        std::ranges::all_of(parameters.openDrtLooks, ValidateOpenDrtLook);
 }
 
 }  // namespace
@@ -298,9 +305,11 @@ HdrSettingsValidationError ValidateToneMappers(
     const auto supported = sdrProfile ? IsSelectableSdrToneMapper(selected) :
         std::ranges::find(algorithms, selected) != algorithms.end();
     if (!supported) return HdrSettingsValidationError::unsupportedAlgorithm;
-    // The selected AgX look must be offered, whichever operator is selected.
+    // The selected looks must be offered, whichever operator is selected.
     if (!IsSelectableAgxLook(settings.toneMapperParameters.agxLook, sdrProfile))
         return HdrSettingsValidationError::unsupportedAgxLook;
+    if (!IsSelectableOpenDrtLook(settings.toneMapperParameters.openDrtLook, sdrProfile))
+        return HdrSettingsValidationError::unsupportedOpenDrtLook;
     // Every operator's settings stay valid, including those not selected.
     const auto validParameters = [&settings, sdrProfile](auto algorithm) {
         const auto& parameters = settings.toneMapperParameters;

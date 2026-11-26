@@ -115,6 +115,7 @@ struct SettingsMenuView
     bool presenting{}, drawOnPresentThread{};
     ProductionToneMapperAlgorithm pendingAlgorithm{};
     AgxLook pendingAgxLook{};
+    OpenDrtLook pendingOpenDrtLook{};
     double pendingPeakNits{};
     StatusMessage affineStatus{};
     const char* armorEncodedStatus{"Off"};

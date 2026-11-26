@@ -3,10 +3,14 @@
 #include "../UnitTestSuite.hpp"
 
 #include "FO4Isotope/config/PluginConfiguration.hpp"
+#include "HdrSettingsTestSupport.hpp"
 #include "TestHarness.hpp"
+#include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <limits>
+#include <string>
 #include <utility>
 
 namespace fo4hdr::tests {
@@ -402,6 +406,64 @@ void TestAgxLookSettings()
         HdrSettingsValidationError::none : HdrSettingsValidationError::unsupportedAgxLook));
 }
 
+// OpenDRT's looks follow the AgX looks' rules: each keeps its own settings at its
+// own Contrast and Toe and at full Look Intensity, a table's key holds only the
+// selected look's, and every look's settings stay valid.
+void TestOpenDrtLookSettings()
+{
+    using enum ProductionToneMapperAlgorithm;
+    const ToneMapperParameters parameters{};
+    FO4HDR_CHECK(parameters.openDrtLook == OpenDrtLook::standard);
+    FO4HDR_CHECK(parameters.openDrtLooks == kDefaultOpenDrtLooks);
+    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.openDrtLooks == kDefaultOpenDrtLooks);
+    FO4HDR_CHECK(std::ranges::all_of(kDefaultOpenDrtLooks,
+        [](const OpenDrtLookParameters& look) { return look.lookIntensity == 1.0; }));
+    const auto umbra = OpenDrtLookSlot(OpenDrtLook::umbra);
+    FO4HDR_CHECK(kDefaultOpenDrtLooks[umbra].contrast == 1.8 && kDefaultOpenDrtLooks[umbra].shadowToe == 0.001);
+    FO4HDR_CHECK(SelectedOpenDrtParameters(parameters) == StandardOpenDrtParameters(parameters));
+    auto edited = parameters;
+    edited.openDrtLooks[umbra].contrast = 1.3;
+    FO4HDR_CHECK(ActiveToneMapperParameters(openDrt, edited) == ActiveToneMapperParameters(openDrt, parameters));
+    edited.openDrtLook = OpenDrtLook::umbra;
+    edited.openDrtContrast = 2.0;
+    const auto active = ActiveToneMapperParameters(openDrt, edited);
+    FO4HDR_CHECK(active.openDrtLook == OpenDrtLook::umbra && active.openDrtLooks[umbra].contrast == 1.3);
+    FO4HDR_CHECK(active.openDrtContrast == ToneMapperParameters{}.openDrtContrast);
+    FO4HDR_CHECK(SelectedOpenDrtParameters(edited).contrast == 1.3);
+    auto destination = parameters;
+    destination.openDrtContrast = 1.2;
+    CopySelectedOpenDrtParameters(edited, destination);
+    FO4HDR_CHECK(destination.openDrtLook == OpenDrtLook::umbra && destination.openDrtLooks[umbra].contrast == 1.3);
+    FO4HDR_CHECK(destination.openDrtContrast == 1.2);
+    auto strongerThanFull = parameters;
+    strongerThanFull.openDrtLooks[umbra].lookIntensity = kMaximumOpenDrtLookIntensity + 0.001;
+    FO4HDR_CHECK(!ValidateToneMapperParameters(openDrt, strongerThanFull));
+    auto outOfRange = parameters;
+    outOfRange.openDrtLooks[umbra].middleGrayNits = 2.0;
+    FO4HDR_CHECK(!ValidateToneMapperParameters(openDrt, outOfRange));
+    HdrSettings settings{};
+    settings.productionAlgorithm = gt7;
+    settings.toneMapperParameters = outOfRange;
+    FO4HDR_CHECK(ValidateHdrSettings(settings) == HdrSettingsValidationError::toneMapperParametersOutOfRange);
+    auto unknown = parameters;
+    unknown.openDrtLook = static_cast<OpenDrtLook>(kOpenDrtLookCount);
+    FO4HDR_CHECK(!ValidateToneMapperParameters(openDrt, unknown));
+    HdrSettings unoffered{};
+    unoffered.toneMapperParameters.openDrtLook = unknown.openDrtLook;
+    FO4HDR_CHECK(ValidateHdrSettings(unoffered) == HdrSettingsValidationError::unsupportedOpenDrtLook);
+    for (std::size_t index = 0; index < kOpenDrtLookCount; ++index)
+    {
+        const auto look = static_cast<OpenDrtLook>(index);
+        for (const bool sdr : {false, true})
+        {
+            auto profile = sdr ? DefaultSdrSettings() : HdrSettings{};
+            profile.toneMapperParameters.openDrtLook = look;
+            FO4HDR_CHECK(ValidateProfileSettings(profile, sdr) == (IsSelectableOpenDrtLook(look, sdr) ?
+                HdrSettingsValidationError::none : HdrSettingsValidationError::unsupportedOpenDrtLook));
+        }
+    }
+}
+
 void TestDefaultSettingsMath()
 {
     const HdrSettings defaults{};
@@ -631,16 +693,71 @@ void TestOpenDrtSelection()
     FO4HDR_CHECK(ValidateProfileSettings(sdr, true) == HdrSettingsValidationError::none);
 }
 
+// Each OpenDRT look reads its own section in both profiles, within [OpenDRT]'s
+// ranges; SDR has no Purity key. Names match without regard to case, and a look
+// the menu doesn't offer, Base included, keeps Standard.
+void TestOpenDrtLookConfiguration()
+{
+    using enum ConfigurationRepairKind;
+    const auto aery = OpenDrtLookSlot(OpenDrtLook::aery);
+    const auto arriba = OpenDrtLookSlot(OpenDrtLook::arriba);
+    const auto umbra = OpenDrtLookSlot(OpenDrtLook::umbra);
+    const auto edited =
+        ParseWith("[OpenDRTAery]\nContrast=1.3\nPurity=0.9\n[SdrOpenDRTAery]\nContrast=1.7\n").value;
+    FO4HDR_CHECK(edited.toneMapperParameters.openDrtLooks[aery].contrast == 1.3);
+    FO4HDR_CHECK(edited.toneMapperParameters.openDrtLooks[aery].hdrPurity == 0.9);
+    FO4HDR_CHECK(edited.toneMapperParameters.openDrtContrast == ToneMapperParameters{}.openDrtContrast);
+    FO4HDR_CHECK(edited.toneMapperParameters.openDrtLooks[arriba] == kDefaultOpenDrtLooks[arriba]);
+    FO4HDR_CHECK(edited.sdrSettings.toneMapperParameters.openDrtLooks[aery].contrast == 1.7);
+    FO4HDR_CHECK(ParseWith("[OpenDRTUmbra]\nShadowToe=0.2\n").value.toneMapperParameters
+        .openDrtLooks[umbra].shadowToe == kMaximumOpenDrtShadowToe);
+    FO4HDR_CHECK(ExtraRepairs("[OpenDRTUmbra]\nShadowToe=0.2\n", clamped) == 1);
+    FO4HDR_CHECK(ExtraRepairs("[SdrOpenDRTUmbra]\nPurity=0.5\n", dropped) == 1);
+    for (std::size_t index = 0; index < kOpenDrtLookCount; ++index)
+    {
+        const auto look = static_cast<OpenDrtLook>(index);
+        std::string name(ToString(look));
+        std::ranges::transform(name, name.begin(), [](char letter) {
+            return letter >= 'a' && letter <= 'z' ? static_cast<char>(letter - 'a' + 'A') : letter;
+        });
+        const auto text = "[OpenDRT]\nLook=" + name + "\n";
+        const auto offered = IsSelectableOpenDrtLook(look, false);
+        FO4HDR_CHECK(ParseWith(text).value.toneMapperParameters.openDrtLook ==
+            (offered ? look : OpenDrtLook::standard));
+        FO4HDR_CHECK(ExtraRepairs(text, defaulted) == (offered ? 0 : 1));
+    }
+    FO4HDR_CHECK(ExtraRepairs("[OpenDRT]\nLook=Base\n", defaulted) == 1);
+    FO4HDR_CHECK(ExtraRepairs("[SdrOpenDRT]\nLook=Unknown\n", defaulted) == 1);
+}
+
+// Each OpenDRT look reads its Look Intensity from its own section in both
+// profiles, within 0 to 1.
+void TestOpenDrtLookIntensityConfiguration()
+{
+    const auto aery = OpenDrtLookSlot(OpenDrtLook::aery);
+    const auto umbra = OpenDrtLookSlot(OpenDrtLook::umbra);
+    const auto edited =
+        ParseWith("[OpenDRTAery]\nLookIntensity=0.4\n[SdrOpenDRTAery]\nLookIntensity=0.25\n").value;
+    FO4HDR_CHECK(edited.toneMapperParameters.openDrtLooks[aery].lookIntensity == 0.4);
+    FO4HDR_CHECK(edited.sdrSettings.toneMapperParameters.openDrtLooks[aery].lookIntensity == 0.25);
+    FO4HDR_CHECK(ParseWith("[SdrOpenDRTUmbra]\nLookIntensity=1.5\n").value.sdrSettings
+        .toneMapperParameters.openDrtLooks[umbra].lookIntensity == kMaximumOpenDrtLookIntensity);
+    FO4HDR_CHECK(ExtraRepairs("[SdrOpenDRTUmbra]\nLookIntensity=1.5\n", ConfigurationRepairKind::clamped) == 1);
+}
+
 void TestSettingsDefaultsAndMath()
 {
     TestLiveSettingsThreads();
     TestDefaultSettingsValues();
     TestSdrProfileDefaults();
     TestOpenDrtSelection();
+    TestOpenDrtLookConfiguration();
+    TestOpenDrtLookIntensityConfiguration();
     TestSdrOperatorLimits();
     TestSettingsEquality();
     TestActiveOperatorParameters();
     TestAgxLookSettings();
+    TestOpenDrtLookSettings();
     TestDefaultSettingsMath();
     TestAdjustedSettingsMath();
     TestColorAdaptationMath();

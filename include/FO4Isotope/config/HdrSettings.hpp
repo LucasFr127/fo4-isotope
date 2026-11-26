@@ -29,7 +29,7 @@ enum class ProductionToneMapperAlgorithm : std::uint8_t
     gt7,
     // SDR profile only: the game's own tone curve.
     native,
-    // OpenDRT's Standard look.
+    // OpenDRT, in the look its settings select.
     openDrt
 };
 
@@ -59,6 +59,30 @@ inline constexpr std::size_t kAgxLookCount{2};
     AgxLook look, [[maybe_unused]] bool sdrProfile) noexcept
 {
     return static_cast<std::size_t>(look) < kAgxLookCount;
+}
+
+// OpenDRT's looks, upstream's presets in its order without Base. The standard
+// look, "Standard" in the menu and INI, is the OpenDRT the openDrt* settings
+// tune; each other look keeps its own settings and table.
+enum class OpenDrtLook : std::uint8_t
+{
+    standard,
+    arriba,
+    sylvan,
+    colorful,
+    aery,
+    dystopic,
+    umbra
+};
+inline constexpr std::size_t kOpenDrtLookCount{7};
+
+// Looks the menu and INI offer, by the AgX looks' rule. Dystopic's grays tint
+// above the neutral bound at every edge up to the size cap; it is offered
+// at the cap anyway, guarded by its measured tint.
+[[nodiscard]] constexpr bool IsSelectableOpenDrtLook(
+    OpenDrtLook look, [[maybe_unused]] bool sdrProfile) noexcept
+{
+    return static_cast<std::size_t>(look) < kOpenDrtLookCount;
 }
 
 enum class ColorGradingMethod : std::uint8_t
@@ -135,6 +159,8 @@ inline constexpr double kMinimumOpenDrtShadowToe{0.0};
 inline constexpr double kMaximumOpenDrtShadowToe{0.1};
 inline constexpr double kMinimumOpenDrtHdrPurity{0.0};
 inline constexpr double kMaximumOpenDrtHdrPurity{1.0};
+inline constexpr double kMinimumOpenDrtLookIntensity{0.0};
+inline constexpr double kMaximumOpenDrtLookIntensity{1.0};
 inline constexpr double kMinimumImageAdjustment{-100.0};
 inline constexpr double kMaximumImageAdjustment{100.0};
 // Shadow and Highlight Contrast stop at slope 0.71: at 0.5 their two-stop masks
@@ -212,6 +238,39 @@ inline constexpr std::array<AgxLookParameters, kAgxLookCount - 1> kDefaultSdrAgx
     return static_cast<std::size_t>(look) - 1U;
 }
 
+// One OpenDRT look's own settings, at the standard look's ranges.
+struct OpenDrtLookParameters
+{
+    double middleGrayNits{10.0};
+    double contrast{1.66};
+    double shadowToe{0.003};
+    double hdrPurity{0.5};
+    // How much of the look applies; the standard look has none, so ignores it.
+    double lookIntensity{1.0};
+    bool operator==(const OpenDrtLookParameters&) const = default;
+};
+
+// Each look after the standard one, in look order, at its own Contrast and Toe:
+// Arriba, Sylvan, Colorful, Aery, Dystopic and Umbra.
+inline constexpr std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> kDefaultOpenDrtLooks{{
+    {.contrast = 1.05, .shadowToe = 0.1},
+    {.contrast = 1.6, .shadowToe = 0.01},
+    {.contrast = 1.5, .shadowToe = 0.003},
+    {.contrast = 1.15, .shadowToe = 0.04},
+    {.contrast = 1.6, .shadowToe = 0.01},
+    {.contrast = 1.8, .shadowToe = 0.001}}};
+
+// A non-standard look's place in ToneMapperParameters::openDrtLooks.
+[[nodiscard]] constexpr bool IsOpenDrtLookSlot(OpenDrtLook look) noexcept
+{
+    return look != OpenDrtLook::standard && static_cast<std::size_t>(look) < kOpenDrtLookCount;
+}
+
+[[nodiscard]] constexpr std::size_t OpenDrtLookSlot(OpenDrtLook look) noexcept
+{
+    return static_cast<std::size_t>(look) - 1U;
+}
+
 // Plain persisted/live values only. D3D resources and publication state do not
 // belong here.
 struct ToneMapperParameters
@@ -236,6 +295,9 @@ struct ToneMapperParameters
     double openDrtContrast{1.66};
     double openDrtShadowToe{0.003};
     double openDrtHdrPurity{0.5};
+    // The selected OpenDRT look; the openDrt* values above are the standard look's.
+    OpenDrtLook openDrtLook{OpenDrtLook::standard};
+    std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> openDrtLooks{kDefaultOpenDrtLooks};
     bool operator==(const ToneMapperParameters&) const = default;
 };
 
@@ -274,9 +336,35 @@ constexpr void CopySelectedAgxParameters(
     destination.agxHdrShoulderPower = source.agxHdrShoulderPower;
 }
 
-constexpr void CopyOpenDrtParameters(
+[[nodiscard]] constexpr OpenDrtLookParameters StandardOpenDrtParameters(
+    const ToneMapperParameters& parameters) noexcept
+{
+    return {parameters.openDrtMiddleGrayNits, parameters.openDrtContrast,
+        parameters.openDrtShadowToe, parameters.openDrtHdrPurity};
+}
+
+// The selected look's settings. Validation rejects a look outside the
+// enumeration before anything reads them.
+[[nodiscard]] constexpr OpenDrtLookParameters SelectedOpenDrtParameters(
+    const ToneMapperParameters& parameters) noexcept
+{
+    return IsOpenDrtLookSlot(parameters.openDrtLook) ?
+        parameters.openDrtLooks[OpenDrtLookSlot(parameters.openDrtLook)] :
+        StandardOpenDrtParameters(parameters);
+}
+
+// Copies the selected look and only its settings, so an OpenDRT table's key
+// ignores every other look.
+constexpr void CopySelectedOpenDrtParameters(
     const ToneMapperParameters& source, ToneMapperParameters& destination) noexcept
 {
+    destination.openDrtLook = source.openDrtLook;
+    if (IsOpenDrtLookSlot(source.openDrtLook))
+    {
+        const auto slot = OpenDrtLookSlot(source.openDrtLook);
+        destination.openDrtLooks[slot] = source.openDrtLooks[slot];
+        return;
+    }
     destination.openDrtMiddleGrayNits = source.openDrtMiddleGrayNits;
     destination.openDrtContrast = source.openDrtContrast;
     destination.openDrtShadowToe = source.openDrtShadowToe;
@@ -309,7 +397,7 @@ inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
         active.gt7ColorBlend = parameters.gt7ColorBlend;
         break;
     case ProductionToneMapperAlgorithm::openDrt:
-        CopyOpenDrtParameters(parameters, active);
+        CopySelectedOpenDrtParameters(parameters, active);
         break;
     default:
         break;
@@ -425,6 +513,7 @@ enum class HdrSettingsValidationError : std::uint8_t
     none,
     unsupportedAlgorithm,
     unsupportedAgxLook,
+    unsupportedOpenDrtLook,
     unsupportedColorGradingMethod,
     unsupportedColorGradingCurve,
     displayPeakOutOfRange,

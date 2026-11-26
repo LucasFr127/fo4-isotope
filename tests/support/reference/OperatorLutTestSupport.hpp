@@ -73,6 +73,11 @@ inline constexpr double kOperatorLutGoalDeltaEItp{1.0};
 // for a table at its closest edge, or the recorded maximum of such a table whose
 // closest edge passes the ceiling.
 [[nodiscard]] double OperatorLutMaximumDeltaEItp(const OperatorLutData& lut) noexcept;
+// For a table offered although its defaults' gray tints
+// above the neutral bound at every edge up to the size cap, its gray tint on both
+// adapters in PQ codes, rounded up, which guards it in place of the bound; zero
+// for every other table.
+[[nodiscard]] double OperatorLutRecordedNeutralTintPqCodes(const OperatorLutData& lut) noexcept;
 
 struct OperatorLutQuality
 {
