@@ -196,7 +196,7 @@ void AddOperatorControl(SettingsPageBuilder& page, ProductionToneMapperAlgorithm
 
 // Every AgX look in look order; the menu offers those its gate admits.
 constexpr std::array<ChoiceEntry<AgxLook>, kAgxLookCount> kAgxLooks{{
-    {AgxLook::standard, "default", "Default"}, {AgxLook::punchy, "punchy", "Punchy"}}};
+    {AgxLook::standard, "standard", "Standard"}, {AgxLook::punchy, "punchy", "Punchy"}}};
 
 struct AgxControl
 {
@@ -226,8 +226,8 @@ void AddAgxLookControl(SettingsPageBuilder& page, const ChoiceEntry<AgxLook>& en
     };
 }
 
-// One AgX row for Default, then a copy for every other look. Look Intensity and
-// Shadow Lift have no Default row: Default has no look to blend or lift.
+// One AgX row for Standard, then a copy for every other look. Look Intensity and
+// Shadow Lift have no Standard row: Standard has no look to blend or lift.
 void AddAgxControlRows(SettingsPageBuilder& page, const AgxControl& control)
 {
     if (control.standard != nullptr)
@@ -287,11 +287,12 @@ void LabelToneMapperSettings(dmui::SettingsPage& page)
             group.label = label.data();
 }
 
-// Every OpenDRT look in look order; the menu offers those its gate admits.
+// Every OpenDRT look, Standard first and the others alphabetically; the menu
+// offers those its gate admits.
 constexpr std::array<ChoiceEntry<OpenDrtLook>, kOpenDrtLookCount> kOpenDrtLooks{{
-    {OpenDrtLook::standard, "standard", "Standard"}, {OpenDrtLook::arriba, "arriba", "Arriba"},
-    {OpenDrtLook::sylvan, "sylvan", "Sylvan"}, {OpenDrtLook::colorful, "colorful", "Colorful"},
-    {OpenDrtLook::aery, "aery", "Aery"}, {OpenDrtLook::dystopic, "dystopic", "Dystopic"},
+    {OpenDrtLook::standard, "standard", "Standard"}, {OpenDrtLook::aery, "aery", "Aery"},
+    {OpenDrtLook::arriba, "arriba", "Arriba"}, {OpenDrtLook::colorful, "colorful", "Colorful"},
+    {OpenDrtLook::dystopic, "dystopic", "Dystopic"}, {OpenDrtLook::sylvan, "sylvan", "Sylvan"},
     {OpenDrtLook::umbra, "umbra", "Umbra"}}};
 
 struct OpenDrtControl
@@ -454,16 +455,16 @@ void AddLooks(SettingsPageBuilder& page)
         looks.Offered()), openDrt, looks.count);
 }
 
-// The methods without looks have only Default: a greyed-out row in its place.
+// The methods without looks have only Standard: a greyed-out row in its place.
 void AddUnavailableLook(SettingsPageBuilder& page)
 {
     dmui::ChoiceSettingControl control;
-    control.options.push_back({"default", "Default"});
+    control.options.push_back({"standard", "Standard"});
     dmui::SettingDescriptor setting{.id = "look-unavailable", .label = "Look",
         .description = kLookDescription, .control = std::move(control),
-        .defaultValue = std::string{"default"}};
-    setting.binding = dmui::BindSetting([] { return std::string{"default"}; },
-        [](std::string) { return std::string{"default"}; });
+        .defaultValue = std::string{"standard"}};
+    setting.binding = dmui::BindSetting([] { return std::string{"standard"}; },
+        [](std::string) { return std::string{"standard"}; });
     setting.isVisible = [] {
         const auto algorithm = Draft().productionAlgorithm;
         return algorithm != agX && algorithm != openDrt;

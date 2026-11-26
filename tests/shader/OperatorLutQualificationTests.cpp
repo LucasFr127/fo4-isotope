@@ -181,7 +181,7 @@ const char *LookName(LookId look)
 {
     if (look.agx == AgxLook::punchy)
         return "Punchy";
-    return look.openDrt != OpenDrtLook::standard ? fo4hdr::ToString(look.openDrt).data() : "Default";
+    return look.openDrt != OpenDrtLook::standard ? fo4hdr::ToString(look.openDrt).data() : "Standard";
 }
 
 // The peaks every HDR sweep tick runs at.

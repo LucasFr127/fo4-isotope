@@ -552,7 +552,7 @@ struct OperatorMeasurements
         const auto verdict = Evaluate();
         const auto &[broadMeanError, holdoutMeanError, total, approximation, sampler, defaults, passed] = verdict;
         const char *label = Label();
-        // The AgX values are the selected look's; a look other than Default is named by index.
+        // The AgX values are the selected look's; a look other than Standard is named by index.
         const auto agx = fo4hdr::SelectedAgxParameters(parameters);
         std::cout << label << Name(algorithm) << " peak=" << peak;
         if (algorithm == Algorithm::aces2)

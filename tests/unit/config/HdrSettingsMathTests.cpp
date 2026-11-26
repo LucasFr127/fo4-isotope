@@ -377,7 +377,7 @@ void TestAgxLookSettings()
     FO4HDR_CHECK(active.agxLook == AgxLook::punchy && active.agxLooks[punchy].contrast == 2.3);
     FO4HDR_CHECK(active.agxContrast == ToneMapperParameters{}.agxContrast);
     FO4HDR_CHECK(SelectedAgxParameters(edited).contrast == 2.3);
-    // Applying a key keeps the destination's Default settings.
+    // Applying a key keeps the destination's Standard settings.
     auto destination = parameters;
     destination.agxContrast = 2.9;
     CopySelectedAgxParameters(edited, destination);

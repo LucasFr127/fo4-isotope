@@ -43,7 +43,7 @@ enum class ProductionToneMapperAlgorithm : std::uint8_t
         algorithm == openDrt;
 }
 
-// AgX looks. The standard look, "Default" in the menu and INI, is
+// AgX looks. The standard look, "Standard" in the menu and INI, is
 // the CustomToneMappingURP AgX; each other look keeps its own settings and table.
 enum class AgxLook : std::uint8_t
 {

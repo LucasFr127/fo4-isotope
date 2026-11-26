@@ -328,8 +328,8 @@ constexpr SettingKey kSettingKeys[]{
     {"AgX", "ShoulderPower", SettingField::agxHdrShoulderPower, SettingProfile::hdr,
         "# Highlight Shoulder, HDR only: 1.75 to 2.25."},
     {"AgX", "Look", SettingField::agxLook, SettingProfile::shared,
-        "# Look: Default or Punchy. Each look keeps its own settings in its section\n"
-        "# below; the keys above are Default's."},
+        "# Look: Standard or Punchy. Each look keeps its own settings in its section\n"
+        "# below; the keys above are Standard's."},
     {"AgXPunchy", "LookIntensity", SettingField::punchyLookIntensity, SettingProfile::shared,
         "# Punchy: Blender's AgX Punchy. Look Intensity: 0 to 1.",
         "# Punchy: Blender's AgX Punchy."},
@@ -361,42 +361,9 @@ constexpr SettingKey kSettingKeys[]{
     {"OpenDRT", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
         "# Purity, HDR only: 0 to 1."},
     {"OpenDRT", "Look", SettingField::openDrtLook, SettingProfile::shared,
-        "# Look: Standard, Arriba, Sylvan, Colorful, Aery, Dystopic or Umbra. Each look\n"
+        "# Look: Standard, Aery, Arriba, Colorful, Dystopic, Sylvan or Umbra. Each look\n"
         "# keeps its own settings, with these keys and ranges, in its section below;\n"
         "# the keys above are Standard's."},
-    {"OpenDRTArriba", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
-        "# Arriba: OpenDRT's Arriba look. Look Intensity: 0 to 1.",
-        "# Arriba: OpenDRT's Arriba look.", {}, OpenDrtLook::arriba},
-    {"OpenDRTArriba", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::arriba},
-    {"OpenDRTArriba", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::arriba},
-    {"OpenDRTArriba", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::arriba},
-    {"OpenDRTArriba", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
-        nullptr, nullptr, {}, OpenDrtLook::arriba},
-    {"OpenDRTSylvan", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
-        "# Sylvan: OpenDRT's Sylvan look. Look Intensity: 0 to 1.",
-        "# Sylvan: OpenDRT's Sylvan look.", {}, OpenDrtLook::sylvan},
-    {"OpenDRTSylvan", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::sylvan},
-    {"OpenDRTSylvan", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::sylvan},
-    {"OpenDRTSylvan", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::sylvan},
-    {"OpenDRTSylvan", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
-        nullptr, nullptr, {}, OpenDrtLook::sylvan},
-    {"OpenDRTColorful", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
-        "# Colorful: OpenDRT's Colorful look. Look Intensity: 0 to 1.",
-        "# Colorful: OpenDRT's Colorful look.", {}, OpenDrtLook::colorful},
-    {"OpenDRTColorful", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::colorful},
-    {"OpenDRTColorful", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::colorful},
-    {"OpenDRTColorful", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::colorful},
-    {"OpenDRTColorful", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
-        nullptr, nullptr, {}, OpenDrtLook::colorful},
     {"OpenDRTAery", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
         "# Aery: OpenDRT's Aery look. Look Intensity: 0 to 1.",
         "# Aery: OpenDRT's Aery look.", {}, OpenDrtLook::aery},
@@ -408,6 +375,28 @@ constexpr SettingKey kSettingKeys[]{
         nullptr, nullptr, {}, OpenDrtLook::aery},
     {"OpenDRTAery", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
         nullptr, nullptr, {}, OpenDrtLook::aery},
+    {"OpenDRTArriba", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
+        "# Arriba: OpenDRT's Arriba look. Look Intensity: 0 to 1.",
+        "# Arriba: OpenDRT's Arriba look.", {}, OpenDrtLook::arriba},
+    {"OpenDRTArriba", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::arriba},
+    {"OpenDRTArriba", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::arriba},
+    {"OpenDRTArriba", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::arriba},
+    {"OpenDRTArriba", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
+        nullptr, nullptr, {}, OpenDrtLook::arriba},
+    {"OpenDRTColorful", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
+        "# Colorful: OpenDRT's Colorful look. Look Intensity: 0 to 1.",
+        "# Colorful: OpenDRT's Colorful look.", {}, OpenDrtLook::colorful},
+    {"OpenDRTColorful", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::colorful},
+    {"OpenDRTColorful", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::colorful},
+    {"OpenDRTColorful", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::colorful},
+    {"OpenDRTColorful", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
+        nullptr, nullptr, {}, OpenDrtLook::colorful},
     {"OpenDRTDystopic", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
         "# Dystopic: OpenDRT's Dystopic look. Look Intensity: 0 to 1.",
         "# Dystopic: OpenDRT's Dystopic look.", {}, OpenDrtLook::dystopic},
@@ -419,6 +408,17 @@ constexpr SettingKey kSettingKeys[]{
         nullptr, nullptr, {}, OpenDrtLook::dystopic},
     {"OpenDRTDystopic", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
         nullptr, nullptr, {}, OpenDrtLook::dystopic},
+    {"OpenDRTSylvan", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
+        "# Sylvan: OpenDRT's Sylvan look. Look Intensity: 0 to 1.",
+        "# Sylvan: OpenDRT's Sylvan look.", {}, OpenDrtLook::sylvan},
+    {"OpenDRTSylvan", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::sylvan},
+    {"OpenDRTSylvan", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::sylvan},
+    {"OpenDRTSylvan", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::sylvan},
+    {"OpenDRTSylvan", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
+        nullptr, nullptr, {}, OpenDrtLook::sylvan},
     {"OpenDRTUmbra", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
         "# Umbra: OpenDRT's Umbra look. Look Intensity: 0 to 1.",
         "# Umbra: OpenDRT's Umbra look.", {}, OpenDrtLook::umbra},
@@ -1134,7 +1134,7 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
     return false;
 }
 
-// A look the menu doesn't offer yet reads as invalid, so the file falls back to Default.
+// A look the menu doesn't offer yet reads as invalid, so the file falls back to Standard.
 [[nodiscard]] bool ParseAgxLook(std::string_view text, AgxLook& target, bool sdr) noexcept
 {
     for (const auto look : {AgxLook::standard, AgxLook::punchy})
@@ -1641,7 +1641,7 @@ std::string_view ToString(AgxLook look) noexcept
 {
     switch (look)
     {
-    case AgxLook::standard: return "Default";
+    case AgxLook::standard: return "Standard";
     case AgxLook::punchy: return "Punchy";
     }
     return "unknown";

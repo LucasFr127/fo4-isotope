@@ -151,7 +151,7 @@ void TestColorPageStructure()
     FO4HDR_CHECK((sdrGrade.GroupIds() == Ids{"master", "fallback-grade"}));
 }
 
-// The operator group reads "<Method> Settings", with the look when it is not Default.
+// The operator group reads "<Method> Settings", with the look when it is not Standard.
 void TestOperatorGroupLabel()
 {
     TestPage toneMapping(BuildToneMappingPage);

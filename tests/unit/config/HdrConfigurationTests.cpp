@@ -661,7 +661,7 @@ void TestAgxLookConfiguration()
         .toneMapperParameters.agxLooks[punchy].middleGrayEv == kMaximumSdrAgxMiddleGrayEv);
     FO4HDR_CHECK(ExtraRepairs("[SdrAgXPunchy]\nShoulderPower=2\n", dropped) == 1);
     // Tokens match without regard to case; any other, a removed look's name included,
-    // keeps Default.
+    // keeps Standard.
     FO4HDR_CHECK(parse("[AgX]\nLook=PUNCHY\n").toneMapperParameters.agxLook == AgxLook::punchy);
     FO4HDR_CHECK(ExtraRepairs("[AgX]\nLook=PUNCHY\n", defaulted) == 0);
     FO4HDR_CHECK(parse("[AgX]\nLook=Kraken\n").toneMapperParameters.agxLook == AgxLook::standard);

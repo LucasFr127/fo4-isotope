@@ -520,7 +520,7 @@ void TestExplicitLatticeEdges()
             {.algorithm = agX, .displayPeakNits = 1000.0, .edge = edge}).rgba16.empty());
 }
 
-// Default AgX's tables never depend on another look's settings.
+// Standard AgX's tables never depend on another look's settings.
 void TestDefaultAgxTablesIgnoreLooks()
 {
     using enum ProductionToneMapperAlgorithm;

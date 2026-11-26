@@ -258,7 +258,7 @@ void TestSdrOperatorLutRequests()
     FO4HDR_CHECK(!PreparedOperatorLutMatches(prepared->data, hdrAtWhite));
 }
 
-// An AgX look's table publishes only at that look's own edge, not at Default's.
+// An AgX look's table publishes only at that look's own edge, not at Standard's.
 void TestAgxLookTableEdges()
 {
     OperatorLutBuildRequest punchy{.algorithm = ProductionToneMapperAlgorithm::agX, .displayPeakNits = 1000.0};
