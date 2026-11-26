@@ -26,23 +26,24 @@ inline constexpr std::uint32_t kSdrAces2OperatorLutEdge{58};
 inline constexpr std::uint32_t kSdrAgxOperatorLutEdge{45};
 inline constexpr std::uint32_t kSdrGt7OperatorLutEdge{52};
 // OpenDRT by the same rule: its defaults and full ranges qualify at the HDR
-// minimum. In SDR its defaults qualify from 39 and every tick from 42, and it
-// takes 50, where its gray stops tinting above 1.25 PQ codes.
+// minimum. In SDR its defaults qualify from 40 and every tick from 45, and it
+// takes 52, where its gray stops tinting above 1.25 PQ codes.
 inline constexpr std::uint32_t kOpenDrtOperatorLutEdge{64};
-inline constexpr std::uint32_t kSdrOpenDrtOperatorLutEdge{50};
+inline constexpr std::uint32_t kSdrOpenDrtOperatorLutEdge{52};
 // Each AgX look's HDR and SDR edges, in look order, by the same rule. Punchy's
 // guard rail and its lowest intensities need the larger grids.
 inline constexpr std::array<std::array<std::uint32_t, 2>, kAgxLookCount> kAgxLookOperatorLutEdges{{
     {kAgxOperatorLutEdge, kSdrAgxOperatorLutEdge}, {79, 49}}};
 // Each OpenDRT look's HDR and SDR edges, in look order, by the same rule; in SDR
 // a look takes the smallest edge at which its full ranges qualify and its gray
-// tints within 1.25 PQ codes. Aery's HDR grays tint above the bound below 72.
+// tints within 1.25 PQ codes. Aery's HDR grays tint above the bound below 72,
+// and Arriba's steepest HDR Curve Contrast needs 66 at 4000 nits.
 // Dystopic's grays do so at every edge up to the size cap in both targets;
 // its tables still take the cap, guarded by their
 // measured tint.
 inline constexpr std::array<std::array<std::uint32_t, 2>, kOpenDrtLookCount> kOpenDrtLookOperatorLutEdges{{
-    {kOpenDrtOperatorLutEdge, kSdrOpenDrtOperatorLutEdge}, {64, 59}, {64, 57}, {64, 57}, {72, 63},
-    {96, 96}, {64, 49}}};
+    {kOpenDrtOperatorLutEdge, kSdrOpenDrtOperatorLutEdge}, {66, 60}, {64, 58}, {64, 57}, {72, 64},
+    {96, 96}, {64, 50}}};
 inline constexpr std::uint32_t kOperatorLutCoefficientPadding{2};
 // A valid table may hold any edge in this range, so qualification can measure
 // candidates; the renderer publishes only the measured edge.

@@ -389,11 +389,11 @@ struct TintTable
 };
 
 // OpenDRT's Dystopic look at the cap, offered although its grays tint above the
-// bound: its HDR gray tints up to 1.67 codes on hardware and 1.64
-// on WARP, above these GPU tests' 1.5-code bound. Its SDR gray stays within that
-// bound on both, at 1.42 and 1.40 codes, though not within the CPU size rule's
-// 1.25.
-constexpr std::array kTintTables{TintTable{OperatorLutTarget::hdr10, OpenDrtLook::dystopic, 1.7}};
+// bound: at its defaults its HDR gray tints up to 1.71
+// codes on hardware and 1.70 on WARP, above these GPU tests' 1.5-code bound.
+// Its SDR gray stays within that bound on both, though not within the CPU size
+// rule's 1.25.
+constexpr std::array kTintTables{TintTable{OperatorLutTarget::hdr10, OpenDrtLook::dystopic, 1.8}};
 
 }  // namespace
 

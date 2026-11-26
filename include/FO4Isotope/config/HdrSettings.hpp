@@ -238,11 +238,11 @@ inline constexpr std::array<AgxLookParameters, kAgxLookCount - 1> kDefaultSdrAgx
     return static_cast<std::size_t>(look) - 1U;
 }
 
-// One OpenDRT look's own settings, at the standard look's ranges.
+// One OpenDRT look's own settings, at the standard look's ranges and HDR defaults.
 struct OpenDrtLookParameters
 {
-    double middleGrayNits{10.0};
-    double contrast{1.66};
+    double middleGrayNits{16.5};
+    double contrast{1.75};
     double shadowToe{0.003};
     double hdrPurity{0.5};
     // How much of the look applies; the standard look has none, so ignores it.
@@ -250,15 +250,25 @@ struct OpenDrtLookParameters
     bool operator==(const OpenDrtLookParameters&) const = default;
 };
 
-// Each look after the standard one, in look order, at its own Contrast and Toe:
-// Arriba, Sylvan, Colorful, Aery, Dystopic and Umbra.
+// Each look after the standard one, in look order: Arriba, Sylvan, Colorful,
+// Aery, Dystopic and Umbra. At Standard's Middle Gray, each Contrast and Toe keeps
+// the look as far from Standard as upstream's preset is from upstream's Standard,
+// with Dystopic's and Umbra's shadows a little lighter.
 inline constexpr std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> kDefaultOpenDrtLooks{{
-    {.contrast = 1.05, .shadowToe = 0.1},
-    {.contrast = 1.6, .shadowToe = 0.01},
-    {.contrast = 1.5, .shadowToe = 0.003},
-    {.contrast = 1.15, .shadowToe = 0.04},
-    {.contrast = 1.6, .shadowToe = 0.01},
-    {.contrast = 1.8, .shadowToe = 0.001}}};
+    {.contrast = 1.09, .shadowToe = 0.099},
+    {.contrast = 1.7, .shadowToe = 0.011},
+    {.contrast = 1.56, .shadowToe = 0.003},
+    {.contrast = 1.15, .shadowToe = 0.08},
+    {.contrast = 1.77, .shadowToe = 0.003},
+    {.contrast = 1.8, .shadowToe = 0.002}}};
+// The same for SDR, at SDR Standard's Middle Gray.
+inline constexpr std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> kDefaultSdrOpenDrtLooks{{
+    {.middleGrayNits = 10.3, .contrast = 1.34, .shadowToe = 0.048},
+    {.middleGrayNits = 10.3, .contrast = 1.93, .shadowToe = 0.009},
+    {.middleGrayNits = 10.3, .contrast = 1.76, .shadowToe = 0.004},
+    {.middleGrayNits = 10.3, .contrast = 1.34, .shadowToe = 0.044},
+    {.middleGrayNits = 10.3, .contrast = 2.0, .shadowToe = 0.005},
+    {.middleGrayNits = 10.3, .contrast = 2.0, .shadowToe = 0.002}}};
 
 // A non-standard look's place in ToneMapperParameters::openDrtLooks.
 [[nodiscard]] constexpr bool IsOpenDrtLookSlot(OpenDrtLook look) noexcept
@@ -288,11 +298,11 @@ struct ToneMapperParameters
     std::array<AgxLookParameters, kAgxLookCount - 1> agxLooks{kDefaultAgxLooks};
     // Later settings come last so positional initializers keep their fields.
     double acesShadowLift{kDefaultAcesShadowLift};
-    // OpenDRT's, at the Standard look's values: middle gray in nits at a 100-nit
-    // peak, which HDR raises with the peak, and HDR Purity, which has no effect
-    // at the SDR white.
-    double openDrtMiddleGrayNits{10.0};
-    double openDrtContrast{1.66};
+    // OpenDRT's Standard look's: middle gray in nits at a 100-nit peak, which HDR
+    // raises with the peak, and HDR Purity, which has no effect at the SDR white.
+    // The defaults bring its levels and contrast near ACES 2's defaults.
+    double openDrtMiddleGrayNits{16.5};
+    double openDrtContrast{1.75};
     double openDrtShadowToe{0.003};
     double openDrtHdrPurity{0.5};
     // The selected OpenDRT look; the openDrt* values above are the standard look's.
@@ -371,11 +381,15 @@ constexpr void CopySelectedOpenDrtParameters(
     destination.openDrtHdrPurity = source.openDrtHdrPurity;
 }
 
-// SDR operator defaults, tuned in game separately from the HDR defaults.
+// SDR operator defaults, tuned in game separately from the HDR defaults;
+// OpenDRT's bring it near ACES 2's SDR defaults.
 inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
     .acesLookIntensity = 0.45,
     .gt7ShoulderStart = 0.292,
-    .agxLooks = kDefaultSdrAgxLooks};
+    .agxLooks = kDefaultSdrAgxLooks,
+    .openDrtMiddleGrayNits = 10.3,
+    .openDrtContrast = 2.0,
+    .openDrtLooks = kDefaultSdrOpenDrtLooks};
 
 [[nodiscard]] constexpr ToneMapperParameters ActiveToneMapperParameters(
     ProductionToneMapperAlgorithm algorithm,

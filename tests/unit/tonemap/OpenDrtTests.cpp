@@ -58,6 +58,10 @@ constexpr std::array<UpstreamVector, 8> kSdr{{
     {{2.5, 1.20000005, 0.300000012}, {80.7752609, 60.8014464, 27.0541847}},
     {{40, 6, 1}, {111.104393, 89.9849355, 63.9648438}}}};
 
+// Upstream's Standard values, which the vectors here are computed at; the
+// project's defaults differ.
+constexpr OpenDrtLookParameters kUpstreamStandard{10.0, 1.66, 0.003, 0.5};
+
 // The standard look with these settings.
 [[nodiscard]] constexpr ToneMapperParameters StandardSettings(const OpenDrtLookParameters& settings) noexcept
 {
@@ -109,8 +113,8 @@ constexpr std::array<SliderCase, 4> kSliderCases{{
         {{40, 6, 1}, {114.820409, 85.8945549, 53.4486234}}}}}}};
 
 // The same source in preset mode with each other look, for the inputs above in
-// their order: the look's defaults at 1000 nits, at 300 then 4000 nits and in
-// the sRGB Display preset; then at 4000 nits with Middle Gray 20, Contrast 1.25,
+// their order: the look's preset values at 1000 nits, at 300 then 4000 nits and
+// in the sRGB Display preset; then at 4000 nits with Middle Gray 20, Contrast 1.25,
 // Toe 0.05 and Purity 1, and in the sRGB preset with Middle Gray 5, Contrast 2
 // and Toe 0, Contrast and Toe set as stickshift mode sets them.
 struct LookVectors
@@ -256,10 +260,29 @@ constexpr std::array<LookVectors, kOpenDrtLookCount - 1> kLookVectors{{
     return parameters;
 }
 
-// Each look at its own defaults.
+// Each look at its own HDR defaults.
 [[nodiscard]] OpenDrtLookParameters LookDefaults(OpenDrtLook look) noexcept
 {
     return IsOpenDrtLookSlot(look) ? kDefaultOpenDrtLooks[OpenDrtLookSlot(look)] : OpenDrtLookParameters{};
+}
+
+// Each look at upstream's values: Standard's Middle Gray and Purity and the
+// look's own preset Contrast and Toe, in look order after Standard.
+constexpr std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> kUpstreamLooks{{
+    {10.0, 1.05, 0.1, 0.5}, {10.0, 1.6, 0.01, 0.5}, {10.0, 1.5, 0.003, 0.5},
+    {10.0, 1.15, 0.04, 0.5}, {10.0, 1.6, 0.01, 0.5}, {10.0, 1.8, 0.001, 0.5}}};
+
+[[nodiscard]] OpenDrtLookParameters UpstreamPreset(OpenDrtLook look) noexcept
+{
+    return IsOpenDrtLookSlot(look) ? kUpstreamLooks[OpenDrtLookSlot(look)] : kUpstreamStandard;
+}
+
+// A look at its profile's defaults.
+[[nodiscard]] ToneMapperParameters ProfileDefaults(OpenDrtLook look, bool sdr) noexcept
+{
+    auto parameters = sdr ? kDefaultSdrToneMapperParameters : ToneMapperParameters{};
+    parameters.openDrtLook = look;
+    return parameters;
 }
 
 // The selected look at this Look Intensity; Standard has none.
@@ -304,17 +327,18 @@ void CheckUpstream(const OpenDrtTransform& transform, const UpstreamVector& vect
 
 void TestUpstreamVectors()
 {
-    const auto hdr1000 = CreateOpenDrtTransform(1000.0);
+    const auto upstream = StandardSettings(kUpstreamStandard);
+    const auto hdr1000 = CreateOpenDrtTransform(1000.0, upstream);
     FO4HDR_CHECK(hdr1000 != nullptr);
     for (const auto& vector : kHdr1000) CheckUpstream(*hdr1000, vector);
     // The first three vectors are at 300 nits, the others at 4000.
-    const auto hdr300 = CreateOpenDrtTransform(300.0);
-    const auto hdr4000 = CreateOpenDrtTransform(4000.0);
+    const auto hdr300 = CreateOpenDrtTransform(300.0, upstream);
+    const auto hdr4000 = CreateOpenDrtTransform(4000.0, upstream);
     FO4HDR_CHECK(hdr300 != nullptr);
     FO4HDR_CHECK(hdr4000 != nullptr);
     for (std::size_t index = 0; index < kHdrPeaks.size(); ++index)
         CheckUpstream(index < 3 ? *hdr300 : *hdr4000, kHdrPeaks[index]);
-    const auto sdr = CreateSdrOpenDrtTransform();
+    const auto sdr = CreateSdrOpenDrtTransform(upstream);
     FO4HDR_CHECK(sdr != nullptr);
     for (const auto& vector : kSdr) CheckUpstream(*sdr, vector);
 }
@@ -348,7 +372,7 @@ void TestLookVectors()
     for (const auto& vectors : kLookVectors)
     {
         const auto look = vectors.look;
-        const auto presets = WithLook(look, LookDefaults(look));
+        const auto presets = WithLook(look, UpstreamPreset(look));
         CheckLookCase(1000.0, presets, kHdr1000, vectors.hdr1000);
         CheckLookCase(300.0, presets, std::span{kHdrPeaks}.first(3), std::span{vectors.hdrPeaks}.first(3));
         CheckLookCase(4000.0, presets, std::span{kHdrPeaks}.last(3), std::span{vectors.hdrPeaks}.last(3));
@@ -388,11 +412,14 @@ void TestHdrMiddleGray()
 constexpr std::array kPurityColors{LinearRgb{0.18, 0.02, 0.01}, LinearRgb{2.5, 1.2, 0.3},
     LinearRgb{40.0, 6.0, 1.0}, LinearRgb{0.01, 0.03, 0.25}};
 
-// The purity colors' outputs at the defaults with this HDR Purity, at an HDR
-// peak or, at a zero peak, in the sRGB Display preset; none when creation fails.
+// The purity colors' outputs at upstream's Standard values with this HDR Purity,
+// at an HDR peak or, at a zero peak, in the sRGB Display preset; none when
+// creation fails.
 [[nodiscard]] std::vector<LinearRgb> PurityOutputs(double peak, double hdrPurity)
 {
-    const auto parameters = StandardSettings({10.0, 1.66, 0.003, hdrPurity});
+    auto settings = kUpstreamStandard;
+    settings.hdrPurity = hdrPurity;
+    const auto parameters = StandardSettings(settings);
     const auto transform = peak == 0.0 ? CreateSdrOpenDrtTransform(parameters) :
         CreateOpenDrtTransform(peak, parameters);
     std::vector<LinearRgb> outputs;
@@ -478,9 +505,8 @@ void CheckRampAndRange(const OpenDrtTransform& transform, double limit)
 
 void CheckLookRampsAndRanges(OpenDrtLook look, double intensity)
 {
-    const auto defaults = AtIntensity(WithLook(look, LookDefaults(look)), intensity);
-    const auto hdr = CreateOpenDrtTransform(1000.0, defaults);
-    const auto sdr = CreateSdrOpenDrtTransform(defaults);
+    const auto hdr = CreateOpenDrtTransform(1000.0, AtIntensity(ProfileDefaults(look, false), intensity));
+    const auto sdr = CreateSdrOpenDrtTransform(AtIntensity(ProfileDefaults(look, true), intensity));
     FO4HDR_CHECK(hdr != nullptr);
     FO4HDR_CHECK(sdr != nullptr);
     if (hdr == nullptr || sdr == nullptr) return;
@@ -609,7 +635,7 @@ void TestLookEdges()
         }
     }
     constexpr std::array<std::array<std::uint32_t, 2>, kOpenDrtLookCount> measured{{
-        {64, 50}, {64, 59}, {64, 57}, {64, 57}, {72, 63}, {96, 96}, {64, 49}}};
+        {64, 52}, {66, 60}, {64, 58}, {64, 57}, {72, 64}, {96, 96}, {64, 50}}};
     FO4HDR_CHECK(kOpenDrtLookOperatorLutEdges == measured);
     FO4HDR_CHECK(kOpenDrtLookOperatorLutEdges[0][0] == kOpenDrtOperatorLutEdge);
     FO4HDR_CHECK(kOpenDrtLookOperatorLutEdges[0][1] == kSdrOpenDrtOperatorLutEdge);
@@ -629,7 +655,8 @@ void TestLookTables()
         settings = {kMaximumOpenDrtMiddleGrayNits, kMinimumOpenDrtContrast, kMaximumOpenDrtShadowToe,
             kMinimumOpenDrtHdrPurity};
     FO4HDR_CHECK(BuildOperatorLut(openDrt, 1000.0, moved).rgba16 == BuildOperatorLut(openDrt, 1000.0).rgba16);
-    FO4HDR_CHECK(BuildSdrOperatorLut(openDrt, moved).rgba16 == BuildSdrOperatorLut(openDrt).rgba16);
+    FO4HDR_CHECK(BuildSdrOperatorLut(openDrt, moved).rgba16 ==
+        BuildSdrOperatorLut(openDrt, ToneMapperParameters{}).rgba16);
     constexpr auto umbra = OpenDrtLook::umbra;
     auto parameters = moved;
     parameters.openDrtLook = umbra;
