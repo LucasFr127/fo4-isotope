@@ -2,7 +2,7 @@
 #pragma once
 
 
-#include "FO4Isotope/output/SelectiveColor.hpp"
+#include "FO4Isotope/output/PerHue.hpp"
 #include "FO4Isotope/output/WeatherGradeResponse.hpp"
 
 #include <array>
@@ -28,7 +28,9 @@ enum class ProductionToneMapperAlgorithm : std::uint8_t
     agX,
     gt7,
     // SDR profile only: the game's own tone curve.
-    native
+    native,
+    // OpenDRT, in the look its settings select.
+    openDrt
 };
 
 // SDR profile choices: the game's curve and each operator whose SDR
@@ -37,7 +39,50 @@ enum class ProductionToneMapperAlgorithm : std::uint8_t
     ProductionToneMapperAlgorithm algorithm) noexcept
 {
     using enum ProductionToneMapperAlgorithm;
-    return algorithm == native || algorithm == aces2 || algorithm == agX || algorithm == gt7;
+    return algorithm == native || algorithm == aces2 || algorithm == agX || algorithm == gt7 ||
+        algorithm == openDrt;
+}
+
+// AgX looks. The standard look, "Standard" in the menu and INI, is
+// the CustomToneMappingURP AgX; each other look keeps its own settings and table.
+enum class AgxLook : std::uint8_t
+{
+    standard,
+    punchy
+};
+inline constexpr std::size_t kAgxLookCount{2};
+
+// Looks the menu and INI offer. A look joins once its tables qualify on CPU,
+// WARP and hardware and its recommendation sweep is recorded; tests and
+// qualification build every look.
+[[nodiscard]] constexpr bool IsSelectableAgxLook(
+    AgxLook look, [[maybe_unused]] bool sdrProfile) noexcept
+{
+    return static_cast<std::size_t>(look) < kAgxLookCount;
+}
+
+// OpenDRT's looks, upstream's presets in its order without Base. The standard
+// look, "Standard" in the menu and INI, is the OpenDRT the openDrt* settings
+// tune; each other look keeps its own settings and table.
+enum class OpenDrtLook : std::uint8_t
+{
+    standard,
+    arriba,
+    sylvan,
+    colorful,
+    aery,
+    dystopic,
+    umbra
+};
+inline constexpr std::size_t kOpenDrtLookCount{7};
+
+// Looks the menu and INI offer, by the AgX looks' rule. Dystopic's grays tint
+// above the neutral bound at every edge up to the size cap; it is offered
+// at the cap anyway, guarded by its measured tint.
+[[nodiscard]] constexpr bool IsSelectableOpenDrtLook(
+    OpenDrtLook look, [[maybe_unused]] bool sdrProfile) noexcept
+{
+    return static_cast<std::size_t>(look) < kOpenDrtLookCount;
 }
 
 enum class ColorGradingMethod : std::uint8_t
@@ -53,6 +98,14 @@ enum class ColorGradingCurve : std::uint8_t
     srgb
 };
 
+// How Saturation, Highlight Saturation and Color Boost change color: Luminance
+// keeps BT.709 luminance; Perceptual keeps Oklab lightness and hue.
+enum class SaturationMethod : std::uint8_t
+{
+    luminance,
+    perceptual
+};
+
 // Storage for the game's scene render targets in HDR mode: high promotes them all to
 // FP16; medium keeps the game's own format for the two lighting-accumulation targets;
 // low keeps it for every target.
@@ -66,8 +119,12 @@ enum class RenderPrecision : std::uint8_t
 inline constexpr double kMinimumSceneExposureEv{-4.0};
 inline constexpr double kMaximumSceneExposureEv{4.0};
 inline constexpr double kDefaultProductionSceneExposureEv{0.0};
-inline constexpr double kMinimumAcesLookStrength{0.0};
-inline constexpr double kMaximumAcesLookStrength{1.0};
+inline constexpr double kMinimumAcesLookIntensity{0.0};
+inline constexpr double kMaximumAcesLookIntensity{1.0};
+inline constexpr double kMinimumAcesShadowLift{0.0};
+inline constexpr double kMaximumAcesShadowLift{1.0};
+// 70% of ACES 2's shadow lift in EV, in HDR and SDR, as tuned in game.
+inline constexpr double kDefaultAcesShadowLift{0.7};
 inline constexpr double kMinimumAgxMiddleGrayEv{-0.5};
 inline constexpr double kMaximumAgxMiddleGrayEv{0.5};
 // At the SDR white AgX can only lower middle gray: raising it leaves the
@@ -75,10 +132,14 @@ inline constexpr double kMaximumAgxMiddleGrayEv{0.5};
 inline constexpr double kMaximumSdrAgxMiddleGrayEv{0.0};
 inline constexpr double kMinimumAgxContrast{2.2};
 inline constexpr double kMaximumAgxContrast{3.0};
-inline constexpr double kMinimumAgxHdrPurity{0.25};
-inline constexpr double kMaximumAgxHdrPurity{0.6};
+inline constexpr double kMinimumAgxHdrPurity{0.0};
+inline constexpr double kMaximumAgxHdrPurity{1.0};
 inline constexpr double kMinimumAgxHdrShoulderPower{1.75};
 inline constexpr double kMaximumAgxHdrShoulderPower{2.25};
+inline constexpr double kMinimumAgxLookIntensity{0.0};
+inline constexpr double kMaximumAgxLookIntensity{1.0};
+inline constexpr double kMinimumAgxShadowLift{0.0};
+inline constexpr double kMaximumAgxShadowLift{1.0};
 inline constexpr double kMinimumGt7ToeStrength{1.0};
 inline constexpr double kMaximumGt7ToeStrength{1.5};
 inline constexpr double kMinimumGt7ShoulderStart{0.35};
@@ -88,8 +149,40 @@ inline constexpr double kMaximumGt7ShoulderStart{0.60};
 inline constexpr double kMinimumSdrGt7ShoulderStart{0.216};
 inline constexpr double kMinimumGt7ColorBlend{0.0};
 inline constexpr double kMaximumGt7ColorBlend{1.0};
+// OpenDRT's Display Grey Luminance, Contrast, Toe and HDR Purity, at upstream's
+// slider ranges.
+inline constexpr double kMinimumOpenDrtMiddleGrayNits{3.0};
+inline constexpr double kMaximumOpenDrtMiddleGrayNits{25.0};
+inline constexpr double kMinimumOpenDrtContrast{1.0};
+inline constexpr double kMaximumOpenDrtContrast{2.0};
+inline constexpr double kMinimumOpenDrtShadowToe{0.0};
+inline constexpr double kMaximumOpenDrtShadowToe{0.1};
+inline constexpr double kMinimumOpenDrtHdrPurity{0.0};
+inline constexpr double kMaximumOpenDrtHdrPurity{1.0};
+inline constexpr double kMinimumOpenDrtLookIntensity{0.0};
+inline constexpr double kMaximumOpenDrtLookIntensity{1.0};
 inline constexpr double kMinimumImageAdjustment{-100.0};
 inline constexpr double kMaximumImageAdjustment{100.0};
+// Shadow and Highlight Contrast stop at slope 0.71: at 0.5 their two-stop masks
+// fold the tone curve back.
+inline constexpr double kMinimumRangeContrast{-50.0};
+inline constexpr double kMaximumRangeContrast{100.0};
+inline constexpr double kMinimumContrastMidpointEv{-3.0};
+inline constexpr double kMaximumContrastMidpointEv{3.0};
+// Color Boost, Density and the Split Tone strengths.
+inline constexpr double kMinimumColorPercent{0.0};
+inline constexpr double kMaximumColorPercent{100.0};
+inline constexpr double kMaximumHueDegrees{360.0};
+inline constexpr double kDefaultSplitToneShadowHueDegrees{210.0};
+inline constexpr double kDefaultSplitToneHighlightHueDegrees{40.0};
+// At 100% Split Tone tints middle gray to Oklab chroma 0.049 at its default hues,
+// as Temperature does at +100.
+inline constexpr double kSplitToneSaturationAt100{0.6};
+inline constexpr double kMinimumColorBalanceOffset{-0.05};
+inline constexpr double kMaximumColorBalanceOffset{0.05};
+// Color Balance's Power and Slope.
+inline constexpr double kMinimumColorBalanceScale{0.5};
+inline constexpr double kMaximumColorBalanceScale{2.0};
 inline constexpr double kMinimumSaturationPercent{0.0};
 inline constexpr double kMaximumSaturationPercent{200.0};
 inline constexpr double kMinimumVanillaColorGradingPercent{0.0};
@@ -113,26 +206,190 @@ inline constexpr double kMaximumSelectiveExposureEv{2.0};
          qualifiedDrawThread == presentThread);
 }
 
+// One AgX look's own settings, at the standard look's ranges and defaults.
+struct AgxLookParameters
+{
+    double middleGrayEv{};
+    double contrast{2.4};
+    double hdrPurity{0.5};
+    double hdrShoulderPower{2.0};
+    // How much of the look applies; the standard look has none, so ignores it.
+    double lookIntensity{1.0};
+    // How much of the look's shadow lift applies; only Punchy has one.
+    double shadowLift{};
+    bool operator==(const AgxLookParameters&) const = default;
+};
+
+// Each look after the standard one, in look order, as tuned in game: Punchy with
+// part of its shadow lift, and in SDR at three quarters of the look.
+inline constexpr std::array<AgxLookParameters, kAgxLookCount - 1> kDefaultAgxLooks{{
+    {.shadowLift = 0.44}}};
+inline constexpr std::array<AgxLookParameters, kAgxLookCount - 1> kDefaultSdrAgxLooks{{
+    {.lookIntensity = 0.75, .shadowLift = 0.33}}};
+
+// A non-standard look's place in ToneMapperParameters::agxLooks.
+[[nodiscard]] constexpr bool IsAgxLookSlot(AgxLook look) noexcept
+{
+    return look != AgxLook::standard && static_cast<std::size_t>(look) < kAgxLookCount;
+}
+
+[[nodiscard]] constexpr std::size_t AgxLookSlot(AgxLook look) noexcept
+{
+    return static_cast<std::size_t>(look) - 1U;
+}
+
+// One OpenDRT look's own settings, at the standard look's ranges and HDR defaults.
+struct OpenDrtLookParameters
+{
+    double middleGrayNits{16.5};
+    double contrast{1.75};
+    double shadowToe{0.003};
+    double hdrPurity{0.5};
+    // How much of the look applies; the standard look has none, so ignores it.
+    double lookIntensity{1.0};
+    bool operator==(const OpenDrtLookParameters&) const = default;
+};
+
+// Each look after the standard one, in look order: Arriba, Sylvan, Colorful,
+// Aery, Dystopic and Umbra. At Standard's Middle Gray, each Contrast and Toe keeps
+// the look as far from Standard as upstream's preset is from upstream's Standard,
+// with Dystopic's and Umbra's shadows a little lighter.
+inline constexpr std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> kDefaultOpenDrtLooks{{
+    {.contrast = 1.09, .shadowToe = 0.099},
+    {.contrast = 1.7, .shadowToe = 0.011},
+    {.contrast = 1.56, .shadowToe = 0.003},
+    {.contrast = 1.15, .shadowToe = 0.08},
+    {.contrast = 1.77, .shadowToe = 0.003},
+    {.contrast = 1.8, .shadowToe = 0.002}}};
+// The same for SDR, at SDR Standard's Middle Gray.
+inline constexpr std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> kDefaultSdrOpenDrtLooks{{
+    {.middleGrayNits = 10.3, .contrast = 1.34, .shadowToe = 0.048},
+    {.middleGrayNits = 10.3, .contrast = 1.93, .shadowToe = 0.009},
+    {.middleGrayNits = 10.3, .contrast = 1.76, .shadowToe = 0.004},
+    {.middleGrayNits = 10.3, .contrast = 1.34, .shadowToe = 0.044},
+    {.middleGrayNits = 10.3, .contrast = 2.0, .shadowToe = 0.005},
+    {.middleGrayNits = 10.3, .contrast = 2.0, .shadowToe = 0.002}}};
+
+// A non-standard look's place in ToneMapperParameters::openDrtLooks.
+[[nodiscard]] constexpr bool IsOpenDrtLookSlot(OpenDrtLook look) noexcept
+{
+    return look != OpenDrtLook::standard && static_cast<std::size_t>(look) < kOpenDrtLookCount;
+}
+
+[[nodiscard]] constexpr std::size_t OpenDrtLookSlot(OpenDrtLook look) noexcept
+{
+    return static_cast<std::size_t>(look) - 1U;
+}
+
 // Plain persisted/live values only. D3D resources and publication state do not
 // belong here.
 struct ToneMapperParameters
 {
-    double acesLookStrength{1.0};
+    double acesLookIntensity{1.0};
     double agxMiddleGrayEv{};
-    double agxContrast{2.7};
+    double agxContrast{2.4};
     double agxHdrPurity{0.5};
     double agxHdrShoulderPower{2.0};
     double gt7ToeStrength{1.28};
     double gt7ShoulderStart{0.444};
     double gt7ColorBlend{0.6};
+    // The selected AgX look; the agx* values above are the standard look's.
+    AgxLook agxLook{AgxLook::standard};
+    std::array<AgxLookParameters, kAgxLookCount - 1> agxLooks{kDefaultAgxLooks};
+    // Later settings come last so positional initializers keep their fields.
+    double acesShadowLift{kDefaultAcesShadowLift};
+    // OpenDRT's Standard look's: middle gray in nits at a 100-nit peak, which HDR
+    // raises with the peak, and HDR Purity, which has no effect at the SDR white.
+    // The defaults bring its levels and contrast near ACES 2's defaults.
+    double openDrtMiddleGrayNits{16.5};
+    double openDrtContrast{1.75};
+    double openDrtShadowToe{0.003};
+    double openDrtHdrPurity{0.5};
+    // The selected OpenDRT look; the openDrt* values above are the standard look's.
+    OpenDrtLook openDrtLook{OpenDrtLook::standard};
+    std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> openDrtLooks{kDefaultOpenDrtLooks};
     bool operator==(const ToneMapperParameters&) const = default;
 };
 
-// SDR operator defaults, tuned in game separately from the HDR defaults.
+[[nodiscard]] constexpr AgxLookParameters StandardAgxParameters(
+    const ToneMapperParameters& parameters) noexcept
+{
+    return {parameters.agxMiddleGrayEv, parameters.agxContrast,
+        parameters.agxHdrPurity, parameters.agxHdrShoulderPower};
+}
+
+// The selected look's settings. Validation rejects a look outside the
+// enumeration before anything reads them.
+[[nodiscard]] constexpr AgxLookParameters SelectedAgxParameters(
+    const ToneMapperParameters& parameters) noexcept
+{
+    return IsAgxLookSlot(parameters.agxLook) ?
+        parameters.agxLooks[AgxLookSlot(parameters.agxLook)] :
+        StandardAgxParameters(parameters);
+}
+
+// Copies the selected look and only its settings, so an AgX table's key ignores
+// every other look.
+constexpr void CopySelectedAgxParameters(
+    const ToneMapperParameters& source, ToneMapperParameters& destination) noexcept
+{
+    destination.agxLook = source.agxLook;
+    if (IsAgxLookSlot(source.agxLook))
+    {
+        const auto slot = AgxLookSlot(source.agxLook);
+        destination.agxLooks[slot] = source.agxLooks[slot];
+        return;
+    }
+    destination.agxMiddleGrayEv = source.agxMiddleGrayEv;
+    destination.agxContrast = source.agxContrast;
+    destination.agxHdrPurity = source.agxHdrPurity;
+    destination.agxHdrShoulderPower = source.agxHdrShoulderPower;
+}
+
+[[nodiscard]] constexpr OpenDrtLookParameters StandardOpenDrtParameters(
+    const ToneMapperParameters& parameters) noexcept
+{
+    return {parameters.openDrtMiddleGrayNits, parameters.openDrtContrast,
+        parameters.openDrtShadowToe, parameters.openDrtHdrPurity};
+}
+
+// The selected look's settings. Validation rejects a look outside the
+// enumeration before anything reads them.
+[[nodiscard]] constexpr OpenDrtLookParameters SelectedOpenDrtParameters(
+    const ToneMapperParameters& parameters) noexcept
+{
+    return IsOpenDrtLookSlot(parameters.openDrtLook) ?
+        parameters.openDrtLooks[OpenDrtLookSlot(parameters.openDrtLook)] :
+        StandardOpenDrtParameters(parameters);
+}
+
+// Copies the selected look and only its settings, so an OpenDRT table's key
+// ignores every other look.
+constexpr void CopySelectedOpenDrtParameters(
+    const ToneMapperParameters& source, ToneMapperParameters& destination) noexcept
+{
+    destination.openDrtLook = source.openDrtLook;
+    if (IsOpenDrtLookSlot(source.openDrtLook))
+    {
+        const auto slot = OpenDrtLookSlot(source.openDrtLook);
+        destination.openDrtLooks[slot] = source.openDrtLooks[slot];
+        return;
+    }
+    destination.openDrtMiddleGrayNits = source.openDrtMiddleGrayNits;
+    destination.openDrtContrast = source.openDrtContrast;
+    destination.openDrtShadowToe = source.openDrtShadowToe;
+    destination.openDrtHdrPurity = source.openDrtHdrPurity;
+}
+
+// SDR operator defaults, tuned in game separately from the HDR defaults;
+// OpenDRT's bring it near ACES 2's SDR defaults.
 inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
-    .acesLookStrength = 0.44,
-    .agxMiddleGrayEv = -0.39,
-    .gt7ShoulderStart = 0.28};
+    .acesLookIntensity = 0.45,
+    .gt7ShoulderStart = 0.292,
+    .agxLooks = kDefaultSdrAgxLooks,
+    .openDrtMiddleGrayNits = 10.3,
+    .openDrtContrast = 2.0,
+    .openDrtLooks = kDefaultSdrOpenDrtLooks};
 
 [[nodiscard]] constexpr ToneMapperParameters ActiveToneMapperParameters(
     ProductionToneMapperAlgorithm algorithm,
@@ -142,24 +399,47 @@ inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
     switch (algorithm)
     {
     case ProductionToneMapperAlgorithm::aces2:
-        active.acesLookStrength = parameters.acesLookStrength;
+        active.acesLookIntensity = parameters.acesLookIntensity;
+        active.acesShadowLift = parameters.acesShadowLift;
         break;
     case ProductionToneMapperAlgorithm::agX:
-        active.agxMiddleGrayEv = parameters.agxMiddleGrayEv;
-        active.agxContrast = parameters.agxContrast;
-        active.agxHdrPurity = parameters.agxHdrPurity;
-        active.agxHdrShoulderPower = parameters.agxHdrShoulderPower;
+        CopySelectedAgxParameters(parameters, active);
         break;
     case ProductionToneMapperAlgorithm::gt7:
         active.gt7ToeStrength = parameters.gt7ToeStrength;
         active.gt7ShoulderStart = parameters.gt7ShoulderStart;
         active.gt7ColorBlend = parameters.gt7ColorBlend;
         break;
+    case ProductionToneMapperAlgorithm::openDrt:
+        CopySelectedOpenDrtParameters(parameters, active);
+        break;
     default:
         break;
     }
     return active;
 }
+
+struct SplitToneSettings
+{
+    double shadowHueDegrees{kDefaultSplitToneShadowHueDegrees};
+    double shadowStrengthPercent{};
+    double highlightHueDegrees{kDefaultSplitToneHighlightHueDegrees};
+    double highlightStrengthPercent{};
+    double balance{};
+    bool operator==(const SplitToneSettings&) const = default;
+};
+
+// One Color Balance channel: the ASC CDL without its saturation step.
+struct ColorBalanceChannelSettings
+{
+    double offset{};
+    double power{1.0};
+    double slope{1.0};
+    bool operator==(const ColorBalanceChannelSettings&) const = default;
+};
+
+// Red, green and blue.
+inline constexpr std::size_t kColorBalanceChannelCount{3};
 
 struct HdrSettings
 {
@@ -171,6 +451,9 @@ struct HdrSettings
     double videoWhiteNits{kDefaultVideoWhiteNits};
     double exposureEv{kDefaultProductionSceneExposureEv};
     double contrast{};
+    double shadowContrast{};
+    double highlightContrast{};
+    double contrastMidpointEv{};
     double blacks{};
     double highlights{};
     double shadows{};
@@ -179,14 +462,22 @@ struct HdrSettings
     double highlightSaturationPercent{100.0};
     double temperature{};
     double tint{};
-    SelectiveColorSettings selectiveColor{};
+    SaturationMethod saturationMethod{SaturationMethod::luminance};
+    double colorBoostPercent{};
+    double densityPercent{};
+    // -100 limits Density to the darks, 100 to the brights.
+    double densityRange{};
+    SplitToneSettings splitTone{};
+    std::array<ColorBalanceChannelSettings, kColorBalanceChannelCount> colorBalance{};
+    PerHueSettings perHue{};
     ColorGradingMethod colorGradingMethod{ColorGradingMethod::rgbRatio};
     ColorGradingCurve colorGradingCurve{ColorGradingCurve::gamma22};
-    double vanillaColorGradingStrengthPercent{100.0};
+    double vanillaColorGradingLuminancePercent{100.0};
+    double vanillaColorGradingColorPercent{100.0};
     double fallbackGradeLuminancePercent{67.0};
     double fallbackGradeColorPercent{67.0};
     WeatherGradeResponseSettings weatherGradeResponse{};
-    double bloomStrengthPercent{50.0};
+    double bloomStrengthPercent{100.0};
     // SDR profile only; the HDR profile keeps it off. It turns the weather
     // response on while an operator replaces the SDR curve.
     bool sdrOperatorWeatherResponse{};
@@ -210,12 +501,22 @@ struct HdrSettings
     return response;
 }
 
+// The Fallback Grade covers the sources the response does not, so it counts only
+// while the response is on; off leaves only Grade Luminance and Grade Color.
+[[nodiscard]] constexpr ResolvedLutGrade EffectiveFallbackGrade(const HdrSettings& settings) noexcept
+{
+    if (!EffectiveWeatherGradeResponse(settings).enabled) return {};
+    return {settings.fallbackGradeLuminancePercent, settings.fallbackGradeColorPercent};
+}
+
 // Interface policy is intentionally separate from HdrSettings: it publishes no
 // shader constants, rebuilds no operator LUT and keeps temporal history.
 struct HdrInterfaceSettings
 {
     // [General] HdrEnabled; it applies at the next game start.
     bool hdrEnabled{true};
+    // [General] HostedPresentation; it applies at the next game start.
+    bool hostedPresentation{};
     // [Performance] RenderPrecision; it applies at the next game start.
     RenderPrecision renderPrecision{RenderPrecision::high};
     bool operator==(const HdrInterfaceSettings&) const = default;
@@ -225,6 +526,8 @@ enum class HdrSettingsValidationError : std::uint8_t
 {
     none,
     unsupportedAlgorithm,
+    unsupportedAgxLook,
+    unsupportedOpenDrtLook,
     unsupportedColorGradingMethod,
     unsupportedColorGradingCurve,
     displayPeakOutOfRange,
@@ -232,6 +535,9 @@ enum class HdrSettingsValidationError : std::uint8_t
     videoWhiteOutOfRange,
     exposureOutOfRange,
     contrastOutOfRange,
+    shadowContrastOutOfRange,
+    highlightContrastOutOfRange,
+    contrastMidpointOutOfRange,
     blacksOutOfRange,
     highlightsOutOfRange,
     shadowsOutOfRange,
@@ -239,8 +545,14 @@ enum class HdrSettingsValidationError : std::uint8_t
     highlightSaturationOutOfRange,
     temperatureOutOfRange,
     tintOutOfRange,
+    unsupportedSaturationMethod,
+    colorBoostOutOfRange,
+    densityOutOfRange,
+    densityRangeOutOfRange,
+    splitToneOutOfRange,
+    colorBalanceOutOfRange,
     toneMapperParametersOutOfRange,
-    selectiveColorOutOfRange,
+    perHueOutOfRange,
     vanillaColorGradingOutOfRange,
     weatherGradeResponseInvalid,
     bloomStrengthOutOfRange
@@ -250,21 +562,41 @@ struct HdrSettingsMath
 {
     double sceneExposureMultiplier{1.0};
     double contrastSlope{1.0};
+    double shadowContrastSlope{1.0};
+    double highlightContrastSlope{1.0};
+    // Contrast Midpoint's pivot for Contrast and both range contrasts.
+    double contrastPivot{0.18};
     double blacksStrength{};
     double highlightsEv{};
     double shadowsEv{};
     double saturationScale{1.0};
     double highlightSaturationScale{1.0};
+    // 1 while Grade Luminance or Grade Color is above 0: the grade methods then
+    // run at full strength, and the removals below share the grade out.
     double vanillaColorGradingBlend{1.0};
+    double gradeLuminanceRemoval{};
+    double gradeColorRemoval{};
     double fallbackGradeLuminanceRemoval{};
     double fallbackGradeColorRemoval{};
     double bloomMultiplier{1.0};
     // Row-major linear BT.709 RGB transform. Neutral temperature/tint is the
     // exact identity matrix.
-    std::array<double, 9> colorBalanceBt709{
+    std::array<double, 9> colorAdaptationBt709{
         1.0, 0.0, 0.0,
         0.0, 1.0, 0.0,
         0.0, 0.0, 1.0};
+    SaturationMethod saturationMethod{SaturationMethod::luminance};
+    double colorBoost{};
+    double densityExponent{1.0};
+    // -1 to 1: how far Density Range limits Density to the darks or the brights.
+    double densityRange{};
+    // Where the shadow tint gives way to the highlight tint.
+    double splitTonePivot{0.18};
+    std::array<double, 3> splitToneShadowGain{1.0, 1.0, 1.0};
+    std::array<double, 3> splitToneHighlightGain{1.0, 1.0, 1.0};
+    std::array<double, 3> colorBalanceSlope{1.0, 1.0, 1.0};
+    std::array<double, 3> colorBalanceOffset{};
+    std::array<double, 3> colorBalancePower{1.0, 1.0, 1.0};
 };
 
 [[nodiscard]] HdrSettingsValidationError ValidateHdrSettings(
@@ -288,6 +620,8 @@ struct HdrSettingsMath
 // A neutral SDR pass reproduces vanilla, so its original shader draws.
 [[nodiscard]] bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept;
 [[nodiscard]] bool SdrGradeControlsNeutral(const HdrSettings& settings) noexcept;
+// Lowers Menu & HUD White and Video White to Peak Brightness where they exceed it.
+void LimitWhiteLevelsToPeak(HdrSettings& settings) noexcept;
 
 // Both persisted creative profiles; Interface settings stay shared.
 struct HdrSettingsProfiles

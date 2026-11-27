@@ -983,7 +983,7 @@ void VerifyVanillaVideoWhite(SharedUiFixture& fixture)
     auto& device = fixture.device;
     device.context->UpdateSubresource(fixture.scene.texture.Get(), 0, nullptr,
         pixels.data(), kCompositionWidth * sizeof(HalfPixel), 0);
-    for (const float videoWhite : {100.0F, 203.0F, 300.0F})
+    for (const float videoWhite : {80.0F, 203.0F, 500.0F})
     {
         FO4HDR_WARP_CHECK(fixture.seed.Seed(device.context.Get(), fixture.context1.Get(),
             {fixture.scene.srv.Get(), fixture.composition.rtv.Get(), {videoWhite, 203},

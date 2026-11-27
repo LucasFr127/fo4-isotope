@@ -37,8 +37,8 @@
     "hostedCi": {
       "servicingFamilies": {
         "visualStudioInstallation": "18",
-        "msvcCompiler": "19.51",
-        "msvcTools": "14.51",
+        "msvcCompiler": "19",
+        "msvcTools": "14",
         "powerShell": "7"
       },
       "git": "available",
@@ -122,9 +122,9 @@
     "status": "adapted",
     "aggregateVersion": "v2.0.0+2025.04.04",
     "acesCoreRepository": "https://github.com/aces-aswf/aces-core.git",
-    "acesCoreCommit": "ee380496a201fd008841ff9399b29241bcd27a3a",
+    "acesCoreCommit": "069b0bc3e1f6c62820f19fdae2fecec3f4fc0f80",
     "acesOutputRepository": "https://github.com/aces-aswf/aces-output.git",
-    "acesOutputCommit": "90cadee61547c006ba8fad320ffacc171095bfad",
+    "acesOutputCommit": "6d8f9071a67b044bac0fbcb3d51ad0543f065e66",
     "licenseSha256": "5ad8c213095c573921d7388edf93f6a9f54490b8ebf3b165ae8ef1947cf70846",
     "contrastLmt": {
       "status": "adapted",
@@ -162,6 +162,10 @@
       {
         "path": "Runtime/Baker/ColorUtility.cs",
         "gitBlobSha1": "533b91c279e8929cc9f2097edd647568de4e0685"
+      },
+      {
+        "path": "Runtime/Baker/AgX/AgXLook.cs",
+        "gitBlobSha1": "056c7c3ae44329f4c3885a566c1ea626c9717815"
       }
     ]
   },
@@ -170,6 +174,20 @@
     "sourceUrl": "https://blog.selfshadow.com/publications/s2025-shading-course/pdi/supplemental/gt7_tone_mapping.cpp",
     "expectedSha256": "94df7e7e310b9423ebb5aaaa29416f376ebbae66e0948fb259f8688314b29822",
     "importedSha256": "94df7e7e310b9423ebb5aaaa29416f376ebbae66e0948fb259f8688314b29822"
+  },
+  "openDrt": {
+    "status": "adapted",
+    "sourceRepository": "https://github.com/jedypod/open-display-transform.git",
+    "sourceCommit": "d6e81ea69be2bea68ad93fc08bf4b711d1460395",
+    "license": "GPL-3.0-only",
+    "licensePath": "LICENSE",
+    "licenseSha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
+    "sourceFiles": [
+      {
+        "path": "display-transforms/opendrt/OpenDRT.dctl",
+        "sha256": "645ba89745691742c5403f8de5964b5934cd1c59bf06fb1f1a1f6b45f54830a1"
+      }
+    ]
   },
   "smoothTetraSelectiveColor": {
     "status": "adapted",
@@ -182,6 +200,70 @@
       {
         "path": "Effects/Smooth Tetra Skin.dctl",
         "sha256": "3ab675ed68e3e2ea3f8d92dbeeb271a09b03183d303d5bc302ab37202a090497"
+      }
+    ]
+  },
+  "utilityDctlsImageControls": {
+    "status": "adapted",
+    "sourceRepository": "https://github.com/thatcherfreeman/utility-dctls.git",
+    "sourceCommit": "e78315c3600e23409f0f0cd7e1212af73323cbcb",
+    "license": "MIT",
+    "licensePath": "LICENSE",
+    "licenseSha256": "3b78284da28dedb1c33ff27961a9dede3e030bc3fdfeae2400afe4b22e6f87aa",
+    "sourceFiles": [
+      {
+        "path": "Operations/Luminance Qualifier.dctl",
+        "sha256": "b4330096862817c4298a5892d10ada8cadcdb84802e66cd98734f3cfbe446f78"
+      },
+      {
+        "path": "Effects/Subtractive Saturation.dctl",
+        "sha256": "762741f372d13e42d0e9b6b25d240548d45e52dd59155ebb98752d8729f1cbb8"
+      },
+      {
+        "path": "Effects/LGGO Temperature Tint.dctl",
+        "sha256": "377cb4d6e55e5a63cd843cb2e066db8c409233fc45eb26a6c5970ae378a90faa"
+      }
+    ]
+  },
+  "sweetFxVibrance": {
+    "status": "adapted",
+    "sourceRepository": "https://github.com/CeeJayDK/SweetFX.git",
+    "sourceCommit": "93ddf39b357f5da534ed6d34ba4ec8cc7dcfa361",
+    "license": "MIT",
+    "licensePath": "LICENSE",
+    "licenseSha256": "9b2e0b3ff53493f211e39390947716cd16ee559303dac0713ad4b12228dbce51",
+    "sourceFiles": [
+      {
+        "path": "Shaders/SweetFX/Vibrance.fx",
+        "sha256": "b9189a28ca4a645a0e188f8396c81889d217e3c706e8900dfe6594d43e7c33eb"
+      }
+    ]
+  },
+  "oklabGamutClipping": {
+    "status": "adapted",
+    "sourceRepository": "https://github.com/bottosson/bottosson.github.io.git",
+    "sourceCommit": "7561fbab5c8b982020ed212aebb0b8620c44b228",
+    "license": "MIT",
+    "licensePath": "posts/gamutclipping/index.html",
+    "licenseSha256": "94dfab2f7eabd1f11e7c01fe7b3951772b21811f95907415f75158b1f0dcd707",
+    "sourceFiles": [
+      {
+        "path": "posts/gamutclipping/index.html",
+        "sha256": "94dfab2f7eabd1f11e7c01fe7b3951772b21811f95907415f75158b1f0dcd707"
+      }
+    ]
+  },
+  "communityShadersApi": {
+    "status": "imported",
+    "sourceRepository": "https://github.com/LucasFr127/fallout4-community-shaders.git",
+    "sourceCommit": "9a5463055e7309bd33f3a20a34cf1b6c429312cf",
+    "license": "LicenseRef-CommunityShaders-GPL-3.0-or-later-with-Exceptions",
+    "licensePath": "EXCEPTIONS.md",
+    "licenseSha256": "f836c5f1d2021ee0daa8c43c923a1e94cebeb25f53f8a94384c6e19bb40ba1da",
+    "sourceFiles": [
+      {
+        "path": "src/Api/CommunityShadersAPI.h",
+        "sha256": "d8c533d6301e59218f486858a0801b1dafbb25122fb10d9ab7853363925ebc8c"
       }
     ]
   }

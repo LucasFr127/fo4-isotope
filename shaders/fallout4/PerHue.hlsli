@@ -2,14 +2,20 @@
 // Copyright (c) 2023 Thatcher Freeman
 // Copyright Lucas Farias
 // Upstream: thatcherfreeman/utility-dctls@a495531de3e4704a0a6e0113daa69be303172ed0/Effects/Smooth Tetra Skin.dctl
-// Linear-only bounded adaptation for FO4Isotope. The cylindrical conversion
-// is attributed by the upstream source to Juan Pablo Zambrano.
-#ifndef FO4HDR_SELECTIVE_COLOR_HLSLI
-#define FO4HDR_SELECTIVE_COLOR_HLSLI
+// Linear-only bounded adaptation for FO4Isotope. Hue Range sets the Polar
+// Smoothness, and the Saturation and Value Masks blend the result with its input.
+// The cylindrical conversion is attributed by the upstream source to Juan Pablo
+// Zambrano.
+// Upstream: thatcherfreeman/utility-dctls@e78315c3600e23409f0f0cd7e1212af73323cbcb/Operations/Luminance Qualifier.dctl
+// Modification: its smoothstep in stops, four stops wide around 0.18, is the Value Mask.
+#ifndef FO4HDR_PER_HUE_HLSLI
+#define FO4HDR_PER_HUE_HLSLI
 
-static const float kFo4HdrSelectiveNeutralWidth = 0.1f;
-static const float kFo4HdrSelectiveMaximumFp16 = 65504.0f;
-static const float2 kFo4HdrSelectiveCenters[7] = {
+#include "ImageControls.hlsli"
+
+static const float kFo4HdrPerHueNeutralWidth = 0.1f;
+static const float kFo4HdrPerHueMaximumFp16 = 65504.0f;
+static const float2 kFo4HdrPerHueCenters[7] = {
     float2(1.0f, 0.0f),
     float2(0.8660254038f, 0.5f),
     float2(0.5f, 0.8660254038f),
@@ -19,26 +25,26 @@ static const float2 kFo4HdrSelectiveCenters[7] = {
     float2(0.5f, -0.8660254038f)
 };
 
-float4 Fo4HdrSelectiveRegion(uint index)
+float4 Fo4HdrPerHueRegion(uint index)
 {
-    if (index == 0u) return Fo4HdrSelectiveRed;
-    if (index == 1u) return Fo4HdrSelectiveOrange;
-    if (index == 2u) return Fo4HdrSelectiveYellow;
-    if (index == 3u) return Fo4HdrSelectiveGreen;
-    if (index == 4u) return Fo4HdrSelectiveCyan;
-    if (index == 5u) return Fo4HdrSelectiveBlue;
-    return Fo4HdrSelectiveMagenta;
+    if (index == 0u) return Fo4HdrPerHueRed;
+    if (index == 1u) return Fo4HdrPerHueOrange;
+    if (index == 2u) return Fo4HdrPerHueYellow;
+    if (index == 3u) return Fo4HdrPerHueGreen;
+    if (index == 4u) return Fo4HdrPerHueCyan;
+    if (index == 5u) return Fo4HdrPerHueBlue;
+    return Fo4HdrPerHueMagenta;
 }
 
-float3 Fo4HdrSelectiveAdjustment(float2 hueDirection, float saturation)
+float3 Fo4HdrPerHueAdjustment(float2 hueDirection, float saturation)
 {
     float exponents[7];
     float maximumExponent = -3.402823466e+38f;
     [unroll]
     for (uint index = 0u; index < 7u; ++index)
     {
-        exponents[index] = 5.0f * dot(hueDirection,
-            kFo4HdrSelectiveCenters[index]);
+        exponents[index] = Fo4HdrPerHuePolarSmoothness * dot(hueDirection,
+            kFo4HdrPerHueCenters[index]);
         maximumExponent = max(maximumExponent, exponents[index]);
     }
     float weightSum = 0.0f;
@@ -47,7 +53,7 @@ float3 Fo4HdrSelectiveAdjustment(float2 hueDirection, float saturation)
     for (uint regionIndex = 0u; regionIndex < 7u; ++regionIndex)
     {
         const float weight = exp(exponents[regionIndex] - maximumExponent);
-        const float4 region = Fo4HdrSelectiveRegion(regionIndex);
+        const float4 region = Fo4HdrPerHueRegion(regionIndex);
         adjustment += weight * region.xyz;
         weightSum += weight;
     }
@@ -71,9 +77,28 @@ float3 Fo4HdrSelectiveAdjustment(float2 hueDirection, float saturation)
         clamp(saturation, 0.0f, 2.0f) * adjustment.z);
 }
 
-float3 Fo4HdrApplySelectiveColor(float3 inputColor)
+// How much of one mask's selection applies: none at 0, all of it at 1 or -1.
+float Fo4HdrPerHueMaskWeight(float selection, float amount)
 {
-    if (Fo4HdrSelectiveColorActive == 0u ||
+    return lerp(1.0f, amount > 0.0f ? selection : 1.0f - selection, abs(amount));
+}
+
+// Saturation Mask over (max - min) / max and Value Mask over the stops of
+// luminance around 0.18: positive selects saturated or bright colors, negative
+// dull or dark ones.
+float Fo4HdrPerHueSelectionWeight(float3 color)
+{
+    const float largest = max(color.r, max(color.g, color.b));
+    const float smallest = min(color.r, min(color.g, color.b));
+    const float saturated = smoothstep(0.0f, 1.0f, (largest - smallest) / largest);
+    const float bright = Fo4HdrBrightMask(dot(color, kBt709Luma), kFo4HdrImagePivot);
+    return Fo4HdrPerHueMaskWeight(saturated, Fo4HdrPerHueSaturationMask) *
+        Fo4HdrPerHueMaskWeight(bright, Fo4HdrPerHueValueMask);
+}
+
+float3 Fo4HdrApplyPerHue(float3 inputColor)
+{
+    if (Fo4HdrPerHueActive == 0u ||
         (inputColor.r == inputColor.g && inputColor.g == inputColor.b))
         return inputColor;
 
@@ -93,13 +118,13 @@ float3 Fo4HdrApplySelectiveColor(float3 inputColor)
     const float2 hueDirection = chroma / chromaLength;
     const float saturation = chromaLength / 3.0f;
 
-    const float3 unsmooth = Fo4HdrSelectiveAdjustment(
+    const float3 unsmooth = Fo4HdrPerHueAdjustment(
         hueDirection, saturation);
     const float2 inputAb = hueDirection * saturation;
-    const float3 plane = Fo4HdrSelectivePlaneA.xyz * inputAb.x +
-        Fo4HdrSelectivePlaneB.xyz * inputAb.y;
+    const float3 plane = Fo4HdrPerHuePlaneA.xyz * inputAb.x +
+        Fo4HdrPerHuePlaneB.xyz * inputAb.y;
     const float bump = exp2(-saturation * saturation /
-        (kFo4HdrSelectiveNeutralWidth * kFo4HdrSelectiveNeutralWidth));
+        (kFo4HdrPerHueNeutralWidth * kFo4HdrPerHueNeutralWidth));
     const float3 outputAbz = lerp(unsmooth, plane, bump);
     const float outputMean = mean * exp2(outputAbz.z);
     // outputAbz.xy already contains direction times saturation. Retain it
@@ -125,8 +150,10 @@ float3 Fo4HdrApplySelectiveColor(float3 inputColor)
     if (any(result != result) || any(abs(result) > 3.402823466e+38f))
         return inputColor;
     const float maximum = max(result.r, max(result.g, result.b));
-    if (maximum > kFo4HdrSelectiveMaximumFp16)
-        result *= kFo4HdrSelectiveMaximumFp16 / maximum;
+    if (maximum > kFo4HdrPerHueMaximumFp16)
+        result *= kFo4HdrPerHueMaximumFp16 / maximum;
+    [branch] if (Fo4HdrPerHueSaturationMask != 0.0f || Fo4HdrPerHueValueMask != 0.0f)
+        result = lerp(inputColor, result, Fo4HdrPerHueSelectionWeight(inputColor));
     return max(result, 0.0f);
 }
 

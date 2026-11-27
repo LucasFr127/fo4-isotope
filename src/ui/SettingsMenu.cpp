@@ -46,7 +46,7 @@ std::optional<DMUI_PageHandle> g_exposureOverlay;
 // Callbacks cannot be unregistered, so the client lives for the process.
 dmui::Client& Client() noexcept
 {
-    static dmui::Client client{"fo4isotope", "Isotope", {1, 3}, "atom"};
+    static dmui::Client client{"fo4isotope", "Isotope", {1, 4}, "atom"};
     return client;
 }
 
@@ -66,18 +66,19 @@ dmui::Client& Client() noexcept
     return nullptr;
 }
 
-// Problems that affect every page, after each page's own info and warnings.
+// Problems that affect every page, after each page's own info and warnings. A rejected
+// change keeps the previous settings, so it warns; failed saving loses changes.
 [[nodiscard]] std::array<StatusMessage, 2> PageProblems(const SettingsMenuView& view) noexcept
 {
-    constexpr auto error = StatusSeverity::error;
-    return {StatusMessage{LiveSettingsErrorText(view), error}, StatusMessage{SaveProblemText(), error}};
+    return {StatusMessage{LiveSettingsErrorText(view), StatusSeverity::warning},
+        StatusMessage{SaveProblemText(), StatusSeverity::error}};
 }
 
 // Pages edit only when this callback runs on the thread FO4Isotope presents on.
 [[nodiscard]] const char* UnavailableText(const SettingsMenuView& view) noexcept
 {
     if (g_renderer.refreshView == nullptr || !view.presenting)
-        return "The FO4Isotope renderer is not running this session. See FO4Isotope.log.";
+        return "The Isotope renderer is not running this session. See FO4Isotope.log.";
     if (!view.drawOnPresentThread)
         return "These settings are unavailable because this menu draws on a different thread "
             "than the game presents.";
@@ -108,9 +109,8 @@ void DrawPage()
         return;
     }
     auto& frame = CurrentSettingsFrame();
-    frame = {&client, &g_state.draft, &g_state.sessionSettings, &g_state.interfaceDraft.hdrEnabled,
-        g_state.sessionInterfaceSettings.hdrEnabled, &g_state.interfaceDraft.renderPrecision,
-        g_state.sessionInterfaceSettings.renderPrecision, &view, &g_renderer, &g_state.commitRequested,
+    frame = {&client, &g_state.draft, &g_state.sessionSettings, &g_state.interfaceDraft,
+        g_state.sessionInterfaceSettings, &view, &g_renderer, &g_state.commitRequested,
         PageProblems(view)};
     if (profilePage.sdr != g_state.sdrProfile)
     {
@@ -187,36 +187,46 @@ struct PageEntry
     void (*draw)();
 };
 
-// Two sidebar categories; within each, pages sort by key.
+// Three sidebar categories, and Diagnostics in developer mode; within each, pages sort by key.
 const std::array kCategories{
     dmui::CategoryDescriptor{"display", "Display", 0, "monitor"},
-    dmui::CategoryDescriptor{"image", "Image", 100, "image"}};
+    dmui::CategoryDescriptor{"color-management", "Color Management", 100, "palette"},
+    dmui::CategoryDescriptor{"game-grading", "Game Grading", 200, "film-strip"}};
 const std::array kPages{
     PageEntry{{.id = "output", .displayName = "Output", .categoryId = "display",
                   .summary = "HDR output and display brightness.", .sortKey = 0, .iconName = "sun"},
         &DrawPage<BuildOutputPage>},
-    PageEntry{{.id = "tone-mapping", .displayName = "Tone Mapping", .categoryId = "display",
-                  .summary = "Tone mapper and its settings.", .sortKey = 100, .iconName = "chart-line"},
-        &DrawPage<BuildToneMappingPage>},
     PageEntry{{.id = "performance", .displayName = "Performance", .categoryId = "display",
-                  .summary = "Options that trade image quality for speed.", .sortKey = 200,
+                  .summary = "Options that trade image quality for speed.", .sortKey = 100,
                   .iconName = "gauge"},
         &DrawPage<BuildPerformancePage>},
-    PageEntry{{.id = "adjustments", .displayName = "Adjustments", .categoryId = "image",
-                  .summary = "Exposure, contrast, white balance and bloom.", .sortKey = 0,
-                  .iconName = "sliders"},
-        &DrawPage<BuildAdjustmentsPage>},
-    PageEntry{{.id = "color-grading", .displayName = "Color Grading", .categoryId = "image",
-                  .summary = "How the game's color grading applies.", .sortKey = 100,
+    PageEntry{{.id = "tone-mapping", .displayName = "Tone Mapping",
+                  .categoryId = "color-management", .summary = "Tone mapper and its settings.",
+                  .sortKey = 0, .iconName = "chart-line"},
+        &DrawPage<BuildToneMappingPage>},
+    PageEntry{{.id = "luminance", .displayName = "Luminance", .categoryId = "color-management",
+                  .summary = "Exposure, contrast, highlights and shadows.", .sortKey = 100,
+                  .iconName = "circle-half"},
+        &DrawPage<BuildLuminancePage>},
+    PageEntry{{.id = "colors", .displayName = "Colors", .categoryId = "color-management",
+                  .summary = "White balance, saturation, density, split tone and color balance.",
+                  .sortKey = 200,
                   .iconName = "palette"},
-        &DrawPage<BuildColorGradingPage>},
-    PageEntry{{.id = "selective-color", .displayName = "Selective Color", .categoryId = "image",
-                  .summary = "Hue, saturation and brightness per color.", .sortKey = 200,
+        &DrawPage<BuildColorsPage>},
+    PageEntry{{.id = "per-hue", .displayName = "Per Hue", .categoryId = "color-management",
+                  .summary = "Hue, saturation and brightness per color.", .sortKey = 300,
                   .iconName = "swatches"},
-        &DrawPage<BuildSelectiveColorPage>},
-    PageEntry{{.id = "weather-response", .displayName = "Weather Response", .categoryId = "image",
-                  .summary = "Color grading response per weather.", .sortKey = 300,
-                  .iconName = "cloud-sun"},
+        &DrawPage<BuildPerHuePage>},
+    PageEntry{{.id = "effects", .displayName = "Effects", .categoryId = "color-management",
+                  .summary = "The game's bloom.", .sortKey = 400, .iconName = "sparkle"},
+        &DrawPage<BuildEffectsPage>},
+    PageEntry{{.id = "grade", .displayName = "Grade", .categoryId = "game-grading",
+                  .summary = "How the game's color grading applies.", .sortKey = 0,
+                  .iconName = "film-reel"},
+        &DrawPage<BuildGradePage>},
+    PageEntry{{.id = "weather-response", .displayName = "Weather Response",
+                  .categoryId = "game-grading", .summary = "Color grading response per weather.",
+                  .sortKey = 100, .iconName = "cloud-sun"},
         &DrawPage<BuildWeatherResponsePage>}};
 
 [[nodiscard]] bool RegisterPages() noexcept

@@ -6,10 +6,13 @@
 namespace fo4hdr {
 
 inline constexpr double kSceneReferenceWhiteNits = 203.0;
-inline constexpr double kMinimumDisplayPeakNits = 400.0;
-inline constexpr double kMaximumDisplayPeakNits = 2000.0;
-inline constexpr double kMinimumUiPaperWhiteNits = 100.0;
-inline constexpr double kMaximumUiPaperWhiteNits = 300.0;
+// AgX's +0.5 EV Middle Gray stays valid only above 203 * sqrt(2), about 287 nits.
+inline constexpr double kMinimumDisplayPeakNits = 300.0;
+inline constexpr double kMaximumDisplayPeakNits = 4000.0;
+// Menu & HUD White and Video White share these bounds; settings also keep both
+// at or below the peak.
+inline constexpr double kMinimumUiPaperWhiteNits = 80.0;
+inline constexpr double kMaximumUiPaperWhiteNits = 500.0;
 
 
 struct LinearRgb
@@ -31,6 +34,14 @@ struct LinearRgb
 [[nodiscard]] LinearRgb ContainBt2020Nits(
     LinearRgb value,
     double displayPeakNits) noexcept;
+
+// The scene format of a hosting presenter: signed gamma 2.2 with BT.709
+// primaries, where 1.0 is the host's paper white. An invalid paper white gives
+// black; NaN channels become zero. Containment contracts chroma about BT.709
+// luminance until no channel is negative, for a target that cannot store
+// negative values.
+[[nodiscard]] LinearRgb EncodeHostedScene(
+    LinearRgb bt2020Nits, double hostPaperWhiteNits, bool containBt709) noexcept;
 
 // SMPTE ST 2084 maps absolute luminance in [0, 10000] nits to [0, 1]. The
 // final output boundary clamps only this encoded result, never the FP16 scene.

@@ -24,12 +24,10 @@ struct SettingsFrame
     HdrSettings* draft{};
     // The values when the menu opened; Revert restores them.
     HdrSettings* session{};
-    // [General] HdrEnabled saves like the other settings and applies at the next game start.
-    bool* hdrEnabled{};
-    bool sessionHdrEnabled{};
-    // [Performance] RenderPrecision, likewise saved now and applied at the next game start.
-    RenderPrecision* renderPrecision{};
-    RenderPrecision sessionRenderPrecision{};
+    // [General] HdrEnabled and HostedPresentation and [Performance] RenderPrecision
+    // save like the other settings and apply at the next game start.
+    HdrInterfaceSettings* interfaceDraft{};
+    HdrInterfaceSettings sessionInterface{};
     const SettingsMenuView* view{};
     const SettingsMenuRenderer* renderer{};
     bool* commitRequested{};
@@ -47,6 +45,8 @@ using SettingField = std::function<Value&(HdrSettings&)>;
 
 // Up to four page-specific messages; null entries draw nothing.
 using StatusList = std::array<StatusMessage, 4>;
+// The Status messages of every page whose settings act through FO4Isotope's tone map and LUT.
+[[nodiscard]] StatusList ColorSettingsMessages() noexcept;
 
 enum class Publish : std::uint8_t
 {
@@ -103,6 +103,8 @@ public:
     void AlsoOnReset(std::function<void()> reset);
     // Draws an editable view after the host's rows; the page decides when.
     void DrawAfterRows(std::function<void()> draw);
+    // Runs before each draw, so the page can relabel a group from the draft.
+    void BeforeEachDraw(std::function<void(dmui::SettingsPage&)> prepare);
 
     // Starts a group; the rows added next belong to it.
     void Group(const char* id, const char* label, const char* icon, bool expanded = true);
@@ -121,8 +123,8 @@ public:
     // Muted text across the row, for a short explanation inside a group.
     void Note(const char* id, const char* text);
     void Messages(std::function<StatusList()> messages);
-    void Action(const FieldText& text, const char* button, std::function<void()> activate,
-        std::function<bool()> visible = {});
+    dmui::SettingsActionRow& Action(const FieldText& text, const char* button,
+        std::function<void()> activate, std::function<bool()> visible = {});
 
 private:
     dmui::SettingDescriptor& Add(dmui::SettingDescriptor setting);
@@ -194,11 +196,13 @@ dmui::SettingDescriptor& SettingsPageBuilder::Choice(const FieldText& text,
 }
 
 void BuildOutputPage(SettingsPageBuilder& page);
-void BuildToneMappingPage(SettingsPageBuilder& page);
 void BuildPerformancePage(SettingsPageBuilder& page);
-void BuildAdjustmentsPage(SettingsPageBuilder& page);
-void BuildColorGradingPage(SettingsPageBuilder& page);
-void BuildSelectiveColorPage(SettingsPageBuilder& page);
+void BuildToneMappingPage(SettingsPageBuilder& page);
+void BuildLuminancePage(SettingsPageBuilder& page);
+void BuildColorsPage(SettingsPageBuilder& page);
+void BuildPerHuePage(SettingsPageBuilder& page);
+void BuildEffectsPage(SettingsPageBuilder& page);
+void BuildGradePage(SettingsPageBuilder& page);
 void BuildWeatherResponsePage(SettingsPageBuilder& page);
 void BuildRendererPage(SettingsPageBuilder& page);
 void DrawExposureOverlay(const SettingsMenuView& view) noexcept;

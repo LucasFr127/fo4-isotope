@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
 #include "SettingsPages.hpp"
+#include "SettingsStatus.hpp"
 
 #include <array>
 #include <cstddef>
@@ -63,8 +64,12 @@ void ForEachMessage(const StatusList& messages, Visit&& visit)
 
 SettingsFrame& CurrentSettingsFrame() noexcept { return g_frame; }
 
+StatusList ColorSettingsMessages() noexcept { return {ColorSettingsStatus(*g_frame.view)}; }
+
 void RequestSettingsCommit() noexcept
 {
+    // Every edit publishes here, so a white slider stops at the peak.
+    if (g_frame.draft != nullptr) LimitWhiteLevelsToPeak(*g_frame.draft);
     if (g_frame.commitRequested != nullptr) *g_frame.commitRequested = true;
 }
 
@@ -112,6 +117,11 @@ void SettingsPageBuilder::AlsoOnReset(std::function<void()> reset)
 void SettingsPageBuilder::DrawAfterRows(std::function<void()> draw)
 {
     built_.drawAfter = std::move(draw);
+}
+
+void SettingsPageBuilder::BeforeEachDraw(std::function<void(dmui::SettingsPage&)> prepare)
+{
+    page_.prepareView = std::move(prepare);
 }
 
 void SettingsPageBuilder::Group(const char* id, const char* label, const char* icon, bool expanded)
@@ -219,12 +229,13 @@ void SettingsPageBuilder::Messages(std::function<StatusList()> messages)
     };
 }
 
-void SettingsPageBuilder::Action(const FieldText& text, const char* button,
+dmui::SettingsActionRow& SettingsPageBuilder::Action(const FieldText& text, const char* button,
     std::function<void()> activate, std::function<bool()> visible)
 {
     if (page_.groups.empty()) Group("settings", "Settings", "sliders");
-    page_.groups.back().actionRows.push_back({.id = text.id, .label = text.label,
-        .buttonLabel = button, .description = text.description ? text.description : "",
+    return page_.groups.back().actionRows.emplace_back(dmui::SettingsActionRow{.id = text.id,
+        .label = text.label, .buttonLabel = button,
+        .description = text.description ? text.description : "",
         .activate = std::move(activate), .isVisible = std::move(visible)});
 }
 

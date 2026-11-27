@@ -15,6 +15,7 @@
 #include "GraphicsDiagnostics.hpp"
 #include "FrameTrace.hpp"
 #include "LiveSettings.hpp"
+#include "HostedPresentation.hpp"
 #include "hooks/DeviceHooks.hpp"
 #include "passes/ArmorCompositionPass.hpp"
 #include "passes/PresentationPass.hpp"
@@ -40,7 +41,7 @@
 
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include <FO4Isotope/tonemap/OperatorLut.hpp>
-#include <FO4Isotope/output/SelectiveColor.hpp>
+#include <FO4Isotope/output/PerHue.hpp>
 
 namespace fo4hdr {
 RendererDevice g_rendererDevice;
@@ -123,7 +124,7 @@ void ResetResources(bool retainColorControl, bool retainPresentationBuffer) noex
 {
     RetireFrameTrace();
     if (!retainPresentationBuffer) SetSharedUiPauseResourcesReady(false);
-    g_affineStatus = "Waiting for a color grading draw.";
+    g_affineStatus = kAffineWaitingStatus;
     CloseArmorEncodedCompositionForLifecycle();
     UnbindPresentationProxy();
     ResetSceneTracking();
@@ -266,6 +267,7 @@ void RetireLostDeviceGeneration() noexcept
     if (auto* record = FindDrawObservation(g_rendererDevice.activeContext)) record->nativePixelShader.Reset();
     g_presentation.applicationFacadeChain = nullptr;
     g_sdrModeActive.store(false, std::memory_order_release);
+    g_hostedHdrActive.store(false, std::memory_order_release);
     g_evidence.rendererInstalled.store(false, std::memory_order_release);
     ResetResources();
     ResetReplacementShaders();
@@ -327,6 +329,7 @@ namespace {
     case ProductionToneMapperAlgorithm::aces2: settings.mode = 1U; return true;
     case ProductionToneMapperAlgorithm::agX: settings.mode = 2U; return true;
     case ProductionToneMapperAlgorithm::gt7: settings.mode = 3U; return true;
+    case ProductionToneMapperAlgorithm::openDrt: settings.mode = 4U; return true;
     default: return false;
     }
 }
@@ -344,6 +347,42 @@ namespace {
     return true;
 }
 
+[[nodiscard]] std::array<float, 4> OperatorColorVector(const std::array<double, 3>& value) noexcept
+{
+    return OperatorColorVector(value[0], value[1], value[2]);
+}
+
+// The Colors page: the Saturation method, Color Boost, Density, Split Tone and
+// Color Balance.
+void SetColorLanes(const HdrSettingsMath& math, OperatorConstants& settings) noexcept
+{
+    settings.saturationMethod = static_cast<std::uint32_t>(math.saturationMethod);
+    settings.colorBoost = static_cast<float>(math.colorBoost);
+    settings.densityExponent = static_cast<float>(math.densityExponent);
+    settings.densityRange = static_cast<float>(math.densityRange);
+    settings.splitTonePivot = static_cast<float>(math.splitTonePivot);
+    settings.splitToneShadowGain = OperatorColorVector(math.splitToneShadowGain);
+    settings.splitToneHighlightGain = OperatorColorVector(math.splitToneHighlightGain);
+    settings.colorBalanceSlope = OperatorColorVector(math.colorBalanceSlope);
+    settings.colorBalanceOffset = OperatorColorVector(math.colorBalanceOffset);
+    settings.colorBalancePower = OperatorColorVector(math.colorBalancePower);
+}
+
+// Per Hue's regions and Selection, and the Fallback Grade removals in its planes'
+// spare lanes.
+void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
+    OperatorConstants& settings) noexcept
+{
+    for (std::size_t index = 0; index < kPerHueRegionCount; ++index)
+        settings.perHueRegions[index] = OperatorColorVector(
+            perHue.regions[index][0], perHue.regions[index][1], perHue.regions[index][2]);
+    settings.perHuePlaneA[3] = static_cast<float>(math.fallbackGradeLuminanceRemoval);
+    settings.perHuePlaneB[3] = static_cast<float>(math.fallbackGradeColorRemoval);
+    settings.perHuePolarSmoothness = static_cast<float>(perHue.polarSmoothness);
+    settings.perHueSaturationMask = static_cast<float>(perHue.saturationMask);
+    settings.perHueValueMask = static_cast<float>(perHue.valueMask);
+}
+
 } // namespace
 
 [[nodiscard]] bool BuildOperatorSettings(
@@ -351,8 +390,8 @@ namespace {
     OperatorConstants& settings) noexcept
 {
     const auto math = DeriveHdrSettingsMath(values);
-    SelectiveColorPrepared selective{};
-    if (!PrepareSelectiveColor(values.selectiveColor, selective))
+    PerHuePrepared perHue{};
+    if (!PreparePerHue(values.perHue, perHue))
         return false;
     const auto shaper = OperatorLutShaperParameters(
         values.productionAlgorithm, values.displayPeakNits);
@@ -377,28 +416,28 @@ namespace {
         .saturationScale = static_cast<float>(math.saturationScale),
         .liveSettingsReserved = 0U,
         .blacksStrength = static_cast<float>(math.blacksStrength),
-        .colorBalanceRow0 = OperatorColorVector(math.colorBalanceBt709[0],
-            math.colorBalanceBt709[1], math.colorBalanceBt709[2]),
-        .colorBalanceRow1 = OperatorColorVector(math.colorBalanceBt709[3],
-            math.colorBalanceBt709[4], math.colorBalanceBt709[5]),
-        .colorBalanceRow2 = OperatorColorVector(math.colorBalanceBt709[6],
-            math.colorBalanceBt709[7], math.colorBalanceBt709[8]),
-        .selectiveColorActive = selective.effectiveActive ? 1U : 0U,
+        .colorAdaptationRow0 = OperatorColorVector(math.colorAdaptationBt709[0],
+            math.colorAdaptationBt709[1], math.colorAdaptationBt709[2]),
+        .colorAdaptationRow1 = OperatorColorVector(math.colorAdaptationBt709[3],
+            math.colorAdaptationBt709[4], math.colorAdaptationBt709[5]),
+        .colorAdaptationRow2 = OperatorColorVector(math.colorAdaptationBt709[6],
+            math.colorAdaptationBt709[7], math.colorAdaptationBt709[8]),
+        .perHueActive = perHue.effectiveActive ? 1U : 0U,
         .colorGradingCurve = static_cast<std::uint32_t>(values.colorGradingCurve),
         .operatorShaperParameters = {shaper[2], shaper[3]},
-        .selectiveColorPlaneA = OperatorColorVector(
-            selective.planeA[0], selective.planeA[1], selective.planeA[2]),
-        .selectiveColorPlaneB = OperatorColorVector(
-            selective.planeB[0], selective.planeB[1], selective.planeB[2]),
-        .highlightSaturationScale = static_cast<float>(math.highlightSaturationScale)
+        .perHuePlaneA = OperatorColorVector(
+            perHue.planeA[0], perHue.planeA[1], perHue.planeA[2]),
+        .perHuePlaneB = OperatorColorVector(
+            perHue.planeB[0], perHue.planeB[1], perHue.planeB[2]),
+        .highlightSaturationScale = static_cast<float>(math.highlightSaturationScale),
+        .gradeLuminanceRemoval = static_cast<float>(math.gradeLuminanceRemoval),
+        .gradeColorRemoval = static_cast<float>(math.gradeColorRemoval),
+        .contrastPivot = static_cast<float>(math.contrastPivot),
+        .shadowContrastSlope = static_cast<float>(math.shadowContrastSlope),
+        .highlightContrastSlope = static_cast<float>(math.highlightContrastSlope)
     };
-    for (std::size_t index = 0; index < kSelectiveColorRegionCount; ++index)
-        settings.selectiveColorRegions[index] = OperatorColorVector(
-            selective.regions[index][0], selective.regions[index][1], selective.regions[index][2]);
-    settings.selectiveColorPlaneA[3] =
-        static_cast<float>(math.fallbackGradeLuminanceRemoval);
-    settings.selectiveColorPlaneB[3] =
-        static_cast<float>(math.fallbackGradeColorRemoval);
+    SetPerHueLanes(perHue, math, settings);
+    SetColorLanes(math, settings);
     // SDR replacements read the scene, grade and operator lanes; the native
     // curve keeps mode 0 and needs no operator LUT.
     if (g_sdrModeActive.load(std::memory_order_acquire))
@@ -407,11 +446,10 @@ namespace {
             static_cast<float>(math.sceneExposureMultiplier);
         return ApplySdrOperatorMode(values.productionAlgorithm, settings);
     }
-    if (!g_configuration.productionRequested) return true;
+    if (!HdrOperatorActive()) return true;
 
     if (!SetProductionOperatorMode(values.productionAlgorithm, settings)) return false;
-    settings.uiTransportWhiteNits =
-        static_cast<float>(values.uiPaperWhiteNits);
+    settings.uiTransportWhiteNits = OperatorTransportWhiteNits(values.uiPaperWhiteNits);
     settings.sceneExposureMultiplier =
         static_cast<float>(math.sceneExposureMultiplier);
     settings.videoWhiteNits = static_cast<float>(values.videoWhiteNits);
@@ -426,7 +464,7 @@ namespace {
 
 [[nodiscard]] bool RequiresOperatorLut(std::uint32_t mode) noexcept
 {
-    return mode >= 1U && mode <= 3U;
+    return mode >= 1U && mode <= 4U;
 }
 
 
@@ -502,16 +540,14 @@ void ApplyOperatorKey(
     switch (algorithm)
     {
     case ProductionToneMapperAlgorithm::aces2:
-        settings.toneMapperParameters.acesLookStrength =
-            parameters.acesLookStrength;
+        settings.toneMapperParameters.acesLookIntensity =
+            parameters.acesLookIntensity;
+        settings.toneMapperParameters.acesShadowLift =
+            parameters.acesShadowLift;
         break;
     case ProductionToneMapperAlgorithm::agX:
-        settings.toneMapperParameters.agxMiddleGrayEv =
-            parameters.agxMiddleGrayEv;
-        settings.toneMapperParameters.agxContrast = parameters.agxContrast;
-        settings.toneMapperParameters.agxHdrPurity = parameters.agxHdrPurity;
-        settings.toneMapperParameters.agxHdrShoulderPower =
-            parameters.agxHdrShoulderPower;
+        // The key holds only its look's settings; the profile keeps the others.
+        CopySelectedAgxParameters(parameters, settings.toneMapperParameters);
         break;
     case ProductionToneMapperAlgorithm::gt7:
         settings.toneMapperParameters.gt7ToeStrength =
@@ -520,6 +556,9 @@ void ApplyOperatorKey(
             parameters.gt7ShoulderStart;
         settings.toneMapperParameters.gt7ColorBlend =
             parameters.gt7ColorBlend;
+        break;
+    case ProductionToneMapperAlgorithm::openDrt:
+        CopySelectedOpenDrtParameters(parameters, settings.toneMapperParameters);
         break;
     }
 }
@@ -749,6 +788,19 @@ void DeferUnpreparedSdrOperator() noexcept
     DeferSdrOperator();
 }
 
+}  // namespace
+
+void DeferUnpreparedHdrOperator() noexcept
+{
+    const auto& retained = RetainedCpuLut(OperatorLutTarget::hdr10);
+    const auto key = OperatorLutKeyFor(g_activeSettings, OperatorLutTarget::hdr10);
+    if (!retained || PreparedOperatorLutMatches(retained->data, key)) return;
+    ApplyOperatorKey(retained->request, g_activeSettings);
+    if (!PendingOperatorKeyMatches(ReadSettingsDraft())) QueueDesiredOperatorLutBuild();
+}
+
+namespace {
+
 // The native curve needs no table, so a retained table that fails to upload
 // waits for a rebuild like a missing one instead of disabling SDR mode.
 [[nodiscard]] bool BuildSdrReplacementsOrDeferOperator(ID3D11Device* device) noexcept
@@ -783,8 +835,7 @@ bool PrepareSdrMode(const SdrModeInputs& inputs, ID3D11Device* device) noexcept
 bool CanCommitLiveSettings(ID3D11Device* device,
     ID3D11DeviceContext* context) noexcept
 {
-    return (g_configuration.productionRequested ||
-               g_sdrModeActive.load(std::memory_order_acquire)) &&
+    return (HdrOperatorActive() || g_sdrModeActive.load(std::memory_order_acquire)) &&
         device != nullptr && context != nullptr;
 }
 
@@ -824,9 +875,9 @@ OneShotInitialization g_initialization;
 
 [[nodiscard]] bool GraphicsRequested(const PluginConfiguration& configuration) noexcept
 {
-    // SDR mode needs the renderer hooks even when HDR is off.
+    // SDR mode and hosted HDR need the renderer hooks without an HDR chain.
     return GraphicsHdrRequested(configuration) || configuration.sdrEnabled ||
-        GraphicsDiagnosticsRequested(configuration);
+        configuration.hostedHdrRequested || GraphicsDiagnosticsRequested(configuration);
 }
 
 void PublishGraphicsRequest(const PluginConfiguration& configuration, bool hdrRequested) noexcept
@@ -857,7 +908,9 @@ void InitializeGraphicsSettings(const PluginConfiguration& configuration) noexce
 
 [[nodiscard]] bool PrepareInitialOperatorLut(const PluginConfiguration& configuration) noexcept
 {
-    if (!configuration.enabled || !configuration.productionRequested)
+    const bool hdrOperator = configuration.hostedHdrRequested ||
+        (configuration.enabled && configuration.productionRequested);
+    if (!hdrOperator)
     {
         // SDR tables build on demand; without the worker SDR keeps the native curve.
         if (configuration.sdrEnabled) (void)InitializeOperatorLutWorker();
@@ -884,6 +937,18 @@ void InitializeGraphicsSettings(const PluginConfiguration& configuration) noexce
     return false;
 }
 
+// Hosted presentation installs the import above every Load-stage interposer.
+std::atomic<bool> g_importDeferred{};
+
+[[nodiscard]] bool InstallImportAndPublish() noexcept
+{
+    const auto failure = InstallGraphicsImport();
+    RecordFailure(failure);
+    if (failure != GraphicsObservationFailure::none) return false;
+    g_evidence.initialized.store(true, std::memory_order_release);
+    return true;
+}
+
 }  // namespace
 
 bool InitializeGraphicsObservation(const PluginConfiguration& configuration) noexcept
@@ -905,12 +970,17 @@ bool InitializeGraphicsObservation(const PluginConfiguration& configuration) noe
         return FailGraphicsInitialization(GraphicsObservationFailure::resourceCreationFailed);
     }
     ResetPerformanceMeasurement();
-    const auto failure = InstallGraphicsImport();
-    if (failure != GraphicsObservationFailure::none) return FailGraphicsInitialization(failure);
-    RecordFailure(GraphicsObservationFailure::none);
-    g_evidence.initialized.store(true, std::memory_order_release);
-    g_initialization.Complete(true);
-    return true;
+    g_importDeferred.store(configuration.hostedPresentation, std::memory_order_release);
+    const auto prepared = configuration.hostedPresentation || InstallImportAndPublish();
+    g_initialization.Complete(prepared);
+    return prepared;
+}
+
+bool InstallDeferredGraphicsImport() noexcept
+{
+    if (!g_importDeferred.exchange(false, std::memory_order_acq_rel))
+        return g_evidence.initialized.load(std::memory_order_acquire);
+    return InstallImportAndPublish();
 }
 
 } // namespace fo4hdr

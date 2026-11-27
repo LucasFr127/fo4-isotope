@@ -9,6 +9,34 @@ $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
 
+# The image-control authority must reject the lock and notices as the caller changed them.
+function Assert-Fo4HdrImageControlRejects([string]$Change) {
+    $rejected = $false
+    try { Assert-Fo4HdrImageControlAuthorities } catch { $rejected = $true }
+    if (-not $rejected) { throw "The image-control authority accepted a changed $Change." }
+}
+
+# The OpenDRT pin accepts the lock and notice as they are and rejects any change.
+function Test-Fo4HdrOpenDrtAuthority([string]$LockText, [string]$NoticesSource) {
+    $script:noticesText = $NoticesSource
+    $script:lock = $LockText | ConvertFrom-Json
+    Assert-Fo4HdrOpenDrtAuthority
+    foreach ($case in @("hash", "commit", "file", "license", "notice")) {
+        $script:lock = $LockText | ConvertFrom-Json
+        $script:noticesText = $NoticesSource
+        switch ($case) {
+            "hash" { $script:lock.openDrt.sourceFiles[0].sha256 = "0" * 64 }
+            "commit" { $script:lock.openDrt.sourceCommit = "0" * 40 }
+            "file" { $script:lock.openDrt.sourceFiles = @() }
+            "license" { $script:lock.openDrt.license = "GPL-3.0-or-later" }
+            "notice" { $script:noticesText = $NoticesSource.Replace("written by Jed Smith", "") }
+        }
+        $rejected = $false
+        try { Assert-Fo4HdrOpenDrtAuthority } catch { $rejected = $true }
+        if (-not $rejected) { throw "The OpenDRT authority accepted a changed $case." }
+    }
+}
+
 $tempRoot = Join-Path `
     ([IO.Path]::GetTempPath()) `
     ("FO4Isotope-license-tests-" + [Guid]::NewGuid().ToString("N"))
@@ -51,6 +79,34 @@ try {
     if (-not $invalidRejected) {
         throw "Invalid UTF-8 was accepted."
     }
+
+    # The pinned image-control sources accept the lock and notices as they are, and
+    # reject a changed hash, commit or file list in any pin and a missing notice line.
+    $lockText = Get-Content (Join-Path $repoRoot "versions.lock.json") -Raw
+    $noticesSource = Get-Content (Join-Path $repoRoot "THIRD_PARTY_NOTICES.md") -Raw
+    $noticesText = $noticesSource
+    $lock = $lockText | ConvertFrom-Json
+    Assert-Fo4HdrImageControlAuthorities
+    foreach ($key in @("utilityDctlsImageControls", "sweetFxVibrance", "oklabGamutClipping")) {
+        foreach ($case in @("hash", "commit", "file")) {
+            $lock = $lockText | ConvertFrom-Json
+            $entry = $lock.$key
+            switch ($case) {
+                "hash" { $entry.sourceFiles[0].sha256 = "0" * 64 }
+                "commit" { $entry.sourceCommit = "0" * 40 }
+                "file" { $entry.sourceFiles = @() }
+            }
+            Assert-Fo4HdrImageControlRejects "$key $case"
+        }
+    }
+    $lock = $lockText | ConvertFrom-Json
+    foreach ($line in @("LGGO Temperature Tint.dctl", "Copyright (c) 2014 CeeJayDK",
+            "Copyright (c) 2021 Bj$([char]0xF6)rn Ottosson")) {
+        $noticesText = $noticesSource.Replace($line, "")
+        Assert-Fo4HdrImageControlRejects "notice: $line"
+    }
+
+    Test-Fo4HdrOpenDrtAuthority $lockText $noticesSource
 }
 finally {
     if (Test-Path -LiteralPath $tempRoot) {

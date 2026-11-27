@@ -105,8 +105,6 @@ void PublishImageSpaceStatus(const NativeLutObservation& native) noexcept
             StatusMessage{"ImageSpace contributors matched the vanilla LUT transfer."}},
         std::pair{ImageSpaceObservationStatus::catalogUnavailable,
             StatusMessage{"ImageSpace record catalog unavailable; the Fallback Grade settings apply.", warning}},
-        std::pair{ImageSpaceObservationStatus::differentThread,
-            StatusMessage{"ImageSpace producer and draw threads do not match; the Fallback Grade settings apply.", warning}},
         std::pair{ImageSpaceObservationStatus::overrideActive,
             StatusMessage{"A vanilla ImageSpace override is active; the Fallback Grade settings apply."}},
         std::pair{ImageSpaceObservationStatus::unqualifiedSource,
@@ -163,8 +161,7 @@ bool ValidateLutProfileViews(ID3D11DeviceContext* context, const NativeLutObserv
 
 ResolvedLutGrade ResolveLutProfileSlot(const NativeLutObservation& native, std::size_t i) noexcept
 {
-    const ResolvedLutGrade fallbackGrade{g_activeSettings.fallbackGradeLuminancePercent,
-        g_activeSettings.fallbackGradeColorPercent};
+    const auto fallbackGrade = EffectiveFallbackGrade(g_activeSettings);
     const auto& aggregate = native.weatherGrades[i];
     g_lutInspectorReferencingContexts[i] = aggregate.referenceCount;
     if ((g_lutInspectorAutomaticSlots & (1U << i)) != 0)
@@ -196,8 +193,8 @@ bool ApplyLutProfileGrades(const WeatherGradeResponseHold::Grades& grades,
         constants.lutProfileColorRemoval[i] =
             static_cast<float>(1.0 - grades[i].colorPercent / 100.0);
         customized = customized ||
-            constants.lutProfileLuminanceRemoval[i] != constants.selectiveColorPlaneA[3] ||
-            constants.lutProfileColorRemoval[i] != constants.selectiveColorPlaneB[3];
+            constants.lutProfileLuminanceRemoval[i] != constants.perHuePlaneA[3] ||
+            constants.lutProfileColorRemoval[i] != constants.perHuePlaneB[3];
     }
     return customized;
 }
@@ -213,8 +210,7 @@ bool ResolveLutProfileConstants(const NativeLutObservation& native, OperatorCons
 void UseFallbackGrade(const char* reason) noexcept
 {
     g_lutInspectorAutomaticSlots = 0;
-    g_lutInspectorResolved.fill({g_activeSettings.fallbackGradeLuminancePercent,
-        g_activeSettings.fallbackGradeColorPercent});
+    g_lutInspectorResolved.fill(EffectiveFallbackGrade(g_activeSettings));
     g_lutInspectorFallbackReasons.fill(reason);
 }
 
@@ -278,8 +274,7 @@ void ResetLutProfileInspector() noexcept
     g_lutInspectorImageSpaces = {};
     g_lutInspectorImageSpaceSlots = 0;
     g_lutInspectorReferencingContexts = {};
-    g_lutInspectorResolved.fill({g_activeSettings.fallbackGradeLuminancePercent,
-        g_activeSettings.fallbackGradeColorPercent});
+    g_lutInspectorResolved.fill(EffectiveFallbackGrade(g_activeSettings));
     g_lutInspectorAutomaticSlots = 0;
     g_lutInspectorGradingBypassed = false;
     g_lutInspectorHeld = false;
@@ -306,8 +301,9 @@ bool ValidateLutProfileIdentity(ID3D11DeviceContext* context, const NativeLutObs
     g_lutInspectorLuts = native.luts;
     g_lutInspectorImageSpaces = native.imageSpaces;
     PublishImageSpaceStatus(native);
-    g_lutInspectorStatus = {"LUT identities do not match this draw; the Fallback Grade settings apply.",
-        StatusSeverity::warning};
+    // The game can set its LUTs while this pass draws, so a mismatch is an ordinary state.
+    g_lutInspectorStatus =
+        {"LUT identities do not match this draw; the Fallback Grade settings apply."};
     const bool mismatched = !ValidateLutProfileViews(context, native);
     if (mismatched || g_lutInspectorValidatedSlots == 0) {
         g_lutInspectorImageSpaceStatus = {"ImageSpace identities are not verified for this draw; the Fallback Grade settings apply."};
@@ -321,17 +317,21 @@ bool ValidateLutProfileIdentity(ID3D11DeviceContext* context, const NativeLutObs
     return true;
 }
 
-// False, with the reason published, while no draw can use the response.
+// True, with the reason published, while the response is off.
+bool ReportResponseOff() noexcept
+{
+    if (EffectiveWeatherGradeResponse(g_activeSettings).enabled) return false;
+    g_lutInspectorStatus = {"Weather Response is off; only Grade Luminance and Grade Color set "
+        "how much grading applies."};
+    g_lutInspectorFallbackReasons.fill("Weather Response is off");
+    return true;
+}
+
+// False, with the reason published, while the response cache cannot answer yet.
 bool ReportResponseReady() noexcept
 {
-    const auto response = EffectiveWeatherGradeResponse(g_activeSettings);
-    if (!response.enabled)
-    {
-        g_lutInspectorStatus = {"Automatic weather response is disabled; the Fallback Grade settings apply."};
-        g_lutInspectorFallbackReasons.fill("Automatic response is disabled");
-        return false;
-    }
-    if (!g_weatherGradeResponses.Matches(ReadWeatherGradeCatalog(), response))
+    if (!g_weatherGradeResponses.Matches(ReadWeatherGradeCatalog(),
+            EffectiveWeatherGradeResponse(g_activeSettings)))
     {
         g_lutInspectorStatus = {"Weather response cache is pending; the Fallback Grade settings apply."};
         g_lutInspectorFallbackReasons.fill("Weather response cache is pending");
@@ -344,6 +344,8 @@ bool ReportResponseReady() noexcept
 LutDrawCheck CheckLutProfileDraw(ID3D11DeviceContext* context, const DrawObservation& record,
     const NativeLutObservation& native) noexcept
 {
+    // No draw uses a response that is off, so none checks its LUT identities.
+    if (ReportResponseOff()) return LutDrawCheck::unavailable;
     if (!IsLutProfileContext(context, record) ||
         GetNativeLutObserverStatus() != NativeLutObserverStatus::ready)
         return LutDrawCheck::unavailable;
@@ -472,8 +474,7 @@ void MergeHeldGrades(const NativeLutObservation& native, WeatherGradeResponseHol
         if ((answered & slot) != 0)
             held[i] = g_lutInspectorResolved[i];
         else if ((automatic & slot) == 0)
-            held[i] = {g_activeSettings.fallbackGradeLuminancePercent,
-                g_activeSettings.fallbackGradeColorPercent};
+            held[i] = EffectiveFallbackGrade(g_activeSettings);
     }
     automatic = (automatic & ~answered) | own;
 }

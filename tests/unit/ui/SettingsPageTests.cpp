@@ -1,0 +1,309 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+#include "../UnitTestSuite.hpp"
+#include "SettingsPages.hpp"
+#include "TestHarness.hpp"
+
+#include <algorithm>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace fo4hdr::tests {
+
+namespace {
+
+using Ids = std::vector<std::string>;
+
+// One page built as the menu builds it, against a client with no host, so the
+// rows' callbacks read this page's draft.
+class TestPage
+{
+public:
+    TestPage(void (*build)(SettingsPageBuilder&), bool sdr = false) :
+        draft(sdr ? DefaultSdrSettings() : HdrSettings{}), session_(draft)
+    {
+        Activate();
+        SettingsPageBuilder builder(built, draft, sdr);
+        build(builder);
+    }
+    TestPage(const TestPage&) = delete;
+    TestPage& operator=(const TestPage&) = delete;
+    ~TestPage() { CurrentSettingsFrame() = {}; }
+
+    // The page's groups in order, without its Status group.
+    [[nodiscard]] Ids GroupIds() const
+    {
+        Ids ids;
+        for (const auto& group : built.page.groups)
+            if (group.id != "status") ids.push_back(group.id);
+        return ids;
+    }
+
+    // A group's rows that the host shows.
+    [[nodiscard]] Ids RowIds(std::string_view groupId) const
+    {
+        Ids ids;
+        for (const auto& setting : Group(groupId).settings)
+            if (!setting.isVisible || setting.isVisible()) ids.push_back(setting.id);
+        return ids;
+    }
+
+    [[nodiscard]] const dmui::SettingGroup& Group(std::string_view id) const
+    {
+        const auto& groups = built.page.groups;
+        const auto found = std::ranges::find(groups, id, &dmui::SettingGroup::id);
+        if (found == groups.end()) throw std::runtime_error("missing group " + std::string(id));
+        return *found;
+    }
+
+    [[nodiscard]] const dmui::SettingDescriptor& Row(std::string_view id) const
+    {
+        for (const auto& group : built.page.groups)
+            for (const auto& setting : group.settings)
+                if (setting.id == id) return setting;
+        throw std::runtime_error("missing row " + std::string(id));
+    }
+
+    // The header's Reset all.
+    void ResetAll()
+    {
+        Activate();
+        built.page.actions.reset();
+    }
+
+    // Whether the row takes edits now.
+    [[nodiscard]] bool Enabled(std::string_view id)
+    {
+        Activate();
+        const auto& row = Row(id);
+        return !row.isEnabled || row.isEnabled();
+    }
+
+    // Whether the row shows a note now.
+    [[nodiscard]] bool Noted(std::string_view id)
+    {
+        Activate();
+        const auto& row = Row(id);
+        return row.resolveFeedback && row.resolveFeedback().has_value();
+    }
+
+    HdrSettings draft;
+    BuiltSettingsPage built;
+    SettingsMenuView view{};
+
+private:
+    void Activate()
+    {
+        auto& frame = CurrentSettingsFrame();
+        frame = {};
+        frame.client = &client_;
+        frame.draft = &draft;
+        frame.session = &session_;
+        frame.interfaceDraft = &interface_;
+        frame.view = &view;
+        frame.commitRequested = &commitRequested_;
+    }
+
+    dmui::Client client_{"fo4isotope-tests", "FO4Isotope tests", {1, 0}};
+    HdrSettings session_;
+    HdrInterfaceSettings interface_{};
+    bool commitRequested_{};
+};
+
+// The groups and rows on the Luminance, Colors, Per Hue, Effects and Grade pages.
+void TestColorPageStructure()
+{
+    const TestPage luminance(BuildLuminancePage);
+    FO4HDR_CHECK((luminance.GroupIds() == Ids{"exposure-contrast", "highlights-shadows"}));
+    FO4HDR_CHECK((luminance.RowIds("exposure-contrast") == Ids{"exposure", "contrast",
+        "shadow-contrast", "highlight-contrast", "contrast-midpoint"}));
+    FO4HDR_CHECK((luminance.RowIds("highlights-shadows") == Ids{"highlights", "shadows", "blacks"}));
+
+    const TestPage colors(BuildColorsPage);
+    FO4HDR_CHECK((colors.GroupIds() ==
+        Ids{"white-balance", "saturation", "density", "split-tone", "color-balance"}));
+    FO4HDR_CHECK((colors.RowIds("saturation") ==
+        Ids{"saturation-method", "saturation", "color-boost", "highlight-saturation"}));
+    FO4HDR_CHECK((colors.RowIds("density") == Ids{"density", "density-range"}));
+    FO4HDR_CHECK((colors.RowIds("split-tone") == Ids{"shadow-hue", "shadow-strength",
+        "highlight-hue", "highlight-strength", "split-tone-balance"}));
+    // The table draws its rows; hidden rows give Reset all and Revert their reach.
+    FO4HDR_CHECK(colors.RowIds("color-balance").empty());
+    FO4HDR_CHECK(colors.Group("color-balance").settings.size() == 9);
+
+    const TestPage perHue(BuildPerHuePage);
+    FO4HDR_CHECK((perHue.GroupIds() == Ids{"master", "selection", "hues"}));
+    FO4HDR_CHECK((perHue.RowIds("master") == Ids{"per-hue-enabled", "per-hue-strength"}));
+    FO4HDR_CHECK((perHue.RowIds("selection") ==
+        Ids{"per-hue-hue-range", "per-hue-saturation-mask", "per-hue-value-mask"}));
+    FO4HDR_CHECK(perHue.RowIds("hues").empty());
+    FO4HDR_CHECK(perHue.Group("hues").settings.size() == 21);
+
+    const TestPage effects(BuildEffectsPage);
+    FO4HDR_CHECK((effects.GroupIds() == Ids{"bloom"}));
+    const TestPage grade(BuildGradePage);
+    FO4HDR_CHECK((grade.GroupIds() == Ids{"master", "fallback-grade", "hdr-conversion"}));
+    FO4HDR_CHECK((grade.RowIds("master") == Ids{"grade-luminance", "grade-color"}));
+    // SDR has no HDR conversion.
+    const TestPage sdrGrade(BuildGradePage, true);
+    FO4HDR_CHECK((sdrGrade.GroupIds() == Ids{"master", "fallback-grade"}));
+}
+
+// The operator group reads "<Method> Settings", with the look when it is not Standard.
+void TestOperatorGroupLabel()
+{
+    TestPage toneMapping(BuildToneMappingPage);
+    const auto label = [&](ProductionToneMapperAlgorithm algorithm, AgxLook look) {
+        toneMapping.draft.productionAlgorithm = algorithm;
+        toneMapping.draft.toneMapperParameters.agxLook = look;
+        auto& page = toneMapping.built.page;
+        page.prepareView(page);
+        return toneMapping.Group("tone-mapper-settings").label;
+    };
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::punchy) ==
+        "AgX (Punchy) Settings");
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::standard) == "AgX Settings");
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::aces2, AgxLook::punchy) ==
+        "ACES 2 Settings");
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::gt7, AgxLook::standard) == "GT7 Settings");
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::standard) == "OpenDRT Settings");
+    toneMapping.draft.toneMapperParameters.openDrtLook = OpenDrtLook::umbra;
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::punchy) ==
+        "OpenDRT (Umbra) Settings");
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::standard) == "AgX Settings");
+}
+
+// Both profiles list OpenDRT, and its rows show only while it is selected; SDR
+// has no Purity row. Its Look replaces the unavailable one, and each look shows
+// its own copy of the rows after a Look Intensity, which Standard has none of.
+void TestOpenDrtRows()
+{
+    for (const bool sdr : {false, true})
+    {
+        TestPage toneMapping(BuildToneMappingPage, sdr);
+        const auto& rows = toneMapping.Group("tone-mapper").settings;
+        const auto method = std::ranges::find(rows, "method", &dmui::SettingDescriptor::id);
+        FO4HDR_CHECK(method != rows.end());
+        if (method == rows.end()) continue;
+        const auto& options = std::get<dmui::ChoiceSettingControl>(method->control).options;
+        FO4HDR_CHECK(std::ranges::find(options, "opendrt", &dmui::ChoiceSettingOption::value) != options.end());
+        FO4HDR_CHECK(std::ranges::none_of(toneMapping.RowIds("tone-mapper-settings"),
+            [](const std::string& id) { return id.starts_with("opendrt"); }));
+        toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::openDrt;
+        Ids expected{"opendrt-middle-gray", "opendrt-contrast", "opendrt-toe"};
+        if (!sdr) expected.push_back("opendrt-purity");
+        FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings") == expected);
+        const auto lookRows = toneMapping.RowIds("tone-mapper");
+        FO4HDR_CHECK(std::ranges::find(lookRows, "opendrt-look") != lookRows.end());
+        FO4HDR_CHECK(std::ranges::find(lookRows, "look-unavailable") == lookRows.end());
+        FO4HDR_CHECK(toneMapping.Enabled("opendrt-look") == IsSelectableOpenDrtLook(OpenDrtLook::arriba, sdr));
+        toneMapping.draft.toneMapperParameters.openDrtLook = OpenDrtLook::umbra;
+        Ids umbra{"opendrt-umbra-look-intensity", "opendrt-umbra-middle-gray", "opendrt-umbra-contrast",
+            "opendrt-umbra-toe"};
+        if (!sdr) umbra.push_back("opendrt-umbra-purity");
+        FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings") == umbra);
+    }
+}
+
+// A row that depends on another stays visible and is disabled with a note while
+// that row turns it off.
+void TestDisabledDependents()
+{
+    // Density Range, Balance and Per Hue's Selection are disabled without a note.
+    TestPage colors(BuildColorsPage);
+    constexpr std::string_view shaping[]{"density-range", "split-tone-balance"};
+    FO4HDR_CHECK(std::ranges::none_of(shaping,
+        [&](auto id) { return colors.Enabled(id) || colors.Noted(id); }));
+    colors.draft.densityPercent = 40.0;
+    colors.draft.splitTone.highlightStrengthPercent = 20.0;
+    FO4HDR_CHECK(std::ranges::all_of(shaping, [&](auto id) { return colors.Enabled(id); }));
+    // Either Strength enables Balance.
+    colors.draft.splitTone.highlightStrengthPercent = 0.0;
+    colors.draft.splitTone.shadowStrengthPercent = 20.0;
+    FO4HDR_CHECK(colors.Enabled("split-tone-balance"));
+
+    TestPage perHue(BuildPerHuePage);
+    constexpr std::string_view perHueRows[]{"per-hue-strength",
+        "per-hue-hue-range", "per-hue-saturation-mask", "per-hue-value-mask"};
+    FO4HDR_CHECK(std::ranges::none_of(perHueRows,
+        [&](auto id) { return perHue.Enabled(id) || perHue.Noted(id); }));
+    perHue.draft.perHue.enabled = true;
+    FO4HDR_CHECK(std::ranges::all_of(perHueRows, [&](auto id) { return perHue.Enabled(id); }));
+
+    // The Fallback Grade rows say why they are disabled.
+    TestPage grade(BuildGradePage);
+    constexpr std::string_view fallback[]{"fallback-grade-luminance", "fallback-grade-color"};
+    grade.draft.weatherGradeResponse.enabled = false;
+    FO4HDR_CHECK(std::ranges::none_of(fallback, [&](auto id) { return grade.Enabled(id); }));
+    FO4HDR_CHECK(std::ranges::all_of(fallback, [&](auto id) { return grade.Noted(id); }));
+    grade.draft.weatherGradeResponse.enabled = true;
+    FO4HDR_CHECK(std::ranges::all_of(fallback,
+        [&](auto id) { return grade.Enabled(id) && !grade.Noted(id); }));
+}
+
+// Reset all also resets the rows another row disables and the tables' hidden rows.
+void TestResetAllReachesDisabledRows()
+{
+    const HdrSettings defaults{};
+    TestPage grade(BuildGradePage);
+    grade.draft.weatherGradeResponse.enabled = false;
+    grade.draft.fallbackGradeLuminancePercent = 30.0;
+    grade.draft.fallbackGradeColorPercent = 20.0;
+    grade.draft.vanillaColorGradingLuminancePercent = 50.0;
+    // Hosted Presentation disables Grading Method.
+    grade.view.hostedHdr = true;
+    grade.draft.colorGradingMethod = ColorGradingMethod::affine;
+    FO4HDR_CHECK(!grade.Enabled("grading-method"));
+    grade.ResetAll();
+    FO4HDR_CHECK(grade.draft.fallbackGradeLuminancePercent == defaults.fallbackGradeLuminancePercent);
+    FO4HDR_CHECK(grade.draft.fallbackGradeColorPercent == defaults.fallbackGradeColorPercent);
+    FO4HDR_CHECK(grade.draft.vanillaColorGradingLuminancePercent ==
+        defaults.vanillaColorGradingLuminancePercent);
+    FO4HDR_CHECK(grade.draft.colorGradingMethod == defaults.colorGradingMethod);
+
+    TestPage colors(BuildColorsPage);
+    colors.draft.densityRange = 40.0;
+    colors.draft.splitTone.balance = -30.0;
+    colors.draft.colorBalance[0].slope = 1.2;
+    colors.ResetAll();
+    FO4HDR_CHECK(colors.draft.densityRange == defaults.densityRange);
+    FO4HDR_CHECK(colors.draft.splitTone.balance == defaults.splitTone.balance);
+    FO4HDR_CHECK((colors.draft.colorBalance == defaults.colorBalance));
+}
+
+// Reset all reaches the rows a switch disables: Per Hue's while it is off, and
+// Weather Response's Enabled while an SDR tone mapper holds it on.
+void TestResetAllReachesSwitchedRows()
+{
+    TestPage perHue(BuildPerHuePage);
+    perHue.draft.perHue.strengthPercent = 40.0;
+    perHue.draft.perHue.valueMask = 30.0;
+    perHue.draft.perHue.regions[3].brightness = 20.0;
+    perHue.ResetAll();
+    FO4HDR_CHECK((perHue.draft.perHue == HdrSettings{}.perHue));
+
+    const auto sdrDefaults = DefaultSdrSettings();
+    TestPage weather(BuildWeatherResponsePage, true);
+    weather.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+    weather.draft.weatherGradeResponse.enabled = !sdrDefaults.weatherGradeResponse.enabled;
+    FO4HDR_CHECK(!weather.Enabled("weather-enabled"));
+    weather.ResetAll();
+    FO4HDR_CHECK(weather.draft.weatherGradeResponse.enabled ==
+        sdrDefaults.weatherGradeResponse.enabled);
+}
+
+}  // namespace
+
+void TestSettingsPages()
+{
+    TestColorPageStructure();
+    TestOperatorGroupLabel();
+    TestOpenDrtRows();
+    TestDisabledDependents();
+    TestResetAllReachesDisabledRows();
+    TestResetAllReachesSwitchedRows();
+}
+
+}  // namespace fo4hdr::tests

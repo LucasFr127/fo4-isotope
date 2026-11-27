@@ -48,6 +48,8 @@ void main(
         Fo4HdrFallbackGradeColorRemoval,
         Fo4HdrLutProfileLuminanceRemoval,
         Fo4HdrLutProfileColorRemoval, luminanceRemoval, colorRemoval);
+    Fo4HdrApplyGradeMaster(Fo4HdrGradeLuminanceRemoval, Fo4HdrGradeColorRemoval,
+        luminanceRemoval, colorRemoval);
     const float strength = (asuint(Fo4HdrVanillaGradeStrength) & 0x7fffffffu) > 0x7f800000u
         ? 0.0f : saturate(Fo4HdrVanillaGradeStrength);
     // Full strength without removal returns the game's codes exactly.

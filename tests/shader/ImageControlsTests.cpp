@@ -704,8 +704,8 @@ void VerifyRgbRatioVanillaGradeRemoval(Device &device, ID3D11VertexShader *verte
         const auto lutBuffer = CreateConstantBuffer(*device.device.Get(), lut);
         ToneMapConstants settings{0, 1000, 203, 203, 1, 203, 0, 0};
         settings.vanillaGradeStrength = strength;
-        settings.selectiveColorPlaneA.alpha = luminanceRemoval;
-        settings.selectiveColorPlaneB.alpha = colorRemoval;
+        settings.perHuePlaneA.alpha = luminanceRemoval;
+        settings.perHuePlaneB.alpha = colorRemoval;
         const auto constants = CreateConstantBuffer(*device.device.Get(), settings);
         auto *target = output.rtv.Get();
         DrawFullscreen(*device.context.Get(), {vertexShader, shader.Get(), lutBuffer.Get(), constants.Get(),
@@ -913,8 +913,8 @@ struct LutProfileRenderer
         const auto lutBuffer = CreateConstantBuffer(*device.device.Get(), lut);
         ToneMapConstants settings{0, 1000, 203, 203, 1, 203, 0, 0};
         settings.vanillaGradeStrength = test.strength;
-        settings.selectiveColorPlaneA.alpha = fallback[0];
-        settings.selectiveColorPlaneB.alpha = fallback[1];
+        settings.perHuePlaneA.alpha = fallback[0];
+        settings.perHuePlaneB.alpha = fallback[1];
         settings.lutProfileLuminanceRemoval = {test.luminanceProfiles[0], test.luminanceProfiles[1],
                                                test.luminanceProfiles[2], test.luminanceProfiles[3]};
         settings.lutProfileColorRemoval = {test.colorProfiles[0], test.colorProfiles[1], test.colorProfiles[2],

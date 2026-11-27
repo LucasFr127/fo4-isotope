@@ -19,10 +19,11 @@ void RunHdrSettingsTests()
     TestWeatherResponseDrops();
     TestSettingsDefaultsAndMath();
     TestSettingsValidation();
+    TestColorControlsValidation();
     TestWeatherGradeConfiguration();
     TestWeatherGradeResponse();
-    TestToneMapperRecommendations();
     TestSettingsStatus();
+    TestSettingsPages();
     TestConfigurationValues();
     TestConfigurationRepairs();
     TestSettingsPersistenceRewrite();
@@ -30,7 +31,8 @@ void RunHdrSettingsTests()
     TestOperatorLutDeviceReplacementTransitions();
     TestOperatorLutWorkerAndPreparedCache();
     TestSdrOperatorLutRequests();
-    TestSelectiveColorMathAndPersistence();
+    TestAgxLookTableEdges();
+    TestPerHueMathAndPersistence();
 }
 
 }  // namespace fo4hdr::tests
@@ -56,7 +58,9 @@ constexpr Section kSections[]{
     {"hdr-core", fo4hdr::tests::RunHdrCoreTests},
     {"tone-mapping", fo4hdr::tests::RunToneMappingTests},
     {"agx", fo4hdr::tests::RunAgxTests},
+    {"agx-looks", fo4hdr::tests::RunAgxLooksTests},
     {"gt7", fo4hdr::tests::RunGt7Tests},
+    {"opendrt", fo4hdr::tests::RunOpenDrtTests},
     {"performance", fo4hdr::tests::RunPerformanceTests},
     {"hdr-settings", fo4hdr::tests::RunHdrSettingsTests},
     {"native-lut-observation", fo4hdr::tests::RunNativeLutObservationTests},

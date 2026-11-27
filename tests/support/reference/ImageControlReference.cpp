@@ -25,7 +25,7 @@ void ApplyImageShadowContrast(NativeGradeRgb &color, double shadows, double cont
         c *= shadowGain;
     const double y = ImageControlLuminance(color);
     if (y > 0) {
-        const double target = 0.18 * std::pow(std::max(y / 0.18, 1.0e-6), contrast);
+        const double target = 0.18 * std::pow(std::max(y / 0.18, 1.0e-12), contrast);
         for (auto &c : color)
             c *= target / y;
     }

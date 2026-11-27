@@ -4,9 +4,52 @@
 #include "d3d11/GpuHarness.hpp"
 #include "reference/ShaderReference.hpp"
 
+#include "FO4Isotope/config/HdrSettings.hpp"
+#include "FO4Isotope/tonemap/OperatorLut.hpp"
+
+#include <cstdint>
+#include <string_view>
+
 int VerifyOperatorLutSampling(ID3D11Device& device, ID3D11DeviceContext& context, bool benchmark);
-// Opt-in: sweeps each SDR operator control and prints its recommended range.
-int SweepSdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& context);
+
+// One operator table measured on CPU and GPU against its analytical response,
+// at an explicit lattice edge (0 is the measured edge). It prints its line like
+// the operator-lut section and qualifies when it meets its size gates: the
+// defaults' limit, or the ceiling for any other tick.
+struct OperatorLutCaseRequest
+{
+    fo4hdr::ProductionToneMapperAlgorithm algorithm{};
+    double peak{};
+    fo4hdr::ToneMapperParameters parameters{};
+    fo4hdr::OperatorLutTarget target{fo4hdr::OperatorLutTarget::hdr10};
+    std::uint32_t edge{};
+};
+
+struct OperatorLutCaseOutcome
+{
+    int failures{};
+    bool qualifies{};
+    double cpuMaximumDeltaEItp{};
+    double gpuMaximumDeltaEItp{};
+};
+
+[[nodiscard]] OperatorLutCaseOutcome MeasureOperatorLutCase(
+    ID3D11Device& device, ID3D11DeviceContext& context, const OperatorLutCaseRequest& request);
+[[nodiscard]] const char* OperatorLutName(fo4hdr::ProductionToneMapperAlgorithm algorithm);
+
+// Opt-in LUT-size qualification runs; each prints its measurements. A nonempty
+// operator name (ACES2, AgX or GT7) limits a run to that operator's tables,
+// AgX's looks included.
+// CPU edge search: the smallest edges at which the defaults, then every control, qualify.
+int SearchOperatorLutEdges(std::string_view only);
+// The defaults at the 39 size peaks.
+int VerifyOperatorLutPeaks(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
+// Each control's passing ticks at the sweep peaks, and at the SDR whites.
+int SweepHdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
+int SweepSdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
+// Each built AgX or OpenDRT look's controls, at the sweep peaks and at its SDR white.
+int SweepAgxLookRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
+int SweepOpenDrtLookRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
 
 namespace fo4hdr::tests::gpu {
 
@@ -30,6 +73,8 @@ void VerifyPresentationSwapChain(Device& device);
 void VerifySharedUiComposition(Device& device);
 
 void BenchmarkDirectPresentation(Device& device, bool compareHiddenOverlay = false);
+
+void BenchmarkCreativeGrade(Device& device);
 
 void VerifyGt7OperatorAndUi(Device& device);
 

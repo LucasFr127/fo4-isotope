@@ -766,7 +766,7 @@ struct ArmorEncodedFixture
         CheckHresult(gpu.CreateBlendState(&needleBlendDesc,&needleBlendState),"Create needle blend fixture");
 
         // Non-monotonic peak changes catch retained/stale decode constants.
-        for (float peak : {400.0F,2000.0F,430.0F,1000.0F}) for (float white : {100.0F,203.0F,300.0F}) {
+        for (float peak : {300.0F,4000.0F,430.0F,1000.0F}) for (float white : {80.0F,203.0F,500.0F}) {
             const float relativePeak=peak/white;
             const auto peakBuffer=CreateConstantBuffer(gpu,PeakConstants{0,relativePeak,{0,0}});
             for (float background : {0.0F,.02F,4.0F}) for (float opacity : {1.0F,.5F}) {

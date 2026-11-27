@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -59,7 +60,29 @@ void CheckDebugMessages(Device& device)
     queue->ClearStoredMessages();
 }
 
-[[nodiscard]] Device CreateDevice(bool hardware, bool debug)
+namespace {
+
+// The adapter at a DXGI enumeration index, or none for the driver's default.
+[[nodiscard]] ComPtr<IDXGIAdapter1> EnumeratedAdapter(std::optional<unsigned> index)
+{
+    ComPtr<IDXGIAdapter1> adapter;
+    if (!index) return adapter;
+    ComPtr<IDXGIFactory1> factory;
+    CheckHresult(CreateDXGIFactory1(IID_PPV_ARGS(&factory)), "CreateDXGIFactory1");
+    CheckHresult(factory->EnumAdapters1(*index, &adapter), "IDXGIFactory1::EnumAdapters1");
+    return adapter;
+}
+
+[[nodiscard]] D3D_DRIVER_TYPE DriverType(bool hardware, const IDXGIAdapter1* adapter) noexcept
+{
+    // An explicit adapter takes the unknown driver type.
+    if (adapter != nullptr) return D3D_DRIVER_TYPE_UNKNOWN;
+    return hardware ? D3D_DRIVER_TYPE_HARDWARE : D3D_DRIVER_TYPE_WARP;
+}
+
+}  // namespace
+
+[[nodiscard]] Device CreateDevice(bool hardware, bool debug, std::optional<unsigned> adapterIndex)
 {
     Device result;
     D3D_FEATURE_LEVEL selected{};
@@ -67,10 +90,11 @@ void CheckDebugMessages(Device& device)
         D3D_FEATURE_LEVEL_11_1,
         D3D_FEATURE_LEVEL_11_0,
     };
-    const auto driver = hardware ? D3D_DRIVER_TYPE_HARDWARE : D3D_DRIVER_TYPE_WARP;
+    const auto chosen = EnumeratedAdapter(adapterIndex);
+    const auto driver = DriverType(hardware, chosen.Get());
     const UINT flags = debug ? D3D11_CREATE_DEVICE_DEBUG : 0;
     auto status = D3D11CreateDevice(
-        nullptr,
+        chosen.Get(),
         driver,
         nullptr,
         flags,
@@ -83,7 +107,7 @@ void CheckDebugMessages(Device& device)
     if (status == E_INVALIDARG) {
         constexpr D3D_FEATURE_LEVEL fallback = D3D_FEATURE_LEVEL_11_0;
         status = D3D11CreateDevice(
-            nullptr,
+            chosen.Get(),
             driver,
             nullptr,
             flags,
@@ -337,14 +361,53 @@ void Dispatch(ID3D11DeviceContext& context, const ComputeDispatch& dispatch)
 
 namespace fo4hdr::tests::gpu {
 
+void SetPerHueLanes(ToneMapConstants& settings, const fo4hdr::PerHuePrepared& prepared) noexcept
+{
+    const auto lane = [](const std::array<double, 3>& value, float w = 0.0F) {
+        return Float4{static_cast<float>(value[0]), static_cast<float>(value[1]),
+            static_cast<float>(value[2]), w};
+    };
+    settings.perHueActive = prepared.effectiveActive ? 1U : 0U;
+    for (std::size_t index = 0; index < prepared.regions.size(); ++index)
+        settings.perHueRegions[index] = lane(prepared.regions[index]);
+    // The planes' w lanes keep the Fallback Grade removals already set.
+    settings.perHuePlaneA = lane(prepared.planeA, settings.perHuePlaneA.alpha);
+    settings.perHuePlaneB = lane(prepared.planeB, settings.perHuePlaneB.alpha);
+    settings.perHuePolarSmoothness = static_cast<float>(prepared.polarSmoothness);
+    settings.perHueSaturationMask = static_cast<float>(prepared.saturationMask);
+    settings.perHueValueMask = static_cast<float>(prepared.valueMask);
+}
+
+void SetImageControlLanes(ToneMapConstants& settings, const ImageControlChain& chain) noexcept
+{
+    const auto lane = [](const NativeGradeRgb& value) {
+        return Float4{static_cast<float>(value[0]), static_cast<float>(value[1]),
+            static_cast<float>(value[2]), 0.0F};
+    };
+    settings.colorBalanceSlope = lane(chain.slope);
+    settings.colorBalanceOffset = lane(chain.offset);
+    settings.colorBalancePower = lane(chain.power);
+    settings.contrastPivot = static_cast<float>(chain.pivot);
+    settings.shadowContrastSlope = static_cast<float>(chain.shadowContrastSlope);
+    settings.highlightContrastSlope = static_cast<float>(chain.highlightContrastSlope);
+    settings.contrastSlope = static_cast<float>(chain.contrastSlope);
+    settings.saturation = static_cast<float>(chain.saturation);
+    settings.densityExponent = static_cast<float>(chain.densityExponent);
+    settings.splitTonePivot = static_cast<float>(chain.splitTonePivot);
+    settings.splitToneShadowGain = lane(chain.splitToneShadowGain);
+    settings.splitToneHighlightGain = lane(chain.splitToneHighlightGain);
+}
+
 [[nodiscard]] ComPtr<ID3D11Buffer> CreateConstantBuffer(
     ID3D11Device& device, ToneMapConstants constants)
 {
-    if (constants.productionMode >= 1U && constants.productionMode <= 3U)
+    // Each production mode's operator, mode 1 first.
+    using enum fo4hdr::ProductionToneMapperAlgorithm;
+    constexpr std::array modeOperators{aces2, agX, gt7, openDrt};
+    if (constants.productionMode >= 1U && constants.productionMode <= modeOperators.size())
     {
         const auto shaper = fo4hdr::OperatorLutShaperParameters(
-            static_cast<fo4hdr::ProductionToneMapperAlgorithm>(constants.productionMode - 1U),
-            constants.displayPeakNits);
+            modeOperators[constants.productionMode - 1U], constants.displayPeakNits);
         constants.operatorShaperAngleGain = shaper[0];
         constants.operatorShaperBias = shaper[1];
         constants.operatorShaperParameters = {shaper[2], shaper[3]};

@@ -2,6 +2,7 @@
 
 #include "../UnitTestSuite.hpp"
 
+#include "OperatorLutLattice.hpp"
 #include "OperatorLutWorker.hpp"
 #include "TestHarness.hpp"
 #include <Windows.h>
@@ -14,7 +15,8 @@ void TestOperatorParameterMatching(const OperatorLutBuildRequest& desired)
     for (const auto algorithm : {
              ProductionToneMapperAlgorithm::aces2,
              ProductionToneMapperAlgorithm::agX,
-             ProductionToneMapperAlgorithm::gt7})
+             ProductionToneMapperAlgorithm::gt7,
+             ProductionToneMapperAlgorithm::openDrt})
     {
         auto parameterDesired = desired;
         parameterDesired.algorithm = algorithm;
@@ -24,16 +26,20 @@ void TestOperatorParameterMatching(const OperatorLutBuildRequest& desired)
         switch (algorithm)
         {
         case ProductionToneMapperAlgorithm::aces2:
-            selectedMismatch.toneMapperParameters.acesLookStrength = 0.5;
+            selectedMismatch.toneMapperParameters.acesLookIntensity = 0.5;
             inactiveMismatch.toneMapperParameters.agxContrast = 3.0;
             break;
         case ProductionToneMapperAlgorithm::agX:
             selectedMismatch.toneMapperParameters.agxContrast = 3.0;
-            inactiveMismatch.toneMapperParameters.acesLookStrength = 0.5;
+            inactiveMismatch.toneMapperParameters.acesLookIntensity = 0.5;
             break;
         case ProductionToneMapperAlgorithm::gt7:
             selectedMismatch.toneMapperParameters.gt7ToeStrength = 1.5;
-            inactiveMismatch.toneMapperParameters.acesLookStrength = 0.5;
+            inactiveMismatch.toneMapperParameters.acesLookIntensity = 0.5;
+            break;
+        case ProductionToneMapperAlgorithm::openDrt:
+            selectedMismatch.toneMapperParameters.openDrtShadowToe = 0.05;
+            inactiveMismatch.toneMapperParameters.gt7ToeStrength = 1.5;
             break;
         }
         FO4HDR_CHECK(ClassifyOperatorLutCompletion(
@@ -42,7 +48,26 @@ void TestOperatorParameterMatching(const OperatorLutBuildRequest& desired)
         FO4HDR_CHECK(ClassifyOperatorLutCompletion(
             inactiveMismatch, parameterDesired, true) ==
             OperatorLutCompletionAction::publish);
+        // ACES 2's Shadow Lift keys only ACES 2's table.
+        auto liftMismatch = parameterDesired;
+        liftMismatch.toneMapperParameters.acesShadowLift = kMaximumAcesShadowLift;
+        FO4HDR_CHECK(ClassifyOperatorLutCompletion(
+            liftMismatch, parameterDesired, true) ==
+            (algorithm == ProductionToneMapperAlgorithm::aces2 ?
+                OperatorLutCompletionAction::retire : OperatorLutCompletionAction::publish));
     }
+    // An AgX table ignores every look but the selected one.
+    auto agx = desired;
+    agx.algorithm = ProductionToneMapperAlgorithm::agX;
+    agx.toneMapperParameters = {};
+    auto otherLook = agx;
+    otherLook.toneMapperParameters.agxLooks[AgxLookSlot(AgxLook::punchy)].contrast = 2.3;
+    FO4HDR_CHECK(ClassifyOperatorLutCompletion(otherLook, agx, true) ==
+        OperatorLutCompletionAction::publish);
+    auto selectedLook = agx;
+    selectedLook.toneMapperParameters.agxLook = AgxLook::punchy;
+    FO4HDR_CHECK(ClassifyOperatorLutCompletion(selectedLook, agx, true) ==
+        OperatorLutCompletionAction::retire);
 }
 
 void TestOperatorLutDeviceReplacementTransitions()
@@ -169,6 +194,12 @@ void TestOperatorLutWorkerAndPreparedCache()
     if (!prepared) return;
     FO4HDR_CHECK(TakeFailedOperatorLutBuildGeneration() == 0);
     FO4HDR_CHECK(PreparedOperatorLutMatches(prepared->data, request));
+    // A valid table at another lattice edge never publishes.
+    const auto candidate = BuildOperatorLutAtEdge({.algorithm = request.algorithm,
+        .displayPeakNits = request.displayPeakNits,
+        .edge = QualifiedOperatorLutEdge(request.algorithm, request.target) + 1U});
+    FO4HDR_CHECK(candidate.IsValid());
+    FO4HDR_CHECK(!PreparedOperatorLutMatches(candidate, request));
     const auto* coefficients = prepared->data.rgba16.data();
     ++request.deviceGeneration;
     ++request.settingsGeneration;
@@ -176,7 +207,7 @@ void TestOperatorLutWorkerAndPreparedCache()
     FO4HDR_CHECK(ClassifyOperatorLutCompletion(prepared->request, request, true) ==
         OperatorLutCompletionAction::publish);
     FO4HDR_CHECK(prepared->data.rgba16.data() == coefficients);
-    request.toneMapperParameters.acesLookStrength = 0.5;
+    request.toneMapperParameters.acesLookIntensity = 0.5;
     FO4HDR_CHECK(PreparedOperatorLutMatches(prepared->data, request));
     request.toneMapperParameters.gt7ToeStrength = 1.5;
     FO4HDR_CHECK(!PreparedOperatorLutMatches(prepared->data, request));
@@ -225,6 +256,19 @@ void TestSdrOperatorLutRequests()
     auto hdrAtWhite = sdr;
     hdrAtWhite.target = OperatorLutTarget::hdr10;
     FO4HDR_CHECK(!PreparedOperatorLutMatches(prepared->data, hdrAtWhite));
+}
+
+// An AgX look's table publishes only at that look's own edge, not at Standard's.
+void TestAgxLookTableEdges()
+{
+    OperatorLutBuildRequest punchy{.algorithm = ProductionToneMapperAlgorithm::agX, .displayPeakNits = 1000.0};
+    punchy.toneMapperParameters.agxLook = AgxLook::punchy;
+    const auto parameters = ActiveToneMapperParameters(punchy.algorithm, punchy.toneMapperParameters);
+    const auto own = BuildOperatorLut(punchy.algorithm, punchy.displayPeakNits, parameters);
+    const auto atDefaultEdge = BuildOperatorLutAtEdge({.algorithm = punchy.algorithm,
+        .displayPeakNits = punchy.displayPeakNits, .parameters = parameters, .edge = kAgxOperatorLutEdge});
+    FO4HDR_CHECK(PreparedOperatorLutMatches(own, punchy));
+    FO4HDR_CHECK(atDefaultEdge.IsValid() && !PreparedOperatorLutMatches(atDefaultEdge, punchy));
 }
 
 }  // namespace fo4hdr::tests

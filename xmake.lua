@@ -30,7 +30,7 @@ end
 includes("lib/commonlibf4")
 
 set_project("FO4Isotope")
-set_version("1.3.5")
+set_version("1.4.0")
 set_license("LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions")
 set_languages("c++23")
 set_warnings("allextra")
@@ -189,10 +189,12 @@ target("fo4hdr-core")
     add_files(
         "src/output/Hdr10Color.cpp",
         "src/output/HdrActivationPolicy.cpp",
-        "src/output/SelectiveColor.cpp",
+        "src/output/PerHue.cpp",
         "src/output/PerformanceStatistics.cpp")
     add_headerfiles("include/FO4Isotope/**.hpp")
     add_includedirs("include", { public = true })
+    -- Community Shaders' public C API header, retained byte for byte.
+    add_includedirs("third_party/community-shaders/upstream", { public = true })
 target_end()
 
 target("fo4hdr-renderer")
@@ -234,20 +236,23 @@ if has_config("fo4hdr_build_tests") then
         set_kind("binary")
         set_rundir("$(projectdir)")
         set_default(true)
-        add_deps("fo4hdr-core")
+        add_deps("fo4hdr-core", "dearmoddingui-api")
         add_files("tests/unit/**.cpp")
         add_files("tests/support/reference/OperatorLutTestSupport.cpp",
             "tests/support/reference/Aces2LmtSourceOracle.cpp",
-            "tests/support/reference/SelectiveColorSourceOracle.cpp")
+            "tests/support/reference/PerHueSourceOracle.cpp")
         add_files("tests/shader/ShaderTestOptions.cpp")
         add_files("src/game/ImageSpaceState.cpp")
         add_syslinks("bcrypt", "d3d11", "user32")
-        add_files("src/ui/SettingsStatus.cpp", "src/ui/ToneMapperRecommendations.cpp")
+        add_files("src/ui/SettingsStatus.cpp")
+        -- The pages build against a client with no host, so their structure has unit tests.
+        add_files("src/ui/SettingsFields.cpp", "src/ui/ColorPages.cpp", "src/ui/DisplayPages.cpp",
+            "src/ui/WeatherResponsePage.cpp")
         add_files("src/graphics/OperatorLutWorker.cpp")
         add_files("src/graphics/d3d11/ContextQuerySafety.cpp",
             "src/graphics/d3d11/ScopedD3D11ComputeConstantBuffer.cpp")
         add_includedirs("include", "src/config", "src/game", "src/graphics", "src/ui",
-            "src/runtime", "tests/support")
+            "src/runtime", "src/tonemap", "tests/support")
     target_end()
 
     target("fo4hdr-shader-tests")
@@ -260,14 +265,14 @@ if has_config("fo4hdr_build_tests") then
         end
         add_files("tests/support/**.cpp")
         remove_files("tests/support/reference/Aces2LmtSourceOracle.cpp",
-            "tests/support/reference/SelectiveColorSourceOracle.cpp")
+            "tests/support/reference/PerHueSourceOracle.cpp")
         add_files("src/graphics/d3d11/**.cpp")
         add_files("src/graphics/passes/AffineGradePass.cpp",
             "src/graphics/passes/ArmorEncodedComposition.cpp",
             "src/graphics/resources/AffineResources.cpp",
             "src/graphics/resources/SharedUiComposition.cpp")
         add_includedirs(
-            "include", "src/graphics", "tests/support",
+            "include", "src/graphics", "src/tonemap", "tests/support",
             path.join(os.projectdir(), "build", "generated"))
         add_syslinks("d3d11", "dxgi", "user32")
 

@@ -22,6 +22,14 @@ same GPL-3.0-only license, without the CommonLib exceptions. See
 complete [API license](lib/commonlibf4/lib/dearmoddingui-api/LICENSE)
 retained with the dependency source.
 
+## OpenDRT
+
+OpenDRT v1.1.0, written by Jed Smith,
+`https://github.com/jedypod/open-display-transform`, licensed GPLv3 and used as
+GPL-3.0-only, without the CommonLib exceptions. FO4Isotope's modified
+adaptation in `src/tonemap/OpenDrt.cpp` carries the same license. See
+[GPL-3.0-only terms](LICENSES/GPL-3.0-only.txt).
+
 ## spdlog
 
 MIT License
@@ -88,6 +96,24 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+The Punchy AgX look adapts `Runtime/Baker/AgX/AgXLook.cs` of the same
+project under the same notice; its shadow curve also carries the OpenColorIO
+notice below.
+
+## OpenColorIO
+
+BSD-3-Clause
+
+Copyright Contributors to the OpenColorIO Project.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+* Neither the name of the copyright holder nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 ## Colour
 
 BSD-3-Clause
@@ -132,3 +158,50 @@ Permission is hereby granted, free of charge, to any person obtaining a copy of 
 The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+Density adapts `Effects/Subtractive Saturation.dctl`, the range-contrast,
+Density Range, Split Tone and Per Hue Value Mask masks adapt
+`Operations/Luminance Qualifier.dctl`, and the Split Tone gains follow
+`Effects/LGGO Temperature Tint.dctl`, of the same project under the same notice.
+
+## SweetFX
+
+Color Boost adapts SweetFX's `Shaders/SweetFX/Vibrance.fx`.
+
+The MIT License (MIT)
+
+Copyright (c) 2014 CeeJayDK
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Oklab gamut clipping
+
+Perceptual saturation's BT.709 bound adapts `compute_max_saturation()` and
+`gamut_clip_preserve_chroma()` from Björn Ottosson's "sRGB gamut clipping",
+`posts/gamutclipping/index.html` of <https://github.com/bottosson/bottosson.github.io>
+at commit `7561fbab5c8b982020ed212aebb0b8620c44b228`, whose source code is provided
+under the MIT license.
+
+Copyright (c) 2021 Björn Ottosson
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Community Shaders API header
+
+Copyright 2026 FO4CommunityShaders. GPL-3.0-or-later with the Community
+Shaders Modding Exception and GPL-3.0 Linking Exception (with Corresponding
+Source). The public C header
+`third_party/community-shaders/upstream/CommunityShadersAPI.h` is retained byte
+for byte from Community Shaders for Fallout 4
+(<https://github.com/northaxosky/fallout4-community-shaders>), commit
+`9a5463055e7309bd33f3a20a34cf1b6c429312cf`, and compiled into the plugin. The
+header carries no copyright notice of its own. See the
+[combined terms](LICENSES/LicenseRef-CommunityShaders-GPL-3.0-or-later-with-Exceptions.txt).

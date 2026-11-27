@@ -189,7 +189,7 @@ bool CheckUiRelativeTemporalScene(fo4hdr::LinearRgb sceneNits, double displayPea
 {
     const std::array channels{sceneNits.red, sceneNits.green, sceneNits.blue};
     bool preservedAboveOne{};
-    for (const float white : {100.0F, 203.0F, 300.0F}) {
+    for (const float white : {80.0F, 203.0F, 500.0F}) {
         for (const double channel : channels) {
             const auto stored = Binary16ToFloat(
                 FloatToBinary16(static_cast<float>(channel / white)));
@@ -227,7 +227,7 @@ void VerifyUiRelativeTemporalTransport(TestedToneMapper toneMapper)
         {8.0F, 8.0F, 8.0F, 1.0F},
     }};
     bool preservedAboveOne{};
-    for (const float peak : {400.0F, 1000.0F, 2000.0F}) {
+    for (const float peak : {300.0F, 1000.0F, 4000.0F}) {
         for (const auto& source : sourceScene) {
             const auto sceneNits = MapProductionOperator(
                 toneMapper, {source.red, source.green, source.blue}, peak);

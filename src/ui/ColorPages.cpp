@@ -25,13 +25,28 @@ constexpr SliderRange kSignedAdjustment{
     kMinimumImageAdjustment, kMaximumImageAdjustment, "%+.0f", 1.0, Publish::whileDragging};
 constexpr SliderRange kSaturationRange{
     kMinimumSaturationPercent, kMaximumSaturationPercent, "%.0f%%", 1.0, Publish::whileDragging};
+constexpr SliderRange kRangeContrast{
+    kMinimumRangeContrast, kMaximumRangeContrast, "%+.0f", 1.0, Publish::whileDragging};
 
-constexpr std::array kBrightnessControls{
+constexpr std::array kExposureContrastControls{
     ImageControl{{"exposure", "Exposure", "Scene brightness before grading. +1 EV doubles it."},
         &HdrSettings::exposureEv,
         {kMinimumSceneExposureEv, kMaximumSceneExposureEv, "%+.2f EV", 1.0, Publish::whileDragging}},
-    ImageControl{{"contrast", "Contrast", "Tonal separation around middle gray."},
+    ImageControl{{"contrast", "Contrast", "Tonal separation around the Contrast Midpoint."},
         &HdrSettings::contrast, kSignedAdjustment},
+    ImageControl{{"shadow-contrast", "Shadow Contrast",
+        "Tonal separation in the shadows, below the Contrast Midpoint."},
+        &HdrSettings::shadowContrast, kRangeContrast},
+    ImageControl{{"highlight-contrast", "Highlight Contrast",
+        "Tonal separation in the highlights, above the Contrast Midpoint."},
+        &HdrSettings::highlightContrast, kRangeContrast},
+    ImageControl{{"contrast-midpoint", "Contrast Midpoint",
+        "The brightness the contrasts pivot around. 0 EV is middle gray."},
+        &HdrSettings::contrastMidpointEv,
+        {kMinimumContrastMidpointEv, kMaximumContrastMidpointEv, "%+.2f EV", 1.0,
+            Publish::whileDragging}}};
+
+constexpr std::array kHighlightsShadowsControls{
     ImageControl{{"highlights", "Highlights", "Bright scene detail."},
         &HdrSettings::highlights, kSignedAdjustment},
     ImageControl{{"shadows", "Shadows", "Dark scene detail, over a wider range than Blacks."},
@@ -39,16 +54,56 @@ constexpr std::array kBrightnessControls{
     ImageControl{{"blacks", "Blacks", "The darkest detail. True black stays black."},
         &HdrSettings::blacks, kSignedAdjustment}};
 
-constexpr std::array kColorControls{
-    ImageControl{{"saturation", "Saturation", "Color intensity. Luminance stays the same."},
-        &HdrSettings::saturationPercent, kSaturationRange},
-    ImageControl{{"highlight-saturation", "Highlight Saturation",
-        "Color intensity of bright scene detail. Luminance stays the same."},
-        &HdrSettings::highlightSaturationPercent, kSaturationRange},
+constexpr std::array kWhiteBalanceControls{
     ImageControl{{"temperature", "Temperature", "White balance from cool to warm."},
         &HdrSettings::temperature, kSignedAdjustment},
     ImageControl{{"tint", "Tint", "White balance from green to magenta."},
         &HdrSettings::tint, kSignedAdjustment}};
+
+constexpr SliderRange kColorPercent{
+    kMinimumColorPercent, kMaximumColorPercent, "%.0f%%", 1.0, Publish::whileDragging};
+constexpr SliderRange kHueDegrees{0.0, kMaximumHueDegrees, "%.0f deg", 1.0, Publish::whileDragging};
+
+constexpr std::array<ChoiceEntry<SaturationMethod>, 2> kSaturationMethods{{
+    {SaturationMethod::luminance, "luminance", "Luminance"},
+    {SaturationMethod::perceptual, "perceptual", "Perceptual"}}};
+
+constexpr std::array kSaturationControls{
+    ImageControl{{"saturation", "Saturation", "Color intensity. Method sets what stays the same."},
+        &HdrSettings::saturationPercent, kSaturationRange},
+    ImageControl{{"color-boost", "Color Boost",
+        "Raises the intensity of dull colors most. Fully saturated colors stay the same."},
+        &HdrSettings::colorBoostPercent, kColorPercent},
+    ImageControl{{"highlight-saturation", "Highlight Saturation",
+        "Color intensity of bright scene detail."},
+        &HdrSettings::highlightSaturationPercent, kSaturationRange}};
+
+constexpr ImageControl kDensity{{"density", "Density",
+    "Deepens and darkens saturated colors, as film dye does. Grays stay the same."},
+    &HdrSettings::densityPercent, kColorPercent};
+constexpr ImageControl kDensityRange{{"density-range", "Density Range",
+    "Where Density applies: negative values the darks, positive values the brights, "
+    "0 everywhere."},
+    &HdrSettings::densityRange, kSignedAdjustment};
+
+struct SplitToneControl
+{
+    FieldText text;
+    double SplitToneSettings::* value;
+    SliderRange range;
+};
+
+constexpr std::array kSplitToneControls{
+    SplitToneControl{{"shadow-hue", "Shadow Hue", "The hue of the shadow tint."},
+        &SplitToneSettings::shadowHueDegrees, kHueDegrees},
+    SplitToneControl{{"shadow-strength", "Shadow Strength",
+        "Tints the shadows. 0% leaves them unchanged."},
+        &SplitToneSettings::shadowStrengthPercent, kColorPercent},
+    SplitToneControl{{"highlight-hue", "Highlight Hue", "The hue of the highlight tint."},
+        &SplitToneSettings::highlightHueDegrees, kHueDegrees},
+    SplitToneControl{{"highlight-strength", "Highlight Strength",
+        "Tints the highlights. 0% leaves them unchanged."},
+        &SplitToneSettings::highlightStrengthPercent, kColorPercent}};
 
 constexpr std::array kBloomControls{
     ImageControl{{"bloom", "Bloom Strength", "0% removes bloom; 100% keeps the game's bloom."},
@@ -56,27 +111,66 @@ constexpr std::array kBloomControls{
         {kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent, "%.0f%%", 1.0,
             Publish::whileDragging}}};
 
-constexpr std::array kGradingControls{
-    ImageControl{{"grading-strength", "Grading Strength",
-        "How much of the game's color grading applies. 0% removes it."},
-        &HdrSettings::vanillaColorGradingStrengthPercent,
-        {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent, "%.0f%%", 1.0,
-            Publish::whileDragging}},
+constexpr SliderRange kGradePercent{kMinimumVanillaColorGradingPercent,
+    kMaximumVanillaColorGradingPercent, "%.0f%%", 1.0, Publish::whileDragging};
+
+constexpr std::array kGradeMasterControls{
+    ImageControl{{"grade-luminance", "Grade Luminance",
+        "How much the game's grade changes brightness. "
+        "0% keeps the original scene brightness."},
+        &HdrSettings::vanillaColorGradingLuminancePercent, kGradePercent},
+    ImageControl{{"grade-color", "Grade Color",
+        "How much the game's grade changes hue and saturation. "
+        "0% keeps the original scene colors."},
+        &HdrSettings::vanillaColorGradingColorPercent, kGradePercent}};
+
+constexpr std::array kFallbackGradeControls{
     ImageControl{{"fallback-grade-luminance", "Fallback Grade Luminance",
-        "The grade's luminance response where Weather Response is off or does not apply."},
+        "The share of Grade Luminance kept in scenes Weather Response does not cover."},
         &HdrSettings::fallbackGradeLuminancePercent,
         {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent, "%.0f%%"}},
     ImageControl{{"fallback-grade-color", "Fallback Grade Color",
-        "The grade's hue and saturation response there. 0% keeps the original scene colors."},
+        "The share of Grade Color kept in scenes Weather Response does not cover."},
         &HdrSettings::fallbackGradeColorPercent,
         {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent, "%.0f%%"}}};
+
+dmui::SettingDescriptor& AddImageControl(SettingsPageBuilder& page, const ImageControl& control)
+{
+    return page.Number(control.text, control.range,
+        [value = control.value](HdrSettings& settings) -> double& { return settings.*value; });
+}
 
 template <std::size_t Count>
 void AddImageControls(SettingsPageBuilder& page, const std::array<ImageControl, Count>& controls)
 {
-    for (const auto& control : controls)
-        (void)page.Number(control.text, control.range,
-            [value = control.value](HdrSettings& settings) -> double& { return settings.*value; });
+    for (const auto& control : controls) (void)AddImageControl(page, control);
+}
+
+// The Fallback Grade counts only while Weather Response is on, so its rows stay
+// visible but disabled while it is off.
+[[nodiscard]] bool FallbackGradeApplies() noexcept
+{
+    return EffectiveWeatherGradeResponse(Draft()).enabled;
+}
+
+[[nodiscard]] std::optional<dmui::FieldFeedback> FallbackGradeFeedback()
+{
+    if (FallbackGradeApplies()) return std::nullopt;
+    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
+        "Applies only while Weather Response is on."};
+}
+
+void AddGradeStrengths(SettingsPageBuilder& page)
+{
+    page.Group("master", "Master", "faders");
+    AddImageControls(page, kGradeMasterControls);
+    page.Group("fallback-grade", "Fallback Grade", "intersect-three");
+    for (const auto& control : kFallbackGradeControls)
+    {
+        auto& row = AddImageControl(page, control);
+        row.isEnabled = FallbackGradeApplies;
+        row.resolveFeedback = FallbackGradeFeedback;
+    }
 }
 
 constexpr std::array<ChoiceEntry<ColorGradingMethod>, 2> kGradingMethods{{
@@ -86,103 +180,194 @@ constexpr std::array<ChoiceEntry<ColorGradingCurve>, 2> kGradingCurves{{
     {ColorGradingCurve::gamma22, "gamma22", "Gamma 2.2"},
     {ColorGradingCurve::srgb, "srgb", "sRGB"}}};
 
-[[nodiscard]] std::optional<dmui::FieldFeedback> AffineStatusFeedback()
+// Hosted HDR grades with RGB Ratio only, so the method row stays visible but disabled.
+[[nodiscard]] bool OwnsGradingMethod() noexcept { return !CurrentSettingsFrame().view->hostedHdr; }
+
+[[nodiscard]] std::optional<dmui::FieldFeedback> GradingMethodFeedback()
 {
     const auto& view = *CurrentSettingsFrame().view;
+    if (view.hostedHdr)
+        return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
+            "Hosted Presentation uses RGB Ratio."};
     if (view.activeSettings.colorGradingMethod != ColorGradingMethod::affine ||
-        view.affineStatus == nullptr)
+        view.affineStatus.text == nullptr)
         return std::nullopt;
-    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo, view.affineStatus};
+    const auto& affine = view.affineStatus;
+    return dmui::FieldFeedback{FeedbackSeverity(affine.severity), affine.text};
 }
 
 // Both lift the game's SDR LUTs into HDR, so SDR has neither.
 void AddHdrConversion(SettingsPageBuilder& page)
 {
     page.Group("hdr-conversion", "HDR Conversion", "intersect-square");
-    page.Choice<ColorGradingMethod>({"grading-method", "Grading Method",
+    auto& method = page.Choice<ColorGradingMethod>({"grading-method", "Grading Method",
         "RGB Ratio reads the LUT at each color's own hue and saturation. "
         "Affine reads it as the game does for closer vanilla tints, at a higher GPU cost."},
         [](HdrSettings& settings) -> ColorGradingMethod& { return settings.colorGradingMethod; },
-        std::span<const ChoiceEntry<ColorGradingMethod>>{kGradingMethods})
-        .resolveFeedback = AffineStatusFeedback;
+        std::span<const ChoiceEntry<ColorGradingMethod>>{kGradingMethods});
+    method.resolveFeedback = GradingMethodFeedback;
+    method.isEnabled = OwnsGradingMethod;
     (void)page.Choice<ColorGradingCurve>({"grading-curve", "Grading Curve",
         "How the game's LUT colors are read. Gamma 2.2 keeps deeper shadows; sRGB lifts them."},
         [](HdrSettings& settings) -> ColorGradingCurve& { return settings.colorGradingCurve; },
         std::span<const ChoiceEntry<ColorGradingCurve>>{kGradingCurves});
 }
 
-constexpr std::array<const char*, kSelectiveColorRegionCount> kRegionNames{
-    "Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Magenta"};
-constexpr std::array<const char*, kSelectiveColorRegionCount> kRegionIds{
-    "red", "orange", "yellow", "green", "cyan", "blue", "magenta"};
-
-struct RegionControl
+// One number column of a settings table: its id suffix, header, the hidden row's
+// description, the member it edits, its slider and its drag speed.
+template <class Row>
+struct TableColumn
 {
     const char* suffix;
     const char* label;
     const char* description;
-    double SelectiveColorRegionSettings::* value;
+    double Row::* value;
+    SliderRange range;
+    float dragSpeed;
+};
+
+// Rows that share one set of number columns, with a Reset per row.
+template <class Row, std::size_t Rows, std::size_t Columns>
+struct SettingsTable
+{
+    const char* section;
+    const char* label;
+    const char* tableId;
+    const char* rowHeader;
+    const char* note;
+    std::array<const char*, Rows> rowIds;
+    std::array<const char*, Rows> rowNames;
+    std::array<TableColumn<Row>, Columns> columns;
+    std::array<Row, Rows>& (*rows)(HdrSettings&);
+};
+
+constexpr SettingsTable<PerHueRegionSettings, kPerHueRegionCount, 3> kHueTable{
+    "hues", "Hues", "per-hue-table", "Color",
+    "Hue shifts by degrees. Saturation 100% and Brightness 0 leave a color unchanged.",
+    {"red", "orange", "yellow", "green", "cyan", "blue", "magenta"},
+    {"Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Magenta"},
+    {{{"hue", "Hue", "Shifts this color's hue in degrees. 0 leaves it unchanged.",
+          &PerHueRegionSettings::hueDegrees,
+          {-10.0, 10.0, "%+.2f deg", 1.0, Publish::whileDragging}, 0.1F},
+        {"saturation", "Saturation", "This color's saturation. 100% leaves it unchanged.",
+            &PerHueRegionSettings::saturationPercent,
+            {50.0, 150.0, "%.0f%%", 1.0, Publish::whileDragging}, 0.1F},
+        {"brightness", "Brightness",
+            "This color's brightness, by up to one stop. Gray stays unchanged.",
+            &PerHueRegionSettings::brightness,
+            {-100.0, 100.0, "%+.0f", 1.0, Publish::whileDragging}, 0.1F}}},
+    [](HdrSettings& settings) -> std::array<PerHueRegionSettings, kPerHueRegionCount>& {
+        return settings.perHue.regions;
+    }};
+
+constexpr SettingsTable<ColorBalanceChannelSettings, kColorBalanceChannelCount, 3>
+    kColorBalanceTable{"color-balance", "Color Balance", "color-balance-table", "Channel",
+        "Slope multiplies a channel, Offset adds to it and Power curves it. Slope 1, "
+        "Offset 0 and Power 1 leave it unchanged.",
+        {"red", "green", "blue"}, {"Red", "Green", "Blue"},
+        {{{"offset", "Offset", "Adds to this channel. 0 leaves it unchanged.",
+              &ColorBalanceChannelSettings::offset,
+              {kMinimumColorBalanceOffset, kMaximumColorBalanceOffset, "%+.3f", 1.0,
+                  Publish::whileDragging}, 0.0005F},
+            {"power", "Power", "Curves this channel. 1 leaves it unchanged.",
+                &ColorBalanceChannelSettings::power,
+                {kMinimumColorBalanceScale, kMaximumColorBalanceScale, "%.2f", 1.0,
+                    Publish::whileDragging}, 0.005F},
+            {"slope", "Slope", "Multiplies this channel. 1 leaves it unchanged.",
+                &ColorBalanceChannelSettings::slope,
+                {kMinimumColorBalanceScale, kMaximumColorBalanceScale, "%.2f", 1.0,
+                    Publish::whileDragging}, 0.005F}}},
+        [](HdrSettings& settings)
+            -> std::array<ColorBalanceChannelSettings, kColorBalanceChannelCount>& {
+            return settings.colorBalance;
+        }};
+
+[[nodiscard]] bool PerHueEnabled() noexcept { return Draft().perHue.enabled; }
+
+struct PerHueControl
+{
+    FieldText text;
+    double PerHueSettings::* value;
     SliderRange range;
 };
 
-constexpr std::array kRegionControls{
-    RegionControl{"hue", "Hue", "Shifts this color's hue in degrees. 0 leaves it unchanged.",
-        &SelectiveColorRegionSettings::hueDegrees,
-        {-10.0, 10.0, "%+.2f deg", 1.0, Publish::whileDragging}},
-    RegionControl{"saturation", "Saturation", "This color's saturation. 100% leaves it unchanged.",
-        &SelectiveColorRegionSettings::saturationPercent,
-        {50.0, 150.0, "%.0f%%", 1.0, Publish::whileDragging}},
-    RegionControl{"brightness", "Brightness",
-        "This color's brightness, by up to one stop. Gray stays unchanged.",
-        &SelectiveColorRegionSettings::brightness,
-        {-100.0, 100.0, "%+.0f", 1.0, Publish::whileDragging}}};
+constexpr SliderRange kPerHueMask{
+    kMinimumPerHueMask, kMaximumPerHueMask, "%+.0f", 1.0, Publish::whileDragging};
 
-[[nodiscard]] bool SelectiveColorEnabled() noexcept { return Draft().selectiveColor.enabled; }
+constexpr std::array kPerHueSelectionControls{
+    PerHueControl{{"per-hue-hue-range", "Hue Range",
+        "How far each color's adjustment reaches into neighboring hues. 50% is the "
+        "original width."},
+        &PerHueSettings::hueRangePercent,
+        {kMinimumPerHueHueRangePercent, kMaximumPerHueHueRangePercent, "%.0f%%", 1.0,
+            Publish::whileDragging}},
+    PerHueControl{{"per-hue-saturation-mask", "Saturation Mask",
+        "Where the adjustments apply: negative values dull colors, positive values "
+        "saturated colors, 0 everywhere."},
+        &PerHueSettings::saturationMask, kPerHueMask},
+    PerHueControl{{"per-hue-value-mask", "Value Mask",
+        "Where the adjustments apply: negative values the darks, positive values the "
+        "brights, 0 everywhere."},
+        &PerHueSettings::valueMask, kPerHueMask}};
 
-// The table edits the colors; these hidden rows let the header's Reset all and
-// Revert cover them like every other setting.
-void AddRegionSettings(SettingsPageBuilder& page)
+void AddPerHueSelection(SettingsPageBuilder& page)
 {
-    page.Group("color-settings", "Colors", "drop");
-    for (std::size_t region = 0; region < kSelectiveColorRegionCount; ++region)
-        for (const auto& control : kRegionControls)
+    page.Group("selection", "Selection", "selection");
+    for (const auto& control : kPerHueSelectionControls)
+        page.Number(control.text, control.range,
+            [value = control.value](HdrSettings& settings) -> double& {
+                return settings.perHue.*value;
+            }).isEnabled = PerHueEnabled;
+}
+
+// The table edits its rows; these hidden rows let the header's Reset all and
+// Revert cover them like every other setting.
+template <class Row, std::size_t Rows, std::size_t Columns>
+void AddTableSettings(SettingsPageBuilder& page, const SettingsTable<Row, Rows, Columns>& table,
+    const char* icon)
+{
+    page.Group(table.section, table.label, icon);
+    for (std::size_t row = 0; row < Rows; ++row)
+        for (const auto& column : table.columns)
         {
             std::array<char, 32> id{};
-            std::snprintf(id.data(), id.size(), "%s-%s", kRegionIds[region], control.suffix);
-            page.Number({id.data(), control.label, control.description}, control.range,
-                [region, value = control.value](HdrSettings& settings) -> double& {
-                    return settings.selectiveColor.regions[region].*value;
+            std::snprintf(id.data(), id.size(), "%s-%s", table.rowIds[row], column.suffix);
+            page.Number({id.data(), column.label, column.description}, column.range,
+                [row, value = column.value, rows = table.rows](HdrSettings& settings) -> double& {
+                    return rows(settings)[row].*value;
                 }).isVisible = [] { return false; };
         }
 }
 
-bool g_colorsExpanded{true};
+bool g_huesExpanded{true};
+bool g_colorBalanceExpanded{true};
 
-[[nodiscard]] bool DrawRegionRow(std::size_t index, SelectiveColorRegionSettings& region,
-    const SelectiveColorRegionSettings& defaults) noexcept
+template <class Row, std::size_t Rows, std::size_t Columns>
+[[nodiscard]] bool DrawTableRow(const SettingsTable<Row, Rows, Columns>& table, std::size_t index,
+    Row& row, const Row& defaults) noexcept
 {
     namespace ui = dmui::ui;
     bool changed{};
     ui::PushID(static_cast<std::int32_t>(index));
     ui::TableNextRow();
     (void)ui::TableNextColumn();
-    ui::TextUnformatted(kRegionNames[index]);
-    for (const auto& control : kRegionControls)
+    ui::TextUnformatted(table.rowNames[index]);
+    for (const auto& column : table.columns)
     {
         (void)ui::TableNextColumn();
         ui::SetNextItemWidth(-1.0F);
-        const auto& range = control.range;
-        ui::PushID(control.suffix);
-        changed |= ui::DragScalar("##value", &(region.*control.value), 0.1F, &range.minimum,
-            &range.maximum, range.format, ui::SliderFlags::kAlwaysClamp);
+        const auto& range = column.range;
+        ui::PushID(column.suffix);
+        changed |= ui::DragScalar("##value", &(row.*column.value), column.dragSpeed,
+            &range.minimum, &range.maximum, range.format, ui::SliderFlags::kAlwaysClamp);
         ui::PopID();
     }
     (void)ui::TableNextColumn();
     {
-        const dmui::DisabledScope unchanged{region == defaults};
+        const dmui::DisabledScope unchanged{row == defaults};
         if (ui::Button("Reset"))
         {
-            region = defaults;
+            row = defaults;
             changed = true;
         }
     }
@@ -190,73 +375,158 @@ bool g_colorsExpanded{true};
     return changed;
 }
 
-// The seven colors in one table, so their adjustments compare at a glance.
-void DrawRegionTable(const SelectiveColorSettings& defaults, char32_t glyph) noexcept
+// A table section's header glyph, open state and whether its rows take edits.
+struct TableView
+{
+    char32_t glyph;
+    bool& expanded;
+    bool enabled;
+};
+
+// Every row in one table, so the rows compare at a glance.
+template <class Row, std::size_t Rows, std::size_t Columns>
+void DrawSettingsTable(const SettingsTable<Row, Rows, Columns>& table,
+    const std::array<Row, Rows>& defaults, TableView view) noexcept
 {
     namespace ui = dmui::ui;
     using ui::TableColumnFlags;
     auto& client = *CurrentSettingsFrame().client;
-    auto& selective = Draft().selectiveColor;
-    if (!client.DrawCollapsingSectionHeader("colors", "Colors", glyph, g_colorsExpanded,
-            kSelectiveColorRegionCount) || !g_colorsExpanded)
+    auto& rows = table.rows(Draft());
+    if (!client.DrawCollapsingSectionHeader(
+            table.section, table.label, view.glyph, view.expanded, Rows) ||
+        !view.expanded)
         return;
-    (void)dmui::DrawStyledText(client, "Hue shifts by degrees. Saturation 100% and Brightness 0 "
-        "leave a color unchanged.", {.tone = dmui::TextTone::kMuted, .wrapped = true});
-    const dmui::DisabledScope off{!selective.enabled};
+    (void)dmui::DrawStyledText(client, table.note,
+        {.tone = dmui::TextTone::kMuted, .wrapped = true});
+    const dmui::DisabledScope off{!view.enabled};
     constexpr auto flags = ui::TableFlags::kRowBg | ui::TableFlags::kBordersInnerH |
         ui::TableFlags::kSizingStretchProp;
-    if (!ui::BeginTable("selective-regions", 5, flags)) return;
-    ui::TableSetupColumn("Color", TableColumnFlags::kWidthFixed, ui::GetFontSize() * 5.0F);
-    for (const auto& control : kRegionControls)
-        ui::TableSetupColumn(control.label, TableColumnFlags::kWidthStretch, 1.0F);
+    if (!ui::BeginTable(table.tableId, static_cast<int>(Columns + 2), flags)) return;
+    ui::TableSetupColumn(table.rowHeader, TableColumnFlags::kWidthFixed, ui::GetFontSize() * 5.0F);
+    for (const auto& column : table.columns)
+        ui::TableSetupColumn(column.label, TableColumnFlags::kWidthStretch, 1.0F);
     ui::TableSetupColumn("##reset", TableColumnFlags::kWidthFixed, ui::GetFontSize() * 4.0F);
     ui::TableHeadersRow();
     bool changed{};
-    for (std::size_t index = 0; index < selective.regions.size(); ++index)
-        changed |= DrawRegionRow(index, selective.regions[index], defaults.regions[index]);
+    for (std::size_t index = 0; index < Rows; ++index)
+        changed |= DrawTableRow(table, index, rows[index], defaults[index]);
     ui::EndTable();
     if (changed) RequestSettingsCommit();
 }
 
+[[nodiscard]] bool DensityApplies() noexcept { return Draft().densityPercent > 0.0; }
+
+void AddDensity(SettingsPageBuilder& page)
+{
+    page.Group("density", "Density", "drop-half-bottom");
+    (void)AddImageControl(page, kDensity);
+    AddImageControl(page, kDensityRange).isEnabled = DensityApplies;
+}
+
+[[nodiscard]] bool SplitToneApplies() noexcept
+{
+    const auto& split = Draft().splitTone;
+    return split.shadowStrengthPercent > 0.0 || split.highlightStrengthPercent > 0.0;
+}
+
+void AddSplitTone(SettingsPageBuilder& page)
+{
+    page.Group("split-tone", "Split Tone", "circle-half");
+    for (const auto& control : kSplitToneControls)
+        (void)page.Number(control.text, control.range,
+            [value = control.value](HdrSettings& settings) -> double& {
+                return settings.splitTone.*value;
+            });
+    page.Number({"split-tone-balance", "Balance",
+        "Where the shadow tint gives way to the highlight tint. Higher values tint more "
+        "of the image as shadows."},
+        kSignedAdjustment,
+        [](HdrSettings& settings) -> double& { return settings.splitTone.balance; })
+        .isEnabled = SplitToneApplies;
+}
+
 }  // namespace
 
-void BuildAdjustmentsPage(SettingsPageBuilder& page)
+void BuildLuminancePage(SettingsPageBuilder& page)
 {
-    page.Status();
-    page.Group("brightness-detail", "Brightness & Detail", "sun");
-    AddImageControls(page, kBrightnessControls);
-    page.Group("color", "Color", "palette");
-    AddImageControls(page, kColorControls);
+    page.Status(ColorSettingsMessages);
+    page.Group("exposure-contrast", "Exposure & Contrast", "sun");
+    AddImageControls(page, kExposureContrastControls);
+    page.Group("highlights-shadows", "Highlights & Shadows", "circle-half-tilt");
+    AddImageControls(page, kHighlightsShadowsControls);
+}
+
+void BuildColorsPage(SettingsPageBuilder& page)
+{
+    page.Status(ColorSettingsMessages);
+    page.Group("white-balance", "White Balance", "thermometer-simple");
+    AddImageControls(page, kWhiteBalanceControls);
+    page.Group("saturation", "Saturation", "drop-half");
+    (void)page.Choice<SaturationMethod>({"saturation-method", "Method",
+        "What saturation keeps: Luminance keeps each color's luminance; Perceptual keeps "
+        "its perceived lightness and hue."},
+        [](HdrSettings& settings) -> SaturationMethod& { return settings.saturationMethod; },
+        std::span<const ChoiceEntry<SaturationMethod>>{kSaturationMethods});
+    AddImageControls(page, kSaturationControls);
+    AddDensity(page);
+    AddSplitTone(page);
+    AddTableSettings(page, kColorBalanceTable, "sliders-horizontal");
+    // Rows their parent disables skip the host's Reset all, so reset them here.
+    page.AlsoOnReset([range = page.Defaults().densityRange,
+                         balance = page.Defaults().splitTone.balance] {
+        Draft().densityRange = range;
+        Draft().splitTone.balance = balance;
+    });
+    const auto glyph = CurrentSettingsFrame().client->ResolveIconGlyph(
+        "Color Balance", "sliders-horizontal").value_or(0);
+    page.DrawAfterRows([defaults = page.Defaults().colorBalance, glyph] {
+        DrawSettingsTable(kColorBalanceTable, defaults, {glyph, g_colorBalanceExpanded, true});
+    });
+}
+
+void BuildEffectsPage(SettingsPageBuilder& page)
+{
+    page.Status(ColorSettingsMessages);
     page.Group("bloom", "Bloom", "sparkle");
     AddImageControls(page, kBloomControls);
 }
 
-void BuildColorGradingPage(SettingsPageBuilder& page)
+void BuildGradePage(SettingsPageBuilder& page)
 {
-    page.Status();
-    page.Group("grading-strength", "Strength", "intersect-three");
-    AddImageControls(page, kGradingControls);
+    page.Status(ColorSettingsMessages);
+    AddGradeStrengths(page);
     if (!page.Sdr()) AddHdrConversion(page);
+    // Rows disabled while Weather Response is off or Hosted Presentation is on skip
+    // the host's Reset all, so reset them here.
+    page.AlsoOnReset([luminance = page.Defaults().fallbackGradeLuminancePercent,
+                         color = page.Defaults().fallbackGradeColorPercent,
+                         method = page.Defaults().colorGradingMethod, hdr = !page.Sdr()] {
+        Draft().fallbackGradeLuminancePercent = luminance;
+        Draft().fallbackGradeColorPercent = color;
+        if (hdr) Draft().colorGradingMethod = method;
+    });
 }
 
-void BuildSelectiveColorPage(SettingsPageBuilder& page)
+void BuildPerHuePage(SettingsPageBuilder& page)
 {
-    page.Status();
-    page.Group("selective-color", "Selective Color", "swatches");
-    (void)page.Toggle({"selective-enabled", "Enabled", "Applies the per-color adjustments below."},
-        [](HdrSettings& settings) -> bool& { return settings.selectiveColor.enabled; });
-    page.Number({"selective-amount", "Amount", "Blends all color adjustments. 0% removes them."},
+    page.Status(ColorSettingsMessages);
+    page.Group("master", "Master", "faders");
+    (void)page.Toggle({"per-hue-enabled", "Enabled", "Applies the per-hue adjustments below."},
+        [](HdrSettings& settings) -> bool& { return settings.perHue.enabled; });
+    page.Number({"per-hue-strength", "Strength",
+        "Strength of all per-hue adjustments. 0% removes them."},
         {0.0, 100.0, "%.0f%%", 1.0, Publish::whileDragging},
-        [](HdrSettings& settings) -> double& { return settings.selectiveColor.amountPercent; })
-        .isEnabled = SelectiveColorEnabled;
-    AddRegionSettings(page);
-    // Rows disabled while Selective Color is off skip the host's Reset all, so reset them here.
-    page.AlsoOnReset([defaults = page.Defaults().selectiveColor] {
-        Draft().selectiveColor = defaults;
+        [](HdrSettings& settings) -> double& { return settings.perHue.strengthPercent; })
+        .isEnabled = PerHueEnabled;
+    AddPerHueSelection(page);
+    AddTableSettings(page, kHueTable, "drop");
+    // Rows disabled while Per Hue is off skip the host's Reset all, so reset them here.
+    page.AlsoOnReset([defaults = page.Defaults().perHue] {
+        Draft().perHue = defaults;
     });
-    const auto glyph = CurrentSettingsFrame().client->ResolveIconGlyph("Colors", "drop").value_or(0);
-    page.DrawAfterRows([defaults = page.Defaults().selectiveColor, glyph] {
-        DrawRegionTable(defaults, glyph);
+    const auto glyph = CurrentSettingsFrame().client->ResolveIconGlyph("Hues", "drop").value_or(0);
+    page.DrawAfterRows([defaults = page.Defaults().perHue.regions, glyph] {
+        DrawSettingsTable(kHueTable, defaults, {glyph, g_huesExpanded, Draft().perHue.enabled});
     });
 }
 

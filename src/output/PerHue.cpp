@@ -4,10 +4,14 @@
 // Upstream: thatcherfreeman/utility-dctls@a495531de3e4704a0a6e0113daa69be303172ed0/Effects/Smooth Tetra Skin.dctl
 // Adapted for FO4Isotope: linear input only, fixed bounded hue centers,
 // shared stabilized weights, CPU-prepared neutral planes, and HDR-domain
-// finite/negative-channel containment. Cylindrical conversion in the upstream
-// source is attributed there to Juan Pablo Zambrano.
+// finite/negative-channel containment. Hue Range sets the Polar Smoothness,
+// and the Saturation and Value Masks blend the result with its input.
+// Cylindrical conversion in the upstream source is attributed there to Juan
+// Pablo Zambrano.
+// Upstream: thatcherfreeman/utility-dctls@e78315c3600e23409f0f0cd7e1212af73323cbcb/Operations/Luminance Qualifier.dctl
+// Modification: its smoothstep in stops, four stops wide around 0.18, is the Value Mask.
 
-#include "FO4Isotope/output/SelectiveColor.hpp"
+#include "FO4Isotope/output/PerHue.hpp"
 
 #include <algorithm>
 #include <array>
@@ -20,10 +24,12 @@ namespace {
 
 constexpr double kTwoPi{2.0 * std::numbers::pi};
 constexpr double kDegreesToRadians{kTwoPi / 360.0};
-constexpr double kPolarSmoothness{5.0};
 constexpr double kNeutralSmoothness{0.1};
+// The image controls' BT.709 luminance weights and pivot, as the shaders use them.
+constexpr std::array<double, 3> kImageLuma{0.212500006, 0.715399981, 0.0720999986};
+constexpr double kImagePivot{0.18};
 constexpr double kMaximumFiniteFp16{65504.0};
-constexpr std::array<double, kSelectiveColorRegionCount> kCenters{
+constexpr std::array<double, kPerHueRegionCount> kCenters{
     0.0,
     std::numbers::pi / 6.0,
     std::numbers::pi / 3.0,
@@ -44,14 +50,14 @@ constexpr std::array<double, kSelectiveColorRegionCount> kCenters{
     return value < 0.0 ? value + kTwoPi : value;
 }
 
-[[nodiscard]] std::array<double, kSelectiveColorRegionCount> Weights(
-    double hue) noexcept
+[[nodiscard]] std::array<double, kPerHueRegionCount> Weights(
+    double hue, const PerHuePrepared& prepared) noexcept
 {
-    std::array<double, kSelectiveColorRegionCount> exponents{};
+    std::array<double, kPerHueRegionCount> exponents{};
     double maximum{-std::numeric_limits<double>::infinity()};
     for (std::size_t index = 0; index < exponents.size(); ++index)
     {
-        exponents[index] = kPolarSmoothness *
+        exponents[index] = prepared.polarSmoothness *
             std::cos(hue - kCenters[index]);
         maximum = std::max(maximum, exponents[index]);
     }
@@ -68,9 +74,9 @@ constexpr std::array<double, kSelectiveColorRegionCount> kCenters{
 
 [[nodiscard]] std::array<double, 3> Unsmooth(
     double hue, double saturation,
-    const SelectiveColorPrepared& prepared) noexcept
+    const PerHuePrepared& prepared) noexcept
 {
-    const auto weights = Weights(hue);
+    const auto weights = Weights(hue, prepared);
     double hueAdjustment{};
     double saturationMultiplier{};
     double gainStops{};
@@ -87,20 +93,28 @@ constexpr std::array<double, kSelectiveColorRegionCount> kCenters{
         std::clamp(saturation, 0.0, 2.0) * gainStops};
 }
 
-[[nodiscard]] bool Finite(SelectiveColorRgb value) noexcept
+[[nodiscard]] bool Finite(PerHueRgb value) noexcept
 {
     return std::isfinite(value.red) && std::isfinite(value.green) &&
         std::isfinite(value.blue);
 }
 
-[[nodiscard]] bool ValidRegion(const SelectiveColorRegionSettings& region) noexcept
+[[nodiscard]] bool ValidRegion(const PerHueRegionSettings& region) noexcept
 {
     return InRange(region.hueDegrees,
-               kMinimumSelectiveColorHueDegrees, kMaximumSelectiveColorHueDegrees) &&
+               kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees) &&
         InRange(region.saturationPercent,
-            kMinimumSelectiveColorSaturationPercent, kMaximumSelectiveColorSaturationPercent) &&
+            kMinimumPerHueSaturationPercent, kMaximumPerHueSaturationPercent) &&
         InRange(region.brightness,
-            kMinimumSelectiveColorBrightness, kMaximumSelectiveColorBrightness);
+            kMinimumPerHueBrightness, kMaximumPerHueBrightness);
+}
+
+[[nodiscard]] bool ValidSelection(const PerHueSettings& settings) noexcept
+{
+    return InRange(settings.hueRangePercent,
+               kMinimumPerHueHueRangePercent, kMaximumPerHueHueRangePercent) &&
+        InRange(settings.saturationMask, kMinimumPerHueMask, kMaximumPerHueMask) &&
+        InRange(settings.valueMask, kMinimumPerHueMask, kMaximumPerHueMask);
 }
 
 struct NeutralPlaneFit
@@ -111,7 +125,7 @@ struct NeutralPlaneFit
     std::array<double, 3> sumXz{};
     std::array<double, 3> sumYz{};
 
-    void AddSample(double hue, const SelectiveColorPrepared& prepared) noexcept
+    void AddSample(double hue, const PerHuePrepared& prepared) noexcept
     {
         const auto x = std::cos(hue);
         const auto y = std::sin(hue);
@@ -125,7 +139,7 @@ struct NeutralPlaneFit
         }
     }
 
-    [[nodiscard]] bool WriteTo(SelectiveColorPrepared& prepared) const noexcept
+    [[nodiscard]] bool WriteTo(PerHuePrepared& prepared) const noexcept
     {
         const auto denominator = sumXx * sumYy - sumXy * sumXy;
         if (!(std::abs(denominator) > 1.0e-12) ||
@@ -144,7 +158,7 @@ struct NeutralPlaneFit
     }
 };
 
-[[nodiscard]] bool HasProcessableChroma(SelectiveColorRgb value) noexcept
+[[nodiscard]] bool HasProcessableChroma(PerHueRgb value) noexcept
 {
     return Finite(value) && std::min({value.red, value.green, value.blue}) >= 0.0 &&
         (value.red != value.green || value.green != value.blue);
@@ -158,7 +172,7 @@ struct CylindricalColor
 };
 
 [[nodiscard]] bool ToCylindrical(
-    SelectiveColorRgb normalized, CylindricalColor& color) noexcept
+    PerHueRgb normalized, CylindricalColor& color) noexcept
 {
     color.mean = (normalized.red + normalized.green + normalized.blue) / 3.0;
     if (!(color.mean > 0.0) || !std::isfinite(color.mean)) return false;
@@ -171,8 +185,8 @@ struct CylindricalColor
     return color.saturation != 0.0;
 }
 
-[[nodiscard]] SelectiveColorRgb AdjustCylindrical(
-    const CylindricalColor& color, const SelectiveColorPrepared& prepared) noexcept
+[[nodiscard]] PerHueRgb AdjustCylindrical(
+    const CylindricalColor& color, const PerHuePrepared& prepared) noexcept
 {
     const auto unsmooth = Unsmooth(color.hue, color.saturation, prepared);
     const auto x = std::cos(color.hue) * color.saturation;
@@ -195,7 +209,7 @@ struct CylindricalColor
         outputMean * (1.0 - outputAbz[0] - std::sqrt(3.0) * outputAbz[1])};
 }
 
-[[nodiscard]] bool ContractNegativeChannels(SelectiveColorRgb& result) noexcept
+[[nodiscard]] bool ContractNegativeChannels(PerHueRgb& result) noexcept
 {
     const auto minimum = std::min({result.red, result.green, result.blue});
     if (minimum >= 0.0) return true;
@@ -211,8 +225,8 @@ struct CylindricalColor
     return true;
 }
 
-[[nodiscard]] SelectiveColorRgb RestoreScaleAndContain(
-    SelectiveColorRgb result, double scale, SelectiveColorRgb input) noexcept
+[[nodiscard]] PerHueRgb RestoreScaleAndContain(
+    PerHueRgb result, double scale, PerHueRgb input) noexcept
 {
     if (!Finite(result)) return input;
     if (!ContractNegativeChannels(result)) return input;
@@ -233,46 +247,96 @@ struct CylindricalColor
     return result;
 }
 
+// Smoothstep over 0 to 1.
+[[nodiscard]] double SmoothUnit(double value) noexcept
+{
+    const auto t = std::clamp(value, 0.0, 1.0);
+    return t * t * (3.0 - 2.0 * t);
+}
+
+// One mask's selection, 0 to 1, and its amount, -1 to 1.
+struct Mask
+{
+    double selection;
+    double amount;
+};
+
+// How much of the selection applies: none at 0, all of it at 1 or -1.
+[[nodiscard]] double MaskWeight(Mask mask) noexcept
+{
+    const auto selected = mask.amount > 0.0 ? mask.selection : 1.0 - mask.selection;
+    return std::lerp(1.0, selected, std::abs(mask.amount));
+}
+
+// Saturation Mask over (max - min) / max and Value Mask over the stops of
+// luminance around 0.18, four stops wide.
+[[nodiscard]] double SelectionWeight(PerHueRgb input, const PerHuePrepared& prepared) noexcept
+{
+    const auto largest = std::max({input.red, input.green, input.blue});
+    const auto smallest = std::min({input.red, input.green, input.blue});
+    const auto luminance = kImageLuma[0] * input.red + kImageLuma[1] * input.green +
+        kImageLuma[2] * input.blue;
+    const auto stops = std::log2(std::max(luminance / kImagePivot, 1.0e-6));
+    return MaskWeight({SmoothUnit((largest - smallest) / largest), prepared.saturationMask}) *
+        MaskWeight({SmoothUnit((stops + 2.0) / 4.0), prepared.valueMask});
+}
+
+[[nodiscard]] PerHueRgb ApplySelection(
+    PerHueRgb input, PerHueRgb adjusted, const PerHuePrepared& prepared) noexcept
+{
+    if (prepared.saturationMask == 0.0 && prepared.valueMask == 0.0) return adjusted;
+    const auto weight = SelectionWeight(input, prepared);
+    return {std::lerp(input.red, adjusted.red, weight),
+        std::lerp(input.green, adjusted.green, weight),
+        std::lerp(input.blue, adjusted.blue, weight)};
+}
+
 }  // namespace
 
-bool ValidateSelectiveColorSettings(
-    const SelectiveColorSettings& settings) noexcept
+bool ValidatePerHueSettings(
+    const PerHueSettings& settings) noexcept
 {
-    if (!InRange(settings.amountPercent,
-            kMinimumSelectiveColorAmountPercent,
-            kMaximumSelectiveColorAmountPercent))
+    if (!InRange(settings.strengthPercent,
+            kMinimumPerHueStrengthPercent,
+            kMaximumPerHueStrengthPercent) ||
+        !ValidSelection(settings))
         return false;
     return std::all_of(settings.regions.begin(), settings.regions.end(), ValidRegion);
 }
 
-bool IsSelectiveColorEffective(
-    const SelectiveColorSettings& settings) noexcept
+bool IsPerHueEffective(
+    const PerHueSettings& settings) noexcept
 {
-    if (!settings.enabled || settings.amountPercent == 0.0) return false;
+    if (!settings.enabled || settings.strengthPercent == 0.0) return false;
     return std::any_of(settings.regions.begin(), settings.regions.end(),
-        [](const SelectiveColorRegionSettings& region) {
+        [](const PerHueRegionSettings& region) {
             return region.hueDegrees != 0.0 ||
             region.saturationPercent != 100.0 ||
             region.brightness != 0.0;
         });
 }
 
-bool PrepareSelectiveColor(
-    const SelectiveColorSettings& settings,
-    SelectiveColorPrepared& prepared) noexcept
+bool PreparePerHue(
+    const PerHueSettings& settings,
+    PerHuePrepared& prepared) noexcept
 {
     prepared = {};
-    if (!ValidateSelectiveColorSettings(settings)) return false;
-    const auto amount = settings.amountPercent / 100.0;
+    if (!ValidatePerHueSettings(settings)) return false;
+    // Hue Range spans Polar Smoothness 10 to 2.5; its 50% default keeps 5.
+    prepared.polarSmoothness = kDefaultPerHuePolarSmoothness *
+        std::exp2(1.0 - 2.0 * settings.hueRangePercent / 100.0);
+    prepared.saturationMask = settings.saturationMask / 100.0;
+    prepared.valueMask = settings.valueMask / 100.0;
+    const auto strength = settings.strengthPercent / 100.0;
     for (std::size_t index = 0; index < settings.regions.size(); ++index)
     {
         const auto& source = settings.regions[index];
         prepared.regions[index] = {
-            source.hueDegrees * kDegreesToRadians * amount,
-            std::lerp(1.0, source.saturationPercent / 100.0, amount),
-            source.brightness / 100.0 * amount};
+            source.hueDegrees * kDegreesToRadians * strength,
+            std::lerp(1.0, source.saturationPercent / 100.0, strength),
+            source.brightness / 100.0 * strength};
     }
-    prepared.effectiveActive = IsSelectiveColorEffective(settings);
+    prepared.effectiveActive = IsPerHueEffective(settings);
     if (!prepared.effectiveActive) return true;
 
     NeutralPlaneFit fit;
@@ -280,28 +344,29 @@ bool PrepareSelectiveColor(
     return fit.WriteTo(prepared);
 }
 
-SelectiveColorRgb ApplySelectiveColor(
-    SelectiveColorRgb input,
-    const SelectiveColorPrepared& prepared) noexcept
+PerHueRgb ApplyPerHue(
+    PerHueRgb input,
+    const PerHuePrepared& prepared) noexcept
 {
     if (!prepared.effectiveActive || !HasProcessableChroma(input))
         return input;
     const auto scale = std::max({input.red, input.green, input.blue});
     if (!(scale > 0.0) || !std::isfinite(scale)) return input;
-    const SelectiveColorRgb normalized{
+    const PerHueRgb normalized{
         input.red / scale, input.green / scale, input.blue / scale};
     CylindricalColor color;
     if (!ToCylindrical(normalized, color)) return input;
-    return RestoreScaleAndContain(AdjustCylindrical(color, prepared), scale, input);
+    return ApplySelection(input,
+        RestoreScaleAndContain(AdjustCylindrical(color, prepared), scale, input), prepared);
 }
 
-double EvaluateSelectiveColorHueShiftDegrees(
+double EvaluatePerHueShiftDegrees(
     double inputHueDegrees,
-    const SelectiveColorPrepared& prepared) noexcept
+    const PerHuePrepared& prepared) noexcept
 {
     if (!prepared.effectiveActive || !std::isfinite(inputHueDegrees))
         return 0.0;
-    const auto weights = Weights(inputHueDegrees * kDegreesToRadians);
+    const auto weights = Weights(inputHueDegrees * kDegreesToRadians, prepared);
     double shift{};
     for (std::size_t index = 0; index < weights.size(); ++index)
         shift += weights[index] * prepared.regions[index][0];

@@ -30,12 +30,12 @@
 
 #pragma once
 
-#include "FO4Isotope/output/SelectiveColor.hpp"
+#include "FO4Isotope/output/PerHue.hpp"
 
 namespace fo4hdr::tests::smooth_tetra_oracle {
 
-[[nodiscard]] SelectiveColorRgb Apply(
-    SelectiveColorRgb input,
-    const SelectiveColorPrepared& prepared) noexcept;
+[[nodiscard]] PerHueRgb Apply(
+    PerHueRgb input,
+    const PerHuePrepared& prepared) noexcept;
 
 } // namespace fo4hdr::tests::smooth_tetra_oracle

@@ -129,10 +129,11 @@ void CheckSdrNeutral(const OperatorLutData& lut)
             drawdown = std::max(drawdown, running[channel] - codes[channel]);
         }
     }
-    std::fprintf(stdout, "neutral SDR LUT CPU algorithm=%u samples=%zu "
+    std::fprintf(stdout, "neutral SDR LUT CPU algorithm=%u look=%u samples=%zu "
         "tint_max_pq_codes=%.9f/1.25 adjacent_jitter_max_pq_codes=%.9f/0.50 "
         "running_max_drawdown_pq_codes=%.9f/1.75\n",
-        static_cast<unsigned>(lut.algorithm), sampleCount, tint, jitter, drawdown);
+        static_cast<unsigned>(lut.algorithm), static_cast<unsigned>(lut.toneMapperParameters.agxLook),
+        sampleCount, tint, jitter, drawdown);
     FO4HDR_CHECK(tint <= 1.25);
     FO4HDR_CHECK(jitter <= 0.5);
     FO4HDR_CHECK(drawdown <= 1.75);
@@ -169,7 +170,8 @@ void CheckSdrOperatorLut(ProductionToneMapperAlgorithm algorithm)
         "max_delta_e_itp=%.9f broad_p99_delta_e_itp=%.9f holdout_p99_delta_e_itp=%.9f\n",
         static_cast<unsigned>(algorithm), lut.displayPeakNits, quality.sampleCount,
         quality.maximumDeltaEItp, quality.broadP99DeltaEItp, quality.holdoutP99DeltaEItp);
-    FO4HDR_CHECK(quality.MeetsPracticalLimit(algorithm));
+    FO4HDR_CHECK(quality.MeetsPracticalLimit(lut));
+    FO4HDR_CHECK(!test::UsesOperatorLutCeiling(lut));
     CheckSdrNeutral(lut);
 }
 
@@ -218,6 +220,16 @@ void RunSdrOperatorLutTests()
     TestSdrBuildRequests();
     for (const auto algorithm : kSdrAlgorithms)
         CheckSdrOperatorLut(algorithm);
+    // Each AgX look's own SDR table meets the same neutral bounds at its own defaults.
+    auto punchy = kDefaultSdrToneMapperParameters;
+    punchy.agxLook = AgxLook::punchy;
+    const auto punchyLut = BuildSdrOperatorLut(ProductionToneMapperAlgorithm::agX, punchy);
+    FO4HDR_CHECK(punchyLut.IsValid());
+    if (punchyLut.IsValid()) CheckSdrNeutral(punchyLut);
+    // OpenDRT lifts black too; its table meets the same neutral bounds.
+    const auto openDrtLut = BuildSdrOperatorLut(ProductionToneMapperAlgorithm::openDrt);
+    FO4HDR_CHECK(openDrtLut.IsValid());
+    if (openDrtLut.IsValid()) CheckSdrNeutral(openDrtLut);
 }
 
 }  // namespace fo4hdr::tests

@@ -45,15 +45,23 @@ void AddTextRow(SettingsPageBuilder& page, const FieldText& text, const char* (*
 
 void AddStatusRows(SettingsPageBuilder& page)
 {
-    page.Group("renderer-status", "Renderer", "cpu");
-    AddTextRow(page, {"output", "Output"}, [] {
+    page.Group("renderer-state", "Renderer State", "cpu");
+    AddTextRow(page, {"output", "Output"}, []() -> const char* {
         const auto& view = View();
-        return view.sdrMode ? "SDR" : view.hdrActive ? "HDR10 active" : "HDR10 inactive";
+        // SDR mode yields while Community Shaders shows HDR with its own tone mapping.
+        if (view.sdrMode)
+            return HostToneMappingStatus(view).text != nullptr ?
+                "Community Shaders' tone mapping shown" : "SDR shown";
+        // A hosted chain never activates FO4Isotope's own HDR10 color space.
+        if (view.hostedHdr) return "Community Shaders presents HDR";
+        return view.hdrActive ? "HDR shown" : "Isotope inactive";
     });
     AddFormattedRow(page, {"tone-mapper", "Tone Mapper"}, [](Text& text) {
         const auto& view = View();
         std::snprintf(text.data(), text.size(), "%s at %.0f nits%s",
-            SettingsOperatorDisplayName(view.activeSettings.productionAlgorithm),
+            SettingsOperatorDisplayName(view.activeSettings.productionAlgorithm,
+                view.activeSettings.toneMapperParameters.agxLook,
+                view.activeSettings.toneMapperParameters.openDrtLook),
             view.activeSettings.displayPeakNits, view.lutPending ? " (replacement pending)" : "");
     });
     AddFormattedRow(page, {"settings-generation", "Settings"}, [](Text& text) {
@@ -104,13 +112,17 @@ void AddExposure(SettingsPageBuilder& page)
         [](bool requested) { Renderer().requestExposure(requested); }), {});
     lock.resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
         const auto& view = View();
-        const char* note = view.exposureFailed ?
-            "Unavailable: resources or vanilla source qualification failed." :
-            view.exposureRequested && !view.exposureActive ?
-                "Waiting for a qualified scene capture." : nullptr;
-        if (note == nullptr) return std::nullopt;
-        return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kWarning, note};
+        if (view.exposureFailed)
+            return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kWarning,
+                "Unavailable because resources or vanilla source qualification failed."};
+        // Waiting is an ordinary state, like the other pages' waiting notes.
+        if (view.exposureRequested && !view.exposureActive)
+            return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
+                "Waiting for a qualified scene capture."};
+        return std::nullopt;
     };
+    // The capture reads FO4Isotope's own HDR10 present, which a hosted session never draws.
+    lock.isEnabled = [] { return !View().hostedHdr; };
 }
 
 void CopyPipboyReport() noexcept

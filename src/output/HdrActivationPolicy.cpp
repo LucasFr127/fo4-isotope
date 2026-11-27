@@ -110,19 +110,95 @@ namespace {
 
 constexpr std::array kSdrModeReasonNames{"none", "hdr-off", "configuration-defaults",
     "enb-detected", "display-not-hdr10", "swapchain-descriptor-unsupported",
-    "hdr-candidate-rejected", "hdr-install-failed"};
+    "hdr-candidate-rejected", "hdr-install-failed", "hosted-presentation",
+    "host-presents-sdr", "host-not-found", "host-format-unknown", "host-presents-hdr"};
 static_assert(kSdrModeReasonNames.size() ==
-    static_cast<std::size_t>(SdrModeReason::hdrInstallFailed) + 1U);
+    static_cast<std::size_t>(SdrModeReason::hostPresentsHdr) + 1U);
+
+// HDR off under hosted presentation is the user's choice; a missing or SDR host is not.
+[[nodiscard]] SdrModeReason HostedSdrReason(const SdrModeInputs& inputs) noexcept
+{
+    if (!inputs.hostedHdrRequested) return SdrModeReason::hostedPresentation;
+    return inputs.hostAnswered ? SdrModeReason::hostPresentsSdr : SdrModeReason::hostNotFound;
+}
 
 }  // namespace
 
 SdrModeReason DecideSdrModeReason(const SdrModeInputs& inputs) noexcept
 {
     if (!inputs.requested || inputs.hdrChainCreated) return SdrModeReason::none;
+    if (inputs.hostedHdr) return SdrModeReason::none;
     if (inputs.configurationDefaults) return SdrModeReason::configurationDefaults;
     // ENB prevents the HDR attempt but not SDR mode.
     if (inputs.enbDetected) return SdrModeReason::enbDetected;
+    if (inputs.hostedPresentation) return HostedSdrReason(inputs);
     return inputs.hdrPathRequested ? HdrUnavailableReason(inputs) : SdrModeReason::hdrOff;
+}
+
+bool HostReportsHdr(const HostHdrOutputState* answer) noexcept
+{
+    if (answer == nullptr || answer->size < sizeof(HostHdrOutputState)) return false;
+    // A NaN paper white fails both comparisons.
+    const bool whiteUsable = answer->paperWhiteNits > 0.0F && answer->paperWhiteNits <= 10000.0F;
+    return answer->hdrActive != 0U && whiteUsable;
+}
+
+bool HostFormatSupported(const HostHdrOutputState* answer) noexcept
+{
+    constexpr auto kSignedGamma22 =
+        static_cast<std::uint32_t>(CS_HdrLutOutputEncoding_SignedGamma22PaperWhite);
+    return answer != nullptr && answer->size >= sizeof(HostHdrOutputState) &&
+        answer->lutOutputEncoding == kSignedGamma22;
+}
+
+HostOutput ClassifyHostOutput(const HostHdrOutputState* answer) noexcept
+{
+    if (answer == nullptr || answer->size < sizeof(HostHdrOutputState)) return HostOutput::sdr;
+    if (answer->hdrActive == 0U) return HostOutput::sdr;
+    return HostFormatSupported(answer) ? HostOutput::hdr : HostOutput::hdrUnknownFormat;
+}
+
+SdrModeReason SdrModeReasonForHost(SdrModeReason latched, HostOutput host) noexcept
+{
+    const bool hostedSdr = latched == SdrModeReason::hostedPresentation ||
+        latched == SdrModeReason::hostPresentsSdr || latched == SdrModeReason::hostNotFound;
+    if (!hostedSdr || host == HostOutput::sdr) return latched;
+    // With HDR off the host's format changes nothing Isotope does.
+    if (host == HostOutput::hdr || latched == SdrModeReason::hostedPresentation)
+        return SdrModeReason::hostPresentsHdr;
+    return SdrModeReason::hostFormatUnknown;
+}
+
+bool HostedHdrAvailable(const HostedHdrInputs& inputs) noexcept
+{
+    const bool blocked =
+        inputs.enbDetected || inputs.configurationDefaults || !inputs.hostFormatSupported;
+    const bool container = inputs.chainRgba8Unorm && inputs.backBufferFp16;
+    return inputs.hostedHdrRequested && !blocked && container;
+}
+
+bool DecideHostedHdr(const HostedHdrInputs& inputs) noexcept
+{
+    return HostedHdrAvailable(inputs) && inputs.hostReportsHdr;
+}
+
+namespace {
+
+// Nothing substitutes in a failed generation, so rebuilding for a switch gains nothing.
+[[nodiscard]] bool HostedSwitchReady(const HostedSwitchInputs& inputs) noexcept
+{
+    const bool settled = !inputs.commitPending && !inputs.failed;
+    return inputs.available && inputs.threadCompatible && settled;
+}
+
+}  // namespace
+
+HostedSwitch DecideHostedSwitch(const HostedSwitchInputs& inputs) noexcept
+{
+    if (!HostedSwitchReady(inputs)) return HostedSwitch::hold;
+    if (inputs.hostedHdr) return inputs.hostShowsSdr ? HostedSwitch::toSdr : HostedSwitch::hold;
+    const bool hdrReady = inputs.hostReportsHdr && inputs.hdrTableRetained;
+    return hdrReady ? HostedSwitch::toHdr : HostedSwitch::hold;
 }
 
 const char* SdrModeReasonName(SdrModeReason reason) noexcept

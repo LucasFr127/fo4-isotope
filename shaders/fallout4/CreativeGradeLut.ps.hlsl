@@ -9,7 +9,7 @@
 // gamma-2.2 or sRGB grading curve, and insert the selected
 // production operator exactly once before TAA. Apply a project-authored
 // grade-strength blend and BT.709 image controls
-// before that operator. ACES 2, AgX, and GT7 use a device-scoped
+// before that operator. ACES 2, AgX, GT7 and OpenDRT use a device-scoped
 // immutable FP16 operator LUT generated outside the hot path. Every operator
 // publishes absolute linear BT.2020 and uses UI-white-relative BT.2020
 // transport so later native backbuffer UI may retain its own
@@ -19,8 +19,9 @@
 // source response; only the three production operators are selectable.
 
 #include "../tonemap/OperatorLut.hlsli"
+#include "../output/DisplayMath.hlsli"
 #include "LiveSettingsConstants.hlsli"
-#include "SelectiveColor.hlsli"
+#include "PerHue.hlsli"
 #include "ImageControls.hlsli"
 #include "GradeTransfer.hlsli"
 
@@ -65,10 +66,7 @@ float3 Fo4HdrSampleWeightedBlack()
     return mul(cb2[1], samples);
 }
 
-void main(
-    float4 position : SV_POSITION0,
-    float2 texcoord : TEXCOORD0,
-    out float4 output : SV_Target0)
+float4 Fo4HdrGradeAndMapScene(float2 texcoord)
 {
     const float4 sceneSample = SceneTexture.Sample(SceneSampler, texcoord);
     // Scene exposure was already applied by the qualified tone-map-family
@@ -94,12 +92,15 @@ void main(
         Fo4HdrFallbackGradeColorRemoval,
         Fo4HdrLutProfileLuminanceRemoval,
         Fo4HdrLutProfileColorRemoval, luminanceRemoval, colorRemoval);
+    Fo4HdrApplyGradeMaster(Fo4HdrGradeLuminanceRemoval, Fo4HdrGradeColorRemoval,
+        luminanceRemoval, colorRemoval);
     result = Fo4HdrApplyVanillaGradeRemoval(
         hdrLinear, result, luminanceRemoval, colorRemoval);
     result = Fo4HdrApplyImageControls(result);
-    result = Fo4HdrApplySelectiveColor(result);
-    // Modes 1..3 are ACES2, AgX, and GT7. They share the t7/s7 LUT seam.
-    if (Fo4HdrProductionMode >= 1u && Fo4HdrProductionMode <= 3u)
+    result = Fo4HdrApplyPerHue(result);
+    // Modes 1..4 are ACES2, AgX, GT7 and OpenDRT. They share the t7/s7 LUT
+    // seam.
+    if (Fo4HdrProductionMode >= 1u && Fo4HdrProductionMode <= 4u)
     {
         const float3 absoluteBt2020Nits = Fo4HdrSampleOperatorLut(
             OperatorLut, OperatorLutSampler, result,
@@ -111,5 +112,34 @@ void main(
         // locally undo this scale before using their fixed scene-white history.
         result = absoluteBt2020Nits / Fo4HdrUiTransportWhiteNits;
     }
-    output = float4(result, sceneSample.a);
+    return float4(result, sceneSample.a);
+}
+
+void main(
+    float4 position : SV_POSITION0,
+    float2 texcoord : TEXCOORD0,
+    out float4 output : SV_Target0)
+{
+    output = Fo4HdrGradeAndMapScene(texcoord);
+}
+
+// Hosted presentation: the transport white is the host's paper white, and the
+// result leaves in the host's scene format. Every later pass is the host's.
+void mainHosted(
+    float4 position : SV_POSITION0,
+    float2 texcoord : TEXCOORD0,
+    out float4 output : SV_Target0)
+{
+    const float4 scene = Fo4HdrGradeAndMapScene(texcoord);
+    output = float4(Fo4HdrEncodeHostedScene(scene.rgb, false), scene.a);
+}
+
+// The same for a target that stores no negative values.
+void mainHostedContained(
+    float4 position : SV_POSITION0,
+    float2 texcoord : TEXCOORD0,
+    out float4 output : SV_Target0)
+{
+    const float4 scene = Fo4HdrGradeAndMapScene(texcoord);
+    output = float4(Fo4HdrEncodeHostedScene(scene.rgb, true), scene.a);
 }

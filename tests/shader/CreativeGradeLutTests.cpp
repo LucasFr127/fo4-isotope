@@ -8,7 +8,7 @@
 #include "FO4Isotope/ShippingShaders.generated.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "FO4Isotope/output/RenderPipelineContract.hpp"
-#include "FO4Isotope/output/SelectiveColor.hpp"
+#include "FO4Isotope/output/PerHue.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -126,35 +126,44 @@ void VerifyCreativeOversaturatedPixels(
     }
 }
 
-std::array<fo4hdr::SelectiveColorSettings, 5> CreativeSelectiveCases()
+std::array<fo4hdr::PerHueSettings, 7> CreativePerHueCases()
 {
-    fo4hdr::SelectiveColorSettings selective{};
-    selective.enabled = true;
-    selective.regions[0] = {8.0, 125.0, 20.0};
-    selective.regions[1] = {-5.0, 90.0, -10.0};
-    selective.regions[5] = {3.0, 115.0, 30.0};
-    std::array<fo4hdr::SelectiveColorSettings, 5> selectiveCases{};
-    selectiveCases[0] = selective;
-    selectiveCases[1].enabled = true;
-    for (std::size_t region = 0; region < selective.regions.size(); ++region)
-        selectiveCases[1].regions[region] = {
+    fo4hdr::PerHueSettings perHue{};
+    perHue.enabled = true;
+    perHue.regions[0] = {8.0, 125.0, 20.0};
+    perHue.regions[1] = {-5.0, 90.0, -10.0};
+    perHue.regions[5] = {3.0, 115.0, 30.0};
+    std::array<fo4hdr::PerHueSettings, 7> perHueCases{};
+    perHueCases[0] = perHue;
+    perHueCases[1].enabled = true;
+    for (std::size_t region = 0; region < perHue.regions.size(); ++region)
+        perHueCases[1].regions[region] = {
             region % 2 == 0 ? -10.0 : 10.0,
             region % 3 == 0 ? 50.0 : 150.0,
             region % 2 == 0 ? 100.0 : -100.0};
-    selectiveCases[2] = selectiveCases[1];
-    selectiveCases[2].amountPercent = 37.0;
-    selectiveCases[3] = selectiveCases[1];
-    selectiveCases[3].enabled = false;
-    selectiveCases[4] = selectiveCases[1];
-    selectiveCases[4].amountPercent = 0.0;
-    return selectiveCases;
+    perHueCases[2] = perHueCases[1];
+    perHueCases[2].strengthPercent = 37.0;
+    perHueCases[3] = perHueCases[1];
+    perHueCases[3].enabled = false;
+    perHueCases[4] = perHueCases[1];
+    perHueCases[4].strengthPercent = 0.0;
+    // Selection: the narrowest and widest Hue Range, each with both masks.
+    perHueCases[5] = perHueCases[1];
+    perHueCases[5].hueRangePercent = 0.0;
+    perHueCases[5].saturationMask = 70.0;
+    perHueCases[5].valueMask = -50.0;
+    perHueCases[6] = perHue;
+    perHueCases[6].hueRangePercent = 100.0;
+    perHueCases[6].saturationMask = -100.0;
+    perHueCases[6].valueMask = 100.0;
+    return perHueCases;
 }
 
-std::array<std::array<Float4, kWidth>, 4> CreativeSelectiveInputs(
+std::array<std::array<Float4, kWidth>, 4> CreativePerHueInputs(
     const std::array<Float4, kWidth>& corpus)
 {
-    std::array<std::array<Float4, kWidth>, 4> selectiveInputs{};
-    selectiveInputs[0] = corpus;
+    std::array<std::array<Float4, kWidth>, 4> perHueInputs{};
+    perHueInputs[0] = corpus;
     // Midpoints of the seven region intervals, plus the hue-wrap boundary.
     constexpr std::array<double, kWidth> boundaryDegrees{
         15.0, 45.0, 90.0, 150.0, 210.0, 270.0, 330.0, 360.0};
@@ -169,12 +178,12 @@ std::array<std::array<Float4, kWidth>, 4> CreativeSelectiveInputs(
                 static_cast<float>(mean - radius * std::cos(angle) -
                     std::sqrt(3.0) * radius * std::sin(angle)), 0.5F};
         };
-        selectiveInputs[1][index] = colorAt(0.4, 0.12);
-        selectiveInputs[2][index] = colorAt(1.0, 0.001);
+        perHueInputs[1][index] = colorAt(0.4, 0.12);
+        perHueInputs[2][index] = colorAt(1.0, 0.001);
     }
     // Negative channels exercise the creative shader's max-to-zero input seam.
-    // NaN/Inf are outside the selective helper's sanitized finite-input contract.
-    selectiveInputs[3] = {{
+    // NaN/Inf are outside the per-hue helper's sanitized finite-input contract.
+    perHueInputs[3] = {{
         {65504.0F, 65504.0F, 65504.0F, 0.25F},
         {65504.0F, 32752.0F, 16376.0F, 0.5F},
         {16376.0F, 65504.0F, 32752.0F, 0.75F},
@@ -184,30 +193,30 @@ std::array<std::array<Float4, kWidth>, 4> CreativeSelectiveInputs(
         {0.5F, -1.0F, 2.0F, 0.5F},
         {0.5F, 2.0F, -1.0F, 0.5F},
     }};
-    return selectiveInputs;
+    return perHueInputs;
 }
 
-struct CreativeSelectiveReport
+struct CreativePerHueReport
 {
     std::size_t settingIndex{};
     std::size_t batch{};
     double maximumNormalizedError{};
     unsigned maximumHalfDistance{};
 };
-void VerifyCreativeSelectiveBatch(
+void VerifyCreativePerHueBatch(
     const std::array<std::array<std::uint16_t, 4>, kWidth>& pixels,
     const Float4* gradedValues,
-    const fo4hdr::SelectiveColorPrepared& selectivePrepared,
-    CreativeSelectiveReport& report)
+    const fo4hdr::PerHuePrepared& perHuePrepared,
+    CreativePerHueReport& report)
 {
     for (std::size_t index = 0; index < kWidth; ++index)
     {
-        const fo4hdr::SelectiveColorRgb input{
+        const fo4hdr::PerHueRgb input{
             std::max(0.0F, Binary16ToFloat(pixels[index][0])),
             std::max(0.0F, Binary16ToFloat(pixels[index][1])),
             std::max(0.0F, Binary16ToFloat(pixels[index][2]))};
-        const auto expected = fo4hdr::ApplySelectiveColor(
-            input, selectivePrepared);
+        const auto expected = fo4hdr::ApplyPerHue(
+            input, perHuePrepared);
         const std::array actual{gradedValues[index].red,
             gradedValues[index].green, gradedValues[index].blue};
         const std::array expectedValues{expected.red, expected.green,
@@ -227,7 +236,7 @@ void VerifyCreativeSelectiveBatch(
             report.maximumHalfDistance =
                 std::max(report.maximumHalfDistance, distance);
             if (error > 2.0e-5 || distance > 2U)
-                std::cerr << "Selective parity settings=" << report.settingIndex
+                std::cerr << "Per Hue parity settings=" << report.settingIndex
                     << " batch=" << report.batch << " sample=" << index
                     << " channel=" << channel << " actual=" << actual[channel]
                     << " expected=" << expectedValues[channel]
@@ -238,7 +247,7 @@ void VerifyCreativeSelectiveBatch(
             FO4HDR_WARP_CHECK(Binary16ToFloat(actualHalf) <= 65504.0F);
             FO4HDR_WARP_CHECK(error <= 2.0e-5);
             FO4HDR_WARP_CHECK(distance <= 2U);
-            const bool exactIdentity = !selectivePrepared.effectiveActive ||
+            const bool exactIdentity = !perHuePrepared.effectiveActive ||
                 (input.red == input.green && input.green == input.blue);
             if (exactIdentity)
                 FO4HDR_WARP_CHECK(actual[channel] == expectedValues[channel]);
@@ -318,7 +327,7 @@ public:
         VerifyDesaturation();
         VerifyOversaturation();
         VerifyAdaptation();
-        VerifySelectiveColor();
+        VerifyPerHue();
         VerifyOperators();
     }
 
@@ -337,9 +346,9 @@ private:
     static constexpr float uiWhite = 300.0F;
     static constexpr std::array toneMappers{
         TestedToneMapper::aces2, TestedToneMapper::agX,
-        TestedToneMapper::gt7};
+        TestedToneMapper::gt7, TestedToneMapper::openDrt};
     static constexpr std::array algorithmNames{
-        "ACES2", "AgX", "GT7"};
+        "ACES2", "AgX", "GT7", "OpenDRT"};
     Device& device;
     ID3D11VertexShader* vertexShader;
     ID3D11SamplerState* sceneSampler;
@@ -351,6 +360,8 @@ private:
     Texture3D identityLut;
     ComPtr<ID3D11SamplerState> lutSampler;
     ComPtr<ID3D11PixelShader> shader;
+    // The plain and the contained hosted entry points of the same source.
+    std::array<ComPtr<ID3D11PixelShader>, 2> hostedShaders;
     LutConstants lutValues{};
     ComPtr<ID3D11Buffer> lutConstants;
     std::array<ID3D11ShaderResourceView*, 9> resources{};
@@ -388,6 +399,10 @@ private:
         lutSampler = CreateClampLinearSampler(*device.device.Get());
         shader = CreatePixelShader(
             *device.device.Get(), fo4hdr::generated::kCreativeGradeLut);
+        hostedShaders = {
+            CreatePixelShader(*device.device.Get(), fo4hdr::generated::kCreativeGradeLutHosted),
+            CreatePixelShader(*device.device.Get(),
+                fo4hdr::generated::kCreativeGradeLutHostedContained)};
         lutValues.values[1] = {1.0F, 0.0F, 0.0F, 0.0F};
         lutConstants = CreateConstantBuffer(
             *device.device.Get(), lutValues);
@@ -511,69 +526,56 @@ private:
         device.context->Unmap(gradedOutput.staging.Get(), 0);
     }
 
-    void VerifySelectiveColor()
+    void VerifyPerHue()
     {
         // Sample the shipping helper at mixed settings and geometric boundaries.
         // CPU reference inputs must match FP16 texture storage before comparison.
-        const auto selectiveCases = CreativeSelectiveCases();
+        const auto perHueCases = CreativePerHueCases();
 
-        const auto selectiveInputs = CreativeSelectiveInputs(corpus);
+        const auto perHueInputs = CreativePerHueInputs(corpus);
 
-        CreativeSelectiveReport selectiveReport{};
+        CreativePerHueReport perHueReport{};
         for (std::size_t settingIndex = 0;
-             settingIndex < selectiveCases.size(); ++settingIndex)
+             settingIndex < perHueCases.size(); ++settingIndex)
         {
-            fo4hdr::SelectiveColorPrepared selectivePrepared{};
-            FO4HDR_WARP_CHECK(fo4hdr::PrepareSelectiveColor(
-                selectiveCases[settingIndex], selectivePrepared));
-            auto selectiveConstants = ungradedSettings;
-            selectiveConstants.selectiveColorActive =
-                selectivePrepared.effectiveActive ? 1U : 0U;
-            for (std::size_t index = 0; index < selectivePrepared.regions.size(); ++index)
-                selectiveConstants.selectiveColorRegions[index] = {
-                    static_cast<float>(selectivePrepared.regions[index][0]),
-                    static_cast<float>(selectivePrepared.regions[index][1]),
-                    static_cast<float>(selectivePrepared.regions[index][2]), 0.0F};
-            selectiveConstants.selectiveColorPlaneA = {
-                static_cast<float>(selectivePrepared.planeA[0]),
-                static_cast<float>(selectivePrepared.planeA[1]),
-                static_cast<float>(selectivePrepared.planeA[2]), 0.0F};
-            selectiveConstants.selectiveColorPlaneB = {
-                static_cast<float>(selectivePrepared.planeB[0]),
-                static_cast<float>(selectivePrepared.planeB[1]),
-                static_cast<float>(selectivePrepared.planeB[2]), 0.0F};
-            const auto selectiveBuffer = CreateConstantBuffer(
-                *device.device.Get(), selectiveConstants);
-            for (std::size_t batch = 0; batch < selectiveInputs.size(); ++batch)
+            fo4hdr::PerHuePrepared perHuePrepared{};
+            FO4HDR_WARP_CHECK(fo4hdr::PreparePerHue(
+                perHueCases[settingIndex], perHuePrepared));
+            auto perHueConstants = ungradedSettings;
+            SetPerHueLanes(perHueConstants, perHuePrepared);
+            const auto perHueBuffer = CreateConstantBuffer(
+                *device.device.Get(), perHueConstants);
+            for (std::size_t batch = 0; batch < perHueInputs.size(); ++batch)
             {
-                const auto pixels = MakeFp16Pixels(selectiveInputs[batch]);
+                const auto pixels = MakeFp16Pixels(perHueInputs[batch]);
                 const D3D11_SUBRESOURCE_DATA inputData{
                     pixels.data(), static_cast<UINT>(sizeof(pixels)), 0};
-                const auto selectiveScene = CreateTexture(*device.device.Get(),
+                const auto perHueScene = CreateTexture(*device.device.Get(),
                     DXGI_FORMAT_R16G16B16A16_FLOAT,
                     D3D11_BIND_SHADER_RESOURCE, &inputData);
-                resources[0] = selectiveScene.srv.Get();
+                resources[0] = perHueScene.srv.Get();
                 DrawFullscreen(*device.context.Get(), { vertexShader, shader.Get(),
-                    lutConstants.Get(), selectiveBuffer.Get(), resources.data(),
+                    lutConstants.Get(), perHueBuffer.Get(), resources.data(),
                     static_cast<UINT>(resources.size()), samplers.data(),
                     static_cast<UINT>(samplers.size()), gradeTarget, 1});
                 device.context->CopyResource(
                     gradedOutput.staging.Get(), gradedOutput.texture.Get());
                 CheckHresult(device.context->Map(gradedOutput.staging.Get(), 0,
                     D3D11_MAP_READ, 0, &gradedMapped),
-                    "Map CreativeGradeLut selective-color output");
+                    "Map CreativeGradeLut per-hue output");
                 gradedValues = static_cast<const Float4*>(gradedMapped.pData);
-                selectiveReport.settingIndex = settingIndex;
-                selectiveReport.batch = batch;
-                VerifyCreativeSelectiveBatch(
-                    pixels, gradedValues, selectivePrepared, selectiveReport);
+                perHueReport.settingIndex = settingIndex;
+                perHueReport.batch = batch;
+                VerifyCreativePerHueBatch(
+                    pixels, gradedValues, perHuePrepared, perHueReport);
                 device.context->Unmap(gradedOutput.staging.Get(), 0);
             }
         }
         resources[0] = scene.srv.Get();
-        std::cout << "Selective Color: 160 shipping samples, max normalized error="
-            << selectiveReport.maximumNormalizedError << ", max FP16 ULP="
-            << selectiveReport.maximumHalfDistance << '\n';
+        std::cout << "Per Hue: " << perHueCases.size() * perHueInputs.size() * kWidth
+            << " shipping samples, max normalized error="
+            << perHueReport.maximumNormalizedError << ", max FP16 ULP="
+            << perHueReport.maximumHalfDistance << '\n';
     }
 
     void VerifyOperators()
@@ -613,8 +615,58 @@ private:
             VerifyCreativeOperatorPixels(values, {
                 toneMappers[modeIndex], algorithmNames[modeIndex], peak, uiWhite,
                 gradedScene, scenePixels});
+            std::array<std::array<float, 3>, kWidth> transport{};
+            for (std::size_t index = 0; index < kWidth; ++index)
+                for (std::size_t channel = 0; channel < 3; ++channel)
+                    transport[index][channel] = Binary16ToFloat(values[index][channel]);
             device.context->Unmap(output.staging.Get(), 0);
+            for (std::size_t variant = 0; variant < hostedShaders.size(); ++variant)
+                VerifyHostedVariant(toneMapConstants.Get(), transport, variant == 1);
         }
+    }
+
+    // The hosted entry points encode the same transport result for the host:
+    // signed gamma 2.2 BT.709, contained when the target stores no negatives.
+    void VerifyHostedVariant(ID3D11Buffer* toneMapConstants,
+        const std::array<std::array<float, 3>, kWidth>& transport, bool contained)
+    {
+        DrawFullscreen(*device.context.Get(), { vertexShader,
+            hostedShaders[contained ? 1 : 0].Get(), lutConstants.Get(), toneMapConstants,
+            resources.data(), static_cast<UINT>(resources.size()), samplers.data(),
+            static_cast<UINT>(samplers.size()), target, 1});
+        device.context->CopyResource(output.staging.Get(), output.texture.Get());
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        CheckHresult(device.context->Map(output.staging.Get(), 0, D3D11_MAP_READ, 0, &mapped),
+            "Map CreativeGradeLut hosted pixel-shader output");
+        const auto* values = static_cast<const std::array<std::uint16_t, 4>*>(mapped.pData);
+        const auto decode = [](double code) {
+            return std::copysign(std::pow(std::abs(code), 2.2), code);
+        };
+        for (std::size_t index = 0; index < kWidth; ++index) {
+            // The transport is relative to uiWhite, the host's paper white here.
+            const auto expected = fo4hdr::EncodeHostedScene({transport[index][0] * uiWhite,
+                transport[index][1] * uiWhite, transport[index][2] * uiWhite}, uiWhite, contained);
+            const std::array linear{decode(expected.red), decode(expected.green),
+                decode(expected.blue)};
+            const auto largest = std::max({1.0, std::abs(linear[0]), std::abs(linear[1]),
+                std::abs(linear[2])});
+            for (std::size_t channel = 0; channel < linear.size(); ++channel) {
+                const auto actual = static_cast<double>(Binary16ToFloat(values[index][channel]));
+                // Compared in linear light: the encode's slope is unbounded at zero.
+                const auto acceptable = std::abs(decode(actual) - linear[channel]) <= 3.0e-3 * largest;
+                if (!acceptable) {
+                    std::cerr << "CreativeGradeLut hosted parity: contained=" << contained
+                              << " sample=" << index << " channel=" << channel
+                              << " actual_linear=" << decode(actual)
+                              << " expected_linear=" << linear[channel] << '\n';
+                }
+                FO4HDR_WARP_CHECK(std::isfinite(actual));
+                FO4HDR_WARP_CHECK(!contained || actual >= 0.0);
+                FO4HDR_WARP_CHECK(acceptable);
+            }
+            FO4HDR_WARP_CHECK(values[index][3] == scenePixels[index][3]);
+        }
+        device.context->Unmap(output.staging.Get(), 0);
     }
 
 };

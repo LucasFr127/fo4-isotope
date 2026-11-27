@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #pragma once
 
+#include "FO4Isotope/config/HdrSettings.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 
 #include <memory>
@@ -49,21 +50,25 @@ inline constexpr double kAces2SdrPeakNits{100.0};
 
 // The pinned "J curve 2 + M curve 2" ACES-to-ACES Contrast LMT is applied in
 // AP0/D60 before a local ACES 2 shadow adaptation. Look strength blends the
-// AP0 input and LMT result; zero bypasses only the Look. The fixed adaptation
-// blends toward a recomputed zero-toe scalar response below internal 0.18,
-// before chroma/gamut processing. A fixed-width gamut shoulder removes the
+// AP0 input and LMT result; zero bypasses only the Look. The adaptation
+// blends toward a recomputed zero-toe scalar response, bounded by a fixed
+// power-curve shadow ceiling, below internal 0.18, before chroma/gamut
+// processing; Shadow Lift scales that lift in EV, so 0 keeps ACES 2's own
+// shadows and 1 the full lift. A fixed-width gamut shoulder removes the
 // reference reach/gamut crossing discontinuity. Direct Academy APIs stay unchanged.
 // Input/output units and containment rules otherwise match the direct ACES2
 // functions. Invalid strength fails black.
 [[nodiscard]] LinearRgb EvaluateAdaptedAces2LutNits(
     const Aces2Transform& transform,
     LinearRgb sceneLinearBt709,
-    double lookStrength = 1.0) noexcept;
+    double lookIntensity = 1.0,
+    double shadowLift = kDefaultAcesShadowLift) noexcept;
 
 [[nodiscard]] LinearRgb MapAdaptedAces2ToBt2020Nits(
     const Aces2Transform& transform,
     LinearRgb sceneLinearBt709,
-    double lookStrength = 1.0) noexcept;
+    double lookIntensity = 1.0,
+    double shadowLift = kDefaultAcesShadowLift) noexcept;
 
 // Diagnostic context-specific geometry, independent of LUT interpolation error.
 // The reference RemapM discontinuity is gamutMinusReach == 0 with positive
@@ -83,7 +88,8 @@ struct Aces2CompressionBoundary
 [[nodiscard]] Aces2CompressionBoundary EvaluateAdaptedAces2CompressionBoundary(
     const Aces2Transform& transform,
     LinearRgb sceneLinearBt709,
-    double lookStrength = 1.0) noexcept;
+    double lookIntensity = 1.0,
+    double shadowLift = kDefaultAcesShadowLift) noexcept;
 
 // Convenience reference wrapper. Production LUT generation should retain the
 // peak-specific context returned by CreateAces2Transform.

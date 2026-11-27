@@ -194,27 +194,27 @@ void TestProductionDefaultResponse()
     };
     constexpr std::array references{
         Reference{418.0, -6,
-            {0.18079879, 0.1807987891, 0.1807987868}},
+            {0.2588269205, 0.2588269194, 0.2588269161}},
         Reference{418.0, -4,
-            {1.089122075, 1.089122071, 1.089122058}},
+            {1.46734441, 1.467344404, 1.467344388}},
         Reference{418.0, -2,
-            {6.271933741, 6.271933714, 6.271933639}},
+            {7.532645114, 7.532645085, 7.532645003}},
         Reference{418.0, 0,
-            {36.54000045, 36.54000032, 36.53999992}},
+            {36.5400004, 36.54000028, 36.53999993}},
         Reference{418.0, 2,
-            {139.9818959, 139.9818957, 139.9818949}},
+            {126.1030583, 126.1030581, 126.1030574}},
         Reference{1000.0, -6,
-            {0.1856417662, 0.1856417653, 0.185641763}},
+            {0.2640603766, 0.2640603754, 0.2640603721}},
         Reference{1000.0, -4,
-            {1.094696211, 1.094696207, 1.094696194}},
+            {1.472611436, 1.47261143, 1.472611414}},
         Reference{1000.0, -2,
-            {6.273966936, 6.27396691, 6.273966835}},
+            {7.534219492, 7.534219464, 7.534219381}},
         Reference{1000.0, 0,
-            {36.54000045, 36.54000032, 36.53999992}},
+            {36.5400004, 36.54000028, 36.53999993}},
         Reference{1000.0, 2,
-            {192.6212656, 192.6212651, 192.6212637}}
+            {163.4619168, 163.4619164, 163.4619152}}
     };
-    FO4HDR_CHECK(ToneMapperParameters{}.agxContrast == 2.7);
+    FO4HDR_CHECK(ToneMapperParameters{}.agxContrast == 2.4);
     for (const auto& reference : references)
     {
         const auto input = 0.18 * std::exp2(reference.stops);
@@ -233,7 +233,7 @@ void TestFiniteContainedResponse()
         LinearRgb{8.0, 0.0, 0.0}, LinearRgb{0.0, 8.0, 0.0},
         LinearRgb{0.0, 0.0, 8.0}, LinearRgb{16.0, 2.0, 0.1}
     };
-    for (const auto peak : {400.0, 418.0, 1000.0, 2000.0})
+    for (const auto peak : {300.0, 400.0, 418.0, 1000.0, 2000.0, 4000.0})
     {
         double previous{-1.0};
         for (const auto sample :
@@ -257,7 +257,7 @@ void TestFiniteContainedResponse()
         {nan, -infinity, infinity}, 1000.0);
     CheckContainedRgb(sanitized, 1000.0);
     for (const auto peak :
-         {nan, infinity, -infinity, 0.0, 399.0, 2001.0})
+         {nan, infinity, -infinity, 0.0, 299.0, 4001.0})
     {
         FO4HDR_CHECK(!CreateAgxTransform(peak));
         CheckRgb(ApplyAgxDisplayGamut({1.0, 1.0, 1.0}, peak), {}, 0.0);
@@ -305,7 +305,7 @@ void CheckParameterCorner(double peak, const ToneMapperParameters& parameters)
 
 void TestParameterCorners()
 {
-    for (const auto peak : {400.0, 1000.0, 2000.0})
+    for (const auto peak : {300.0, 400.0, 1000.0, 2000.0, 4000.0})
         for (const auto middleGrayEv :
              {kMinimumAgxMiddleGrayEv, kMaximumAgxMiddleGrayEv})
             for (const auto contrast :
@@ -347,7 +347,7 @@ void TestPreparedTransformParity()
         LinearRgb{0.0, 4.0, 0.25}, LinearRgb{16.0, 2.0, 0.1},
         LinearRgb{65504.0, 1.0, 0.001}
     };
-    for (const auto peak : {400.0, 418.0, 1000.0, 2000.0})
+    for (const auto peak : {300.0, 400.0, 418.0, 1000.0, 2000.0, 4000.0})
     {
         const auto parameters = PreparedParityParameters(peak);
         const auto transform = CreateAgxTransform(peak, parameters);
@@ -497,7 +497,9 @@ void TestProductionGamutContainment()
 
 void TestProductionGamutBoundariesAndContinuity()
 {
-    const auto transform = CreateAgxTransform(1000.0);
+    // The boundary vectors are AgX's at Curve Contrast 2.7, where this red's blue
+    // falls below zero and this yellow passes the peak.
+    const auto transform = CreateAgxTransform(1000.0, {.agxContrast = 2.7});
     FO4HDR_CHECK(transform.has_value());
     if (!transform) return;
     CheckGamutBoundaryVectors(*transform);
@@ -586,11 +588,11 @@ struct SdrLuminanceReference
 constexpr ToneMapperParameters kMovedSdrParameters{
     .agxMiddleGrayEv = -0.5, .agxContrast = 2.2, .agxHdrPurity = 0.6};
 constexpr std::array kSdrLuminanceReferences{
-    SdrLuminanceReference{{}, {4.0, 1.0, 0.25}, 130.61534798386344},
-    SdrLuminanceReference{{}, {0.0, 1.0, 0.0}, 94.53941924210045},
-    SdrLuminanceReference{{}, {1.0, 0.0, 0.0}, 37.10386663805216},
-    SdrLuminanceReference{{}, {20.0, 0.0, 0.0}, 160.7056319159436},
-    SdrLuminanceReference{{}, {0.02, 0.05, 0.01}, 5.0998089375788265},
+    SdrLuminanceReference{{}, {4.0, 1.0, 0.25}, 124.26219394920354},
+    SdrLuminanceReference{{}, {0.0, 1.0, 0.0}, 89.178226637334021},
+    SdrLuminanceReference{{}, {1.0, 0.0, 0.0}, 36.758986312961561},
+    SdrLuminanceReference{{}, {20.0, 0.0, 0.0}, 155.61002386381438},
+    SdrLuminanceReference{{}, {0.02, 0.05, 0.01}, 6.2107675160710034},
     SdrLuminanceReference{kMovedSdrParameters, {4.0, 1.0, 0.25}, 101.97742133616698},
     SdrLuminanceReference{kMovedSdrParameters, {1.0, 0.0, 0.0}, 27.17066478167192},
     SdrLuminanceReference{kMovedSdrParameters, {0.02, 0.05, 0.01}, 5.027639397119497}};
@@ -626,7 +628,7 @@ void TestSdrConfiguration()
     for (const auto& expected : kSdrLuminanceReferences)
         CheckSdrReferenceColor(expected);
     // Shoulder Power has no SDR effect and Middle Gray can only fall; Middle
-    // Gray, Curve Contrast and Color Response act.
+    // Gray, Curve Contrast and Purity act.
     FO4HDR_CHECK(SdrResponseDifference({.agxHdrShoulderPower = kMinimumAgxHdrShoulderPower},
         {.agxHdrShoulderPower = kMaximumAgxHdrShoulderPower}) == 0.0);
     FO4HDR_CHECK(!CreateSdrAgxTransform({.agxMiddleGrayEv = 0.01}));

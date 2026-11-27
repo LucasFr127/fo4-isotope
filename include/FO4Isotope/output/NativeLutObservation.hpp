@@ -32,7 +32,6 @@ enum class ImageSpaceObservationStatus : std::uint8_t
     waiting,
     matched,
     catalogUnavailable,
-    differentThread,
     unqualifiedSource,
     overrideActive,
     stale,

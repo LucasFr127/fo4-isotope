@@ -2,11 +2,14 @@
 
 #include "DisplayDiscovery.hpp"
 
+#include "FO4Isotope/graphics/HdrRenderer.hpp"
+
 #include <wrl/client.h>
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cwchar>
+#include <optional>
 #include <span>
 
 namespace fo4hdr {
@@ -102,6 +105,56 @@ void ReadDisplayConfiguration(DisplayCapabilities& capabilities) noexcept
     ReadDisplayWhite(*selected, capabilities);
 }
 
+// Visits one adapter's outputs; false when enumeration or a visit failed.
+template <class Visit>
+[[nodiscard]] bool VisitAdapterOutputs(IDXGIAdapter1& adapter, Visit& visit) noexcept
+{
+    for (UINT outputIndex = 0; outputIndex < 64; ++outputIndex)
+    {
+        ComPtr<IDXGIOutput> output;
+        const auto result = adapter.EnumOutputs(outputIndex, &output);
+        if (result == DXGI_ERROR_NOT_FOUND) return true;
+        if (FAILED(result) || !output) return false;
+        if (!visit(output)) return false;
+    }
+    return false;
+}
+
+// The presenting device need not drive the window's monitor, so every adapter's
+// outputs are visited.
+template <class Visit>
+[[nodiscard]] bool VisitOutputs(IDXGIFactory1& factory, Visit&& visit) noexcept
+{
+    for (UINT adapterIndex = 0; adapterIndex < 32; ++adapterIndex)
+    {
+        ComPtr<IDXGIAdapter1> adapter;
+        const auto result = factory.EnumAdapters1(adapterIndex, &adapter);
+        if (result == DXGI_ERROR_NOT_FOUND) return true;
+        if (FAILED(result) || !adapter) return false;
+        if (!VisitAdapterOutputs(*adapter.Get(), visit)) return false;
+    }
+    return false;
+}
+
+// Read before the game window exists, so every attached display counts.
+struct WindowsHdrSearch
+{
+    bool attached{};
+    bool hdr{};
+
+    bool ConsiderOutput(const ComPtr<IDXGIOutput>& output) noexcept
+    {
+        ComPtr<IDXGIOutput6> output6;
+        DXGI_OUTPUT_DESC1 description{};
+        if (FAILED(output.As(&output6))) return false;
+        if (FAILED(output6->GetDesc1(&description))) return false;
+        if (!description.AttachedToDesktop) return true;
+        attached = true;
+        hdr = hdr || description.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+        return true;
+    }
+};
+
 struct DisplayOutputSearch
 {
     RECT bounds{};
@@ -121,33 +174,6 @@ struct DisplayOutputSearch
         candidate.known = SUCCEEDED(output.As(&output6)) && output6 &&
             SUCCEEDED(output6->GetDesc1(&candidate.description));
         return true;
-    }
-
-    bool ReadOutputs(IDXGIAdapter1* adapter) noexcept
-    {
-        for (UINT outputIndex = 0; outputIndex < 64; ++outputIndex)
-        {
-            ComPtr<IDXGIOutput> output;
-            const auto result = adapter->EnumOutputs(outputIndex, &output);
-            if (result == DXGI_ERROR_NOT_FOUND) return true;
-            if (FAILED(result) || !output) return false;
-            if (!ConsiderOutput(output)) return false;
-        }
-        return false;
-    }
-
-    bool ReadAdapters() noexcept
-    {
-        // The presenting device need not drive the window's monitor.
-        for (UINT adapterIndex = 0; adapterIndex < 32; ++adapterIndex)
-        {
-            ComPtr<IDXGIAdapter1> adapter;
-            const auto result = g_displayFactory->EnumAdapters1(adapterIndex, &adapter);
-            if (result == DXGI_ERROR_NOT_FOUND) return true;
-            if (FAILED(result) || !adapter) return false;
-            if (!ReadOutputs(adapter.Get())) return false;
-        }
-        return false;
     }
 
     bool Publish() noexcept
@@ -192,11 +218,29 @@ bool BeginDisplayDiscovery(HMONITOR monitor, bool factoryCurrent) noexcept
     if (!BeginDisplayDiscovery(monitor, factoryCurrent)) return false;
     DisplayOutputSearch search;
     if (monitor == nullptr || !GetWindowRect(window, &search.bounds)) return false;
-    if (!search.ReadAdapters()) return false;
+    const auto consider = [&search](const ComPtr<IDXGIOutput>& output) noexcept {
+        return search.ConsiderOutput(output);
+    };
+    if (!VisitOutputs(*g_displayFactory.Get(), consider)) return false;
     return search.Publish();
 }
 
 }  // namespace
+
+std::optional<bool> AnyDisplayReportsHdr10() noexcept
+{
+    ComPtr<IDXGIFactory1> factory;
+    if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return std::nullopt;
+    WindowsHdrSearch search;
+    const auto consider = [&search](const ComPtr<IDXGIOutput>& output) noexcept {
+        return search.ConsiderOutput(output);
+    };
+    const auto complete = VisitOutputs(*factory.Get(), consider);
+    if (search.hdr) return true;
+    // A display left unread may be the one in HDR.
+    if (!complete || !search.attached) return std::nullopt;
+    return false;
+}
 
 [[nodiscard]] bool RefreshDisplayCapabilities(HWND window) noexcept
 {

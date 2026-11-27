@@ -57,6 +57,18 @@ ForceHdrSwapChainFailure=0
 )ini";
 }
 
+[[nodiscard]] inline PluginConfigurationResult ParseWith(std::string_view extra)
+{
+    return ParsePluginConfiguration(MinimalProductionConfiguration() + std::string(extra));
+}
+
+// The repairs extra text adds to those of the minimal configuration.
+[[nodiscard]] inline std::int64_t ExtraRepairs(std::string_view extra, ConfigurationRepairKind kind)
+{
+    const auto baseline = RepairCount(ParsePluginConfiguration(MinimalProductionConfiguration()), kind);
+    return static_cast<std::int64_t>(RepairCount(ParseWith(extra), kind)) - baseline;
+}
+
 [[nodiscard]] inline std::string ExtendedProductionConfiguration()
 {
     auto text = MinimalProductionConfiguration();
@@ -64,6 +76,9 @@ ForceHdrSwapChainFailure=0
 VideoWhiteNits=250
 [Image]
 Contrast=-25
+ShadowContrast=-20
+HighlightContrast=35
+ContrastMidpointEV=0.5
 Blacks=-40
 Highlights=50
 Shadows=-75
@@ -71,25 +86,48 @@ Saturation=125
 HighlightSaturation=40
 Temperature=20
 Tint=-30
+SaturationMethod=Perceptual
+ColorBoost=30
+Density=40
+DensityRange=-50
+SplitToneShadowHue=200
+SplitToneShadowStrength=25
+SplitToneHighlightHue=45
+SplitToneHighlightStrength=35
+SplitToneBalance=10
+OffsetRed=0.01
+PowerGreen=1.2
+SlopeBlue=0.9
 ColorGradingMethod=Affine
 ColorGradingCurve=sRGB
 GradeTransfer=PreserveHDRColor
 [Effects]
-VanillaColorGradingStrength=60
+VanillaColorGradingLuminance=60
+VanillaColorGradingColor=45
 FallbackGradeLuminance=75
 FallbackGradeColor=40
 BloomStrength=75
+[PerHue]
+HueRange=30
+SaturationMask=-40
+ValueMask=60
 [ACES2]
-ContrastLookStrength=0.25
+LookIntensity=0.25
+ShadowLift=0.75
 [AgX]
 MiddleGrayOffsetEV=-0.25
 Contrast=2.9
-ColorResponse=0.6
+Purity=0.6
 ShoulderPower=2.1
 [GT7]
 ToeStrength=1.4
 ShoulderStart=0.55
 ColorBlend=0.25
+[OpenDRT]
+MiddleGrayNits=18.5
+Contrast=1.45
+ShadowToe=0.02
+Purity=0.75
 )ini";
     return text;
 }

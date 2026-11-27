@@ -10,12 +10,18 @@
 #include <iostream>
 #include <string_view>
 #include <tuple>
+#include <utility>
 
 namespace fo4hdr::tests::gpu {
 
 constexpr auto kSectionNames = std::to_array<std::string_view>({
     "operator-lut",
     "sdr-operator-recommendations",
+    "operator-lut-edges",
+    "operator-lut-peaks",
+    "hdr-operator-recommendations",
+    "agx-look-recommendations",
+    "opendrt-look-recommendations",
     "context-query-safety",
 #if !defined(FO4HDR_DISABLE_FRAME_TRACE)
     "frame-trace",
@@ -37,6 +43,17 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "ui-relative-temporal-gt7",
     "gt7-official-reference",
 });
+
+// LUT-size qualification runs; --operator limits them to one operator's tables.
+using QualificationRun = int (*)(ID3D11Device&, ID3D11DeviceContext&, std::string_view);
+constexpr std::array<std::pair<std::string_view, QualificationRun>, 6> kQualificationRuns{{
+    {"sdr-operator-recommendations", SweepSdrOperatorRecommendations},
+    {"operator-lut-edges",
+        [](ID3D11Device&, ID3D11DeviceContext&, std::string_view only) { return SearchOperatorLutEdges(only); }},
+    {"operator-lut-peaks", VerifyOperatorLutPeaks},
+    {"hdr-operator-recommendations", SweepHdrOperatorRecommendations},
+    {"agx-look-recommendations", SweepAgxLookRecommendations},
+    {"opendrt-look-recommendations", SweepOpenDrtLookRecommendations}}};
 
 const char* SectionOutcome(int failuresBefore, int skipsBefore)
 {
@@ -81,16 +98,32 @@ struct ShippingShaderRun
     {
         return !options.filtering || std::find(kSectionNames.begin(), kSectionNames.end(), options.filter) != kSectionNames.end();
     }
+    // An operator selects tables only in a qualification run, and each look sweep
+    // has only its own operator's.
+    bool OperatorSelectionApplies() const
+    {
+        if (options.operatorName.empty()) return true;
+        const auto qualification = std::ranges::find(kQualificationRuns, options.filter,
+            &std::pair<std::string_view, QualificationRun>::first) != kQualificationRuns.end();
+        return qualification && (options.filter != "agx-look-recommendations" || options.operatorName == "AgX") &&
+            (options.filter != "opendrt-look-recommendations" || options.operatorName == "OpenDRT");
+    }
+    // LUT-size qualification runs only when named.
+    void RunQualification(Device& device)
+    {
+        for (const auto& run : kQualificationRuns)
+            if (options.filter == run.first)
+                RunSection(options.filter, run.first, [&] {
+                    g_failures += run.second(*device.device.Get(), *device.context.Get(), options.operatorName);
+                });
+    }
     void RunDefault(Device& device)
     {
         RunSection(options.filter, "operator-lut", [&] {
             g_failures += VerifyOperatorLutSampling(
                 *device.device.Get(), *device.context.Get(), false);
         });
-        if (options.filter == "sdr-operator-recommendations")
-            RunSection(options.filter, "sdr-operator-recommendations", [&] {
-                g_failures += SweepSdrOperatorRecommendations(*device.device.Get(), *device.context.Get());
-            });
+        RunQualification(device);
         RunSection(options.filter, "context-query-safety", VerifyContextQuerySafety);
         RunSection(options.filter, "module-exports", VerifyLoadedModuleExports);
 #if !defined(FO4HDR_DISABLE_FRAME_TRACE)
@@ -153,7 +186,7 @@ struct ShippingShaderRun
     {
         std::cout << "[ SUITE START ] shipping-shaders" << std::endl;
         try {
-            auto device = CreateDevice(options.hardware, options.debugLayer);
+            auto device = CreateDevice(options.hardware, options.debugLayer, options.AdapterIndex());
             RunSelected(device);
             if (options.debugLayer) CheckDebugMessages(device);
         } catch (const std::exception& error) {
@@ -182,6 +215,10 @@ struct ShippingShaderRun
                 g_failures += VerifyOperatorLutSampling(
                     *device.device.Get(), *device.context.Get(), true);
             });
+        }
+        else if (options.gradeBenchmark)
+        {
+            RunSection({}, "creative-grade", [&] { BenchmarkCreativeGrade(device); });
         }
         else
         {
@@ -216,6 +253,10 @@ struct ShippingShaderRun
         {
             return ReportBenchmark("Operator LUT");
         }
+        if (options.gradeBenchmark)
+        {
+            return ReportBenchmark("Creative grade");
+        }
         return ReportSuccess();
     }
     int ReportBenchmark(std::string_view name) const
@@ -248,7 +289,7 @@ struct ShippingShaderRun
             return 0;
         }
         std::cout << "shipping HDR10, ACES 2, "
-                     "AgX, GT7, CreativeGradeLut, UI, Video, FXAA, "
+                     "AgX, GT7, OpenDRT, CreativeGradeLut, UI, Video, FXAA, "
                      "and both temporal variants passed on "
                   << AdapterName() << '\n';
         return 0;
@@ -269,6 +310,11 @@ int main(int argumentCount, char** arguments)
     }
     if (!run.KnownFilter()) {
         std::cerr << "Unknown test section: " << run.options.filter << '\n';
+        return 2;
+    }
+    if (!run.OperatorSelectionApplies()) {
+        std::cerr << "--operator " << run.options.operatorName << " selects no tables in section "
+                  << run.options.filter << ".\n";
         return 2;
     }
     run.Execute();

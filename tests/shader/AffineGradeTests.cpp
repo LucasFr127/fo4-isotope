@@ -5,7 +5,7 @@
 #include "reference/ShaderReference.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
 #include "reference/NativeGradeReference.hpp"
-#include "FO4Isotope/output/SelectiveColor.hpp"
+#include "FO4Isotope/output/PerHue.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -228,7 +228,8 @@ template <class Render>
 void VerifyAffineOperators(Device& device, const Render& render,
     ToneMapConstants& settings, const AffineOperatorTest& test)
 {
-    for (const auto mapper : {TestedToneMapper::aces2, TestedToneMapper::agX, TestedToneMapper::gt7}) {
+    for (const auto mapper : {TestedToneMapper::aces2, TestedToneMapper::agX, TestedToneMapper::gt7,
+             TestedToneMapper::openDrt}) {
         const auto algorithm = ProductionAlgorithm(mapper);
         const auto op = CreateOperatorLut(*device.device.Get(), algorithm, 1000);
         settings.productionMode = ProductionMode(mapper);
@@ -236,16 +237,16 @@ void VerifyAffineOperators(Device& device, const Render& render,
         settings.shadowsEv = -0.5F;
         settings.blacksStrength = -0.25F;
         settings.saturation = 0.8F;
-        fo4hdr::SelectiveColorSettings selective{};
-        selective.enabled = true;
-        selective.regions[0] = {8, 125, 20};
-        fo4hdr::SelectiveColorPrepared sc{};
-        FO4HDR_WARP_CHECK(fo4hdr::PrepareSelectiveColor(selective, sc));
-        settings.selectiveColorActive = sc.effectiveActive ? 1U : 0U;
+        fo4hdr::PerHueSettings perHue{};
+        perHue.enabled = true;
+        perHue.regions[0] = {8, 125, 20};
+        fo4hdr::PerHuePrepared sc{};
+        FO4HDR_WARP_CHECK(fo4hdr::PreparePerHue(perHue, sc));
+        settings.perHueActive = sc.effectiveActive ? 1U : 0U;
         for (std::size_t i = 0; i < sc.regions.size(); ++i)
-            settings.selectiveColorRegions[i] = {static_cast<float>(sc.regions[i][0]), static_cast<float>(sc.regions[i][1]), static_cast<float>(sc.regions[i][2]), 0};
-        settings.selectiveColorPlaneA = {static_cast<float>(sc.planeA[0]), static_cast<float>(sc.planeA[1]), static_cast<float>(sc.planeA[2]), 0};
-        settings.selectiveColorPlaneB = {static_cast<float>(sc.planeB[0]), static_cast<float>(sc.planeB[1]), static_cast<float>(sc.planeB[2]), 0};
+            settings.perHueRegions[i] = {static_cast<float>(sc.regions[i][0]), static_cast<float>(sc.regions[i][1]), static_cast<float>(sc.regions[i][2]), 0};
+        settings.perHuePlaneA = {static_cast<float>(sc.planeA[0]), static_cast<float>(sc.planeA[1]), static_cast<float>(sc.planeA[2]), 0};
+        settings.perHuePlaneB = {static_cast<float>(sc.planeB[0]), static_cast<float>(sc.planeB[1]), static_cast<float>(sc.planeB[2]), 0};
         settings.vanillaGradeStrength = 1;
         const auto actual = render(test.shader, kReferenceGradeCorpus, settings, op.srv.Get());
         settings.vanillaGradeStrength = 0;
@@ -783,7 +784,7 @@ void VerifyNativeGradeColorChain(Device& device,
     std::array<ID3D11SamplerState*, 8> samplers{sceneSampler,nullptr,nullptr,
         shaders.linear.Get(),shaders.linear.Get(),shaders.linear.Get(),shaders.linear.Get(),shaders.linear.Get()};
     for (const auto mapper : {TestedToneMapper::aces2, TestedToneMapper::agX, TestedToneMapper::gt7})
-    for (const float peak : {400.0F, 1000.0F, 2000.0F}) {
+    for (const float peak : {300.0F, 1000.0F, 4000.0F}) {
         const auto algorithm = ProductionAlgorithm(mapper);
         const auto operatorLut = CreateOperatorLut(*device.device.Get(), algorithm, peak);
         const auto aces = CreateNativeGradeOracle(mapper, peak);
@@ -845,12 +846,15 @@ struct NativeGradeDraw
     ID3D11SamplerState* sampler;
     Texture& output;
     const Texture& scene;
-    std::array<Float4, kWidth> Run(float strength, float luminanceRemoval, float colorRemoval)
+    std::array<Float4, kWidth> Run(float strength, float luminanceRemoval, float colorRemoval,
+        std::array<float, 2> master = {})
     {
         ToneMapConstants settings{0, 1000, 203, 203, 1, 203, 0, 0};
         settings.vanillaGradeStrength = strength;
-        settings.selectiveColorPlaneA.alpha = luminanceRemoval;
-        settings.selectiveColorPlaneB.alpha = colorRemoval;
+        settings.perHuePlaneA.alpha = luminanceRemoval;
+        settings.perHuePlaneB.alpha = colorRemoval;
+        settings.gradeLuminanceRemoval = master[0];
+        settings.gradeColorRemoval = master[1];
         const auto constants = CreateConstantBuffer(*device.device.Get(), settings);
         std::array<ID3D11ShaderResourceView*, 8> resources{
             scene.srv.Get(), nullptr, nullptr, prepared.preblendSrv.Get(),
@@ -1044,6 +1048,12 @@ void VerifyNativeVanillaGradeRemoval(Device& device)
         const auto neutralized = render(1, 0, 1);
         const auto restored = render(1, 1, 0);
         CheckNativeGradeCorners({baseline, neutralized, restored}, corpus, weights[1] == 1);
+        // Grade Luminance and Grade Color keep their share of the Fallback
+        // Grade's 0.35 and 0.65, so 0.4 and 0.6 blend as 0.61 and 0.86.
+        const auto master = rendering.Run(1, 0.35F, 0.65F, {0.4F, 0.6F});
+        for (std::size_t index = 0; index < kWidth; ++index)
+            CheckNativeRemovalPixel(
+                {corpus[index], baseline[index], master[index], {0.61F, 0.86F}, index});
     }
 }
 

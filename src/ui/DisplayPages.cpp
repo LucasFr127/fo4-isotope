@@ -3,13 +3,15 @@
 #include "SettingsPages.hpp"
 
 #include "SettingsStatus.hpp"
-#include "ToneMapperRecommendations.hpp"
+#include "FO4Isotope/output/Hdr10Color.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <optional>
+#include <span>
 #include <string>
 
 namespace fo4hdr {
@@ -18,8 +20,9 @@ namespace {
 using enum ProductionToneMapperAlgorithm;
 using Text = std::array<char, 256>;
 
-constexpr double kMinimumPeakNits{400.0}, kMaximumPeakNits{2000.0};
-constexpr double kMinimumWhiteNits{100.0}, kMaximumWhiteNits{300.0};
+// Both white levels share one range; a commit keeps each at or below the peak.
+constexpr SliderRange kWhiteRange{kMinimumUiPaperWhiteNits, kMaximumUiPaperWhiteNits, "%.0f nits", 1.0,
+    Publish::whileDragging};
 constexpr auto kDisplayDescription = "The display the game runs on, as Windows reports it.";
 
 [[nodiscard]] HdrSettings& Draft() noexcept { return *CurrentSettingsFrame().draft; }
@@ -37,65 +40,83 @@ constexpr auto kDisplayDescription = "The display the game runs on, as Windows r
     return text;
 }
 
-// The SDR menu shows why HDR is off and whether the color controls act; HDR has no notes.
-[[nodiscard]] StatusList OutputMessages() noexcept
+struct RestartSwitch
 {
-    const auto& view = View();
-    StatusList messages{};
-    if (!view.sdrMode) return messages;
-    // An SDR display is a normal setup; its note only points at the HDR switch.
-    messages[0] = {SdrModeReasonText(view),
-        view.sdrModeReason == SdrModeReason::displayNotHdr10 ? StatusSeverity::info :
-            StatusSeverity::warning};
-    messages[1] = view.enbDetected ? StatusMessage{"ENB is installed, so the color settings have no "
-            "effect and ENB's own effects stay intact.", StatusSeverity::warning} :
-        view.sdrControlsUnavailable ? StatusMessage{"The SDR color settings are unavailable this "
-            "session because their shaders could not be built. Restart the game to retry.",
-            StatusSeverity::error} :
-        StatusMessage{"SDR output is active. The color settings apply to the game's SDR image."};
-    return messages;
+    FieldText text;
+    bool HdrInterfaceSettings::* flag;
+    bool defaultValue;
+    // The row's note for the saved value; its text is null when there is none.
+    StatusMessage (*status)(bool value, const SettingsMenuView& view) noexcept;
+};
+
+// These switches are the interface draft's, not the color profile's, and apply at the next start.
+void AddRestartSwitch(SettingsPageBuilder& page, const RestartSwitch& control)
+{
+    const auto flag = control.flag;
+    const auto status = control.status;
+    dmui::SettingDescriptor setting{.id = control.text.id, .label = control.text.label,
+        .description = control.text.description,
+        .control = dmui::CheckboxSettingControl{}, .defaultValue = control.defaultValue};
+    setting.binding = dmui::BindSetting(
+        [flag] { return CurrentSettingsFrame().interfaceDraft->*flag; },
+        [flag](bool enabled) { return CurrentSettingsFrame().interfaceDraft->*flag = enabled; });
+    setting.isModified = [flag, defaultValue = control.defaultValue] {
+        return CurrentSettingsFrame().interfaceDraft->*flag != defaultValue;
+    };
+    setting.isDirty = [flag] {
+        const auto& frame = CurrentSettingsFrame();
+        return frame.interfaceDraft->*flag != frame.sessionInterface.*flag;
+    };
+    setting.resolveFeedback = [flag, status]() -> std::optional<dmui::FieldFeedback> {
+        const auto note = status(CurrentSettingsFrame().interfaceDraft->*flag, View());
+        if (note.text == nullptr) return std::nullopt;
+        return dmui::FieldFeedback{FeedbackSeverity(note.severity), note.text};
+    };
+    (void)page.Custom(std::move(setting), [flag] {
+        auto& frame = CurrentSettingsFrame();
+        frame.interfaceDraft->*flag = frame.sessionInterface.*flag;
+    });
 }
 
-// HdrEnabled is the interface draft's, not the color profile's, and applies at the next start.
 void AddHdrRequest(SettingsPageBuilder& page)
 {
     page.Group("hdr", "HDR", "circle-half");
-    dmui::SettingDescriptor setting{.id = "hdr-enabled", .label = "Enable HDR",
-        .description = "Uses HDR10 output on an HDR display with Windows HDR on. "
-            "Applies after a restart.",
-        .control = dmui::CheckboxSettingControl{}, .defaultValue = true};
-    setting.binding = dmui::BindSetting(
-        [] { return *CurrentSettingsFrame().hdrEnabled; },
-        [](bool enabled) { return *CurrentSettingsFrame().hdrEnabled = enabled; });
-    setting.isModified = [] { return !*CurrentSettingsFrame().hdrEnabled; };
-    setting.isDirty = [] {
-        const auto& frame = CurrentSettingsFrame();
-        return *frame.hdrEnabled != frame.sessionHdrEnabled;
-    };
-    setting.resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
-        const auto* status = HdrRequestStatus(*CurrentSettingsFrame().hdrEnabled, View());
-        if (status == nullptr) return std::nullopt;
-        return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kWarning, status};
-    };
-    (void)page.Custom(std::move(setting), [] {
-        auto& frame = CurrentSettingsFrame();
-        *frame.hdrEnabled = frame.sessionHdrEnabled;
-    });
+    AddRestartSwitch(page, {{"hdr-enabled", "Enable HDR",
+        "Uses HDR10 output on an HDR display with Windows HDR on. Applies after a restart."},
+        &HdrInterfaceSettings::hdrEnabled, true, &HdrSwitchStatus});
 }
+
+void AddPresentation(SettingsPageBuilder& page)
+{
+    page.Group("presentation", "Presentation", "monitor-play");
+    AddRestartSwitch(page, {{"hosted-presentation", "Hosted Presentation",
+        "Lets Community Shaders present the game, including HDR output, upscaling and "
+        "frame generation. Isotope applies its tone mapping and color settings. "
+        "For HDR, also turn on Community Shaders' HDR Display. Applies after a restart."},
+        &HdrInterfaceSettings::hostedPresentation, false, &HostedSwitchStatus});
+}
+
+// Under hosted HDR the host owns the menu, HUD and video brightness; their rows
+// stay visible but disabled.
+[[nodiscard]] bool OwnsWhiteLevels() noexcept { return !View().hostedHdr; }
 
 void AddBrightness(SettingsPageBuilder& page)
 {
     page.Group("brightness", "Brightness", "sun");
     (void)page.Number({"display-peak", "Peak Brightness",
         "The brightest level highlights reach. Match your display's HDR peak."},
-        {kMinimumPeakNits, kMaximumPeakNits, "%.0f nits"},
+        {kMinimumDisplayPeakNits, kMaximumDisplayPeakNits, "%.0f nits"},
         [](HdrSettings& settings) -> double& { return settings.displayPeakNits; });
-    (void)page.Number({"ui-white", "Menu & HUD White", "Brightness of white menus and HUD."},
-        {kMinimumWhiteNits, kMaximumWhiteNits, "%.0f nits", 1.0, Publish::whileDragging},
-        [](HdrSettings& settings) -> double& { return settings.uiPaperWhiteNits; });
-    (void)page.Number({"video-white", "Video White", "Brightness of white in videos."},
-        {kMinimumWhiteNits, kMaximumWhiteNits, "%.0f nits", 1.0, Publish::whileDragging},
-        [](HdrSettings& settings) -> double& { return settings.videoWhiteNits; });
+    page.Number({"ui-white", "Menu & HUD White", "Brightness of white menus and HUD."}, kWhiteRange,
+        [](HdrSettings& settings) -> double& { return settings.uiPaperWhiteNits; })
+        .isEnabled = OwnsWhiteLevels;
+    page.Number({"video-white", "Video White", "Brightness of white in videos."}, kWhiteRange,
+        [](HdrSettings& settings) -> double& { return settings.videoWhiteNits; })
+        .isEnabled = OwnsWhiteLevels;
+    page.Value({"host-paper-white", "Host Paper White",
+        "Community Shaders' Paper White. It sets menu and HUD brightness, not the scene's."},
+        [] { dmui::ui::TextUnformatted(Nits(View().hostPaperWhiteNits).data()); })
+        .isVisible = [] { return View().hostedHdr; };
 }
 
 void DrawDisplayName() noexcept
@@ -117,7 +138,7 @@ void DrawDisplayName() noexcept
 // Reported values are references; the actions copy them into the brightness settings.
 void AddInfo(SettingsPageBuilder& page)
 {
-    page.Group("info", "Info", "info");
+    page.Group("display-info", "Display Info", "info");
     (void)page.Value({"display-name", "Display Name", kDisplayDescription}, DrawDisplayName);
     const auto reported = [](float SettingsDisplayView::* nits) {
         return [nits] { dmui::ui::TextUnformatted(Nits(View().display.*nits).data()); };
@@ -136,16 +157,16 @@ void AddInfo(SettingsPageBuilder& page)
         reported(&SettingsDisplayView::sdrWhiteNits)).isVisible = [] { return View().display.known; };
     page.Action({"use-reported-peak", "Use Reported Peak",
         "Sets Peak Brightness to the reported peak, within the supported range."}, "Use", [] {
-            Draft().displayPeakNits = std::clamp(std::round(
-                static_cast<double>(View().display.peakNits)), kMinimumPeakNits, kMaximumPeakNits);
+            Draft().displayPeakNits = std::clamp(std::round(static_cast<double>(View().display.peakNits)),
+                kMinimumDisplayPeakNits, kMaximumDisplayPeakNits);
             RequestSettingsCommit();
         }, known(&SettingsDisplayView::peakNits));
     page.Action({"use-windows-sdr-white", "Use Windows SDR White",
         "Sets Menu & HUD White to the Windows SDR white, within the supported range."}, "Use", [] {
-            Draft().uiPaperWhiteNits = std::clamp(
-                static_cast<double>(View().display.sdrWhiteNits), kMinimumWhiteNits, kMaximumWhiteNits);
+            Draft().uiPaperWhiteNits = std::clamp(static_cast<double>(View().display.sdrWhiteNits),
+                kMinimumUiPaperWhiteNits, kMaximumUiPaperWhiteNits);
             RequestSettingsCommit();
-        }, known(&SettingsDisplayView::sdrWhiteNits));
+        }, known(&SettingsDisplayView::sdrWhiteNits)).isEnabled = OwnsWhiteLevels;
 }
 
 struct OperatorControl
@@ -155,39 +176,8 @@ struct OperatorControl
     SliderRange range;
 };
 
-// HDR descriptions name the measured range at the nearest tested peak, and
-// values outside it warn.
-void Recommend(dmui::SettingDescriptor& setting, const OperatorControl& control)
-{
-    const auto range = [parameter = control.parameter] {
-        const auto& settings = Draft();
-        return GetToneMapperRecommendedRange(
-            settings.productionAlgorithm, settings.displayPeakNits, parameter);
-    };
-    setting.resolveDescription = [range, description = std::string{control.text.description},
-                                     slider = control.range] {
-        const auto recommended = range();
-        if (!recommended.available) return description;
-        std::array<char, 32> minimum{}, maximum{};
-        std::snprintf(minimum.data(), minimum.size(), slider.format,
-            recommended.minimum * slider.displayScale);
-        std::snprintf(maximum.data(), maximum.size(), slider.format,
-            recommended.maximum * slider.displayScale);
-        Text text{};
-        std::snprintf(text.data(), text.size(), "%s\nRecommended at %.0f nits: %s to %s.",
-            description.c_str(), recommended.testedPeakNits, minimum.data(), maximum.data());
-        return std::string{text.data()};
-    };
-    setting.resolveFeedback = [range, parameter = control.parameter]()
-        -> std::optional<dmui::FieldFeedback> {
-        const auto* status = ToneMapperRecommendationStatus(
-            Draft().toneMapperParameters.*parameter, range());
-        if (status == nullptr) return std::nullopt;
-        return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kWarning, status};
-    };
-}
-
-// Only the selected operator's controls show; SDR has no recommendations.
+// Only the selected operator's controls show, for AgX and OpenDRT only with
+// their standard look.
 void AddOperatorControl(SettingsPageBuilder& page, ProductionToneMapperAlgorithm algorithm,
     const OperatorControl& control)
 {
@@ -195,8 +185,180 @@ void AddOperatorControl(SettingsPageBuilder& page, ProductionToneMapperAlgorithm
         [parameter = control.parameter](HdrSettings& settings) -> double& {
             return settings.toneMapperParameters.*parameter;
         });
-    setting.isVisible = [algorithm] { return Draft().productionAlgorithm == algorithm; };
-    if (!page.Sdr()) Recommend(setting, control);
+    setting.isVisible = [algorithm] {
+        const auto& draft = Draft();
+        const auto& parameters = draft.toneMapperParameters;
+        return draft.productionAlgorithm == algorithm &&
+            (algorithm != agX || parameters.agxLook == AgxLook::standard) &&
+            (algorithm != openDrt || parameters.openDrtLook == OpenDrtLook::standard);
+    };
+}
+
+// Every AgX look in look order; the menu offers those its gate admits.
+constexpr std::array<ChoiceEntry<AgxLook>, kAgxLookCount> kAgxLooks{{
+    {AgxLook::standard, "standard", "Standard"}, {AgxLook::punchy, "punchy", "Punchy"}}};
+
+struct AgxControl
+{
+    const char* suffix;
+    const char* label;
+    const char* description;
+    double ToneMapperParameters::* standard;
+    double AgxLookParameters::* look;
+    SliderRange range;
+};
+
+// A look's own copy of an AgX row, shown only while that look is selected.
+void AddAgxLookControl(SettingsPageBuilder& page, const ChoiceEntry<AgxLook>& entry,
+    const AgxControl& control)
+{
+    std::array<char, 48> id{};
+    std::snprintf(id.data(), id.size(), "agx-%s-%s", entry.key, control.suffix);
+    const auto look = entry.value;
+    const auto slot = AgxLookSlot(look);
+    auto& setting = page.Number({id.data(), control.label, control.description}, control.range,
+        [slot, value = control.look](HdrSettings& settings) -> double& {
+            return settings.toneMapperParameters.agxLooks[slot].*value;
+        });
+    setting.isVisible = [look] {
+        const auto& draft = Draft();
+        return draft.productionAlgorithm == agX && draft.toneMapperParameters.agxLook == look;
+    };
+}
+
+// One AgX row for Standard, then a copy for every other look. Look Intensity and
+// Shadow Lift have no Standard row: Standard has no look to blend or lift.
+void AddAgxControlRows(SettingsPageBuilder& page, const AgxControl& control)
+{
+    if (control.standard != nullptr)
+    {
+        std::array<char, 48> id{};
+        std::snprintf(id.data(), id.size(), "agx-%s", control.suffix);
+        AddOperatorControl(page, agX, {{id.data(), control.label, control.description},
+            control.standard, control.range});
+    }
+    for (const auto& entry : std::span{kAgxLooks}.subspan(1)) AddAgxLookControl(page, entry, control);
+}
+
+void AddAgxSettings(SettingsPageBuilder& page)
+{
+    const auto sdr = page.Sdr();
+    const std::array controls{
+        AgxControl{"look-intensity", "Look Intensity", "Strength of the look. 0% removes it.",
+            nullptr, &AgxLookParameters::lookIntensity,
+            {kMinimumAgxLookIntensity, kMaximumAgxLookIntensity, "%.0f%%", 100.0}},
+        AgxControl{"shadow-lift", "Shadow Lift",
+            "Brightens shadows below middle gray. 0% keeps the look's own shadows.",
+            nullptr, &AgxLookParameters::shadowLift,
+            {kMinimumAgxShadowLift, kMaximumAgxShadowLift, "%.0f%%", 100.0}},
+        AgxControl{"middle-gray", "Middle Gray", sdr ?
+            "Middle-gray brightness; SDR white stays fixed." :
+            "Middle-gray brightness; the display peak stays fixed.",
+            &ToneMapperParameters::agxMiddleGrayEv, &AgxLookParameters::middleGrayEv,
+            {kMinimumAgxMiddleGrayEv, sdr ? kMaximumSdrAgxMiddleGrayEv : kMaximumAgxMiddleGrayEv,
+                "%+.2f EV"}},
+        AgxControl{"contrast", "Curve Contrast", "Slope of the curve around middle gray.",
+            &ToneMapperParameters::agxContrast, &AgxLookParameters::contrast,
+            {kMinimumAgxContrast, kMaximumAgxContrast, "%.2f"}},
+        AgxControl{"shoulder", "Highlight Shoulder", "Highlight compression near the display peak.",
+            &ToneMapperParameters::agxHdrShoulderPower, &AgxLookParameters::hdrShoulderPower,
+            {kMinimumAgxHdrShoulderPower, kMaximumAgxHdrShoulderPower, "%.2fx"}},
+        AgxControl{"purity", "Purity",
+            "Saturation of bright colors. Values away from 0.5 can also change their brightness.",
+            &ToneMapperParameters::agxHdrPurity, &AgxLookParameters::hdrPurity,
+            {kMinimumAgxHdrPurity, kMaximumAgxHdrPurity, "%.2f"}}};
+    for (const auto& control : controls)
+    {
+        if (sdr && control.look == &AgxLookParameters::hdrShoulderPower) continue;
+        AddAgxControlRows(page, control);
+    }
+}
+
+// The group names the selected tone mapper and look, such as "AgX (Punchy) Settings".
+void LabelToneMapperSettings(dmui::SettingsPage& page)
+{
+    const auto& draft = Draft();
+    std::array<char, 64> label{};
+    const auto& parameters = draft.toneMapperParameters;
+    std::snprintf(label.data(), label.size(), "%s Settings", SettingsOperatorDisplayName(
+        draft.productionAlgorithm, parameters.agxLook, parameters.openDrtLook));
+    for (auto& group : page.groups)
+        if (group.id == "tone-mapper-settings" && group.label != label.data())
+            group.label = label.data();
+}
+
+// Every OpenDRT look, Standard first and the others alphabetically; the menu
+// offers those its gate admits.
+constexpr std::array<ChoiceEntry<OpenDrtLook>, kOpenDrtLookCount> kOpenDrtLooks{{
+    {OpenDrtLook::standard, "standard", "Standard"}, {OpenDrtLook::aery, "aery", "Aery"},
+    {OpenDrtLook::arriba, "arriba", "Arriba"}, {OpenDrtLook::colorful, "colorful", "Colorful"},
+    {OpenDrtLook::dystopic, "dystopic", "Dystopic"}, {OpenDrtLook::sylvan, "sylvan", "Sylvan"},
+    {OpenDrtLook::umbra, "umbra", "Umbra"}}};
+
+struct OpenDrtControl
+{
+    const char* suffix;
+    const char* label;
+    const char* description;
+    double ToneMapperParameters::* standard;
+    double OpenDrtLookParameters::* look;
+    SliderRange range;
+};
+
+// Standard's row, then a copy for every other look, shown only while that look
+// is selected. Look Intensity has no Standard row: Standard has no look to blend.
+void AddOpenDrtControlRows(SettingsPageBuilder& page, const OpenDrtControl& control)
+{
+    std::array<char, 48> id{};
+    if (control.standard != nullptr)
+    {
+        std::snprintf(id.data(), id.size(), "opendrt-%s", control.suffix);
+        AddOperatorControl(page, openDrt, {{id.data(), control.label, control.description},
+            control.standard, control.range});
+    }
+    for (const auto& entry : std::span{kOpenDrtLooks}.subspan(1))
+    {
+        std::snprintf(id.data(), id.size(), "opendrt-%s-%s", entry.key, control.suffix);
+        const auto look = entry.value;
+        auto& setting = page.Number({id.data(), control.label, control.description}, control.range,
+            [slot = OpenDrtLookSlot(look), value = control.look](HdrSettings& settings) -> double& {
+                return settings.toneMapperParameters.openDrtLooks[slot].*value;
+            });
+        setting.isVisible = [look] {
+            const auto& draft = Draft();
+            return draft.productionAlgorithm == openDrt && draft.toneMapperParameters.openDrtLook == look;
+        };
+    }
+}
+
+// OpenDRT's Middle Gray is set for a 100-nit peak, and HDR raises it with the
+// peak; Purity has no effect at the SDR white, so SDR has no Purity row.
+void AddOpenDrtSettings(SettingsPageBuilder& page)
+{
+    const auto sdr = page.Sdr();
+    const std::array controls{
+        OpenDrtControl{"look-intensity", "Look Intensity", "Strength of the look. 0% removes it.",
+            nullptr, &OpenDrtLookParameters::lookIntensity,
+            {kMinimumOpenDrtLookIntensity, kMaximumOpenDrtLookIntensity, "%.0f%%", 100.0}},
+        OpenDrtControl{"middle-gray", "Middle Gray", sdr ?
+            "Middle-gray brightness; SDR white stays fixed." :
+            "Middle-gray brightness at a 100-nit peak; higher peaks raise it.",
+            &ToneMapperParameters::openDrtMiddleGrayNits, &OpenDrtLookParameters::middleGrayNits,
+            {kMinimumOpenDrtMiddleGrayNits, kMaximumOpenDrtMiddleGrayNits, "%.1f nits"}},
+        OpenDrtControl{"contrast", "Curve Contrast", "Slope of the curve around middle gray.",
+            &ToneMapperParameters::openDrtContrast, &OpenDrtLookParameters::contrast,
+            {kMinimumOpenDrtContrast, kMaximumOpenDrtContrast, "%.2f"}},
+        OpenDrtControl{"toe", "Shadow Toe", "Shadow compression. Higher values deepen shadows.",
+            &ToneMapperParameters::openDrtShadowToe, &OpenDrtLookParameters::shadowToe,
+            {kMinimumOpenDrtShadowToe, kMaximumOpenDrtShadowToe, "%.3f"}},
+        OpenDrtControl{"purity", "Purity", "Saturation of bright colors. 0 keeps their SDR saturation.",
+            &ToneMapperParameters::openDrtHdrPurity, &OpenDrtLookParameters::hdrPurity,
+            {kMinimumOpenDrtHdrPurity, kMaximumOpenDrtHdrPurity, "%.2f"}}};
+    for (const auto& control : controls)
+    {
+        if (sdr && control.look == &OpenDrtLookParameters::hdrPurity) continue;
+        AddOpenDrtControlRows(page, control);
+    }
 }
 
 // SDR keeps Middle Gray at or below neutral, has no HDR shoulder and lets
@@ -204,28 +366,17 @@ void AddOperatorControl(SettingsPageBuilder& page, ProductionToneMapperAlgorithm
 void AddToneMapperSettings(SettingsPageBuilder& page)
 {
     const auto sdr = page.Sdr();
-    page.Group("settings", "Settings", "sliders-horizontal");
-    AddOperatorControl(page, aces2, {{"aces-look", "Contrast Look",
+    page.Group("tone-mapper-settings", "Settings", "sliders-horizontal");
+    page.BeforeEachDraw(LabelToneMapperSettings);
+    AddOperatorControl(page, aces2, {{"aces-look-intensity", "Look Intensity",
         "Strength of the ACES 2 contrast look. 0% removes it."},
-        &ToneMapperParameters::acesLookStrength,
-        {kMinimumAcesLookStrength, kMaximumAcesLookStrength, "%.0f%%", 100.0}});
-    AddOperatorControl(page, agX, {{"agx-middle-gray", "Middle Gray", sdr ?
-        "Middle-gray brightness; SDR white stays fixed." :
-        "Middle-gray brightness; the display peak stays fixed."},
-        &ToneMapperParameters::agxMiddleGrayEv,
-        {kMinimumAgxMiddleGrayEv, sdr ? kMaximumSdrAgxMiddleGrayEv : kMaximumAgxMiddleGrayEv,
-            "%+.2f EV"}});
-    AddOperatorControl(page, agX, {{"agx-contrast", "Curve Contrast",
-        "Slope of the curve around middle gray."},
-        &ToneMapperParameters::agxContrast, {kMinimumAgxContrast, kMaximumAgxContrast, "%.2f"}});
-    if (!sdr)
-        AddOperatorControl(page, agX, {{"agx-shoulder", "Highlight Shoulder",
-            "Highlight compression near the display peak."},
-            &ToneMapperParameters::agxHdrShoulderPower,
-            {kMinimumAgxHdrShoulderPower, kMaximumAgxHdrShoulderPower, "%.2fx"}});
-    AddOperatorControl(page, agX, {{"agx-color-response", "Color Response",
-        "Hue and saturation balance through the curve. Higher values can also shift brightness."},
-        &ToneMapperParameters::agxHdrPurity, {kMinimumAgxHdrPurity, kMaximumAgxHdrPurity, "%.2f"}});
+        &ToneMapperParameters::acesLookIntensity,
+        {kMinimumAcesLookIntensity, kMaximumAcesLookIntensity, "%.0f%%", 100.0}});
+    AddOperatorControl(page, aces2, {{"aces-shadow-lift", "Shadow Lift",
+        "Brightens shadows below middle gray. 0% keeps ACES 2's own shadows."},
+        &ToneMapperParameters::acesShadowLift,
+        {kMinimumAcesShadowLift, kMaximumAcesShadowLift, "%.0f%%", 100.0}});
+    AddAgxSettings(page);
     AddOperatorControl(page, gt7, {{"gt7-toe", "Shadow Toe",
         "Shadow compression. Higher values deepen shadows."},
         &ToneMapperParameters::gt7ToeStrength, {kMinimumGt7ToeStrength, kMaximumGt7ToeStrength, "%.2f"}});
@@ -238,20 +389,99 @@ void AddToneMapperSettings(SettingsPageBuilder& page)
     AddOperatorControl(page, gt7, {{"gt7-color-blend", "Color Blend",
         "Highlight hue and saturation handling. 0 uses per-channel RGB curves."},
         &ToneMapperParameters::gt7ColorBlend, {kMinimumGt7ColorBlend, kMaximumGt7ColorBlend, "%.2f"}});
+    AddOpenDrtSettings(page);
 }
 
 // SDR lists the game's curve and each qualified operator; HDR has no native curve.
-constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 4> kToneMappers{{
+constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 5> kToneMappers{{
     {native, "vanilla", "Vanilla"}, {aces2, "aces2", "ACES 2"},
-    {agX, "agx", "AgX"}, {gt7, "gt7", "GT7"}}};
+    {agX, "agx", "AgX"}, {gt7, "gt7", "GT7"}, {openDrt, "opendrt", "OpenDRT"}}};
 static_assert(IsSelectableSdrToneMapper(aces2) && IsSelectableSdrToneMapper(agX) &&
-    IsSelectableSdrToneMapper(gt7));
+    IsSelectableSdrToneMapper(gt7) && IsSelectableSdrToneMapper(openDrt));
+
+constexpr auto kLookDescription =
+    "A variant of the selected tone mapper. Each look keeps its own settings.";
+
+template <class Look, std::size_t Count>
+struct LookEntries
+{
+    std::array<ChoiceEntry<Look>, Count> entries{};
+    std::size_t count{};
+
+    [[nodiscard]] std::span<const ChoiceEntry<Look>> Offered() const noexcept { return {entries.data(), count}; }
+};
+
+// The looks a gate admits, in look order.
+template <class Look, std::size_t Count>
+[[nodiscard]] constexpr LookEntries<Look, Count> SelectableLooks(
+    const std::array<ChoiceEntry<Look>, Count>& looks, bool (*selectable)(Look, bool) noexcept,
+    bool sdr) noexcept
+{
+    LookEntries<Look, Count> offered;
+    for (const auto& entry : looks)
+        if (selectable(entry.value, sdr)) offered.entries[offered.count++] = entry;
+    return offered;
+}
+
+// Choice rows keep their entries, so these live as long as the pages.
+constexpr auto kHdrAgxLooks = SelectableLooks(kAgxLooks, IsSelectableAgxLook, false);
+constexpr auto kSdrAgxLooks = SelectableLooks(kAgxLooks, IsSelectableAgxLook, true);
+constexpr auto kHdrOpenDrtLooks = SelectableLooks(kOpenDrtLooks, IsSelectableOpenDrtLook, false);
+constexpr auto kSdrOpenDrtLooks = SelectableLooks(kOpenDrtLooks, IsSelectableOpenDrtLook, true);
+static_assert(kHdrAgxLooks.entries[0].value == AgxLook::standard &&
+    kSdrAgxLooks.entries[0].value == AgxLook::standard &&
+    kHdrOpenDrtLooks.entries[0].value == OpenDrtLook::standard &&
+    kSdrOpenDrtLooks.entries[0].value == OpenDrtLook::standard);
+
+// A method's Look shows while that method is selected and is greyed out while it
+// has no other look. Its enablement never depends on the method: Reset all
+// skips disabled rows and would leave a stale look behind.
+void ShowLookFor(dmui::SettingDescriptor& look, ProductionToneMapperAlgorithm algorithm, std::size_t count)
+{
+    look.isVisible = [algorithm] { return Draft().productionAlgorithm == algorithm; };
+    look.isEnabled = [count] { return count > 1; };
+}
+
+// AgX's and OpenDRT's Look rows.
+void AddLooks(SettingsPageBuilder& page)
+{
+    const auto& agx = page.Sdr() ? kSdrAgxLooks : kHdrAgxLooks;
+    ShowLookFor(page.Choice<AgxLook>({"look", "Look", kLookDescription},
+        [](HdrSettings& settings) -> AgxLook& { return settings.toneMapperParameters.agxLook; },
+        agx.Offered()), agX, agx.count);
+    const auto& looks = page.Sdr() ? kSdrOpenDrtLooks : kHdrOpenDrtLooks;
+    ShowLookFor(page.Choice<OpenDrtLook>({"opendrt-look", "Look", kLookDescription},
+        [](HdrSettings& settings) -> OpenDrtLook& { return settings.toneMapperParameters.openDrtLook; },
+        looks.Offered()), openDrt, looks.count);
+}
+
+// The methods without looks have only Standard: a greyed-out row in its place.
+void AddUnavailableLook(SettingsPageBuilder& page)
+{
+    dmui::ChoiceSettingControl control;
+    control.options.push_back({"standard", "Standard"});
+    dmui::SettingDescriptor setting{.id = "look-unavailable", .label = "Look",
+        .description = kLookDescription, .control = std::move(control),
+        .defaultValue = std::string{"standard"}};
+    setting.binding = dmui::BindSetting([] { return std::string{"standard"}; },
+        [](std::string) { return std::string{"standard"}; });
+    setting.isVisible = [] {
+        const auto algorithm = Draft().productionAlgorithm;
+        return algorithm != agX && algorithm != openDrt;
+    };
+    setting.isEnabled = [] { return false; };
+    setting.isModified = [] { return false; };
+    setting.isDirty = [] { return false; };
+    setting.showReset = false;
+    (void)page.Custom(std::move(setting), [] {});
+}
 
 [[nodiscard]] std::optional<dmui::FieldFeedback> PendingOperatorFeedback()
 {
     const auto& view = View();
     if (!view.lutPending) return std::nullopt;
-    const auto* name = SettingsOperatorDisplayName(view.pendingAlgorithm);
+    const auto* name = SettingsOperatorDisplayName(
+        view.pendingAlgorithm, view.pendingAgxLook, view.pendingOpenDrtLook);
     Text text{};
     if (view.sdrMode)
         std::snprintf(text.data(), text.size(), "Applying %s...", name);
@@ -266,11 +496,13 @@ void AddToneMapper(SettingsPageBuilder& page)
     page.Group("tone-mapper", "Tone Mapper", "chart-line");
     const std::span<const ChoiceEntry<ProductionToneMapperAlgorithm>> entries{kToneMappers};
     page.Choice<ProductionToneMapperAlgorithm>({"method", "Method", sdr ?
-        "Vanilla keeps the game's curve; ACES 2, AgX and GT7 replace it." :
+        "Vanilla keeps the game's curve; ACES 2, AgX, GT7 and OpenDRT replace it." :
         "How scene colors and highlights fit the display."},
         [](HdrSettings& settings) -> ProductionToneMapperAlgorithm& {
             return settings.productionAlgorithm;
         }, sdr ? entries : entries.subspan(1)).resolveFeedback = PendingOperatorFeedback;
+    AddLooks(page);
+    AddUnavailableLook(page);
     if (!sdr) return;
     // Vanilla follows the Weather Response page instead.
     page.Toggle({"sdr-weather-response", "Weather Response (Recommended)",
@@ -287,7 +519,7 @@ constexpr std::array<ChoiceEntry<RenderPrecision>, 3> kRenderPrecisions{{
 // Like Enable HDR, an interface draft: saved now, applied at the next game start.
 void AddRenderPrecision(SettingsPageBuilder& page)
 {
-    page.Group("precision", "Precision", "gradient");
+    page.Group("hdr", "HDR", "gradient");
     const std::span<const ChoiceEntry<RenderPrecision>> entries{kRenderPrecisions};
     dmui::ChoiceSettingControl control;
     for (const auto& entry : entries) control.options.push_back({entry.key, entry.label});
@@ -298,34 +530,44 @@ void AddRenderPrecision(SettingsPageBuilder& page)
             "gradients. HDR only. Applies after a restart.",
         .control = std::move(control), .defaultValue = ChoiceKey(entries, RenderPrecision::high)};
     setting.binding = dmui::BindSetting(
-        [entries] { return ChoiceKey(entries, *CurrentSettingsFrame().renderPrecision); },
+        [entries] {
+            return ChoiceKey(entries, CurrentSettingsFrame().interfaceDraft->renderPrecision);
+        },
         [entries](std::string selected) {
-            auto& value = *CurrentSettingsFrame().renderPrecision;
+            auto& value = CurrentSettingsFrame().interfaceDraft->renderPrecision;
             SelectChoice(entries, selected, value);
             return ChoiceKey(entries, value);
         });
-    setting.isModified = [] { return *CurrentSettingsFrame().renderPrecision != RenderPrecision::high; };
+    setting.isModified = [] {
+        return CurrentSettingsFrame().interfaceDraft->renderPrecision != RenderPrecision::high;
+    };
     setting.isDirty = [] {
         const auto& frame = CurrentSettingsFrame();
-        return *frame.renderPrecision != frame.sessionRenderPrecision;
+        return frame.interfaceDraft->renderPrecision != frame.sessionInterface.renderPrecision;
     };
     setting.resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
-        const auto status = RenderPrecisionStatus(*CurrentSettingsFrame().renderPrecision, View());
+        const auto status = RenderPrecisionStatus(*CurrentSettingsFrame().interfaceDraft, View());
         if (status.text == nullptr) return std::nullopt;
         return dmui::FieldFeedback{FeedbackSeverity(status.severity), status.text};
     };
+    // A hosted start never promotes the game's render targets, so the saved switch decides.
+    setting.isEnabled = [] {
+        return !HostedAtNextStart(*CurrentSettingsFrame().interfaceDraft, View());
+    };
     (void)page.Custom(std::move(setting), [] {
         auto& frame = CurrentSettingsFrame();
-        *frame.renderPrecision = frame.sessionRenderPrecision;
+        frame.interfaceDraft->renderPrecision = frame.sessionInterface.renderPrecision;
     });
 }
 
 }  // namespace
 
+// The switches' rows explain the output mode, so Status holds only the shared problems.
 void BuildOutputPage(SettingsPageBuilder& page)
 {
-    page.Status(OutputMessages);
+    page.Status();
     AddHdrRequest(page);
+    AddPresentation(page);
     if (page.Sdr()) return;
     AddBrightness(page);
     AddInfo(page);
@@ -333,7 +575,7 @@ void BuildOutputPage(SettingsPageBuilder& page)
 
 void BuildToneMappingPage(SettingsPageBuilder& page)
 {
-    page.Status();
+    page.Status(ColorSettingsMessages);
     AddToneMapper(page);
     AddToneMapperSettings(page);
 }

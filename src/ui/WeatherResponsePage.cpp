@@ -24,6 +24,11 @@ namespace ui = dmui::ui;
     return CurrentSettingsFrame().view->weatherLutResponse;
 }
 
+[[nodiscard]] bool ResponseActive() noexcept
+{
+    return EffectiveWeatherGradeResponse(Draft()).enabled;
+}
+
 using ChannelField = WeatherGradeChannel& (*)(HdrSettings&);
 
 // One channel's names and row ids, so both channels share one layout.
@@ -179,6 +184,12 @@ void DrawContributorResponse(const WeatherLutResponseView& view, std::size_t ind
 
 void DrawContributors() noexcept
 {
+    // The draw skips the LUT identity checks that fill this table while the response is off.
+    if (!ResponseActive())
+    {
+        DrawMuted("Contributors are not checked while Weather Response is off.");
+        return;
+    }
     const auto& view = Response();
     constexpr auto flags = ui::TableFlags::kRowBg | ui::TableFlags::kBordersInnerH |
         ui::TableFlags::kSizingStretchProp;
@@ -206,9 +217,12 @@ void DrawContributors() noexcept
     ui::EndTable();
 }
 
-[[nodiscard]] bool ResponseActive() noexcept
+// The scene state takes its explanation's tone; Active alone is a success.
+[[nodiscard]] dmui::TextTone SceneTone(StatusSeverity severity, bool success) noexcept
 {
-    return EffectiveWeatherGradeResponse(Draft()).enabled;
+    if (severity == StatusSeverity::error) return dmui::TextTone::kError;
+    if (severity == StatusSeverity::warning) return dmui::TextTone::kWarning;
+    return success ? dmui::TextTone::kSuccess : dmui::TextTone::kInherit;
 }
 
 // The current scene's state, with its explanation as the row's feedback.
@@ -218,9 +232,11 @@ void AddStatus(SettingsPageBuilder& page)
     page.Value({"current-scene", "Current Scene",
         "Whether the weather response reaches the current scene's color grading."}, [] {
             const auto scene = WeatherResponseStatus(Response(), ResponseActive());
-            const auto tone = scene.detail.severity != StatusSeverity::info ? dmui::TextTone::kWarning :
-                scene.detail.text == nullptr ? dmui::TextTone::kSuccess : dmui::TextTone::kInherit;
-            (void)dmui::DrawStyledText(*CurrentSettingsFrame().client, scene.value, {.tone = tone});
+            // No success tone while the page says the settings have no effect.
+            const auto success = scene.detail.text == nullptr &&
+                ColorSettingsStatus(*CurrentSettingsFrame().view).text == nullptr;
+            (void)dmui::DrawStyledText(*CurrentSettingsFrame().client, scene.value,
+                {.tone = SceneTone(scene.detail.severity, success)});
         }).resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
             const auto detail = WeatherResponseStatus(Response(), ResponseActive()).detail;
             if (detail.text == nullptr) return std::nullopt;
@@ -228,17 +244,27 @@ void AddStatus(SettingsPageBuilder& page)
         };
     page.Messages([] {
         const auto& view = Response();
-        return StatusList{view.status, view.imageSpaceStatus};
+        const auto colorSettings = ColorSettingsStatus(*CurrentSettingsFrame().view);
+        // The observers' notes say whether the response applies, which only matters while it is on.
+        if (!ResponseActive()) return StatusList{colorSettings};
+        // A failure the Current Scene row already shows is not repeated here.
+        const auto* shown = WeatherResponseStatus(view, true).detail.text;
+        const auto unlessShown = [shown](const StatusMessage& message) {
+            return message.text == shown ? StatusMessage{} : message;
+        };
+        return StatusList{colorSettings, unlessShown(view.status),
+            unlessShown(view.imageSpaceStatus)};
     });
 }
 
 // While an SDR operator holds the response on, the switch shows on and cannot change.
 void AddEnabled(SettingsPageBuilder& page)
 {
-    page.Group("weather-response", "Response", "cloud-sun");
+    page.Group("master", "Master", "faders");
     auto& enabled = page.Toggle({"weather-enabled", "Enabled",
         "Sets the grade's luminance and color response per weather ImageSpace. "
-        "Other scenes use the Fallback Grade settings."},
+        "Other scenes use the Fallback Grade settings. When off, only Grade Luminance and "
+        "Grade Color set how much grading applies."},
         [](HdrSettings& settings) -> bool& { return settings.weatherGradeResponse.enabled; });
     enabled.binding.get = [] { return dmui::SettingValue{ResponseActive()}; };
     enabled.isEnabled = [] { return !OperatorForcesWeatherResponse(Draft()); };
@@ -247,6 +273,10 @@ void AddEnabled(SettingsPageBuilder& page)
         return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
             "On while Weather Response is on for the selected tone mapper."};
     };
+    // The disabled switch skips the host's Reset all, so reset its saved value here.
+    page.AlsoOnReset([value = page.Defaults().weatherGradeResponse.enabled] {
+        Draft().weatherGradeResponse.enabled = value;
+    });
 }
 
 }  // namespace

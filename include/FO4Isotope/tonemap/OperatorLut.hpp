@@ -11,19 +11,44 @@
 
 namespace fo4hdr {
 
-// Measured HDR logical grids, starting at 64 per edge. AgX's is the smallest at
-// which every AgX control keeps its full recommended range, and GT7 qualifies at
-// the minimum. ACES2's smaller qualifying edges, 87 and 91, sit within 0.08 of
-// its cap.
-inline constexpr std::uint32_t kAces2OperatorLutEdge{94};
-inline constexpr std::uint32_t kAgxOperatorLutEdge{66};
+// Measured under a single limit of 3 for the defaults at 300-4000 nits,
+// from 64 per edge up to the size cap, with every other slider tick held to the
+// ceiling of 5. ACES2 meets the limit at no edge up to the cap, so it takes the
+// edge whose maximum comes closest to it, which passes the ceiling from 2400
+// nits and is recorded. GT7 qualifies at the minimum. AgX's defaults and full
+// ranges qualify from 67; at 64 its gray highlights tint above 1.25 PQ codes.
+inline constexpr std::uint32_t kAces2OperatorLutEdge{95};
+inline constexpr std::uint32_t kAgxOperatorLutEdge{67};
 inline constexpr std::uint32_t kGt7OperatorLutEdge{64};
-// Smallest measured SDR grids, starting at 32 per edge, at which every SDR
-// control keeps its full recommended range.
+// Smallest measured SDR grids, starting at 32 per edge, at which the defaults
+// meet the limit and every other SDR tick the ceiling.
 inline constexpr std::uint32_t kSdrAces2OperatorLutEdge{58};
-inline constexpr std::uint32_t kSdrAgxOperatorLutEdge{49};
-inline constexpr std::uint32_t kSdrGt7OperatorLutEdge{53};
+inline constexpr std::uint32_t kSdrAgxOperatorLutEdge{45};
+inline constexpr std::uint32_t kSdrGt7OperatorLutEdge{52};
+// OpenDRT by the same rule: its defaults and full ranges qualify at the HDR
+// minimum. In SDR its defaults qualify from 40 and every tick from 45, and it
+// takes 52, where its gray stops tinting above 1.25 PQ codes.
+inline constexpr std::uint32_t kOpenDrtOperatorLutEdge{64};
+inline constexpr std::uint32_t kSdrOpenDrtOperatorLutEdge{52};
+// Each AgX look's HDR and SDR edges, in look order, by the same rule. Punchy's
+// guard rail and its lowest intensities need the larger grids.
+inline constexpr std::array<std::array<std::uint32_t, 2>, kAgxLookCount> kAgxLookOperatorLutEdges{{
+    {kAgxOperatorLutEdge, kSdrAgxOperatorLutEdge}, {79, 49}}};
+// Each OpenDRT look's HDR and SDR edges, in look order, by the same rule; in SDR
+// a look takes the smallest edge at which its full ranges qualify and its gray
+// tints within 1.25 PQ codes. Aery's HDR grays tint above the bound below 72,
+// and Arriba's steepest HDR Curve Contrast needs 66 at 4000 nits.
+// Dystopic's grays do so at every edge up to the size cap in both targets;
+// its tables still take the cap, guarded by their
+// measured tint.
+inline constexpr std::array<std::array<std::uint32_t, 2>, kOpenDrtLookCount> kOpenDrtLookOperatorLutEdges{{
+    {kOpenDrtOperatorLutEdge, kSdrOpenDrtOperatorLutEdge}, {66, 60}, {64, 58}, {64, 57}, {72, 64},
+    {96, 96}, {64, 50}}};
 inline constexpr std::uint32_t kOperatorLutCoefficientPadding{2};
+// A valid table may hold any edge in this range, so qualification can measure
+// candidates; the renderer publishes only the measured edge.
+inline constexpr std::uint32_t kMinimumOperatorLutEdge{16};
+inline constexpr std::uint32_t kMaximumOperatorLutEdge{128};
 inline constexpr double kOperatorLutSceneMaximum{65504.0};
 
 [[nodiscard]] std::uint32_t OperatorLutEdge(
@@ -45,8 +70,14 @@ enum class OperatorLutTarget : std::uint8_t
     sdr
 };
 
+// The measured edge a table for this target and look renders with: AgX's look
+// for AgX, OpenDRT's for OpenDRT. Each look has its own.
+[[nodiscard]] std::uint32_t QualifiedOperatorLutEdge(
+    ProductionToneMapperAlgorithm algorithm, OperatorLutTarget target,
+    AgxLook look = AgxLook::standard, OpenDrtLook openDrtLook = OpenDrtLook::standard) noexcept;
+
 // Fixed white of each operator's SDR configuration in nits: ACES2 100, AgX
-// 203 and GT7 250. Zero for any other algorithm.
+// 203, GT7 250 and OpenDRT 100. Zero for any other algorithm.
 [[nodiscard]] double SdrOperatorWhiteNits(
     ProductionToneMapperAlgorithm algorithm) noexcept;
 

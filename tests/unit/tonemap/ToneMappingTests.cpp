@@ -86,7 +86,8 @@ void CheckSourcePrecision(LinearRgb actual, LinearRgb expected)
 void CheckAces2PeakReferences()
 {
     // Independent OCIO 2.4.2 values cover custom/preset peaks, hue-interval
-    // boundaries, and the full finite FP16 scene endpoint.
+    // boundaries, and the full finite FP16 scene endpoint. The 300- and
+    // 4000-nit rows come from OCIO 2.5.2, which reproduces every 2.4.2 row.
     struct PeakReference
     {
         double peak;
@@ -94,6 +95,12 @@ void CheckAces2PeakReferences()
         LinearRgb output;
     };
     constexpr std::array peakReferences{
+        PeakReference{300.0, {0.18, 0.18, 0.18},
+            {12.192189693451, 12.192207574844, 12.192198634148}},
+        PeakReference{300.0, {64.0, 22.4, 0.0},
+            {300.0, 276.831912994385, 232.239913940430}},
+        PeakReference{300.0, {65504.0, 0.0, 0.0},
+            {300.0, 300.0, 300.0}},
         PeakReference{400.0, {0.18, 0.18, 0.18},
             {12.757924199104, 12.757939100266, 12.757928669453}},
         PeakReference{400.0, {64.0, 22.4, 0.0},
@@ -129,7 +136,13 @@ void CheckAces2PeakReferences()
         PeakReference{2000.0, {0.0, 0.0, 21.33},
             {88.756132125854, 0.0, 2000.0}},
         PeakReference{2000.0, {0.0, 0.0, 21.34},
-            {106.985712051392, 30.772495269775, 2000.0}}
+            {106.985712051392, 30.772495269775, 2000.0}},
+        PeakReference{4000.0, {0.18, 0.18, 0.18},
+            {16.824193298817, 16.824227571487, 16.824212670326}},
+        PeakReference{4000.0, {64.0, 22.4, 0.0},
+            {3063.534927368164, 2281.337928771973, 1119.951057434082}},
+        PeakReference{4000.0, {65504.0, 0.0, 0.0},
+            {4000.0, 4000.0, 4000.0}}
     };
     for (const auto& reference : peakReferences)
         CheckSourcePrecision(
@@ -245,6 +258,21 @@ void TestAces2ContinuousColor()
     }
 }
 
+void TestAces2ReachAtHue360()
+{
+    // This scene's input hue is exactly 360. The CTL's reach-M lookup wraps it
+    // to 0 with a fraction of 360 (reach M 1862 instead of 399 at 1000 nits);
+    // OpenColorIO 2.6.0's padded table entry keeps it continuous.
+    const auto transform = CreateAces2Transform(1000.0);
+    FO4HDR_CHECK(transform != nullptr);
+    if (!transform) return;
+    constexpr LinearRgb scene{1.0, 0.0, 0.26499519984456676};
+    const auto center = EvaluateAces2LutNits(*transform, scene);
+    for (const double delta : {-1e-10, 1e-10})
+        CheckRgb(center, EvaluateAces2LutNits(*transform,
+            {scene.red, scene.green, scene.blue + delta}), 1e-6);
+}
+
 void TestAces2TransformAndContainment()
 {
     constexpr std::array corpus{
@@ -255,7 +283,7 @@ void TestAces2TransformAndContainment()
         LinearRgb{0.0, 0.0, 8.0}, LinearRgb{16.0, 2.0, 0.1}
     };
 
-    for (const auto peak : {400.0, 430.0, 500.0, 1000.0, 2000.0})
+    for (const auto peak : {300.0, 400.0, 430.0, 500.0, 1000.0, 2000.0, 4000.0})
     {
         const auto transform = CreateAces2Transform(peak);
         FO4HDR_CHECK(transform != nullptr);
@@ -286,7 +314,7 @@ void TestAces2TransformAndContainment()
         {nan, -infinity, infinity}, 1000.0);
     CheckContainedRgb(sanitized, 1000.0);
     for (const auto invalid :
-         {nan, infinity, -infinity, 0.0, 399.0, 2001.0})
+         {nan, infinity, -infinity, 0.0, 299.0, 4001.0})
     {
         FO4HDR_CHECK(CreateAces2Transform(invalid) == nullptr);
         CheckRgb(MapAces2ToBt2020Nits({1.0, 1.0, 1.0}, invalid), {}, 0.0);
@@ -345,7 +373,7 @@ void CheckLookSemantics(const Aces2Transform& transform)
             EvaluateAces2LutNits(transform, input), 0);
     }
     const LinearRgb shadow{0.18 / 64, 0.18 / 64, 0.18 / 64};
-    FO4HDR_CHECK(MapAdaptedAces2ToBt2020Nits(transform, shadow, 0).red >
+    FO4HDR_CHECK(MapAdaptedAces2ToBt2020Nits(transform, shadow, 0, kMaximumAcesShadowLift).red >
         MapAces2ToBt2020Nits(transform, shadow).red * 10.0);
     const LinearRgb chromatic{2, 0.4, 0.05};
     const auto noLook = MapAdaptedAces2ToBt2020Nits(transform, chromatic, 0);
@@ -355,22 +383,26 @@ void CheckLookSemantics(const Aces2Transform& transform)
     FO4HDR_CHECK(std::abs(halfLook.red - fullLook.red) > 1e-3);
     // A scene-linear Look blend must not become a blend of rendered outputs.
     FO4HDR_CHECK(std::abs(halfLook.red - (noLook.red + fullLook.red) * 0.5) > 1e-3);
+    // As AgX and GT7, positive infinity takes the FP16 maximum, not black.
     CheckRgb(MapAdaptedAces2ToBt2020Nits(transform,
             {-1, std::numeric_limits<double>::quiet_NaN(),
                 std::numeric_limits<double>::infinity()}, 0.5),
-        MapAdaptedAces2ToBt2020Nits(transform, {}, 0.5), 0);
+        MapAdaptedAces2ToBt2020Nits(transform, {0, 0, 65504}, 0.5), 0);
     for (const double invalid : {-0.01, 1.01,
             std::numeric_limits<double>::quiet_NaN(),
             std::numeric_limits<double>::infinity()}) {
         CheckRgb(MapAdaptedAces2ToBt2020Nits(transform, {1, 1, 1}, invalid), {}, 0);
         FO4HDR_CHECK(!EvaluateAdaptedAces2CompressionBoundary(
             transform, {0, 0, 8}, invalid).valid);
+        CheckRgb(MapAdaptedAces2ToBt2020Nits(transform, {1, 1, 1}, 0.5, invalid), {}, 0);
+        FO4HDR_CHECK(!EvaluateAdaptedAces2CompressionBoundary(
+            transform, {0, 0, 8}, 0.5, invalid).valid);
     }
 }
 
-void TestAces2LookStrength()
+void TestAces2LookIntensity()
 {
-    for (const double peak : {400.0, 418.0, 430.0, 1000.0, 2000.0}) {
+    for (const double peak : {300.0, 400.0, 418.0, 430.0, 1000.0, 2000.0, 4000.0}) {
         const auto transform = CreateAces2Transform(peak);
         FO4HDR_CHECK(transform != nullptr);
         if (!transform) continue;
@@ -379,8 +411,9 @@ void TestAces2LookStrength()
         CheckLookSemantics(*transform);
     }
 
-    // Local scalar-adaptation regressions, separate from the unchanged OCIO
-    // and source-float oracles above. Values are absolute display-linear nits.
+    // Local scalar-adaptation regressions at a Shadow Lift of 0.5, the default
+    // until 2026-11-23, separate from the unchanged OCIO and source-float oracles
+    // above. Values are absolute display-linear nits.
     const auto transform = CreateAces2Transform(418.0);
     FO4HDR_CHECK(transform != nullptr);
     if (!transform) return;
@@ -390,17 +423,17 @@ void TestAces2LookStrength()
         std::array<double, 3> luminance;
     };
     constexpr std::array shadowReferences{
-        ShadowReference{-8, {0.02317137675, 0.02280762831, 0.02244463193}},
-        ShadowReference{-6, {0.1139578076, 0.1127673634, 0.1115785027}},
-        ShadowReference{-4, {0.5549582792, 0.5548310748, 0.5547038731}},
-        ShadowReference{-2, {2.549380815, 2.666880441, 2.784687172}},
+        ShadowReference{-8, {0.002027781592, 0.001979432075, 0.001931579711}},
+        ShadowReference{-6, {0.02265956959, 0.02230479893, 0.0219523239}},
+        ShadowReference{-4, {0.2358546891, 0.2357763584, 0.2356980367}},
+        ShadowReference{-2, {1.984759638, 2.106541348, 2.229758781}},
         ShadowReference{0, {12.84402477, 16.32943947, 19.84860604}},
         ShadowReference{2, {61.97780801, 88.25947097, 111.3253758}}};
     for (const auto& reference : shadowReferences) {
         const double y = 0.18 * std::exp2(reference.stops);
         for (std::size_t index = 0; index < reference.luminance.size(); ++index) {
             const auto mapped = MapAdaptedAces2ToBt2020Nits(
-                *transform, {y, y, y}, static_cast<double>(index) * 0.5);
+                *transform, {y, y, y}, static_cast<double>(index) * 0.5, 0.5);
             const double luminance = mapped.red * 0.2627 +
                 mapped.green * 0.6780 + mapped.blue * 0.0593;
             FO4HDR_CHECK(std::abs(luminance - reference.luminance[index]) <= 1e-6);
@@ -458,12 +491,12 @@ void CheckAlgorithmName(std::string_view algorithm, ProductionToneMapperAlgorith
 // Out-of-range peaks clamp; text that does not parse takes the default.
 void CheckConfigurationPeak()
 {
-    for (const auto [peak, expected] : {std::pair{"400", 400.0}, std::pair{"2000", 2000.0},
-             std::pair{"399", 400.0}, std::pair{"2001", 2000.0}, std::pair{"-1", 400.0},
+    for (const auto [peak, expected] : {std::pair{"300", 300.0}, std::pair{"4000", 4000.0},
+             std::pair{"299", 300.0}, std::pair{"4001", 4000.0}, std::pair{"-1", 300.0},
              std::pair{"nan", 1000.0}, std::pair{"inf", 1000.0}, std::pair{"1000junk", 1000.0}})
         FO4HDR_CHECK(ParsedPeak(peak) == expected);
     auto text = ProductionConfiguration();
-    Replace(text, "UiPaperWhiteNits=203", "UiPaperWhiteNits=99");
+    Replace(text, "UiPaperWhiteNits=203", "UiPaperWhiteNits=79");
     FO4HDR_CHECK(ParsePluginConfiguration(text).value.uiPaperWhiteNits ==
         kMinimumUiPaperWhiteNits);
 }
@@ -552,7 +585,8 @@ void TestProductionConfiguration()
 
     for (const auto algorithm : {
              std::pair{"AgX", ProductionToneMapperAlgorithm::agX},
-             std::pair{"GT7", ProductionToneMapperAlgorithm::gt7}})
+             std::pair{"GT7", ProductionToneMapperAlgorithm::gt7},
+             std::pair{"OpenDRT", ProductionToneMapperAlgorithm::openDrt}})
     {
         text = ProductionConfiguration();
         Replace(text, "Algorithm=ACES2",
@@ -570,7 +604,8 @@ void TestProductionConfiguration()
         CheckAlgorithmName(retiredOrUnknown, HdrSettings{}.productionAlgorithm);
     for (const auto [name, algorithm] : {std::pair{"aces2", ProductionToneMapperAlgorithm::aces2},
              std::pair{"agx", ProductionToneMapperAlgorithm::agX},
-             std::pair{"gt7", ProductionToneMapperAlgorithm::gt7}})
+             std::pair{"gt7", ProductionToneMapperAlgorithm::gt7},
+             std::pair{"opendrt", ProductionToneMapperAlgorithm::openDrt}})
         CheckAlgorithmName(name, algorithm);
 
     CheckConfigurationPeak();
@@ -601,10 +636,86 @@ void TestSdrAces2Configuration()
     FO4HDR_CHECK(EvaluateAdaptedAces2LutNits(*sdr, shadow, 0.0).green >
         EvaluateAces2LutNits(*sdr, shadow).green);
     // The direct transform keeps the preset's 10-nit gray; local regression for the
-    // production response, which the Contrast Look lifts.
+    // production response, which ACES 2's contrast look lifts.
     const LinearRgb middleGray{0.18, 0.18, 0.18};
     FO4HDR_CHECK(test::Approx(EvaluateAces2LutNits(*sdr, middleGray).green, 10.0, 1.0e-3));
     FO4HDR_CHECK(test::Approx(EvaluateAdaptedAces2LutNits(*sdr, middleGray).green, 14.7705, 1.0e-3));
+}
+
+[[nodiscard]] double NeutralLuminance(LinearRgb rgb)
+{
+    return rgb.red * 0.2627 + rgb.green * 0.6780 + rgb.blue * 0.0593;
+}
+
+void CheckShadowsUnderCeiling(const Aces2Transform& transform, double look, double ceilingNits)
+{
+    for (const double lift : {kDefaultAcesShadowLift, kMaximumAcesShadowLift})
+        for (int step = 16; step <= 192; ++step)
+        {
+            const double scene = 0.18 * std::exp2(-step / 8.0);
+            const double luminance = NeutralLuminance(
+                MapAdaptedAces2ToBt2020Nits(transform, {scene, scene, scene}, look, lift));
+            FO4HDR_CHECK(luminance <= ceilingNits * std::pow(scene, 1.28) * (1.0 + 1.0e-9));
+        }
+}
+
+// From two stops below middle gray down, the lifted shadows stay under their
+// fixed ceiling at the default and the full Shadow Lift: 250 nits * x^1.28 in
+// HDR, and the SDR white * x^1.28 in SDR.
+void TestAces2ShadowCeiling()
+{
+    for (const double peak : {300.0, 418.0, 1000.0, 2000.0, 4000.0})
+    {
+        const auto transform = CreateAces2Transform(peak);
+        FO4HDR_CHECK(transform != nullptr);
+        if (!transform) continue;
+        for (const double look : {0.0, 0.5, 1.0})
+            CheckShadowsUnderCeiling(*transform, look, 250.0);
+    }
+    const auto sdr = CreateSdrAces2Transform();
+    FO4HDR_CHECK(sdr != nullptr);
+    if (!sdr) return;
+    for (const double look : {0.0, 0.45, 1.0})
+        CheckShadowsUnderCeiling(*sdr, look, kAces2SdrPeakNits);
+}
+
+// Shadow Lift scales the lift in EV. At 0 neutrals keep the direct Academy
+// response, the full lift leaves middle gray and above alone, and between them
+// a neutral's luminance is the unlifted one times the full lift's gain raised
+// to the strength.
+void CheckShadowLiftScale(const Aces2Transform& transform)
+{
+    for (int stop = -12; stop <= 3; ++stop)
+    {
+        const double scene = 0.18 * std::exp2(stop);
+        const LinearRgb input{scene, scene, scene};
+        const auto own = MapAdaptedAces2ToBt2020Nits(transform, input, 0.0, kMinimumAcesShadowLift);
+        CheckRgb(own, MapAces2ToBt2020Nits(transform, input), 0.0);
+        const double unlifted = NeutralLuminance(own);
+        const double full = NeutralLuminance(
+            MapAdaptedAces2ToBt2020Nits(transform, input, 0.0, kMaximumAcesShadowLift));
+        if (stop >= 0) FO4HDR_CHECK(std::abs(full - unlifted) <= unlifted * 1.0e-12);
+        for (const double lift : {0.25, kDefaultAcesShadowLift, 0.75})
+        {
+            const double expected = unlifted * std::pow(full / unlifted, lift);
+            const double actual =
+                NeutralLuminance(MapAdaptedAces2ToBt2020Nits(transform, input, 0.0, lift));
+            FO4HDR_CHECK(std::abs(actual - expected) <= expected * 1.0e-7);
+        }
+    }
+}
+
+void TestAces2ShadowLift()
+{
+    for (const double peak : {300.0, 1000.0, 4000.0})
+    {
+        const auto transform = CreateAces2Transform(peak);
+        FO4HDR_CHECK(transform != nullptr);
+        if (transform) CheckShadowLiftScale(*transform);
+    }
+    const auto sdr = CreateSdrAces2Transform();
+    FO4HDR_CHECK(sdr != nullptr);
+    if (sdr) CheckShadowLiftScale(*sdr);
 }
 }  // namespace
 
@@ -613,9 +724,12 @@ void RunToneMappingTests()
     TestIndependentAces2OcioReferenceVectors();
     TestIndependentAces2LmtSourcePrecision();
     TestAces2ContinuousColor();
+    TestAces2ReachAtHue360();
     TestAces2TransformAndContainment();
-    TestAces2LookStrength();
+    TestAces2LookIntensity();
     TestSdrAces2Configuration();
+    TestAces2ShadowCeiling();
+    TestAces2ShadowLift();
     RunOperatorLutTests();
     RunSdrOperatorLutTests();
     TestProductionConfiguration();

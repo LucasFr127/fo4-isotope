@@ -25,6 +25,13 @@ struct PluginConfiguration : HdrSettings
     bool enabled{};
     // The parser requests SDR mode by default; default construction stays inert.
     bool sdrEnabled{};
+    // Community Shaders creates the device and presents; no HDR chain is requested.
+    bool hostedPresentation{};
+    // HdrEnabled under hosted presentation: HDR through the host when it reports HDR.
+    bool hostedHdrRequested{};
+    // HostedPresentation=1 found no installed plugin that can host, so this session
+    // runs as if it were 0; interfaceSettings keeps the saved 1.
+    bool hostedPresentationIgnored{};
     HdrSettings sdrSettings{DefaultSdrSettings()};
     bool productionRequested{};
     // Latched with scene promotion when a device generation is published.
@@ -107,6 +114,14 @@ ParsePluginConfiguration(std::string_view text) noexcept;
 [[nodiscard]] PluginConfigurationResult
 LoadPluginConfiguration(
     const std::filesystem::path& path) noexcept;
+// Without a plugin that can host it, hosted presentation could only give SDR
+// mode, so the session takes HostedPresentation=0's path. stored and text keep 1.
+void IgnoreHostedPresentation(PluginConfigurationResult& configuration) noexcept;
+// A file generated this launch starts with HdrEnabled=0 when Windows reported HDR
+// off on every display; an existing file keeps its value. Returns whether HDR was
+// turned off; a failed render keeps the default.
+bool ApplyWindowsHdrToGeneratedFile(
+    PluginConfigurationResult& configuration, bool windowsHdrOff) noexcept;
 // The canonical INI text, comments included, for stored values; throws on
 // allocation failure.
 [[nodiscard]] std::string RenderPluginConfiguration(
@@ -117,6 +132,9 @@ LoadPluginConfiguration(
     ColorGradingMethod method) noexcept;
 [[nodiscard]] std::string_view ToString(
     ColorGradingCurve curve) noexcept;
+[[nodiscard]] std::string_view ToString(SaturationMethod method) noexcept;
+[[nodiscard]] std::string_view ToString(AgxLook look) noexcept;
+[[nodiscard]] std::string_view ToString(OpenDrtLook look) noexcept;
 [[nodiscard]] std::string_view ToString(
     RenderPrecision precision) noexcept;
 [[nodiscard]] std::string_view ToString(

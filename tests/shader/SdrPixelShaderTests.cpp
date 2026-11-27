@@ -3,6 +3,7 @@
 #include "ShippingPixelShaderTests.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
 #include "d3d11/GpuHarness.hpp"
+#include "reference/ImageControlChain.hpp"
 #include "reference/ImageControlReference.hpp"
 #include "reference/NativeGradeReference.hpp"
 #include "reference/OperatorLutTestSupport.hpp"
@@ -150,6 +151,11 @@ struct SdrToneMapFixture
         bool bypass;
         const fo4hdr::OperatorLutData* lut{};
         ID3D11ShaderResourceView* lutView{};
+        // Per Hue as the settings' lanes carry it, for the expected value.
+        const fo4hdr::PerHuePrepared* perHue{};
+        // A chain of image controls the settings' lanes carry, in place of the
+        // slope, Shadows, Contrast and Blacks model.
+        const ImageControlChain* chain{};
     };
 
     void Run(const Case& test)
@@ -193,13 +199,29 @@ struct SdrToneMapFixture
         NativeGradeRgb exposed{(scene.red + kSdrBloom.red * bloomScale) * gain,
             (scene.green + kSdrBloom.green * bloomScale) * gain,
             (scene.blue + kSdrBloom.blue * bloomScale) * gain};
-        exposed = ApplyImageControlsOracle(exposed, test.settings.shadowsEv,
-            test.settings.contrastSlope, test.settings.blacksStrength);
+        exposed = Controlled(test, exposed);
+        if (test.perHue != nullptr)
+        {
+            const auto hues = fo4hdr::ApplyPerHue({exposed[0], exposed[1], exposed[2]}, *test.perHue);
+            exposed = {hues.red, hues.green, hues.blue};
+        }
         if (test.lut == nullptr) return VanillaFilter(VanillaToneCurve(exposed, cb2), cb2, finalAffine);
         // The operator takes the exposed value without the curve's exposure bias.
         const auto mapped = fo4hdr::test::SampleOperatorLut(*test.lut,
             {exposed[0], exposed[1], exposed[2]});
         return VanillaFilter({mapped.red, mapped.green, mapped.blue}, cb2, finalAffine);
+    }
+
+    // The image controls before Per Hue. Color Balance's slope comes first, as in the
+    // HDR pass; a chain runs every step it carries in that pass's order.
+    [[nodiscard]] static NativeGradeRgb Controlled(const Case& test, const NativeGradeRgb& exposed)
+    {
+        if (test.chain != nullptr) return ApplyImageControlChain(exposed, *test.chain);
+        const auto& slope = test.settings.colorBalanceSlope;
+        const NativeGradeRgb balanced{exposed[0] * slope.red, exposed[1] * slope.green,
+            exposed[2] * slope.blue};
+        return ApplyImageControlsOracle(balanced, test.settings.shadowsEv,
+            test.settings.contrastSlope, test.settings.blacksStrength);
     }
 };
 
@@ -215,10 +237,35 @@ struct SdrToneMapFixture
 {
     using Algorithm = fo4hdr::ProductionToneMapperAlgorithm;
     auto constants = NeutralSdrConstants();
-    constants.productionMode = lut.algorithm == Algorithm::aces2 ? 1U :
-        (lut.algorithm == Algorithm::agX ? 2U : 3U);
+    switch (lut.algorithm)
+    {
+    case Algorithm::aces2: constants.productionMode = 1U; break;
+    case Algorithm::agX: constants.productionMode = 2U; break;
+    case Algorithm::gt7: constants.productionMode = 3U; break;
+    case Algorithm::openDrt: constants.productionMode = 4U; break;
+    default: break;
+    }
     constants.displayPeakNits = static_cast<float>(lut.displayPeakNits);
     return constants;
+}
+
+// Modes 1-4 replace the curve with the operator's SDR table; the filter still
+// follows, and the depth-mask bypass still skips both.
+void VerifySdrOperatorPixels(SdrToneMapFixture& fixture, ID3D11Device& d3d)
+{
+    using Algorithm = fo4hdr::ProductionToneMapperAlgorithm;
+    for (const auto [algorithm, label] : {std::pair{Algorithm::aces2, "ACES2 operator"},
+             std::pair{Algorithm::agX, "AgX operator"}, std::pair{Algorithm::gt7, "GT7 operator"},
+             std::pair{Algorithm::openDrt, "OpenDRT operator"}})
+    {
+        const auto lut = fo4hdr::BuildSdrOperatorLut(algorithm);
+        FO4HDR_WARP_CHECK(lut.IsValid());
+        if (!lut.IsValid()) continue;
+        const auto table = CreateOperatorLut(d3d, lut);
+        const auto constants = OperatorSdrConstants(lut);
+        fixture.Run({label, constants, 0.02F, false, &lut, table.srv.Get()});
+        fixture.Run({"operator bypass", constants, 0.02F, true, &lut, table.srv.Get()});
+    }
 }
 
 void VerifySdrToneMapPixelShaders(Device& device, ID3D11VertexShader* vertexShader,
@@ -253,21 +300,29 @@ void VerifySdrToneMapPixelShaders(Device& device, ID3D11VertexShader* vertexShad
     controlled.shadowsEv = 0.5F;
     controlled.contrastSlope = 1.25F;
     fixture.Run({"image controls", controlled, 0.02F, false});
-    // Modes 1-3 replace the curve with the operator's SDR table; the filter
-    // still follows, and the depth-mask bypass still skips both.
-    for (const auto algorithm : {fo4hdr::ProductionToneMapperAlgorithm::aces2,
-             fo4hdr::ProductionToneMapperAlgorithm::agX, fo4hdr::ProductionToneMapperAlgorithm::gt7})
-    {
-        const auto lut = fo4hdr::BuildSdrOperatorLut(algorithm);
-        FO4HDR_WARP_CHECK(lut.IsValid());
-        if (!lut.IsValid()) continue;
-        const auto table = CreateOperatorLut(d3d, lut);
-        const auto constants = OperatorSdrConstants(lut);
-        constexpr std::array labels{"ACES2 operator", "AgX operator", "GT7 operator"};
-        fixture.Run({labels[static_cast<std::size_t>(algorithm)], constants, 0.02F, false,
-            &lut, table.srv.Get()});
-        fixture.Run({"operator bypass", constants, 0.02F, true, &lut, table.srv.Get()});
-    }
+    // So do Color Balance and Per Hue, with its Hue Range and masks, from b13's later lanes.
+    auto balanced = NeutralSdrConstants();
+    balanced.colorBalanceSlope = {1.25F, 1.0F, 0.8F, 0.0F};
+    fixture.Run({"color balance", balanced, 0.02F, false});
+    fo4hdr::PerHueSettings perHueSettings{};
+    perHueSettings.enabled = true;
+    perHueSettings.hueRangePercent = 20.0;
+    perHueSettings.saturationMask = 40.0;
+    perHueSettings.valueMask = -30.0;
+    perHueSettings.regions[0] = {8.0, 130.0, 30.0};
+    perHueSettings.regions[3] = {-6.0, 80.0, -20.0};
+    perHueSettings.regions[5] = {5.0, 120.0, 15.0};
+    fo4hdr::PerHuePrepared perHue{};
+    FO4HDR_WARP_CHECK(fo4hdr::PreparePerHue(perHueSettings, perHue));
+    auto hues = NeutralSdrConstants();
+    SetPerHueLanes(hues, perHue);
+    fixture.Run({"per hue", hues, 0.02F, false, nullptr, nullptr, &perHue});
+    // The controls together keep the HDR pass's order before the curve.
+    const auto chain = CombinedImageControlChain();
+    auto combined = NeutralSdrConstants();
+    SetImageControlLanes(combined, chain);
+    fixture.Run({"combined controls", combined, 0.02F, false, nullptr, nullptr, nullptr, &chain});
+    VerifySdrOperatorPixels(fixture, d3d);
 }
 
 [[nodiscard]] Texture3D CreateUniformLut(ID3D11Device& device, Float4 code)
@@ -374,6 +429,34 @@ void VerifySdrVaryingGradeLuts(Device& device, ID3D11VertexShader* vertexShader,
     }
 }
 
+// The removals are the Fallback Grade's; Grade Luminance's and Grade Color's,
+// in master, keep their share of them.
+struct SdrGradeCase
+{
+    std::string_view label;
+    float strength;
+    float luminanceRemoval;
+    float colorRemoval;
+    std::array<float, 2> master{};
+};
+
+// Full strength without removal returns the codes; anything else blends by
+// strength in display light, then applies the combined removals.
+[[nodiscard]] NativeGradeRgb ExpectedSdrGrade(
+    const NativeGradeRgb& display, const NativeGradeRgb& codes, const SdrGradeCase& test)
+{
+    const double luminanceRemoval =
+        test.luminanceRemoval + test.master[0] * (1.0F - test.luminanceRemoval);
+    const double colorRemoval = test.colorRemoval + test.master[1] * (1.0F - test.colorRemoval);
+    if (test.strength >= 1.0F && std::max(luminanceRemoval, colorRemoval) <= 0.0) return codes;
+    NativeGradeRgb graded{};
+    for (std::size_t channel = 0; channel < 3; ++channel)
+        graded[channel] = display[channel] +
+            test.strength * (std::pow(codes[channel], 2.2) - display[channel]);
+    return EncodeGamma22(
+        ApplyVanillaGradeRemovalOracle(display, graded, luminanceRemoval, colorRemoval));
+}
+
 void VerifySdrGradeLutPixelShader(Device& device, ID3D11VertexShader* vertexShader,
     ID3D11SamplerState* sceneSampler)
 {
@@ -395,15 +478,19 @@ void VerifySdrGradeLutPixelShader(Device& device, ID3D11VertexShader* vertexShad
         0.25 * firstCode.green + 0.75 * secondCode.green,
         0.25 * firstCode.blue + 0.75 * secondCode.blue};
 
-    struct Case { std::string_view label; float strength; float luminanceRemoval; float colorRemoval; };
+    using Case = SdrGradeCase;
     for (const Case test : {Case{"default", 1.0F, 0.0F, 0.0F}, Case{"strength 0", 0.0F, 0.0F, 0.0F},
              Case{"strength half", 0.5F, 0.0F, 0.0F}, Case{"full removal", 1.0F, 1.0F, 1.0F},
-             Case{"luminance removal", 1.0F, 0.5F, 0.0F}, Case{"color removal", 1.0F, 0.0F, 0.75F}})
+             Case{"luminance removal", 1.0F, 0.5F, 0.0F}, Case{"color removal", 1.0F, 0.0F, 0.75F},
+             Case{"grade master", 1.0F, 0.5F, 0.25F, {0.4F, 0.6F}},
+             Case{"grade master 0%", 1.0F, 0.0F, 0.0F, {1.0F, 1.0F}}})
     {
         auto settings = NeutralSdrConstants();
         settings.vanillaGradeStrength = test.strength;
-        settings.selectiveColorPlaneA.alpha = test.luminanceRemoval;
-        settings.selectiveColorPlaneB.alpha = test.colorRemoval;
+        settings.perHuePlaneA.alpha = test.luminanceRemoval;
+        settings.perHuePlaneB.alpha = test.colorRemoval;
+        settings.gradeLuminanceRemoval = test.master[0];
+        settings.gradeColorRemoval = test.master[1];
         const auto settingsBuffer = CreateConstantBuffer(d3d, settings);
         std::array<ID3D11ShaderResourceView*, 7> resources{scene.srv.Get(), nullptr, nullptr,
             first.srv.Get(), second.srv.Get(), identity.srv.Get(), identity.srv.Get()};
@@ -416,19 +503,7 @@ void VerifySdrGradeLutPixelShader(Device& device, ID3D11VertexShader* vertexShad
         for (std::size_t sample = 0; sample < kWidth; ++sample)
         {
             const auto& input = displayPixels[sample];
-            const NativeGradeRgb display = SdrLutDisplay(input);
-            NativeGradeRgb expected = codes;
-            const bool blended = test.strength < 1.0F || test.luminanceRemoval > 0.0F ||
-                test.colorRemoval > 0.0F;
-            if (blended)
-            {
-                NativeGradeRgb graded{};
-                for (std::size_t channel = 0; channel < 3; ++channel)
-                    graded[channel] = display[channel] + test.strength *
-                        (std::pow(codes[channel], 2.2) - display[channel]);
-                expected = EncodeGamma22(ApplyVanillaGradeRemovalOracle(
-                    display, graded, test.luminanceRemoval, test.colorRemoval));
-            }
+            const auto expected = ExpectedSdrGrade(SdrLutDisplay(input), codes, test);
             CheckPixel(pixels[sample], expected, {test.label, sample});
             FO4HDR_WARP_CHECK(pixels[sample].alpha == input.alpha);
         }

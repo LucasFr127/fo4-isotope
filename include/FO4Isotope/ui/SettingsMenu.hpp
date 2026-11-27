@@ -86,12 +86,23 @@ struct SettingsMenuView
 {
     HdrSettings activeSettings;
     bool lutPending{}, liveSettingsError{}, developerMode{}, hdrActive{}, sdrMode{};
-    // [General] HdrEnabled as this game session started.
+    // [General] HdrEnabled and HostedPresentation as this game session started.
     bool hdrEnabledAtStart{};
+    bool hostedPresentationAtStart{};
+    // HostedPresentation=1 found no plugin that can host, so this session runs without it.
+    bool hostedPresentationIgnored{};
     // [Performance] RenderPrecision as this game session started, and how many
     // lighting textures kept the game's format under Medium.
     RenderPrecision renderPrecisionAtStart{};
     std::uint64_t vanillaLightingTargets{};
+    // Hosted HDR is active: the host presents HDR10 from FO4Isotope's HDR scene.
+    bool hostedHdr{};
+    // Hosted HDR still follows the host's HDR setting this session, without a restart.
+    bool hostedHdrAvailable{};
+    // The host stopped showing HDR and the session could not follow, so its own
+    // shaders draw.
+    bool hostStateMismatch{};
+    float hostPaperWhiteNits{};
     SdrModeReason sdrModeReason{};
     // SDR mode kept the menu after its replacement shaders failed to build.
     bool sdrControlsUnavailable{};
@@ -103,8 +114,10 @@ struct SettingsMenuView
     // both, only these two fields and developerMode are filled.
     bool presenting{}, drawOnPresentThread{};
     ProductionToneMapperAlgorithm pendingAlgorithm{};
+    AgxLook pendingAgxLook{};
+    OpenDrtLook pendingOpenDrtLook{};
     double pendingPeakNits{};
-    const char* affineStatus{};
+    StatusMessage affineStatus{};
     const char* armorEncodedStatus{"Off"};
     const char* rendererFailure{"none"};
     std::uint64_t resourceGeneration{}, frame{}, settingsGeneration{}, desiredSettingsGeneration{}, lutRequestGeneration{};

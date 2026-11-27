@@ -9,10 +9,13 @@
 #include <wrl/client.h>
 
 #include "reference/ShaderPixels.hpp"
+#include "reference/ImageControlChain.hpp"
+#include "FO4Isotope/output/PerHue.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 namespace fo4hdr::tests::gpu {
@@ -128,7 +131,9 @@ template <std::size_t Size>
 
 void CheckDebugMessages(Device& device);
 
-[[nodiscard]] Device CreateDevice(bool hardware, bool debug = false);
+// adapter picks a DXGI adapter by enumeration index; none takes the driver's default.
+[[nodiscard]] Device CreateDevice(
+    bool hardware, bool debug = false, std::optional<unsigned> adapter = {});
 
 [[nodiscard]] Texture CreateSizedTexture(ID3D11Device& device, const TextureSpec& spec);
 
@@ -213,31 +218,73 @@ struct ToneMapConstants
     Float4 colorAdaptationRow0{1.0F, 0.0F, 0.0F, 0.0F};
     Float4 colorAdaptationRow1{0.0F, 1.0F, 0.0F, 0.0F};
     Float4 colorAdaptationRow2{0.0F, 0.0F, 1.0F, 0.0F};
-    std::uint32_t selectiveColorActive{};
+    std::uint32_t perHueActive{};
     std::uint32_t colorGradingCurve{};
     std::array<float, 2> operatorShaperParameters{};
-    std::array<Float4, 7> selectiveColorRegions{};
-    Float4 selectiveColorPlaneA{};
-    Float4 selectiveColorPlaneB{};
+    std::array<Float4, 7> perHueRegions{};
+    Float4 perHuePlaneA{};
+    Float4 perHuePlaneB{};
     Float4 lutProfileLuminanceRemoval{};
     Float4 lutProfileColorRemoval{};
     std::uint32_t lutProfilesActive{};
     float highlightSaturation{1.0F};
-    std::array<std::uint32_t, 2> lutProfilesReserved{};
+    float gradeLuminanceRemoval{};
+    float gradeColorRemoval{};
+    float contrastPivot{0.18F};
+    float shadowContrastSlope{1.0F};
+    float highlightContrastSlope{1.0F};
+    std::uint32_t saturationMethod{};
+    float colorBoost{};
+    float densityExponent{1.0F};
+    float densityRange{};
+    float splitTonePivot{0.18F};
+    Float4 splitToneShadowGain{1.0F, 1.0F, 1.0F, 0.0F};
+    Float4 splitToneHighlightGain{1.0F, 1.0F, 1.0F, 0.0F};
+    Float4 colorBalanceSlope{1.0F, 1.0F, 1.0F, 0.0F};
+    Float4 colorBalanceOffset{};
+    Float4 colorBalancePower{1.0F, 1.0F, 1.0F, 0.0F};
+    float perHuePolarSmoothness{5.0F};
+    float perHueSaturationMask{};
+    float perHueValueMask{};
+    float perHueSelectionReserved{};
 };
-static_assert(sizeof(ToneMapConstants) == 320);
+static_assert(sizeof(ToneMapConstants) == 448);
+static_assert(offsetof(ToneMapConstants, perHuePolarSmoothness) == 432);
+static_assert(offsetof(ToneMapConstants, perHueSaturationMask) == 436);
+static_assert(offsetof(ToneMapConstants, perHueValueMask) == 440);
+static_assert(offsetof(ToneMapConstants, contrastPivot) == 320);
+static_assert(offsetof(ToneMapConstants, shadowContrastSlope) == 324);
+static_assert(offsetof(ToneMapConstants, highlightContrastSlope) == 328);
+static_assert(offsetof(ToneMapConstants, saturationMethod) == 332);
+static_assert(offsetof(ToneMapConstants, colorBoost) == 336);
+static_assert(offsetof(ToneMapConstants, densityExponent) == 340);
+static_assert(offsetof(ToneMapConstants, densityRange) == 344);
+static_assert(offsetof(ToneMapConstants, splitTonePivot) == 348);
+static_assert(offsetof(ToneMapConstants, splitToneShadowGain) == 352);
+static_assert(offsetof(ToneMapConstants, splitToneHighlightGain) == 368);
+static_assert(offsetof(ToneMapConstants, colorBalanceSlope) == 384);
+static_assert(offsetof(ToneMapConstants, colorBalanceOffset) == 400);
+static_assert(offsetof(ToneMapConstants, colorBalancePower) == 416);
+static_assert(offsetof(ToneMapConstants, gradeLuminanceRemoval) == 312);
+static_assert(offsetof(ToneMapConstants, gradeColorRemoval) == 316);
 static_assert(offsetof(ToneMapConstants, blacksStrength) == 60);
 static_assert(offsetof(ToneMapConstants, colorGradingCurve) == 116);
-static_assert(offsetof(ToneMapConstants, selectiveColorPlaneA) == 240);
-static_assert(offsetof(ToneMapConstants, selectiveColorPlaneA) +
+static_assert(offsetof(ToneMapConstants, perHuePlaneA) == 240);
+static_assert(offsetof(ToneMapConstants, perHuePlaneA) +
     offsetof(Float4, alpha) == 252);
-static_assert(offsetof(ToneMapConstants, selectiveColorPlaneB) == 256);
-static_assert(offsetof(ToneMapConstants, selectiveColorPlaneB) +
+static_assert(offsetof(ToneMapConstants, perHuePlaneB) == 256);
+static_assert(offsetof(ToneMapConstants, perHuePlaneB) +
     offsetof(Float4, alpha) == 268);
 static_assert(offsetof(ToneMapConstants, lutProfileLuminanceRemoval) == 272);
 static_assert(offsetof(ToneMapConstants, lutProfileColorRemoval) == 288);
 static_assert(offsetof(ToneMapConstants, lutProfilesActive) == 304);
 static_assert(offsetof(ToneMapConstants, highlightSaturation) == 308);
+
+// Per Hue's lanes as the renderer fills them from a preparation.
+void SetPerHueLanes(ToneMapConstants& settings, const fo4hdr::PerHuePrepared& prepared) noexcept;
+
+// The lanes of a chain of image controls the reference model runs.
+void SetImageControlLanes(ToneMapConstants& settings, const ImageControlChain& chain) noexcept;
 
 [[nodiscard]] ComPtr<ID3D11Buffer> CreateConstantBuffer(
     ID3D11Device& device, ToneMapConstants constants);

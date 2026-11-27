@@ -144,7 +144,8 @@ enum class SettingField : std::size_t
     displayPeakNits,
     uiPaperWhiteNits,
     algorithm,
-    acesLookStrength,
+    acesLookIntensity,
+    acesShadowLift,
     agxMiddleGrayEv,
     agxContrast,
     agxHdrPurity,
@@ -156,6 +157,9 @@ enum class SettingField : std::size_t
     measurePerformance,
     videoWhiteNits,
     contrast,
+    shadowContrast,
+    highlightContrast,
+    contrastMidpointEv,
     blacks,
     highlights,
     shadows,
@@ -163,30 +167,52 @@ enum class SettingField : std::size_t
     highlightSaturation,
     temperature,
     tint,
-    selectiveColorEnabled,
-    selectiveColorAmount,
-    selectiveRedHue,
-    selectiveRedSaturation,
-    selectiveRedBrightness,
-    selectiveOrangeHue,
-    selectiveOrangeSaturation,
-    selectiveOrangeBrightness,
-    selectiveYellowHue,
-    selectiveYellowSaturation,
-    selectiveYellowBrightness,
-    selectiveGreenHue,
-    selectiveGreenSaturation,
-    selectiveGreenBrightness,
-    selectiveCyanHue,
-    selectiveCyanSaturation,
-    selectiveCyanBrightness,
-    selectiveBlueHue,
-    selectiveBlueSaturation,
-    selectiveBlueBrightness,
-    selectiveMagentaHue,
-    selectiveMagentaSaturation,
-    selectiveMagentaBrightness,
-    vanillaColorGradingStrength,
+    saturationMethod,
+    colorBoost,
+    density,
+    densityRange,
+    splitToneShadowHue,
+    splitToneShadowStrength,
+    splitToneHighlightHue,
+    splitToneHighlightStrength,
+    splitToneBalance,
+    colorBalanceOffsetRed,
+    colorBalanceOffsetGreen,
+    colorBalanceOffsetBlue,
+    colorBalancePowerRed,
+    colorBalancePowerGreen,
+    colorBalancePowerBlue,
+    colorBalanceSlopeRed,
+    colorBalanceSlopeGreen,
+    colorBalanceSlopeBlue,
+    perHueEnabled,
+    perHueStrength,
+    perHueHueRange,
+    perHueSaturationMask,
+    perHueValueMask,
+    perHueRedHue,
+    perHueRedSaturation,
+    perHueRedBrightness,
+    perHueOrangeHue,
+    perHueOrangeSaturation,
+    perHueOrangeBrightness,
+    perHueYellowHue,
+    perHueYellowSaturation,
+    perHueYellowBrightness,
+    perHueGreenHue,
+    perHueGreenSaturation,
+    perHueGreenBrightness,
+    perHueCyanHue,
+    perHueCyanSaturation,
+    perHueCyanBrightness,
+    perHueBlueHue,
+    perHueBlueSaturation,
+    perHueBlueBrightness,
+    perHueMagentaHue,
+    perHueMagentaSaturation,
+    perHueMagentaBrightness,
+    vanillaColorGradingLuminance,
+    vanillaColorGradingColor,
     fallbackGradeLuminance,
     fallbackGradeColor,
     colorGradingMethod,
@@ -213,7 +239,21 @@ enum class SettingField : std::size_t
     weatherColorColorChange,
     sdrEnabled,
     sdrOperatorWeatherResponse,
-    renderPrecision
+    renderPrecision,
+    hostedPresentation,
+    agxLook,
+    punchyLookIntensity,
+    punchyShadowLift,
+    punchyMiddleGrayEv,
+    punchyContrast,
+    punchyHdrPurity,
+    punchyHdrShoulderPower,
+    openDrtMiddleGrayNits,
+    openDrtContrast,
+    openDrtShadowToe,
+    openDrtHdrPurity,
+    openDrtLook,
+    openDrtLookIntensity
 };
 
 // Which sections hold a key: a switch or HDR-only section, both an HDR
@@ -234,8 +274,10 @@ struct SettingKey
     SettingProfile profile;
     const char* comment{};
     const char* sdrComment{};
-    // A name that shipped in a release; a launch rewrites it as name.
-    std::string_view formerName{};
+    // Names that shipped in a release, newest first; a launch rewrites them as name.
+    std::array<std::string_view, 2> formerNames{};
+    // In an OpenDRT look's section, the look whose own copy of the field it holds.
+    OpenDrtLook openDrtLook{};
 };
 
 // The file's keys in order. The Sdr twins follow the HDR sections,
@@ -245,36 +287,62 @@ constexpr SettingKey kSettingKeys[]{
         "# Enable HDR: needs an HDR10 display with Windows HDR on; applies at game start."},
     {"General", "SdrEnabled", SettingField::sdrEnabled, SettingProfile::global,
         "# SDR color controls (the Sdr sections) when HDR is off or unavailable; they\n"
-        "# have no effect under ENB."},
+        "# have no effect under ENB or while Community Shaders presents HDR."},
+    {"General", "HostedPresentation", SettingField::hostedPresentation, SettingProfile::global,
+        "# Hosted Presentation: lets Community Shaders present the game, including HDR\n"
+        "# output, upscaling and frame generation. Isotope applies its tone mapping and\n"
+        "# color settings. For HDR, also turn on Community Shaders' HDR Display. Applies\n"
+        "# at game start."},
     {"General", "DeveloperMode", SettingField::developerMode, SettingProfile::global,
         "# Required by the [Debug] keys; adds the Diagnostics menu and detailed logging."},
     {"Output", "DisplayPeakNits", SettingField::displayPeakNits, SettingProfile::hdr,
-        "# Peak Brightness: 400 to 2000 nits."},
+        "# Peak Brightness: 300 to 4000 nits."},
     {"Output", "UiPaperWhiteNits", SettingField::uiPaperWhiteNits, SettingProfile::hdr,
-        "# Menu & HUD White: 100 to 300 nits."},
+        "# Menu & HUD White: 80 to 500 nits, at most Peak Brightness."},
     {"Output", "VideoWhiteNits", SettingField::videoWhiteNits, SettingProfile::hdr,
-        "# Video White: 100 to 300 nits."},
+        "# Video White: 80 to 500 nits, at most Peak Brightness."},
     {"ToneMapper", "Algorithm", SettingField::algorithm, SettingProfile::shared,
-        "# Tone Mapper: ACES2, AgX or GT7.",
+        "# Tone Mapper: ACES2, AgX, GT7 or OpenDRT.",
         "# The Sdr sections apply when HDR is off or unavailable. They take the keys and\n"
         "# ranges of the matching sections above except where noted; these defaults\n"
         "# reproduce the game's own SDR image.\n"
-        "# Tone Mapper: Vanilla keeps the game's curve; ACES2, AgX or GT7 replace it."},
+        "# Tone Mapper: Vanilla keeps the game's curve; ACES2, AgX, GT7 or OpenDRT\n"
+        "# replace it."},
     {"ToneMapper", "AutomaticWeatherResponse", SettingField::sdrOperatorWeatherResponse,
         SettingProfile::sdr, nullptr,
-        "# Weather Response (Recommended): with ACES2, AgX or GT7, turns it on whatever\n"
-        "# [SdrWeatherLutResponse] Enabled says; Vanilla follows that setting."},
-    {"ACES2", "ContrastLookStrength", SettingField::acesLookStrength, SettingProfile::shared,
-        "# Contrast Look: 0 to 1."},
+        "# Weather Response (Recommended): with ACES2, AgX, GT7 or OpenDRT, turns it on\n"
+        "# whatever [SdrWeatherLutResponse] Enabled says; Vanilla follows that setting."},
+    {"ACES2", "LookIntensity", SettingField::acesLookIntensity, SettingProfile::shared,
+        "# Look Intensity: 0 to 1; 0 removes ACES 2's contrast look.", nullptr,
+        {"ContrastLookStrength"}},
+    {"ACES2", "ShadowLift", SettingField::acesShadowLift, SettingProfile::shared,
+        "# Shadow Lift: 0 to 1; 0 keeps ACES 2's own shadows."},
     {"AgX", "MiddleGrayOffsetEV", SettingField::agxMiddleGrayEv, SettingProfile::shared,
         "# Middle Gray: -0.5 to 0.5 EV.",
         "# Middle Gray: -0.5 to 0 EV; AgX can only lower middle gray in SDR.\n"
         "# No ShoulderPower: it has no effect at the SDR white."},
     {"AgX", "Contrast", SettingField::agxContrast, SettingProfile::shared,
         "# Curve Contrast: 2.2 to 3.0."},
-    {"AgX", "ColorResponse", SettingField::agxHdrPurity, SettingProfile::shared,
-        "# Color Response: 0.25 to 0.60.", nullptr, "HdrColorResponse"},
+    {"AgX", "Purity", SettingField::agxHdrPurity, SettingProfile::shared,
+        "# Purity: 0 to 1.", nullptr, {"ColorResponse", "HdrColorResponse"}},
     {"AgX", "ShoulderPower", SettingField::agxHdrShoulderPower, SettingProfile::hdr,
+        "# Highlight Shoulder, HDR only: 1.75 to 2.25."},
+    {"AgX", "Look", SettingField::agxLook, SettingProfile::shared,
+        "# Look: Standard or Punchy. Each look keeps its own settings in its section\n"
+        "# below; the keys above are Standard's."},
+    {"AgXPunchy", "LookIntensity", SettingField::punchyLookIntensity, SettingProfile::shared,
+        "# Punchy: Blender's AgX Punchy. Look Intensity: 0 to 1.",
+        "# Punchy: Blender's AgX Punchy."},
+    {"AgXPunchy", "ShadowLift", SettingField::punchyShadowLift, SettingProfile::shared,
+        "# Shadow Lift: 0 to 1; 0 keeps the look's shadows."},
+    {"AgXPunchy", "MiddleGrayOffsetEV", SettingField::punchyMiddleGrayEv, SettingProfile::shared,
+        "# Middle Gray: -0.5 to 0.5 EV.",
+        "# Middle Gray: -0.5 to 0 EV."},
+    {"AgXPunchy", "Contrast", SettingField::punchyContrast, SettingProfile::shared,
+        "# Curve Contrast: 2.2 to 3.0."},
+    {"AgXPunchy", "Purity", SettingField::punchyHdrPurity, SettingProfile::shared,
+        "# Purity: 0 to 1."},
+    {"AgXPunchy", "ShoulderPower", SettingField::punchyHdrShoulderPower, SettingProfile::hdr,
         "# Highlight Shoulder, HDR only: 1.75 to 2.25."},
     {"GT7", "ToeStrength", SettingField::gt7ToeStrength, SettingProfile::shared,
         "# Shadow Toe: 1.0 to 1.5."},
@@ -283,10 +351,90 @@ constexpr SettingKey kSettingKeys[]{
         "# Shoulder Start: 0.216 to 0.60; 0.216 starts the shoulder where the toe ends."},
     {"GT7", "ColorBlend", SettingField::gt7ColorBlend, SettingProfile::shared,
         "# Color Blend: 0 to 1."},
+    {"OpenDRT", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
+        "# Middle Gray: 3 to 25 nits at a 100-nit peak; higher peaks raise it.",
+        "# No Purity: it has no effect at the SDR white."},
+    {"OpenDRT", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
+        "# Curve Contrast: 1.0 to 2.0."},
+    {"OpenDRT", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
+        "# Shadow Toe: 0 to 0.1."},
+    {"OpenDRT", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
+        "# Purity, HDR only: 0 to 1."},
+    {"OpenDRT", "Look", SettingField::openDrtLook, SettingProfile::shared,
+        "# Look: Standard, Aery, Arriba, Colorful, Dystopic, Sylvan or Umbra. Each look\n"
+        "# keeps its own settings, with these keys and ranges, in its section below;\n"
+        "# the keys above are Standard's."},
+    {"OpenDRTAery", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
+        "# Aery: OpenDRT's Aery look. Look Intensity: 0 to 1.",
+        "# Aery: OpenDRT's Aery look.", {}, OpenDrtLook::aery},
+    {"OpenDRTAery", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::aery},
+    {"OpenDRTAery", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::aery},
+    {"OpenDRTAery", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::aery},
+    {"OpenDRTAery", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
+        nullptr, nullptr, {}, OpenDrtLook::aery},
+    {"OpenDRTArriba", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
+        "# Arriba: OpenDRT's Arriba look. Look Intensity: 0 to 1.",
+        "# Arriba: OpenDRT's Arriba look.", {}, OpenDrtLook::arriba},
+    {"OpenDRTArriba", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::arriba},
+    {"OpenDRTArriba", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::arriba},
+    {"OpenDRTArriba", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::arriba},
+    {"OpenDRTArriba", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
+        nullptr, nullptr, {}, OpenDrtLook::arriba},
+    {"OpenDRTColorful", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
+        "# Colorful: OpenDRT's Colorful look. Look Intensity: 0 to 1.",
+        "# Colorful: OpenDRT's Colorful look.", {}, OpenDrtLook::colorful},
+    {"OpenDRTColorful", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::colorful},
+    {"OpenDRTColorful", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::colorful},
+    {"OpenDRTColorful", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::colorful},
+    {"OpenDRTColorful", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
+        nullptr, nullptr, {}, OpenDrtLook::colorful},
+    {"OpenDRTDystopic", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
+        "# Dystopic: OpenDRT's Dystopic look. Look Intensity: 0 to 1.",
+        "# Dystopic: OpenDRT's Dystopic look.", {}, OpenDrtLook::dystopic},
+    {"OpenDRTDystopic", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::dystopic},
+    {"OpenDRTDystopic", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::dystopic},
+    {"OpenDRTDystopic", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::dystopic},
+    {"OpenDRTDystopic", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
+        nullptr, nullptr, {}, OpenDrtLook::dystopic},
+    {"OpenDRTSylvan", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
+        "# Sylvan: OpenDRT's Sylvan look. Look Intensity: 0 to 1.",
+        "# Sylvan: OpenDRT's Sylvan look.", {}, OpenDrtLook::sylvan},
+    {"OpenDRTSylvan", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::sylvan},
+    {"OpenDRTSylvan", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::sylvan},
+    {"OpenDRTSylvan", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::sylvan},
+    {"OpenDRTSylvan", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
+        nullptr, nullptr, {}, OpenDrtLook::sylvan},
+    {"OpenDRTUmbra", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
+        "# Umbra: OpenDRT's Umbra look. Look Intensity: 0 to 1.",
+        "# Umbra: OpenDRT's Umbra look.", {}, OpenDrtLook::umbra},
+    {"OpenDRTUmbra", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::umbra},
+    {"OpenDRTUmbra", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::umbra},
+    {"OpenDRTUmbra", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
+        nullptr, nullptr, {}, OpenDrtLook::umbra},
+    {"OpenDRTUmbra", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
+        nullptr, nullptr, {}, OpenDrtLook::umbra},
     {"Performance", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global,
         "# Render Precision, HDR only: High, Medium or Low; applies at game start. Medium keeps\n"
         "# the two lighting buffers and Low every render target at the game's own 11-bit instead\n"
-        "# of 16-bit: half the memory per target, with possible banding in smooth gradients."},
+        "# of 16-bit: half the memory per target, with possible banding in smooth gradients.\n"
+        "# Hosted Presentation keeps the game's own precision."},
     {"Image", "ColorGradingMethod", SettingField::colorGradingMethod, SettingProfile::hdr,
         "# Grading Method, HDR only: RgbRatio or Affine."},
     {"Image", "ColorGradingCurve", SettingField::colorGradingCurve, SettingProfile::hdr,
@@ -296,7 +444,12 @@ constexpr SettingKey kSettingKeys[]{
         "# Exposure: -4 to 4 EV.",
         "# No ColorGradingMethod or ColorGradingCurve: they apply only to HDR."},
     {"Image", "Contrast", SettingField::contrast, SettingProfile::shared,
-        "# -100 to 100, except Saturation and HighlightSaturation: 0 to 200 percent."},
+        "# -100 to 100, except ShadowContrast and HighlightContrast: -50 to 100;\n"
+        "# ContrastMidpointEV: -3 to 3 EV; Saturation and HighlightSaturation: 0 to\n"
+        "# 200 percent."},
+    {"Image", "ShadowContrast", SettingField::shadowContrast, SettingProfile::shared},
+    {"Image", "HighlightContrast", SettingField::highlightContrast, SettingProfile::shared},
+    {"Image", "ContrastMidpointEV", SettingField::contrastMidpointEv, SettingProfile::shared},
     {"Image", "Blacks", SettingField::blacks, SettingProfile::shared},
     {"Image", "Highlights", SettingField::highlights, SettingProfile::shared},
     {"Image", "Shadows", SettingField::shadows, SettingProfile::shared},
@@ -304,47 +457,84 @@ constexpr SettingKey kSettingKeys[]{
     {"Image", "HighlightSaturation", SettingField::highlightSaturation, SettingProfile::shared},
     {"Image", "Temperature", SettingField::temperature, SettingProfile::shared},
     {"Image", "Tint", SettingField::tint, SettingProfile::shared},
-    {"SelectiveColor", "Enabled", SettingField::selectiveColorEnabled, SettingProfile::shared,
-        "# Amount: 0 to 100 percent. Per color, Hue: -10 to 10 degrees; Saturation:\n"
-        "# 50 to 150 percent; Brightness: -100 to 100."},
-    {"SelectiveColor", "Amount", SettingField::selectiveColorAmount, SettingProfile::shared},
-    {"SelectiveColor", "RedHue", SettingField::selectiveRedHue, SettingProfile::shared},
-    {"SelectiveColor", "RedSaturation", SettingField::selectiveRedSaturation, SettingProfile::shared},
-    {"SelectiveColor", "RedBrightness", SettingField::selectiveRedBrightness, SettingProfile::shared},
-    {"SelectiveColor", "OrangeHue", SettingField::selectiveOrangeHue, SettingProfile::shared},
-    {"SelectiveColor", "OrangeSaturation", SettingField::selectiveOrangeSaturation,
+    {"Image", "SaturationMethod", SettingField::saturationMethod, SettingProfile::shared,
+        "# SaturationMethod: Luminance or Perceptual. ColorBoost and Density: 0 to 100\n"
+        "# percent; DensityRange: -100 (darks) to 100 (brights)."},
+    {"Image", "ColorBoost", SettingField::colorBoost, SettingProfile::shared},
+    {"Image", "Density", SettingField::density, SettingProfile::shared},
+    {"Image", "DensityRange", SettingField::densityRange, SettingProfile::shared},
+    {"Image", "SplitToneShadowHue", SettingField::splitToneShadowHue, SettingProfile::shared,
+        "# Split Tone hues: 0 to 360 degrees; strengths: 0 to 100 percent; Balance:\n"
+        "# -100 to 100."},
+    {"Image", "SplitToneShadowStrength", SettingField::splitToneShadowStrength,
         SettingProfile::shared},
-    {"SelectiveColor", "OrangeBrightness", SettingField::selectiveOrangeBrightness,
+    {"Image", "SplitToneHighlightHue", SettingField::splitToneHighlightHue,
         SettingProfile::shared},
-    {"SelectiveColor", "YellowHue", SettingField::selectiveYellowHue, SettingProfile::shared},
-    {"SelectiveColor", "YellowSaturation", SettingField::selectiveYellowSaturation,
+    {"Image", "SplitToneHighlightStrength", SettingField::splitToneHighlightStrength,
         SettingProfile::shared},
-    {"SelectiveColor", "YellowBrightness", SettingField::selectiveYellowBrightness,
+    {"Image", "SplitToneBalance", SettingField::splitToneBalance, SettingProfile::shared},
+    {"Image", "OffsetRed", SettingField::colorBalanceOffsetRed, SettingProfile::shared,
+        "# Color Balance per channel: Offset -0.05 to 0.05; Power and Slope 0.5 to 2."},
+    {"Image", "OffsetGreen", SettingField::colorBalanceOffsetGreen, SettingProfile::shared},
+    {"Image", "OffsetBlue", SettingField::colorBalanceOffsetBlue, SettingProfile::shared},
+    {"Image", "PowerRed", SettingField::colorBalancePowerRed, SettingProfile::shared},
+    {"Image", "PowerGreen", SettingField::colorBalancePowerGreen, SettingProfile::shared},
+    {"Image", "PowerBlue", SettingField::colorBalancePowerBlue, SettingProfile::shared},
+    {"Image", "SlopeRed", SettingField::colorBalanceSlopeRed, SettingProfile::shared},
+    {"Image", "SlopeGreen", SettingField::colorBalanceSlopeGreen, SettingProfile::shared},
+    {"Image", "SlopeBlue", SettingField::colorBalanceSlopeBlue, SettingProfile::shared},
+    {"PerHue", "Enabled", SettingField::perHueEnabled, SettingProfile::shared,
+        "# Strength: 0 to 100 percent. HueRange: 0 (narrow) to 100 (wide) percent;\n"
+        "# SaturationMask: -100 (dull) to 100 (saturated); ValueMask: -100 (darks) to\n"
+        "# 100 (brights). Per color, Hue: -10 to 10 degrees; Saturation: 50 to 150\n"
+        "# percent; Brightness: -100 to 100."},
+    {"PerHue", "Strength", SettingField::perHueStrength, SettingProfile::shared, nullptr, nullptr,
+        "Amount"},
+    {"PerHue", "HueRange", SettingField::perHueHueRange, SettingProfile::shared},
+    {"PerHue", "SaturationMask", SettingField::perHueSaturationMask, SettingProfile::shared},
+    {"PerHue", "ValueMask", SettingField::perHueValueMask, SettingProfile::shared},
+    {"PerHue", "RedHue", SettingField::perHueRedHue, SettingProfile::shared},
+    {"PerHue", "RedSaturation", SettingField::perHueRedSaturation, SettingProfile::shared},
+    {"PerHue", "RedBrightness", SettingField::perHueRedBrightness, SettingProfile::shared},
+    {"PerHue", "OrangeHue", SettingField::perHueOrangeHue, SettingProfile::shared},
+    {"PerHue", "OrangeSaturation", SettingField::perHueOrangeSaturation,
         SettingProfile::shared},
-    {"SelectiveColor", "GreenHue", SettingField::selectiveGreenHue, SettingProfile::shared},
-    {"SelectiveColor", "GreenSaturation", SettingField::selectiveGreenSaturation,
+    {"PerHue", "OrangeBrightness", SettingField::perHueOrangeBrightness,
         SettingProfile::shared},
-    {"SelectiveColor", "GreenBrightness", SettingField::selectiveGreenBrightness,
+    {"PerHue", "YellowHue", SettingField::perHueYellowHue, SettingProfile::shared},
+    {"PerHue", "YellowSaturation", SettingField::perHueYellowSaturation,
         SettingProfile::shared},
-    {"SelectiveColor", "CyanHue", SettingField::selectiveCyanHue, SettingProfile::shared},
-    {"SelectiveColor", "CyanSaturation", SettingField::selectiveCyanSaturation,
+    {"PerHue", "YellowBrightness", SettingField::perHueYellowBrightness,
         SettingProfile::shared},
-    {"SelectiveColor", "CyanBrightness", SettingField::selectiveCyanBrightness,
+    {"PerHue", "GreenHue", SettingField::perHueGreenHue, SettingProfile::shared},
+    {"PerHue", "GreenSaturation", SettingField::perHueGreenSaturation,
         SettingProfile::shared},
-    {"SelectiveColor", "BlueHue", SettingField::selectiveBlueHue, SettingProfile::shared},
-    {"SelectiveColor", "BlueSaturation", SettingField::selectiveBlueSaturation,
+    {"PerHue", "GreenBrightness", SettingField::perHueGreenBrightness,
         SettingProfile::shared},
-    {"SelectiveColor", "BlueBrightness", SettingField::selectiveBlueBrightness,
+    {"PerHue", "CyanHue", SettingField::perHueCyanHue, SettingProfile::shared},
+    {"PerHue", "CyanSaturation", SettingField::perHueCyanSaturation,
         SettingProfile::shared},
-    {"SelectiveColor", "MagentaHue", SettingField::selectiveMagentaHue, SettingProfile::shared},
-    {"SelectiveColor", "MagentaSaturation", SettingField::selectiveMagentaSaturation,
+    {"PerHue", "CyanBrightness", SettingField::perHueCyanBrightness,
         SettingProfile::shared},
-    {"SelectiveColor", "MagentaBrightness", SettingField::selectiveMagentaBrightness,
+    {"PerHue", "BlueHue", SettingField::perHueBlueHue, SettingProfile::shared},
+    {"PerHue", "BlueSaturation", SettingField::perHueBlueSaturation,
         SettingProfile::shared},
-    {"Effects", "VanillaColorGradingStrength", SettingField::vanillaColorGradingStrength,
+    {"PerHue", "BlueBrightness", SettingField::perHueBlueBrightness,
+        SettingProfile::shared},
+    {"PerHue", "MagentaHue", SettingField::perHueMagentaHue, SettingProfile::shared},
+    {"PerHue", "MagentaSaturation", SettingField::perHueMagentaSaturation,
+        SettingProfile::shared},
+    {"PerHue", "MagentaBrightness", SettingField::perHueMagentaBrightness,
+        SettingProfile::shared},
+    {"Effects", "VanillaColorGradingLuminance", SettingField::vanillaColorGradingLuminance,
         SettingProfile::shared,
-        "# 0 to 100 percent. The menu shows VanillaColorGradingStrength as Grading\n"
-        "# Strength. The Fallback Grade keys apply where Weather Response does not."},
+        "# 0 to 100 percent. The menu shows VanillaColorGradingLuminance and\n"
+        "# VanillaColorGradingColor as Grade Luminance and Grade Color. The Fallback\n"
+        "# Grade keys apply only while Weather Response is on, to the scenes it does not\n"
+        "# cover, as a share of those two.",
+        nullptr, "VanillaColorGradingStrength"},
+    {"Effects", "VanillaColorGradingColor", SettingField::vanillaColorGradingColor,
+        SettingProfile::shared, nullptr, nullptr, "VanillaColorGradingStrength"},
     {"Effects", "FallbackGradeLuminance", SettingField::fallbackGradeLuminance,
         SettingProfile::shared, nullptr, nullptr, "VanillaGradeLuminanceStrength"},
     {"Effects", "FallbackGradeColor", SettingField::fallbackGradeColor,
@@ -352,6 +542,8 @@ constexpr SettingKey kSettingKeys[]{
     {"Effects", "BloomStrength", SettingField::bloomStrength, SettingProfile::shared},
     {"WeatherLutResponse", "Enabled", SettingField::weatherEnabled, SettingProfile::shared,
         "# Weather Response: one automatic, fixed response per weather ImageSpace.\n"
+        "# While Weather Response is off, only VanillaColorGradingLuminance and\n"
+        "# VanillaColorGradingColor set how much grading applies.\n"
         "# Base, Minimum and Maximum: 0 to 100 percent, Minimum not above Maximum.\n"
         "# Gain: 0 to 2. Intercept and the four weights: -1000 to 1000.\n"
         "# The menu shows Base as Baseline, Gain as Response Amount, Minimum and Maximum\n"
@@ -416,9 +608,17 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrToneMapper", "ToneMapper"},
     SdrProfileSection{"SdrACES2", "ACES2"},
     SdrProfileSection{"SdrAgX", "AgX"},
+    SdrProfileSection{"SdrAgXPunchy", "AgXPunchy"},
     SdrProfileSection{"SdrGT7", "GT7"},
+    SdrProfileSection{"SdrOpenDRT", "OpenDRT"},
+    SdrProfileSection{"SdrOpenDRTArriba", "OpenDRTArriba"},
+    SdrProfileSection{"SdrOpenDRTSylvan", "OpenDRTSylvan"},
+    SdrProfileSection{"SdrOpenDRTColorful", "OpenDRTColorful"},
+    SdrProfileSection{"SdrOpenDRTAery", "OpenDRTAery"},
+    SdrProfileSection{"SdrOpenDRTDystopic", "OpenDRTDystopic"},
+    SdrProfileSection{"SdrOpenDRTUmbra", "OpenDRTUmbra"},
     SdrProfileSection{"SdrImage", "Image"},
-    SdrProfileSection{"SdrSelectiveColor", "SelectiveColor"},
+    SdrProfileSection{"SdrPerHue", "PerHue"},
     SdrProfileSection{"SdrEffects", "Effects"},
     SdrProfileSection{"SdrWeatherLutResponse", "WeatherLutResponse"}};
 
@@ -426,6 +626,19 @@ constexpr std::array kSdrProfileSections{
 {
     for (const auto& entry : kSdrProfileSections)
         if (entry.base == base) return entry.sdr;
+    return {};
+}
+
+// Sections renamed after a release; a launch still reads the released name.
+struct FormerSection { std::string_view current; std::string_view former; };
+constexpr std::array kFormerSections{
+    FormerSection{"PerHue", "SelectiveColor"},
+    FormerSection{"SdrPerHue", "SdrSelectiveColor"}};
+
+[[nodiscard]] constexpr std::string_view FormerSectionName(std::string_view current) noexcept
+{
+    for (const auto& entry : kFormerSections)
+        if (entry.current == current) return entry.former;
     return {};
 }
 
@@ -506,16 +719,68 @@ enum class RenderPass : std::uint8_t
     return found == std::end(targets) ? nullptr : found->value;
 }
 
+// Each AgX look's own settings.
+[[nodiscard]] double* AgxLookNumericTarget(HdrSettings& configuration,
+    SettingField key) noexcept
+{
+    auto& punchy = configuration.toneMapperParameters.agxLooks[AgxLookSlot(AgxLook::punchy)];
+    struct Target { SettingField key; double* value; };
+    const Target targets[]{
+        {SettingField::punchyLookIntensity, &punchy.lookIntensity},
+        {SettingField::punchyShadowLift, &punchy.shadowLift},
+        {SettingField::punchyMiddleGrayEv, &punchy.middleGrayEv},
+        {SettingField::punchyContrast, &punchy.contrast},
+        {SettingField::punchyHdrPurity, &punchy.hdrPurity},
+        {SettingField::punchyHdrShoulderPower, &punchy.hdrShoulderPower},
+    };
+    const auto found = std::ranges::find(targets, key, &Target::key);
+    return found == std::end(targets) ? nullptr : found->value;
+}
+
+// The Colors page's Color Boost, Density, Split Tone and Color Balance.
+[[nodiscard]] double* ColorNumericTarget(HdrSettings& configuration, SettingField key) noexcept
+{
+    auto& split = configuration.splitTone;
+    auto& [red, green, blue] = configuration.colorBalance;
+    struct Target { SettingField key; double* value; };
+    const Target targets[]{
+        {SettingField::colorBoost, &configuration.colorBoostPercent},
+        {SettingField::density, &configuration.densityPercent},
+        {SettingField::densityRange, &configuration.densityRange},
+        {SettingField::splitToneShadowHue, &split.shadowHueDegrees},
+        {SettingField::splitToneShadowStrength, &split.shadowStrengthPercent},
+        {SettingField::splitToneHighlightHue, &split.highlightHueDegrees},
+        {SettingField::splitToneHighlightStrength, &split.highlightStrengthPercent},
+        {SettingField::splitToneBalance, &split.balance},
+        {SettingField::colorBalanceOffsetRed, &red.offset},
+        {SettingField::colorBalanceOffsetGreen, &green.offset},
+        {SettingField::colorBalanceOffsetBlue, &blue.offset},
+        {SettingField::colorBalancePowerRed, &red.power},
+        {SettingField::colorBalancePowerGreen, &green.power},
+        {SettingField::colorBalancePowerBlue, &blue.power},
+        {SettingField::colorBalanceSlopeRed, &red.slope},
+        {SettingField::colorBalanceSlopeGreen, &green.slope},
+        {SettingField::colorBalanceSlopeBlue, &blue.slope},
+    };
+    const auto found = std::ranges::find(targets, key, &Target::key);
+    return found == std::end(targets) ? nullptr : found->value;
+}
+
 // Creative controls shared by the HDR settings and the SDR profile.
 [[nodiscard]] double* ProfileNumericTarget(HdrSettings& configuration,
     SettingField key) noexcept
 {
     if (auto* weather = WeatherNumericTarget(configuration, key)) return weather;
-    auto& regions = configuration.selectiveColor.regions;
+    if (auto* look = AgxLookNumericTarget(configuration, key)) return look;
+    if (auto* color = ColorNumericTarget(configuration, key)) return color;
+    auto& regions = configuration.perHue.regions;
     struct Target { SettingField key; double* value; };
     const Target targets[]{
         {SettingField::exposureEv, &configuration.exposureEv},
         {SettingField::contrast, &configuration.contrast},
+        {SettingField::shadowContrast, &configuration.shadowContrast},
+        {SettingField::highlightContrast, &configuration.highlightContrast},
+        {SettingField::contrastMidpointEv, &configuration.contrastMidpointEv},
         {SettingField::blacks, &configuration.blacks},
         {SettingField::highlights, &configuration.highlights},
         {SettingField::shadows, &configuration.shadows},
@@ -523,33 +788,38 @@ enum class RenderPass : std::uint8_t
         {SettingField::highlightSaturation, &configuration.highlightSaturationPercent},
         {SettingField::temperature, &configuration.temperature},
         {SettingField::tint, &configuration.tint},
-        {SettingField::selectiveColorAmount, &configuration.selectiveColor.amountPercent},
-        {SettingField::selectiveRedHue, &regions[0].hueDegrees},
-        {SettingField::selectiveRedSaturation, &regions[0].saturationPercent},
-        {SettingField::selectiveRedBrightness, &regions[0].brightness},
-        {SettingField::selectiveOrangeHue, &regions[1].hueDegrees},
-        {SettingField::selectiveOrangeSaturation, &regions[1].saturationPercent},
-        {SettingField::selectiveOrangeBrightness, &regions[1].brightness},
-        {SettingField::selectiveYellowHue, &regions[2].hueDegrees},
-        {SettingField::selectiveYellowSaturation, &regions[2].saturationPercent},
-        {SettingField::selectiveYellowBrightness, &regions[2].brightness},
-        {SettingField::selectiveGreenHue, &regions[3].hueDegrees},
-        {SettingField::selectiveGreenSaturation, &regions[3].saturationPercent},
-        {SettingField::selectiveGreenBrightness, &regions[3].brightness},
-        {SettingField::selectiveCyanHue, &regions[4].hueDegrees},
-        {SettingField::selectiveCyanSaturation, &regions[4].saturationPercent},
-        {SettingField::selectiveCyanBrightness, &regions[4].brightness},
-        {SettingField::selectiveBlueHue, &regions[5].hueDegrees},
-        {SettingField::selectiveBlueSaturation, &regions[5].saturationPercent},
-        {SettingField::selectiveBlueBrightness, &regions[5].brightness},
-        {SettingField::selectiveMagentaHue, &regions[6].hueDegrees},
-        {SettingField::selectiveMagentaSaturation, &regions[6].saturationPercent},
-        {SettingField::selectiveMagentaBrightness, &regions[6].brightness},
-        {SettingField::vanillaColorGradingStrength, &configuration.vanillaColorGradingStrengthPercent},
+        {SettingField::perHueStrength, &configuration.perHue.strengthPercent},
+        {SettingField::perHueHueRange, &configuration.perHue.hueRangePercent},
+        {SettingField::perHueSaturationMask, &configuration.perHue.saturationMask},
+        {SettingField::perHueValueMask, &configuration.perHue.valueMask},
+        {SettingField::perHueRedHue, &regions[0].hueDegrees},
+        {SettingField::perHueRedSaturation, &regions[0].saturationPercent},
+        {SettingField::perHueRedBrightness, &regions[0].brightness},
+        {SettingField::perHueOrangeHue, &regions[1].hueDegrees},
+        {SettingField::perHueOrangeSaturation, &regions[1].saturationPercent},
+        {SettingField::perHueOrangeBrightness, &regions[1].brightness},
+        {SettingField::perHueYellowHue, &regions[2].hueDegrees},
+        {SettingField::perHueYellowSaturation, &regions[2].saturationPercent},
+        {SettingField::perHueYellowBrightness, &regions[2].brightness},
+        {SettingField::perHueGreenHue, &regions[3].hueDegrees},
+        {SettingField::perHueGreenSaturation, &regions[3].saturationPercent},
+        {SettingField::perHueGreenBrightness, &regions[3].brightness},
+        {SettingField::perHueCyanHue, &regions[4].hueDegrees},
+        {SettingField::perHueCyanSaturation, &regions[4].saturationPercent},
+        {SettingField::perHueCyanBrightness, &regions[4].brightness},
+        {SettingField::perHueBlueHue, &regions[5].hueDegrees},
+        {SettingField::perHueBlueSaturation, &regions[5].saturationPercent},
+        {SettingField::perHueBlueBrightness, &regions[5].brightness},
+        {SettingField::perHueMagentaHue, &regions[6].hueDegrees},
+        {SettingField::perHueMagentaSaturation, &regions[6].saturationPercent},
+        {SettingField::perHueMagentaBrightness, &regions[6].brightness},
+        {SettingField::vanillaColorGradingLuminance, &configuration.vanillaColorGradingLuminancePercent},
+        {SettingField::vanillaColorGradingColor, &configuration.vanillaColorGradingColorPercent},
         {SettingField::fallbackGradeLuminance, &configuration.fallbackGradeLuminancePercent},
         {SettingField::fallbackGradeColor, &configuration.fallbackGradeColorPercent},
         {SettingField::bloomStrength, &configuration.bloomStrengthPercent},
-        {SettingField::acesLookStrength, &configuration.toneMapperParameters.acesLookStrength},
+        {SettingField::acesLookIntensity, &configuration.toneMapperParameters.acesLookIntensity},
+        {SettingField::acesShadowLift, &configuration.toneMapperParameters.acesShadowLift},
         {SettingField::agxMiddleGrayEv, &configuration.toneMapperParameters.agxMiddleGrayEv},
         {SettingField::agxContrast, &configuration.toneMapperParameters.agxContrast},
         {SettingField::agxHdrPurity, &configuration.toneMapperParameters.agxHdrPurity},
@@ -557,6 +827,10 @@ enum class RenderPass : std::uint8_t
         {SettingField::gt7ToeStrength, &configuration.toneMapperParameters.gt7ToeStrength},
         {SettingField::gt7ShoulderStart, &configuration.toneMapperParameters.gt7ShoulderStart},
         {SettingField::gt7ColorBlend, &configuration.toneMapperParameters.gt7ColorBlend},
+        {SettingField::openDrtMiddleGrayNits, &configuration.toneMapperParameters.openDrtMiddleGrayNits},
+        {SettingField::openDrtContrast, &configuration.toneMapperParameters.openDrtContrast},
+        {SettingField::openDrtShadowToe, &configuration.toneMapperParameters.openDrtShadowToe},
+        {SettingField::openDrtHdrPurity, &configuration.toneMapperParameters.openDrtHdrPurity},
     };
     const auto found = std::ranges::find(targets, key, &Target::key);
     return found == std::end(targets) ? nullptr : found->value;
@@ -601,39 +875,73 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::uiPaperWhiteNits, {kMinimumUiPaperWhiteNits, kMaximumUiPaperWhiteNits}},
     {SettingField::videoWhiteNits, {kMinimumUiPaperWhiteNits, kMaximumUiPaperWhiteNits}},
     {SettingField::exposureEv, {kMinimumSceneExposureEv, kMaximumSceneExposureEv}},
-    {SettingField::acesLookStrength, {kMinimumAcesLookStrength, kMaximumAcesLookStrength}},
+    {SettingField::shadowContrast, {kMinimumRangeContrast, kMaximumRangeContrast}},
+    {SettingField::highlightContrast, {kMinimumRangeContrast, kMaximumRangeContrast}},
+    {SettingField::contrastMidpointEv, {kMinimumContrastMidpointEv, kMaximumContrastMidpointEv}},
+    {SettingField::acesLookIntensity, {kMinimumAcesLookIntensity, kMaximumAcesLookIntensity}},
+    {SettingField::acesShadowLift, {kMinimumAcesShadowLift, kMaximumAcesShadowLift}},
     {SettingField::agxMiddleGrayEv, {kMinimumAgxMiddleGrayEv, kMaximumAgxMiddleGrayEv}},
     {SettingField::agxContrast, {kMinimumAgxContrast, kMaximumAgxContrast}},
     {SettingField::agxHdrPurity, {kMinimumAgxHdrPurity, kMaximumAgxHdrPurity}},
     {SettingField::agxHdrShoulderPower, {kMinimumAgxHdrShoulderPower, kMaximumAgxHdrShoulderPower}},
+    {SettingField::punchyLookIntensity, {kMinimumAgxLookIntensity, kMaximumAgxLookIntensity}},
+    {SettingField::punchyShadowLift, {kMinimumAgxShadowLift, kMaximumAgxShadowLift}},
+    {SettingField::punchyMiddleGrayEv, {kMinimumAgxMiddleGrayEv, kMaximumAgxMiddleGrayEv}},
+    {SettingField::punchyContrast, {kMinimumAgxContrast, kMaximumAgxContrast}},
+    {SettingField::punchyHdrPurity, {kMinimumAgxHdrPurity, kMaximumAgxHdrPurity}},
+    {SettingField::punchyHdrShoulderPower, {kMinimumAgxHdrShoulderPower, kMaximumAgxHdrShoulderPower}},
     {SettingField::gt7ToeStrength, {kMinimumGt7ToeStrength, kMaximumGt7ToeStrength}},
     {SettingField::gt7ShoulderStart, {kMinimumGt7ShoulderStart, kMaximumGt7ShoulderStart}},
     {SettingField::gt7ColorBlend, {kMinimumGt7ColorBlend, kMaximumGt7ColorBlend}},
-    {SettingField::selectiveColorAmount, {kMinimumSelectiveColorAmountPercent, kMaximumSelectiveColorAmountPercent}},
-    {SettingField::selectiveRedHue, {kMinimumSelectiveColorHueDegrees, kMaximumSelectiveColorHueDegrees}},
-    {SettingField::selectiveOrangeHue, {kMinimumSelectiveColorHueDegrees, kMaximumSelectiveColorHueDegrees}},
-    {SettingField::selectiveYellowHue, {kMinimumSelectiveColorHueDegrees, kMaximumSelectiveColorHueDegrees}},
-    {SettingField::selectiveGreenHue, {kMinimumSelectiveColorHueDegrees, kMaximumSelectiveColorHueDegrees}},
-    {SettingField::selectiveCyanHue, {kMinimumSelectiveColorHueDegrees, kMaximumSelectiveColorHueDegrees}},
-    {SettingField::selectiveBlueHue, {kMinimumSelectiveColorHueDegrees, kMaximumSelectiveColorHueDegrees}},
-    {SettingField::selectiveMagentaHue, {kMinimumSelectiveColorHueDegrees, kMaximumSelectiveColorHueDegrees}},
-    {SettingField::selectiveRedSaturation, {kMinimumSelectiveColorSaturationPercent, kMaximumSelectiveColorSaturationPercent}},
-    {SettingField::selectiveOrangeSaturation, {kMinimumSelectiveColorSaturationPercent, kMaximumSelectiveColorSaturationPercent}},
-    {SettingField::selectiveYellowSaturation, {kMinimumSelectiveColorSaturationPercent, kMaximumSelectiveColorSaturationPercent}},
-    {SettingField::selectiveGreenSaturation, {kMinimumSelectiveColorSaturationPercent, kMaximumSelectiveColorSaturationPercent}},
-    {SettingField::selectiveCyanSaturation, {kMinimumSelectiveColorSaturationPercent, kMaximumSelectiveColorSaturationPercent}},
-    {SettingField::selectiveBlueSaturation, {kMinimumSelectiveColorSaturationPercent, kMaximumSelectiveColorSaturationPercent}},
-    {SettingField::selectiveMagentaSaturation, {kMinimumSelectiveColorSaturationPercent, kMaximumSelectiveColorSaturationPercent}},
-    {SettingField::selectiveRedBrightness, {kMinimumSelectiveColorBrightness, kMaximumSelectiveColorBrightness}},
-    {SettingField::selectiveOrangeBrightness, {kMinimumSelectiveColorBrightness, kMaximumSelectiveColorBrightness}},
-    {SettingField::selectiveYellowBrightness, {kMinimumSelectiveColorBrightness, kMaximumSelectiveColorBrightness}},
-    {SettingField::selectiveGreenBrightness, {kMinimumSelectiveColorBrightness, kMaximumSelectiveColorBrightness}},
-    {SettingField::selectiveCyanBrightness, {kMinimumSelectiveColorBrightness, kMaximumSelectiveColorBrightness}},
-    {SettingField::selectiveBlueBrightness, {kMinimumSelectiveColorBrightness, kMaximumSelectiveColorBrightness}},
-    {SettingField::selectiveMagentaBrightness, {kMinimumSelectiveColorBrightness, kMaximumSelectiveColorBrightness}},
+    {SettingField::openDrtMiddleGrayNits, {kMinimumOpenDrtMiddleGrayNits, kMaximumOpenDrtMiddleGrayNits}},
+    {SettingField::openDrtContrast, {kMinimumOpenDrtContrast, kMaximumOpenDrtContrast}},
+    {SettingField::openDrtShadowToe, {kMinimumOpenDrtShadowToe, kMaximumOpenDrtShadowToe}},
+    {SettingField::openDrtHdrPurity, {kMinimumOpenDrtHdrPurity, kMaximumOpenDrtHdrPurity}},
+    {SettingField::openDrtLookIntensity, {kMinimumOpenDrtLookIntensity, kMaximumOpenDrtLookIntensity}},
+    {SettingField::perHueStrength, {kMinimumPerHueStrengthPercent, kMaximumPerHueStrengthPercent}},
+    {SettingField::perHueHueRange, {kMinimumPerHueHueRangePercent, kMaximumPerHueHueRangePercent}},
+    {SettingField::perHueSaturationMask, {kMinimumPerHueMask, kMaximumPerHueMask}},
+    {SettingField::perHueValueMask, {kMinimumPerHueMask, kMaximumPerHueMask}},
+    {SettingField::perHueRedHue, {kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees}},
+    {SettingField::perHueOrangeHue, {kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees}},
+    {SettingField::perHueYellowHue, {kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees}},
+    {SettingField::perHueGreenHue, {kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees}},
+    {SettingField::perHueCyanHue, {kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees}},
+    {SettingField::perHueBlueHue, {kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees}},
+    {SettingField::perHueMagentaHue, {kMinimumPerHueHueDegrees, kMaximumPerHueHueDegrees}},
+    {SettingField::perHueRedSaturation, {kMinimumPerHueSaturationPercent, kMaximumPerHueSaturationPercent}},
+    {SettingField::perHueOrangeSaturation, {kMinimumPerHueSaturationPercent, kMaximumPerHueSaturationPercent}},
+    {SettingField::perHueYellowSaturation, {kMinimumPerHueSaturationPercent, kMaximumPerHueSaturationPercent}},
+    {SettingField::perHueGreenSaturation, {kMinimumPerHueSaturationPercent, kMaximumPerHueSaturationPercent}},
+    {SettingField::perHueCyanSaturation, {kMinimumPerHueSaturationPercent, kMaximumPerHueSaturationPercent}},
+    {SettingField::perHueBlueSaturation, {kMinimumPerHueSaturationPercent, kMaximumPerHueSaturationPercent}},
+    {SettingField::perHueMagentaSaturation, {kMinimumPerHueSaturationPercent, kMaximumPerHueSaturationPercent}},
+    {SettingField::perHueRedBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
+    {SettingField::perHueOrangeBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
+    {SettingField::perHueYellowBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
+    {SettingField::perHueGreenBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
+    {SettingField::perHueCyanBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
+    {SettingField::perHueBlueBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
+    {SettingField::perHueMagentaBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
     {SettingField::saturation, {kMinimumSaturationPercent, kMaximumSaturationPercent}},
     {SettingField::highlightSaturation, {kMinimumSaturationPercent, kMaximumSaturationPercent}},
-    {SettingField::vanillaColorGradingStrength, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
+    {SettingField::colorBoost, {kMinimumColorPercent, kMaximumColorPercent}},
+    {SettingField::density, {kMinimumColorPercent, kMaximumColorPercent}},
+    {SettingField::splitToneShadowHue, {0.0, kMaximumHueDegrees}},
+    {SettingField::splitToneShadowStrength, {kMinimumColorPercent, kMaximumColorPercent}},
+    {SettingField::splitToneHighlightHue, {0.0, kMaximumHueDegrees}},
+    {SettingField::splitToneHighlightStrength, {kMinimumColorPercent, kMaximumColorPercent}},
+    {SettingField::colorBalanceOffsetRed, {kMinimumColorBalanceOffset, kMaximumColorBalanceOffset}},
+    {SettingField::colorBalanceOffsetGreen, {kMinimumColorBalanceOffset, kMaximumColorBalanceOffset}},
+    {SettingField::colorBalanceOffsetBlue, {kMinimumColorBalanceOffset, kMaximumColorBalanceOffset}},
+    {SettingField::colorBalancePowerRed, {kMinimumColorBalanceScale, kMaximumColorBalanceScale}},
+    {SettingField::colorBalancePowerGreen, {kMinimumColorBalanceScale, kMaximumColorBalanceScale}},
+    {SettingField::colorBalancePowerBlue, {kMinimumColorBalanceScale, kMaximumColorBalanceScale}},
+    {SettingField::colorBalanceSlopeRed, {kMinimumColorBalanceScale, kMaximumColorBalanceScale}},
+    {SettingField::colorBalanceSlopeGreen, {kMinimumColorBalanceScale, kMaximumColorBalanceScale}},
+    {SettingField::colorBalanceSlopeBlue, {kMinimumColorBalanceScale, kMaximumColorBalanceScale}},
+    {SettingField::vanillaColorGradingLuminance, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
+    {SettingField::vanillaColorGradingColor, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::fallbackGradeLuminance, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::fallbackGradeColor, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::bloomStrength, {kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent}},
@@ -649,7 +957,8 @@ constexpr ConfigurationRange kConfigurationRanges[]{
 // The HDR ranges with the SDR AgX Middle Gray and GT7 Shoulder Start limits.
 [[nodiscard]] constexpr std::array<double, 2> SdrNumericRange(SettingField key) noexcept
 {
-    if (key == SettingField::agxMiddleGrayEv)
+    constexpr std::array middleGray{SettingField::agxMiddleGrayEv, SettingField::punchyMiddleGrayEv};
+    if (std::ranges::find(middleGray, key) != middleGray.end())
         return {kMinimumAgxMiddleGrayEv, kMaximumSdrAgxMiddleGrayEv};
     if (key == SettingField::gt7ShoulderStart)
         return {kMinimumSdrGt7ShoulderStart, kMaximumGt7ShoulderStart};
@@ -662,12 +971,13 @@ bool& BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
     const Target targets[]{
         {SettingField::weatherEnabled, &parsed.weatherGradeResponse.enabled},
         {SettingField::developerMode, &parsed.developerMode},
-        {SettingField::selectiveColorEnabled, &parsed.selectiveColor.enabled},
+        {SettingField::perHueEnabled, &parsed.perHue.enabled},
         {SettingField::traceRenderPipeline, &parsed.traceRenderPipeline},
         {SettingField::measurePerformance, &parsed.measurePerformance},
         {SettingField::developerHdr10Reference, &parsed.developerHdr10Reference},
         {SettingField::forceHdrSwapChainFailure, &parsed.forceHdrSwapChainFailure},
-        {SettingField::sdrEnabled, &parsed.sdrEnabled}};
+        {SettingField::sdrEnabled, &parsed.sdrEnabled},
+        {SettingField::hostedPresentation, &parsed.hostedPresentation}};
     const auto found = std::ranges::find(targets, key, &Target::key);
     return found == std::end(targets) ? parsed.enabled : *found->value;
 }
@@ -675,7 +985,7 @@ bool& BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
 bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
 {
     if (key == SettingField::weatherEnabled) return &profile.weatherGradeResponse.enabled;
-    if (key == SettingField::selectiveColorEnabled) return &profile.selectiveColor.enabled;
+    if (key == SettingField::perHueEnabled) return &profile.perHue.enabled;
     if (key == SettingField::sdrOperatorWeatherResponse) return &profile.sdrOperatorWeatherResponse;
     return nullptr;
 }
@@ -685,9 +995,28 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
     return sdr ? stored.sdrSettings : static_cast<HdrSettings&>(stored);
 }
 
-[[nodiscard]] double* KeyNumber(PluginConfiguration& stored, SettingField field, bool sdr) noexcept
+// An OpenDRT look section's copy of one of [OpenDRT]'s settings.
+[[nodiscard]] double* OpenDrtLookNumericTarget(HdrSettings& profile, SettingField field,
+    OpenDrtLook look) noexcept
 {
-    return sdr ? ProfileNumericTarget(stored.sdrSettings, field) : NumericTarget(stored, field);
+    if (!IsOpenDrtLookSlot(look)) return nullptr;
+    auto& settings = profile.toneMapperParameters.openDrtLooks[OpenDrtLookSlot(look)];
+    switch (field)
+    {
+    case SettingField::openDrtMiddleGrayNits: return &settings.middleGrayNits;
+    case SettingField::openDrtContrast: return &settings.contrast;
+    case SettingField::openDrtShadowToe: return &settings.shadowToe;
+    case SettingField::openDrtHdrPurity: return &settings.hdrPurity;
+    case SettingField::openDrtLookIntensity: return &settings.lookIntensity;
+    default: return nullptr;
+    }
+}
+
+[[nodiscard]] double* KeyNumber(PluginConfiguration& stored, const SettingKey& key, bool sdr) noexcept
+{
+    if (key.openDrtLook != OpenDrtLook::standard)
+        return OpenDrtLookNumericTarget(Profile(stored, sdr), key.field, key.openDrtLook);
+    return sdr ? ProfileNumericTarget(stored.sdrSettings, key.field) : NumericTarget(stored, key.field);
 }
 
 [[nodiscard]] bool* KeyFlag(PluginConfiguration& stored, SettingField field, bool sdr) noexcept
@@ -755,7 +1084,7 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
     ProductionToneMapperAlgorithm& target, bool sdr) noexcept
 {
     using enum ProductionToneMapperAlgorithm;
-    for (const auto algorithm : {aces2, agX, gt7, native})
+    for (const auto algorithm : {aces2, agX, gt7, native, openDrt})
     {
         const auto offered = sdr ? IsSelectableSdrToneMapper(algorithm) : algorithm != native;
         if (!offered || !EqualsIgnoreCase(text, ToString(algorithm))) continue;
@@ -783,12 +1112,48 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
     return true;
 }
 
+[[nodiscard]] bool ParseSaturationMethod(std::string_view text, SaturationMethod& target) noexcept
+{
+    for (const auto method : {SaturationMethod::luminance, SaturationMethod::perceptual})
+    {
+        if (!EqualsIgnoreCase(text, ToString(method))) continue;
+        target = method;
+        return true;
+    }
+    return false;
+}
+
 [[nodiscard]] bool ParseGradingCurve(std::string_view text, ColorGradingCurve& target) noexcept
 {
     for (const auto curve : {ColorGradingCurve::gamma22, ColorGradingCurve::srgb})
     {
         if (!EqualsIgnoreCase(text, ToString(curve))) continue;
         target = curve;
+        return true;
+    }
+    return false;
+}
+
+// A look the menu doesn't offer yet reads as invalid, so the file falls back to Standard.
+[[nodiscard]] bool ParseAgxLook(std::string_view text, AgxLook& target, bool sdr) noexcept
+{
+    for (const auto look : {AgxLook::standard, AgxLook::punchy})
+    {
+        if (!IsSelectableAgxLook(look, sdr) || !EqualsIgnoreCase(text, ToString(look))) continue;
+        target = look;
+        return true;
+    }
+    return false;
+}
+
+// The same for OpenDRT, whose file falls back to Standard.
+[[nodiscard]] bool ParseOpenDrtLook(std::string_view text, OpenDrtLook& target, bool sdr) noexcept
+{
+    for (std::size_t index = 0; index < kOpenDrtLookCount; ++index)
+    {
+        const auto look = static_cast<OpenDrtLook>(index);
+        if (!IsSelectableOpenDrtLook(look, sdr) || !EqualsIgnoreCase(text, ToString(look))) continue;
+        target = look;
         return true;
     }
     return false;
@@ -836,15 +1201,32 @@ struct AppliedValue
     return flag != nullptr && *flag ? "1" : "0";
 }
 
-[[nodiscard]] AppliedValue ApplySetting(PluginConfiguration& stored,
-    const SettingKey& key, bool sdr, std::string_view text)
+// A tone mapper's look, which takes a look name; nullopt for any other setting.
+[[nodiscard]] std::optional<bool> ApplyLookName(
+    ToneMapperParameters& parameters, SettingField field, bool sdr, std::string_view text) noexcept
 {
-    if (auto* number = KeyNumber(stored, key.field, sdr))
-        return ApplyNumber(*number, text,
-            sdr ? SdrNumericRange(key.field) : NumericRange(key.field), IsPreciseNumber(key.field));
+    if (field == SettingField::agxLook) return ParseAgxLook(text, parameters.agxLook, sdr);
+    if (field == SettingField::openDrtLook) return ParseOpenDrtLook(text, parameters.openDrtLook, sdr);
+    return std::nullopt;
+}
+
+[[nodiscard]] std::optional<std::string_view> FormatLookName(
+    const ToneMapperParameters& parameters, SettingField field) noexcept
+{
+    if (field == SettingField::agxLook) return ToString(parameters.agxLook);
+    if (field == SettingField::openDrtLook) return ToString(parameters.openDrtLook);
+    return std::nullopt;
+}
+
+// A setting that takes a name, such as a tone mapper; nullopt for any other.
+[[nodiscard]] std::optional<AppliedValue> ApplyNamedValue(PluginConfiguration& stored,
+    SettingField field, bool sdr, std::string_view text)
+{
     auto& profile = Profile(stored, sdr);
+    if (const auto look = ApplyLookName(profile.toneMapperParameters, field, sdr, text))
+        return AppliedValue{.accepted = *look};
     AppliedValue applied{};
-    switch (key.field)
+    switch (field)
     {
     case SettingField::algorithm:
         applied.accepted = ParseAlgorithm(text, profile.productionAlgorithm, sdr);
@@ -855,30 +1237,52 @@ struct AppliedValue
     case SettingField::colorGradingCurve:
         applied.accepted = ParseGradingCurve(text, profile.colorGradingCurve);
         break;
+    case SettingField::saturationMethod:
+        applied.accepted = ParseSaturationMethod(text, profile.saturationMethod);
+        break;
     case SettingField::renderPrecision:
         applied.accepted = ParseRenderPrecision(text, stored.renderPrecision);
         break;
     default:
-        applied.accepted = ApplyFlag(stored, key.field, sdr, text);
-        break;
+        return std::nullopt;
     }
     return applied;
+}
+
+[[nodiscard]] AppliedValue ApplySetting(PluginConfiguration& stored,
+    const SettingKey& key, bool sdr, std::string_view text)
+{
+    if (auto* number = KeyNumber(stored, key, sdr))
+        return ApplyNumber(*number, text,
+            sdr ? SdrNumericRange(key.field) : NumericRange(key.field), IsPreciseNumber(key.field));
+    if (const auto named = ApplyNamedValue(stored, key.field, sdr, text)) return *named;
+    return {.accepted = ApplyFlag(stored, key.field, sdr, text)};
+}
+
+// The name a named setting holds; nullopt for any other.
+[[nodiscard]] std::optional<std::string_view> FormatNamedValue(
+    PluginConfiguration& stored, SettingField field, bool sdr)
+{
+    const auto& profile = Profile(stored, sdr);
+    if (const auto look = FormatLookName(profile.toneMapperParameters, field)) return look;
+    switch (field)
+    {
+    case SettingField::algorithm: return ToString(profile.productionAlgorithm);
+    case SettingField::colorGradingMethod: return ToString(profile.colorGradingMethod);
+    case SettingField::colorGradingCurve: return ToString(profile.colorGradingCurve);
+    case SettingField::saturationMethod: return ToString(profile.saturationMethod);
+    case SettingField::renderPrecision: return ToString(stored.renderPrecision);
+    default: return std::nullopt;
+    }
 }
 
 [[nodiscard]] std::string FormatSetting(PluginConfiguration& stored,
     const SettingKey& key, bool sdr)
 {
-    if (const auto* number = KeyNumber(stored, key.field, sdr))
+    if (const auto* number = KeyNumber(stored, key, sdr))
         return FormatNumber(*number, IsPreciseNumber(key.field));
-    const auto& profile = Profile(stored, sdr);
-    switch (key.field)
-    {
-    case SettingField::algorithm: return std::string(ToString(profile.productionAlgorithm));
-    case SettingField::colorGradingMethod: return std::string(ToString(profile.colorGradingMethod));
-    case SettingField::colorGradingCurve: return std::string(ToString(profile.colorGradingCurve));
-    case SettingField::renderPrecision: return std::string(ToString(stored.renderPrecision));
-    default: return FormatFlag(stored, key.field, sdr);
-    }
+    if (const auto named = FormatNamedValue(stored, key.field, sdr)) return std::string(*named);
+    return FormatFlag(stored, key.field, sdr);
 }
 
 // Resolves every schema key from a loaded INI and records each repair.
@@ -899,6 +1303,7 @@ public:
         }
         KeepMaximumsAboveMinimums(stored, false);
         KeepMaximumsAboveMinimums(stored, true);
+        KeepWhiteLevelsAtPeak(stored);
         RecordDroppedEntries();
     }
 
@@ -906,16 +1311,38 @@ private:
     struct FoundText
     {
         const char* text{};
+        std::string_view section;
         std::string_view name;
+
+        // Found under a released former section or key name.
+        [[nodiscard]] bool Former(std::string_view current, const SettingKey& key) const noexcept
+        {
+            return section != current || name != key.name;
+        }
     };
 
-    // The current name first, then the released former name.
-    [[nodiscard]] FoundText Find(std::string_view section, const SettingKey& key) const
+    // The current name first, then each released former name, newest first.
+    [[nodiscard]] FoundText FindInSection(std::string_view section, const SettingKey& key) const
     {
         if (const auto* text = ini_.GetValue(section.data(), key.name.data(), nullptr))
-            return {text, key.name};
-        if (key.formerName.empty()) return {nullptr, key.name};
-        return {ini_.GetValue(section.data(), key.formerName.data(), nullptr), key.formerName};
+            return {text, section, key.name};
+        for (const auto former : key.formerNames)
+        {
+            const auto* text =
+                former.empty() ? nullptr : ini_.GetValue(section.data(), former.data(), nullptr);
+            if (text != nullptr) return {text, section, former};
+        }
+        return {nullptr, section, key.name};
+    }
+
+    // The current section first, then its released former name.
+    [[nodiscard]] FoundText Find(std::string_view section, const SettingKey& key) const
+    {
+        const auto found = FindInSection(section, key);
+        const auto former = FormerSectionName(section);
+        if (found.text != nullptr || former.empty()) return found;
+        const auto inFormer = FindInSection(former, key);
+        return inFormer.text != nullptr ? inFormer : found;
     }
 
     void ResolveKey(PluginConfiguration& stored, const SettingKey& key, bool sdr)
@@ -923,11 +1350,11 @@ private:
         const auto section = SectionOf(key, sdr);
         const auto found = Find(section, key);
         if (found.text == nullptr) return Record(ConfigurationRepairKind::added, section, key.name, {});
-        consumed_.emplace_back(section, found.name);
+        consumed_.emplace_back(found.section, found.name);
         const auto applied = ApplySetting(stored, key, sdr, found.text);
         if (!applied.accepted)
             return Record(ConfigurationRepairKind::defaulted, section, key.name, found.text);
-        if (found.name != key.name || applied.formerName)
+        if (found.Former(section, key) || applied.formerName)
             Record(ConfigurationRepairKind::renamed, section, key.name, found.text);
         if (applied.clamped) Record(ConfigurationRepairKind::clamped, section, key.name, found.text);
     }
@@ -946,6 +1373,20 @@ private:
             Record(ConfigurationRepairKind::clamped, section, maximum,
                 FormatNumber(channel.maximum, true));
             channel.maximum = channel.minimum;
+        }
+    }
+
+    // Menu & HUD White and Video White must not exceed Peak Brightness.
+    void KeepWhiteLevelsAtPeak(PluginConfiguration& stored)
+    {
+        auto& output = Profile(stored, false);
+        struct White { double& nits; std::string_view key; };
+        for (const auto& [nits, key] : {White{output.uiPaperWhiteNits, "UiPaperWhiteNits"},
+                 White{output.videoWhiteNits, "VideoWhiteNits"}})
+        {
+            if (nits <= output.displayPeakNits) continue;
+            Record(ConfigurationRepairKind::clamped, "Output", key, FormatNumber(nits, true));
+            nits = output.displayPeakNits;
         }
     }
 
@@ -1008,13 +1449,19 @@ private:
         configuration.developerHdr10Reference = false;
         configuration.forceHdrSwapChainFailure = false;
     }
-    // An explicit diagnostic reference request suppresses the production path.
-    configuration.productionRequested =
-        configuration.enabled && !configuration.developerHdr10Reference;
+    // The reference requests its own HDR chain, which hosted presentation never creates.
+    if (configuration.hostedPresentation) configuration.developerHdr10Reference = false;
+    // An explicit diagnostic reference request suppresses the production path, and
+    // hosted presentation leaves the swap chain to Community Shaders: HdrEnabled
+    // then asks for HDR through it.
+    const bool hdrRequested = configuration.enabled && !configuration.developerHdr10Reference;
+    configuration.productionRequested = hdrRequested && !configuration.hostedPresentation;
+    configuration.hostedHdrRequested = hdrRequested && configuration.hostedPresentation;
     configuration.forceHdrSwapChainFailure = configuration.forceHdrSwapChainFailure &&
         (configuration.developerHdr10Reference || configuration.productionRequested);
     configuration.sceneExposureMultiplier = std::exp2(configuration.exposureEv);
     configuration.interfaceSettings.hdrEnabled = configuration.enabled;
+    configuration.interfaceSettings.hostedPresentation = configuration.hostedPresentation;
     configuration.interfaceSettings.renderPrecision = configuration.renderPrecision;
     return configuration;
 }
@@ -1114,6 +1561,36 @@ PluginConfigurationResult LoadPluginConfiguration(
     }
 }
 
+void IgnoreHostedPresentation(PluginConfigurationResult& configuration) noexcept
+{
+    if (!configuration.valid || !configuration.stored.hostedPresentation) return;
+    auto session = configuration.stored;
+    session.hostedPresentation = false;
+    configuration.value = EffectiveConfiguration(session);
+    configuration.value.interfaceSettings.hostedPresentation = true;
+    configuration.value.hostedPresentationIgnored = true;
+}
+
+bool ApplyWindowsHdrToGeneratedFile(
+    PluginConfigurationResult& configuration, bool windowsHdrOff) noexcept
+{
+    const auto generated = configuration.valid && configuration.fileMissing;
+    if (!generated || !windowsHdrOff) return false;
+    try
+    {
+        auto stored = configuration.stored;
+        stored.enabled = false;
+        configuration.text = RenderPluginConfiguration(stored);
+        configuration.stored = stored;
+        configuration.value = EffectiveConfiguration(stored);
+        return true;
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
 std::string_view ToString(
     ProductionToneMapperAlgorithm algorithm) noexcept
 {
@@ -1123,6 +1600,7 @@ std::string_view ToString(
     case ProductionToneMapperAlgorithm::agX: return "AgX";
     case ProductionToneMapperAlgorithm::gt7: return "GT7";
     case ProductionToneMapperAlgorithm::native: return "Vanilla";
+    case ProductionToneMapperAlgorithm::openDrt: return "OpenDRT";
     }
     return "unknown";
 }
@@ -1145,6 +1623,41 @@ std::string_view ToString(
     {
     case ColorGradingCurve::gamma22: return "Gamma22";
     case ColorGradingCurve::srgb: return "sRGB";
+    }
+    return "unknown";
+}
+
+std::string_view ToString(SaturationMethod method) noexcept
+{
+    switch (method)
+    {
+    case SaturationMethod::luminance: return "Luminance";
+    case SaturationMethod::perceptual: return "Perceptual";
+    }
+    return "unknown";
+}
+
+std::string_view ToString(AgxLook look) noexcept
+{
+    switch (look)
+    {
+    case AgxLook::standard: return "Standard";
+    case AgxLook::punchy: return "Punchy";
+    }
+    return "unknown";
+}
+
+std::string_view ToString(OpenDrtLook look) noexcept
+{
+    switch (look)
+    {
+    case OpenDrtLook::standard: return "Standard";
+    case OpenDrtLook::arriba: return "Arriba";
+    case OpenDrtLook::sylvan: return "Sylvan";
+    case OpenDrtLook::colorful: return "Colorful";
+    case OpenDrtLook::aery: return "Aery";
+    case OpenDrtLook::dystopic: return "Dystopic";
+    case OpenDrtLook::umbra: return "Umbra";
     }
     return "unknown";
 }

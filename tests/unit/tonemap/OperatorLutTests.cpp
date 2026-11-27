@@ -7,6 +7,7 @@
 #include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
+#include "OperatorLutLattice.hpp"
 #include "TestHarness.hpp"
 
 #include <algorithm>
@@ -32,22 +33,6 @@ using test::HalfToDouble;
 using test::OperatorLutQualityMeasurements;
 using test::OperatorLutQualityRegion;
 using test::SampleOperatorLut;
-
-[[nodiscard]] LinearRgb MapAnalytic(
-    ProductionToneMapperAlgorithm algorithm,
-    LinearRgb scene,
-    double peak,
-    const Aces2Transform* aces2) noexcept
-{
-    if (algorithm == ProductionToneMapperAlgorithm::aces2)
-        return aces2 != nullptr ?
-            MapAdaptedAces2ToBt2020Nits(*aces2, scene) : LinearRgb{};
-    if (algorithm == ProductionToneMapperAlgorithm::agX)
-        return MapAgxToBt2020Nits(scene, peak);
-    if (algorithm == ProductionToneMapperAlgorithm::gt7)
-        return MapGt7ToBt2020Nits(scene, peak);
-    return {};
-}
 
 constexpr auto nan = std::numeric_limits<double>::quiet_NaN();
 constexpr auto infinity = std::numeric_limits<double>::infinity();
@@ -104,9 +89,10 @@ void TestInterpolationFixture()
             FO4HDR_CHECK(std::isfinite(channel) && channel >= 0.0 &&
                 channel <= interpolationFixture.displayPeakNits);
     }
+    // ACES, like AgX and GT7, takes positive infinity to the input endpoint.
     interpolationFixture.algorithm = ProductionToneMapperAlgorithm::aces2;
-    CheckRgb(SampleOperatorLut(interpolationFixture,
-        {nan, -infinity, infinity}), {}, 0.0);
+    CheckRgb(SampleOperatorLut(interpolationFixture, {nan, -infinity, infinity}),
+        SampleOperatorLut(interpolationFixture, {0.0, 0.0, 65504.0}), 0.0);
 }
 
 void TestInvalidOperatorLuts()
@@ -125,10 +111,10 @@ void TestInvalidOperatorLuts()
     for (const auto algorithm : algorithms)
     {
         // The shaper also serves the 100-250-nit SDR whites, so only HDR
-        // builds reject 399 nits.
-        FO4HDR_CHECK(!BuildOperatorLut(algorithm, 399.0).IsValid());
+        // builds reject 299 nits.
+        FO4HDR_CHECK(!BuildOperatorLut(algorithm, 299.0).IsValid());
         for (const auto invalidPeak :
-             {nan, infinity, -infinity, -1.0, 0.0, 99.0, 2001.0})
+             {nan, infinity, -infinity, -1.0, 0.0, 99.0, 4001.0})
         {
             FO4HDR_CHECK(!BuildOperatorLut(algorithm, invalidPeak).IsValid());
             FO4HDR_CHECK(OperatorLutInputShaperMinimum(
@@ -163,6 +149,9 @@ void CheckShaperContract(ProductionToneMapperAlgorithm algorithm, double peak)
         65504.0, algorithm, peak) == 1.0);
     FO4HDR_CHECK(EncodeOperatorLutCoordinate(
         131008.0, algorithm, peak) == 1.0);
+    // Every operator, ACES included, takes positive infinity to the endpoint.
+    FO4HDR_CHECK(EncodeOperatorLutCoordinate(
+        infinity, algorithm, peak) == 1.0);
     const auto shaper = OperatorLutShaperParameters(algorithm, peak);
     FO4HDR_CHECK(std::isfinite(shaper[0]) && shaper[0] > 0.0F && shaper[0] < 1.0F);
     FO4HDR_CHECK(std::isfinite(shaper[1]) && shaper[1] > 0.0F);
@@ -201,6 +190,7 @@ void CheckShaperContract(ProductionToneMapperAlgorithm algorithm, double peak)
 struct CorpusStatistics
 {
     double peak;
+    const OperatorLutData& lut;
     double maximumError{};
     LinearRgb maximumErrorScene{};
     std::size_t maximumErrorChannel{};
@@ -238,7 +228,7 @@ struct CorpusStatistics
         }
     }
 
-    void Report(ProductionToneMapperAlgorithm algorithm,
+    void Report(ProductionToneMapperAlgorithm algorithm, AgxLook look,
         std::size_t broadCount, std::size_t holdoutCount)
     {
         const auto measured = quality.Summary();
@@ -247,107 +237,44 @@ struct CorpusStatistics
         const auto holdoutMeanError = holdoutTotalError /
             static_cast<double>(holdoutCount * 3U);
         std::fprintf(stdout,
-            "operator LUT CPU %s: algorithm=%u peak=%.0f "
+            "operator LUT CPU %s: algorithm=%u look=%u peak=%.0f "
             "broadSamples=%zu holdoutSamples=%zu "
             "allMaxNits=%.9f broadMeanNits=%.9f "
             "holdoutMeanNits=%.9f max_delta_e_itp=%.9f "
             "broad_p99_delta_e_itp=%.9f holdout_p99_delta_e_itp=%.9f "
             "scene=(%.6f,%.6f,%.6f) channel=%zu\n",
             "parity",
-            static_cast<unsigned>(algorithm), peak, broadCount,
+            static_cast<unsigned>(algorithm), static_cast<unsigned>(look), peak, broadCount,
             holdoutCount, maximumError, broadMeanError, holdoutMeanError,
             measured.maximumDeltaEItp, measured.broadP99DeltaEItp,
             measured.holdoutP99DeltaEItp,
             maximumErrorScene.red, maximumErrorScene.green,
             maximumErrorScene.blue, maximumErrorChannel);
-        FO4HDR_CHECK(measured.MeetsPracticalLimit(algorithm));
+        FO4HDR_CHECK(measured.MeetsPracticalLimit(lut));
         FO4HDR_CHECK(outsideBt709Observed);
         FO4HDR_CHECK(finiteAndContained);
     }
 };
 
-struct NeutralStatistics
+// Prints one default table's neutral statistics and checks their bounds.
+void ReportNeutral(const test::OperatorLutNeutralStatistics& statistics,
+    ProductionToneMapperAlgorithm algorithm, AgxLook look, double peak)
 {
-    std::array<double, 3> previousNeutralPqCodes{};
-    std::array<double, 3> runningNeutralMaximumPqCodes{};
-    double maximumNeutralTintPqCodes{};
-    double maximumNeutralAdjacentDecreasePqCodes{};
-    double maximumNeutralDrawdownPqCodes{};
-    double maximumNeutralErrorNits{};
-
-    void Record(LinearRgb reference, LinearRgb sampled, std::size_t sampleIndex)
-    {
-        maximumNeutralErrorNits = std::max({maximumNeutralErrorNits,
-            std::abs(sampled.red - reference.red),
-            std::abs(sampled.green - reference.green),
-            std::abs(sampled.blue - reference.blue)});
-        const std::array referencePqCodes{
-            1023.0 * EncodeSt2084Pq(reference.red),
-            1023.0 * EncodeSt2084Pq(reference.green),
-            1023.0 * EncodeSt2084Pq(reference.blue)};
-        const std::array sampledPqCodes{
-            1023.0 * EncodeSt2084Pq(sampled.red),
-            1023.0 * EncodeSt2084Pq(sampled.green),
-            1023.0 * EncodeSt2084Pq(sampled.blue)};
-        for (std::size_t first = 0; first < 3U; ++first)
-        {
-            if (sampleIndex != 0U)
-                maximumNeutralAdjacentDecreasePqCodes = std::max(
-                    maximumNeutralAdjacentDecreasePqCodes,
-                    previousNeutralPqCodes[first] -
-                        sampledPqCodes[first]);
-            previousNeutralPqCodes[first] = sampledPqCodes[first];
-            runningNeutralMaximumPqCodes[first] = std::max(
-                runningNeutralMaximumPqCodes[first],
-                sampledPqCodes[first]);
-            maximumNeutralDrawdownPqCodes = std::max(
-                maximumNeutralDrawdownPqCodes,
-                runningNeutralMaximumPqCodes[first] -
-                    sampledPqCodes[first]);
-            for (std::size_t second = first + 1U;
-                 second < 3U; ++second)
-            {
-                const auto sourceDifference =
-                    referencePqCodes[first] -
-                    referencePqCodes[second];
-                const auto sampledDifference =
-                    sampledPqCodes[first] - sampledPqCodes[second];
-                maximumNeutralTintPqCodes = std::max(
-                    maximumNeutralTintPqCodes,
-                    std::abs(sampledDifference - sourceDifference));
-            }
-        }
-    }
-
-    void Report(ProductionToneMapperAlgorithm algorithm, double peak) const
-    {
-        constexpr std::size_t neutralSampleCount{4096};
-        constexpr double neutralTintBoundPqCodes{1.25};
-        // Adjacent reconstructed samples may jitter by half a 10-bit
-        // code; cumulative ripple has a separate two-endpoint budget.
-        constexpr double adjacentJitterBoundPqCodes{0.5};
-        constexpr double neutralRippleBoundPqCodes{1.75};
-        std::fprintf(stdout,
-            "neutral LUT CPU algorithm=%u peak=%.0f samples=%zu "
-            "max_nits=%.9f "
-            "tint_max_pq_codes=%.9f/%.2f "
-            "adjacent_jitter_max_pq_codes=%.9f/%.2f "
-            "running_max_drawdown_pq_codes=%.9f/%.2f\n",
-            static_cast<unsigned>(algorithm), peak, neutralSampleCount,
-            maximumNeutralErrorNits,
-            maximumNeutralTintPqCodes, neutralTintBoundPqCodes,
-            maximumNeutralAdjacentDecreasePqCodes,
-            adjacentJitterBoundPqCodes,
-            maximumNeutralDrawdownPqCodes,
-            neutralRippleBoundPqCodes);
-        FO4HDR_CHECK(maximumNeutralTintPqCodes <=
-            neutralTintBoundPqCodes);
-        FO4HDR_CHECK(maximumNeutralAdjacentDecreasePqCodes <=
-            adjacentJitterBoundPqCodes);
-        FO4HDR_CHECK(maximumNeutralDrawdownPqCodes <=
-            neutralRippleBoundPqCodes);
-    }
-};
+    std::fprintf(stdout,
+        "neutral LUT CPU algorithm=%u look=%u peak=%.0f samples=%zu "
+        "max_nits=%.9f "
+        "tint_max_pq_codes=%.9f/%.2f "
+        "adjacent_jitter_max_pq_codes=%.9f/%.2f "
+        "running_max_drawdown_pq_codes=%.9f/%.2f\n",
+        static_cast<unsigned>(algorithm), static_cast<unsigned>(look), peak,
+        test::kOperatorLutNeutralSampleCount, statistics.maximumErrorNits,
+        statistics.maximumTintPqCodes, test::kOperatorLutNeutralTintPqCodes,
+        statistics.maximumAdjacentDecreasePqCodes, test::kOperatorLutNeutralJitterPqCodes,
+        statistics.maximumDrawdownPqCodes, test::kOperatorLutNeutralDrawdownPqCodes);
+    FO4HDR_CHECK(statistics.maximumTintPqCodes <= test::kOperatorLutNeutralTintPqCodes);
+    FO4HDR_CHECK(statistics.maximumAdjacentDecreasePqCodes <= test::kOperatorLutNeutralJitterPqCodes);
+    FO4HDR_CHECK(statistics.maximumDrawdownPqCodes <= test::kOperatorLutNeutralDrawdownPqCodes);
+}
 
 struct LutTestCase
 {
@@ -355,11 +282,25 @@ struct LutTestCase
     double peak;
     OperatorLutData& lut;
     const Aces2Transform* aces2;
+    const ToneMapperParameters& parameters;
+
+    [[nodiscard]] LinearRgb MapAnalytic(LinearRgb scene) const noexcept
+    {
+        if (algorithm == ProductionToneMapperAlgorithm::aces2)
+            return aces2 != nullptr ?
+                MapAdaptedAces2ToBt2020Nits(*aces2, scene) : LinearRgb{};
+        if (algorithm == ProductionToneMapperAlgorithm::agX)
+            return MapAgxToBt2020Nits(scene, peak, parameters);
+        if (algorithm == ProductionToneMapperAlgorithm::gt7)
+            return MapGt7ToBt2020Nits(scene, peak);
+        return {};
+    }
 
     void CheckMetadata() const
     {
         FO4HDR_CHECK(lut.algorithm == algorithm);
-        FO4HDR_CHECK(lut.edge == OperatorLutEdge(algorithm));
+        FO4HDR_CHECK(lut.edge == QualifiedOperatorLutEdge(algorithm, OperatorLutTarget::hdr10,
+            parameters.agxLook));
         FO4HDR_CHECK(lut.edge >= 64U);
         FO4HDR_CHECK(lut.textureEdge ==
             lut.edge + kOperatorLutCoefficientPadding);
@@ -376,18 +317,21 @@ struct LutTestCase
     void CheckTexels() const
     {
         bool finiteRawTexels{true};
-        bool opaqueAlpha{true};
+        bool uniformAlpha{true};
+        // Alpha is the black-endpoint switch: zero for a look whose black is lifted.
+        const auto alpha = algorithm == ProductionToneMapperAlgorithm::agX &&
+            AgxLookLiftsBlack(parameters) ? 0.0 : 1.0;
         for (std::size_t index = 0;
              index < lut.rgba16.size(); index += 4U)
         {
             for (std::size_t channel = 0; channel < 3U; ++channel)
                 finiteRawTexels = finiteRawTexels && std::isfinite(
                     HalfToDouble(lut.rgba16[index + channel]));
-            opaqueAlpha = opaqueAlpha &&
-                HalfToDouble(lut.rgba16[index + 3U]) == 1.0;
+            uniformAlpha = uniformAlpha &&
+                HalfToDouble(lut.rgba16[index + 3U]) == alpha;
         }
         FO4HDR_CHECK(finiteRawTexels);
-        FO4HDR_CHECK(opaqueAlpha);
+        FO4HDR_CHECK(uniformAlpha);
     }
 
     void CheckCorpus() const
@@ -399,28 +343,29 @@ struct LutTestCase
         corpus.insert(corpus.end(), holdout.begin(), holdout.end());
         FO4HDR_CHECK(broadCount != 0U);
         FO4HDR_CHECK(holdoutCount == 32768U);
-        CorpusStatistics statistics{peak};
+        CorpusStatistics statistics{peak, lut};
         for (std::size_t sampleIndex = 0;
              sampleIndex < corpus.size(); ++sampleIndex)
         {
             const auto scene = corpus[sampleIndex];
-            const auto analytic =
-                MapAnalytic(algorithm, scene, peak, aces2);
+            const auto analytic = MapAnalytic(scene);
             const auto sampled = SampleOperatorLut(lut, scene);
             statistics.Record(scene, sampled, analytic, sampleIndex < broadCount);
             statistics.quality.Record(DeltaEItpBt2020Nits(analytic, sampled),
                 sampleIndex < broadCount ? OperatorLutQualityRegion::broad :
                     OperatorLutQualityRegion::holdout);
         }
-        statistics.Report(algorithm, broadCount, holdoutCount);
+        statistics.Report(algorithm, parameters.agxLook, broadCount, holdoutCount);
         const auto evaluatedQuality = EvaluateOperatorLutQuality(lut);
         const auto independentQuality = statistics.quality.Summary();
-        std::fprintf(stdout, "operator LUT CPU full quality algorithm=%u peak=%.0f "
+        std::fprintf(stdout, "operator LUT CPU full quality algorithm=%u look=%u peak=%.0f "
             "samples=%u max_delta_e_itp=%.9f broad_p99_delta_e_itp=%.9f "
-            "holdout_p99_delta_e_itp=%.9f\n", static_cast<unsigned>(algorithm), peak,
+            "holdout_p99_delta_e_itp=%.9f\n", static_cast<unsigned>(algorithm),
+            static_cast<unsigned>(parameters.agxLook), peak,
             evaluatedQuality.sampleCount, evaluatedQuality.maximumDeltaEItp,
             evaluatedQuality.broadP99DeltaEItp, evaluatedQuality.holdoutP99DeltaEItp);
-        FO4HDR_CHECK(evaluatedQuality.MeetsPracticalLimit(algorithm));
+        FO4HDR_CHECK(evaluatedQuality.MeetsPracticalLimit(lut));
+        FO4HDR_CHECK(test::UsesOperatorLutCeiling(lut) == (algorithm == ProductionToneMapperAlgorithm::aces2));
         FO4HDR_CHECK(evaluatedQuality.sampleCount == 78687U);
         FO4HDR_CHECK(test::Approx(evaluatedQuality.broadP99DeltaEItp,
             independentQuality.broadP99DeltaEItp, 1.0e-8));
@@ -432,26 +377,14 @@ struct LutTestCase
 
     void CheckNeutral() const
     {
-        constexpr double maximumInput = 65504.0;
-        constexpr std::size_t neutralSampleCount{4096};
-        const auto maximumInputEv = std::log2(maximumInput);
-        NeutralStatistics statistics;
-        for (std::size_t sampleIndex = 0;
-             sampleIndex < neutralSampleCount; ++sampleIndex)
+        test::OperatorLutNeutralStatistics statistics;
+        for (std::size_t sampleIndex = 0; sampleIndex < test::kOperatorLutNeutralSampleCount; ++sampleIndex)
         {
-            const auto fraction = static_cast<double>(sampleIndex) /
-                static_cast<double>(neutralSampleCount - 1U);
-            const auto value = std::exp2(
-                -24.0 + (maximumInputEv + 24.0) * fraction);
-            const auto sceneValue = static_cast<double>(
-                static_cast<float>(value));
+            const auto sceneValue = test::OperatorLutNeutralSample(sampleIndex);
             const LinearRgb scene{sceneValue, sceneValue, sceneValue};
-            const auto reference = MapAnalytic(
-                algorithm, scene, peak, aces2);
-            const auto sampled = SampleOperatorLut(lut, scene);
-            statistics.Record(reference, sampled, sampleIndex);
+            statistics.Record(MapAnalytic(scene), SampleOperatorLut(lut, scene), sampleIndex);
         }
-        statistics.Report(algorithm, peak);
+        ReportNeutral(statistics, algorithm, parameters.agxLook, peak);
     }
 
     void CheckNearBlack() const
@@ -462,7 +395,7 @@ struct LutTestCase
         const auto darkCorpus = test::BuildNearBlackOperatorCorpus();
         for (const auto scene : darkCorpus)
         {
-            const auto reference = MapAnalytic(algorithm, scene, peak, aces2);
+            const auto reference = MapAnalytic(scene);
             const auto sampled = SampleOperatorLut(lut, scene);
             const std::array expected{reference.red, reference.green, reference.blue};
             const std::array actual{sampled.red, sampled.green, sampled.blue};
@@ -478,15 +411,16 @@ struct LutTestCase
                 darkTotalPqCodes += codes;
             }
         }
-        std::fprintf(stdout, "near-black LUT CPU algorithm=%u peak=%.0f samples=%zu "
+        std::fprintf(stdout, "near-black LUT CPU algorithm=%u look=%u peak=%.0f samples=%zu "
             "max_nits=%.9f max_pq_codes=%.9f mean_pq_codes=%.9f\n",
-            static_cast<unsigned>(algorithm), peak, darkCorpus.size(), darkMaximumNits,
+            static_cast<unsigned>(algorithm), static_cast<unsigned>(parameters.agxLook), peak,
+            darkCorpus.size(), darkMaximumNits,
             darkMaximumPqCodes, darkTotalPqCodes / (darkCorpus.size() * 3.0));
     }
 
     void CheckRepeatedBuild() const
     {
-        const auto duplicate = BuildOperatorLut(algorithm, peak);
+        const auto duplicate = BuildOperatorLut(algorithm, peak, parameters);
         FO4HDR_CHECK(duplicate.IsValid());
         FO4HDR_CHECK(duplicate.rgba16 == lut.rgba16);
         std::atomic<std::uint64_t> generation{2};
@@ -496,15 +430,12 @@ struct LutTestCase
         FO4HDR_CHECK(!EvaluateOperatorLutQuality(lut).available);
         lut.rgba16.front() = coefficient;
 
-        // Exercise sanitization independently from the finite corpus.
-        // ACES2 maps non-finite input to zero; AgX/GT7 retain their
-        // positive-infinity-to-finite-FP16-maximum input policy.
-        const auto high = algorithm ==
-            ProductionToneMapperAlgorithm::aces2 ? 0.0 : 65504.0;
+        // Exercise sanitization independently from the finite corpus. Every
+        // operator maps positive infinity to the finite FP16 maximum.
         CheckRgb(SampleOperatorLut(lut, {-1.0, 0.18, 1.0}),
             SampleOperatorLut(lut, {0.0, 0.18, 1.0}), 0.0);
         CheckRgb(SampleOperatorLut(lut, {nan, -infinity, infinity}),
-            SampleOperatorLut(lut, {0.0, 0.0, high}), 0.0);
+            SampleOperatorLut(lut, {0.0, 0.0, 65504.0}), 0.0);
 
         // Reuse the coefficient data while checking that invalid metadata
         // is rejected.
@@ -529,17 +460,18 @@ struct LutTestCase
     }
 };
 
-void CheckOperatorLutCase(ProductionToneMapperAlgorithm algorithm, double peak)
+void CheckOperatorLutCase(ProductionToneMapperAlgorithm algorithm, double peak,
+    const ToneMapperParameters& parameters = {})
 {
     CheckShaperContract(algorithm, peak);
-    auto lut = BuildOperatorLut(algorithm, peak);
+    auto lut = BuildOperatorLut(algorithm, peak, parameters);
     FO4HDR_CHECK(lut.IsValid());
     if (!lut.IsValid()) return;
     const auto aces2 = algorithm == ProductionToneMapperAlgorithm::aces2 ?
         CreateAces2Transform(peak) : Aces2TransformHandle{};
     FO4HDR_CHECK(algorithm != ProductionToneMapperAlgorithm::aces2 || aces2 != nullptr);
     if (algorithm == ProductionToneMapperAlgorithm::aces2 && !aces2) return;
-    const LutTestCase checks{algorithm, peak, lut, aces2.get()};
+    const LutTestCase checks{algorithm, peak, lut, aces2.get(), parameters};
     checks.CheckMetadata();
     checks.CheckTexels();
     checks.CheckCorpus();
@@ -553,10 +485,118 @@ void TestOperatorLutContractAndCorpus()
     TestInterpolationFixture();
     TestInvalidOperatorLuts();
     for (const auto algorithm : algorithms)
-        for (const auto peak : {400.0, 430.0, 1000.0, 2000.0})
+        for (const auto peak : {300.0, 430.0, 1000.0, 4000.0})
         {
             CheckOperatorLutCase(algorithm, peak);
         }
+    // Each AgX look's own table meets the same CPU gates at its own defaults.
+    ToneMapperParameters punchy{};
+    punchy.agxLook = AgxLook::punchy;
+    for (const auto peak : {300.0, 430.0, 1000.0, 4000.0})
+        CheckOperatorLutCase(ProductionToneMapperAlgorithm::agX, peak, punchy);
+}
+
+// Qualification bakes candidate edges through the production path; edge 0 is
+// the measured table itself.
+void TestExplicitLatticeEdges()
+{
+    using enum ProductionToneMapperAlgorithm;
+    const auto measured = BuildOperatorLut(agX, 1000.0);
+    const auto viaSeam = BuildOperatorLutAtEdge({.algorithm = agX, .displayPeakNits = 1000.0});
+    FO4HDR_CHECK(viaSeam.IsValid() && viaSeam.edge == kAgxOperatorLutEdge);
+    FO4HDR_CHECK(viaSeam.rgba16 == measured.rgba16);
+    const auto candidate = BuildOperatorLutAtEdge(
+        {.algorithm = agX, .displayPeakNits = 1000.0, .edge = 40U});
+    FO4HDR_CHECK(candidate.IsValid());
+    FO4HDR_CHECK(candidate.edge == 40U && candidate.textureEdge == 42U);
+    FO4HDR_CHECK(candidate.rgba16.size() == std::size_t{42U} * 42U * 42U * 4U);
+    // An SDR table takes its operator's fixed white, whatever the request says.
+    const auto sdr = BuildOperatorLutAtEdge({.algorithm = gt7, .target = OperatorLutTarget::sdr,
+        .displayPeakNits = 1000.0, .parameters = kDefaultSdrToneMapperParameters, .edge = 33U});
+    FO4HDR_CHECK(sdr.IsValid() && sdr.edge == 33U);
+    FO4HDR_CHECK(sdr.displayPeakNits == SdrOperatorWhiteNits(gt7));
+    for (const auto edge : {kMinimumOperatorLutEdge - 1U, kMaximumOperatorLutEdge + 1U})
+        FO4HDR_CHECK(BuildOperatorLutAtEdge(
+            {.algorithm = agX, .displayPeakNits = 1000.0, .edge = edge}).rgba16.empty());
+}
+
+// Standard AgX's tables never depend on another look's settings.
+void TestDefaultAgxTablesIgnoreLooks()
+{
+    using enum ProductionToneMapperAlgorithm;
+    auto parameters = kDefaultSdrToneMapperParameters;
+    for (auto& look : parameters.agxLooks)
+        look = {.middleGrayEv = -0.5, .contrast = 2.3, .hdrPurity = 0.25, .hdrShoulderPower = 1.75,
+            .lookIntensity = 0.4};
+    FO4HDR_CHECK(BuildOperatorLut(agX, 1000.0, parameters).rgba16 ==
+        BuildOperatorLut(agX, 1000.0, kDefaultSdrToneMapperParameters).rgba16);
+    FO4HDR_CHECK(BuildSdrOperatorLut(agX, parameters).rgba16 == BuildSdrOperatorLut(agX).rgba16);
+}
+
+// A look whose black is lifted marks its table and keeps that black at exact
+// black; every other table returns the black endpoint there.
+// A lifted-black table, at its look's own edge, samples exact black to the
+// look's own black in every channel.
+void CheckLiftedBlack(AgxLook look, const ToneMapperParameters& parameters, const OperatorLutData& lut)
+{
+    const auto black = SampleOperatorLut(lut, {});
+    const auto analytic = MapAgxToBt2020Nits({}, 1000.0, parameters);
+    const auto error = DeltaEItpBt2020Nits(analytic, black);
+    std::fprintf(stdout, "lifted black LUT CPU look=%u edge=%u analytic_nits=%.6f sampled_nits=%.6f "
+        "delta_e_itp=%.6f\n", static_cast<unsigned>(look), lut.edge, analytic.green, black.green, error);
+    FO4HDR_CHECK(lut.edge == QualifiedOperatorLutEdge(ProductionToneMapperAlgorithm::agX, OperatorLutTarget::hdr10, look));
+    FO4HDR_CHECK(std::min({black.red, black.green, black.blue}) > 0.0);
+    FO4HDR_CHECK(analytic.green > 1.0e-3);
+    FO4HDR_CHECK(error <= 1.0);
+}
+
+void TestLiftedBlackLooks()
+{
+    using enum ProductionToneMapperAlgorithm;
+    for (std::size_t index = 0; index < kAgxLookCount; ++index)
+    {
+        const auto look = static_cast<AgxLook>(index);
+        ToneMapperParameters parameters{};
+        parameters.agxLook = look;
+        // The look's own response, not the flag under test, says whether its black is lifted.
+        const auto lifted = MapAgxToBt2020Nits({}, 1000.0, parameters).green > 1.0e-3;
+        FO4HDR_CHECK(AgxLookLiftsBlack(parameters) == lifted);
+        FO4HDR_CHECK(HalfToDouble(BuildSdrOperatorLut(agX, parameters).rgba16[3]) == (lifted ? 0.0 : 1.0));
+        // The endpoint needs no fine lattice; a lifted black is judged at the look's own edge.
+        const auto lut = BuildOperatorLutAtEdge({.algorithm = agX, .displayPeakNits = 1000.0,
+            .parameters = parameters, .edge = lifted ? 0U : kMinimumOperatorLutEdge});
+        FO4HDR_CHECK(lut.IsValid());
+        if (!lut.IsValid()) continue;
+        FO4HDR_CHECK(HalfToDouble(lut.rgba16[3]) == (lifted ? 0.0 : 1.0));
+        if (lifted)
+            CheckLiftedBlack(look, parameters, lut);
+        else
+            CheckRgb(SampleOperatorLut(lut, {}), {}, 0.0);
+    }
+}
+
+// Each AgX look renders at its own measured edges; other operators ignore the
+// look, and a look outside the enumeration has none.
+void TestAgxLookEdges()
+{
+    using enum ProductionToneMapperAlgorithm;
+    struct LookEdges
+    {
+        AgxLook look;
+        std::uint32_t hdr, sdr;
+    };
+    for (const auto [look, hdr, sdr] : {LookEdges{AgxLook::standard, 67U, 45U},
+             LookEdges{AgxLook::punchy, 79U, 49U}})
+    {
+        FO4HDR_CHECK(QualifiedOperatorLutEdge(agX, OperatorLutTarget::hdr10, look) == hdr);
+        FO4HDR_CHECK(QualifiedOperatorLutEdge(agX, OperatorLutTarget::sdr, look) == sdr);
+    }
+    FO4HDR_CHECK(QualifiedOperatorLutEdge(aces2, OperatorLutTarget::hdr10, AgxLook::punchy) ==
+        kAces2OperatorLutEdge);
+    FO4HDR_CHECK(QualifiedOperatorLutEdge(gt7, OperatorLutTarget::sdr, AgxLook::punchy) ==
+        kSdrGt7OperatorLutEdge);
+    FO4HDR_CHECK(QualifiedOperatorLutEdge(
+        agX, OperatorLutTarget::hdr10, static_cast<AgxLook>(kAgxLookCount)) == 0U);
 }
 
 void TestOperatorLutCancellation()
@@ -577,6 +617,10 @@ void TestOperatorLutCancellation()
 void RunOperatorLutTests()
 {
     TestOperatorLutContractAndCorpus();
+    TestExplicitLatticeEdges();
+    TestDefaultAgxTablesIgnoreLooks();
+    TestLiftedBlackLooks();
+    TestAgxLookEdges();
     TestOperatorLutCancellation();
 }
 }  // namespace fo4hdr::tests

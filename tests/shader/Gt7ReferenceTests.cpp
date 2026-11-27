@@ -184,7 +184,7 @@ void VerifyGt7OfficialReference(Device& device)
         auto scene = CreateTexture(*device.device.Get(),
             DXGI_FORMAT_R32G32B32A32_FLOAT,
             D3D11_BIND_SHADER_RESOURCE, &sceneData);
-        for (const auto peak : {400.0F, 1000.0F, 2000.0F,
+        for (const auto peak : {300.0F, 400.0F, 1000.0F, 2000.0F,
                  4000.0F, 10000.0F})
         {
             const auto constants = CreateConstantBuffer(

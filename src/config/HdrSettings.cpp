@@ -66,6 +66,12 @@ constexpr std::array<double, 3> kD65Xyz{
     return std::isfinite(value) && value >= minimum && value <= maximum;
 }
 
+// Grade Luminance and Color and both Fallback Grade amounts share one range.
+[[nodiscard]] constexpr bool InGradingRange(double percent) noexcept
+{
+    return InRange(percent, kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent);
+}
+
 [[nodiscard]] std::array<double, 2> PlanckianXy(
     double kelvin) noexcept
 {
@@ -93,7 +99,7 @@ constexpr std::array<double, 3> kD65Xyz{
     return {x, y};
 }
 
-[[nodiscard]] Matrix3 BuildColorBalanceMatrix(
+[[nodiscard]] Matrix3 BuildColorAdaptationMatrix(
     double temperature,
     double tint) noexcept
 {
@@ -130,21 +136,88 @@ constexpr std::array<double, 3> kD65Xyz{
     return Multiply(kXyzToBt709, Multiply(adaptation, kBt709ToXyz));
 }
 
+// The image controls' BT.709 luminance weights, as the shaders use them.
+constexpr std::array<double, 3> kImageLuma{0.212500006, 0.715399981, 0.0720999986};
+
+// Which channel takes the full and which the partial saturation in each 60-degree
+// sextant of the hsv_to_rgb in utility-dctls' LGGO Temperature Tint, reimplemented from
+// thatcherfreeman/utility-dctls@e78315c3600e23409f0f0cd7e1212af73323cbcb/Effects/LGGO Temperature Tint.dctl.
+constexpr std::array<std::array<std::size_t, 2>, 6> kHueSextants{
+    {{0, 1}, {1, 0}, {1, 2}, {2, 1}, {2, 0}, {0, 2}}};
+
+// LGGO's hue-to-gain helper: an HSV color at value 1, divided by its luminance so a
+// gray keeps its level. 0% is the exact identity.
+[[nodiscard]] std::array<double, 3> SplitToneGain(
+    double hueDegrees, double strengthPercent) noexcept
+{
+    if (!(strengthPercent > 0.0)) return {1.0, 1.0, 1.0};
+    const double saturation = kSplitToneSaturationAt100 * strengthPercent / 100.0;
+    const double hue = std::fmod(std::fmod(hueDegrees, 360.0) + 360.0, 360.0);
+    const auto sextant = std::min(static_cast<std::size_t>(hue / 60.0), std::size_t{5});
+    std::array<double, 3> gain{1.0 - saturation, 1.0 - saturation, 1.0 - saturation};
+    gain[kHueSextants[sextant][0]] += saturation;
+    gain[kHueSextants[sextant][1]] +=
+        saturation * (1.0 - std::abs(std::fmod(hue / 60.0, 2.0) - 1.0));
+    const double luminance =
+        gain[0] * kImageLuma[0] + gain[1] * kImageLuma[1] + gain[2] * kImageLuma[2];
+    for (auto& channel : gain) channel /= luminance;
+    return gain;
+}
+
+// The Colors page's controls, in the units the shaders take.
+void DeriveColorControls(const HdrSettings& settings, HdrSettingsMath& result) noexcept
+{
+    result.saturationMethod = settings.saturationMethod;
+    result.colorBoost = settings.colorBoostPercent / 100.0;
+    result.densityExponent = 1.0 + settings.densityPercent / 100.0;
+    result.densityRange = settings.densityRange / 100.0;
+    const auto& split = settings.splitTone;
+    result.splitTonePivot = 0.18 * std::exp2(2.0 * split.balance / 100.0);
+    result.splitToneShadowGain = SplitToneGain(split.shadowHueDegrees, split.shadowStrengthPercent);
+    result.splitToneHighlightGain =
+        SplitToneGain(split.highlightHueDegrees, split.highlightStrengthPercent);
+    for (std::size_t channel = 0; channel < kColorBalanceChannelCount; ++channel)
+    {
+        const auto& balance = settings.colorBalance[channel];
+        result.colorBalanceSlope[channel] = balance.slope;
+        result.colorBalanceOffset[channel] = balance.offset;
+        result.colorBalancePower[channel] = balance.power;
+    }
+}
+
 }  // namespace
 
 namespace {
 
+bool ValidateAgxLook(const AgxLookParameters& parameters) noexcept
+{
+    return InRange(parameters.middleGrayEv,
+                   kMinimumAgxMiddleGrayEv, kMaximumAgxMiddleGrayEv) &&
+            InRange(parameters.contrast, kMinimumAgxContrast, kMaximumAgxContrast) &&
+            InRange(parameters.hdrPurity,
+                kMinimumAgxHdrPurity, kMaximumAgxHdrPurity) &&
+            InRange(parameters.hdrShoulderPower,
+                kMinimumAgxHdrShoulderPower,
+                kMaximumAgxHdrShoulderPower) &&
+            InRange(parameters.lookIntensity, kMinimumAgxLookIntensity, kMaximumAgxLookIntensity) &&
+            InRange(parameters.shadowLift, kMinimumAgxShadowLift, kMaximumAgxShadowLift);
+}
+
+// Every look's settings stay valid, selected or not.
 bool ValidateAgxParameters(const ToneMapperParameters& parameters) noexcept
 {
-    return InRange(parameters.agxMiddleGrayEv,
-                   kMinimumAgxMiddleGrayEv, kMaximumAgxMiddleGrayEv) &&
-            InRange(parameters.agxContrast,
-                kMinimumAgxContrast, kMaximumAgxContrast) &&
-            InRange(parameters.agxHdrPurity,
-                kMinimumAgxHdrPurity, kMaximumAgxHdrPurity) &&
-            InRange(parameters.agxHdrShoulderPower,
-                kMinimumAgxHdrShoulderPower,
-                kMaximumAgxHdrShoulderPower);
+    return static_cast<std::size_t>(parameters.agxLook) < kAgxLookCount &&
+        ValidateAgxLook(StandardAgxParameters(parameters)) &&
+        std::ranges::all_of(parameters.agxLooks, ValidateAgxLook);
+}
+
+// At the SDR white AgX can only lower middle gray, in every look.
+bool AgxMiddleGrayFitsSdr(const ToneMapperParameters& parameters) noexcept
+{
+    return parameters.agxMiddleGrayEv <= kMaximumSdrAgxMiddleGrayEv &&
+        std::ranges::all_of(parameters.agxLooks, [](const AgxLookParameters& look) {
+            return look.middleGrayEv <= kMaximumSdrAgxMiddleGrayEv;
+        });
 }
 
 bool ValidateGt7Parameters(const ToneMapperParameters& parameters,
@@ -158,6 +231,24 @@ bool ValidateGt7Parameters(const ToneMapperParameters& parameters,
                 kMinimumGt7ColorBlend, kMaximumGt7ColorBlend);
 }
 
+bool ValidateOpenDrtLook(const OpenDrtLookParameters& parameters) noexcept
+{
+    return InRange(parameters.middleGrayNits,
+                   kMinimumOpenDrtMiddleGrayNits, kMaximumOpenDrtMiddleGrayNits) &&
+            InRange(parameters.contrast, kMinimumOpenDrtContrast, kMaximumOpenDrtContrast) &&
+            InRange(parameters.shadowToe, kMinimumOpenDrtShadowToe, kMaximumOpenDrtShadowToe) &&
+            InRange(parameters.hdrPurity, kMinimumOpenDrtHdrPurity, kMaximumOpenDrtHdrPurity) &&
+            InRange(parameters.lookIntensity, kMinimumOpenDrtLookIntensity, kMaximumOpenDrtLookIntensity);
+}
+
+// Every look's settings stay valid, selected or not.
+bool ValidateOpenDrtParameters(const ToneMapperParameters& parameters) noexcept
+{
+    return static_cast<std::size_t>(parameters.openDrtLook) < kOpenDrtLookCount &&
+        ValidateOpenDrtLook(StandardOpenDrtParameters(parameters)) &&
+        std::ranges::all_of(parameters.openDrtLooks, ValidateOpenDrtLook);
+}
+
 }  // namespace
 
 bool ValidateToneMapperParameters(
@@ -167,12 +258,15 @@ bool ValidateToneMapperParameters(
     switch (algorithm)
     {
     case ProductionToneMapperAlgorithm::aces2:
-        return InRange(parameters.acesLookStrength,
-            kMinimumAcesLookStrength, kMaximumAcesLookStrength);
+        return InRange(parameters.acesLookIntensity,
+                       kMinimumAcesLookIntensity, kMaximumAcesLookIntensity) &&
+                InRange(parameters.acesShadowLift, kMinimumAcesShadowLift, kMaximumAcesShadowLift);
     case ProductionToneMapperAlgorithm::agX:
         return ValidateAgxParameters(parameters);
     case ProductionToneMapperAlgorithm::gt7:
         return ValidateGt7Parameters(parameters);
+    case ProductionToneMapperAlgorithm::openDrt:
+        return ValidateOpenDrtParameters(parameters);
     default:
         return false;
     }
@@ -185,8 +279,7 @@ bool ValidateSdrToneMapperParameters(
     if (algorithm == ProductionToneMapperAlgorithm::gt7)
         return ValidateGt7Parameters(parameters, kMinimumSdrGt7ShoulderStart);
     return ValidateToneMapperParameters(algorithm, parameters) &&
-        (algorithm != ProductionToneMapperAlgorithm::agX ||
-            parameters.agxMiddleGrayEv <= kMaximumSdrAgxMiddleGrayEv);
+        (algorithm != ProductionToneMapperAlgorithm::agX || AgxMiddleGrayFitsSdr(parameters));
 }
 
 namespace {
@@ -206,11 +299,17 @@ HdrSettingsValidationError ValidateToneMappers(
     const HdrSettings& settings, bool sdrProfile) noexcept
 {
     constexpr std::array algorithms{ProductionToneMapperAlgorithm::aces2,
-        ProductionToneMapperAlgorithm::agX, ProductionToneMapperAlgorithm::gt7};
+        ProductionToneMapperAlgorithm::agX, ProductionToneMapperAlgorithm::gt7,
+        ProductionToneMapperAlgorithm::openDrt};
     const auto selected = settings.productionAlgorithm;
     const auto supported = sdrProfile ? IsSelectableSdrToneMapper(selected) :
         std::ranges::find(algorithms, selected) != algorithms.end();
     if (!supported) return HdrSettingsValidationError::unsupportedAlgorithm;
+    // The selected looks must be offered, whichever operator is selected.
+    if (!IsSelectableAgxLook(settings.toneMapperParameters.agxLook, sdrProfile))
+        return HdrSettingsValidationError::unsupportedAgxLook;
+    if (!IsSelectableOpenDrtLook(settings.toneMapperParameters.openDrtLook, sdrProfile))
+        return HdrSettingsValidationError::unsupportedOpenDrtLook;
     // Every operator's settings stay valid, including those not selected.
     const auto validParameters = [&settings, sdrProfile](auto algorithm) {
         const auto& parameters = settings.toneMapperParameters;
@@ -258,6 +357,12 @@ HdrSettingsValidationError ValidateHdrImage(const HdrSettings& settings) noexcep
     constexpr HdrNumericRule rules[]{
         {&HdrSettings::contrast, kMinimumImageAdjustment, kMaximumImageAdjustment,
             HdrSettingsValidationError::contrastOutOfRange},
+        {&HdrSettings::shadowContrast, kMinimumRangeContrast, kMaximumRangeContrast,
+            HdrSettingsValidationError::shadowContrastOutOfRange},
+        {&HdrSettings::highlightContrast, kMinimumRangeContrast, kMaximumRangeContrast,
+            HdrSettingsValidationError::highlightContrastOutOfRange},
+        {&HdrSettings::contrastMidpointEv, kMinimumContrastMidpointEv, kMaximumContrastMidpointEv,
+            HdrSettingsValidationError::contrastMidpointOutOfRange},
         {&HdrSettings::blacks, kMinimumImageAdjustment, kMaximumImageAdjustment,
             HdrSettingsValidationError::blacksOutOfRange},
         {&HdrSettings::highlights, kMinimumImageAdjustment, kMaximumImageAdjustment,
@@ -276,20 +381,70 @@ HdrSettingsValidationError ValidateHdrImage(const HdrSettings& settings) noexcep
     return ValidateNumericRules(settings, rules);
 }
 
+// A value with its inclusive range.
+struct BoundedValue
+{
+    double value;
+    double minimum;
+    double maximum;
+};
+
+[[nodiscard]] bool AllInRange(std::span<const BoundedValue> values) noexcept
+{
+    return std::ranges::all_of(values, [](const BoundedValue& bounded) {
+        return InRange(bounded.value, bounded.minimum, bounded.maximum);
+    });
+}
+
+[[nodiscard]] bool InSplitToneRange(const SplitToneSettings& split) noexcept
+{
+    return AllInRange(std::array{
+        BoundedValue{split.shadowHueDegrees, 0.0, kMaximumHueDegrees},
+        BoundedValue{split.highlightHueDegrees, 0.0, kMaximumHueDegrees},
+        BoundedValue{split.shadowStrengthPercent, kMinimumColorPercent, kMaximumColorPercent},
+        BoundedValue{split.highlightStrengthPercent, kMinimumColorPercent, kMaximumColorPercent},
+        BoundedValue{split.balance, kMinimumImageAdjustment, kMaximumImageAdjustment}});
+}
+
+[[nodiscard]] bool InColorBalanceRange(const ColorBalanceChannelSettings& channel) noexcept
+{
+    return AllInRange(std::array{
+        BoundedValue{channel.offset, kMinimumColorBalanceOffset, kMaximumColorBalanceOffset},
+        BoundedValue{channel.power, kMinimumColorBalanceScale, kMaximumColorBalanceScale},
+        BoundedValue{channel.slope, kMinimumColorBalanceScale, kMaximumColorBalanceScale}});
+}
+
+// The Colors page's Saturation method, Color Boost, Density, Split Tone and Color Balance.
+HdrSettingsValidationError ValidateHdrColors(const HdrSettings& settings) noexcept
+{
+    constexpr std::array methods{SaturationMethod::luminance, SaturationMethod::perceptual};
+    if (std::ranges::find(methods, settings.saturationMethod) == methods.end())
+        return HdrSettingsValidationError::unsupportedSaturationMethod;
+    constexpr HdrNumericRule rules[]{
+        {&HdrSettings::colorBoostPercent, kMinimumColorPercent, kMaximumColorPercent,
+            HdrSettingsValidationError::colorBoostOutOfRange},
+        {&HdrSettings::densityPercent, kMinimumColorPercent, kMaximumColorPercent,
+            HdrSettingsValidationError::densityOutOfRange},
+        {&HdrSettings::densityRange, kMinimumImageAdjustment, kMaximumImageAdjustment,
+            HdrSettingsValidationError::densityRangeOutOfRange},
+    };
+    if (const auto error = ValidateNumericRules(settings, rules);
+        error != HdrSettingsValidationError::none) return error;
+    if (!InSplitToneRange(settings.splitTone))
+        return HdrSettingsValidationError::splitToneOutOfRange;
+    if (!std::ranges::all_of(settings.colorBalance, InColorBalanceRange))
+        return HdrSettingsValidationError::colorBalanceOutOfRange;
+    return HdrSettingsValidationError::none;
+}
+
 HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexcept
 {
-    if (!ValidateSelectiveColorSettings(settings.selectiveColor))
-        return HdrSettingsValidationError::selectiveColorOutOfRange;
-    if (!InRange(settings.vanillaColorGradingStrengthPercent,
-            kMinimumVanillaColorGradingPercent,
-            kMaximumVanillaColorGradingPercent))
-        return HdrSettingsValidationError::vanillaColorGradingOutOfRange;
-    if (!InRange(settings.fallbackGradeLuminancePercent,
-            kMinimumVanillaColorGradingPercent,
-            kMaximumVanillaColorGradingPercent) ||
-        !InRange(settings.fallbackGradeColorPercent,
-            kMinimumVanillaColorGradingPercent,
-            kMaximumVanillaColorGradingPercent))
+    if (!ValidatePerHueSettings(settings.perHue))
+        return HdrSettingsValidationError::perHueOutOfRange;
+    const std::array gradingPercents{settings.vanillaColorGradingLuminancePercent,
+        settings.vanillaColorGradingColorPercent, settings.fallbackGradeLuminancePercent,
+        settings.fallbackGradeColorPercent};
+    if (!std::ranges::all_of(gradingPercents, InGradingRange))
         return HdrSettingsValidationError::vanillaColorGradingOutOfRange;
     if (!ValidateWeatherGradeResponseSettings(settings.weatherGradeResponse))
         return HdrSettingsValidationError::weatherGradeResponseInvalid;
@@ -315,6 +470,8 @@ HdrSettingsValidationError ValidateProfileSettings(
         error != HdrSettingsValidationError::none) return error;
     if (const auto error = ValidateHdrImage(settings);
         error != HdrSettingsValidationError::none) return error;
+    if (const auto error = ValidateHdrColors(settings);
+        error != HdrSettingsValidationError::none) return error;
     if (const auto error = ValidateHdrGrading(settings);
         error != HdrSettingsValidationError::none) return error;
     return HdrSettingsValidationError::none;
@@ -332,6 +489,9 @@ HdrSettingsMath DeriveHdrSettingsMath(
     result.sceneExposureMultiplier = std::exp2(settings.exposureEv);
     // The full slider range maps to a reversible one-stop contrast slope.
     result.contrastSlope = std::exp2(settings.contrast / 100.0);
+    result.shadowContrastSlope = std::exp2(settings.shadowContrast / 100.0);
+    result.highlightContrastSlope = std::exp2(settings.highlightContrast / 100.0);
+    result.contrastPivot = 0.18 * std::exp2(settings.contrastMidpointEv);
     result.blacksStrength = settings.blacks * 0.0075;
     result.highlightsEv =
         settings.highlights / 100.0 * kMaximumSelectiveExposureEv;
@@ -339,15 +499,19 @@ HdrSettingsMath DeriveHdrSettingsMath(
         settings.shadows / 100.0 * kMaximumSelectiveExposureEv;
     result.saturationScale = settings.saturationPercent / 100.0;
     result.highlightSaturationScale = settings.highlightSaturationPercent / 100.0;
-    result.vanillaColorGradingBlend =
-        settings.vanillaColorGradingStrengthPercent / 100.0;
-    result.fallbackGradeLuminanceRemoval =
-        1.0 - settings.fallbackGradeLuminancePercent / 100.0;
-    result.fallbackGradeColorRemoval =
-        1.0 - settings.fallbackGradeColorPercent / 100.0;
+    // The grade methods run at full strength; Grade Luminance and Color share it out.
+    const auto anyGrade = settings.vanillaColorGradingLuminancePercent > 0.0 ||
+        settings.vanillaColorGradingColorPercent > 0.0;
+    result.vanillaColorGradingBlend = anyGrade ? 1.0 : 0.0;
+    result.gradeLuminanceRemoval = 1.0 - settings.vanillaColorGradingLuminancePercent / 100.0;
+    result.gradeColorRemoval = 1.0 - settings.vanillaColorGradingColorPercent / 100.0;
+    const auto fallback = EffectiveFallbackGrade(settings);
+    result.fallbackGradeLuminanceRemoval = 1.0 - fallback.luminancePercent / 100.0;
+    result.fallbackGradeColorRemoval = 1.0 - fallback.colorPercent / 100.0;
     result.bloomMultiplier = settings.bloomStrengthPercent / 100.0;
-    result.colorBalanceBt709 =
-        BuildColorBalanceMatrix(settings.temperature, settings.tint);
+    result.colorAdaptationBt709 =
+        BuildColorAdaptationMatrix(settings.temperature, settings.tint);
+    DeriveColorControls(settings, result);
     return result;
 }
 
@@ -356,8 +520,10 @@ HdrSettings DefaultSdrSettings() noexcept
     HdrSettings settings{};
     settings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
     settings.toneMapperParameters = kDefaultSdrToneMapperParameters;
-    settings.fallbackGradeLuminancePercent = 100.0;
-    settings.fallbackGradeColorPercent = 100.0;
+    // The Fallback Grade counts only while the weather response is on, so the
+    // vanilla defaults stay neutral.
+    settings.fallbackGradeLuminancePercent = 87.0;
+    settings.fallbackGradeColorPercent = 87.0;
     settings.weatherGradeResponse.enabled = false;
     settings.bloomStrengthPercent = 100.0;
     settings.sdrOperatorWeatherResponse = true;
@@ -366,23 +532,37 @@ HdrSettings DefaultSdrSettings() noexcept
 
 bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
 {
+    // Contrast Midpoint, the Saturation method, Density Range, the Split Tone hues
+    // and Balance only shape another control, so alone they change nothing.
+    const auto& split = settings.splitTone;
     const std::array neutral{
         settings.productionAlgorithm == ProductionToneMapperAlgorithm::native,
         settings.exposureEv == 0.0,
         settings.bloomStrengthPercent == 100.0, settings.contrast == 0.0,
+        settings.shadowContrast == 0.0, settings.highlightContrast == 0.0,
         settings.blacks == 0.0, settings.highlights == 0.0,
         settings.shadows == 0.0, settings.saturationPercent == 100.0,
         settings.highlightSaturationPercent == 100.0, settings.temperature == 0.0, settings.tint == 0.0,
-        !IsSelectiveColorEffective(settings.selectiveColor)};
+        settings.colorBoostPercent == 0.0, settings.densityPercent == 0.0,
+        split.shadowStrengthPercent == 0.0, split.highlightStrengthPercent == 0.0,
+        settings.colorBalance == HdrSettings{}.colorBalance,
+        !IsPerHueEffective(settings.perHue)};
     return std::ranges::find(neutral, false) == neutral.end();
 }
 
 bool SdrGradeControlsNeutral(const HdrSettings& settings) noexcept
 {
-    return settings.vanillaColorGradingStrengthPercent == 100.0 &&
-        settings.fallbackGradeLuminancePercent == 100.0 &&
-        settings.fallbackGradeColorPercent == 100.0 &&
-        !EffectiveWeatherGradeResponse(settings).enabled;
+    // With the response off, the Fallback Grade does not count.
+    const std::array neutral{settings.vanillaColorGradingLuminancePercent == 100.0,
+        settings.vanillaColorGradingColorPercent == 100.0,
+        !EffectiveWeatherGradeResponse(settings).enabled};
+    return std::ranges::find(neutral, false) == neutral.end();
+}
+
+void LimitWhiteLevelsToPeak(HdrSettings& settings) noexcept
+{
+    settings.uiPaperWhiteNits = std::min(settings.uiPaperWhiteNits, settings.displayPeakNits);
+    settings.videoWhiteNits = std::min(settings.videoWhiteNits, settings.displayPeakNits);
 }
 
 }  // namespace fo4hdr

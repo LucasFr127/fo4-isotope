@@ -30,6 +30,8 @@ void VerifyShippingPixelShaders(Device& device)
     VerifyDeveloperExposureLock(device, vertexShader.Get(), sampler.Get());
     VerifyNativeGradeColorChain(device, vertexShader.Get(), sampler.Get());
     VerifyImageControls(device, vertexShader.Get(), sampler.Get());
+    VerifyRangeContrast(device, vertexShader.Get(), sampler.Get());
+    VerifyColorControls(device, vertexShader.Get(), sampler.Get());
     VerifyRgbRatioVanillaGradeRemoval(
         device, vertexShader.Get(), sampler.Get());
     VerifyLutProfileGradeRemoval(

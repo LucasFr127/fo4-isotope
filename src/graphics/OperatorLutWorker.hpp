@@ -27,12 +27,15 @@ struct OperatorLutBuildResult
     OperatorLutData data{};
 };
 
+// Qualification can bake other lattice edges; only the measured one renders.
 [[nodiscard]] inline bool PreparedOperatorLutMatches(
     const OperatorLutData& data,
     const OperatorLutBuildRequest& request) noexcept
 {
     return data.IsValid() && data.algorithm == request.algorithm &&
         data.target == request.target &&
+        data.edge == QualifiedOperatorLutEdge(request.algorithm, request.target,
+            request.toneMapperParameters.agxLook, request.toneMapperParameters.openDrtLook) &&
         data.displayPeakNits == request.displayPeakNits &&
         data.toneMapperParameters == ActiveToneMapperParameters(
             request.algorithm, request.toneMapperParameters);

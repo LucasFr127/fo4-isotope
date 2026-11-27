@@ -265,10 +265,10 @@ struct Gt7OperatorUi
     void CheckUiIndependence()
     {
         {
-            for (const auto peak : {400.0F, 1000.0F, 2000.0F}) {
+            for (const auto peak : {300.0F, 1000.0F, 4000.0F}) {
                 std::array<std::array<std::uint16_t, 3>, kWidth> baseline{};
                 bool capturedBaseline{};
-                for (const auto white : {100.0F, 203.0F, 300.0F}) {
+                for (const auto white : {80.0F, 203.0F, 500.0F}) {
                     const auto constants = CreateConstantBuffer(
                         *device.device.Get(), CompositionConstants{
                             kWidth, kHeight, compositionMode,
@@ -296,7 +296,7 @@ struct Gt7OperatorUi
     void Run()
     {
         Initialize();
-        for (const auto peak : {400.0F, 1000.0F, 2000.0F}) {
+        for (const auto peak : {300.0F, 1000.0F, 4000.0F}) {
             for (const auto& corpus : {neutral, natural, chromatic, invalid}) CheckCorpus(corpus, peak);
             ++peakIndex;
         }

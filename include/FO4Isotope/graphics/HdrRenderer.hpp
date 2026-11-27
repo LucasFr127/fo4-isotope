@@ -6,6 +6,7 @@
 #include "FO4Isotope/output/RenderPipelineContract.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -86,6 +87,10 @@ struct GraphicsObservationSnapshot
     std::uint32_t candidateCreatedFormat{};
     // Why SDR mode runs, and whether the renderer installed.
     SdrModeReason sdrModeReason{SdrModeReason::none};
+    // Hosted HDR is active: the host presents FO4Isotope's HDR scene.
+    bool hostedHdrActive{};
+    // Hosted HDR follows the host's HDR setting this device generation.
+    bool hostedHdrAvailable{};
     bool rendererInstalled{};
     // A foreign Present hook runs before final HDR composition overwrites it.
     bool presentHookConflict{};
@@ -154,6 +159,9 @@ struct GraphicsObservationSnapshot
 // reference diagnostics still require it.
 [[nodiscard]] bool InitializeGraphicsObservation(
     const PluginConfiguration& configuration) noexcept;
+// Hosted presentation prepares the renderer without the D3D11 import, which
+// this installs once every plugin has loaded. Returns whether it is installed.
+bool InstallDeferredGraphicsImport() noexcept;
 void SetSharedUiPauseResourcesReady(bool ready) noexcept;
 void DisableSharedUiPauseResources() noexcept;
 // Where the initializer's slot-33/34 registrar calls return, published once at plugin
@@ -171,6 +179,9 @@ void ExitNativeSceneCompositePass() noexcept;
 [[nodiscard]] NativeImageSpacePass EnterNativeImageSpacePass(NativeImageSpacePass pass) noexcept;
 void ExitNativeImageSpacePass(NativeImageSpacePass previous) noexcept;
 [[nodiscard]] GraphicsObservationSnapshot ReadGraphicsObservation() noexcept;
+// Whether Windows reports HDR on any attached display, or null when one could not be
+// read. Startup asks before the game window exists, so no monitor is known yet.
+[[nodiscard]] std::optional<bool> AnyDisplayReportsHdr10() noexcept;
 using GraphicsDiagnosticSink = void (*)(std::string_view message);
 // Called from the existing lifecycle callback, never the presenting hot path.
 // The sink consumes each message synchronously; no view is retained.

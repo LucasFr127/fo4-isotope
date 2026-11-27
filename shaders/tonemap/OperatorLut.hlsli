@@ -7,28 +7,19 @@
 #define FO4HDR_SDR_OPERATOR_OUTPUT 0
 #endif
 
-// These dimensions and the ACES2 shaper width must match the CPU lattice and
-// coefficient texture.
+// The ACES2 shaper width must match the CPU lattice.
 #if FO4HDR_SDR_OPERATOR_OUTPUT
-static const float kFo4HdrAces2OperatorLutEdge = 58.0f;
-static const float kFo4HdrAgxOperatorLutEdge = 49.0f;
-static const float kFo4HdrGt7OperatorLutEdge = 53.0f;
 static const float kFo4HdrAces2ShaperWidth = 3.0f;
 #else
-static const float kFo4HdrAces2OperatorLutEdge = 94.0f;
-static const float kFo4HdrAgxOperatorLutEdge = 66.0f;
-static const float kFo4HdrGt7OperatorLutEdge = 64.0f;
 static const float kFo4HdrAces2ShaperWidth = 2.0f;
 #endif
 
 
-float Fo4HdrSanitizeOperatorInput(float value, uint productionMode)
+float Fo4HdrSanitizeOperatorInput(float value)
 {
-    // Bit tests retain the explicit NaN/Inf policy under FXC's optimized arithmetic.
-    const uint magnitude = asuint(value) & 0x7fffffffu;
-    if (magnitude > 0x7f800000u ||
-        (productionMode == 1u &&
-            magnitude == 0x7f800000u)) return 0.0f;
+    // A bit test retains the NaN policy under FXC's optimized arithmetic;
+    // the clamp takes positive infinity to the upper endpoint.
+    if ((asuint(value) & 0x7fffffffu) > 0x7f800000u) return 0.0f;
     return clamp(value, 0.0f, 65504.0f);
 }
 
@@ -180,19 +171,22 @@ float3 Fo4HdrSampleOperatorLut(
     float displayPeakNits, float2 shaperParameters)
 {
     const float kInputOffset = 1.0f / 65536.0f;
-    const float kEdge = productionMode == 1u ?
-        kFo4HdrAces2OperatorLutEdge : (productionMode == 2u ?
-            kFo4HdrAgxOperatorLutEdge : kFo4HdrGt7OperatorLutEdge);
 
     sceneLinear = float3(
-        Fo4HdrSanitizeOperatorInput(sceneLinear.r, productionMode),
-        Fo4HdrSanitizeOperatorInput(sceneLinear.g, productionMode),
-        Fo4HdrSanitizeOperatorInput(sceneLinear.b, productionMode));
+        Fo4HdrSanitizeOperatorInput(sceneLinear.r),
+        Fo4HdrSanitizeOperatorInput(sceneLinear.g),
+        Fo4HdrSanitizeOperatorInput(sceneLinear.b));
     // The production black endpoint bypasses the coefficient spline, which
     // otherwise reconstructs black by cancelling quantized coefficients with
     // adapter-dependent residuals. Preserve only exact black, never a dark band
-    // or an individual zero channel of a colored input.
-    if (all(sceneLinear == 0.0f)) return 0.0f.xxx;
+    // or an individual zero channel of a colored input. A table whose black is
+    // lifted holds zero alpha and looks its black up like any other input; only
+    // exact black reads that alpha.
+    bool blackEndpoint = false;
+    [branch]
+    if (all(sceneLinear == 0.0f))
+        blackEndpoint = operatorLut.Load(int4(0, 0, 0, 0)).a > 0.5f;
+    if (blackEndpoint) return 0.0f.xxx;
     float3 encoded = log2(sceneLinear + kInputOffset);
     const float center = shaperParameters.x;
     const float width = productionMode == 3u ? 2.5f :
@@ -201,13 +195,18 @@ float3 Fo4HdrSampleOperatorLut(
         shaperAngleGain + encoded * shaperParameters.y + shaperBias);
     float3 mapped = 0.0f;
     [branch]
-    if (productionMode >= 1u && productionMode <= 3u)
+    if (productionMode >= 1u && productionMode <= 4u)
     {
+        // The immutable texture is exactly the padded lattice, so its size is
+        // the edge and cannot disagree with the table it holds.
+        uint textureWidth, textureHeight, textureDepth;
+        operatorLut.GetDimensions(textureWidth, textureHeight, textureDepth);
+        const float textureEdge = (float)textureWidth;
         // Eight grouped trilinear reads reconstruct the padded coefficient
         // lattice for the complete selected operator.
         mapped = Fo4HdrSampleOperatorCoefficientLut(
-            operatorLut, operatorSampler, shaped, kEdge,
-            kEdge + 2.0f);
+            operatorLut, operatorSampler, shaped, textureEdge - 2.0f,
+            textureEdge);
     }
     else
     {
@@ -217,7 +216,8 @@ float3 Fo4HdrSampleOperatorLut(
     // The source operators' final display clamp belongs here, not at lattice
     // vertices: clipping first creates artificial interpolation knees.
 #if FO4HDR_SDR_OPERATOR_OUTPUT
-    // ACES2 clamps like its Rec.709 preset, and GT7 clips like its official sample.
+    // ACES2 and OpenDRT clamp like their Rec.709 presets, and GT7 clips like its
+    // official sample.
     if (productionMode == 2u) return Fo4HdrSdrDisplayGamut(mapped);
     return productionMode == 3u ? Fo4HdrSdrGt7Containment(mapped) : saturate(mapped);
 #else

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cstddef>
 #include <iostream>
 #include <iterator>
@@ -20,7 +21,8 @@ bool ShaderTestOptions::SetFlag(std::string_view argument)
         {"--armor-encoded-benchmark", &armorEncodedBenchmark},
         {"--operator-lut-benchmark", &operatorLutBenchmark},
         {"--presentation-benchmark", &presentationBenchmark},
-        {"--overlay-benchmark", &overlayBenchmark}};
+        {"--overlay-benchmark", &overlayBenchmark},
+        {"--grade-benchmark", &gradeBenchmark}};
     const auto selected = std::ranges::find(flags, argument,
         &std::pair<std::string_view, bool*>::first);
     if (selected == std::end(flags)) return false;
@@ -32,33 +34,58 @@ bool ShaderTestOptions::Parse(int argumentCount, char** arguments)
     for (int index = 1; index < argumentCount; ++index) {
         const std::string_view argument{arguments[index]};
         if (SetFlag(argument)) continue;
-        if (ParseFilter(argument, {arguments, static_cast<std::size_t>(argumentCount)}, index)) continue;
-        std::cerr << "Usage: fo4hdr-shader-tests [--hardware] [--debug-layer] [--ae-runtime|--ng-runtime] "
-                     "[--list|--filter <section>] "
-                     "[--presentation-benchmark|--overlay-benchmark|--operator-lut-benchmark|--armor-encoded-only|--armor-encoded-benchmark]\n";
+        if (ParseValue(argument, {arguments, static_cast<std::size_t>(argumentCount)}, index)) continue;
+        std::cerr << "Usage: fo4hdr-shader-tests [--hardware [--adapter <index>]] [--debug-layer] "
+                     "[--ae-runtime|--ng-runtime] "
+                     "[--list|--filter <section> [--operator <ACES2|AgX|GT7|OpenDRT>]] "
+                     "[--presentation-benchmark|--overlay-benchmark|--operator-lut-benchmark|"
+                     "--grade-benchmark|--armor-encoded-only|--armor-encoded-benchmark]\n";
         return false;
     }
     armorEncodedMode = armorEncodedOnly || armorEncodedBenchmark;
     return true;
 }
-bool ShaderTestOptions::ParseFilter(std::string_view argument, std::span<char*> arguments, int& index)
+bool ShaderTestOptions::ParseValue(std::string_view argument, std::span<char*> arguments, int& index)
 {
-    if (argument != "--filter") return false;
+    const std::pair<std::string_view, std::string_view*> values[]{
+        {"--filter", &filter}, {"--operator", &operatorName}, {"--adapter", &adapter}};
+    const auto selected = std::ranges::find(values, argument,
+        &std::pair<std::string_view, std::string_view*>::first);
+    if (selected == std::end(values)) return false;
     if (static_cast<std::size_t>(index + 1) >= arguments.size()) return false;
-    filtering = true;
-    filter = arguments[++index];
+    filtering = filtering || selected->second == &filter;
+    *selected->second = arguments[++index];
     return true;
+}
+bool ShaderTestOptions::UnknownOperator() const
+{
+    // The names the qualification runs print.
+    constexpr std::array<std::string_view, 4> names{"ACES2", "AgX", "GT7", "OpenDRT"};
+    return !operatorName.empty() && std::ranges::find(names, operatorName) == names.end();
+}
+std::optional<unsigned> ShaderTestOptions::AdapterIndex() const
+{
+    if (adapter.empty()) return std::nullopt;
+    unsigned index{};
+    const auto* end = adapter.data() + adapter.size();
+    const auto [stop, error] = std::from_chars(adapter.data(), end, index);
+    if (error != std::errc{} || stop != end) return std::nullopt;
+    return index;
+}
+bool ShaderTestOptions::InvalidAdapter() const
+{
+    return !adapter.empty() && !AdapterIndex();
 }
 bool ShaderTestOptions::Benchmark() const
 {
     return std::ranges::count(std::array{presentationBenchmark,
-        overlayBenchmark, operatorLutBenchmark, armorEncodedBenchmark}, true) != 0;
+        overlayBenchmark, operatorLutBenchmark, armorEncodedBenchmark, gradeBenchmark}, true) != 0;
 }
 bool ShaderTestOptions::ConflictingModes() const
 {
     return std::ranges::count(std::array{armorEncodedOnly,
         armorEncodedBenchmark, operatorLutBenchmark,
-        presentationBenchmark, overlayBenchmark}, true) > 1;
+        presentationBenchmark, overlayBenchmark, gradeBenchmark}, true) > 1;
 }
 bool ShaderTestOptions::SelectionConflicts() const
 {
@@ -72,7 +99,11 @@ bool ShaderTestOptions::ValidateModes() const
         {Benchmark() && !hardware, "Benchmarks require --hardware.\n"},
         {debugLayer && Benchmark(), "Benchmarks require the debug layer disabled.\n"},
         {list && filtering, "--list and --filter are mutually exclusive.\n"},
-        {SelectionConflicts(), "Selection and benchmark/armor-only modes are mutually exclusive.\n"}};
+        {SelectionConflicts(), "Selection and benchmark/armor-only modes are mutually exclusive.\n"},
+        {UnknownOperator(), "--operator takes ACES2, AgX, GT7 or OpenDRT.\n"},
+        {!operatorName.empty() && !filtering, "--operator needs --filter.\n"},
+        {InvalidAdapter(), "--adapter takes a DXGI adapter index.\n"},
+        {!adapter.empty() && !hardware, "--adapter needs --hardware.\n"}};
     const auto error = std::ranges::find(errors, true,
         &std::pair<bool, std::string_view>::first);
     if (error == std::end(errors)) return true;

@@ -37,6 +37,12 @@ void VerifyHdrGradeTransfer(Device& device,
 
 void VerifyImageControls(Device &device, ID3D11VertexShader *vertexShader, ID3D11SamplerState *sceneSampler);
 
+void VerifyRangeContrast(Device& device, ID3D11VertexShader* vertexShader,
+    ID3D11SamplerState* sceneSampler);
+
+void VerifyColorControls(Device& device, ID3D11VertexShader* vertexShader,
+    ID3D11SamplerState* sceneSampler);
+
 void VerifyRgbRatioVanillaGradeRemoval(Device &device, ID3D11VertexShader *vertexShader, ID3D11SamplerState *sceneSampler);
 
 void VerifyLutProfileGradeRemoval(Device &device, ID3D11VertexShader *vertexShader, ID3D11SamplerState *sceneSampler);

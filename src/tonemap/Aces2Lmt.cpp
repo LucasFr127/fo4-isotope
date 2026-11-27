@@ -218,11 +218,9 @@ template <std::size_t KnotCount, std::size_t CoefficientCount>
 
     if (!(achromatic > 0.0)) return {};
 
-    // A zero horizontal opponent component still has a +/-90-degree hue
-    // when the vertical component is nonzero. Only the origin is achromatic.
-    double hue = opponentA == 0.0 && opponentB == 0.0
-        ? 0.0
-        : std::atan2(opponentB, opponentA) * kRadiansToDegrees;
+    // Plain atan2, as the ACES 2 output transform computes hue; the DCTL's
+    // zero-a special case would give a +/-90-degree hue the angle 0.
+    double hue = std::atan2(opponentB, opponentA) * kRadiansToDegrees;
     if (hue < 0.0) hue += 360.0;
     return {
         100.0F * std::pow(achromatic, kJExponent),

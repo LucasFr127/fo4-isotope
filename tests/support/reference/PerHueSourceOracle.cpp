@@ -29,7 +29,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-#include "SelectiveColorSourceOracle.hpp"
+#include "PerHueSourceOracle.hpp"
 
 #include <algorithm>
 #include <array>
@@ -42,9 +42,8 @@ namespace {
 
 constexpr float kPi{std::numbers::pi_v<float>};
 constexpr float kTwoPi{2.0F * kPi};
-constexpr float kPolarSmoothness{5.0F};
 constexpr float kNeutralSmoothness{0.1F};
-constexpr std::array<float, kSelectiveColorRegionCount> kCenters{
+constexpr std::array<float, kPerHueRegionCount> kCenters{
     0.0F, kPi / 6.0F, kPi / 3.0F, 2.0F * kPi / 3.0F, kPi,
     4.0F * kPi / 3.0F, 5.0F * kPi / 3.0F};
 
@@ -62,15 +61,15 @@ struct Vec3
 }
 
 [[nodiscard]] float Interpolate(
-    float hue, const SelectiveColorPrepared& prepared,
+    float hue, const PerHuePrepared& prepared,
     std::size_t lane) noexcept
 {
     float numerator{};
     float denominator{};
     for (std::size_t index = 0; index < kCenters.size(); ++index)
     {
-        const auto weight = std::exp(
-            kPolarSmoothness * std::cos(hue - kCenters[index]));
+        const auto weight = std::exp(static_cast<float>(prepared.polarSmoothness) *
+            std::cos(hue - kCenters[index]));
         numerator += weight *
             static_cast<float>(prepared.regions[index][lane]);
         denominator += weight;
@@ -80,7 +79,7 @@ struct Vec3
 
 [[nodiscard]] Vec3 Unsmooth(
     float hue, float saturation,
-    const SelectiveColorPrepared& prepared) noexcept
+    const PerHuePrepared& prepared) noexcept
 {
     const auto outputHue = hue + Interpolate(hue, prepared, 0);
     const auto outputSaturation =
@@ -93,7 +92,7 @@ struct Vec3
 
 [[nodiscard]] Vec3 MeanPlane(
     float hue, float saturation,
-    const SelectiveColorPrepared& prepared) noexcept
+    const PerHuePrepared& prepared) noexcept
 {
     float sumXx{};
     float sumXy{};
@@ -133,9 +132,9 @@ struct Vec3
 
 }  // namespace
 
-[[nodiscard]] SelectiveColorRgb Apply(
-    SelectiveColorRgb input,
-    const SelectiveColorPrepared& prepared) noexcept
+[[nodiscard]] PerHueRgb Apply(
+    PerHueRgb input,
+    const PerHuePrepared& prepared) noexcept
 {
     const auto red = static_cast<float>(input.red);
     const auto green = static_cast<float>(input.green);

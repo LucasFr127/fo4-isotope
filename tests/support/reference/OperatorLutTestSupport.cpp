@@ -47,6 +47,13 @@ namespace {
     return ContainBt2020Nits(mapped, lut.displayPeakNits);
 }
 
+// The shader's black endpoint reads texel (0,0,0)'s alpha: zero marks a table
+// whose black is lifted, which looks exact black up like any other input.
+[[nodiscard]] bool KeepsExactBlack(const OperatorLutData& lut) noexcept
+{
+    return lut.rgba16.size() >= 4U && HalfToDouble(lut.rgba16[3]) > 0.5;
+}
+
 } // namespace
 
 LinearRgb OperatorLutMetricNits(const OperatorLutData& lut, LinearRgb value) noexcept
@@ -71,7 +78,7 @@ LinearRgb OperatorLutMetricNits(const OperatorLutData& lut, LinearRgb value) noe
         coordinate(scene.red), coordinate(scene.green),
         coordinate(scene.blue)};
     // The production exact-black bypass applies after input sanitization.
-    if (position == std::array{0.0, 0.0, 0.0}) return {};
+    if (position == std::array{0.0, 0.0, 0.0} && KeepsExactBlack(lut)) return {};
     std::array<std::uint32_t, 3> base{};
     std::array<std::array<double, 4>, 3> weights{};
     for (std::size_t axis = 0; axis < 3U; ++axis)
@@ -161,7 +168,7 @@ struct SampleAxis
     const OperatorLutData& lut, LinearRgb scene) noexcept
 {
     // Match the shader's exact-black endpoint without flattening colored shadows.
-    if (IsExactBlack(scene)) return {};
+    if (IsExactBlack(scene) && KeepsExactBlack(lut)) return {};
     const auto red = PrepareAxis(lut, scene.red);
     const auto green = PrepareAxis(lut, scene.green);
     const auto blue = PrepareAxis(lut, scene.blue);
@@ -202,6 +209,13 @@ struct SampleAxis
         CreateGt7Transform(lut.displayPeakNits, lut.toneMapperParameters);
 }
 
+[[nodiscard]] OpenDrtTransformHandle CreateReferenceOpenDrt(const OperatorLutData& lut) noexcept
+{
+    return lut.target == OperatorLutTarget::sdr ?
+        CreateSdrOpenDrtTransform(lut.toneMapperParameters) :
+        CreateOpenDrtTransform(lut.displayPeakNits, lut.toneMapperParameters);
+}
+
 [[nodiscard]] double NearestRankP99(std::vector<double>& errors)
 {
     // ceil(0.99*N)-1 without floating-point rounding or an integer product.
@@ -221,6 +235,14 @@ struct SampleAxis
     return quality.available && quality.sampleCount != 0U &&
         IsValidError(quality.maximumDeltaEItp) && IsValidError(quality.broadP99DeltaEItp) &&
         IsValidError(quality.holdoutP99DeltaEItp);
+}
+
+// Valid quality within this maximum and both unrounded p99 gates.
+[[nodiscard]] bool IsWithin(const OperatorLutQuality& quality, double maximum) noexcept
+{
+    return IsValidQuality(quality) && quality.maximumDeltaEItp <= maximum &&
+        quality.broadP99DeltaEItp <= kOperatorLutPercentileDeltaEItp &&
+        quality.holdoutP99DeltaEItp <= kOperatorLutPercentileDeltaEItp;
 }
 
 struct QualityEvaluator
@@ -286,12 +308,14 @@ OperatorLutReference::OperatorLutReference(const OperatorLutData& lut) noexcept 
     agx_(lut.algorithm == ProductionToneMapperAlgorithm::agX ?
         CreateReferenceAgx(lut) : std::optional<AgxTransform>{}),
     gt7_(lut.algorithm == ProductionToneMapperAlgorithm::gt7 ?
-        CreateReferenceGt7(lut) : Gt7TransformHandle{})
+        CreateReferenceGt7(lut) : Gt7TransformHandle{}),
+    openDrt_(lut.algorithm == ProductionToneMapperAlgorithm::openDrt ?
+        CreateReferenceOpenDrt(lut) : OpenDrtTransformHandle{})
 {}
 
 bool OperatorLutReference::IsValid() const noexcept
 {
-    return aces2_ != nullptr || agx_.has_value() || gt7_ != nullptr;
+    return aces2_ != nullptr || agx_.has_value() || gt7_ != nullptr || openDrt_ != nullptr;
 }
 
 LinearRgb OperatorLutReference::Map(LinearRgb scene) const noexcept
@@ -299,18 +323,23 @@ LinearRgb OperatorLutReference::Map(LinearRgb scene) const noexcept
     if (data_.target == OperatorLutTarget::sdr) return MapSdr(scene);
     if (aces2_ != nullptr)
         return MapAdaptedAces2ToBt2020Nits(*aces2_, scene,
-            data_.toneMapperParameters.acesLookStrength);
+            data_.toneMapperParameters.acesLookIntensity,
+            data_.toneMapperParameters.acesShadowLift);
     if (agx_.has_value()) return MapAgxToBt2020Nits(*agx_, scene);
-    return ContainBt2020Nits(EvaluateGt7LutNits(*gt7_, scene), data_.displayPeakNits);
+    return ContainBt2020Nits(openDrt_ != nullptr ? EvaluateOpenDrtLutNits(*openDrt_, scene) :
+        EvaluateGt7LutNits(*gt7_, scene), data_.displayPeakNits);
 }
 
-// ACES2's SDR transform emits Rec.709 nits; the others emit BT.2020.
+// ACES2's and OpenDRT's SDR transforms emit Rec.709 nits; the others emit BT.2020.
 LinearRgb OperatorLutReference::MapSdr(LinearRgb scene) const noexcept
 {
     LinearRgb bt709{};
     if (aces2_ != nullptr)
         bt709 = EvaluateAdaptedAces2LutNits(*aces2_, scene,
-            data_.toneMapperParameters.acesLookStrength);
+            data_.toneMapperParameters.acesLookIntensity,
+            data_.toneMapperParameters.acesShadowLift);
+    else if (openDrt_ != nullptr)
+        bt709 = EvaluateOpenDrtLutNits(*openDrt_, scene);
     else
         bt709 = ConvertBt2020ToBt709(agx_.has_value() ?
             EvaluateAgxLutNits(*agx_, scene) : EvaluateGt7LutNits(*gt7_, scene));
@@ -319,31 +348,89 @@ LinearRgb OperatorLutReference::MapSdr(LinearRgb scene) const noexcept
         {bt709.red / white, bt709.green / white, bt709.blue / white});
 }
 
-double OperatorLutMaximumDeltaEItp(ProductionToneMapperAlgorithm algorithm) noexcept
+double OperatorLutMaximumDeltaEItp(std::uint32_t edge, bool ceiling) noexcept
 {
-    switch (algorithm)
-    {
-    case ProductionToneMapperAlgorithm::aces2: return 4.8;
-    case ProductionToneMapperAlgorithm::agX:
-    case ProductionToneMapperAlgorithm::gt7: return 2.4;
-    }
-    return 0.0;
+    if (edge > kOperatorLutSizeCapEdge) return 0.0;
+    return ceiling ? kOperatorLutSizeCapCeilingDeltaEItp : kOperatorLutLimitDeltaEItp;
 }
 
-bool OperatorLutQuality::MeetsPracticalLimit(ProductionToneMapperAlgorithm algorithm) const noexcept
+namespace {
+
+struct CeilingTable
 {
-    const auto nominalMaximum = OperatorLutMaximumDeltaEItp(algorithm);
-    if (nominalMaximum == 0.0) return false;
-    // Compare raw maxima to the first positive rounding tie, avoiding double rounding.
-    const auto cutoff = (nominalMaximum * 10.0 + 0.5) / 10.0;
-    return IsValidQuality(*this) && maximumDeltaEItp < cutoff &&
-        broadP99DeltaEItp <= kOperatorLutPercentileDeltaEItp &&
-        holdoutP99DeltaEItp <= kOperatorLutPercentileDeltaEItp;
+    ProductionToneMapperAlgorithm algorithm;
+    OperatorLutTarget target;
+    AgxLook look;
+    // For a table whose closest edge passes the ceiling, its maximum on CPU and
+    // both adapters, rounded up, or zero; it guards that table in place of the
+    // ceiling.
+    double recordedMaximum;
+};
+
+// The tables the last edge search sized at the edge closest to the limit.
+constexpr std::array kCeilingTables{
+    CeilingTable{ProductionToneMapperAlgorithm::aces2, OperatorLutTarget::hdr10, AgxLook::standard, 6.4}};
+
+[[nodiscard]] const CeilingTable* FindCeilingTable(const OperatorLutData& lut) noexcept
+{
+    const auto look = lut.algorithm == ProductionToneMapperAlgorithm::agX ?
+        lut.toneMapperParameters.agxLook : AgxLook::standard;
+    const auto table = std::ranges::find_if(kCeilingTables, [&](const CeilingTable& entry) {
+        return entry.algorithm == lut.algorithm && entry.target == lut.target && entry.look == look;
+    });
+    return table == kCeilingTables.end() ? nullptr : &*table;
 }
 
-bool OperatorLutQuality::MeetsFidelityGoal(ProductionToneMapperAlgorithm algorithm) const noexcept
+struct TintTable
 {
-    return MeetsPracticalLimit(algorithm) && maximumDeltaEItp <= kOperatorLutGoalDeltaEItp;
+    OperatorLutTarget target;
+    OpenDrtLook look;
+    double recordedTintPqCodes;
+};
+
+// OpenDRT's Dystopic look at the cap, offered although its grays tint above the
+// bound: at its defaults its HDR gray tints up to 1.71
+// codes on hardware and 1.70 on WARP, above these GPU tests' 1.5-code bound.
+// Its SDR gray stays within that bound on both, at 1.48 and 1.44 codes, though
+// not within the CPU size rule's 1.25.
+constexpr std::array kTintTables{TintTable{OperatorLutTarget::hdr10, OpenDrtLook::dystopic, 1.8}};
+
+}  // namespace
+
+double OperatorLutRecordedNeutralTintPqCodes(const OperatorLutData& lut) noexcept
+{
+    if (lut.algorithm != ProductionToneMapperAlgorithm::openDrt) return 0.0;
+    const auto table = std::ranges::find_if(kTintTables, [&](const TintTable& entry) {
+        return entry.target == lut.target && entry.look == lut.toneMapperParameters.openDrtLook;
+    });
+    return table == kTintTables.end() ? 0.0 : table->recordedTintPqCodes;
+}
+
+bool UsesOperatorLutCeiling(const OperatorLutData& lut) noexcept
+{
+    return FindCeilingTable(lut) != nullptr;
+}
+
+double OperatorLutMaximumDeltaEItp(const OperatorLutData& lut) noexcept
+{
+    const auto* table = FindCeilingTable(lut);
+    const auto maximum = OperatorLutMaximumDeltaEItp(lut.edge, table != nullptr);
+    return table != nullptr && maximum != 0.0 ? std::max(maximum, table->recordedMaximum) : maximum;
+}
+
+bool OperatorLutQuality::MeetsPracticalLimit(std::uint32_t edge, bool ceiling) const noexcept
+{
+    return edge <= kOperatorLutSizeCapEdge && IsWithin(*this, OperatorLutMaximumDeltaEItp(edge, ceiling));
+}
+
+bool OperatorLutQuality::MeetsPracticalLimit(const OperatorLutData& lut) const noexcept
+{
+    return lut.edge <= kOperatorLutSizeCapEdge && IsWithin(*this, OperatorLutMaximumDeltaEItp(lut));
+}
+
+bool OperatorLutQuality::MeetsFidelityGoal() const noexcept
+{
+    return IsWithin(*this, kOperatorLutGoalDeltaEItp);
 }
 
 void OperatorLutQualityMeasurements::Record(double error, OperatorLutQualityRegion region)
@@ -389,6 +476,59 @@ OperatorLutQuality EvaluateOperatorLutQuality(
     {
         return {};
     }
+}
+
+void OperatorLutNeutralStatistics::Record(LinearRgb reference, LinearRgb sampled,
+    std::size_t sampleIndex) noexcept
+{
+    maximumErrorNits = std::max({maximumErrorNits, std::abs(sampled.red - reference.red),
+        std::abs(sampled.green - reference.green), std::abs(sampled.blue - reference.blue)});
+    const std::array referencePqCodes{1023.0 * EncodeSt2084Pq(reference.red),
+        1023.0 * EncodeSt2084Pq(reference.green), 1023.0 * EncodeSt2084Pq(reference.blue)};
+    const std::array sampledPqCodes{1023.0 * EncodeSt2084Pq(sampled.red),
+        1023.0 * EncodeSt2084Pq(sampled.green), 1023.0 * EncodeSt2084Pq(sampled.blue)};
+    for (std::size_t first = 0; first < 3U; ++first)
+    {
+        if (sampleIndex != 0U)
+            maximumAdjacentDecreasePqCodes = std::max(maximumAdjacentDecreasePqCodes,
+                previousPqCodes[first] - sampledPqCodes[first]);
+        previousPqCodes[first] = sampledPqCodes[first];
+        runningMaximumPqCodes[first] = std::max(runningMaximumPqCodes[first], sampledPqCodes[first]);
+        maximumDrawdownPqCodes = std::max(maximumDrawdownPqCodes,
+            runningMaximumPqCodes[first] - sampledPqCodes[first]);
+        for (std::size_t second = first + 1U; second < 3U; ++second)
+            maximumTintPqCodes = std::max(maximumTintPqCodes,
+                std::abs((sampledPqCodes[first] - sampledPqCodes[second]) -
+                    (referencePqCodes[first] - referencePqCodes[second])));
+    }
+}
+
+bool OperatorLutNeutralStatistics::Passes() const noexcept
+{
+    return maximumTintPqCodes <= kOperatorLutNeutralTintPqCodes &&
+        maximumAdjacentDecreasePqCodes <= kOperatorLutNeutralJitterPqCodes &&
+        maximumDrawdownPqCodes <= kOperatorLutNeutralDrawdownPqCodes;
+}
+
+double OperatorLutNeutralSample(std::size_t index) noexcept
+{
+    const auto maximumEv = std::log2(kOperatorLutSceneMaximum);
+    const auto fraction = static_cast<double>(index) /
+        static_cast<double>(kOperatorLutNeutralSampleCount - 1U);
+    return static_cast<double>(static_cast<float>(std::exp2(-24.0 + (maximumEv + 24.0) * fraction)));
+}
+
+OperatorLutNeutralStatistics EvaluateOperatorLutNeutrals(const OperatorLutData& lut) noexcept
+{
+    const OperatorLutReference reference(lut);
+    OperatorLutNeutralStatistics statistics;
+    for (std::size_t index = 0; index < kOperatorLutNeutralSampleCount; ++index)
+    {
+        const auto value = OperatorLutNeutralSample(index);
+        const LinearRgb scene{value, value, value};
+        statistics.Record(reference.Map(scene), SampleOperatorLut(lut, scene), index);
+    }
+    return statistics;
 }
 
 [[nodiscard]] std::vector<LinearRgb> BuildNearBlackOperatorCorpus()

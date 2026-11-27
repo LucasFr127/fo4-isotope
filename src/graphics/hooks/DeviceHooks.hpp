@@ -48,8 +48,9 @@ void RetireApplicationPresentationBuffer(IDXGISwapChain*) noexcept;
 
 [[nodiscard]] GraphicsObservationFailure InstallGraphicsImport() noexcept;
 
-// True when any loaded module exports `symbol`; several may share a file name.
-[[nodiscard]] bool LoadedModuleExports(const char* symbol) noexcept;
+// The first loaded module's export of `symbol`, or null; several modules may
+// share a file name.
+[[nodiscard]] FARPROC FindLoadedModuleExport(const char* symbol) noexcept;
 
 // The first post-creation check that a created HDR candidate fails, or none.
 [[nodiscard]] HdrCandidateRejection ClassifyCreatedHdrCandidate(
