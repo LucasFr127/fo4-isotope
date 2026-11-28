@@ -173,6 +173,7 @@ void DeriveColorControls(const HdrSettings& settings, HdrSettingsMath& result) n
     result.densityRange = settings.densityRange / 100.0;
     const auto& split = settings.splitTone;
     result.splitTonePivot = 0.18 * std::exp2(2.0 * split.balance / 100.0);
+    result.splitToneSmoothness = split.smoothnessPercent / 50.0 - 1.0;
     result.splitToneShadowGain = SplitToneGain(split.shadowHueDegrees, split.shadowStrengthPercent);
     result.splitToneHighlightGain =
         SplitToneGain(split.highlightHueDegrees, split.highlightStrengthPercent);
@@ -403,7 +404,8 @@ struct BoundedValue
         BoundedValue{split.highlightHueDegrees, 0.0, kMaximumHueDegrees},
         BoundedValue{split.shadowStrengthPercent, kMinimumColorPercent, kMaximumColorPercent},
         BoundedValue{split.highlightStrengthPercent, kMinimumColorPercent, kMaximumColorPercent},
-        BoundedValue{split.balance, kMinimumImageAdjustment, kMaximumImageAdjustment}});
+        BoundedValue{split.balance, kMinimumImageAdjustment, kMaximumImageAdjustment},
+        BoundedValue{split.smoothnessPercent, kMinimumColorPercent, kMaximumColorPercent}});
 }
 
 [[nodiscard]] bool InColorBalanceRange(const ColorBalanceChannelSettings& channel) noexcept
@@ -532,8 +534,8 @@ HdrSettings DefaultSdrSettings() noexcept
 
 bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
 {
-    // Contrast Midpoint, the Saturation method, Density Range, the Split Tone hues
-    // and Balance only shape another control, so alone they change nothing.
+    // Contrast Midpoint, the Saturation method, Density Range, the Split Tone hues,
+    // Balance and Smoothness only shape another control, so alone they change nothing.
     const auto& split = settings.splitTone;
     const std::array neutral{
         settings.productionAlgorithm == ProductionToneMapperAlgorithm::native,

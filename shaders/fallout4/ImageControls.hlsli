@@ -358,7 +358,7 @@ float3 Fo4HdrApplyDensity(float3 color)
 }
 
 // Split Tone multiplies by the shadow tint below its pivot and the highlight tint
-// above it, crossing over four stops.
+// above it, crossing over 4 * 2^Smoothness stops: four at the default.
 bool Fo4HdrSplitToneIsNeutral()
 {
     return all(Fo4HdrSplitToneShadowGain == 1.0f) && all(Fo4HdrSplitToneHighlightGain == 1.0f);
@@ -366,12 +366,14 @@ bool Fo4HdrSplitToneIsNeutral()
 
 float3 Fo4HdrApplySplitTone(float3 color)
 {
-    const float highlight = Fo4HdrBrightMask(dot(color, kBt709Luma), Fo4HdrSplitTonePivot);
+    const float halfWidth = 2.0f * exp2(Fo4HdrSplitToneSmoothness);
+    const float stops = log2(max(dot(color, kBt709Luma) / Fo4HdrSplitTonePivot, 1.0e-6f));
+    const float highlight = smoothstep(-halfWidth, halfWidth, stops);
     return color * lerp(Fo4HdrSplitToneShadowGain, Fo4HdrSplitToneHighlightGain, highlight);
 }
 
-// The Saturation method, Density Range and the Split Tone pivot only shape another
-// control, so they are left out.
+// The Saturation method, Density Range, the Split Tone pivot and Smoothness only
+// shape another control, so they are left out.
 bool Fo4HdrColorControlsAreNeutral()
 {
     return Fo4HdrColorBoost == 0.0f && Fo4HdrDensityExponent == 1.0f &&

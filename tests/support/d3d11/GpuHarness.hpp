@@ -238,6 +238,7 @@ struct ToneMapConstants
     float densityExponent{1.0F};
     float densityRange{};
     float splitTonePivot{0.18F};
+    // alpha carries Split Tone Smoothness; zero is the four-stop default.
     Float4 splitToneShadowGain{1.0F, 1.0F, 1.0F, 0.0F};
     Float4 splitToneHighlightGain{1.0F, 1.0F, 1.0F, 0.0F};
     Float4 colorBalanceSlope{1.0F, 1.0F, 1.0F, 0.0F};

@@ -443,6 +443,11 @@ void AddSplitTone(SettingsPageBuilder& page)
         kSignedAdjustment,
         [](HdrSettings& settings) -> double& { return settings.splitTone.balance; })
         .isEnabled = SplitToneApplies;
+    page.Number({"split-tone-smoothness", "Smoothness",
+        "How gradually the shadow tint gives way to the highlight tint."},
+        kColorPercent,
+        [](HdrSettings& settings) -> double& { return settings.splitTone.smoothnessPercent; })
+        .isEnabled = SplitToneApplies;
 }
 
 }  // namespace
@@ -473,9 +478,11 @@ void BuildColorsPage(SettingsPageBuilder& page)
     AddTableSettings(page, kColorBalanceTable, "sliders-horizontal");
     // Rows their parent disables skip the host's Reset all, so reset them here.
     page.AlsoOnReset([range = page.Defaults().densityRange,
-                         balance = page.Defaults().splitTone.balance] {
+                         balance = page.Defaults().splitTone.balance,
+                         smoothness = page.Defaults().splitTone.smoothnessPercent] {
         Draft().densityRange = range;
         Draft().splitTone.balance = balance;
+        Draft().splitTone.smoothnessPercent = smoothness;
     });
     const auto glyph = CurrentSettingsFrame().client->ResolveIconGlyph(
         "Color Balance", "sliders-horizontal").value_or(0);

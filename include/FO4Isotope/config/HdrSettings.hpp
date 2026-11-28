@@ -175,11 +175,15 @@ inline constexpr double kMaximumColorPercent{100.0};
 inline constexpr double kMaximumHueDegrees{360.0};
 inline constexpr double kDefaultSplitToneShadowHueDegrees{210.0};
 inline constexpr double kDefaultSplitToneHighlightHueDegrees{40.0};
-// At 100% Split Tone tints middle gray to Oklab chroma 0.049 at its default hues,
-// as Temperature does at +100.
-inline constexpr double kSplitToneSaturationAt100{0.6};
-inline constexpr double kMinimumColorBalanceOffset{-0.05};
-inline constexpr double kMaximumColorBalanceOffset{0.05};
+// At 100% Split Tone tints middle gray to Oklab chroma 0.061 to 0.146 across hues,
+// the range of Unity's strongest split tone, and 0.066 to 0.069 at its default hues.
+inline constexpr double kSplitToneSaturationAt100{0.75};
+// Smoothness 50% keeps the four-stop crossover; each end halves or doubles it.
+inline constexpr double kDefaultSplitToneSmoothnessPercent{50.0};
+// Offset adds linear light, so small values already crush or lift the darks: -0.02
+// turns everything below 0.02, about 4 nits, black.
+inline constexpr double kMinimumColorBalanceOffset{-0.02};
+inline constexpr double kMaximumColorBalanceOffset{0.02};
 // Color Balance's Power and Slope.
 inline constexpr double kMinimumColorBalanceScale{0.5};
 inline constexpr double kMaximumColorBalanceScale{2.0};
@@ -426,6 +430,7 @@ struct SplitToneSettings
     double highlightHueDegrees{kDefaultSplitToneHighlightHueDegrees};
     double highlightStrengthPercent{};
     double balance{};
+    double smoothnessPercent{kDefaultSplitToneSmoothnessPercent};
     bool operator==(const SplitToneSettings&) const = default;
 };
 
@@ -590,8 +595,10 @@ struct HdrSettingsMath
     double densityExponent{1.0};
     // -1 to 1: how far Density Range limits Density to the darks or the brights.
     double densityRange{};
-    // Where the shadow tint gives way to the highlight tint.
+    // Where the shadow tint gives way to the highlight tint, and over how many stops:
+    // 4 * 2^smoothness, with smoothness from -1 to 1.
     double splitTonePivot{0.18};
+    double splitToneSmoothness{};
     std::array<double, 3> splitToneShadowGain{1.0, 1.0, 1.0};
     std::array<double, 3> splitToneHighlightGain{1.0, 1.0, 1.0};
     std::array<double, 3> colorBalanceSlope{1.0, 1.0, 1.0};

@@ -95,6 +95,7 @@ SplitToneShadowStrength=25
 SplitToneHighlightHue=45
 SplitToneHighlightStrength=35
 SplitToneBalance=10
+SplitToneSmoothness=60
 OffsetRed=0.01
 PowerGreen=1.2
 SlopeBlue=0.9

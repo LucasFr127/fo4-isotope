@@ -311,26 +311,29 @@ void CheckDensity(const ColorTarget& target)
     }
 }
 
-// Split Tone multiplies by the CPU's gains, mixed by a four-stop mask around its pivot.
+// Split Tone multiplies by the CPU's gains, mixed by a mask around its pivot whose
+// width Smoothness sets: 4 * 2^smoothness stops, here 80% for about 6.1.
 void CheckSplitTone(const ColorTarget& target)
 {
     HdrSettings colors{};
-    colors.splitTone = {210.0, 80.0, 40.0, 60.0, 25.0};
+    colors.splitTone = {210.0, 80.0, 40.0, 60.0, 25.0, 80.0};
     const auto math = DeriveHdrSettingsMath(colors);
     auto settings = ImageOnlySettings();
     const auto& shadow = math.splitToneShadowGain;
     const auto& highlight = math.splitToneHighlightGain;
     settings.splitToneShadowGain = {static_cast<float>(shadow[0]),
-        static_cast<float>(shadow[1]), static_cast<float>(shadow[2]), 0.0F};
+        static_cast<float>(shadow[1]), static_cast<float>(shadow[2]),
+        static_cast<float>(math.splitToneSmoothness)};
     settings.splitToneHighlightGain = {static_cast<float>(highlight[0]),
         static_cast<float>(highlight[1]), static_cast<float>(highlight[2]), 0.0F};
     settings.splitTonePivot = static_cast<float>(math.splitTonePivot);
     const auto row = RenderColorRow(target, kSaturationInputs, settings);
+    const double width = 4.0 * std::exp2(math.splitToneSmoothness);
     for (std::size_t i = 0; i < kWidth; ++i)
     {
         const auto& source = row.source[i];
         const double stops = std::log2(ImageControlLuminance(source) / math.splitTonePivot);
-        const double t = std::clamp((stops + 2.0) / 4.0, 0.0, 1.0);
+        const double t = std::clamp(stops / width + 0.5, 0.0, 1.0);
         const double mix = t * t * (3.0 - 2.0 * t);
         NativeGradeRgb expected{};
         for (std::size_t channel = 0; channel < 3; ++channel)
@@ -341,14 +344,15 @@ void CheckSplitTone(const ColorTarget& target)
     }
 }
 
-// The Saturation method, Density Range and the Split Tone pivot alone leave every
-// control neutral, so the default bypass returns the scene exactly.
+// The Saturation method, Density Range, the Split Tone pivot and Smoothness alone
+// leave every control neutral, so the default bypass returns the scene exactly.
 void CheckShapingAloneIsExact(const ColorTarget& target)
 {
     auto settings = ImageOnlySettings();
     settings.saturationMethod = 1U;
     settings.densityRange = -0.5F;
     settings.splitTonePivot = 0.5F;
+    settings.splitToneShadowGain.alpha = 0.5F;
     const auto row = RenderColorRow(target, kCdlInputs, settings);
     for (std::size_t i = 0; i < kWidth; ++i)
         FO4HDR_WARP_CHECK(row.actual[i] == row.source[i]);
@@ -648,8 +652,9 @@ void CheckLargeValues(const ColorTarget& target)
     values.densityPercent = 45.0;
     values.densityRange = -60.0;
     values.splitTone = {.shadowHueDegrees = 200.0, .shadowStrengthPercent = 50.0,
-        .highlightHueDegrees = 50.0, .highlightStrengthPercent = 30.0, .balance = 20.0};
-    values.colorBalance = {{{0.01, 1.2, 0.9}, {-0.02, 0.8, 1.1}, {0.03, 1.5, 0.7}}};
+        .highlightHueDegrees = 50.0, .highlightStrengthPercent = 30.0, .balance = 20.0,
+        .smoothnessPercent = 70.0};
+    values.colorBalance = {{{0.01, 1.2, 0.9}, {-0.02, 0.8, 1.1}, {0.015, 1.5, 0.7}}};
     values.vanillaColorGradingLuminancePercent = 60.0;
     values.vanillaColorGradingColorPercent = 80.0;
     values.fallbackGradeLuminancePercent = 30.0;
@@ -669,7 +674,7 @@ void CheckLargeValues(const ColorTarget& target)
 }
 
 // Each scalar color lane and the value it must hold.
-[[nodiscard]] std::array<std::pair<float, double>, 21> ScalarLanes(
+[[nodiscard]] std::array<std::pair<float, double>, 22> ScalarLanes(
     const OperatorConstants& packed, const HdrSettingsMath& math, const PerHuePrepared& perHue)
 {
     return {{
@@ -691,6 +696,7 @@ void CheckLargeValues(const ColorTarget& target)
         {packed.densityExponent, math.densityExponent},
         {packed.densityRange, math.densityRange},
         {packed.splitTonePivot, math.splitTonePivot},
+        {packed.splitToneShadowGain[3], math.splitToneSmoothness},
         {packed.perHuePolarSmoothness, perHue.polarSmoothness},
         {packed.perHueSaturationMask, perHue.saturationMask},
         {packed.perHueValueMask, perHue.valueMask}}};

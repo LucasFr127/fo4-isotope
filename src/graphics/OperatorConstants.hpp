@@ -62,7 +62,8 @@ struct alignas(16) OperatorConstants
     float densityExponent{1.0F};
     float densityRange{};
     float splitTonePivot{0.18F};
-    // xyz are gains or channel values; w is padding.
+    // xyz are gains or channel values; w is padding, except the shadow gain's, which
+    // carries Split Tone Smoothness, -1 to 1, zero for the default crossover.
     std::array<float, 4> splitToneShadowGain{1.0F, 1.0F, 1.0F, 0.0F};
     std::array<float, 4> splitToneHighlightGain{1.0F, 1.0F, 1.0F, 0.0F};
     std::array<float, 4> colorBalanceSlope{1.0F, 1.0F, 1.0F, 0.0F};

@@ -117,13 +117,14 @@ void CheckSdrEditsWithoutEffect(const HdrSettings& sdr)
     auto midpoint = sdr;
     midpoint.contrastMidpointEv = 1.0;
     FO4HDR_CHECK(SdrSceneControlsNeutral(midpoint));
-    // The Saturation method, Density Range, the Split Tone hues and Balance only
-    // shape a neutral control here.
+    // The Saturation method, Density Range, the Split Tone hues, Balance and Smoothness
+    // only shape a neutral control here.
     auto shaping = sdr;
     shaping.saturationMethod = SaturationMethod::perceptual;
     shaping.densityRange = 50.0;
     shaping.splitTone.shadowHueDegrees = 90.0;
     shaping.splitTone.balance = -40.0;
+    shaping.splitTone.smoothnessPercent = 20.0;
     FO4HDR_CHECK(SdrSceneControlsNeutral(shaping));
     using Edit = void (*)(HdrSettings&);
     for (const Edit edit : {Edit{[](HdrSettings& s) { s.colorBoostPercent = 1.0; }},
@@ -515,6 +516,7 @@ void TestDefaultSettingsMath()
     FO4HDR_CHECK(derived.saturationMethod == SaturationMethod::luminance);
     FO4HDR_CHECK(derived.colorBoost == 0.0 && derived.densityExponent == 1.0);
     FO4HDR_CHECK(derived.densityRange == 0.0 && derived.splitTonePivot == 0.18);
+    FO4HDR_CHECK(derived.splitToneSmoothness == 0.0);
     FO4HDR_CHECK(derived.splitToneShadowGain == neutral.splitToneShadowGain);
     FO4HDR_CHECK(derived.splitToneHighlightGain == neutral.splitToneHighlightGain);
     FO4HDR_CHECK(derived.colorBalanceSlope == neutral.colorBalanceSlope);
@@ -522,8 +524,9 @@ void TestDefaultSettingsMath()
     FO4HDR_CHECK(derived.colorBalancePower == neutral.colorBalancePower);
 }
 
-// Split Tone gains are HSV colors at value 1 and saturation 0.6 at 100%, scaled to
-// luminance 1; the other Colors page values reach the shaders as set.
+// Split Tone gains are HSV colors at value 1 and saturation 0.75 at 100%, scaled to
+// luminance 1, and Smoothness maps 0 to 100% onto -1 to 1; the other Colors page
+// values reach the shaders as set.
 void TestColorControlsMath()
 {
     HdrSettings colors{};
@@ -531,23 +534,24 @@ void TestColorControlsMath()
     colors.colorBoostPercent = 40.0;
     colors.densityPercent = 100.0;
     colors.densityRange = -50.0;
-    colors.splitTone = {0.0, 100.0, 120.0, 50.0, 50.0};
+    colors.splitTone = {0.0, 100.0, 120.0, 50.0, 50.0, 75.0};
     colors.colorBalance[1] = {0.02, 1.5, 0.75};
     const auto math = DeriveHdrSettingsMath(colors);
     FO4HDR_CHECK(math.saturationMethod == SaturationMethod::perceptual);
     FO4HDR_CHECK(math.colorBoost == 0.4 && math.densityExponent == 2.0);
     FO4HDR_CHECK(math.densityRange == -0.5 && math.splitTonePivot == 0.36);
+    FO4HDR_CHECK(math.splitToneSmoothness == 0.5);
     constexpr std::array<double, 3> luma{0.212500006, 0.715399981, 0.0720999986};
     const auto luminance = [&luma](const std::array<double, 3>& gain) {
         return gain[0] * luma[0] + gain[1] * luma[1] + gain[2] * luma[2];
     };
-    // Red at saturation 0.6 is (1, 0.4, 0.4); green at 0.3 is (0.7, 1, 0.7).
+    // Red at saturation 0.75 is (1, 0.25, 0.25); green at 0.375 is (0.625, 1, 0.625).
     const auto& shadow = math.splitToneShadowGain;
     const auto& highlight = math.splitToneHighlightGain;
     FO4HDR_CHECK(test::Approx(luminance(shadow), 1.0, 1.0e-12));
-    FO4HDR_CHECK(test::Approx(shadow[0] / shadow[1], 2.5, 1.0e-12) && shadow[1] == shadow[2]);
+    FO4HDR_CHECK(test::Approx(shadow[0] / shadow[1], 4.0, 1.0e-12) && shadow[1] == shadow[2]);
     FO4HDR_CHECK(test::Approx(luminance(highlight), 1.0, 1.0e-12));
-    FO4HDR_CHECK(test::Approx(highlight[1] / highlight[0], 1.0 / 0.7, 1.0e-12));
+    FO4HDR_CHECK(test::Approx(highlight[1] / highlight[0], 1.0 / 0.625, 1.0e-12));
     FO4HDR_CHECK(highlight[0] == highlight[2]);
     colors.splitTone.shadowHueDegrees = 360.0;
     FO4HDR_CHECK(DeriveHdrSettingsMath(colors).splitToneShadowGain == shadow);
@@ -557,13 +561,13 @@ void TestColorControlsMath()
 }
 
 // Between the sextant edges the partial channel is halfway: at 100%, 30 degrees is
-// HSV (1, 0.7, 0.4), scaled to luminance 1.
+// HSV (1, 0.625, 0.25), scaled to luminance 1.
 void TestSplitToneHues()
 {
     constexpr std::array<double, 3> luma{0.212500006, 0.715399981, 0.0720999986};
     constexpr std::array<std::pair<double, std::array<double, 3>>, 6> hues{{
-        {30.0, {1.0, 0.7, 0.4}}, {90.0, {0.7, 1.0, 0.4}}, {150.0, {0.4, 1.0, 0.7}},
-        {210.0, {0.4, 0.7, 1.0}}, {270.0, {0.7, 0.4, 1.0}}, {330.0, {1.0, 0.4, 0.7}}}};
+        {30.0, {1.0, 0.625, 0.25}}, {90.0, {0.625, 1.0, 0.25}}, {150.0, {0.25, 1.0, 0.625}},
+        {210.0, {0.25, 0.625, 1.0}}, {270.0, {0.625, 0.25, 1.0}}, {330.0, {1.0, 0.25, 0.625}}}};
     for (const auto& [hue, hsv] : hues)
     {
         HdrSettings colors{};
@@ -939,7 +943,9 @@ void TestColorControlsValidation()
                  Error::splitToneOutOfRange},
              Case{[](HdrSettings& s) { s.splitTone.balance = -100.01; },
                  Error::splitToneOutOfRange},
-             Case{[](HdrSettings& s) { s.colorBalance[0].offset = 0.0501; },
+             Case{[](HdrSettings& s) { s.splitTone.smoothnessPercent = 100.01; },
+                 Error::splitToneOutOfRange},
+             Case{[](HdrSettings& s) { s.colorBalance[0].offset = 0.0201; },
                  Error::colorBalanceOutOfRange},
              Case{[](HdrSettings& s) { s.colorBalance[1].power = 0.49; },
                  Error::colorBalanceOutOfRange},

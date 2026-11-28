@@ -395,6 +395,7 @@ void SetImageControlLanes(ToneMapConstants& settings, const ImageControlChain& c
     settings.densityExponent = static_cast<float>(chain.densityExponent);
     settings.splitTonePivot = static_cast<float>(chain.splitTonePivot);
     settings.splitToneShadowGain = lane(chain.splitToneShadowGain);
+    settings.splitToneShadowGain.alpha = static_cast<float>(chain.splitToneSmoothness);
     settings.splitToneHighlightGain = lane(chain.splitToneHighlightGain);
 }
 
