@@ -208,11 +208,12 @@ struct ImageControlDirectCase
     Texture &directOperatorOutput;
 };
 
-// The Saturation step's chroma scale with only Highlight Saturation set.
+// The Saturation step's chroma scale with only Highlight Saturation set, over the
+// largest channel.
 [[nodiscard]] double HighlightSaturationScale(const NativeGradeRgb &source, double highlightSaturation)
 {
     const double y = ImageControlLuminance(source);
-    const double t = std::clamp((y - 1.0) / 3.0, 0.0, 1.0);
+    const double t = std::clamp((std::max({source[0], source[1], source[2]}) - 1.0) / 3.0, 0.0, 1.0);
     double scale = 1.0 + (highlightSaturation - 1.0) * t * t * (3.0 - 2.0 * t);
     for (const double channel : source)
         if (scale > 1.0 && channel < y)
@@ -423,7 +424,7 @@ struct ImageControlFixture
     {
         // Below, inside and above the band, a neutral, gamut-bound primaries and black.
         constexpr std::array<Float4, kWidth> corpus{{{0.5F, 0.25F, 0.125F, 1},
-                                                     {4, 2, 1, 1},
+                                                     {2, 1, 0.5F, 1},
                                                      {8, 4, 2, 1},
                                                      {16, 4, 1, 1},
                                                      {6, 6, 6, 1},

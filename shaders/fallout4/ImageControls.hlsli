@@ -314,9 +314,12 @@ float Fo4HdrColorBoostFactor(float3 color)
 float3 Fo4HdrApplySaturation(float3 color)
 {
     const float luminance = dot(color, kBt709Luma);
-    // Highlight Saturation fades in over the Highlights band.
+    // Highlight Saturation fades in as the largest channel goes from 1 to 4, as Jed
+    // Smith's zone tools measure brightness: by luminance a saturated blue light would
+    // enter the band only once its blue channel passed 14.
+    const float largest = max(color.r, max(color.g, color.b));
     float scale = Fo4HdrSaturation * lerp(1.0f,
-        Fo4HdrHighlightSaturation, smoothstep(1.0f, 4.0f, luminance));
+        Fo4HdrHighlightSaturation, smoothstep(1.0f, 4.0f, largest));
     [branch] if (Fo4HdrColorBoost != 0.0f)
         scale *= Fo4HdrColorBoostFactor(color);
     float3 result = color;
