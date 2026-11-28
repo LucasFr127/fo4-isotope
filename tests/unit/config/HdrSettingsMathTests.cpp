@@ -645,6 +645,8 @@ void TestAdjustedSettingsMath()
     }
 }
 
+// An independent double model of the CIE 15 daylight locus stepped in mired, Tint
+// along Krystek's Planckian isotherm and the CAT16 adaptation gives these vectors.
 void TestColorAdaptationMath()
 {
     HdrSettings colorAdjusted{};
@@ -653,12 +655,12 @@ void TestColorAdaptationMath()
     const auto colorMatrix =
         DeriveHdrSettingsMath(colorAdjusted).colorAdaptationBt709;
     constexpr std::array<double, 9> expectedColorMatrix{
-        1.0212627931544651, 0.027566926935249494,
-            0.0064129259361357938,
-        -0.0012828855962777597, 0.99650280298776606,
-            0.0026329634878390767,
-        -0.0031038820888138231, -0.011582569944983787,
-            0.87324218699067924};
+        1.0068372052885515, 0.021133227920087247,
+            0.005475412495294707,
+        -0.0016300825876075448, 0.99452377114397494,
+            0.013280782884069968,
+        -0.004010194234022206, -0.021245334681924986,
+            0.86557537590296607};
     for (std::size_t index = 0; index < colorMatrix.size(); ++index)
         FO4HDR_CHECK(test::Approx(
             colorMatrix[index], expectedColorMatrix[index], 1.0e-12));
@@ -867,28 +869,24 @@ void TestToneMapperParameterRanges()
         static_cast<ProductionToneMapperAlgorithm>(0xFF), {}));
 }
 
+// At the slider corners D65 white becomes the adapted white of the same double model:
+// 4000 or 10000 K on the daylight locus, moved 0.01 along the isotherm.
 void TestColorAdaptationEndpoints()
 {
-    for (const auto pair : {
-             std::pair{-100.0, -100.0},
-             std::pair{100.0, 100.0},
-             std::pair{-100.0, 100.0},
-             std::pair{100.0, -100.0}})
+    struct Corner { double temperature; double tint; std::array<double, 3> white; };
+    for (const auto& [temperature, tint, white] : {
+             Corner{-100.0, -100.0, {0.67291966780367418, 1.0652221682446659, 1.3172800965586202}},
+             Corner{100.0, 100.0, {1.4882351037657637, 0.89139021543239971, 0.63786296595102332}},
+             Corner{-100.0, 100.0, {0.98158220341779667, 0.9556418511306225, 1.4936799782219543}},
+             Corner{100.0, -100.0, {1.2931278101609083, 0.97731896055800971, 0.36129438563234306}}})
     {
         HdrSettings value{};
-        value.temperature = pair.first;
-        value.tint = pair.second;
+        value.temperature = temperature;
+        value.tint = tint;
         const auto matrix = DeriveHdrSettingsMath(value).colorAdaptationBt709;
-        bool differsFromIdentity{};
-        for (std::size_t index = 0; index < matrix.size(); ++index)
-        {
-            FO4HDR_CHECK(std::isfinite(matrix[index]));
-            const auto identity = index == 0 || index == 4 || index == 8 ?
-                1.0 : 0.0;
-            differsFromIdentity = differsFromIdentity ||
-                std::abs(matrix[index] - identity) > 1.0e-6;
-        }
-        FO4HDR_CHECK(differsFromIdentity);
+        for (std::size_t row = 0; row < 3; ++row)
+            FO4HDR_CHECK(test::Approx(matrix[3 * row] + matrix[3 * row + 1] + matrix[3 * row + 2],
+                white[row], 1.0e-12));
     }
 }
 

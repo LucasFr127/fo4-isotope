@@ -21,16 +21,23 @@ constexpr Matrix3 kXyzToBt709{
     3.2409699419045226, -1.537383177570094, -0.4986107602930034,
     -0.9692436362808796, 1.8759675015077202, 0.04155505740717559,
     0.05563007969699366, -0.20397695888897652, 1.0569715142428786};
-constexpr Matrix3 kBradford{
-    0.8951, 0.2664, -0.1614,
-    -0.7502, 1.7135, 0.0367,
-    0.0389, -0.0685, 1.0296};
-constexpr Matrix3 kBradfordInverse{
-    0.9869929054667123, -0.14705425642099013, 0.15996265166373122,
-    0.4323052697233945, 0.5183602715367776, 0.0492912282128556,
-    -0.008528664575177328, 0.04004282165408487, 0.9684866957875502};
+// CAT16 (Li et al. 2017, CAM16's chromatic adaptation) and its inverse. It keeps the
+// luminance of saturated colors closer than Bradford: at Temperature +100 pure blue
+// keeps 1.04 of its luminance where Bradford would keep 0.71.
+constexpr Matrix3 kCat16{
+    0.401288, 0.650173, -0.051461,
+    -0.250268, 1.204414, 0.045854,
+    -0.002079, 0.048952, 0.953127};
+constexpr Matrix3 kCat16Inverse{
+    1.8620678550872327, -1.0112546305316843, 0.14918677544445175,
+    0.38752654323613711, 0.62144744193147528, -0.0089739851676125196,
+    -0.015841498849333856, -0.034122938028515563, 1.0499644368778493};
 constexpr std::array<double, 3> kD65Xyz{
     0.9504559270516716, 1.0, 1.0890577507598784};
+constexpr std::array<double, 2> kD65Xy{0.3127, 0.3290};
+constexpr double kD65Kelvin{6504.0};
+// Tint's offset from the daylight locus in CIE 1960 uv per unit: +-0.01 at +-100.
+constexpr double kTintDuvPerUnit{0.0001};
 
 [[nodiscard]] constexpr Matrix3 Multiply(
     const Matrix3& left,
@@ -72,67 +79,91 @@ constexpr std::array<double, 3> kD65Xyz{
     return InRange(percent, kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent);
 }
 
-[[nodiscard]] std::array<double, 2> PlanckianXy(
-    double kelvin) noexcept
+// The CIE daylight locus (CIE 15), valid from 4000 to 25000 K.
+[[nodiscard]] std::array<double, 2> DaylightXy(double kelvin) noexcept
 {
-    const auto inverse = 1000.0 / kelvin;
-    const auto inverse2 = inverse * inverse;
-    const auto inverse3 = inverse2 * inverse;
-    double x{};
-    if (kelvin <= 4000.0)
-        x = -0.2661239 * inverse3 - 0.2343589 * inverse2 +
-            0.8776956 * inverse + 0.179910;
-    else
-        x = -3.0258469 * inverse3 + 2.1070379 * inverse2 +
-            0.2226347 * inverse + 0.240390;
-
-    double y{};
-    if (kelvin <= 2222.0)
-        y = -1.1063814 * x * x * x - 1.34811020 * x * x +
-            2.18555832 * x - 0.20219683;
-    else if (kelvin <= 4000.0)
-        y = -0.9549476 * x * x * x - 1.37418593 * x * x +
-            2.09137015 * x - 0.16748867;
-    else
-        y = 3.0817580 * x * x * x - 5.87338670 * x * x +
-            3.75112997 * x - 0.37001483;
-    return {x, y};
+    const auto inverse = 1.0 / kelvin;
+    const auto x = kelvin <= 7000.0 ?
+        ((-4.6070e9 * inverse + 2.9678e6) * inverse + 0.09911e3) * inverse + 0.244063 :
+        ((-2.0064e9 * inverse + 1.9018e6) * inverse + 0.24748e3) * inverse + 0.237040;
+    return {x, -3.0 * x * x + 2.870 * x - 0.275};
 }
 
-[[nodiscard]] Matrix3 BuildColorAdaptationMatrix(
-    double temperature,
-    double tint) noexcept
+[[nodiscard]] std::array<double, 2> UvFromXy(const std::array<double, 2>& xy) noexcept
 {
-    if (temperature == 0.0 && tint == 0.0)
+    const auto denominator = -2.0 * xy[0] + 12.0 * xy[1] + 3.0;
+    return {4.0 * xy[0] / denominator, 6.0 * xy[1] / denominator};
+}
+
+[[nodiscard]] std::array<double, 2> XyFromUv(const std::array<double, 2>& uv) noexcept
+{
+    const auto denominator = 2.0 * uv[0] - 8.0 * uv[1] + 4.0;
+    return {3.0 * uv[0] / denominator, 2.0 * uv[1] / denominator};
+}
+
+// The rate of change of one of Krystek's (1985) Planckian uv ratios,
+// (a0 + a1 T + a2 T^2) / (1 + b1 T + b2 T^2), with temperature T.
+[[nodiscard]] double KrystekSlope(double kelvin, const std::array<double, 5>& c) noexcept
+{
+    const auto numerator = c[0] + (c[1] + c[2] * kelvin) * kelvin;
+    const auto denominator = 1.0 + (c[3] + c[4] * kelvin) * kelvin;
+    const auto numeratorSlope = c[1] + 2.0 * c[2] * kelvin;
+    const auto denominatorSlope = c[3] + 2.0 * c[4] * kelvin;
+    return (numeratorSlope * denominator - numerator * denominatorSlope) /
+        (denominator * denominator);
+}
+
+// The unit normal of the Planckian locus in CIE 1960 uv, its isotherm, pointing to
+// the green side, where Duv is positive.
+[[nodiscard]] std::array<double, 2> IsothermNormal(double kelvin) noexcept
+{
+    constexpr std::array<double, 5> uCoefficients{
+        0.860117757, 1.54118254e-4, 1.28641212e-7, 8.42420235e-4, 7.08145163e-7};
+    constexpr std::array<double, 5> vCoefficients{
+        0.317398726, 4.22806245e-5, 4.20481691e-8, -2.89741816e-5, 1.61456053e-7};
+    const auto uSlope = KrystekSlope(kelvin, uCoefficients);
+    const auto vSlope = KrystekSlope(kelvin, vCoefficients);
+    const auto length = std::hypot(uSlope, vSlope);
+    return {vSlope / length, -uSlope / length};
+}
+
+// The white Temperature and Tint adapt D65 to. Temperature moves along the daylight
+// locus evenly in mired, to 4000 K at +100 and 10000 K at -100; the locus is shifted
+// so its 6504 K point is D65 itself, which keeps 0 exact. Tint moves the white along
+// the isotherm, positive toward magenta, so it leaves the temperature alone.
+[[nodiscard]] std::array<double, 3> AdaptedWhiteXyz(const HdrSettings& settings) noexcept
+{
+    constexpr double d65Mired = 1.0e6 / kD65Kelvin;
+    const auto endMired = 1.0e6 / (settings.temperature >= 0.0 ? 4000.0 : 10000.0);
+    const auto kelvin =
+        1.0e6 / std::lerp(d65Mired, endMired, std::abs(settings.temperature) / 100.0);
+    const auto locus = DaylightXy(kelvin);
+    const auto d65Locus = DaylightXy(kD65Kelvin);
+    const auto uv = UvFromXy(
+        {kD65Xy[0] + locus[0] - d65Locus[0], kD65Xy[1] + locus[1] - d65Locus[1]});
+    const auto normal = IsothermNormal(kelvin);
+    const auto duv = -settings.tint * kTintDuvPerUnit;
+    const auto xy = XyFromUv({uv[0] + duv * normal[0], uv[1] + duv * normal[1]});
+    return {xy[0] / xy[1], 1.0, (1.0 - xy[0] - xy[1]) / xy[1]};
+}
+
+// A von Kries adaptation in CAT16 cone space from D65 to the adapted white, both at
+// luminance 1, as one BT.709 matrix. It changes the white point, never applying
+// independent RGB gains.
+[[nodiscard]] Matrix3 BuildColorAdaptationMatrix(const HdrSettings& settings) noexcept
+{
+    if (settings.temperature == 0.0 && settings.tint == 0.0)
         return {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
 
-    constexpr double d65X = 0.3127;
-    constexpr double d65Y = 0.3290;
-    const auto normalizedTemperature = temperature / 100.0;
-    const auto endpoint = PlanckianXy(
-        normalizedTemperature >= 0.0 ? 4000.0 : 10000.0);
-    const auto amount = std::abs(normalizedTemperature);
-    const auto targetX = std::lerp(d65X, endpoint[0], amount);
-    // Positive Tint is magenta and negative Tint is green. The bounded 0.02
-    // xy displacement is deliberately modest and is applied to the target
-    // white before Bradford adaptation, never as independent RGB gains.
-    const auto targetY = std::clamp(
-        std::lerp(d65Y, endpoint[1], amount) - tint * 0.0002,
-        0.25,
-        0.40);
-    const std::array<double, 3> targetXyz{
-        targetX / targetY,
-        1.0,
-        (1.0 - targetX - targetY) / targetY};
-    const auto sourceCone = Multiply(kBradford, kD65Xyz);
-    const auto targetCone = Multiply(kBradford, targetXyz);
+    const auto sourceCone = Multiply(kCat16, kD65Xyz);
+    const auto targetCone = Multiply(kCat16, AdaptedWhiteXyz(settings));
     Matrix3 coneScale{
         targetCone[0] / sourceCone[0], 0.0, 0.0,
         0.0, targetCone[1] / sourceCone[1], 0.0,
         0.0, 0.0, targetCone[2] / sourceCone[2]};
     const auto adaptation = Multiply(
-        kBradfordInverse,
-        Multiply(coneScale, kBradford));
+        kCat16Inverse,
+        Multiply(coneScale, kCat16));
     return Multiply(kXyzToBt709, Multiply(adaptation, kBt709ToXyz));
 }
 
@@ -511,8 +542,7 @@ HdrSettingsMath DeriveHdrSettingsMath(
     result.fallbackGradeLuminanceRemoval = 1.0 - fallback.luminancePercent / 100.0;
     result.fallbackGradeColorRemoval = 1.0 - fallback.colorPercent / 100.0;
     result.bloomMultiplier = settings.bloomStrengthPercent / 100.0;
-    result.colorAdaptationBt709 =
-        BuildColorAdaptationMatrix(settings.temperature, settings.tint);
+    result.colorAdaptationBt709 = BuildColorAdaptationMatrix(settings);
     DeriveColorControls(settings, result);
     return result;
 }
