@@ -33,8 +33,10 @@ static const float3 kBt709Luma =
 static const float kFo4HdrImagePivot = 0.18f;
 static const float kFo4HdrMaximumFiniteFp16 = 65504.0f;
 static const uint kFo4HdrSaturationPerceptual = 1u;
-// The Shadows mask in stops of luminance: log2(0.02) to log2(0.18).
-static const float kFo4HdrShadowMaskStartStops = -5.64385619f;
+// The Shadows mask in stops of luminance, from 0.18 / 16 to 0.18, the four-stop band of
+// RenoDX's Shadows(); as wide as the Highlights band, it keeps Shadows +100 rising at a
+// slope of at least 0.25.
+static const float kFo4HdrShadowMaskStartStops = -6.47393119f;
 static const float kFo4HdrShadowMaskEndStops = -2.47393119f;
 // The Highlights mask from luminance 1 to 16. Taking 2 EV out of a band W stops wide
 // keeps a smoothstep's curve rising only while W is at least 1.5 times the EV.
@@ -144,7 +146,7 @@ float Fo4HdrRangeContrastStops(float stops)
 }
 
 // Shadows, Highlights, the range contrasts and Contrast. Shadows changes luminance
-// below 0.18, fully below 0.02, and Highlights from 1 up, fully above 16, with
+// below 0.18, fully below 0.18 / 16, and Highlights from 1 up, fully above 16, with
 // smoothsteps in stops: one in linear luminance rises so steeply per stop that the
 // EV gain outruns the input and brighter pixels come out darker.
 float3 Fo4HdrApplyTonalControls(float3 color)

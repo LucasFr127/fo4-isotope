@@ -118,7 +118,7 @@ constexpr std::array<Float4, kWidth> kContrastCorpus{{
 // Shadows and then Highlights on a gray, with smoothsteps in stops of luminance.
 [[nodiscard]] double TonedGray(double gray, const ToneCase& test)
 {
-    const double shadow = 1.0 - SmoothStep(std::log2(0.02), std::log2(0.18), std::log2(gray));
+    const double shadow = 1.0 - SmoothStep(std::log2(0.18 / 16.0), std::log2(0.18), std::log2(gray));
     const double shadowed = gray * std::exp2(test.shadowsEv * shadow);
     const double highlight = SmoothStep(0.0, 4.0, std::log2(shadowed));
     return shadowed * std::exp2(test.highlightsEv * highlight);

@@ -19,9 +19,9 @@ bool NeutralShadowContrast(double shadows, double contrast)
 
 void ApplyImageShadowContrast(NativeGradeRgb &color, double shadows, double contrast)
 {
-    // Shadows' mask is a smoothstep in stops of luminance from 0.02 to 0.18.
+    // Shadows' mask is a smoothstep in stops of luminance over the four stops below 0.18.
     const double stops = std::log2(std::max(ImageControlLuminance(color), 1.0e-6));
-    const double t = std::clamp((stops - std::log2(0.02)) / std::log2(0.18 / 0.02), 0.0, 1.0);
+    const double t = std::clamp((stops - std::log2(0.18 / 16.0)) / 4.0, 0.0, 1.0);
     const double shadowGain = std::exp2(shadows * (1.0 - t * t * (3.0 - 2.0 * t)));
     for (auto &c : color)
         c *= shadowGain;
