@@ -655,12 +655,12 @@ void TestColorAdaptationMath()
     const auto colorMatrix =
         DeriveHdrSettingsMath(colorAdjusted).colorAdaptationBt709;
     constexpr std::array<double, 9> expectedColorMatrix{
-        1.0068372052885515, 0.021133227920087247,
-            0.005475412495294707,
-        -0.0016300825876075448, 0.99452377114397494,
-            0.013280782884069968,
-        -0.004010194234022206, -0.021245334681924986,
-            0.86557537590296607};
+        0.98388564523646949, -0.036180841531973588,
+            0.00043885943581047082,
+        0.0043358252610505759, 1.0131096112757876,
+            0.022248080052911672,
+        -0.0062848479974444271, -0.033131757887929672,
+            0.79893560994550694};
     for (std::size_t index = 0; index < colorMatrix.size(); ++index)
         FO4HDR_CHECK(test::Approx(
             colorMatrix[index], expectedColorMatrix[index], 1.0e-12));
@@ -870,15 +870,15 @@ void TestToneMapperParameterRanges()
 }
 
 // At the slider corners D65 white becomes the adapted white of the same double model:
-// 4000 or 10000 K on the daylight locus, moved 0.01 along the isotherm.
+// 4000 or 10000 K on the daylight locus, moved 1/30 along the isotherm.
 void TestColorAdaptationEndpoints()
 {
     struct Corner { double temperature; double tint; std::array<double, 3> white; };
     for (const auto& [temperature, tint, white] : {
-             Corner{-100.0, -100.0, {0.67291966780367418, 1.0652221682446659, 1.3172800965586202}},
-             Corner{100.0, 100.0, {1.4882351037657637, 0.89139021543239971, 0.63786296595102332}},
-             Corner{-100.0, 100.0, {0.98158220341779667, 0.9556418511306225, 1.4936799782219543}},
-             Corner{100.0, -100.0, {1.2931278101609083, 0.97731896055800971, 0.36129438563234306}}})
+             Corner{-100.0, -100.0, {0.33477477024979907, 1.1852692126024322, 1.1240311173947448}},
+             Corner{100.0, 100.0, {1.7420077690055515, 0.77962419034775943, 0.99759091077711703}},
+             Corner{-100.0, 100.0, {1.3659237471801595, 0.81919423152630277, 1.7133302273300643}},
+             Corner{100.0, -100.0, {1.0877232077047081, 1.0677828248553254, 0.070129159347737904}}})
     {
         HdrSettings value{};
         value.temperature = temperature;

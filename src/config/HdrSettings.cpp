@@ -36,8 +36,9 @@ constexpr std::array<double, 3> kD65Xyz{
     0.9504559270516716, 1.0, 1.0890577507598784};
 constexpr std::array<double, 2> kD65Xy{0.3127, 0.3290};
 constexpr double kD65Kelvin{6504.0};
-// Tint's offset from the daylight locus in CIE 1960 uv per unit: +-0.01 at +-100.
-constexpr double kTintDuvPerUnit{0.0001};
+// Tint's offset from the daylight locus in CIE 1960 uv per unit, the tint scale of
+// Blender and Adobe's DNG SDK: +-1/30 at +-100.
+constexpr double kTintDuvPerUnit{1.0 / 3000.0};
 
 [[nodiscard]] constexpr Matrix3 Multiply(
     const Matrix3& left,
