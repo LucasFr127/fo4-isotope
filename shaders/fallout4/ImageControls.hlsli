@@ -276,7 +276,8 @@ float3 Fo4HdrPerceptualSaturation(float3 color, float scale)
     return max(result, 0.0f);
 }
 
-// Luminance saturation scales chroma around BT.709 luminance.
+// Luminance saturation scales chroma around BT.709 luminance, OpenColorIO
+// GradingPrimary's saturation, with a bound on boosts it does not have.
 float3 Fo4HdrLuminanceSaturation(float3 color, float luminance, float scale)
 {
     const float3 chroma = color - luminance.xxx;
