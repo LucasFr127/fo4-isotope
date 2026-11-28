@@ -432,6 +432,7 @@ struct SplitToneSettings
     double highlightStrengthPercent{};
     double balance{};
     double smoothnessPercent{kDefaultSplitToneSmoothnessPercent};
+    bool preserveLuminance{};
     bool operator==(const SplitToneSettings&) const = default;
 };
 
@@ -600,6 +601,8 @@ struct HdrSettingsMath
     // 4 * 2^smoothness, with smoothness from -1 to 1.
     double splitTonePivot{0.18};
     double splitToneSmoothness{};
+    // The toned color takes back its input's luminance.
+    bool splitTonePreserveLuminance{};
     std::array<double, 3> splitToneShadowGain{1.0, 1.0, 1.0};
     std::array<double, 3> splitToneHighlightGain{1.0, 1.0, 1.0};
     std::array<double, 3> colorBalanceSlope{1.0, 1.0, 1.0};

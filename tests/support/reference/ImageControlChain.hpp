@@ -21,6 +21,7 @@ struct ImageControlChain
     double splitTonePivot{0.18};
     // -1 to 1: the crossover spans 4 * 2^smoothness stops.
     double splitToneSmoothness{};
+    bool splitTonePreserveLuminance{};
     NativeGradeRgb splitToneShadowGain{1, 1, 1};
     NativeGradeRgb splitToneHighlightGain{1, 1, 1};
 };

@@ -107,7 +107,8 @@ void AddPerHue(ToneMapConstants& settings)
     SetPerHueLanes(settings, prepared);
 }
 
-// Every image control on at once, with Perceptual saturation, the heaviest method.
+// Every image control on at once, with Perceptual saturation, the heaviest method, and
+// Split Tone's Preserve Luminance in the highlight gain's last lane.
 [[nodiscard]] ToneMapConstants AllControlsConstants()
 {
     auto settings = DefaultGradeConstants();
@@ -128,7 +129,7 @@ void AddPerHue(ToneMapConstants& settings)
     settings.densityExponent = 1.5F;
     settings.densityRange = 0.5F;
     settings.splitToneShadowGain = {0.95F, 1.0F, 1.12F, 0.0F};
-    settings.splitToneHighlightGain = {1.08F, 1.0F, 0.88F, 0.0F};
+    settings.splitToneHighlightGain = {1.08F, 1.0F, 0.88F, 1.0F};
     settings.colorAdaptationRow0 = {1.02F, -0.01F, -0.01F, 0.0F};
     settings.colorAdaptationRow2 = {-0.01F, -0.01F, 0.98F, 0.0F};
     AddPerHue(settings);

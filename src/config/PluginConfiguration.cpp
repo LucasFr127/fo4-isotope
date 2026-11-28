@@ -177,6 +177,7 @@ enum class SettingField : std::size_t
     splitToneHighlightStrength,
     splitToneBalance,
     splitToneSmoothness,
+    splitTonePreserveLuminance,
     colorBalanceOffsetRed,
     colorBalanceOffsetGreen,
     colorBalanceOffsetBlue,
@@ -465,7 +466,7 @@ constexpr SettingKey kSettingKeys[]{
     {"Image", "DensityRange", SettingField::densityRange, SettingProfile::shared},
     {"Image", "SplitToneShadowHue", SettingField::splitToneShadowHue, SettingProfile::shared,
         "# Split Tone hues: 0 to 360 degrees; strengths and Smoothness: 0 to 100 percent;\n"
-        "# Balance: -100 to 100."},
+        "# Balance: -100 to 100; PreserveLuminance: 0 or 1."},
     {"Image", "SplitToneShadowStrength", SettingField::splitToneShadowStrength,
         SettingProfile::shared},
     {"Image", "SplitToneHighlightHue", SettingField::splitToneHighlightHue,
@@ -474,6 +475,8 @@ constexpr SettingKey kSettingKeys[]{
         SettingProfile::shared},
     {"Image", "SplitToneBalance", SettingField::splitToneBalance, SettingProfile::shared},
     {"Image", "SplitToneSmoothness", SettingField::splitToneSmoothness, SettingProfile::shared},
+    {"Image", "SplitTonePreserveLuminance", SettingField::splitTonePreserveLuminance,
+        SettingProfile::shared},
     {"Image", "OffsetRed", SettingField::colorBalanceOffsetRed, SettingProfile::shared,
         "# Color Balance per channel: Offset -0.02 to 0.02; Power and Slope 0.5 to 2."},
     {"Image", "OffsetGreen", SettingField::colorBalanceOffsetGreen, SettingProfile::shared},
@@ -975,6 +978,7 @@ bool& BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
         {SettingField::weatherEnabled, &parsed.weatherGradeResponse.enabled},
         {SettingField::developerMode, &parsed.developerMode},
         {SettingField::perHueEnabled, &parsed.perHue.enabled},
+        {SettingField::splitTonePreserveLuminance, &parsed.splitTone.preserveLuminance},
         {SettingField::traceRenderPipeline, &parsed.traceRenderPipeline},
         {SettingField::measurePerformance, &parsed.measurePerformance},
         {SettingField::developerHdr10Reference, &parsed.developerHdr10Reference},
@@ -989,6 +993,7 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
 {
     if (key == SettingField::weatherEnabled) return &profile.weatherGradeResponse.enabled;
     if (key == SettingField::perHueEnabled) return &profile.perHue.enabled;
+    if (key == SettingField::splitTonePreserveLuminance) return &profile.splitTone.preserveLuminance;
     if (key == SettingField::sdrOperatorWeatherResponse) return &profile.sdrOperatorWeatherResponse;
     return nullptr;
 }

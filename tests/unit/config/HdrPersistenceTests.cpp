@@ -261,6 +261,7 @@ void CheckSdrProfileRewrite()
     sdr.bloomStrengthPercent = 60.0;
     sdr.perHue.enabled = true;
     sdr.perHue.regions[3].saturationPercent = 80.0;
+    sdr.splitTone.preserveLuminance = true;
     sdr.weatherGradeResponse.enabled = true;
     sdr.toneMapperParameters.agxContrast = 2.5;
     sdr.toneMapperParameters.gt7ShoulderStart = kMinimumSdrGt7ShoulderStart;
@@ -284,7 +285,8 @@ void CheckSdrProfileRewrite()
     // The SDR shoulder minimum survives the saved 0.001 precision.
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrGT7"), "ShoulderStart=0.216"));
     const auto image = IniSection(saved, "SdrImage");
-    for (const auto* line : {"ExposureEV=-0.5", "Contrast=15", "HighlightSaturation=70"})
+    for (const auto* line :
+         {"ExposureEV=-0.5", "Contrast=15", "HighlightSaturation=70", "SplitTonePreserveLuminance=1"})
         FO4HDR_CHECK(HasIniLine(image, line));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrEffects"), "BloomStrength=60"));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrPerHue"), "Enabled=1"));

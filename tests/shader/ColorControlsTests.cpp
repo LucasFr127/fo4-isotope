@@ -312,11 +312,12 @@ void CheckDensity(const ColorTarget& target)
 }
 
 // Split Tone multiplies by the CPU's gains, mixed by a mask around its pivot whose
-// width Smoothness sets: 4 * 2^smoothness stops, here 80% for about 6.1.
-void CheckSplitTone(const ColorTarget& target)
+// width Smoothness sets: 4 * 2^smoothness stops, here 80% for about 6.1. Preserve
+// Luminance then gives each color its input's luminance back.
+void CheckSplitTone(const ColorTarget& target, bool preserveLuminance)
 {
     HdrSettings colors{};
-    colors.splitTone = {210.0, 80.0, 40.0, 60.0, 25.0, 80.0};
+    colors.splitTone = {210.0, 80.0, 40.0, 60.0, 25.0, 80.0, preserveLuminance};
     const auto math = DeriveHdrSettingsMath(colors);
     auto settings = ImageOnlySettings();
     const auto& shadow = math.splitToneShadowGain;
@@ -325,7 +326,8 @@ void CheckSplitTone(const ColorTarget& target)
         static_cast<float>(shadow[1]), static_cast<float>(shadow[2]),
         static_cast<float>(math.splitToneSmoothness)};
     settings.splitToneHighlightGain = {static_cast<float>(highlight[0]),
-        static_cast<float>(highlight[1]), static_cast<float>(highlight[2]), 0.0F};
+        static_cast<float>(highlight[1]), static_cast<float>(highlight[2]),
+        math.splitTonePreserveLuminance ? 1.0F : 0.0F};
     settings.splitTonePivot = static_cast<float>(math.splitTonePivot);
     const auto row = RenderColorRow(target, kSaturationInputs, settings);
     const double width = 4.0 * std::exp2(math.splitToneSmoothness);
@@ -340,12 +342,16 @@ void CheckSplitTone(const ColorTarget& target)
             expected[channel] = source[channel] *
                 (static_cast<float>(shadow[channel]) + mix *
                     (static_cast<float>(highlight[channel]) - static_cast<float>(shadow[channel])));
+        const double keep = preserveLuminance ?
+            ImageControlLuminance(source) / ImageControlLuminance(expected) : 1.0;
+        for (auto& channel : expected) channel *= keep;
         CheckPixelNear({"split tone", i}, row.actual[i], expected, 2.0e-5);
     }
 }
 
-// The Saturation method, Density Range, the Split Tone pivot and Smoothness alone
-// leave every control neutral, so the default bypass returns the scene exactly.
+// The Saturation method, Density Range, the Split Tone pivot, Smoothness and Preserve
+// Luminance alone leave every control neutral, so the default bypass returns the scene
+// exactly.
 void CheckShapingAloneIsExact(const ColorTarget& target)
 {
     auto settings = ImageOnlySettings();
@@ -353,6 +359,7 @@ void CheckShapingAloneIsExact(const ColorTarget& target)
     settings.densityRange = -0.5F;
     settings.splitTonePivot = 0.5F;
     settings.splitToneShadowGain.alpha = 0.5F;
+    settings.splitToneHighlightGain.alpha = 1.0F;
     const auto row = RenderColorRow(target, kCdlInputs, settings);
     for (std::size_t i = 0; i < kWidth; ++i)
         FO4HDR_WARP_CHECK(row.actual[i] == row.source[i]);
@@ -654,7 +661,7 @@ void CheckLargeValues(const ColorTarget& target)
     values.densityRange = -60.0;
     values.splitTone = {.shadowHueDegrees = 200.0, .shadowStrengthPercent = 50.0,
         .highlightHueDegrees = 50.0, .highlightStrengthPercent = 30.0, .balance = 20.0,
-        .smoothnessPercent = 70.0};
+        .smoothnessPercent = 70.0, .preserveLuminance = true};
     values.colorBalance = {{{0.01, 1.2, 0.9}, {-0.02, 0.8, 1.1}, {0.015, 1.5, 0.7}}};
     values.vanillaColorGradingLuminancePercent = 60.0;
     values.vanillaColorGradingColorPercent = 80.0;
@@ -675,7 +682,7 @@ void CheckLargeValues(const ColorTarget& target)
 }
 
 // Each scalar color lane and the value it must hold.
-[[nodiscard]] std::array<std::pair<float, double>, 22> ScalarLanes(
+[[nodiscard]] std::array<std::pair<float, double>, 23> ScalarLanes(
     const OperatorConstants& packed, const HdrSettingsMath& math, const PerHuePrepared& perHue)
 {
     return {{
@@ -698,6 +705,7 @@ void CheckLargeValues(const ColorTarget& target)
         {packed.densityRange, math.densityRange},
         {packed.splitTonePivot, math.splitTonePivot},
         {packed.splitToneShadowGain[3], math.splitToneSmoothness},
+        {packed.splitToneHighlightGain[3], math.splitTonePreserveLuminance ? 1.0 : 0.0},
         {packed.perHuePolarSmoothness, perHue.polarSmoothness},
         {packed.perHueSaturationMask, perHue.saturationMask},
         {packed.perHueValueMask, perHue.valueMask}}};
@@ -763,7 +771,8 @@ void VerifyColorControls(Device& device, ID3D11VertexShader* vertexShader,
     CheckColorBoost(target);
     CheckPerceptualColorBoost(target);
     CheckDensity(target);
-    CheckSplitTone(target);
+    CheckSplitTone(target, false);
+    CheckSplitTone(target, true);
     CheckShapingAloneIsExact(target);
     CheckLargeValues(target);
     CheckCombinedOrder(target, "combined RGB Ratio");

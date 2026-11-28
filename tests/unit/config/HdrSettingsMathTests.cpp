@@ -117,14 +117,15 @@ void CheckSdrEditsWithoutEffect(const HdrSettings& sdr)
     auto midpoint = sdr;
     midpoint.contrastMidpointEv = 1.0;
     FO4HDR_CHECK(SdrSceneControlsNeutral(midpoint));
-    // The Saturation method, Density Range, the Split Tone hues, Balance and Smoothness
-    // only shape a neutral control here.
+    // The Saturation method, Density Range, the Split Tone hues, Balance, Smoothness and
+    // Preserve Luminance only shape a neutral control here.
     auto shaping = sdr;
     shaping.saturationMethod = SaturationMethod::perceptual;
     shaping.densityRange = 50.0;
     shaping.splitTone.shadowHueDegrees = 90.0;
     shaping.splitTone.balance = -40.0;
     shaping.splitTone.smoothnessPercent = 20.0;
+    shaping.splitTone.preserveLuminance = true;
     FO4HDR_CHECK(SdrSceneControlsNeutral(shaping));
     using Edit = void (*)(HdrSettings&);
     for (const Edit edit : {Edit{[](HdrSettings& s) { s.colorBoostPercent = 1.0; }},
@@ -516,7 +517,7 @@ void TestDefaultSettingsMath()
     FO4HDR_CHECK(derived.saturationMethod == SaturationMethod::luminance);
     FO4HDR_CHECK(derived.colorBoost == 0.0 && derived.densityExponent == 1.0);
     FO4HDR_CHECK(derived.densityRange == 0.0 && derived.splitTonePivot == 0.18);
-    FO4HDR_CHECK(derived.splitToneSmoothness == 0.0);
+    FO4HDR_CHECK(derived.splitToneSmoothness == 0.0 && !derived.splitTonePreserveLuminance);
     FO4HDR_CHECK(derived.splitToneShadowGain == neutral.splitToneShadowGain);
     FO4HDR_CHECK(derived.splitToneHighlightGain == neutral.splitToneHighlightGain);
     FO4HDR_CHECK(derived.colorBalanceSlope == neutral.colorBalanceSlope);
@@ -534,13 +535,13 @@ void TestColorControlsMath()
     colors.colorBoostPercent = 40.0;
     colors.densityPercent = 100.0;
     colors.densityRange = -50.0;
-    colors.splitTone = {0.0, 100.0, 120.0, 50.0, 50.0, 75.0};
+    colors.splitTone = {0.0, 100.0, 120.0, 50.0, 50.0, 75.0, true};
     colors.colorBalance[1] = {0.02, 1.5, 0.75};
     const auto math = DeriveHdrSettingsMath(colors);
     FO4HDR_CHECK(math.saturationMethod == SaturationMethod::perceptual);
     FO4HDR_CHECK(math.colorBoost == 0.4 && math.densityExponent == 2.0);
     FO4HDR_CHECK(math.densityRange == -0.5 && math.splitTonePivot == 0.36);
-    FO4HDR_CHECK(math.splitToneSmoothness == 0.5);
+    FO4HDR_CHECK(math.splitToneSmoothness == 0.5 && math.splitTonePreserveLuminance);
     constexpr std::array<double, 3> luma{0.212500006, 0.715399981, 0.0720999986};
     const auto luminance = [&luma](const std::array<double, 3>& gain) {
         return gain[0] * luma[0] + gain[1] * luma[1] + gain[2] * luma[2];

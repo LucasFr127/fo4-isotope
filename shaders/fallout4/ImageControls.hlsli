@@ -369,14 +369,20 @@ bool Fo4HdrSplitToneIsNeutral()
 
 float3 Fo4HdrApplySplitTone(float3 color)
 {
+    const float luminance = dot(color, kBt709Luma);
     const float halfWidth = 2.0f * exp2(Fo4HdrSplitToneSmoothness);
-    const float stops = log2(max(dot(color, kBt709Luma) / Fo4HdrSplitTonePivot, 1.0e-6f));
+    const float stops = log2(max(luminance / Fo4HdrSplitTonePivot, 1.0e-6f));
     const float highlight = smoothstep(-halfWidth, halfWidth, stops);
-    return color * lerp(Fo4HdrSplitToneShadowGain, Fo4HdrSplitToneHighlightGain, highlight);
+    float3 toned = color * lerp(Fo4HdrSplitToneShadowGain, Fo4HdrSplitToneHighlightGain, highlight);
+    // The gains keep a gray's luminance but not a saturated color's. Preserve Luminance
+    // gives every color back its own, as RawTherapee's color toning does.
+    [branch] if (Fo4HdrSplitTonePreserveLuminance != 0.0f)
+        toned = Fo4HdrSetLuminance(toned, luminance);
+    return toned;
 }
 
-// The Saturation method, Density Range, the Split Tone pivot and Smoothness only
-// shape another control, so they are left out.
+// The Saturation method, Density Range, the Split Tone pivot, Smoothness and Preserve
+// Luminance only shape another control, so they are left out.
 bool Fo4HdrColorControlsAreNeutral()
 {
     return Fo4HdrColorBoost == 0.0f && Fo4HdrDensityExponent == 1.0f &&

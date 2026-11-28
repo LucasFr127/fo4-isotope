@@ -397,6 +397,7 @@ void SetImageControlLanes(ToneMapConstants& settings, const ImageControlChain& c
     settings.splitToneShadowGain = lane(chain.splitToneShadowGain);
     settings.splitToneShadowGain.alpha = static_cast<float>(chain.splitToneSmoothness);
     settings.splitToneHighlightGain = lane(chain.splitToneHighlightGain);
+    settings.splitToneHighlightGain.alpha = chain.splitTonePreserveLuminance ? 1.0F : 0.0F;
 }
 
 [[nodiscard]] ComPtr<ID3D11Buffer> CreateConstantBuffer(

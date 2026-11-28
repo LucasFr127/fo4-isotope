@@ -86,12 +86,13 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float Fo4HdrSplitTonePivot;
 
     // c22-c26: the Split Tone gains, the first with Split Tone Smoothness (-1 to 1,
-    // zero for the four-stop default crossover) in its spare lane, and Color Balance's
-    // slope, offset and power, each with a padding lane.
+    // zero for the four-stop default crossover) and the second with Preserve Luminance
+    // (1 when on) in their spare lanes, and Color Balance's slope, offset and power,
+    // each with a padding lane.
     float3 Fo4HdrSplitToneShadowGain;
     float Fo4HdrSplitToneSmoothness;
     float3 Fo4HdrSplitToneHighlightGain;
-    float Fo4HdrSplitToneHighlightReserved;
+    float Fo4HdrSplitTonePreserveLuminance;
     float3 Fo4HdrColorBalanceSlope;
     float Fo4HdrColorBalanceSlopeReserved;
     float3 Fo4HdrColorBalanceOffset;

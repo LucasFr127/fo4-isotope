@@ -88,12 +88,17 @@ void ApplyChainDensity(NativeGradeRgb &color, const ImageControlChain &chain)
 
 void ApplyChainSplitTone(NativeGradeRgb &color, const ImageControlChain &chain)
 {
-    const double stops = std::log2(std::max(ImageControlLuminance(color) / chain.splitTonePivot, 1.0e-6));
+    const double luminance = ImageControlLuminance(color);
+    const double stops = std::log2(std::max(luminance / chain.splitTonePivot, 1.0e-6));
     const double halfWidth = 2.0 * std::exp2(chain.splitToneSmoothness);
     const double highlight = ChainSmoothStep(-halfWidth, halfWidth, stops);
     for (std::size_t channel = 0; channel < 3; ++channel)
         color[channel] *= std::lerp(chain.splitToneShadowGain[channel], chain.splitToneHighlightGain[channel],
                                     highlight);
+    const double toned = ImageControlLuminance(color);
+    if (chain.splitTonePreserveLuminance && toned > 0.0)
+        for (auto &channel : color)
+            channel *= luminance / toned;
 }
 
 // A setting as the shaders' float lane holds it.
@@ -118,6 +123,7 @@ ImageControlChain CombinedImageControlChain()
     chain.densityExponent = 1.5;
     chain.splitTonePivot = LaneValue(0.18 * std::exp2(0.4));
     chain.splitToneSmoothness = 0.5;
+    chain.splitTonePreserveLuminance = true;
     chain.splitToneShadowGain = {1.0625, 1.0, 0.875};
     chain.splitToneHighlightGain = {0.9375, 1.0, 1.125};
     return chain;

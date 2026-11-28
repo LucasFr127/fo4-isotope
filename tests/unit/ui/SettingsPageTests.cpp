@@ -128,7 +128,8 @@ void TestColorPageStructure()
         Ids{"saturation-method", "saturation", "color-boost", "highlight-saturation"}));
     FO4HDR_CHECK((colors.RowIds("density") == Ids{"density", "density-range"}));
     FO4HDR_CHECK((colors.RowIds("split-tone") == Ids{"shadow-hue", "shadow-strength",
-        "highlight-hue", "highlight-strength", "split-tone-balance", "split-tone-smoothness"}));
+        "highlight-hue", "highlight-strength", "split-tone-balance", "split-tone-smoothness",
+        "split-tone-preserve-luminance"}));
     // The table draws its rows; hidden rows give Reset all and Revert their reach.
     FO4HDR_CHECK(colors.RowIds("color-balance").empty());
     FO4HDR_CHECK(colors.Group("color-balance").settings.size() == 9);
@@ -211,19 +212,21 @@ void TestOpenDrtRows()
 // that row turns it off.
 void TestDisabledDependents()
 {
-    // Density Range, Balance, Smoothness and Per Hue's Selection are disabled without a note.
+    // Density Range, Balance, Smoothness, Preserve Luminance and Per Hue's Selection are
+    // disabled without a note.
     TestPage colors(BuildColorsPage);
-    constexpr std::string_view shaping[]{
-        "density-range", "split-tone-balance", "split-tone-smoothness"};
+    constexpr std::string_view shaping[]{"density-range", "split-tone-balance",
+        "split-tone-smoothness", "split-tone-preserve-luminance"};
     FO4HDR_CHECK(std::ranges::none_of(shaping,
         [&](auto id) { return colors.Enabled(id) || colors.Noted(id); }));
     colors.draft.densityPercent = 40.0;
     colors.draft.splitTone.highlightStrengthPercent = 20.0;
     FO4HDR_CHECK(std::ranges::all_of(shaping, [&](auto id) { return colors.Enabled(id); }));
-    // Either Strength enables Balance and Smoothness.
+    // Either Strength enables Balance, Smoothness and Preserve Luminance.
     colors.draft.splitTone.highlightStrengthPercent = 0.0;
     colors.draft.splitTone.shadowStrengthPercent = 20.0;
-    FO4HDR_CHECK(colors.Enabled("split-tone-balance") && colors.Enabled("split-tone-smoothness"));
+    FO4HDR_CHECK(colors.Enabled("split-tone-balance") && colors.Enabled("split-tone-smoothness") &&
+        colors.Enabled("split-tone-preserve-luminance"));
 
     TestPage perHue(BuildPerHuePage);
     constexpr std::string_view perHueRows[]{"per-hue-strength",
@@ -268,11 +271,13 @@ void TestResetAllReachesDisabledRows()
     colors.draft.densityRange = 40.0;
     colors.draft.splitTone.balance = -30.0;
     colors.draft.splitTone.smoothnessPercent = 85.0;
+    colors.draft.splitTone.preserveLuminance = true;
     colors.draft.colorBalance[0].slope = 1.2;
     colors.ResetAll();
     FO4HDR_CHECK(colors.draft.densityRange == defaults.densityRange);
     FO4HDR_CHECK(colors.draft.splitTone.balance == defaults.splitTone.balance);
     FO4HDR_CHECK(colors.draft.splitTone.smoothnessPercent == defaults.splitTone.smoothnessPercent);
+    FO4HDR_CHECK(colors.draft.splitTone.preserveLuminance == defaults.splitTone.preserveLuminance);
     FO4HDR_CHECK((colors.draft.colorBalance == defaults.colorBalance));
 }
 

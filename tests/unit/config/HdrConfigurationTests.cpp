@@ -135,7 +135,7 @@ void TestExpectedDefaultConfiguration()
 void TestReleasedConfigurationUpgrade()
 {
     // [General] HostedPresentation, [Performance] RenderPrecision, the AgX Punchy look,
-    // ACES 2's Shadow Lift, the three contrast keys, the Colors page's 19 keys,
+    // ACES 2's Shadow Lift, the three contrast keys, the Colors page's 20 keys,
     // Per Hue's three Selection keys and OpenDRT came after 1.3.2, so every
     // released INI adds them: Look and ShadowLift in both profiles and Punchy's
     // section, its SDR twin without ShoulderPower, the contrast, Colors and
@@ -146,7 +146,7 @@ void TestReleasedConfigurationUpgrade()
     // LookIntensity and Purity, Selective Color's 23 keys, now Per Hue's, and
     // VanillaColorGradingStrength, now both Grade keys, in both profiles.
     auto upgradeRepairs = RepairCounts{};
-    upgradeRepairs[static_cast<std::size_t>(added)] = 2 + 2 + 2 + 11 + 6 + 38 + 6 + 7 + 2 + 6 * 9;
+    upgradeRepairs[static_cast<std::size_t>(added)] = 2 + 2 + 2 + 11 + 6 + 40 + 6 + 7 + 2 + 6 * 9;
     upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =
@@ -561,7 +561,7 @@ void TestColorControlConfiguration()
     FO4HDR_CHECK(value.colorBoostPercent == 30.0);
     FO4HDR_CHECK(value.densityPercent == 40.0);
     FO4HDR_CHECK(value.densityRange == -50.0);
-    FO4HDR_CHECK((value.splitTone == SplitToneSettings{200.0, 25.0, 45.0, 35.0, 10.0, 60.0}));
+    FO4HDR_CHECK((value.splitTone == SplitToneSettings{200.0, 25.0, 45.0, 35.0, 10.0, 60.0, true}));
     FO4HDR_CHECK((value.colorBalance[0] == ColorBalanceChannelSettings{0.01, 1.0, 1.0}));
     FO4HDR_CHECK((value.colorBalance[1] == ColorBalanceChannelSettings{0.0, 1.2, 1.0}));
     FO4HDR_CHECK((value.colorBalance[2] == ColorBalanceChannelSettings{0.0, 1.0, 0.9}));

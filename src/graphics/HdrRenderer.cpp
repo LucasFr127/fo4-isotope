@@ -364,6 +364,7 @@ void SetColorLanes(const HdrSettingsMath& math, OperatorConstants& settings) noe
     settings.splitToneShadowGain = OperatorColorVector(math.splitToneShadowGain);
     settings.splitToneShadowGain[3] = static_cast<float>(math.splitToneSmoothness);
     settings.splitToneHighlightGain = OperatorColorVector(math.splitToneHighlightGain);
+    settings.splitToneHighlightGain[3] = math.splitTonePreserveLuminance ? 1.0F : 0.0F;
     settings.colorBalanceSlope = OperatorColorVector(math.colorBalanceSlope);
     settings.colorBalanceOffset = OperatorColorVector(math.colorBalanceOffset);
     settings.colorBalancePower = OperatorColorVector(math.colorBalancePower);
