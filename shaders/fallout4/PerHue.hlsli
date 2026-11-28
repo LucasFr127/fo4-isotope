@@ -15,9 +15,11 @@
 
 static const float kFo4HdrPerHueNeutralWidth = 0.1f;
 static const float kFo4HdrPerHueMaximumFp16 = 65504.0f;
+// Orange sits at 20 degrees, where orange and skin fall in this hue, rather than the
+// upstream 30, which is amber; Smooth Tetra Skin's own skin-hue setting moves it there.
 static const float2 kFo4HdrPerHueCenters[7] = {
     float2(1.0f, 0.0f),
-    float2(0.8660254038f, 0.5f),
+    float2(0.9396926208f, 0.3420201433f),
     float2(0.5f, 0.8660254038f),
     float2(-0.5f, 0.8660254038f),
     float2(-1.0f, 0.0f),

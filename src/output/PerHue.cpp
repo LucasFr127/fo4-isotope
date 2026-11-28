@@ -29,9 +29,11 @@ constexpr double kNeutralSmoothness{0.1};
 constexpr std::array<double, 3> kImageLuma{0.212500006, 0.715399981, 0.0720999986};
 constexpr double kImagePivot{0.18};
 constexpr double kMaximumFiniteFp16{65504.0};
+// Orange sits at 20 degrees, where orange and skin fall in this hue, rather than the
+// upstream 30, which is amber; Smooth Tetra Skin's own skin-hue setting moves it there.
 constexpr std::array<double, kPerHueRegionCount> kCenters{
     0.0,
-    std::numbers::pi / 6.0,
+    std::numbers::pi / 9.0,
     std::numbers::pi / 3.0,
     2.0 * std::numbers::pi / 3.0,
     std::numbers::pi,

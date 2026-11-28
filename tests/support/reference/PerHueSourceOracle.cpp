@@ -43,8 +43,9 @@ namespace {
 constexpr float kPi{std::numbers::pi_v<float>};
 constexpr float kTwoPi{2.0F * kPi};
 constexpr float kNeutralSmoothness{0.1F};
+// The skin hue at 30 degrees moved by -10, as the upstream skin-hue setting allows.
 constexpr std::array<float, kPerHueRegionCount> kCenters{
-    0.0F, kPi / 6.0F, kPi / 3.0F, 2.0F * kPi / 3.0F, kPi,
+    0.0F, kPi / 6.0F - kPi / 18.0F, kPi / 3.0F, 2.0F * kPi / 3.0F, kPi,
     4.0F * kPi / 3.0F, 5.0F * kPi / 3.0F};
 
 struct Vec3
