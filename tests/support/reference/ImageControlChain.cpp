@@ -22,13 +22,15 @@ void ContainChain(NativeGradeRgb &color)
         channel = std::clamp(channel, 0.0, 65504.0);
 }
 
+// Color Balance's CDL, with Power continuing on its tangent above 1.
 void ApplyChainColorBalance(NativeGradeRgb &color, const ImageControlChain &chain)
 {
     for (std::size_t channel = 0; channel < 3; ++channel)
     {
         double value = color[channel] * chain.slope[channel] + chain.offset[channel];
         if (chain.power[channel] != 1.0 && value > 0.0)
-            value = std::pow(value, chain.power[channel]);
+            value = value > 1.0 ? 1.0 + chain.power[channel] * (value - 1.0)
+                                : std::pow(value, chain.power[channel]);
         color[channel] = value;
     }
     ContainChain(color);

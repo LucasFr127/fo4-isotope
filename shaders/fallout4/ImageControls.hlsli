@@ -102,7 +102,10 @@ float3 Fo4HdrApplyBlacks(float3 color)
 }
 
 // Color Balance: OpenColorIO's no-clamp ASC CDL per channel, slope and offset,
-// then power on positive values.
+// then power on positive values. Above 1, reference white, Power continues on its
+// tangent at 1, as Natron's Grade does with its gamma: a pure power compounds with
+// every stop of an HDR highlight and turns a midtone tint into the opposite tint
+// there, while the tangent keeps that reversal below log2(Power) stops.
 bool Fo4HdrColorBalanceIsNeutral()
 {
     return all(Fo4HdrColorBalanceSlope == 1.0f) && all(Fo4HdrColorBalanceOffset == 0.0f) &&
@@ -114,7 +117,9 @@ float3 Fo4HdrApplyColorBalance(float3 color)
     float3 result = color * Fo4HdrColorBalanceSlope + Fo4HdrColorBalanceOffset;
     [unroll] for (uint channel = 0; channel < 3; ++channel)
         if (Fo4HdrColorBalancePower[channel] != 1.0f && result[channel] > 0.0f)
-            result[channel] = pow(abs(result[channel]), Fo4HdrColorBalancePower[channel]);
+            result[channel] = result[channel] > 1.0f ?
+                1.0f + Fo4HdrColorBalancePower[channel] * (result[channel] - 1.0f) :
+                pow(abs(result[channel]), Fo4HdrColorBalancePower[channel]);
     return Fo4HdrSanitizeImage(result);
 }
 

@@ -35,7 +35,8 @@ struct CdlCase
 };
 
 // OpenColorIO 2.5.2 CDLTransform, CDL_NO_CLAMP, saturation 1, applied to kCdlInputs.
-// The shader then contains negative channels at 0.
+// The shader then contains negative channels at 0, and above reference white its Power
+// continues on its tangent instead; CdlChannel applies both.
 const std::array kCdlCases{
     CdlCase{"slope and power", {1.25F, 0.875F, 1.5F, 0}, {0, 0, 0, 0}, {0.8F, 1.25F, 1, 0},
         {{{0, 0, 0}, {0.130086437, 0.0628995597, 0.375}, {0.394348323, 0.149601206, 0.375},
@@ -154,6 +155,15 @@ void CheckPixelNear(PixelLabel label, const NativeGradeRgb& actual,
     }
 }
 
+// One channel of the expectation from its value after Slope and Offset: OpenColorIO's
+// result up to reference white, contained at 0; above it, Power's tangent at 1, as
+// Natron's Grade continues its gamma.
+[[nodiscard]] double CdlChannel(double ocio, double value, double power)
+{
+    if (power == 1.0 || !(value > 1.0)) return std::max(ocio, 0.0);
+    return 1.0 + power * (value - 1.0);
+}
+
 void CheckColorBalance(const ColorTarget& target)
 {
     for (const auto& test : kCdlCases)
@@ -163,10 +173,16 @@ void CheckColorBalance(const ColorTarget& target)
         settings.colorBalanceOffset = test.offset;
         settings.colorBalancePower = test.power;
         const auto row = RenderColorRow(target, kCdlInputs, settings);
+        const std::array slope{test.slope.red, test.slope.green, test.slope.blue};
+        const std::array offset{test.offset.red, test.offset.green, test.offset.blue};
+        const std::array power{test.power.red, test.power.green, test.power.blue};
         for (std::size_t i = 0; i < kWidth; ++i)
         {
-            NativeGradeRgb expected = test.expected[i];
-            for (auto& channel : expected) channel = std::max(channel, 0.0);
+            const std::array input{kCdlInputs[i].red, kCdlInputs[i].green, kCdlInputs[i].blue};
+            NativeGradeRgb expected{};
+            for (std::size_t channel = 0; channel < 3; ++channel)
+                expected[channel] = CdlChannel(test.expected[i][channel],
+                    input[channel] * slope[channel] + offset[channel], power[channel]);
             CheckPixelNear({test.label, i}, row.actual[i], expected, 2.0e-5);
         }
     }
