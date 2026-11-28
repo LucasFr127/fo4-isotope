@@ -514,13 +514,14 @@ void CheckCombinedOrder(const ColorTarget& target, std::string_view pass)
     return pixels;
 }
 
-// A color brightening from luminance 0.25 to 13.5, across the Highlights band, never
-// comes out darker.
+// A color brightening from luminance 1/32 to about 27 never comes out darker. The range
+// takes even pure blue across Highlight Saturation's band, which its blue channel
+// spans between luminance 0.07 and 0.29.
 void CheckRampNeverFalls(const ColorTarget& target, const ToneMapConstants& settings,
     const NativeGradeRgb& color)
 {
     double highest = 0.0;
-    for (int first = -8; first < 16; first += static_cast<int>(kWidth))
+    for (int first = -20; first < 16; first += static_cast<int>(kWidth))
     {
         const auto row = RenderColorRow(target, LuminanceRampRow(color, first), settings);
         for (std::size_t i = 0; i < kWidth; ++i)

@@ -256,14 +256,14 @@ void CheckContrastSweep(const ContrastTarget& target, const ContrastCase& test)
     }
 }
 
-// Gray from 2^-10 to 2^8, across both masks, must match the model and never fall.
+// Gray from 2^-10 to 2^9.75, across both masks, must match the model and never fall.
 void CheckToneSweep(const ContrastTarget& target, const ToneCase& test)
 {
     auto settings = ImageOnlySettings();
     settings.shadowsEv = test.shadowsEv;
     settings.highlightsEv = test.highlightsEv;
     double highest = 0.0;
-    for (int first = -40; first < 32; first += static_cast<int>(kWidth))
+    for (int first = -40; first <= 32; first += static_cast<int>(kWidth))
     {
         const auto row = RenderContrastRow(target, GraySweepRow(1.0, first), settings);
         for (std::size_t i = 0; i < kWidth; ++i)
