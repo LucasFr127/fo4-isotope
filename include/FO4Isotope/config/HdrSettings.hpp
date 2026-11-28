@@ -176,7 +176,8 @@ inline constexpr double kMaximumHueDegrees{360.0};
 inline constexpr double kDefaultSplitToneShadowHueDegrees{210.0};
 inline constexpr double kDefaultSplitToneHighlightHueDegrees{40.0};
 // At 100% Split Tone tints middle gray to Oklab chroma 0.061 to 0.146 across hues,
-// the range of Unity's strongest split tone, and 0.066 to 0.069 at its default hues.
+// close to the 0.063 to 0.126 of Unity's strongest split tone, and 0.066 to 0.069 at
+// its default hues.
 inline constexpr double kSplitToneSaturationAt100{0.75};
 // Smoothness 50% keeps the four-stop crossover; each end halves or doubles it.
 inline constexpr double kDefaultSplitToneSmoothnessPercent{50.0};

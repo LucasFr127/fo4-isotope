@@ -136,7 +136,7 @@ float Fo4HdrRangeContrastExtent(float stops)
 // the Luminance Qualifier's smoothstep, as OpenColorIO's GradingTone builds its
 // s-contrast from slopes. The curve is that slope's integral, so it rises at every
 // positive slope, where three pivoted curves blended by the same weights fold back
-// below a slope of 0.54.
+// below a slope of 0.54 in the shadows and 0.6 in the highlights.
 float Fo4HdrRangeContrastStops(float stops)
 {
     return stops + (Fo4HdrHighlightContrastSlope - 1.0f) * Fo4HdrRangeContrastExtent(stops) -
