@@ -163,9 +163,9 @@ inline constexpr double kMinimumOpenDrtLookIntensity{0.0};
 inline constexpr double kMaximumOpenDrtLookIntensity{1.0};
 inline constexpr double kMinimumImageAdjustment{-100.0};
 inline constexpr double kMaximumImageAdjustment{100.0};
-// Shadow and Highlight Contrast stop at slope 0.71: at 0.5 their two-stop masks
-// fold the tone curve back.
-inline constexpr double kMinimumRangeContrast{-50.0};
+// Shadow and Highlight Contrast: slopes 2^(value/100), from 0.5 to 2. Their blended
+// slopes keep the tone curve rising across the whole range.
+inline constexpr double kMinimumRangeContrast{-100.0};
 inline constexpr double kMaximumRangeContrast{100.0};
 inline constexpr double kMinimumContrastMidpointEv{-3.0};
 inline constexpr double kMaximumContrastMidpointEv{3.0};

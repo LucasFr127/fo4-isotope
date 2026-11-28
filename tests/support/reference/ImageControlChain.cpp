@@ -34,23 +34,32 @@ void ApplyChainColorBalance(NativeGradeRgb &color, const ImageControlChain &chai
     ContainChain(color);
 }
 
-// The range contrasts, then Contrast, as one scale on luminance.
+// The integral of smoothstep(1, 3, t) from 0 to the given stops.
+[[nodiscard]] double ChainRangeExtent(double stops)
+{
+    const double t = std::clamp((stops - 1.0) / 2.0, 0.0, 1.0);
+    return 2.0 * (t * t * t - t * t * t * t / 2.0) + std::max(stops - 3.0, 0.0);
+}
+
+// The range contrasts' slope blend, then Contrast, as one scale on luminance; one more
+// scalar keeps the largest channel within FP16.
 void ApplyChainContrast(NativeGradeRgb &color, const ImageControlChain &chain)
 {
     const double luminance = ImageControlLuminance(color);
     if (!(luminance > 0.0))
         return;
     const double pivot = chain.pivot;
-    const double stops = std::log2(std::max(luminance / pivot, 1.0e-12));
-    const double shadow = 1.0 - ChainSmoothStep(-3.0, -1.0, stops);
-    const double highlight = ChainSmoothStep(1.0, 3.0, stops);
-    const double ranged = shadow * pivot * std::exp2(stops * chain.shadowContrastSlope) +
-                          highlight * pivot * std::exp2(stops * chain.highlightContrastSlope) +
-                          (1.0 - shadow - highlight) * luminance;
-    const double contrasted =
-        pivot * std::exp2(std::log2(std::max(ranged / pivot, 1.0e-24)) * chain.contrastSlope);
+    const bool ranged = chain.shadowContrastSlope != 1.0 || chain.highlightContrastSlope != 1.0;
+    const double stops = std::log2(std::max(luminance / pivot, ranged ? 1.0e-24 : 1.0e-12));
+    const double shaped = stops + (chain.highlightContrastSlope - 1.0) * ChainRangeExtent(stops) -
+                          (chain.shadowContrastSlope - 1.0) * ChainRangeExtent(-stops);
+    const double contrasted = pivot * std::exp2(shaped * chain.contrastSlope);
     for (auto &channel : color)
         channel *= contrasted / luminance;
+    const double largest = std::max({color[0], color[1], color[2]});
+    if (largest > 65504.0)
+        for (auto &channel : color)
+            channel *= 65504.0 / largest;
     ContainChain(color);
 }
 

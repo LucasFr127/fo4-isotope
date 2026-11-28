@@ -444,9 +444,8 @@ constexpr SettingKey kSettingKeys[]{
         "# Exposure: -4 to 4 EV.",
         "# No ColorGradingMethod or ColorGradingCurve: they apply only to HDR."},
     {"Image", "Contrast", SettingField::contrast, SettingProfile::shared,
-        "# -100 to 100, except ShadowContrast and HighlightContrast: -50 to 100;\n"
-        "# ContrastMidpointEV: -3 to 3 EV; Saturation and HighlightSaturation: 0 to\n"
-        "# 200 percent."},
+        "# -100 to 100, except ContrastMidpointEV: -3 to 3 EV, and Saturation and\n"
+        "# HighlightSaturation: 0 to 200 percent."},
     {"Image", "ShadowContrast", SettingField::shadowContrast, SettingProfile::shared},
     {"Image", "HighlightContrast", SettingField::highlightContrast, SettingProfile::shared},
     {"Image", "ContrastMidpointEV", SettingField::contrastMidpointEv, SettingProfile::shared},

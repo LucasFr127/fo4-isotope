@@ -1006,7 +1006,7 @@ void TestConfigurationRangeRepairs()
     for (const auto keyValue : {
              "VideoWhiteNits=79",
              "Contrast=-101",
-             "ShadowContrast=-51",
+             "ShadowContrast=-101",
              "HighlightContrast=101",
              "ContrastMidpointEV=nan",
              "ContrastMidpointEV=3.01",

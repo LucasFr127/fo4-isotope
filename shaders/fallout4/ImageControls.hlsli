@@ -21,7 +21,8 @@
 // Upstream: thatcherfreeman/utility-dctls@e78315c3600e23409f0f0cd7e1212af73323cbcb
 // Effects/Subtractive Saturation.dctl and Operations/Luminance Qualifier.dctl.
 // Modification: Density uses the largest-channel norm and one exponent; the stop
-// masks sit around 0.18, the Contrast Midpoint or the Split Tone pivot.
+// masks sit around 0.18, the Contrast Midpoint or the Split Tone pivot, and shape
+// Shadows and Highlights.
 #ifndef FO4HDR_IMAGE_CONTROLS_HLSLI
 #define FO4HDR_IMAGE_CONTROLS_HLSLI
 
@@ -32,6 +33,12 @@ static const float3 kBt709Luma =
 static const float kFo4HdrImagePivot = 0.18f;
 static const float kFo4HdrMaximumFiniteFp16 = 65504.0f;
 static const uint kFo4HdrSaturationPerceptual = 1u;
+// The Shadows mask in stops of luminance: log2(0.02) to log2(0.18).
+static const float kFo4HdrShadowMaskStartStops = -5.64385619f;
+static const float kFo4HdrShadowMaskEndStops = -2.47393119f;
+// The Highlights mask from luminance 1 to 16. Taking 2 EV out of a band W stops wide
+// keeps a smoothstep's curve rising only while W is at least 1.5 times the EV.
+static const float kFo4HdrHighlightMaskEndStops = 4.0f;
 
 float Fo4HdrSanitizeImageChannel(float value)
 {
@@ -56,9 +63,15 @@ float3 Fo4HdrSanitizeImage(float3 value)
 
 float3 Fo4HdrScaleLuminance(float3 color, float scale)
 {
-    // A common scale preserves channel ratios until per-channel FP16
-    // containment is needed; values are not clipped to the SDR [0,1] range.
-    return Fo4HdrSanitizeImage(color * max(scale, 0.0f));
+    // A common scale preserves channel ratios; values are not clipped to the SDR
+    // [0,1] range. Past FP16's largest value one more scalar brings the brightest
+    // channel down to it, since clamping channels one by one turns the hue toward
+    // white. An infinite channel is left to the per-channel containment.
+    float3 scaled = color * max(scale, 0.0f);
+    const float largest = max(scaled.r, max(scaled.g, scaled.b));
+    if (largest > kFo4HdrMaximumFiniteFp16 && largest <= 3.402823466e+38f)
+        scaled *= kFo4HdrMaximumFiniteFp16 / largest;
+    return Fo4HdrSanitizeImage(scaled);
 }
 
 float3 Fo4HdrSetLuminance(float3 color, float targetLuminance)
@@ -105,57 +118,59 @@ float3 Fo4HdrApplyColorBalance(float3 color)
     return Fo4HdrSanitizeImage(result);
 }
 
-// Shadow and Highlight Contrast give luminance more than a stop below and above
-// the pivot its own pivoted power, faded in over two stops: OpenColorIO's linear
-// contrast with a stop qualifier.
-float Fo4HdrRangeContrastLuminance(float luminance, float pivot)
+// The area under smoothstep(1, 3, t) from t = 0 to the given stops: none up to 1,
+// the smoothstep's integral to 3, then one more per stop.
+float Fo4HdrRangeContrastExtent(float stops)
 {
-    // The floor sits below every ratio an FP16 scene value reaches, even at a +3 EV
-    // pivot; only Color Balance can push a pixel further down, where it goes flat.
-    const float stops = log2(max(luminance / pivot, 1.0e-12f));
-    const float shadowWeight = 1.0f - smoothstep(-3.0f, -1.0f, stops);
-    const float highlightWeight = smoothstep(1.0f, 3.0f, stops);
-    const float shadowLuminance = pivot * exp2(stops * Fo4HdrShadowContrastSlope);
-    const float highlightLuminance = pivot * exp2(stops * Fo4HdrHighlightContrastSlope);
-    return shadowWeight * shadowLuminance + highlightWeight * highlightLuminance +
-        (1.0f - shadowWeight - highlightWeight) * luminance;
+    const float t = saturate((stops - 1.0f) * 0.5f);
+    return 2.0f * t * t * t * (1.0f - 0.5f * t) + max(stops - 3.0f, 0.0f);
 }
 
-// Shadows, Highlights, the range contrasts and Contrast.
+// Shadow and Highlight Contrast set the slope of the luminance curve in stops around
+// the pivot: 1 within a stop of it, the range slope beyond 3 stops, mixed between by
+// the Luminance Qualifier's smoothstep, as OpenColorIO's GradingTone builds its
+// s-contrast from slopes. The curve is that slope's integral, so it rises at every
+// positive slope, where three pivoted curves blended by the same weights fold back
+// below a slope of 0.54.
+float Fo4HdrRangeContrastStops(float stops)
+{
+    return stops + (Fo4HdrHighlightContrastSlope - 1.0f) * Fo4HdrRangeContrastExtent(stops) -
+        (Fo4HdrShadowContrastSlope - 1.0f) * Fo4HdrRangeContrastExtent(-stops);
+}
+
+// Shadows, Highlights, the range contrasts and Contrast. Shadows changes luminance
+// below 0.18, fully below 0.02, and Highlights from 1 up, fully above 16, with
+// smoothsteps in stops: one in linear luminance rises so steeply per stop that the
+// EV gain outruns the input and brighter pixels come out darker.
 float3 Fo4HdrApplyTonalControls(float3 color)
 {
-    float luminance = dot(color, kBt709Luma);
+    float stops = log2(max(dot(color, kBt709Luma), 1.0e-6f));
     const float shadowMask = 1.0f - smoothstep(
-        0.02f, kFo4HdrImagePivot, luminance);
+        kFo4HdrShadowMaskStartStops, kFo4HdrShadowMaskEndStops, stops);
     color = Fo4HdrScaleLuminance(
         color, exp2(Fo4HdrShadowsEv * shadowMask));
 
-    luminance = dot(color, kBt709Luma);
-    const float highlightMask = smoothstep(1.0f, 4.0f, luminance);
+    stops = log2(max(dot(color, kBt709Luma), 1.0e-6f));
+    const float highlightMask = smoothstep(0.0f, kFo4HdrHighlightMaskEndStops, stops);
     color = Fo4HdrScaleLuminance(
         color, exp2(Fo4HdrHighlightsEv * highlightMask));
 
-    luminance = dot(color, kBt709Luma);
+    const float luminance = dot(color, kBt709Luma);
     if (luminance > 0.0f)
     {
-        // Contrast Midpoint moves the pivot; Contrast applies to the range
-        // contrasts' result, which neutral slopes leave untouched.
+        // Contrast Midpoint moves the pivot; Contrast scales the range contrasts'
+        // stops, which neutral slopes leave untouched. The floors sit below every
+        // ratio an FP16 scene value reaches, so the darkest pixels keep falling unless
+        // Color Balance pushes them further down. At their lowest slopes Shadow
+        // Contrast and Contrast each halve the stops below the pivot, so the range
+        // step floors at 1e-24, which still ends below a millionth of the pivot.
         const float pivot = Fo4HdrContrastPivot;
-        float ranged = luminance;
-        // Below every ratio an FP16 scene value reaches, so the darkest pixels keep
-        // falling unless Color Balance pushes them further down.
-        float floorRatio = 1.0e-12f;
-        [branch] if (Fo4HdrShadowContrastSlope != 1.0f ||
-            Fo4HdrHighlightContrastSlope != 1.0f)
-        {
-            ranged = Fo4HdrRangeContrastLuminance(luminance, pivot);
-            // The range step reaches its 1e-12 floor to the power of its slope, at
-            // most 2, so Contrast floors below that.
-            floorRatio = 1.0e-24f;
-        }
-        const float contrastedLuminance = pivot * exp2(
-            log2(max(ranged / pivot, floorRatio)) * Fo4HdrContrastSlope);
-        color = Fo4HdrSetLuminance(color, contrastedLuminance);
+        const bool ranged = Fo4HdrShadowContrastSlope != 1.0f ||
+            Fo4HdrHighlightContrastSlope != 1.0f;
+        float shaped = log2(max(luminance / pivot, ranged ? 1.0e-24f : 1.0e-12f));
+        [branch] if (ranged)
+            shaped = Fo4HdrRangeContrastStops(shaped);
+        color = Fo4HdrSetLuminance(color, pivot * exp2(shaped * Fo4HdrContrastSlope));
     }
     return color;
 }

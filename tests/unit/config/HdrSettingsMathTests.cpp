@@ -581,7 +581,7 @@ void TestAdjustedSettingsMath()
     HdrSettings adjusted{};
     adjusted.exposureEv = 4.0;
     adjusted.contrast = 100.0;
-    adjusted.shadowContrast = -50.0;
+    adjusted.shadowContrast = -100.0;
     adjusted.highlightContrast = 100.0;
     adjusted.contrastMidpointEv = 1.0;
     adjusted.blacks = 100.0;
@@ -597,7 +597,7 @@ void TestAdjustedSettingsMath()
     const auto adjustedMath = DeriveHdrSettingsMath(adjusted);
     FO4HDR_CHECK(adjustedMath.sceneExposureMultiplier == 16.0);
     FO4HDR_CHECK(adjustedMath.contrastSlope == 2.0);
-    FO4HDR_CHECK(test::Approx(adjustedMath.shadowContrastSlope, std::sqrt(0.5), 1.0e-15));
+    FO4HDR_CHECK(adjustedMath.shadowContrastSlope == 0.5);
     FO4HDR_CHECK(adjustedMath.highlightContrastSlope == 2.0);
     FO4HDR_CHECK(adjustedMath.contrastPivot == 0.36);
     FO4HDR_CHECK(adjustedMath.blacksStrength == 0.75);
@@ -909,7 +909,7 @@ void TestContrastValidation()
     using Error = HdrSettingsValidationError;
     struct Case { double HdrSettings::* member; double invalid; Error expected; };
     for (const auto& [member, invalid, expected] : {
-             Case{&HdrSettings::shadowContrast, -50.01, Error::shadowContrastOutOfRange},
+             Case{&HdrSettings::shadowContrast, -100.01, Error::shadowContrastOutOfRange},
              Case{&HdrSettings::highlightContrast, 100.01, Error::highlightContrastOutOfRange},
              Case{&HdrSettings::contrastMidpointEv, std::numeric_limits<double>::quiet_NaN(),
                  Error::contrastMidpointOutOfRange}})
