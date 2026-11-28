@@ -3,9 +3,10 @@
 // Copyright Lucas Farias
 // Upstream: thatcherfreeman/utility-dctls@a495531de3e4704a0a6e0113daa69be303172ed0/Effects/Smooth Tetra Skin.dctl
 // Linear-only bounded adaptation for FO4Isotope. Hue Range sets the Polar
-// Smoothness, and the Saturation and Value Masks blend the result with its input.
-// The cylindrical conversion is attributed by the upstream source to Juan Pablo
-// Zambrano.
+// Smoothness, Brightness weighs its stops by chroma squared without the neutral
+// plane, the result keeps the input's luminance times Brightness's gain, and the
+// Saturation and Value Masks blend the result with its input. The cylindrical
+// conversion is attributed by the upstream source to Juan Pablo Zambrano.
 // Upstream: thatcherfreeman/utility-dctls@e78315c3600e23409f0f0cd7e1212af73323cbcb/Operations/Luminance Qualifier.dctl
 // Modification: its smoothstep in stops, four stops wide around 0.18, is the Value Mask.
 #ifndef FO4HDR_PER_HUE_HLSLI
@@ -38,7 +39,11 @@ float4 Fo4HdrPerHueRegion(uint index)
     return Fo4HdrPerHueMagenta;
 }
 
-float3 Fo4HdrPerHueAdjustment(float2 hueDirection, float saturation)
+// Brightness weighs its stops by chroma, (max - min) / max, squared: Jed Smith's
+// n6_chroma_value chroma strength at its default. It is full on every pure hue, where the
+// upstream saturation weight gave pure secondaries half, and flat at gray, so this lane
+// needs no neutral plane.
+float3 Fo4HdrPerHueAdjustment(float2 hueDirection, float saturation, float chroma)
 {
     float exponents[7];
     float maximumExponent = -3.402823466e+38f;
@@ -75,8 +80,7 @@ float3 Fo4HdrPerHueAdjustment(float2 hueDirection, float saturation)
         hueDirection.x * cosine - hueDirection.y * sine,
         hueDirection.y * cosine + hueDirection.x * sine);
     const float outputSaturation = saturation * adjustment.y;
-    return float3(outputDirection * outputSaturation,
-        clamp(saturation, 0.0f, 2.0f) * adjustment.z);
+    return float3(outputDirection * outputSaturation, chroma * chroma * adjustment.z);
 }
 
 // How much of one mask's selection applies: none at 0, all of it at 1 or -1.
@@ -100,7 +104,11 @@ float Fo4HdrPerHueSelectionWeight(float3 color)
 
 float3 Fo4HdrApplyPerHue(float3 inputColor)
 {
+    // Like the CPU reference, leave grays and colors with a negative channel alone: the
+    // SDR path can pass raw scene values through neutral image controls, and a negative
+    // luminance target would turn the result black.
     if (Fo4HdrPerHueActive == 0u ||
+        min(inputColor.r, min(inputColor.g, inputColor.b)) < 0.0f ||
         (inputColor.r == inputColor.g && inputColor.g == inputColor.b))
         return inputColor;
 
@@ -120,14 +128,14 @@ float3 Fo4HdrApplyPerHue(float3 inputColor)
     const float2 hueDirection = chroma / chromaLength;
     const float saturation = chromaLength / 3.0f;
 
-    const float3 unsmooth = Fo4HdrPerHueAdjustment(
-        hueDirection, saturation);
+    const float3 unsmooth = Fo4HdrPerHueAdjustment(hueDirection, saturation,
+        1.0f - min(normalized.r, min(normalized.g, normalized.b)));
     const float2 inputAb = hueDirection * saturation;
-    const float3 plane = Fo4HdrPerHuePlaneA.xyz * inputAb.x +
-        Fo4HdrPerHuePlaneB.xyz * inputAb.y;
+    const float2 plane = Fo4HdrPerHuePlaneA.xy * inputAb.x +
+        Fo4HdrPerHuePlaneB.xy * inputAb.y;
     const float bump = exp2(-saturation * saturation /
         (kFo4HdrPerHueNeutralWidth * kFo4HdrPerHueNeutralWidth));
-    const float3 outputAbz = lerp(unsmooth, plane, bump);
+    const float3 outputAbz = float3(lerp(unsmooth.xy, plane, bump), unsmooth.z);
     const float outputMean = mean * exp2(outputAbz.z);
     // outputAbz.xy already contains direction times saturation. Retain it
     // directly to avoid a normalize/rescale round trip near zero RGB channels.
@@ -151,6 +159,13 @@ float3 Fo4HdrApplyPerHue(float3 inputColor)
     result *= inputScale;
     if (any(result != result) || any(abs(result) > 3.402823466e+38f))
         return inputColor;
+    // Hue and Saturation keep luminance, as OpenColorIO's GradingHueCurve does, and
+    // Brightness scales it by its gain; the opponent plane alone keeps the RGB mean, which
+    // brightened desaturated blues by more than a stop. One positive scale keeps the hue
+    // and the nonnegative channels.
+    const float resultLuminance = dot(result, kBt709Luma);
+    if (resultLuminance > 0.0f)
+        result *= dot(inputColor, kBt709Luma) * (outputMean / mean) / resultLuminance;
     const float maximum = max(result.r, max(result.g, result.b));
     if (maximum > kFo4HdrPerHueMaximumFp16)
         result *= kFo4HdrPerHueMaximumFp16 / maximum;

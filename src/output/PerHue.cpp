@@ -5,7 +5,9 @@
 // Adapted for FO4Isotope: linear input only, fixed bounded hue centers,
 // shared stabilized weights, CPU-prepared neutral planes, and HDR-domain
 // finite/negative-channel containment. Hue Range sets the Polar Smoothness,
-// and the Saturation and Value Masks blend the result with its input.
+// Brightness weighs its stops by chroma squared without the neutral plane, the
+// result keeps the input's luminance times Brightness's gain, and the Saturation
+// and Value Masks blend the result with its input.
 // Cylindrical conversion in the upstream source is attributed there to Juan
 // Pablo Zambrano.
 // Upstream: thatcherfreeman/utility-dctls@e78315c3600e23409f0f0cd7e1212af73323cbcb/Operations/Luminance Qualifier.dctl
@@ -29,6 +31,9 @@ constexpr double kNeutralSmoothness{0.1};
 constexpr std::array<double, 3> kImageLuma{0.212500006, 0.715399981, 0.0720999986};
 constexpr double kImagePivot{0.18};
 constexpr double kMaximumFiniteFp16{65504.0};
+// Hue and saturation need the neutral plane; Brightness's chroma-squared weight is
+// already flat at gray.
+constexpr std::size_t kPlaneLanes{2};
 // Orange sits at 20 degrees, where orange and skin fall in this hue, rather than the
 // upstream 30, which is amber; Smooth Tetra Skin's own skin-hue setting moves it there.
 constexpr std::array<double, kPerHueRegionCount> kCenters{
@@ -74,6 +79,8 @@ constexpr std::array<double, kPerHueRegionCount> kCenters{
     return exponents;
 }
 
+// The output A and B at a hue and saturation, and the hue's Brightness in stops for a
+// fully saturated color.
 [[nodiscard]] std::array<double, 3> Unsmooth(
     double hue, double saturation,
     const PerHuePrepared& prepared) noexcept
@@ -91,8 +98,7 @@ constexpr std::array<double, kPerHueRegionCount> kCenters{
     const auto outputHue = hue + hueAdjustment;
     const auto outputSaturation = saturation * saturationMultiplier;
     return {std::cos(outputHue) * outputSaturation,
-        std::sin(outputHue) * outputSaturation,
-        std::clamp(saturation, 0.0, 2.0) * gainStops};
+        std::sin(outputHue) * outputSaturation, gainStops};
 }
 
 [[nodiscard]] bool Finite(PerHueRgb value) noexcept
@@ -124,8 +130,8 @@ struct NeutralPlaneFit
     double sumXx{};
     double sumXy{};
     double sumYy{};
-    std::array<double, 3> sumXz{};
-    std::array<double, 3> sumYz{};
+    std::array<double, kPlaneLanes> sumXz{};
+    std::array<double, kPlaneLanes> sumYz{};
 
     void AddSample(double hue, const PerHuePrepared& prepared) noexcept
     {
@@ -135,7 +141,7 @@ struct NeutralPlaneFit
         sumXx += x * x;
         sumXy += x * y;
         sumYy += y * y;
-        for (std::size_t lane = 0; lane < 3; ++lane) {
+        for (std::size_t lane = 0; lane < kPlaneLanes; ++lane) {
             sumXz[lane] += x * output[lane];
             sumYz[lane] += y * output[lane];
         }
@@ -147,7 +153,7 @@ struct NeutralPlaneFit
         if (!(std::abs(denominator) > 1.0e-12) ||
             !std::isfinite(denominator))
             return false;
-        for (std::size_t lane = 0; lane < 3; ++lane) {
+        for (std::size_t lane = 0; lane < kPlaneLanes; ++lane) {
             prepared.planeA[lane] =
                 (sumYy * sumXz[lane] - sumXy * sumYz[lane]) / denominator;
             prepared.planeB[lane] =
@@ -171,13 +177,28 @@ struct CylindricalColor
     double mean{};
     double hue{};
     double saturation{};
+    // (max - min) / max, which weighs Brightness.
+    double chroma{};
 };
 
+[[nodiscard]] double Mean(PerHueRgb value) noexcept
+{
+    return (value.red + value.green + value.blue) / 3.0;
+}
+
+[[nodiscard]] double Luminance(PerHueRgb value) noexcept
+{
+    return kImageLuma[0] * value.red + kImageLuma[1] * value.green +
+        kImageLuma[2] * value.blue;
+}
+
+// The input is normalized by its largest channel.
 [[nodiscard]] bool ToCylindrical(
     PerHueRgb normalized, CylindricalColor& color) noexcept
 {
-    color.mean = (normalized.red + normalized.green + normalized.blue) / 3.0;
+    color.mean = Mean(normalized);
     if (!(color.mean > 0.0) || !std::isfinite(color.mean)) return false;
+    color.chroma = 1.0 - std::min({normalized.red, normalized.green, normalized.blue});
     const auto a = normalized.red - 0.5 * normalized.green -
         0.5 * normalized.blue;
     const auto b = std::sqrt(3.0) * 0.5 *
@@ -193,15 +214,15 @@ struct CylindricalColor
     const auto unsmooth = Unsmooth(color.hue, color.saturation, prepared);
     const auto x = std::cos(color.hue) * color.saturation;
     const auto y = std::sin(color.hue) * color.saturation;
-    std::array<double, 3> plane{};
-    for (std::size_t lane = 0; lane < 3; ++lane)
-        plane[lane] = prepared.planeA[lane] * x +
-            prepared.planeB[lane] * y;
     const auto bump = std::exp2(-color.saturation * color.saturation /
         (kNeutralSmoothness * kNeutralSmoothness));
     std::array<double, 3> outputAbz{};
-    for (std::size_t lane = 0; lane < 3; ++lane)
-        outputAbz[lane] = std::lerp(unsmooth[lane], plane[lane], bump);
+    for (std::size_t lane = 0; lane < kPlaneLanes; ++lane)
+        outputAbz[lane] = std::lerp(unsmooth[lane],
+            prepared.planeA[lane] * x + prepared.planeB[lane] * y, bump);
+    // Jed Smith's n6_chroma_value chroma strength at its default: full on every pure
+    // hue, where the upstream saturation weight gave pure secondaries half.
+    outputAbz[2] = color.chroma * color.chroma * unsmooth[2];
     const auto outputMean = color.mean * std::exp2(outputAbz[2]);
     // The Cartesian chroma already contains direction times saturation.
     // Avoid reconstructing polar coordinates before forming small RGB values.
@@ -227,15 +248,32 @@ struct CylindricalColor
     return true;
 }
 
+// Hue and Saturation keep luminance, as OpenColorIO's GradingHueCurve does, and
+// Brightness scales it by its gain; the opponent plane alone keeps the RGB mean, which
+// brightened desaturated blues by more than a stop. One positive scale keeps the hue
+// and the nonnegative channels.
+void KeepLuminance(PerHueRgb& result, double target) noexcept
+{
+    const auto luminance = Luminance(result);
+    if (!(luminance > 0.0)) return;
+    const auto factor = target / luminance;
+    result.red *= factor;
+    result.green *= factor;
+    result.blue *= factor;
+}
+
 [[nodiscard]] PerHueRgb RestoreScaleAndContain(
     PerHueRgb result, double scale, PerHueRgb input) noexcept
 {
     if (!Finite(result)) return input;
+    // The rebuilt mean is the input's times Brightness's gain, and the contraction keeps it.
+    const auto gain = Mean(result) * scale / Mean(input);
     if (!ContractNegativeChannels(result)) return input;
     result.red *= scale;
     result.green *= scale;
     result.blue *= scale;
     if (!Finite(result)) return input;
+    KeepLuminance(result, Luminance(input) * gain);
     const auto maximum = std::max({result.red, result.green, result.blue});
     if (maximum > kMaximumFiniteFp16) {
         // Aim one binary64 step below the FP16 ceiling so multiplication
@@ -276,9 +314,7 @@ struct Mask
 {
     const auto largest = std::max({input.red, input.green, input.blue});
     const auto smallest = std::min({input.red, input.green, input.blue});
-    const auto luminance = kImageLuma[0] * input.red + kImageLuma[1] * input.green +
-        kImageLuma[2] * input.blue;
-    const auto stops = std::log2(std::max(luminance / kImagePivot, 1.0e-6));
+    const auto stops = std::log2(std::max(Luminance(input) / kImagePivot, 1.0e-6));
     return MaskWeight({SmoothUnit((largest - smallest) / largest), prepared.saturationMask}) *
         MaskWeight({SmoothUnit((stops + 2.0) / 4.0), prepared.valueMask});
 }

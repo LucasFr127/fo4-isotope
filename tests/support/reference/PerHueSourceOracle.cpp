@@ -5,7 +5,9 @@
 // The upstream cylindrical conversion is attributed there to Juan Pablo
 // Zambrano. This oracle intentionally retains separate interpolation passes
 // and a per-evaluation plane fit so it remains independent of the optimized
-// production preparation path.
+// production preparation path. It carries production's documented modifications:
+// Orange's center, Brightness weighed by chroma squared without the plane, and the
+// input's luminance kept times Brightness's gain.
 
 // MIT License
 //
@@ -85,10 +87,15 @@ struct Vec3
     const auto outputHue = hue + Interpolate(hue, prepared, 0);
     const auto outputSaturation =
         saturation * Interpolate(hue, prepared, 1);
+    // The gain lane is the hue's Brightness at full chroma; Apply weighs it.
     return {std::cos(outputHue) * outputSaturation,
         std::sin(outputHue) * outputSaturation,
-        std::clamp(saturation, 0.0F, 2.0F) *
-            Interpolate(hue, prepared, 2)};
+        Interpolate(hue, prepared, 2)};
+}
+
+[[nodiscard]] float Luminance(float red, float green, float blue) noexcept
+{
+    return 0.212500006F * red + 0.715399981F * green + 0.0720999986F * blue;
 }
 
 [[nodiscard]] Vec3 MeanPlane(
@@ -150,20 +157,26 @@ struct Vec3
     const auto plane = MeanPlane(hue, saturation, prepared);
     const auto bump = std::exp2(-saturation * saturation /
         (kNeutralSmoothness * kNeutralSmoothness));
+    const auto largest = std::max({red, green, blue});
+    const auto chroma = (largest - std::min({red, green, blue})) / largest;
     const Vec3 outputAbz{
         std::lerp(unsmooth.x, plane.x, bump),
         std::lerp(unsmooth.y, plane.y, bump),
-        std::lerp(unsmooth.z, plane.z, bump)};
+        chroma * chroma * unsmooth.z};
     const auto outputHue = Wrap(std::atan2(outputAbz.y, outputAbz.x));
     const auto outputSaturation = std::hypot(outputAbz.x, outputAbz.y);
-    const auto outputMean = mean * std::exp2(outputAbz.z);
+    const auto gain = std::exp2(outputAbz.z);
+    const auto outputMean = mean * gain;
     const auto radial = outputMean * outputSaturation;
-    return {
+    const Vec3 output{
         outputMean + 2.0F * radial * std::cos(outputHue),
         outputMean - radial * std::cos(outputHue) +
             std::sqrt(3.0F) * radial * std::sin(outputHue),
         outputMean - radial * std::cos(outputHue) -
             std::sqrt(3.0F) * radial * std::sin(outputHue)};
+    const auto keep = Luminance(red, green, blue) * gain /
+        Luminance(output.x, output.y, output.z);
+    return {output.x * keep, output.y * keep, output.z * keep};
 }
 
 }  // namespace fo4hdr::tests::smooth_tetra_oracle

@@ -424,6 +424,68 @@ void TestPerHueInvalidInputs(PerHuePrepared& prepared)
     FO4HDR_CHECK(result.blue == input.blue);
     }}
 
+[[nodiscard]] double PerHueLuminance(PerHueRgb value)
+{
+    return 0.212500006 * value.red + 0.715399981 * value.green + 0.0720999986 * value.blue;
+}
+
+// Hue and Saturation keep luminance at every exposure; keeping the RGB mean instead
+// brightened pure blue at 50% Saturation by 1.35 stops.
+void TestPerHueKeepsLuminance(PerHuePrepared& prepared)
+{
+    struct Case
+    {
+        std::size_t region;
+        PerHueRegionSettings adjustment;
+        PerHueRgb input;
+    };
+    constexpr std::array cases{Case{5, {0.0, 50.0, 0.0}, {0.0, 0.0, 1.0}},
+        Case{6, {0.0, 50.0, 0.0}, {1.0, 0.0, 1.0}}, Case{5, {0.0, 150.0, 0.0}, {0.5, 0.5, 1.0}},
+        Case{0, {10.0, 100.0, 0.0}, {1.0, 0.0, 0.0}}, Case{3, {-10.0, 130.0, 0.0}, {0.2, 0.9, 0.3}}};
+    for (const auto& [region, adjustment, input] : cases)
+    {
+        PerHueSettings settings{};
+        settings.enabled = true;
+        settings.regions[region] = adjustment;
+        FO4HDR_CHECK(PreparePerHue(settings, prepared));
+        for (const auto scale : {0.18, 4.0, 1000.0})
+        {
+            const PerHueRgb scaled{input.red * scale, input.green * scale, input.blue * scale};
+            const auto output = ApplyPerHue(scaled, prepared);
+            FO4HDR_CHECK(output.red != scaled.red || output.blue != scaled.blue);
+            FO4HDR_CHECK(test::Approx(PerHueLuminance(output), PerHueLuminance(scaled), 1.0e-12));
+        }
+    }
+}
+
+// Brightness scales luminance by 2^(chroma^2 * stops): a region at +100 lifts its own pure
+// hue by the region's weight at its center, secondaries included, and spares near grays.
+void TestPerHueBrightnessReach(PerHuePrepared& prepared)
+{
+    constexpr std::array centers{0.0, 20.0, 60.0, 120.0, 180.0, 240.0, 300.0};
+    constexpr std::array<std::pair<std::size_t, PerHueRgb>, 6> pureHues{{{0, {1.0, 0.0, 0.0}},
+        {2, {1.0, 1.0, 0.0}}, {3, {0.0, 1.0, 0.0}}, {4, {0.0, 1.0, 1.0}},
+        {5, {0.0, 0.0, 1.0}}, {6, {1.0, 0.0, 1.0}}}};
+    for (const auto& [region, input] : pureHues)
+    {
+        PerHueSettings settings{};
+        settings.enabled = true;
+        settings.regions[region].brightness = 100.0;
+        FO4HDR_CHECK(PreparePerHue(settings, prepared));
+        double weightSum{};
+        for (const auto center : centers)
+            weightSum += std::exp(kDefaultPerHuePolarSmoothness *
+                std::cos((centers[region] - center) * std::numbers::pi / 180.0));
+        const auto output = ApplyPerHue(input, prepared);
+        FO4HDR_CHECK(test::Approx(std::log2(PerHueLuminance(output) / PerHueLuminance(input)),
+            std::exp(kDefaultPerHuePolarSmoothness) / weightSum, 1.0e-12));
+        const PerHueRgb nearGray{
+            0.18 + 0.0018 * input.red, 0.18 + 0.0018 * input.green, 0.18 + 0.0018 * input.blue};
+        FO4HDR_CHECK(std::abs(std::log2(PerHueLuminance(ApplyPerHue(nearGray, prepared)) /
+            PerHueLuminance(nearGray))) < 1.0e-4);
+    }
+}
+
 void TestPerHueMathAndPersistence()
 {
     PerHueSettings settings{};
@@ -449,6 +511,8 @@ void TestPerHueMathAndPersistence()
     TestPerHueMixedParity(prepared);
     TestPerHueEndpointGuards(prepared);
     TestPerHueInvalidInputs(prepared);
+    TestPerHueKeepsLuminance(prepared);
+    TestPerHueBrightnessReach(prepared);
 }
 
 }  // namespace fo4hdr::tests

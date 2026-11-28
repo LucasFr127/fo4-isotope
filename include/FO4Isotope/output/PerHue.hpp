@@ -63,7 +63,8 @@ struct PerHuePrepared
     // Per region: folded hue radians, saturation multiplier, gain stops.
     std::array<std::array<double, 3>,
         kPerHueRegionCount> regions{};
-    // Three simultaneous origin-constrained planes: output AB and gain.
+    // Origin-constrained planes for output A and B. The gain lane stays zero: its
+    // chroma-squared weight is already flat at gray.
     std::array<double, 3> planeA{};
     std::array<double, 3> planeB{};
 };
