@@ -253,7 +253,7 @@ constexpr SettingsTable<PerHueRegionSettings, kPerHueRegionCount, 3> kHueTable{
             &PerHueRegionSettings::saturationPercent,
             {50.0, 150.0, "%.0f%%", 1.0, Publish::whileDragging}, 0.1F},
         {"brightness", "Brightness",
-            "This color's brightness, by up to one stop. Gray stays unchanged.",
+            "This color's brightness. Saturated colors change most, and gray stays unchanged.",
             &PerHueRegionSettings::brightness,
             {-100.0, 100.0, "%+.0f", 1.0, Publish::whileDragging}, 0.1F}}},
     [](HdrSettings& settings) -> std::array<PerHueRegionSettings, kPerHueRegionCount>& {
