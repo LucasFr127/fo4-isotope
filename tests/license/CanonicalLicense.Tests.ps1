@@ -16,6 +16,30 @@ function Assert-Fo4HdrImageControlRejects([string]$Change) {
     if (-not $rejected) { throw "The image-control authority accepted a changed $Change." }
 }
 
+# The spektrafilm pins accept the lock and notices as they are and reject any change.
+function Test-Fo4HdrSpektrafilmToneMapperAuthorities([string]$LockText, [string]$NoticesSource) {
+    $script:noticesText = $NoticesSource
+    $script:lock = $LockText | ConvertFrom-Json
+    Assert-Fo4HdrSpektrafilmToneMapperAuthorities
+    foreach ($case in @("module", "data", "dataLicense", "spektraLab", "colour", "attribution")) {
+        $script:lock = $LockText | ConvertFrom-Json
+        $script:noticesText = $NoticesSource
+        switch ($case) {
+            "module" { $script:lock.spektrafilm.sourceFiles[0].sha256 = "0" * 64 }
+            "data" { $script:lock.spektrafilm.dataFiles[0].sha256 = "0" * 64 }
+            "dataLicense" { $script:lock.spektrafilm.dataLicense = "CC-BY-4.0" }
+            "spektraLab" { $script:lock.spektraLab.sourceCommit = "0" * 40 }
+            "colour" { $script:lock.colourScience.version = "0.4.8" }
+            "attribution" {
+                $script:noticesText = $NoticesSource.Replace("Derived from spektrafilm by Andrea Volpato", "")
+            }
+        }
+        $rejected = $false
+        try { Assert-Fo4HdrSpektrafilmToneMapperAuthorities } catch { $rejected = $true }
+        if (-not $rejected) { throw "The spektrafilm authorities accepted a changed $case." }
+    }
+}
+
 # The OpenDRT pin accepts the lock and notice as they are and rejects any change.
 function Test-Fo4HdrOpenDrtAuthority([string]$LockText, [string]$NoticesSource) {
     $script:noticesText = $NoticesSource
@@ -107,6 +131,7 @@ try {
     }
 
     Test-Fo4HdrOpenDrtAuthority $lockText $noticesSource
+    Test-Fo4HdrSpektrafilmToneMapperAuthorities $lockText $noticesSource
 }
 finally {
     if (Test-Path -LiteralPath $tempRoot) {

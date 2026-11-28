@@ -282,6 +282,106 @@ function Assert-Fo4HdrOpenDrtAuthority {
         "OpenDRT v1.1.0, written by Jed Smith", "https://github.com/jedypod/open-display-transform")
 }
 
+# spektrafilm's chain: its pin, license texts and adapted modules.
+function Assert-Fo4HdrSpektrafilmAuthority {
+    Assert-Fo4HdrPinnedAdaptation "spektrafilm" $lock.spektrafilm ([ordered]@{
+            status = "adapted"
+            sourceRepository = "https://github.com/andreavolpato/spektrafilm.git"
+            sourceCommit = "3bb2c2d2801ff68b92019cf1dbcbb133d60832bc"
+            license = "GPL-3.0-only"
+            licensePath = "LICENSE"
+            licenseSha256 = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+            dataLicense = "CC-BY-SA-4.0"
+            dataLicensePath = "SPEKTRAFILM_LICENSE.txt"
+            dataLicenseSha256 = "76d629501783ae52e8d63aee1e054c1e1a9713b9fe7d36fb306e25b1d14b24e9"
+        }) @(
+        @{ Path = "src/spektrafilm/model/color_filters.py"
+            Sha256 = "175aa801e228484880805e84af66bf1005fe916860fa4c36b955b4f5967579a7" },
+        @{ Path = "src/spektrafilm/model/couplers.py"
+            Sha256 = "706a1832cdfa0399b45e9a246b4c29ef669d42bf4d679080fb0346cf6ec5fcf3" },
+        @{ Path = "src/spektrafilm/model/density_curves.py"
+            Sha256 = "dc29948e4982112ecc900acad5e980514288cfd9f2caa5722a72eb5f37ffc692" },
+        @{ Path = "src/spektrafilm/model/develop.py"
+            Sha256 = "41dfe710e89188dcdc87b5ad87c56095efa44f3dbc9393095f95762e2c1d0c83" },
+        @{ Path = "src/spektrafilm/runtime/params_builder.py"
+            Sha256 = "edc4537e2b1e021eea4a46e746550185525f9bcc25610ae577f936ad513d99c2" },
+        @{ Path = "src/spektrafilm/runtime/pipeline.py"
+            Sha256 = "22d3772529270f936363ddfc5ae8f30e4ee2fa2a8d562ef359242d6de728f4e8" },
+        @{ Path = "src/spektrafilm/runtime/services/color_reference.py"
+            Sha256 = "ba893811bf5e88c75f324c6362cf66e2020afeeca86083c7158932486185219f" },
+        @{ Path = "src/spektrafilm/runtime/stages/filming.py"
+            Sha256 = "e5f7acc4a5d90b1452ff08cb8aee13dbeb28d08e9c6a31eff4471df5dcc6aa3e" },
+        @{ Path = "src/spektrafilm/runtime/stages/printing.py"
+            Sha256 = "6d47514f230c65ed60b0012be93277057bac4d3dd16089123aaa0ce99c0a25b0" },
+        @{ Path = "src/spektrafilm/runtime/stages/scanning.py"
+            Sha256 = "30078ef985e731b4b0150ed310ec1e2870fc6f7e037f5876c9afa2188b2cc99f" },
+        @{ Path = "src/spektrafilm/utils/fast_interp_lut.py"
+            Sha256 = "520c649ee63c4131ac178b45f363dc6e83130a5c0b03dc259d46347dabbe4e2f" },
+        @{ Path = "src/spektrafilm/utils/gamut_compression.py"
+            Sha256 = "4f7e6b48f8fd582c5ed3bb9559cf55a2c32be8b637cf90532b7979719fd13924" },
+        @{ Path = "src/spektrafilm/utils/morph_curves.py"
+            Sha256 = "f082d40c69f8f8c70f4d94ae947becf907609f2f56426c2fa7b9dd3006d4a6c9" },
+        @{ Path = "src/spektrafilm/utils/spectral_upsampling.py"
+            Sha256 = "6c51273383c6aa5538c3c742dfd46a6660300c8211936bfbbc498c64e60ef6ea" })
+}
+
+# spektrafilm's retained profiles and neutral print filters.
+function Assert-Fo4HdrSpektrafilmData {
+    $dataFiles = @(
+        @{ Path = "src/spektrafilm/data/profiles/kodak_portra_400.json"
+            Sha256 = "b5cdc73dbec8f462f488bca70bedf23fd13ce79969c0457e8ac2a2565d92bf5d" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_portra_endura.json"
+            Sha256 = "e3bb6069e02d088d8080d38ce28035816038f62786e2aff9176bf4aeeb4820a0" },
+        @{ Path = "src/spektrafilm/data/filters/neutral_print_filters.json"
+            Sha256 = "8bbf8d8db76aecdc9e94bc0b1e31f3329553eeda56d210ab36294fa5e4bf3b13" })
+    $locked = [pscustomobject]@{ sourceFiles = $lock.spektrafilm.dataFiles }
+    if (Test-Fo4HdrSourceFilesMismatch $locked $dataFiles) {
+        throw "The locked spektrafilm data files changed."
+    }
+}
+
+# SpektraLab's HDR gain curve and CAM16 code, and the Colour data version.
+function Assert-Fo4HdrSpektraLabAndColourAuthorities {
+    Assert-Fo4HdrPinnedAdaptation "SpektraLab" $lock.spektraLab ([ordered]@{
+            status = "adapted"
+            sourceRepository = "https://github.com/JamesQiu2005/SpektraLab.git"
+            sourceCommit = "e6fdcdb79c9b1e114e38f2ab12a505152d6e632f"
+            license = "GPL-3.0-only"
+            licensePath = "license/LICENSE"
+            licenseSha256 = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+        }) @(
+        @{ Path = "engine/src/core/cam16.cpp"
+            Sha256 = "478e4c0e412d86c2d723ff3f7d072ac2e2734b08c17b100337ea7f810b2fbb90" },
+        @{ Path = "engine/src/core/hdr_curves.cpp"
+            Sha256 = "d3b2f74977214a192f67519e72e926cad5bb554adb4755bd6675c5bedb6bb5cc" },
+        @{ Path = "engine/src/pipeline/engine.cpp"
+            Sha256 = "d9e0dfedad43b7d9646f0ef70717b1aadfd7152ec7b53b6933cc906d344a12db" })
+    $colour = [ordered]@{
+        status = "derived"
+        package = "colour-science"
+        version = "0.4.7"
+        sourceRepository = "https://github.com/colour-science/colour.git"
+        license = "BSD-3-Clause"
+        licenseSha256 = "cd9efcd4b6ac5218189d90ffc25f9766f8411e62c5526c452145e1cc8b19baf7"
+    }
+    if (-not (Test-Fo4HdrIdentityFields $lock.colourScience $colour)) {
+        throw "The locked Colour authority changed."
+    }
+}
+
+# The spektrafilm tone mapper's sources, data and notices.
+function Assert-Fo4HdrSpektrafilmToneMapperAuthorities {
+    Assert-Fo4HdrSpektrafilmAuthority
+    Assert-Fo4HdrSpektrafilmData
+    Assert-Fo4HdrSpektraLabAndColourAuthorities
+    Assert-Fo4HdrNoticeIdentities "spektrafilm" @(
+        "Derived from spektrafilm by Andrea Volpato",
+        "https://github.com/andreavolpato/spektrafilm",
+        "Licensed CC BY-SA 4.0",
+        "https://github.com/JamesQiu2005/SpektraLab",
+        "Hanze Qiu",
+        "Copyright 2013 Colour Developers")
+}
 function Assert-Fo4HdrGt7SourceFiles {
     foreach ($requiredPath in @(
             $gt7SourceRelative,

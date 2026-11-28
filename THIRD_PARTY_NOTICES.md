@@ -30,6 +30,41 @@ GPL-3.0-only, without the CommonLib exceptions. FO4Isotope's modified
 adaptation in `src/tonemap/OpenDrt.cpp` carries the same license. See
 [GPL-3.0-only terms](LICENSES/GPL-3.0-only.txt).
 
+## spektrafilm
+
+spektrafilm by Andrea Volpato, `https://github.com/andreavolpato/spektrafilm`,
+at commit `3bb2c2d2801ff68b92019cf1dbcbb133d60832bc`. Its code is licensed GPLv3
+and used as GPL-3.0-only, without the CommonLib exceptions: FO4Isotope's
+modified adaptations of its film, print and scan chain, `src/tonemap/Spektrafilm.cpp`
+and `src/tonemap/film/FilmChain.cpp`, `FilmGamut.cpp` and `FilmModel.hpp`, carry
+the same license. See [GPL-3.0-only terms](LICENSES/GPL-3.0-only.txt).
+
+Its Kodak Portra 400 and Kodak Portra Endura profiles and neutral print filters,
+retained unchanged in `third_party/spektrafilm/upstream/`, and the tables derived
+from them in `third_party/spektrafilm/derived/` and
+`src/tonemap/film/FilmData.generated.hpp`, which `FO4Isotope.dll` compiles:
+
+    Derived from spektrafilm by Andrea Volpato
+    https://github.com/andreavolpato/spektrafilm
+    Licensed CC BY-SA 4.0
+    Modified by FO4Isotope.
+
+See [CC BY-SA 4.0 terms](LICENSES/CC-BY-SA-4.0.txt) and the retained profile
+license with its author's preamble in
+`third_party/spektrafilm/upstream/SPEKTRAFILM_LICENSE.txt`;
+`third_party/spektrafilm/CHANGELOG.txt` lists the changes.
+
+## SpektraLab
+
+SpektraLab by Hanze Qiu, `https://github.com/JamesQiu2005/SpektraLab`, at commit
+`e6fdcdb79c9b1e114e38f2ab12a505152d6e632f`, licensed GPL-3.0-or-later and used
+as GPL-3.0-only, without the CommonLib exceptions. FO4Isotope's modified
+adaptations of its Enable HDR gain curve and its CAM16-UCS code are
+`src/tonemap/film/FilmHdr.cpp` and `src/tonemap/film/FilmGamut.cpp`. SpektraLab
+derives its engine from spektrafilm. See
+[GPL-3.0-only terms](LICENSES/GPL-3.0-only.txt). FO4Isotope is unofficial and
+affiliated with neither SpektraLab nor spektrafilm.
+
 ## spdlog
 
 MIT License
@@ -119,6 +154,12 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 BSD-3-Clause
 
 Copyright 2013 Colour Developers
+
+The spektrafilm tone mapper's colour-matching functions, illuminant spectra and
+colour-space matrices come from Colour 0.4.7
+(`https://github.com/colour-science/colour`), in
+`third_party/spektrafilm/derived/film-constants.json` and
+`src/tonemap/film/FilmData.generated.hpp`.
 
 Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
 

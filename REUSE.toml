@@ -11,7 +11,8 @@ path = [
     "shaders/**", "src/**", "tests/**", "local.env.example.ps1",
     "versions.lock.json", "xmake.lua", "xmake-requires.lock",
     "THIRD_PARTY_NOTICES.md", "third_party/xmake-source-manifest.json",
-    "third_party/gt7/UPSTREAM.lock.json"
+    "third_party/gt7/UPSTREAM.lock.json", "third_party/spektrafilm/UPSTREAM.lock.json",
+    "third_party/spektrafilm/CHANGELOG.txt"
 ]
 precedence = "closest"
 SPDX-FileCopyrightText = "Lucas Farias"
@@ -23,6 +24,39 @@ path = "third_party/gt7/upstream/gt7_tone_mapping.cpp"
 precedence = "closest"
 SPDX-FileCopyrightText = "2025 Polyphony Digital Inc."
 SPDX-License-Identifier = "MIT"
+
+# spektrafilm's profile license and profiles are retained byte for byte; the
+# profiles carry no notice of their own, so the profile license applies.
+[[annotations]]
+path = [
+    "third_party/spektrafilm/upstream/SPEKTRAFILM_LICENSE.txt",
+    "third_party/spektrafilm/upstream/src/spektrafilm/data/profiles/*.json"
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "Andrea Volpato"
+SPDX-License-Identifier = "CC-BY-SA-4.0"
+
+# The neutral print filters, fitted to the profiles, sit in spektrafilm's GPLv3
+# tree; both licenses apply.
+[[annotations]]
+path = "third_party/spektrafilm/upstream/src/spektrafilm/data/filters/neutral_print_filters.json"
+precedence = "closest"
+SPDX-FileCopyrightText = "Andrea Volpato"
+SPDX-License-Identifier = "CC-BY-SA-4.0 AND GPL-3.0-only"
+
+# Tables computed with spektrafilm from its profiles and hanatos2025 spectra, and
+# with Colour's CIE and colour-space data.
+[[annotations]]
+path = "third_party/spektrafilm/derived/kodak_portra_400.hanatos2025-tc-lut.json"
+precedence = "closest"
+SPDX-FileCopyrightText = "Andrea Volpato"
+SPDX-License-Identifier = "CC-BY-SA-4.0 AND GPL-3.0-only"
+
+[[annotations]]
+path = "third_party/spektrafilm/derived/film-constants.json"
+precedence = "closest"
+SPDX-FileCopyrightText = ["Andrea Volpato", "2013 Colour Developers"]
+SPDX-License-Identifier = "CC-BY-SA-4.0 AND GPL-3.0-only AND BSD-3-Clause"
 
 # Community Shaders' public C API header is retained byte-for-byte; it carries no
 # notice of its own, so its project's license applies.

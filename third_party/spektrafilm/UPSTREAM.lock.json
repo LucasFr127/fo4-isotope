@@ -1,0 +1,46 @@
+{
+  "sourceRepository": "https://github.com/andreavolpato/spektrafilm.git",
+  "sourceCommit": "3bb2c2d2801ff68b92019cf1dbcbb133d60832bc",
+  "upstream": [
+    {
+      "path": "LICENSE",
+      "license": "GPL-3.0-only",
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    {
+      "path": "SPEKTRAFILM_LICENSE.txt",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "76d629501783ae52e8d63aee1e054c1e1a9713b9fe7d36fb306e25b1d14b24e9"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_portra_400.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "b5cdc73dbec8f462f488bca70bedf23fd13ce79969c0457e8ac2a2565d92bf5d"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_portra_endura.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "e3bb6069e02d088d8080d38ce28035816038f62786e2aff9176bf4aeeb4820a0"
+    },
+    {
+      "path": "src/spektrafilm/data/filters/neutral_print_filters.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
+      "sha256": "8bbf8d8db76aecdc9e94bc0b1e31f3329553eeda56d210ab36294fa5e4bf3b13"
+    }
+  ],
+  "derived": [
+    {
+      "path": "kodak_portra_400.hanatos2025-tc-lut.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
+      "sha256": "b5f20e0b266b34a6deb009ab7653ae8bafb7b9556e43af9a3c74f834ad99a148"
+    },
+    {
+      "path": "film-constants.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only AND BSD-3-Clause",
+      "sha256": "501b91c1395d974bdc16bbb32b99389b27574cca6e5ed5927e2ed1dc134d4f49"
+    }
+  ],
+  "colourScience": "0.4.7",
+  "importedUtc": "2026-11-29T00:05:00Z",
+  "reviewed": true
+}

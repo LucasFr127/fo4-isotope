@@ -1,0 +1,25 @@
+Derived from spektrafilm by Andrea Volpato
+https://github.com/andreavolpato/spektrafilm
+Licensed CC BY-SA 4.0
+Modified by FO4Isotope.
+
+FO4Isotope's changes to the spektrafilm profile data, from
+andreavolpato/spektrafilm@3bb2c2d2801ff68b92019cf1dbcbb133d60832bc. The profile
+files in upstream/ are unchanged copies.
+
+2026-11-29
+- kodak_portra_400 and kodak_portra_endura: their characteristic curves,
+  spectral densities, base densities and log sensitivities, and Portra Endura's
+  CDF-sum curve parameters, copied as numbers into the C++ header
+  src/tonemap/film/FilmData.generated.hpp by scripts/generate-film-tables.ps1.
+  JSON null becomes NaN. No value is changed.
+- neutral_print_filters.json: the TH-KG3 filter values for Kodak Portra 400 on
+  Kodak Portra Endura copied the same way.
+- derived/kodak_portra_400.hanatos2025-tc-lut.json: Portra 400's hanatos2025
+  spectral upsampling table, computed by spektrafilm's own
+  compute_hanatos2025_tc_lut and stored to 9 significant digits.
+- derived/film-constants.json: the scanner's white and black levels and the
+  CAM16-UCS chroma limits, computed by spektrafilm from these profiles, beside
+  CIE and colour-space data from Colour 0.4.7.
+- The generated header encodes these tables as double and float arrays for
+  FO4Isotope's spektrafilm tone mapper, which bakes them into its display LUTs.

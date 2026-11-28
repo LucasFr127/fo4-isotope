@@ -229,6 +229,45 @@ function Register-Fo4HdrCommunityShadersApi {
     [void]$registeredThirdPartyPaths.Add($communityShadersApiRelative)
 }
 
+# A retained or derived spektrafilm file at its reviewed hash, registered.
+function Register-Fo4HdrSpektrafilmFile {
+    param([string]$Relative, [string]$Sha256)
+
+    $source = Join-Path $auditRoot $Relative
+    if (-not (Test-Path -LiteralPath $source -PathType Leaf)) {
+        throw "The spektrafilm file is missing: $Relative"
+    }
+    $actual = (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash.ToLowerInvariant()
+    if ($actual -cne $Sha256.ToLowerInvariant()) {
+        throw "The spektrafilm file differs from its reviewed bytes: $Relative"
+    }
+    [void]$registeredThirdPartyPaths.Add($Relative)
+}
+
+# spektrafilm's license texts, profiles and filter database are retained byte for
+# byte at their pin, beside the reviewed tables derived from them.
+function Register-Fo4HdrSpektrafilmData {
+    param([Parameter(Mandatory = $true)]$Authority)
+
+    $root = "third_party/spektrafilm"
+    Register-Fo4HdrSpektrafilmFile "$root/upstream/$($Authority.licensePath)" $Authority.licenseSha256
+    Register-Fo4HdrSpektrafilmFile "$root/upstream/$($Authority.dataLicensePath)" `
+        $Authority.dataLicenseSha256
+    foreach ($file in $Authority.dataFiles) {
+        Register-Fo4HdrSpektrafilmFile "$root/upstream/$($file.path)" $file.sha256
+    }
+    $upstreamLock = Get-Content -LiteralPath (Join-Path $auditRoot "$root/UPSTREAM.lock.json") -Raw |
+        ConvertFrom-Json
+    if ($upstreamLock.sourceCommit -cne $Authority.sourceCommit) {
+        throw "third_party/spektrafilm/UPSTREAM.lock.json names another spektrafilm commit."
+    }
+    foreach ($derived in $upstreamLock.derived) {
+        Register-Fo4HdrSpektrafilmFile "$root/derived/$($derived.path)" $derived.sha256
+    }
+    foreach ($relative in @("UPSTREAM.lock.json", "CHANGELOG.txt")) {
+        [void]$registeredThirdPartyPaths.Add("$root/$relative")
+    }
+}
 function Test-Fo4HdrRuntimeAuthority {
     param($Actual, [Collections.IDictionary]$Expected)
     foreach ($field in $Expected.Keys) {
@@ -446,6 +485,8 @@ Register-Fo4HdrGt7Sources
 $communityShadersApiRelative = "third_party/community-shaders/upstream/CommunityShadersAPI.h"
 Register-Fo4HdrCommunityShadersApi $versionsLock.communityShadersApi
 
+Register-Fo4HdrSpektrafilmData $versionsLock.spektrafilm
+
 if ($PackageRoot) {
     Add-Fo4HdrRegisteredPackageArchives
 }
@@ -508,6 +549,7 @@ Assert-Fo4HdrSelectedSourceLicenses
 $required = @(
     "LICENSES\Apache-2.0.txt",
     "LICENSES\BSD-3-Clause.txt",
+    "LICENSES\CC-BY-SA-4.0.txt",
     "LICENSES\MIT.txt",
     "COPYING.GPL-3.0-or-later",
     "LICENSES\GPL-3.0-only.txt",
@@ -543,6 +585,8 @@ Assert-Fo4HdrImageControlAuthorities
 
 Assert-Fo4HdrOpenDrtAuthority
 
+Assert-Fo4HdrSpektrafilmToneMapperAuthorities
+
 $expectedGplHash =
 "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
 $expectedApacheHash =
@@ -577,6 +621,10 @@ Assert-Fo4HdrLicenseTextHash $localBsd `
 Assert-Fo4HdrLicenseTextHash $localMit `
 ($expectedMitHash) `
 "Project MIT text differs from its canonical SPDX identity."
+# The legal code from spektrafilm's retained profile license, without its preamble.
+Assert-Fo4HdrLicenseTextHash (Join-Path $auditRoot "LICENSES\CC-BY-SA-4.0.txt") `
+"91755a0e5a06c18f4762de5c12cae87b80be701501d0f2847c7c02bba40ef96d" `
+"Project CC-BY-SA-4.0 text differs from spektrafilm's retained legal code."
 if ((Get-Fo4HdrCanonicalTextSha256 $localExceptions) -ne $expectedExceptionsHash) {
     throw (
         "Project COPYING.CommonLib-Exceptions differs from its canonical project " +
