@@ -393,11 +393,13 @@ void AddToneMapperSettings(SettingsPageBuilder& page)
 }
 
 // SDR lists the game's curve and each qualified operator; HDR has no native curve.
-constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 5> kToneMappers{{
+constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 6> kToneMappers{{
     {native, "vanilla", "Vanilla"}, {aces2, "aces2", "ACES 2"},
-    {agX, "agx", "AgX"}, {gt7, "gt7", "GT7"}, {openDrt, "opendrt", "OpenDRT"}}};
+    {agX, "agx", "AgX"}, {gt7, "gt7", "GT7"}, {openDrt, "opendrt", "OpenDRT"},
+    {spektrafilm, "spektrafilm", "spektrafilm"}}};
 static_assert(IsSelectableSdrToneMapper(aces2) && IsSelectableSdrToneMapper(agX) &&
-    IsSelectableSdrToneMapper(gt7) && IsSelectableSdrToneMapper(openDrt));
+    IsSelectableSdrToneMapper(gt7) && IsSelectableSdrToneMapper(openDrt) &&
+    IsSelectableSdrToneMapper(spektrafilm));
 
 constexpr auto kLookDescription =
     "A variant of the selected tone mapper. Each look keeps its own settings.";
@@ -496,7 +498,7 @@ void AddToneMapper(SettingsPageBuilder& page)
     page.Group("tone-mapper", "Tone Mapper", "chart-line");
     const std::span<const ChoiceEntry<ProductionToneMapperAlgorithm>> entries{kToneMappers};
     page.Choice<ProductionToneMapperAlgorithm>({"method", "Method", sdr ?
-        "Vanilla keeps the game's curve; ACES 2, AgX, GT7 and OpenDRT replace it." :
+        "Vanilla keeps the game's curve; ACES 2, AgX, GT7, OpenDRT and spektrafilm replace it." :
         "How scene colors and highlights fit the display."},
         [](HdrSettings& settings) -> ProductionToneMapperAlgorithm& {
             return settings.productionAlgorithm;

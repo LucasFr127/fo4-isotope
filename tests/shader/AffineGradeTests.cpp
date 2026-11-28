@@ -229,7 +229,7 @@ void VerifyAffineOperators(Device& device, const Render& render,
     ToneMapConstants& settings, const AffineOperatorTest& test)
 {
     for (const auto mapper : {TestedToneMapper::aces2, TestedToneMapper::agX, TestedToneMapper::gt7,
-             TestedToneMapper::openDrt}) {
+             TestedToneMapper::openDrt, TestedToneMapper::spektrafilm}) {
         const auto algorithm = ProductionAlgorithm(mapper);
         const auto op = CreateOperatorLut(*device.device.Get(), algorithm, 1000);
         settings.productionMode = ProductionMode(mapper);

@@ -301,6 +301,9 @@ bool ValidateToneMapperParameters(
         return ValidateGt7Parameters(parameters);
     case ProductionToneMapperAlgorithm::openDrt:
         return ValidateOpenDrtParameters(parameters);
+    // The spektrafilm tone mapper has no settings.
+    case ProductionToneMapperAlgorithm::spektrafilm:
+        return true;
     default:
         return false;
     }
@@ -334,7 +337,7 @@ HdrSettingsValidationError ValidateToneMappers(
 {
     constexpr std::array algorithms{ProductionToneMapperAlgorithm::aces2,
         ProductionToneMapperAlgorithm::agX, ProductionToneMapperAlgorithm::gt7,
-        ProductionToneMapperAlgorithm::openDrt};
+        ProductionToneMapperAlgorithm::openDrt, ProductionToneMapperAlgorithm::spektrafilm};
     const auto selected = settings.productionAlgorithm;
     const auto supported = sdrProfile ? IsSelectableSdrToneMapper(selected) :
         std::ranges::find(algorithms, selected) != algorithms.end();

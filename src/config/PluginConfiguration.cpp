@@ -304,16 +304,17 @@ constexpr SettingKey kSettingKeys[]{
     {"Output", "VideoWhiteNits", SettingField::videoWhiteNits, SettingProfile::hdr,
         "# Video White: 80 to 500 nits, at most Peak Brightness."},
     {"ToneMapper", "Algorithm", SettingField::algorithm, SettingProfile::shared,
-        "# Tone Mapper: ACES2, AgX, GT7 or OpenDRT.",
+        "# Tone Mapper: ACES2, AgX, GT7, OpenDRT or spektrafilm.",
         "# The Sdr sections apply when HDR is off or unavailable. They take the keys and\n"
         "# ranges of the matching sections above except where noted; these defaults\n"
         "# reproduce the game's own SDR image.\n"
-        "# Tone Mapper: Vanilla keeps the game's curve; ACES2, AgX, GT7 or OpenDRT\n"
-        "# replace it."},
+        "# Tone Mapper: Vanilla keeps the game's curve; ACES2, AgX, GT7, OpenDRT or\n"
+        "# spektrafilm replace it."},
     {"ToneMapper", "AutomaticWeatherResponse", SettingField::sdrOperatorWeatherResponse,
         SettingProfile::sdr, nullptr,
-        "# Weather Response (Recommended): with ACES2, AgX, GT7 or OpenDRT, turns it on\n"
-        "# whatever [SdrWeatherLutResponse] Enabled says; Vanilla follows that setting."},
+        "# Weather Response (Recommended): with ACES2, AgX, GT7, OpenDRT or spektrafilm,\n"
+        "# turns it on whatever [SdrWeatherLutResponse] Enabled says; Vanilla follows\n"
+        "# that setting."},
     {"ACES2", "LookIntensity", SettingField::acesLookIntensity, SettingProfile::shared,
         "# Look Intensity: 0 to 1; 0 removes ACES 2's contrast look.", nullptr,
         {"ContrastLookStrength"}},
@@ -1092,7 +1093,7 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
     ProductionToneMapperAlgorithm& target, bool sdr) noexcept
 {
     using enum ProductionToneMapperAlgorithm;
-    for (const auto algorithm : {aces2, agX, gt7, native, openDrt})
+    for (const auto algorithm : {aces2, agX, gt7, native, openDrt, spektrafilm})
     {
         const auto offered = sdr ? IsSelectableSdrToneMapper(algorithm) : algorithm != native;
         if (!offered || !EqualsIgnoreCase(text, ToString(algorithm))) continue;
@@ -1609,6 +1610,7 @@ std::string_view ToString(
     case ProductionToneMapperAlgorithm::gt7: return "GT7";
     case ProductionToneMapperAlgorithm::native: return "Vanilla";
     case ProductionToneMapperAlgorithm::openDrt: return "OpenDRT";
+    case ProductionToneMapperAlgorithm::spektrafilm: return "spektrafilm";
     }
     return "unknown";
 }

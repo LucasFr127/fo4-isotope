@@ -9,7 +9,7 @@
 // gamma-2.2 or sRGB grading curve, and insert the selected
 // production operator exactly once before TAA. Apply a project-authored
 // grade-strength blend and BT.709 image controls
-// before that operator. ACES 2, AgX, GT7 and OpenDRT use a device-scoped
+// before that operator. ACES 2, AgX, GT7, OpenDRT and spektrafilm use a device-scoped
 // immutable FP16 operator LUT generated outside the hot path. Every operator
 // publishes absolute linear BT.2020 and uses UI-white-relative BT.2020
 // transport so later native backbuffer UI may retain its own
@@ -98,9 +98,9 @@ float4 Fo4HdrGradeAndMapScene(float2 texcoord)
         hdrLinear, result, luminanceRemoval, colorRemoval);
     result = Fo4HdrApplyImageControls(result);
     result = Fo4HdrApplyPerHue(result);
-    // Modes 1..4 are ACES2, AgX, GT7 and OpenDRT. They share the t7/s7 LUT
-    // seam.
-    if (Fo4HdrProductionMode >= 1u && Fo4HdrProductionMode <= 4u)
+    // Modes 1..5 are ACES2, AgX, GT7, OpenDRT and spektrafilm. They share the t7/s7
+    // LUT seam.
+    if (Fo4HdrProductionMode >= 1u && Fo4HdrProductionMode <= 5u)
     {
         const float3 absoluteBt2020Nits = Fo4HdrSampleOperatorLut(
             OperatorLut, OperatorLutSampler, result,

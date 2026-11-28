@@ -277,7 +277,8 @@ void TestSdrProfileAlgorithms()
     for (const auto [name, algorithm] : {std::pair{"ACES2", ProductionToneMapperAlgorithm::aces2},
              std::pair{"AgX", ProductionToneMapperAlgorithm::agX},
              std::pair{"GT7", ProductionToneMapperAlgorithm::gt7},
-             std::pair{"OpenDRT", ProductionToneMapperAlgorithm::openDrt}})
+             std::pair{"OpenDRT", ProductionToneMapperAlgorithm::openDrt},
+             std::pair{"spektrafilm", ProductionToneMapperAlgorithm::spektrafilm}})
         FO4HDR_CHECK(sdr("[SdrToneMapper]\nAlgorithm=" + std::string(name) + "\n")
             .productionAlgorithm == (IsSelectableSdrToneMapper(algorithm) ? algorithm :
                 ProductionToneMapperAlgorithm::native));

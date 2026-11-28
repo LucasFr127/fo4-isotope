@@ -30,6 +30,11 @@ inline constexpr std::uint32_t kSdrGt7OperatorLutEdge{52};
 // takes 52, where its gray stops tinting above 1.25 PQ codes.
 inline constexpr std::uint32_t kOpenDrtOperatorLutEdge{64};
 inline constexpr std::uint32_t kSdrOpenDrtOperatorLutEdge{52};
+// spektrafilm by the same rule, with its shaper centered on its mid-tones: its HDR
+// defaults qualify from 65. In SDR they qualify from 61, but its gray tints
+// within 1.25 PQ codes first at 76, as OpenDRT's SDR looks require.
+inline constexpr std::uint32_t kSpektrafilmOperatorLutEdge{65};
+inline constexpr std::uint32_t kSdrSpektrafilmOperatorLutEdge{76};
 // Each AgX look's HDR and SDR edges, in look order, by the same rule. Punchy's
 // guard rail and its lowest intensities need the larger grids.
 inline constexpr std::array<std::array<std::uint32_t, 2>, kAgxLookCount> kAgxLookOperatorLutEdges{{

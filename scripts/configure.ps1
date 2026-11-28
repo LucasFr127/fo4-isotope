@@ -23,6 +23,7 @@ foreach ($profileRuntime in @("1.10.163", "1.10.984", "1.11.240")) {
         -Runtime $profileRuntime `
         -Check
 }
+& (Join-Path $PSScriptRoot "generate-film-tables.ps1") -Check
 
 $pchFlag = if ($DisablePch) { "n" } else { "y" }
 $traceFlag = if ($DisableFrameTrace) { "n" } else { "y" }

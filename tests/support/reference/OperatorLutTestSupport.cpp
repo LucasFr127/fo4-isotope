@@ -216,6 +216,13 @@ struct SampleAxis
         CreateOpenDrtTransform(lut.displayPeakNits, lut.toneMapperParameters);
 }
 
+[[nodiscard]] SpektrafilmTransformHandle CreateReferenceSpektrafilm(
+    const OperatorLutData& lut) noexcept
+{
+    return lut.target == OperatorLutTarget::sdr ?
+        CreateSdrSpektrafilmTransform() : CreateSpektrafilmTransform(lut.displayPeakNits);
+}
+
 [[nodiscard]] double NearestRankP99(std::vector<double>& errors)
 {
     // ceil(0.99*N)-1 without floating-point rounding or an integer product.
@@ -310,12 +317,15 @@ OperatorLutReference::OperatorLutReference(const OperatorLutData& lut) noexcept 
     gt7_(lut.algorithm == ProductionToneMapperAlgorithm::gt7 ?
         CreateReferenceGt7(lut) : Gt7TransformHandle{}),
     openDrt_(lut.algorithm == ProductionToneMapperAlgorithm::openDrt ?
-        CreateReferenceOpenDrt(lut) : OpenDrtTransformHandle{})
+        CreateReferenceOpenDrt(lut) : OpenDrtTransformHandle{}),
+    spektrafilm_(lut.algorithm == ProductionToneMapperAlgorithm::spektrafilm ?
+        CreateReferenceSpektrafilm(lut) : SpektrafilmTransformHandle{})
 {}
 
 bool OperatorLutReference::IsValid() const noexcept
 {
-    return aces2_ != nullptr || agx_.has_value() || gt7_ != nullptr || openDrt_ != nullptr;
+    return aces2_ != nullptr || agx_.has_value() || gt7_ != nullptr || openDrt_ != nullptr ||
+        spektrafilm_ != nullptr;
 }
 
 LinearRgb OperatorLutReference::Map(LinearRgb scene) const noexcept
@@ -326,11 +336,15 @@ LinearRgb OperatorLutReference::Map(LinearRgb scene) const noexcept
             data_.toneMapperParameters.acesLookIntensity,
             data_.toneMapperParameters.acesShadowLift);
     if (agx_.has_value()) return MapAgxToBt2020Nits(*agx_, scene);
+    if (spektrafilm_ != nullptr)
+        return ContainBt2020Nits(
+            EvaluateSpektrafilmLutNits(*spektrafilm_, scene), data_.displayPeakNits);
     return ContainBt2020Nits(openDrt_ != nullptr ? EvaluateOpenDrtLutNits(*openDrt_, scene) :
         EvaluateGt7LutNits(*gt7_, scene), data_.displayPeakNits);
 }
 
-// ACES2's and OpenDRT's SDR transforms emit Rec.709 nits; the others emit BT.2020.
+// ACES2's, OpenDRT's and spektrafilm's SDR transforms emit Rec.709 nits; the others
+// emit BT.2020.
 LinearRgb OperatorLutReference::MapSdr(LinearRgb scene) const noexcept
 {
     LinearRgb bt709{};
@@ -340,6 +354,8 @@ LinearRgb OperatorLutReference::MapSdr(LinearRgb scene) const noexcept
             data_.toneMapperParameters.acesShadowLift);
     else if (openDrt_ != nullptr)
         bt709 = EvaluateOpenDrtLutNits(*openDrt_, scene);
+    else if (spektrafilm_ != nullptr)
+        bt709 = EvaluateSpektrafilmLutNits(*spektrafilm_, scene);
     else
         bt709 = ConvertBt2020ToBt709(agx_.has_value() ?
             EvaluateAgxLutNits(*agx_, scene) : EvaluateGt7LutNits(*gt7_, scene));

@@ -361,7 +361,8 @@ struct EdgeSubject
 std::vector<EdgeSubject> SelectedSubjects(OperatorLutTarget target, std::string_view only)
 {
     std::vector<EdgeSubject> subjects;
-    for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7, Algorithm::openDrt})
+    for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7,
+             Algorithm::openDrt, Algorithm::spektrafilm})
         if (Selected(only, algorithm))
             subjects.push_back({algorithm, target, {}});
     if (Selected(only, Algorithm::agX))

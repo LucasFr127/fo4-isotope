@@ -5,6 +5,7 @@
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "FO4Isotope/tonemap/Aces2.hpp"
 #include "FO4Isotope/tonemap/Agx.hpp"
+#include "FO4Isotope/tonemap/Spektrafilm.hpp"
 #include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/OpenDrt.hpp"
 #include <algorithm>
@@ -49,6 +50,16 @@ namespace {
     return static_cast<std::uint16_t>(sign |
         (static_cast<std::uint16_t>(exponent) << 10U) |
         static_cast<std::uint16_t>(rounded));
+}
+
+// spektrafilm's analytical response with its table's final containment.
+[[nodiscard]] fo4hdr::LinearRgb MapSpektrafilmToBt2020Nits(
+    fo4hdr::LinearRgb scene, double displayPeakNits) noexcept
+{
+    const auto transform = fo4hdr::CreateSpektrafilmTransform(displayPeakNits);
+    return transform ? fo4hdr::ContainBt2020Nits(
+        fo4hdr::EvaluateSpektrafilmLutNits(*transform, scene), displayPeakNits) :
+        fo4hdr::LinearRgb{};
 }
 
 }  // namespace
@@ -179,6 +190,8 @@ MakeUnorm8Pixels(const std::array<Float4, kWidth>& samples)
         return transform ? fo4hdr::ContainBt2020Nits(
             fo4hdr::EvaluateOpenDrtLutNits(*transform, scene), displayPeakNits) : fo4hdr::LinearRgb{};
     }
+    case TestedToneMapper::spektrafilm:
+        return MapSpektrafilmToBt2020Nits(scene, displayPeakNits);
     }
     return {};
 }
@@ -195,6 +208,8 @@ MakeUnorm8Pixels(const std::array<Float4, kWidth>& samples)
         return fo4hdr::ProductionToneMapperAlgorithm::gt7;
     case TestedToneMapper::openDrt:
         return fo4hdr::ProductionToneMapperAlgorithm::openDrt;
+    case TestedToneMapper::spektrafilm:
+        return fo4hdr::ProductionToneMapperAlgorithm::spektrafilm;
     }
     return static_cast<fo4hdr::ProductionToneMapperAlgorithm>(0xFF);
 }
@@ -207,6 +222,7 @@ MakeUnorm8Pixels(const std::array<Float4, kWidth>& samples)
     case TestedToneMapper::agX: return 2U;
     case TestedToneMapper::gt7: return 3U;
     case TestedToneMapper::openDrt: return 4U;
+    case TestedToneMapper::spektrafilm: return 5U;
     }
     return 0U;
 }

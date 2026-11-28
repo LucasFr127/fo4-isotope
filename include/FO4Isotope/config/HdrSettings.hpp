@@ -30,7 +30,9 @@ enum class ProductionToneMapperAlgorithm : std::uint8_t
     // SDR profile only: the game's own tone curve.
     native,
     // OpenDRT, in the look its settings select.
-    openDrt
+    openDrt,
+    // spektrafilm's Kodak Portra 400 printed on Kodak Portra Endura.
+    spektrafilm
 };
 
 // SDR profile choices: the game's curve and each operator whose SDR
@@ -40,7 +42,7 @@ enum class ProductionToneMapperAlgorithm : std::uint8_t
 {
     using enum ProductionToneMapperAlgorithm;
     return algorithm == native || algorithm == aces2 || algorithm == agX || algorithm == gt7 ||
-        algorithm == openDrt;
+        algorithm == openDrt || algorithm == spektrafilm;
 }
 
 // AgX looks. The standard look, "Standard" in the menu and INI, is

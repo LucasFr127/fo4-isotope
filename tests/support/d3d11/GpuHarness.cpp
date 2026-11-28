@@ -405,7 +405,7 @@ void SetImageControlLanes(ToneMapConstants& settings, const ImageControlChain& c
 {
     // Each production mode's operator, mode 1 first.
     using enum fo4hdr::ProductionToneMapperAlgorithm;
-    constexpr std::array modeOperators{aces2, agX, gt7, openDrt};
+    constexpr std::array modeOperators{aces2, agX, gt7, openDrt, spektrafilm};
     if (constants.productionMode >= 1U && constants.productionMode <= modeOperators.size())
     {
         const auto shaper = fo4hdr::OperatorLutShaperParameters(

@@ -59,6 +59,7 @@ constexpr Section kSections[]{
     {"tone-mapping", fo4hdr::tests::RunToneMappingTests},
     {"agx", fo4hdr::tests::RunAgxTests},
     {"agx-looks", fo4hdr::tests::RunAgxLooksTests},
+    {"spektrafilm", fo4hdr::tests::RunSpektrafilmTests},
     {"gt7", fo4hdr::tests::RunGt7Tests},
     {"opendrt", fo4hdr::tests::RunOpenDrtTests},
     {"performance", fo4hdr::tests::RunPerformanceTests},

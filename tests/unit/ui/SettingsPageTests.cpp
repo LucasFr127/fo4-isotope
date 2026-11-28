@@ -176,6 +176,28 @@ void TestOperatorGroupLabel()
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::standard) == "AgX Settings");
 }
 
+// Both profiles list spektrafilm. It has no settings rows, so its settings group has
+// nothing to show, and the unavailable Look stands in for its only look.
+void TestSpektrafilmRows()
+{
+    for (const bool sdr : {false, true})
+    {
+        TestPage toneMapping(BuildToneMappingPage, sdr);
+        const auto& rows = toneMapping.Group("tone-mapper").settings;
+        const auto method = std::ranges::find(rows, "method", &dmui::SettingDescriptor::id);
+        FO4HDR_CHECK(method != rows.end());
+        if (method == rows.end()) continue;
+        const auto& options = std::get<dmui::ChoiceSettingControl>(method->control).options;
+        FO4HDR_CHECK(std::ranges::find(options, "spektrafilm", &dmui::ChoiceSettingOption::value) !=
+            options.end());
+        toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
+        FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings").empty());
+        const auto lookRows = toneMapping.RowIds("tone-mapper");
+        FO4HDR_CHECK(std::ranges::find(lookRows, "look-unavailable") != lookRows.end());
+        FO4HDR_CHECK(!toneMapping.Enabled("look-unavailable"));
+    }
+}
+
 // Both profiles list OpenDRT, and its rows show only while it is selected; SDR
 // has no Purity row. Its Look replaces the unavailable one, and each look shows
 // its own copy of the rows after a Look Intensity, which Standard has none of.
@@ -309,6 +331,7 @@ void TestSettingsPages()
     TestColorPageStructure();
     TestOperatorGroupLabel();
     TestOpenDrtRows();
+    TestSpektrafilmRows();
     TestDisabledDependents();
     TestResetAllReachesDisabledRows();
     TestResetAllReachesSwitchedRows();

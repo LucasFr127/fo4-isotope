@@ -330,6 +330,7 @@ namespace {
     case ProductionToneMapperAlgorithm::agX: settings.mode = 2U; return true;
     case ProductionToneMapperAlgorithm::gt7: settings.mode = 3U; return true;
     case ProductionToneMapperAlgorithm::openDrt: settings.mode = 4U; return true;
+    case ProductionToneMapperAlgorithm::spektrafilm: settings.mode = 5U; return true;
     default: return false;
     }
 }
@@ -466,7 +467,7 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
 
 [[nodiscard]] bool RequiresOperatorLut(std::uint32_t mode) noexcept
 {
-    return mode >= 1U && mode <= 4U;
+    return mode >= 1U && mode <= 5U;
 }
 
 

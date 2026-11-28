@@ -65,6 +65,8 @@ const char *Name(Algorithm algorithm)
         return "GT7";
     case Algorithm::openDrt:
         return "OpenDRT";
+    case Algorithm::spektrafilm:
+        return "spektrafilm";
     }
     return "unknown";
 }
@@ -72,6 +74,12 @@ const char *Name(Algorithm algorithm)
 bool IsAces2Family(Algorithm algorithm)
 {
     return algorithm == Algorithm::aces2;
+}
+
+// OpenDRT's and spektrafilm's HDR responses are their tables' own references.
+bool HasOwnHdrReference(Algorithm algorithm)
+{
+    return algorithm == Algorithm::openDrt || algorithm == Algorithm::spektrafilm;
 }
 
 UINT ProductionMode(Algorithm algorithm)
@@ -85,6 +93,8 @@ UINT ProductionMode(Algorithm algorithm)
         return 3U;
     case Algorithm::openDrt:
         return 4U;
+    case Algorithm::spektrafilm:
+        return 5U;
     }
     return 0U;
 }
@@ -735,7 +745,7 @@ struct OperatorBatch
 
 // The analytical responses a case is measured against: the retained ACES2
 // transform for HDR cases, or the table's own reference for SDR cases and
-// OpenDRT's HDR cases.
+// OpenDRT's and spektrafilm's HDR cases.
 struct CaseOracle
 {
     bool sdr;
@@ -752,7 +762,7 @@ struct CaseOracle
 
     bool Ready(Algorithm algorithm) const
     {
-        if (sdr || algorithm == Algorithm::openDrt)
+        if (sdr || HasOwnHdrReference(algorithm))
             return tableReference.IsValid();
         return !IsAces2Family(algorithm) || aces != nullptr;
     }
@@ -767,10 +777,9 @@ struct CaseOracle
         return sdr ? &tableReference : nullptr;
     }
 
-    // OpenDRT's HDR response is its table's own reference.
     const fo4hdr::test::OperatorLutReference *HdrReference(Algorithm algorithm) const
     {
-        return !sdr && algorithm == Algorithm::openDrt ? &tableReference : nullptr;
+        return !sdr && HasOwnHdrReference(algorithm) ? &tableReference : nullptr;
     }
 };
 
@@ -1045,7 +1054,8 @@ int VerifyOperatorLutSampling(ID3D11Device &device, ID3D11DeviceContext &context
     const OperatorShaders shaders(device);
     const auto execution = shaders.Execution(device, context);
     int failures{};
-    for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7, Algorithm::openDrt}) {
+    for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7,
+                                 Algorithm::openDrt, Algorithm::spektrafilm}) {
         for (const auto peak : {300.0, 430.0, 1000.0, 4000.0}) {
             failures += VerifyCase(execution, {algorithm, peak, benchmark});
         }
