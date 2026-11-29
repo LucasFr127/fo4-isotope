@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <limits>
 #include <optional>
 #include <span>
@@ -252,59 +253,23 @@ struct SampleAxis
         quality.holdoutP99DeltaEItp <= kOperatorLutPercentileDeltaEItp;
 }
 
-struct QualityEvaluator
+// Each quality sample's scene and region in measuring order, until visit returns false.
+template <class Visit>
+[[nodiscard]] bool VisitQualityScenes(double peak, Visit&& visit)
 {
-    const OperatorLutReference& reference;
-    OperatorLutCancellation cancellation;
-    OperatorLutQualityMeasurements measurements;
-    std::size_t count{};
-
-    [[nodiscard]] bool Measure(LinearRgb scene, OperatorLutQualityRegion region)
+    const auto corpus = [&visit](std::span<const LinearRgb> scenes, OperatorLutQualityRegion region) {
+        return std::ranges::all_of(scenes, [&](LinearRgb scene) { return visit(scene, region); });
+    };
+    if (!corpus(BuildOperatorLutCorpus(peak), OperatorLutQualityRegion::broad)) return false;
+    if (!corpus(BuildOperatorLutHoldoutCorpus(), OperatorLutQualityRegion::holdout)) return false;
+    if (!corpus(BuildNearBlackOperatorCorpus(), OperatorLutQualityRegion::other)) return false;
+    for (std::size_t index = 0; index < kOperatorLutNeutralSampleCount; ++index)
     {
-        if ((count++ % 128U) == 0U && cancellation.IsCancelled()) return false;
-        const auto& lut = reference.Data();
-        const auto error = DeltaEItpBt2020Nits(
-            OperatorLutMetricNits(lut, reference.Map(scene)),
-            OperatorLutMetricNits(lut, ReconstructOperatorLut(lut, scene)));
-        measurements.Record(error, region);
-        return std::isfinite(error);
+        const auto value = OperatorLutNeutralSample(index);
+        if (!visit({value, value, value}, OperatorLutQualityRegion::other)) return false;
     }
-
-    [[nodiscard]] bool MeasureCorpus(std::span<const LinearRgb> corpus,
-        OperatorLutQualityRegion region)
-    {
-        for (const auto scene : corpus)
-            if (!Measure(scene, region)) return false;
-        return true;
-    }
-
-    [[nodiscard]] bool MeasureNeutrals()
-    {
-        constexpr std::size_t countNeutrals{4096};
-        const auto maximumEv = std::log2(kOperatorLutSceneMaximum);
-        for (std::size_t sample = 0; sample < countNeutrals; ++sample)
-        {
-            const auto fraction = static_cast<double>(sample) /
-                static_cast<double>(countNeutrals - 1U);
-            const auto value = static_cast<double>(static_cast<float>(
-                std::exp2(-24.0 + (maximumEv + 24.0) * fraction)));
-            if (!Measure({value, value, value}, OperatorLutQualityRegion::other))
-                return false;
-        }
-        return true;
-    }
-
-    [[nodiscard]] bool MeasureAll()
-    {
-        if (!MeasureCorpus(BuildOperatorLutCorpus(reference.Data().displayPeakNits),
-                OperatorLutQualityRegion::broad)) return false;
-        if (!MeasureCorpus(BuildOperatorLutHoldoutCorpus(),
-                OperatorLutQualityRegion::holdout)) return false;
-        if (!MeasureCorpus(BuildNearBlackOperatorCorpus(),
-                OperatorLutQualityRegion::other)) return false;
-        return MeasureNeutrals();
-    }
-};
+    return true;
+}
 
 } // namespace
 
@@ -475,23 +440,101 @@ OperatorLutQuality OperatorLutQualityMeasurements::Summary()
     return {true, maximum_, NearestRankP99(broad_), NearestRankP99(holdout_), sampleCount_};
 }
 
-OperatorLutQuality EvaluateOperatorLutQuality(
+namespace {
+
+// The response over every quality scene in the metric's nits, in measuring
+// order; empty when cancelled.
+[[nodiscard]] std::vector<OperatorLutPreparedReference::Sample> MapQualityScenes(const OperatorLutData& lut,
+    const OperatorLutReference& reference, OperatorLutCancellation cancellation)
+{
+    std::vector<OperatorLutPreparedReference::Sample> samples;
+    std::size_t count{};
+    const auto mapped = VisitQualityScenes(lut.displayPeakNits,
+        [&](LinearRgb scene, OperatorLutQualityRegion region) {
+            if ((count++ % 128U) == 0U && cancellation.IsCancelled()) return false;
+            samples.push_back({scene, OperatorLutMetricNits(lut, reference.Map(scene)), region});
+            return true;
+        });
+    if (!mapped || cancellation.IsCancelled()) samples.clear();
+    return samples;
+}
+
+// A table's quality against mapped samples; unavailable when cancelled or when
+// a sample's error is not finite.
+[[nodiscard]] OperatorLutQuality MeasurePreparedSamples(const OperatorLutData& lut,
+    std::span<const OperatorLutPreparedReference::Sample> samples, OperatorLutCancellation cancellation)
+{
+    OperatorLutQualityMeasurements measurements;
+    std::size_t count{};
+    for (const auto& [scene, metricNits, region] : samples)
+    {
+        if ((count++ % 128U) == 0U && cancellation.IsCancelled()) return {};
+        const auto error = DeltaEItpBt2020Nits(
+            metricNits, OperatorLutMetricNits(lut, ReconstructOperatorLut(lut, scene)));
+        measurements.Record(error, region);
+        if (!std::isfinite(error)) return {};
+    }
+    return cancellation.IsCancelled() ? OperatorLutQuality{} : measurements.Summary();
+}
+
+}  // namespace
+
+bool OperatorLutPreparedReference::Prepare(
     const OperatorLutData& lut, OperatorLutCancellation cancellation) noexcept
 {
-    if (cancellation.IsCancelled() || !lut.IsValid()) return {};
+    samples_.clear();
+    neutrals_.clear();
+    if (cancellation.IsCancelled() || !lut.IsValid()) return false;
     try
     {
         const OperatorLutReference reference(lut);
-        if (!reference.IsValid()) return {};
-        QualityEvaluator evaluator{reference, cancellation, {}, 0U};
-        if (!evaluator.MeasureAll()) return {};
-        if (cancellation.IsCancelled()) return {};
-        return evaluator.measurements.Summary();
+        if (reference.IsValid()) samples_ = MapQualityScenes(lut, reference, cancellation);
+        if (samples_.empty()) return false;
+        // The neutral ramp closes the samples.
+        const auto ramp = samples_.end() - static_cast<std::ptrdiff_t>(kOperatorLutNeutralSampleCount);
+        std::transform(ramp, samples_.end(), std::back_inserter(neutrals_),
+            [](const Sample& sample) { return sample.metricNits; });
+        algorithm_ = lut.algorithm;
+        target_ = lut.target;
+        displayPeakNits_ = lut.displayPeakNits;
+        parameters_ = lut.toneMapperParameters;
+        return true;
+    }
+    catch (...)
+    {
+        samples_.clear();
+        neutrals_.clear();
+        return false;
+    }
+}
+
+bool OperatorLutPreparedReference::Serves(const OperatorLutData& lut) const noexcept
+{
+    return !samples_.empty() && lut.algorithm == algorithm_ && lut.target == target_ &&
+        lut.displayPeakNits == displayPeakNits_ && lut.toneMapperParameters == parameters_;
+}
+
+OperatorLutQuality EvaluateOperatorLutQuality(const OperatorLutData& lut,
+    const OperatorLutPreparedReference& reference, OperatorLutCancellation cancellation) noexcept
+{
+    const bool measurable = lut.IsValid() && reference.Serves(lut);
+    if (cancellation.IsCancelled() || !measurable) return {};
+    try
+    {
+        return MeasurePreparedSamples(lut, reference.Samples(), cancellation);
     }
     catch (...)
     {
         return {};
     }
+}
+
+OperatorLutQuality EvaluateOperatorLutQuality(
+    const OperatorLutData& lut, OperatorLutCancellation cancellation) noexcept
+{
+    OperatorLutPreparedReference reference;
+    if (!reference.Prepare(lut, cancellation)) return {};
+    return EvaluateOperatorLutQuality(lut, reference, cancellation);
 }
 
 void OperatorLutNeutralStatistics::Record(LinearRgb reference, LinearRgb sampled,
@@ -542,7 +585,23 @@ OperatorLutNeutralStatistics EvaluateOperatorLutNeutrals(const OperatorLutData& 
     {
         const auto value = OperatorLutNeutralSample(index);
         const LinearRgb scene{value, value, value};
-        statistics.Record(reference.Map(scene), SampleOperatorLut(lut, scene), index);
+        statistics.Record(OperatorLutMetricNits(lut, reference.Map(scene)),
+            OperatorLutMetricNits(lut, SampleOperatorLut(lut, scene)), index);
+    }
+    return statistics;
+}
+
+OperatorLutNeutralStatistics EvaluateOperatorLutNeutrals(
+    const OperatorLutData& lut, const OperatorLutPreparedReference& reference) noexcept
+{
+    if (!reference.Serves(lut)) return EvaluateOperatorLutNeutrals(lut);
+    OperatorLutNeutralStatistics statistics;
+    const auto neutrals = reference.Neutrals();
+    for (std::size_t index = 0; index < neutrals.size(); ++index)
+    {
+        const auto value = OperatorLutNeutralSample(index);
+        statistics.Record(neutrals[index],
+            OperatorLutMetricNits(lut, SampleOperatorLut(lut, {value, value, value})), index);
     }
     return statistics;
 }

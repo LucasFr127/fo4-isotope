@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace fo4hdr::test {
@@ -122,9 +123,10 @@ private:
     const OperatorLutData& lut,
     OperatorLutCancellation cancellation = {}) noexcept;
 
-// A default HDR table's neutral bounds in 10-bit PQ codes over gray inputs: a
-// channel difference may move 1.25 from the response's, adjacent samples may
-// jitter by half a code, and cumulative ripple has its own 1.75 budget.
+// A default table's neutral bounds in 10-bit PQ codes over gray inputs, in the
+// quality metric's nits: a channel difference may move 1.25 from the response's,
+// adjacent samples may jitter by half a code, and cumulative ripple has its own
+// 1.75 budget.
 inline constexpr std::size_t kOperatorLutNeutralSampleCount{4096};
 inline constexpr double kOperatorLutNeutralTintPqCodes{1.25};
 inline constexpr double kOperatorLutNeutralJitterPqCodes{0.5};
@@ -146,9 +148,51 @@ struct OperatorLutNeutralStatistics
 
 // Gray input of neutral sample index, from 2^-24 to the FP16 maximum.
 [[nodiscard]] double OperatorLutNeutralSample(std::size_t index) noexcept;
-// An HDR table's neutral statistics against its analytical response.
+// A table's neutral statistics against its analytical response, in the quality
+// metric's nits.
 [[nodiscard]] OperatorLutNeutralStatistics EvaluateOperatorLutNeutrals(
     const OperatorLutData& lut) noexcept;
+
+// A table configuration's analytical response over the quality corpora and the
+// neutral ramp, mapped once in the metric's nits: algorithm, target, peak and
+// parameters, at any edge. Measuring tables of that configuration against it
+// gives the same results as measuring against the response itself.
+class OperatorLutPreparedReference
+{
+public:
+    struct Sample
+    {
+        LinearRgb scene;
+        LinearRgb metricNits;
+        OperatorLutQualityRegion region;
+    };
+
+    // Maps the corpora for this table's configuration. False, leaving the
+    // reference empty, for an invalid table or response, or when cancelled.
+    [[nodiscard]] bool Prepare(const OperatorLutData& lut, OperatorLutCancellation cancellation = {}) noexcept;
+    [[nodiscard]] bool Serves(const OperatorLutData& lut) const noexcept;
+    // In measuring order: the broad, holdout and near-black corpora, then the
+    // neutral ramp.
+    [[nodiscard]] std::span<const Sample> Samples() const noexcept { return samples_; }
+    // The neutral ramp's response by sample index.
+    [[nodiscard]] std::span<const LinearRgb> Neutrals() const noexcept { return neutrals_; }
+
+private:
+    ProductionToneMapperAlgorithm algorithm_{};
+    OperatorLutTarget target_{};
+    double displayPeakNits_{};
+    ToneMapperParameters parameters_{};
+    std::vector<Sample> samples_;
+    std::vector<LinearRgb> neutrals_;
+};
+
+// Against a prepared reference: unavailable when it does not serve the table.
+[[nodiscard]] OperatorLutQuality EvaluateOperatorLutQuality(const OperatorLutData& lut,
+    const OperatorLutPreparedReference& reference, OperatorLutCancellation cancellation = {}) noexcept;
+// Against a prepared reference, or the response itself when it does not serve
+// the table.
+[[nodiscard]] OperatorLutNeutralStatistics EvaluateOperatorLutNeutrals(
+    const OperatorLutData& lut, const OperatorLutPreparedReference& reference) noexcept;
 
 // Binary32 input corpora are shared by offline qualification and CPU/GPU
 // checks; holdout generation stays independent of LUT knots and shapers.
