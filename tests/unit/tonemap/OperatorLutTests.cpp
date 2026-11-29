@@ -520,6 +520,32 @@ void TestExplicitLatticeEdges()
             {.algorithm = agX, .displayPeakNits = 1000.0, .edge = edge}).rgba16.empty());
 }
 
+// A peak cache prepared at one peak bakes its table at the others byte for byte
+// as fresh bakes do, and every table it was not prepared for bakes as usual.
+void TestPeakCache()
+{
+    using enum ProductionToneMapperAlgorithm;
+    OperatorLutPeakCache cache;
+    FO4HDR_CHECK(cache.Prepare({.algorithm = spektrafilm, .displayPeakNits = 1000.0}));
+    for (const auto peak : {300.0, 4000.0})
+    {
+        const auto cached = BuildOperatorLutAtEdge({.algorithm = spektrafilm, .displayPeakNits = peak}, cache);
+        const auto fresh = BuildOperatorLut(spektrafilm, peak);
+        FO4HDR_CHECK(cached.IsValid() && cached.displayPeakNits == peak);
+        FO4HDR_CHECK(cached.rgba16 == fresh.rgba16);
+    }
+    const OperatorLutLatticeRequest smaller{.algorithm = spektrafilm, .displayPeakNits = 1000.0, .edge = 40U};
+    FO4HDR_CHECK(BuildOperatorLutAtEdge(smaller, cache).rgba16 == BuildOperatorLutAtEdge(smaller).rgba16);
+    FO4HDR_CHECK(BuildOperatorLutAtEdge({.algorithm = gt7, .displayPeakNits = 1000.0}, cache).rgba16 ==
+        BuildOperatorLut(gt7, 1000.0).rgba16);
+    OperatorLutPeakCache unprepared;
+    FO4HDR_CHECK(!unprepared.Prepare({.algorithm = gt7, .displayPeakNits = 1000.0}));
+    FO4HDR_CHECK(!unprepared.Prepare({.algorithm = spektrafilm, .target = OperatorLutTarget::sdr,
+        .parameters = kDefaultSdrToneMapperParameters}));
+    std::atomic<std::uint64_t> generation{2};
+    FO4HDR_CHECK(!unprepared.Prepare({.algorithm = spektrafilm, .displayPeakNits = 1000.0}, {&generation, 1}));
+}
+
 // Standard AgX's tables never depend on another look's settings.
 void TestDefaultAgxTablesIgnoreLooks()
 {
@@ -618,6 +644,7 @@ void RunOperatorLutTests()
 {
     TestOperatorLutContractAndCorpus();
     TestExplicitLatticeEdges();
+    TestPeakCache();
     TestDefaultAgxTablesIgnoreLooks();
     TestLiftedBlackLooks();
     TestAgxLookEdges();

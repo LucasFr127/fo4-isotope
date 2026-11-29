@@ -36,4 +36,14 @@ inline constexpr double kSpektrafilmSdrPeakNits{100.0};
 [[nodiscard]] LinearRgb EvaluateSpektrafilmLutNits(
     const SpektrafilmTransform& transform, LinearRgb sceneLinear) noexcept;
 
+// EvaluateSpektrafilmLutNits in its two steps. The scanned print, relative
+// BT.2020 in HDR and relative BT.709 in SDR, does not depend on the display
+// peak, so bakes of one table at several peaks can share it; scaling it to the
+// transform's display gives the same result, bit for bit.
+[[nodiscard]] LinearRgb EvaluateSpektrafilmPrint(
+    const SpektrafilmTransform& transform, LinearRgb sceneLinear) noexcept;
+
+[[nodiscard]] LinearRgb ScaleSpektrafilmPrint(
+    const SpektrafilmTransform& transform, LinearRgb print) noexcept;
+
 }  // namespace fo4hdr

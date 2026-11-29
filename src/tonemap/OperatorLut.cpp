@@ -472,10 +472,11 @@ struct CoefficientAxisFilter
     return samples;
 }
 
+template <class NodeFunction>
 struct LatticeSampler
 {
     std::vector<LinearRgb>& nodes;
-    const PreparedOperator& prepared;
+    NodeFunction node;
     const std::vector<double>& coordinates;
     OperatorLutCancellation cancellation;
     std::size_t nodeIndex{};
@@ -484,7 +485,7 @@ struct LatticeSampler
     {
         for (const auto red : coordinates)
         {
-            const auto mapped = prepared.Evaluate({red, green, blue});
+            const auto mapped = node({red, green, blue});
             if (!IsFiniteRgb(mapped) || !FitsHalfChannels(mapped)) return false;
             nodes[nodeIndex++] = mapped;
         }
@@ -565,8 +566,33 @@ struct LatticeSampler
     return true;
 }
 
-[[nodiscard]] bool BakeOperatorLut(
-    OperatorLutData& result, OperatorLutCancellation cancellation)
+[[nodiscard]] bool SampleLattice(const PreparedOperator& prepared,
+    const std::vector<double>& coordinates, std::vector<LinearRgb>& nodes,
+    OperatorLutCancellation cancellation) noexcept
+{
+    const auto evaluate = [&prepared](LinearRgb scene) noexcept { return prepared.Evaluate(scene); };
+    LatticeSampler<decltype(evaluate)> sampler{nodes, evaluate, coordinates, cancellation};
+    return sampler.Sample();
+}
+
+// The cached prints scaled to this table's display, which is what sampling the
+// lattice computes for each node, with the sampler's checks.
+[[nodiscard]] bool ScalePrints(const std::vector<LinearRgb>& prints,
+    const SpektrafilmTransform& transform, std::vector<LinearRgb>& nodes,
+    OperatorLutCancellation cancellation) noexcept
+{
+    for (std::size_t index = 0; index < prints.size(); ++index)
+    {
+        if ((index % 4096U) == 0U && cancellation.IsCancelled()) return false;
+        const auto mapped = ScaleSpektrafilmPrint(transform, prints[index]);
+        if (!IsFiniteRgb(mapped) || !FitsHalfChannels(mapped)) return false;
+        nodes[index] = mapped;
+    }
+    return true;
+}
+
+[[nodiscard]] bool BakeOperatorLut(OperatorLutData& result,
+    OperatorLutCancellation cancellation, const OperatorLutPeakCache* cache)
 {
     const auto nodeCount = static_cast<std::size_t>(result.edge) *
         result.edge * result.edge;
@@ -575,8 +601,11 @@ struct LatticeSampler
     const PreparedOperator prepared(result);
     if (!prepared.IsValid()) return false;
     const auto coordinates = BuildCoordinates(result);
-    LatticeSampler sampler{nodes, prepared, coordinates, cancellation};
-    if (!sampler.Sample()) return false;
+    const auto* prints = cache != nullptr ? cache->PrintsFor(result, coordinates) : nullptr;
+    const bool sampled = prints != nullptr ?
+        ScalePrints(*prints, *prepared.spektrafilm, nodes, cancellation) :
+        SampleLattice(prepared, coordinates, nodes, cancellation);
+    if (!sampled) return false;
     nodes = PrefilterCoefficients(std::move(nodes), result.edge, cancellation);
     if (nodes.empty()) return false;
     if (!EncodeCoefficients(nodes, result, cancellation)) return false;
@@ -766,12 +795,12 @@ namespace {
     return result;
 }
 
-[[nodiscard]] OperatorLutData BakeTable(
-    OperatorLutData result, OperatorLutCancellation cancellation) noexcept
+[[nodiscard]] OperatorLutData BakeTable(OperatorLutData result,
+    OperatorLutCancellation cancellation, const OperatorLutPeakCache* cache) noexcept
 {
     try
     {
-        if (!BakeOperatorLut(result, cancellation)) return {};
+        if (!BakeOperatorLut(result, cancellation, cache)) return {};
     }
     catch (...)
     {
@@ -864,11 +893,8 @@ struct LuminanceChroma
         luminance + scale * chroma[2]});
 }
 
-}  // namespace
-
-OperatorLutData BuildOperatorLutAtEdge(
-    const OperatorLutLatticeRequest& request,
-    OperatorLutCancellation cancellation) noexcept
+[[nodiscard]] OperatorLutData BuildAtEdge(const OperatorLutLatticeRequest& request,
+    const OperatorLutPeakCache* cache, OperatorLutCancellation cancellation) noexcept
 {
     auto table = request;
     // SDR tables use the operator's fixed white instead of an HDR display peak.
@@ -880,7 +906,75 @@ OperatorLutData BuildOperatorLutAtEdge(
     // Edge 0 asks for the measured edge.
     if (table.edge != 0U && !IsSupportedLatticeEdge(table.edge)) return {};
     if (cancellation.IsCancelled() || !validOperator) return {};
-    return BakeTable(PrepareTable(table), cancellation);
+    return BakeTable(PrepareTable(table), cancellation, cache);
+}
+
+// A valid HDR spektrafilm request at a supported edge, whose prints a peak cache
+// can hold.
+[[nodiscard]] bool CachesPrints(const OperatorLutLatticeRequest& request) noexcept
+{
+    if (request.algorithm != ProductionToneMapperAlgorithm::spektrafilm) return false;
+    if (request.target != OperatorLutTarget::hdr10) return false;
+    if (request.edge != 0U && !IsSupportedLatticeEdge(request.edge)) return false;
+    return IsValidBuildRequest(request.algorithm, request.displayPeakNits, request.parameters);
+}
+
+}  // namespace
+
+bool OperatorLutPeakCache::Prepare(const OperatorLutLatticeRequest& request,
+    OperatorLutCancellation cancellation) noexcept
+{
+    coordinates_.clear();
+    prints_.clear();
+    if (cancellation.IsCancelled() || !CachesPrints(request)) return false;
+    try
+    {
+        const auto table = PrepareTable(request);
+        const PreparedOperator prepared(table);
+        if (!prepared.IsValid()) return false;
+        auto coordinates = BuildCoordinates(table);
+        std::vector<LinearRgb> prints(static_cast<std::size_t>(table.edge) * table.edge * table.edge);
+        // Any peak's transform holds the same film model; only the scaling differs.
+        const auto print = [&prepared](LinearRgb scene) noexcept {
+            return EvaluateSpektrafilmPrint(*prepared.spektrafilm, scene);
+        };
+        LatticeSampler<decltype(print)> sampler{prints, print, coordinates, cancellation};
+        if (!sampler.Sample()) return false;
+        edge_ = table.edge;
+        parameters_ = table.toneMapperParameters;
+        coordinates_ = std::move(coordinates);
+        prints_ = std::move(prints);
+        return true;
+    }
+    catch (...)
+    {
+        coordinates_.clear();
+        prints_.clear();
+        return false;
+    }
+}
+
+const std::vector<LinearRgb>* OperatorLutPeakCache::PrintsFor(
+    const OperatorLutData& table, const std::vector<double>& coordinates) const noexcept
+{
+    const bool serves = !prints_.empty() &&
+        table.algorithm == ProductionToneMapperAlgorithm::spektrafilm &&
+        table.target == OperatorLutTarget::hdr10 && table.edge == edge_ &&
+        table.toneMapperParameters == parameters_ && coordinates == coordinates_;
+    return serves ? &prints_ : nullptr;
+}
+
+OperatorLutData BuildOperatorLutAtEdge(
+    const OperatorLutLatticeRequest& request,
+    OperatorLutCancellation cancellation) noexcept
+{
+    return BuildAtEdge(request, nullptr, cancellation);
+}
+
+OperatorLutData BuildOperatorLutAtEdge(const OperatorLutLatticeRequest& request,
+    const OperatorLutPeakCache& cache, OperatorLutCancellation cancellation) noexcept
+{
+    return BuildAtEdge(request, &cache, cancellation);
 }
 
 OperatorLutData BuildOperatorLut(

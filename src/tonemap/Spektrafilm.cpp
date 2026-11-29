@@ -116,12 +116,21 @@ public:
         return film::BuildFilmModel(film::OutputGamut::bt709, true, model_);
     }
 
-    [[nodiscard]] LinearRgb Evaluate(LinearRgb sceneLinear) const noexcept
+    [[nodiscard]] film::Vec3 Print(LinearRgb sceneLinear) const noexcept
     {
-        const auto rgb = film::EvaluateFilm(model_, SanitizeScene(sceneLinear));
+        return film::EvaluateFilm(model_, SanitizeScene(sceneLinear));
+    }
+
+    [[nodiscard]] LinearRgb Scale(const film::Vec3& rgb) const noexcept
+    {
         const double nits = sdr_ ? kSpektrafilmSdrPeakNits :
             kSceneReferenceWhiteNits * film::HdrGain(gain_, Luminance(model_.gamut, rgb));
         return {rgb[0] * nits, rgb[1] * nits, rgb[2] * nits};
+    }
+
+    [[nodiscard]] LinearRgb Evaluate(LinearRgb sceneLinear) const noexcept
+    {
+        return Scale(Print(sceneLinear));
     }
 
 private:
@@ -154,6 +163,19 @@ LinearRgb EvaluateSpektrafilmLutNits(
     const SpektrafilmTransform& transform, LinearRgb sceneLinear) noexcept
 {
     return transform.Evaluate(sceneLinear);
+}
+
+LinearRgb EvaluateSpektrafilmPrint(
+    const SpektrafilmTransform& transform, LinearRgb sceneLinear) noexcept
+{
+    const auto rgb = transform.Print(sceneLinear);
+    return {rgb[0], rgb[1], rgb[2]};
+}
+
+LinearRgb ScaleSpektrafilmPrint(
+    const SpektrafilmTransform& transform, LinearRgb print) noexcept
+{
+    return transform.Scale({print.red, print.green, print.blue});
 }
 
 }  // namespace fo4hdr
