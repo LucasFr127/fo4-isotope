@@ -4,8 +4,10 @@
 #include "UnitTestSuite.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdlib>
 #include <exception>
+#include <format>
 #include <iostream>
 #include <iterator>
 #include <string_view>
@@ -93,6 +95,7 @@ void RunSection(const Section& section)
 {
     const auto failuresBefore = fo4hdr::test::failures;
     std::cout << "[ RUN ] " << section.name << std::endl;
+    const auto start = std::chrono::steady_clock::now();
     try
     {
         section.run();
@@ -109,9 +112,10 @@ void RunSection(const Section& section)
         std::cerr << "[ ERROR ] " << section.name
                   << ": unknown exception\n";
     }
+    const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
     std::cout << "[ END ] " << section.name << ' '
               << (fo4hdr::test::failures == failuresBefore ? "passed" : "failed")
-              << '\n';
+              << std::format(" in {:.1f} s\n", elapsed.count());
 }
 
 struct CommandOptions

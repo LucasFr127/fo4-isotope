@@ -6,7 +6,9 @@
 #include "FO4Isotope/runtime/RuntimeProfile.hpp"
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <exception>
+#include <format>
 #include <iostream>
 #include <string_view>
 #include <tuple>
@@ -72,14 +74,16 @@ bool RunSection(
     const auto failuresBefore = g_failures;
     const auto skipsBefore = g_skips;
     std::cout << "[ RUN ] " << name << std::endl;
+    const auto start = std::chrono::steady_clock::now();
     try {
         function();
     } catch (...) {
         std::cerr << "[ END ] " << name << " failed" << std::endl;
         throw;
     }
-    std::cout << "[ END ] " << name << ' '
-              << SectionOutcome(failuresBefore, skipsBefore) << '\n';
+    const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+    std::cout << "[ END ] " << name << ' ' << SectionOutcome(failuresBefore, skipsBefore)
+              << std::format(" in {:.1f} s\n", elapsed.count());
     return true;
 }
 
