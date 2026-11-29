@@ -311,11 +311,13 @@ int SweepControlAtPeak(ID3D11Device &device, ID3D11DeviceContext &context, const
     const auto [target, peak, look] = sweep;
     const auto defaults = Defaults(target, look);
     const auto grid = Ticks(control, defaults);
+    std::vector<OperatorLutCaseRequest> requests;
+    for (auto tick = grid.first; tick <= grid.last; ++tick)
+        requests.push_back(
+            {control.algorithm, CasePeak(control.algorithm, target, peak), AtTick(control, defaults, tick), target});
     std::vector<bool> passes;
     int failures{};
-    for (auto tick = grid.first; tick <= grid.last; ++tick) {
-        const auto outcome = MeasureOperatorLutCase(device, context,
-            {control.algorithm, CasePeak(control.algorithm, target, peak), AtTick(control, defaults, tick), target});
+    for (const auto &outcome : MeasureOperatorLutCases(device, context, requests)) {
         failures += outcome.failures;
         passes.push_back(outcome.qualifies);
     }
@@ -641,9 +643,10 @@ int VerifyPeaks(ID3D11Device &device, ID3D11DeviceContext &context, Algorithm al
     int failures{};
     double cpuMaximum{}, gpuMaximum{};
     const auto peaks = QualificationPeaks();
-    for (const auto peak : peaks) {
-        const auto outcome =
-            MeasureOperatorLutCase(device, context, {algorithm, peak, Defaults(OperatorLutTarget::hdr10, look)});
+    std::vector<OperatorLutCaseRequest> requests;
+    for (const auto peak : peaks)
+        requests.push_back({algorithm, peak, Defaults(OperatorLutTarget::hdr10, look)});
+    for (const auto &outcome : MeasureOperatorLutCases(device, context, requests)) {
         failures += outcome.failures;
         cpuMaximum = std::max(cpuMaximum, outcome.cpuMaximumDeltaEItp);
         gpuMaximum = std::max(gpuMaximum, outcome.gpuMaximumDeltaEItp);

@@ -8,7 +8,9 @@
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 
 #include <cstdint>
+#include <span>
 #include <string_view>
+#include <vector>
 
 int VerifyOperatorLutSampling(ID3D11Device& device, ID3D11DeviceContext& context, bool benchmark);
 
@@ -33,8 +35,10 @@ struct OperatorLutCaseOutcome
     double gpuMaximumDeltaEItp{};
 };
 
-[[nodiscard]] OperatorLutCaseOutcome MeasureOperatorLutCase(
-    ID3D11Device& device, ID3D11DeviceContext& context, const OperatorLutCaseRequest& request);
+// The requests' tables are baked and measured concurrently; their lines print in
+// request order.
+[[nodiscard]] std::vector<OperatorLutCaseOutcome> MeasureOperatorLutCases(
+    ID3D11Device& device, ID3D11DeviceContext& context, std::span<const OperatorLutCaseRequest> requests);
 [[nodiscard]] const char* OperatorLutName(fo4hdr::ProductionToneMapperAlgorithm algorithm);
 
 // Opt-in LUT-size qualification runs; each prints its measurements. A nonempty

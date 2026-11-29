@@ -6,14 +6,12 @@
 #include "ShaderTestSuite.hpp"
 #include "FO4Isotope/config/HdrSettings.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
-#include <d3d11.h>
-#include <wrl/client.h>
+#include "OperatorLutCaseRunner.hpp"
 
 #include "FO4Isotope/tonemap/Aces2.hpp"
 #include "FO4Isotope/tonemap/Agx.hpp"
 #include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
-#include "FO4Isotope/TestShaders.generated.hpp"
 #include "OperatorLutLattice.hpp"
 #include "reference/OperatorLutTestSupport.hpp"
 
@@ -25,29 +23,20 @@
 #include <cstdint>
 #include <iostream>
 #include <limits>
-#include <source_location>
+#include <map>
+#include <memory>
+#include <optional>
+#include <span>
 #include <stdexcept>
-#include <string>
-#include <thread>
 #include <vector>
 
 namespace
 {
 
-using Microsoft::WRL::ComPtr;
 using Algorithm = fo4hdr::ProductionToneMapperAlgorithm;
 using Clock = std::chrono::steady_clock;
-using Pixel = std::array<float, 4>;
-constexpr UINT kWidth = 256;
-
-void Require(HRESULT result, const char *operation,
-             const std::source_location location = std::source_location::current())
-{
-    if (FAILED(result)) {
-        throw std::runtime_error(std::string(location.file_name()) + ':' + std::to_string(location.line()) + ": " +
-                                 operation + " failed: " + std::to_string(result));
-    }
-}
+using Pixel = OperatorLutPixel;
+constexpr UINT kWidth = kOperatorLutBatchWidth;
 
 double Milliseconds(Clock::time_point start, Clock::time_point end)
 {
@@ -80,113 +69,6 @@ bool IsAces2Family(Algorithm algorithm)
 bool HasOwnHdrReference(Algorithm algorithm)
 {
     return algorithm == Algorithm::openDrt || algorithm == Algorithm::spektrafilm;
-}
-
-UINT ProductionMode(Algorithm algorithm)
-{
-    switch (algorithm) {
-    case Algorithm::aces2:
-        return 1U;
-    case Algorithm::agX:
-        return 2U;
-    case Algorithm::gt7:
-        return 3U;
-    case Algorithm::openDrt:
-        return 4U;
-    case Algorithm::spektrafilm:
-        return 5U;
-    }
-    return 0U;
-}
-
-struct BatchConstants
-{
-    UINT width;
-    UINT count;
-    UINT mode;
-    float shaperAngleGain;
-    float shaperBias;
-    float displayPeakNits;
-    std::array<float, 2> shaperParameters{};
-};
-static_assert(sizeof(BatchConstants) == 32);
-
-struct BatchTextureSpec
-{
-    UINT height, bindFlags;
-    const Pixel *initialData = nullptr;
-    bool staging = false;
-};
-
-ComPtr<ID3D11Texture2D> CreateBatchTexture(ID3D11Device &device, const BatchTextureSpec &spec)
-{
-    const auto &[height, bindFlags, initialData, staging] = spec;
-    D3D11_TEXTURE2D_DESC descriptor{};
-    descriptor.Width = kWidth;
-    descriptor.Height = height;
-    descriptor.MipLevels = 1;
-    descriptor.ArraySize = 1;
-    descriptor.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
-    descriptor.SampleDesc.Count = 1;
-    descriptor.Usage = staging ? D3D11_USAGE_STAGING : D3D11_USAGE_DEFAULT;
-    descriptor.BindFlags = bindFlags;
-    descriptor.CPUAccessFlags = staging ? D3D11_CPU_ACCESS_READ : 0;
-    D3D11_SUBRESOURCE_DATA data{};
-    data.pSysMem = initialData;
-    data.SysMemPitch = kWidth * sizeof(Pixel);
-    ComPtr<ID3D11Texture2D> texture;
-    Require(device.CreateTexture2D(&descriptor, initialData != nullptr ? &data : nullptr, &texture),
-            "Create float32 operator test batch");
-    return texture;
-}
-
-template <class T> T ReadQuery(ID3D11DeviceContext &context, ID3D11Query &query)
-{
-    T value{};
-    const auto deadline = Clock::now() + std::chrono::seconds(5);
-    for (;;) {
-        const auto result = context.GetData(&query, &value, static_cast<UINT>(sizeof(value)), 0);
-        if (result == S_OK)
-            return value;
-        Require(result, "Read operator GPU timer");
-        if (Clock::now() >= deadline) {
-            throw std::runtime_error("Operator GPU timer exceeded five seconds");
-        }
-        std::this_thread::yield();
-    }
-}
-
-// Measures the isolated compute wrapper and input/output traffic; excludes
-// the creative-grade pixel shader and gameplay rendering.
-double MeasureDispatchMilliseconds(ID3D11Device &device, ID3D11DeviceContext &context, UINT height)
-{
-    ComPtr<ID3D11Query> disjoint;
-    ComPtr<ID3D11Query> start;
-    ComPtr<ID3D11Query> end;
-    D3D11_QUERY_DESC query{D3D11_QUERY_TIMESTAMP_DISJOINT, 0};
-    Require(device.CreateQuery(&query, &disjoint), "Create disjoint query");
-    query.Query = D3D11_QUERY_TIMESTAMP;
-    Require(device.CreateQuery(&query, &start), "Create start timestamp");
-    Require(device.CreateQuery(&query, &end), "Create end timestamp");
-    for (UINT warmup = 0; warmup < 4; ++warmup) {
-        context.Dispatch(kWidth / 64, height, 1);
-    }
-    constexpr UINT repetitions = 128;
-    context.Begin(disjoint.Get());
-    context.End(start.Get());
-    for (UINT iteration = 0; iteration < repetitions; ++iteration) {
-        context.Dispatch(kWidth / 64, height, 1);
-    }
-    context.End(end.Get());
-    context.End(disjoint.Get());
-    context.Flush();
-    const auto frequency = ReadQuery<D3D11_QUERY_DATA_TIMESTAMP_DISJOINT>(context, *disjoint.Get());
-    if (frequency.Disjoint || frequency.Frequency == 0) {
-        throw std::runtime_error("Operator GPU timing was disjoint; rerun required");
-    }
-    const auto first = ReadQuery<UINT64>(context, *start.Get());
-    const auto last = ReadQuery<UINT64>(context, *end.Get());
-    return static_cast<double>(last - first) * 1000.0 / static_cast<double>(frequency.Frequency) / repetitions;
 }
 
 struct OperatorCorpus
@@ -289,6 +171,9 @@ struct OperatorMeasurements
     const fo4hdr::test::OperatorLutReference *sdrReference{};
     // An HDR case without a retained transform here measures against its table's reference.
     const fo4hdr::test::OperatorLutReference *hdrReference{};
+    // An HDR AgX or GT7 case's transform, retained for its peak and parameters.
+    const fo4hdr::AgxTransform *agxTransform{};
+    const fo4hdr::Gt7Transform *gt7Transform{};
     double maximumError{};
     double maximumApproximationError{};
     double broadErrorSum{};
@@ -431,6 +316,17 @@ struct OperatorMeasurements
                 raw[3]};
     }
 
+    // The retained transform gives each color what a transform built for it would.
+    fo4hdr::LinearRgb MapAgxOrGt7(const fo4hdr::LinearRgb &scene) const
+    {
+        if (algorithm == Algorithm::agX)
+            return agxTransform != nullptr ? fo4hdr::MapAgxToBt2020Nits(*agxTransform, scene)
+                                           : fo4hdr::MapAgxToBt2020Nits(scene, peak, parameters);
+        return gt7Transform != nullptr
+                   ? fo4hdr::ContainBt2020Nits(fo4hdr::EvaluateGt7LutNits(*gt7Transform, scene), peak)
+                   : fo4hdr::MapGt7ToBt2020Nits(scene, peak, parameters);
+    }
+
     fo4hdr::LinearRgb Reference(const fo4hdr::LinearRgb &scene) const
     {
         if (sdrReference != nullptr)
@@ -440,17 +336,16 @@ struct OperatorMeasurements
         return algorithm == Algorithm::aces2
                    ? fo4hdr::MapAdaptedAces2ToBt2020Nits(*aces, scene, parameters.acesLookIntensity,
                                                          parameters.acesShadowLift)
-                   : (algorithm == Algorithm::agX ? fo4hdr::MapAgxToBt2020Nits(scene, peak, parameters)
-                                                  : fo4hdr::MapGt7ToBt2020Nits(scene, peak, parameters));
+                   : MapAgxOrGt7(scene);
     }
 
-    void Measure(const D3D11_MAPPED_SUBRESOURCE &mapped)
+    // The GPU output holds one pixel per corpus color.
+    void Measure(std::span<const Pixel> output)
     {
         const auto &[corpus, broadEnd, holdoutBegin, holdoutEnd, darkBegin, darkEnd, neutralBegin, neutralEnd, height,
                      pixels] = dataset;
         for (std::size_t index = 0; index < corpus.size(); ++index) {
-            const auto *row = static_cast<const std::byte *>(mapped.pData) + (index / kWidth) * mapped.RowPitch;
-            const auto actual = MeasuredPixel(reinterpret_cast<const Pixel *>(row)[index % kWidth]);
+            const auto actual = MeasuredPixel(output[index]);
             // Match the float32 input actually seen by HLSL, not a different
             // double-precision color or a rounded FP16 intermediate.
             const fo4hdr::LinearRgb scene{pixels[index][0], pixels[index][1], pixels[index][2]};
@@ -554,12 +449,11 @@ struct OperatorMeasurements
                   << " holdout_mean_nits=" << holdoutMeanError << '\n';
     }
 
-    int Report(const OperatorTimings &timing)
+    int Report(const OperatorVerdict &verdict, const OperatorTimings &timing) const
     {
         const auto &[corpus, broadEnd, holdoutBegin, holdoutEnd, darkBegin, darkEnd, neutralBegin, neutralEnd, height,
                      pixels] = dataset;
         const auto &[bakeStart, bakeEnd, uploadStart, uploadEnd, gpuMilliseconds, benchmark] = timing;
-        const auto verdict = Evaluate();
         const auto &[broadMeanError, holdoutMeanError, total, approximation, sampler, defaults, passed] = verdict;
         const char *label = Label();
         // The AgX values are the selected look's; a look other than Standard is named by index.
@@ -674,15 +568,6 @@ void CheckQualityVerdictPolicy()
         "Invalid default quality must fail closed");
 }
 
-struct OperatorExecution
-{
-    ID3D11Device &device;
-    ID3D11DeviceContext &context;
-    ID3D11ComputeShader &shader;
-    ID3D11SamplerState &sampler;
-    ID3D11ComputeShader &sdrShader;
-};
-
 // An SDR case's peak is its operator's fixed SDR white; edge 0 is the measured edge.
 struct OperatorCase
 {
@@ -694,68 +579,25 @@ struct OperatorCase
     std::uint32_t edge{};
 };
 
-fo4hdr::OperatorLutData BuildCaseLut(const OperatorCase &test)
-{
-    return fo4hdr::BuildOperatorLutAtEdge({test.algorithm, test.target, test.peak, test.parameters, test.edge});
-}
-
-struct UploadedOperatorLut
-{
-    ComPtr<ID3D11Texture3D> lutTexture;
-    ComPtr<ID3D11ShaderResourceView> lutView;
-
-    UploadedOperatorLut(ID3D11Device &device, const fo4hdr::OperatorLutData &lut)
-    {
-        D3D11_TEXTURE3D_DESC lutDescriptor{};
-        lutDescriptor.Width = lut.textureEdge;
-        lutDescriptor.Height = lut.textureEdge;
-        lutDescriptor.Depth = lut.textureEdge;
-        lutDescriptor.MipLevels = 1;
-        lutDescriptor.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
-        lutDescriptor.Usage = D3D11_USAGE_IMMUTABLE;
-        lutDescriptor.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        D3D11_SUBRESOURCE_DATA lutData{};
-        lutData.pSysMem = lut.rgba16.data();
-        lutData.SysMemPitch = lut.textureEdge * 4 * sizeof(std::uint16_t);
-        lutData.SysMemSlicePitch = lutData.SysMemPitch * lut.textureEdge;
-        Require(device.CreateTexture3D(&lutDescriptor, &lutData, &lutTexture), "Upload production operator LUT");
-        Require(device.CreateShaderResourceView(lutTexture.Get(), nullptr, &lutView),
-                "Create production operator view");
-    }
-};
-
-struct OperatorBatch
-{
-    ComPtr<ID3D11Texture2D> input, output, staging;
-    ComPtr<ID3D11ShaderResourceView> inputView;
-    ComPtr<ID3D11UnorderedAccessView> outputView;
-
-    OperatorBatch(ID3D11Device &device, const OperatorCorpus &dataset)
-    {
-        const auto height = dataset.height;
-        const auto &pixels = dataset.pixels;
-        input = CreateBatchTexture(device, {height, D3D11_BIND_SHADER_RESOURCE, pixels.data()});
-        output = CreateBatchTexture(device, {height, D3D11_BIND_UNORDERED_ACCESS});
-        staging = CreateBatchTexture(device, {height, 0, nullptr, true});
-        Require(device.CreateShaderResourceView(input.Get(), nullptr, &inputView), "Create operator test input view");
-        Require(device.CreateUnorderedAccessView(output.Get(), nullptr, &outputView),
-                "Create operator test output view");
-    }
-};
-
-// The analytical responses a case is measured against: the retained ACES2
-// transform for HDR cases, or the table's own reference for SDR cases and
+// The analytical responses a case is measured against: the retained ACES2, AgX
+// or GT7 transform for HDR cases, or the table's own reference for SDR cases and
 // OpenDRT's and spektrafilm's HDR cases.
 struct CaseOracle
 {
     bool sdr;
     fo4hdr::Aces2TransformHandle aces;
+    std::optional<fo4hdr::AgxTransform> agx;
+    fo4hdr::Gt7TransformHandle gt7;
     fo4hdr::test::OperatorLutReference tableReference;
 
     CaseOracle(const OperatorCase &test, const fo4hdr::OperatorLutData &lut)
         : sdr(test.target == fo4hdr::OperatorLutTarget::sdr),
           aces(!sdr && IsAces2Family(test.algorithm) ? fo4hdr::CreateAces2Transform(test.peak)
                                                      : fo4hdr::Aces2TransformHandle{}),
+          agx(!sdr && test.algorithm == Algorithm::agX ? fo4hdr::CreateAgxTransform(test.peak, test.parameters)
+                                                       : std::nullopt),
+          gt7(!sdr && test.algorithm == Algorithm::gt7 ? fo4hdr::CreateGt7Transform(test.peak, test.parameters)
+                                                       : fo4hdr::Gt7TransformHandle{}),
           tableReference(lut)
     {
     }
@@ -781,89 +623,120 @@ struct CaseOracle
     {
         return !sdr && HasOwnHdrReference(algorithm) ? &tableReference : nullptr;
     }
+
+    const fo4hdr::AgxTransform *Agx() const
+    {
+        return agx.has_value() ? &*agx : nullptr;
+    }
 };
 
-ID3D11ComputeShader &CaseShader(const OperatorExecution &execution, const OperatorCase &test)
+// One case in flight. Its oracle refers to its table and its measurements to
+// both, so the work stays in place until released.
+struct CaseWork
 {
-    return test.target == fo4hdr::OperatorLutTarget::sdr ? execution.sdrShader : execution.shader;
-}
+    const OperatorCorpus *dataset{};
+    fo4hdr::OperatorLutData lut;
+    Clock::time_point bakeStart, bakeEnd;
+    std::unique_ptr<const CaseOracle> oracle;
+    OperatorLutReadback readback;
+    std::unique_ptr<OperatorMeasurements> measurements;
+    OperatorVerdict verdict{};
 
-// Measures one case and hands its measurements and timings to the consumer.
-template <class Consume> int MeasureCase(const OperatorExecution &execution, const OperatorCase &test, Consume &&consume)
-{
-    const auto &[device, context, hdrShader, sampler, sdrShader] = execution;
-    const auto &[algorithm, peak, benchmark, parameters, target, edge] = test;
-    auto &shader = CaseShader(execution, test);
-    const OperatorCorpus dataset(peak);
-    const auto &[corpus, broadEnd, holdoutBegin, holdoutEnd, darkBegin, darkEnd, neutralBegin, neutralEnd, height,
-                 pixels] = dataset;
-    const OperatorBatch batch(device, dataset);
-    const auto &[input, output, staging, inputView, outputView] = batch;
-
-    const auto bakeStart = Clock::now();
-    const auto lut = BuildCaseLut(test);
-    const auto bakeEnd = Clock::now();
-    if (!lut.IsValid())
-        throw std::runtime_error("Operator LUT generation failed");
-    const auto uploadStart = Clock::now();
-    const UploadedOperatorLut uploaded(device, lut);
-    const auto &[lutTexture, lutView] = uploaded;
-    const auto uploadEnd = Clock::now();
-
-    const auto mode = ProductionMode(algorithm);
-    const auto shaper = fo4hdr::OperatorLutShaperParameters(algorithm, peak);
-    const BatchConstants constants{kWidth,
-                                   static_cast<UINT>(corpus.size()),
-                                   mode,
-                                   shaper[0],
-                                   shaper[1],
-                                   static_cast<float>(peak),
-                                   {shaper[2], shaper[3]}};
-    D3D11_BUFFER_DESC bufferDescriptor{};
-    bufferDescriptor.ByteWidth = sizeof(constants);
-    bufferDescriptor.Usage = D3D11_USAGE_IMMUTABLE;
-    bufferDescriptor.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-    D3D11_SUBRESOURCE_DATA bufferData{&constants, 0, 0};
-    ComPtr<ID3D11Buffer> buffer;
-    Require(device.CreateBuffer(&bufferDescriptor, &bufferData, &buffer), "Create operator test constants");
-
-    ID3D11ShaderResourceView *inputPointer = inputView.Get();
-    ID3D11ShaderResourceView *lutPointer = lutView.Get();
-    ID3D11UnorderedAccessView *outputPointer = outputView.Get();
-    ID3D11Buffer *bufferPointer = buffer.Get();
-    ID3D11SamplerState *samplerPointer = &sampler;
-    context.CSSetShader(&shader, nullptr, 0);
-    context.CSSetShaderResources(0, 1, &inputPointer);
-    context.CSSetShaderResources(7, 1, &lutPointer);
-    context.CSSetSamplers(7, 1, &samplerPointer);
-    context.CSSetConstantBuffers(0, 1, &bufferPointer);
-    context.CSSetUnorderedAccessViews(0, 1, &outputPointer, nullptr);
-    context.Dispatch(kWidth / 64, height, 1);
-    const auto gpuMilliseconds = benchmark ? MeasureDispatchMilliseconds(device, context, height) : 0.0;
-    // This runner exclusively owns the device/context, not a borrowed game
-    // context. Unbind before copying and before the other tests run.
-    context.ClearState();
-    context.CopyResource(staging.Get(), output.Get());
-    D3D11_MAPPED_SUBRESOURCE mapped{};
-    Require(context.Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped), "Read direct production LUT sampling");
-
-    const CaseOracle oracle(test, lut);
-    if (!oracle.Ready(algorithm)) {
-        context.Unmap(staging.Get(), 0);
-        throw std::runtime_error("Cannot create retained operator oracle");
+    void Release()
+    {
+        measurements.reset();
+        oracle.reset();
+        readback = {};
+        lut = {};
     }
-    OperatorMeasurements measurements{dataset,    algorithm, oracle.MeasurementPeak(peak), parameters,
-                                      oracle.aces, lut,       oracle.SdrReference(), oracle.HdrReference(algorithm)};
-    measurements.Measure(mapped);
-    context.Unmap(staging.Get(), 0);
-    return consume(measurements, OperatorTimings{bakeStart, bakeEnd, uploadStart, uploadEnd, gpuMilliseconds, benchmark});
-}
+};
 
-int VerifyCase(const OperatorExecution &execution, const OperatorCase &test)
+// One run of cases through the pipeline: each peak's corpus is built once, and
+// neighbouring cases share their bakes where they can.
+class CaseRun
 {
-    return MeasureCase(execution, test, [](OperatorMeasurements &measurements, const OperatorTimings &timing) {
-        return measurements.Report(timing);
-    });
+public:
+    CaseRun(const OperatorLutSampler &sampler, std::span<const OperatorCase> cases)
+        : sampler_(sampler), cases_(cases), bakes_(LatticeRequests(cases)), works_(cases.size())
+    {
+        for (const auto &test : cases)
+            if (!corpora_.contains(test.peak))
+                corpora_.emplace(test.peak, std::make_unique<const OperatorCorpus>(test.peak));
+    }
+
+    void Prepare(std::size_t index)
+    {
+        const auto &test = cases_[index];
+        auto &work = works_[index];
+        work.dataset = corpora_.at(test.peak).get();
+        work.bakeStart = Clock::now();
+        work.lut = bakes_.Bake(index);
+        work.bakeEnd = Clock::now();
+        if (!work.lut.IsValid())
+            throw std::runtime_error("Operator LUT generation failed");
+        work.oracle = std::make_unique<const CaseOracle>(test, work.lut);
+        if (!work.oracle->Ready(test.algorithm))
+            throw std::runtime_error("Cannot create retained operator oracle");
+    }
+
+    void Sample(std::size_t index)
+    {
+        const auto &test = cases_[index];
+        auto &work = works_[index];
+        work.readback =
+            sampler_.Sample({work.lut, test.peak, work.dataset->pixels, work.dataset->corpus.size(), test.benchmark});
+    }
+
+    void Finish(std::size_t index)
+    {
+        const auto &[algorithm, peak, benchmark, parameters, target, edge] = cases_[index];
+        auto &work = works_[index];
+        const auto &oracle = *work.oracle;
+        work.measurements.reset(new OperatorMeasurements{*work.dataset, algorithm, oracle.MeasurementPeak(peak),
+                                                         parameters, oracle.aces, work.lut, oracle.SdrReference(),
+                                                         oracle.HdrReference(algorithm), oracle.Agx(),
+                                                         oracle.gt7.get()});
+        work.measurements->Measure(work.readback.output);
+        work.verdict = work.measurements->Evaluate();
+    }
+
+    // Prints the case's line, hands its work and failures to the consumer and
+    // releases the work.
+    template <class Consume> void Report(std::size_t index, Consume &&consume)
+    {
+        auto &work = works_[index];
+        const auto &readback = work.readback;
+        const auto failures = work.measurements->Report(
+            work.verdict, {work.bakeStart, work.bakeEnd, readback.uploadStart, readback.uploadEnd,
+                           readback.gpuMilliseconds, cases_[index].benchmark});
+        consume(index, work, failures);
+        work.Release();
+    }
+
+private:
+    static std::vector<fo4hdr::OperatorLutLatticeRequest> LatticeRequests(std::span<const OperatorCase> cases)
+    {
+        std::vector<fo4hdr::OperatorLutLatticeRequest> requests;
+        for (const auto &test : cases)
+            requests.push_back({test.algorithm, test.target, test.peak, test.parameters, test.edge});
+        return requests;
+    }
+
+    const OperatorLutSampler &sampler_;
+    std::span<const OperatorCase> cases_;
+    OperatorLutBakes bakes_;
+    std::map<double, std::unique_ptr<const OperatorCorpus>> corpora_;
+    std::vector<CaseWork> works_;
+};
+
+// Measures the cases and prints their lines in case order, handing each case's
+// index, work and failures to the consumer.
+template <class Consume>
+void RunCases(const OperatorLutSampler &sampler, std::span<const OperatorCase> cases, bool benchmark, Consume &&consume)
+{
+    CaseRun run(sampler, cases);
+    RunOperatorLutPipeline(run, cases.size(), OperatorLutPipelineBatch(benchmark),
+                           [&](std::size_t index) { run.Report(index, consume); });
 }
 
 fo4hdr::ToneMapperParameters AgxCornerParameters(unsigned corner)
@@ -912,135 +785,110 @@ fo4hdr::ToneMapperParameters AgxLookCornerParameters(fo4hdr::AgxLook look, unsig
 
 // Each AgX look's defaults qualify its own tables at the maintained peaks and at
 // SDR white; its corners check safety at the highest peak and in SDR.
-int VerifyAgxLookSampling(const OperatorExecution &execution, bool benchmark)
+void AppendAgxLookCases(std::vector<OperatorCase> &cases, bool benchmark)
 {
-    int failures{};
     for (const auto look : {fo4hdr::AgxLook::punchy}) {
         fo4hdr::ToneMapperParameters defaults{};
         defaults.agxLook = look;
         for (const auto peak : {300.0, 430.0, 1000.0, 4000.0})
-            failures += VerifyCase(execution, {Algorithm::agX, peak, benchmark, defaults});
+            cases.push_back({Algorithm::agX, peak, benchmark, defaults});
         auto sdrDefaults = fo4hdr::kDefaultSdrToneMapperParameters;
         sdrDefaults.agxLook = look;
         const auto sdrWhite = fo4hdr::SdrOperatorWhiteNits(Algorithm::agX);
-        failures += VerifyCase(execution, {Algorithm::agX, sdrWhite, benchmark, sdrDefaults, fo4hdr::OperatorLutTarget::sdr});
+        cases.push_back({Algorithm::agX, sdrWhite, benchmark, sdrDefaults, fo4hdr::OperatorLutTarget::sdr});
         for (unsigned corner = 0; corner < 32; ++corner) {
             auto parameters = AgxLookCornerParameters(look, corner);
-            failures += VerifyCase(execution, {Algorithm::agX, 4000.0, false, parameters});
+            cases.push_back({Algorithm::agX, 4000.0, false, parameters});
             if ((corner & 8U) != 0U)
                 continue;
             auto &own = parameters.agxLooks[fo4hdr::AgxLookSlot(look)];
             own.middleGrayEv = std::min(own.middleGrayEv, fo4hdr::kMaximumSdrAgxMiddleGrayEv);
-            failures += VerifyCase(execution, {Algorithm::agX, sdrWhite, false, parameters, fo4hdr::OperatorLutTarget::sdr});
+            cases.push_back({Algorithm::agX, sdrWhite, false, parameters, fo4hdr::OperatorLutTarget::sdr});
         }
     }
-    return failures;
 }
 
 // OpenDRT's corners check safety and report quality at the highest peak, as
 // AgX looks' do; its unit tests cover them on the CPU at the lowest peak too.
-int VerifyOpenDrtCorners(const OperatorExecution &execution)
+void AppendOpenDrtCorners(std::vector<OperatorCase> &cases)
 {
-    int failures{};
     for (unsigned corner = 0; corner < 16; ++corner)
-        failures += VerifyCase(execution, {Algorithm::openDrt, 4000.0, false, OpenDrtCornerParameters(corner)});
-    return failures;
+        cases.push_back({Algorithm::openDrt, 4000.0, false, OpenDrtCornerParameters(corner)});
 }
 
 // Each other OpenDRT look's defaults qualify its own tables at the maintained
 // peaks and at SDR white. Its corners' safety stays with the unit tests on the
 // CPU and with the qualification sweeps on the GPU.
-int VerifyOpenDrtLookSampling(const OperatorExecution &execution, bool benchmark)
+void AppendOpenDrtLookCases(std::vector<OperatorCase> &cases, bool benchmark)
 {
-    int failures{};
     for (std::size_t index = 1; index < fo4hdr::kOpenDrtLookCount; ++index) {
         fo4hdr::ToneMapperParameters defaults{};
         defaults.openDrtLook = static_cast<fo4hdr::OpenDrtLook>(index);
         for (const auto peak : {300.0, 430.0, 1000.0, 4000.0})
-            failures += VerifyCase(execution, {Algorithm::openDrt, peak, benchmark, defaults});
+            cases.push_back({Algorithm::openDrt, peak, benchmark, defaults});
         auto sdrDefaults = fo4hdr::kDefaultSdrToneMapperParameters;
         sdrDefaults.openDrtLook = defaults.openDrtLook;
-        failures += VerifyCase(execution, {Algorithm::openDrt, fo4hdr::SdrOperatorWhiteNits(Algorithm::openDrt),
-                                           benchmark, sdrDefaults, fo4hdr::OperatorLutTarget::sdr});
+        cases.push_back({Algorithm::openDrt, fo4hdr::SdrOperatorWhiteNits(Algorithm::openDrt), benchmark, sdrDefaults,
+                         fo4hdr::OperatorLutTarget::sdr});
     }
-    return failures;
 }
 
 // SDR corners check safety and report quality; defaults alone qualify size.
 // SDR AgX Middle Gray tops out at zero, and Shoulder Power has no SDR effect.
 // SDR GT7's shoulder may start lower, where its toe ends. OpenDRT's Purity has
 // no SDR effect either.
-int VerifySdrCorners(const OperatorExecution &execution)
+void AppendSdrCorners(std::vector<OperatorCase> &cases)
 {
     const auto sdrCase = [](Algorithm algorithm, const fo4hdr::ToneMapperParameters &parameters) {
         return OperatorCase{algorithm, fo4hdr::SdrOperatorWhiteNits(algorithm), false, parameters,
                             fo4hdr::OperatorLutTarget::sdr};
     };
-    int failures{};
     for (const double strength : {0.0, 0.5})
         for (const double lift : {fo4hdr::kMinimumAcesShadowLift, fo4hdr::kMaximumAcesShadowLift})
-            failures += VerifyCase(execution,
-                                   sdrCase(Algorithm::aces2, {.acesLookIntensity = strength, .acesShadowLift = lift}));
+            cases.push_back(sdrCase(Algorithm::aces2, {.acesLookIntensity = strength, .acesShadowLift = lift}));
     for (unsigned corner = 0; corner < 8; ++corner) {
         auto agx = AgxCornerParameters(corner);
         agx.agxMiddleGrayEv = std::min(agx.agxMiddleGrayEv, fo4hdr::kMaximumSdrAgxMiddleGrayEv);
-        failures += VerifyCase(execution, sdrCase(Algorithm::agX, agx));
+        cases.push_back(sdrCase(Algorithm::agX, agx));
         auto gt7 = Gt7CornerParameters(corner);
         if ((corner & 2U) == 0U)
             gt7.gt7ShoulderStart = fo4hdr::kMinimumSdrGt7ShoulderStart;
-        failures += VerifyCase(execution, sdrCase(Algorithm::gt7, gt7));
-        failures += VerifyCase(execution, sdrCase(Algorithm::openDrt, OpenDrtCornerParameters(corner)));
+        cases.push_back(sdrCase(Algorithm::gt7, gt7));
+        cases.push_back(sdrCase(Algorithm::openDrt, OpenDrtCornerParameters(corner)));
     }
-    return failures;
 }
 
-// The production-style sampler and the HDR and SDR sampling shaders.
-struct OperatorShaders
+// ACES2's, AgX's and GT7's configured corners at the lowest and highest peaks.
+void AppendHdrCorners(std::vector<OperatorCase> &cases)
 {
-    ComPtr<ID3D11ComputeShader> shader, sdrShader;
-    ComPtr<ID3D11SamplerState> sampler;
-
-    explicit OperatorShaders(ID3D11Device &device)
-    {
-        const auto &bytecode = fo4hdr::generated::test::kOperatorLutCs;
-        Require(device.CreateComputeShader(bytecode.data(), bytecode.size(), nullptr, &shader),
-                "Create build-time operator LUT test shader");
-        D3D11_SAMPLER_DESC descriptor{};
-        descriptor.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
-        descriptor.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
-        descriptor.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
-        descriptor.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
-        descriptor.MaxLOD = D3D11_FLOAT32_MAX;
-        Require(device.CreateSamplerState(&descriptor, &sampler), "Create production-style LUT sampler");
-        const auto &sdrBytecode = fo4hdr::generated::test::kSdrOperatorLutCs;
-        Require(device.CreateComputeShader(sdrBytecode.data(), sdrBytecode.size(), nullptr, &sdrShader),
-                "Create build-time SDR operator LUT test shader");
+    for (const auto peak : {300.0, 4000.0}) {
+        for (const double strength : {0.0, 0.25, 0.5, 0.75}) {
+            for (const double lift : {fo4hdr::kMinimumAcesShadowLift, fo4hdr::kMaximumAcesShadowLift})
+                cases.push_back({Algorithm::aces2, peak, false, {.acesLookIntensity = strength, .acesShadowLift = lift}});
+        }
+        for (unsigned corner = 0; corner < 16; ++corner)
+            cases.push_back({Algorithm::agX, peak, false, AgxCornerParameters(corner)});
+        for (unsigned corner = 0; corner < 8; ++corner)
+            cases.push_back({Algorithm::gt7, peak, false, Gt7CornerParameters(corner)});
     }
-
-    OperatorExecution Execution(ID3D11Device &device, ID3D11DeviceContext &context) const
-    {
-        return {device, context, *shader.Get(), *sampler.Get(), *sdrShader.Get()};
-    }
-};
+}
 
 } // namespace
 
-OperatorLutCaseOutcome MeasureOperatorLutCase(ID3D11Device &device, ID3D11DeviceContext &context,
-                                              const OperatorLutCaseRequest &request)
+std::vector<OperatorLutCaseOutcome> MeasureOperatorLutCases(ID3D11Device &device, ID3D11DeviceContext &context,
+                                                            std::span<const OperatorLutCaseRequest> requests)
 {
-    const OperatorShaders shaders(device);
-    const auto execution = shaders.Execution(device, context);
-    const OperatorCase test{request.algorithm, request.peak, false, request.parameters, request.target, request.edge};
-    OperatorLutCaseOutcome outcome{};
-    outcome.failures =
-        MeasureCase(execution, test, [&](OperatorMeasurements &measurements, const OperatorTimings &timing) {
-            const auto verdict = measurements.Evaluate();
-            outcome.qualifies = QualifiesSweepCase(verdict, measurements.lut);
-            outcome.cpuMaximumDeltaEItp = verdict.approximation.maximumDeltaEItp;
-            outcome.gpuMaximumDeltaEItp = verdict.total.maximumDeltaEItp;
-            return measurements.Report(timing);
-        });
-    return outcome;
+    const OperatorLutSampler sampler(device, context);
+    std::vector<OperatorCase> cases;
+    for (const auto &request : requests)
+        cases.push_back({request.algorithm, request.peak, false, request.parameters, request.target, request.edge});
+    std::vector<OperatorLutCaseOutcome> outcomes(cases.size());
+    RunCases(sampler, cases, false, [&](std::size_t index, const CaseWork &work, int failures) {
+        const auto &verdict = work.verdict;
+        outcomes[index] = {failures, QualifiesSweepCase(verdict, work.lut), verdict.approximation.maximumDeltaEItp,
+                           verdict.total.maximumDeltaEItp};
+    });
+    return outcomes;
 }
 
 const char *OperatorLutName(Algorithm algorithm)
@@ -1051,39 +899,24 @@ const char *OperatorLutName(Algorithm algorithm)
 int VerifyOperatorLutSampling(ID3D11Device &device, ID3D11DeviceContext &context, bool benchmark)
 {
     CheckQualityVerdictPolicy();
-    const OperatorShaders shaders(device);
-    const auto execution = shaders.Execution(device, context);
-    int failures{};
+    std::vector<OperatorCase> cases;
     for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7,
                                  Algorithm::openDrt, Algorithm::spektrafilm}) {
-        for (const auto peak : {300.0, 430.0, 1000.0, 4000.0}) {
-            failures += VerifyCase(execution, {algorithm, peak, benchmark});
-        }
+        for (const auto peak : {300.0, 430.0, 1000.0, 4000.0})
+            cases.push_back({algorithm, peak, benchmark});
         // Each SDR configuration qualifies its defaults at its fixed white.
-        failures += VerifyCase(execution, {algorithm, fo4hdr::SdrOperatorWhiteNits(algorithm), benchmark,
-                                           fo4hdr::kDefaultSdrToneMapperParameters, fo4hdr::OperatorLutTarget::sdr});
+        cases.push_back({algorithm, fo4hdr::SdrOperatorWhiteNits(algorithm), benchmark,
+                         fo4hdr::kDefaultSdrToneMapperParameters, fo4hdr::OperatorLutTarget::sdr});
     }
-    failures += VerifySdrCorners(execution);
-    failures += VerifyAgxLookSampling(execution, benchmark);
-    failures += VerifyOpenDrtLookSampling(execution, benchmark);
+    AppendSdrCorners(cases);
+    AppendAgxLookCases(cases, benchmark);
+    AppendOpenDrtLookCases(cases, benchmark);
     // Configured corners check safety and report quality; defaults alone qualify size.
-    for (const auto peak : {300.0, 4000.0}) {
-        for (const double strength : {0.0, 0.25, 0.5, 0.75}) {
-            for (const double lift : {fo4hdr::kMinimumAcesShadowLift, fo4hdr::kMaximumAcesShadowLift}) {
-                fo4hdr::ToneMapperParameters parameters{};
-                parameters.acesLookIntensity = strength;
-                parameters.acesShadowLift = lift;
-                failures += VerifyCase(execution, {Algorithm::aces2, peak, false, parameters});
-            }
-        }
-        for (unsigned corner = 0; corner < 16; ++corner) {
-            const auto parameters = AgxCornerParameters(corner);
-            failures += VerifyCase(execution, {Algorithm::agX, peak, false, parameters});
-        }
-        for (unsigned corner = 0; corner < 8; ++corner) {
-            const auto parameters = Gt7CornerParameters(corner);
-            failures += VerifyCase(execution, {Algorithm::gt7, peak, false, parameters});
-        }
-    }
-    return failures + VerifyOpenDrtCorners(execution);
+    AppendHdrCorners(cases);
+    AppendOpenDrtCorners(cases);
+    const OperatorLutSampler sampler(device, context);
+    int failures{};
+    RunCases(sampler, cases, benchmark,
+             [&](std::size_t, const CaseWork &, int caseFailures) { failures += caseFailures; });
+    return failures;
 }
