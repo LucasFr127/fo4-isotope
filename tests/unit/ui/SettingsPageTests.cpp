@@ -89,11 +89,33 @@ public:
         return row.resolveFeedback && row.resolveFeedback().has_value();
     }
 
+    // Whether a group's action takes a press now, and pressing it.
+    [[nodiscard]] bool ActionEnabled(std::string_view groupId, std::string_view id)
+    {
+        Activate();
+        const auto& action = ActionRow(groupId, id);
+        return !action.isEnabled || action.isEnabled();
+    }
+
+    void Press(std::string_view groupId, std::string_view id)
+    {
+        Activate();
+        ActionRow(groupId, id).activate();
+    }
+
     HdrSettings draft;
     BuiltSettingsPage built;
     SettingsMenuView view{};
 
 private:
+    [[nodiscard]] const dmui::SettingsActionRow& ActionRow(std::string_view groupId, std::string_view id) const
+    {
+        const auto& actions = Group(groupId).actionRows;
+        const auto found = std::ranges::find(actions, id, &dmui::SettingsActionRow::id);
+        if (found == actions.end()) throw std::runtime_error("missing action " + std::string(id));
+        return *found;
+    }
+
     void Activate()
     {
         auto& frame = CurrentSettingsFrame();
@@ -176,8 +198,17 @@ void TestOperatorGroupLabel()
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::standard) == "AgX Settings");
 }
 
-// Both profiles list spektrafilm. It has no settings rows, so its settings group has
-// nothing to show, and the unavailable Look stands in for its only look.
+// spektrafilm's five sections, in page order.
+const Ids kSpektrafilmGroups{"film", "couplers", "print", "print-chemistry", "scanner"};
+
+[[nodiscard]] std::size_t OptionCount(const dmui::SettingDescriptor& row)
+{
+    return std::get<dmui::ChoiceSettingControl>(row.control).options.size();
+}
+
+// Both profiles list spektrafilm. While it is selected, Film and Print take the
+// unavailable Look's place, its settings group has nothing to show, and its five
+// sections show their rows, Advanced Print Chemistry collapsed.
 void TestSpektrafilmRows()
 {
     for (const bool sdr : {false, true})
@@ -190,11 +221,53 @@ void TestSpektrafilmRows()
         const auto& options = std::get<dmui::ChoiceSettingControl>(method->control).options;
         FO4HDR_CHECK(std::ranges::find(options, "spektrafilm", &dmui::ChoiceSettingOption::value) !=
             options.end());
+        for (const auto& group : kSpektrafilmGroups) FO4HDR_CHECK(toneMapping.RowIds(group).empty());
         toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
         FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings").empty());
-        const auto lookRows = toneMapping.RowIds("tone-mapper");
-        FO4HDR_CHECK(std::ranges::find(lookRows, "look-unavailable") != lookRows.end());
-        FO4HDR_CHECK(!toneMapping.Enabled("look-unavailable"));
+        const auto toneMapperRows = toneMapping.RowIds("tone-mapper");
+        FO4HDR_CHECK(std::ranges::find(toneMapperRows, "look-unavailable") == toneMapperRows.end());
+        FO4HDR_CHECK(OptionCount(toneMapping.Row("spektrafilm-film")) == kSpektrafilmFilmCount);
+        FO4HDR_CHECK(OptionCount(toneMapping.Row("spektrafilm-print")) == kSpektrafilmPrintCount);
+        FO4HDR_CHECK((toneMapping.RowIds("film") == Ids{"film-exposure"}));
+        FO4HDR_CHECK((toneMapping.RowIds("couplers") == Ids{"couplers-active", "couplers-amount",
+            "couplers-same-layer", "couplers-inter-layer"}));
+        FO4HDR_CHECK((toneMapping.RowIds("print") == Ids{"print-auto-compensation", "print-exposure",
+            "print-y-filter", "print-m-filter", "preflash-exposure", "preflash-y-filter", "preflash-m-filter"}));
+        FO4HDR_CHECK(toneMapping.RowIds("print-chemistry").size() == 7);
+        FO4HDR_CHECK((toneMapping.RowIds("scanner") ==
+            Ids{"white-correction", "white-level", "black-correction", "black-level"}));
+        for (const auto& group : kSpektrafilmGroups)
+            FO4HDR_CHECK(toneMapping.Group(group).expanded == (group != "print-chemistry"));
+        // The sliders snap to their steps.
+        const auto& exposure = std::get<dmui::DoubleSettingControl>(toneMapping.Row("film-exposure").control);
+        FO4HDR_CHECK(exposure.quantization.has_value() && exposure.quantization->interval == 0.25);
+    }
+}
+
+// A section's reset returns its own rows to the profile's defaults, enabled only
+// while one differs; Film, Print and the other sections keep their values.
+void TestSpektrafilmSectionResets()
+{
+    for (const bool sdr : {false, true})
+    {
+        TestPage toneMapping(BuildToneMappingPage, sdr);
+        const auto defaults = toneMapping.draft.toneMapperParameters.spektrafilm;
+        auto& film = toneMapping.draft.toneMapperParameters.spektrafilm;
+        toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
+        FO4HDR_CHECK(!toneMapping.ActionEnabled("couplers", "reset-couplers"));
+        film.film = SpektrafilmFilm::kodakVision3_500t;
+        film.couplersActive = false;
+        film.couplersAmount = 0.5;
+        film.printExposure = 1.5;
+        FO4HDR_CHECK(toneMapping.ActionEnabled("couplers", "reset-couplers"));
+        toneMapping.Press("couplers", "reset-couplers");
+        FO4HDR_CHECK(film.couplersActive == defaults.couplersActive);
+        FO4HDR_CHECK(film.couplersAmount == defaults.couplersAmount);
+        FO4HDR_CHECK(film.film == SpektrafilmFilm::kodakVision3_500t && film.printExposure == 1.5);
+        FO4HDR_CHECK(!toneMapping.ActionEnabled("couplers", "reset-couplers"));
+        toneMapping.Press("print", "reset-print");
+        FO4HDR_CHECK(film.printExposure == defaults.printExposure);
+        FO4HDR_CHECK(film.film == SpektrafilmFilm::kodakVision3_500t);
     }
 }
 
@@ -332,6 +405,7 @@ void TestSettingsPages()
     TestOperatorGroupLabel();
     TestOpenDrtRows();
     TestSpektrafilmRows();
+    TestSpektrafilmSectionResets();
     TestDisabledDependents();
     TestResetAllReachesDisabledRows();
     TestResetAllReachesSwitchedRows();

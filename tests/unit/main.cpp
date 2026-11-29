@@ -35,6 +35,7 @@ void RunHdrSettingsTests()
     TestSdrOperatorLutRequests();
     TestAgxLookTableEdges();
     TestPerHueMathAndPersistence();
+    TestSpektrafilmConfiguration();
 }
 
 }  // namespace fo4hdr::tests

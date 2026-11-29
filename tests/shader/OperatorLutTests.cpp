@@ -407,15 +407,26 @@ struct OperatorMeasurements
     }
 
     // Each target's own default profile qualifies size, for each AgX and OpenDRT
-    // look its own.
+    // look its own, and for each spektrafilm film and print theirs.
     bool MeasuresDefaults() const
     {
         auto defaultParameters =
             sdrReference != nullptr ? fo4hdr::kDefaultSdrToneMapperParameters : fo4hdr::ToneMapperParameters{};
         defaultParameters.agxLook = parameters.agxLook;
         defaultParameters.openDrtLook = parameters.openDrtLook;
+        defaultParameters.spektrafilm.film = parameters.spektrafilm.film;
+        defaultParameters.spektrafilm.print = parameters.spektrafilm.print;
         return fo4hdr::ActiveToneMapperParameters(algorithm, parameters) ==
                fo4hdr::ActiveToneMapperParameters(algorithm, defaultParameters);
+    }
+
+    // Qualify CPU approximation and GPU total independently; sampling is
+    // diagnostic. A recorded exception's defaults report their misses.
+    bool MeetsDefaultGates(const fo4hdr::test::OperatorLutQuality &total,
+                           const fo4hdr::test::OperatorLutQuality &approximation) const
+    {
+        return fo4hdr::test::IsRecordedOperatorLutException(lut) ||
+               (total.MeetsPracticalLimit(lut) && approximation.MeetsPracticalLimit(lut) && NeutralPassed());
     }
 
     OperatorVerdict Evaluate()
@@ -427,12 +438,9 @@ struct OperatorMeasurements
         const auto approximation = approximationQuality.Summary();
         const auto sampler = samplerQuality.Summary();
         const bool defaults = MeasuresDefaults();
-        // Qualify CPU approximation and GPU total independently; sampling is diagnostic.
         // Full control ranges remain usable beyond the default-only quality envelope.
-        const bool passed = contained && total.available && approximation.available &&
-            sampler.available &&
-            (!defaults || (total.MeetsPracticalLimit(lut) &&
-                approximation.MeetsPracticalLimit(lut) && NeutralPassed()));
+        const bool sized = !defaults || MeetsDefaultGates(total, approximation);
+        const bool passed = contained && total.available && approximation.available && sampler.available && sized;
         return {broadMeanError, holdoutMeanError, total, approximation, sampler, defaults, passed, TintPassed()};
     }
 

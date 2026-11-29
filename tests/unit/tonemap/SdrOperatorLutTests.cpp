@@ -175,6 +175,35 @@ void TestNeutralBoundsFollowTheResponse()
     FO4HDR_CHECK(tinted.TintPasses());
 }
 
+// Recorded exceptions are spektrafilm pairs at one target each, and every one
+// ships at the size cap.
+void TestRecordedExceptions()
+{
+    OperatorLutData table;
+    table.algorithm = ProductionToneMapperAlgorithm::spektrafilm;
+    std::size_t recorded{};
+    for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr})
+        for (std::size_t film = 0; film < kSpektrafilmFilmCount; ++film)
+            for (std::size_t print = 0; print < kSpektrafilmPrintCount; ++print)
+            {
+                table.target = target;
+                table.toneMapperParameters.spektrafilm.film = static_cast<SpektrafilmFilm>(film);
+                table.toneMapperParameters.spektrafilm.print = static_cast<SpektrafilmPrint>(print);
+                if (!test::IsRecordedOperatorLutException(table)) continue;
+                ++recorded;
+                FO4HDR_CHECK(QualifiedOperatorLutEdge(table.algorithm, target, table.toneMapperParameters) ==
+                    test::kOperatorLutSizeCapEdge);
+            }
+    FO4HDR_CHECK(recorded == 17U);
+    table.toneMapperParameters = {};
+    table.toneMapperParameters.spektrafilm.film = SpektrafilmFilm::kodakPortra800Push2;
+    table.toneMapperParameters.spektrafilm.print = SpektrafilmPrint::kodak2383;
+    table.target = OperatorLutTarget::hdr10;
+    FO4HDR_CHECK(test::IsRecordedOperatorLutException(table));
+    table.algorithm = ProductionToneMapperAlgorithm::gt7;
+    FO4HDR_CHECK(!test::IsRecordedOperatorLutException(table));
+}
+
 void CheckSdrOperatorLut(ProductionToneMapperAlgorithm algorithm)
 {
     const auto lut = BuildSdrOperatorLut(algorithm);
@@ -255,6 +284,7 @@ void RunSdrOperatorLutTests()
     TestSdrBuildRequests();
     TestNeutralDisplayCodes();
     TestNeutralBoundsFollowTheResponse();
+    TestRecordedExceptions();
     for (const auto algorithm : kSdrAlgorithms)
         CheckSdrOperatorLut(algorithm);
     // Each AgX look's own SDR table meets the same neutral bounds at its own defaults.

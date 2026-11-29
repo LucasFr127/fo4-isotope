@@ -283,6 +283,54 @@ bool ValidateOpenDrtParameters(const ToneMapperParameters& parameters) noexcept
         std::ranges::all_of(parameters.openDrtLooks, ValidateOpenDrtLook);
 }
 
+[[nodiscard]] bool WithinMagnitude(double value, double maximum) noexcept
+{
+    return InRange(value, -maximum, maximum);
+}
+
+bool ValidateSpektrafilmFilm(const SpektrafilmParameters& parameters) noexcept
+{
+    return static_cast<std::size_t>(parameters.film) < kSpektrafilmFilmCount &&
+        static_cast<std::size_t>(parameters.print) < kSpektrafilmPrintCount &&
+        WithinMagnitude(parameters.filmExposureEv, kMaximumSpektrafilmFilmExposureEv) &&
+        InRange(parameters.couplersAmount, 0.0, kMaximumSpektrafilmCouplersAmount) &&
+        InRange(parameters.sameLayerInhibition, 0.0, kMaximumSpektrafilmSameLayerInhibition) &&
+        InRange(parameters.interLayerInhibition, 0.0, kMaximumSpektrafilmInterLayerInhibition);
+}
+
+bool ValidateSpektrafilmPrint(const SpektrafilmParameters& parameters) noexcept
+{
+    return InRange(parameters.printExposure, kMinimumSpektrafilmPrintExposure, kMaximumSpektrafilmPrintExposure) &&
+        WithinMagnitude(parameters.printYFilterCc, kMaximumSpektrafilmPrintFilterCc) &&
+        WithinMagnitude(parameters.printMFilterCc, kMaximumSpektrafilmPrintFilterCc) &&
+        InRange(parameters.preflashExposure, 0.0, kMaximumSpektrafilmPreflashExposure) &&
+        WithinMagnitude(parameters.preflashYFilterCc, kMaximumSpektrafilmPreflashFilterCc) &&
+        WithinMagnitude(parameters.preflashMFilterCc, kMaximumSpektrafilmPreflashFilterCc);
+}
+
+bool ValidateSpektrafilmChemistryAndScan(const SpektrafilmParameters& parameters) noexcept
+{
+    const std::array overall{parameters.gammaFactor, parameters.gammaFactorSlow};
+    const std::array partial{parameters.gammaFactorFast, parameters.gammaFactorRed,
+        parameters.gammaFactorGreen, parameters.gammaFactorBlue};
+    const auto upTo = [](double maximum) noexcept {
+        return [maximum](double gamma) noexcept {
+            return InRange(gamma, kMinimumSpektrafilmGammaFactor, maximum);
+        };
+    };
+    return std::ranges::all_of(overall, upTo(kMaximumSpektrafilmGammaFactor)) &&
+        std::ranges::all_of(partial, upTo(kMaximumSpektrafilmFastAndChannelGammaFactor)) &&
+        InRange(parameters.developerExhaustion, 0.0, kMaximumSpektrafilmDeveloperExhaustion) &&
+        InRange(parameters.whiteLevel, kMinimumSpektrafilmWhiteLevel, kMaximumSpektrafilmWhiteLevel) &&
+        InRange(parameters.blackLevel, 0.0, kMaximumSpektrafilmBlackLevel);
+}
+
+bool ValidateSpektrafilmParameters(const SpektrafilmParameters& parameters) noexcept
+{
+    return ValidateSpektrafilmFilm(parameters) && ValidateSpektrafilmPrint(parameters) &&
+        ValidateSpektrafilmChemistryAndScan(parameters);
+}
+
 }  // namespace
 
 bool ValidateToneMapperParameters(
@@ -301,9 +349,8 @@ bool ValidateToneMapperParameters(
         return ValidateGt7Parameters(parameters);
     case ProductionToneMapperAlgorithm::openDrt:
         return ValidateOpenDrtParameters(parameters);
-    // The spektrafilm tone mapper has no settings.
     case ProductionToneMapperAlgorithm::spektrafilm:
-        return true;
+        return ValidateSpektrafilmParameters(parameters.spektrafilm);
     default:
         return false;
     }

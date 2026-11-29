@@ -255,7 +255,32 @@ enum class SettingField : std::size_t
     openDrtShadowToe,
     openDrtHdrPurity,
     openDrtLook,
-    openDrtLookIntensity
+    openDrtLookIntensity,
+    spektrafilmFilm,
+    spektrafilmPrint,
+    spektrafilmFilmExposureEv,
+    spektrafilmCouplersActive,
+    spektrafilmCouplersAmount,
+    spektrafilmSameLayerInhibition,
+    spektrafilmInterLayerInhibition,
+    spektrafilmPrintAutoCompensation,
+    spektrafilmPrintExposure,
+    spektrafilmPrintYFilterCc,
+    spektrafilmPrintMFilterCc,
+    spektrafilmPreflashExposure,
+    spektrafilmPreflashYFilterCc,
+    spektrafilmPreflashMFilterCc,
+    spektrafilmGammaFactor,
+    spektrafilmGammaFactorFast,
+    spektrafilmGammaFactorSlow,
+    spektrafilmGammaFactorRed,
+    spektrafilmGammaFactorGreen,
+    spektrafilmGammaFactorBlue,
+    spektrafilmDeveloperExhaustion,
+    spektrafilmWhiteCorrection,
+    spektrafilmWhiteLevel,
+    spektrafilmBlackCorrection,
+    spektrafilmBlackLevel
 };
 
 // Which sections hold a key: a switch or HDR-only section, both an HDR
@@ -433,6 +458,57 @@ constexpr SettingKey kSettingKeys[]{
         nullptr, nullptr, {}, OpenDrtLook::umbra},
     {"OpenDRTUmbra", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
         nullptr, nullptr, {}, OpenDrtLook::umbra},
+    {"spektrafilm", "Film", SettingField::spektrafilmFilm, SettingProfile::shared,
+        "# Film, by its spektrafilm profile: fujifilm_c200, fujifilm_pro_400h,\n"
+        "# fujifilm_xtra_400, kodak_ektar_100, kodak_gold_200, kodak_ultramax_400,\n"
+        "# kodak_portra_160, kodak_portra_400, kodak_portra_800, kodak_portra_800_push1,\n"
+        "# kodak_portra_800_push2, kodak_verita_200d, kodak_vision3_50d,\n"
+        "# kodak_vision3_200t, kodak_vision3_250d or kodak_vision3_500t."},
+    {"spektrafilm", "Print", SettingField::spektrafilmPrint, SettingProfile::shared,
+        "# Print, by its spektrafilm profile: kodak_ultra_endura, kodak_endura_premier,\n"
+        "# kodak_ektacolor_edge, kodak_supra_endura, kodak_portra_endura,\n"
+        "# fujifilm_crystal_archive_typeii, kodak_2383 or kodak_2393."},
+    {"spektrafilm", "FilmExposureEV", SettingField::spektrafilmFilmExposureEv, SettingProfile::shared,
+        "# Film Exposure: -4 to 4 EV."},
+    {"spektrafilm", "CouplersActive", SettingField::spektrafilmCouplersActive, SettingProfile::shared,
+        "# Couplers: CouplersActive 0 or 1; CouplersAmount 0 to 1.25; SameLayerInhibition\n"
+        "# 0 to 2; InterLayerInhibition 0 to 1.5."},
+    {"spektrafilm", "CouplersAmount", SettingField::spektrafilmCouplersAmount, SettingProfile::shared},
+    {"spektrafilm", "SameLayerInhibition", SettingField::spektrafilmSameLayerInhibition,
+        SettingProfile::shared},
+    {"spektrafilm", "InterLayerInhibition", SettingField::spektrafilmInterLayerInhibition,
+        SettingProfile::shared},
+    {"spektrafilm", "PrintAutoCompensation", SettingField::spektrafilmPrintAutoCompensation,
+        SettingProfile::shared,
+        "# Print: PrintAutoCompensation 0 or 1; PrintExposure 0.5 to 1.8; PrintYFilterCC and\n"
+        "# PrintMFilterCC -40 to 40; PreflashExposure 0 to 0.05; PreflashYFilterCC and\n"
+        "# PreflashMFilterCC -20 to 20."},
+    {"spektrafilm", "PrintExposure", SettingField::spektrafilmPrintExposure, SettingProfile::shared},
+    {"spektrafilm", "PrintYFilterCC", SettingField::spektrafilmPrintYFilterCc, SettingProfile::shared},
+    {"spektrafilm", "PrintMFilterCC", SettingField::spektrafilmPrintMFilterCc, SettingProfile::shared},
+    {"spektrafilm", "PreflashExposure", SettingField::spektrafilmPreflashExposure,
+        SettingProfile::shared},
+    {"spektrafilm", "PreflashYFilterCC", SettingField::spektrafilmPreflashYFilterCc,
+        SettingProfile::shared},
+    {"spektrafilm", "PreflashMFilterCC", SettingField::spektrafilmPreflashMFilterCc,
+        SettingProfile::shared},
+    {"spektrafilm", "GammaFactor", SettingField::spektrafilmGammaFactor, SettingProfile::shared,
+        "# Advanced Print Chemistry: GammaFactor and GammaFactorSlow 0.5 to 1.25; GammaFactorFast,\n"
+        "# GammaFactorRed, GammaFactorGreen and GammaFactorBlue 0.5 to 2; DeveloperExhaustion 0 to 1."},
+    {"spektrafilm", "GammaFactorFast", SettingField::spektrafilmGammaFactorFast, SettingProfile::shared},
+    {"spektrafilm", "GammaFactorSlow", SettingField::spektrafilmGammaFactorSlow, SettingProfile::shared},
+    {"spektrafilm", "GammaFactorRed", SettingField::spektrafilmGammaFactorRed, SettingProfile::shared},
+    {"spektrafilm", "GammaFactorGreen", SettingField::spektrafilmGammaFactorGreen,
+        SettingProfile::shared},
+    {"spektrafilm", "GammaFactorBlue", SettingField::spektrafilmGammaFactorBlue, SettingProfile::shared},
+    {"spektrafilm", "DeveloperExhaustion", SettingField::spektrafilmDeveloperExhaustion,
+        SettingProfile::shared},
+    {"spektrafilm", "WhiteCorrection", SettingField::spektrafilmWhiteCorrection, SettingProfile::shared,
+        "# Scanner: WhiteCorrection and BlackCorrection 0 or 1; WhiteLevel 0.9 to 0.995;\n"
+        "# BlackLevel 0 to 0.05."},
+    {"spektrafilm", "WhiteLevel", SettingField::spektrafilmWhiteLevel, SettingProfile::shared},
+    {"spektrafilm", "BlackCorrection", SettingField::spektrafilmBlackCorrection, SettingProfile::shared},
+    {"spektrafilm", "BlackLevel", SettingField::spektrafilmBlackLevel, SettingProfile::shared},
     {"Performance", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global,
         "# Render Precision, HDR only: High, Medium or Low; applies at game start. Medium keeps\n"
         "# the two lighting buffers and Low every render target at the game's own 11-bit instead\n"
@@ -622,6 +698,7 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrOpenDRTAery", "OpenDRTAery"},
     SdrProfileSection{"SdrOpenDRTDystopic", "OpenDRTDystopic"},
     SdrProfileSection{"SdrOpenDRTUmbra", "OpenDRTUmbra"},
+    SdrProfileSection{"SdrSpektrafilm", "spektrafilm"},
     SdrProfileSection{"SdrImage", "Image"},
     SdrProfileSection{"SdrPerHue", "PerHue"},
     SdrProfileSection{"SdrEffects", "Effects"},
@@ -742,6 +819,36 @@ enum class RenderPass : std::uint8_t
     return found == std::end(targets) ? nullptr : found->value;
 }
 
+// spektrafilm's numeric controls.
+[[nodiscard]] double* SpektrafilmNumericTarget(HdrSettings& configuration, SettingField key) noexcept
+{
+    auto& film = configuration.toneMapperParameters.spektrafilm;
+    struct Target { SettingField key; double* value; };
+    const Target targets[]{
+        {SettingField::spektrafilmFilmExposureEv, &film.filmExposureEv},
+        {SettingField::spektrafilmCouplersAmount, &film.couplersAmount},
+        {SettingField::spektrafilmSameLayerInhibition, &film.sameLayerInhibition},
+        {SettingField::spektrafilmInterLayerInhibition, &film.interLayerInhibition},
+        {SettingField::spektrafilmPrintExposure, &film.printExposure},
+        {SettingField::spektrafilmPrintYFilterCc, &film.printYFilterCc},
+        {SettingField::spektrafilmPrintMFilterCc, &film.printMFilterCc},
+        {SettingField::spektrafilmPreflashExposure, &film.preflashExposure},
+        {SettingField::spektrafilmPreflashYFilterCc, &film.preflashYFilterCc},
+        {SettingField::spektrafilmPreflashMFilterCc, &film.preflashMFilterCc},
+        {SettingField::spektrafilmGammaFactor, &film.gammaFactor},
+        {SettingField::spektrafilmGammaFactorFast, &film.gammaFactorFast},
+        {SettingField::spektrafilmGammaFactorSlow, &film.gammaFactorSlow},
+        {SettingField::spektrafilmGammaFactorRed, &film.gammaFactorRed},
+        {SettingField::spektrafilmGammaFactorGreen, &film.gammaFactorGreen},
+        {SettingField::spektrafilmGammaFactorBlue, &film.gammaFactorBlue},
+        {SettingField::spektrafilmDeveloperExhaustion, &film.developerExhaustion},
+        {SettingField::spektrafilmWhiteLevel, &film.whiteLevel},
+        {SettingField::spektrafilmBlackLevel, &film.blackLevel},
+    };
+    const auto found = std::ranges::find(targets, key, &Target::key);
+    return found == std::end(targets) ? nullptr : found->value;
+}
+
 // The Colors page's Color Boost, Density, Split Tone and Color Balance.
 [[nodiscard]] double* ColorNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
@@ -778,6 +885,7 @@ enum class RenderPass : std::uint8_t
 {
     if (auto* weather = WeatherNumericTarget(configuration, key)) return weather;
     if (auto* look = AgxLookNumericTarget(configuration, key)) return look;
+    if (auto* film = SpektrafilmNumericTarget(configuration, key)) return film;
     if (auto* color = ColorNumericTarget(configuration, key)) return color;
     auto& regions = configuration.perHue.regions;
     struct Target { SettingField key; double* value; };
@@ -904,6 +1012,29 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::openDrtShadowToe, {kMinimumOpenDrtShadowToe, kMaximumOpenDrtShadowToe}},
     {SettingField::openDrtHdrPurity, {kMinimumOpenDrtHdrPurity, kMaximumOpenDrtHdrPurity}},
     {SettingField::openDrtLookIntensity, {kMinimumOpenDrtLookIntensity, kMaximumOpenDrtLookIntensity}},
+    {SettingField::spektrafilmFilmExposureEv, {-kMaximumSpektrafilmFilmExposureEv, kMaximumSpektrafilmFilmExposureEv}},
+    {SettingField::spektrafilmCouplersAmount, {0.0, kMaximumSpektrafilmCouplersAmount}},
+    {SettingField::spektrafilmSameLayerInhibition, {0.0, kMaximumSpektrafilmSameLayerInhibition}},
+    {SettingField::spektrafilmInterLayerInhibition, {0.0, kMaximumSpektrafilmInterLayerInhibition}},
+    {SettingField::spektrafilmPrintExposure, {kMinimumSpektrafilmPrintExposure, kMaximumSpektrafilmPrintExposure}},
+    {SettingField::spektrafilmPrintYFilterCc, {-kMaximumSpektrafilmPrintFilterCc, kMaximumSpektrafilmPrintFilterCc}},
+    {SettingField::spektrafilmPrintMFilterCc, {-kMaximumSpektrafilmPrintFilterCc, kMaximumSpektrafilmPrintFilterCc}},
+    {SettingField::spektrafilmPreflashExposure, {0.0, kMaximumSpektrafilmPreflashExposure}},
+    {SettingField::spektrafilmPreflashYFilterCc, {-kMaximumSpektrafilmPreflashFilterCc, kMaximumSpektrafilmPreflashFilterCc}},
+    {SettingField::spektrafilmPreflashMFilterCc, {-kMaximumSpektrafilmPreflashFilterCc, kMaximumSpektrafilmPreflashFilterCc}},
+    {SettingField::spektrafilmGammaFactor, {kMinimumSpektrafilmGammaFactor, kMaximumSpektrafilmGammaFactor}},
+    {SettingField::spektrafilmGammaFactorFast,
+        {kMinimumSpektrafilmGammaFactor, kMaximumSpektrafilmFastAndChannelGammaFactor}},
+    {SettingField::spektrafilmGammaFactorSlow, {kMinimumSpektrafilmGammaFactor, kMaximumSpektrafilmGammaFactor}},
+    {SettingField::spektrafilmGammaFactorRed,
+        {kMinimumSpektrafilmGammaFactor, kMaximumSpektrafilmFastAndChannelGammaFactor}},
+    {SettingField::spektrafilmGammaFactorGreen,
+        {kMinimumSpektrafilmGammaFactor, kMaximumSpektrafilmFastAndChannelGammaFactor}},
+    {SettingField::spektrafilmGammaFactorBlue,
+        {kMinimumSpektrafilmGammaFactor, kMaximumSpektrafilmFastAndChannelGammaFactor}},
+    {SettingField::spektrafilmDeveloperExhaustion, {0.0, kMaximumSpektrafilmDeveloperExhaustion}},
+    {SettingField::spektrafilmWhiteLevel, {kMinimumSpektrafilmWhiteLevel, kMaximumSpektrafilmWhiteLevel}},
+    {SettingField::spektrafilmBlackLevel, {0.0, kMaximumSpektrafilmBlackLevel}},
     {SettingField::perHueStrength, {kMinimumPerHueStrengthPercent, kMaximumPerHueStrengthPercent}},
     {SettingField::perHueHueRange, {kMinimumPerHueHueRangePercent, kMaximumPerHueHueRangePercent}},
     {SettingField::perHueSaturationMask, {kMinimumPerHueMask, kMaximumPerHueMask}},
@@ -972,14 +1103,30 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     return NumericRange(key);
 }
 
-bool& BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
+// The switches both profiles hold.
+bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
 {
+    auto& film = profile.toneMapperParameters.spektrafilm;
     struct Target { SettingField key; bool* value; };
     const Target targets[]{
-        {SettingField::weatherEnabled, &parsed.weatherGradeResponse.enabled},
+        {SettingField::weatherEnabled, &profile.weatherGradeResponse.enabled},
+        {SettingField::perHueEnabled, &profile.perHue.enabled},
+        {SettingField::splitTonePreserveLuminance, &profile.splitTone.preserveLuminance},
+        {SettingField::sdrOperatorWeatherResponse, &profile.sdrOperatorWeatherResponse},
+        {SettingField::spektrafilmCouplersActive, &film.couplersActive},
+        {SettingField::spektrafilmPrintAutoCompensation, &film.printAutoCompensation},
+        {SettingField::spektrafilmWhiteCorrection, &film.whiteCorrection},
+        {SettingField::spektrafilmBlackCorrection, &film.blackCorrection}};
+    const auto found = std::ranges::find(targets, key, &Target::key);
+    return found == std::end(targets) ? nullptr : found->value;
+}
+
+bool& BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
+{
+    if (auto* profile = ProfileBooleanTarget(parsed, key)) return *profile;
+    struct Target { SettingField key; bool* value; };
+    const Target targets[]{
         {SettingField::developerMode, &parsed.developerMode},
-        {SettingField::perHueEnabled, &parsed.perHue.enabled},
-        {SettingField::splitTonePreserveLuminance, &parsed.splitTone.preserveLuminance},
         {SettingField::traceRenderPipeline, &parsed.traceRenderPipeline},
         {SettingField::measurePerformance, &parsed.measurePerformance},
         {SettingField::developerHdr10Reference, &parsed.developerHdr10Reference},
@@ -988,15 +1135,6 @@ bool& BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
         {SettingField::hostedPresentation, &parsed.hostedPresentation}};
     const auto found = std::ranges::find(targets, key, &Target::key);
     return found == std::end(targets) ? parsed.enabled : *found->value;
-}
-
-bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
-{
-    if (key == SettingField::weatherEnabled) return &profile.weatherGradeResponse.enabled;
-    if (key == SettingField::perHueEnabled) return &profile.perHue.enabled;
-    if (key == SettingField::splitTonePreserveLuminance) return &profile.splitTone.preserveLuminance;
-    if (key == SettingField::sdrOperatorWeatherResponse) return &profile.sdrOperatorWeatherResponse;
-    return nullptr;
 }
 
 [[nodiscard]] HdrSettings& Profile(PluginConfiguration& stored, bool sdr) noexcept
@@ -1210,20 +1348,39 @@ struct AppliedValue
     return flag != nullptr && *flag ? "1" : "0";
 }
 
-// A tone mapper's look, which takes a look name; nullopt for any other setting.
+// A spektrafilm stock by its profile id, in any case.
+template <typename Stock, std::size_t Count>
+[[nodiscard]] bool ParseStock(
+    std::string_view text, const std::array<std::string_view, Count>& ids, Stock& target) noexcept
+{
+    const auto found =
+        std::ranges::find_if(ids, [text](std::string_view id) { return EqualsIgnoreCase(text, id); });
+    if (found == ids.end()) return false;
+    target = static_cast<Stock>(found - ids.begin());
+    return true;
+}
+
+// A tone mapper's look, or spektrafilm's film or print by profile id; nullopt
+// for any other setting.
 [[nodiscard]] std::optional<bool> ApplyLookName(
     ToneMapperParameters& parameters, SettingField field, bool sdr, std::string_view text) noexcept
 {
+    auto& film = parameters.spektrafilm;
     if (field == SettingField::agxLook) return ParseAgxLook(text, parameters.agxLook, sdr);
     if (field == SettingField::openDrtLook) return ParseOpenDrtLook(text, parameters.openDrtLook, sdr);
+    if (field == SettingField::spektrafilmFilm) return ParseStock(text, kSpektrafilmFilmIds, film.film);
+    if (field == SettingField::spektrafilmPrint) return ParseStock(text, kSpektrafilmPrintIds, film.print);
     return std::nullopt;
 }
 
 [[nodiscard]] std::optional<std::string_view> FormatLookName(
     const ToneMapperParameters& parameters, SettingField field) noexcept
 {
+    const auto& film = parameters.spektrafilm;
     if (field == SettingField::agxLook) return ToString(parameters.agxLook);
     if (field == SettingField::openDrtLook) return ToString(parameters.openDrtLook);
+    if (field == SettingField::spektrafilmFilm) return kSpektrafilmFilmIds[static_cast<std::size_t>(film.film)];
+    if (field == SettingField::spektrafilmPrint) return kSpektrafilmPrintIds[static_cast<std::size_t>(film.print)];
     return std::nullopt;
 }
 

@@ -55,6 +55,9 @@ int SweepSdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& c
 // Each built AgX or OpenDRT look's controls, at the sweep peaks and at its SDR white.
 int SweepAgxLookRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
 int SweepOpenDrtLookRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
+// Every control of spektrafilm's representative pairs, every film on the default
+// paper and every paper under the default film.
+int SweepSpektrafilmPairRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
 
 namespace fo4hdr::tests::gpu {
 

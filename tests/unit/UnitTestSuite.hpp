@@ -54,6 +54,7 @@ void TestOperatorLutWorkerAndPreparedCache();
 void TestSdrOperatorLutRequests();
 void TestAgxLookTableEdges();
 void TestPerHueMathAndPersistence();
+void TestSpektrafilmConfiguration();
 void TestSettingsStatus();
 void TestSettingsPages();
 void TestDeveloperExposureLockFramePolicy();

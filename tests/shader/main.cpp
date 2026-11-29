@@ -24,6 +24,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "hdr-operator-recommendations",
     "agx-look-recommendations",
     "opendrt-look-recommendations",
+    "spektrafilm-pair-recommendations",
     "context-query-safety",
 #if !defined(FO4HDR_DISABLE_FRAME_TRACE)
     "frame-trace",
@@ -48,14 +49,15 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
 
 // LUT-size qualification runs; --operator limits them to one operator's tables.
 using QualificationRun = int (*)(ID3D11Device&, ID3D11DeviceContext&, std::string_view);
-constexpr std::array<std::pair<std::string_view, QualificationRun>, 6> kQualificationRuns{{
+constexpr std::array<std::pair<std::string_view, QualificationRun>, 7> kQualificationRuns{{
     {"sdr-operator-recommendations", SweepSdrOperatorRecommendations},
     {"operator-lut-edges",
         [](ID3D11Device&, ID3D11DeviceContext&, std::string_view only) { return SearchOperatorLutEdges(only); }},
     {"operator-lut-peaks", VerifyOperatorLutPeaks},
     {"hdr-operator-recommendations", SweepHdrOperatorRecommendations},
     {"agx-look-recommendations", SweepAgxLookRecommendations},
-    {"opendrt-look-recommendations", SweepOpenDrtLookRecommendations}}};
+    {"opendrt-look-recommendations", SweepOpenDrtLookRecommendations},
+    {"spektrafilm-pair-recommendations", SweepSpektrafilmPairRecommendations}}};
 
 const char* SectionOutcome(int failuresBefore, int skipsBefore)
 {
@@ -110,7 +112,8 @@ struct ShippingShaderRun
         const auto qualification = std::ranges::find(kQualificationRuns, options.filter,
             &std::pair<std::string_view, QualificationRun>::first) != kQualificationRuns.end();
         return qualification && (options.filter != "agx-look-recommendations" || options.operatorName == "AgX") &&
-            (options.filter != "opendrt-look-recommendations" || options.operatorName == "OpenDRT");
+            (options.filter != "opendrt-look-recommendations" || options.operatorName == "OpenDRT") &&
+            (options.filter != "spektrafilm-pair-recommendations" || options.operatorName == "spektrafilm");
     }
     // LUT-size qualification runs only when named.
     void RunQualification(Device& device)

@@ -252,7 +252,8 @@ struct SampleAxis
     const OperatorLutData& lut) noexcept
 {
     return lut.target == OperatorLutTarget::sdr ?
-        CreateSdrSpektrafilmTransform() : CreateSpektrafilmTransform(lut.displayPeakNits);
+        CreateSdrSpektrafilmTransform(lut.toneMapperParameters) :
+        CreateSpektrafilmTransform(lut.displayPeakNits, lut.toneMapperParameters);
 }
 
 // The nearest-rank percentile that leaves 1/fraction of the errors above it:
@@ -367,6 +368,46 @@ LinearRgb OperatorLutReference::MapSdr(LinearRgb scene) const noexcept
 double OperatorLutMaximumDeltaEItp(std::uint32_t edge) noexcept
 {
     return edge > kOperatorLutSizeCapEdge ? 0.0 : kOperatorLutLimitDeltaEItp;
+}
+
+namespace {
+
+struct RecordedPair
+{
+    SpektrafilmFilm film;
+    SpektrafilmPrint print;
+    OperatorLutTarget target;
+};
+
+using enum SpektrafilmFilm;
+using enum SpektrafilmPrint;
+constexpr auto kHdr = OperatorLutTarget::hdr10;
+constexpr auto kSdr = OperatorLutTarget::sdr;
+// Portra 800 Push 2 on every paper but 2393, X-Tra 400 on Endura Premier and
+// Supra Endura, and Portra 800 Push 1 on Endura Premier: the three films whose
+// uninhibited curves are steepest.
+constexpr std::array<RecordedPair, 17> kRecordedSpektrafilmPairs{{
+    {fujifilmXtra400, kodakEnduraPremier, kHdr}, {fujifilmXtra400, kodakEnduraPremier, kSdr},
+    {fujifilmXtra400, kodakSupraEndura, kHdr}, {kodakPortra800Push1, kodakEnduraPremier, kHdr},
+    {kodakPortra800Push2, kodakUltraEndura, kHdr}, {kodakPortra800Push2, kodakUltraEndura, kSdr},
+    {kodakPortra800Push2, kodakEnduraPremier, kHdr}, {kodakPortra800Push2, kodakEnduraPremier, kSdr},
+    {kodakPortra800Push2, kodakEktacolorEdge, kHdr}, {kodakPortra800Push2, kodakEktacolorEdge, kSdr},
+    {kodakPortra800Push2, kodakSupraEndura, kHdr}, {kodakPortra800Push2, kodakSupraEndura, kSdr},
+    {kodakPortra800Push2, kodakPortraEndura, kHdr},
+    {kodakPortra800Push2, fujifilmCrystalArchiveTypeII, kHdr},
+    {kodakPortra800Push2, fujifilmCrystalArchiveTypeII, kSdr},
+    {kodakPortra800Push2, kodak2383, kHdr}, {kodakPortra800Push2, kodak2383, kSdr},
+}};
+
+}  // namespace
+
+bool IsRecordedOperatorLutException(const OperatorLutData& lut) noexcept
+{
+    const auto& pair = lut.toneMapperParameters.spektrafilm;
+    return lut.algorithm == ProductionToneMapperAlgorithm::spektrafilm &&
+        std::ranges::any_of(kRecordedSpektrafilmPairs, [&](const RecordedPair& recorded) {
+            return recorded.film == pair.film && recorded.print == pair.print && recorded.target == lut.target;
+        });
 }
 
 bool OperatorLutQuality::MeetsPracticalLimit(std::uint32_t edge) const noexcept

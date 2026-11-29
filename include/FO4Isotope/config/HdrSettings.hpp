@@ -78,14 +78,60 @@ enum class OpenDrtLook : std::uint8_t
 };
 inline constexpr std::size_t kOpenDrtLookCount{7};
 
-// Looks the menu and INI offer, by the AgX looks' rule. Dystopic's grays tint
-// above the neutral bound at every edge up to the size cap; it is offered
-// at the cap anyway, guarded by its measured tint.
+// Looks the menu and INI offer, by the AgX looks' rule; every look's tables
+// qualify.
 [[nodiscard]] constexpr bool IsSelectableOpenDrtLook(
     OpenDrtLook look, [[maybe_unused]] bool sdrProfile) noexcept
 {
     return static_cast<std::size_t>(look) < kOpenDrtLookCount;
 }
+
+// spektrafilm's color negatives, by maker and speed; the INI names each by its
+// spektrafilm profile.
+enum class SpektrafilmFilm : std::uint8_t
+{
+    fujifilmC200,
+    fujifilmPro400h,
+    fujifilmXtra400,
+    kodakEktar100,
+    kodakGold200,
+    kodakUltramax400,
+    kodakPortra160,
+    kodakPortra400,
+    kodakPortra800,
+    kodakPortra800Push1,
+    kodakPortra800Push2,
+    kodakVerita200d,
+    kodakVision3_50d,
+    kodakVision3_200t,
+    kodakVision3_250d,
+    kodakVision3_500t
+};
+inline constexpr std::size_t kSpektrafilmFilmCount{16};
+
+// spektrafilm's print papers, in its neutral print filters' order.
+enum class SpektrafilmPrint : std::uint8_t
+{
+    kodakUltraEndura,
+    kodakEnduraPremier,
+    kodakEktacolorEdge,
+    kodakSupraEndura,
+    kodakPortraEndura,
+    fujifilmCrystalArchiveTypeII,
+    kodak2383,
+    kodak2393
+};
+inline constexpr std::size_t kSpektrafilmPrintCount{8};
+
+// The stocks' spektrafilm profile ids, in the enums' order.
+inline constexpr std::array<std::string_view, kSpektrafilmFilmCount> kSpektrafilmFilmIds{
+    "fujifilm_c200", "fujifilm_pro_400h", "fujifilm_xtra_400", "kodak_ektar_100",
+    "kodak_gold_200", "kodak_ultramax_400", "kodak_portra_160", "kodak_portra_400",
+    "kodak_portra_800", "kodak_portra_800_push1", "kodak_portra_800_push2", "kodak_verita_200d",
+    "kodak_vision3_50d", "kodak_vision3_200t", "kodak_vision3_250d", "kodak_vision3_500t"};
+inline constexpr std::array<std::string_view, kSpektrafilmPrintCount> kSpektrafilmPrintIds{
+    "kodak_ultra_endura", "kodak_endura_premier", "kodak_ektacolor_edge", "kodak_supra_endura",
+    "kodak_portra_endura", "fujifilm_crystal_archive_typeii", "kodak_2383", "kodak_2393"};
 
 enum class ColorGradingMethod : std::uint8_t
 {
@@ -163,6 +209,35 @@ inline constexpr double kMinimumOpenDrtHdrPurity{0.0};
 inline constexpr double kMaximumOpenDrtHdrPurity{1.0};
 inline constexpr double kMinimumOpenDrtLookIntensity{0.0};
 inline constexpr double kMaximumOpenDrtLookIntensity{1.0};
+// spektrafilm's controls: its GUI's ranges where it bounds them, SpektraLab's
+// for the filters, otherwise the project's. Five stop short of
+// spektrafilm's own: Couplers Amount and Inter-Layer Inhibition
+// while the coupler inverse's exposure axis still rises for every film (past
+// them Portra 800 Push 2's folds, where interpolation returns nonsense; SpektraLab
+// stops its Couplers slider short of the same fold), Print Exposure before the
+// blacks clip to 0, and Gamma Factor and Gamma Factor Slow before the print's
+// contrast outruns every table up to the size cap.
+// White Level stops below 1, where the HDR expansion needs the print's white.
+// Preflash is in upstream's absolute paper exposure: 0.05 already lowers
+// mid-grey 1.6 stops, and 0.2 prints black.
+inline constexpr double kMaximumSpektrafilmFilmExposureEv{4.0};
+inline constexpr double kMaximumSpektrafilmCouplersAmount{1.25};
+inline constexpr double kMaximumSpektrafilmSameLayerInhibition{2.0};
+inline constexpr double kMaximumSpektrafilmInterLayerInhibition{1.5};
+inline constexpr double kMinimumSpektrafilmPrintExposure{0.5};
+inline constexpr double kMaximumSpektrafilmPrintExposure{1.8};
+inline constexpr double kMaximumSpektrafilmPrintFilterCc{40.0};
+inline constexpr double kMaximumSpektrafilmPreflashExposure{0.05};
+inline constexpr double kMaximumSpektrafilmPreflashFilterCc{20.0};
+inline constexpr double kMinimumSpektrafilmGammaFactor{0.5};
+// Gamma Factor and Gamma Factor Slow; Gamma Factor Fast and the R, G and B
+// factors keep spektrafilm's 2.
+inline constexpr double kMaximumSpektrafilmGammaFactor{1.25};
+inline constexpr double kMaximumSpektrafilmFastAndChannelGammaFactor{2.0};
+inline constexpr double kMaximumSpektrafilmDeveloperExhaustion{1.0};
+inline constexpr double kMinimumSpektrafilmWhiteLevel{0.9};
+inline constexpr double kMaximumSpektrafilmWhiteLevel{0.995};
+inline constexpr double kMaximumSpektrafilmBlackLevel{0.05};
 inline constexpr double kMinimumImageAdjustment{-100.0};
 inline constexpr double kMaximumImageAdjustment{100.0};
 // Shadow and Highlight Contrast: slopes 2^(value/100), from 0.5 to 2. Their blended
@@ -288,6 +363,39 @@ inline constexpr std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> kDefau
     return static_cast<std::size_t>(look) - 1U;
 }
 
+// spektrafilm's per-pixel controls, one set per profile for every film and print.
+// The defaults are spektrafilm's own, except that both scanner corrections are
+// on, as the tone mapper first shipped.
+struct SpektrafilmParameters
+{
+    SpektrafilmFilm film{SpektrafilmFilm::kodakPortra400};
+    SpektrafilmPrint print{SpektrafilmPrint::kodakPortraEndura};
+    double filmExposureEv{};
+    bool couplersActive{true};
+    double couplersAmount{1.0};
+    double sameLayerInhibition{1.0};
+    double interLayerInhibition{1.0};
+    bool printAutoCompensation{true};
+    double printExposure{1.0};
+    double printYFilterCc{};
+    double printMFilterCc{};
+    double preflashExposure{};
+    double preflashYFilterCc{};
+    double preflashMFilterCc{};
+    double gammaFactor{1.0};
+    double gammaFactorFast{1.0};
+    double gammaFactorSlow{1.0};
+    double gammaFactorRed{1.0};
+    double gammaFactorGreen{1.0};
+    double gammaFactorBlue{1.0};
+    double developerExhaustion{};
+    bool whiteCorrection{true};
+    double whiteLevel{0.98};
+    bool blackCorrection{true};
+    double blackLevel{0.01};
+    bool operator==(const SpektrafilmParameters&) const = default;
+};
+
 // Plain persisted/live values only. D3D resources and publication state do not
 // belong here.
 struct ToneMapperParameters
@@ -315,6 +423,7 @@ struct ToneMapperParameters
     // The selected OpenDRT look; the openDrt* values above are the standard look's.
     OpenDrtLook openDrtLook{OpenDrtLook::standard};
     std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> openDrtLooks{kDefaultOpenDrtLooks};
+    SpektrafilmParameters spektrafilm{};
     bool operator==(const ToneMapperParameters&) const = default;
 };
 
@@ -419,6 +528,9 @@ inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
         break;
     case ProductionToneMapperAlgorithm::openDrt:
         CopySelectedOpenDrtParameters(parameters, active);
+        break;
+    case ProductionToneMapperAlgorithm::spektrafilm:
+        active.spektrafilm = parameters.spektrafilm;
         break;
     default:
         break;

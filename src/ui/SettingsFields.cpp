@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdio>
+#include <optional>
 #include <utility>
 
 namespace fo4hdr {
@@ -153,9 +154,11 @@ dmui::SettingDescriptor& SettingsPageBuilder::Number(const FieldText& text,
     const auto scale = range.displayScale;
     const auto defaultValue = field(defaults_);
     auto setting = Describe(text);
+    std::optional<dmui::NumericQuantization<double>> quantization;
+    if (range.step > 0.0) quantization = dmui::NumericQuantization<double>{range.step * scale, 0.0};
     setting.control = dmui::DoubleSettingControl{
         .range = dmui::NumericSettingRange<double>{range.minimum * scale, range.maximum * scale},
-        .format = range.format};
+        .quantization = quantization, .format = range.format};
     setting.defaultValue = defaultValue * scale;
     setting.binding = dmui::BindSetting(
         [field, scale] { return field(*g_frame.draft) * scale; },

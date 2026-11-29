@@ -69,6 +69,8 @@ struct SliderRange
     const char* format;
     double displayScale{1.0};
     Publish publish{Publish::onRelease};
+    // Values snap to multiples of this, in stored units; 0 leaves the slider free.
+    double step{};
 };
 
 template <class Value>

@@ -392,6 +392,209 @@ void AddToneMapperSettings(SettingsPageBuilder& page)
     AddOpenDrtSettings(page);
 }
 
+[[nodiscard]] bool SpektrafilmSelected() noexcept { return Draft().productionAlgorithm == spektrafilm; }
+
+// spektrafilm's films and papers by profile id, labelled with their profiles' names.
+constexpr std::array<ChoiceEntry<SpektrafilmFilm>, kSpektrafilmFilmCount> kSpektrafilmFilms{{
+    {SpektrafilmFilm::fujifilmC200, "fujifilm_c200", "Fujifilm C200"},
+    {SpektrafilmFilm::fujifilmPro400h, "fujifilm_pro_400h", "Fujifilm Pro 400H"},
+    {SpektrafilmFilm::fujifilmXtra400, "fujifilm_xtra_400", "Fujifilm X-Tra 400"},
+    {SpektrafilmFilm::kodakEktar100, "kodak_ektar_100", "Kodak Ektar 100"},
+    {SpektrafilmFilm::kodakGold200, "kodak_gold_200", "Kodak Gold 200"},
+    {SpektrafilmFilm::kodakUltramax400, "kodak_ultramax_400", "Kodak Ultramax 400"},
+    {SpektrafilmFilm::kodakPortra160, "kodak_portra_160", "Kodak Portra 160"},
+    {SpektrafilmFilm::kodakPortra400, "kodak_portra_400", "Kodak Portra 400"},
+    {SpektrafilmFilm::kodakPortra800, "kodak_portra_800", "Kodak Portra 800"},
+    {SpektrafilmFilm::kodakPortra800Push1, "kodak_portra_800_push1", "Kodak Portra 800 (Push 1)"},
+    {SpektrafilmFilm::kodakPortra800Push2, "kodak_portra_800_push2", "Kodak Portra 800 (Push 2)"},
+    {SpektrafilmFilm::kodakVerita200d, "kodak_verita_200d", "Kodak Verita 200D"},
+    {SpektrafilmFilm::kodakVision3_50d, "kodak_vision3_50d", "Kodak Vision3 50D"},
+    {SpektrafilmFilm::kodakVision3_200t, "kodak_vision3_200t", "Kodak Vision3 200T"},
+    {SpektrafilmFilm::kodakVision3_250d, "kodak_vision3_250d", "Kodak Vision3 250D"},
+    {SpektrafilmFilm::kodakVision3_500t, "kodak_vision3_500t", "Kodak Vision3 500T"}}};
+constexpr std::array<ChoiceEntry<SpektrafilmPrint>, kSpektrafilmPrintCount> kSpektrafilmPrints{{
+    {SpektrafilmPrint::kodakUltraEndura, "kodak_ultra_endura", "Kodak Professional Ultra Endura"},
+    {SpektrafilmPrint::kodakEnduraPremier, "kodak_endura_premier", "Kodak Professional Endura Premier"},
+    {SpektrafilmPrint::kodakEktacolorEdge, "kodak_ektacolor_edge", "Kodak Ektacolor Edge"},
+    {SpektrafilmPrint::kodakSupraEndura, "kodak_supra_endura", "Kodak Professional Supra Endura"},
+    {SpektrafilmPrint::kodakPortraEndura, "kodak_portra_endura", "Kodak Professional Portra Endura"},
+    {SpektrafilmPrint::fujifilmCrystalArchiveTypeII, "fujifilm_crystal_archive_typeii",
+        "Fujifilm Crystal Archive Type II"},
+    {SpektrafilmPrint::kodak2383, "kodak_2383", "Kodak Vision 2383"},
+    {SpektrafilmPrint::kodak2393, "kodak_2393", "Kodak Vision Premier 2393"}}};
+static_assert(std::ranges::equal(kSpektrafilmFilms, kSpektrafilmFilmIds,
+    [](const auto& entry, std::string_view id) { return entry.key == id; }));
+static_assert(std::ranges::equal(kSpektrafilmPrints, kSpektrafilmPrintIds,
+    [](const auto& entry, std::string_view id) { return entry.key == id; }));
+
+// Film and Print take the place of the unavailable Look row.
+void AddFilmAndPrint(SettingsPageBuilder& page)
+{
+    page.Choice<SpektrafilmFilm>({"spektrafilm-film", "Film", "The negative film stock."},
+        [](HdrSettings& settings) -> SpektrafilmFilm& { return settings.toneMapperParameters.spektrafilm.film; },
+        kSpektrafilmFilms).isVisible = SpektrafilmSelected;
+    page.Choice<SpektrafilmPrint>({"spektrafilm-print", "Print", "The paper the negative is printed on."},
+        [](HdrSettings& settings) -> SpektrafilmPrint& { return settings.toneMapperParameters.spektrafilm.print; },
+        kSpektrafilmPrints).isVisible = SpektrafilmSelected;
+}
+
+// One of spektrafilm's rows: a slider when it names a number, else a switch.
+struct SpektrafilmRow
+{
+    FieldText text;
+    double SpektrafilmParameters::* number{};
+    SliderRange range{};
+    bool SpektrafilmParameters::* flag{};
+
+    [[nodiscard]] bool AtDefault(const SpektrafilmParameters& value, const SpektrafilmParameters& defaults) const noexcept
+    {
+        return number != nullptr ? value.*number == defaults.*number : value.*flag == defaults.*flag;
+    }
+
+    void Reset(SpektrafilmParameters& value, const SpektrafilmParameters& defaults) const noexcept
+    {
+        if (number != nullptr) value.*number = defaults.*number;
+        else value.*flag = defaults.*flag;
+    }
+};
+
+// A slider range that snaps to step.
+[[nodiscard]] constexpr SliderRange Stepped(double minimum, double maximum, const char* format, double step) noexcept
+{
+    return {.minimum = minimum, .maximum = maximum, .format = format, .step = step};
+}
+
+[[nodiscard]] constexpr SpektrafilmRow SpektrafilmNumber(
+    FieldText text, double SpektrafilmParameters::* number, SliderRange range) noexcept
+{
+    return {text, number, range};
+}
+
+[[nodiscard]] constexpr SpektrafilmRow SpektrafilmSwitch(FieldText text, bool SpektrafilmParameters::* flag) noexcept
+{
+    return {.text = text, .flag = flag};
+}
+
+using Controls = SpektrafilmParameters;
+constexpr auto kGammaFactors = Stepped(kMinimumSpektrafilmGammaFactor, kMaximumSpektrafilmGammaFactor, "%.2f", 0.05);
+constexpr auto kFastGammaFactors =
+    Stepped(kMinimumSpektrafilmGammaFactor, kMaximumSpektrafilmFastAndChannelGammaFactor, "%.2f", 0.05);
+constexpr auto kChannelGammaFactors =
+    Stepped(kMinimumSpektrafilmGammaFactor, kMaximumSpektrafilmFastAndChannelGammaFactor, "%.2f", 0.02);
+constexpr auto kPrintFilters =
+    Stepped(-kMaximumSpektrafilmPrintFilterCc, kMaximumSpektrafilmPrintFilterCc, "%+.0f CC", 1.0);
+constexpr auto kPreflashFilters =
+    Stepped(-kMaximumSpektrafilmPreflashFilterCc, kMaximumSpektrafilmPreflashFilterCc, "%+.0f CC", 1.0);
+constexpr std::array kFilmRows{
+    SpektrafilmNumber({"film-exposure", "Exposure", "Exposure of the negative in stops."}, &Controls::filmExposureEv,
+        Stepped(-kMaximumSpektrafilmFilmExposureEv, kMaximumSpektrafilmFilmExposureEv, "%+.2f EV", 0.25))};
+constexpr std::array kCouplerRows{
+    SpektrafilmSwitch({"couplers-active", "Active", "Development-inhibitor couplers in the negative."},
+        &Controls::couplersActive),
+    SpektrafilmNumber({"couplers-amount", "Amount", "Strength of the coupler inhibition. 1 keeps the film's own."},
+        &Controls::couplersAmount, Stepped(0.0, kMaximumSpektrafilmCouplersAmount, "%.2f", 0.05)),
+    SpektrafilmNumber({"couplers-same-layer", "Same-Layer Inhibition",
+        "Inhibition within each color layer, which lowers its contrast."},
+        &Controls::sameLayerInhibition, Stepped(0.0, kMaximumSpektrafilmSameLayerInhibition, "%.2f", 0.05)),
+    SpektrafilmNumber({"couplers-inter-layer", "Inter-Layer Inhibition",
+        "Inhibition between color layers, which raises saturation."},
+        &Controls::interLayerInhibition, Stepped(0.0, kMaximumSpektrafilmInterLayerInhibition, "%.2f", 0.05))};
+constexpr std::array kPrintRows{
+    SpektrafilmSwitch({"print-auto-compensation", "Auto Compensation", "Re-times the print for the film's exposure."},
+        &Controls::printAutoCompensation),
+    SpektrafilmNumber({"print-exposure", "Exposure", "Exposure time of the print. 1 keeps the neutral print."},
+        &Controls::printExposure,
+        Stepped(kMinimumSpektrafilmPrintExposure, kMaximumSpektrafilmPrintExposure, "%.2f", 0.02)),
+    SpektrafilmNumber({"print-y-filter", "Print Y Filter", "Yellow filtration of the enlarger, in CC units."},
+        &Controls::printYFilterCc, kPrintFilters),
+    SpektrafilmNumber({"print-m-filter", "Print M Filter", "Magenta filtration of the enlarger, in CC units."},
+        &Controls::printMFilterCc, kPrintFilters),
+    SpektrafilmNumber({"preflash-exposure", "Preflash Exposure", "Uniform exposure of the paper before printing."},
+        &Controls::preflashExposure, Stepped(0.0, kMaximumSpektrafilmPreflashExposure, "%.3f", 0.005)),
+    SpektrafilmNumber({"preflash-y-filter", "Preflash Y Filter", "Yellow filtration of the preflash, in CC units."},
+        &Controls::preflashYFilterCc, kPreflashFilters),
+    SpektrafilmNumber({"preflash-m-filter", "Preflash M Filter", "Magenta filtration of the preflash, in CC units."},
+        &Controls::preflashMFilterCc, kPreflashFilters)};
+constexpr std::array kChemistryRows{
+    SpektrafilmNumber({"gamma-factor", "Gamma Factor",
+        "Contrast of the paper's density curves. 1 keeps the paper's own."}, &Controls::gammaFactor, kGammaFactors),
+    SpektrafilmNumber({"gamma-factor-fast", "Gamma Factor Fast", "Contrast of the paper's fast layer."},
+        &Controls::gammaFactorFast, kFastGammaFactors),
+    SpektrafilmNumber({"gamma-factor-slow", "Gamma Factor Slow", "Contrast of the paper's middle and slow layers."},
+        &Controls::gammaFactorSlow, kGammaFactors),
+    SpektrafilmNumber({"gamma-factor-red", "Gamma Factor R", "Contrast of the paper's red channel."},
+        &Controls::gammaFactorRed, kChannelGammaFactors),
+    SpektrafilmNumber({"gamma-factor-green", "Gamma Factor G", "Contrast of the paper's green channel."},
+        &Controls::gammaFactorGreen, kChannelGammaFactors),
+    SpektrafilmNumber({"gamma-factor-blue", "Gamma Factor B", "Contrast of the paper's blue channel."},
+        &Controls::gammaFactorBlue, kChannelGammaFactors),
+    SpektrafilmNumber({"developer-exhaustion", "Developer Exhaustion",
+        "Wear of the print developer. 0 keeps fresh developer."},
+        &Controls::developerExhaustion, Stepped(0.0, kMaximumSpektrafilmDeveloperExhaustion, "%.2f", 0.02))};
+constexpr std::array kScannerRows{
+    SpektrafilmSwitch({"white-correction", "White Correction",
+        "Scales the scan so the paper's white reaches White Level."}, &Controls::whiteCorrection),
+    SpektrafilmNumber({"white-level", "White Level", "Target of the white correction."}, &Controls::whiteLevel,
+        Stepped(kMinimumSpektrafilmWhiteLevel, kMaximumSpektrafilmWhiteLevel, "%.3f", 0.005)),
+    SpektrafilmSwitch({"black-correction", "Black Correction",
+        "Scales the scan so the paper's black reaches Black Level."}, &Controls::blackCorrection),
+    SpektrafilmNumber({"black-level", "Black Level", "Target of the black correction."}, &Controls::blackLevel,
+        Stepped(0.0, kMaximumSpektrafilmBlackLevel, "%.3f", 0.005))};
+
+// A group of spektrafilm's rows and the row that resets them.
+struct SpektrafilmSection
+{
+    const char* group;
+    const char* label;
+    const char* icon;
+    bool expanded;
+    std::span<const SpektrafilmRow> rows;
+    FieldText reset;
+};
+
+constexpr auto kResetSectionDescription = "Returns this section's settings to their defaults.";
+constexpr std::array<SpektrafilmSection, 5> kSpektrafilmSections{{
+    {"film", "Film", "film-strip", true, kFilmRows, {"reset-film", "Reset Film", kResetSectionDescription}},
+    {"couplers", "Couplers", "intersect", true, kCouplerRows,
+        {"reset-couplers", "Reset Couplers", kResetSectionDescription}},
+    {"print", "Print", "image", true, kPrintRows, {"reset-print", "Reset Print", kResetSectionDescription}},
+    {"print-chemistry", "Advanced Print Chemistry", "flask", false, kChemistryRows,
+        {"reset-print-chemistry", "Reset Advanced Print Chemistry", kResetSectionDescription}},
+    {"scanner", "Scanner", "scan", true, kScannerRows,
+        {"reset-scanner", "Reset Scanner", kResetSectionDescription}}}};
+
+void AddSpektrafilmRow(SettingsPageBuilder& page, const SpektrafilmRow& row)
+{
+    if (row.number != nullptr)
+        page.Number(row.text, row.range, [number = row.number](HdrSettings& settings) -> double& {
+            return settings.toneMapperParameters.spektrafilm.*number;
+        }).isVisible = SpektrafilmSelected;
+    else
+        page.Toggle(row.text, [flag = row.flag](HdrSettings& settings) -> bool& {
+            return settings.toneMapperParameters.spektrafilm.*flag;
+        }).isVisible = SpektrafilmSelected;
+}
+
+// The sections show only while spektrafilm is selected; each reset returns its
+// own rows to the profile's defaults, leaving Film and Print as they are.
+void AddSpektrafilmSections(SettingsPageBuilder& page)
+{
+    for (const auto& section : kSpektrafilmSections)
+    {
+        page.Group(section.group, section.label, section.icon, section.expanded);
+        for (const auto& row : section.rows) AddSpektrafilmRow(page, row);
+        const auto defaults = page.Defaults().toneMapperParameters.spektrafilm;
+        page.Action(section.reset, "Reset", [rows = section.rows, defaults] {
+            auto& value = Draft().toneMapperParameters.spektrafilm;
+            for (const auto& row : rows) row.Reset(value, defaults);
+            RequestSettingsCommit();
+        }, SpektrafilmSelected).isEnabled = [rows = section.rows, defaults] {
+            const auto& value = Draft().toneMapperParameters.spektrafilm;
+            return !std::ranges::all_of(rows, [&](const SpektrafilmRow& row) { return row.AtDefault(value, defaults); });
+        };
+    }
+}
+
 // SDR lists the game's curve and each qualified operator; HDR has no native curve.
 constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 6> kToneMappers{{
     {native, "vanilla", "Vanilla"}, {aces2, "aces2", "ACES 2"},
@@ -457,7 +660,8 @@ void AddLooks(SettingsPageBuilder& page)
         looks.Offered()), openDrt, looks.count);
 }
 
-// The methods without looks have only Standard: a greyed-out row in its place.
+// The methods without looks have only Standard: a greyed-out row in its place,
+// except spektrafilm, whose Film and Print take it.
 void AddUnavailableLook(SettingsPageBuilder& page)
 {
     dmui::ChoiceSettingControl control;
@@ -469,7 +673,7 @@ void AddUnavailableLook(SettingsPageBuilder& page)
         [](std::string) { return std::string{"standard"}; });
     setting.isVisible = [] {
         const auto algorithm = Draft().productionAlgorithm;
-        return algorithm != agX && algorithm != openDrt;
+        return algorithm != agX && algorithm != openDrt && algorithm != spektrafilm;
     };
     setting.isEnabled = [] { return false; };
     setting.isModified = [] { return false; };
@@ -505,6 +709,7 @@ void AddToneMapper(SettingsPageBuilder& page)
         }, sdr ? entries : entries.subspan(1)).resolveFeedback = PendingOperatorFeedback;
     AddLooks(page);
     AddUnavailableLook(page);
+    AddFilmAndPrint(page);
     if (!sdr) return;
     // Vanilla follows the Weather Response page instead.
     page.Toggle({"sdr-weather-response", "Weather Response (Recommended)",
@@ -580,6 +785,7 @@ void BuildToneMappingPage(SettingsPageBuilder& page)
     page.Status(ColorSettingsMessages);
     AddToneMapper(page);
     AddToneMapperSettings(page);
+    AddSpektrafilmSections(page);
 }
 
 void BuildPerformancePage(SettingsPageBuilder& page)

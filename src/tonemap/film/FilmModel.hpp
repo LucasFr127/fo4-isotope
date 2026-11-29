@@ -8,12 +8,17 @@
 // CommonLib exceptions do not apply to this file.
 #pragma once
 
+#include "FO4Isotope/config/HdrSettings.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
 
 namespace fo4hdr::film {
+
+struct NegativeStock;
+struct PrintStock;
 
 using Vec3 = std::array<double, 3>;
 // Row-major: out = M * in.
@@ -50,19 +55,31 @@ struct GamutCompression
 // One characteristic curve per channel, on its stock's exposure grid.
 using ChannelCurves = std::array<std::array<double, kCurveSize>, 3>;
 
-// Every pixel-independent value of the chain for one output gamut.
+// Every pixel-independent value of the chain for one output gamut and its settings.
 struct FilmModel
 {
+    const NegativeStock* film{};
+    const PrintStock* paper{};
+    // The pair's neutral enlarger pack, Kodak CC C/M/Y.
+    Vec3 neutralFilters{};
     Mat3 rgbToXyz{};
+    // 2^Film Exposure, on the negative's raw exposure.
+    double filmExposure{};
     ChannelCurves filmCurves{};
     ChannelCurves preCouplerCurves{};
     Mat3 couplers{};
+    bool couplersActive{};
     std::array<double, kSpectrumSize> printLight{};
     std::array<Vec3, kSpectrumSize> paperSensitivity{};
     double printGain{};
+    // The preflash's raw paper exposure, added after the mid-grey gain.
+    Vec3 preflash{};
+    double printExposure{};
     double printCorrection{};
     ChannelCurves printCurves{};
     double scanNormalization{};
+    // With both scanner corrections off, the scan is left as it is.
+    bool scanCorrection{};
     double whiteScale{};
     double blackOffset{};
     Mat3 xyzToRgb{};
@@ -99,11 +116,17 @@ struct HdrGainCurve
 [[nodiscard]] Vec3 Cam16UcsToXyz(const GamutCompression& compression, Vec3 jab) noexcept;
 
 // The SDR rendition compresses into BT.709 with the lightness roll-off; the HDR
-// rendition into BT.2020 without it.
-[[nodiscard]] bool BuildFilmModel(
-    OutputGamut gamut, bool lightness, FilmModel& model) noexcept;
+// rendition into BT.2020 without it. Fails for a film or print whose data is not
+// compiled in, and for settings that leave the print without a finite gain,
+// re-timing or white correction.
+[[nodiscard]] bool BuildFilmModel(OutputGamut gamut, bool lightness, FilmModel& model,
+    const SpektrafilmParameters& parameters = {}) noexcept;
 [[nodiscard]] Vec3 EvaluateFilm(
     const FilmModel& model, Vec3 sceneLinearBt709, FilmStages* stages = nullptr) noexcept;
+// _remove_sRGB_cctf: a scanner level's code value as linear Y. colour's sRGB
+// EOTF is followed by its sRGB-to-sRGB matrix, which is not quite the identity,
+// averaged over the channels.
+[[nodiscard]] double DecodeScannerLevel(double level) noexcept;
 
 // Family A on a medium's neutral ramp: rampEv in stops over the 0.184 mid-grey,
 // rising, and rampY its CIE Y. Fails when the medium has no mid-grey, gamma or

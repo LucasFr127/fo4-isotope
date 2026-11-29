@@ -563,6 +563,9 @@ void ApplyOperatorKey(
     case ProductionToneMapperAlgorithm::openDrt:
         CopySelectedOpenDrtParameters(parameters, settings.toneMapperParameters);
         break;
+    case ProductionToneMapperAlgorithm::spektrafilm:
+        settings.toneMapperParameters.spektrafilm = parameters.spektrafilm;
+        break;
     }
 }
 

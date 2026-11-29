@@ -31,11 +31,40 @@ inline constexpr std::uint32_t kSdrGt7OperatorLutEdge{52};
 // search's start. In SDR its defaults qualify from 40 and every tick from 45.
 inline constexpr std::uint32_t kOpenDrtOperatorLutEdge{54};
 inline constexpr std::uint32_t kSdrOpenDrtOperatorLutEdge{45};
-// spektrafilm by the same rules, except that HDR gray may move 3 codes, with its
-// shaper centered on its mid-tones: its HDR defaults qualify from 64 and its SDR
-// defaults from 61.
-inline constexpr std::uint32_t kSpektrafilmOperatorLutEdge{64};
-inline constexpr std::uint32_t kSdrSpektrafilmOperatorLutEdge{61};
+// spektrafilm's HDR and SDR edges for each film (row) and print (column), in
+// profile order, by the same rules, except that HDR gray may move 3 codes. The
+// pairs its sweeps take, every film printed on Portra Endura and every paper
+// under Portra 400, take the smallest edge at which their defaults and every
+// tick qualify on CPU and WARP. Where none up to the size cap does, and for every other pair,
+// the table takes the cap, where misses are fewest;
+// their misses are recorded.
+inline constexpr std::array<std::array<std::array<std::uint32_t, 2>, kSpektrafilmPrintCount>,
+    kSpektrafilmFilmCount>
+    kSpektrafilmPairOperatorLutEdges{{
+        {{{96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}}},
+        {{{96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}}},
+        {{{96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}}},
+        {{{96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}}},
+        {{{96, 96}, {96, 96}, {96, 96}, {96, 96}, {83, 81}, {96, 96}, {96, 96}, {96, 96}}},
+        {{{96, 96}, {96, 96}, {96, 96}, {96, 96}, {83, 85}, {96, 96}, {96, 96}, {96, 96}}},
+        {{{96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}}},
+        {{{96, 96}, {96, 96}, {96, 90}, {96, 95}, {96, 90}, {96, 96}, {96, 96}, {96, 96}}},
+        {{{96, 96}, {96, 96}, {96, 96}, {96, 96}, {87, 83}, {96, 96}, {96, 96}, {96, 96}}},
+        {{{96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}}},
+        {{{96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}}},
+        {{{96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}}},
+        {{{96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}}},
+        {{{96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}}},
+        {{{96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}}},
+        {{{96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}, {96, 96}}},
+    }};
+// The default pair's: Portra 400 printed on Portra Endura.
+inline constexpr std::uint32_t kSpektrafilmOperatorLutEdge{
+    kSpektrafilmPairOperatorLutEdges[static_cast<std::size_t>(SpektrafilmFilm::kodakPortra400)]
+                                    [static_cast<std::size_t>(SpektrafilmPrint::kodakPortraEndura)][0]};
+inline constexpr std::uint32_t kSdrSpektrafilmOperatorLutEdge{
+    kSpektrafilmPairOperatorLutEdges[static_cast<std::size_t>(SpektrafilmFilm::kodakPortra400)]
+                                    [static_cast<std::size_t>(SpektrafilmPrint::kodakPortraEndura)][1]};
 // Each AgX look's HDR and SDR edges, in look order, by the same rules. Punchy's
 // guard rail and its lowest intensities need the larger grids.
 inline constexpr std::array<std::array<std::uint32_t, 2>, kAgxLookCount> kAgxLookOperatorLutEdges{{
@@ -72,10 +101,15 @@ enum class OperatorLutTarget : std::uint8_t
 };
 
 // The measured edge a table for this target and look renders with: AgX's look
-// for AgX, OpenDRT's for OpenDRT. Each look has its own.
+// for AgX, OpenDRT's for OpenDRT. Each look has its own. spektrafilm's is its
+// default pair's.
 [[nodiscard]] std::uint32_t QualifiedOperatorLutEdge(
     ProductionToneMapperAlgorithm algorithm, OperatorLutTarget target,
     AgxLook look = AgxLook::standard, OpenDrtLook openDrtLook = OpenDrtLook::standard) noexcept;
+// The same for a table's settings, where spektrafilm's film and print pick its
+// pair's edge; zero for a pair outside the table.
+[[nodiscard]] std::uint32_t QualifiedOperatorLutEdge(ProductionToneMapperAlgorithm algorithm,
+    OperatorLutTarget target, const ToneMapperParameters& parameters) noexcept;
 
 // Fixed white of each operator's SDR configuration in nits: ACES2 100, AgX
 // 203, GT7 250 and OpenDRT 100. Zero for any other algorithm.

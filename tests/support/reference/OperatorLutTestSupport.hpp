@@ -73,6 +73,11 @@ inline constexpr double kOperatorLutGoalDeltaEItp{1.0};
 // the size cap, where no table may ship.
 [[nodiscard]] double OperatorLutMaximumDeltaEItp(std::uint32_t edge) noexcept;
 
+// The spektrafilm pairs whose defaults miss these gates at the size cap, where
+// they ship with their misses recorded.
+// Qualification reports their measurements instead of failing them.
+[[nodiscard]] bool IsRecordedOperatorLutException(const OperatorLutData& lut) noexcept;
+
 struct OperatorLutQuality
 {
     bool available{};

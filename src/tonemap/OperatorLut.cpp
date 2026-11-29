@@ -117,7 +117,8 @@ namespace {
 [[nodiscard]] SpektrafilmTransformHandle PrepareSpektrafilm(const OperatorLutData& data) noexcept
 {
     return data.target == OperatorLutTarget::sdr ?
-        CreateSdrSpektrafilmTransform() : CreateSpektrafilmTransform(data.displayPeakNits);
+        CreateSdrSpektrafilmTransform(data.toneMapperParameters) :
+        CreateSpektrafilmTransform(data.displayPeakNits, data.toneMapperParameters);
 }
 
 struct PreparedOperator
@@ -674,6 +675,17 @@ std::uint32_t QualifiedOperatorLutEdge(
     return sdr ? SdrOperatorLutEdge(algorithm) : OperatorLutEdge(algorithm);
 }
 
+std::uint32_t QualifiedOperatorLutEdge(ProductionToneMapperAlgorithm algorithm,
+    OperatorLutTarget target, const ToneMapperParameters& parameters) noexcept
+{
+    if (algorithm != ProductionToneMapperAlgorithm::spektrafilm)
+        return QualifiedOperatorLutEdge(algorithm, target, parameters.agxLook, parameters.openDrtLook);
+    const auto film = static_cast<std::size_t>(parameters.spektrafilm.film);
+    if (film >= kSpektrafilmPairOperatorLutEdges.size()) return 0U;
+    return LookEdge(kSpektrafilmPairOperatorLutEdges[film],
+        static_cast<std::size_t>(parameters.spektrafilm.print), target == OperatorLutTarget::sdr);
+}
+
 bool OperatorLutData::IsValid() const noexcept
 {
     constexpr std::size_t channels{4};
@@ -780,8 +792,7 @@ namespace {
 {
     const auto [algorithm, target, displayPeakNits, parameters, edge] = request;
     OperatorLutData result;
-    result.edge = edge != 0U ? edge :
-        QualifiedOperatorLutEdge(algorithm, target, parameters.agxLook, parameters.openDrtLook);
+    result.edge = edge != 0U ? edge : QualifiedOperatorLutEdge(algorithm, target, parameters);
     result.textureEdge = result.edge;
     result.inputShaperMinimum =
         OperatorLutInputShaperMinimum(algorithm, displayPeakNits);

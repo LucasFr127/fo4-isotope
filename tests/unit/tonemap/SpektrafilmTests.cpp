@@ -5,8 +5,11 @@
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "FO4Isotope/tonemap/Spektrafilm.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
+#include "SpektrafilmOracle.generated.hpp"
 #include "TestHarness.hpp"
+#include "film/FilmData.generated.hpp"
 #include "film/FilmModel.hpp"
+#include "film/FilmStocks.hpp"
 
 #include <algorithm>
 #include <array>
@@ -289,6 +292,203 @@ void TestOracleVectors()
     }
 }
 
+// The stock with that profile id; one past the last when there is none, which
+// fails creation.
+template <typename Stock, std::size_t Count>
+[[nodiscard]] Stock FindStock(
+    const std::array<std::string_view, Count>& ids, std::string_view id) noexcept
+{
+    return static_cast<Stock>(std::ranges::find(ids, id) - ids.begin());
+}
+
+// The oracle case's film, print and control settings.
+[[nodiscard]] SpektrafilmParameters OracleParameters(const spektrafilm_oracle::Case& oracleCase) noexcept
+{
+    const auto& settings = oracleCase.settings;
+    return {.film = FindStock<SpektrafilmFilm>(kSpektrafilmFilmIds, oracleCase.film),
+        .print = FindStock<SpektrafilmPrint>(kSpektrafilmPrintIds, oracleCase.print),
+        .filmExposureEv = settings.filmExposureEv,
+        .couplersActive = settings.couplersActive,
+        .couplersAmount = settings.couplersAmount,
+        .sameLayerInhibition = settings.sameLayerInhibition,
+        .interLayerInhibition = settings.interLayerInhibition,
+        .printAutoCompensation = settings.printAutoCompensation,
+        .printExposure = settings.printExposure,
+        .printYFilterCc = settings.printYFilterCc,
+        .printMFilterCc = settings.printMFilterCc,
+        .preflashExposure = settings.preflashExposure,
+        .preflashYFilterCc = settings.preflashYFilterCc,
+        .preflashMFilterCc = settings.preflashMFilterCc,
+        .gammaFactor = settings.gammaFactor,
+        .gammaFactorFast = settings.gammaFactorFast,
+        .gammaFactorSlow = settings.gammaFactorSlow,
+        .gammaFactorRed = settings.gammaFactorRed,
+        .gammaFactorGreen = settings.gammaFactorGreen,
+        .gammaFactorBlue = settings.gammaFactorBlue,
+        .developerExhaustion = settings.developerExhaustion,
+        .whiteCorrection = settings.whiteCorrection,
+        .whiteLevel = settings.whiteLevel,
+        .blackCorrection = settings.blackCorrection,
+        .blackLevel = settings.blackLevel};
+}
+
+void CheckOracleCase(const spektrafilm_oracle::Case& oracleCase)
+{
+    const auto parameters = OracleParameters(oracleCase);
+    film::FilmModel sdr{};
+    film::FilmModel hdr{};
+    FO4HDR_CHECK(film::BuildFilmModel(film::OutputGamut::bt709, true, sdr, parameters));
+    FO4HDR_CHECK(film::BuildFilmModel(film::OutputGamut::bt2020, false, hdr, parameters));
+    for (std::size_t input = 0; input < spektrafilm_oracle::kInputs.size(); ++input)
+    {
+        const auto& scene = spektrafilm_oracle::kInputs[input];
+        const auto& taps = oracleCase.vectors[input].taps;
+        film::FilmStages stages{};
+        const auto rgb = film::EvaluateFilm(sdr, scene, &stages);
+        FO4HDR_CHECK(Near(stages.logExposureFilm, taps[0]));
+        FO4HDR_CHECK(Near(stages.densityFilm, taps[1]));
+        FO4HDR_CHECK(Near(stages.logExposurePrint, taps[2]));
+        FO4HDR_CHECK(Near(stages.densityPrint, taps[3]));
+        FO4HDR_CHECK(Near(stages.rgbOut, taps[4]));
+        FO4HDR_CHECK(rgb == stages.rgbOut);
+        FO4HDR_CHECK(Near(film::EvaluateFilm(hdr, scene), taps[5]));
+    }
+}
+
+// spektrafilm 3bb2c2d2's pointwise chain on the oracle's 14 inputs: each control
+// moved off its default, every film on Portra Endura, every paper under Portra
+// 400, and two pairs with every control moved.
+void TestControlVectors()
+{
+    for (const auto& oracleCase : spektrafilm_oracle::kCases) CheckOracleCase(oracleCase);
+}
+
+// The generated stocks follow the settings' order.
+void TestStockIds()
+{
+    for (std::size_t index = 0; index < kSpektrafilmFilmCount; ++index)
+    {
+        const auto* stock = film::FindNegativeStock(static_cast<SpektrafilmFilm>(index));
+        FO4HDR_CHECK(stock != nullptr && stock->id == kSpektrafilmFilmIds[index]);
+    }
+    for (std::size_t index = 0; index < kSpektrafilmPrintCount; ++index)
+    {
+        const auto* stock = film::FindPrintStock(static_cast<SpektrafilmPrint>(index));
+        FO4HDR_CHECK(stock != nullptr && stock->id == kSpektrafilmPrintIds[index]);
+    }
+}
+
+[[nodiscard]] bool IsFinite(const film::Vec3& rgb) noexcept
+{
+    return std::ranges::all_of(rgb, [](double channel) { return std::isfinite(channel); });
+}
+
+// Every film prints on every paper: finite output in both renditions, and the
+// HDR one's white below 1, as its gain curve needs.
+void TestStockPairs()
+{
+    for (std::size_t filmIndex = 0; filmIndex < kSpektrafilmFilmCount; ++filmIndex)
+        for (std::size_t printIndex = 0; printIndex < kSpektrafilmPrintCount; ++printIndex)
+        {
+            const SpektrafilmParameters parameters{.film = static_cast<SpektrafilmFilm>(filmIndex),
+                .print = static_cast<SpektrafilmPrint>(printIndex)};
+            film::FilmModel sdr{};
+            film::FilmModel hdr{};
+            FO4HDR_CHECK(film::BuildFilmModel(film::OutputGamut::bt709, true, sdr, parameters));
+            FO4HDR_CHECK(film::BuildFilmModel(film::OutputGamut::bt2020, false, hdr, parameters));
+            for (const auto& scene : spektrafilm_oracle::kInputs)
+            {
+                FO4HDR_CHECK(IsFinite(film::EvaluateFilm(sdr, scene)));
+                const auto rgb = film::EvaluateFilm(hdr, scene);
+                FO4HDR_CHECK(IsFinite(rgb) && Luminance(hdr, rgb) < 1.0);
+            }
+        }
+}
+
+// A control's range; a preflash filter is tried with the preflash at its maximum.
+struct ControlRange
+{
+    double SpektrafilmParameters::*field;
+    double minimum;
+    double maximum;
+    bool preflash;
+};
+
+constexpr std::array<ControlRange, 19> kControlRanges{{
+    {&SpektrafilmParameters::filmExposureEv, -kMaximumSpektrafilmFilmExposureEv,
+        kMaximumSpektrafilmFilmExposureEv, false},
+    {&SpektrafilmParameters::couplersAmount, 0.0, kMaximumSpektrafilmCouplersAmount, false},
+    {&SpektrafilmParameters::sameLayerInhibition, 0.0, kMaximumSpektrafilmSameLayerInhibition, false},
+    {&SpektrafilmParameters::interLayerInhibition, 0.0, kMaximumSpektrafilmInterLayerInhibition, false},
+    {&SpektrafilmParameters::printExposure, kMinimumSpektrafilmPrintExposure,
+        kMaximumSpektrafilmPrintExposure, false},
+    {&SpektrafilmParameters::printYFilterCc, -kMaximumSpektrafilmPrintFilterCc,
+        kMaximumSpektrafilmPrintFilterCc, false},
+    {&SpektrafilmParameters::printMFilterCc, -kMaximumSpektrafilmPrintFilterCc,
+        kMaximumSpektrafilmPrintFilterCc, false},
+    {&SpektrafilmParameters::preflashExposure, 0.0, kMaximumSpektrafilmPreflashExposure, false},
+    {&SpektrafilmParameters::preflashYFilterCc, -kMaximumSpektrafilmPreflashFilterCc,
+        kMaximumSpektrafilmPreflashFilterCc, true},
+    {&SpektrafilmParameters::preflashMFilterCc, -kMaximumSpektrafilmPreflashFilterCc,
+        kMaximumSpektrafilmPreflashFilterCc, true},
+    {&SpektrafilmParameters::gammaFactor, kMinimumSpektrafilmGammaFactor,
+        kMaximumSpektrafilmGammaFactor, false},
+    {&SpektrafilmParameters::gammaFactorFast, kMinimumSpektrafilmGammaFactor,
+        kMaximumSpektrafilmFastAndChannelGammaFactor, false},
+    {&SpektrafilmParameters::gammaFactorSlow, kMinimumSpektrafilmGammaFactor,
+        kMaximumSpektrafilmGammaFactor, false},
+    {&SpektrafilmParameters::gammaFactorRed, kMinimumSpektrafilmGammaFactor,
+        kMaximumSpektrafilmFastAndChannelGammaFactor, false},
+    {&SpektrafilmParameters::gammaFactorGreen, kMinimumSpektrafilmGammaFactor,
+        kMaximumSpektrafilmFastAndChannelGammaFactor, false},
+    {&SpektrafilmParameters::gammaFactorBlue, kMinimumSpektrafilmGammaFactor,
+        kMaximumSpektrafilmFastAndChannelGammaFactor, false},
+    {&SpektrafilmParameters::developerExhaustion, 0.0, kMaximumSpektrafilmDeveloperExhaustion, false},
+    {&SpektrafilmParameters::whiteLevel, kMinimumSpektrafilmWhiteLevel,
+        kMaximumSpektrafilmWhiteLevel, false},
+    {&SpektrafilmParameters::blackLevel, 0.0, kMaximumSpektrafilmBlackLevel, false},
+}};
+
+void CheckCreation(const SpektrafilmParameters& spektrafilm)
+{
+    ToneMapperParameters parameters{};
+    parameters.spektrafilm = spektrafilm;
+    FO4HDR_CHECK(ValidateToneMapperParameters(ProductionToneMapperAlgorithm::spektrafilm, parameters));
+    for (const double peak : {kMinimumDisplayPeakNits, kMaximumDisplayPeakNits})
+        FO4HDR_CHECK(CreateSpektrafilmTransform(peak, parameters) != nullptr);
+    FO4HDR_CHECK(CreateSdrSpektrafilmTransform(parameters) != nullptr);
+}
+
+// Both renditions build at each control's ends and with each switch off, so no
+// valid setting leaves the HDR gain curve without a white below 1.
+void TestControlRanges()
+{
+    for (const auto& range : kControlRanges)
+        for (const double value : {range.minimum, range.maximum})
+        {
+            SpektrafilmParameters parameters{};
+            parameters.*range.field = value;
+            if (range.preflash) parameters.preflashExposure = kMaximumSpektrafilmPreflashExposure;
+            CheckCreation(parameters);
+        }
+    for (const auto field : {&SpektrafilmParameters::couplersActive,
+             &SpektrafilmParameters::printAutoCompensation, &SpektrafilmParameters::whiteCorrection,
+             &SpektrafilmParameters::blackCorrection})
+    {
+        SpektrafilmParameters parameters{};
+        parameters.*field = false;
+        CheckCreation(parameters);
+    }
+}
+
+// The default levels decode to the values spektrafilm computes, bit for bit.
+void TestScannerLevels()
+{
+    constexpr SpektrafilmParameters defaults{};
+    FO4HDR_CHECK(film::DecodeScannerLevel(defaults.whiteLevel) == film::data::kScannerLevels[0]);
+    FO4HDR_CHECK(film::DecodeScannerLevel(defaults.blackLevel) == film::data::kScannerLevels[1]);
+}
+
 // The synthetic medium: mid-grey's gamma 1.28, white 0.95.
 void SyntheticRamp(std::vector<double>& ev, std::vector<double>& y)
 {
@@ -472,22 +672,42 @@ void TestPeaks()
         FO4HDR_CHECK(CreateSpektrafilmTransform(peak) == nullptr);
 }
 
-// Both tables bake at their edges with no settings in their key, and their
-// black keeps the paper's lifted black by turning off the shader's black
-// endpoint.
+// A film or paper outside the compiled stocks fails creation.
+void TestStocks()
+{
+    ToneMapperParameters unknownFilm{};
+    unknownFilm.spektrafilm.film = static_cast<SpektrafilmFilm>(kSpektrafilmFilmCount);
+    ToneMapperParameters unknownPrint{};
+    unknownPrint.spektrafilm.print = static_cast<SpektrafilmPrint>(kSpektrafilmPrintCount);
+    for (const auto& parameters : {unknownFilm, unknownPrint})
+    {
+        FO4HDR_CHECK(CreateSpektrafilmTransform(1000.0, parameters) == nullptr);
+        FO4HDR_CHECK(CreateSdrSpektrafilmTransform(parameters) == nullptr);
+        film::FilmModel model;
+        FO4HDR_CHECK(!film::BuildFilmModel(
+            film::OutputGamut::bt709, true, model, parameters.spektrafilm));
+    }
+}
+
+// Both tables bake at their edges with only spektrafilm's settings in their
+// key, and their black keeps the paper's lifted black by turning off the
+// shader's black endpoint.
 void TestOperatorTables()
 {
     constexpr auto spektrafilm = ProductionToneMapperAlgorithm::spektrafilm;
     ToneMapperParameters parameters{};
     parameters.gt7ColorBlend = kMinimumGt7ColorBlend;
+    parameters.spektrafilm.filmExposureEv = 1.0;
+    ToneMapperParameters key{};
+    key.spektrafilm = parameters.spektrafilm;
     const auto hdr = BuildOperatorLut(spektrafilm, 1000.0, parameters);
     const auto sdr = BuildSdrOperatorLut(spektrafilm, parameters);
     FO4HDR_CHECK(hdr.IsValid());
     FO4HDR_CHECK(sdr.IsValid());
     FO4HDR_CHECK(hdr.edge == kSpektrafilmOperatorLutEdge);
     FO4HDR_CHECK(sdr.edge == kSdrSpektrafilmOperatorLutEdge);
-    FO4HDR_CHECK(hdr.toneMapperParameters == ToneMapperParameters{});
-    FO4HDR_CHECK(ActiveToneMapperParameters(spektrafilm, parameters) == ToneMapperParameters{});
+    FO4HDR_CHECK(hdr.toneMapperParameters == key);
+    FO4HDR_CHECK(ActiveToneMapperParameters(spektrafilm, parameters) == key);
     FO4HDR_CHECK(sdr.displayPeakNits == kSpektrafilmSdrPeakNits);
     FO4HDR_CHECK(SdrOperatorWhiteNits(spektrafilm) == kSpektrafilmSdrPeakNits);
     FO4HDR_CHECK(OperatorLutInputOffset(spektrafilm) == 1.0 / 65536.0);
@@ -499,18 +719,51 @@ void TestOperatorTables()
     FO4HDR_CHECK(contained.blue == 0.0);
 }
 
+// Each film and print renders with its own measured edges, and a pair outside
+// the table with none; the other operators keep their looks' edges.
+void TestPairEdges()
+{
+    constexpr auto spektrafilm = ProductionToneMapperAlgorithm::spektrafilm;
+    ToneMapperParameters parameters{};
+    for (std::size_t film = 0; film < kSpektrafilmFilmCount; ++film)
+        for (std::size_t print = 0; print < kSpektrafilmPrintCount; ++print)
+        {
+            parameters.spektrafilm.film = static_cast<SpektrafilmFilm>(film);
+            parameters.spektrafilm.print = static_cast<SpektrafilmPrint>(print);
+            const auto& edges = kSpektrafilmPairOperatorLutEdges[film][print];
+            FO4HDR_CHECK(QualifiedOperatorLutEdge(spektrafilm, OperatorLutTarget::hdr10, parameters) == edges[0]);
+            FO4HDR_CHECK(QualifiedOperatorLutEdge(spektrafilm, OperatorLutTarget::sdr, parameters) == edges[1]);
+        }
+    FO4HDR_CHECK(QualifiedOperatorLutEdge(spektrafilm, OperatorLutTarget::hdr10, ToneMapperParameters{}) ==
+        kSpektrafilmOperatorLutEdge);
+    parameters.spektrafilm.print = static_cast<SpektrafilmPrint>(kSpektrafilmPrintCount);
+    FO4HDR_CHECK(QualifiedOperatorLutEdge(spektrafilm, OperatorLutTarget::hdr10, parameters) == 0U);
+    parameters.spektrafilm = {};
+    parameters.spektrafilm.film = static_cast<SpektrafilmFilm>(kSpektrafilmFilmCount);
+    FO4HDR_CHECK(QualifiedOperatorLutEdge(spektrafilm, OperatorLutTarget::sdr, parameters) == 0U);
+    FO4HDR_CHECK(QualifiedOperatorLutEdge(ProductionToneMapperAlgorithm::gt7, OperatorLutTarget::hdr10, parameters) ==
+        kGt7OperatorLutEdge);
+}
+
 }  // namespace
 
 void RunSpektrafilmTests()
 {
     TestOracleVectors();
+    TestControlVectors();
+    TestStockIds();
+    TestStockPairs();
+    TestControlRanges();
+    TestScannerLevels();
     TestFamilyA();
     TestFamilyAFailures();
     TestHdrRendition();
     TestRanges();
     TestInputs();
     TestPeaks();
+    TestStocks();
     TestOperatorTables();
+    TestPairEdges();
 }
 
 }  // namespace fo4hdr::tests
