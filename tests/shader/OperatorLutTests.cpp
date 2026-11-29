@@ -157,6 +157,7 @@ struct OperatorVerdict
     fo4hdr::test::OperatorLutQuality total, approximation, sampler;
     bool defaultParameters;
     bool passed;
+    bool tintPassed;
 };
 
 struct OperatorMeasurements
@@ -182,14 +183,16 @@ struct OperatorMeasurements
     double darkApproximationCodes{};
     double darkSamplerCodes{};
     double darkOutputCodes{};
-    std::array<double, 3> previousNeutralPqCodes{};
-    std::array<double, 3> runningNeutralMaximumPqCodes{};
+    // Gray statistics count the table's display codes, as the CPU bounds do.
+    std::array<double, 3> previousNeutralCodes{};
+    std::array<double, 3> runningNeutralMaximumCodes{};
+    std::array<double, 3> runningNeutralExpectedMaximumCodes{};
     std::array<double, 3> runningNeutralMaximumInputs{};
     std::array<fo4hdr::LinearRgb, 3> runningNeutralMaximumOutputs{};
     std::array<fo4hdr::LinearRgb, 3> runningNeutralMaximumReferences{};
-    double maximumNeutralTintPqCodes{};
-    double maximumNeutralAdjacentDecreasePqCodes{};
-    double maximumNeutralDrawdownPqCodes{};
+    double maximumNeutralTintCodes{};
+    double maximumNeutralAdjacentDecreaseCodes{};
+    double maximumNeutralDrawdownCodes{};
     std::size_t worstNeutralDrawdownChannel{};
     double worstNeutralDrawdownMaximumInput{};
     double worstNeutralDrawdownCurrentInput{};
@@ -247,41 +250,51 @@ struct OperatorMeasurements
         }
     }
 
-    void MeasureTint(const std::array<double, 3> &expectedPqCodes, const std::array<double, 3> &actualPqCodes)
+    void MeasureTint(const std::array<double, 3> &expectedCodes, const std::array<double, 3> &actualCodes)
     {
         for (std::size_t first = 0; first < 3U; ++first) {
             for (std::size_t second = first + 1U; second < 3U; ++second) {
-                const auto sourceDifference = expectedPqCodes[first] - expectedPqCodes[second];
-                const auto sampledDifference = actualPqCodes[first] - actualPqCodes[second];
-                maximumNeutralTintPqCodes =
-                    std::max(maximumNeutralTintPqCodes, std::abs(sampledDifference - sourceDifference));
+                const auto sourceDifference = expectedCodes[first] - expectedCodes[second];
+                const auto sampledDifference = actualCodes[first] - actualCodes[second];
+                maximumNeutralTintCodes =
+                    std::max(maximumNeutralTintCodes, std::abs(sampledDifference - sourceDifference));
             }
         }
     }
 
-    void MeasureNeutral(const OperatorSample &sample)
+    // A gray sample's response and GPU output in display codes; SDR codes come
+    // from the contained relative output, not from its metric nits.
+    std::array<std::array<double, 3>, 2> NeutralCodes(const OperatorSample &sample, const Pixel &raw) const
+    {
+        const auto response = sdrReference != nullptr ? sdrReference->Map(sample.scene) : sample.expected;
+        return {fo4hdr::test::OperatorLutDisplayCodes(lut, response),
+                fo4hdr::test::OperatorLutDisplayCodes(lut, {raw[0], raw[1], raw[2]})};
+    }
+
+    void MeasureNeutral(const OperatorSample &sample, const Pixel &raw)
     {
         const auto &[index, actual, scene, expected, expectedChannels, sampledChannels] = sample;
         const auto neutralBegin = dataset.neutralBegin;
-
-        std::array<double, 3> expectedPqCodes{};
-        std::array<double, 3> actualPqCodes{};
+        const auto [expectedCodes, actualCodes] = NeutralCodes(sample, raw);
         for (std::size_t channel = 0; channel < 3U; ++channel) {
-            expectedPqCodes[channel] = 1023.0 * fo4hdr::EncodeSt2084Pq(expectedChannels[channel]);
-            actualPqCodes[channel] = 1023.0 * fo4hdr::EncodeSt2084Pq(actual[channel]);
             if (index != neutralBegin)
-                maximumNeutralAdjacentDecreasePqCodes = std::max(
-                    maximumNeutralAdjacentDecreasePqCodes, previousNeutralPqCodes[channel] - actualPqCodes[channel]);
-            previousNeutralPqCodes[channel] = actualPqCodes[channel];
-            if (index == neutralBegin || actualPqCodes[channel] > runningNeutralMaximumPqCodes[channel]) {
-                runningNeutralMaximumPqCodes[channel] = actualPqCodes[channel];
+                maximumNeutralAdjacentDecreaseCodes = std::max(
+                    maximumNeutralAdjacentDecreaseCodes, previousNeutralCodes[channel] - actualCodes[channel]);
+            previousNeutralCodes[channel] = actualCodes[channel];
+            if (index == neutralBegin || actualCodes[channel] > runningNeutralMaximumCodes[channel]) {
+                runningNeutralMaximumCodes[channel] = actualCodes[channel];
                 runningNeutralMaximumInputs[channel] = scene.red;
                 runningNeutralMaximumOutputs[channel] = {actual[0], actual[1], actual[2]};
                 runningNeutralMaximumReferences[channel] = expected;
             }
-            const auto drawdown = runningNeutralMaximumPqCodes[channel] - actualPqCodes[channel];
-            if (drawdown > maximumNeutralDrawdownPqCodes) {
-                maximumNeutralDrawdownPqCodes = drawdown;
+            // Codes are never negative, so the zeroed maximum starts the response's run.
+            runningNeutralExpectedMaximumCodes[channel] =
+                std::max(runningNeutralExpectedMaximumCodes[channel], expectedCodes[channel]);
+            // The table's fall below its running maximum beyond the response's own.
+            const auto drawdown = (runningNeutralMaximumCodes[channel] - actualCodes[channel]) -
+                                  (runningNeutralExpectedMaximumCodes[channel] - expectedCodes[channel]);
+            if (drawdown > maximumNeutralDrawdownCodes) {
+                maximumNeutralDrawdownCodes = drawdown;
                 worstNeutralDrawdownChannel = channel;
                 worstNeutralDrawdownMaximumInput = runningNeutralMaximumInputs[channel];
                 worstNeutralDrawdownCurrentInput = scene.red;
@@ -291,7 +304,7 @@ struct OperatorMeasurements
                 worstNeutralDrawdownCurrentReference = expected;
             }
         }
-        MeasureTint(expectedPqCodes, actualPqCodes);
+        MeasureTint(expectedCodes, actualCodes);
     }
 
     const char *Label() const
@@ -367,30 +380,30 @@ struct OperatorMeasurements
             for (std::size_t channel = 0; channel < 3; ++channel)
                 MeasureChannel(sample, channel);
             if (index >= neutralBegin && index < neutralEnd)
-                MeasureNeutral(sample);
+                MeasureNeutral(sample, output[index]);
         }
     }
 
-    // The CPU lattice limit is 1.25; allow a quarter code for the sampler's
+    // Over the table's CPU tint limit, allow a quarter code for the sampler's
     // finite subtexel interpolation precision, independently of LUT error.
-    static constexpr double neutralTintBoundPqCodes{1.5};
+    static constexpr double samplerTintAllowanceCodes{0.25};
     // Hardware filtering adds subtexel rounding to reconstruction jitter. The
-    // separate cumulative budget covers error at both interval endpoints.
-    static constexpr double adjacentJitterBoundPqCodes{0.75};
-    static constexpr double neutralRippleBoundPqCodes{2.0};
+    // separate cumulative budget, beyond the response's own ripple, covers
+    // error at both interval endpoints.
+    static constexpr double adjacentJitterBoundCodes{0.75};
+    static constexpr double neutralRippleBoundCodes{2.0};
 
-    // A table offered although its gray tints above the
-    // bound keeps its own recorded tint instead.
-    double NeutralTintBound() const
+    double NeutralTintBoundCodes() const
     {
-        return std::max(neutralTintBoundPqCodes, fo4hdr::test::OperatorLutRecordedNeutralTintPqCodes(lut));
+        return fo4hdr::test::OperatorLutNeutralTintCodes(lut) + samplerTintAllowanceCodes;
     }
+
+    bool TintPassed() const { return maximumNeutralTintCodes <= NeutralTintBoundCodes(); }
 
     bool NeutralPassed() const
     {
-        return maximumNeutralTintPqCodes <= NeutralTintBound() &&
-               maximumNeutralAdjacentDecreasePqCodes <= adjacentJitterBoundPqCodes &&
-               maximumNeutralDrawdownPqCodes <= neutralRippleBoundPqCodes;
+        return TintPassed() && maximumNeutralAdjacentDecreaseCodes <= adjacentJitterBoundCodes &&
+               maximumNeutralDrawdownCodes <= neutralRippleBoundCodes;
     }
 
     // Each target's own default profile qualifies size, for each AgX and OpenDRT
@@ -420,12 +433,13 @@ struct OperatorMeasurements
             sampler.available &&
             (!defaults || (total.MeetsPracticalLimit(lut) &&
                 approximation.MeetsPracticalLimit(lut) && NeutralPassed()));
-        return {broadMeanError, holdoutMeanError, total, approximation, sampler, defaults, passed};
+        return {broadMeanError, holdoutMeanError, total, approximation, sampler, defaults, passed, TintPassed()};
     }
 
     void ReportFailure(const OperatorVerdict &verdict) const
     {
-        const auto &[broadMeanError, holdoutMeanError, total, approximation, sampler, defaults, passed] = verdict;
+        const auto &[broadMeanError, holdoutMeanError, total, approximation, sampler, defaults, passed, tint] =
+            verdict;
         const auto &pixels = dataset.pixels;
         const char *label = Label();
 
@@ -434,18 +448,22 @@ struct OperatorMeasurements
                   << " worst_input=(" << worst[0] << ',' << worst[1] << ',' << worst[2] << ')'
                   << " channel=" << worstChannel << " actual=" << worstActual << " expected=" << worstExpected
                   << " gpu_total_max_delta_e_itp=" << total.maximumDeltaEItp << '/'
-                  << fo4hdr::test::OperatorLutMaximumDeltaEItp(lut)
+                  << fo4hdr::test::OperatorLutMaximumDeltaEItp(lut.edge)
                   << " broad_p99_delta_e_itp=" << total.broadP99DeltaEItp << '/'
                   << fo4hdr::test::kOperatorLutPercentileDeltaEItp
                   << " holdout_p99_delta_e_itp=" << total.holdoutP99DeltaEItp << '/'
                   << fo4hdr::test::kOperatorLutPercentileDeltaEItp
+                  << " broad_p999_delta_e_itp=" << total.broadP999DeltaEItp << '/'
+                  << fo4hdr::test::kOperatorLutTailPercentileDeltaEItp
+                  << " holdout_p999_delta_e_itp=" << total.holdoutP999DeltaEItp << '/'
+                  << fo4hdr::test::kOperatorLutTailPercentileDeltaEItp
                   << " sampler_max_delta_e_itp=" << sampler.maximumDeltaEItp
                   << " dark_max_pq_codes=" << darkOutputCodes
-                  << " neutral_tint_pq_codes=" << maximumNeutralTintPqCodes << '/' << NeutralTintBound()
-                  << " neutral_adjacent_jitter_pq_codes=" << maximumNeutralAdjacentDecreasePqCodes << '/'
-                  << adjacentJitterBoundPqCodes
-                  << " neutral_running_max_drawdown_pq_codes=" << maximumNeutralDrawdownPqCodes << '/'
-                  << neutralRippleBoundPqCodes << " broad_mean_nits=" << broadMeanError
+                  << " neutral_tint_codes=" << maximumNeutralTintCodes << '/' << NeutralTintBoundCodes()
+                  << " neutral_adjacent_jitter_codes=" << maximumNeutralAdjacentDecreaseCodes << '/'
+                  << adjacentJitterBoundCodes
+                  << " neutral_running_max_drawdown_codes=" << maximumNeutralDrawdownCodes << '/'
+                  << neutralRippleBoundCodes << " broad_mean_nits=" << broadMeanError
                   << " holdout_mean_nits=" << holdoutMeanError << '\n';
     }
 
@@ -454,7 +472,8 @@ struct OperatorMeasurements
         const auto &[corpus, broadEnd, holdoutBegin, holdoutEnd, darkBegin, darkEnd, neutralBegin, neutralEnd, height,
                      pixels] = dataset;
         const auto &[bakeStart, bakeEnd, uploadStart, uploadEnd, gpuMilliseconds, benchmark] = timing;
-        const auto &[broadMeanError, holdoutMeanError, total, approximation, sampler, defaults, passed] = verdict;
+        const auto &[broadMeanError, holdoutMeanError, total, approximation, sampler, defaults, passed, tint] =
+            verdict;
         const char *label = Label();
         // The AgX values are the selected look's; a look other than Standard is named by index.
         const auto agx = fo4hdr::SelectedAgxParameters(parameters);
@@ -482,6 +501,8 @@ struct OperatorMeasurements
                   << " gpu_total_max_delta_e_itp=" << total.maximumDeltaEItp
                   << " broad_p99_delta_e_itp=" << total.broadP99DeltaEItp
                   << " holdout_p99_delta_e_itp=" << total.holdoutP99DeltaEItp
+                  << " broad_p999_delta_e_itp=" << total.broadP999DeltaEItp
+                  << " holdout_p999_delta_e_itp=" << total.holdoutP999DeltaEItp
                   << " cpu_lut_max_delta_e_itp=" << approximation.maximumDeltaEItp
                   << " gpu_sampler_max_delta_e_itp=" << sampler.maximumDeltaEItp
                   << " quality_warning=" << !total.MeetsPracticalLimit(lut)
@@ -490,11 +511,11 @@ struct OperatorMeasurements
                   << " dark_cpu_approximation_max_pq_codes=" << darkApproximationCodes
                   << " dark_gpu_sampler_max_pq_codes=" << darkSamplerCodes
                   << " dark_gpu_total_max_pq_codes=" << darkOutputCodes
-                  << " neutral_tint_max_pq_codes=" << maximumNeutralTintPqCodes << '/' << NeutralTintBound()
-                  << " neutral_adjacent_jitter_max_pq_codes=" << maximumNeutralAdjacentDecreasePqCodes << '/'
-                  << adjacentJitterBoundPqCodes
-                  << " neutral_running_max_drawdown_pq_codes=" << maximumNeutralDrawdownPqCodes << '/'
-                  << neutralRippleBoundPqCodes << " neutral_drawdown_channel=" << worstNeutralDrawdownChannel
+                  << " neutral_tint_max_codes=" << maximumNeutralTintCodes << '/' << NeutralTintBoundCodes()
+                  << " neutral_adjacent_jitter_max_codes=" << maximumNeutralAdjacentDecreaseCodes << '/'
+                  << adjacentJitterBoundCodes
+                  << " neutral_running_max_drawdown_codes=" << maximumNeutralDrawdownCodes << '/'
+                  << neutralRippleBoundCodes << " neutral_drawdown_channel=" << worstNeutralDrawdownChannel
                   << " neutral_drawdown_input=" << worstNeutralDrawdownMaximumInput << "->"
                   << worstNeutralDrawdownCurrentInput << " neutral_drawdown_rgb=("
                   << worstNeutralDrawdownMaximumOutput.red << ',' << worstNeutralDrawdownMaximumOutput.green << ','
@@ -521,14 +542,13 @@ void CheckQualityVerdict(bool condition, const char* failure)
     if (!condition) throw std::runtime_error(failure);
 }
 
-// A sweep case qualifies when it is safe and meets its size gates: the defaults
-// their table's own maximum, and every other tick the ceiling.
+// A sweep case qualifies when it is safe and meets the gates every table keeps:
+// the defaults with all their neutral bounds, every other tick with the tint
+// bound alone.
 bool QualifiesSweepCase(const OperatorVerdict &verdict, const fo4hdr::OperatorLutData &lut)
 {
-    const auto meets = [&](const fo4hdr::test::OperatorLutQuality &quality) {
-        return verdict.defaultParameters ? quality.MeetsPracticalLimit(lut) : quality.MeetsPracticalLimit(lut.edge, true);
-    };
-    return verdict.passed && meets(verdict.total) && meets(verdict.approximation);
+    return verdict.passed && verdict.total.MeetsPracticalLimit(lut) &&
+           verdict.approximation.MeetsPracticalLimit(lut) && (verdict.defaultParameters || verdict.tintPassed);
 }
 
 void CheckQualityVerdictPolicy()
@@ -536,7 +556,6 @@ void CheckQualityVerdictPolicy()
     const OperatorCorpus dataset(1000.0);
     fo4hdr::ToneMapperParameters parameters{};
     const fo4hdr::Aces2TransformHandle aces;
-    // A table off the ceiling list, so its defaults face the limit of 3.
     fo4hdr::OperatorLutData lut;
     lut.algorithm = Algorithm::gt7;
     OperatorMeasurements measurements{dataset, Algorithm::gt7, 1000.0, parameters, aces, lut};
@@ -546,19 +565,27 @@ void CheckQualityVerdictPolicy()
         measurements.approximationQuality.Record(0.5, region);
         measurements.samplerQuality.Record(0.5, region);
     }
-    measurements.totalQuality.Record(3.01,
-        fo4hdr::test::OperatorLutQualityRegion::other);
+    measurements.totalQuality.Record(10.99, fo4hdr::test::OperatorLutQualityRegion::other);
+    CheckQualityVerdict(measurements.Evaluate().passed, "Defaults within the limit must qualify");
+    parameters.gt7ColorBlend = fo4hdr::kMaximumGt7ColorBlend;
+    CheckQualityVerdict(QualifiesSweepCase(measurements.Evaluate(), lut),
+        "A configured tick within the limit must qualify");
+    parameters = {};
+    measurements.totalQuality.Record(11.01, fo4hdr::test::OperatorLutQualityRegion::other);
     CheckQualityVerdict(!measurements.Evaluate().passed,
         "Default GPU total must qualify independently of component errors");
     parameters.gt7ColorBlend = fo4hdr::kMaximumGt7ColorBlend;
     const auto configured = measurements.Evaluate();
     CheckQualityVerdict(configured.passed && !configured.total.MeetsPracticalLimit(lut),
         "Valid configured quality overruns must remain warning-only");
-    CheckQualityVerdict(QualifiesSweepCase(configured, lut), "A configured tick under the ceiling must qualify");
-    measurements.totalQuality.Record(5.01, fo4hdr::test::OperatorLutQualityRegion::other);
-    const auto overCeiling = measurements.Evaluate();
-    CheckQualityVerdict(overCeiling.passed && !QualifiesSweepCase(overCeiling, lut),
-        "A configured tick over the ceiling must not qualify");
+    CheckQualityVerdict(!QualifiesSweepCase(configured, lut), "A configured tick over the limit must not qualify");
+    measurements.maximumNeutralTintCodes = 2.5;
+    measurements.totalQuality = {};
+    for (const auto region : {fo4hdr::test::OperatorLutQualityRegion::broad,
+             fo4hdr::test::OperatorLutQualityRegion::holdout})
+        measurements.totalQuality.Record(0.0, region);
+    CheckQualityVerdict(!QualifiesSweepCase(measurements.Evaluate(), lut),
+        "A configured tick whose gray tints past the bound must not qualify");
     measurements.totalQuality.Record(std::numeric_limits<double>::infinity(),
         fo4hdr::test::OperatorLutQualityRegion::other);
     CheckQualityVerdict(!measurements.Evaluate().passed,

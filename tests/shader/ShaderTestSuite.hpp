@@ -16,8 +16,9 @@ int VerifyOperatorLutSampling(ID3D11Device& device, ID3D11DeviceContext& context
 
 // One operator table measured on CPU and GPU against its analytical response,
 // at an explicit lattice edge (0 is the measured edge). It prints its line like
-// the operator-lut section and qualifies when it meets its size gates: the
-// defaults' limit, or the ceiling for any other tick.
+// the operator-lut section and qualifies when it meets the size gates every
+// table keeps, with all neutral bounds at the defaults and the tint bound
+// elsewhere.
 struct OperatorLutCaseRequest
 {
     fo4hdr::ProductionToneMapperAlgorithm algorithm{};

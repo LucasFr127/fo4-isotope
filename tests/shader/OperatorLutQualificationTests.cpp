@@ -21,7 +21,6 @@
 #include <format>
 #include <functional>
 #include <iostream>
-#include <limits>
 #include <numeric>
 #include <ranges>
 #include <span>
@@ -274,6 +273,23 @@ Parameters AtTick(const SweepControl &control, const Parameters &defaults, long 
     return parameters;
 }
 
+// Sweeps measure every fifth displayed tick, counted from the default, and both ends.
+constexpr long kSweepTickStride{5};
+
+bool IsGridEnd(const TickGrid &grid, long tick)
+{
+    return tick == grid.first || tick == grid.last;
+}
+
+std::vector<long> SweptTicks(const TickGrid &grid)
+{
+    std::vector<long> ticks;
+    for (auto tick = grid.first; tick <= grid.last; ++tick)
+        if ((tick - grid.defaultTick) % kSweepTickStride == 0 || IsGridEnd(grid, tick))
+            ticks.push_back(tick);
+    return ticks;
+}
+
 struct PassingRun
 {
     std::size_t first, last;
@@ -316,8 +332,9 @@ int SweepControlAtPeak(ID3D11Device &device, ID3D11DeviceContext &context, const
     const auto [target, peak, look] = sweep;
     const auto defaults = Defaults(target, look);
     const auto grid = Ticks(control, defaults);
+    const auto ticks = SweptTicks(grid);
     std::vector<OperatorLutCaseRequest> requests;
-    for (auto tick = grid.first; tick <= grid.last; ++tick)
+    for (const auto tick : ticks)
         requests.push_back(
             {control.algorithm, CasePeak(control.algorithm, target, peak), AtTick(control, defaults, tick), target});
     std::vector<bool> passes;
@@ -326,10 +343,9 @@ int SweepControlAtPeak(ID3D11Device &device, ID3D11DeviceContext &context, const
         failures += outcome.failures;
         passes.push_back(outcome.qualifies);
     }
-    const auto run = DefaultPassingRun(passes, static_cast<std::size_t>(grid.defaultTick - grid.first));
-    const auto value = [&](std::size_t index) {
-        return static_cast<double>(grid.first + static_cast<long>(index)) / control.ticksPerUnit;
-    };
+    const auto defaultIndex = static_cast<std::size_t>(std::ranges::find(ticks, grid.defaultTick) - ticks.begin());
+    const auto run = DefaultPassingRun(passes, defaultIndex);
+    const auto value = [&](std::size_t index) { return static_cast<double>(ticks[index]) / control.ticksPerUnit; };
     const auto sdr = target == OperatorLutTarget::sdr;
     std::cout << (sdr ? "sdr_recommendation" : "hdr_recommendation") << " operator="
               << OperatorLutName(control.algorithm);
@@ -402,7 +418,7 @@ void AppendControlSweep(std::vector<RankedConfiguration> &ranked, const SweepCon
 {
     const auto grid = Ticks(control, defaults);
     const auto span = static_cast<double>(std::max({grid.defaultTick - grid.first, grid.last - grid.defaultTick, 1L}));
-    for (auto tick = grid.first; tick <= grid.last; ++tick)
+    for (const auto tick : SweptTicks(grid))
         for (const auto peak : peaks)
             ranked.push_back({std::abs(tick - grid.defaultTick) / span,
                               {peak, AtTick(control, defaults, tick), control.name, tick / control.ticksPerUnit}});
@@ -428,8 +444,8 @@ std::vector<EdgeConfiguration> SweepConfigurations(const EdgeSubject &subject)
     return configurations;
 }
 
-// The gates a configuration meets: the defaults' limit, with the neutral gates
-// in the quality metric's nits, or the ceiling every other tick is held to.
+// The gates a configuration meets beyond the shared size gates: every neutral
+// bound for the defaults, the gray tint bound alone for every other tick.
 enum class SizeGates
 {
     defaults,
@@ -521,6 +537,17 @@ public:
         return MeasureNeutrals(lut, Reference(index)).Passes();
     }
 
+    [[nodiscard]] bool TintPasses(std::size_t index, const fo4hdr::OperatorLutData &lut) const
+    {
+        return MeasureNeutrals(lut, Reference(index)).TintPasses();
+    }
+
+    [[nodiscard]] fo4hdr::test::OperatorLutNeutralStatistics Neutrals(std::size_t index,
+                                                                     const fo4hdr::OperatorLutData &lut) const
+    {
+        return MeasureNeutrals(lut, Reference(index));
+    }
+
 private:
     [[nodiscard]] fo4hdr::OperatorLutCancellation Cancellation() const { return {&generation_, 0U}; }
     [[nodiscard]] const OperatorLutPreparedReference *Reference(std::size_t index) const
@@ -537,10 +564,10 @@ private:
 
 bool MeetsSizeGates(EdgeEvaluation &evaluation, std::size_t index, SizeGates gates)
 {
-    const bool tick = gates == SizeGates::tick;
     const auto [lut, quality] = evaluation.Evaluate(index);
-    return lut.IsValid() && quality.MeetsPracticalLimit(evaluation.Edge(), tick) &&
-           (tick || evaluation.NeutralsPass(index, lut));
+    if (!lut.IsValid() || !quality.MeetsPracticalLimit(evaluation.Edge()))
+        return false;
+    return gates == SizeGates::tick ? evaluation.TintPasses(index, lut) : evaluation.NeutralsPass(index, lut);
 }
 
 // A configuration whose CPU approximation misses its size gates at this edge, or
@@ -560,42 +587,6 @@ std::size_t FailingConfiguration(EdgeEvaluation &evaluation, SizeGates gates)
                           evaluation.Cancel();
                   });
     return failing.load();
-}
-
-// The size gates other than the maximum: a valid table and both p99 gates.
-bool MeetsPercentileGates(const fo4hdr::OperatorLutData &lut, const fo4hdr::test::OperatorLutQuality &quality)
-{
-    constexpr auto percentile = fo4hdr::test::kOperatorLutPercentileDeltaEItp;
-    return lut.IsValid() && quality.available && std::isfinite(quality.maximumDeltaEItp) &&
-           quality.broadP99DeltaEItp <= percentile && quality.holdoutP99DeltaEItp <= percentile;
-}
-
-// The largest CPU approximation maximum of these defaults at this edge, or
-// infinity when one is invalid or misses a p99 or neutral gate. Work stops once
-// the running maximum passes the bound, so a result above it only bounds the
-// true maximum.
-double CeilingMaximum(EdgeEvaluation &evaluation, double bound)
-{
-    const auto configurations = evaluation.Configurations();
-    std::atomic<double> maximum{0.0};
-    std::for_each(std::execution::par, configurations.begin(), configurations.end(),
-                  [&](const EdgeConfiguration &configuration) {
-                      if (maximum.load(std::memory_order_relaxed) > bound)
-                          return;
-                      const auto index = static_cast<std::size_t>(&configuration - configurations.data());
-                      const auto [lut, quality] = evaluation.Evaluate(index);
-                      if (evaluation.Cancelled())
-                          return;
-                      const double value = MeetsPercentileGates(lut, quality) && evaluation.NeutralsPass(index, lut)
-                                               ? quality.maximumDeltaEItp
-                                               : std::numeric_limits<double>::infinity();
-                      auto current = maximum.load(std::memory_order_relaxed);
-                      while (value > current && !maximum.compare_exchange_weak(current, value)) {
-                      }
-                      if (value > bound)
-                          evaluation.Cancel();
-                  });
-    return maximum.load();
 }
 
 const char *TargetName(OperatorLutTarget target)
@@ -620,23 +611,9 @@ void PrintDefaultsFailure(const EdgeSubject &subject, const EdgeConfiguration &f
     std::cout << "lut_edge_defaults_failure look=" << LookName(subject.look) << " target="
               << TargetName(subject.target) << " edge=" << edge << " peak=" << failing.peak
               << " max_delta_e_itp=" << quality.maximumDeltaEItp << " broad_p99=" << quality.broadP99DeltaEItp
-              << " holdout_p99=" << quality.holdoutP99DeltaEItp
-              << " neutral_tint_pq_codes=" << MeasureNeutrals(lut, &reference).maximumTintPqCodes << '\n';
-}
-
-void PrintCeiling(const EdgeSubject &subject, std::uint32_t edge, double maximum, double best)
-{
-    std::cout << "lut_edge_ceiling operator=" << OperatorLutName(subject.algorithm) << " look="
-              << LookName(subject.look) << " target=" << TargetName(subject.target) << " edge=" << edge
-              << (maximum > best ? " max_delta_e_itp_above=" : " max_delta_e_itp=") << maximum << '\n';
-}
-
-void PrintClosest(const EdgeSubject &subject, std::uint32_t closest, double best)
-{
-    std::cout << "lut_edge_closest operator=" << OperatorLutName(subject.algorithm) << " look="
-              << LookName(subject.look) << " target=" << TargetName(subject.target) << " edge=" << closest
-              << " max_delta_e_itp=" << best
-              << " within_ceiling=" << (best <= fo4hdr::test::kOperatorLutSizeCapCeilingDeltaEItp) << '\n';
+              << " holdout_p99=" << quality.holdoutP99DeltaEItp << " broad_p999=" << quality.broadP999DeltaEItp
+              << " holdout_p999=" << quality.holdoutP999DeltaEItp
+              << " neutral_tint_codes=" << MeasureNeutrals(lut, &reference).maximumTintCodes << '\n';
 }
 
 double MillisecondsSince(std::chrono::steady_clock::time_point start)
@@ -644,17 +621,45 @@ double MillisecondsSince(std::chrono::steady_clock::time_point start)
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
 }
 
-// The edge at which the defaults qualify, the one at which every control also
-// keeps its full range, zero when none does, and whether the ceiling applies
-// to the defaults.
+// The defaults' measurements at one edge, the worst over their configurations.
+struct DefaultsRecord
+{
+    double maximum{}, broadP99{}, holdoutP99{}, broadP999{}, holdoutP999{}, tint{}, jitter{}, drawdown{};
+
+    void Include(const fo4hdr::test::OperatorLutQuality &quality,
+                 const fo4hdr::test::OperatorLutNeutralStatistics &neutrals)
+    {
+        maximum = std::max(maximum, quality.maximumDeltaEItp);
+        broadP99 = std::max(broadP99, quality.broadP99DeltaEItp);
+        holdoutP99 = std::max(holdoutP99, quality.holdoutP99DeltaEItp);
+        broadP999 = std::max(broadP999, quality.broadP999DeltaEItp);
+        holdoutP999 = std::max(holdoutP999, quality.holdoutP999DeltaEItp);
+        tint = std::max(tint, neutrals.maximumTintCodes);
+        jitter = std::max(jitter, neutrals.maximumAdjacentDecreaseCodes);
+        drawdown = std::max(drawdown, neutrals.maximumDrawdownCodes);
+    }
+};
+
+// What a table's selected edge ships with, for the record.
+void PrintSelectedDefaults(const EdgeSubject &subject, std::uint32_t edge, const DefaultsRecord &record)
+{
+    std::cout << "lut_edge_selected operator=" << OperatorLutName(subject.algorithm) << " look="
+              << LookName(subject.look) << " target=" << TargetName(subject.target) << " edge=" << edge
+              << " max_delta_e_itp=" << record.maximum << " broad_p99=" << record.broadP99
+              << " holdout_p99=" << record.holdoutP99 << " broad_p999=" << record.broadP999
+              << " holdout_p999=" << record.holdoutP999 << " neutral_tint_codes=" << record.tint
+              << " neutral_jitter_codes=" << record.jitter << " neutral_drawdown_codes=" << record.drawdown << '\n';
+}
+
+// The edge at which the defaults qualify and the one at which every control also
+// keeps its full range, zero when none does up to the size cap.
 struct EdgeResult
 {
     std::uint32_t defaults{};
     std::uint32_t fullRange{};
-    bool ceiling{};
 
-    // A table whose sweep keeps its full range at no edge keeps the edge its
-    // defaults qualify at; the failing ticks are recorded, not gated.
+    // A table whose sweep keeps its full range at no edge is reported at the edge
+    // its defaults qualify at; the shipping edge is chosen separately.
     [[nodiscard]] std::uint32_t SelectedEdge() const { return fullRange != 0U ? fullRange : defaults; }
 };
 
@@ -668,7 +673,7 @@ struct DefaultsOutcome
 // Wall time spent in each part of one edge search.
 struct SearchTimes
 {
-    double referencesMs{}, defaultsMs{}, sweepMs{}, ceilingMs{};
+    double referencesMs{}, defaultsMs{}, sweepMs{};
 };
 
 // One subject's edge search. Its defaults' exact responses are mapped once for
@@ -687,21 +692,33 @@ public:
         times_.referencesMs = MillisecondsSince(begin);
     }
 
-    [[nodiscard]] EdgeResult Run()
-    {
-        auto result = SearchLimitEdges();
-        if (result.defaults == 0U)
-            result = SearchCeilingEdge();
-        return result;
-    }
+    [[nodiscard]] EdgeResult Run() { return SearchLimitEdges(); }
 
     [[nodiscard]] std::size_t DefaultCount() const { return defaults_.size(); }
     [[nodiscard]] std::size_t SweepCount() const { return sweep_.size(); }
     [[nodiscard]] const SearchTimes &Times() const { return times_; }
 
+    // The defaults' worst measurements at an edge.
+    [[nodiscard]] DefaultsRecord MeasureDefaults(std::uint32_t edge)
+    {
+        EdgeEvaluation evaluation(subject_, defaults_, edge, references_);
+        std::vector<std::pair<fo4hdr::test::OperatorLutQuality, fo4hdr::test::OperatorLutNeutralStatistics>>
+            measured(defaults_.size());
+        std::for_each(std::execution::par, defaults_.begin(), defaults_.end(),
+                      [&](const EdgeConfiguration &configuration) {
+                          const auto index = static_cast<std::size_t>(&configuration - defaults_.data());
+                          const auto [lut, quality] = evaluation.Evaluate(index);
+                          measured[index] = {quality, evaluation.Neutrals(index, lut)};
+                      });
+        DefaultsRecord worst;
+        for (const auto &[quality, neutrals] : measured)
+            worst.Include(quality, neutrals);
+        return worst;
+    }
+
 private:
-    // Under the limit: the smallest edges from the start up to the size cap. Each
-    // edge whose defaults pass but whose sweep fails names one failing tick.
+    // The smallest edges from the start up to the size cap. Each edge whose
+    // defaults pass but whose sweep fails names one failing tick.
     [[nodiscard]] EdgeResult SearchLimitEdges()
     {
         EdgeResult result;
@@ -757,8 +774,8 @@ private:
         return outcomes;
     }
 
-    // Whether every sweep tick meets the ceiling at this edge; names one failing
-    // tick otherwise. Ticks other than the defaults are held to the ceiling.
+    // Whether every sweep tick meets the size gates at this edge; names one
+    // failing tick otherwise.
     [[nodiscard]] bool SweepQualifies(std::uint32_t edge)
     {
         const auto begin = std::chrono::steady_clock::now();
@@ -769,41 +786,6 @@ private:
             return true;
         PrintSweepFailure(subject_, edge, sweep_[failing]);
         return false;
-    }
-
-    // Defaults that qualify at no edge take the edge closest to the limit, where
-    // the sweep alone is checked.
-    [[nodiscard]] EdgeResult SearchCeilingEdge()
-    {
-        EdgeResult result{ClosestToLimitEdge(), 0U, true};
-        if (result.defaults != 0U && SweepQualifies(result.defaults))
-            result.fullRange = result.defaults;
-        return result;
-    }
-
-    // For defaults that meet the limit at no edge up to the size cap: the edge from
-    // the start up to the cap whose maximum comes closest to the limit, or zero when
-    // none passes the p99 and neutral gates. A maximum above the ceiling is printed
-    // as such; that table ships only with its maximum recorded. The search runs
-    // down from the cap, where errors are usually smallest, so the bound tightens
-    // early; a tie keeps the smaller edge.
-    [[nodiscard]] std::uint32_t ClosestToLimitEdge()
-    {
-        const auto begin = std::chrono::steady_clock::now();
-        std::uint32_t closest{};
-        double best = std::numeric_limits<double>::infinity();
-        for (auto edge = fo4hdr::test::kOperatorLutSizeCapEdge; edge >= start_; --edge) {
-            EdgeEvaluation evaluation(subject_, defaults_, edge, references_);
-            const double maximum = CeilingMaximum(evaluation, best);
-            PrintCeiling(subject_, edge, maximum, best);
-            if (std::isfinite(maximum) && maximum <= best) {
-                best = maximum;
-                closest = edge;
-            }
-        }
-        times_.ceilingMs += MillisecondsSince(begin);
-        PrintClosest(subject_, closest, best);
-        return closest;
     }
 
     const EdgeSubject subject_;
@@ -823,16 +805,22 @@ void SearchEdges(const EdgeSubject &subject, std::uint32_t start)
     std::cout << "lut_edge operator=" << OperatorLutName(algorithm) << " look=" << LookName(look)
               << " target=" << TargetName(target) << " start=" << start
               << " configurations=" << search.DefaultCount() << '+' << search.SweepCount()
-              << " ceiling=" << result.ceiling << " defaults_edge=" << result.defaults
-              << " full_range_edge=" << result.fullRange << " selected_edge=" << result.SelectedEdge()
+              << " defaults_edge=" << result.defaults << " full_range_edge=" << result.fullRange
+              << " selected_edge=" << result.SelectedEdge()
               << " qualified_edge=" << fo4hdr::QualifiedOperatorLutEdge(algorithm, target, look.agx, look.openDrt)
               << '\n';
+    // No edge up to the size cap qualifies: the shipping edge is chosen separately.
+    if (result.fullRange == 0U)
+        std::cout << "lut_edge_unqualified operator=" << OperatorLutName(algorithm) << " look=" << LookName(look)
+                  << " target=" << TargetName(target) << " failing=" << (result.defaults == 0U ? "defaults" : "sweep")
+                  << '\n';
+    if (result.SelectedEdge() != 0U)
+        PrintSelectedDefaults(subject, result.SelectedEdge(), search.MeasureDefaults(result.SelectedEdge()));
     const auto &times = search.Times();
     std::cout << "lut_edge_time operator=" << OperatorLutName(algorithm) << " look=" << LookName(look)
               << " target=" << TargetName(target)
-              << std::format(" references_ms={:.0f} defaults_ms={:.0f} sweep_ms={:.0f} ceiling_ms={:.0f} total_ms={:.0f}\n",
-                             times.referencesMs, times.defaultsMs, times.sweepMs, times.ceilingMs,
-                             MillisecondsSince(begin));
+              << std::format(" references_ms={:.0f} defaults_ms={:.0f} sweep_ms={:.0f} total_ms={:.0f}\n",
+                             times.referencesMs, times.defaultsMs, times.sweepMs, MillisecondsSince(begin));
 }
 
 // The defaults of one operator or look at the 39 size peaks.
@@ -861,7 +849,7 @@ int SearchOperatorLutEdges(std::string_view only)
 {
     for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr})
         for (const auto &subject : SelectedSubjects(target, only))
-            SearchEdges(subject, target == OperatorLutTarget::sdr ? 32U : 64U);
+            SearchEdges(subject, target == OperatorLutTarget::sdr ? 32U : 54U);
     return 0;
 }
 

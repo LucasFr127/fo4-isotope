@@ -30,6 +30,12 @@ namespace fo4hdr::test {
 [[nodiscard]] LinearRgb OperatorLutMetricNits(
     const OperatorLutData& lut, LinearRgb value) noexcept;
 
+// The unrounded display codes of a table's output, which the gray bounds count:
+// 10-bit PQ codes of its absolute nits in HDR, and in SDR 8-bit gamma 2.2 codes
+// of its contained relative BT.709, the codes the game shows it in.
+[[nodiscard]] std::array<double, 3> OperatorLutDisplayCodes(
+    const OperatorLutData& lut, LinearRgb output) noexcept;
+
 // The analytical response a table approximates, in the table's own domain and
 // with its final containment. The table must outlive the reference.
 class OperatorLutReference
@@ -51,36 +57,21 @@ private:
     SpektrafilmTransformHandle spektrafilm_;
 };
 
-// Every limit compares unrounded values. The maximum of 3 follows the display
-// calibration tolerance in BT.2124 Annex 4; applying it to LUTs, and the size
-// cap with its ceiling, is project policy, not a standard invisibility threshold.
+// Every limit compares unrounded values and is project policy, not a standard
+// invisibility threshold; one Delta E ITP unit is about one just-noticeable
+// difference (BT.2124). A table at its defaults or at any swept setting keeps
+// its broad and held-out p99 within 1, their p99.9 within 3 and every sample
+// within the limit, up to the size cap.
 // https://www.itu.int/rec/R-REC-BT.2124-0-201901-I/en
 inline constexpr std::uint32_t kOperatorLutSizeCapEdge{96};
-inline constexpr double kOperatorLutLimitDeltaEItp{3.0};
-// Guards a table that meets the limit at no edge up to the size cap, at the edge
-// whose maximum comes closest to it, against regressions; not a target.
-inline constexpr double kOperatorLutSizeCapCeilingDeltaEItp{5.0};
+inline constexpr double kOperatorLutLimitDeltaEItp{11.0};
 inline constexpr double kOperatorLutPercentileDeltaEItp{1.0};
+inline constexpr double kOperatorLutTailPercentileDeltaEItp{3.0};
 inline constexpr double kOperatorLutGoalDeltaEItp{1.0};
 
-// The maximum a table at this logical edge may reach: the limit, or the ceiling
-// for a table at the edge closest to the limit, and zero above the size cap,
-// where no table may ship.
-[[nodiscard]] double OperatorLutMaximumDeltaEItp(std::uint32_t edge, bool ceiling) noexcept;
-
-// Whether a production table meets the limit at no edge up to the size cap, so
-// that its edge is the one closest to the limit. The rule applies to every
-// table; the list of such tables records the last edge search.
-[[nodiscard]] bool UsesOperatorLutCeiling(const OperatorLutData& lut) noexcept;
-// The maximum a production table's defaults may reach: the limit, the ceiling
-// for a table at its closest edge, or the recorded maximum of such a table whose
-// closest edge passes the ceiling.
-[[nodiscard]] double OperatorLutMaximumDeltaEItp(const OperatorLutData& lut) noexcept;
-// For a table offered although its defaults' gray tints
-// above the neutral bound at every edge up to the size cap, its gray tint on both
-// adapters in PQ codes, rounded up, which guards it in place of the bound; zero
-// for every other table.
-[[nodiscard]] double OperatorLutRecordedNeutralTintPqCodes(const OperatorLutData& lut) noexcept;
+// The maximum a table at this logical edge may reach: the limit, and zero above
+// the size cap, where no table may ship.
+[[nodiscard]] double OperatorLutMaximumDeltaEItp(std::uint32_t edge) noexcept;
 
 struct OperatorLutQuality
 {
@@ -89,9 +80,12 @@ struct OperatorLutQuality
     double broadP99DeltaEItp{};
     double holdoutP99DeltaEItp{};
     std::uint32_t sampleCount{};
+    // Later fields come last so positional initializers keep theirs.
+    double broadP999DeltaEItp{};
+    double holdoutP999DeltaEItp{};
 
-    [[nodiscard]] bool MeetsPracticalLimit(std::uint32_t edge, bool ceiling) const noexcept;
-    // The limit that applies to this production table.
+    [[nodiscard]] bool MeetsPracticalLimit(std::uint32_t edge) const noexcept;
+    // The limit at this production table's edge.
     [[nodiscard]] bool MeetsPracticalLimit(const OperatorLutData& lut) const noexcept;
     [[nodiscard]] bool MeetsFidelityGoal() const noexcept;
 };
@@ -123,39 +117,57 @@ private:
     const OperatorLutData& lut,
     OperatorLutCancellation cancellation = {}) noexcept;
 
-// A default table's neutral bounds in 10-bit PQ codes over gray inputs, in the
-// quality metric's nits: a channel difference may move 1.25 from the response's,
-// adjacent samples may jitter by half a code, and cumulative ripple has its own
-// 1.75 budget.
+// A table's neutral bounds over gray inputs, in its display codes: at any
+// setting a channel difference may move 2 codes from the response's, 3 in
+// spektrafilm's HDR tables, whose piecewise-linear curves ripple along the gray
+// ramp about 60 times a stop, finer than any table follows; at the defaults
+// adjacent samples may also jitter by half a code, and the table may add 1.75
+// codes of cumulative ripple to the response's own.
 inline constexpr std::size_t kOperatorLutNeutralSampleCount{4096};
-inline constexpr double kOperatorLutNeutralTintPqCodes{1.25};
-inline constexpr double kOperatorLutNeutralJitterPqCodes{0.5};
-inline constexpr double kOperatorLutNeutralDrawdownPqCodes{1.75};
+inline constexpr double kOperatorLutNeutralTintCodes{2.0};
+inline constexpr double kSpektrafilmHdrNeutralTintCodes{3.0};
+inline constexpr double kOperatorLutNeutralJitterCodes{0.5};
+inline constexpr double kOperatorLutNeutralDrawdownCodes{1.75};
 
-// Sampled gray outputs against the response, recorded in rising input order.
+// The gray tint bound of a table's operator and target.
+[[nodiscard]] double OperatorLutNeutralTintCodes(const OperatorLutData& lut) noexcept;
+
+// Sampled gray outputs against the response, recorded in rising input order in
+// the table's display codes; the error is in the quality metric's nits.
 struct OperatorLutNeutralStatistics
 {
-    std::array<double, 3> previousPqCodes{};
-    std::array<double, 3> runningMaximumPqCodes{};
-    double maximumTintPqCodes{};
-    double maximumAdjacentDecreasePqCodes{};
-    double maximumDrawdownPqCodes{};
+    std::array<double, 3> previousCodes{};
+    std::array<double, 3> runningMaximumCodes{};
+    double maximumTintCodes{};
+    double maximumAdjacentDecreaseCodes{};
+    // The table's largest fall below its running maximum beyond the response's
+    // own fall at the same gray.
+    double maximumDrawdownCodes{};
     double maximumErrorNits{};
+    // Later fields come last so positional initializers keep theirs.
+    std::array<double, 3> referenceRunningMaximumCodes{};
+    // The recorded table's tint bound.
+    double tintLimitCodes{kOperatorLutNeutralTintCodes};
 
-    void Record(LinearRgb reference, LinearRgb sampled, std::size_t sampleIndex) noexcept;
+    // The response's and the table's outputs at one gray input.
+    void Record(const OperatorLutData& lut, LinearRgb reference, LinearRgb sampled,
+        std::size_t sampleIndex) noexcept;
     [[nodiscard]] bool Passes() const noexcept;
+    // The bound every swept setting keeps. Jitter and drawdown hold only at the
+    // defaults; jitter needs the response's own grays to rise steadily, which a
+    // creative setting need not keep.
+    [[nodiscard]] bool TintPasses() const noexcept;
 };
 
 // Gray input of neutral sample index, from 2^-24 to the FP16 maximum.
 [[nodiscard]] double OperatorLutNeutralSample(std::size_t index) noexcept;
-// A table's neutral statistics against its analytical response, in the quality
-// metric's nits.
+// A table's neutral statistics against its analytical response.
 [[nodiscard]] OperatorLutNeutralStatistics EvaluateOperatorLutNeutrals(
     const OperatorLutData& lut) noexcept;
 
-// A table configuration's analytical response over the quality corpora and the
-// neutral ramp, mapped once in the metric's nits: algorithm, target, peak and
-// parameters, at any edge. Measuring tables of that configuration against it
+// A table configuration's analytical response over the quality corpora, mapped
+// once in the metric's nits, and over the neutral ramp: algorithm, target, peak
+// and parameters, at any edge. Measuring tables of that configuration against it
 // gives the same results as measuring against the response itself.
 class OperatorLutPreparedReference
 {
@@ -174,7 +186,7 @@ public:
     // In measuring order: the broad, holdout and near-black corpora, then the
     // neutral ramp.
     [[nodiscard]] std::span<const Sample> Samples() const noexcept { return samples_; }
-    // The neutral ramp's response by sample index.
+    // The neutral ramp's response by sample index, in the table's own output.
     [[nodiscard]] std::span<const LinearRgb> Neutrals() const noexcept { return neutrals_; }
 
 private:

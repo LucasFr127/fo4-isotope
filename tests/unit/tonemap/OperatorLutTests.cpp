@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <bit>
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
@@ -263,17 +264,17 @@ void ReportNeutral(const test::OperatorLutNeutralStatistics& statistics,
     std::fprintf(stdout,
         "neutral LUT CPU algorithm=%u look=%u peak=%.0f samples=%zu "
         "max_nits=%.9f "
-        "tint_max_pq_codes=%.9f/%.2f "
-        "adjacent_jitter_max_pq_codes=%.9f/%.2f "
-        "running_max_drawdown_pq_codes=%.9f/%.2f\n",
+        "tint_max_codes=%.9f/%.2f "
+        "adjacent_jitter_max_codes=%.9f/%.2f "
+        "running_max_drawdown_codes=%.9f/%.2f\n",
         static_cast<unsigned>(algorithm), static_cast<unsigned>(look), peak,
         test::kOperatorLutNeutralSampleCount, statistics.maximumErrorNits,
-        statistics.maximumTintPqCodes, test::kOperatorLutNeutralTintPqCodes,
-        statistics.maximumAdjacentDecreasePqCodes, test::kOperatorLutNeutralJitterPqCodes,
-        statistics.maximumDrawdownPqCodes, test::kOperatorLutNeutralDrawdownPqCodes);
-    FO4HDR_CHECK(statistics.maximumTintPqCodes <= test::kOperatorLutNeutralTintPqCodes);
-    FO4HDR_CHECK(statistics.maximumAdjacentDecreasePqCodes <= test::kOperatorLutNeutralJitterPqCodes);
-    FO4HDR_CHECK(statistics.maximumDrawdownPqCodes <= test::kOperatorLutNeutralDrawdownPqCodes);
+        statistics.maximumTintCodes, statistics.tintLimitCodes,
+        statistics.maximumAdjacentDecreaseCodes, test::kOperatorLutNeutralJitterCodes,
+        statistics.maximumDrawdownCodes, test::kOperatorLutNeutralDrawdownCodes);
+    FO4HDR_CHECK(statistics.TintPasses());
+    FO4HDR_CHECK(statistics.maximumAdjacentDecreaseCodes <= test::kOperatorLutNeutralJitterCodes);
+    FO4HDR_CHECK(statistics.maximumDrawdownCodes <= test::kOperatorLutNeutralDrawdownCodes);
 }
 
 struct LutTestCase
@@ -301,7 +302,7 @@ struct LutTestCase
         FO4HDR_CHECK(lut.algorithm == algorithm);
         FO4HDR_CHECK(lut.edge == QualifiedOperatorLutEdge(algorithm, OperatorLutTarget::hdr10,
             parameters.agxLook));
-        FO4HDR_CHECK(lut.edge >= 64U);
+        FO4HDR_CHECK(lut.edge >= 54U);
         FO4HDR_CHECK(lut.textureEdge ==
             lut.edge + kOperatorLutCoefficientPadding);
         FO4HDR_CHECK(lut.inputShaperMinimum ==
@@ -365,7 +366,6 @@ struct LutTestCase
             evaluatedQuality.sampleCount, evaluatedQuality.maximumDeltaEItp,
             evaluatedQuality.broadP99DeltaEItp, evaluatedQuality.holdoutP99DeltaEItp);
         FO4HDR_CHECK(evaluatedQuality.MeetsPracticalLimit(lut));
-        FO4HDR_CHECK(test::UsesOperatorLutCeiling(lut) == (algorithm == ProductionToneMapperAlgorithm::aces2));
         FO4HDR_CHECK(evaluatedQuality.sampleCount == 78687U);
         FO4HDR_CHECK(test::Approx(evaluatedQuality.broadP99DeltaEItp,
             independentQuality.broadP99DeltaEItp, 1.0e-8));
@@ -382,7 +382,7 @@ struct LutTestCase
         {
             const auto sceneValue = test::OperatorLutNeutralSample(sampleIndex);
             const LinearRgb scene{sceneValue, sceneValue, sceneValue};
-            statistics.Record(MapAnalytic(scene), SampleOperatorLut(lut, scene), sampleIndex);
+            statistics.Record(lut, MapAnalytic(scene), SampleOperatorLut(lut, scene), sampleIndex);
         }
         ReportNeutral(statistics, algorithm, parameters.agxLook, peak);
     }
@@ -480,8 +480,38 @@ void CheckOperatorLutCase(ProductionToneMapperAlgorithm algorithm, double peak,
     if (peak == 1000.0) checks.CheckRepeatedBuild();
 }
 
+// A binary16 pattern by its definition: subnormals as their mantissa times
+// 2^-24, normals from their exponent and mantissa bits, infinity and NaN.
+double DefinedHalf(std::uint32_t bits)
+{
+    const auto exponent = (bits >> 10U) & 31U;
+    const auto mantissa = bits & 1023U;
+    const double sign = (bits & 0x8000U) != 0U ? -1.0 : 1.0;
+    if (exponent == 31U) return mantissa == 0U ? sign * infinity : nan;
+    if (exponent == 0U) return sign * (static_cast<double>(mantissa) * 0x1p-24);
+    return sign * std::bit_cast<double>((static_cast<std::uint64_t>(exponent + 1008U) << 52U) |
+        (static_cast<std::uint64_t>(mantissa) << 42U));
+}
+
+// Every binary16 pattern against its definition, so the decode table cannot
+// drift from the conversion it caches.
+void TestHalfToDouble()
+{
+    std::size_t mismatches{};
+    for (std::uint32_t bits = 0; bits <= 0xFFFFU; ++bits)
+    {
+        const double actual = HalfToDouble(static_cast<std::uint16_t>(bits));
+        const double expected = DefinedHalf(bits);
+        const bool same = std::isnan(expected) ? std::isnan(actual) :
+            std::bit_cast<std::uint64_t>(actual) == std::bit_cast<std::uint64_t>(expected);
+        mismatches += same ? 0U : 1U;
+    }
+    FO4HDR_CHECK(mismatches == 0U);
+}
+
 void TestOperatorLutContractAndCorpus()
 {
+    TestHalfToDouble();
     TestInterpolationFixture();
     TestInvalidOperatorLuts();
     for (const auto algorithm : algorithms)
@@ -611,8 +641,8 @@ void TestAgxLookEdges()
         AgxLook look;
         std::uint32_t hdr, sdr;
     };
-    for (const auto [look, hdr, sdr] : {LookEdges{AgxLook::standard, 67U, 45U},
-             LookEdges{AgxLook::punchy, 79U, 49U}})
+    for (const auto [look, hdr, sdr] : {LookEdges{AgxLook::standard, 61U, 43U},
+             LookEdges{AgxLook::punchy, 68U, 49U}})
     {
         FO4HDR_CHECK(QualifiedOperatorLutEdge(agX, OperatorLutTarget::hdr10, look) == hdr);
         FO4HDR_CHECK(QualifiedOperatorLutEdge(agX, OperatorLutTarget::sdr, look) == sdr);

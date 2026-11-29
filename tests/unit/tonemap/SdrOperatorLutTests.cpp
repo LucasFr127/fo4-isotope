@@ -99,44 +99,80 @@ void TestSdrContainment()
     CheckLuminanceFit(ProductionToneMapperAlgorithm::agX, {1.4, 0.6, 0.5}, {1.4, 0.6, 0.5});
 }
 
-// Tint, adjacent jitter and running drawdown in 10-bit PQ codes at the metric
-// mapping, against the HDR CPU bounds. SDR neutrals stay neutral in BT.709.
+// Tint, adjacent jitter and running drawdown against the response, in the 8-bit
+// gamma 2.2 codes SDR is shown in, against the CPU bounds.
 void CheckSdrNeutral(const OperatorLutData& lut)
 {
-    constexpr std::size_t sampleCount{4096};
-    const auto maximumEv = std::log2(kOperatorLutSceneMaximum);
-    std::array<double, 3> previous{};
-    std::array<double, 3> running{};
-    double tint{};
-    double jitter{};
-    double drawdown{};
-    for (std::size_t index = 0; index < sampleCount; ++index)
-    {
-        const auto fraction = static_cast<double>(index) / static_cast<double>(sampleCount - 1U);
-        const auto value = static_cast<double>(static_cast<float>(
-            std::exp2(-24.0 + (maximumEv + 24.0) * fraction)));
-        const auto sampled = test::OperatorLutMetricNits(lut,
-            test::SampleOperatorLut(lut, {value, value, value}));
-        const std::array codes{1023.0 * EncodeSt2084Pq(sampled.red),
-            1023.0 * EncodeSt2084Pq(sampled.green), 1023.0 * EncodeSt2084Pq(sampled.blue)};
-        tint = std::max({tint, std::abs(codes[0] - codes[1]), std::abs(codes[1] - codes[2]),
-            std::abs(codes[0] - codes[2])});
-        for (std::size_t channel = 0; channel < codes.size(); ++channel)
-        {
-            if (index != 0U) jitter = std::max(jitter, previous[channel] - codes[channel]);
-            previous[channel] = codes[channel];
-            running[channel] = std::max(running[channel], codes[channel]);
-            drawdown = std::max(drawdown, running[channel] - codes[channel]);
-        }
-    }
+    const auto statistics = test::EvaluateOperatorLutNeutrals(lut);
     std::fprintf(stdout, "neutral SDR LUT CPU algorithm=%u look=%u samples=%zu "
-        "tint_max_pq_codes=%.9f/1.25 adjacent_jitter_max_pq_codes=%.9f/0.50 "
-        "running_max_drawdown_pq_codes=%.9f/1.75\n",
+        "tint_max_codes=%.9f/%.2f adjacent_jitter_max_codes=%.9f/%.2f "
+        "running_max_drawdown_codes=%.9f/%.2f\n",
         static_cast<unsigned>(lut.algorithm), static_cast<unsigned>(lut.toneMapperParameters.agxLook),
-        sampleCount, tint, jitter, drawdown);
-    FO4HDR_CHECK(tint <= 1.25);
-    FO4HDR_CHECK(jitter <= 0.5);
-    FO4HDR_CHECK(drawdown <= 1.75);
+        test::kOperatorLutNeutralSampleCount, statistics.maximumTintCodes, test::kOperatorLutNeutralTintCodes,
+        statistics.maximumAdjacentDecreaseCodes, test::kOperatorLutNeutralJitterCodes,
+        statistics.maximumDrawdownCodes, test::kOperatorLutNeutralDrawdownCodes);
+    FO4HDR_CHECK(statistics.Passes());
+}
+
+// SDR gray bounds count the 8-bit gamma 2.2 codes of the contained output, and HDR
+// ones the 10-bit PQ codes of its nits; a prepared reference counts the same.
+void TestNeutralDisplayCodes()
+{
+    using enum ProductionToneMapperAlgorithm;
+    const auto sdr = BuildSdrOperatorLut(gt7);
+    FO4HDR_CHECK(sdr.IsValid());
+    if (!sdr.IsValid()) return;
+    const auto codes = test::OperatorLutDisplayCodes(sdr, {0.0, 0.18, 1.0});
+    FO4HDR_CHECK(codes[0] == 0.0 && codes[2] == 255.0);
+    FO4HDR_CHECK(test::Approx(codes[1], 255.0 * std::pow(0.18, 1.0 / 2.2), 1.0e-12));
+    FO4HDR_CHECK(test::OperatorLutDisplayCodes(sdr, {-0.1, 1.2, 1.0}) == (std::array{0.0, 255.0, 255.0}));
+    const auto hdr = BuildOperatorLut(gt7, 1000.0, {});
+    FO4HDR_CHECK(test::OperatorLutDisplayCodes(hdr, {203.0, 203.0, 203.0})[1] == 1023.0 * EncodeSt2084Pq(203.0));
+
+    test::OperatorLutPreparedReference reference;
+    FO4HDR_CHECK(reference.Prepare(sdr));
+    const auto direct = test::EvaluateOperatorLutNeutrals(sdr);
+    const auto prepared = test::EvaluateOperatorLutNeutrals(sdr, reference);
+    FO4HDR_CHECK(prepared.maximumTintCodes == direct.maximumTintCodes);
+    FO4HDR_CHECK(prepared.maximumAdjacentDecreaseCodes == direct.maximumAdjacentDecreaseCodes);
+    FO4HDR_CHECK(prepared.maximumDrawdownCodes == direct.maximumDrawdownCodes);
+    FO4HDR_CHECK(prepared.maximumErrorNits == direct.maximumErrorNits);
+}
+
+// Drawdown counts only what a table adds to its response's own fall, and the
+// tint bound is the recorded table's: 3 codes in spektrafilm's HDR tables.
+void TestNeutralBoundsFollowTheResponse()
+{
+    using enum ProductionToneMapperAlgorithm;
+    const auto sdr = BuildSdrOperatorLut(gt7);
+    FO4HDR_CHECK(sdr.IsValid());
+    if (!sdr.IsValid()) return;
+    // Grays whose response rises to 0.5 and falls back to 0.4.
+    constexpr std::array response{0.2, 0.5, 0.4};
+    constexpr std::array fallsFurther{0.2, 0.5, 0.3};
+    test::OperatorLutNeutralStatistics follows;
+    test::OperatorLutNeutralStatistics further;
+    for (std::size_t index = 0; index < response.size(); ++index)
+    {
+        const LinearRgb gray{response[index], response[index], response[index]};
+        follows.Record(sdr, gray, gray, index);
+        further.Record(sdr, gray, {fallsFurther[index], fallsFurther[index], fallsFurther[index]}, index);
+    }
+    const auto code = [&sdr](double gray) { return test::OperatorLutDisplayCodes(sdr, {gray, gray, gray})[0]; };
+    FO4HDR_CHECK(follows.maximumDrawdownCodes == 0.0);
+    FO4HDR_CHECK(test::Approx(further.maximumDrawdownCodes, code(0.4) - code(0.3), 1.0e-12));
+
+    OperatorLutData film;
+    film.algorithm = spektrafilm;
+    FO4HDR_CHECK(test::OperatorLutNeutralTintCodes(film) == test::kSpektrafilmHdrNeutralTintCodes);
+    film.target = OperatorLutTarget::sdr;
+    FO4HDR_CHECK(test::OperatorLutNeutralTintCodes(film) == test::kOperatorLutNeutralTintCodes);
+    FO4HDR_CHECK(follows.tintLimitCodes == test::kOperatorLutNeutralTintCodes);
+    test::OperatorLutNeutralStatistics tinted;
+    tinted.maximumTintCodes = 2.5;
+    FO4HDR_CHECK(!tinted.TintPasses());
+    tinted.tintLimitCodes = test::kSpektrafilmHdrNeutralTintCodes;
+    FO4HDR_CHECK(tinted.TintPasses());
 }
 
 void CheckSdrOperatorLut(ProductionToneMapperAlgorithm algorithm)
@@ -171,7 +207,6 @@ void CheckSdrOperatorLut(ProductionToneMapperAlgorithm algorithm)
         static_cast<unsigned>(algorithm), lut.displayPeakNits, quality.sampleCount,
         quality.maximumDeltaEItp, quality.broadP99DeltaEItp, quality.holdoutP99DeltaEItp);
     FO4HDR_CHECK(quality.MeetsPracticalLimit(lut));
-    FO4HDR_CHECK(!test::UsesOperatorLutCeiling(lut));
     CheckSdrNeutral(lut);
 }
 
@@ -218,6 +253,8 @@ void RunSdrOperatorLutTests()
     TestSdrAgxShaperWeight();
     TestSdrAces2ShaperWidth();
     TestSdrBuildRequests();
+    TestNeutralDisplayCodes();
+    TestNeutralBoundsFollowTheResponse();
     for (const auto algorithm : kSdrAlgorithms)
         CheckSdrOperatorLut(algorithm);
     // Each AgX look's own SDR table meets the same neutral bounds at its own defaults.

@@ -11,44 +11,40 @@
 
 namespace fo4hdr {
 
-// Measured under a single limit of 3 for the defaults at 300-4000 nits,
-// from 64 per edge up to the size cap, with every other slider tick held to the
-// ceiling of 5. ACES2 meets the limit at no edge up to the cap, so it takes the
-// edge whose maximum comes closest to it, which passes the ceiling from 2400
-// nits and is recorded. GT7 qualifies at the minimum. AgX's defaults and full
-// ranges qualify from 67; at 64 its gray highlights tint above 1.25 PQ codes.
-inline constexpr std::uint32_t kAces2OperatorLutEdge{95};
-inline constexpr std::uint32_t kAgxOperatorLutEdge{67};
-inline constexpr std::uint32_t kGt7OperatorLutEdge{64};
-// Smallest measured SDR grids, starting at 32 per edge, at which the defaults
-// meet the limit and every other SDR tick the ceiling.
-inline constexpr std::uint32_t kSdrAces2OperatorLutEdge{58};
-inline constexpr std::uint32_t kSdrAgxOperatorLutEdge{45};
+// Measured under the qualification rules, which a table meets at its
+// defaults at 300-4000 nits and at every swept tick: broad and held-out p99
+// within 1 and p99.9 within 3, every sample within 11 and gray within 2 display
+// codes, searching from 54 per edge up to the size cap. ACES2's defaults
+// qualify from 66, but its Look Intensity misses at 4000 nits at every edge up
+// to the cap; it takes the edge with the fewest missing ticks, the cap, where
+// one does. GT7's defaults qualify from 54 with its full ranges from 58, and
+// AgX's from 60 with its full ranges from 61.
+inline constexpr std::uint32_t kAces2OperatorLutEdge{96};
+inline constexpr std::uint32_t kAgxOperatorLutEdge{61};
+inline constexpr std::uint32_t kGt7OperatorLutEdge{58};
+// The smallest SDR edges, searching from 32, at which the defaults and every
+// SDR tick qualify by the same rules.
+inline constexpr std::uint32_t kSdrAces2OperatorLutEdge{55};
+inline constexpr std::uint32_t kSdrAgxOperatorLutEdge{43};
 inline constexpr std::uint32_t kSdrGt7OperatorLutEdge{52};
-// OpenDRT by the same rule: its defaults and full ranges qualify at the HDR
-// minimum. In SDR its defaults qualify from 40 and every tick from 45, and it
-// takes 52, where its gray stops tinting above 1.25 PQ codes.
-inline constexpr std::uint32_t kOpenDrtOperatorLutEdge{64};
-inline constexpr std::uint32_t kSdrOpenDrtOperatorLutEdge{52};
-// spektrafilm by the same rule, with its shaper centered on its mid-tones: its HDR
-// defaults qualify from 65. In SDR they qualify from 61, but its gray tints
-// within 1.25 PQ codes first at 76, as OpenDRT's SDR looks require.
-inline constexpr std::uint32_t kSpektrafilmOperatorLutEdge{65};
-inline constexpr std::uint32_t kSdrSpektrafilmOperatorLutEdge{76};
-// Each AgX look's HDR and SDR edges, in look order, by the same rule. Punchy's
+// OpenDRT by the same rules: its defaults and full ranges qualify at the HDR
+// search's start. In SDR its defaults qualify from 40 and every tick from 45.
+inline constexpr std::uint32_t kOpenDrtOperatorLutEdge{54};
+inline constexpr std::uint32_t kSdrOpenDrtOperatorLutEdge{45};
+// spektrafilm by the same rules, except that HDR gray may move 3 codes, with its
+// shaper centered on its mid-tones: its HDR defaults qualify from 64 and its SDR
+// defaults from 61.
+inline constexpr std::uint32_t kSpektrafilmOperatorLutEdge{64};
+inline constexpr std::uint32_t kSdrSpektrafilmOperatorLutEdge{61};
+// Each AgX look's HDR and SDR edges, in look order, by the same rules. Punchy's
 // guard rail and its lowest intensities need the larger grids.
 inline constexpr std::array<std::array<std::uint32_t, 2>, kAgxLookCount> kAgxLookOperatorLutEdges{{
-    {kAgxOperatorLutEdge, kSdrAgxOperatorLutEdge}, {79, 49}}};
-// Each OpenDRT look's HDR and SDR edges, in look order, by the same rule; in SDR
-// a look takes the smallest edge at which its full ranges qualify and its gray
-// tints within 1.25 PQ codes. Aery's HDR grays tint above the bound below 72,
-// and Arriba's steepest HDR Curve Contrast needs 66 at 4000 nits.
-// Dystopic's grays do so at every edge up to the size cap in both targets;
-// its tables still take the cap, guarded by their
-// measured tint.
+    {kAgxOperatorLutEdge, kSdrAgxOperatorLutEdge}, {68, 49}}};
+// Each OpenDRT look's HDR and SDR edges, in look order, by the same rules.
+// Dystopic's HDR defaults qualify only from 89 and its full ranges from 91.
 inline constexpr std::array<std::array<std::uint32_t, 2>, kOpenDrtLookCount> kOpenDrtLookOperatorLutEdges{{
-    {kOpenDrtOperatorLutEdge, kSdrOpenDrtOperatorLutEdge}, {66, 60}, {64, 58}, {64, 57}, {72, 64},
-    {96, 96}, {64, 50}}};
+    {kOpenDrtOperatorLutEdge, kSdrOpenDrtOperatorLutEdge}, {63, 60}, {54, 46}, {54, 51}, {61, 46},
+    {91, 56}, {54, 50}}};
 inline constexpr std::uint32_t kOperatorLutCoefficientPadding{2};
 // A valid table may hold any edge in this range, so qualification can measure
 // candidates; the renderer publishes only the measured edge.
