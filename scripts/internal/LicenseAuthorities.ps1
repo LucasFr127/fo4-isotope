@@ -328,12 +328,31 @@ function Assert-Fo4HdrSpektrafilmAuthority {
 # spektrafilm's retained profiles and neutral print filters.
 function Assert-Fo4HdrSpektrafilmData {
     $dataFiles = @(
-        @{ Path = "src/spektrafilm/data/profiles/kodak_portra_400.json"
-            Sha256 = "b5cdc73dbec8f462f488bca70bedf23fd13ce79969c0457e8ac2a2565d92bf5d" },
-        @{ Path = "src/spektrafilm/data/profiles/kodak_portra_endura.json"
-            Sha256 = "e3bb6069e02d088d8080d38ce28035816038f62786e2aff9176bf4aeeb4820a0" },
-        @{ Path = "src/spektrafilm/data/filters/neutral_print_filters.json"
-            Sha256 = "8bbf8d8db76aecdc9e94bc0b1e31f3329553eeda56d210ab36294fa5e4bf3b13" })
+        @{ Path = "src/spektrafilm/data/profiles/fujifilm_c200.json"; Sha256 = "30db07d88090aadc62e03d18c2c51f67a20a1673390c69f99933b7ed5406d2c8" },
+        @{ Path = "src/spektrafilm/data/profiles/fujifilm_crystal_archive_typeii.json"; Sha256 = "0db98e5b8e2ed5248696e62bc39b7f21459a8812d64049b1275d7be995af873b" },
+        @{ Path = "src/spektrafilm/data/profiles/fujifilm_pro_400h.json"; Sha256 = "da1be731ab79fb5535c43042494fa7298c942179abb68270b928aa012c629b31" },
+        @{ Path = "src/spektrafilm/data/profiles/fujifilm_xtra_400.json"; Sha256 = "5f2a3642c7c8db5e750d7366c34b47d24b89ad78d2abe41da4b5282fd4286e58" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_2383.json"; Sha256 = "eb7fdfa3b75a909bf5c400802f7401160c8017ed1ac3e8e0d1c8448d56fbe184" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_2393.json"; Sha256 = "b564aece5e9fe43a5c7878d661a8c260c9f73a647a55899596c78487c79678dc" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_ektacolor_edge.json"; Sha256 = "5db23694d478c35cc0f96d42f94da79e552b2f8eb0853767449a24ac0f0f890e" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_ektar_100.json"; Sha256 = "60acbd46c75005771569eafb97f534a4495e9d4e1e9c1e419b90cea2676ec7cf" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_endura_premier.json"; Sha256 = "fd37807d61eb730cda54e85d36640e35a0f8da58666bfc6aa83db888b2e364c2" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_gold_200.json"; Sha256 = "aa8a0c1c7851fface3752f968cdf6c6d74a26fc9756a4460d3155d2382506b7c" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_portra_160.json"; Sha256 = "1bc9b65a6940f3a4381e8d14d0ac43594aff9495051992ce4d7408e761549992" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_portra_400.json"; Sha256 = "b5cdc73dbec8f462f488bca70bedf23fd13ce79969c0457e8ac2a2565d92bf5d" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_portra_800_push1.json"; Sha256 = "dac9cbcd2442442d9dee90bd2d6a28dcc4b996635dcac0b44ac8ecd32c4b3a4f" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_portra_800_push2.json"; Sha256 = "5ee01e4a00c157721738314313a43b46fcd5dae62ed3a7e4730f9054b66f6282" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_portra_800.json"; Sha256 = "5b0c6e861c6273a2ecdf552525e80738037918e650a0dc206e095acfd02f8b43" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_portra_endura.json"; Sha256 = "e3bb6069e02d088d8080d38ce28035816038f62786e2aff9176bf4aeeb4820a0" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_supra_endura.json"; Sha256 = "3a0928013effbb33e81acd01db426937faa3a12021a267c54b4d96e916286bd6" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_ultra_endura.json"; Sha256 = "319fa2514e9a6809fd09ce587c4f714effc035e7f9ebaeb3b55d9bc1b52c2a72" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_ultramax_400.json"; Sha256 = "248b78bdcc4fdbe864e30f193f900059ecd98cbdb276c88ad8f6f5b520137901" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_verita_200d.json"; Sha256 = "5d71a3f544721a71cfa0b0671ce1b5eda6dc1e6a09273810793d4bc821b272fc" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_vision3_200t.json"; Sha256 = "4a28f049fd6bad67be98efdb058b413c6b3c022e2932b357b346d902c4c393c8" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_vision3_250d.json"; Sha256 = "9ab85c8627c0533beb925b747e441e93beabe9e98c2429695b0a53866b56fcc7" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_vision3_500t.json"; Sha256 = "d7beca68bf16db88dbb7373fd13a6a1150a57a911a54bb0309a760a6f9883329" },
+        @{ Path = "src/spektrafilm/data/profiles/kodak_vision3_50d.json"; Sha256 = "fd426abc9de911682080db222020978dee4e8df7ca939bfcd5c9d0f6df249fa1" },
+        @{ Path = "src/spektrafilm/data/filters/neutral_print_filters.json"; Sha256 = "8bbf8d8db76aecdc9e94bc0b1e31f3329553eeda56d210ab36294fa5e4bf3b13" })
     $locked = [pscustomobject]@{ sourceFiles = $lock.spektrafilm.dataFiles }
     if (Test-Fo4HdrSourceFilesMismatch $locked $dataFiles) {
         throw "The locked spektrafilm data files changed."

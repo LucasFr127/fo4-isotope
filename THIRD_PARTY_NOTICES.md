@@ -36,13 +36,14 @@ spektrafilm by Andrea Volpato, `https://github.com/andreavolpato/spektrafilm`,
 at commit `3bb2c2d2801ff68b92019cf1dbcbb133d60832bc`. Its code is licensed GPLv3
 and used as GPL-3.0-only, without the CommonLib exceptions: FO4Isotope's
 modified adaptations of its film, print and scan chain, `src/tonemap/Spektrafilm.cpp`
-and `src/tonemap/film/FilmChain.cpp`, `FilmGamut.cpp` and `FilmModel.hpp`, carry
+and `src/tonemap/film/FilmChain.cpp`, `FilmGamut.cpp`, `FilmModel.hpp`,
+`FilmStocks.cpp` and `FilmStocks.hpp`, carry
 the same license. See [GPL-3.0-only terms](LICENSES/GPL-3.0-only.txt).
 
-Its Kodak Portra 400 and Kodak Portra Endura profiles and neutral print filters,
-retained unchanged in `third_party/spektrafilm/upstream/`, and the tables derived
-from them in `third_party/spektrafilm/derived/` and
-`src/tonemap/film/FilmData.generated.hpp`, which `FO4Isotope.dll` compiles:
+Its 16 film and 8 print paper profiles and its neutral print filters, retained
+unchanged in `third_party/spektrafilm/upstream/`, and the tables derived from
+them in `third_party/spektrafilm/derived/`, `src/tonemap/film/FilmData.generated.hpp`
+and `src/tonemap/film/stocks/`, which `FO4Isotope.dll` compiles:
 
     Derived from spektrafilm by Andrea Volpato
     https://github.com/andreavolpato/spektrafilm
@@ -159,7 +160,8 @@ The spektrafilm tone mapper's colour-matching functions, illuminant spectra and
 colour-space matrices come from Colour 0.4.7
 (`https://github.com/colour-science/colour`), in
 `third_party/spektrafilm/derived/film-constants.json` and
-`src/tonemap/film/FilmData.generated.hpp`.
+`src/tonemap/film/FilmData.generated.hpp`, which the films and papers in
+`src/tonemap/film/stocks/` reference.
 
 Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
 

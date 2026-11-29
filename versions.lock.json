@@ -201,12 +201,100 @@
     "dataLicenseSha256": "76d629501783ae52e8d63aee1e054c1e1a9713b9fe7d36fb306e25b1d14b24e9",
     "dataFiles": [
       {
+        "path": "src/spektrafilm/data/profiles/fujifilm_c200.json",
+        "sha256": "30db07d88090aadc62e03d18c2c51f67a20a1673390c69f99933b7ed5406d2c8"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/fujifilm_crystal_archive_typeii.json",
+        "sha256": "0db98e5b8e2ed5248696e62bc39b7f21459a8812d64049b1275d7be995af873b"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/fujifilm_pro_400h.json",
+        "sha256": "da1be731ab79fb5535c43042494fa7298c942179abb68270b928aa012c629b31"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/fujifilm_xtra_400.json",
+        "sha256": "5f2a3642c7c8db5e750d7366c34b47d24b89ad78d2abe41da4b5282fd4286e58"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/kodak_2383.json",
+        "sha256": "eb7fdfa3b75a909bf5c400802f7401160c8017ed1ac3e8e0d1c8448d56fbe184"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/kodak_2393.json",
+        "sha256": "b564aece5e9fe43a5c7878d661a8c260c9f73a647a55899596c78487c79678dc"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/kodak_ektacolor_edge.json",
+        "sha256": "5db23694d478c35cc0f96d42f94da79e552b2f8eb0853767449a24ac0f0f890e"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/kodak_ektar_100.json",
+        "sha256": "60acbd46c75005771569eafb97f534a4495e9d4e1e9c1e419b90cea2676ec7cf"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/kodak_endura_premier.json",
+        "sha256": "fd37807d61eb730cda54e85d36640e35a0f8da58666bfc6aa83db888b2e364c2"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/kodak_gold_200.json",
+        "sha256": "aa8a0c1c7851fface3752f968cdf6c6d74a26fc9756a4460d3155d2382506b7c"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/kodak_portra_160.json",
+        "sha256": "1bc9b65a6940f3a4381e8d14d0ac43594aff9495051992ce4d7408e761549992"
+      },
+      {
         "path": "src/spektrafilm/data/profiles/kodak_portra_400.json",
         "sha256": "b5cdc73dbec8f462f488bca70bedf23fd13ce79969c0457e8ac2a2565d92bf5d"
       },
       {
+        "path": "src/spektrafilm/data/profiles/kodak_portra_800_push1.json",
+        "sha256": "dac9cbcd2442442d9dee90bd2d6a28dcc4b996635dcac0b44ac8ecd32c4b3a4f"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/kodak_portra_800_push2.json",
+        "sha256": "5ee01e4a00c157721738314313a43b46fcd5dae62ed3a7e4730f9054b66f6282"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/kodak_portra_800.json",
+        "sha256": "5b0c6e861c6273a2ecdf552525e80738037918e650a0dc206e095acfd02f8b43"
+      },
+      {
         "path": "src/spektrafilm/data/profiles/kodak_portra_endura.json",
         "sha256": "e3bb6069e02d088d8080d38ce28035816038f62786e2aff9176bf4aeeb4820a0"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/kodak_supra_endura.json",
+        "sha256": "3a0928013effbb33e81acd01db426937faa3a12021a267c54b4d96e916286bd6"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/kodak_ultra_endura.json",
+        "sha256": "319fa2514e9a6809fd09ce587c4f714effc035e7f9ebaeb3b55d9bc1b52c2a72"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/kodak_ultramax_400.json",
+        "sha256": "248b78bdcc4fdbe864e30f193f900059ecd98cbdb276c88ad8f6f5b520137901"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/kodak_verita_200d.json",
+        "sha256": "5d71a3f544721a71cfa0b0671ce1b5eda6dc1e6a09273810793d4bc821b272fc"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/kodak_vision3_200t.json",
+        "sha256": "4a28f049fd6bad67be98efdb058b413c6b3c022e2932b357b346d902c4c393c8"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/kodak_vision3_250d.json",
+        "sha256": "9ab85c8627c0533beb925b747e441e93beabe9e98c2429695b0a53866b56fcc7"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/kodak_vision3_500t.json",
+        "sha256": "d7beca68bf16db88dbb7373fd13a6a1150a57a911a54bb0309a760a6f9883329"
+      },
+      {
+        "path": "src/spektrafilm/data/profiles/kodak_vision3_50d.json",
+        "sha256": "fd426abc9de911682080db222020978dee4e8df7ca939bfcd5c9d0f6df249fa1"
       },
       {
         "path": "src/spektrafilm/data/filters/neutral_print_filters.json",

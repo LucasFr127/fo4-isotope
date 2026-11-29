@@ -13,14 +13,124 @@
       "sha256": "76d629501783ae52e8d63aee1e054c1e1a9713b9fe7d36fb306e25b1d14b24e9"
     },
     {
+      "path": "src/spektrafilm/data/profiles/fujifilm_c200.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "30db07d88090aadc62e03d18c2c51f67a20a1673390c69f99933b7ed5406d2c8"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/fujifilm_crystal_archive_typeii.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "0db98e5b8e2ed5248696e62bc39b7f21459a8812d64049b1275d7be995af873b"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/fujifilm_pro_400h.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "da1be731ab79fb5535c43042494fa7298c942179abb68270b928aa012c629b31"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/fujifilm_xtra_400.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "5f2a3642c7c8db5e750d7366c34b47d24b89ad78d2abe41da4b5282fd4286e58"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_2383.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "eb7fdfa3b75a909bf5c400802f7401160c8017ed1ac3e8e0d1c8448d56fbe184"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_2393.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "b564aece5e9fe43a5c7878d661a8c260c9f73a647a55899596c78487c79678dc"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_ektacolor_edge.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "5db23694d478c35cc0f96d42f94da79e552b2f8eb0853767449a24ac0f0f890e"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_ektar_100.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "60acbd46c75005771569eafb97f534a4495e9d4e1e9c1e419b90cea2676ec7cf"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_endura_premier.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "fd37807d61eb730cda54e85d36640e35a0f8da58666bfc6aa83db888b2e364c2"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_gold_200.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "aa8a0c1c7851fface3752f968cdf6c6d74a26fc9756a4460d3155d2382506b7c"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_portra_160.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "1bc9b65a6940f3a4381e8d14d0ac43594aff9495051992ce4d7408e761549992"
+    },
+    {
       "path": "src/spektrafilm/data/profiles/kodak_portra_400.json",
       "license": "CC-BY-SA-4.0",
       "sha256": "b5cdc73dbec8f462f488bca70bedf23fd13ce79969c0457e8ac2a2565d92bf5d"
     },
     {
+      "path": "src/spektrafilm/data/profiles/kodak_portra_800_push1.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "dac9cbcd2442442d9dee90bd2d6a28dcc4b996635dcac0b44ac8ecd32c4b3a4f"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_portra_800_push2.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "5ee01e4a00c157721738314313a43b46fcd5dae62ed3a7e4730f9054b66f6282"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_portra_800.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "5b0c6e861c6273a2ecdf552525e80738037918e650a0dc206e095acfd02f8b43"
+    },
+    {
       "path": "src/spektrafilm/data/profiles/kodak_portra_endura.json",
       "license": "CC-BY-SA-4.0",
       "sha256": "e3bb6069e02d088d8080d38ce28035816038f62786e2aff9176bf4aeeb4820a0"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_supra_endura.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "3a0928013effbb33e81acd01db426937faa3a12021a267c54b4d96e916286bd6"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_ultra_endura.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "319fa2514e9a6809fd09ce587c4f714effc035e7f9ebaeb3b55d9bc1b52c2a72"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_ultramax_400.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "248b78bdcc4fdbe864e30f193f900059ecd98cbdb276c88ad8f6f5b520137901"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_verita_200d.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "5d71a3f544721a71cfa0b0671ce1b5eda6dc1e6a09273810793d4bc821b272fc"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_vision3_200t.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "4a28f049fd6bad67be98efdb058b413c6b3c022e2932b357b346d902c4c393c8"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_vision3_250d.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "9ab85c8627c0533beb925b747e441e93beabe9e98c2429695b0a53866b56fcc7"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_vision3_500t.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "d7beca68bf16db88dbb7373fd13a6a1150a57a911a54bb0309a760a6f9883329"
+    },
+    {
+      "path": "src/spektrafilm/data/profiles/kodak_vision3_50d.json",
+      "license": "CC-BY-SA-4.0",
+      "sha256": "fd426abc9de911682080db222020978dee4e8df7ca939bfcd5c9d0f6df249fa1"
     },
     {
       "path": "src/spektrafilm/data/filters/neutral_print_filters.json",
@@ -30,14 +140,89 @@
   ],
   "derived": [
     {
+      "path": "fujifilm_c200.hanatos2025-tc-lut.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
+      "sha256": "fdac032c1e005a2742674ff3c4e57300e850e10b672db7d2b0f19cb8b48e6b53"
+    },
+    {
+      "path": "fujifilm_pro_400h.hanatos2025-tc-lut.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
+      "sha256": "9ae6b567f22bea80789aceaeee2c326f39c8d012b0fe4b527114203c24d3a99c"
+    },
+    {
+      "path": "fujifilm_xtra_400.hanatos2025-tc-lut.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
+      "sha256": "721bbd0ee200b413bf1f9428f1b2f49daa3fd023d4d31eb1cd3f59cbacf43a2e"
+    },
+    {
+      "path": "kodak_ektar_100.hanatos2025-tc-lut.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
+      "sha256": "1f83e2a625745b0280aa4182f88407084e582c107ebafb3f1ce726451ff3fe8e"
+    },
+    {
+      "path": "kodak_gold_200.hanatos2025-tc-lut.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
+      "sha256": "fde932ac8dae8d1b5f63b108b12f99bcf40c4bee9ccfaecf3e0ec15726934b6f"
+    },
+    {
+      "path": "kodak_portra_160.hanatos2025-tc-lut.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
+      "sha256": "16512a671e58a7cd1f5feadbf6b86a2bbdf30854d3459980ab672245c8db7488"
+    },
+    {
       "path": "kodak_portra_400.hanatos2025-tc-lut.json",
       "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
       "sha256": "b5f20e0b266b34a6deb009ab7653ae8bafb7b9556e43af9a3c74f834ad99a148"
     },
     {
+      "path": "kodak_portra_800_push1.hanatos2025-tc-lut.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
+      "sha256": "8440e8fdf4eb6282d3d4f4b0526956b8354b4f488914989ce5878b04eef4e8b4"
+    },
+    {
+      "path": "kodak_portra_800_push2.hanatos2025-tc-lut.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
+      "sha256": "60fef4685a1c869bbded4ede623730e06cf5d06ffcdec65c7cdddc89059670a8"
+    },
+    {
+      "path": "kodak_portra_800.hanatos2025-tc-lut.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
+      "sha256": "f6ae2721b59341c688d4d0b5672c63389a1e4a0466900ee1494ffb1150ae9150"
+    },
+    {
+      "path": "kodak_ultramax_400.hanatos2025-tc-lut.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
+      "sha256": "214f1fed095018c6912674ff9e40e7b563354a4d1470c5fdcbd80be183a109b1"
+    },
+    {
+      "path": "kodak_verita_200d.hanatos2025-tc-lut.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
+      "sha256": "ec5b2123954baa215a15c773bebb46bb1a9c0f2d1c0d7e3f728fff27425f3530"
+    },
+    {
+      "path": "kodak_vision3_200t.hanatos2025-tc-lut.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
+      "sha256": "4eaa0b355cb22977f8b83ecc5edb87c49d98f48f599a16bdccee2b3f73827b89"
+    },
+    {
+      "path": "kodak_vision3_250d.hanatos2025-tc-lut.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
+      "sha256": "29d70a64f5914af0e7ab58154dfda457c3e66aafe3e16cae171a6c1680cb1325"
+    },
+    {
+      "path": "kodak_vision3_500t.hanatos2025-tc-lut.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
+      "sha256": "ee2003e64dd26e3690b757948ea1b8669b32591c7bce5f3a3097e8f43afe2263"
+    },
+    {
+      "path": "kodak_vision3_50d.hanatos2025-tc-lut.json",
+      "license": "CC-BY-SA-4.0 AND GPL-3.0-only",
+      "sha256": "8dbb8fa85ecd6f6112797740ce1692052c089fc7848629f084f4352a0859da31"
+    },
+    {
       "path": "film-constants.json",
       "license": "CC-BY-SA-4.0 AND GPL-3.0-only AND BSD-3-Clause",
-      "sha256": "501b91c1395d974bdc16bbb32b99389b27574cca6e5ed5927e2ed1dc134d4f49"
+      "sha256": "af7cd8c9db7d15d594dc93636914e9d114e450e3ddddf66cfbbfe20e13dae255"
     }
   ],
   "colourScience": "0.4.7",

@@ -47,7 +47,7 @@ SPDX-License-Identifier = "CC-BY-SA-4.0 AND GPL-3.0-only"
 # Tables computed with spektrafilm from its profiles and hanatos2025 spectra, and
 # with Colour's CIE and colour-space data.
 [[annotations]]
-path = "third_party/spektrafilm/derived/kodak_portra_400.hanatos2025-tc-lut.json"
+path = "third_party/spektrafilm/derived/*.hanatos2025-tc-lut.json"
 precedence = "closest"
 SPDX-FileCopyrightText = "Andrea Volpato"
 SPDX-License-Identifier = "CC-BY-SA-4.0 AND GPL-3.0-only"

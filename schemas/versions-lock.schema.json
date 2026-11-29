@@ -592,8 +592,8 @@
         "dataLicenseSha256": { "$ref": "#/definitions/sha256" },
         "dataFiles": {
           "type": "array",
-          "minItems": 3,
-          "maxItems": 3,
+          "minItems": 25,
+          "maxItems": 25,
           "items": {
             "type": "object",
             "required": ["path", "sha256"],

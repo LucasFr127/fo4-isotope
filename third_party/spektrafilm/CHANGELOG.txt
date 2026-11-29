@@ -8,18 +8,29 @@ andreavolpato/spektrafilm@3bb2c2d2801ff68b92019cf1dbcbb133d60832bc. The profile
 files in upstream/ are unchanged copies.
 
 2026-11-29
-- kodak_portra_400 and kodak_portra_endura: their characteristic curves,
-  spectral densities, base densities and log sensitivities, and Portra Endura's
-  CDF-sum curve parameters, copied as numbers into the C++ header
-  src/tonemap/film/FilmData.generated.hpp by scripts/generate-film-tables.ps1.
-  JSON null becomes NaN. No value is changed.
-- neutral_print_filters.json: the TH-KG3 filter values for Kodak Portra 400 on
-  Kodak Portra Endura copied the same way.
-- derived/kodak_portra_400.hanatos2025-tc-lut.json: Portra 400's hanatos2025
-  spectral upsampling table, computed by spektrafilm's own
-  compute_hanatos2025_tc_lut and stored to 9 significant digits.
+- The 16 film profiles (fujifilm_c200, fujifilm_pro_400h, fujifilm_xtra_400,
+  kodak_ektar_100, kodak_gold_200, kodak_ultramax_400, kodak_portra_160,
+  kodak_portra_400, kodak_portra_800, kodak_portra_800_push1,
+  kodak_portra_800_push2, kodak_verita_200d, kodak_vision3_50d,
+  kodak_vision3_200t, kodak_vision3_250d, kodak_vision3_500t): their
+  characteristic curves, spectral densities and base densities copied as
+  numbers into src/tonemap/film/stocks/, one C++ file per film, by
+  scripts/generate-film-tables.ps1. JSON null becomes NaN. No value is changed.
+- The 8 print paper profiles (kodak_ultra_endura, kodak_endura_premier,
+  kodak_ektacolor_edge, kodak_supra_endura, kodak_portra_endura,
+  fujifilm_crystal_archive_typeii, kodak_2383, kodak_2393): their curves,
+  CDF-sum curve parameters, spectral densities, base densities and log
+  sensitivities copied the same way, one file per paper.
+- neutral_print_filters.json: the TH-KG3 filter values for those 16 films on
+  those 8 papers copied the same way into the C++ header
+  src/tonemap/film/FilmData.generated.hpp.
+- derived/<film>.hanatos2025-tc-lut.json: each film's hanatos2025 spectral
+  upsampling table, computed by spektrafilm's own compute_hanatos2025_tc_lut
+  and stored to 9 significant digits.
 - derived/film-constants.json: the scanner's white and black levels and the
   CAM16-UCS chroma limits, computed by spektrafilm from these profiles, beside
-  CIE and colour-space data from Colour 0.4.7.
-- The generated header encodes these tables as double and float arrays for
+  CIE and colour-space data from Colour 0.4.7, among them the K75P spectrum,
+  the matrices for the T and K75P illuminants some stocks name, and the
+  sRGB-to-sRGB matrix spektrafilm's scanner level decode applies.
+- The generated files encode these tables as double and float arrays for
   FO4Isotope's spektrafilm tone mapper, which bakes them into its display LUTs.
