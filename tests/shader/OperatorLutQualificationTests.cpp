@@ -125,8 +125,13 @@ void WithPreflash(Parameters &parameters)
 {
     parameters.spektrafilm.preflashExposure = fo4hdr::kMaximumSpektrafilmPreflashExposure;
 }
+// HDR Headroom sweeps set by hand; its automatic value at each peak lies in that range.
+void WithManualHeadroom(Parameters &parameters)
+{
+    parameters.spektrafilm.hdrHeadroomAuto = false;
+}
 
-constexpr std::array<SweepControl, 23> kSpektrafilmSweepControls{{
+constexpr std::array<SweepControl, 24> kSpektrafilmSweepControls{{
     {Algorithm::spektrafilm, "Film Exposure", &FilmField<&Film::filmExposureEv>,
      -fo4hdr::kMaximumSpektrafilmFilmExposureEv, fo4hdr::kMaximumSpektrafilmFilmExposureEv, 4.0},
     FilmSwitch<&Film::couplersActive>("Couplers Active"),
@@ -171,6 +176,10 @@ constexpr std::array<SweepControl, 23> kSpektrafilmSweepControls{{
     FilmSwitch<&Film::blackCorrection>("Black Correction"),
     {Algorithm::spektrafilm, "Black Level", &FilmField<&Film::blackLevel>, 0.0,
      fo4hdr::kMaximumSpektrafilmBlackLevel, 200.0},
+    // HDR only, last: SDR has no expansion.
+    {Algorithm::spektrafilm, "HDR Headroom", &FilmField<&Film::hdrHeadroomEv>,
+     fo4hdr::kMinimumSpektrafilmHdrHeadroomEv, fo4hdr::kMaximumSpektrafilmHdrHeadroomEv, 10.0, nullptr,
+     WithManualHeadroom},
 }};
 
 using fo4hdr::AgxLook;
@@ -342,13 +351,15 @@ std::span<const SweepControl> SweepControls(OperatorLutTarget target, LookId loo
 }
 
 // The controls a table is swept over: spektrafilm's on its representative pairs
-// only, every other operator's by look.
+// only, without HDR Headroom in SDR, and every other operator's by look.
 std::span<const SweepControl> SubjectSweepControls(Algorithm algorithm, OperatorLutTarget target, LookId look)
 {
-    if (algorithm == Algorithm::spektrafilm)
-        return look.RepresentativePair() ? std::span<const SweepControl>{kSpektrafilmSweepControls}
-                                         : std::span<const SweepControl>{};
-    return SweepControls(target, look);
+    if (algorithm != Algorithm::spektrafilm)
+        return SweepControls(target, look);
+    if (!look.RepresentativePair())
+        return {};
+    const std::span<const SweepControl> controls{kSpektrafilmSweepControls};
+    return target == OperatorLutTarget::sdr ? controls.first(controls.size() - 1) : controls;
 }
 
 // Whether a run limited to one operator name covers this operator; empty covers all.

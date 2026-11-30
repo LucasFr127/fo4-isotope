@@ -258,6 +258,8 @@ enum class SettingField : std::size_t
     openDrtLookIntensity,
     spektrafilmFilm,
     spektrafilmPrint,
+    spektrafilmHdrHeadroomAuto,
+    spektrafilmHdrHeadroomEv,
     spektrafilmFilmExposureEv,
     spektrafilmCouplersActive,
     spektrafilmCouplersAmount,
@@ -468,6 +470,10 @@ constexpr SettingKey kSettingKeys[]{
         "# Print, by its spektrafilm profile: kodak_ultra_endura, kodak_endura_premier,\n"
         "# kodak_ektacolor_edge, kodak_supra_endura, kodak_portra_endura,\n"
         "# fujifilm_crystal_archive_typeii, kodak_2383 or kodak_2393."},
+    {"spektrafilm", "HdrHeadroomAuto", SettingField::spektrafilmHdrHeadroomAuto, SettingProfile::hdr,
+        "# HDR Headroom, HDR only: HdrHeadroomAuto 0 or 1, from Peak Brightness when 1;\n"
+        "# HdrHeadroomEV 0.5 to 4 EV, used when HdrHeadroomAuto is 0."},
+    {"spektrafilm", "HdrHeadroomEV", SettingField::spektrafilmHdrHeadroomEv, SettingProfile::hdr},
     {"spektrafilm", "FilmExposureEV", SettingField::spektrafilmFilmExposureEv, SettingProfile::shared,
         "# Film Exposure: -4 to 4 EV."},
     {"spektrafilm", "CouplersActive", SettingField::spektrafilmCouplersActive, SettingProfile::shared,
@@ -825,6 +831,7 @@ enum class RenderPass : std::uint8_t
     auto& film = configuration.toneMapperParameters.spektrafilm;
     struct Target { SettingField key; double* value; };
     const Target targets[]{
+        {SettingField::spektrafilmHdrHeadroomEv, &film.hdrHeadroomEv},
         {SettingField::spektrafilmFilmExposureEv, &film.filmExposureEv},
         {SettingField::spektrafilmCouplersAmount, &film.couplersAmount},
         {SettingField::spektrafilmSameLayerInhibition, &film.sameLayerInhibition},
@@ -1012,6 +1019,7 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::openDrtShadowToe, {kMinimumOpenDrtShadowToe, kMaximumOpenDrtShadowToe}},
     {SettingField::openDrtHdrPurity, {kMinimumOpenDrtHdrPurity, kMaximumOpenDrtHdrPurity}},
     {SettingField::openDrtLookIntensity, {kMinimumOpenDrtLookIntensity, kMaximumOpenDrtLookIntensity}},
+    {SettingField::spektrafilmHdrHeadroomEv, {kMinimumSpektrafilmHdrHeadroomEv, kMaximumSpektrafilmHdrHeadroomEv}},
     {SettingField::spektrafilmFilmExposureEv, {-kMaximumSpektrafilmFilmExposureEv, kMaximumSpektrafilmFilmExposureEv}},
     {SettingField::spektrafilmCouplersAmount, {0.0, kMaximumSpektrafilmCouplersAmount}},
     {SettingField::spektrafilmSameLayerInhibition, {0.0, kMaximumSpektrafilmSameLayerInhibition}},
@@ -1115,6 +1123,7 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
         {SettingField::sdrOperatorWeatherResponse, &profile.sdrOperatorWeatherResponse},
         {SettingField::spektrafilmCouplersActive, &film.couplersActive},
         {SettingField::spektrafilmPrintAutoCompensation, &film.printAutoCompensation},
+        {SettingField::spektrafilmHdrHeadroomAuto, &film.hdrHeadroomAuto},
         {SettingField::spektrafilmWhiteCorrection, &film.whiteCorrection},
         {SettingField::spektrafilmBlackCorrection, &film.blackCorrection}};
     const auto found = std::ranges::find(targets, key, &Target::key);

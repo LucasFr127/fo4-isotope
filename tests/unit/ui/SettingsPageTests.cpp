@@ -206,9 +206,33 @@ const Ids kSpektrafilmGroups{"film", "couplers", "print", "print-chemistry", "sc
     return std::get<dmui::ChoiceSettingControl>(row.control).options.size();
 }
 
+// spektrafilm's settings group holds, in HDR only, Auto HDR Headroom, which
+// names the headroom it takes, and HDR Headroom on 0.1 steps, enabled while the
+// switch is off.
+void CheckSpektrafilmSettingsGroup(TestPage& toneMapping, bool sdr)
+{
+    const auto rows = toneMapping.RowIds("tone-mapper-settings");
+    if (sdr)
+    {
+        FO4HDR_CHECK(rows.empty());
+        return;
+    }
+    FO4HDR_CHECK((rows == Ids{"spektrafilm-hdr-headroom-auto", "spektrafilm-hdr-headroom"}));
+    const auto& headroom =
+        std::get<dmui::DoubleSettingControl>(toneMapping.Row("spektrafilm-hdr-headroom").control);
+    FO4HDR_CHECK(headroom.quantization.has_value() && headroom.quantization->interval == 0.1);
+    const auto feedback = toneMapping.Row("spektrafilm-hdr-headroom-auto").resolveFeedback();
+    FO4HDR_CHECK(feedback.has_value() && feedback->message == "2.3 EV at 1000 nits.");
+    FO4HDR_CHECK(!toneMapping.Enabled("spektrafilm-hdr-headroom"));
+    toneMapping.draft.toneMapperParameters.spektrafilm.hdrHeadroomAuto = false;
+    FO4HDR_CHECK(toneMapping.Enabled("spektrafilm-hdr-headroom"));
+    FO4HDR_CHECK(!toneMapping.Row("spektrafilm-hdr-headroom-auto").resolveFeedback().has_value());
+    toneMapping.draft.toneMapperParameters.spektrafilm.hdrHeadroomAuto = true;
+}
+
 // Both profiles list spektrafilm. While it is selected, Film and Print take the
-// unavailable Look's place, its settings group has nothing to show, and its five
-// sections show their rows, Advanced Print Chemistry collapsed.
+// unavailable Look's place, its settings group shows HDR Headroom in HDR only,
+// and its five sections show their rows, Advanced Print Chemistry collapsed.
 void TestSpektrafilmRows()
 {
     for (const bool sdr : {false, true})
@@ -223,7 +247,7 @@ void TestSpektrafilmRows()
             options.end());
         for (const auto& group : kSpektrafilmGroups) FO4HDR_CHECK(toneMapping.RowIds(group).empty());
         toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
-        FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings").empty());
+        CheckSpektrafilmSettingsGroup(toneMapping, sdr);
         const auto toneMapperRows = toneMapping.RowIds("tone-mapper");
         FO4HDR_CHECK(std::ranges::find(toneMapperRows, "look-unavailable") == toneMapperRows.end());
         FO4HDR_CHECK(OptionCount(toneMapping.Row("spektrafilm-film")) == kSpektrafilmFilmCount);

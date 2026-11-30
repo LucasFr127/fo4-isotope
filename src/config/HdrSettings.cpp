@@ -328,10 +328,18 @@ bool ValidateSpektrafilmChemistryAndScan(const SpektrafilmParameters& parameters
 bool ValidateSpektrafilmParameters(const SpektrafilmParameters& parameters) noexcept
 {
     return ValidateSpektrafilmFilm(parameters) && ValidateSpektrafilmPrint(parameters) &&
-        ValidateSpektrafilmChemistryAndScan(parameters);
+        ValidateSpektrafilmChemistryAndScan(parameters) &&
+        InRange(parameters.hdrHeadroomEv, kMinimumSpektrafilmHdrHeadroomEv, kMaximumSpektrafilmHdrHeadroomEv);
 }
 
 }  // namespace
+
+double SpektrafilmHdrHeadroomEv(const SpektrafilmParameters& parameters, double displayPeakNits) noexcept
+{
+    if (!parameters.hdrHeadroomAuto) return parameters.hdrHeadroomEv;
+    return std::clamp(std::log2(displayPeakNits / kSceneReferenceWhiteNits),
+        kMinimumSpektrafilmHdrHeadroomEv, kMaximumSpektrafilmHdrHeadroomEv);
+}
 
 bool ValidateToneMapperParameters(
     ProductionToneMapperAlgorithm algorithm,

@@ -48,7 +48,7 @@ struct GamutCompression
     Mat3 xyzToRgb{};
     double whiteJp{};
     const float* cmax{};
-    // SDR's one-sided lightness roll-off toward the output white.
+    // spektrafilm's one-sided lightness roll-off toward the output white.
     bool lightness{};
 };
 
@@ -115,8 +115,8 @@ struct HdrGainCurve
 [[nodiscard]] Vec3 XyzToCam16Ucs(const GamutCompression& compression, Vec3 xyz) noexcept;
 [[nodiscard]] Vec3 Cam16UcsToXyz(const GamutCompression& compression, Vec3 jab) noexcept;
 
-// The SDR rendition compresses into BT.709 with the lightness roll-off; the HDR
-// rendition into BT.2020 without it. Fails for a film or print whose data is not
+// The SDR rendition compresses into BT.709 and the HDR rendition into BT.2020,
+// both with the lightness roll-off. Fails for a film or print whose data is not
 // compiled in, and for settings that leave the print without a finite gain,
 // re-timing or white correction.
 [[nodiscard]] bool BuildFilmModel(OutputGamut gamut, bool lightness, FilmModel& model,

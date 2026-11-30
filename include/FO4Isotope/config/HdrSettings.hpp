@@ -238,6 +238,9 @@ inline constexpr double kMaximumSpektrafilmDeveloperExhaustion{1.0};
 inline constexpr double kMinimumSpektrafilmWhiteLevel{0.9};
 inline constexpr double kMaximumSpektrafilmWhiteLevel{0.995};
 inline constexpr double kMaximumSpektrafilmBlackLevel{0.05};
+// HDR Headroom, SpektraLab's HDR Peak Brightness: stops over SDR white.
+inline constexpr double kMinimumSpektrafilmHdrHeadroomEv{0.5};
+inline constexpr double kMaximumSpektrafilmHdrHeadroomEv{4.0};
 inline constexpr double kMinimumImageAdjustment{-100.0};
 inline constexpr double kMaximumImageAdjustment{100.0};
 // Shadow and Highlight Contrast: slopes 2^(value/100), from 0.5 to 2. Their blended
@@ -364,8 +367,8 @@ inline constexpr std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> kDefau
 }
 
 // spektrafilm's per-pixel controls, one set per profile for every film and print.
-// The defaults are spektrafilm's own, except that both scanner corrections are
-// on, as the tone mapper first shipped.
+// The defaults are spektrafilm's own, both scanner corrections off, as SpektraLab
+// keeps them for its HDR; the SDR profile turns both on.
 struct SpektrafilmParameters
 {
     SpektrafilmFilm film{SpektrafilmFilm::kodakPortra400};
@@ -389,10 +392,14 @@ struct SpektrafilmParameters
     double gammaFactorGreen{1.0};
     double gammaFactorBlue{1.0};
     double developerExhaustion{};
-    bool whiteCorrection{true};
+    bool whiteCorrection{};
     double whiteLevel{0.98};
-    bool blackCorrection{true};
+    bool blackCorrection{};
     double blackLevel{0.01};
+    // The HDR expansion's headroom, HDR only: by default the display's own, and
+    // otherwise hdrHeadroomEv, SpektraLab's default 2 stops until moved.
+    bool hdrHeadroomAuto{true};
+    double hdrHeadroomEv{2.0};
     bool operator==(const SpektrafilmParameters&) const = default;
 };
 
@@ -498,14 +505,16 @@ constexpr void CopySelectedOpenDrtParameters(
 }
 
 // SDR operator defaults, tuned in game separately from the HDR defaults;
-// OpenDRT's bring it near ACES 2's SDR defaults.
+// OpenDRT's bring it near ACES 2's SDR defaults, and spektrafilm scans for
+// print, both corrections on, as its GUI's "Scan for print" sets them.
 inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
     .acesLookIntensity = 0.45,
     .gt7ShoulderStart = 0.292,
     .agxLooks = kDefaultSdrAgxLooks,
     .openDrtMiddleGrayNits = 10.3,
     .openDrtContrast = 2.0,
-    .openDrtLooks = kDefaultSdrOpenDrtLooks};
+    .openDrtLooks = kDefaultSdrOpenDrtLooks,
+    .spektrafilm = {.whiteCorrection = true, .blackCorrection = true}};
 
 [[nodiscard]] constexpr ToneMapperParameters ActiveToneMapperParameters(
     ProductionToneMapperAlgorithm algorithm,
@@ -729,6 +738,11 @@ struct HdrSettingsMath
 // The SDR profile follows the HDR rules but chooses among the SDR tone curves.
 [[nodiscard]] HdrSettingsValidationError ValidateProfileSettings(
     const HdrSettings& settings, bool sdrProfile) noexcept;
+// spektrafilm's HDR headroom in stops over SDR white: the display's own at the
+// peak, within HDR Headroom's range, or the manual setting.
+[[nodiscard]] double SpektrafilmHdrHeadroomEv(
+    const SpektrafilmParameters& parameters, double displayPeakNits) noexcept;
+
 [[nodiscard]] bool ValidateToneMapperParameters(
     ProductionToneMapperAlgorithm algorithm,
     const ToneMapperParameters& parameters) noexcept;
