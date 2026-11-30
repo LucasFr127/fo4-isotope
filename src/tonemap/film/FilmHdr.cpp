@@ -3,9 +3,10 @@
 // Upstream: JamesQiu2005/SpektraLab@e6fdcdb79c9b1e114e38f2ab12a505152d6e632f/engine/src/core/hdr_curves.cpp
 // Modified by FO4Isotope on 2026-11-29: SpektraLab's Enable HDR gain curve
 // ("family A", hdr_family_a) and the smoothed table its kernels read
-// (hdr_derive_tables' Ks), without the clip easing, which only clipped camera
-// frames need, and without the grain slope, on a ramp the caller supplies in
-// place of SpektraLab's medium probe. The headroom range is the caller's:
+// (hdr_derive_tables' Ks, kept in double where SpektraLab rounds it to float),
+// without the clip easing, which only clipped camera frames need, and without
+// the grain slope, on a ramp the caller supplies in place of SpektraLab's
+// medium probe. The headroom range is the caller's:
 // SpektraLab's wire stops at 16. SpektraLab's code is GPL-3.0-or-later and used
 // here as GPL-3.0-only. The CommonLib exceptions do not apply to this file.
 

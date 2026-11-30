@@ -3,15 +3,15 @@
 // SPDX-FileCopyrightText: Hanze Qiu
 // Upstream: andreavolpato/spektrafilm@3bb2c2d2801ff68b92019cf1dbcbb133d60832bc/src/spektrafilm/runtime/pipeline.py
 // Upstream: JamesQiu2005/SpektraLab@e6fdcdb79c9b1e114e38f2ab12a505152d6e632f/engine/src/pipeline/engine.cpp
-// Modified by FO4Isotope on 2026-11-29: the spektrafilm tone mapper's entry point.
+// Modified by FO4Isotope on 2026-11-30: the spektrafilm tone mapper's entry point.
 // spektrafilm's pointwise chain renders the selected stock pair at the tone
 // mapper's settings, and the HDR rendition reads SpektraLab's gain curve off
-// that chain's own neutral ramp, as SpektraLab's Enable HDR does, with the gain
-// taken from the pixel's own luminance in place of its grain-aware local
-// luminance. The print's white is 203 nits, and the headroom is the one whose
-// curve brings that white to the display peak, past SpektraLab's limit of 16,
-// or, where none in the search does, the one that takes it closest. The
-// CommonLib exceptions do not apply to this file.
+// that chain's own neutral ramp, on the print's own axis, as SpektraLab's Enable
+// HDR does, with the gain taken from the pixel's own luminance in place of its
+// grain-aware local luminance. Y 1 is 203 nits, and the headroom is the one
+// whose curve brings the print's white to the display peak, past SpektraLab's
+// limit of 16, or, where none in the search does, the one that takes it
+// closest. The CommonLib exceptions do not apply to this file.
 
 #include "FO4Isotope/tonemap/Spektrafilm.hpp"
 
@@ -30,7 +30,8 @@ namespace {
 
 // spektrafilm's mid-grey, the ramp's 0 EV.
 constexpr double kMidGray{0.184};
-// SpektraLab's reply ramp: 0.025 stop a step over -12 ... +12 EV.
+// The neutral ramp: 0.025 stop a step over -12 ... +12 EV, where SpektraLab's
+// curve reads 128 samples 0.19 stop apart.
 constexpr double kRampLowEv{-12.0};
 constexpr double kRampStepEv{0.025};
 constexpr std::size_t kRampSamples{961};
@@ -69,12 +70,21 @@ struct NeutralRamp
     double white{};
 };
 
-void TraceRamp(const film::FilmModel& model, NeutralRamp& ramp) noexcept
+// SpektraLab's medium_shift_ev: without Auto Compensation the print is not
+// re-timed, so Film Exposure only slides the scene along one print, and every
+// Film Exposure reads that print's one curve.
+[[nodiscard]] double MediumShiftEv(const SpektrafilmParameters& parameters) noexcept
+{
+    return parameters.printAutoCompensation ? 0.0 : parameters.filmExposureEv;
+}
+
+// The ramp in stops over mid-grey on the print's own axis.
+void TraceRamp(const film::FilmModel& model, double shiftEv, NeutralRamp& ramp) noexcept
 {
     for (std::size_t index = 0; index < kRampSamples; ++index)
     {
         ramp.ev[index] = kRampLowEv + kRampStepEv * static_cast<double>(index);
-        const double scene = kMidGray * std::exp2(ramp.ev[index]);
+        const double scene = kMidGray * std::exp2(ramp.ev[index] - shiftEv);
         ramp.y[index] = Luminance(model.gamut, film::EvaluateFilm(model, {scene, scene, scene}));
         ramp.white = std::max(ramp.white, ramp.y[index]);
     }
@@ -134,11 +144,11 @@ void TraceRamp(const film::FilmModel& model, NeutralRamp& ramp) noexcept
 // the knee's lower point reaches the toe, a larger H lowers it. Where the
 // bisection finds no such H, as some prints at their settings' ends need at
 // 4000 nits, the white stays below the peak at the H that takes it highest.
-[[nodiscard]] bool BuildGainCurve(const film::FilmModel& model, double displayPeakNits,
-    film::HdrGainCurve& curve) noexcept
+[[nodiscard]] bool BuildGainCurve(const film::FilmModel& model, double shiftEv,
+    double displayPeakNits, film::HdrGainCurve& curve) noexcept
 {
     NeutralRamp ramp;
-    TraceRamp(model, ramp);
+    TraceRamp(model, shiftEv, ramp);
     if (!(ramp.white > 0.0)) return false;
     const double target = std::log2(displayPeakNits / (kSceneReferenceWhiteNits * ramp.white));
     return BisectHeadroom(ramp, target, curve) || BestHeadroom(ramp, target, curve);
@@ -153,7 +163,7 @@ public:
         double displayPeakNits, const SpektrafilmParameters& parameters) noexcept
     {
         return film::BuildFilmModel(film::OutputGamut::bt2020, false, model_, parameters) &&
-            BuildGainCurve(model_, displayPeakNits, gain_);
+            BuildGainCurve(model_, MediumShiftEv(parameters), displayPeakNits, gain_);
     }
 
     [[nodiscard]] bool PrepareSdr(const SpektrafilmParameters& parameters) noexcept

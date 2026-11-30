@@ -459,8 +459,8 @@ void CheckCreation(const SpektrafilmParameters& spektrafilm)
     FO4HDR_CHECK(CreateSdrSpektrafilmTransform(parameters) != nullptr);
 }
 
-// Both renditions build at each control's ends and with each switch off, so no
-// valid setting leaves the HDR gain curve without a white below 1.
+// Both renditions build at each control's ends and with each switch off, one
+// control at a time on the default pair.
 void TestControlRanges()
 {
     for (const auto& range : kControlRanges)
@@ -478,6 +478,64 @@ void TestControlRanges()
         SpektrafilmParameters parameters{};
         parameters.*field = false;
         CheckCreation(parameters);
+    }
+}
+
+// Neutral and colored scenes through the transform at Film Exposure c against
+// the transform at 0 on the scene scaled by 2^c.
+void CheckScaledScene(const SpektrafilmTransform& transform,
+    const SpektrafilmTransform& reference, double scale)
+{
+    for (int stop = -10; stop <= 10; stop += 2)
+    {
+        const double scene = 0.184 * std::exp2(stop);
+        for (const LinearRgb color :
+             {LinearRgb{scene, scene, scene}, LinearRgb{scene, 0.5 * scene, 0.2 * scene}})
+        {
+            const auto mapped = EvaluateSpektrafilmLutNits(transform, color);
+            const auto expected = EvaluateSpektrafilmLutNits(
+                reference, {scale * color.red, scale * color.green, scale * color.blue});
+            FO4HDR_CHECK(Near(mapped.red, expected.red) && Near(mapped.green, expected.green) &&
+                Near(mapped.blue, expected.blue));
+        }
+    }
+}
+
+void CheckExposureScalesScene(const ToneMapperParameters& base, double peak)
+{
+    const auto reference = CreateSpektrafilmTransform(peak, base);
+    FO4HDR_CHECK(reference != nullptr);
+    for (const double exposure :
+         {-kMaximumSpektrafilmFilmExposureEv, kMaximumSpektrafilmFilmExposureEv})
+    {
+        auto parameters = base;
+        parameters.spektrafilm.filmExposureEv = exposure;
+        const auto transform = CreateSpektrafilmTransform(peak, parameters);
+        FO4HDR_CHECK(transform != nullptr);
+        if (reference != nullptr && transform != nullptr)
+            CheckScaledScene(*transform, *reference, std::exp2(exposure));
+    }
+}
+
+// Without Auto Compensation the print is not re-timed, so Film Exposure only
+// scales the scene, and the HDR curve, read on the print's own axis, is the
+// same at every Film Exposure. Read on the scene's axis it moved by up to 1.4
+// stops, and these pairs had none from +3.75, +2.75 and +2.75 EV.
+void TestFilmExposureWithoutCompensation()
+{
+    constexpr std::array<std::array<std::string_view, 2>, 3> kPairs{{
+        {"kodak_portra_400", "kodak_portra_endura"},
+        {"kodak_portra_800_push2", "kodak_ultra_endura"},
+        {"fujifilm_xtra_400", "kodak_endura_premier"},
+    }};
+    for (const auto& [film, print] : kPairs)
+    {
+        ToneMapperParameters base{};
+        base.spektrafilm.film = FindStock<SpektrafilmFilm>(kSpektrafilmFilmIds, film);
+        base.spektrafilm.print = FindStock<SpektrafilmPrint>(kSpektrafilmPrintIds, print);
+        base.spektrafilm.printAutoCompensation = false;
+        for (const double peak : {kMinimumDisplayPeakNits, kMaximumDisplayPeakNits})
+            CheckExposureScalesScene(base, peak);
     }
 }
 
@@ -754,6 +812,7 @@ void RunSpektrafilmTests()
     TestStockIds();
     TestStockPairs();
     TestControlRanges();
+    TestFilmExposureWithoutCompensation();
     TestScannerLevels();
     TestFamilyA();
     TestFamilyAFailures();
