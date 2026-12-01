@@ -212,6 +212,75 @@ void TestPeExports()
     FO4HDR_CHECK(FindPe32PlusExport(other, "CS_GetHdrOutputState") == PeExportStatus::malformed);
 }
 
+// An image followed by a page another module protected: lookups that never
+// touch that page still succeed, and reads that reach it fail instead of faulting.
+void TestPeProtectedPage()
+{
+    constexpr std::uint32_t kPage = 0x1000;
+    auto* pages = static_cast<std::byte*>(
+        VirtualAlloc(nullptr, 2 * kPage, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    FO4HDR_CHECK(pages != nullptr);
+    if (pages == nullptr) return;
+    DWORD original{};
+    FO4HDR_CHECK(VirtualProtect(pages + kPage, kPage, PAGE_NOACCESS, &original));
+    const std::span image{pages, 2 * kPage};
+    const auto load = [pages](const std::vector<std::byte>& source) {
+        std::memcpy(pages, source.data(), kPage);
+    };
+    const auto importStatus = [image] {
+        return FindPe32PlusIatSlot(image, "d3d11.dll", "D3D11CreateDeviceAndSwapChain").status;
+    };
+
+    load(MakeExportImage());
+    FO4HDR_CHECK(importStatus() == PeIatStatus::success);
+    FO4HDR_CHECK(FindPe32PlusExport(image, "CS_GetHdrOutputState") == PeExportStatus::found);
+    auto variant = MakeExportImage();
+    Write<std::uint64_t>(variant, 0x500, kPage);  // imported name
+    load(variant);
+    FO4HDR_CHECK(importStatus() == PeIatStatus::malformedImports);
+    variant = MakeExportImage();
+    Write<std::uint32_t>(variant, 0x310, kPage);  // IAT slot
+    load(variant);
+    FO4HDR_CHECK(importStatus() == PeIatStatus::malformedImports);
+    variant = MakeExportImage();
+    constexpr char unterminated[]{'D', '3', 'D', '1', '1', '.', 'D', 'L', 'L'};
+    constexpr auto nameRva = kPage - static_cast<std::uint32_t>(sizeof(unterminated));
+    std::memcpy(variant.data() + nameRva, unterminated, sizeof(unterminated));
+    Write<std::uint32_t>(variant, 0x30C, nameRva);  // module name running into the page
+    load(variant);
+    FO4HDR_CHECK(importStatus() == PeIatStatus::malformedImports);
+    variant = MakeExportImage();
+    Write<std::uint32_t>(variant, 0x904, kPage);  // exported name
+    load(variant);
+    FO4HDR_CHECK(FindPe32PlusExport(image, "CS_GetHdrOutputState") == PeExportStatus::malformed);
+
+    FO4HDR_CHECK(VirtualProtect(pages + kPage, kPage, original, &original));
+    FO4HDR_CHECK(VirtualFree(pages, 0, MEM_RELEASE));
+}
+
+// One page of this executable's own data, protected the way another module may
+// protect a table inside the game image.
+alignas(0x1000) std::array<std::byte, 0x1000> g_protectedData{};
+
+// A loaded image's range comes from its headers, so a protected page inside it
+// neither empties the range nor stops an import lookup that never reads it.
+void TestLoadedImage()
+{
+    FO4HDR_CHECK(LoadedPe32PlusImage(nullptr).empty());
+    auto* module = GetModuleHandleW(nullptr);
+    const auto image = LoadedPe32PlusImage(module);
+    FO4HDR_CHECK(image.data() == reinterpret_cast<std::byte*>(module));
+    const auto begin = reinterpret_cast<std::uintptr_t>(image.data());
+    const auto data = reinterpret_cast<std::uintptr_t>(g_protectedData.data());
+    FO4HDR_CHECK(data >= begin && data - begin + g_protectedData.size() <= image.size());
+    DWORD original{};
+    FO4HDR_CHECK(VirtualProtect(g_protectedData.data(), g_protectedData.size(), PAGE_NOACCESS, &original));
+    FO4HDR_CHECK(LoadedPe32PlusImage(module).size() == image.size());
+    FO4HDR_CHECK(FindPe32PlusIatSlot(image, "kernel32.dll", "VirtualProtect").status ==
+        PeIatStatus::success);
+    FO4HDR_CHECK(VirtualProtect(g_protectedData.data(), g_protectedData.size(), original, &original));
+}
+
 // Real DLLs in a scratch folder: a found export wins, an unreadable file only
 // turns an absent result into unknown, and other extensions are skipped.
 void TestPluginExportScan()
@@ -485,6 +554,8 @@ void RunHookTests()
 {
     TestPeIat();
     TestPeExports();
+    TestPeProtectedPage();
+    TestLoadedImage();
     TestPluginExportScan();
     TestPointerOwnershipAndChain();
     TestExactForwarding();

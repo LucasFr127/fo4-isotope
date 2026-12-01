@@ -34,6 +34,11 @@ struct PeIatResult
     std::string_view importedModule,
     std::string_view importedSymbol) noexcept;
 
+// The range of the PE32+ AMD64 image loaded at base, read from its headers
+// alone, or empty. Pages inside it may be unreadable; the lookups here check
+// every read and fail instead of faulting.
+[[nodiscard]] std::span<std::byte> LoadedPe32PlusImage(void* base) noexcept;
+
 enum class PeExportStatus
 {
     found,

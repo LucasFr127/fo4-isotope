@@ -39,7 +39,6 @@
 #include <array>
 #include <atomic>
 #include <cstdint>
-#include <cstring>
 #include <span>
 #include <type_traits>
 
@@ -133,26 +132,6 @@ static bool RegionContains(const MEMORY_BASIC_INFORMATION& info, const void* add
     return RegionContains(info, address, bytes);
 }
 
-[[nodiscard]] static bool IsCommittedAccessible(
-    const void* address, std::size_t bytes) noexcept
-{
-    auto current = reinterpret_cast<std::uintptr_t>(address);
-    const auto end = current + bytes;
-    if (end < current) return false;
-    while (current < end)
-    {
-        MEMORY_BASIC_INFORMATION info{};
-        if (!QueryAccessibleRegion(reinterpret_cast<const void*>(current), info))
-            return false;
-        const auto regionEnd =
-            reinterpret_cast<std::uintptr_t>(info.BaseAddress) +
-            info.RegionSize;
-        if (regionEnd <= current) return false;
-        current = regionEnd;
-    }
-    return true;
-}
-
 [[nodiscard]] bool IsExecutableAddress(const void* address) noexcept
 {
     if (address == nullptr) return false;
@@ -224,54 +203,12 @@ static bool CallableVtableSlot(void* const* slot) noexcept
     return false;
 }
 
-struct MainImageHeaders
-{
-    std::span<std::byte> first;
-
-    template <class Value>
-    bool Read(std::size_t offset, Value& value) const noexcept
-    {
-        if (offset > first.size() || first.size() - offset < sizeof(value)) return false;
-        std::memcpy(&value, first.data() + offset, sizeof(value));
-        return true;
-    }
-
-    bool ReadNtOffset(std::uint32_t& nt) const noexcept
-    {
-        std::uint16_t dos{};
-        std::uint32_t signature{};
-        return Read(0, dos) && dos == 0x5A4D && Read(0x3C, nt) &&
-            Read(nt, signature) && signature == 0x4550;
-    }
-
-    bool ReadImageSize(std::uint32_t nt, std::uint32_t& imageSize) const noexcept
-    {
-        std::uint16_t optionalSize{};
-        return Read(nt + 20, optionalSize) && optionalSize >= 64 &&
-            Read(nt + 24 + 56, imageSize) && imageSize >= 4096 &&
-            imageSize <= 0x80000000u;
-    }
-};
-
-static bool MainImageRegionReady(const void* base, MEMORY_BASIC_INFORMATION& info) noexcept
-{
-    return QueryCommittedRegion(base, info) && info.RegionSize >= 0x1000 && RegionAccessible(info);
-}
-
+// From the headers alone, because another mod may protect pages inside the game
+// image, such as a table it moved. Promotion only compares addresses with this
+// range, and the import lookup checks the pages of each read.
 [[nodiscard]] std::span<std::byte> MainImage() noexcept
 {
-    const auto module = GetModuleHandleW(nullptr);
-    if (module == nullptr) return {};
-    auto* base = reinterpret_cast<std::byte*>(module);
-    MEMORY_BASIC_INFORMATION info{};
-    if (!MainImageRegionReady(base, info)) return {};
-    const MainImageHeaders headers{std::span<std::byte>(base, info.RegionSize)};
-    std::uint32_t nt{};
-    std::uint32_t imageSize{};
-    if (!headers.ReadNtOffset(nt)) return {};
-    if (!headers.ReadImageSize(nt, imageSize)) return {};
-    if (!IsCommittedAccessible(base, imageSize)) return {};
-    return {base, imageSize};
+    return LoadedPe32PlusImage(GetModuleHandleW(nullptr));
 }
 
 namespace {

@@ -23,13 +23,43 @@ namespace {
     return offset <= image.size() && bytes <= image.size() - offset;
 }
 
+[[nodiscard]] bool ReadableRegion(const MEMORY_BASIC_INFORMATION& region) noexcept
+{
+    return region.State == MEM_COMMIT && (region.Protect & (PAGE_GUARD | PAGE_NOACCESS)) == 0;
+}
+
+// The bytes from first up to end that first's memory region can serve, or 0
+// when its page cannot be read. Another module may protect pages inside a live
+// image, such as a game table it moved, so a read checks only its own bytes.
+[[nodiscard]] std::size_t ReadableBytes(const std::byte* first, const std::byte* end) noexcept
+{
+    MEMORY_BASIC_INFORMATION region{};
+    if (::VirtualQuery(first, &region, sizeof(region)) != sizeof(region) || !ReadableRegion(region))
+        return 0;
+    const auto regionEnd = reinterpret_cast<std::uintptr_t>(region.BaseAddress) + region.RegionSize;
+    const auto last = (std::min)(reinterpret_cast<std::uintptr_t>(end), regionEnd);
+    return last - reinterpret_cast<std::uintptr_t>(first);
+}
+
+[[nodiscard]] bool Readable(const std::byte* first, std::size_t bytes) noexcept
+{
+    const auto* end = first + bytes;
+    for (const auto* cursor = first; cursor < end;)
+    {
+        const auto readable = ReadableBytes(cursor, end);
+        if (readable == 0) return false;
+        cursor += readable;
+    }
+    return true;
+}
+
 template <class T>
 [[nodiscard]] bool Read(
     std::span<const std::byte> image,
     std::size_t offset,
     T& value) noexcept
 {
-    if (!Range(image, offset, sizeof(T)))
+    if (!Range(image, offset, sizeof(T)) || !Readable(image.data() + offset, sizeof(T)))
     {
         return false;
     }
@@ -58,13 +88,21 @@ template <class T>
     std::string_view& value) noexcept
 {
     if (rva >= image.size()) return false;
-    const auto* first = reinterpret_cast<const char*>(image.data() + rva);
-    const auto maximum = image.size() - rva;
-    const auto* terminator = static_cast<const char*>(
-        std::memchr(first, 0, maximum));
-    if (terminator == nullptr) return false;
-    value = { first, static_cast<std::size_t>(terminator - first) };
-    return true;
+    const auto* first = image.data() + rva;
+    const auto* end = image.data() + image.size();
+    // The search stops at the first unreadable page instead of running into it.
+    for (const auto* cursor = first; cursor < end;)
+    {
+        const auto readable = ReadableBytes(cursor, end);
+        if (readable == 0) return false;
+        if (const auto* terminator = static_cast<const std::byte*>(std::memchr(cursor, 0, readable)))
+        {
+            value = {reinterpret_cast<const char*>(first), static_cast<std::size_t>(terminator - first)};
+            return true;
+        }
+        cursor += readable;
+    }
+    return false;
 }
 
 struct ImportDescriptor
@@ -247,11 +285,11 @@ private:
         std::string_view symbol;
         if (!ReadImportedSymbol(image_, nameThunk, symbol)) return PeIatStatus::malformedImports;
         if (symbol != symbol_) return PeIatStatus::success;
-        if (!Range(image_, slotOffset, sizeof(void*))) return PeIatStatus::malformedImports;
-        auto** slot = reinterpret_cast<void**>(image_.data() + slotOffset);
-        if (*slot == nullptr) return PeIatStatus::nullTarget;
+        void* target{};
+        if (!Read(image_, slotOffset, target)) return PeIatStatus::malformedImports;
+        if (target == nullptr) return PeIatStatus::nullTarget;
         if (foundSlot_ != nullptr) return PeIatStatus::duplicateSymbol;
-        foundSlot_ = slot;
+        foundSlot_ = reinterpret_cast<void**>(image_.data() + slotOffset);
         return PeIatStatus::success;
     }
 
@@ -377,6 +415,15 @@ PeExportStatus FindPe32PlusExport(
     ExportDirectory directory{};
     if (const auto answer = ReadExportDirectory(image, directory)) return *answer;
     return FindExportName(image, directory, symbol);
+}
+
+std::span<std::byte> LoadedPe32PlusImage(void* base) noexcept
+{
+    if (base == nullptr) return {};
+    auto* first = static_cast<std::byte*>(base);
+    const auto size = ImageSize(std::span<const std::byte>{first, kHeaderPage});
+    if (size < kHeaderPage) return {};
+    return {first, size};
 }
 
 PluginExportScan ScanPluginExports(
