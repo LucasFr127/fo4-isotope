@@ -240,6 +240,15 @@ void CheckSpektrafilmSettingsGroup(TestPage& toneMapping, bool sdr)
     toneMapping.draft.toneMapperParameters.spektrafilm.hdrHeadroomAuto = false;
 }
 
+// The five sections' sliders move freely, as the menu's others do.
+void CheckSpektrafilmSlidersFree(TestPage& toneMapping)
+{
+    for (const auto& group : kSpektrafilmGroups)
+        for (const auto& row : toneMapping.Group(group).settings)
+            if (const auto* slider = std::get_if<dmui::DoubleSettingControl>(&row.control))
+                FO4HDR_CHECK(!slider->quantization.has_value());
+}
+
 // Both profiles list spektrafilm. While it is selected, Film and Print take the
 // unavailable Look's place, its settings group shows HDR Headroom in HDR only,
 // and its five sections show their rows, Advanced Print Chemistry collapsed.
@@ -272,9 +281,7 @@ void TestSpektrafilmRows()
             Ids{"white-correction", "white-level", "black-correction", "black-level"}));
         for (const auto& group : kSpektrafilmGroups)
             FO4HDR_CHECK(toneMapping.Group(group).expanded == (group != "print-chemistry"));
-        // The sliders snap to their steps.
-        const auto& exposure = std::get<dmui::DoubleSettingControl>(toneMapping.Row("film-exposure").control);
-        FO4HDR_CHECK(exposure.quantization.has_value() && exposure.quantization->interval == 0.25);
+        CheckSpektrafilmSlidersFree(toneMapping);
     }
 }
 
