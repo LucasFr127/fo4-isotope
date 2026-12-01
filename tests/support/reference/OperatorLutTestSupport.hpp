@@ -73,6 +73,11 @@ inline constexpr double kOperatorLutGoalDeltaEItp{1.0};
 // the size cap, where no table may ship.
 [[nodiscard]] double OperatorLutMaximumDeltaEItp(std::uint32_t edge) noexcept;
 
+// The settings a target's tables are qualified at: its defaults, except that
+// spektrafilm's are qualified with both scanner corrections off, which its
+// defaults turn on.
+[[nodiscard]] ToneMapperParameters OperatorLutQualificationDefaults(OperatorLutTarget target) noexcept;
+
 struct OperatorLutQuality
 {
     bool available{};

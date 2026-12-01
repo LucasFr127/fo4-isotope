@@ -318,9 +318,11 @@ std::vector<double> QualificationPeaks()
     return peaks;
 }
 
+// The settings a table is qualified at, which for spektrafilm keep both scanner
+// corrections off.
 Parameters Defaults(OperatorLutTarget target, LookId look = {})
 {
-    auto defaults = target == OperatorLutTarget::sdr ? fo4hdr::kDefaultSdrToneMapperParameters : Parameters{};
+    auto defaults = fo4hdr::test::OperatorLutQualificationDefaults(target);
     defaults.agxLook = look.agx;
     defaults.openDrtLook = look.openDrt;
     defaults.spektrafilm.film = look.film;

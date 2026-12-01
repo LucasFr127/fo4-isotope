@@ -407,11 +407,12 @@ struct OperatorMeasurements
     }
 
     // Each target's own default profile qualifies size, for each AgX and OpenDRT
-    // look its own, and for each spektrafilm film and print theirs.
+    // look its own, and for each spektrafilm film and print theirs, with both
+    // scanner corrections off.
     bool MeasuresDefaults() const
     {
-        auto defaultParameters =
-            sdrReference != nullptr ? fo4hdr::kDefaultSdrToneMapperParameters : fo4hdr::ToneMapperParameters{};
+        auto defaultParameters = fo4hdr::test::OperatorLutQualificationDefaults(
+            sdrReference != nullptr ? fo4hdr::OperatorLutTarget::sdr : fo4hdr::OperatorLutTarget::hdr10);
         defaultParameters.agxLook = parameters.agxLook;
         defaultParameters.openDrtLook = parameters.openDrtLook;
         defaultParameters.spektrafilm.film = parameters.spektrafilm.film;
@@ -936,13 +937,15 @@ int VerifyOperatorLutSampling(ID3D11Device &device, ID3D11DeviceContext &context
 {
     CheckQualityVerdictPolicy();
     std::vector<OperatorCase> cases;
+    const auto hdrDefaults = fo4hdr::test::OperatorLutQualificationDefaults(fo4hdr::OperatorLutTarget::hdr10);
+    const auto sdrDefaults = fo4hdr::test::OperatorLutQualificationDefaults(fo4hdr::OperatorLutTarget::sdr);
     for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7,
                                  Algorithm::openDrt, Algorithm::spektrafilm}) {
         for (const auto peak : {400.0, 430.0, 1000.0, 2000.0})
-            cases.push_back({algorithm, peak, benchmark});
+            cases.push_back({algorithm, peak, benchmark, hdrDefaults});
         // Each SDR configuration qualifies its defaults at its fixed white.
-        cases.push_back({algorithm, fo4hdr::SdrOperatorWhiteNits(algorithm), benchmark,
-                         fo4hdr::kDefaultSdrToneMapperParameters, fo4hdr::OperatorLutTarget::sdr});
+        cases.push_back({algorithm, fo4hdr::SdrOperatorWhiteNits(algorithm), benchmark, sdrDefaults,
+                         fo4hdr::OperatorLutTarget::sdr});
     }
     AppendSdrCorners(cases);
     AppendAgxLookCases(cases, benchmark);

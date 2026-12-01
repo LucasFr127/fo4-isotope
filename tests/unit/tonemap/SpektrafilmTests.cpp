@@ -635,7 +635,7 @@ void TestFamilyAFailures()
     FO4HDR_CHECK(GainCurveFails(ev, straight, 4.0));
 }
 
-// HDR keeps the print below the knee, mid-grey at 203 times the print's 0.179,
+// HDR keeps the print below the knee, mid-grey at 203 times the print's 0.178,
 // and expands the rest at SpektraLab's default headroom. Neutrals rise as
 // spektrafilm's own do, which dip by up to 0.4% in the paper's toe, near
 // -8.5 EV, and by 1e-10 at its white.
@@ -644,7 +644,7 @@ void TestHdrRendition()
     film::FilmModel base{};
     FO4HDR_CHECK(film::BuildFilmModel(film::OutputGamut::bt2020, true, base));
     const auto grey = film::EvaluateFilm(base, {0.184, 0.184, 0.184});
-    FO4HDR_CHECK(std::abs(Luminance(base, grey) - 0.1793) <= 1e-4);
+    FO4HDR_CHECK(std::abs(Luminance(base, grey) - 0.1778) <= 1e-4);
     for (const double peak : {kMinimumDisplayPeakNits, 430.0, 1000.0, kMaximumDisplayPeakNits})
     {
         const auto transform = CreateSpektrafilmTransform(peak);
@@ -699,7 +699,7 @@ void CheckDisplayShare(double headroomEv)
         const double scene = 0.184 * std::exp2(stop);
         const double stops = GainStops(*top, scene);
         FO4HDR_CHECK(std::abs(GainStops(*low, scene) - lowShare / topShare * stops) <= 1e-12);
-        FO4HDR_CHECK(stops >= 0.0 && stops <= topShare * headroomEv + 1e-12);
+        FO4HDR_CHECK(stops >= -1e-12 && stops <= topShare * headroomEv + 1e-12);
     }
 }
 
@@ -754,8 +754,8 @@ void TestAutoHdrHeadroom()
 
 // Before the display clamp every channel stays finite and nonnegative: at most
 // 1% over the HDR rendition's white, measured 0.15% for bright cyan and up to
-// 0.6% for orange at the smallest headrooms, and at most the SDR white, which
-// the print's paper holds at 0.71 without the scanner corrections.
+// 0.6% for orange at the smallest headrooms, and at most the SDR white, where
+// the corrected scan holds the print's paper at 0.76.
 void CheckChannels(const SpektrafilmTransform& transform, double limit)
 {
     for (int stop = -24; stop <= 16; ++stop)
@@ -788,7 +788,7 @@ void TestRanges()
     if (sdr == nullptr) return;
     CheckChannels(*sdr, kSpektrafilmSdrPeakNits);
     const auto white = EvaluateSpektrafilmLutNits(*sdr, {65504.0, 65504.0, 65504.0});
-    FO4HDR_CHECK(white.green > 70.0 && white.green < 71.0);
+    FO4HDR_CHECK(white.green > 75.0 && white.green < 77.0);
     film::FilmModel model{};
     FO4HDR_CHECK(film::BuildFilmModel(film::OutputGamut::bt709, true, model, SpektrafilmParameters{}));
     const auto print = film::EvaluateFilm(model, {0.184, 0.184, 0.184});

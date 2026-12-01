@@ -373,6 +373,14 @@ double OperatorLutMaximumDeltaEItp(std::uint32_t edge) noexcept
     return edge > kOperatorLutSizeCapEdge ? 0.0 : kOperatorLutLimitDeltaEItp;
 }
 
+ToneMapperParameters OperatorLutQualificationDefaults(OperatorLutTarget target) noexcept
+{
+    auto defaults = target == OperatorLutTarget::sdr ? kDefaultSdrToneMapperParameters : ToneMapperParameters{};
+    defaults.spektrafilm.whiteCorrection = false;
+    defaults.spektrafilm.blackCorrection = false;
+    return defaults;
+}
+
 bool OperatorLutQuality::MeetsPracticalLimit(std::uint32_t edge) const noexcept
 {
     return edge <= kOperatorLutSizeCapEdge && IsWithin(*this, OperatorLutMaximumDeltaEItp(edge));

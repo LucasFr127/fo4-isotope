@@ -367,8 +367,9 @@ inline constexpr std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> kDefau
 }
 
 // spektrafilm's per-pixel controls, one set per profile for every film and print.
-// The defaults are spektrafilm's own in both profiles, both scanner corrections
-// off, as its parameters and its GUI start and SpektraLab keeps them.
+// The defaults are spektrafilm's own in both profiles, except that both scanner
+// corrections are on, as its GUI's "Scan for print" sets them;
+// the tables are qualified with both off.
 struct SpektrafilmParameters
 {
     SpektrafilmFilm film{SpektrafilmFilm::kodakPortra400};
@@ -392,9 +393,9 @@ struct SpektrafilmParameters
     double gammaFactorGreen{1.0};
     double gammaFactorBlue{1.0};
     double developerExhaustion{};
-    bool whiteCorrection{};
+    bool whiteCorrection{true};
     double whiteLevel{0.98};
-    bool blackCorrection{};
+    bool blackCorrection{true};
     double blackLevel{0.01};
     // The HDR expansion's headroom, HDR only: hdrHeadroomEv, SpektraLab's
     // default 2 stops until moved, or with hdrHeadroomAuto the display's own.
