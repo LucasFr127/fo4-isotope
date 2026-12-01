@@ -81,23 +81,12 @@ struct ChoiceEntry
     const char* label;
 };
 
-// A Reset at the right of a group's header, for every row of that group.
-struct GroupHeaderReset
-{
-    std::string group;
-    std::function<void()> reset;
-    // Whether a row differs from its default.
-    std::function<bool()> enabled;
-};
-
 // One page as its builder made it: the part the host draws, how Revert restores
-// it, the groups' header resets, and an editable view the page draws itself after
-// the host's rows.
+// it, and an editable view the page draws itself after the host's rows.
 struct BuiltSettingsPage
 {
     dmui::SettingsPage page;
     std::vector<std::function<void()>> reverts;
-    std::vector<GroupHeaderReset> headerResets;
     std::function<void()> drawAfter;
 };
 
@@ -138,8 +127,6 @@ public:
     void Messages(std::function<StatusList()> messages);
     dmui::SettingsActionRow& Action(const FieldText& text, const char* button,
         std::function<void()> activate, std::function<bool()> visible = {});
-    // A Reset at the right of the current group's header.
-    void HeaderReset(std::function<void()> reset, std::function<bool()> enabled);
 
 private:
     dmui::SettingGroup& CurrentGroup();
@@ -163,6 +150,15 @@ private:
 // themselves: its width, and drawing it at origin; true when pressed.
 [[nodiscard]] float ResetButtonWidth() noexcept;
 [[nodiscard]] bool DrawResetButton(dmui::ui::Vec2 origin, bool enabled, const char* tooltip) noexcept;
+// A category's Reset, on its own line under the heading at the x the host's
+// settings table gives each row's Reset; true when pressed.
+[[nodiscard]] bool DrawCategoryReset(bool enabled) noexcept;
+
+// A category's Reset restores every shown row that has its own Reset, rows
+// another row disables included, as Reset all restores them.
+[[nodiscard]] bool HasCategoryReset(const dmui::SettingGroup& group);
+[[nodiscard]] bool CategoryModified(const dmui::SettingGroup& group);
+void ResetCategory(const dmui::SettingGroup& group);
 
 // Commits once an edit completes, the slider's release or a click.
 void PublishOnRelease(const dmui::SettingEditEvent& edit);

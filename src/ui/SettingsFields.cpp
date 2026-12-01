@@ -3,6 +3,7 @@
 #include "SettingsPages.hpp"
 #include "SettingsStatus.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdio>
@@ -51,6 +52,21 @@ void ForEachMessage(const StatusList& messages, Visit&& visit)
     }
 }
 
+// A shown row with its own Reset, the rows a category's Reset restores.
+[[nodiscard]] bool HasRowReset(const dmui::SettingDescriptor& setting)
+{
+    return (!setting.isVisible || setting.isVisible()) && setting.showReset &&
+        dmui::ResolveSettingControlPresentation(setting.control).resetVisible &&
+        setting.binding.get && setting.binding.set;
+}
+
+// As the host decides whether a row's Reset is enabled.
+[[nodiscard]] bool RowModified(const dmui::SettingDescriptor& setting)
+{
+    return setting.isModified ? setting.isModified() :
+                                !dmui::IsSettingDefault(setting, setting.binding.get());
+}
+
 [[nodiscard]] dmui::SettingDescriptor Describe(const FieldText& text)
 {
     // applyTiming keeps its default: kImmediate only appends "Applies now.", which live edits don't need.
@@ -87,6 +103,48 @@ bool DrawResetButton(dmui::ui::Vec2 origin, bool enabled, const char* tooltip) n
     return g_frame.client->DrawSettingsActionButton("##reset", origin,
         {ResetButtonWidth(), dmui::ui::GetFrameHeight()}, DMUI_SETTINGS_ACTION_RESET, "Reset",
         tooltip, enabled).value_or(false);
+}
+
+// The host's settings table puts each row's Reset at its right, inside the
+// table's outer cell padding.
+bool DrawCategoryReset(bool enabled) noexcept
+{
+    namespace ui = dmui::ui;
+    const auto style = g_frame.client->GetStyleMetrics();
+    if (!style) return false;
+    const auto start = ui::GetCursorScreenPos();
+    const auto right = start.x + ui::GetContentRegionAvail().x - style->cellPadding.x;
+    const auto pressed = DrawResetButton({right - ResetButtonWidth(), start.y}, enabled,
+        enabled ? "Returns this section's settings to their defaults." :
+                  "This section already uses its defaults.");
+    // The button keeps the cursor where it was, so the line is taken here.
+    ui::SetCursorScreenPos(start);
+    ui::Dummy({0.0F, ui::GetFrameHeight()});
+    return pressed;
+}
+
+bool HasCategoryReset(const dmui::SettingGroup& group)
+{
+    return std::ranges::any_of(group.settings, HasRowReset);
+}
+
+bool CategoryModified(const dmui::SettingGroup& group)
+{
+    return std::ranges::any_of(group.settings, [](const dmui::SettingDescriptor& setting) {
+        return HasRowReset(setting) && RowModified(setting);
+    });
+}
+
+void ResetCategory(const dmui::SettingGroup& group)
+{
+    for (const auto& setting : group.settings)
+    {
+        if (!HasRowReset(setting)) continue;
+        // The host's reset skips disabled rows; Reset all restores them too.
+        auto row = setting;
+        row.isEnabled = {};
+        (void)dmui::ResetSettingToDefault(row);
+    }
 }
 
 void PublishOnRelease(const dmui::SettingEditEvent& edit)
@@ -255,11 +313,6 @@ dmui::SettingsActionRow& SettingsPageBuilder::Action(const FieldText& text, cons
         .label = text.label, .buttonLabel = button,
         .description = text.description ? text.description : "",
         .activate = std::move(activate), .isVisible = std::move(visible)});
-}
-
-void SettingsPageBuilder::HeaderReset(std::function<void()> reset, std::function<bool()> enabled)
-{
-    built_.headerResets.push_back({CurrentGroup().id, std::move(reset), std::move(enabled)});
 }
 
 }  // namespace fo4hdr

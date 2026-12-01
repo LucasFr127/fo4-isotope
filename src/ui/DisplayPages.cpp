@@ -451,17 +451,6 @@ struct SpektrafilmRow
     double SpektrafilmParameters::* number{};
     SliderRange range{};
     bool SpektrafilmParameters::* flag{};
-
-    [[nodiscard]] bool AtDefault(const SpektrafilmParameters& value, const SpektrafilmParameters& defaults) const noexcept
-    {
-        return number != nullptr ? value.*number == defaults.*number : value.*flag == defaults.*flag;
-    }
-
-    void Reset(SpektrafilmParameters& value, const SpektrafilmParameters& defaults) const noexcept
-    {
-        if (number != nullptr) value.*number = defaults.*number;
-        else value.*flag = defaults.*flag;
-    }
 };
 
 // A slider range that snaps to step.
@@ -547,7 +536,7 @@ constexpr std::array kScannerRows{
     SpektrafilmNumber({"black-level", "Black Level", "Target of the black correction."}, &Controls::blackLevel,
         Stepped(0.0, kMaximumSpektrafilmBlackLevel, "%.3f", 0.005))};
 
-// A group of spektrafilm's rows, reset together from its header.
+// A group of spektrafilm's rows.
 struct SpektrafilmSection
 {
     const char* group;
@@ -610,23 +599,13 @@ void AddSpektrafilmHeadroom(SettingsPageBuilder& page)
     headroom.isEnabled = [] { return !AutoHdrHeadroom(); };
 }
 
-// The sections show only while spektrafilm is selected; each header reset returns
-// its own rows to the profile's defaults, leaving Film and Print as they are.
+// The sections show only while spektrafilm is selected.
 void AddSpektrafilmSections(SettingsPageBuilder& page)
 {
     for (const auto& section : kSpektrafilmSections)
     {
         page.Group(section.group, section.label, section.expanded);
         for (const auto& row : section.rows) AddSpektrafilmRow(page, row);
-        const auto defaults = page.Defaults().toneMapperParameters.spektrafilm;
-        page.HeaderReset([rows = section.rows, defaults] {
-            auto& value = Draft().toneMapperParameters.spektrafilm;
-            for (const auto& row : rows) row.Reset(value, defaults);
-            RequestSettingsCommit();
-        }, [rows = section.rows, defaults] {
-            const auto& value = Draft().toneMapperParameters.spektrafilm;
-            return !std::ranges::all_of(rows, [&](const SpektrafilmRow& row) { return row.AtDefault(value, defaults); });
-        });
     }
 }
 

@@ -381,30 +381,18 @@ struct TableView
     bool enabled;
 };
 
-// Every row in one table, so the rows compare at a glance.
+// The table's column headers and one row each; true when a row changed.
 template <class Row, std::size_t Rows, std::size_t Columns>
-void DrawSettingsTable(const SettingsTable<Row, Rows, Columns>& table,
-    const std::array<Row, Rows>& defaults, TableView view) noexcept
+[[nodiscard]] bool DrawTableRows(const SettingsTable<Row, Rows, Columns>& table,
+    std::array<Row, Rows>& rows, const std::array<Row, Rows>& defaults) noexcept
 {
     namespace ui = dmui::ui;
     using ui::TableColumnFlags;
-    auto& client = *CurrentSettingsFrame().client;
-    auto& rows = table.rows(Draft());
-    // On a host panel like the page's other groups.
-    const ui::PanelScope panel{table.section};
-    if (!panel) return;
-    // Headings have no icon.
-    if (!client.DrawCollapsingSectionHeader(table.section, table.label, 0, view.expanded, Rows) ||
-        !view.expanded)
-        return;
-    (void)dmui::DrawStyledText(client, table.note,
-        {.tone = dmui::TextTone::kMuted, .wrapped = true});
-    const dmui::DisabledScope off{!view.enabled};
     // Padded at its outer edges like the host's settings tables, so each row's
     // Reset lines up with the Resets of the page's other rows.
     constexpr auto flags = ui::TableFlags::kRowBg | ui::TableFlags::kBordersInnerH |
         ui::TableFlags::kSizingStretchProp | ui::TableFlags::kPadOuterX;
-    if (!ui::BeginTable(table.tableId, static_cast<int>(Columns + 2), flags)) return;
+    if (!ui::BeginTable(table.tableId, static_cast<int>(Columns + 2), flags)) return false;
     ui::TableSetupColumn(table.rowHeader, TableColumnFlags::kWidthFixed, ui::GetFontSize() * 5.0F);
     for (const auto& column : table.columns)
         ui::TableSetupColumn(column.label, TableColumnFlags::kWidthStretch, 1.0F);
@@ -414,6 +402,32 @@ void DrawSettingsTable(const SettingsTable<Row, Rows, Columns>& table,
     for (std::size_t index = 0; index < Rows; ++index)
         changed |= DrawTableRow(table, index, rows[index], defaults[index]);
     ui::EndTable();
+    return changed;
+}
+
+// Every row in one table, so the rows compare at a glance.
+template <class Row, std::size_t Rows, std::size_t Columns>
+void DrawSettingsTable(const SettingsTable<Row, Rows, Columns>& table,
+    const std::array<Row, Rows>& defaults, TableView view) noexcept
+{
+    auto& client = *CurrentSettingsFrame().client;
+    auto& rows = table.rows(Draft());
+    // On a host panel like the page's other groups.
+    const dmui::ui::PanelScope panel{table.section};
+    if (!panel) return;
+    // Headings have no icon.
+    if (!client.DrawCollapsingSectionHeader(table.section, table.label, 0, view.expanded, Rows) ||
+        !view.expanded)
+        return;
+    // Like the other categories' Reset, it also restores a disabled table.
+    auto changed = DrawCategoryReset(rows != defaults);
+    if (changed) rows = defaults;
+    (void)dmui::DrawStyledText(client, table.note,
+        {.tone = dmui::TextTone::kMuted, .wrapped = true});
+    {
+        const dmui::DisabledScope off{!view.enabled};
+        changed |= DrawTableRows(table, rows, defaults);
+    }
     if (changed) RequestSettingsCommit();
 }
 

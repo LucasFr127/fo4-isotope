@@ -89,17 +89,24 @@ public:
         return row.resolveFeedback && row.resolveFeedback().has_value();
     }
 
-    // Whether a group's header Reset takes a press now, and pressing it.
+    // Whether a group shows its category Reset, whether it takes a press now,
+    // and pressing it.
+    [[nodiscard]] bool HasReset(std::string_view groupId)
+    {
+        Activate();
+        return HasCategoryReset(Group(groupId));
+    }
+
     [[nodiscard]] bool ResetEnabled(std::string_view groupId)
     {
         Activate();
-        return HeaderReset(groupId).enabled();
+        return CategoryModified(Group(groupId));
     }
 
     void PressReset(std::string_view groupId)
     {
         Activate();
-        HeaderReset(groupId).reset();
+        ResetCategory(Group(groupId));
     }
 
     HdrSettings draft;
@@ -107,14 +114,6 @@ public:
     SettingsMenuView view{};
 
 private:
-    [[nodiscard]] const GroupHeaderReset& HeaderReset(std::string_view groupId) const
-    {
-        const auto& resets = built.headerResets;
-        const auto found = std::ranges::find(resets, groupId, &GroupHeaderReset::group);
-        if (found == resets.end()) throw std::runtime_error("missing header reset " + std::string(groupId));
-        return *found;
-    }
-
     void Activate()
     {
         auto& frame = CurrentSettingsFrame();
@@ -279,22 +278,22 @@ void TestSpektrafilmRows()
     }
 }
 
-// Each section has a header reset and no reset row. A reset returns its own rows
-// to the profile's defaults, enabled only while one differs; Film, Print and the
-// other sections keep their values.
+// Each section has a category Reset and no reset row. A reset returns its own
+// rows to the profile's defaults, enabled only while one differs; Film, Print and
+// the other sections keep their values.
 void TestSpektrafilmSectionResets()
 {
     for (const bool sdr : {false, true})
     {
         TestPage toneMapping(BuildToneMappingPage, sdr);
+        toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
         for (const auto* section : {"film", "couplers", "print", "print-chemistry", "scanner"})
         {
-            FO4HDR_CHECK(!toneMapping.ResetEnabled(section));
+            FO4HDR_CHECK(toneMapping.HasReset(section) && !toneMapping.ResetEnabled(section));
             FO4HDR_CHECK(toneMapping.Group(section).actionRows.empty());
         }
         const auto defaults = toneMapping.draft.toneMapperParameters.spektrafilm;
         auto& film = toneMapping.draft.toneMapperParameters.spektrafilm;
-        toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
         film.film = SpektrafilmFilm::kodakVision3_500t;
         film.couplersActive = false;
         film.couplersAmount = 0.5;
@@ -309,6 +308,31 @@ void TestSpektrafilmSectionResets()
         FO4HDR_CHECK(film.printExposure == defaults.printExposure);
         FO4HDR_CHECK(film.film == SpektrafilmFilm::kodakVision3_500t);
     }
+}
+
+// A category with a row Reset has its own Reset; it restores the rows another row
+// disables too, and only the shown rows. Status and read-only categories have none.
+void TestCategoryResets()
+{
+    TestPage output(BuildOutputPage);
+    FO4HDR_CHECK(!output.HasReset("status") && !output.HasReset("display-info"));
+    FO4HDR_CHECK(output.HasReset("hdr") && output.HasReset("brightness"));
+
+    TestPage colors(BuildColorsPage);
+    const HdrSettings defaults{};
+    colors.draft.densityRange = 40.0;
+    FO4HDR_CHECK(!colors.Enabled("density-range") && colors.ResetEnabled("density"));
+    colors.PressReset("density");
+    FO4HDR_CHECK(colors.draft.densityRange == defaults.densityRange);
+    FO4HDR_CHECK(!colors.ResetEnabled("density"));
+
+    // GT7 is shown, so the reset leaves AgX's hidden rows as they are.
+    TestPage toneMapping(BuildToneMappingPage);
+    toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+    toneMapping.draft.toneMapperParameters.agxContrast = 2.0;
+    FO4HDR_CHECK(!toneMapping.ResetEnabled("tone-mapper-settings"));
+    toneMapping.PressReset("tone-mapper-settings");
+    FO4HDR_CHECK(toneMapping.draft.toneMapperParameters.agxContrast == 2.0);
 }
 
 // Both profiles list OpenDRT, and its rows show only while it is selected; SDR
@@ -447,6 +471,7 @@ void TestSettingsPages()
     TestOpenDrtRows();
     TestSpektrafilmRows();
     TestSpektrafilmSectionResets();
+    TestCategoryResets();
     TestDisabledDependents();
     TestResetAllReachesDisabledRows();
     TestResetAllReachesSwitchedRows();
