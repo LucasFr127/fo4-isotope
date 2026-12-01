@@ -197,6 +197,16 @@ void TestOperatorGroupLabel()
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::standard) == "AgX Settings");
 }
 
+// Under hosted HDR the host owns the white levels: their rows are hidden, not
+// disabled, and Host Paper White shows instead.
+void TestHostedWhiteRows()
+{
+    TestPage output(BuildOutputPage);
+    FO4HDR_CHECK((output.RowIds("brightness") == Ids{"display-peak", "ui-white", "video-white"}));
+    output.view.hostedHdr = true;
+    FO4HDR_CHECK((output.RowIds("brightness") == Ids{"display-peak", "host-paper-white"}));
+}
+
 // spektrafilm's five sections, in page order.
 const Ids kSpektrafilmGroups{"film", "couplers", "print", "print-chemistry", "scanner"};
 
@@ -431,6 +441,7 @@ void TestSettingsPages()
 {
     TestColorPageStructure();
     TestOperatorGroupLabel();
+    TestHostedWhiteRows();
     TestOpenDrtRows();
     TestSpektrafilmRows();
     TestSpektrafilmSectionResets();

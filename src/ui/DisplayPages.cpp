@@ -96,8 +96,8 @@ void AddPresentation(SettingsPageBuilder& page)
         &HdrInterfaceSettings::hostedPresentation, false, &HostedSwitchStatus});
 }
 
-// Under hosted HDR the host owns the menu, HUD and video brightness; their rows
-// stay visible but disabled.
+// Under hosted HDR the host owns the menu, HUD and video brightness, so their
+// rows are hidden.
 [[nodiscard]] bool OwnsWhiteLevels() noexcept { return !View().hostedHdr; }
 
 void AddBrightness(SettingsPageBuilder& page)
@@ -109,10 +109,10 @@ void AddBrightness(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> double& { return settings.displayPeakNits; });
     page.Number({"ui-white", "Menu & HUD White", "Brightness of white menus and HUD."}, kWhiteRange,
         [](HdrSettings& settings) -> double& { return settings.uiPaperWhiteNits; })
-        .isEnabled = OwnsWhiteLevels;
+        .isVisible = OwnsWhiteLevels;
     page.Number({"video-white", "Video White", "Brightness of white in videos."}, kWhiteRange,
         [](HdrSettings& settings) -> double& { return settings.videoWhiteNits; })
-        .isEnabled = OwnsWhiteLevels;
+        .isVisible = OwnsWhiteLevels;
     page.Value({"host-paper-white", "Host Paper White",
         "Community Shaders' Paper White. It sets menu and HUD brightness, not the scene's."},
         [] { dmui::ui::TextUnformatted(Nits(View().hostPaperWhiteNits).data()); })
@@ -166,7 +166,9 @@ void AddInfo(SettingsPageBuilder& page)
             Draft().uiPaperWhiteNits = std::clamp(static_cast<double>(View().display.sdrWhiteNits),
                 kMinimumUiPaperWhiteNits, kMaximumUiPaperWhiteNits);
             RequestSettingsCommit();
-        }, known(&SettingsDisplayView::sdrWhiteNits)).isEnabled = OwnsWhiteLevels;
+        }, [sdrWhiteKnown = known(&SettingsDisplayView::sdrWhiteNits)] {
+            return sdrWhiteKnown() && OwnsWhiteLevels();
+        });
 }
 
 struct OperatorControl
