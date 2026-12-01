@@ -89,18 +89,17 @@ public:
         return row.resolveFeedback && row.resolveFeedback().has_value();
     }
 
-    // Whether a group's action takes a press now, and pressing it.
-    [[nodiscard]] bool ActionEnabled(std::string_view groupId, std::string_view id)
+    // Whether a group's header Reset takes a press now, and pressing it.
+    [[nodiscard]] bool ResetEnabled(std::string_view groupId)
     {
         Activate();
-        const auto& action = ActionRow(groupId, id);
-        return !action.isEnabled || action.isEnabled();
+        return HeaderReset(groupId).enabled();
     }
 
-    void Press(std::string_view groupId, std::string_view id)
+    void PressReset(std::string_view groupId)
     {
         Activate();
-        ActionRow(groupId, id).activate();
+        HeaderReset(groupId).reset();
     }
 
     HdrSettings draft;
@@ -108,11 +107,11 @@ public:
     SettingsMenuView view{};
 
 private:
-    [[nodiscard]] const dmui::SettingsActionRow& ActionRow(std::string_view groupId, std::string_view id) const
+    [[nodiscard]] const GroupHeaderReset& HeaderReset(std::string_view groupId) const
     {
-        const auto& actions = Group(groupId).actionRows;
-        const auto found = std::ranges::find(actions, id, &dmui::SettingsActionRow::id);
-        if (found == actions.end()) throw std::runtime_error("missing action " + std::string(id));
+        const auto& resets = built.headerResets;
+        const auto found = std::ranges::find(resets, groupId, &GroupHeaderReset::group);
+        if (found == resets.end()) throw std::runtime_error("missing header reset " + std::string(groupId));
         return *found;
     }
 
@@ -268,28 +267,33 @@ void TestSpektrafilmRows()
     }
 }
 
-// A section's reset returns its own rows to the profile's defaults, enabled only
-// while one differs; Film, Print and the other sections keep their values.
+// Each section has a header reset and no reset row. A reset returns its own rows
+// to the profile's defaults, enabled only while one differs; Film, Print and the
+// other sections keep their values.
 void TestSpektrafilmSectionResets()
 {
     for (const bool sdr : {false, true})
     {
         TestPage toneMapping(BuildToneMappingPage, sdr);
+        for (const auto* section : {"film", "couplers", "print", "print-chemistry", "scanner"})
+        {
+            FO4HDR_CHECK(!toneMapping.ResetEnabled(section));
+            FO4HDR_CHECK(toneMapping.Group(section).actionRows.empty());
+        }
         const auto defaults = toneMapping.draft.toneMapperParameters.spektrafilm;
         auto& film = toneMapping.draft.toneMapperParameters.spektrafilm;
         toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
-        FO4HDR_CHECK(!toneMapping.ActionEnabled("couplers", "reset-couplers"));
         film.film = SpektrafilmFilm::kodakVision3_500t;
         film.couplersActive = false;
         film.couplersAmount = 0.5;
         film.printExposure = 1.5;
-        FO4HDR_CHECK(toneMapping.ActionEnabled("couplers", "reset-couplers"));
-        toneMapping.Press("couplers", "reset-couplers");
+        FO4HDR_CHECK(toneMapping.ResetEnabled("couplers"));
+        toneMapping.PressReset("couplers");
         FO4HDR_CHECK(film.couplersActive == defaults.couplersActive);
         FO4HDR_CHECK(film.couplersAmount == defaults.couplersAmount);
         FO4HDR_CHECK(film.film == SpektrafilmFilm::kodakVision3_500t && film.printExposure == 1.5);
-        FO4HDR_CHECK(!toneMapping.ActionEnabled("couplers", "reset-couplers"));
-        toneMapping.Press("print", "reset-print");
+        FO4HDR_CHECK(!toneMapping.ResetEnabled("couplers"));
+        toneMapping.PressReset("print");
         FO4HDR_CHECK(film.printExposure == defaults.printExposure);
         FO4HDR_CHECK(film.film == SpektrafilmFilm::kodakVision3_500t);
     }

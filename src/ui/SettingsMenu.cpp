@@ -111,12 +111,32 @@ namespace declarative = dmui::setting_detail;
     return table.End();
 }
 
+// The group's Reset on its own line under the heading, where the host's settings
+// table puts each row's Reset: at its right, inside the table's outer cell padding.
+[[nodiscard]] bool DrawGroupReset(dmui::Client& client, const GroupHeaderReset& reset)
+{
+    namespace ui = dmui::ui;
+    const auto style = client.GetStyleMetrics();
+    if (!style) return false;
+    const auto start = ui::GetCursorScreenPos();
+    const auto right = start.x + ui::GetContentRegionAvail().x - style->cellPadding.x;
+    const auto enabled = reset.enabled();
+    const auto pressed = DrawResetButton({right - ResetButtonWidth(), start.y}, enabled,
+        enabled ? "Returns this section's settings to their defaults." :
+                  "This section already uses its defaults.");
+    // The button keeps the cursor where it was, so the line is taken here.
+    ui::SetCursorScreenPos(start);
+    ui::Dummy({0.0F, ui::GetFrameHeight()});
+    if (pressed) reset.reset();
+    return true;
+}
+
 // One group on a host panel, the surface DMUI pages frame their sections with.
 // The host spaces stacked panels, so unlike its own group draw this ends without
 // a section gap. shortcut: repeats the API's declarative group draw around a
 // panel; drop it once declarative groups can be framed.
 [[nodiscard]] bool DrawFramedGroup(dmui::Client& client, dmui::SettingGroup& group,
-    const dmui::SettingFilter& filter)
+    const dmui::SettingFilter& filter, const GroupHeaderReset* reset)
 {
     const auto rows = declarative::MatchingRows(group, filter);
     if (rows.empty()) return true;
@@ -126,18 +146,26 @@ namespace declarative = dmui::setting_detail;
     if (!client.DrawCollapsingSectionHeader(group.id.c_str(), group.label.c_str(), group.glyph,
             group.expanded, declarative::MatchingContentCount(rows)))
         return false;
-    return !group.expanded || DrawGroupTable(client, group.id, rows);
+    if (!group.expanded) return true;
+    if (reset != nullptr && !DrawGroupReset(client, *reset)) return false;
+    return DrawGroupTable(client, group.id, rows);
 }
 
-// dmui::SettingsPage::Draw with each group framed.
-void DrawFramedPage(dmui::Client& client, dmui::SettingsPage& page)
+// dmui::SettingsPage::Draw with each group framed and its header reset, if any.
+void DrawFramedPage(dmui::Client& client, BuiltSettingsPage& built)
 {
+    auto& page = built.page;
     if (page.prepare) page.prepare();
     if (page.prepareView) page.prepareView(page);
     if (!declarative::DrawPageHeader(client, page) || !declarative::DrawPageNotes(client, page))
         return;
+    const auto& resets = built.headerResets;
     for (auto& group : page.groups)
-        if (!DrawFramedGroup(client, group, page.filter)) return;
+    {
+        const auto reset = std::ranges::find(resets, group.id, &GroupHeaderReset::group);
+        if (!DrawFramedGroup(client, group, page.filter, reset == resets.end() ? nullptr : &*reset))
+            return;
+    }
 }
 
 // A page is built for the profile the renderer draws and rebuilt when that changes.
@@ -175,7 +203,7 @@ void DrawPage()
         Build(builder);
         profilePage.sdr = g_state.sdrProfile;
     }
-    DrawFramedPage(client, built.page);
+    DrawFramedPage(client, built);
     if (built.drawAfter) built.drawAfter();
     frame.view = nullptr;
 }

@@ -74,6 +74,21 @@ void RequestSettingsCommit() noexcept
     if (g_frame.commitRequested != nullptr) *g_frame.commitRequested = true;
 }
 
+float ResetButtonWidth() noexcept
+{
+    // Host rows size their Reset to the frame height.
+    const auto height = dmui::ui::GetFrameHeight();
+    return g_frame.client->SettingsActionButtonWidth(DMUI_SETTINGS_ACTION_RESET, "Reset", height)
+        .value_or(height);
+}
+
+bool DrawResetButton(dmui::ui::Vec2 origin, bool enabled, const char* tooltip) noexcept
+{
+    return g_frame.client->DrawSettingsActionButton("##reset", origin,
+        {ResetButtonWidth(), dmui::ui::GetFrameHeight()}, DMUI_SETTINGS_ACTION_RESET, "Reset",
+        tooltip, enabled).value_or(false);
+}
+
 void PublishOnRelease(const dmui::SettingEditEvent& edit)
 {
     if (edit.completed) RequestSettingsCommit();
@@ -140,10 +155,15 @@ void SettingsPageBuilder::Status(std::function<StatusList()> messages)
     Messages(std::move(messages));
 }
 
-dmui::SettingDescriptor& SettingsPageBuilder::Add(dmui::SettingDescriptor setting)
+dmui::SettingGroup& SettingsPageBuilder::CurrentGroup()
 {
     if (page_.groups.empty()) Group("settings", "Settings", "sliders");
-    auto& settings = page_.groups.back().settings;
+    return page_.groups.back();
+}
+
+dmui::SettingDescriptor& SettingsPageBuilder::Add(dmui::SettingDescriptor setting)
+{
+    auto& settings = CurrentGroup().settings;
     settings.push_back(std::move(setting));
     return settings.back();
 }
@@ -235,11 +255,15 @@ void SettingsPageBuilder::Messages(std::function<StatusList()> messages)
 dmui::SettingsActionRow& SettingsPageBuilder::Action(const FieldText& text, const char* button,
     std::function<void()> activate, std::function<bool()> visible)
 {
-    if (page_.groups.empty()) Group("settings", "Settings", "sliders");
-    return page_.groups.back().actionRows.emplace_back(dmui::SettingsActionRow{.id = text.id,
+    return CurrentGroup().actionRows.emplace_back(dmui::SettingsActionRow{.id = text.id,
         .label = text.label, .buttonLabel = button,
         .description = text.description ? text.description : "",
         .activate = std::move(activate), .isVisible = std::move(visible)});
+}
+
+void SettingsPageBuilder::HeaderReset(std::function<void()> reset, std::function<bool()> enabled)
+{
+    built_.headerResets.push_back({CurrentGroup().id, std::move(reset), std::move(enabled)});
 }
 
 }  // namespace fo4hdr

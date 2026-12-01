@@ -363,13 +363,13 @@ template <class Row, std::size_t Rows, std::size_t Columns>
         ui::PopID();
     }
     (void)ui::TableNextColumn();
+    const auto enabled = row != defaults;
+    if (DrawResetButton(ui::GetCursorScreenPos(), enabled,
+            enabled ? "Returns this row's settings to their defaults." :
+                      "This row already uses its defaults."))
     {
-        const dmui::DisabledScope unchanged{row == defaults};
-        if (ui::Button("Reset"))
-        {
-            row = defaults;
-            changed = true;
-        }
+        row = defaults;
+        changed = true;
     }
     ui::PopID();
     return changed;
@@ -402,13 +402,15 @@ void DrawSettingsTable(const SettingsTable<Row, Rows, Columns>& table,
     (void)dmui::DrawStyledText(client, table.note,
         {.tone = dmui::TextTone::kMuted, .wrapped = true});
     const dmui::DisabledScope off{!view.enabled};
+    // Padded at its outer edges like the host's settings tables, so each row's
+    // Reset lines up with the Resets of the page's other rows.
     constexpr auto flags = ui::TableFlags::kRowBg | ui::TableFlags::kBordersInnerH |
-        ui::TableFlags::kSizingStretchProp;
+        ui::TableFlags::kSizingStretchProp | ui::TableFlags::kPadOuterX;
     if (!ui::BeginTable(table.tableId, static_cast<int>(Columns + 2), flags)) return;
     ui::TableSetupColumn(table.rowHeader, TableColumnFlags::kWidthFixed, ui::GetFontSize() * 5.0F);
     for (const auto& column : table.columns)
         ui::TableSetupColumn(column.label, TableColumnFlags::kWidthStretch, 1.0F);
-    ui::TableSetupColumn("##reset", TableColumnFlags::kWidthFixed, ui::GetFontSize() * 4.0F);
+    ui::TableSetupColumn("##reset", TableColumnFlags::kWidthFixed, ResetButtonWidth());
     ui::TableHeadersRow();
     bool changed{};
     for (std::size_t index = 0; index < Rows; ++index)

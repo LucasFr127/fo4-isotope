@@ -81,12 +81,23 @@ struct ChoiceEntry
     const char* label;
 };
 
+// A Reset at the right of a group's header, for every row of that group.
+struct GroupHeaderReset
+{
+    std::string group;
+    std::function<void()> reset;
+    // Whether a row differs from its default.
+    std::function<bool()> enabled;
+};
+
 // One page as its builder made it: the part the host draws, how Revert restores
-// it, and an editable view the page draws itself after the host's rows.
+// it, the groups' header resets, and an editable view the page draws itself after
+// the host's rows.
 struct BuiltSettingsPage
 {
     dmui::SettingsPage page;
     std::vector<std::function<void()>> reverts;
+    std::vector<GroupHeaderReset> headerResets;
     std::function<void()> drawAfter;
 };
 
@@ -127,8 +138,11 @@ public:
     void Messages(std::function<StatusList()> messages);
     dmui::SettingsActionRow& Action(const FieldText& text, const char* button,
         std::function<void()> activate, std::function<bool()> visible = {});
+    // A Reset at the right of the current group's header.
+    void HeaderReset(std::function<void()> reset, std::function<bool()> enabled);
 
 private:
+    dmui::SettingGroup& CurrentGroup();
     dmui::SettingDescriptor& Add(dmui::SettingDescriptor setting);
 
     BuiltSettingsPage& built_;
@@ -144,6 +158,11 @@ private:
         severity == StatusSeverity::warning ? dmui::FieldFeedbackSeverity::kWarning :
         dmui::FieldFeedbackSeverity::kInfo;
 }
+
+// The host's row Reset button, its icon and size, for Resets the pages draw
+// themselves: its width, and drawing it at origin; true when pressed.
+[[nodiscard]] float ResetButtonWidth() noexcept;
+[[nodiscard]] bool DrawResetButton(dmui::ui::Vec2 origin, bool enabled, const char* tooltip) noexcept;
 
 // Commits once an edit completes, the slider's release or a click.
 void PublishOnRelease(const dmui::SettingEditEvent& edit);

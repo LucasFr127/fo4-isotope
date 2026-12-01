@@ -541,7 +541,7 @@ constexpr std::array kScannerRows{
     SpektrafilmNumber({"black-level", "Black Level", "Target of the black correction."}, &Controls::blackLevel,
         Stepped(0.0, kMaximumSpektrafilmBlackLevel, "%.3f", 0.005))};
 
-// A group of spektrafilm's rows and the row that resets them.
+// A group of spektrafilm's rows, reset together from its header.
 struct SpektrafilmSection
 {
     const char* group;
@@ -549,19 +549,14 @@ struct SpektrafilmSection
     const char* icon;
     bool expanded;
     std::span<const SpektrafilmRow> rows;
-    FieldText reset;
 };
 
-constexpr auto kResetSectionDescription = "Returns this section's settings to their defaults.";
 constexpr std::array<SpektrafilmSection, 5> kSpektrafilmSections{{
-    {"film", "Film", "film-strip", true, kFilmRows, {"reset-film", "Reset Film", kResetSectionDescription}},
-    {"couplers", "Couplers", "intersect", true, kCouplerRows,
-        {"reset-couplers", "Reset Couplers", kResetSectionDescription}},
-    {"print", "Print", "image", true, kPrintRows, {"reset-print", "Reset Print", kResetSectionDescription}},
-    {"print-chemistry", "Advanced Print Chemistry", "flask", false, kChemistryRows,
-        {"reset-print-chemistry", "Reset Advanced Print Chemistry", kResetSectionDescription}},
-    {"scanner", "Scanner", "scan", true, kScannerRows,
-        {"reset-scanner", "Reset Scanner", kResetSectionDescription}}}};
+    {"film", "Film", "film-strip", true, kFilmRows},
+    {"couplers", "Couplers", "intersect", true, kCouplerRows},
+    {"print", "Print", "image", true, kPrintRows},
+    {"print-chemistry", "Advanced Print Chemistry", "flask", false, kChemistryRows},
+    {"scanner", "Scanner", "scan", true, kScannerRows}}};
 
 void AddSpektrafilmRow(SettingsPageBuilder& page, const SpektrafilmRow& row)
 {
@@ -610,8 +605,8 @@ void AddSpektrafilmHeadroom(SettingsPageBuilder& page)
     headroom.isEnabled = [] { return !AutoHdrHeadroom(); };
 }
 
-// The sections show only while spektrafilm is selected; each reset returns its
-// own rows to the profile's defaults, leaving Film and Print as they are.
+// The sections show only while spektrafilm is selected; each header reset returns
+// its own rows to the profile's defaults, leaving Film and Print as they are.
 void AddSpektrafilmSections(SettingsPageBuilder& page)
 {
     for (const auto& section : kSpektrafilmSections)
@@ -619,14 +614,14 @@ void AddSpektrafilmSections(SettingsPageBuilder& page)
         page.Group(section.group, section.label, section.icon, section.expanded);
         for (const auto& row : section.rows) AddSpektrafilmRow(page, row);
         const auto defaults = page.Defaults().toneMapperParameters.spektrafilm;
-        page.Action(section.reset, "Reset", [rows = section.rows, defaults] {
+        page.HeaderReset([rows = section.rows, defaults] {
             auto& value = Draft().toneMapperParameters.spektrafilm;
             for (const auto& row : rows) row.Reset(value, defaults);
             RequestSettingsCommit();
-        }, SpektrafilmSelected).isEnabled = [rows = section.rows, defaults] {
+        }, [rows = section.rows, defaults] {
             const auto& value = Draft().toneMapperParameters.spektrafilm;
             return !std::ranges::all_of(rows, [&](const SpektrafilmRow& row) { return row.AtDefault(value, defaults); });
-        };
+        });
     }
 }
 
