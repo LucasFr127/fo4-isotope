@@ -45,7 +45,7 @@ void AddTextRow(SettingsPageBuilder& page, const FieldText& text, const char* (*
 
 void AddStatusRows(SettingsPageBuilder& page)
 {
-    page.Group("renderer-state", "Renderer State");
+    page.Group("renderer-state", "Renderer State", "cpu");
     AddTextRow(page, {"output", "Output"}, []() -> const char* {
         const auto& view = View();
         // SDR mode yields while Community Shaders shows HDR with its own tone mapping.
@@ -104,7 +104,7 @@ void AddStatusRows(SettingsPageBuilder& page)
 
 void AddExposure(SettingsPageBuilder& page)
 {
-    page.Group("exposure", "Exposure");
+    page.Group("exposure", "Exposure", "aperture");
     auto& lock = page.Custom(SessionSwitch({"exposure-lock", "Lock Vanilla Exposure",
         "Holds the qualified GPU exposure so gameplay can be compared. Session only; "
         "focus loss, loading or HDR retirement releases it."},
@@ -166,7 +166,7 @@ void CopyPipboyReport() noexcept
 
 void AddPipboy(SettingsPageBuilder& page)
 {
-    page.Group("pipboy", "Pip-Boy");
+    page.Group("pipboy", "Pip-Boy", "device-mobile");
     (void)page.Custom(SessionSwitch({"pipboy-observation", "Observe Pip-Boy Screen",
         "Records Pip-Boy shader and resource lineage without changing color. Session only."},
         [] { return View().pipboy.state.requested; },

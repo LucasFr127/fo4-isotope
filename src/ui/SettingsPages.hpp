@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <span>
@@ -109,7 +110,7 @@ public:
     void BeforeEachDraw(std::function<void(dmui::SettingsPage&)> prepare);
 
     // Starts a group; the rows added next belong to it.
-    void Group(const char* id, const char* label, bool expanded = true);
+    void Group(const char* id, const char* label, const char* icon, bool expanded = true);
     // A Status group with the page's messages and the shared problems.
     void Status(std::function<StatusList()> messages = {});
     // A returned row stays valid until the next row is added.
@@ -150,6 +151,19 @@ private:
 // themselves: its width, and drawing it at origin; true when pressed.
 [[nodiscard]] float ResetButtonWidth() noexcept;
 [[nodiscard]] bool DrawResetButton(dmui::ui::Vec2 origin, bool enabled, const char* tooltip) noexcept;
+// What a category's heading names: its key, title and icon.
+struct CategoryTitle
+{
+    const char* key;
+    const char* label;
+    char32_t glyph;
+};
+
+// A category's heading: the host's collapsing heading with the category's icon
+// at its left, inset like the Reset at its right, and an empty column as wide at
+// the right so the title stays centered; false when the host refused it.
+[[nodiscard]] bool DrawCategoryHeading(const CategoryTitle& title, bool& expanded,
+    std::size_t count) noexcept;
 // A category's Reset, on its own line under the heading at the x the host's
 // settings table gives each row's Reset; true when pressed.
 [[nodiscard]] bool DrawCategoryReset(bool enabled) noexcept;

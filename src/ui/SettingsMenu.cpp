@@ -112,7 +112,7 @@ namespace declarative = dmui::setting_detail;
 }
 
 // One group on a host panel, the surface DMUI pages frame their sections with,
-// with its category Reset when it has one. The host spaces stacked panels, so
+// with its category heading and Reset. The host spaces stacked panels, so
 // unlike its own group draw this ends without a section gap. shortcut: repeats
 // the API's declarative group draw around a panel; drop it once declarative
 // groups can be framed.
@@ -123,9 +123,8 @@ namespace declarative = dmui::setting_detail;
     if (rows.empty()) return true;
     const dmui::ui::PanelScope panel{group.id.c_str()};
     if (!panel) return true;
-    // Headings have no icon.
-    if (!client.DrawCollapsingSectionHeader(group.id.c_str(), group.label.c_str(), 0,
-            group.expanded, declarative::MatchingContentCount(rows)))
+    if (!DrawCategoryHeading({group.id.c_str(), group.label.c_str(), group.glyph}, group.expanded,
+            declarative::MatchingContentCount(rows)))
         return false;
     if (!group.expanded) return true;
     if (HasCategoryReset(group) && DrawCategoryReset(CategoryModified(group))) ResetCategory(group);

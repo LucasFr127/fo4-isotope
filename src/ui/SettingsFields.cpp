@@ -67,6 +67,29 @@ void ForEachMessage(const StatusList& messages, Visit&& visit)
                                 !dmui::IsSettingDefault(setting, setting.binding.get());
 }
 
+// The host's icons are Phosphor private-use code points, three bytes in UTF-8.
+[[nodiscard]] std::array<char, 4> IconText(char32_t glyph) noexcept
+{
+    return {static_cast<char>(0xE0 | (glyph >> 12)),
+        static_cast<char>(0x80 | ((glyph >> 6) & 0x3F)), static_cast<char>(0x80 | (glyph & 0x3F)),
+        '\0'};
+}
+
+// A category's icon centered in its box, dimmed like a collapsed heading.
+// shortcut: draws in the accent, the host's default icon color; follow the host's
+// icon color setting once the API reports it.
+void DrawCategoryIcon(char32_t glyph, dmui::ui::Vec2 origin, dmui::ui::Vec2 box, bool open) noexcept
+{
+    namespace ui = dmui::ui;
+    namespace glyphs = DearModdingUI::PhosphorGlyph;
+    if (glyph < glyphs::kFirstPrivateUse || glyph > glyphs::kLastPrivateUse) return;
+    const auto text = IconText(glyph);
+    const auto size = ui::CalcTextSize(text.data());
+    const ui::Vec2 position{origin.x + (box.x - size.x) * 0.5F, origin.y + (box.y - size.y) * 0.5F};
+    ui::WindowDrawList().AddText(position,
+        ui::GetColorU32(&DMUI_ThemeColors::accent, open ? 1.0F : 0.7F), text.data());
+}
+
 [[nodiscard]] dmui::SettingDescriptor Describe(const FieldText& text)
 {
     // applyTiming keeps its default: kImmediate only appends "Applies now.", which live edits don't need.
@@ -103,6 +126,35 @@ bool DrawResetButton(dmui::ui::Vec2 origin, bool enabled, const char* tooltip) n
     return g_frame.client->DrawSettingsActionButton("##reset", origin,
         {ResetButtonWidth(), dmui::ui::GetFrameHeight()}, DMUI_SETTINGS_ACTION_RESET, "Reset",
         tooltip, enabled).value_or(false);
+}
+
+// The heading is drawn first, so its hover fill stays under the icon.
+bool DrawCategoryHeading(const CategoryTitle& title, bool& expanded, std::size_t count) noexcept
+{
+    namespace ui = dmui::ui;
+    auto& client = *g_frame.client;
+    const auto style = client.GetStyleMetrics();
+    if (!style) return false;
+    const auto width = ResetButtonWidth();
+    // No row padding keeps the heading at the panel's top; the outer padding
+    // insets the icon as the host's settings table insets each row's Reset.
+    ui::PushStyleVar(ui::StyleVar::kCellPadding, ui::Vec2{style->cellPadding.x, 0.0F});
+    const auto open = ui::BeginTable("##heading", 3, ui::TableFlags::kPadOuterX);
+    ui::PopStyleVar();
+    if (!open) return true;
+    ui::TableSetupColumn("##icon", ui::TableColumnFlags::kWidthFixed, width);
+    ui::TableSetupColumn("##title", ui::TableColumnFlags::kWidthStretch);
+    ui::TableSetupColumn("##balance", ui::TableColumnFlags::kWidthFixed, width);
+    ui::TableNextRow();
+    (void)ui::TableSetColumnIndex(1);
+    const auto top = ui::GetCursorScreenPos().y;
+    const auto drawn =
+        client.DrawCollapsingSectionHeader(title.key, title.label, 0, expanded, count);
+    const auto height = ui::GetCursorScreenPos().y - top - style->itemSpacing.y;
+    (void)ui::TableSetColumnIndex(0);
+    DrawCategoryIcon(title.glyph, {ui::GetCursorScreenPos().x, top}, {width, height}, expanded);
+    ui::EndTable();
+    return drawn;
 }
 
 // The host's settings table puts each row's Reset at its right, inside the
@@ -198,20 +250,24 @@ void SettingsPageBuilder::BeforeEachDraw(std::function<void(dmui::SettingsPage&)
     page_.prepareView = std::move(prepare);
 }
 
-void SettingsPageBuilder::Group(const char* id, const char* label, bool expanded)
+void SettingsPageBuilder::Group(const char* id, const char* label, const char* icon, bool expanded)
 {
-    page_.groups.push_back({.id = id, .label = label, .expanded = expanded});
+    dmui::SettingGroup group{.id = id, .label = label, .expanded = expanded};
+    // The host's glyph for the icon name, drawn at the heading's left.
+    if (g_frame.client != nullptr)
+        group.glyph = g_frame.client->ResolveIconGlyph(label, icon).value_or(0);
+    page_.groups.push_back(std::move(group));
 }
 
 void SettingsPageBuilder::Status(std::function<StatusList()> messages)
 {
-    Group("status", "Status");
+    Group("status", "Status", "info");
     Messages(std::move(messages));
 }
 
 dmui::SettingGroup& SettingsPageBuilder::CurrentGroup()
 {
-    if (page_.groups.empty()) Group("settings", "Settings");
+    if (page_.groups.empty()) Group("settings", "Settings", "sliders");
     return page_.groups.back();
 }
 

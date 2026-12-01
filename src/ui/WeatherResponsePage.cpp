@@ -36,6 +36,7 @@ struct ChannelText
 {
     const char* group;
     const char* name;
+    const char* icon;
     const char* advancedGroup;
     const char* advancedLabel;
     const char* base;
@@ -47,14 +48,14 @@ struct ChannelText
     ChannelField channel;
 };
 
-constexpr ChannelText kLuminance{"luminance", "Luminance", "advanced-luminance", "Advanced Luminance",
+constexpr ChannelText kLuminance{"luminance", "Luminance", "sun", "advanced-luminance", "Advanced Luminance",
     "luminance-base", "luminance-gain", "luminance-minimum", "luminance-maximum",
     "luminance-intercept",
     {"luminance-sunlight", "luminance-glare", "luminance-ambient", "luminance-color-change"},
     [](HdrSettings& settings) -> WeatherGradeChannel& {
         return settings.weatherGradeResponse.luminance;
     }};
-constexpr ChannelText kColor{"color", "Color", "advanced-color", "Advanced Color",
+constexpr ChannelText kColor{"color", "Color", "palette", "advanced-color", "Advanced Color",
     "color-base", "color-gain", "color-minimum", "color-maximum", "color-intercept",
     {"color-sunlight", "color-glare", "color-ambient", "color-color-change"},
     [](HdrSettings& settings) -> WeatherGradeChannel& {
@@ -87,7 +88,7 @@ void Bound(dmui::SettingDescriptor& setting, ChannelField channel, bool minimum)
 
 void AddChannel(SettingsPageBuilder& page, const ChannelText& text)
 {
-    page.Group(text.group, text.name);
+    page.Group(text.group, text.name, text.icon);
     (void)page.Number({text.base, "Baseline",
         "Response at 0x Response Amount. 100% keeps the full vanilla response."},
         {0.0, 100.0, "%.1f%%"}, ChannelValue(text.channel, &WeatherGradeChannel::base));
@@ -101,7 +102,7 @@ void AddChannel(SettingsPageBuilder& page, const ChannelText& text)
 
 void AddAdvancedChannel(SettingsPageBuilder& page, const ChannelText& text, bool explain)
 {
-    page.Group(text.advancedGroup, text.advancedLabel, false);
+    page.Group(text.advancedGroup, text.advancedLabel, "wrench", false);
     if (explain)
         page.Note("formula", "Retention = Baseline + Response Amount x (formula - 100), "
             "kept between Minimum and Maximum Retention.");
@@ -227,7 +228,7 @@ void DrawContributors() noexcept
 // The current scene's state, with its explanation as the row's feedback.
 void AddStatus(SettingsPageBuilder& page)
 {
-    page.Group("status", "Status");
+    page.Group("status", "Status", "info");
     page.Value({"current-scene", "Current Scene",
         "Whether the weather response reaches the current scene's color grading."}, [] {
             const auto scene = WeatherResponseStatus(Response(), ResponseActive());
@@ -259,7 +260,7 @@ void AddStatus(SettingsPageBuilder& page)
 // While an SDR operator holds the response on, the switch shows on and cannot change.
 void AddEnabled(SettingsPageBuilder& page)
 {
-    page.Group("master", "Master");
+    page.Group("master", "Master", "faders");
     auto& enabled = page.Toggle({"weather-enabled", "Enabled",
         "Sets the grade's luminance and color response per weather ImageSpace. "
         "Other scenes use the Fallback Grade settings. When off, only Grade Luminance and "
@@ -288,7 +289,7 @@ void BuildWeatherResponsePage(SettingsPageBuilder& page)
     AddChannel(page, kColor);
     AddAdvancedChannel(page, kLuminance, true);
     AddAdvancedChannel(page, kColor, false);
-    page.Group("contributors", "Current Contributors", false);
+    page.Group("contributors", "Current Contributors", "list", false);
     page.Value({"contributors-table", ""}, DrawContributors).presentation = {
         dmui::RowPresentation::LabelMode::kHidden, dmui::RowPresentation::Layout::kFullSpan};
 }
