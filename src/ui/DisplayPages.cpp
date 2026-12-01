@@ -80,7 +80,7 @@ void AddRestartSwitch(SettingsPageBuilder& page, const RestartSwitch& control)
 
 void AddHdrRequest(SettingsPageBuilder& page)
 {
-    page.Group("hdr", "HDR", "circle-half");
+    page.Group("hdr", "HDR");
     AddRestartSwitch(page, {{"hdr-enabled", "Enable HDR",
         "Uses HDR10 output on an HDR display with Windows HDR on. Applies after a restart."},
         &HdrInterfaceSettings::hdrEnabled, true, &HdrSwitchStatus});
@@ -88,7 +88,7 @@ void AddHdrRequest(SettingsPageBuilder& page)
 
 void AddPresentation(SettingsPageBuilder& page)
 {
-    page.Group("presentation", "Presentation", "monitor-play");
+    page.Group("presentation", "Presentation");
     AddRestartSwitch(page, {{"hosted-presentation", "Hosted Presentation",
         "Lets Community Shaders present the game, including HDR output, upscaling and "
         "frame generation. Isotope applies its tone mapping and color settings. "
@@ -102,7 +102,7 @@ void AddPresentation(SettingsPageBuilder& page)
 
 void AddBrightness(SettingsPageBuilder& page)
 {
-    page.Group("brightness", "Brightness", "sun");
+    page.Group("brightness", "Brightness");
     (void)page.Number({"display-peak", "Peak Brightness",
         "The brightest level highlights reach. Match your display's HDR peak."},
         {kMinimumDisplayPeakNits, kMaximumDisplayPeakNits, "%.0f nits"},
@@ -138,7 +138,7 @@ void DrawDisplayName() noexcept
 // Reported values are references; the actions copy them into the brightness settings.
 void AddInfo(SettingsPageBuilder& page)
 {
-    page.Group("display-info", "Display Info", "info");
+    page.Group("display-info", "Display Info");
     (void)page.Value({"display-name", "Display Name", kDisplayDescription}, DrawDisplayName);
     const auto reported = [](float SettingsDisplayView::* nits) {
         return [nits] { dmui::ui::TextUnformatted(Nits(View().display.*nits).data()); };
@@ -368,7 +368,7 @@ void AddOpenDrtSettings(SettingsPageBuilder& page)
 void AddToneMapperSettings(SettingsPageBuilder& page)
 {
     const auto sdr = page.Sdr();
-    page.Group("tone-mapper-settings", "Settings", "sliders-horizontal");
+    page.Group("tone-mapper-settings", "Settings");
     page.BeforeEachDraw(LabelToneMapperSettings);
     AddOperatorControl(page, aces2, {{"aces-look-intensity", "Look Intensity",
         "Strength of the ACES 2 contrast look. 0% removes it."},
@@ -548,17 +548,16 @@ struct SpektrafilmSection
 {
     const char* group;
     const char* label;
-    const char* icon;
     bool expanded;
     std::span<const SpektrafilmRow> rows;
 };
 
 constexpr std::array<SpektrafilmSection, 5> kSpektrafilmSections{{
-    {"film", "Film", "film-strip", true, kFilmRows},
-    {"couplers", "Couplers", "intersect", true, kCouplerRows},
-    {"print", "Print", "image", true, kPrintRows},
-    {"print-chemistry", "Advanced Print Chemistry", "flask", false, kChemistryRows},
-    {"scanner", "Scanner", "scan", true, kScannerRows}}};
+    {"film", "Film", true, kFilmRows},
+    {"couplers", "Couplers", true, kCouplerRows},
+    {"print", "Print", true, kPrintRows},
+    {"print-chemistry", "Advanced Print Chemistry", false, kChemistryRows},
+    {"scanner", "Scanner", true, kScannerRows}}};
 
 void AddSpektrafilmRow(SettingsPageBuilder& page, const SpektrafilmRow& row)
 {
@@ -613,7 +612,7 @@ void AddSpektrafilmSections(SettingsPageBuilder& page)
 {
     for (const auto& section : kSpektrafilmSections)
     {
-        page.Group(section.group, section.label, section.icon, section.expanded);
+        page.Group(section.group, section.label, section.expanded);
         for (const auto& row : section.rows) AddSpektrafilmRow(page, row);
         const auto defaults = page.Defaults().toneMapperParameters.spektrafilm;
         page.HeaderReset([rows = section.rows, defaults] {
@@ -731,7 +730,7 @@ void AddUnavailableLook(SettingsPageBuilder& page)
 void AddToneMapper(SettingsPageBuilder& page)
 {
     const auto sdr = page.Sdr();
-    page.Group("tone-mapper", "Tone Mapper", "chart-line");
+    page.Group("tone-mapper", "Tone Mapper");
     const std::span<const ChoiceEntry<ProductionToneMapperAlgorithm>> entries{kToneMappers};
     page.Choice<ProductionToneMapperAlgorithm>({"method", "Method", sdr ?
         "Vanilla keeps the game's curve; ACES 2, AgX, GT7, OpenDRT and spektrafilm replace it." :
@@ -758,7 +757,7 @@ constexpr std::array<ChoiceEntry<RenderPrecision>, 3> kRenderPrecisions{{
 // Like Enable HDR, an interface draft: saved now, applied at the next game start.
 void AddRenderPrecision(SettingsPageBuilder& page)
 {
-    page.Group("hdr", "HDR", "gradient");
+    page.Group("hdr", "HDR");
     const std::span<const ChoiceEntry<RenderPrecision>> entries{kRenderPrecisions};
     dmui::ChoiceSettingControl control;
     for (const auto& entry : entries) control.options.push_back({entry.key, entry.label});

@@ -142,8 +142,8 @@ namespace declarative = dmui::setting_detail;
     if (rows.empty()) return true;
     const dmui::ui::PanelScope panel{group.id.c_str()};
     if (!panel) return true;
-    // The builder resolves each group's icon, so zero draws none.
-    if (!client.DrawCollapsingSectionHeader(group.id.c_str(), group.label.c_str(), group.glyph,
+    // Headings have no icon.
+    if (!client.DrawCollapsingSectionHeader(group.id.c_str(), group.label.c_str(), 0,
             group.expanded, declarative::MatchingContentCount(rows)))
         return false;
     if (!group.expanded) return true;

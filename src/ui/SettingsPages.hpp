@@ -120,7 +120,7 @@ public:
     void BeforeEachDraw(std::function<void(dmui::SettingsPage&)> prepare);
 
     // Starts a group; the rows added next belong to it.
-    void Group(const char* id, const char* label, const char* icon, bool expanded = true);
+    void Group(const char* id, const char* label, bool expanded = true);
     // A Status group with the page's messages and the shared problems.
     void Status(std::function<StatusList()> messages = {});
     // A returned row stays valid until the next row is added.

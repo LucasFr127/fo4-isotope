@@ -162,9 +162,9 @@ void AddImageControls(SettingsPageBuilder& page, const std::array<ImageControl, 
 
 void AddGradeStrengths(SettingsPageBuilder& page)
 {
-    page.Group("master", "Master", "faders");
+    page.Group("master", "Master");
     AddImageControls(page, kGradeMasterControls);
-    page.Group("fallback-grade", "Fallback Grade", "intersect-three");
+    page.Group("fallback-grade", "Fallback Grade");
     for (const auto& control : kFallbackGradeControls)
     {
         auto& row = AddImageControl(page, control);
@@ -199,7 +199,7 @@ constexpr std::array<ChoiceEntry<ColorGradingCurve>, 2> kGradingCurves{{
 // Both lift the game's SDR LUTs into HDR, so SDR has neither.
 void AddHdrConversion(SettingsPageBuilder& page)
 {
-    page.Group("hdr-conversion", "HDR Conversion", "intersect-square");
+    page.Group("hdr-conversion", "HDR Conversion");
     auto& method = page.Choice<ColorGradingMethod>({"grading-method", "Grading Method",
         "RGB Ratio reads the LUT at each color's own hue and saturation. "
         "Affine reads it as the game does for closer vanilla tints, at a higher GPU cost."},
@@ -312,7 +312,7 @@ constexpr std::array kPerHueSelectionControls{
 
 void AddPerHueSelection(SettingsPageBuilder& page)
 {
-    page.Group("selection", "Selection", "selection");
+    page.Group("selection", "Selection");
     for (const auto& control : kPerHueSelectionControls)
         page.Number(control.text, control.range,
             [value = control.value](HdrSettings& settings) -> double& {
@@ -323,10 +323,9 @@ void AddPerHueSelection(SettingsPageBuilder& page)
 // The table edits its rows; these hidden rows let the header's Reset all and
 // Revert cover them like every other setting.
 template <class Row, std::size_t Rows, std::size_t Columns>
-void AddTableSettings(SettingsPageBuilder& page, const SettingsTable<Row, Rows, Columns>& table,
-    const char* icon)
+void AddTableSettings(SettingsPageBuilder& page, const SettingsTable<Row, Rows, Columns>& table)
 {
-    page.Group(table.section, table.label, icon);
+    page.Group(table.section, table.label);
     for (std::size_t row = 0; row < Rows; ++row)
         for (const auto& column : table.columns)
         {
@@ -375,10 +374,9 @@ template <class Row, std::size_t Rows, std::size_t Columns>
     return changed;
 }
 
-// A table section's header glyph, open state and whether its rows take edits.
+// A table section's open state and whether its rows take edits.
 struct TableView
 {
-    char32_t glyph;
     bool& expanded;
     bool enabled;
 };
@@ -395,8 +393,8 @@ void DrawSettingsTable(const SettingsTable<Row, Rows, Columns>& table,
     // On a host panel like the page's other groups.
     const ui::PanelScope panel{table.section};
     if (!panel) return;
-    if (!client.DrawCollapsingSectionHeader(
-            table.section, table.label, view.glyph, view.expanded, Rows) ||
+    // Headings have no icon.
+    if (!client.DrawCollapsingSectionHeader(table.section, table.label, 0, view.expanded, Rows) ||
         !view.expanded)
         return;
     (void)dmui::DrawStyledText(client, table.note,
@@ -423,7 +421,7 @@ void DrawSettingsTable(const SettingsTable<Row, Rows, Columns>& table,
 
 void AddDensity(SettingsPageBuilder& page)
 {
-    page.Group("density", "Density", "drop-half-bottom");
+    page.Group("density", "Density");
     (void)AddImageControl(page, kDensity);
     AddImageControl(page, kDensityRange).isEnabled = DensityApplies;
 }
@@ -436,7 +434,7 @@ void AddDensity(SettingsPageBuilder& page)
 
 void AddSplitTone(SettingsPageBuilder& page)
 {
-    page.Group("split-tone", "Split Tone", "circle-half");
+    page.Group("split-tone", "Split Tone");
     for (const auto& control : kSplitToneControls)
         (void)page.Number(control.text, control.range,
             [value = control.value](HdrSettings& settings) -> double& {
@@ -464,18 +462,18 @@ void AddSplitTone(SettingsPageBuilder& page)
 void BuildLuminancePage(SettingsPageBuilder& page)
 {
     page.Status(ColorSettingsMessages);
-    page.Group("exposure-contrast", "Exposure & Contrast", "sun");
+    page.Group("exposure-contrast", "Exposure & Contrast");
     AddImageControls(page, kExposureContrastControls);
-    page.Group("highlights-shadows", "Highlights & Shadows", "circle-half-tilt");
+    page.Group("highlights-shadows", "Highlights & Shadows");
     AddImageControls(page, kHighlightsShadowsControls);
 }
 
 void BuildColorsPage(SettingsPageBuilder& page)
 {
     page.Status(ColorSettingsMessages);
-    page.Group("white-balance", "White Balance", "thermometer-simple");
+    page.Group("white-balance", "White Balance");
     AddImageControls(page, kWhiteBalanceControls);
-    page.Group("saturation", "Saturation", "drop-half");
+    page.Group("saturation", "Saturation");
     (void)page.Choice<SaturationMethod>({"saturation-method", "Method",
         "What saturation keeps: Luminance keeps each color's luminance; Perceptual keeps "
         "its perceived lightness and hue."},
@@ -484,7 +482,7 @@ void BuildColorsPage(SettingsPageBuilder& page)
     AddImageControls(page, kSaturationControls);
     AddDensity(page);
     AddSplitTone(page);
-    AddTableSettings(page, kColorBalanceTable, "sliders-horizontal");
+    AddTableSettings(page, kColorBalanceTable);
     // Rows their parent disables skip the host's Reset all, so reset them here.
     page.AlsoOnReset([range = page.Defaults().densityRange,
                          balance = page.Defaults().splitTone.balance,
@@ -495,17 +493,15 @@ void BuildColorsPage(SettingsPageBuilder& page)
         Draft().splitTone.smoothnessPercent = smoothness;
         Draft().splitTone.preserveLuminance = preserve;
     });
-    const auto glyph = CurrentSettingsFrame().client->ResolveIconGlyph(
-        "Color Balance", "sliders-horizontal").value_or(0);
-    page.DrawAfterRows([defaults = page.Defaults().colorBalance, glyph] {
-        DrawSettingsTable(kColorBalanceTable, defaults, {glyph, g_colorBalanceExpanded, true});
+    page.DrawAfterRows([defaults = page.Defaults().colorBalance] {
+        DrawSettingsTable(kColorBalanceTable, defaults, {g_colorBalanceExpanded, true});
     });
 }
 
 void BuildEffectsPage(SettingsPageBuilder& page)
 {
     page.Status(ColorSettingsMessages);
-    page.Group("bloom", "Bloom", "sparkle");
+    page.Group("bloom", "Bloom");
     AddImageControls(page, kBloomControls);
 }
 
@@ -528,7 +524,7 @@ void BuildGradePage(SettingsPageBuilder& page)
 void BuildPerHuePage(SettingsPageBuilder& page)
 {
     page.Status(ColorSettingsMessages);
-    page.Group("master", "Master", "faders");
+    page.Group("master", "Master");
     (void)page.Toggle({"per-hue-enabled", "Enabled", "Applies the per-hue adjustments below."},
         [](HdrSettings& settings) -> bool& { return settings.perHue.enabled; });
     page.Number({"per-hue-strength", "Strength",
@@ -537,14 +533,13 @@ void BuildPerHuePage(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> double& { return settings.perHue.strengthPercent; })
         .isEnabled = PerHueEnabled;
     AddPerHueSelection(page);
-    AddTableSettings(page, kHueTable, "drop");
+    AddTableSettings(page, kHueTable);
     // Rows disabled while Per Hue is off skip the host's Reset all, so reset them here.
     page.AlsoOnReset([defaults = page.Defaults().perHue] {
         Draft().perHue = defaults;
     });
-    const auto glyph = CurrentSettingsFrame().client->ResolveIconGlyph("Hues", "drop").value_or(0);
-    page.DrawAfterRows([defaults = page.Defaults().perHue.regions, glyph] {
-        DrawSettingsTable(kHueTable, defaults, {glyph, g_huesExpanded, Draft().perHue.enabled});
+    page.DrawAfterRows([defaults = page.Defaults().perHue.regions] {
+        DrawSettingsTable(kHueTable, defaults, {g_huesExpanded, Draft().perHue.enabled});
     });
 }
 

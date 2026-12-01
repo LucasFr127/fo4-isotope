@@ -140,24 +140,20 @@ void SettingsPageBuilder::BeforeEachDraw(std::function<void(dmui::SettingsPage&)
     page_.prepareView = std::move(prepare);
 }
 
-void SettingsPageBuilder::Group(const char* id, const char* label, const char* icon, bool expanded)
+void SettingsPageBuilder::Group(const char* id, const char* label, bool expanded)
 {
-    dmui::SettingGroup group{.id = id, .label = label, .expanded = expanded};
-    // An explicit name keeps the host from guessing a heading icon.
-    if (g_frame.client != nullptr)
-        group.glyph = g_frame.client->ResolveIconGlyph(label, icon).value_or(0);
-    page_.groups.push_back(std::move(group));
+    page_.groups.push_back({.id = id, .label = label, .expanded = expanded});
 }
 
 void SettingsPageBuilder::Status(std::function<StatusList()> messages)
 {
-    Group("status", "Status", "info");
+    Group("status", "Status");
     Messages(std::move(messages));
 }
 
 dmui::SettingGroup& SettingsPageBuilder::CurrentGroup()
 {
-    if (page_.groups.empty()) Group("settings", "Settings", "sliders");
+    if (page_.groups.empty()) Group("settings", "Settings");
     return page_.groups.back();
 }
 
