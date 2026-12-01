@@ -1123,14 +1123,14 @@ void TestConfigurationRepairEntries()
 void TestConfigurationWhiteLevelsAtPeak()
 {
     auto text = ParsePluginConfiguration("").text;
-    Replace(text, "DisplayPeakNits=1000", "DisplayPeakNits=300");
+    Replace(text, "DisplayPeakNits=1000", "DisplayPeakNits=400");
     Replace(text, "UiPaperWhiteNits=203", "UiPaperWhiteNits=500");
     Replace(text, "VideoWhiteNits=203", "VideoWhiteNits=450");
     const auto parsed = ParsePluginConfiguration(text);
-    FO4HDR_CHECK(parsed.value.uiPaperWhiteNits == 300.0 && parsed.value.videoWhiteNits == 300.0);
+    FO4HDR_CHECK(parsed.value.uiPaperWhiteNits == 400.0 && parsed.value.videoWhiteNits == 400.0);
     FO4HDR_CHECK(RepairCount(parsed, clamped) == 2);
-    FO4HDR_CHECK(HasIniLine(parsed.text, "UiPaperWhiteNits=300"));
-    FO4HDR_CHECK(HasIniLine(parsed.text, "VideoWhiteNits=300"));
+    FO4HDR_CHECK(HasIniLine(parsed.text, "UiPaperWhiteNits=400"));
+    FO4HDR_CHECK(HasIniLine(parsed.text, "VideoWhiteNits=400"));
 }
 
 void TestConfigurationRepairs()

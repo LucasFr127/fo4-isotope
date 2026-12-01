@@ -365,7 +365,7 @@ void TestSettingsPersistenceRewrite()
     FO4HDR_CHECK(RewriteHdrSettingsIni(
         original, {settings}, interfaceSettings) == original);
     settings.colorGradingCurve = ColorGradingCurve::srgb;
-    settings.displayPeakNits = 299.0;
+    settings.displayPeakNits = 399.0;
     FO4HDR_CHECK(RewriteHdrSettingsIni(
         original, {settings}, interfaceSettings) == original);
 }

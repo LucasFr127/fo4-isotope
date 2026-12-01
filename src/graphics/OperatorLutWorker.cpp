@@ -48,11 +48,14 @@ HANDLE g_requestEvent{};
     result->request = request;
     try
     {
-        const OperatorLutCancellation cancellation{&g_requestGeneration, request.requestGeneration};
+        // The worker keeps its priority, so a bake never runs slower than on it
+        // alone; the bake's helpers run below normal.
+        const OperatorLutBakeControl control{
+            {&g_requestGeneration, request.requestGeneration}, OperatorLutBakeThreadCount()};
         result->data = request.target == OperatorLutTarget::sdr ?
-            BuildSdrOperatorLut(request.algorithm, request.toneMapperParameters, cancellation) :
+            BuildSdrOperatorLut(request.algorithm, request.toneMapperParameters, control) :
             BuildOperatorLut(request.algorithm, request.displayPeakNits,
-                request.toneMapperParameters, cancellation);
+                request.toneMapperParameters, control);
     }
     catch (...)
     {

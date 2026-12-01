@@ -236,8 +236,8 @@ struct OperatorLutBakes::Group
 
 OperatorLutBakes::~OperatorLutBakes() = default;
 
-OperatorLutBakes::OperatorLutBakes(std::vector<fo4hdr::OperatorLutLatticeRequest> requests)
-    : requests_(std::move(requests)), groupOf_(requests_.size())
+OperatorLutBakes::OperatorLutBakes(std::vector<fo4hdr::OperatorLutLatticeRequest> requests, std::uint32_t threads)
+    : requests_(std::move(requests)), groupOf_(requests_.size()), threads_(threads)
 {
     for (std::size_t index = 0; index < requests_.size(); ++index) {
         if (!SharesPrints(requests_[index]))
@@ -256,10 +256,11 @@ fo4hdr::OperatorLutData OperatorLutBakes::Bake(std::size_t index, fo4hdr::Operat
 {
     const auto &request = requests_[index];
     auto *group = groupOf_[index];
+    const fo4hdr::OperatorLutBakeControl control{cancellation, threads_};
     if (group == nullptr)
-        return fo4hdr::BuildOperatorLutAtEdge(request, cancellation);
-    std::call_once(group->once, [&] { (void)group->cache.Prepare(request, cancellation); });
-    auto lut = fo4hdr::BuildOperatorLutAtEdge(request, group->cache, cancellation);
+        return fo4hdr::BuildOperatorLutAtEdge(request, control);
+    std::call_once(group->once, [&] { (void)group->cache.Prepare(request, control); });
+    auto lut = fo4hdr::BuildOperatorLutAtEdge(request, group->cache, control);
     // The last bake of a run has no neighbour left to share its prints with.
     if (--group->remaining == 0U)
         group->cache = {};

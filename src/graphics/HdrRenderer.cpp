@@ -931,7 +931,8 @@ void InitializeGraphicsSettings(const PluginConfiguration& configuration) noexce
         retained->data = BuildOperatorLut(
             g_activeSettings.productionAlgorithm, g_activeSettings.displayPeakNits,
             ActiveToneMapperParameters(g_activeSettings.productionAlgorithm,
-                g_activeSettings.toneMapperParameters));
+                g_activeSettings.toneMapperParameters),
+            {.threads = OperatorLutBakeThreadCount()});
     }
     return retained && retained->data.IsValid() && InitializeOperatorLutWorker();
 }

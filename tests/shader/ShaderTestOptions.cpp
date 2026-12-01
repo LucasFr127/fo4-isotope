@@ -2,6 +2,8 @@
 
 #include "ShaderTestOptions.hpp"
 
+#include "FO4Isotope/config/HdrSettings.hpp"
+
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -37,7 +39,8 @@ bool ShaderTestOptions::Parse(int argumentCount, char** arguments)
         if (ParseValue(argument, {arguments, static_cast<std::size_t>(argumentCount)}, index)) continue;
         std::cerr << "Usage: fo4hdr-shader-tests [--hardware [--adapter <index>]] [--debug-layer] "
                      "[--ae-runtime|--ng-runtime] "
-                     "[--list|--filter <section> [--operator <ACES2|AgX|GT7|OpenDRT|spektrafilm>]] "
+                     "[--list|--filter <section> [--operator <ACES2|AgX|GT7|OpenDRT|spektrafilm> "
+                     "[--film <id>] [--print <id>]]] "
                      "[--presentation-benchmark|--overlay-benchmark|--operator-lut-benchmark|"
                      "--grade-benchmark|--armor-encoded-only|--armor-encoded-benchmark]\n";
         return false;
@@ -48,7 +51,8 @@ bool ShaderTestOptions::Parse(int argumentCount, char** arguments)
 bool ShaderTestOptions::ParseValue(std::string_view argument, std::span<char*> arguments, int& index)
 {
     const std::pair<std::string_view, std::string_view*> values[]{
-        {"--filter", &filter}, {"--operator", &operatorName}, {"--adapter", &adapter}};
+        {"--filter", &filter}, {"--operator", &operatorName}, {"--film", &film}, {"--print", &print},
+        {"--adapter", &adapter}};
     const auto selected = std::ranges::find(values, argument,
         &std::pair<std::string_view, std::string_view*>::first);
     if (selected == std::end(values)) return false;
@@ -63,6 +67,19 @@ bool ShaderTestOptions::UnknownOperator() const
     constexpr std::array<std::string_view, 5> names{
         "ACES2", "AgX", "GT7", "OpenDRT", "spektrafilm"};
     return !operatorName.empty() && std::ranges::find(names, operatorName) == names.end();
+}
+bool ShaderTestOptions::UnknownFilm() const
+{
+    return !film.empty() && std::ranges::find(fo4hdr::kSpektrafilmFilmIds, film) == fo4hdr::kSpektrafilmFilmIds.end();
+}
+bool ShaderTestOptions::UnknownPrint() const
+{
+    return !print.empty() &&
+        std::ranges::find(fo4hdr::kSpektrafilmPrintIds, print) == fo4hdr::kSpektrafilmPrintIds.end();
+}
+bool ShaderTestOptions::PairWithoutSpektrafilm() const
+{
+    return (!film.empty() || !print.empty()) && operatorName != "spektrafilm";
 }
 std::optional<unsigned> ShaderTestOptions::AdapterIndex() const
 {
@@ -103,6 +120,9 @@ bool ShaderTestOptions::ValidateModes() const
         {SelectionConflicts(), "Selection and benchmark/armor-only modes are mutually exclusive.\n"},
         {UnknownOperator(), "--operator takes ACES2, AgX, GT7, OpenDRT or spektrafilm.\n"},
         {!operatorName.empty() && !filtering, "--operator needs --filter.\n"},
+        {PairWithoutSpektrafilm(), "--film and --print need --operator spektrafilm.\n"},
+        {UnknownFilm(), "--film takes a spektrafilm film id.\n"},
+        {UnknownPrint(), "--print takes a spektrafilm print id.\n"},
         {InvalidAdapter(), "--adapter takes a DXGI adapter index.\n"},
         {!adapter.empty() && !hardware, "--adapter needs --hardware.\n"}};
     const auto error = std::ranges::find(errors, true,

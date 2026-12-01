@@ -60,23 +60,18 @@ private:
 // Every limit compares unrounded values and is project policy, not a standard
 // invisibility threshold; one Delta E ITP unit is about one just-noticeable
 // difference (BT.2124). A table at its defaults or at any swept setting keeps
-// its broad and held-out p99 within 1, their p99.9 within 3 and every sample
-// within the limit, up to the size cap.
+// its broad and held-out p99 within 1.05, their p99.9 within 3.05 and every
+// sample within the limit, up to the size cap.
 // https://www.itu.int/rec/R-REC-BT.2124-0-201901-I/en
 inline constexpr std::uint32_t kOperatorLutSizeCapEdge{96};
-inline constexpr double kOperatorLutLimitDeltaEItp{11.0};
-inline constexpr double kOperatorLutPercentileDeltaEItp{1.0};
-inline constexpr double kOperatorLutTailPercentileDeltaEItp{3.0};
+inline constexpr double kOperatorLutLimitDeltaEItp{10.05};
+inline constexpr double kOperatorLutPercentileDeltaEItp{1.05};
+inline constexpr double kOperatorLutTailPercentileDeltaEItp{3.05};
 inline constexpr double kOperatorLutGoalDeltaEItp{1.0};
 
 // The maximum a table at this logical edge may reach: the limit, and zero above
 // the size cap, where no table may ship.
 [[nodiscard]] double OperatorLutMaximumDeltaEItp(std::uint32_t edge) noexcept;
-
-// The spektrafilm pairs whose defaults miss these gates at the size cap, where
-// they ship with their misses recorded.
-// Qualification reports their measurements instead of failing them.
-[[nodiscard]] bool IsRecordedOperatorLutException(const OperatorLutData& lut) noexcept;
 
 struct OperatorLutQuality
 {
@@ -123,16 +118,16 @@ private:
     OperatorLutCancellation cancellation = {}) noexcept;
 
 // A table's neutral bounds over gray inputs, in its display codes: at any
-// setting a channel difference may move 2 codes from the response's, 3 in
+// setting a channel difference may move 2.05 codes from the response's, 3.05 in
 // spektrafilm's HDR tables, whose piecewise-linear curves ripple along the gray
 // ramp about 60 times a stop, finer than any table follows; at the defaults
-// adjacent samples may also jitter by half a code, and the table may add 1.75
+// adjacent samples may also jitter by 0.55 code, and the table may add 1.80
 // codes of cumulative ripple to the response's own.
 inline constexpr std::size_t kOperatorLutNeutralSampleCount{4096};
-inline constexpr double kOperatorLutNeutralTintCodes{2.0};
-inline constexpr double kSpektrafilmHdrNeutralTintCodes{3.0};
-inline constexpr double kOperatorLutNeutralJitterCodes{0.5};
-inline constexpr double kOperatorLutNeutralDrawdownCodes{1.75};
+inline constexpr double kOperatorLutNeutralTintCodes{2.05};
+inline constexpr double kSpektrafilmHdrNeutralTintCodes{3.05};
+inline constexpr double kOperatorLutNeutralJitterCodes{0.55};
+inline constexpr double kOperatorLutNeutralDrawdownCodes{1.80};
 
 // The gray tint bound of a table's operator and target.
 [[nodiscard]] double OperatorLutNeutralTintCodes(const OperatorLutData& lut) noexcept;

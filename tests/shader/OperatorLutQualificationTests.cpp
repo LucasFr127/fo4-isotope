@@ -4,6 +4,7 @@
 
 #include "FO4Isotope/config/HdrSettings.hpp"
 #include "FO4Isotope/config/PluginConfiguration.hpp"
+#include "FO4Isotope/output/Hdr10Color.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 #include "OperatorLutCaseRunner.hpp"
 #include "OperatorLutLattice.hpp"
@@ -125,13 +126,10 @@ void WithPreflash(Parameters &parameters)
 {
     parameters.spektrafilm.preflashExposure = fo4hdr::kMaximumSpektrafilmPreflashExposure;
 }
-// HDR Headroom sweeps set by hand; its automatic value at each peak lies in that range.
-void WithManualHeadroom(Parameters &parameters)
-{
-    parameters.spektrafilm.hdrHeadroomAuto = false;
-}
 
-constexpr std::array<SweepControl, 24> kSpektrafilmSweepControls{{
+// The controls SDR lacks, last in the list: it has no expansion.
+constexpr std::size_t kSpektrafilmHdrOnlyControls{2};
+constexpr std::array<SweepControl, 25> kSpektrafilmSweepControls{{
     {Algorithm::spektrafilm, "Film Exposure", &FilmField<&Film::filmExposureEv>,
      -fo4hdr::kMaximumSpektrafilmFilmExposureEv, fo4hdr::kMaximumSpektrafilmFilmExposureEv, 4.0},
     FilmSwitch<&Film::couplersActive>("Couplers Active"),
@@ -176,10 +174,9 @@ constexpr std::array<SweepControl, 24> kSpektrafilmSweepControls{{
     FilmSwitch<&Film::blackCorrection>("Black Correction"),
     {Algorithm::spektrafilm, "Black Level", &FilmField<&Film::blackLevel>, 0.0,
      fo4hdr::kMaximumSpektrafilmBlackLevel, 200.0},
-    // HDR only, last: SDR has no expansion.
     {Algorithm::spektrafilm, "HDR Headroom", &FilmField<&Film::hdrHeadroomEv>,
-     fo4hdr::kMinimumSpektrafilmHdrHeadroomEv, fo4hdr::kMaximumSpektrafilmHdrHeadroomEv, 10.0, nullptr,
-     WithManualHeadroom},
+     fo4hdr::kMinimumSpektrafilmHdrHeadroomEv, fo4hdr::kMaximumSpektrafilmHdrHeadroomEv, 10.0},
+    FilmSwitch<&Film::hdrHeadroomAuto>("Auto HDR Headroom"),
 }};
 
 using fo4hdr::AgxLook;
@@ -208,24 +205,30 @@ struct LookId
     {
         return agx == AgxLook::standard && openDrt == OpenDrtLook::standard && DefaultPair();
     }
-    // spektrafilm's sweeps take every film on the default paper and every paper
-    // under the default film.
-    [[nodiscard]] bool RepresentativePair() const { return film == Film{}.film || print == Film{}.print; }
 };
 
-// Every spektrafilm pair but the default, the representative ones first.
+// Every spektrafilm pair but the default, film by film in profile order.
 std::vector<LookId> SpektrafilmPairs()
 {
     std::vector<LookId> pairs;
-    for (const bool representative : {true, false})
-        for (std::size_t film = 0; film < fo4hdr::kSpektrafilmFilmCount; ++film)
-            for (std::size_t print = 0; print < fo4hdr::kSpektrafilmPrintCount; ++print) {
-                const LookId pair{.film = static_cast<SpektrafilmFilm>(film),
-                                  .print = static_cast<SpektrafilmPrint>(print)};
-                if (!pair.DefaultPair() && pair.RepresentativePair() == representative)
-                    pairs.push_back(pair);
-            }
+    for (std::size_t film = 0; film < fo4hdr::kSpektrafilmFilmCount; ++film)
+        for (std::size_t print = 0; print < fo4hdr::kSpektrafilmPrintCount; ++print) {
+            const LookId pair{.film = static_cast<SpektrafilmFilm>(film),
+                              .print = static_cast<SpektrafilmPrint>(print)};
+            if (!pair.DefaultPair())
+                pairs.push_back(pair);
+        }
     return pairs;
+}
+
+// Whether a run limited to a film or a print covers this pair; neither covers
+// every pair.
+bool SelectedPair(const QualificationScope &scope, const LookId &pair)
+{
+    const bool film =
+        scope.film.empty() || fo4hdr::kSpektrafilmFilmIds[static_cast<std::size_t>(pair.film)] == scope.film;
+    return film && (scope.print.empty() ||
+                    fo4hdr::kSpektrafilmPrintIds[static_cast<std::size_t>(pair.print)] == scope.print);
 }
 
 template <AgxLook Look, double AgxLookParameters::*Field> double &LookField(Parameters &parameters)
@@ -303,14 +306,14 @@ std::string LookName(LookId look)
 }
 
 // The peaks every HDR sweep tick runs at.
-constexpr std::array kRecommendationPeaks{500.0, 1000.0, 2000.0, 4000.0};
+constexpr std::array kRecommendationPeaks{500.0, 1000.0, 2000.0};
 
-// Default size qualification: 300-4000 nits in 100-nit steps plus 430.
+// Default size qualification: the display peak range in 100-nit steps plus 430.
 std::vector<double> QualificationPeaks()
 {
     std::vector<double> peaks{430.0};
-    for (int step = 0; step <= 37; ++step)
-        peaks.push_back(300.0 + 100.0 * step);
+    for (double peak = fo4hdr::kMinimumDisplayPeakNits; peak <= fo4hdr::kMaximumDisplayPeakNits; peak += 100.0)
+        peaks.push_back(peak);
     std::ranges::sort(peaks);
     return peaks;
 }
@@ -350,16 +353,15 @@ std::span<const SweepControl> SweepControls(OperatorLutTarget target, LookId loo
     return kHdrSweepControls;
 }
 
-// The controls a table is swept over: spektrafilm's on its representative pairs
-// only, without HDR Headroom in SDR, and every other operator's by look.
+// The controls a table is swept over: spektrafilm's on every pair, without the
+// HDR-only ones in SDR, and every other operator's by look.
 std::span<const SweepControl> SubjectSweepControls(Algorithm algorithm, OperatorLutTarget target, LookId look)
 {
     if (algorithm != Algorithm::spektrafilm)
         return SweepControls(target, look);
-    if (!look.RepresentativePair())
-        return {};
     const std::span<const SweepControl> controls{kSpektrafilmSweepControls};
-    return target == OperatorLutTarget::sdr ? controls.first(controls.size() - 1) : controls;
+    return target == OperatorLutTarget::sdr ? controls.first(controls.size() - kSpektrafilmHdrOnlyControls)
+                                            : controls;
 }
 
 // Whether a run limited to one operator name covers this operator; empty covers all.
@@ -553,11 +555,12 @@ struct EdgeSubject
 
 // The tables of one target a run covers: each selected operator, then AgX's and
 // OpenDRT's looks and spektrafilm's other pairs.
-std::vector<EdgeSubject> SelectedSubjects(OperatorLutTarget target, std::string_view only)
+std::vector<EdgeSubject> SelectedSubjects(OperatorLutTarget target, const QualificationScope &scope)
 {
     std::vector<EdgeSubject> subjects;
     const auto add = [&](Algorithm algorithm, const LookId &look) {
-        if (Selected(only, algorithm))
+        const bool pairSelected = algorithm != Algorithm::spektrafilm || SelectedPair(scope, look);
+        if (Selected(scope.operatorName, algorithm) && pairSelected)
             subjects.push_back({algorithm, target, look});
     };
     for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7, Algorithm::openDrt,
@@ -687,9 +690,9 @@ class EdgeEvaluation
 {
 public:
     EdgeEvaluation(const EdgeSubject &subject, std::span<const EdgeConfiguration> configurations, std::uint32_t edge,
-                   std::span<const OperatorLutPreparedReference> references)
+                   std::span<const OperatorLutPreparedReference> references, std::uint32_t threads = 1U)
         : configurations_(configurations), references_(references),
-          bakes_(EdgeRequests(subject, configurations, edge)), edge_(edge)
+          bakes_(EdgeRequests(subject, configurations, edge), threads), edge_(edge)
     {
     }
 
@@ -780,8 +783,9 @@ void PrintSweepFailure(const EdgeSubject &subject, std::uint32_t edge, const Edg
 void PrintDefaultsFailure(const EdgeSubject &subject, const EdgeConfiguration &failing, std::uint32_t edge,
                           const OperatorLutPreparedReference &reference)
 {
-    const auto lut =
-        fo4hdr::BuildOperatorLutAtEdge({subject.algorithm, subject.target, failing.peak, failing.parameters, edge});
+    const auto lut = fo4hdr::BuildOperatorLutAtEdge(
+        {subject.algorithm, subject.target, failing.peak, failing.parameters, edge},
+        {.threads = fo4hdr::OperatorLutBakeThreadCount()});
     const auto quality = MeasureQuality(lut, &reference);
     std::cout << "lut_edge_defaults_failure look=" << LookName(subject.look) << " target="
               << TargetName(subject.target) << " edge=" << edge << " peak=" << failing.peak
@@ -855,7 +859,11 @@ struct SearchTimes
 // every edge. Defaults that cannot spread over the cores, a single configuration
 // as each SDR table has or peaks that share one print bake, are evaluated at
 // several edges at once; the edges are then considered in order, with the same
-// outcome as one at a time.
+// outcome as one at a time. The defaults' bakes take the renderer's helper
+// threads for the cores those evaluations leave idle, while a print bake keeps
+// its peaks waiting or a last wave of peaks runs, as do the few sweep ticks that
+// failed at smaller edges, measured first. The whole sweep fills every core and
+// bakes on one thread each: helpers made spektrafilm's default pair 13% slower.
 class EdgeSearch
 {
 public:
@@ -877,7 +885,7 @@ public:
     // The defaults' worst measurements at an edge.
     [[nodiscard]] DefaultsRecord MeasureDefaults(std::uint32_t edge)
     {
-        EdgeEvaluation evaluation(subject_, defaults_, edge, references_);
+        EdgeEvaluation evaluation(subject_, defaults_, edge, references_, fo4hdr::OperatorLutBakeThreadCount());
         std::vector<std::pair<fo4hdr::test::OperatorLutQuality, fo4hdr::test::OperatorLutNeutralStatistics>>
             measured(defaults_.size());
         std::for_each(std::execution::par, defaults_.begin(), defaults_.end(),
@@ -954,7 +962,7 @@ private:
         std::iota(edges.begin(), edges.end(), edge);
         std::vector<DefaultsOutcome> outcomes(width);
         std::for_each(std::execution::par, edges.begin(), edges.end(), [&](std::uint32_t current) {
-            EdgeEvaluation evaluation(subject_, defaults_, current, references_);
+            EdgeEvaluation evaluation(subject_, defaults_, current, references_, fo4hdr::OperatorLutBakeThreadCount());
             const auto failing = FailingConfiguration(evaluation, SizeGates::defaults);
             outcomes[current - edge] = {failing == defaults_.size(), failing};
         });
@@ -963,17 +971,47 @@ private:
     }
 
     // Whether every sweep tick meets the size gates at this edge; names one
-    // failing tick otherwise.
+    // failing tick otherwise. A tick that failed at a smaller edge mostly fails
+    // here too, so those go first, alone: any failing tick fails the edge, so
+    // the search finds the same edge, sooner.
     [[nodiscard]] bool SweepQualifies(std::uint32_t edge)
     {
         const auto begin = std::chrono::steady_clock::now();
-        EdgeEvaluation evaluation(subject_, sweep_, edge, {});
-        const auto failing = FailingConfiguration(evaluation, SizeGates::tick);
+        auto failing = FailingRecentTick(edge);
+        if (failing == sweep_.size()) {
+            EdgeEvaluation evaluation(subject_, sweep_, edge, {});
+            failing = FailingConfiguration(evaluation, SizeGates::tick);
+        }
         times_.sweepMs += MillisecondsSince(begin);
         if (failing == sweep_.size())
             return true;
+        RememberFailure(failing);
         PrintSweepFailure(subject_, edge, sweep_[failing]);
         return false;
+    }
+
+    // A tick that failed at a smaller edge and fails at this one, measured on the
+    // bake threads; the sweep's size when none does.
+    [[nodiscard]] std::size_t FailingRecentTick(std::uint32_t edge)
+    {
+        if (recentFailures_.empty())
+            return sweep_.size();
+        std::vector<EdgeConfiguration> recent;
+        for (const auto index : recentFailures_)
+            recent.push_back(sweep_[index]);
+        EdgeEvaluation evaluation(subject_, recent, edge, {}, fo4hdr::OperatorLutBakeThreadCount());
+        const auto failing = FailingConfiguration(evaluation, SizeGates::tick);
+        return failing == recent.size() ? sweep_.size() : recentFailures_[failing];
+    }
+
+    // The last distinct failing ticks, newest first.
+    void RememberFailure(std::size_t index)
+    {
+        constexpr std::size_t kRecentFailures{8};
+        std::erase(recentFailures_, index);
+        recentFailures_.insert(recentFailures_.begin(), index);
+        if (recentFailures_.size() > kRecentFailures)
+            recentFailures_.pop_back();
     }
 
     const EdgeSubject subject_;
@@ -981,6 +1019,7 @@ private:
     std::vector<EdgeConfiguration> defaults_;
     std::vector<EdgeConfiguration> sweep_;
     std::vector<OperatorLutPreparedReference> references_;
+    std::vector<std::size_t> recentFailures_;
     SearchTimes times_;
 };
 
@@ -1011,7 +1050,7 @@ void SearchEdges(const EdgeSubject &subject, std::uint32_t start)
                              times.referencesMs, times.defaultsMs, times.sweepMs, MillisecondsSince(begin));
 }
 
-// The defaults of one operator or look at the 39 size peaks.
+// The defaults of one operator or look at the size peaks.
 int VerifyPeaks(ID3D11Device &device, ID3D11DeviceContext &context, Algorithm algorithm, LookId look)
 {
     int failures{};
@@ -1033,18 +1072,19 @@ int VerifyPeaks(ID3D11Device &device, ID3D11DeviceContext &context, Algorithm al
 
 } // namespace
 
-int SearchOperatorLutEdges(std::string_view only)
+int SearchOperatorLutEdges(const QualificationScope &scope)
 {
+    // Every HDR and SDR table searches from the same smallest edge.
     for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr})
-        for (const auto &subject : SelectedSubjects(target, only))
-            SearchEdges(subject, target == OperatorLutTarget::sdr ? 32U : 54U);
+        for (const auto &subject : SelectedSubjects(target, scope))
+            SearchEdges(subject, 32U);
     return 0;
 }
 
-int VerifyOperatorLutPeaks(ID3D11Device &device, ID3D11DeviceContext &context, std::string_view only)
+int VerifyOperatorLutPeaks(ID3D11Device &device, ID3D11DeviceContext &context, const QualificationScope &scope)
 {
     int failures{};
-    for (const auto &subject : SelectedSubjects(OperatorLutTarget::hdr10, only))
+    for (const auto &subject : SelectedSubjects(OperatorLutTarget::hdr10, scope))
         failures += VerifyPeaks(device, context, subject.algorithm, subject.look);
     return failures;
 }
@@ -1056,20 +1096,22 @@ constexpr std::array kSdrWhitePeak{0.0};
 
 } // namespace
 
-int SweepHdrOperatorRecommendations(ID3D11Device &device, ID3D11DeviceContext &context, std::string_view only)
+int SweepHdrOperatorRecommendations(ID3D11Device &device, ID3D11DeviceContext &context,
+                                    const QualificationScope &scope)
 {
     CheckPassingRunPolicy();
     int failures{};
-    for (const auto &control : ControlsOf(kHdrSweepControls, only))
+    for (const auto &control : ControlsOf(kHdrSweepControls, scope.operatorName))
         failures += SweepControlAtPeaks(device, context, control, {OperatorLutTarget::hdr10, {}, kRecommendationPeaks});
     return failures;
 }
 
-int SweepSdrOperatorRecommendations(ID3D11Device &device, ID3D11DeviceContext &context, std::string_view only)
+int SweepSdrOperatorRecommendations(ID3D11Device &device, ID3D11DeviceContext &context,
+                                    const QualificationScope &scope)
 {
     CheckPassingRunPolicy();
     int failures{};
-    for (const auto &control : ControlsOf(kSdrSweepControls, only))
+    for (const auto &control : ControlsOf(kSdrSweepControls, scope.operatorName))
         failures += SweepControlAtPeaks(device, context, control, {OperatorLutTarget::sdr, {}, kSdrWhitePeak});
     return failures;
 }
@@ -1089,37 +1131,40 @@ int SweepLook(ID3D11Device &device, ID3D11DeviceContext &context, Algorithm algo
 
 } // namespace
 
-int SweepAgxLookRecommendations(ID3D11Device &device, ID3D11DeviceContext &context, std::string_view only)
+int SweepAgxLookRecommendations(ID3D11Device &device, ID3D11DeviceContext &context, const QualificationScope &scope)
 {
     CheckPassingRunPolicy();
     int failures{};
-    if (!Selected(only, Algorithm::agX))
+    if (!Selected(scope.operatorName, Algorithm::agX))
         return failures;
     for (const auto look : kQualifiedAgxLooks)
         failures += SweepLook(device, context, Algorithm::agX, {.agx = look});
     return failures;
 }
 
-int SweepOpenDrtLookRecommendations(ID3D11Device &device, ID3D11DeviceContext &context, std::string_view only)
+int SweepOpenDrtLookRecommendations(ID3D11Device &device, ID3D11DeviceContext &context,
+                                    const QualificationScope &scope)
 {
     CheckPassingRunPolicy();
     int failures{};
-    if (!Selected(only, Algorithm::openDrt))
+    if (!Selected(scope.operatorName, Algorithm::openDrt))
         return failures;
     for (const auto look : kQualifiedOpenDrtLooks)
         failures += SweepLook(device, context, Algorithm::openDrt, {.openDrt = look});
     return failures;
 }
 
-int SweepSpektrafilmPairRecommendations(ID3D11Device &device, ID3D11DeviceContext &context, std::string_view only)
+int SweepSpektrafilmPairRecommendations(ID3D11Device &device, ID3D11DeviceContext &context,
+                                        const QualificationScope &scope)
 {
     CheckPassingRunPolicy();
     int failures{};
-    if (!Selected(only, Algorithm::spektrafilm))
+    if (!Selected(scope.operatorName, Algorithm::spektrafilm))
         return failures;
-    failures += SweepLook(device, context, Algorithm::spektrafilm, {});
-    for (const auto &pair : SpektrafilmPairs())
-        if (pair.RepresentativePair())
+    auto pairs = SpektrafilmPairs();
+    pairs.insert(pairs.begin(), LookId{});
+    for (const auto &pair : pairs)
+        if (SelectedPair(scope, pair))
             failures += SweepLook(device, context, Algorithm::spektrafilm, pair);
     return failures;
 }

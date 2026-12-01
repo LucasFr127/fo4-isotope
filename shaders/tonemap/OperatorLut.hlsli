@@ -7,11 +7,15 @@
 #define FO4HDR_SDR_OPERATOR_OUTPUT 0
 #endif
 
-// The ACES2 shaper width must match the CPU lattice.
+// The ACES2 shaper width must match the CPU lattice, and so must OpenDRT's and
+// spektrafilm's stored-value offset (OperatorLutValueOffset): 0.01 nit, relative
+// to their 100-nit SDR white in SDR tables.
 #if FO4HDR_SDR_OPERATOR_OUTPUT
 static const float kFo4HdrAces2ShaperWidth = 3.0f;
+static const float kFo4HdrOperatorLutValueOffset = 1.0e-4f;
 #else
 static const float kFo4HdrAces2ShaperWidth = 2.0f;
+static const float kFo4HdrOperatorLutValueOffset = 0.01f;
 #endif
 
 
@@ -207,6 +211,9 @@ float3 Fo4HdrSampleOperatorLut(
         mapped = Fo4HdrSampleOperatorCoefficientLut(
             operatorLut, operatorSampler, shaped, textureEdge - 2.0f,
             textureEdge);
+        // OpenDRT and spektrafilm store log2(max(value, 0) + offset).
+        if (productionMode >= 4u)
+            mapped = exp2(mapped) - kFo4HdrOperatorLutValueOffset;
     }
     else
     {

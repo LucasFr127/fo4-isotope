@@ -16,7 +16,7 @@
 //   d65/rec709/Output.Academy.Rec709-D65_100nit_in_Rec709-D65_BT1886.ctl
 //
 // Modified by FO4Isotope: parameterize the same Rec.2100 limiting gamut for
-// 300-4000 nits, keep the Rec.709 preset's 100-nit peak and limiting gamut for
+// 400-2000 nits, keep the Rec.709 preset's 100-nit peak and limiting gamut for
 // the SDR configuration, adapt dimensionless scene-linear BT.709/D65 to AP0/D60
 // without changing neutral scene values, and stop at absolute display-linear
 // RGB in the limiting primaries. The direct AP0 forward boundary supports the

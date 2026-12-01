@@ -233,7 +233,7 @@ void TestFiniteContainedResponse()
         LinearRgb{8.0, 0.0, 0.0}, LinearRgb{0.0, 8.0, 0.0},
         LinearRgb{0.0, 0.0, 8.0}, LinearRgb{16.0, 2.0, 0.1}
     };
-    for (const auto peak : {300.0, 400.0, 418.0, 1000.0, 2000.0, 4000.0})
+    for (const auto peak : {400.0, 418.0, 1000.0, 2000.0})
     {
         double previous{-1.0};
         for (const auto sample :
@@ -305,7 +305,7 @@ void CheckParameterCorner(double peak, const ToneMapperParameters& parameters)
 
 void TestParameterCorners()
 {
-    for (const auto peak : {300.0, 400.0, 1000.0, 2000.0, 4000.0})
+    for (const auto peak : {400.0, 1000.0, 2000.0})
         for (const auto middleGrayEv :
              {kMinimumAgxMiddleGrayEv, kMaximumAgxMiddleGrayEv})
             for (const auto contrast :
@@ -347,7 +347,7 @@ void TestPreparedTransformParity()
         LinearRgb{0.0, 4.0, 0.25}, LinearRgb{16.0, 2.0, 0.1},
         LinearRgb{65504.0, 1.0, 0.001}
     };
-    for (const auto peak : {300.0, 400.0, 418.0, 1000.0, 2000.0, 4000.0})
+    for (const auto peak : {400.0, 418.0, 1000.0, 2000.0})
     {
         const auto parameters = PreparedParityParameters(peak);
         const auto transform = CreateAgxTransform(peak, parameters);

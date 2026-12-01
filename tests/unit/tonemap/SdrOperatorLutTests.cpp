@@ -140,7 +140,7 @@ void TestNeutralDisplayCodes()
 }
 
 // Drawdown counts only what a table adds to its response's own fall, and the
-// tint bound is the recorded table's: 3 codes in spektrafilm's HDR tables.
+// tint bound is the recorded table's: 3.05 codes in spektrafilm's HDR tables.
 void TestNeutralBoundsFollowTheResponse()
 {
     using enum ProductionToneMapperAlgorithm;
@@ -173,35 +173,6 @@ void TestNeutralBoundsFollowTheResponse()
     FO4HDR_CHECK(!tinted.TintPasses());
     tinted.tintLimitCodes = test::kSpektrafilmHdrNeutralTintCodes;
     FO4HDR_CHECK(tinted.TintPasses());
-}
-
-// Recorded exceptions are spektrafilm pairs at one target each, and every one
-// ships at the size cap.
-void TestRecordedExceptions()
-{
-    OperatorLutData table;
-    table.algorithm = ProductionToneMapperAlgorithm::spektrafilm;
-    std::size_t recorded{};
-    for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr})
-        for (std::size_t film = 0; film < kSpektrafilmFilmCount; ++film)
-            for (std::size_t print = 0; print < kSpektrafilmPrintCount; ++print)
-            {
-                table.target = target;
-                table.toneMapperParameters.spektrafilm.film = static_cast<SpektrafilmFilm>(film);
-                table.toneMapperParameters.spektrafilm.print = static_cast<SpektrafilmPrint>(print);
-                if (!test::IsRecordedOperatorLutException(table)) continue;
-                ++recorded;
-                FO4HDR_CHECK(QualifiedOperatorLutEdge(table.algorithm, target, table.toneMapperParameters) ==
-                    test::kOperatorLutSizeCapEdge);
-            }
-    FO4HDR_CHECK(recorded == 17U);
-    table.toneMapperParameters = {};
-    table.toneMapperParameters.spektrafilm.film = SpektrafilmFilm::kodakPortra800Push2;
-    table.toneMapperParameters.spektrafilm.print = SpektrafilmPrint::kodak2383;
-    table.target = OperatorLutTarget::hdr10;
-    FO4HDR_CHECK(test::IsRecordedOperatorLutException(table));
-    table.algorithm = ProductionToneMapperAlgorithm::gt7;
-    FO4HDR_CHECK(!test::IsRecordedOperatorLutException(table));
 }
 
 void CheckSdrOperatorLut(ProductionToneMapperAlgorithm algorithm)
@@ -239,26 +210,44 @@ void CheckSdrOperatorLut(ProductionToneMapperAlgorithm algorithm)
     CheckSdrNeutral(lut);
 }
 
-// SDR AgX gives the logarithmic shaper term 0.5 of the coordinate; HDR gives 0.4.
-void TestSdrAgxShaperWeight()
+// The logarithmic shaper term's share of the coordinate at each SDR white and at
+// an HDR peak: ACES2 and spektrafilm weigh it more in SDR, the others alike.
+void TestSdrShaperWeights()
 {
-    constexpr auto agx = ProductionToneMapperAlgorithm::agX;
-    const auto logSpan = std::log2(kOperatorLutSceneMaximum + OperatorLutInputOffset(agx)) + 16.0;
-    FO4HDR_CHECK(test::Approx(OperatorLutShaperParameters(agx, SdrOperatorWhiteNits(agx))[3],
-        0.5 / logSpan, 1.0e-8));
-    FO4HDR_CHECK(test::Approx(OperatorLutShaperParameters(agx, 1000.0)[3], 0.4 / logSpan, 1.0e-8));
+    struct Weights
+    {
+        ProductionToneMapperAlgorithm algorithm;
+        double sdr;
+        double hdr;
+    };
+    constexpr std::array cases{Weights{ProductionToneMapperAlgorithm::aces2, 0.35, 0.25},
+        Weights{ProductionToneMapperAlgorithm::agX, 0.9, 0.9},
+        Weights{ProductionToneMapperAlgorithm::gt7, 0.6, 0.6},
+        Weights{ProductionToneMapperAlgorithm::openDrt, 0.8, 0.8},
+        Weights{ProductionToneMapperAlgorithm::spektrafilm, 0.45, 0.25}};
+    for (const auto& [algorithm, sdr, hdr] : cases)
+    {
+        const auto logSpan = std::log2(kOperatorLutSceneMaximum + OperatorLutInputOffset(algorithm)) + 16.0;
+        FO4HDR_CHECK(test::Approx(OperatorLutShaperParameters(algorithm, SdrOperatorWhiteNits(algorithm))[3],
+            sdr / logSpan, 1.0e-8));
+        FO4HDR_CHECK(test::Approx(OperatorLutShaperParameters(algorithm, 1000.0)[3], hdr / logSpan, 1.0e-8));
+    }
 }
 
-// The ACES2 arctangent spans width 3 at its SDR white and 2 at HDR peaks; the
-// shaper minimum at the 2^-16 input offset exposes it.
-void TestSdrAces2ShaperWidth()
+// The ACES2 arctangent spans width 3 about 1.4 at its SDR white and width 2 at
+// HDR peaks about a center that follows the peak above 1000 nits; the shaper
+// minimum at the 2^-16 input offset exposes both.
+void TestAces2ShaperCenterAndWidth()
 {
     constexpr auto aces2 = ProductionToneMapperAlgorithm::aces2;
     FO4HDR_CHECK(test::Approx(OperatorLutInputShaperMinimum(aces2, SdrOperatorWhiteNits(aces2)),
-        std::atan((-16.0 - 2.4) / 3.0), 1.0e-12));
-    for (const auto peak : {kMinimumDisplayPeakNits, kMaximumDisplayPeakNits})
+        std::atan((-16.0 - 1.4) / 3.0), 1.0e-12));
+    for (const auto peak : {kMinimumDisplayPeakNits, 1000.0, kMaximumDisplayPeakNits})
+    {
+        const auto center = 2.4 + 0.5 * std::max(0.0, std::log2(peak / 1000.0));
         FO4HDR_CHECK(test::Approx(OperatorLutInputShaperMinimum(aces2, peak),
-            std::atan((-16.0 - 2.4) / 2.0), 1.0e-12));
+            std::atan((-16.0 - center) / 2.0), 1.0e-12));
+    }
 }
 
 void TestSdrBuildRequests()
@@ -279,12 +268,11 @@ void TestSdrBuildRequests()
 void RunSdrOperatorLutTests()
 {
     TestSdrContainment();
-    TestSdrAgxShaperWeight();
-    TestSdrAces2ShaperWidth();
+    TestSdrShaperWeights();
+    TestAces2ShaperCenterAndWidth();
     TestSdrBuildRequests();
     TestNeutralDisplayCodes();
     TestNeutralBoundsFollowTheResponse();
-    TestRecordedExceptions();
     for (const auto algorithm : kSdrAlgorithms)
         CheckSdrOperatorLut(algorithm);
     // Each AgX look's own SDR table meets the same neutral bounds at its own defaults.

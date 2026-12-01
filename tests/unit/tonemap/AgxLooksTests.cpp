@@ -391,7 +391,7 @@ void CheckPunchyShadowLift(const PunchyAtPeak& punchy)
 }
 
 // No color ramp dips more than the look's own does, within a millionth; the
-// look itself dips on blues at 4000 nits and at its lowest intensities.
+// look itself dips on some blue ramps at high peaks and at its lowest intensities.
 void CheckPunchyRamps(const PunchyAtPeak& punchy)
 {
     const auto lifted = [&](LinearRgb input) { return punchy.Lifted(input); };
@@ -430,7 +430,7 @@ void TestPunchyNoLiftKeepsTheLook()
 void TestPunchyShadowsKeepTheLook()
 {
     const auto parameters = WithShadowLift(1.0);
-    for (const double peak : {300.0, 1000.0, 4000.0})
+    for (const double peak : {400.0, 1000.0, 2000.0})
     {
         const auto transform = CreateAgxTransform(peak, parameters);
         FO4HDR_CHECK(transform.has_value());

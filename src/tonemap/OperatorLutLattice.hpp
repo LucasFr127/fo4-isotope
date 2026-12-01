@@ -25,20 +25,20 @@ struct OperatorLutLatticeRequest
 // BuildOperatorLut and BuildSdrOperatorLut are this build at edge 0.
 [[nodiscard]] OperatorLutData BuildOperatorLutAtEdge(
     const OperatorLutLatticeRequest& request,
-    OperatorLutCancellation cancellation = {}) noexcept;
+    OperatorLutBakeControl control = {}) noexcept;
 
 // The part of an HDR table's bake that no display peak changes, so that bakes
 // of one table at several peaks do it once: spektrafilm's scanned print at every
 // lattice node. The other operators' peaks reach into their whole transforms,
-// so they have none. Prepare fills the cache on one thread; any number of
-// threads may then bake from it.
+// so they have none. Prepare fills the cache on the control's threads, the same
+// prints at any count; any number of threads may then bake from it.
 class OperatorLutPeakCache
 {
 public:
     // Fills the cache for an HDR spektrafilm request. False, leaving the cache
     // empty, for any other request, or when it is invalid or cancelled.
     [[nodiscard]] bool Prepare(const OperatorLutLatticeRequest& request,
-        OperatorLutCancellation cancellation = {}) noexcept;
+        OperatorLutBakeControl control = {}) noexcept;
 
     // The prepared prints when this table, at these lattice coordinates, is the
     // one the cache was prepared for at any peak; null otherwise.
@@ -56,6 +56,6 @@ private:
 // this table.
 [[nodiscard]] OperatorLutData BuildOperatorLutAtEdge(
     const OperatorLutLatticeRequest& request, const OperatorLutPeakCache& cache,
-    OperatorLutCancellation cancellation = {}) noexcept;
+    OperatorLutBakeControl control = {}) noexcept;
 
 }  // namespace fo4hdr

@@ -13,6 +13,7 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <exception>
 #include <execution>
 #include <memory>
@@ -32,11 +33,12 @@ inline constexpr UINT kOperatorLutBatchWidth{256};
 // spektrafilm's HDR tables of one parameter set at one edge share one bake of
 // their prints: each run of such neighbouring requests prepares one cache with
 // the first of its bakes and releases it after the last. Every other request
-// bakes as usual. Bakes may run concurrently.
+// bakes as usual. Bakes may run concurrently, each on `threads` threads, the
+// same tables at any count.
 class OperatorLutBakes
 {
 public:
-    explicit OperatorLutBakes(std::vector<fo4hdr::OperatorLutLatticeRequest> requests);
+    explicit OperatorLutBakes(std::vector<fo4hdr::OperatorLutLatticeRequest> requests, std::uint32_t threads = 1U);
     OperatorLutBakes(const OperatorLutBakes &) = delete;
     OperatorLutBakes &operator=(const OperatorLutBakes &) = delete;
     ~OperatorLutBakes();
@@ -50,6 +52,7 @@ private:
     std::vector<std::unique_ptr<Group>> groups_;
     // Each request's group, or null.
     std::vector<Group *> groupOf_;
+    std::uint32_t threads_;
 };
 
 // One table sampling a corpus laid out in rows of kOperatorLutBatchWidth texels.

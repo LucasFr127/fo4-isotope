@@ -112,10 +112,10 @@ void TestInvalidOperatorLuts()
     for (const auto algorithm : algorithms)
     {
         // The shaper also serves the 100-250-nit SDR whites, so only HDR
-        // builds reject 299 nits.
-        FO4HDR_CHECK(!BuildOperatorLut(algorithm, 299.0).IsValid());
+        // builds reject 399 nits.
+        FO4HDR_CHECK(!BuildOperatorLut(algorithm, 399.0).IsValid());
         for (const auto invalidPeak :
-             {nan, infinity, -infinity, -1.0, 0.0, 99.0, 4001.0})
+             {nan, infinity, -infinity, -1.0, 0.0, 99.0, 2001.0})
         {
             FO4HDR_CHECK(!BuildOperatorLut(algorithm, invalidPeak).IsValid());
             FO4HDR_CHECK(OperatorLutInputShaperMinimum(
@@ -302,7 +302,7 @@ struct LutTestCase
         FO4HDR_CHECK(lut.algorithm == algorithm);
         FO4HDR_CHECK(lut.edge == QualifiedOperatorLutEdge(algorithm, OperatorLutTarget::hdr10,
             parameters.agxLook));
-        FO4HDR_CHECK(lut.edge >= 54U);
+        FO4HDR_CHECK(lut.edge >= 32U);
         FO4HDR_CHECK(lut.textureEdge ==
             lut.edge + kOperatorLutCoefficientPadding);
         FO4HDR_CHECK(lut.inputShaperMinimum ==
@@ -515,14 +515,14 @@ void TestOperatorLutContractAndCorpus()
     TestInterpolationFixture();
     TestInvalidOperatorLuts();
     for (const auto algorithm : algorithms)
-        for (const auto peak : {300.0, 430.0, 1000.0, 4000.0})
+        for (const auto peak : {400.0, 430.0, 1000.0, 2000.0})
         {
             CheckOperatorLutCase(algorithm, peak);
         }
     // Each AgX look's own table meets the same CPU gates at its own defaults.
     ToneMapperParameters punchy{};
     punchy.agxLook = AgxLook::punchy;
-    for (const auto peak : {300.0, 430.0, 1000.0, 4000.0})
+    for (const auto peak : {400.0, 430.0, 1000.0, 2000.0})
         CheckOperatorLutCase(ProductionToneMapperAlgorithm::agX, peak, punchy);
 }
 
@@ -557,7 +557,7 @@ void TestPeakCache()
     using enum ProductionToneMapperAlgorithm;
     OperatorLutPeakCache cache;
     FO4HDR_CHECK(cache.Prepare({.algorithm = spektrafilm, .displayPeakNits = 1000.0}));
-    for (const auto peak : {300.0, 4000.0})
+    for (const auto peak : {400.0, 2000.0})
     {
         const auto cached = BuildOperatorLutAtEdge({.algorithm = spektrafilm, .displayPeakNits = peak}, cache);
         const auto fresh = BuildOperatorLut(spektrafilm, peak);
@@ -566,6 +566,11 @@ void TestPeakCache()
     }
     const OperatorLutLatticeRequest smaller{.algorithm = spektrafilm, .displayPeakNits = 1000.0, .edge = 40U};
     FO4HDR_CHECK(BuildOperatorLutAtEdge(smaller, cache).rgba16 == BuildOperatorLutAtEdge(smaller).rgba16);
+    OperatorLutPeakCache threaded;
+    FO4HDR_CHECK(threaded.Prepare(smaller, {.threads = 4U}));
+    FO4HDR_CHECK(BuildOperatorLutAtEdge({.algorithm = spektrafilm, .displayPeakNits = 2000.0, .edge = 40U},
+        threaded, {.threads = 4U}).rgba16 ==
+        BuildOperatorLutAtEdge({.algorithm = spektrafilm, .displayPeakNits = 2000.0, .edge = 40U}).rgba16);
     FO4HDR_CHECK(BuildOperatorLutAtEdge({.algorithm = gt7, .displayPeakNits = 1000.0}, cache).rgba16 ==
         BuildOperatorLut(gt7, 1000.0).rgba16);
     OperatorLutPeakCache unprepared;
@@ -573,7 +578,8 @@ void TestPeakCache()
     FO4HDR_CHECK(!unprepared.Prepare({.algorithm = spektrafilm, .target = OperatorLutTarget::sdr,
         .parameters = kDefaultSdrToneMapperParameters}));
     std::atomic<std::uint64_t> generation{2};
-    FO4HDR_CHECK(!unprepared.Prepare({.algorithm = spektrafilm, .displayPeakNits = 1000.0}, {&generation, 1}));
+    FO4HDR_CHECK(!unprepared.Prepare({.algorithm = spektrafilm, .displayPeakNits = 1000.0},
+        {.cancellation = {&generation, 1}}));
 }
 
 // Standard AgX's tables never depend on another look's settings.
@@ -641,8 +647,8 @@ void TestAgxLookEdges()
         AgxLook look;
         std::uint32_t hdr, sdr;
     };
-    for (const auto [look, hdr, sdr] : {LookEdges{AgxLook::standard, 61U, 43U},
-             LookEdges{AgxLook::punchy, 68U, 49U}})
+    for (const auto [look, hdr, sdr] : {LookEdges{AgxLook::standard, 36U, 35U},
+             LookEdges{AgxLook::punchy, 44U, 35U}})
     {
         FO4HDR_CHECK(QualifiedOperatorLutEdge(agX, OperatorLutTarget::hdr10, look) == hdr);
         FO4HDR_CHECK(QualifiedOperatorLutEdge(agX, OperatorLutTarget::sdr, look) == sdr);
@@ -663,10 +669,108 @@ void TestOperatorLutCancellation()
     FO4HDR_CHECK(!cancellation.IsCancelled());
     generation.store(8, std::memory_order_release);
     FO4HDR_CHECK(cancellation.IsCancelled());
-    const auto discarded = BuildOperatorLut(
-        ProductionToneMapperAlgorithm::agX, 1000.0, {}, cancellation);
-    FO4HDR_CHECK(!discarded.IsValid());
-    FO4HDR_CHECK(discarded.rgba16.empty());
+    for (const auto threads : {1U, 4U})
+    {
+        const auto discarded = BuildOperatorLut(
+            ProductionToneMapperAlgorithm::agX, 1000.0, {}, {cancellation, threads});
+        FO4HDR_CHECK(!discarded.IsValid());
+        FO4HDR_CHECK(discarded.rgba16.empty());
+    }
+}
+
+[[nodiscard]] OperatorLutLatticeRequest SmallTable(ProductionToneMapperAlgorithm algorithm, OperatorLutTarget target)
+{
+    return {.algorithm = algorithm, .target = target, .displayPeakNits = 1000.0,
+        .parameters = target == OperatorLutTarget::sdr ? kDefaultSdrToneMapperParameters : ToneMapperParameters{},
+        .edge = 24U};
+}
+
+// Any thread count bakes every operator's tables bit for bit as one thread does,
+// through the sampled lattice and spektrafilm's cached prints alike.
+void TestBakeThreadsMatchOneThread()
+{
+    using enum ProductionToneMapperAlgorithm;
+    for (const auto algorithm : {aces2, agX, gt7, openDrt, spektrafilm})
+        for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr})
+        {
+            const auto request = SmallTable(algorithm, target);
+            const auto single = BuildOperatorLutAtEdge(request);
+            FO4HDR_CHECK(single.IsValid());
+            for (const auto threads : {2U, 5U})
+                FO4HDR_CHECK(BuildOperatorLutAtEdge(request, {.threads = threads}).rgba16 == single.rgba16);
+        }
+    OperatorLutPeakCache cache;
+    auto prints = SmallTable(spektrafilm, OperatorLutTarget::hdr10);
+    FO4HDR_CHECK(cache.Prepare(prints));
+    prints.displayPeakNits = 2000.0;
+    FO4HDR_CHECK(BuildOperatorLutAtEdge(prints, cache, {.threads = 3U}).rgba16 ==
+        BuildOperatorLutAtEdge(prints).rgba16);
+    const auto threads = OperatorLutBakeThreadCount();
+    FO4HDR_CHECK(threads >= 1U && threads <= 4U);
+}
+
+// OpenDRT and spektrafilm store each channel's log2(max(value, 0) + offset),
+// which decodes to every nonnegative value and lifts a negative one to zero; the
+// other operators store their values as they are.
+void TestOperatorLutValueStorage()
+{
+    using enum ProductionToneMapperAlgorithm;
+    for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr})
+    {
+        for (const auto algorithm : {aces2, agX, gt7})
+            FO4HDR_CHECK(OperatorLutValueOffset(algorithm, target) == 0.0);
+        for (const auto algorithm : {openDrt, spektrafilm})
+            FO4HDR_CHECK(OperatorLutValueOffset(algorithm, target) ==
+                (target == OperatorLutTarget::sdr ? 0.01 / SdrOperatorWhiteNits(algorithm) : 0.01));
+    }
+    const LinearRgb value{-0.5, 0.25, 3000.0};
+    CheckRgb(EncodeOperatorLutValue(value, 0.0), value, 0.0);
+    CheckRgb(DecodeOperatorLutValue(value, 0.0), value, 0.0);
+    for (const auto offset : {0.01, 1.0e-4})
+    {
+        const auto stored = EncodeOperatorLutValue(value, offset);
+        FO4HDR_CHECK(stored.red == std::log2(offset));
+        CheckRgb(DecodeOperatorLutValue(stored, offset), {0.0, 0.25, 3000.0}, 1.0e-9);
+    }
+}
+
+// The largest difference, over a sparse grid of the table's knots, between the
+// decoded and contained table and its operator's contained response.
+[[nodiscard]] double WorstKnotError(const OperatorLutData& lut, const test::OperatorLutReference& reference)
+{
+    const auto knot = [&lut](std::uint32_t index) {
+        return DecodeOperatorLutCoordinate(index / static_cast<double>(lut.edge - 1U),
+            lut.algorithm, lut.displayPeakNits);
+    };
+    double worst{};
+    for (std::uint32_t red = 1; red + 1U < lut.edge; red += 5U)
+        for (std::uint32_t green = 2; green + 1U < lut.edge; green += 5U)
+            for (std::uint32_t blue = 3; blue + 1U < lut.edge; blue += 5U)
+            {
+                const LinearRgb scene{knot(red), knot(green), knot(blue)};
+                worst = std::max(worst, DeltaEItpBt2020Nits(
+                    test::OperatorLutMetricNits(lut, reference.Map(scene)),
+                    test::OperatorLutMetricNits(lut, SampleOperatorLut(lut, scene))));
+            }
+    return worst;
+}
+
+// A log-stored table passes through its operator's contained response at its knots.
+void TestLogStoredTablesKeepKnots()
+{
+    using enum ProductionToneMapperAlgorithm;
+    for (const auto algorithm : {openDrt, spektrafilm})
+        for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr})
+        {
+            const auto lut = BuildOperatorLutAtEdge(SmallTable(algorithm, target));
+            const test::OperatorLutReference reference(lut);
+            FO4HDR_CHECK(lut.IsValid() && reference.IsValid());
+            if (!lut.IsValid() || !reference.IsValid()) continue;
+            const auto worst = WorstKnotError(lut, reference);
+            std::fprintf(stdout, "log-stored LUT knots algorithm=%u target=%u edge=%u max_delta_e_itp=%.6f\n",
+                static_cast<unsigned>(algorithm), static_cast<unsigned>(target), lut.edge, worst);
+            FO4HDR_CHECK(worst <= 0.5);
+        }
 }
 }  // namespace
 
@@ -679,5 +783,8 @@ void RunOperatorLutTests()
     TestLiftedBlackLooks();
     TestAgxLookEdges();
     TestOperatorLutCancellation();
+    TestBakeThreadsMatchOneThread();
+    TestOperatorLutValueStorage();
+    TestLogStoredTablesKeepKnots();
 }
 }  // namespace fo4hdr::tests

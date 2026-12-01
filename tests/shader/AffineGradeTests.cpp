@@ -13,10 +13,12 @@
 #include <cstdint>
 #include <limits>
 #include <utility>
+#include <vector>
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
 #include "FO4Isotope/tonemap/Aces2.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
+#include "reference/OperatorLutTestSupport.hpp"
 #include <iostream>
 #include <stdexcept>
 #include "ShaderTestSuite.hpp"
@@ -503,6 +505,8 @@ struct NativeGradeMeasurements
     unsigned maxSourceR10Distance{};
     std::size_t sampleCount{};
     unsigned gradeFailureDiagnostics{};
+    // Each sample's Delta E ITP from the exact operator.
+    std::vector<double> sourceDeltaEItp;
 
     void CheckIdentityRatio(const NativeGradeCheck& colors, const NativeGradeCase& test)
     {
@@ -532,6 +536,9 @@ struct NativeGradeMeasurements
         }
         CheckIdentityRatio(colors, test);
     }
+    // The chain's nits against the exact operator. The operator table's error
+    // is held to the qualification gates, which size it: each sample's limit here, the
+    // tail in CheckSourceGates.
     void CheckNits(const NativeGradeNitsCheck& colors,
         const NativeGradeCase& test)
     {
@@ -541,12 +548,12 @@ struct NativeGradeMeasurements
             maxNitsError = std::max(maxNitsError,error);
             if (*std::max_element(colors.reference.begin(),colors.reference.end()) <= 0.01)
                 maxDarkNitsError = std::max(maxDarkNitsError,error);
-            // 0.5%-peak LUT budget, plus both FP16 stores.
-            const double rounding = Binary16LargestAdjacentStep(static_cast<float>(colors.oracle[c]/203)) * 203 +
-                Binary16LargestAdjacentStep(static_cast<float>(colors.oracle[c]));
             FO4HDR_WARP_CHECK(std::isfinite(colors.nits[c]) && colors.nits[c] >= 0);
-            FO4HDR_WARP_CHECK(error <= std::max(1.0,test.peak*0.005) + rounding);
         }
+        const double deltaE = fo4hdr::DeltaEItpBt2020Nits({colors.oracle[0],colors.oracle[1],colors.oracle[2]},
+            {colors.nits[0],colors.nits[1],colors.nits[2]});
+        sourceDeltaEItp.push_back(deltaE);
+        FO4HDR_WARP_CHECK(deltaE <= fo4hdr::test::kOperatorLutLimitDeltaEItp);
         if (test.corpusIndex == 0 && test.mix == 0)
             maxNeutralSpread = std::max(maxNeutralSpread,
                 *std::max_element(colors.nits.begin(),colors.nits.end()) -
@@ -566,12 +573,32 @@ struct NativeGradeMeasurements
         }
         FO4HDR_WARP_CHECK((packed >> 30) == 3);
     }
+    // The nearest-rank percentile of the samples' Delta E ITP that leaves
+    // 1/fraction of them above it.
+    [[nodiscard]] double SourcePercentile(std::size_t fraction) const
+    {
+        if (sourceDeltaEItp.empty()) return 0.0;
+        auto errors = sourceDeltaEItp;
+        const auto rank = errors.size() - errors.size() / fraction - 1U;
+        std::nth_element(errors.begin(), errors.begin() + static_cast<std::ptrdiff_t>(rank), errors.end());
+        return errors[rank];
+    }
+    // The qualification p99 is a statistic of its broad and held-out corpora; these few
+    // hundred chosen colors take only its tail gate, which at this size bounds
+    // the largest sample.
+    void CheckSourceGates() const
+    {
+        FO4HDR_WARP_CHECK(SourcePercentile(1000U) <= fo4hdr::test::kOperatorLutTailPercentileDeltaEItp);
+    }
     void Report(TestedToneMapper mapper, float peak) const
     {
         std::cout << "Native grading characterization mode=" << ProductionMode(mapper) << " peak=" << peak
             << " samples=" << sampleCount << " max_grade_abs=" << maxGradeError
             << " sampled_grade_arithmetic_abs=" << maxGradeArithmeticError
             << " max_source_nits_abs=" << maxNitsError << " dark_source_nits_abs=" << maxDarkNitsError
+            << " max_source_delta_e_itp="
+            << (sourceDeltaEItp.empty() ? 0.0 : *std::ranges::max_element(sourceDeltaEItp))
+            << " p99_source_delta_e_itp=" << SourcePercentile(100U)
             << " max_source_r10_distance=" << maxSourceR10Distance
             << " neutral_nits_spread=" << maxNeutralSpread
             << " identity_grade_red_green_ratio_change=" << maxIdentityRatioChange << '\n';
@@ -784,7 +811,7 @@ void VerifyNativeGradeColorChain(Device& device,
     std::array<ID3D11SamplerState*, 8> samplers{sceneSampler,nullptr,nullptr,
         shaders.linear.Get(),shaders.linear.Get(),shaders.linear.Get(),shaders.linear.Get(),shaders.linear.Get()};
     for (const auto mapper : {TestedToneMapper::aces2, TestedToneMapper::agX, TestedToneMapper::gt7})
-    for (const float peak : {300.0F, 1000.0F, 4000.0F}) {
+    for (const float peak : {400.0F, 1000.0F, 2000.0F}) {
         const auto algorithm = ProductionAlgorithm(mapper);
         const auto operatorLut = CreateOperatorLut(*device.device.Get(), algorithm, peak);
         const auto aces = CreateNativeGradeOracle(mapper, peak);
@@ -830,6 +857,7 @@ void VerifyNativeGradeColorChain(Device& device,
                 readback.CheckOutput(output, composed, references);
             }
         }
+        stats.CheckSourceGates();
         stats.Report(mapper, peak);
     }
 }

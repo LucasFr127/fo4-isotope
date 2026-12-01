@@ -820,7 +820,7 @@ void TestInputs()
 
 void TestPeaks()
 {
-    for (const double peak : {std::numeric_limits<double>::quiet_NaN(), 299.0, 4001.0,
+    for (const double peak : {std::numeric_limits<double>::quiet_NaN(), 399.0, 2001.0,
              std::numeric_limits<double>::infinity()})
         FO4HDR_CHECK(CreateSpektrafilmTransform(peak) == nullptr);
 }

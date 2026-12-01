@@ -26,6 +26,7 @@ namespace fo4hdr::tests {
 namespace {
 
 using test::EvaluateOperatorLutQuality;
+using test::kOperatorLutLimitDeltaEItp;
 using test::kOperatorLutPercentileDeltaEItp;
 using test::kOperatorLutSizeCapEdge;
 using test::kOperatorLutTailPercentileDeltaEItp;
@@ -252,10 +253,11 @@ void TestOperatorLutMaximumPolicy()
     const auto infinity = std::numeric_limits<double>::infinity();
     for (const auto edge : {kMinimumOperatorLutEdge, kOperatorLutSizeCapEdge})
     {
-        FO4HDR_CHECK(OperatorLutMaximumDeltaEItp(edge) == 11.0);
-        OperatorLutQuality quality{true, 11.0, 1.0, 1.0, 2U, 3.0, 3.0};
+        FO4HDR_CHECK(OperatorLutMaximumDeltaEItp(edge) == kOperatorLutLimitDeltaEItp);
+        OperatorLutQuality quality{true, kOperatorLutLimitDeltaEItp, kOperatorLutPercentileDeltaEItp,
+            kOperatorLutPercentileDeltaEItp, 2U, kOperatorLutTailPercentileDeltaEItp, kOperatorLutTailPercentileDeltaEItp};
         FO4HDR_CHECK(quality.MeetsPracticalLimit(edge));
-        quality.maximumDeltaEItp = std::nextafter(11.0, infinity);
+        quality.maximumDeltaEItp = std::nextafter(kOperatorLutLimitDeltaEItp, infinity);
         FO4HDR_CHECK(!quality.MeetsPracticalLimit(edge));
     }
     // No table may ship above the size cap, even without error.

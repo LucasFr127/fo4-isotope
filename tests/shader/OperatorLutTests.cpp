@@ -421,12 +421,11 @@ struct OperatorMeasurements
     }
 
     // Qualify CPU approximation and GPU total independently; sampling is
-    // diagnostic. A recorded exception's defaults report their misses.
+    // diagnostic.
     bool MeetsDefaultGates(const fo4hdr::test::OperatorLutQuality &total,
                            const fo4hdr::test::OperatorLutQuality &approximation) const
     {
-        return fo4hdr::test::IsRecordedOperatorLutException(lut) ||
-               (total.MeetsPracticalLimit(lut) && approximation.MeetsPracticalLimit(lut) && NeutralPassed());
+        return total.MeetsPracticalLimit(lut) && approximation.MeetsPracticalLimit(lut) && NeutralPassed();
     }
 
     OperatorVerdict Evaluate()
@@ -573,13 +572,15 @@ void CheckQualityVerdictPolicy()
         measurements.approximationQuality.Record(0.5, region);
         measurements.samplerQuality.Record(0.5, region);
     }
-    measurements.totalQuality.Record(10.99, fo4hdr::test::OperatorLutQualityRegion::other);
+    measurements.totalQuality.Record(fo4hdr::test::kOperatorLutLimitDeltaEItp - 0.01,
+        fo4hdr::test::OperatorLutQualityRegion::other);
     CheckQualityVerdict(measurements.Evaluate().passed, "Defaults within the limit must qualify");
     parameters.gt7ColorBlend = fo4hdr::kMaximumGt7ColorBlend;
     CheckQualityVerdict(QualifiesSweepCase(measurements.Evaluate(), lut),
         "A configured tick within the limit must qualify");
     parameters = {};
-    measurements.totalQuality.Record(11.01, fo4hdr::test::OperatorLutQualityRegion::other);
+    measurements.totalQuality.Record(fo4hdr::test::kOperatorLutLimitDeltaEItp + 0.01,
+        fo4hdr::test::OperatorLutQualityRegion::other);
     CheckQualityVerdict(!measurements.Evaluate().passed,
         "Default GPU total must qualify independently of component errors");
     parameters.gt7ColorBlend = fo4hdr::kMaximumGt7ColorBlend;
@@ -587,7 +588,7 @@ void CheckQualityVerdictPolicy()
     CheckQualityVerdict(configured.passed && !configured.total.MeetsPracticalLimit(lut),
         "Valid configured quality overruns must remain warning-only");
     CheckQualityVerdict(!QualifiesSweepCase(configured, lut), "A configured tick over the limit must not qualify");
-    measurements.maximumNeutralTintCodes = 2.5;
+    measurements.maximumNeutralTintCodes = fo4hdr::test::kOperatorLutNeutralTintCodes + 0.5;
     measurements.totalQuality = {};
     for (const auto region : {fo4hdr::test::OperatorLutQualityRegion::broad,
              fo4hdr::test::OperatorLutQualityRegion::holdout})
@@ -825,7 +826,7 @@ void AppendAgxLookCases(std::vector<OperatorCase> &cases, bool benchmark)
     for (const auto look : {fo4hdr::AgxLook::punchy}) {
         fo4hdr::ToneMapperParameters defaults{};
         defaults.agxLook = look;
-        for (const auto peak : {300.0, 430.0, 1000.0, 4000.0})
+        for (const auto peak : {400.0, 430.0, 1000.0, 2000.0})
             cases.push_back({Algorithm::agX, peak, benchmark, defaults});
         auto sdrDefaults = fo4hdr::kDefaultSdrToneMapperParameters;
         sdrDefaults.agxLook = look;
@@ -833,7 +834,7 @@ void AppendAgxLookCases(std::vector<OperatorCase> &cases, bool benchmark)
         cases.push_back({Algorithm::agX, sdrWhite, benchmark, sdrDefaults, fo4hdr::OperatorLutTarget::sdr});
         for (unsigned corner = 0; corner < 32; ++corner) {
             auto parameters = AgxLookCornerParameters(look, corner);
-            cases.push_back({Algorithm::agX, 4000.0, false, parameters});
+            cases.push_back({Algorithm::agX, 2000.0, false, parameters});
             if ((corner & 8U) != 0U)
                 continue;
             auto &own = parameters.agxLooks[fo4hdr::AgxLookSlot(look)];
@@ -848,7 +849,7 @@ void AppendAgxLookCases(std::vector<OperatorCase> &cases, bool benchmark)
 void AppendOpenDrtCorners(std::vector<OperatorCase> &cases)
 {
     for (unsigned corner = 0; corner < 16; ++corner)
-        cases.push_back({Algorithm::openDrt, 4000.0, false, OpenDrtCornerParameters(corner)});
+        cases.push_back({Algorithm::openDrt, 2000.0, false, OpenDrtCornerParameters(corner)});
 }
 
 // Each other OpenDRT look's defaults qualify its own tables at the maintained
@@ -859,7 +860,7 @@ void AppendOpenDrtLookCases(std::vector<OperatorCase> &cases, bool benchmark)
     for (std::size_t index = 1; index < fo4hdr::kOpenDrtLookCount; ++index) {
         fo4hdr::ToneMapperParameters defaults{};
         defaults.openDrtLook = static_cast<fo4hdr::OpenDrtLook>(index);
-        for (const auto peak : {300.0, 430.0, 1000.0, 4000.0})
+        for (const auto peak : {400.0, 430.0, 1000.0, 2000.0})
             cases.push_back({Algorithm::openDrt, peak, benchmark, defaults});
         auto sdrDefaults = fo4hdr::kDefaultSdrToneMapperParameters;
         sdrDefaults.openDrtLook = defaults.openDrtLook;
@@ -896,7 +897,7 @@ void AppendSdrCorners(std::vector<OperatorCase> &cases)
 // ACES2's, AgX's and GT7's configured corners at the lowest and highest peaks.
 void AppendHdrCorners(std::vector<OperatorCase> &cases)
 {
-    for (const auto peak : {300.0, 4000.0}) {
+    for (const auto peak : {400.0, 2000.0}) {
         for (const double strength : {0.0, 0.25, 0.5, 0.75}) {
             for (const double lift : {fo4hdr::kMinimumAcesShadowLift, fo4hdr::kMaximumAcesShadowLift})
                 cases.push_back({Algorithm::aces2, peak, false, {.acesLookIntensity = strength, .acesShadowLift = lift}});
@@ -937,7 +938,7 @@ int VerifyOperatorLutSampling(ID3D11Device &device, ID3D11DeviceContext &context
     std::vector<OperatorCase> cases;
     for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7,
                                  Algorithm::openDrt, Algorithm::spektrafilm}) {
-        for (const auto peak : {300.0, 430.0, 1000.0, 4000.0})
+        for (const auto peak : {400.0, 430.0, 1000.0, 2000.0})
             cases.push_back({algorithm, peak, benchmark});
         // Each SDR configuration qualifies its defaults at its fixed white.
         cases.push_back({algorithm, fo4hdr::SdrOperatorWhiteNits(algorithm), benchmark,

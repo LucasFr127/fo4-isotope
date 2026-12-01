@@ -227,7 +227,7 @@ void VerifyUiRelativeTemporalTransport(TestedToneMapper toneMapper)
         {8.0F, 8.0F, 8.0F, 1.0F},
     }};
     bool preservedAboveOne{};
-    for (const float peak : {300.0F, 1000.0F, 4000.0F}) {
+    for (const float peak : {400.0F, 1000.0F, 2000.0F}) {
         for (const auto& source : sourceScene) {
             const auto sceneNits = MapProductionOperator(
                 toneMapper, {source.red, source.green, source.blue}, peak);

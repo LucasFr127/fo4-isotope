@@ -11,13 +11,19 @@
 #include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/OpenDrt.hpp"
 
+#include <Windows.h>
+
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <new>
+#include <system_error>
+#include <thread>
 #include <vector>
 #include <utility>
 
@@ -261,15 +267,21 @@ struct PreparedOperator
             data.algorithm, data.toneMapperParameters);
 }
 
+// Each table's center and logarithmic weight are the pair that qualified it at
+// the smallest edge in the shaper search.
 [[nodiscard]] double ShaperCenter(
     ProductionToneMapperAlgorithm algorithm, double peak) noexcept
 {
-    if (algorithm == ProductionToneMapperAlgorithm::aces2) return 2.4;
-    // spektrafilm's knots go to its mid-tones, where the hanatos2025 table's fine
-    // structure near gray lies (with LogarithmicWeight's 0.25).
-    if (algorithm == ProductionToneMapperAlgorithm::spektrafilm) return 2.0;
+    // HDR ACES2's bright blues cross its gamut cusp higher as the peak rises, so
+    // its knots follow the peak above 1000 nits: 68 knots qualify where the fixed
+    // 2.4 needed 88.
+    if (algorithm == ProductionToneMapperAlgorithm::aces2)
+        return peak == kAces2SdrPeakNits ? 1.4 :
+            2.4 + 0.5 * std::max(0.0, std::log2(peak / 1000.0));
+    // spektrafilm's knots favor its dark mid-tones, where its film curves bend hardest.
+    if (algorithm == ProductionToneMapperAlgorithm::spektrafilm) return 1.0;
     return algorithm == ProductionToneMapperAlgorithm::gt7 ?
-        std::log2(8.0 * peak / kSceneReferenceWhiteNits) : 6.0;
+        std::log2(8.0 * peak / kSceneReferenceWhiteNits) : 4.0;
 }
 
 [[nodiscard]] double ShaperWidth(
@@ -284,15 +296,15 @@ struct PreparedOperator
 [[nodiscard]] double LogarithmicWeight(
     ProductionToneMapperAlgorithm algorithm, double peak) noexcept
 {
-    // Deep-shadow blues need logarithmic knots: under the former 2.4 cap, weight
-    // 0.4 kept every HDR AgX control's full range at 66 knots where 0.3 needed 81,
-    // and SDR AgX's 0.5 kept its range at 49 where 0.3 needed 73.
-    if (algorithm == ProductionToneMapperAlgorithm::agX && peak == kAgxSdrPeakNits)
-        return 0.5;
-    // spektrafilm's shaper, centered at 2 with weight 0.25, kept its gray within 1.25
-    // PQ codes at edge 76, where centered at 6 with 0.4 it tinted 1.42 at 96.
-    return IsAces2Algorithm(algorithm) || algorithm == ProductionToneMapperAlgorithm::spektrafilm ?
-        0.25 : 0.4;
+    // Logarithmic knots reach the shadows and highlights the arctangent leaves
+    // sparse. AgX, GT7 and OpenDRT qualify 10-24 knots smaller with these weights
+    // than with 0.4; HDR ACES2 and spektrafilm's HDR pairs lose ticks above 0.25.
+    const bool sdr = peak == SdrOperatorWhiteNits(algorithm);
+    if (algorithm == ProductionToneMapperAlgorithm::agX) return 0.9;
+    if (algorithm == ProductionToneMapperAlgorithm::openDrt) return 0.8;
+    if (algorithm == ProductionToneMapperAlgorithm::gt7) return 0.6;
+    if (algorithm == ProductionToneMapperAlgorithm::spektrafilm) return sdr ? 0.45 : 0.25;
+    return sdr ? 0.35 : 0.25;
 }
 
 struct ShaperBounds
@@ -328,6 +340,72 @@ struct ShaperBounds
 [[nodiscard]] LinearRgb Subtract(LinearRgb left, LinearRgb right) noexcept
 {
     return Add(left, Scale(right, -1.0));
+}
+
+// One bake's shared settings: its control and its stored-value offset.
+struct BakeRun
+{
+    OperatorLutBakeControl control;
+    double valueOffset{};
+};
+
+// The helper threads that share `items` among `threads`, the caller included.
+[[nodiscard]] std::size_t HelperCount(std::size_t items, std::uint32_t threads) noexcept
+{
+    return items > 1U ? std::min<std::size_t>(std::max(threads, 1U), items) - 1U : 0U;
+}
+
+// Starts helpers that each run drain below normal priority. When a thread
+// cannot start or its slot cannot be allocated, fewer run and the caller drains
+// what they would have taken, so neither failure leaves partial work.
+template <class Drain>
+void StartHelpers(std::vector<std::thread>& helpers, std::size_t count, const Drain& drain) noexcept
+{
+    try
+    {
+        helpers.reserve(count);
+        for (std::size_t helper = 0; helper < count; ++helper)
+            helpers.emplace_back([&drain] {
+                (void)SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+                drain();
+            });
+    }
+    catch (const std::system_error&)
+    {
+        return;
+    }
+    catch (const std::bad_alloc&)
+    {
+        return;
+    }
+}
+
+// Runs work(item) for every item in [0, count) on up to `threads` threads,
+// this one included, each taking the next item until none is left, so a
+// starved helper only leaves this thread more items. Items must be independent:
+// the result then does not depend on the thread count. False when any item
+// fails or throws.
+template <class Work>
+[[nodiscard]] bool ForEachItem(std::size_t count, std::uint32_t threads, const Work& work) noexcept
+{
+    std::atomic<std::size_t> next{};
+    std::atomic<bool> failed{};
+    const auto drain = [&]() noexcept {
+        try
+        {
+            for (auto item = next.fetch_add(1U); item < count && !failed.load(); item = next.fetch_add(1U))
+                if (!work(item)) failed.store(true);
+        }
+        catch (...)
+        {
+            failed.store(true);
+        }
+    };
+    std::vector<std::thread> helpers;
+    StartHelpers(helpers, HelperCount(count, threads), drain);
+    drain();
+    for (auto& helper : helpers) helper.join();
+    return !failed.load();
 }
 
 struct CoefficientWorkspace
@@ -431,20 +509,21 @@ struct CoefficientAxisFilter
         }
     }
 
-    [[nodiscard]] bool Apply(OperatorLutCancellation cancellation) const
+    // The axis whose index names a plane of this filter's lines: the last of the
+    // two axes besides the filtered one.
+    [[nodiscard]] std::size_t PlaneAxis() const noexcept { return axis == 2U ? 1U : 2U; }
+
+    // Filters every line in one plane; no other plane reads or writes its lines.
+    [[nodiscard]] bool ApplyPlane(std::uint32_t plane, OperatorLutCancellation cancellation) const
     {
-        auto loopSize = size;
-        loopSize[axis] = 1U;
-        for (std::uint32_t z = 0; z < loopSize[2]; ++z)
+        if (cancellation.IsCancelled()) return false;
+        const auto rowAxis = axis == 0U ? 1U : 0U;
+        std::array<std::uint32_t, 3> point{};
+        point[PlaneAxis()] = plane;
+        for (std::uint32_t row = 0; row < size[rowAxis]; ++row)
         {
-            for (std::uint32_t y = 0; y < loopSize[1]; ++y)
-            {
-                if (cancellation.IsCancelled()) return false;
-                for (std::uint32_t x = 0; x < loopSize[0]; ++x)
-                {
-                    FilterLine({x, y, z});
-                }
-            }
+            point[rowAxis] = row;
+            FilterLine(point);
         }
         return true;
     }
@@ -452,21 +531,25 @@ struct CoefficientAxisFilter
 
 [[nodiscard]] std::vector<LinearRgb> PrefilterCoefficients(
     std::vector<LinearRgb> samples, std::uint32_t logicalEdge,
-    OperatorLutCancellation cancellation = {})
+    OperatorLutBakeControl control = {})
 {
-    CoefficientWorkspace work(logicalEdge);
-    std::vector<LinearRgb> line(logicalEdge);
     std::array<std::uint32_t, 3> size{logicalEdge, logicalEdge, logicalEdge};
     for (std::size_t axis = 0; axis < 3U; ++axis)
     {
-        if (cancellation.IsCancelled()) return {};
+        if (control.cancellation.IsCancelled()) return {};
         auto nextSize = size;
         nextSize[axis] += kOperatorLutCoefficientPadding;
         std::vector<LinearRgb> next(static_cast<std::size_t>(nextSize[0]) *
             nextSize[1] * nextSize[2]);
-        const CoefficientAxisFilter filter{samples, next, size, nextSize,
-            axis, line, work};
-        if (!filter.Apply(cancellation)) return {};
+        const auto planes = size[axis == 2U ? 1U : 2U];
+        // Each plane filters with its own line workspace.
+        const auto filtered = ForEachItem(planes, control.threads, [&](std::size_t plane) {
+            CoefficientWorkspace work(logicalEdge);
+            std::vector<LinearRgb> line(logicalEdge);
+            const CoefficientAxisFilter filter{samples, next, size, nextSize, axis, line, work};
+            return filter.ApplyPlane(static_cast<std::uint32_t>(plane), control.cancellation);
+        });
+        if (!filtered) return {};
         samples = std::move(next);
         size = nextSize;
     }
@@ -480,6 +563,7 @@ struct LatticeSampler
     NodeFunction node;
     const std::vector<double>& coordinates;
     OperatorLutCancellation cancellation;
+    double valueOffset{};
     std::size_t nodeIndex{};
 
     [[nodiscard]] bool SampleRow(double green, double blue) noexcept
@@ -488,19 +572,27 @@ struct LatticeSampler
         {
             const auto mapped = node({red, green, blue});
             if (!IsFiniteRgb(mapped) || !FitsHalfChannels(mapped)) return false;
-            nodes[nodeIndex++] = mapped;
+            nodes[nodeIndex++] = EncodeOperatorLutValue(mapped, valueOffset);
+        }
+        return true;
+    }
+
+    // The nodes of one blue slab, which no other slab's sampling touches.
+    [[nodiscard]] bool SampleSlab(std::size_t slab) noexcept
+    {
+        nodeIndex = slab * coordinates.size() * coordinates.size();
+        for (const auto green : coordinates)
+        {
+            if (cancellation.IsCancelled()) return false;
+            if (!SampleRow(green, coordinates[slab])) return false;
         }
         return true;
     }
 
     [[nodiscard]] bool Sample() noexcept
     {
-        for (const auto blue : coordinates)
-            for (const auto green : coordinates)
-            {
-                if (cancellation.IsCancelled()) return false;
-                if (!SampleRow(green, blue)) return false;
-            }
+        for (std::size_t slab = 0; slab < coordinates.size(); ++slab)
+            if (!SampleSlab(slab)) return false;
         return true;
     }
 };
@@ -567,33 +659,42 @@ struct LatticeSampler
     return true;
 }
 
+// The slabs of constant blue are independent, so threads share them.
 [[nodiscard]] bool SampleLattice(const PreparedOperator& prepared,
     const std::vector<double>& coordinates, std::vector<LinearRgb>& nodes,
-    OperatorLutCancellation cancellation) noexcept
+    const BakeRun& run) noexcept
 {
     const auto evaluate = [&prepared](LinearRgb scene) noexcept { return prepared.Evaluate(scene); };
-    LatticeSampler<decltype(evaluate)> sampler{nodes, evaluate, coordinates, cancellation};
-    return sampler.Sample();
+    return ForEachItem(coordinates.size(), run.control.threads, [&](std::size_t slab) {
+        LatticeSampler<decltype(evaluate)> sampler{
+            nodes, evaluate, coordinates, run.control.cancellation, run.valueOffset};
+        return sampler.SampleSlab(slab);
+    });
 }
 
 // The cached prints scaled to this table's display, which is what sampling the
 // lattice computes for each node, with the sampler's checks.
 [[nodiscard]] bool ScalePrints(const std::vector<LinearRgb>& prints,
     const SpektrafilmTransform& transform, std::vector<LinearRgb>& nodes,
-    OperatorLutCancellation cancellation) noexcept
+    const BakeRun& run) noexcept
 {
-    for (std::size_t index = 0; index < prints.size(); ++index)
-    {
-        if ((index % 4096U) == 0U && cancellation.IsCancelled()) return false;
-        const auto mapped = ScaleSpektrafilmPrint(transform, prints[index]);
-        if (!IsFiniteRgb(mapped) || !FitsHalfChannels(mapped)) return false;
-        nodes[index] = mapped;
-    }
-    return true;
+    constexpr std::size_t nodesPerItem{4096};
+    const auto items = (prints.size() + nodesPerItem - 1U) / nodesPerItem;
+    return ForEachItem(items, run.control.threads, [&](std::size_t item) {
+        if (run.control.cancellation.IsCancelled()) return false;
+        const auto last = std::min(prints.size(), (item + 1U) * nodesPerItem);
+        for (auto index = item * nodesPerItem; index < last; ++index)
+        {
+            const auto mapped = ScaleSpektrafilmPrint(transform, prints[index]);
+            if (!IsFiniteRgb(mapped) || !FitsHalfChannels(mapped)) return false;
+            nodes[index] = EncodeOperatorLutValue(mapped, run.valueOffset);
+        }
+        return true;
+    });
 }
 
 [[nodiscard]] bool BakeOperatorLut(OperatorLutData& result,
-    OperatorLutCancellation cancellation, const OperatorLutPeakCache* cache)
+    OperatorLutBakeControl control, const OperatorLutPeakCache* cache)
 {
     const auto nodeCount = static_cast<std::size_t>(result.edge) *
         result.edge * result.edge;
@@ -603,13 +704,14 @@ struct LatticeSampler
     if (!prepared.IsValid()) return false;
     const auto coordinates = BuildCoordinates(result);
     const auto* prints = cache != nullptr ? cache->PrintsFor(result, coordinates) : nullptr;
+    const BakeRun run{control, OperatorLutValueOffset(result.algorithm, result.target)};
     const bool sampled = prints != nullptr ?
-        ScalePrints(*prints, *prepared.spektrafilm, nodes, cancellation) :
-        SampleLattice(prepared, coordinates, nodes, cancellation);
+        ScalePrints(*prints, *prepared.spektrafilm, nodes, run) :
+        SampleLattice(prepared, coordinates, nodes, run);
     if (!sampled) return false;
-    nodes = PrefilterCoefficients(std::move(nodes), result.edge, cancellation);
+    nodes = PrefilterCoefficients(std::move(nodes), result.edge, control);
     if (nodes.empty()) return false;
-    if (!EncodeCoefficients(nodes, result, cancellation)) return false;
+    if (!EncodeCoefficients(nodes, result, control.cancellation)) return false;
     return true;
 }
 
@@ -807,11 +909,11 @@ namespace {
 }
 
 [[nodiscard]] OperatorLutData BakeTable(OperatorLutData result,
-    OperatorLutCancellation cancellation, const OperatorLutPeakCache* cache) noexcept
+    OperatorLutBakeControl control, const OperatorLutPeakCache* cache) noexcept
 {
     try
     {
-        if (!BakeOperatorLut(result, cancellation, cache)) return {};
+        if (!BakeOperatorLut(result, control, cache)) return {};
     }
     catch (...)
     {
@@ -905,7 +1007,7 @@ struct LuminanceChroma
 }
 
 [[nodiscard]] OperatorLutData BuildAtEdge(const OperatorLutLatticeRequest& request,
-    const OperatorLutPeakCache* cache, OperatorLutCancellation cancellation) noexcept
+    const OperatorLutPeakCache* cache, OperatorLutBakeControl control) noexcept
 {
     auto table = request;
     // SDR tables use the operator's fixed white instead of an HDR display peak.
@@ -916,8 +1018,8 @@ struct LuminanceChroma
         IsValidBuildRequest(table.algorithm, table.displayPeakNits, table.parameters);
     // Edge 0 asks for the measured edge.
     if (table.edge != 0U && !IsSupportedLatticeEdge(table.edge)) return {};
-    if (cancellation.IsCancelled() || !validOperator) return {};
-    return BakeTable(PrepareTable(table), cancellation, cache);
+    if (control.cancellation.IsCancelled() || !validOperator) return {};
+    return BakeTable(PrepareTable(table), control, cache);
 }
 
 // A valid HDR spektrafilm request at a supported edge, whose prints a peak cache
@@ -933,11 +1035,11 @@ struct LuminanceChroma
 }  // namespace
 
 bool OperatorLutPeakCache::Prepare(const OperatorLutLatticeRequest& request,
-    OperatorLutCancellation cancellation) noexcept
+    OperatorLutBakeControl control) noexcept
 {
     coordinates_.clear();
     prints_.clear();
-    if (cancellation.IsCancelled() || !CachesPrints(request)) return false;
+    if (control.cancellation.IsCancelled() || !CachesPrints(request)) return false;
     try
     {
         const auto table = PrepareTable(request);
@@ -949,8 +1051,10 @@ bool OperatorLutPeakCache::Prepare(const OperatorLutLatticeRequest& request,
         const auto print = [&prepared](LinearRgb scene) noexcept {
             return EvaluateSpektrafilmPrint(*prepared.spektrafilm, scene);
         };
-        LatticeSampler<decltype(print)> sampler{prints, print, coordinates, cancellation};
-        if (!sampler.Sample()) return false;
+        if (!ForEachItem(coordinates.size(), control.threads, [&](std::size_t slab) {
+                LatticeSampler<decltype(print)> sampler{prints, print, coordinates, control.cancellation};
+                return sampler.SampleSlab(slab);
+            })) return false;
         edge_ = table.edge;
         parameters_ = table.toneMapperParameters;
         coordinates_ = std::move(coordinates);
@@ -977,34 +1081,62 @@ const std::vector<LinearRgb>* OperatorLutPeakCache::PrintsFor(
 
 OperatorLutData BuildOperatorLutAtEdge(
     const OperatorLutLatticeRequest& request,
-    OperatorLutCancellation cancellation) noexcept
+    OperatorLutBakeControl control) noexcept
 {
-    return BuildAtEdge(request, nullptr, cancellation);
+    return BuildAtEdge(request, nullptr, control);
 }
 
 OperatorLutData BuildOperatorLutAtEdge(const OperatorLutLatticeRequest& request,
-    const OperatorLutPeakCache& cache, OperatorLutCancellation cancellation) noexcept
+    const OperatorLutPeakCache& cache, OperatorLutBakeControl control) noexcept
 {
-    return BuildAtEdge(request, &cache, cancellation);
+    return BuildAtEdge(request, &cache, control);
 }
 
 OperatorLutData BuildOperatorLut(
     ProductionToneMapperAlgorithm algorithm,
     double displayPeakNits,
     const ToneMapperParameters& parameters,
-    OperatorLutCancellation cancellation) noexcept
+    OperatorLutBakeControl control) noexcept
 {
-    return BuildOperatorLutAtEdge({.algorithm = algorithm, .target = OperatorLutTarget::hdr10,
-        .displayPeakNits = displayPeakNits, .parameters = parameters}, cancellation);
+    return BuildAtEdge({.algorithm = algorithm, .target = OperatorLutTarget::hdr10,
+        .displayPeakNits = displayPeakNits, .parameters = parameters}, nullptr, control);
 }
 
 OperatorLutData BuildSdrOperatorLut(
     ProductionToneMapperAlgorithm algorithm,
     const ToneMapperParameters& parameters,
-    OperatorLutCancellation cancellation) noexcept
+    OperatorLutBakeControl control) noexcept
 {
-    return BuildOperatorLutAtEdge({.algorithm = algorithm, .target = OperatorLutTarget::sdr,
-        .parameters = parameters}, cancellation);
+    return BuildAtEdge({.algorithm = algorithm, .target = OperatorLutTarget::sdr,
+        .parameters = parameters}, nullptr, control);
+}
+
+std::uint32_t OperatorLutBakeThreadCount() noexcept
+{
+    return std::clamp(std::thread::hardware_concurrency() / 4U, 1U, 4U);
+}
+
+double OperatorLutValueOffset(
+    ProductionToneMapperAlgorithm algorithm, OperatorLutTarget target) noexcept
+{
+    constexpr double offsetNits{0.01};
+    if (algorithm != ProductionToneMapperAlgorithm::openDrt &&
+        algorithm != ProductionToneMapperAlgorithm::spektrafilm) return 0.0;
+    return target == OperatorLutTarget::sdr ? offsetNits / SdrOperatorWhiteNits(algorithm) : offsetNits;
+}
+
+LinearRgb EncodeOperatorLutValue(LinearRgb value, double offset) noexcept
+{
+    if (offset == 0.0) return value;
+    const auto encode = [offset](double channel) noexcept { return std::log2(std::max(channel, 0.0) + offset); };
+    return {encode(value.red), encode(value.green), encode(value.blue)};
+}
+
+LinearRgb DecodeOperatorLutValue(LinearRgb stored, double offset) noexcept
+{
+    if (offset == 0.0) return stored;
+    const auto decode = [offset](double channel) noexcept { return std::exp2(channel) - offset; };
+    return {decode(stored.red), decode(stored.green), decode(stored.blue)};
 }
 
 double SdrOperatorWhiteNits(ProductionToneMapperAlgorithm algorithm) noexcept

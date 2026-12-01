@@ -47,12 +47,14 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "gt7-official-reference",
 });
 
-// LUT-size qualification runs; --operator limits them to one operator's tables.
-using QualificationRun = int (*)(ID3D11Device&, ID3D11DeviceContext&, std::string_view);
+// LUT-size qualification runs; --operator limits them to one operator's tables, and
+// --film and --print spektrafilm's to one film's or print's pairs.
+using QualificationRun = int (*)(ID3D11Device&, ID3D11DeviceContext&, const QualificationScope&);
 constexpr std::array<std::pair<std::string_view, QualificationRun>, 7> kQualificationRuns{{
     {"sdr-operator-recommendations", SweepSdrOperatorRecommendations},
-    {"operator-lut-edges",
-        [](ID3D11Device&, ID3D11DeviceContext&, std::string_view only) { return SearchOperatorLutEdges(only); }},
+    {"operator-lut-edges", [](ID3D11Device&, ID3D11DeviceContext&, const QualificationScope& scope) {
+        return SearchOperatorLutEdges(scope);
+    }},
     {"operator-lut-peaks", VerifyOperatorLutPeaks},
     {"hdr-operator-recommendations", SweepHdrOperatorRecommendations},
     {"agx-look-recommendations", SweepAgxLookRecommendations},
@@ -121,7 +123,8 @@ struct ShippingShaderRun
         for (const auto& run : kQualificationRuns)
             if (options.filter == run.first)
                 RunSection(options.filter, run.first, [&] {
-                    g_failures += run.second(*device.device.Get(), *device.context.Get(), options.operatorName);
+                    g_failures += run.second(*device.device.Get(), *device.context.Get(),
+                        {options.operatorName, options.film, options.print});
                 });
     }
     void RunDefault(Device& device)

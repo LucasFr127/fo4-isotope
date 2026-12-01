@@ -325,7 +325,7 @@ constexpr SettingKey kSettingKeys[]{
     {"General", "DeveloperMode", SettingField::developerMode, SettingProfile::global,
         "# Required by the [Debug] keys; adds the Diagnostics menu and detailed logging."},
     {"Output", "DisplayPeakNits", SettingField::displayPeakNits, SettingProfile::hdr,
-        "# Peak Brightness: 300 to 4000 nits."},
+        "# Peak Brightness: 400 to 2000 nits."},
     {"Output", "UiPaperWhiteNits", SettingField::uiPaperWhiteNits, SettingProfile::hdr,
         "# Menu & HUD White: 80 to 500 nits, at most Peak Brightness."},
     {"Output", "VideoWhiteNits", SettingField::videoWhiteNits, SettingProfile::hdr,

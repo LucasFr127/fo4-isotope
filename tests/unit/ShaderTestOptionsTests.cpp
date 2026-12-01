@@ -208,6 +208,33 @@ void CheckOperatorSelection()
         FO4HDR_CHECK(ParseAndValidate(test.arguments, test.error).operatorName == test.name);
 }
 
+// --film and --print take spektrafilm profile ids and need --operator spektrafilm.
+void CheckPairSelection()
+{
+    struct Case
+    {
+        std::vector<std::string> arguments;
+        std::string_view film, print;
+        std::string_view error;
+    };
+    const std::array cases{
+        Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "spektrafilm", "--film",
+             "kodak_portra_400"}, "kodak_portra_400", {}, {}},
+        Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "spektrafilm", "--film",
+             "kodak_portra_400", "--print", "kodak_2383"}, "kodak_portra_400", "kodak_2383", {}},
+        Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "AgX", "--print", "kodak_2383"},
+             {}, "kodak_2383", "--film and --print need --operator spektrafilm.\n"},
+        Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "spektrafilm", "--film", "portra"},
+             "portra", {}, "--film takes a spektrafilm film id.\n"},
+        Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "spektrafilm", "--print", "2383"},
+             {}, "2383", "--print takes a spektrafilm print id.\n"}};
+    for (auto test : cases)
+    {
+        const auto options = ParseAndValidate(test.arguments, test.error);
+        FO4HDR_CHECK(options.film == test.film && options.print == test.print);
+    }
+}
+
 // --adapter takes a DXGI index and needs --hardware.
 void CheckAdapterSelection()
 {
@@ -254,6 +281,7 @@ void RunShaderTestOptionsTests()
     CheckFilterParsing();
     CheckRejectedArguments();
     CheckOperatorSelection();
+    CheckPairSelection();
     CheckAdapterSelection();
     CheckRuntimeSelection();
 }

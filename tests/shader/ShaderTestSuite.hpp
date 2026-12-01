@@ -42,22 +42,32 @@ struct OperatorLutCaseOutcome
     ID3D11Device& device, ID3D11DeviceContext& context, std::span<const OperatorLutCaseRequest> requests);
 [[nodiscard]] const char* OperatorLutName(fo4hdr::ProductionToneMapperAlgorithm algorithm);
 
-// Opt-in LUT-size qualification runs; each prints its measurements. A nonempty
-// operator name (ACES2, AgX or GT7) limits a run to that operator's tables,
-// AgX's looks included.
+// What an opt-in LUT-size qualification run covers. A nonempty operator name
+// limits it to that operator's tables, looks included; a film or a print then
+// limits spektrafilm's to the pairs with them.
+struct QualificationScope
+{
+    std::string_view operatorName;
+    std::string_view film;
+    std::string_view print;
+};
+// Each run prints its measurements.
 // CPU edge search: the smallest edges at which the defaults, then every control, qualify.
-int SearchOperatorLutEdges(std::string_view only);
-// The defaults at the 39 size peaks.
-int VerifyOperatorLutPeaks(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
+int SearchOperatorLutEdges(const QualificationScope& scope);
+// The defaults at the size peaks.
+int VerifyOperatorLutPeaks(ID3D11Device& device, ID3D11DeviceContext& context, const QualificationScope& scope);
 // Each control's passing ticks at the sweep peaks, and at the SDR whites.
-int SweepHdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
-int SweepSdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
+int SweepHdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& context,
+    const QualificationScope& scope);
+int SweepSdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& context,
+    const QualificationScope& scope);
 // Each built AgX or OpenDRT look's controls, at the sweep peaks and at its SDR white.
-int SweepAgxLookRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
-int SweepOpenDrtLookRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
-// Every control of spektrafilm's representative pairs, every film on the default
-// paper and every paper under the default film.
-int SweepSpektrafilmPairRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, std::string_view only);
+int SweepAgxLookRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, const QualificationScope& scope);
+int SweepOpenDrtLookRecommendations(ID3D11Device& device, ID3D11DeviceContext& context,
+    const QualificationScope& scope);
+// Every control of every spektrafilm film and print pair.
+int SweepSpektrafilmPairRecommendations(ID3D11Device& device, ID3D11DeviceContext& context,
+    const QualificationScope& scope);
 
 namespace fo4hdr::tests::gpu {
 

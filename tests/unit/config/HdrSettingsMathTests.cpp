@@ -671,15 +671,15 @@ void TestColorAdaptationMath()
 void TestWhiteLevelsAtPeak()
 {
     HdrSettings settings{};
-    settings.displayPeakNits = 300.0;
+    settings.displayPeakNits = 400.0;
     settings.uiPaperWhiteNits = 500.0;
     settings.videoWhiteNits = 450.0;
     LimitWhiteLevelsToPeak(settings);
-    FO4HDR_CHECK(settings.uiPaperWhiteNits == 300.0 && settings.videoWhiteNits == 300.0);
+    FO4HDR_CHECK(settings.uiPaperWhiteNits == 400.0 && settings.videoWhiteNits == 400.0);
     settings.displayPeakNits = 1000.0;
     settings.uiPaperWhiteNits = 80.0;
     LimitWhiteLevelsToPeak(settings);
-    FO4HDR_CHECK(settings.uiPaperWhiteNits == 80.0 && settings.videoWhiteNits == 300.0);
+    FO4HDR_CHECK(settings.uiPaperWhiteNits == 80.0 && settings.videoWhiteNits == 400.0);
 }
 
 // OpenDRT is a choice in both profiles, with or without DeveloperMode, and its
@@ -982,7 +982,7 @@ void TestSettingsValidation()
     TestToneMapperParameterRanges();
     TestColorGradingValidation();
     value = {};
-    check(&HdrSettings::displayPeakNits, 299.0,
+    check(&HdrSettings::displayPeakNits, 399.0,
         HdrSettingsValidationError::displayPeakOutOfRange);
     check(&HdrSettings::uiPaperWhiteNits, 501.0,
         HdrSettingsValidationError::uiPaperWhiteOutOfRange);
