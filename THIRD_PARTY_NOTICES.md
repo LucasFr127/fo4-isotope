@@ -245,6 +245,6 @@ Source). The public C header
 `third_party/community-shaders/upstream/CommunityShadersAPI.h` is retained byte
 for byte from Community Shaders for Fallout 4
 (<https://github.com/northaxosky/fallout4-community-shaders>), commit
-`9a5463055e7309bd33f3a20a34cf1b6c429312cf`, and compiled into the plugin. The
+`1993257ca37021e9180e4b173369aecaf0d69b66`, and compiled into the plugin. The
 header carries no copyright notice of its own. See the
 [combined terms](LICENSES/LicenseRef-CommunityShaders-GPL-3.0-or-later-with-Exceptions.txt).

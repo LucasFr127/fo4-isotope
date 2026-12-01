@@ -7,7 +7,7 @@ LicenseRef-CommunityShaders-GPL-3.0-or-later-with-Exceptions
 Community Shaders for Fallout 4 is licensed under GNU GPL version 3 or any
 later version, with the additional permissions reproduced after the GPL text.
 Both texts are kept verbatim from the project's LICENSE and EXCEPTIONS.md
-files at commit 9a5463055e7309bd33f3a20a34cf1b6c429312cf.
+files at commit 1993257ca37021e9180e4b173369aecaf0d69b66.
 
 GNU GENERAL PUBLIC LICENSE
 --------------------------
