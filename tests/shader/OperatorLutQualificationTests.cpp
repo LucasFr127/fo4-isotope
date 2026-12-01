@@ -46,7 +46,8 @@ void CheckPolicy(bool condition, const char *failure)
         throw std::runtime_error(failure);
 }
 
-// One control swept at its displayed precision, the others at their defaults. A
+// One control swept on its tick grid, its displayed precision or, in spektrafilm's
+// sections, the sweep step, the others at their defaults. A
 // switch has a flag instead of a field and two ticks, off and on. A base, when
 // given, first sets the settings the control acts through, such as a preflash
 // for its filters.
@@ -403,7 +404,7 @@ TickGrid Ticks(const SweepControl &control, const Parameters &defaults)
                         std::lround(control.maximum * control.ticksPerUnit),
                         std::lround(defaultValue * control.ticksPerUnit), defaultValue};
     CheckPolicy(static_cast<double>(grid.defaultTick) / control.ticksPerUnit == defaultValue,
-                "Swept defaults must lie on the displayed tick grid");
+                "Swept defaults must lie on the tick grid");
     return grid;
 }
 
@@ -417,7 +418,7 @@ Parameters AtTick(const SweepControl &control, const Parameters &defaults, long 
     return parameters;
 }
 
-// Sweeps measure every fifth displayed tick, counted from the default, and both ends.
+// Sweeps measure every fifth tick, counted from the default, and both ends.
 constexpr long kSweepTickStride{5};
 
 bool IsGridEnd(const TickGrid &grid, long tick)
