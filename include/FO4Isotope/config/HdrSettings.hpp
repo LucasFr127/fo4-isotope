@@ -367,8 +367,8 @@ inline constexpr std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> kDefau
 }
 
 // spektrafilm's per-pixel controls, one set per profile for every film and print.
-// The defaults are spektrafilm's own, both scanner corrections off, as SpektraLab
-// keeps them for its HDR; the SDR profile turns both on.
+// The defaults are spektrafilm's own in both profiles, both scanner corrections
+// off, as its parameters and its GUI start and SpektraLab keeps them.
 struct SpektrafilmParameters
 {
     SpektrafilmFilm film{SpektrafilmFilm::kodakPortra400};
@@ -396,9 +396,9 @@ struct SpektrafilmParameters
     double whiteLevel{0.98};
     bool blackCorrection{};
     double blackLevel{0.01};
-    // The HDR expansion's headroom, HDR only: by default the display's own, and
-    // otherwise hdrHeadroomEv, SpektraLab's default 2 stops until moved.
-    bool hdrHeadroomAuto{true};
+    // The HDR expansion's headroom, HDR only: hdrHeadroomEv, SpektraLab's
+    // default 2 stops until moved, or with hdrHeadroomAuto the display's own.
+    bool hdrHeadroomAuto{};
     double hdrHeadroomEv{2.0};
     bool operator==(const SpektrafilmParameters&) const = default;
 };
@@ -505,16 +505,14 @@ constexpr void CopySelectedOpenDrtParameters(
 }
 
 // SDR operator defaults, tuned in game separately from the HDR defaults;
-// OpenDRT's bring it near ACES 2's SDR defaults, and spektrafilm scans for
-// print, both corrections on, as its GUI's "Scan for print" sets them.
+// OpenDRT's bring it near ACES 2's SDR defaults.
 inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
     .acesLookIntensity = 0.45,
     .gt7ShoulderStart = 0.292,
     .agxLooks = kDefaultSdrAgxLooks,
     .openDrtMiddleGrayNits = 10.3,
     .openDrtContrast = 2.0,
-    .openDrtLooks = kDefaultSdrOpenDrtLooks,
-    .spektrafilm = {.whiteCorrection = true, .blackCorrection = true}};
+    .openDrtLooks = kDefaultSdrOpenDrtLooks};
 
 [[nodiscard]] constexpr ToneMapperParameters ActiveToneMapperParameters(
     ProductionToneMapperAlgorithm algorithm,

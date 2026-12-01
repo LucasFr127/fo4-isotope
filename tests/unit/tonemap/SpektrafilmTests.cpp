@@ -685,7 +685,6 @@ void TestHdrRendition()
 void CheckDisplayShare(double headroomEv)
 {
     ToneMapperParameters parameters{};
-    parameters.spektrafilm.hdrHeadroomAuto = false;
     parameters.spektrafilm.hdrHeadroomEv = headroomEv;
     const std::array transforms{CreateSpektrafilmTransform(kMaximumDisplayPeakNits, parameters),
         CreateSpektrafilmTransform(kMinimumDisplayPeakNits, parameters)};
@@ -714,39 +713,39 @@ void CheckSameRendition(const SpektrafilmTransform& first, const SpektrafilmTran
     }
 }
 
-// At HDR Headroom's ends and default, set by hand; at the default 2 stops every
-// display from 812 nits, 4 times SDR white, renders alike.
+// At HDR Headroom's ends and default; at the default 2 stops, with Auto HDR
+// Headroom off by default, every display from 812 nits, 4 times SDR white,
+// renders alike.
 void TestDisplayShare()
 {
     const double defaultEv = SpektrafilmParameters{}.hdrHeadroomEv;
     for (const double headroomEv :
          {kMinimumSpektrafilmHdrHeadroomEv, defaultEv, kMaximumSpektrafilmHdrHeadroomEv})
         CheckDisplayShare(headroomEv);
-    ToneMapperParameters manual{};
-    manual.spektrafilm.hdrHeadroomAuto = false;
-    const std::array transforms{CreateSpektrafilmTransform(4.0 * kSceneReferenceWhiteNits, manual),
-        CreateSpektrafilmTransform(kMaximumDisplayPeakNits, manual)};
+    FO4HDR_CHECK(!SpektrafilmParameters{}.hdrHeadroomAuto);
+    const std::array transforms{CreateSpektrafilmTransform(4.0 * kSceneReferenceWhiteNits),
+        CreateSpektrafilmTransform(kMaximumDisplayPeakNits)};
     const bool built = std::ranges::none_of(transforms, [](const auto& transform) { return !transform; });
     FO4HDR_CHECK(defaultEv == 2.0);
     FO4HDR_CHECK(built);
     if (built) CheckSameRendition(*transforms[0], *transforms[1]);
 }
 
-// Auto HDR Headroom, the default, takes the display's own headroom,
-// log2(peak / 203) stops within HDR Headroom's range, which the display shows
-// in full: the rendition is the manual setting's at that value, bit for bit.
+// Auto HDR Headroom takes the display's own headroom, log2(peak / 203) stops
+// within HDR Headroom's range, which the display shows in full: the rendition
+// is the manual setting's at that value, bit for bit.
 void TestAutoHdrHeadroom()
 {
+    ToneMapperParameters automatic{};
+    automatic.spektrafilm.hdrHeadroomAuto = true;
     for (const double peak : {kMinimumDisplayPeakNits, 1000.0, kMaximumDisplayPeakNits})
     {
         ToneMapperParameters manual{};
-        manual.spektrafilm.hdrHeadroomAuto = false;
         manual.spektrafilm.hdrHeadroomEv = std::clamp(std::log2(peak / kSceneReferenceWhiteNits),
             kMinimumSpektrafilmHdrHeadroomEv, kMaximumSpektrafilmHdrHeadroomEv);
-        FO4HDR_CHECK(SpektrafilmHdrHeadroomEv(SpektrafilmParameters{}, peak) ==
-            manual.spektrafilm.hdrHeadroomEv);
+        FO4HDR_CHECK(SpektrafilmHdrHeadroomEv(automatic.spektrafilm, peak) == manual.spektrafilm.hdrHeadroomEv);
         const std::array transforms{
-            CreateSpektrafilmTransform(peak), CreateSpektrafilmTransform(peak, manual)};
+            CreateSpektrafilmTransform(peak, automatic), CreateSpektrafilmTransform(peak, manual)};
         const bool built = std::ranges::none_of(transforms, [](const auto& transform) { return !transform; });
         FO4HDR_CHECK(built);
         if (built) CheckSameRendition(*transforms[0], *transforms[1]);
@@ -756,7 +755,7 @@ void TestAutoHdrHeadroom()
 // Before the display clamp every channel stays finite and nonnegative: at most
 // 1% over the HDR rendition's white, measured 0.15% for bright cyan and up to
 // 0.6% for orange at the smallest headrooms, and at most the SDR white, which
-// the print's paper holds at 0.76.
+// the print's paper holds at 0.71 without the scanner corrections.
 void CheckChannels(const SpektrafilmTransform& transform, double limit)
 {
     for (int stop = -24; stop <= 16; ++stop)
@@ -789,9 +788,9 @@ void TestRanges()
     if (sdr == nullptr) return;
     CheckChannels(*sdr, kSpektrafilmSdrPeakNits);
     const auto white = EvaluateSpektrafilmLutNits(*sdr, {65504.0, 65504.0, 65504.0});
-    FO4HDR_CHECK(white.green > 75.0 && white.green < 77.0);
+    FO4HDR_CHECK(white.green > 70.0 && white.green < 71.0);
     film::FilmModel model{};
-    FO4HDR_CHECK(film::BuildFilmModel(film::OutputGamut::bt709, true, model, kScanForPrint));
+    FO4HDR_CHECK(film::BuildFilmModel(film::OutputGamut::bt709, true, model, SpektrafilmParameters{}));
     const auto print = film::EvaluateFilm(model, {0.184, 0.184, 0.184});
     const auto grey = EvaluateSpektrafilmLutNits(*sdr, {0.184, 0.184, 0.184});
     FO4HDR_CHECK(grey.green == kSpektrafilmSdrPeakNits * print[1]);

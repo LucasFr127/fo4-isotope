@@ -206,9 +206,9 @@ const Ids kSpektrafilmGroups{"film", "couplers", "print", "print-chemistry", "sc
     return std::get<dmui::ChoiceSettingControl>(row.control).options.size();
 }
 
-// spektrafilm's settings group holds, in HDR only, Auto HDR Headroom, which
-// names the headroom it takes, and HDR Headroom on 0.1 steps, enabled while the
-// switch is off.
+// spektrafilm's settings group holds, in HDR only, Auto HDR Headroom, off by
+// default and naming the headroom it takes when on, and HDR Headroom on 0.1
+// steps, enabled while the switch is off.
 void CheckSpektrafilmSettingsGroup(TestPage& toneMapping, bool sdr)
 {
     const auto rows = toneMapping.RowIds("tone-mapper-settings");
@@ -221,13 +221,13 @@ void CheckSpektrafilmSettingsGroup(TestPage& toneMapping, bool sdr)
     const auto& headroom =
         std::get<dmui::DoubleSettingControl>(toneMapping.Row("spektrafilm-hdr-headroom").control);
     FO4HDR_CHECK(headroom.quantization.has_value() && headroom.quantization->interval == 0.1);
+    FO4HDR_CHECK(toneMapping.Enabled("spektrafilm-hdr-headroom"));
+    FO4HDR_CHECK(!toneMapping.Row("spektrafilm-hdr-headroom-auto").resolveFeedback().has_value());
+    toneMapping.draft.toneMapperParameters.spektrafilm.hdrHeadroomAuto = true;
     const auto feedback = toneMapping.Row("spektrafilm-hdr-headroom-auto").resolveFeedback();
     FO4HDR_CHECK(feedback.has_value() && feedback->message == "2.3 EV at 1000 nits.");
     FO4HDR_CHECK(!toneMapping.Enabled("spektrafilm-hdr-headroom"));
     toneMapping.draft.toneMapperParameters.spektrafilm.hdrHeadroomAuto = false;
-    FO4HDR_CHECK(toneMapping.Enabled("spektrafilm-hdr-headroom"));
-    FO4HDR_CHECK(!toneMapping.Row("spektrafilm-hdr-headroom-auto").resolveFeedback().has_value());
-    toneMapping.draft.toneMapperParameters.spektrafilm.hdrHeadroomAuto = true;
 }
 
 // Both profiles list spektrafilm. While it is selected, Film and Print take the
