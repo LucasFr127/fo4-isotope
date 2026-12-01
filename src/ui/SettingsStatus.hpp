@@ -32,10 +32,12 @@ struct SettingsMenuHealth
     bool operator==(const SettingsMenuHealth&) const = default;
 };
 
-// The most severe condition wins: renderer stopped, saving failed, a rejected
-// change, then the output mode.
+// The most severe condition wins: renderer stopped, naming ENB when it kept the
+// renderer out, saving failed, a rejected change, then the output mode.
 [[nodiscard]] SettingsMenuHealth DescribeSettingsMenuHealth(
     const SettingsMenuView& view, const char* saveProblem) noexcept;
+// Why nothing presents when ENB, found at startup, kept the renderer out; null otherwise.
+[[nodiscard]] const char* EnbRendererOffText(const SettingsMenuView& view) noexcept;
 
 [[nodiscard]] const char* SettingsOperatorDisplayName(ProductionToneMapperAlgorithm algorithm) noexcept;
 // With its look, such as "AgX (Punchy)" or "OpenDRT (Umbra)"; each standard look

@@ -143,9 +143,18 @@ const char* LiveSettingsErrorText(const SettingsMenuView& view) noexcept
         "settings stay active. Change a setting to retry." : nullptr;
 }
 
+const char* EnbRendererOffText(const SettingsMenuView& view) noexcept
+{
+    return view.enbDetected && !view.presenting ?
+        "Isotope is off because ENB is installed. Remove ENB to use Isotope." : nullptr;
+}
+
 SettingsMenuHealth DescribeSettingsMenuHealth(
     const SettingsMenuView& view, const char* saveProblem) noexcept
 {
+    if (const auto* enb = EnbRendererOffText(view))
+        return {HealthSeverity::warning, "ENB is installed, Isotope is off.", "Isotope unavailable",
+            enb};
     if (!view.presenting)
         return {HealthSeverity::error, "Renderer not running, see FO4Isotope.log.",
             "Renderer not running", "Isotope is not presenting this session, so its settings "

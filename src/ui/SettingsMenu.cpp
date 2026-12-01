@@ -77,14 +77,17 @@ dmui::Client& Client() noexcept
 }
 
 // Pages edit only when this callback runs on the thread FO4Isotope presents on.
-[[nodiscard]] const char* UnavailableText(const SettingsMenuView& view) noexcept
+// ENB warns, as it does everywhere else; the other reasons are faults.
+[[nodiscard]] StatusMessage UnavailableMessage(const SettingsMenuView& view) noexcept
 {
+    if (const auto* enb = EnbRendererOffText(view)) return {enb, StatusSeverity::warning};
     if (g_renderer.refreshView == nullptr || !view.presenting)
-        return "The Isotope renderer is not running this session. See FO4Isotope.log.";
+        return {"The Isotope renderer is not running this session. See FO4Isotope.log.",
+            StatusSeverity::error};
     if (!view.drawOnPresentThread)
-        return "These settings are unavailable because this menu draws on a different thread "
-            "than the game presents.";
-    return nullptr;
+        return {"These settings are unavailable because this menu draws on a different thread "
+            "than the game presents.", StatusSeverity::error};
+    return {};
 }
 
 namespace declarative = dmui::setting_detail;
@@ -158,11 +161,14 @@ void DrawPage()
     SettingsMenuView view;
     if (g_renderer.refreshView != nullptr) g_renderer.refreshView(view);
     ApplyHdrRequest(view, g_state.interfaceDraft.hdrEnabled);
-    if (const auto* unavailable = UnavailableText(view))
+    if (const auto unavailable = UnavailableMessage(view); unavailable.text != nullptr)
     {
+        const bool warning = unavailable.severity == StatusSeverity::warning;
         std::array<char, 256> text{};
-        std::snprintf(text.data(), text.size(), "Error: %s", unavailable);
-        (void)dmui::DrawStyledText(client, text.data(), {.tone = dmui::TextTone::kError, .wrapped = true});
+        std::snprintf(text.data(), text.size(), "%s%s", warning ? "Warning: " : "Error: ",
+            unavailable.text);
+        (void)dmui::DrawStyledText(client, text.data(),
+            {.tone = warning ? dmui::TextTone::kWarning : dmui::TextTone::kError, .wrapped = true});
         return;
     }
     auto& frame = CurrentSettingsFrame();

@@ -123,6 +123,8 @@ SettingsMenuView UiSettingsSnapshot() noexcept
     result.presenting = presentThread != 0;
     result.drawOnPresentThread = GetCurrentThreadId() == presentThread;
     result.developerMode = g_configuration.developerMode;
+    // ENB found at startup leaves no Present thread, so the menu reads it from any thread.
+    result.enbDetected = g_evidence.enbDetected.load(std::memory_order_acquire);
     // Present-thread state is read only from that thread.
     if (!result.drawOnPresentThread) return result;
     result.activeSettings = g_activeSettings;
@@ -142,7 +144,6 @@ SettingsMenuView UiSettingsSnapshot() noexcept
     result.hostPaperWhiteNits = g_hostedState.paperWhiteNits;
     result.sdrModeReason = ReportedSdrModeReason();
     result.sdrControlsUnavailable = g_replacements.sdrSubstitutionDisabled;
-    result.enbDetected = g_evidence.enbDetected.load(std::memory_order_acquire);
     result.exposureRequested = g_developerExposure.state.Requested();
     result.exposureActive = g_developerExposure.state.Active();
     result.exposureFailed = g_developerExposure.failed;

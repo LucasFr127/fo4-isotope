@@ -141,6 +141,7 @@ void ReadOwnershipSnapshot(GraphicsObservationSnapshot& snapshot, HookOwnershipS
     snapshot.hostedHdrActive = g_hostedHdrActive.load(std::memory_order_acquire);
     snapshot.hostedHdrAvailable = g_hostedState.available.load(std::memory_order_acquire);
     snapshot.rendererInstalled = g_evidence.rendererInstalled.load();
+    snapshot.enbDetected = g_evidence.enbDetected.load();
     snapshot.presentHookConflict = g_evidence.presentHookConflict.load();
     snapshot.liveSettingsThreadCompatible = g_liveSettingsThreadCompatible.load();
     snapshot.qualifiedDrawThreadId = g_observedQualifiedDrawThread.load();

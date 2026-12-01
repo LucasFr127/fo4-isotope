@@ -415,6 +415,24 @@ void TestHostSdrHealth()
     FO4HDR_CHECK(health.severity == HealthSeverity::info && health.summary == nullptr);
 }
 
+// ENB found at startup keeps the renderer out, so the menu names ENB, not the log.
+// A chain that presents under ENB came from device creation and keeps SDR mode's note.
+void TestEnbRendererOffHealth()
+{
+    SettingsMenuView view{};
+    view.enbDetected = true;
+    const auto health = DescribeSettingsMenuHealth(view, "Saving failed.");
+    FO4HDR_CHECK(health.severity == HealthSeverity::warning);
+    FO4HDR_CHECK(std::string_view{health.status} == "ENB is installed, Isotope is off.");
+    FO4HDR_CHECK(health.detail == EnbRendererOffText(view));
+    FO4HDR_CHECK(std::string_view{health.detail}.contains("Remove ENB"));
+    view.presenting = true;
+    FO4HDR_CHECK(EnbRendererOffText(view) == nullptr);
+    view.enbDetected = false;
+    view.presenting = false;
+    FO4HDR_CHECK(EnbRendererOffText(view) == nullptr);
+}
+
 // The most severe condition names the host status; only problems carry a diagnostic.
 void TestSettingsMenuHealth()
 {
@@ -520,6 +538,7 @@ void TestSettingsStatus()
     TestWeatherResponseFailures();
     TestSettingsMenuHealth();
     TestHostSdrHealth();
+    TestEnbRendererOffHealth();
 }
 
 }  // namespace fo4hdr::tests

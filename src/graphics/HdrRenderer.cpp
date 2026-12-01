@@ -962,6 +962,13 @@ bool InitializeGraphicsObservation(const PluginConfiguration& configuration) noe
 {
     const auto hdrRequested = GraphicsHdrRequested(configuration);
     if (!GraphicsRequested(configuration)) return false;
+    // ENB's d3d11.dll proxy, a static game import, loads before any plugin and bends
+    // D3D11 contracts, so no hook of ours touches its objects.
+    if (FindLoadedModuleExport("ENBGetSDKVersion") != nullptr) {
+        g_evidence.enbDetected.store(true, std::memory_order_release);
+        ConnectSettingsMenuRenderer(PresentationSettingsMenuRenderer());
+        return false;
+    }
     switch (g_initialization.Begin()) {
     case OneShotInitializationAction::alreadyActive:
         return g_configuration == configuration;

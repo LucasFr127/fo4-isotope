@@ -92,6 +92,8 @@ struct GraphicsObservationSnapshot
     // Hosted HDR follows the host's HDR setting this device generation.
     bool hostedHdrAvailable{};
     bool rendererInstalled{};
+    // ENB's SDK export was found; at startup it keeps every hook out.
+    bool enbDetected{};
     // A foreign Present hook runs before final HDR composition overwrites it.
     bool presentHookConflict{};
     bool liveSettingsThreadCompatible{};

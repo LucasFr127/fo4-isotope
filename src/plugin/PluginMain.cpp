@@ -792,6 +792,8 @@ void PrepareAdmittedStartup(StartupStage stage) noexcept
         g_startup.graphicsActive = fo4hdr::InitializeGraphicsObservation(
             g_startup.configuration.value);
         if (g_startup.graphicsActive) fo4hdr::SetFrameTraceAutoReportSink(&WriteGraphicsDiagnostic);
+        else if (fo4hdr::ReadGraphicsObservation().enbDetected)
+            REX::WARN("renderer active=false reason=enb-detected hint=remove-enb-to-use-isotope");
     }
     catch (...)
     {
