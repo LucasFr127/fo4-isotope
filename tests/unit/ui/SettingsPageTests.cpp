@@ -173,7 +173,8 @@ void TestColorPageStructure()
     FO4HDR_CHECK((sdrGrade.GroupIds() == Ids{"master", "fallback-grade"}));
 }
 
-// The operator group reads "<Method> Settings", with the look when it is not Standard.
+// The operator group reads "<Method> Settings", with the look when it is not
+// Standard, and "HDR" for spektrafilm, whose group holds only its HDR headroom.
 void TestOperatorGroupLabel()
 {
     TestPage toneMapping(BuildToneMappingPage);
@@ -191,6 +192,7 @@ void TestOperatorGroupLabel()
         "ACES 2 Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::gt7, AgxLook::standard) == "GT7 Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::standard) == "OpenDRT Settings");
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::spektrafilm, AgxLook::standard) == "HDR");
     toneMapping.draft.toneMapperParameters.openDrtLook = OpenDrtLook::umbra;
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::punchy) ==
         "OpenDRT (Umbra) Settings");

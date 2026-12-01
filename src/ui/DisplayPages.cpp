@@ -276,14 +276,18 @@ void AddAgxSettings(SettingsPageBuilder& page)
     }
 }
 
-// The group names the selected tone mapper and look, such as "AgX (Punchy) Settings".
+// The group names the selected tone mapper and look, such as "AgX (Punchy) Settings";
+// spektrafilm's holds only its HDR headroom, so it reads "HDR".
 void LabelToneMapperSettings(dmui::SettingsPage& page)
 {
     const auto& draft = Draft();
     std::array<char, 64> label{};
     const auto& parameters = draft.toneMapperParameters;
-    std::snprintf(label.data(), label.size(), "%s Settings", SettingsOperatorDisplayName(
-        draft.productionAlgorithm, parameters.agxLook, parameters.openDrtLook));
+    if (draft.productionAlgorithm == spektrafilm)
+        std::snprintf(label.data(), label.size(), "HDR");
+    else
+        std::snprintf(label.data(), label.size(), "%s Settings", SettingsOperatorDisplayName(
+            draft.productionAlgorithm, parameters.agxLook, parameters.openDrtLook));
     for (auto& group : page.groups)
         if (group.id == "tone-mapper-settings" && group.label != label.data())
             group.label = label.data();
