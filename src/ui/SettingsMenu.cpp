@@ -11,7 +11,9 @@
 #include <cstdio>
 #include <functional>
 #include <optional>
+#include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace fo4hdr {
@@ -85,6 +87,59 @@ dmui::Client& Client() noexcept
     return nullptr;
 }
 
+namespace declarative = dmui::setting_detail;
+
+// A setting or action row; the builder adds no divider rows.
+[[nodiscard]] bool DrawGroupRow(dmui::Client& client, const declarative::EvaluatedRow& row)
+{
+    if (const auto* setting = std::get_if<declarative::EvaluatedSetting>(&row))
+        return declarative::DrawSettingRow(client, *setting);
+    if (const auto* action = std::get_if<declarative::EvaluatedAction>(&row))
+        return declarative::DrawActionRow(client, *action);
+    return true;
+}
+
+[[nodiscard]] bool DrawGroupTable(dmui::Client& client, const std::string& id,
+    const std::vector<declarative::EvaluatedRow>& rows)
+{
+    const auto tableId = "##dmui.settings.table." + id;
+    dmui::SettingsTableScope table{client, tableId.c_str()};
+    if (table.Result() != DMUI_RESULT_OK) return false;
+    if (!table.Visible()) return true;
+    for (const auto& row : rows)
+        if (!DrawGroupRow(client, row)) return false;
+    return table.End();
+}
+
+// One group on a host panel, the surface DMUI pages frame their sections with.
+// The host spaces stacked panels, so unlike its own group draw this ends without
+// a section gap. shortcut: repeats the API's declarative group draw around a
+// panel; drop it once declarative groups can be framed.
+[[nodiscard]] bool DrawFramedGroup(dmui::Client& client, dmui::SettingGroup& group,
+    const dmui::SettingFilter& filter)
+{
+    const auto rows = declarative::MatchingRows(group, filter);
+    if (rows.empty()) return true;
+    const dmui::ui::PanelScope panel{group.id.c_str()};
+    if (!panel) return true;
+    // The builder resolves each group's icon, so zero draws none.
+    if (!client.DrawCollapsingSectionHeader(group.id.c_str(), group.label.c_str(), group.glyph,
+            group.expanded, declarative::MatchingContentCount(rows)))
+        return false;
+    return !group.expanded || DrawGroupTable(client, group.id, rows);
+}
+
+// dmui::SettingsPage::Draw with each group framed.
+void DrawFramedPage(dmui::Client& client, dmui::SettingsPage& page)
+{
+    if (page.prepare) page.prepare();
+    if (page.prepareView) page.prepareView(page);
+    if (!declarative::DrawPageHeader(client, page) || !declarative::DrawPageNotes(client, page))
+        return;
+    for (auto& group : page.groups)
+        if (!DrawFramedGroup(client, group, page.filter)) return;
+}
+
 // A page is built for the profile the renderer draws and rebuilt when that changes.
 struct ProfilePage
 {
@@ -120,7 +175,7 @@ void DrawPage()
         Build(builder);
         profilePage.sdr = g_state.sdrProfile;
     }
-    built.page.Draw(client);
+    DrawFramedPage(client, built.page);
     if (built.drawAfter) built.drawAfter();
     frame.view = nullptr;
 }

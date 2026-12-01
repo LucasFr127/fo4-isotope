@@ -392,6 +392,9 @@ void DrawSettingsTable(const SettingsTable<Row, Rows, Columns>& table,
     using ui::TableColumnFlags;
     auto& client = *CurrentSettingsFrame().client;
     auto& rows = table.rows(Draft());
+    // On a host panel like the page's other groups.
+    const ui::PanelScope panel{table.section};
+    if (!panel) return;
     if (!client.DrawCollapsingSectionHeader(
             table.section, table.label, view.glyph, view.expanded, Rows) ||
         !view.expanded)
