@@ -164,7 +164,7 @@ void AddGradeStrengths(SettingsPageBuilder& page)
 {
     page.Group("master", "Master", "faders");
     AddImageControls(page, kGradeMasterControls);
-    page.Group("fallback-grade", "Fallback Grade", "intersect-three");
+    page.Group("fallback-grade", "Fallback Grade", "swap");
     for (const auto& control : kFallbackGradeControls)
     {
         auto& row = AddImageControl(page, control);
@@ -199,7 +199,7 @@ constexpr std::array<ChoiceEntry<ColorGradingCurve>, 2> kGradingCurves{{
 // Both lift the game's SDR LUTs into HDR, so SDR has neither.
 void AddHdrConversion(SettingsPageBuilder& page)
 {
-    page.Group("hdr-conversion", "HDR Conversion", "intersect-square");
+    page.Group("hdr-conversion", "HDR Conversion", "arrows-out");
     auto& method = page.Choice<ColorGradingMethod>({"grading-method", "Grading Method",
         "RGB Ratio reads the LUT at each color's own hue and saturation. "
         "Affine reads it as the game does for closer vanilla tints, at a higher GPU cost."},
@@ -312,7 +312,7 @@ constexpr std::array kPerHueSelectionControls{
 
 void AddPerHueSelection(SettingsPageBuilder& page)
 {
-    page.Group("selection", "Selection", "selection");
+    page.Group("selection", "Selection", "swatches");
     for (const auto& control : kPerHueSelectionControls)
         page.Number(control.text, control.range,
             [value = control.value](HdrSettings& settings) -> double& {
@@ -436,7 +436,7 @@ void DrawSettingsTable(const SettingsTable<Row, Rows, Columns>& table,
 
 void AddDensity(SettingsPageBuilder& page)
 {
-    page.Group("density", "Density", "drop-half-bottom");
+    page.Group("density", "Density", "drop-half");
     (void)AddImageControl(page, kDensity);
     AddImageControl(page, kDensityRange).isEnabled = DensityApplies;
 }
@@ -449,7 +449,7 @@ void AddDensity(SettingsPageBuilder& page)
 
 void AddSplitTone(SettingsPageBuilder& page)
 {
-    page.Group("split-tone", "Split Tone", "circle-half");
+    page.Group("split-tone", "Split Tone", "circle-half-tilt");
     for (const auto& control : kSplitToneControls)
         (void)page.Number(control.text, control.range,
             [value = control.value](HdrSettings& settings) -> double& {
@@ -477,18 +477,18 @@ void AddSplitTone(SettingsPageBuilder& page)
 void BuildLuminancePage(SettingsPageBuilder& page)
 {
     page.Status(ColorSettingsMessages);
-    page.Group("exposure-contrast", "Exposure & Contrast", "sun");
+    page.Group("exposure-contrast", "Exposure & Contrast", "circle-half");
     AddImageControls(page, kExposureContrastControls);
-    page.Group("highlights-shadows", "Highlights & Shadows", "circle-half-tilt");
+    page.Group("highlights-shadows", "Highlights & Shadows", "subtract");
     AddImageControls(page, kHighlightsShadowsControls);
 }
 
 void BuildColorsPage(SettingsPageBuilder& page)
 {
     page.Status(ColorSettingsMessages);
-    page.Group("white-balance", "White Balance", "thermometer-simple");
+    page.Group("white-balance", "White Balance", "lightbulb");
     AddImageControls(page, kWhiteBalanceControls);
-    page.Group("saturation", "Saturation", "drop-half");
+    page.Group("saturation", "Saturation", "drop-half-bottom");
     (void)page.Choice<SaturationMethod>({"saturation-method", "Method",
         "What saturation keeps: Luminance keeps each color's luminance; Perceptual keeps "
         "its perceived lightness and hue."},
@@ -497,7 +497,7 @@ void BuildColorsPage(SettingsPageBuilder& page)
     AddImageControls(page, kSaturationControls);
     AddDensity(page);
     AddSplitTone(page);
-    AddTableSettings(page, kColorBalanceTable, "sliders-horizontal");
+    AddTableSettings(page, kColorBalanceTable, "intersect-three");
     // Rows their parent disables skip the host's Reset all, so reset them here.
     page.AlsoOnReset([range = page.Defaults().densityRange,
                          balance = page.Defaults().splitTone.balance,
@@ -509,7 +509,7 @@ void BuildColorsPage(SettingsPageBuilder& page)
         Draft().splitTone.preserveLuminance = preserve;
     });
     const auto glyph = CurrentSettingsFrame().client->ResolveIconGlyph(
-        "Color Balance", "sliders-horizontal").value_or(0);
+        "Color Balance", "intersect-three").value_or(0);
     page.DrawAfterRows([defaults = page.Defaults().colorBalance, glyph] {
         DrawSettingsTable(kColorBalanceTable, defaults, {glyph, g_colorBalanceExpanded, true});
     });
@@ -550,12 +550,13 @@ void BuildPerHuePage(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> double& { return settings.perHue.strengthPercent; })
         .isEnabled = PerHueEnabled;
     AddPerHueSelection(page);
-    AddTableSettings(page, kHueTable, "drop");
+    AddTableSettings(page, kHueTable, "eyedropper-sample");
     // Rows disabled while Per Hue is off skip the host's Reset all, so reset them here.
     page.AlsoOnReset([defaults = page.Defaults().perHue] {
         Draft().perHue = defaults;
     });
-    const auto glyph = CurrentSettingsFrame().client->ResolveIconGlyph("Hues", "drop").value_or(0);
+    const auto glyph =
+        CurrentSettingsFrame().client->ResolveIconGlyph("Hues", "eyedropper-sample").value_or(0);
     page.DrawAfterRows([defaults = page.Defaults().perHue.regions, glyph] {
         DrawSettingsTable(kHueTable, defaults, {glyph, g_huesExpanded, Draft().perHue.enabled});
     });

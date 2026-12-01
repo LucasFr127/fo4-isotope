@@ -248,7 +248,7 @@ struct PageEntry
 const std::array kCategories{
     dmui::CategoryDescriptor{"display", "Display", 0, "monitor"},
     dmui::CategoryDescriptor{"color-management", "Color Management", 100, "palette"},
-    dmui::CategoryDescriptor{"game-grading", "Game Grading", 200, "film-strip"}};
+    dmui::CategoryDescriptor{"game-grading", "Game Grading", 200, "frame-corners"}};
 const std::array kPages{
     PageEntry{{.id = "output", .displayName = "Output", .categoryId = "display",
                   .summary = "HDR output and display brightness.", .sortKey = 0, .iconName = "sun"},

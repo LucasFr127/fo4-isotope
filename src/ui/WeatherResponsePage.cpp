@@ -55,7 +55,7 @@ constexpr ChannelText kLuminance{"luminance", "Luminance", "sun", "advanced-lumi
     [](HdrSettings& settings) -> WeatherGradeChannel& {
         return settings.weatherGradeResponse.luminance;
     }};
-constexpr ChannelText kColor{"color", "Color", "palette", "advanced-color", "Advanced Color",
+constexpr ChannelText kColor{"color", "Color", "drop", "advanced-color", "Advanced Color",
     "color-base", "color-gain", "color-minimum", "color-maximum", "color-intercept",
     {"color-sunlight", "color-glare", "color-ambient", "color-color-change"},
     [](HdrSettings& settings) -> WeatherGradeChannel& {
