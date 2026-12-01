@@ -281,6 +281,14 @@ void TestLoadedImage()
     FO4HDR_CHECK(VirtualProtect(g_protectedData.data(), g_protectedData.size(), original, &original));
 }
 
+// Diagnostics name an address by its module's file name and offset.
+void TestModuleOffsetName()
+{
+    const auto* ntdll = reinterpret_cast<const std::byte*>(GetModuleHandleW(L"ntdll.dll"));
+    FO4HDR_CHECK(ModuleOffsetName(ntdll + 0x1000) == "ntdll.dll+0x1000");
+    FO4HDR_CHECK(ModuleOffsetName(reinterpret_cast<const void*>(std::uintptr_t{0x10})) == "0x10");
+}
+
 // Real DLLs in a scratch folder: a found export wins, an unreadable file only
 // turns an absent result into unknown, and other extensions are skipped.
 void TestPluginExportScan()
@@ -556,6 +564,7 @@ void RunHookTests()
     TestPeExports();
     TestPeProtectedPage();
     TestLoadedImage();
+    TestModuleOffsetName();
     TestPluginExportScan();
     TestPointerOwnershipAndChain();
     TestExactForwarding();

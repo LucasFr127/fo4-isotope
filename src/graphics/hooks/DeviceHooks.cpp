@@ -1032,15 +1032,23 @@ ULONG STDMETHODCALLTYPE HookDeviceRelease(ID3D11Device* device) noexcept
     return promoted ? DXGI_FORMAT_R16G16B16A16_FLOAT : requested;
 }
 
+[[nodiscard]] bool ScenePromotionCandidate(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* description,
+    const D3D11_SUBRESOURCE_DATA* initialData) noexcept
+{
+    return device == g_rendererDevice.activeDevice && description != nullptr && g_scenePromotion.eligible &&
+        IsSceneTexturePromotionCandidate(*description, initialData != nullptr,
+            g_presentation.width, g_presentation.height);
+}
+
 // The shadow vtable sits directly under the game's call site, so the game's
 // own targets return into its image; other plugins sharing the device do not.
 bool GameScenePromotion(ID3D11Device* device, const D3D11_TEXTURE2D_DESC* description,
     const D3D11_SUBRESOURCE_DATA* initialData, const void* caller) noexcept
 {
-    return device == g_rendererDevice.activeDevice && description != nullptr && g_scenePromotion.eligible &&
-        ImageContains(g_scenePromotion.gameImage, caller) &&
-        IsSceneTexturePromotionCandidate(*description, initialData != nullptr,
-            g_presentation.width, g_presentation.height);
+    if (!ScenePromotionCandidate(device, description, initialData)) return false;
+    if (ImageContains(g_scenePromotion.gameImage, caller)) return true;
+    RecordRejectedPromotion(caller);
+    return false;
 }
 void TagPromotedTexture(HRESULT result, ID3D11Texture2D** texture) noexcept
 {

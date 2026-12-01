@@ -61,6 +61,8 @@ struct AtomicEvidence
     std::atomic<std::uint64_t> hdrCreationFallbackCount{};
     std::atomic<std::uint64_t> hdrCreationFallbackSuccessCount{};
     std::atomic<std::uint64_t> promotedResourceCount{};
+    std::atomic<std::uint64_t> rejectedPromotionCount{};
+    std::atomic<std::uintptr_t> rejectedPromotionCaller{};
     std::atomic<std::uint64_t> vanillaLightingTargetCount{};
     std::atomic<std::uint64_t> presentationProxyCreateCount{};
     std::atomic<std::uint64_t> presentationRedirectCount{};
@@ -109,6 +111,8 @@ void RecordFailure(GraphicsObservationFailure value) noexcept;
 void RecordForeignPass(RenoDxShaderPass pass) noexcept;
 // An unknown shader bound inside an engine pass scope found no whole stock set to join.
 void RecordForeignScopeRejection(NativeImageSpacePass scope, std::uint32_t registeredPasses) noexcept;
+// A scene-target candidate whose creating call did not return into the game image; the first caller is kept.
+void RecordRejectedPromotion(const void* caller) noexcept;
 // A stock shader bound inside an engine pass scope is evidence for the pass that scope maps to.
 void RecordScopeStockPass(NativeImageSpacePass scope, RenoDxShaderPass pass) noexcept;
 [[nodiscard]] std::optional<RenoDxShaderPass> ScopeStockPass(NativeImageSpacePass scope) noexcept;

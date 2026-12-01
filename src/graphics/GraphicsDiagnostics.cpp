@@ -6,6 +6,7 @@
 #include "SharedUiFrame.hpp"
 #include "ShaderRegistry.hpp"
 #include "hooks/DeviceHooks.hpp"
+#include "FO4Isotope/hooks/PeIat.hpp"
 #include <algorithm>
 #include <utility>
 #include "RendererLifetime.hpp"
@@ -61,6 +62,14 @@ void RecordForeignScopeRejection(NativeImageSpacePass scope, std::uint32_t regis
     g_evidence.foreignScopeRegisteredMask.store(registeredPasses, std::memory_order_relaxed);
     g_evidence.foreignScopeRejectMask.fetch_or(
         std::uint32_t{1} << static_cast<std::uint8_t>(scope), std::memory_order_relaxed);
+}
+
+void RecordRejectedPromotion(const void* caller) noexcept
+{
+    g_evidence.rejectedPromotionCount.fetch_add(1, std::memory_order_relaxed);
+    std::uintptr_t none{};
+    (void)g_evidence.rejectedPromotionCaller.compare_exchange_strong(
+        none, reinterpret_cast<std::uintptr_t>(caller), std::memory_order_relaxed);
 }
 
 void RecordAbiException() noexcept
@@ -741,6 +750,20 @@ void ReportScopeStockPasses(const fo4hdr::GraphicsObservationSnapshot& graphics,
     }
 }
 
+// Other modules' own scene-sized targets are rejected in healthy sessions too, so
+// only a session that promoted nothing names its first rejected caller: the module
+// the game's calls passed through.
+void ReportRejectedPromotion(const fo4hdr::GraphicsObservationSnapshot& graphics, GraphicsDiagnosticSink sink)
+{
+    static std::atomic<bool> reported{};
+    const auto caller = g_evidence.rejectedPromotionCaller.load(std::memory_order_relaxed);
+    if (caller == 0 || graphics.promotedResourceCount != 0) return;
+    if (reported.exchange(true)) return;
+    sink(std::format("scene_promotion_rejected caller={} textures={}",
+        ModuleOffsetName(reinterpret_cast<const void*>(caller)),
+        g_evidence.rejectedPromotionCount.load(std::memory_order_relaxed)));
+}
+
 } // namespace
 
 void ReportGraphicsLifecycle(GraphicsDiagnosticSink sink) noexcept
@@ -757,6 +780,7 @@ void ReportGraphicsLifecycle(GraphicsDiagnosticSink sink) noexcept
         ReportNewShaders(graphics, sink);
         ReportForeignScopeRejections(graphics, sink);
         ReportScopeStockPasses(graphics, sink);
+        ReportRejectedPromotion(graphics, sink);
     }
     catch (...)
     {

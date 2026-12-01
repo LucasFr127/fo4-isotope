@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <cstring>
 #include <cwchar>
+#include <format>
 #include <limits>
 #include <optional>
 
@@ -424,6 +425,24 @@ std::span<std::byte> LoadedPe32PlusImage(void* base) noexcept
     const auto size = ImageSize(std::span<const std::byte>{first, kHeaderPage});
     if (size < kHeaderPage) return {};
     return {first, size};
+}
+
+std::string ModuleOffsetName(const void* address)
+{
+    const auto value = reinterpret_cast<std::uintptr_t>(address);
+    HMODULE module{};
+    if (!::GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            static_cast<LPCWSTR>(address), &module))
+        return std::format("{:#x}", value);
+    // A truncated path would lose its file name, so the buffer outsizes MAX_PATH.
+    std::array<wchar_t, 1024> path{};
+    const std::wstring_view file{
+        path.data(), ::GetModuleFileNameW(module, path.data(), static_cast<DWORD>(path.size()))};
+    const auto name = file.substr(file.find_last_of(L"\\/") + 1);
+    std::array<char, 1024> utf8{};
+    (void)::WideCharToMultiByte(CP_UTF8, 0, name.data(), static_cast<int>(name.size()), utf8.data(),
+        static_cast<int>(utf8.size()) - 1, nullptr, nullptr);
+    return std::format("{}+{:#x}", utf8.data(), value - reinterpret_cast<std::uintptr_t>(module));
 }
 
 PluginExportScan ScanPluginExports(

@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace fo4hdr {
@@ -38,6 +39,11 @@ struct PeIatResult
 // alone, or empty. Pages inside it may be unreadable; the lookups here check
 // every read and fail instead of faulting.
 [[nodiscard]] std::span<std::byte> LoadedPe32PlusImage(void* base) noexcept;
+
+// The loaded module holding address as "<file name>+0x<offset>", or the bare
+// address outside every module. Only the file name is kept: a full path can name
+// the user's folders in a shared log.
+[[nodiscard]] std::string ModuleOffsetName(const void* address);
 
 enum class PeExportStatus
 {
