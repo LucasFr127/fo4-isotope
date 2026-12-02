@@ -164,7 +164,7 @@ void AddGradeStrengths(SettingsPageBuilder& page)
 {
     page.Group("master", "Master", "faders");
     AddImageControls(page, kGradeMasterControls);
-    page.Group("fallback-grade", "Fallback Grade", "swap");
+    page.Group("fallback-grade", "Fallback Grade", "swap", false);
     for (const auto& control : kFallbackGradeControls)
     {
         auto& row = AddImageControl(page, control);
@@ -312,7 +312,7 @@ constexpr std::array kPerHueSelectionControls{
 
 void AddPerHueSelection(SettingsPageBuilder& page)
 {
-    page.Group("selection", "Selection", "swatches");
+    page.Group("selection", "Selection", "circle-dashed");
     for (const auto& control : kPerHueSelectionControls)
         page.Number(control.text, control.range,
             [value = control.value](HdrSettings& settings) -> double& {

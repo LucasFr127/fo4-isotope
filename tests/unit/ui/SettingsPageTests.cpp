@@ -185,6 +185,7 @@ void TestColorPageStructure()
     const TestPage grade(BuildGradePage);
     FO4HDR_CHECK((grade.GroupIds() == Ids{"master", "fallback-grade", "hdr-conversion"}));
     FO4HDR_CHECK((grade.RowIds("master") == Ids{"grade-luminance", "grade-color"}));
+    FO4HDR_CHECK(!grade.Group("fallback-grade").expanded);
     // SDR has no HDR conversion.
     const TestPage sdrGrade(BuildGradePage, true);
     FO4HDR_CHECK((sdrGrade.GroupIds() == Ids{"master", "fallback-grade"}));
@@ -393,8 +394,9 @@ void TestCategoryResets()
     FO4HDR_CHECK(film.printAuto && film.print == SpektrafilmParameters{}.print);
 
     TestPage output(BuildOutputPage);
+    FO4HDR_CHECK((output.RowIds("presentation") == Ids{"hdr-enabled", "hosted-presentation"}));
     FO4HDR_CHECK(!output.HasReset("status") && !output.HasReset("display-info"));
-    FO4HDR_CHECK(output.HasReset("hdr") && output.HasReset("brightness"));
+    FO4HDR_CHECK(output.HasReset("presentation") && output.HasReset("brightness"));
 
     TestPage colors(BuildColorsPage);
     const HdrSettings defaults{};

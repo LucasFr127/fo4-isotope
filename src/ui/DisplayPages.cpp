@@ -79,17 +79,12 @@ void AddRestartSwitch(SettingsPageBuilder& page, const RestartSwitch& control)
     });
 }
 
-void AddHdrRequest(SettingsPageBuilder& page)
-{
-    page.Group("hdr", "HDR", "boules");
-    AddRestartSwitch(page, {{"hdr-enabled", "Enable HDR",
-        "Uses HDR10 output on an HDR display with Windows HDR on. Applies after a restart."},
-        &HdrInterfaceSettings::hdrEnabled, true, &HdrSwitchStatus});
-}
-
 void AddPresentation(SettingsPageBuilder& page)
 {
     page.Group("presentation", "Presentation", "monitor-play");
+    AddRestartSwitch(page, {{"hdr-enabled", "Enable HDR",
+        "Uses HDR10 output on an HDR display with Windows HDR on. Applies after a restart."},
+        &HdrInterfaceSettings::hdrEnabled, true, &HdrSwitchStatus});
     AddRestartSwitch(page, {{"hosted-presentation", "Hosted Presentation",
         "Lets Community Shaders present the game, including HDR output, upscaling and "
         "frame generation. Isotope applies its tone mapping and color settings. "
@@ -818,7 +813,6 @@ void AddRenderPrecision(SettingsPageBuilder& page)
 void BuildOutputPage(SettingsPageBuilder& page)
 {
     page.Status();
-    AddHdrRequest(page);
     AddPresentation(page);
     if (page.Sdr()) return;
     AddBrightness(page);
