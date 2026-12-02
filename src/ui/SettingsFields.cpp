@@ -171,7 +171,10 @@ bool DrawCategoryReset(bool enabled, std::string_view notice) noexcept
                   "This section already uses its defaults.");
     if (!notice.empty())
     {
-        // Centered on the button's line, as the host centers a row's label.
+        // Centered on the button's line, as the host centers a row's label, and
+        // cut short of the button in a narrow panel.
+        const ui::ClipRectScope clip{ui::WindowDrawList(), start,
+            {right - ResetButtonWidth() - style->itemSpacing.x, start.y + ui::GetFrameHeight()}};
         ui::SetCursorScreenPos({start.x + style->cellPadding.x, start.y + style->framePadding.y});
         (void)dmui::DrawStyledText(*g_frame.client, notice, {.tone = dmui::TextTone::kInfo});
     }
@@ -203,10 +206,10 @@ void ResetCategory(const dmui::SettingGroup& group)
         // differently.
         auto row = setting;
         row.isEnabled = {};
+        row.binding.get = {};
         (void)dmui::ResetSettingToDefault(row);
     }
 }
-        row.binding.get = {};
 
 void PublishOnRelease(const dmui::SettingEditEvent& edit)
 {
