@@ -138,9 +138,35 @@ function Remove-DeploymentFixture {
     if (Test-Path -LiteralPath $resolved) { Remove-Item -LiteralPath $resolved -Recurse -Force }
 }
 
+function Test-ReleasePackage {
+    $release = Join-Path $fixture 'release'
+    & (Join-Path $project 'scripts/package-release.ps1') -Version '1.4.0-test' -OutputDirectory $release
+    if ([IO.File]::ReadAllText((Join-Path $project 'metadata-checked')) -cne 'releasedbg') {
+        throw 'Release packaging must verify the ReleaseDbg build.'
+    }
+    $packaged = @($relativeFiles | Where-Object { $_ -notlike '*.pdb' } | ForEach-Object { "Data/$_" })
+    Assert-ZipEntries (Join-Path $release 'FO4Isotope-1.4.0-test.zip') $packaged
+    Assert-ZipEntries (Join-Path $release 'FO4Isotope-1.4.0-test-symbols.zip') @('FO4Isotope.pdb')
+}
+
+function Assert-ZipEntries {
+    param([string]$Path, [string[]]$Expected)
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $zip = [IO.Compression.ZipFile]::OpenRead($Path)
+    try { $entries = @($zip.Entries | ForEach-Object FullName) }
+    finally { $zip.Dispose() }
+    $differences = @(Compare-Object $Expected $entries | ForEach-Object { "$($_.SideIndicator) $($_.InputObject)" })
+    if ($differences.Count) { throw "Release archive entries differ: $Path; $($differences -join ', ')" }
+}
+
 function Copy-DeploymentScripts {
     New-Item -ItemType Directory -Path (Join-Path $project 'scripts/internal'), $game -Force | Out-Null
-    foreach ($script in @('deploy.ps1', 'internal/Project.Common.ps1', 'internal/Project.Process.ps1',
+    # The staged notices follow the public LICENSES directory.
+    New-Item -ItemType Directory -Path (Join-Path $project 'LICENSES') -Force | Out-Null
+    foreach ($license in @('CC-BY-SA-4.0.txt', 'MIT.txt')) {
+        [IO.File]::WriteAllText((Join-Path $project "LICENSES/$license"), $license)
+    }
+    foreach ($script in @('deploy.ps1', 'package-release.ps1', 'internal/Project.Common.ps1', 'internal/Project.Process.ps1',
         'internal/Project.Toolchain.ps1', 'internal/Project.Runtime.ps1', 'internal/Project.Runtime.Binary.ps1',
         'internal/Project.Runtime.Profiles.ps1', 'internal/Project.Files.ps1',
         'internal/Project.Source.ps1')) {
@@ -158,9 +184,9 @@ function Write-RuntimeValidationStub {
 function Write-MetadataValidationStub {
     [IO.File]::WriteAllText((Join-Path $project 'scripts/verify-plugin-metadata.ps1'), @"
 param([string]`$Mode, [switch]`$StageOnly)
-if (-not `$StageOnly -and `$Mode -cne 'debug') { throw 'Expected stage-only or fixture build metadata verification.' }
+if (-not `$StageOnly -and `$Mode -cne 'releasedbg') { throw 'Expected stage-only or ReleaseDbg metadata verification.' }
 if (Test-Path (Join-Path `$PSScriptRoot '../reject-metadata')) { throw 'Fixture metadata rejection.' }
-[IO.File]::WriteAllText((Join-Path `$PSScriptRoot '../metadata-checked'), 'checked')
+[IO.File]::WriteAllText((Join-Path `$PSScriptRoot '../metadata-checked'), `$(if (`$StageOnly) { 'stage' } else { `$Mode }))
 "@)
 }
 
@@ -174,7 +200,15 @@ function Initialize-DeploymentStage {
 
 $relativeFiles = @(
     'F4SE/Plugins/FO4Isotope.dll',
-    'F4SE/Plugins/FO4Isotope.pdb'
+    'F4SE/Plugins/FO4Isotope.pdb',
+    'F4SE/FO4Isotope/THIRD_PARTY_NOTICES.md',
+    'F4SE/FO4Isotope/COPYING.GPL-3.0-or-later',
+    'F4SE/FO4Isotope/COPYING.CommonLib-Exceptions',
+    'F4SE/FO4Isotope/LICENSES/CC-BY-SA-4.0.txt',
+    'F4SE/FO4Isotope/LICENSES/MIT.txt',
+    'F4SE/FO4Isotope/LICENSES/spektrafilm/CC-BY-SA-4.0.txt',
+    'F4SE/FO4Isotope/LICENSES/spektrafilm/SPEKTRAFILM_LICENSE.txt',
+    'F4SE/FO4Isotope/LICENSES/spektrafilm/CHANGELOG.txt'
 )
 
 try {
@@ -187,8 +221,9 @@ try {
 
     Test-DeploymentRejections
     Test-DeploymentOwnedFiles
+    Test-ReleasePackage
 }
 finally {
     Remove-DeploymentFixture $savedEnvironment $fixture $tempBase
 }
-Write-Host 'Deployment staging, validation, WhatIf, and owned-file behavior tests passed.'
+Write-Host 'Deployment staging, validation, WhatIf, owned-file and release-package tests passed.'

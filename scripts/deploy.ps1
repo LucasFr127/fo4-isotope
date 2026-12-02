@@ -26,32 +26,9 @@ if (-not (Test-Path $source)) {
 & (Join-Path $PSScriptRoot "verify-plugin-metadata.ps1") `
     -StageOnly
 
-$expectedRelativeFiles = @(
-    "F4SE\Plugins\FO4Isotope.dll",
-    "F4SE\Plugins\FO4Isotope.pdb"
-)
+Assert-Fo4HdrStagedFileSet -RepoRoot $repoRoot -StageData $source
 # The plugin generates the INI at first launch; it is the user's.
 $userOwnedRelativeFile = "F4SE\Plugins\FO4Isotope.ini"
-$actualRelativeFiles = @(
-    Get-ChildItem $source -Recurse -File |
-        ForEach-Object {
-            [IO.Path]::GetRelativePath($source, $_.FullName)
-        } |
-        Sort-Object
-)
-$unexpected = @($actualRelativeFiles | Where-Object {
-    $_ -notin $expectedRelativeFiles
-})
-$missing = @($expectedRelativeFiles | Where-Object {
-    $_ -notin $actualRelativeFiles
-})
-if ($unexpected.Count -ne 0 -or $missing.Count -ne 0) {
-    throw (
-        "Staged plugin file set is not exact. Missing: " +
-        ($missing -join ", ") + "; unexpected: " +
-        ($unexpected -join ", ")
-    )
-}
 
 if (Test-IsSameOrChildPath $destination $repoRoot) {
     throw "Deployment destination must not be inside the repository."

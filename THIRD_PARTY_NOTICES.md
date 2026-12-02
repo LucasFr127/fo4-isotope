@@ -53,7 +53,8 @@ and `src/tonemap/film/stocks/`, which `FO4Isotope.dll` compiles:
 See [CC BY-SA 4.0 terms](LICENSES/CC-BY-SA-4.0.txt) and the retained profile
 license with its author's preamble in
 `third_party/spektrafilm/upstream/SPEKTRAFILM_LICENSE.txt`;
-`third_party/spektrafilm/CHANGELOG.txt` lists the changes.
+`third_party/spektrafilm/CHANGELOG.txt` lists the changes. Binary packages carry
+both, with the CC BY-SA 4.0 text, in `LICENSES/spektrafilm/` beside this file.
 
 ## SpektraLab
 

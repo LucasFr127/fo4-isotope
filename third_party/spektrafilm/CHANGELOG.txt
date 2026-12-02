@@ -4,8 +4,13 @@ Licensed CC BY-SA 4.0
 Modified by FO4Isotope.
 
 FO4Isotope's changes to the spektrafilm profile data, from
-andreavolpato/spektrafilm@3bb2c2d2801ff68b92019cf1dbcbb133d60832bc. The profile
-files in upstream/ are unchanged copies.
+andreavolpato/spektrafilm@3bb2c2d2801ff68b92019cf1dbcbb133d60832bc.
+FO4Isotope.dll compiles the changed data for FO4Isotope's spektrafilm tone
+mapper, which bakes it into its display LUTs. FO4Isotope's binary package ships
+this file beside spektrafilm's SPEKTRAFILM_LICENSE.txt, unchanged, and the
+CC BY-SA 4.0 text. The paths below are in FO4Isotope's source, published with
+each release, which keeps unchanged copies of the profiles in
+third_party/spektrafilm/upstream/.
 
 2026-11-29
 - The 16 film profiles (fujifilm_c200, fujifilm_pro_400h, fujifilm_xtra_400,
@@ -24,16 +29,17 @@ files in upstream/ are unchanged copies.
 - neutral_print_filters.json: the TH-KG3 filter values for those 16 films on
   those 8 papers copied the same way into the C++ header
   src/tonemap/film/FilmData.generated.hpp.
-- derived/<film>.hanatos2025-tc-lut.json: each film's hanatos2025 spectral
-  upsampling table, computed by spektrafilm's own compute_hanatos2025_tc_lut
-  and stored to 9 significant digits.
-- derived/film-constants.json: the scanner's white and black levels and the
-  CAM16-UCS chroma limits, computed by spektrafilm from these profiles, beside
-  CIE and colour-space data from Colour 0.4.7, among them the K75P spectrum,
-  the matrices for the T and K75P illuminants some stocks name, and the
-  sRGB-to-sRGB matrix spektrafilm's scanner level decode applies.
-- The generated files encode these tables as double and float arrays for
-  FO4Isotope's spektrafilm tone mapper, which bakes them into its display LUTs.
+- third_party/spektrafilm/derived/<film>.hanatos2025-tc-lut.json: each film's
+  hanatos2025 spectral upsampling table, computed by spektrafilm's own
+  compute_hanatos2025_tc_lut and stored to 9 significant digits; the film's
+  C++ file holds it as float.
+- third_party/spektrafilm/derived/film-constants.json: the scanner's white and
+  black levels and the CAM16-UCS chroma limits, computed by spektrafilm from
+  these profiles, beside CIE and colour-space data from Colour 0.4.7, among
+  them the K75P spectrum, the matrices for the T and K75P illuminants some
+  stocks name, and the sRGB-to-sRGB matrix spektrafilm's scanner level decode
+  applies. The C++ header holds the chroma limits as float and the rest as
+  double.
 
 2026-12-02
 - The 16 film profiles: each one's target_print, the paper its profile names,

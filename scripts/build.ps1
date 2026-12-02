@@ -35,6 +35,11 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw "Plugin staging failed."
     }
+    foreach ($notice in Get-Fo4HdrPackageNotices $repoRoot) {
+        $destination = Join-Path $stage "Data\$($notice.Destination)"
+        New-Item -ItemType Directory -Force (Split-Path -Parent $destination) | Out-Null
+        Copy-Item -LiteralPath (Join-Path $repoRoot $notice.Source) -Destination $destination
+    }
 }
 finally {
     Pop-Location

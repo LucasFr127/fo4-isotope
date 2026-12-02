@@ -247,3 +247,49 @@ function Test-Fo4HdrUtf8Bom {
     return $Bytes.Length -ge 3 -and $Bytes[0] -eq 0xEF -and
         $Bytes[1] -eq 0xBB -and $Bytes[2] -eq 0xBF
 }
+
+# Binary packages carry the public licenses and notices under F4SE\FO4Isotope.
+# spektrafilm's profile license asks for its CHANGELOG to ship beside it, so
+# LICENSES\spektrafilm holds both with the CC BY-SA 4.0 text.
+function Get-Fo4HdrPackageNotices {
+    param([string]$RepoRoot)
+    $licenses = @(
+        Get-ChildItem -LiteralPath (Join-Path $RepoRoot "LICENSES") -Filter "*.txt" -File |
+            ForEach-Object { "LICENSES\" + $_.Name }
+    )
+    $notices = @(
+        @("THIRD_PARTY_NOTICES.md", "COPYING.GPL-3.0-or-later", "COPYING.CommonLib-Exceptions") + $licenses |
+            ForEach-Object { [pscustomobject]@{ Source = $_; Destination = "F4SE\FO4Isotope\$_" } }
+    )
+    $spektrafilm = @(
+        "LICENSES\CC-BY-SA-4.0.txt",
+        "third_party\spektrafilm\upstream\SPEKTRAFILM_LICENSE.txt",
+        "third_party\spektrafilm\CHANGELOG.txt" |
+            ForEach-Object {
+                [pscustomobject]@{
+                    Source = $_
+                    Destination = "F4SE\FO4Isotope\LICENSES\spektrafilm\" + (Split-Path $_ -Leaf)
+                }
+            }
+    )
+    return $notices + $spektrafilm
+}
+
+function Assert-Fo4HdrStagedFileSet {
+    param([string]$RepoRoot, [string]$StageData)
+    $expected = @("F4SE\Plugins\FO4Isotope.dll", "F4SE\Plugins\FO4Isotope.pdb") +
+        @(Get-Fo4HdrPackageNotices $RepoRoot | ForEach-Object { $_.Destination })
+    $actual = @(
+        Get-ChildItem -LiteralPath $StageData -Recurse -File |
+            ForEach-Object { [IO.Path]::GetRelativePath($StageData, $_.FullName) }
+    )
+    $unexpected = @($actual | Where-Object { $_ -notin $expected })
+    $missing = @($expected | Where-Object { $_ -notin $actual })
+    if ($unexpected.Count -ne 0 -or $missing.Count -ne 0) {
+        throw (
+            "Staged plugin file set is not exact. Missing: " +
+            ($missing -join ", ") + "; unexpected: " +
+            ($unexpected -join ", ")
+        )
+    }
+}
