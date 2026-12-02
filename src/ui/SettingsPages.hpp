@@ -82,14 +82,26 @@ struct ChoiceEntry
     const char* label;
 };
 
+// Text a group shows left of its Reset, empty while there is none.
+struct GroupNotice
+{
+    std::string group;
+    std::function<std::string()> text;
+};
+
 // One page as its builder made it: the part the host draws, how Revert restores
-// it, and an editable view the page draws itself after the host's rows.
+// it, an editable view the page draws itself after the host's rows, and its
+// groups' notices.
 struct BuiltSettingsPage
 {
     dmui::SettingsPage page;
     std::vector<std::function<void()>> reverts;
     std::function<void()> drawAfter;
+    std::vector<GroupNotice> notices;
 };
+
+// The notice a page's group shows now; empty while it has none.
+[[nodiscard]] std::string GroupNoticeText(const BuiltSettingsPage& built, std::string_view group);
 
 // Builds one profile's declarative page. The host then draws its Reset all and
 // Revert, and each row's Reset.
@@ -108,6 +120,8 @@ public:
     void DrawAfterRows(std::function<void()> draw);
     // Runs before each draw, so the page can relabel a group from the draft.
     void BeforeEachDraw(std::function<void(dmui::SettingsPage&)> prepare);
+    // Text the current group shows left of its Reset while it returns any.
+    void Notice(std::function<std::string()> text);
 
     // Starts a group; the rows added next belong to it.
     void Group(const char* id, const char* label, const char* icon, bool expanded = true);
@@ -165,8 +179,9 @@ struct CategoryTitle
 [[nodiscard]] bool DrawCategoryHeading(const CategoryTitle& title, bool& expanded,
     std::size_t count) noexcept;
 // A category's Reset, on its own line under the heading at the x the host's
-// settings table gives each row's Reset; true when pressed.
-[[nodiscard]] bool DrawCategoryReset(bool enabled) noexcept;
+// settings table gives each row's Reset, with any notice at the line's left in
+// the host's Info color; true when pressed.
+[[nodiscard]] bool DrawCategoryReset(bool enabled, std::string_view notice = {}) noexcept;
 
 // A category's Reset restores every shown row that has its own Reset, rows
 // another row disables included, as Reset all restores them.

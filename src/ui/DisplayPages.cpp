@@ -725,10 +725,11 @@ void AddUnavailableLook(SettingsPageBuilder& page)
     (void)page.Custom(std::move(setting), [] {});
 }
 
-[[nodiscard]] std::optional<dmui::FieldFeedback> PendingOperatorFeedback()
+// The table being prepared, which the Tone Mapper group names beside its Reset.
+[[nodiscard]] std::string PendingOperatorNotice()
 {
     const auto& view = View();
-    if (!view.lutPending) return std::nullopt;
+    if (!view.lutPending) return {};
     const auto* name = SettingsOperatorDisplayName(
         view.pendingAlgorithm, view.pendingAgxLook, view.pendingOpenDrtLook);
     Text text{};
@@ -736,20 +737,21 @@ void AddUnavailableLook(SettingsPageBuilder& page)
         std::snprintf(text.data(), text.size(), "Applying %s...", name);
     else
         std::snprintf(text.data(), text.size(), "Applying %s at %.0f nits...", name, view.pendingPeakNits);
-    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo, text.data()};
+    return text.data();
 }
 
 void AddToneMapper(SettingsPageBuilder& page)
 {
     const auto sdr = page.Sdr();
     page.Group("tone-mapper", "Tone Mapper", "vector-two");
+    page.Notice(PendingOperatorNotice);
     const std::span<const ChoiceEntry<ProductionToneMapperAlgorithm>> entries{kToneMappers};
     page.Choice<ProductionToneMapperAlgorithm>({"method", "Method", sdr ?
         "Vanilla keeps the game's curve; ACES 2, AgX, GT7, OpenDRT and spektrafilm replace it." :
         "How scene colors and highlights fit the display."},
         [](HdrSettings& settings) -> ProductionToneMapperAlgorithm& {
             return settings.productionAlgorithm;
-        }, sdr ? entries : entries.subspan(1)).resolveFeedback = PendingOperatorFeedback;
+        }, sdr ? entries : entries.subspan(1));
     AddLooks(page);
     AddUnavailableLook(page);
     AddFilmAndPrint(page);

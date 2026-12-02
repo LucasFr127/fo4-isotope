@@ -120,7 +120,7 @@ namespace declarative = dmui::setting_detail;
 // the API's declarative group draw around a panel; drop it once declarative
 // groups can be framed.
 [[nodiscard]] bool DrawFramedGroup(dmui::Client& client, dmui::SettingGroup& group,
-    const dmui::SettingFilter& filter)
+    const dmui::SettingFilter& filter, std::string_view notice)
 {
     const auto rows = declarative::MatchingRows(group, filter);
     if (rows.empty()) return true;
@@ -130,19 +130,21 @@ namespace declarative = dmui::setting_detail;
             declarative::MatchingContentCount(rows)))
         return false;
     if (!group.expanded) return true;
-    if (HasCategoryReset(group) && DrawCategoryReset(CategoryModified(group))) ResetCategory(group);
+    if (HasCategoryReset(group) && DrawCategoryReset(CategoryModified(group), notice))
+        ResetCategory(group);
     return DrawGroupTable(client, group.id, rows);
 }
 
 // dmui::SettingsPage::Draw with each group framed.
-void DrawFramedPage(dmui::Client& client, dmui::SettingsPage& page)
+void DrawFramedPage(dmui::Client& client, BuiltSettingsPage& built)
 {
+    auto& page = built.page;
     if (page.prepare) page.prepare();
     if (page.prepareView) page.prepareView(page);
     if (!declarative::DrawPageHeader(client, page) || !declarative::DrawPageNotes(client, page))
         return;
     for (auto& group : page.groups)
-        if (!DrawFramedGroup(client, group, page.filter)) return;
+        if (!DrawFramedGroup(client, group, page.filter, GroupNoticeText(built, group.id))) return;
 }
 
 // A page is built for the profile the renderer draws and rebuilt when that changes.
@@ -183,7 +185,7 @@ void DrawPage()
         Build(builder);
         profilePage.sdr = g_state.sdrProfile;
     }
-    DrawFramedPage(client, built.page);
+    DrawFramedPage(client, built);
     if (built.drawAfter) built.drawAfter();
     frame.view = nullptr;
 }

@@ -90,6 +90,13 @@ public:
         return row.resolveFeedback && row.resolveFeedback().has_value();
     }
 
+    // The notice a group shows left of its Reset now.
+    [[nodiscard]] std::string Notice(std::string_view groupId)
+    {
+        Activate();
+        return GroupNoticeText(built, groupId);
+    }
+
     // Whether a group shows its category Reset, whether it takes a press now,
     // and pressing it.
     [[nodiscard]] bool HasReset(std::string_view groupId)
@@ -243,6 +250,22 @@ void CheckSpektrafilmSettingsGroup(TestPage& toneMapping, bool sdr)
         !toneMapping.Noted("spektrafilm-hdr-headroom-auto"));
     FO4HDR_CHECK(std::abs(shown() - std::log2(1000.0 / 203.0)) < 1e-12 && film.hdrHeadroomEv == 2.0);
     film.hdrHeadroomAuto = false;
+}
+
+// While a table is prepared, the Tone Mapper group names it left of its Reset,
+// at the peak in HDR, and Method has no note.
+void TestPendingOperatorNotice()
+{
+    for (const bool sdr : {false, true})
+    {
+        TestPage toneMapping(BuildToneMappingPage, sdr);
+        FO4HDR_CHECK(toneMapping.Notice("tone-mapper").empty());
+        toneMapping.view = {.lutPending = true, .sdrMode = sdr,
+            .pendingAlgorithm = ProductionToneMapperAlgorithm::spektrafilm, .pendingPeakNits = 1000.0};
+        FO4HDR_CHECK(toneMapping.Notice("tone-mapper") ==
+            (sdr ? "Applying spektrafilm..." : "Applying spektrafilm at 1000 nits..."));
+        FO4HDR_CHECK(!toneMapping.Noted("method") && toneMapping.Notice("tone-mapper-settings").empty());
+    }
 }
 
 // Auto Print sits between Film and Print, on by default and with no note.
@@ -515,6 +538,7 @@ void TestSettingsPages()
     TestHostedWhiteRows();
     TestOpenDrtRows();
     TestSpektrafilmRows();
+    TestPendingOperatorNotice();
     TestSpektrafilmSectionResets();
     TestCategoryResets();
     TestDisabledDependents();

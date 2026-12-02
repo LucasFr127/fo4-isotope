@@ -158,8 +158,8 @@ bool DrawCategoryHeading(const CategoryTitle& title, bool& expanded, std::size_t
 }
 
 // The host's settings table puts each row's Reset at its right, inside the
-// table's outer cell padding.
-bool DrawCategoryReset(bool enabled) noexcept
+// table's outer cell padding, and each row's label as far in at its left.
+bool DrawCategoryReset(bool enabled, std::string_view notice) noexcept
 {
     namespace ui = dmui::ui;
     const auto style = g_frame.client->GetStyleMetrics();
@@ -169,6 +169,12 @@ bool DrawCategoryReset(bool enabled) noexcept
     const auto pressed = DrawResetButton({right - ResetButtonWidth(), start.y}, enabled,
         enabled ? "Returns this section's settings to their defaults." :
                   "This section already uses its defaults.");
+    if (!notice.empty())
+    {
+        // Centered on the button's line, as the host centers a row's label.
+        ui::SetCursorScreenPos({start.x + style->cellPadding.x, start.y + style->framePadding.y});
+        (void)dmui::DrawStyledText(*g_frame.client, notice, {.tone = dmui::TextTone::kInfo});
+    }
     // The button keeps the cursor where it was, so the line is taken here.
     ui::SetCursorScreenPos(start);
     ui::Dummy({0.0F, ui::GetFrameHeight()});
@@ -248,6 +254,17 @@ void SettingsPageBuilder::DrawAfterRows(std::function<void()> draw)
 void SettingsPageBuilder::BeforeEachDraw(std::function<void(dmui::SettingsPage&)> prepare)
 {
     page_.prepareView = std::move(prepare);
+}
+
+void SettingsPageBuilder::Notice(std::function<std::string()> text)
+{
+    built_.notices.push_back({CurrentGroup().id, std::move(text)});
+}
+
+std::string GroupNoticeText(const BuiltSettingsPage& built, std::string_view group)
+{
+    const auto found = std::ranges::find(built.notices, group, &GroupNotice::group);
+    return found == built.notices.end() ? std::string{} : found->text();
 }
 
 void SettingsPageBuilder::Group(const char* id, const char* label, const char* icon, bool expanded)
