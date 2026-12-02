@@ -698,17 +698,22 @@ void AddLooks(SettingsPageBuilder& page)
         looks.Offered()), openDrt, looks.count);
 }
 
-// The methods without looks have only Standard: a greyed-out row in its place,
+// The one look of a method without others: ACES 2's contrast look, else Standard.
+[[nodiscard]] std::string OnlyLook()
+{
+    return Draft().productionAlgorithm == aces2 ? "contrast" : "standard";
+}
+
+// The methods without looks have only their own: a greyed-out row in its place,
 // except spektrafilm, whose Film and Print take it.
 void AddUnavailableLook(SettingsPageBuilder& page)
 {
     dmui::ChoiceSettingControl control;
-    control.options.push_back({"standard", "Standard"});
+    control.options = {{"standard", "Standard"}, {"contrast", "Contrast"}};
     dmui::SettingDescriptor setting{.id = "look-unavailable", .label = "Look",
         .description = kLookDescription, .control = std::move(control),
         .defaultValue = std::string{"standard"}};
-    setting.binding = dmui::BindSetting([] { return std::string{"standard"}; },
-        [](std::string) { return std::string{"standard"}; });
+    setting.binding = dmui::BindSetting(OnlyLook, [](std::string) { return OnlyLook(); });
     setting.isVisible = [] {
         const auto algorithm = Draft().productionAlgorithm;
         return algorithm != agX && algorithm != openDrt && algorithm != spektrafilm;

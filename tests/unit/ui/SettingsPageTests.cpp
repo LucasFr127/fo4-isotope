@@ -217,6 +217,24 @@ void TestOperatorGroupLabel()
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::standard) == "AgX Settings");
 }
 
+// A method without looks shows its only one, greyed out: Contrast for ACES 2,
+// Standard for GT7.
+void TestOnlyLook()
+{
+    TestPage toneMapping(BuildToneMappingPage);
+    const auto shown = [&toneMapping](ProductionToneMapperAlgorithm algorithm) {
+        toneMapping.draft.productionAlgorithm = algorithm;
+        const auto& row = toneMapping.Row("look-unavailable");
+        const auto value = std::get<std::string>(row.binding.get());
+        const auto& options = std::get<dmui::ChoiceSettingControl>(row.control).options;
+        const auto option = std::ranges::find(options, value, &dmui::ChoiceSettingOption::value);
+        return option == options.end() ? std::string{} : option->label;
+    };
+    FO4HDR_CHECK(shown(ProductionToneMapperAlgorithm::aces2) == "Contrast");
+    FO4HDR_CHECK(shown(ProductionToneMapperAlgorithm::gt7) == "Standard");
+    FO4HDR_CHECK(!toneMapping.Enabled("look-unavailable"));
+}
+
 // Under hosted HDR the host owns the white levels: their rows are hidden, not
 // disabled, and Host Paper White shows instead.
 void TestHostedWhiteRows()
@@ -556,6 +574,7 @@ void TestSettingsPages()
 {
     TestColorPageStructure();
     TestOperatorGroupLabel();
+    TestOnlyLook();
     TestHostedWhiteRows();
     TestOpenDrtRows();
     TestSpektrafilmRows();
