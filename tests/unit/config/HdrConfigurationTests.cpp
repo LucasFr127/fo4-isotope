@@ -142,13 +142,13 @@ void TestReleasedConfigurationUpgrade()
     // Selection keys in both profiles, and OpenDRT's section with its SDR twin
     // without Purity, its Look in both profiles and its six looks' sections with
     // their Look Intensity, each with its SDR twin without Purity, and
-    // spektrafilm's 25 keys in both profiles and its two HDR Headroom keys in HDR.
+    // spektrafilm's 26 keys in both profiles and its two HDR Headroom keys in HDR.
     // Every released INI also has ContrastLookStrength and ColorResponse, now
     // LookIntensity and Purity, Selective Color's 23 keys, now Per Hue's, and
     // VanillaColorGradingStrength, now both Grade keys, in both profiles.
     auto upgradeRepairs = RepairCounts{};
     upgradeRepairs[static_cast<std::size_t>(added)] =
-        2 + 2 + 2 + 11 + 6 + 40 + 6 + 7 + 2 + 6 * 9 + 2 * 25 + 2;
+        2 + 2 + 2 + 11 + 6 + 40 + 6 + 7 + 2 + 6 * 9 + 2 * 26 + 2;
     upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =

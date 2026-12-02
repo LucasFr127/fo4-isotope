@@ -51,4 +51,9 @@ inline constexpr double kSpektrafilmSdrPeakNits{100.0};
 [[nodiscard]] LinearRgb ScaleSpektrafilmPrint(
     const SpektrafilmTransform& transform, LinearRgb print) noexcept;
 
+// The paper Auto Print uses for a film, as SpektraLab recommends it: the film
+// profile's target print, except Supra Endura for Ektar 100 and Gold 200 and
+// Ultra Endura for Ultramax 400. The default paper for a film not compiled in.
+[[nodiscard]] SpektrafilmPrint RecommendedSpektrafilmPrint(SpektrafilmFilm film) noexcept;
+
 }  // namespace fo4hdr

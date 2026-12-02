@@ -240,6 +240,28 @@ void CheckSpektrafilmSettingsGroup(TestPage& toneMapping, bool sdr)
     toneMapping.draft.toneMapperParameters.spektrafilm.hdrHeadroomAuto = false;
 }
 
+// Auto Print sits between Film and Print, on by default and naming the film's
+// paper; Print is enabled while it is off.
+void CheckAutoPrint(TestPage& toneMapping)
+{
+    const auto rows = toneMapping.RowIds("tone-mapper");
+    const auto film = std::ranges::find(rows, "spektrafilm-film");
+    FO4HDR_CHECK(film != rows.end() && film + 2 < rows.end() && film[1] == "spektrafilm-print-auto" &&
+        film[2] == "spektrafilm-print");
+    auto& parameters = toneMapping.draft.toneMapperParameters.spektrafilm;
+    const auto saved = parameters;
+    const auto feedback = toneMapping.Row("spektrafilm-print-auto").resolveFeedback();
+    FO4HDR_CHECK(feedback.has_value() && feedback->message == "Prints on Kodak Professional Portra Endura.");
+    FO4HDR_CHECK(!toneMapping.Enabled("spektrafilm-print"));
+    parameters.film = SpektrafilmFilm::kodakGold200;
+    const auto gold = toneMapping.Row("spektrafilm-print-auto").resolveFeedback();
+    FO4HDR_CHECK(gold.has_value() && gold->message == "Prints on Kodak Professional Supra Endura.");
+    parameters.printAuto = false;
+    FO4HDR_CHECK(!toneMapping.Row("spektrafilm-print-auto").resolveFeedback().has_value());
+    FO4HDR_CHECK(toneMapping.Enabled("spektrafilm-print"));
+    parameters = saved;
+}
+
 // The five sections' sliders move freely, as the menu's others do.
 void CheckSpektrafilmSlidersFree(TestPage& toneMapping)
 {
@@ -271,6 +293,7 @@ void TestSpektrafilmRows()
         FO4HDR_CHECK(std::ranges::find(toneMapperRows, "look-unavailable") == toneMapperRows.end());
         FO4HDR_CHECK(OptionCount(toneMapping.Row("spektrafilm-film")) == kSpektrafilmFilmCount);
         FO4HDR_CHECK(OptionCount(toneMapping.Row("spektrafilm-print")) == kSpektrafilmPrintCount);
+        CheckAutoPrint(toneMapping);
         FO4HDR_CHECK((toneMapping.RowIds("film") == Ids{"film-exposure"}));
         FO4HDR_CHECK((toneMapping.RowIds("couplers") == Ids{"couplers-active", "couplers-amount",
             "couplers-same-layer", "couplers-inter-layer"}));

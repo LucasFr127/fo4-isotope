@@ -283,6 +283,9 @@ function Get-FilmSource([string]$Film) {
     $data = $profile["data"]
     $reference = $profile["info"]["reference_illuminant"]
     if (-not $referenceTables.ContainsKey($reference)) { throw "$Film's reference $reference has no tables." }
+    $target = $profile["info"]["target_print"]
+    $targetIndex = [Array]::IndexOf($prints, $target)
+    if ($targetIndex -lt 0) { throw "$Film's target print $target is not compiled in." }
     $sections = @(
         (Format-Array "kLogExposure" "double" (Get-Flat $data["log_exposure"] @(256) "$Film log_exposure") `
             "log10 exposure grid of the characteristic curves" -Declaration $local),
@@ -297,11 +300,12 @@ function Get-FilmSource([string]$Film) {
     )
     $matrices = $referenceTables[$reference]
     $definition = "const NegativeStock kStock{`"$Film`", kLogExposure, kDensityCurves, kChannelDensity, kBaseDensity,`n" +
-        "    kTcLut, data::$($matrices[0]), data::$($matrices[1])};`n"
+        "    kTcLut, data::$($matrices[0]), data::$($matrices[1]), SpektrafilmPrint{$targetIndex}};`n"
     $header = Get-DataHeader "CC-BY-SA-4.0 AND GPL-3.0-only" @("Andrea Volpato") `
         "src/spektrafilm/data/profiles/$Film.json" @(
         "Modified by FO4Isotope: the $Film profile sampled into C++ tables, with",
-        "its hanatos2025 table computed by spektrafilm. Its reference illuminant is $reference.")
+        "its hanatos2025 table computed by spektrafilm. Its reference illuminant is $reference.",
+        "Its target print is $target.")
     return Get-StockSource $Film $sections $definition $header
 }
 

@@ -53,6 +53,7 @@ void TestOperatorLutDeviceReplacementTransitions();
 void TestOperatorLutWorkerAndPreparedCache();
 void TestSdrOperatorLutRequests();
 void TestAgxLookTableEdges();
+void TestAutoPrintRequests();
 void TestPerHueMathAndPersistence();
 void TestSpektrafilmConfiguration();
 void TestSettingsStatus();

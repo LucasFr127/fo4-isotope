@@ -34,3 +34,8 @@ files in upstream/ are unchanged copies.
   sRGB-to-sRGB matrix spektrafilm's scanner level decode applies.
 - The generated files encode these tables as double and float arrays for
   FO4Isotope's spektrafilm tone mapper, which bakes them into its display LUTs.
+
+2026-12-02
+- The 16 film profiles: each one's target_print, the paper its profile names,
+  copied into its file in src/tonemap/film/stocks/ as that paper's place in the
+  print list, for the tone mapper's Auto Print setting. No value is changed.

@@ -3,7 +3,8 @@
 // SPDX-FileCopyrightText: Hanze Qiu
 // Upstream: andreavolpato/spektrafilm@3bb2c2d2801ff68b92019cf1dbcbb133d60832bc/src/spektrafilm/runtime/pipeline.py
 // Upstream: JamesQiu2005/SpektraLab@e6fdcdb79c9b1e114e38f2ab12a505152d6e632f/engine/src/pipeline/engine.cpp
-// Modified by FO4Isotope on 2026-11-30: the spektrafilm tone mapper's entry point.
+// Modified by FO4Isotope on 2026-12-02: the spektrafilm tone mapper's entry point,
+// with the paper SpektraLab's ownPaper(of:) recommends for each film.
 // spektrafilm's pointwise chain renders the selected stock pair at the tone
 // mapper's settings, and the HDR rendition expands that print as SpektraLab's
 // Enable HDR does: the lightness roll-off kept, its gain curve read off the
@@ -16,6 +17,7 @@
 #include "FO4Isotope/tonemap/Spektrafilm.hpp"
 
 #include "film/FilmModel.hpp"
+#include "film/FilmStocks.hpp"
 
 #include <algorithm>
 #include <array>
@@ -187,6 +189,20 @@ LinearRgb ScaleSpektrafilmPrint(
     const SpektrafilmTransform& transform, LinearRgb print) noexcept
 {
     return transform.Scale({print.red, print.green, print.blue});
+}
+
+SpektrafilmPrint RecommendedSpektrafilmPrint(SpektrafilmFilm film) noexcept
+{
+    // SpektraLab's own picks for three films whose profiles target Portra Endura.
+    switch (film)
+    {
+    case SpektrafilmFilm::kodakEktar100:
+    case SpektrafilmFilm::kodakGold200: return SpektrafilmPrint::kodakSupraEndura;
+    case SpektrafilmFilm::kodakUltramax400: return SpektrafilmPrint::kodakUltraEndura;
+    default: break;
+    }
+    const auto* stock = film::FindNegativeStock(film);
+    return stock != nullptr ? stock->targetPrint : SpektrafilmParameters{}.print;
 }
 
 }  // namespace fo4hdr

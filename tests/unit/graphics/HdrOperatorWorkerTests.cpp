@@ -258,6 +258,34 @@ void TestSdrOperatorLutRequests()
     FO4HDR_CHECK(!PreparedOperatorLutMatches(prepared->data, hdrAtWhite));
 }
 
+// Auto Print resolves in a profile's request, in HDR and SDR: the film's
+// recommended paper, and the same table as that paper chosen by hand. Off, the
+// manual paper stays; another operator's request keeps spektrafilm's defaults.
+void TestAutoPrintRequests()
+{
+    HdrSettings settings{};
+    settings.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
+    auto& film = settings.toneMapperParameters.spektrafilm;
+    film.film = SpektrafilmFilm::kodakVision3_500t;
+    film.print = SpektrafilmPrint::kodakEktacolorEdge;
+    for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr})
+    {
+        film.printAuto = true;
+        const auto automatic = OperatorLutKeyFor(settings, target);
+        FO4HDR_CHECK(automatic.toneMapperParameters.spektrafilm.print == SpektrafilmPrint::kodak2383);
+        FO4HDR_CHECK(!automatic.toneMapperParameters.spektrafilm.printAuto);
+        film.printAuto = false;
+        FO4HDR_CHECK(OperatorLutKeyFor(settings, target).toneMapperParameters.spektrafilm.print ==
+            SpektrafilmPrint::kodakEktacolorEdge);
+        film.print = SpektrafilmPrint::kodak2383;
+        FO4HDR_CHECK(OperatorLutContentMatches(automatic, OperatorLutKeyFor(settings, target)));
+        film.print = SpektrafilmPrint::kodakEktacolorEdge;
+    }
+    film.printAuto = true;
+    settings.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+    FO4HDR_CHECK(OperatorLutParameters(settings).spektrafilm == SpektrafilmParameters{});
+}
+
 // An AgX look's table publishes only at that look's own edge, not at Standard's.
 void TestAgxLookTableEdges()
 {

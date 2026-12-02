@@ -34,6 +34,7 @@ void RunHdrSettingsTests()
     TestOperatorLutWorkerAndPreparedCache();
     TestSdrOperatorLutRequests();
     TestAgxLookTableEdges();
+    TestAutoPrintRequests();
     TestPerHueMathAndPersistence();
     TestSpektrafilmConfiguration();
 }

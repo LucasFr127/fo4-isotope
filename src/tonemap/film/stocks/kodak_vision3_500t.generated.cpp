@@ -8,6 +8,7 @@
 // Licensed CC BY-SA 4.0
 // Modified by FO4Isotope: the kodak_vision3_500t profile sampled into C++ tables, with
 // its hanatos2025 table computed by spektrafilm. Its reference illuminant is T.
+// Its target print is kodak_2383.
 // third_party/spektrafilm/CHANGELOG.txt lists the changes.
 
 #include "../FilmData.generated.hpp"
@@ -14091,6 +14092,6 @@ constexpr std::array<float, 110592> kTcLut{
 }  // namespace
 
 const NegativeStock kStock{"kodak_vision3_500t", kLogExposure, kDensityCurves, kChannelDensity, kBaseDensity,
-    kTcLut, data::kRgbToXyzBt709T, data::kRgbToXyzSrgbT};
+    kTcLut, data::kRgbToXyzBt709T, data::kRgbToXyzSrgbT, SpektrafilmPrint{6}};
 
 }  // namespace fo4hdr::film::stocks::kodak_vision3_500t

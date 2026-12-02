@@ -8,6 +8,7 @@
 // Licensed CC BY-SA 4.0
 // Modified by FO4Isotope: the kodak_portra_800 profile sampled into C++ tables, with
 // its hanatos2025 table computed by spektrafilm. Its reference illuminant is D55.
+// Its target print is kodak_portra_endura.
 // third_party/spektrafilm/CHANGELOG.txt lists the changes.
 
 #include "../FilmData.generated.hpp"
@@ -14091,6 +14092,6 @@ constexpr std::array<float, 110592> kTcLut{
 }  // namespace
 
 const NegativeStock kStock{"kodak_portra_800", kLogExposure, kDensityCurves, kChannelDensity, kBaseDensity,
-    kTcLut, data::kRgbToXyzBt709D55, data::kRgbToXyzSrgbD55};
+    kTcLut, data::kRgbToXyzBt709D55, data::kRgbToXyzSrgbD55, SpektrafilmPrint{4}};
 
 }  // namespace fo4hdr::film::stocks::kodak_portra_800

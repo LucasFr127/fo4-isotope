@@ -374,6 +374,10 @@ struct SpektrafilmParameters
 {
     SpektrafilmFilm film{SpektrafilmFilm::kodakPortra400};
     SpektrafilmPrint print{SpektrafilmPrint::kodakPortraEndura};
+    // Auto Print, on by default: a table request
+    // replaces print, the manual choice, with the film's recommended paper. The
+    // tone mapper itself reads print alone.
+    bool printAuto{true};
     double filmExposureEv{};
     bool couplersActive{true};
     double couplersAmount{1.0};

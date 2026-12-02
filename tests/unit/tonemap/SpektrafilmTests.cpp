@@ -381,6 +381,34 @@ void TestStockIds()
     }
 }
 
+// Auto Print's paper, as SpektraLab's own self-test lays it out: Fujifilm films
+// on Crystal Archive Type II, Portras on Portra Endura, cine films and Verita on
+// Vision 2383, Ultramax 400 on Ultra Endura and the other Kodaks on Supra Endura,
+// each film but those three on its profile's target print. Auto Print is on by
+// default and keeps the default pair.
+void TestRecommendedPrints()
+{
+    constexpr auto crystal = SpektrafilmPrint::fujifilmCrystalArchiveTypeII;
+    constexpr auto supra = SpektrafilmPrint::kodakSupraEndura;
+    constexpr auto ultra = SpektrafilmPrint::kodakUltraEndura;
+    constexpr auto portra = SpektrafilmPrint::kodakPortraEndura;
+    constexpr auto vision = SpektrafilmPrint::kodak2383;
+    constexpr std::array<SpektrafilmPrint, kSpektrafilmFilmCount> expected{crystal, crystal, crystal,
+        supra, supra, ultra, portra, portra, portra, portra, portra, vision, vision, vision, vision, vision};
+    for (std::size_t index = 0; index < kSpektrafilmFilmCount; ++index)
+    {
+        const auto film = static_cast<SpektrafilmFilm>(index);
+        const auto* stock = film::FindNegativeStock(film);
+        FO4HDR_CHECK(RecommendedSpektrafilmPrint(film) == expected[index]);
+        FO4HDR_CHECK(stock != nullptr && (stock->targetPrint == expected[index]) ==
+            (expected[index] != supra && expected[index] != ultra));
+    }
+    const SpektrafilmParameters defaults{};
+    FO4HDR_CHECK(defaults.printAuto && RecommendedSpektrafilmPrint(defaults.film) == defaults.print);
+    FO4HDR_CHECK(RecommendedSpektrafilmPrint(static_cast<SpektrafilmFilm>(kSpektrafilmFilmCount)) ==
+        defaults.print);
+}
+
 [[nodiscard]] bool IsFinite(const film::Vec3& rgb) noexcept
 {
     return std::ranges::all_of(rgb, [](double channel) { return std::isfinite(channel); });
@@ -905,6 +933,7 @@ void RunSpektrafilmTests()
     TestOracleVectors();
     TestControlVectors();
     TestStockIds();
+    TestRecommendedPrints();
     TestStockPairs();
     TestControlRanges();
     TestFilmExposureWithoutCompensation();

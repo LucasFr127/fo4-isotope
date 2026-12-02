@@ -3,6 +3,7 @@
 
 #include "FO4Isotope/config/HdrSettings.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
+#include "FO4Isotope/tonemap/Spektrafilm.hpp"
 
 #include <cstdint>
 #include <memory>
@@ -41,6 +42,21 @@ struct OperatorLutBuildResult
             request.algorithm, request.toneMapperParameters);
 }
 
+// The parameters a settings profile's table bakes with. Auto Print resolves to
+// its paper here, so Auto Print and the same paper chosen by hand are one table.
+[[nodiscard]] inline ToneMapperParameters OperatorLutParameters(const HdrSettings& settings) noexcept
+{
+    const auto algorithm = settings.productionAlgorithm;
+    auto parameters = ActiveToneMapperParameters(algorithm, settings.toneMapperParameters);
+    auto& film = parameters.spektrafilm;
+    if (algorithm == ProductionToneMapperAlgorithm::spektrafilm && film.printAuto)
+    {
+        film.print = RecommendedSpektrafilmPrint(film.film);
+        film.printAuto = false;
+    }
+    return parameters;
+}
+
 // The table a settings profile renders with. An SDR key's peak is its
 // operator's fixed SDR white, so the HDR display peak never selects it.
 [[nodiscard]] inline OperatorLutBuildRequest OperatorLutKeyFor(
@@ -52,7 +68,7 @@ struct OperatorLutBuildResult
         .target = target,
         .displayPeakNits = target == OperatorLutTarget::sdr ?
             SdrOperatorWhiteNits(algorithm) : settings.displayPeakNits,
-        .toneMapperParameters = ActiveToneMapperParameters(algorithm, settings.toneMapperParameters)
+        .toneMapperParameters = OperatorLutParameters(settings)
     };
 }
 

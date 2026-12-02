@@ -4,6 +4,7 @@
 
 #include "SettingsStatus.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
+#include "FO4Isotope/tonemap/Spektrafilm.hpp"
 
 #include <algorithm>
 #include <array>
@@ -441,15 +442,35 @@ static_assert(std::ranges::equal(kSpektrafilmFilms, kSpektrafilmFilmIds,
 static_assert(std::ranges::equal(kSpektrafilmPrints, kSpektrafilmPrintIds,
     [](const auto& entry, std::string_view id) { return entry.key == id; }));
 
-// Film and Print take the place of the unavailable Look row.
+[[nodiscard]] bool AutoPrint() noexcept { return Draft().toneMapperParameters.spektrafilm.printAuto; }
+
+// The paper Auto Print takes for the draft's film.
+[[nodiscard]] std::optional<dmui::FieldFeedback> AutoPrintFeedback()
+{
+    if (!AutoPrint()) return std::nullopt;
+    const auto print = RecommendedSpektrafilmPrint(Draft().toneMapperParameters.spektrafilm.film);
+    const std::string label = kSpektrafilmPrints[static_cast<std::size_t>(print)].label;
+    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo, "Prints on " + label + "."};
+}
+
+// Film, Auto Print and Print take the place of the unavailable Look row; Print
+// is enabled while Auto Print is off.
 void AddFilmAndPrint(SettingsPageBuilder& page)
 {
     page.Choice<SpektrafilmFilm>({"spektrafilm-film", "Film", "The negative film stock."},
         [](HdrSettings& settings) -> SpektrafilmFilm& { return settings.toneMapperParameters.spektrafilm.film; },
         kSpektrafilmFilms).isVisible = SpektrafilmSelected;
-    page.Choice<SpektrafilmPrint>({"spektrafilm-print", "Print", "The paper the negative is printed on."},
+    auto& automatic = page.Toggle({"spektrafilm-print-auto", "Auto Print",
+        "Prints each film on its recommended paper."},
+        [](HdrSettings& settings) -> bool& { return settings.toneMapperParameters.spektrafilm.printAuto; });
+    automatic.isVisible = SpektrafilmSelected;
+    automatic.resolveFeedback = AutoPrintFeedback;
+    auto& print = page.Choice<SpektrafilmPrint>(
+        {"spektrafilm-print", "Print", "The paper the negative is printed on."},
         [](HdrSettings& settings) -> SpektrafilmPrint& { return settings.toneMapperParameters.spektrafilm.print; },
-        kSpektrafilmPrints).isVisible = SpektrafilmSelected;
+        kSpektrafilmPrints);
+    print.isVisible = SpektrafilmSelected;
+    print.isEnabled = [] { return !AutoPrint(); };
 }
 
 // One of spektrafilm's rows: a slider when it names a number, else a switch.

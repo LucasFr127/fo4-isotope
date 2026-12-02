@@ -22,8 +22,8 @@ inline constexpr std::size_t kTcLutValues{192U * 192U * 3U};
 
 // A negative's spektrafilm profile id, its characteristic curves on their
 // exposure grid, its dye and base spectral densities, its hanatos2025 film
-// exposure table, and linear BT.709 and colour's sRGB to XYZ, CAT16-adapted to
-// its reference illuminant.
+// exposure table, linear BT.709 and colour's sRGB to XYZ, CAT16-adapted to its
+// reference illuminant, and its profile's target print.
 struct NegativeStock
 {
     std::string_view id;
@@ -34,6 +34,7 @@ struct NegativeStock
     std::span<const float, kTcLutValues> tcLut;
     Mat3 rgbToXyz;
     Mat3 srgbToXyz;
+    SpektrafilmPrint targetPrint;
 };
 
 // A paper's spektrafilm profile id, its sampled curves, its CDF-sum curve model

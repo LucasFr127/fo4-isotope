@@ -258,6 +258,7 @@ enum class SettingField : std::size_t
     openDrtLookIntensity,
     spektrafilmFilm,
     spektrafilmPrint,
+    spektrafilmPrintAuto,
     spektrafilmHdrHeadroomAuto,
     spektrafilmHdrHeadroomEv,
     spektrafilmFilmExposureEv,
@@ -466,10 +467,12 @@ constexpr SettingKey kSettingKeys[]{
         "# kodak_portra_160, kodak_portra_400, kodak_portra_800, kodak_portra_800_push1,\n"
         "# kodak_portra_800_push2, kodak_verita_200d, kodak_vision3_50d,\n"
         "# kodak_vision3_200t, kodak_vision3_250d or kodak_vision3_500t."},
-    {"spektrafilm", "Print", SettingField::spektrafilmPrint, SettingProfile::shared,
-        "# Print, by its spektrafilm profile: kodak_ultra_endura, kodak_endura_premier,\n"
-        "# kodak_ektacolor_edge, kodak_supra_endura, kodak_portra_endura,\n"
-        "# fujifilm_crystal_archive_typeii, kodak_2383 or kodak_2393."},
+    {"spektrafilm", "PrintAuto", SettingField::spektrafilmPrintAuto, SettingProfile::shared,
+        "# Print: PrintAuto 0 or 1, the film's recommended paper when 1; Print, used when\n"
+        "# PrintAuto is 0, by its spektrafilm profile: kodak_ultra_endura,\n"
+        "# kodak_endura_premier, kodak_ektacolor_edge, kodak_supra_endura,\n"
+        "# kodak_portra_endura, fujifilm_crystal_archive_typeii, kodak_2383 or kodak_2393."},
+    {"spektrafilm", "Print", SettingField::spektrafilmPrint, SettingProfile::shared},
     {"spektrafilm", "HdrHeadroomAuto", SettingField::spektrafilmHdrHeadroomAuto, SettingProfile::hdr,
         "# HDR Headroom, HDR only: HdrHeadroomAuto 0 or 1, from Peak Brightness when 1;\n"
         "# HdrHeadroomEV 0.5 to 4 EV, used when HdrHeadroomAuto is 0."},
@@ -1123,6 +1126,7 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
         {SettingField::sdrOperatorWeatherResponse, &profile.sdrOperatorWeatherResponse},
         {SettingField::spektrafilmCouplersActive, &film.couplersActive},
         {SettingField::spektrafilmPrintAutoCompensation, &film.printAutoCompensation},
+        {SettingField::spektrafilmPrintAuto, &film.printAuto},
         {SettingField::spektrafilmHdrHeadroomAuto, &film.hdrHeadroomAuto},
         {SettingField::spektrafilmWhiteCorrection, &film.whiteCorrection},
         {SettingField::spektrafilmBlackCorrection, &film.blackCorrection}};
