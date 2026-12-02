@@ -350,6 +350,37 @@ void CheckSpektrafilmSlidersFree(TestPage& toneMapping)
                 FO4HDR_CHECK(!slider->quantization.has_value());
 }
 
+// A row greys out, with no note, while its switch leaves it without effect:
+// the coupler sliders while Active is off and each level while its correction
+// is off. The other rows stay enabled, none greyed at the defaults.
+void CheckSpektrafilmGreyedRows(TestPage& toneMapping)
+{
+    auto& film = toneMapping.draft.toneMapperParameters.spektrafilm;
+    const auto saved = film;
+    const auto greyed = [&toneMapping] {
+        Ids ids;
+        for (const auto& group : kSpektrafilmGroups)
+            for (const auto& id : toneMapping.RowIds(group))
+                if (!toneMapping.Enabled(id)) ids.push_back(id);
+        return ids;
+    };
+    FO4HDR_CHECK(greyed().empty());
+    film.couplersActive = false;
+    FO4HDR_CHECK((greyed() == Ids{"couplers-amount", "couplers-same-layer", "couplers-inter-layer"}));
+    film.couplersActive = true;
+    film.whiteCorrection = false;
+    FO4HDR_CHECK((greyed() == Ids{"white-level"}));
+    film.whiteCorrection = true;
+    film.blackCorrection = false;
+    FO4HDR_CHECK((greyed() == Ids{"black-level"}));
+    film.couplersActive = false;
+    film.whiteCorrection = false;
+    const auto all = greyed();
+    FO4HDR_CHECK(all.size() == 5U);
+    for (const auto& id : all) FO4HDR_CHECK(!toneMapping.Noted(id));
+    film = saved;
+}
+
 // Both profiles list spektrafilm. While it is selected, Film and Print take the
 // unavailable Look's place, its settings group shows HDR Headroom in HDR only,
 // and its five sections show their rows, Advanced Print Chemistry collapsed.
@@ -384,12 +415,13 @@ void TestSpektrafilmRows()
         for (const auto& group : kSpektrafilmGroups)
             FO4HDR_CHECK(toneMapping.Group(group).expanded == (group != "print-chemistry"));
         CheckSpektrafilmSlidersFree(toneMapping);
+        CheckSpektrafilmGreyedRows(toneMapping);
     }
 }
 
 // Each section has a category Reset and no reset row. A reset returns its own
-// rows to the profile's defaults, enabled only while one differs; Film, Print and
-// the other sections keep their values.
+// rows to the profile's defaults, greyed ones included, enabled only while one
+// differs; Film, Print and the other sections keep their values.
 void TestSpektrafilmSectionResets()
 {
     for (const bool sdr : {false, true})

@@ -477,6 +477,8 @@ struct SpektrafilmRow
     double SpektrafilmParameters::* number{};
     SliderRange range{};
     bool SpektrafilmParameters::* flag{};
+    // Greys the row out while it returns false; null keeps the row enabled.
+    bool (*applies)() noexcept{};
 };
 
 // A slider range that snaps to step.
@@ -485,15 +487,32 @@ struct SpektrafilmRow
     return {.minimum = minimum, .maximum = maximum, .format = format, .step = step};
 }
 
-[[nodiscard]] constexpr SpektrafilmRow SpektrafilmNumber(
-    FieldText text, double SpektrafilmParameters::* number, SliderRange range) noexcept
+[[nodiscard]] constexpr SpektrafilmRow SpektrafilmNumber(FieldText text,
+    double SpektrafilmParameters::* number, SliderRange range, bool (*applies)() noexcept = nullptr) noexcept
 {
-    return {text, number, range};
+    return {.text = text, .number = number, .range = range, .applies = applies};
 }
 
 [[nodiscard]] constexpr SpektrafilmRow SpektrafilmSwitch(FieldText text, bool SpektrafilmParameters::* flag) noexcept
 {
     return {.text = text, .flag = flag};
+}
+
+// The rows these gate have no effect while they return false: the chain skips
+// the couplers while they are off, and a scanner level while its correction is off.
+[[nodiscard]] bool CouplersApply() noexcept
+{
+    return Draft().toneMapperParameters.spektrafilm.couplersActive;
+}
+
+[[nodiscard]] bool WhiteLevelApplies() noexcept
+{
+    return Draft().toneMapperParameters.spektrafilm.whiteCorrection;
+}
+
+[[nodiscard]] bool BlackLevelApplies() noexcept
+{
+    return Draft().toneMapperParameters.spektrafilm.blackCorrection;
 }
 
 using Controls = SpektrafilmParameters;
@@ -514,13 +533,13 @@ constexpr std::array kCouplerRows{
         &Controls::couplersActive),
     SpektrafilmNumber({"couplers-amount", "Amount",
         "Strength of both inhibitions. 1 keeps spektrafilm's own strength."},
-        &Controls::couplersAmount, {0.0, kMaximumSpektrafilmCouplersAmount, "%.2f"}),
+        &Controls::couplersAmount, {0.0, kMaximumSpektrafilmCouplersAmount, "%.2f"}, CouplersApply),
     SpektrafilmNumber({"couplers-same-layer", "Same-Layer Inhibition",
         "Inhibition within each color layer, which strengthens the saturation Inter-Layer Inhibition adds."},
-        &Controls::sameLayerInhibition, {0.0, kMaximumSpektrafilmSameLayerInhibition, "%.2f"}),
+        &Controls::sameLayerInhibition, {0.0, kMaximumSpektrafilmSameLayerInhibition, "%.2f"}, CouplersApply),
     SpektrafilmNumber({"couplers-inter-layer", "Inter-Layer Inhibition",
         "Inhibition between color layers, which raises saturation."},
-        &Controls::interLayerInhibition, {0.0, kMaximumSpektrafilmInterLayerInhibition, "%.2f"})};
+        &Controls::interLayerInhibition, {0.0, kMaximumSpektrafilmInterLayerInhibition, "%.2f"}, CouplersApply)};
 constexpr std::array kPrintRows{
     SpektrafilmSwitch({"print-auto-compensation", "Auto Compensation", "Re-times the print for the film's exposure."},
         &Controls::printAutoCompensation),
@@ -563,11 +582,11 @@ constexpr std::array kScannerRows{
     SpektrafilmSwitch({"white-correction", "White Correction", "Maps the print's white to White Level."},
         &Controls::whiteCorrection),
     SpektrafilmNumber({"white-level", "White Level", "Target of White Correction."}, &Controls::whiteLevel,
-        {kMinimumSpektrafilmWhiteLevel, kMaximumSpektrafilmWhiteLevel, "%.3f"}),
+        {kMinimumSpektrafilmWhiteLevel, kMaximumSpektrafilmWhiteLevel, "%.3f"}, WhiteLevelApplies),
     SpektrafilmSwitch({"black-correction", "Black Correction", "Maps the print's black to Black Level."},
         &Controls::blackCorrection),
     SpektrafilmNumber({"black-level", "Black Level", "Target of Black Correction."}, &Controls::blackLevel,
-        {0.0, kMaximumSpektrafilmBlackLevel, "%.3f"})};
+        {0.0, kMaximumSpektrafilmBlackLevel, "%.3f"}, BlackLevelApplies)};
 
 // A group of spektrafilm's rows.
 struct SpektrafilmSection
@@ -586,16 +605,18 @@ constexpr std::array<SpektrafilmSection, 5> kSpektrafilmSections{{
     {"print-chemistry", "Advanced Print Chemistry", "test-tube", false, kChemistryRows},
     {"scanner", "Scanner", "scan", true, kScannerRows}}};
 
+// A greyed row still resets: a section's Reset and Reset all restore it too.
 void AddSpektrafilmRow(SettingsPageBuilder& page, const SpektrafilmRow& row)
 {
-    if (row.number != nullptr)
+    auto& setting = row.number != nullptr ?
         page.Number(row.text, row.range, [number = row.number](HdrSettings& settings) -> double& {
             return settings.toneMapperParameters.spektrafilm.*number;
-        }).isVisible = SpektrafilmSelected;
-    else
+        }) :
         page.Toggle(row.text, [flag = row.flag](HdrSettings& settings) -> bool& {
             return settings.toneMapperParameters.spektrafilm.*flag;
-        }).isVisible = SpektrafilmSelected;
+        });
+    setting.isVisible = SpektrafilmSelected;
+    if (row.applies != nullptr) setting.isEnabled = row.applies;
 }
 
 [[nodiscard]] bool AutoHdrHeadroom() noexcept
