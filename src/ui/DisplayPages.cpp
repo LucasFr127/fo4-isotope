@@ -86,9 +86,9 @@ void AddPresentation(SettingsPageBuilder& page)
         "Uses HDR10 output on an HDR display with Windows HDR on. Applies after a restart."},
         &HdrInterfaceSettings::hdrEnabled, true, &HdrSwitchStatus});
     AddRestartSwitch(page, {{"hosted-presentation", "Hosted Presentation",
-        "Lets Community Shaders present the game, including HDR output, upscaling and "
-        "frame generation. Isotope applies its tone mapping and color settings. "
-        "For HDR, also turn on Community Shaders' HDR Display. Applies after a restart."},
+        "Makes Community Shaders the host, for compatibility with its display features. "
+        "Isotope keeps its tone mapping and color settings. For HDR, also turn on HDR in "
+        "Community Shaders. Applies after a restart."},
         &HdrInterfaceSettings::hostedPresentation, false, &HostedSwitchStatus});
 }
 

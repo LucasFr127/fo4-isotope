@@ -319,10 +319,9 @@ constexpr SettingKey kSettingKeys[]{
         "# SDR color controls (the Sdr sections) when HDR is off or unavailable; they\n"
         "# have no effect under ENB or while Community Shaders presents HDR."},
     {"General", "HostedPresentation", SettingField::hostedPresentation, SettingProfile::global,
-        "# Hosted Presentation: lets Community Shaders present the game, including HDR\n"
-        "# output, upscaling and frame generation. Isotope applies its tone mapping and\n"
-        "# color settings. For HDR, also turn on Community Shaders' HDR Display. Applies\n"
-        "# at game start."},
+        "# Hosted Presentation: makes Community Shaders the host, for compatibility with\n"
+        "# its display features. Isotope keeps its tone mapping and color settings. For\n"
+        "# HDR, also turn on HDR in Community Shaders. Applies at game start."},
     {"General", "DeveloperMode", SettingField::developerMode, SettingProfile::global,
         "# Required by the [Debug] keys; adds the Diagnostics menu and detailed logging."},
     {"Output", "DisplayPeakNits", SettingField::displayPeakNits, SettingProfile::hdr,
