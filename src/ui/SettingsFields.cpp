@@ -198,12 +198,15 @@ void ResetCategory(const dmui::SettingGroup& group)
     for (const auto& setting : group.settings)
     {
         if (!HasRowReset(setting)) continue;
-        // The host's reset skips disabled rows; Reset all restores them too.
+        // The host's reset skips disabled rows; Reset all restores them too. It
+        // decides from the stored value, which a row under an Auto switch shows
+        // differently.
         auto row = setting;
         row.isEnabled = {};
         (void)dmui::ResetSettingToDefault(row);
     }
 }
+        row.binding.get = {};
 
 void PublishOnRelease(const dmui::SettingEditEvent& edit)
 {

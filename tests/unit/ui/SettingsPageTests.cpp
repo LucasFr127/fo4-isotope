@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -95,6 +96,15 @@ public:
     {
         Activate();
         return GroupNoticeText(built, groupId);
+    }
+
+    // A category Reset over just these rows.
+    void ResetRows(std::initializer_list<std::string_view> ids)
+    {
+        Activate();
+        dmui::SettingGroup group;
+        for (const auto id : ids) group.settings.push_back(Row(id));
+        ResetCategory(group);
     }
 
     // Whether a group shows its category Reset, whether it takes a press now,
@@ -370,9 +380,18 @@ void TestSpektrafilmSectionResets()
 }
 
 // A category with a row Reset has its own Reset; it restores the rows another row
-// disables too, and only the shown rows. Status and read-only categories have none.
+// disables too, and only the shown rows, each from its stored value: greyed
+// under Auto Print, Print shows the recommended paper, the default here, but
+// still resets its own. Status and read-only categories have none.
 void TestCategoryResets()
 {
+    TestPage spektrafilm(BuildToneMappingPage);
+    spektrafilm.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
+    auto& film = spektrafilm.draft.toneMapperParameters.spektrafilm;
+    film.print = SpektrafilmPrint::kodak2383;
+    spektrafilm.ResetRows({"spektrafilm-print"});
+    FO4HDR_CHECK(film.printAuto && film.print == SpektrafilmParameters{}.print);
+
     TestPage output(BuildOutputPage);
     FO4HDR_CHECK(!output.HasReset("status") && !output.HasReset("display-info"));
     FO4HDR_CHECK(output.HasReset("hdr") && output.HasReset("brightness"));
