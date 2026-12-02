@@ -192,7 +192,7 @@ void TestColorPageStructure()
 }
 
 // Weather Response's Master group holds its switch and, while the response is
-// on, Current Scene; its Reset covers the switch.
+// on or the grading is bypassed, Current Scene; its Reset covers the switch.
 void TestWeatherResponseStructure()
 {
     TestPage weather(BuildWeatherResponsePage);
@@ -202,6 +202,8 @@ void TestWeatherResponseStructure()
     FO4HDR_CHECK(weather.HasReset("master") && !weather.HasReset("contributors"));
     weather.draft.weatherGradeResponse.enabled = false;
     FO4HDR_CHECK((weather.RowIds("master") == Ids{"weather-enabled"}));
+    weather.view.weatherLutResponse.gradingBypassed = true;
+    FO4HDR_CHECK((weather.RowIds("master") == Ids{"weather-enabled", "current-scene"}));
 }
 
 // The operator group reads "<Method> Settings", with the look when it is not

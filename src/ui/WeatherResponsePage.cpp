@@ -250,8 +250,9 @@ void AddEnabled(SettingsPageBuilder& page)
     };
 }
 
-// The current scene's state, with its explanation as the row's feedback. It shows
-// only while the response is on: the switch above already says when it is off.
+// The current scene's state, with its explanation as the row's feedback. While the
+// response is off the switch above says so, and the row shows only a bypass, which
+// no other row reports.
 void AddCurrentScene(SettingsPageBuilder& page)
 {
     auto& scene = page.Value({"current-scene", "Current Scene",
@@ -263,7 +264,7 @@ void AddCurrentScene(SettingsPageBuilder& page)
             (void)dmui::DrawStyledText(*CurrentSettingsFrame().client, state.value,
                 {.tone = SceneTone(state.detail.severity, success)});
         });
-    scene.isVisible = ResponseActive;
+    scene.isVisible = [] { return ResponseActive() || Response().gradingBypassed; };
     scene.resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
         const auto detail = WeatherResponseStatus(Response()).detail;
         if (detail.text == nullptr) return std::nullopt;

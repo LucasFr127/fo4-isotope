@@ -80,7 +80,8 @@ void ApplyHdrRequest(SettingsMenuView& view, bool hdrEnabled) noexcept;
 [[nodiscard]] const char* SdrModeReasonText(const SettingsMenuView& view) noexcept;
 // The host shows SDR in a session that switches to hosted HDR when it shows HDR.
 [[nodiscard]] bool FollowsHostSdr(const SettingsMenuView& view) noexcept;
-// Whether the weather response, while it is on, reaches the current frame's LUT draw.
+// Whether the weather response reaches the current frame's LUT draw. A bypass comes
+// first; the other states assume the response is on.
 [[nodiscard]] WeatherResponseState WeatherResponseStatus(
     const WeatherLutResponseView& view) noexcept;
 
