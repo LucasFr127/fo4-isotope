@@ -504,15 +504,19 @@ constexpr SliderRange kPrintFilters{-kMaximumSpektrafilmPrintFilterCc, kMaximumS
 constexpr SliderRange kPreflashFilters{
     -kMaximumSpektrafilmPreflashFilterCc, kMaximumSpektrafilmPreflashFilterCc, "%+.0f CC"};
 constexpr std::array kFilmRows{
-    SpektrafilmNumber({"film-exposure", "Exposure", "Exposure of the negative in stops."}, &Controls::filmExposureEv,
+    SpektrafilmNumber({"film-exposure", "Exposure",
+        "Exposure of the negative. With Auto Compensation on, middle gray stays close to its brightness."},
+        &Controls::filmExposureEv,
         {-kMaximumSpektrafilmFilmExposureEv, kMaximumSpektrafilmFilmExposureEv, "%+.2f EV"})};
 constexpr std::array kCouplerRows{
-    SpektrafilmSwitch({"couplers-active", "Active", "Development-inhibitor couplers in the negative."},
+    SpektrafilmSwitch({"couplers-active", "Active",
+        "Simulates the negative's development-inhibitor-releasing couplers, which raise saturation."},
         &Controls::couplersActive),
-    SpektrafilmNumber({"couplers-amount", "Amount", "Strength of the coupler inhibition. 1 keeps the film's own."},
+    SpektrafilmNumber({"couplers-amount", "Amount",
+        "Strength of both inhibitions. 1 keeps spektrafilm's own strength."},
         &Controls::couplersAmount, {0.0, kMaximumSpektrafilmCouplersAmount, "%.2f"}),
     SpektrafilmNumber({"couplers-same-layer", "Same-Layer Inhibition",
-        "Inhibition within each color layer, which lowers its contrast."},
+        "Inhibition within each color layer, which strengthens the saturation Inter-Layer Inhibition adds."},
         &Controls::sameLayerInhibition, {0.0, kMaximumSpektrafilmSameLayerInhibition, "%.2f"}),
     SpektrafilmNumber({"couplers-inter-layer", "Inter-Layer Inhibition",
         "Inhibition between color layers, which raises saturation."},
@@ -520,24 +524,31 @@ constexpr std::array kCouplerRows{
 constexpr std::array kPrintRows{
     SpektrafilmSwitch({"print-auto-compensation", "Auto Compensation", "Re-times the print for the film's exposure."},
         &Controls::printAutoCompensation),
-    SpektrafilmNumber({"print-exposure", "Exposure", "Exposure time of the print. 1 keeps the neutral print."},
+    SpektrafilmNumber({"print-exposure", "Exposure", "Exposure time of the print. Higher values darken the print."},
         &Controls::printExposure, {kMinimumSpektrafilmPrintExposure, kMaximumSpektrafilmPrintExposure, "%.2f"}),
-    SpektrafilmNumber({"print-y-filter", "Print Y Filter", "Yellow filtration of the enlarger, in CC units."},
+    SpektrafilmNumber({"print-y-filter", "Print Y Filter",
+        "Shift of the enlarger's yellow filter from neutral. Higher values make the print bluer."},
         &Controls::printYFilterCc, kPrintFilters),
-    SpektrafilmNumber({"print-m-filter", "Print M Filter", "Magenta filtration of the enlarger, in CC units."},
+    SpektrafilmNumber({"print-m-filter", "Print M Filter",
+        "Shift of the enlarger's magenta filter from neutral. Higher values make the print greener."},
         &Controls::printMFilterCc, kPrintFilters),
-    SpektrafilmNumber({"preflash-exposure", "Preflash Exposure", "Uniform exposure of the paper before printing."},
+    SpektrafilmNumber({"preflash-exposure", "Preflash Exposure",
+        "Uniform exposure of the paper before printing. Higher values darken the print, mostly around middle gray."},
         &Controls::preflashExposure, {0.0, kMaximumSpektrafilmPreflashExposure, "%.3f"}),
-    SpektrafilmNumber({"preflash-y-filter", "Preflash Y Filter", "Yellow filtration of the preflash, in CC units."},
+    SpektrafilmNumber({"preflash-y-filter", "Preflash Y Filter",
+        "Shift of the preflash's yellow filter from neutral. Higher values make the print bluer."},
         &Controls::preflashYFilterCc, kPreflashFilters),
-    SpektrafilmNumber({"preflash-m-filter", "Preflash M Filter", "Magenta filtration of the preflash, in CC units."},
+    SpektrafilmNumber({"preflash-m-filter", "Preflash M Filter",
+        "Shift of the preflash's magenta filter from neutral. Higher values make the print greener."},
         &Controls::preflashMFilterCc, kPreflashFilters)};
 constexpr std::array kChemistryRows{
     SpektrafilmNumber({"gamma-factor", "Gamma Factor",
         "Contrast of the paper's density curves. 1 keeps the paper's own."}, &Controls::gammaFactor, kGammaFactors),
-    SpektrafilmNumber({"gamma-factor-fast", "Gamma Factor Fast", "Contrast of the paper's fast layer."},
+    SpektrafilmNumber({"gamma-factor-fast", "Gamma Factor Fast",
+        "Contrast of the paper's fast sub-layers, mostly around middle gray."},
         &Controls::gammaFactorFast, kFastAndChannelGammaFactors),
-    SpektrafilmNumber({"gamma-factor-slow", "Gamma Factor Slow", "Contrast of the paper's middle and slow layers."},
+    SpektrafilmNumber({"gamma-factor-slow", "Gamma Factor Slow",
+        "Contrast of the paper's middle and slow sub-layers, mostly in shadows."},
         &Controls::gammaFactorSlow, kGammaFactors),
     SpektrafilmNumber({"gamma-factor-red", "Gamma Factor R", "Contrast of the paper's red channel."},
         &Controls::gammaFactorRed, kFastAndChannelGammaFactors),
@@ -549,13 +560,13 @@ constexpr std::array kChemistryRows{
         "Wear of the print developer. 0 keeps fresh developer."},
         &Controls::developerExhaustion, {0.0, kMaximumSpektrafilmDeveloperExhaustion, "%.2f"})};
 constexpr std::array kScannerRows{
-    SpektrafilmSwitch({"white-correction", "White Correction",
-        "Scales the scan so the paper's white reaches White Level."}, &Controls::whiteCorrection),
-    SpektrafilmNumber({"white-level", "White Level", "Target of the white correction."}, &Controls::whiteLevel,
+    SpektrafilmSwitch({"white-correction", "White Correction", "Maps the print's white to White Level."},
+        &Controls::whiteCorrection),
+    SpektrafilmNumber({"white-level", "White Level", "Target of White Correction."}, &Controls::whiteLevel,
         {kMinimumSpektrafilmWhiteLevel, kMaximumSpektrafilmWhiteLevel, "%.3f"}),
-    SpektrafilmSwitch({"black-correction", "Black Correction",
-        "Scales the scan so the paper's black reaches Black Level."}, &Controls::blackCorrection),
-    SpektrafilmNumber({"black-level", "Black Level", "Target of the black correction."}, &Controls::blackLevel,
+    SpektrafilmSwitch({"black-correction", "Black Correction", "Maps the print's black to Black Level."},
+        &Controls::blackCorrection),
+    SpektrafilmNumber({"black-level", "Black Level", "Target of Black Correction."}, &Controls::blackLevel,
         {0.0, kMaximumSpektrafilmBlackLevel, "%.3f"})};
 
 // A group of spektrafilm's rows.
@@ -607,11 +618,12 @@ void AddSpektrafilmHeadroom(SettingsPageBuilder& page)
 {
     if (page.Sdr()) return;
     page.Toggle({"spektrafilm-hdr-headroom-auto", "Auto HDR Headroom",
-        "Sets HDR Headroom from Peak Brightness, so the display shows all of it."},
+        "Sets HDR Headroom to the display's own headroom, from Peak Brightness."},
         [](HdrSettings& settings) -> bool& { return settings.toneMapperParameters.spektrafilm.hdrHeadroomAuto; })
         .isVisible = SpektrafilmSelected;
     auto& headroom = page.Number({"spektrafilm-hdr-headroom", "HDR Headroom",
-        "How far highlights rise above SDR white. A display with less headroom shows part of it."},
+        "Limit on how far highlights brighten over SDR. Past the display's own headroom, higher values dim "
+        "the print's white."},
         Stepped(kMinimumSpektrafilmHdrHeadroomEv, kMaximumSpektrafilmHdrHeadroomEv, "%.1f EV", 0.1),
         [](HdrSettings& settings) -> double& { return settings.toneMapperParameters.spektrafilm.hdrHeadroomEv; });
     headroom.isVisible = SpektrafilmSelected;
