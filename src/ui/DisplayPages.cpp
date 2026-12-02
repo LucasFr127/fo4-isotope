@@ -442,35 +442,37 @@ static_assert(std::ranges::equal(kSpektrafilmFilms, kSpektrafilmFilmIds,
 static_assert(std::ranges::equal(kSpektrafilmPrints, kSpektrafilmPrintIds,
     [](const auto& entry, std::string_view id) { return entry.key == id; }));
 
-[[nodiscard]] bool AutoPrint() noexcept { return Draft().toneMapperParameters.spektrafilm.printAuto; }
-
-// The paper Auto Print takes for the draft's film.
-[[nodiscard]] std::optional<dmui::FieldFeedback> AutoPrintFeedback()
+[[nodiscard]] bool AutoPrint() noexcept
 {
-    if (!AutoPrint()) return std::nullopt;
-    const auto print = RecommendedSpektrafilmPrint(Draft().toneMapperParameters.spektrafilm.film);
-    const std::string label = kSpektrafilmPrints[static_cast<std::size_t>(print)].label;
-    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo, "Prints on " + label + "."};
+    return Draft().toneMapperParameters.spektrafilm.printAuto;
 }
 
-// Film, Auto Print and Print take the place of the unavailable Look row; Print
-// is enabled while Auto Print is off.
+// The paper the draft's film prints on: Auto Print's, or Print's own while it is off.
+[[nodiscard]] dmui::SettingValue PrintInUse()
+{
+    const auto& film = Draft().toneMapperParameters.spektrafilm;
+    const auto print = film.printAuto ? RecommendedSpektrafilmPrint(film.film) : film.print;
+    return ChoiceKey<SpektrafilmPrint>(kSpektrafilmPrints, print);
+}
+
+// Film, Auto Print and Print take the place of the unavailable Look row. Print
+// is enabled while Auto Print is off; greyed, it shows Auto Print's paper.
 void AddFilmAndPrint(SettingsPageBuilder& page)
 {
     page.Choice<SpektrafilmFilm>({"spektrafilm-film", "Film", "The negative film stock."},
         [](HdrSettings& settings) -> SpektrafilmFilm& { return settings.toneMapperParameters.spektrafilm.film; },
         kSpektrafilmFilms).isVisible = SpektrafilmSelected;
-    auto& automatic = page.Toggle({"spektrafilm-print-auto", "Auto Print",
+    page.Toggle({"spektrafilm-print-auto", "Auto Print",
         "Prints each film on its recommended paper."},
-        [](HdrSettings& settings) -> bool& { return settings.toneMapperParameters.spektrafilm.printAuto; });
-    automatic.isVisible = SpektrafilmSelected;
-    automatic.resolveFeedback = AutoPrintFeedback;
+        [](HdrSettings& settings) -> bool& { return settings.toneMapperParameters.spektrafilm.printAuto; })
+        .isVisible = SpektrafilmSelected;
     auto& print = page.Choice<SpektrafilmPrint>(
         {"spektrafilm-print", "Print", "The paper the negative is printed on."},
         [](HdrSettings& settings) -> SpektrafilmPrint& { return settings.toneMapperParameters.spektrafilm.print; },
         kSpektrafilmPrints);
     print.isVisible = SpektrafilmSelected;
     print.isEnabled = [] { return !AutoPrint(); };
+    print.binding.get = PrintInUse;
     // Reset all turns Auto Print on before it reaches Print, which it then skips.
     page.AlsoOnReset([value = page.Defaults().toneMapperParameters.spektrafilm.print] {
         Draft().toneMapperParameters.spektrafilm.print = value;

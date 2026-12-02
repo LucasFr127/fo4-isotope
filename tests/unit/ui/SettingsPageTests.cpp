@@ -240,8 +240,9 @@ void CheckSpektrafilmSettingsGroup(TestPage& toneMapping, bool sdr)
     toneMapping.draft.toneMapperParameters.spektrafilm.hdrHeadroomAuto = false;
 }
 
-// Auto Print sits between Film and Print, on by default and naming the film's
-// paper; Print is enabled while it is off.
+// Auto Print sits between Film and Print, on by default and with no note.
+// Print is enabled while it is off; greyed, it shows the film's recommended
+// paper, though its own choice stays.
 void CheckAutoPrint(TestPage& toneMapping)
 {
     const auto rows = toneMapping.RowIds("tone-mapper");
@@ -250,15 +251,15 @@ void CheckAutoPrint(TestPage& toneMapping)
         film[2] == "spektrafilm-print");
     auto& parameters = toneMapping.draft.toneMapperParameters.spektrafilm;
     const auto saved = parameters;
-    const auto feedback = toneMapping.Row("spektrafilm-print-auto").resolveFeedback();
-    FO4HDR_CHECK(feedback.has_value() && feedback->message == "Prints on Kodak Professional Portra Endura.");
-    FO4HDR_CHECK(!toneMapping.Enabled("spektrafilm-print"));
+    const auto shown = [&toneMapping] {
+        return std::get<std::string>(toneMapping.Row("spektrafilm-print").binding.get());
+    };
+    FO4HDR_CHECK(!toneMapping.Enabled("spektrafilm-print") && !toneMapping.Noted("spektrafilm-print-auto"));
+    FO4HDR_CHECK(shown() == "kodak_portra_endura");
     parameters.film = SpektrafilmFilm::kodakGold200;
-    const auto gold = toneMapping.Row("spektrafilm-print-auto").resolveFeedback();
-    FO4HDR_CHECK(gold.has_value() && gold->message == "Prints on Kodak Professional Supra Endura.");
+    FO4HDR_CHECK(shown() == "kodak_supra_endura" && parameters.print == saved.print);
     parameters.printAuto = false;
-    FO4HDR_CHECK(!toneMapping.Row("spektrafilm-print-auto").resolveFeedback().has_value());
-    FO4HDR_CHECK(toneMapping.Enabled("spektrafilm-print"));
+    FO4HDR_CHECK(toneMapping.Enabled("spektrafilm-print") && shown() == "kodak_portra_endura");
     parameters = saved;
 }
 
