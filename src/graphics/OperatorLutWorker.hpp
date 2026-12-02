@@ -52,7 +52,8 @@ inline void ResolveAutoPrint(SpektrafilmParameters& film) noexcept
 
 // The parameters a settings profile's table bakes with. Auto Print resolves to
 // its paper here, so Auto Print and the same paper chosen by hand are one table.
-[[nodiscard]] inline ToneMapperParameters OperatorLutParameters(const HdrSettings& settings) noexcept
+[[nodiscard]] inline ToneMapperParameters OperatorLutParameters(
+    const HdrSettings& settings) noexcept
 {
     const auto algorithm = settings.productionAlgorithm;
     auto parameters = ActiveToneMapperParameters(algorithm, settings.toneMapperParameters);
