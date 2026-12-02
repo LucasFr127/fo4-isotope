@@ -18,6 +18,7 @@ extern std::uint32_t g_lutInspectorImageSpaceSlots;
 extern StatusMessage g_lutInspectorImageSpaceStatus;
 extern std::uint64_t g_lutInspectorFrame;
 extern std::uint32_t g_lutInspectorValidatedSlots;
+// A warning about the last LUT draw, which the menu shows as Unavailable; empty otherwise.
 extern StatusMessage g_lutInspectorStatus;
 extern std::array<std::uint32_t, 4> g_lutInspectorReferencingContexts;
 extern std::array<ResolvedLutGrade, 4> g_lutInspectorResolved;

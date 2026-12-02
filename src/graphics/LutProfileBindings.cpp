@@ -69,7 +69,7 @@ std::uint32_t g_lutInspectorImageSpaceSlots{};
 StatusMessage g_lutInspectorImageSpaceStatus{kImageSpaceWaitingStatus};
 std::uint64_t g_lutInspectorFrame{};
 std::uint32_t g_lutInspectorValidatedSlots{};
-StatusMessage g_lutInspectorStatus{"Waiting for a color grading draw."};
+StatusMessage g_lutInspectorStatus{};
 std::array<std::uint32_t, 4> g_lutInspectorReferencingContexts{};
 std::array<ResolvedLutGrade, 4> g_lutInspectorResolved{};
 std::uint32_t g_lutInspectorAutomaticSlots{};
@@ -81,7 +81,7 @@ StatusMessage NativeLutObserverMessage() noexcept
 {
     constexpr auto warning = StatusSeverity::warning;
     constexpr std::array messages{
-        std::pair{NativeLutObserverStatus::ready, StatusMessage{"Waiting for a color grading draw."}},
+        std::pair{NativeLutObserverStatus::ready, StatusMessage{}},
         std::pair{NativeLutObserverStatus::unsupportedRuntime,
             StatusMessage{"LUT identity observation is unavailable for this runtime.", warning}},
         std::pair{NativeLutObserverStatus::invalidTarget,
@@ -218,8 +218,7 @@ void MarkWeatherResponseBypassed() noexcept
 {
     g_lutInspectorGradingBypassed = true;
     g_lutInspectorAutomaticSlots = 0;
-    g_lutInspectorStatus = {"Production binding failed; grading was bypassed for this draw.",
-        StatusSeverity::error};
+    g_lutInspectorStatus = {};
     g_lutInspectorFallbackReasons.fill("Grading replacement was bypassed");
 }
 
@@ -260,7 +259,7 @@ ID3D11Buffer* UploadLutProfileConstants(ID3D11DeviceContext* context, OperatorCo
     {
         if (!UpdateLutProfileBuffer(context, buffer, constants)) return fallback;
     }
-    g_lutInspectorStatus = {"Fixed weather responses follow the vanilla blend; other slots use the Fallback Grade settings."};
+    g_lutInspectorStatus = {};
     return buffer;
 
 }
@@ -302,8 +301,7 @@ bool ValidateLutProfileIdentity(ID3D11DeviceContext* context, const NativeLutObs
     g_lutInspectorImageSpaces = native.imageSpaces;
     PublishImageSpaceStatus(native);
     // The game can set its LUTs while this pass draws, so a mismatch is an ordinary state.
-    g_lutInspectorStatus =
-        {"LUT identities do not match this draw; the Fallback Grade settings apply."};
+    g_lutInspectorStatus = {};
     const bool mismatched = !ValidateLutProfileViews(context, native);
     if (mismatched || g_lutInspectorValidatedSlots == 0) {
         g_lutInspectorImageSpaceStatus = {"ImageSpace identities are not verified for this draw; the Fallback Grade settings apply."};
@@ -312,8 +310,6 @@ bool ValidateLutProfileIdentity(ID3D11DeviceContext* context, const NativeLutObs
     g_lutInspectorImageSpaceSlots = EligibleImageSpaceSlots(native, g_lutInspectorValidatedSlots);
     if (native.imageSpaceValidSlots && !g_lutInspectorImageSpaceSlots)
         g_lutInspectorImageSpaceStatus = {"ImageSpace provenance was revoked; the Fallback Grade settings apply."};
-
-    g_lutInspectorStatus = {"Verified weather slots can use automatic responses; other slots use the Fallback Grade settings."};
     return true;
 }
 
@@ -321,8 +317,7 @@ bool ValidateLutProfileIdentity(ID3D11DeviceContext* context, const NativeLutObs
 bool ReportResponseOff() noexcept
 {
     if (EffectiveWeatherGradeResponse(g_activeSettings).enabled) return false;
-    g_lutInspectorStatus = {"Weather Response is off; only Grade Luminance and Grade Color set "
-        "how much grading applies."};
+    g_lutInspectorStatus = {};
     g_lutInspectorFallbackReasons.fill("Weather Response is off");
     return true;
 }
@@ -333,7 +328,7 @@ bool ReportResponseReady() noexcept
     if (!g_weatherGradeResponses.Matches(ReadWeatherGradeCatalog(),
             EffectiveWeatherGradeResponse(g_activeSettings)))
     {
-        g_lutInspectorStatus = {"Weather response cache is pending; the Fallback Grade settings apply."};
+        g_lutInspectorStatus = {};
         g_lutInspectorFallbackReasons.fill("Weather response cache is pending");
         return false;
     }
@@ -368,7 +363,7 @@ const char* UnverifiedLutReason(const NativeLutObservation& native) noexcept
 {
     if (!IsCurrentNativeLutObservation(native, GetCurrentThreadId()))
         return "No vanilla LUT observation for this draw";
-    // A fixed text: the inspector status is replaced when a held draw is uploaded.
+    // A fixed text: the inspector status keeps only warnings.
     return g_lutInspectorValidatedSlots == 0 ? "LUT identities do not match this draw" :
         "A weighted LUT slot has no verified texture";
 }
@@ -500,7 +495,7 @@ ID3D11Buffer* HoldWeatherResponse(ID3D11DeviceContext* context, ID3D11Buffer* ow
     auto* prepared = UploadLutProfileConstants(context, constants, fallback);
     if (prepared == fallback) return fallback;
     g_lutInspectorHeld = true;
-    g_lutInspectorStatus = {"Weather response held from the last verified draw with the same LUTs."};
+    g_lutInspectorStatus = {};
     if (g_configuration.developerMode) g_heldLutDraws.fetch_add(1, std::memory_order_relaxed);
     return prepared;
 }
@@ -548,7 +543,7 @@ LutProfileDraw ResolveLutProfileDraw(
     if (prepared == fallback) return {fallback, resolved};
     if (!IsWeatherResponseDrawCurrent(context, record, native))
     {
-        g_lutInspectorStatus = {"Weather provenance changed; the Fallback Grade settings apply."};
+        g_lutInspectorStatus = {};
         UseFallbackGrade("Weather provenance changed");
         return {fallback, LutDrawCheck::unanswered};
     }
