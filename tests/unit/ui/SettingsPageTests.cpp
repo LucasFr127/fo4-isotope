@@ -5,6 +5,7 @@
 #include "TestHarness.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -217,8 +218,9 @@ const Ids kSpektrafilmGroups{"film", "couplers", "print", "print-chemistry", "sc
 }
 
 // spektrafilm's settings group holds, in HDR only, Auto HDR Headroom, off by
-// default and naming the headroom it takes when on, and HDR Headroom on 0.1
-// steps, enabled while the switch is off.
+// default and with no note, and HDR Headroom on 0.1 steps, enabled while the
+// switch is off; greyed, it shows the switch's headroom at Peak Brightness,
+// though its own setting stays.
 void CheckSpektrafilmSettingsGroup(TestPage& toneMapping, bool sdr)
 {
     const auto rows = toneMapping.RowIds("tone-mapper-settings");
@@ -231,13 +233,16 @@ void CheckSpektrafilmSettingsGroup(TestPage& toneMapping, bool sdr)
     const auto& headroom =
         std::get<dmui::DoubleSettingControl>(toneMapping.Row("spektrafilm-hdr-headroom").control);
     FO4HDR_CHECK(headroom.quantization.has_value() && headroom.quantization->interval == 0.1);
-    FO4HDR_CHECK(toneMapping.Enabled("spektrafilm-hdr-headroom"));
-    FO4HDR_CHECK(!toneMapping.Row("spektrafilm-hdr-headroom-auto").resolveFeedback().has_value());
-    toneMapping.draft.toneMapperParameters.spektrafilm.hdrHeadroomAuto = true;
-    const auto feedback = toneMapping.Row("spektrafilm-hdr-headroom-auto").resolveFeedback();
-    FO4HDR_CHECK(feedback.has_value() && feedback->message == "2.3 EV at 1000 nits.");
-    FO4HDR_CHECK(!toneMapping.Enabled("spektrafilm-hdr-headroom"));
-    toneMapping.draft.toneMapperParameters.spektrafilm.hdrHeadroomAuto = false;
+    auto& film = toneMapping.draft.toneMapperParameters.spektrafilm;
+    const auto shown = [&toneMapping] {
+        return std::get<double>(toneMapping.Row("spektrafilm-hdr-headroom").binding.get());
+    };
+    FO4HDR_CHECK(toneMapping.Enabled("spektrafilm-hdr-headroom") && shown() == film.hdrHeadroomEv);
+    film.hdrHeadroomAuto = true;
+    FO4HDR_CHECK(!toneMapping.Enabled("spektrafilm-hdr-headroom") &&
+        !toneMapping.Noted("spektrafilm-hdr-headroom-auto"));
+    FO4HDR_CHECK(std::abs(shown() - std::log2(1000.0 / 203.0)) < 1e-12 && film.hdrHeadroomEv == 2.0);
+    film.hdrHeadroomAuto = false;
 }
 
 // Auto Print sits between Film and Print, on by default and with no note.

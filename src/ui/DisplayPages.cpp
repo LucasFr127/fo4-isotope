@@ -601,34 +601,31 @@ void AddSpektrafilmRow(SettingsPageBuilder& page, const SpektrafilmRow& row)
     return Draft().toneMapperParameters.spektrafilm.hdrHeadroomAuto;
 }
 
-// The headroom Auto HDR Headroom takes at the draft's Peak Brightness.
-[[nodiscard]] std::optional<dmui::FieldFeedback> AutoHdrHeadroomFeedback()
+// The headroom the draft renders with: Auto HDR Headroom's at Peak Brightness,
+// or HDR Headroom's own while it is off.
+[[nodiscard]] dmui::SettingValue HeadroomInUse()
 {
-    if (!AutoHdrHeadroom()) return std::nullopt;
     const auto& draft = Draft();
-    std::array<char, 64> text{};
-    std::snprintf(text.data(), text.size(), "%.1f EV at %.0f nits.",
-        SpektrafilmHdrHeadroomEv(draft.toneMapperParameters.spektrafilm, draft.displayPeakNits),
-        draft.displayPeakNits);
-    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo, text.data()};
+    return SpektrafilmHdrHeadroomEv(draft.toneMapperParameters.spektrafilm, draft.displayPeakNits);
 }
 
 // SpektraLab's HDR Peak Brightness, in the operator's settings group: HDR only,
-// following Peak Brightness unless Auto HDR Headroom is off.
+// following Peak Brightness unless Auto HDR Headroom is off. HDR Headroom is
+// enabled while Auto HDR Headroom is off; greyed, it shows Auto's headroom.
 void AddSpektrafilmHeadroom(SettingsPageBuilder& page)
 {
     if (page.Sdr()) return;
-    auto& automatic = page.Toggle({"spektrafilm-hdr-headroom-auto", "Auto HDR Headroom",
+    page.Toggle({"spektrafilm-hdr-headroom-auto", "Auto HDR Headroom",
         "Sets HDR Headroom from Peak Brightness, so the display shows all of it."},
-        [](HdrSettings& settings) -> bool& { return settings.toneMapperParameters.spektrafilm.hdrHeadroomAuto; });
-    automatic.isVisible = SpektrafilmSelected;
-    automatic.resolveFeedback = AutoHdrHeadroomFeedback;
+        [](HdrSettings& settings) -> bool& { return settings.toneMapperParameters.spektrafilm.hdrHeadroomAuto; })
+        .isVisible = SpektrafilmSelected;
     auto& headroom = page.Number({"spektrafilm-hdr-headroom", "HDR Headroom",
         "How far highlights rise above SDR white. A display with less headroom shows part of it."},
         Stepped(kMinimumSpektrafilmHdrHeadroomEv, kMaximumSpektrafilmHdrHeadroomEv, "%.1f EV", 0.1),
         [](HdrSettings& settings) -> double& { return settings.toneMapperParameters.spektrafilm.hdrHeadroomEv; });
     headroom.isVisible = SpektrafilmSelected;
     headroom.isEnabled = [] { return !AutoHdrHeadroom(); };
+    headroom.binding.get = HeadroomInUse;
 }
 
 // The sections show only while spektrafilm is selected.
