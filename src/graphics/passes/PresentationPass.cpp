@@ -175,7 +175,7 @@ bool SettingsDraftApplied(const HdrSettings& draft) noexcept
 {
     if (!HdrOperatorActive() && !g_sdrModeActive.load(std::memory_order_acquire))
         return true;
-    return !g_lutPending && g_activeSettings == draft;
+    return !g_lutPending && SettingsHoldDraft(g_activeSettings, draft);
 }
 
 } // namespace

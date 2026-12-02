@@ -258,6 +258,24 @@ void TestSdrOperatorLutRequests()
     FO4HDR_CHECK(!PreparedOperatorLutMatches(prepared->data, hdrAtWhite));
 }
 
+// The renderer holds the draft once its table publishes, though the table
+// brings Auto Print resolved into its settings; a draft with another film, or
+// Auto Print off on another paper, it does not hold.
+void CheckAutoPrintDraftHeld(HdrSettings draft)
+{
+    auto active = draft;
+    active.toneMapperParameters.spektrafilm =
+        OperatorLutKeyFor(draft, OperatorLutTarget::hdr10).toneMapperParameters.spektrafilm;
+    FO4HDR_CHECK(active != draft && SettingsHoldDraft(active, draft));
+    auto& film = draft.toneMapperParameters.spektrafilm;
+    film.film = SpektrafilmFilm::kodakGold200;
+    FO4HDR_CHECK(!SettingsHoldDraft(active, draft));
+    film = active.toneMapperParameters.spektrafilm;
+    FO4HDR_CHECK(SettingsHoldDraft(active, draft));
+    film.print = SpektrafilmPrint::kodakEktacolorEdge;
+    FO4HDR_CHECK(!SettingsHoldDraft(active, draft));
+}
+
 // Auto Print resolves in a profile's request, in HDR and SDR: the film's
 // recommended paper, and the same table as that paper chosen by hand. Off, the
 // manual paper stays; another operator's request keeps spektrafilm's defaults.
@@ -282,6 +300,7 @@ void TestAutoPrintRequests()
         film.print = SpektrafilmPrint::kodakEktacolorEdge;
     }
     film.printAuto = true;
+    CheckAutoPrintDraftHeld(settings);
     settings.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
     FO4HDR_CHECK(OperatorLutParameters(settings).spektrafilm == SpektrafilmParameters{});
 }

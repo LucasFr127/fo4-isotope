@@ -42,19 +42,32 @@ struct OperatorLutBuildResult
             request.algorithm, request.toneMapperParameters);
 }
 
+// Auto Print resolved to its paper, as a table bakes it.
+inline void ResolveAutoPrint(SpektrafilmParameters& film) noexcept
+{
+    if (!film.printAuto) return;
+    film.print = RecommendedSpektrafilmPrint(film.film);
+    film.printAuto = false;
+}
+
 // The parameters a settings profile's table bakes with. Auto Print resolves to
 // its paper here, so Auto Print and the same paper chosen by hand are one table.
 [[nodiscard]] inline ToneMapperParameters OperatorLutParameters(const HdrSettings& settings) noexcept
 {
     const auto algorithm = settings.productionAlgorithm;
     auto parameters = ActiveToneMapperParameters(algorithm, settings.toneMapperParameters);
-    auto& film = parameters.spektrafilm;
-    if (algorithm == ProductionToneMapperAlgorithm::spektrafilm && film.printAuto)
-    {
-        film.print = RecommendedSpektrafilmPrint(film.film);
-        film.printAuto = false;
-    }
+    if (algorithm == ProductionToneMapperAlgorithm::spektrafilm)
+        ResolveAutoPrint(parameters.spektrafilm);
     return parameters;
+}
+
+// Whether the renderer's settings hold the draft. A published table brings its
+// resolved Auto Print into them, so both sides compare resolved.
+[[nodiscard]] inline bool SettingsHoldDraft(HdrSettings active, HdrSettings draft) noexcept
+{
+    ResolveAutoPrint(active.toneMapperParameters.spektrafilm);
+    ResolveAutoPrint(draft.toneMapperParameters.spektrafilm);
+    return active == draft;
 }
 
 // The table a settings profile renders with. An SDR key's peak is its
