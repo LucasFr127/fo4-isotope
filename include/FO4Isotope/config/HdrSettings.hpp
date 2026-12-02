@@ -34,6 +34,8 @@ enum class ProductionToneMapperAlgorithm : std::uint8_t
     // spektrafilm's Kodak Portra 400 printed on Kodak Portra Endura.
     spektrafilm
 };
+inline constexpr std::size_t kProductionToneMapperAlgorithmCount{
+    static_cast<std::size_t>(ProductionToneMapperAlgorithm::spektrafilm) + 1};
 
 // SDR profile choices: the game's curve and each operator whose SDR
 // configuration qualified.
@@ -611,17 +613,27 @@ struct HdrSettings
     double fallbackGradeColorPercent{67.0};
     WeatherGradeResponseSettings weatherGradeResponse{};
     double bloomStrengthPercent{100.0};
-    // SDR profile only; the HDR profile keeps it off. It turns the weather
-    // response on while an operator replaces the SDR curve.
-    bool sdrOperatorWeatherResponse{};
+    // SDR profile only; the HDR profile keeps them off. Each operator's own switch,
+    // by algorithm, turns the weather response on while that operator replaces
+    // the SDR curve. Vanilla's is unused: Vanilla follows Enabled.
+    std::array<bool, kProductionToneMapperAlgorithmCount> sdrOperatorWeatherResponse{};
     bool operator==(const HdrSettings&) const = default;
 };
 
-// The selected SDR operator turns the weather response on regardless of Enabled.
+// One operator's SDR Weather Response switch.
+[[nodiscard]] constexpr bool& OperatorWeatherResponse(
+    HdrSettings& settings, ProductionToneMapperAlgorithm algorithm) noexcept
+{
+    return settings.sdrOperatorWeatherResponse[static_cast<std::size_t>(algorithm)];
+}
+
+// The selected SDR operator's switch turns the weather response on regardless of Enabled.
 [[nodiscard]] constexpr bool OperatorForcesWeatherResponse(const HdrSettings& settings) noexcept
 {
-    return settings.sdrOperatorWeatherResponse &&
-        settings.productionAlgorithm != ProductionToneMapperAlgorithm::native;
+    const auto& switches = settings.sdrOperatorWeatherResponse;
+    const auto slot = static_cast<std::size_t>(settings.productionAlgorithm);
+    return settings.productionAlgorithm != ProductionToneMapperAlgorithm::native &&
+        slot < switches.size() && switches[slot];
 }
 
 // The weather response the renderer applies. The operator switch leaves the saved

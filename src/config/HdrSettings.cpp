@@ -618,7 +618,7 @@ HdrSettings DefaultSdrSettings() noexcept
     settings.fallbackGradeColorPercent = 87.0;
     settings.weatherGradeResponse.enabled = false;
     settings.bloomStrengthPercent = 100.0;
-    settings.sdrOperatorWeatherResponse = true;
+    settings.sdrOperatorWeatherResponse.fill(true);
     return settings;
 }
 

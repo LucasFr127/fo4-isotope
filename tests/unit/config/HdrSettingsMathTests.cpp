@@ -70,8 +70,8 @@ constexpr std::array kSdrOperators{ProductionToneMapperAlgorithm::aces2,
     ProductionToneMapperAlgorithm::agX, ProductionToneMapperAlgorithm::gt7,
     ProductionToneMapperAlgorithm::openDrt, ProductionToneMapperAlgorithm::spektrafilm};
 
-// The SDR-only switch: by default an SDR operator turns the weather response on
-// while Native does not.
+// The SDR-only switches: by default an SDR operator turns the weather response on
+// while Native does not, and each operator follows only its own switch.
 void CheckSdrOperatorSwitches(const HdrSettings& sdr)
 {
     for (const auto algorithm : kSdrOperators)
@@ -81,6 +81,12 @@ void CheckSdrOperatorSwitches(const HdrSettings& sdr)
         FO4HDR_CHECK(EffectiveWeatherGradeResponse(selected).enabled);
         FO4HDR_CHECK(!selected.weatherGradeResponse.enabled);
         FO4HDR_CHECK(!SdrGradeControlsNeutral(selected));
+        selected.sdrOperatorWeatherResponse.fill(false);
+        OperatorWeatherResponse(selected, algorithm) = true;
+        FO4HDR_CHECK(EffectiveWeatherGradeResponse(selected).enabled);
+        selected.sdrOperatorWeatherResponse.fill(true);
+        OperatorWeatherResponse(selected, algorithm) = false;
+        FO4HDR_CHECK(!EffectiveWeatherGradeResponse(selected).enabled);
     }
     FO4HDR_CHECK(!EffectiveWeatherGradeResponse(sdr).enabled);
     // The HDR profile keeps its own weather setting.
@@ -187,7 +193,7 @@ void TestSdrProfileDefaults()
     for (const Edit edit : {Edit{[](HdrSettings& s) { s.exposureEv = 0.1; }},
              Edit{[](HdrSettings& s) {
                  s.productionAlgorithm = ProductionToneMapperAlgorithm::agX;
-                 s.sdrOperatorWeatherResponse = false;
+                 OperatorWeatherResponse(s, ProductionToneMapperAlgorithm::agX) = false;
              }},
              Edit{[](HdrSettings& s) { s.bloomStrengthPercent = 99.0; }},
              Edit{[](HdrSettings& s) { s.contrast = 1.0; }},

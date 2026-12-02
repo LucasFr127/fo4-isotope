@@ -240,7 +240,11 @@ enum class SettingField : std::size_t
     weatherColorAmbient,
     weatherColorColorChange,
     sdrEnabled,
-    sdrOperatorWeatherResponse,
+    aces2WeatherResponse,
+    agxWeatherResponse,
+    gt7WeatherResponse,
+    openDrtWeatherResponse,
+    spektrafilmWeatherResponse,
     renderPrecision,
     hostedPresentation,
     agxLook,
@@ -308,6 +312,9 @@ struct SettingKey
     std::array<std::string_view, 2> formerNames{};
     // In an OpenDRT look's section, the look whose own copy of the field it holds.
     OpenDrtLook openDrtLook{};
+    // A released section that held an Sdr-only key, by its full name; a launch
+    // moves the key from there.
+    std::string_view formerSection{};
 };
 
 // The file's keys in order. The Sdr twins follow the HDR sections,
@@ -337,16 +344,17 @@ constexpr SettingKey kSettingKeys[]{
         "# reproduce the game's own SDR image.\n"
         "# Tone Mapper: Vanilla keeps the game's curve; ACES2, AgX, GT7, OpenDRT or\n"
         "# spektrafilm replace it."},
-    {"ToneMapper", "AutomaticWeatherResponse", SettingField::sdrOperatorWeatherResponse,
-        SettingProfile::sdr, nullptr,
-        "# Weather Response (Recommended): with ACES2, AgX, GT7, OpenDRT or spektrafilm,\n"
-        "# turns it on whatever [SdrWeatherLutResponse] Enabled says; Vanilla follows\n"
-        "# that setting."},
     {"ACES2", "LookIntensity", SettingField::acesLookIntensity, SettingProfile::shared,
         "# Look Intensity: 0 to 1; 0 removes ACES 2's contrast look.", nullptr,
         {"ContrastLookStrength"}},
     {"ACES2", "ShadowLift", SettingField::acesShadowLift, SettingProfile::shared,
         "# Shadow Lift: 0 to 1; 0 keeps ACES 2's own shadows."},
+    {"ACES2", "AutomaticWeatherResponse", SettingField::aces2WeatherResponse, SettingProfile::sdr,
+        nullptr,
+        "# Weather Response (Recommended), in each tone mapper's section: 1 turns it on\n"
+        "# while that tone mapper is selected, whatever [SdrWeatherLutResponse] Enabled\n"
+        "# says; Vanilla follows that setting.",
+        {}, {}, "SdrToneMapper"},
     {"AgX", "MiddleGrayOffsetEV", SettingField::agxMiddleGrayEv, SettingProfile::shared,
         "# Middle Gray: -0.5 to 0.5 EV.",
         "# Middle Gray: -0.5 to 0 EV; AgX can only lower middle gray in SDR.\n"
@@ -360,6 +368,8 @@ constexpr SettingKey kSettingKeys[]{
     {"AgX", "Look", SettingField::agxLook, SettingProfile::shared,
         "# Look: Standard or Punchy. Each look keeps its own settings in its section\n"
         "# below; the keys above are Standard's."},
+    {"AgX", "AutomaticWeatherResponse", SettingField::agxWeatherResponse, SettingProfile::sdr,
+        nullptr, nullptr, {}, {}, "SdrToneMapper"},
     {"AgXPunchy", "LookIntensity", SettingField::punchyLookIntensity, SettingProfile::shared,
         "# Punchy: Blender's AgX Punchy. Look Intensity: 0 to 1.",
         "# Punchy: Blender's AgX Punchy."},
@@ -381,6 +391,8 @@ constexpr SettingKey kSettingKeys[]{
         "# Shoulder Start: 0.216 to 0.60; 0.216 starts the shoulder where the toe ends."},
     {"GT7", "ColorBlend", SettingField::gt7ColorBlend, SettingProfile::shared,
         "# Color Blend: 0 to 1."},
+    {"GT7", "AutomaticWeatherResponse", SettingField::gt7WeatherResponse, SettingProfile::sdr,
+        nullptr, nullptr, {}, {}, "SdrToneMapper"},
     {"OpenDRT", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
         "# Middle Gray: 3 to 25 nits at a 100-nit peak; higher peaks raise it.",
         "# No Purity: it has no effect at the SDR white."},
@@ -394,6 +406,8 @@ constexpr SettingKey kSettingKeys[]{
         "# Look: Standard, Aery, Arriba, Colorful, Dystopic, Sylvan or Umbra. Each look\n"
         "# keeps its own settings, with these keys and ranges, in its section below;\n"
         "# the keys above are Standard's."},
+    {"OpenDRT", "AutomaticWeatherResponse", SettingField::openDrtWeatherResponse,
+        SettingProfile::sdr, nullptr, nullptr, {}, {}, "SdrToneMapper"},
     {"OpenDRTAery", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
         "# Aery: OpenDRT's Aery look. Look Intensity: 0 to 1.",
         "# Aery: OpenDRT's Aery look.", {}, OpenDrtLook::aery},
@@ -517,6 +531,8 @@ constexpr SettingKey kSettingKeys[]{
     {"spektrafilm", "WhiteLevel", SettingField::spektrafilmWhiteLevel, SettingProfile::shared},
     {"spektrafilm", "BlackCorrection", SettingField::spektrafilmBlackCorrection, SettingProfile::shared},
     {"spektrafilm", "BlackLevel", SettingField::spektrafilmBlackLevel, SettingProfile::shared},
+    {"spektrafilm", "AutomaticWeatherResponse", SettingField::spektrafilmWeatherResponse,
+        SettingProfile::sdr, nullptr, nullptr, {}, {}, "SdrToneMapper"},
     {"Performance", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global,
         "# Render Precision, HDR only: High, Medium or Low; applies at game start. Medium keeps\n"
         "# the two lighting buffers and Low every render target at the game's own 11-bit instead\n"
@@ -1116,13 +1132,18 @@ constexpr ConfigurationRange kConfigurationRanges[]{
 // The switches both profiles hold.
 bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
 {
+    using enum ProductionToneMapperAlgorithm;
     auto& film = profile.toneMapperParameters.spektrafilm;
     struct Target { SettingField key; bool* value; };
     const Target targets[]{
         {SettingField::weatherEnabled, &profile.weatherGradeResponse.enabled},
         {SettingField::perHueEnabled, &profile.perHue.enabled},
         {SettingField::splitTonePreserveLuminance, &profile.splitTone.preserveLuminance},
-        {SettingField::sdrOperatorWeatherResponse, &profile.sdrOperatorWeatherResponse},
+        {SettingField::aces2WeatherResponse, &OperatorWeatherResponse(profile, aces2)},
+        {SettingField::agxWeatherResponse, &OperatorWeatherResponse(profile, agX)},
+        {SettingField::gt7WeatherResponse, &OperatorWeatherResponse(profile, gt7)},
+        {SettingField::openDrtWeatherResponse, &OperatorWeatherResponse(profile, openDrt)},
+        {SettingField::spektrafilmWeatherResponse, &OperatorWeatherResponse(profile, spektrafilm)},
         {SettingField::spektrafilmCouplersActive, &film.couplersActive},
         {SettingField::spektrafilmPrintAutoCompensation, &film.printAutoCompensation},
         {SettingField::spektrafilmPrintAuto, &film.printAuto},
@@ -1513,11 +1534,12 @@ private:
         return {nullptr, section, key.name};
     }
 
-    // The current section first, then its released former name.
+    // The current section first, then the key's or the section's released former name.
     [[nodiscard]] FoundText Find(std::string_view section, const SettingKey& key) const
     {
         const auto found = FindInSection(section, key);
-        const auto former = FormerSectionName(section);
+        const auto former =
+            key.formerSection.empty() ? FormerSectionName(section) : key.formerSection;
         if (found.text != nullptr || former.empty()) return found;
         const auto inFormer = FindInSection(former, key);
         return inFormer.text != nullptr ? inFormer : found;

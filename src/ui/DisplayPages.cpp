@@ -756,11 +756,18 @@ void AddToneMapper(SettingsPageBuilder& page)
     AddUnavailableLook(page);
     AddFilmAndPrint(page);
     if (!sdr) return;
-    // Vanilla follows the Weather Response page instead.
-    page.Toggle({"sdr-weather-response", "Weather Response (Recommended)",
-        "Turns on Weather Response while this tone mapper replaces the game's curve."},
-        [](HdrSettings& settings) -> bool& { return settings.sdrOperatorWeatherResponse; })
-        .isVisible = [] { return Draft().productionAlgorithm != native; };
+    // Each tone mapper's own switch; Vanilla follows the Weather Response page instead.
+    for (const auto& entry : entries.subspan(1))
+    {
+        std::array<char, 48> id{};
+        std::snprintf(id.data(), id.size(), "sdr-weather-response-%s", entry.key);
+        const auto algorithm = entry.value;
+        page.Toggle({id.data(), "Weather Response (Recommended)",
+            "Turns on Weather Response while this tone mapper replaces the game's curve."},
+            [algorithm](HdrSettings& settings) -> bool& {
+                return OperatorWeatherResponse(settings, algorithm);
+            }).isVisible = [algorithm] { return Draft().productionAlgorithm == algorithm; };
+    }
 }
 
 constexpr std::array<ChoiceEntry<RenderPrecision>, 3> kRenderPrecisions{{
