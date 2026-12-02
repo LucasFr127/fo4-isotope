@@ -401,8 +401,7 @@ void PrepareObservedProductionBindings(Device& device)
     g_replacements.operatorLutSampler = CreateClampLinearSampler(*device.device.Get());
     g_replacements.operatorLutKey.algorithm = g_activeSettings.productionAlgorithm;
     g_replacements.operatorLutKey.displayPeakNits = g_activeSettings.displayPeakNits;
-    g_replacements.operatorLutKey.toneMapperParameters = ActiveToneMapperParameters(
-        g_activeSettings.productionAlgorithm, g_activeSettings.toneMapperParameters);
+    g_replacements.operatorLutKey.toneMapperParameters = OperatorLutParameters(g_activeSettings);
     FO4HDR_WARP_CHECK(ReplacementSetMatchesConfiguration());
 }
 

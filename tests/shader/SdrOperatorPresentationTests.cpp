@@ -361,8 +361,7 @@ void CheckHostedModeFollowsHost(Device& device)
     hdrTable = std::make_unique<OperatorLutBuildResult>();
     hdrTable->request = OperatorLutKeyFor(g_activeSettings, OperatorLutTarget::hdr10);
     hdrTable->data = BuildOperatorLut(g_activeSettings.productionAlgorithm,
-        g_activeSettings.displayPeakNits, ActiveToneMapperParameters(
-            g_activeSettings.productionAlgorithm, g_activeSettings.toneMapperParameters));
+        g_activeSettings.displayPeakNits, OperatorLutParameters(g_activeSettings));
     SetSdrModeActive(true);
     SdrOperatorFixture::RetainSdrTable();
     const SdrModeInputs inputs{.requested = true, .hostedPresentation = true,

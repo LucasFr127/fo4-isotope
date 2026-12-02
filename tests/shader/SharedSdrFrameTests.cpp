@@ -807,8 +807,7 @@ struct SharedSdrContextFixture : SharedPresentationContextFixture
         auto savedCpuLut = std::move(retainedCpuLut);
         retainedCpuLut = std::make_unique<OperatorLutBuildResult>();
         retainedCpuLut->data = BuildOperatorLut(g_activeSettings.productionAlgorithm,
-            g_activeSettings.displayPeakNits, ActiveToneMapperParameters(
-                g_activeSettings.productionAlgorithm, g_activeSettings.toneMapperParameters));
+            g_activeSettings.displayPeakNits, OperatorLutParameters(g_activeSettings));
         FO4HDR_WARP_CHECK(BuildReplacementShaders(device.device.Get()));
         retainedCpuLut = std::move(savedCpuLut);
         FO4HDR_WARP_CHECK(CurrentWideGamutReadiness().Complete());
