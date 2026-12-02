@@ -402,7 +402,9 @@ void AddToneMapperSettings(SettingsPageBuilder& page)
         &ToneMapperParameters::gt7ShoulderStart,
         {sdr ? kMinimumSdrGt7ShoulderStart : kMinimumGt7ShoulderStart, kMaximumGt7ShoulderStart,
             "%.1f%%", 100.0}});
-    AddOperatorControl(page, gt7, {{"gt7-color-blend", "Color Blend",
+    AddOperatorControl(page, gt7, {{"gt7-color-blend", "Color Blend", sdr ?
+        "Hue and saturation handling. 0 uses per-channel RGB curves; 1 keeps each color's hue "
+        "and saturation until near SDR white." :
         "Hue and saturation handling. 0 uses per-channel RGB curves; 1 keeps each color's hue "
         "and saturation until near the peak."},
         &ToneMapperParameters::gt7ColorBlend, {kMinimumGt7ColorBlend, kMaximumGt7ColorBlend, "%.2f"}});
