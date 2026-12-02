@@ -68,11 +68,17 @@ public:
         throw std::runtime_error("missing row " + std::string(id));
     }
 
-    // The header's Reset all.
+    // The header's Reset all, and whether it takes a press now.
     void ResetAll()
     {
         Activate();
         built.page.actions.reset();
+    }
+
+    [[nodiscard]] bool ResetAllEnabled()
+    {
+        Activate();
+        return !built.resetEnabled || built.resetEnabled();
     }
 
     // Whether the row takes edits now.
@@ -575,9 +581,49 @@ void TestResetAllReachesDisabledRows()
     FO4HDR_CHECK((colors.draft.colorBalance == defaults.colorBalance));
 }
 
+// Tone Mapping's Reset all restores only the selected tone mapper: every look's
+// settings, the look itself and, in SDR, its own Weather Response. Method and the
+// other tone mappers stay. Vanilla has nothing to reset, so it is greyed out.
+void TestToneMappingResetAll()
+{
+    const HdrSettings defaults{};
+    TestPage hdr(BuildToneMappingPage);
+    auto& parameters = hdr.draft.toneMapperParameters;
+    hdr.draft.productionAlgorithm = ProductionToneMapperAlgorithm::agX;
+    parameters.agxLook = AgxLook::punchy;
+    parameters.agxContrast = 2.6;
+    parameters.agxLooks[AgxLookSlot(AgxLook::punchy)].contrast = 2.3;
+    parameters.gt7ToeStrength = 1.4;
+    parameters.spektrafilm.filmExposureEv = 1.0;
+    FO4HDR_CHECK(hdr.ResetAllEnabled());
+    hdr.ResetAll();
+    FO4HDR_CHECK(hdr.draft.productionAlgorithm == ProductionToneMapperAlgorithm::agX);
+    FO4HDR_CHECK(parameters.agxLook == AgxLook::standard);
+    FO4HDR_CHECK(parameters.agxContrast == defaults.toneMapperParameters.agxContrast);
+    FO4HDR_CHECK((parameters.agxLooks == defaults.toneMapperParameters.agxLooks));
+    FO4HDR_CHECK(parameters.gt7ToeStrength == 1.4 && parameters.spektrafilm.filmExposureEv == 1.0);
+
+    using enum ProductionToneMapperAlgorithm;
+    const auto sdrDefaults = DefaultSdrSettings();
+    TestPage sdr(BuildToneMappingPage, true);
+    sdr.draft.productionAlgorithm = gt7;
+    sdr.draft.toneMapperParameters.gt7ToeStrength = 1.4;
+    OperatorWeatherResponse(sdr.draft, gt7) = false;
+    OperatorWeatherResponse(sdr.draft, agX) = false;
+    // Only the selected tone mapper's switch shows.
+    FO4HDR_CHECK((sdr.RowIds("tone-mapper") ==
+        Ids{"method", "look-unavailable", "sdr-weather-response-gt7"}));
+    sdr.ResetAll();
+    FO4HDR_CHECK(sdr.draft.toneMapperParameters.gt7ToeStrength ==
+        sdrDefaults.toneMapperParameters.gt7ToeStrength);
+    FO4HDR_CHECK(OperatorWeatherResponse(sdr.draft, gt7) && !OperatorWeatherResponse(sdr.draft, agX));
+    sdr.draft.productionAlgorithm = native;
+    FO4HDR_CHECK(!sdr.ResetAllEnabled());
+}
+
 // Reset all reaches the rows a switch disables: Per Hue's and Weather Response's
 // while they are off, Weather Response's Enabled while an SDR tone mapper holds it
-// on, and Print, which Auto Print disables once Reset all turns it back on.
+// on, and Print, which Auto Print disables, with the rest of spektrafilm's settings.
 void TestResetAllReachesSwitchedRows()
 {
     TestPage toneMapping(BuildToneMappingPage);
@@ -630,6 +676,7 @@ void TestSettingsPages()
     TestDisabledDependents();
     TestWeatherResponseDependents();
     TestResetAllReachesDisabledRows();
+    TestToneMappingResetAll();
     TestResetAllReachesSwitchedRows();
 }
 

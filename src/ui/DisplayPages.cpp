@@ -468,10 +468,6 @@ void AddFilmAndPrint(SettingsPageBuilder& page)
     print.isVisible = SpektrafilmSelected;
     print.isEnabled = [] { return !AutoPrint(); };
     print.binding.get = PrintInUse;
-    // Reset all turns Auto Print on before it reaches Print, which it then skips.
-    page.AlsoOnReset([value = page.Defaults().toneMapperParameters.spektrafilm.print] {
-        Draft().toneMapperParameters.spektrafilm.print = value;
-    });
 }
 
 // One of spektrafilm's rows: a slider when it names a number, else a switch.
@@ -677,8 +673,7 @@ static_assert(kHdrAgxLooks.entries[0].value == AgxLook::standard &&
     kSdrOpenDrtLooks.entries[0].value == OpenDrtLook::standard);
 
 // A method's Look shows while that method is selected and is greyed out while it
-// has no other look. Its enablement never depends on the method: Reset all
-// skips disabled rows and would leave a stale look behind.
+// has no other look.
 void ShowLookFor(dmui::SettingDescriptor& look, ProductionToneMapperAlgorithm algorithm, std::size_t count)
 {
     look.isVisible = [algorithm] { return Draft().productionAlgorithm == algorithm; };
@@ -770,6 +765,50 @@ void AddToneMapper(SettingsPageBuilder& page)
     }
 }
 
+// The selected tone mapper's settings, every look's and its SDR Weather Response
+// included, back at the profile's defaults; Method stays.
+void ResetSelectedToneMapper(const HdrSettings& defaults)
+{
+    auto& draft = Draft();
+    auto& parameters = draft.toneMapperParameters;
+    const auto& initial = defaults.toneMapperParameters;
+    switch (draft.productionAlgorithm)
+    {
+    case aces2:
+        parameters.acesLookIntensity = initial.acesLookIntensity;
+        parameters.acesShadowLift = initial.acesShadowLift;
+        break;
+    case agX:
+        parameters.agxMiddleGrayEv = initial.agxMiddleGrayEv;
+        parameters.agxContrast = initial.agxContrast;
+        parameters.agxHdrPurity = initial.agxHdrPurity;
+        parameters.agxHdrShoulderPower = initial.agxHdrShoulderPower;
+        parameters.agxLook = initial.agxLook;
+        parameters.agxLooks = initial.agxLooks;
+        break;
+    case gt7:
+        parameters.gt7ToeStrength = initial.gt7ToeStrength;
+        parameters.gt7ShoulderStart = initial.gt7ShoulderStart;
+        parameters.gt7ColorBlend = initial.gt7ColorBlend;
+        break;
+    case openDrt:
+        parameters.openDrtMiddleGrayNits = initial.openDrtMiddleGrayNits;
+        parameters.openDrtContrast = initial.openDrtContrast;
+        parameters.openDrtShadowToe = initial.openDrtShadowToe;
+        parameters.openDrtHdrPurity = initial.openDrtHdrPurity;
+        parameters.openDrtLook = initial.openDrtLook;
+        parameters.openDrtLooks = initial.openDrtLooks;
+        break;
+    case spektrafilm:
+        parameters.spektrafilm = initial.spektrafilm;
+        break;
+    case native:
+        return;
+    }
+    const auto slot = static_cast<std::size_t>(draft.productionAlgorithm);
+    draft.sdrOperatorWeatherResponse[slot] = defaults.sdrOperatorWeatherResponse[slot];
+}
+
 constexpr std::array<ChoiceEntry<RenderPrecision>, 3> kRenderPrecisions{{
     {RenderPrecision::high, "high", "High"},
     {RenderPrecision::medium, "medium", "Medium"},
@@ -834,6 +873,11 @@ void BuildOutputPage(SettingsPageBuilder& page)
 void BuildToneMappingPage(SettingsPageBuilder& page)
 {
     page.Status(ColorSettingsMessages);
+    // Vanilla has no settings of its own, so its Reset all is greyed out.
+    page.ResetOnly(
+        "Restores every setting of the selected tone mapper, its looks included, to its default.",
+        [defaults = page.Defaults()] { ResetSelectedToneMapper(defaults); },
+        [] { return Draft().productionAlgorithm != native; });
     AddToneMapper(page);
     AddToneMapperSettings(page);
     AddSpektrafilmHeadroom(page);

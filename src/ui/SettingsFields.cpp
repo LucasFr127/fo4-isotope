@@ -252,6 +252,17 @@ void SettingsPageBuilder::AlsoOnReset(std::function<void()> reset)
     };
 }
 
+void SettingsPageBuilder::ResetOnly(std::string tooltip, std::function<void()> reset,
+    std::function<bool()> enabled)
+{
+    page_.actions.reset = [reset = std::move(reset)] {
+        reset();
+        RequestSettingsCommit();
+    };
+    page_.actionTooltips.reset = std::move(tooltip);
+    built_.resetEnabled = std::move(enabled);
+}
+
 void SettingsPageBuilder::DrawAfterRows(std::function<void()> draw)
 {
     built_.drawAfter = std::move(draw);

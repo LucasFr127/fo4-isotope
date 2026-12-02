@@ -135,14 +135,123 @@ namespace declarative = dmui::setting_detail;
     return DrawGroupTable(client, group.id, rows);
 }
 
+struct PageAction
+{
+    DMUI_SettingsAction kind;
+    const char* id;
+    const char* label;
+    const std::string* tooltip;
+    bool enabled;
+    float width{};
+    bool pressed{};
+};
+
+// The buttons the header shows: Reset all, greyed out while the page says so,
+// and Revert, enabled while the page differs from when the menu opened.
+[[nodiscard]] std::vector<PageAction> PageActions(const BuiltSettingsPage& built)
+{
+    const auto& page = built.page;
+    std::vector<PageAction> actions;
+    if (page.actions.showReset || page.actions.reset)
+        actions.push_back({DMUI_SETTINGS_ACTION_RESET, "##dmui.settings.reset", "Reset all",
+            &page.actionTooltips.reset, !built.resetEnabled || built.resetEnabled()});
+    if (page.actions.revert)
+        actions.push_back({DMUI_SETTINGS_ACTION_REVERT, "##dmui.settings.revert", "Revert",
+            &page.actionTooltips.revert, page.IsDirty()});
+    return actions;
+}
+
+void RunPageAction(const dmui::SettingsPage& page, DMUI_SettingsAction action)
+{
+    if (action == DMUI_SETTINGS_ACTION_REVERT)
+        page.actions.revert();
+    else if (page.actions.reset)
+        page.actions.reset();
+    else
+        page.ResetToDefaults();
+}
+
+// Each button's width at the host's extent, and their sum; nullopt when the host
+// refused one.
+[[nodiscard]] std::optional<float> MeasurePageActions(dmui::Client& client,
+    std::vector<PageAction>& actions, float extent)
+{
+    auto sum = 0.0F;
+    for (auto& action : actions)
+    {
+        const auto width = client.SettingsActionButtonWidth(action.kind, action.label, extent);
+        if (!width) return std::nullopt;
+        action.width = *width;
+        sum += std::max(*width, 0.0F);
+    }
+    return sum;
+}
+
+// Where the header's buttons go: the first one's corner, their height and the gap
+// between them.
+struct PageActionRow
+{
+    dmui::ui::Vec2 origin;
+    float extent;
+    float spacing;
+};
+
+// The buttons left to right; false when the host refused one.
+[[nodiscard]] bool DrawPageActionButtons(dmui::Client& client, std::vector<PageAction>& actions,
+    PageActionRow row)
+{
+    for (auto& action : actions)
+    {
+        const auto selected = client.DrawSettingsActionButton(action.id, row.origin,
+            {action.width, row.extent}, action.kind, action.label, action.tooltip->c_str(),
+            action.enabled);
+        if (!selected) return false;
+        action.pressed = *selected;
+        row.origin.x += action.width + row.spacing;
+    }
+    return true;
+}
+
+// The host's page header, at its size and place, with the host's buttons. The
+// host's own header always enables Reset all. shortcut: repeats the API's header
+// draw without the search, Modified only and Apply these pages leave out; drop it
+// once the API lets a page grey out Reset all.
+[[nodiscard]] bool DrawPageActions(dmui::Client& client, const BuiltSettingsPage& built)
+{
+    namespace ui = dmui::ui;
+    namespace layout = DearModdingUI;
+    auto actions = PageActions(built);
+    if (actions.empty()) return true;
+    const auto extent = client.SettingsActionButtonExtent();
+    const auto style = client.GetStyleMetrics();
+    if (!extent || !style) return false;
+    const auto widthSum = MeasurePageActions(client, actions, *extent);
+    if (!widthSum) return false;
+    const auto start = ui::GetCursorScreenPos();
+    const auto available = std::max(ui::GetContentRegionAvail().x, 0.0F);
+    const auto spacing = style->itemSpacing.x;
+    const auto row = layout::ResolvePageActionRowLayout(
+        start.x, start.x + available, *widthSum, actions.size(), spacing);
+    const auto rowHeight = std::max(ui::GetFrameHeight(), *extent);
+    const auto top = start.y +
+        layout::RowContentOffsetY(rowHeight, {*extent}, layout::RowContentMetric::kBox);
+    if (!DrawPageActionButtons(client, actions, {{row.actionsMinX, top}, *extent, spacing}))
+        return false;
+    ui::SetCursorScreenPos(start);
+    ui::Dummy({available, rowHeight});
+    if (!declarative::SectionSpacing(client)) return false;
+    const auto pressed = std::ranges::find(actions, true, &PageAction::pressed);
+    if (pressed != actions.end()) RunPageAction(built.page, pressed->kind);
+    return true;
+}
+
 // dmui::SettingsPage::Draw with each group framed.
 void DrawFramedPage(dmui::Client& client, BuiltSettingsPage& built)
 {
     auto& page = built.page;
     if (page.prepare) page.prepare();
     if (page.prepareView) page.prepareView(page);
-    if (!declarative::DrawPageHeader(client, page) || !declarative::DrawPageNotes(client, page))
-        return;
+    if (!DrawPageActions(client, built) || !declarative::DrawPageNotes(client, page)) return;
     for (auto& group : page.groups)
         if (!DrawFramedGroup(client, group, page.filter, GroupNoticeText(built, group.id))) return;
 }

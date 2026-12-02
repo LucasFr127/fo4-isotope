@@ -90,21 +90,22 @@ struct GroupNotice
 };
 
 // One page as its builder made it: the part the host draws, how Revert restores
-// it, an editable view the page draws itself after the host's rows, and its
-// groups' notices.
+// it, an editable view the page draws itself after the host's rows, its groups'
+// notices, and when its Reset all takes a press; always while empty.
 struct BuiltSettingsPage
 {
     dmui::SettingsPage page;
     std::vector<std::function<void()>> reverts;
     std::function<void()> drawAfter;
     std::vector<GroupNotice> notices;
+    std::function<bool()> resetEnabled;
 };
 
 // The notice a page's group shows now; empty while it has none.
 [[nodiscard]] std::string GroupNoticeText(const BuiltSettingsPage& built, std::string_view group);
 
-// Builds one profile's declarative page. The host then draws its Reset all and
-// Revert, and each row's Reset.
+// Builds one profile's declarative page. The menu then draws its Reset all and
+// Revert with the host's buttons, and the host each row's Reset.
 class SettingsPageBuilder
 {
 public:
@@ -116,6 +117,9 @@ public:
     void WithoutPageActions() noexcept;
     // Reset all also runs this, after every row is back at its default.
     void AlsoOnReset(std::function<void()> reset);
+    // Reset all runs only reset, which tooltip describes, and is greyed out while
+    // enabled returns false.
+    void ResetOnly(std::string tooltip, std::function<void()> reset, std::function<bool()> enabled);
     // Draws an editable view after the host's rows; the page decides when.
     void DrawAfterRows(std::function<void()> draw);
     // Runs before each draw, so the page can relabel a group from the draft.
