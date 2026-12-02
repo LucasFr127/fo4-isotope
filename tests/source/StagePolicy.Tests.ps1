@@ -140,7 +140,17 @@ function Remove-DeploymentFixture {
 
 function Test-ReleasePackage {
     $release = Join-Path $fixture 'release'
-    & (Join-Path $project 'scripts/package-release.ps1') -Version '1.4.0-test' -OutputDirectory $release
+    # A relative output follows the PowerShell location, not the process directory.
+    $processDirectory = [Environment]::CurrentDirectory
+    Push-Location $fixture
+    try {
+        [Environment]::CurrentDirectory = $project
+        & (Join-Path $project 'scripts/package-release.ps1') -Version '1.4.0-test' -OutputDirectory 'release'
+    }
+    finally {
+        [Environment]::CurrentDirectory = $processDirectory
+        Pop-Location
+    }
     if ([IO.File]::ReadAllText((Join-Path $project 'metadata-checked')) -cne 'releasedbg') {
         throw 'Release packaging must verify the ReleaseDbg build.'
     }
