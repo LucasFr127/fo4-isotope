@@ -259,14 +259,19 @@ void TestSdrOperatorLutRequests()
 }
 
 // The renderer holds the draft once its table publishes, though the table
-// brings Auto Print resolved into its settings; a draft with another film, or
-// Auto Print off on another paper, it does not hold.
+// brings Auto Print resolved into its settings, and still after another
+// operator replaces spektrafilm, whose resolved settings stay; a draft with
+// another film, or Auto Print off on another paper, it does not hold.
 void CheckAutoPrintDraftHeld(HdrSettings draft)
 {
     auto active = draft;
     active.toneMapperParameters.spektrafilm =
         OperatorLutKeyFor(draft, OperatorLutTarget::hdr10).toneMapperParameters.spektrafilm;
     FO4HDR_CHECK(active != draft && SettingsHoldDraft(active, draft));
+    auto gt7Active = active;
+    auto gt7Draft = draft;
+    gt7Active.productionAlgorithm = gt7Draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+    FO4HDR_CHECK(gt7Active != gt7Draft && SettingsHoldDraft(gt7Active, gt7Draft));
     auto& film = draft.toneMapperParameters.spektrafilm;
     film.film = SpektrafilmFilm::kodakGold200;
     FO4HDR_CHECK(!SettingsHoldDraft(active, draft));
