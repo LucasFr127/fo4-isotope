@@ -470,10 +470,19 @@ void TestResetAllReachesDisabledRows()
     FO4HDR_CHECK((colors.draft.colorBalance == defaults.colorBalance));
 }
 
-// Reset all reaches the rows a switch disables: Per Hue's while it is off, and
-// Weather Response's Enabled while an SDR tone mapper holds it on.
+// Reset all reaches the rows a switch disables: Per Hue's while it is off,
+// Weather Response's Enabled while an SDR tone mapper holds it on, and Print,
+// which Auto Print disables once Reset all turns it back on.
 void TestResetAllReachesSwitchedRows()
 {
+    TestPage toneMapping(BuildToneMappingPage);
+    toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
+    auto& film = toneMapping.draft.toneMapperParameters.spektrafilm;
+    film.printAuto = false;
+    film.print = SpektrafilmPrint::kodak2383;
+    toneMapping.ResetAll();
+    FO4HDR_CHECK(film.printAuto && film.print == SpektrafilmParameters{}.print);
+
     TestPage perHue(BuildPerHuePage);
     perHue.draft.perHue.strengthPercent = 40.0;
     perHue.draft.perHue.valueMask = 30.0;

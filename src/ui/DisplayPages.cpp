@@ -471,6 +471,10 @@ void AddFilmAndPrint(SettingsPageBuilder& page)
         kSpektrafilmPrints);
     print.isVisible = SpektrafilmSelected;
     print.isEnabled = [] { return !AutoPrint(); };
+    // Reset all turns Auto Print on before it reaches Print, which it then skips.
+    page.AlsoOnReset([value = page.Defaults().toneMapperParameters.spektrafilm.print] {
+        Draft().toneMapperParameters.spektrafilm.print = value;
+    });
 }
 
 // One of spektrafilm's rows: a slider when it names a number, else a switch.
