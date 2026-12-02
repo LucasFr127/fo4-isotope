@@ -351,7 +351,7 @@ void CheckSpektrafilmSlidersFree(TestPage& toneMapping)
 }
 
 // A row greys out, with no note, while its switch leaves it without effect:
-// the coupler sliders while Active is off and each level while its correction
+// the coupler sliders while Enabled is off and each level while its correction
 // is off. The other rows stay enabled, none greyed at the defaults.
 void CheckSpektrafilmGreyedRows(TestPage& toneMapping)
 {
@@ -365,15 +365,15 @@ void CheckSpektrafilmGreyedRows(TestPage& toneMapping)
         return ids;
     };
     FO4HDR_CHECK(greyed().empty());
-    film.couplersActive = false;
+    film.couplersEnabled = false;
     FO4HDR_CHECK((greyed() == Ids{"couplers-amount", "couplers-same-layer", "couplers-inter-layer"}));
-    film.couplersActive = true;
+    film.couplersEnabled = true;
     film.whiteCorrection = false;
     FO4HDR_CHECK((greyed() == Ids{"white-level"}));
     film.whiteCorrection = true;
     film.blackCorrection = false;
     FO4HDR_CHECK((greyed() == Ids{"black-level"}));
-    film.couplersActive = false;
+    film.couplersEnabled = false;
     film.whiteCorrection = false;
     const auto all = greyed();
     FO4HDR_CHECK(all.size() == 5U);
@@ -405,7 +405,7 @@ void TestSpektrafilmRows()
         FO4HDR_CHECK(OptionCount(toneMapping.Row("spektrafilm-print")) == kSpektrafilmPrintCount);
         CheckAutoPrint(toneMapping);
         FO4HDR_CHECK((toneMapping.RowIds("film") == Ids{"film-exposure"}));
-        FO4HDR_CHECK((toneMapping.RowIds("couplers") == Ids{"couplers-active", "couplers-amount",
+        FO4HDR_CHECK((toneMapping.RowIds("couplers") == Ids{"couplers-enabled", "couplers-amount",
             "couplers-same-layer", "couplers-inter-layer"}));
         FO4HDR_CHECK((toneMapping.RowIds("print") == Ids{"print-auto-compensation", "print-exposure",
             "print-y-filter", "print-m-filter", "preflash-exposure", "preflash-y-filter", "preflash-m-filter"}));
@@ -436,12 +436,12 @@ void TestSpektrafilmSectionResets()
         const auto defaults = toneMapping.draft.toneMapperParameters.spektrafilm;
         auto& film = toneMapping.draft.toneMapperParameters.spektrafilm;
         film.film = SpektrafilmFilm::kodakVision3_500t;
-        film.couplersActive = false;
+        film.couplersEnabled = false;
         film.couplersAmount = 0.5;
         film.printExposure = 1.5;
         FO4HDR_CHECK(toneMapping.ResetEnabled("couplers"));
         toneMapping.PressReset("couplers");
-        FO4HDR_CHECK(film.couplersActive == defaults.couplersActive);
+        FO4HDR_CHECK(film.couplersEnabled == defaults.couplersEnabled);
         FO4HDR_CHECK(film.couplersAmount == defaults.couplersAmount);
         FO4HDR_CHECK(film.film == SpektrafilmFilm::kodakVision3_500t && film.printExposure == 1.5);
         FO4HDR_CHECK(!toneMapping.ResetEnabled("couplers"));

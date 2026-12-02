@@ -68,7 +68,7 @@ struct FilmModel
     ChannelCurves filmCurves{};
     ChannelCurves preCouplerCurves{};
     Mat3 couplers{};
-    bool couplersActive{};
+    bool couplersEnabled{};
     std::array<double, kSpectrumSize> printLight{};
     std::array<Vec3, kSpectrumSize> paperSensitivity{};
     double printGain{};

@@ -47,11 +47,12 @@ constexpr std::array kExposureContrastControls{
             Publish::whileDragging}}};
 
 constexpr std::array kHighlightsShadowsControls{
-    ImageControl{{"highlights", "Highlights", "Bright scene detail."},
+    ImageControl{{"highlights", "Highlights", "Brightness of bright scene detail."},
         &HdrSettings::highlights, kSignedAdjustment},
-    ImageControl{{"shadows", "Shadows", "Dark scene detail, over a wider range than Blacks."},
+    ImageControl{{"shadows", "Shadows",
+        "Brightness of dark scene detail, over a wider range than Blacks."},
         &HdrSettings::shadows, kSignedAdjustment},
-    ImageControl{{"blacks", "Blacks", "The darkest detail. True black stays black."},
+    ImageControl{{"blacks", "Blacks", "Brightness of the darkest detail. True black stays black."},
         &HdrSettings::blacks, kSignedAdjustment}};
 
 constexpr std::array kWhiteBalanceControls{
@@ -106,7 +107,7 @@ constexpr std::array kSplitToneControls{
         &SplitToneSettings::highlightStrengthPercent, kColorPercent}};
 
 constexpr std::array kBloomControls{
-    ImageControl{{"bloom", "Bloom Strength", "0% removes bloom; 100% keeps the game's bloom."},
+    ImageControl{{"bloom", "Bloom Strength", "Strength of the game's bloom. 0% removes it."},
         &HdrSettings::bloomStrengthPercent,
         {kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent, "%.0f%%", 1.0,
             Publish::whileDragging}}};
@@ -201,8 +202,9 @@ void AddHdrConversion(SettingsPageBuilder& page)
 {
     page.Group("hdr-conversion", "HDR Conversion", "arrows-out");
     auto& method = page.Choice<ColorGradingMethod>({"grading-method", "Grading Method",
-        "RGB Ratio reads the LUT at each color's own hue and saturation. "
-        "Affine reads it as the game does for closer vanilla tints, at a higher GPU cost."},
+        "How the game's LUT applies to HDR colors. RGB Ratio reads it at each color's own hue "
+        "and saturation; Affine reads it as the game does for closer vanilla tints, at a higher "
+        "GPU cost."},
         [](HdrSettings& settings) -> ColorGradingMethod& { return settings.colorGradingMethod; },
         std::span<const ChoiceEntry<ColorGradingMethod>>{kGradingMethods});
     method.resolveFeedback = GradingMethodFeedback;
@@ -243,7 +245,7 @@ struct SettingsTable
 
 constexpr SettingsTable<PerHueRegionSettings, kPerHueRegionCount, 3> kHueTable{
     "hues", "Hues", "per-hue-table", "Color",
-    "Hue shifts by degrees. Saturation 100% and Brightness 0 leave a color unchanged.",
+    "Hue shifts by degrees. Hue 0, Saturation 100% and Brightness 0 leave a color unchanged.",
     {"red", "orange", "yellow", "green", "cyan", "blue", "magenta"},
     {"Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Magenta"},
     {{{"hue", "Hue", "Shifts this color's hue in degrees. 0 leaves it unchanged.",
@@ -262,8 +264,8 @@ constexpr SettingsTable<PerHueRegionSettings, kPerHueRegionCount, 3> kHueTable{
 
 constexpr SettingsTable<ColorBalanceChannelSettings, kColorBalanceChannelCount, 3>
     kColorBalanceTable{"color-balance", "Color Balance", "color-balance-table", "Channel",
-        "Slope multiplies a channel, Offset adds to it and Power curves it. Slope 1, "
-        "Offset 0 and Power 1 leave it unchanged.",
+        "Offset adds to a channel, Power curves it and Slope multiplies it. Offset 0, "
+        "Power 1 and Slope 1 leave it unchanged.",
         {"red", "green", "blue"}, {"Red", "Green", "Blue"},
         {{{"offset", "Offset", "Adds to this channel. 0 leaves it unchanged.",
               &ColorBalanceChannelSettings::offset,
@@ -296,8 +298,7 @@ constexpr SliderRange kPerHueMask{
 
 constexpr std::array kPerHueSelectionControls{
     PerHueControl{{"per-hue-hue-range", "Hue Range",
-        "How far each color's adjustment reaches into neighboring hues. 50% is the "
-        "original width."},
+        "How far each color's adjustment reaches into neighboring hues."},
         &PerHueSettings::hueRangePercent,
         {kMinimumPerHueHueRangePercent, kMaximumPerHueHueRangePercent, "%.0f%%", 1.0,
             Publish::whileDragging}},
@@ -365,7 +366,7 @@ template <class Row, std::size_t Rows, std::size_t Columns>
     (void)ui::TableNextColumn();
     const auto enabled = row != defaults;
     if (DrawResetButton(ui::GetCursorScreenPos(), enabled,
-            enabled ? "Returns this row's settings to their defaults." :
+            enabled ? "Restores this row's settings to their defaults." :
                       "This row already uses its defaults."))
     {
         row = defaults;
@@ -490,8 +491,8 @@ void BuildColorsPage(SettingsPageBuilder& page)
     AddImageControls(page, kWhiteBalanceControls);
     page.Group("saturation", "Saturation", "drop-half-bottom");
     (void)page.Choice<SaturationMethod>({"saturation-method", "Method",
-        "What saturation keeps: Luminance keeps each color's luminance; Perceptual keeps "
-        "its perceived lightness and hue."},
+        "What Saturation, Color Boost and Highlight Saturation keep: Luminance keeps each "
+        "color's luminance; Perceptual keeps its perceived lightness and hue."},
         [](HdrSettings& settings) -> SaturationMethod& { return settings.saturationMethod; },
         std::span<const ChoiceEntry<SaturationMethod>>{kSaturationMethods});
     AddImageControls(page, kSaturationControls);

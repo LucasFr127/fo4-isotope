@@ -167,7 +167,7 @@ bool DrawCategoryReset(bool enabled, std::string_view notice) noexcept
     const auto start = ui::GetCursorScreenPos();
     const auto right = start.x + ui::GetContentRegionAvail().x - style->cellPadding.x;
     const auto pressed = DrawResetButton({right - ResetButtonWidth(), start.y}, enabled,
-        enabled ? "Returns this section's settings to their defaults." :
+        enabled ? "Restores this section's settings to their defaults." :
                   "This section already uses its defaults.");
     if (!notice.empty())
     {

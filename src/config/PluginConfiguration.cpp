@@ -266,7 +266,7 @@ enum class SettingField : std::size_t
     spektrafilmHdrHeadroomAuto,
     spektrafilmHdrHeadroomEv,
     spektrafilmFilmExposureEv,
-    spektrafilmCouplersActive,
+    spektrafilmCouplersEnabled,
     spektrafilmCouplersAmount,
     spektrafilmSameLayerInhibition,
     spektrafilmInterLayerInhibition,
@@ -492,8 +492,8 @@ constexpr SettingKey kSettingKeys[]{
     {"spektrafilm", "HdrHeadroomEV", SettingField::spektrafilmHdrHeadroomEv, SettingProfile::hdr},
     {"spektrafilm", "FilmExposureEV", SettingField::spektrafilmFilmExposureEv, SettingProfile::shared,
         "# Film Exposure: -4 to 4 EV."},
-    {"spektrafilm", "CouplersActive", SettingField::spektrafilmCouplersActive, SettingProfile::shared,
-        "# Couplers: CouplersActive 0 or 1; CouplersAmount 0 to 1.25; SameLayerInhibition\n"
+    {"spektrafilm", "CouplersEnabled", SettingField::spektrafilmCouplersEnabled, SettingProfile::shared,
+        "# Couplers: CouplersEnabled 0 or 1; CouplersAmount 0 to 1.25; SameLayerInhibition\n"
         "# 0 to 2; InterLayerInhibition 0 to 1.5."},
     {"spektrafilm", "CouplersAmount", SettingField::spektrafilmCouplersAmount, SettingProfile::shared},
     {"spektrafilm", "SameLayerInhibition", SettingField::spektrafilmSameLayerInhibition,
@@ -535,7 +535,7 @@ constexpr SettingKey kSettingKeys[]{
         SettingProfile::sdr, nullptr, nullptr, {}, {}, "SdrToneMapper"},
     {"Performance", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global,
         "# Render Precision, HDR only: High, Medium or Low; applies at game start. Medium keeps\n"
-        "# the two lighting buffers and Low every render target at the game's own 11-bit instead\n"
+        "# the two lighting buffers and Low every scene target at the game's own 11-bit instead\n"
         "# of 16-bit: half the memory per target, with possible banding in smooth gradients.\n"
         "# Hosted Presentation keeps the game's own precision."},
     {"Image", "ColorGradingMethod", SettingField::colorGradingMethod, SettingProfile::hdr,
@@ -1144,7 +1144,7 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
         {SettingField::gt7WeatherResponse, &OperatorWeatherResponse(profile, gt7)},
         {SettingField::openDrtWeatherResponse, &OperatorWeatherResponse(profile, openDrt)},
         {SettingField::spektrafilmWeatherResponse, &OperatorWeatherResponse(profile, spektrafilm)},
-        {SettingField::spektrafilmCouplersActive, &film.couplersActive},
+        {SettingField::spektrafilmCouplersEnabled, &film.couplersEnabled},
         {SettingField::spektrafilmPrintAutoCompensation, &film.printAutoCompensation},
         {SettingField::spektrafilmPrintAuto, &film.printAuto},
         {SettingField::spektrafilmHdrHeadroomAuto, &film.hdrHeadroomAuto},

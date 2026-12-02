@@ -90,16 +90,16 @@ void AddChannel(SettingsPageBuilder& page, const ChannelText& text)
 {
     page.Group(text.group, text.name, text.icon);
     page.Number({text.base, "Baseline",
-        "Response at 0x Response Amount. 100% keeps the full vanilla response."},
+        "Retention at 0x Response Amount. 100% keeps the full grade."},
         {0.0, 100.0, "%.1f%%"}, ChannelValue(text.channel, &WeatherGradeChannel::base))
         .isEnabled = ResponseActive;
     page.Number({text.gain, "Response Amount",
-        "Scales the calibrated change. 0x uses Baseline; 1x uses the calibration."},
+        "Scales the calibrated change added to Baseline. 0x adds none; 1x adds it in full."},
         {0.0, kMaximumWeatherGradeGain, "%.2fx"},
         ChannelValue(text.channel, &WeatherGradeChannel::gain))
         .isEnabled = ResponseActive;
     auto& minimum = page.Number({text.minimum, "Minimum Retention",
-        "The lowest response allowed."}, {0.0, 100.0, "%.1f%%"},
+        "The lowest retention allowed."}, {0.0, 100.0, "%.1f%%"},
         ChannelValue(text.channel, &WeatherGradeChannel::minimum));
     Bound(minimum, text.channel, true);
     minimum.isEnabled = ResponseActive;
@@ -110,9 +110,10 @@ void AddAdvancedChannel(SettingsPageBuilder& page, const ChannelText& text, bool
     page.Group(text.advancedGroup, text.advancedLabel, "wrench", false);
     if (explain)
         page.Note("formula", "Retention = Baseline + Response Amount x (formula - 100), "
-            "kept between Minimum and Maximum Retention.");
+            "kept between Minimum and Maximum Retention. The formula is Intercept plus each "
+            "weather input times its weight.");
     auto& maximum = page.Number({text.maximum, "Maximum Retention",
-        "The highest response allowed."}, {0.0, 100.0, "%.1f%%"},
+        "The highest retention allowed."}, {0.0, 100.0, "%.1f%%"},
         ChannelValue(text.channel, &WeatherGradeChannel::maximum));
     Bound(maximum, text.channel, false);
     maximum.isEnabled = ResponseActive;
@@ -122,7 +123,8 @@ void AddAdvancedChannel(SettingsPageBuilder& page, const ChannelText& text, bool
         .isEnabled = ResponseActive;
     for (std::size_t index = 0; index < kCoefficientLabels.size(); ++index)
         page.Number({text.coefficients[index], kCoefficientLabels[index],
-            "Weight of this averaged weather input. Negative values lower the response as it rises."},
+            "Weight of this averaged weather input. Negative values lower the retention as the "
+            "input rises."},
             kCoefficientRange, [channel = text.channel, index](HdrSettings& settings) -> double& {
                 return channel(settings).coefficients[index];
             }).isEnabled = ResponseActive;
@@ -246,7 +248,7 @@ void AddEnabled(SettingsPageBuilder& page)
     enabled.resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
         if (!OperatorForcesWeatherResponse(Draft())) return std::nullopt;
         return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
-            "On while Weather Response is on for the selected tone mapper."};
+            "Kept on by Weather Response (Recommended) on the Tone Mapping page."};
     };
 }
 
@@ -256,7 +258,7 @@ void AddEnabled(SettingsPageBuilder& page)
 void AddCurrentScene(SettingsPageBuilder& page)
 {
     auto& scene = page.Value({"current-scene", "Current Scene",
-        "Whether the weather response reaches the current scene's color grading."}, [] {
+        "Whether Weather Response reaches the current scene's color grading."}, [] {
             const auto state = WeatherResponseStatus(Response());
             // No success tone while the page says the settings have no effect.
             const auto success = state.detail.text == nullptr &&

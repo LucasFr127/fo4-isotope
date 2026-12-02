@@ -100,17 +100,19 @@ void AddBrightness(SettingsPageBuilder& page)
 {
     page.Group("brightness", "Brightness", "sun");
     (void)page.Number({"display-peak", "Peak Brightness",
-        "The brightest level highlights reach. Match your display's HDR peak."},
+        "The brightest level highlights can reach. Match your display's HDR peak."},
         {kMinimumDisplayPeakNits, kMaximumDisplayPeakNits, "%.0f nits"},
         [](HdrSettings& settings) -> double& { return settings.displayPeakNits; });
-    page.Number({"ui-white", "Menu & HUD White", "Brightness of white menus and HUD."}, kWhiteRange,
+    page.Number({"ui-white", "Menu & HUD White",
+        "Brightness of white in menus, the HUD and loading screens."}, kWhiteRange,
         [](HdrSettings& settings) -> double& { return settings.uiPaperWhiteNits; })
         .isVisible = OwnsWhiteLevels;
     page.Number({"video-white", "Video White", "Brightness of white in videos."}, kWhiteRange,
         [](HdrSettings& settings) -> double& { return settings.videoWhiteNits; })
         .isVisible = OwnsWhiteLevels;
     page.Value({"host-paper-white", "Host Paper White",
-        "Community Shaders' Paper White. It sets menu and HUD brightness, not the scene's."},
+        "Community Shaders' Paper White. It sets the brightness of menus, the HUD and loading "
+        "screens."},
         [] { dmui::ui::TextUnformatted(Nits(View().hostPaperWhiteNits).data()); })
         .isVisible = [] { return View().hostedHdr; };
 }
@@ -258,10 +260,12 @@ void AddAgxSettings(SettingsPageBuilder& page)
         AgxControl{"contrast", "Curve Contrast", "Slope of the curve around middle gray.",
             &ToneMapperParameters::agxContrast, &AgxLookParameters::contrast,
             {kMinimumAgxContrast, kMaximumAgxContrast, "%.2f"}},
-        AgxControl{"shoulder", "Highlight Shoulder", "Highlight compression near the display peak.",
+        AgxControl{"shoulder", "Highlight Shoulder", "Highlight compression near the display peak. "
+            "Higher values keep highlights brighter before they roll off.",
             &ToneMapperParameters::agxHdrShoulderPower, &AgxLookParameters::hdrShoulderPower,
             {kMinimumAgxHdrShoulderPower, kMaximumAgxHdrShoulderPower, "%.2fx"}},
-        AgxControl{"purity", "Purity",
+        // SDR takes its brightness from its own curve, so its text leaves brightness out.
+        AgxControl{"purity", "Purity", sdr ? "Saturation of bright colors." :
             "Saturation of bright colors. Values away from 0.5 can also change their brightness.",
             &ToneMapperParameters::agxHdrPurity, &AgxLookParameters::hdrPurity,
             {kMinimumAgxHdrPurity, kMaximumAgxHdrPurity, "%.2f"}}};
@@ -343,7 +347,9 @@ void AddOpenDrtSettings(SettingsPageBuilder& page)
 {
     const auto sdr = page.Sdr();
     const std::array controls{
-        OpenDrtControl{"look-intensity", "Look Intensity", "Strength of the look. 0% removes it.",
+        // Each look's own rows default away from Standard's, so 0% is not Standard.
+        OpenDrtControl{"look-intensity", "Look Intensity",
+            "Strength of the look. 0% removes it, but the rows below still apply.",
             nullptr, &OpenDrtLookParameters::lookIntensity,
             {kMinimumOpenDrtLookIntensity, kMaximumOpenDrtLookIntensity, "%.0f%%", 100.0}},
         OpenDrtControl{"middle-gray", "Middle Gray", sdr ?
@@ -397,7 +403,8 @@ void AddToneMapperSettings(SettingsPageBuilder& page)
         {sdr ? kMinimumSdrGt7ShoulderStart : kMinimumGt7ShoulderStart, kMaximumGt7ShoulderStart,
             "%.1f%%", 100.0}});
     AddOperatorControl(page, gt7, {{"gt7-color-blend", "Color Blend",
-        "Highlight hue and saturation handling. 0 uses per-channel RGB curves."},
+        "Hue and saturation handling. 0 uses per-channel RGB curves; 1 keeps each color's hue "
+        "and saturation until near the peak."},
         &ToneMapperParameters::gt7ColorBlend, {kMinimumGt7ColorBlend, kMaximumGt7ColorBlend, "%.2f"}});
     AddOpenDrtSettings(page);
 }
@@ -502,7 +509,7 @@ struct SpektrafilmRow
 // the couplers while they are off, and a scanner level while its correction is off.
 [[nodiscard]] bool CouplersApply() noexcept
 {
-    return Draft().toneMapperParameters.spektrafilm.couplersActive;
+    return Draft().toneMapperParameters.spektrafilm.couplersEnabled;
 }
 
 [[nodiscard]] bool WhiteLevelApplies() noexcept
@@ -524,13 +531,13 @@ constexpr SliderRange kPreflashFilters{
     -kMaximumSpektrafilmPreflashFilterCc, kMaximumSpektrafilmPreflashFilterCc, "%+.0f CC"};
 constexpr std::array kFilmRows{
     SpektrafilmNumber({"film-exposure", "Exposure",
-        "Exposure of the negative. With Auto Compensation on, middle gray stays close to its brightness."},
+        "Exposure of the negative. With Auto Compensation on, middle gray keeps about the same brightness."},
         &Controls::filmExposureEv,
         {-kMaximumSpektrafilmFilmExposureEv, kMaximumSpektrafilmFilmExposureEv, "%+.2f EV"})};
 constexpr std::array kCouplerRows{
-    SpektrafilmSwitch({"couplers-active", "Active",
+    SpektrafilmSwitch({"couplers-enabled", "Enabled",
         "Simulates the negative's development-inhibitor-releasing couplers, which raise saturation."},
-        &Controls::couplersActive),
+        &Controls::couplersEnabled),
     SpektrafilmNumber({"couplers-amount", "Amount",
         "Strength of both inhibitions. 1 keeps spektrafilm's own strength."},
         &Controls::couplersAmount, {0.0, kMaximumSpektrafilmCouplersAmount, "%.2f"}, CouplersApply),
@@ -775,7 +782,8 @@ void AddToneMapper(SettingsPageBuilder& page)
     page.Notice(PendingOperatorNotice);
     const std::span<const ChoiceEntry<ProductionToneMapperAlgorithm>> entries{kToneMappers};
     page.Choice<ProductionToneMapperAlgorithm>({"method", "Method", sdr ?
-        "Vanilla keeps the game's curve; ACES 2, AgX, GT7, OpenDRT and spektrafilm replace it." :
+        "How scene colors and highlights fit the display. Vanilla keeps the game's curve; the "
+        "others replace it." :
         "How scene colors and highlights fit the display."},
         [](HdrSettings& settings) -> ProductionToneMapperAlgorithm& {
             return settings.productionAlgorithm;
@@ -791,7 +799,8 @@ void AddToneMapper(SettingsPageBuilder& page)
         std::snprintf(id.data(), id.size(), "sdr-weather-response-%s", entry.key);
         const auto algorithm = entry.value;
         page.Toggle({id.data(), "Weather Response (Recommended)",
-            "Turns on Weather Response while this tone mapper replaces the game's curve."},
+            "Keeps Weather Response on while this tone mapper is selected. When off, the Weather "
+            "Response page decides."},
             [algorithm](HdrSettings& settings) -> bool& {
                 return OperatorWeatherResponse(settings, algorithm);
             }).isVisible = [algorithm] { return Draft().productionAlgorithm == algorithm; };
@@ -855,8 +864,8 @@ void AddRenderPrecision(SettingsPageBuilder& page)
     dmui::ChoiceSettingControl control;
     for (const auto& entry : entries) control.options.push_back({entry.key, entry.label});
     dmui::SettingDescriptor setting{.id = "render-precision", .label = "Render Precision",
-        .description = "Bit depth of the game's render targets in HDR. High: all 16-bit. Medium: "
-            "the two lighting buffers at the game's own 11-bit. Low: every target at 11-bit. "
+        .description = "Bit depth of the game's 11-bit scene targets. High: all 16-bit. Medium: "
+            "the two lighting buffers at the game's own 11-bit. Low: all at 11-bit. "
             "Lower settings halve the memory per target and can show banding in smooth "
             "gradients. HDR only. Applies after a restart.",
         .control = std::move(control), .defaultValue = ChoiceKey(entries, RenderPrecision::high)};

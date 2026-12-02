@@ -311,7 +311,7 @@ template <typename Stock, std::size_t Count>
     return {.film = FindStock<SpektrafilmFilm>(kSpektrafilmFilmIds, oracleCase.film),
         .print = FindStock<SpektrafilmPrint>(kSpektrafilmPrintIds, oracleCase.print),
         .filmExposureEv = settings.filmExposureEv,
-        .couplersActive = settings.couplersActive,
+        .couplersEnabled = settings.couplersActive,
         .couplersAmount = settings.couplersAmount,
         .sameLayerInhibition = settings.sameLayerInhibition,
         .interLayerInhibition = settings.interLayerInhibition,
@@ -505,7 +505,7 @@ void TestControlRanges()
             if (range.preflash) parameters.preflashExposure = kMaximumSpektrafilmPreflashExposure;
             CheckCreation(parameters);
         }
-    for (const auto field : {&SpektrafilmParameters::couplersActive,
+    for (const auto field : {&SpektrafilmParameters::couplersEnabled,
              &SpektrafilmParameters::printAutoCompensation, &SpektrafilmParameters::whiteCorrection,
              &SpektrafilmParameters::blackCorrection, &SpektrafilmParameters::hdrHeadroomAuto})
     {

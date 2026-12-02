@@ -133,7 +133,7 @@ constexpr std::size_t kSpektrafilmHdrOnlyControls{2};
 constexpr std::array<SweepControl, 25> kSpektrafilmSweepControls{{
     {Algorithm::spektrafilm, "Film Exposure", &FilmField<&Film::filmExposureEv>,
      -fo4hdr::kMaximumSpektrafilmFilmExposureEv, fo4hdr::kMaximumSpektrafilmFilmExposureEv, 4.0},
-    FilmSwitch<&Film::couplersActive>("Couplers Active"),
+    FilmSwitch<&Film::couplersEnabled>("Couplers Enabled"),
     {Algorithm::spektrafilm, "Couplers Amount", &FilmField<&Film::couplersAmount>, 0.0,
      fo4hdr::kMaximumSpektrafilmCouplersAmount, 20.0},
     {Algorithm::spektrafilm, "Same-Layer Inhibition", &FilmField<&Film::sameLayerInhibition>, 0.0,

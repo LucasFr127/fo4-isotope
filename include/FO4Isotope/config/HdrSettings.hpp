@@ -381,7 +381,7 @@ struct SpektrafilmParameters
     // tone mapper itself reads print alone.
     bool printAuto{true};
     double filmExposureEv{};
-    bool couplersActive{true};
+    bool couplersEnabled{true};
     double couplersAmount{1.0};
     double sameLayerInhibition{1.0};
     double interLayerInhibition{1.0};

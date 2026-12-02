@@ -198,7 +198,7 @@ struct CubicTaps
     for (std::size_t channel = 0; channel < 3U; ++channel)
         density[channel] =
             Interpolate(logRaw[channel], model.film->logExposure, model.filmCurves[channel]);
-    if (!model.couplersActive) return density;
+    if (!model.couplersEnabled) return density;
     Vec3 inhibited{};
     for (std::size_t receiver = 0; receiver < 3U; ++receiver)
     {
@@ -313,8 +313,8 @@ void PrepareFilmCurves(FilmModel& model, const SpektrafilmParameters& parameters
             column, column.begin(), [minimum](double value) { return value - minimum; });
         model.filmCurves[channel] = column;
     }
-    model.couplersActive = parameters.couplersActive;
-    if (!model.couplersActive) return;
+    model.couplersEnabled = parameters.couplersEnabled;
+    if (!model.couplersEnabled) return;
     model.couplers = CouplerMatrix(parameters);
     for (std::size_t receiver = 0; receiver < 3U; ++receiver)
         model.preCouplerCurves[receiver] = PreCouplerCurve(model, receiver);
