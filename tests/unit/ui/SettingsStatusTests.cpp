@@ -338,57 +338,51 @@ void TestHostedSwitchStatus()
 // state info, and an active response needs no feedback.
 void TestWeatherResponseStatus()
 {
-    const auto value = [](const WeatherLutResponseView& view, bool active) {
-        return std::string_view{WeatherResponseStatus(view, active).value};
+    const auto value = [](const WeatherLutResponseView& view) {
+        return std::string_view{WeatherResponseStatus(view).value};
     };
-    const auto info = [](const WeatherLutResponseView& view, bool active) {
-        const auto detail = WeatherResponseStatus(view, active).detail;
+    const auto info = [](const WeatherLutResponseView& view) {
+        const auto detail = WeatherResponseStatus(view).detail;
         return detail.text != nullptr && detail.severity == StatusSeverity::info;
     };
     WeatherLutResponseView view{};
-    FO4HDR_CHECK(value(view, false) == "Off" && info(view, false));
-    FO4HDR_CHECK(value(view, true) == "Waiting" && info(view, true));
+    FO4HDR_CHECK(value(view) == "Waiting" && info(view));
     // A held draw used the response even when it verified no LUT itself.
     view.held = true;
-    FO4HDR_CHECK(value(view, true) == "Held" && info(view, true));
-    FO4HDR_CHECK(value(view, false) == "Off");
+    FO4HDR_CHECK(value(view) == "Held" && info(view));
     view.held = false;
     view.validatedSlots = 0b11U;
-    FO4HDR_CHECK(value(view, true) == "Not recognized" && info(view, true));
+    FO4HDR_CHECK(value(view) == "Not recognized" && info(view));
     view.automaticSlots = 0b01U;
-    FO4HDR_CHECK(value(view, true) == "Partly active" && info(view, true));
+    FO4HDR_CHECK(value(view) == "Partly active" && info(view));
     view.automaticSlots = 0b11U;
-    FO4HDR_CHECK(value(view, true) == "Active");
-    FO4HDR_CHECK(WeatherResponseStatus(view, true).detail.text == nullptr);
+    FO4HDR_CHECK(value(view) == "Active");
+    FO4HDR_CHECK(WeatherResponseStatus(view).detail.text == nullptr);
     // A bypass outranks a held response.
     view.held = true;
     view.gradingBypassed = true;
-    for (const auto active : {true, false})
-    {
-        const auto state = WeatherResponseStatus(view, active);
-        FO4HDR_CHECK(std::string_view{state.value} == "Bypassed");
-        FO4HDR_CHECK(Says(state.detail, StatusSeverity::error, "is bypassed, so the response"));
-    }
+    const auto state = WeatherResponseStatus(view);
+    FO4HDR_CHECK(std::string_view{state.value} == "Bypassed");
+    FO4HDR_CHECK(Says(state.detail, StatusSeverity::error, "is bypassed, so the response"));
 }
 
 // The scene takes an observer's warning, which is never a scene state; info stays a scene.
 void TestWeatherResponseFailures()
 {
-    const auto value = [](const WeatherLutResponseView& view, bool active) {
-        return std::string_view{WeatherResponseStatus(view, active).value};
+    const auto value = [](const WeatherLutResponseView& view) {
+        return std::string_view{WeatherResponseStatus(view).value};
     };
     WeatherLutResponseView failed{};
     failed.validatedSlots = 0b11U;
     failed.status = {"LUT boundary failed.", StatusSeverity::warning};
-    FO4HDR_CHECK(value(failed, true) == "Unavailable");
+    FO4HDR_CHECK(value(failed) == "Unavailable");
     FO4HDR_CHECK(
-        Says(WeatherResponseStatus(failed, true).detail, StatusSeverity::warning, "LUT boundary"));
-    FO4HDR_CHECK(value(failed, false) == "Off");
+        Says(WeatherResponseStatus(failed).detail, StatusSeverity::warning, "LUT boundary"));
     failed.status = {"LUT identities do not match this draw."};
     failed.imageSpaceStatus = {"Catalog failed.", StatusSeverity::warning};
-    FO4HDR_CHECK(value(failed, true) == "Unavailable");
+    FO4HDR_CHECK(value(failed) == "Unavailable");
     failed.imageSpaceStatus = {"Room blend."};
-    const auto scene = WeatherResponseStatus(failed, true);
+    const auto scene = WeatherResponseStatus(failed);
     FO4HDR_CHECK(std::string_view{scene.value} == "Not recognized");
     FO4HDR_CHECK(scene.detail.severity == StatusSeverity::info);
 }

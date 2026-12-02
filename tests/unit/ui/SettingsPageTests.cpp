@@ -191,6 +191,19 @@ void TestColorPageStructure()
     FO4HDR_CHECK((sdrGrade.GroupIds() == Ids{"master", "fallback-grade"}));
 }
 
+// Weather Response's Master group holds its switch and, while the response is
+// on, Current Scene; its Reset covers the switch.
+void TestWeatherResponseStructure()
+{
+    TestPage weather(BuildWeatherResponsePage);
+    FO4HDR_CHECK((weather.GroupIds() == Ids{"master", "luminance", "color", "advanced-luminance",
+        "advanced-color", "contributors"}));
+    FO4HDR_CHECK((weather.RowIds("master") == Ids{"weather-enabled", "current-scene"}));
+    FO4HDR_CHECK(weather.HasReset("master") && !weather.HasReset("contributors"));
+    weather.draft.weatherGradeResponse.enabled = false;
+    FO4HDR_CHECK((weather.RowIds("master") == Ids{"weather-enabled"}));
+}
+
 // The operator group reads "<Method> Settings", with the look when it is not
 // Standard, and "HDR" for spektrafilm, whose group holds only its HDR headroom.
 void TestOperatorGroupLabel()
@@ -504,6 +517,28 @@ void TestDisabledDependents()
         [&](auto id) { return grade.Enabled(id) && !grade.Noted(id); }));
 }
 
+// Weather Response's sliders are disabled without a note while it is off, but
+// not while an SDR tone mapper holds it on.
+void TestWeatherResponseDependents()
+{
+    TestPage weather(BuildWeatherResponsePage);
+    Ids response;
+    for (const auto* group : {"luminance", "color", "advanced-luminance", "advanced-color"})
+        for (const auto& row : weather.Group(group).settings)
+            if (std::holds_alternative<dmui::DoubleSettingControl>(row.control))
+                response.push_back(row.id);
+    FO4HDR_CHECK(response.size() == 18);
+    FO4HDR_CHECK(std::ranges::all_of(response,
+        [&](const auto& id) { return weather.Enabled(id); }));
+    weather.draft.weatherGradeResponse.enabled = false;
+    FO4HDR_CHECK(std::ranges::none_of(response,
+        [&](const auto& id) { return weather.Enabled(id) || weather.Noted(id); }));
+    TestPage sdrWeather(BuildWeatherResponsePage, true);
+    sdrWeather.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+    FO4HDR_CHECK(!sdrWeather.draft.weatherGradeResponse.enabled &&
+        sdrWeather.Enabled("luminance-base"));
+}
+
 // Reset all also resets the rows another row disables and the tables' hidden rows.
 void TestResetAllReachesDisabledRows()
 {
@@ -538,9 +573,9 @@ void TestResetAllReachesDisabledRows()
     FO4HDR_CHECK((colors.draft.colorBalance == defaults.colorBalance));
 }
 
-// Reset all reaches the rows a switch disables: Per Hue's while it is off,
-// Weather Response's Enabled while an SDR tone mapper holds it on, and Print,
-// which Auto Print disables once Reset all turns it back on.
+// Reset all reaches the rows a switch disables: Per Hue's and Weather Response's
+// while they are off, Weather Response's Enabled while an SDR tone mapper holds it
+// on, and Print, which Auto Print disables once Reset all turns it back on.
 void TestResetAllReachesSwitchedRows()
 {
     TestPage toneMapping(BuildToneMappingPage);
@@ -558,6 +593,14 @@ void TestResetAllReachesSwitchedRows()
     perHue.ResetAll();
     FO4HDR_CHECK((perHue.draft.perHue == HdrSettings{}.perHue));
 
+    TestPage weatherOff(BuildWeatherResponsePage);
+    auto& response = weatherOff.draft.weatherGradeResponse;
+    response.enabled = false;
+    response.luminance.gain = 2.0;
+    response.color.coefficients[2] = 0.5;
+    weatherOff.ResetAll();
+    FO4HDR_CHECK((response == HdrSettings{}.weatherGradeResponse));
+
     const auto sdrDefaults = DefaultSdrSettings();
     TestPage weather(BuildWeatherResponsePage, true);
     weather.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
@@ -573,6 +616,7 @@ void TestResetAllReachesSwitchedRows()
 void TestSettingsPages()
 {
     TestColorPageStructure();
+    TestWeatherResponseStructure();
     TestOperatorGroupLabel();
     TestOnlyLook();
     TestHostedWhiteRows();
@@ -582,6 +626,7 @@ void TestSettingsPages()
     TestSpektrafilmSectionResets();
     TestCategoryResets();
     TestDisabledDependents();
+    TestWeatherResponseDependents();
     TestResetAllReachesDisabledRows();
     TestResetAllReachesSwitchedRows();
 }

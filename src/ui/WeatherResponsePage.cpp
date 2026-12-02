@@ -89,15 +89,20 @@ void Bound(dmui::SettingDescriptor& setting, ChannelField channel, bool minimum)
 void AddChannel(SettingsPageBuilder& page, const ChannelText& text)
 {
     page.Group(text.group, text.name, text.icon);
-    (void)page.Number({text.base, "Baseline",
+    page.Number({text.base, "Baseline",
         "Response at 0x Response Amount. 100% keeps the full vanilla response."},
-        {0.0, 100.0, "%.1f%%"}, ChannelValue(text.channel, &WeatherGradeChannel::base));
-    (void)page.Number({text.gain, "Response Amount",
+        {0.0, 100.0, "%.1f%%"}, ChannelValue(text.channel, &WeatherGradeChannel::base))
+        .isEnabled = ResponseActive;
+    page.Number({text.gain, "Response Amount",
         "Scales the calibrated change. 0x uses Baseline; 1x uses the calibration."},
-        {0.0, kMaximumWeatherGradeGain, "%.2fx"}, ChannelValue(text.channel, &WeatherGradeChannel::gain));
-    Bound(page.Number({text.minimum, "Minimum Retention", "The lowest response allowed."},
-        {0.0, 100.0, "%.1f%%"}, ChannelValue(text.channel, &WeatherGradeChannel::minimum)),
-        text.channel, true);
+        {0.0, kMaximumWeatherGradeGain, "%.2fx"},
+        ChannelValue(text.channel, &WeatherGradeChannel::gain))
+        .isEnabled = ResponseActive;
+    auto& minimum = page.Number({text.minimum, "Minimum Retention",
+        "The lowest response allowed."}, {0.0, 100.0, "%.1f%%"},
+        ChannelValue(text.channel, &WeatherGradeChannel::minimum));
+    Bound(minimum, text.channel, true);
+    minimum.isEnabled = ResponseActive;
 }
 
 void AddAdvancedChannel(SettingsPageBuilder& page, const ChannelText& text, bool explain)
@@ -106,18 +111,21 @@ void AddAdvancedChannel(SettingsPageBuilder& page, const ChannelText& text, bool
     if (explain)
         page.Note("formula", "Retention = Baseline + Response Amount x (formula - 100), "
             "kept between Minimum and Maximum Retention.");
-    Bound(page.Number({text.maximum, "Maximum Retention", "The highest response allowed."},
-        {0.0, 100.0, "%.1f%%"}, ChannelValue(text.channel, &WeatherGradeChannel::maximum)),
-        text.channel, false);
-    (void)page.Number({text.intercept, "Intercept",
+    auto& maximum = page.Number({text.maximum, "Maximum Retention",
+        "The highest response allowed."}, {0.0, 100.0, "%.1f%%"},
+        ChannelValue(text.channel, &WeatherGradeChannel::maximum));
+    Bound(maximum, text.channel, false);
+    maximum.isEnabled = ResponseActive;
+    page.Number({text.intercept, "Intercept",
         "The formula value before the weather inputs are added."}, kCoefficientRange,
-        ChannelValue(text.channel, &WeatherGradeChannel::intercept));
+        ChannelValue(text.channel, &WeatherGradeChannel::intercept))
+        .isEnabled = ResponseActive;
     for (std::size_t index = 0; index < kCoefficientLabels.size(); ++index)
-        (void)page.Number({text.coefficients[index], kCoefficientLabels[index],
+        page.Number({text.coefficients[index], kCoefficientLabels[index],
             "Weight of this averaged weather input. Negative values lower the response as it rises."},
             kCoefficientRange, [channel = text.channel, index](HdrSettings& settings) -> double& {
                 return channel(settings).coefficients[index];
-            });
+            }).isEnabled = ResponseActive;
 }
 
 // The host's muted tone, rather than the disabled-widget style, marks secondary text.
@@ -225,42 +233,9 @@ void DrawContributors() noexcept
     return success ? dmui::TextTone::kSuccess : dmui::TextTone::kInherit;
 }
 
-// The current scene's state, with its explanation as the row's feedback.
-void AddStatus(SettingsPageBuilder& page)
-{
-    page.Group("status", "Status", "info");
-    page.Value({"current-scene", "Current Scene",
-        "Whether the weather response reaches the current scene's color grading."}, [] {
-            const auto scene = WeatherResponseStatus(Response(), ResponseActive());
-            // No success tone while the page says the settings have no effect.
-            const auto success = scene.detail.text == nullptr &&
-                ColorSettingsStatus(*CurrentSettingsFrame().view).text == nullptr;
-            (void)dmui::DrawStyledText(*CurrentSettingsFrame().client, scene.value,
-                {.tone = SceneTone(scene.detail.severity, success)});
-        }).resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
-            const auto detail = WeatherResponseStatus(Response(), ResponseActive()).detail;
-            if (detail.text == nullptr) return std::nullopt;
-            return dmui::FieldFeedback{FeedbackSeverity(detail.severity), detail.text};
-        };
-    page.Messages([] {
-        const auto& view = Response();
-        const auto colorSettings = ColorSettingsStatus(*CurrentSettingsFrame().view);
-        // The observers' notes say whether the response applies, which only matters while it is on.
-        if (!ResponseActive()) return StatusList{colorSettings};
-        // A failure the Current Scene row already shows is not repeated here.
-        const auto* shown = WeatherResponseStatus(view, true).detail.text;
-        const auto unlessShown = [shown](const StatusMessage& message) {
-            return message.text == shown ? StatusMessage{} : message;
-        };
-        return StatusList{colorSettings, unlessShown(view.status),
-            unlessShown(view.imageSpaceStatus)};
-    });
-}
-
 // While an SDR operator holds the response on, the switch shows on and cannot change.
 void AddEnabled(SettingsPageBuilder& page)
 {
-    page.Group("master", "Master", "faders");
     auto& enabled = page.Toggle({"weather-enabled", "Enabled",
         "Sets the grade's luminance and color response per weather ImageSpace. "
         "Other scenes use the Fallback Grade settings. When off, only Grade Luminance and "
@@ -273,18 +248,37 @@ void AddEnabled(SettingsPageBuilder& page)
         return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
             "On while Weather Response is on for the selected tone mapper."};
     };
-    // The disabled switch skips the host's Reset all, so reset its saved value here.
-    page.AlsoOnReset([value = page.Defaults().weatherGradeResponse.enabled] {
-        Draft().weatherGradeResponse.enabled = value;
-    });
+}
+
+// The current scene's state, with its explanation as the row's feedback. It shows
+// only while the response is on: the switch above already says when it is off.
+void AddCurrentScene(SettingsPageBuilder& page)
+{
+    auto& scene = page.Value({"current-scene", "Current Scene",
+        "Whether the weather response reaches the current scene's color grading."}, [] {
+            const auto state = WeatherResponseStatus(Response());
+            // No success tone while the page says the settings have no effect.
+            const auto success = state.detail.text == nullptr &&
+                ColorSettingsStatus(*CurrentSettingsFrame().view).text == nullptr;
+            (void)dmui::DrawStyledText(*CurrentSettingsFrame().client, state.value,
+                {.tone = SceneTone(state.detail.severity, success)});
+        });
+    scene.isVisible = ResponseActive;
+    scene.resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
+        const auto detail = WeatherResponseStatus(Response()).detail;
+        if (detail.text == nullptr) return std::nullopt;
+        return dmui::FieldFeedback{FeedbackSeverity(detail.severity), detail.text};
+    };
 }
 
 }  // namespace
 
 void BuildWeatherResponsePage(SettingsPageBuilder& page)
 {
-    AddStatus(page);
+    page.Status(ColorSettingsMessages);
+    page.Group("master", "Master", "faders");
     AddEnabled(page);
+    AddCurrentScene(page);
     AddChannel(page, kLuminance);
     AddChannel(page, kColor);
     AddAdvancedChannel(page, kLuminance, true);
@@ -292,6 +286,11 @@ void BuildWeatherResponsePage(SettingsPageBuilder& page)
     page.Group("contributors", "Current Contributors", "list", false);
     page.Value({"contributors-table", ""}, DrawContributors).presentation = {
         dmui::RowPresentation::LabelMode::kHidden, dmui::RowPresentation::Layout::kFullSpan};
+    // Rows disabled while the response is off, and the switch an SDR operator holds
+    // on, skip the host's Reset all, so reset them here.
+    page.AlsoOnReset([defaults = page.Defaults().weatherGradeResponse] {
+        Draft().weatherGradeResponse = defaults;
+    });
 }
 
 }  // namespace fo4hdr
