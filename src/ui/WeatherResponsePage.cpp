@@ -48,14 +48,14 @@ struct ChannelText
     ChannelField channel;
 };
 
-constexpr ChannelText kLuminance{"luminance", "Luminance", "circle","advanced-luminance", "Advanced Luminance",
+constexpr ChannelText kLuminance{"luminance", "Luminance", "circle", "advanced-luminance", "Advanced Luminance",
     "luminance-base", "luminance-gain", "luminance-minimum", "luminance-maximum",
     "luminance-intercept",
     {"luminance-sunlight", "luminance-glare", "luminance-ambient", "luminance-color-change"},
     [](HdrSettings& settings) -> WeatherGradeChannel& {
         return settings.weatherGradeResponse.luminance;
     }};
-constexpr ChannelText kColor{"color", "Color", "circle","advanced-color", "Advanced Color",
+constexpr ChannelText kColor{"color", "Color", "circle", "advanced-color", "Advanced Color",
     "color-base", "color-gain", "color-minimum", "color-maximum", "color-intercept",
     {"color-sunlight", "color-glare", "color-ambient", "color-color-change"},
     [](HdrSettings& settings) -> WeatherGradeChannel& {

@@ -273,7 +273,7 @@ void AddAgxSettings(SettingsPageBuilder& page)
 }
 
 // The group names the selected tone mapper and look, such as "AgX (Punchy) Settings";
-// spektrafilm's holds only its HDR headroom, so it reads "HDR" with the HDR groups' icon.
+// spektrafilm's holds only its HDR headroom, so it reads "HDR" with Performance's HDR icon.
 void LabelToneMapperSettings(dmui::SettingsPage& page, char32_t settingsGlyph, char32_t hdrGlyph)
 {
     const auto& draft = Draft();
