@@ -248,7 +248,7 @@ function Test-Fo4HdrUtf8Bom {
         $Bytes[1] -eq 0xBB -and $Bytes[2] -eq 0xBF
 }
 
-# Binary packages carry the public licenses and notices under F4SE\FO4Isotope.
+# Binary packages carry the public licenses and notices under F4SE\Plugins\FO4Isotope, beside the DLL.
 # spektrafilm's profile license asks for its CHANGELOG to ship beside it, so
 # LICENSES\spektrafilm holds both with the CC BY-SA 4.0 text.
 function Get-Fo4HdrPackageNotices {
@@ -259,7 +259,7 @@ function Get-Fo4HdrPackageNotices {
     )
     $notices = @(
         @("THIRD_PARTY_NOTICES.md", "COPYING.GPL-3.0-or-later", "COPYING.CommonLib-Exceptions") + $licenses |
-            ForEach-Object { [pscustomobject]@{ Source = $_; Destination = "F4SE\FO4Isotope\$_" } }
+            ForEach-Object { [pscustomobject]@{ Source = $_; Destination = "F4SE\Plugins\FO4Isotope\$_" } }
     )
     $spektrafilm = @(
         "LICENSES\CC-BY-SA-4.0.txt",
@@ -268,7 +268,7 @@ function Get-Fo4HdrPackageNotices {
             ForEach-Object {
                 [pscustomobject]@{
                     Source = $_
-                    Destination = "F4SE\FO4Isotope\LICENSES\spektrafilm\" + (Split-Path $_ -Leaf)
+                    Destination = "F4SE\Plugins\FO4Isotope\LICENSES\spektrafilm\" + (Split-Path $_ -Leaf)
                 }
             }
     )

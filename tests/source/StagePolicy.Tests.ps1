@@ -211,14 +211,14 @@ function Initialize-DeploymentStage {
 $relativeFiles = @(
     'F4SE/Plugins/FO4Isotope.dll',
     'F4SE/Plugins/FO4Isotope.pdb',
-    'F4SE/FO4Isotope/THIRD_PARTY_NOTICES.md',
-    'F4SE/FO4Isotope/COPYING.GPL-3.0-or-later',
-    'F4SE/FO4Isotope/COPYING.CommonLib-Exceptions',
-    'F4SE/FO4Isotope/LICENSES/CC-BY-SA-4.0.txt',
-    'F4SE/FO4Isotope/LICENSES/MIT.txt',
-    'F4SE/FO4Isotope/LICENSES/spektrafilm/CC-BY-SA-4.0.txt',
-    'F4SE/FO4Isotope/LICENSES/spektrafilm/SPEKTRAFILM_LICENSE.txt',
-    'F4SE/FO4Isotope/LICENSES/spektrafilm/CHANGELOG.txt'
+    'F4SE/Plugins/FO4Isotope/THIRD_PARTY_NOTICES.md',
+    'F4SE/Plugins/FO4Isotope/COPYING.GPL-3.0-or-later',
+    'F4SE/Plugins/FO4Isotope/COPYING.CommonLib-Exceptions',
+    'F4SE/Plugins/FO4Isotope/LICENSES/CC-BY-SA-4.0.txt',
+    'F4SE/Plugins/FO4Isotope/LICENSES/MIT.txt',
+    'F4SE/Plugins/FO4Isotope/LICENSES/spektrafilm/CC-BY-SA-4.0.txt',
+    'F4SE/Plugins/FO4Isotope/LICENSES/spektrafilm/SPEKTRAFILM_LICENSE.txt',
+    'F4SE/Plugins/FO4Isotope/LICENSES/spektrafilm/CHANGELOG.txt'
 )
 
 try {
