@@ -653,6 +653,34 @@ void TestToneMappingResetAll()
     FO4HDR_CHECK(!sdr.ResetAllEnabled());
 }
 
+// Reset all with ACES 2, then with OpenDRT, restores only that tone mapper, every
+// OpenDRT look's settings and the look itself included.
+void TestToneMappingResetAllOtherOperators()
+{
+    using enum ProductionToneMapperAlgorithm;
+    const ToneMapperParameters defaults{};
+    TestPage page(BuildToneMappingPage);
+    auto& parameters = page.draft.toneMapperParameters;
+    page.draft.productionAlgorithm = aces2;
+    parameters.acesLookIntensity = 0.5;
+    parameters.acesShadowLift = 0.2;
+    parameters.openDrtContrast = 1.2;
+    parameters.openDrtLook = OpenDrtLook::umbra;
+    parameters.openDrtLooks[OpenDrtLookSlot(OpenDrtLook::umbra)].contrast = 1.3;
+    page.ResetAll();
+    FO4HDR_CHECK(parameters.acesLookIntensity == defaults.acesLookIntensity);
+    FO4HDR_CHECK(parameters.acesShadowLift == defaults.acesShadowLift);
+    FO4HDR_CHECK(parameters.openDrtContrast == 1.2 && parameters.openDrtLook == OpenDrtLook::umbra);
+    page.draft.productionAlgorithm = openDrt;
+    parameters.acesShadowLift = 0.2;
+    page.ResetAll();
+    FO4HDR_CHECK(page.draft.productionAlgorithm == openDrt);
+    FO4HDR_CHECK(parameters.openDrtContrast == defaults.openDrtContrast);
+    FO4HDR_CHECK(parameters.openDrtLook == OpenDrtLook::standard);
+    FO4HDR_CHECK((parameters.openDrtLooks == defaults.openDrtLooks));
+    FO4HDR_CHECK(parameters.acesShadowLift == 0.2);
+}
+
 // The Tone Mapper section's Reset restores every row it showed at the press, also
 // those its Method reset hides: the selected tone mapper's Look, spektrafilm's
 // Film and, in SDR, the selected tone mapper's Weather Response.
@@ -735,6 +763,7 @@ void TestSettingsPages()
     TestWeatherResponseDependents();
     TestResetAllReachesDisabledRows();
     TestToneMappingResetAll();
+    TestToneMappingResetAllOtherOperators();
     TestToneMapperSectionReset();
     TestResetAllReachesSwitchedRows();
 }
