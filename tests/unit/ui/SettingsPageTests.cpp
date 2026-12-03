@@ -256,11 +256,12 @@ void TestOnlyLook()
     FO4HDR_CHECK(!toneMapping.Enabled("look-unavailable"));
 }
 
-// Method's description adds a sentence that opens with the selected tone
-// mapper's name; GT7's ends at SDR white in SDR, where there is no peak.
+// Method's description adds, two lines under its own, a sentence that opens
+// with the selected tone mapper's name; GT7's ends at SDR white in SDR, where
+// there is no peak.
 void TestMethodDescriptions()
 {
-    const std::string row = "How scene colors and highlights fit the display. ";
+    const std::string row = "How scene colors and highlights fit the display.\n\n";
     for (const bool sdr : {false, true})
     {
         TestPage toneMapping(BuildToneMappingPage, sdr);
