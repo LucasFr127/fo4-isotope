@@ -376,8 +376,7 @@ double OperatorLutMaximumDeltaEItp(std::uint32_t edge) noexcept
 ToneMapperParameters OperatorLutQualificationDefaults(OperatorLutTarget target) noexcept
 {
     auto defaults = target == OperatorLutTarget::sdr ? kDefaultSdrToneMapperParameters : ToneMapperParameters{};
-    defaults.spektrafilm.whiteCorrection = false;
-    defaults.spektrafilm.blackCorrection = false;
+    defaults.spektrafilm = kSpektrafilmOwnSettings;
     return defaults;
 }
 

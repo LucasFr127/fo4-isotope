@@ -407,8 +407,8 @@ struct OperatorMeasurements
     }
 
     // Each target's own default profile qualifies size, for each AgX and OpenDRT
-    // look its own, and for each spektrafilm film and print theirs, with both
-    // scanner corrections off.
+    // look its own, and for each spektrafilm film and print spektrafilm's own
+    // settings, both scanner corrections off.
     bool MeasuresDefaults() const
     {
         auto defaultParameters = fo4hdr::test::OperatorLutQualificationDefaults(

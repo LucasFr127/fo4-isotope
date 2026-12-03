@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 #include "../UnitTestSuite.hpp"
+#include "reference/OperatorLutTestSupport.hpp"
 
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "FO4Isotope/tonemap/Spektrafilm.hpp"
@@ -272,8 +273,12 @@ constexpr std::array<FamilyAVector, 2> kFamilyA{{
     return 0.2627 * nits.red + 0.678 * nits.green + 0.0593 * nits.blue;
 }
 
-// The oracle's settings: spektrafilm's defaults with both scanner corrections on.
-constexpr SpektrafilmParameters kScanForPrint{.whiteCorrection = true, .blackCorrection = true};
+// The oracle's settings: spektrafilm's own with both scanner corrections on.
+constexpr SpektrafilmParameters kScanForPrint = [] {
+    auto settings = test::kSpektrafilmOwnSettings;
+    settings.whiteCorrection = settings.blackCorrection = true;
+    return settings;
+}();
 
 void TestOracleVectors()
 {
@@ -415,7 +420,8 @@ void TestRecommendedPrints()
 }
 
 // Every film prints on every paper: finite output in both renditions at their
-// profiles' defaults, and the HDR one's white below 1, as its gain curve needs.
+// profiles' defaults, every input above the black the scanner's correction clips
+// to, and the HDR one's white below 1, as its gain curve needs.
 void TestStockPairs()
 {
     for (std::size_t filmIndex = 0; filmIndex < kSpektrafilmFilmCount; ++filmIndex)
@@ -423,7 +429,7 @@ void TestStockPairs()
         {
             const SpektrafilmParameters parameters{.film = static_cast<SpektrafilmFilm>(filmIndex),
                 .print = static_cast<SpektrafilmPrint>(printIndex)};
-            auto sdrParameters = kScanForPrint;
+            auto sdrParameters = kDefaultSdrToneMapperParameters.spektrafilm;
             sdrParameters.film = parameters.film;
             sdrParameters.print = parameters.print;
             film::FilmModel sdr{};
@@ -432,9 +438,11 @@ void TestStockPairs()
             FO4HDR_CHECK(film::BuildFilmModel(film::OutputGamut::bt2020, true, hdr, parameters));
             for (const auto& scene : spektrafilm_oracle::kInputs)
             {
-                FO4HDR_CHECK(IsFinite(film::EvaluateFilm(sdr, scene)));
+                const auto print = film::EvaluateFilm(sdr, scene);
+                FO4HDR_CHECK(IsFinite(print) && Luminance(sdr, print) > 0.0);
                 const auto rgb = film::EvaluateFilm(hdr, scene);
-                FO4HDR_CHECK(IsFinite(rgb) && Luminance(hdr, rgb) < 1.0);
+                const double luminance = Luminance(hdr, rgb);
+                FO4HDR_CHECK(IsFinite(rgb) && luminance > 0.0 && luminance < 1.0);
             }
         }
 }
@@ -516,7 +524,7 @@ void TestControlRanges()
 }
 
 // Neutral and colored scenes through the transform at Film Exposure c against
-// the transform at 0 on the scene scaled by 2^c.
+// the base's transform, at Film Exposure b, on the scene scaled by 2^(c - b).
 void CheckScaledScene(const SpektrafilmTransform& transform,
     const SpektrafilmTransform& reference, double scale)
 {
@@ -547,7 +555,8 @@ void CheckExposureScalesScene(const ToneMapperParameters& base, double peak)
         const auto transform = CreateSpektrafilmTransform(peak, parameters);
         FO4HDR_CHECK(transform != nullptr);
         if (reference != nullptr && transform != nullptr)
-            CheckScaledScene(*transform, *reference, std::exp2(exposure));
+            CheckScaledScene(
+                *transform, *reference, std::exp2(exposure - base.spektrafilm.filmExposureEv));
     }
 }
 
@@ -573,12 +582,12 @@ void TestFilmExposureWithoutCompensation()
     }
 }
 
-// The default levels decode to the values spektrafilm computes, bit for bit.
+// spektrafilm's own levels decode to the values it computes, bit for bit.
 void TestScannerLevels()
 {
-    constexpr SpektrafilmParameters defaults{};
-    FO4HDR_CHECK(film::DecodeScannerLevel(defaults.whiteLevel) == film::data::kScannerLevels[0]);
-    FO4HDR_CHECK(film::DecodeScannerLevel(defaults.blackLevel) == film::data::kScannerLevels[1]);
+    constexpr auto own = test::kSpektrafilmOwnSettings;
+    FO4HDR_CHECK(film::DecodeScannerLevel(own.whiteLevel) == film::data::kScannerLevels[0]);
+    FO4HDR_CHECK(film::DecodeScannerLevel(own.blackLevel) == film::data::kScannerLevels[1]);
 }
 
 // The synthetic medium: mid-grey's gamma 1.28, white 0.95.
@@ -663,19 +672,21 @@ void TestFamilyAFailures()
     FO4HDR_CHECK(GainCurveFails(ev, straight, 4.0));
 }
 
-// HDR keeps the print below the knee, mid-grey at 203 times the print's 0.178,
-// and expands the rest at SpektraLab's default headroom. Neutrals rise as
-// spektrafilm's own do, which dip by up to 0.4% in the paper's toe, near
-// -8.5 EV, and by 1e-10 at its white.
+// At spektrafilm's own settings, scanned for print, HDR keeps the print below the
+// knee, mid-grey at 203 times the print's 0.178, and expands the rest at
+// SpektraLab's default headroom. Neutrals rise as spektrafilm's own do, which dip
+// by up to 0.4% in the paper's toe, near -8.5 EV, and by 1e-10 at its white.
 void TestHdrRendition()
 {
     film::FilmModel base{};
-    FO4HDR_CHECK(film::BuildFilmModel(film::OutputGamut::bt2020, true, base));
+    FO4HDR_CHECK(film::BuildFilmModel(film::OutputGamut::bt2020, true, base, kScanForPrint));
     const auto grey = film::EvaluateFilm(base, {0.184, 0.184, 0.184});
     FO4HDR_CHECK(std::abs(Luminance(base, grey) - 0.1778) <= 1e-4);
+    ToneMapperParameters parameters{};
+    parameters.spektrafilm = kScanForPrint;
     for (const double peak : {kMinimumDisplayPeakNits, 430.0, 1000.0, kMaximumDisplayPeakNits})
     {
-        const auto transform = CreateSpektrafilmTransform(peak);
+        const auto transform = CreateSpektrafilmTransform(peak, parameters);
         FO4HDR_CHECK(transform != nullptr);
         if (transform == nullptr) continue;
         const auto mapped = EvaluateSpektrafilmLutNits(*transform, {0.184, 0.184, 0.184});
@@ -818,7 +829,8 @@ void TestRanges()
     const auto white = EvaluateSpektrafilmLutNits(*sdr, {65504.0, 65504.0, 65504.0});
     FO4HDR_CHECK(white.green > 75.0 && white.green < 77.0);
     film::FilmModel model{};
-    FO4HDR_CHECK(film::BuildFilmModel(film::OutputGamut::bt709, true, model, SpektrafilmParameters{}));
+    FO4HDR_CHECK(film::BuildFilmModel(
+        film::OutputGamut::bt709, true, model, kDefaultSdrToneMapperParameters.spektrafilm));
     const auto print = film::EvaluateFilm(model, {0.184, 0.184, 0.184});
     const auto grey = EvaluateSpektrafilmLutNits(*sdr, {0.184, 0.184, 0.184});
     FO4HDR_CHECK(grey.green == kSpektrafilmSdrPeakNits * print[1]);
