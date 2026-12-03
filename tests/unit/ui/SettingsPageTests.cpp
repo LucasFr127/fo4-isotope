@@ -653,6 +653,32 @@ void TestToneMappingResetAll()
     FO4HDR_CHECK(!sdr.ResetAllEnabled());
 }
 
+// The Tone Mapper section's Reset restores every row it showed at the press, also
+// those its Method reset hides: the selected tone mapper's Look, spektrafilm's
+// Film and, in SDR, the selected tone mapper's Weather Response.
+void TestToneMapperSectionReset()
+{
+    using enum ProductionToneMapperAlgorithm;
+    const HdrSettings defaults{};
+    TestPage hdr(BuildToneMappingPage);
+    auto& parameters = hdr.draft.toneMapperParameters;
+    hdr.draft.productionAlgorithm = agX;
+    parameters.agxLook = AgxLook::punchy;
+    hdr.PressReset("tone-mapper");
+    FO4HDR_CHECK(hdr.draft.productionAlgorithm == defaults.productionAlgorithm);
+    FO4HDR_CHECK(parameters.agxLook == AgxLook::standard);
+    hdr.draft.productionAlgorithm = spektrafilm;
+    parameters.spektrafilm.film = SpektrafilmFilm::kodakVision3_500t;
+    hdr.PressReset("tone-mapper");
+    FO4HDR_CHECK(parameters.spektrafilm.film == defaults.toneMapperParameters.spektrafilm.film);
+
+    TestPage sdr(BuildToneMappingPage, true);
+    sdr.draft.productionAlgorithm = gt7;
+    OperatorWeatherResponse(sdr.draft, gt7) = false;
+    sdr.PressReset("tone-mapper");
+    FO4HDR_CHECK(sdr.draft.productionAlgorithm == native && OperatorWeatherResponse(sdr.draft, gt7));
+}
+
 // Reset all reaches the rows a switch disables: Per Hue's and Weather Response's
 // while they are off, Weather Response's Enabled while an SDR tone mapper holds it
 // on, and Print, which Auto Print disables, with the rest of spektrafilm's settings.
@@ -709,6 +735,7 @@ void TestSettingsPages()
     TestWeatherResponseDependents();
     TestResetAllReachesDisabledRows();
     TestToneMappingResetAll();
+    TestToneMapperSectionReset();
     TestResetAllReachesSwitchedRows();
 }
 

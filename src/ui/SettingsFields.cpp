@@ -7,8 +7,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdio>
+#include <iterator>
 #include <optional>
 #include <utility>
+#include <vector>
 
 namespace fo4hdr {
 namespace {
@@ -198,13 +200,15 @@ bool CategoryModified(const dmui::SettingGroup& group)
 
 void ResetCategory(const dmui::SettingGroup& group)
 {
-    for (const auto& setting : group.settings)
+    // The rows shown at the press: resetting one can hide the rows after it, as
+    // Method's reset hides the selected tone mapper's Look.
+    std::vector<dmui::SettingDescriptor> rows;
+    std::ranges::copy_if(group.settings, std::back_inserter(rows), HasRowReset);
+    for (auto& row : rows)
     {
-        if (!HasRowReset(setting)) continue;
         // The host's reset skips disabled rows; Reset all restores them too. It
         // decides from the stored value, which a row under an Auto switch shows
         // differently.
-        auto row = setting;
         row.isEnabled = {};
         row.binding.get = {};
         (void)dmui::ResetSettingToDefault(row);
