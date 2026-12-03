@@ -256,6 +256,26 @@ void TestOnlyLook()
     FO4HDR_CHECK(!toneMapping.Enabled("look-unavailable"));
 }
 
+// Method's description adds a sentence that opens with the selected tone
+// mapper's name; GT7's ends at SDR white in SDR, where there is no peak.
+void TestMethodDescriptions()
+{
+    const std::string row = "How scene colors and highlights fit the display. ";
+    for (const bool sdr : {false, true})
+    {
+        TestPage toneMapping(BuildToneMappingPage, sdr);
+        const auto& method = toneMapping.Row("method");
+        for (const auto& option : std::get<dmui::ChoiceSettingControl>(method.control).options)
+        {
+            method.binding.set(option.value);
+            FO4HDR_CHECK(method.resolveDescription().starts_with(row + option.label));
+        }
+        toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+        const auto gt7 = method.resolveDescription();
+        FO4HDR_CHECK(gt7.ends_with(sdr ? "until near SDR white." : "until near the peak."));
+    }
+}
+
 // Under hosted HDR the host owns the white levels: their rows are hidden, not
 // disabled, and Host Paper White shows instead.
 void TestHostedWhiteRows()
@@ -753,6 +773,7 @@ void TestSettingsPages()
     TestWeatherResponseStructure();
     TestOperatorGroupLabel();
     TestOnlyLook();
+    TestMethodDescriptions();
     TestHostedWhiteRows();
     TestOpenDrtRows();
     TestSpektrafilmRows();

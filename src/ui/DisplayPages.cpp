@@ -680,6 +680,39 @@ static_assert(IsSelectableSdrToneMapper(aces2) && IsSelectableSdrToneMapper(agX)
     IsSelectableSdrToneMapper(gt7) && IsSelectableSdrToneMapper(openDrt) &&
     IsSelectableSdrToneMapper(spektrafilm));
 
+constexpr auto kMethodDescription = "How scene colors and highlights fit the display.";
+
+// Method's second sentence: who made the selected tone mapper and, except for
+// Vanilla, one trait it shows at its defaults.
+[[nodiscard]] const char* ToneMapperDescription(
+    ProductionToneMapperAlgorithm algorithm, bool sdr) noexcept
+{
+    switch (algorithm)
+    {
+    case aces2:
+        return "ACES 2 is the tone mapping of the Academy's color standard for film and TV, "
+            "and keeps each color's hue as it brightens.";
+    case agX:
+        return "AgX, designed by Troy Sobotka, is Blender's default tone mapping and fades "
+            "bright colors toward white, as a camera does.";
+    case gt7:
+        return sdr ?
+            "GT7, the tone mapping Polyphony Digital made for Gran Turismo 7, keeps the "
+            "saturation of bright colors until near SDR white." :
+            "GT7, the tone mapping Polyphony Digital made for Gran Turismo 7, keeps the "
+            "saturation of bright colors until near the peak.";
+    case openDrt:
+        return "OpenDRT is Jed Smith's open-source tone mapping for DaVinci Resolve and Nuke, "
+            "with natural colors by default.";
+    case spektrafilm:
+        return "spektrafilm by Andrea Volpato simulates the colors of a film negative printed on "
+            "paper, physically based on spectral data from Kodak and Fujifilm datasheets.";
+    case native:
+        break;
+    }
+    return "Vanilla keeps the tone mapping Bethesda shipped with Fallout 4.";
+}
+
 constexpr auto kLookDescription =
     "A variant of the selected tone mapper. Each look keeps its own settings.";
 
@@ -783,13 +816,13 @@ void AddToneMapper(SettingsPageBuilder& page)
     page.Group("tone-mapper", "Tone Mapper", "vector-two");
     page.Notice(PendingOperatorNotice);
     const std::span<const ChoiceEntry<ProductionToneMapperAlgorithm>> entries{kToneMappers};
-    page.Choice<ProductionToneMapperAlgorithm>({"method", "Method", sdr ?
-        "How scene colors and highlights fit the display. Vanilla keeps the game's curve; the "
-        "others replace it." :
-        "How scene colors and highlights fit the display."},
+    page.Choice<ProductionToneMapperAlgorithm>({"method", "Method", kMethodDescription},
         [](HdrSettings& settings) -> ProductionToneMapperAlgorithm& {
             return settings.productionAlgorithm;
-        }, sdr ? entries : entries.subspan(1));
+        }, sdr ? entries : entries.subspan(1)).resolveDescription = [sdr] {
+        return std::string{kMethodDescription} + ' ' +
+            ToneMapperDescription(Draft().productionAlgorithm, sdr);
+    };
     AddLooks(page);
     AddUnavailableLook(page);
     AddFilmAndPrint(page);
