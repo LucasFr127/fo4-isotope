@@ -449,23 +449,16 @@ void DrawSettingsTable(const SettingsTable<Row, Rows, Columns>& table,
     if (changed) RequestSettingsCommit();
 }
 
-[[nodiscard]] bool DensityApplies() noexcept { return Draft().densityPercent > 0.0; }
-
+// Only a switch disables other rows. A slider never does, so the rows that shape
+// Density and Split Tone stay enabled at 0% and can be set before it moves.
 void AddDensity(SettingsPageBuilder& page)
 {
     page.Group("density", "Density", "drop-half");
     (void)AddImageControl(page, kDensity);
-    AddImageControl(page, kDensityRange).isEnabled = DensityApplies;
-    page.Toggle({"density-preserve-luminance", "Preserve Luminance",
+    (void)AddImageControl(page, kDensityRange);
+    (void)page.Toggle({"density-preserve-luminance", "Preserve Luminance",
         "Keeps each color's luminance, so Density deepens colors without darkening them."},
-        [](HdrSettings& settings) -> bool& { return settings.densityPreserveLuminance; })
-        .isEnabled = DensityApplies;
-}
-
-[[nodiscard]] bool SplitToneApplies() noexcept
-{
-    const auto& split = Draft().splitTone;
-    return split.shadowStrengthPercent > 0.0 || split.highlightStrengthPercent > 0.0;
+        [](HdrSettings& settings) -> bool& { return settings.densityPreserveLuminance; });
 }
 
 void AddSplitTone(SettingsPageBuilder& page)
@@ -476,24 +469,19 @@ void AddSplitTone(SettingsPageBuilder& page)
             [value = control.value](HdrSettings& settings) -> double& {
                 return settings.splitTone.*value;
             });
-    page.Number({"split-tone-balance", "Balance",
+    (void)page.Number({"split-tone-balance", "Balance",
         "Where the shadow tint gives way to the highlight tint. Higher values tint more "
         "of the image as shadows."},
         kSignedAdjustment,
-        [](HdrSettings& settings) -> double& { return settings.splitTone.balance; })
-        .isEnabled = SplitToneApplies;
-    page.Number({"split-tone-smoothness", "Smoothness",
+        [](HdrSettings& settings) -> double& { return settings.splitTone.balance; });
+    (void)page.Number({"split-tone-smoothness", "Smoothness",
         "How gradually the shadow tint gives way to the highlight tint."},
         kColorPercent,
-        [](HdrSettings& settings) -> double& { return settings.splitTone.smoothnessPercent; })
-        .isEnabled = SplitToneApplies;
-    page.Toggle({"split-tone-preserve-luminance", "Preserve Luminance",
+        [](HdrSettings& settings) -> double& { return settings.splitTone.smoothnessPercent; });
+    (void)page.Toggle({"split-tone-preserve-luminance", "Preserve Luminance",
         "Keeps each color's luminance, so the tints change only hue and saturation."},
-        [](HdrSettings& settings) -> bool& { return settings.splitTone.preserveLuminance; })
-        .isEnabled = SplitToneApplies;
+        [](HdrSettings& settings) -> bool& { return settings.splitTone.preserveLuminance; });
 }
-
-[[nodiscard]] bool ContrastApplies() noexcept { return Draft().contrast != 0.0; }
 
 }  // namespace
 
@@ -502,18 +490,15 @@ void BuildLuminancePage(SettingsPageBuilder& page)
     page.Status(ColorSettingsMessages);
     page.Group("exposure-contrast", "Exposure & Contrast", "circle-half");
     AddImageControls(page, kExposureContrastControls);
-    page.Toggle({"contrast-preserve-color", "Preserve Color",
+    // Enabled at Contrast 0 too: a slider disables no other row.
+    (void)page.Toggle({"contrast-preserve-color", "Preserve Color",
         "Keeps each color's hue and saturation, so Contrast changes only brightness. "
-        "Off applies Contrast to each color channel."},
-        [](HdrSettings& settings) -> bool& { return settings.contrastPreserveColor; })
-        .isEnabled = ContrastApplies;
+        "When off, Contrast applies to each color channel; Shadow and Highlight Contrast "
+        "stay on luminance."},
+        [](HdrSettings& settings) -> bool& { return settings.contrastPreserveColor; });
     AddImageControls(page, kRangeContrastControls);
     page.Group("highlights-shadows", "Highlights & Shadows", "subtract");
     AddImageControls(page, kHighlightsShadowsControls);
-    // A row Contrast disables skips the host's Reset all, so reset it here.
-    page.AlsoOnReset([preserve = page.Defaults().contrastPreserveColor] {
-        Draft().contrastPreserveColor = preserve;
-    });
 }
 
 void BuildColorsPage(SettingsPageBuilder& page)
@@ -532,18 +517,6 @@ void BuildColorsPage(SettingsPageBuilder& page)
     AddDensity(page);
     AddSplitTone(page);
     AddTableSettings(page, kColorBalanceTable, "intersect-three");
-    // Rows their parent disables skip the host's Reset all, so reset them here.
-    page.AlsoOnReset([range = page.Defaults().densityRange,
-                         densityPreserve = page.Defaults().densityPreserveLuminance,
-                         balance = page.Defaults().splitTone.balance,
-                         smoothness = page.Defaults().splitTone.smoothnessPercent,
-                         preserve = page.Defaults().splitTone.preserveLuminance] {
-        Draft().densityRange = range;
-        Draft().densityPreserveLuminance = densityPreserve;
-        Draft().splitTone.balance = balance;
-        Draft().splitTone.smoothnessPercent = smoothness;
-        Draft().splitTone.preserveLuminance = preserve;
-    });
     const auto glyph = CurrentSettingsFrame().client->ResolveIconGlyph(
         "Color Balance", "intersect-three").value_or(0);
     page.DrawAfterRows([defaults = page.Defaults().colorBalance, glyph] {

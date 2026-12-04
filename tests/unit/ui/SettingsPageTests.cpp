@@ -68,11 +68,13 @@ public:
         throw std::runtime_error("missing row " + std::string(id));
     }
 
-    // The header's Reset all, and whether it takes a press now.
+    // The header's Reset all, as the menu runs it: the page's own reset, else the
+    // host's; and whether it takes a press now.
     void ResetAll()
     {
         Activate();
-        built.page.actions.reset();
+        if (built.page.actions.reset) built.page.actions.reset();
+        else built.page.ResetToDefaults();
     }
 
     [[nodiscard]] bool ResetAllEnabled()
@@ -491,13 +493,13 @@ void TestCategoryResets()
     FO4HDR_CHECK(!output.HasReset("status") && !output.HasReset("display-info"));
     FO4HDR_CHECK(output.HasReset("presentation") && output.HasReset("brightness"));
 
-    TestPage colors(BuildColorsPage);
+    TestPage perHue(BuildPerHuePage);
     const HdrSettings defaults{};
-    colors.draft.densityRange = 40.0;
-    FO4HDR_CHECK(!colors.Enabled("density-range") && colors.ResetEnabled("density"));
-    colors.PressReset("density");
-    FO4HDR_CHECK(colors.draft.densityRange == defaults.densityRange);
-    FO4HDR_CHECK(!colors.ResetEnabled("density"));
+    perHue.draft.perHue.hueRangePercent = 70.0;
+    FO4HDR_CHECK(!perHue.Enabled("per-hue-hue-range") && perHue.ResetEnabled("selection"));
+    perHue.PressReset("selection");
+    FO4HDR_CHECK(perHue.draft.perHue.hueRangePercent == defaults.perHue.hueRangePercent);
+    FO4HDR_CHECK(!perHue.ResetEnabled("selection"));
 
     // GT7 is shown, so the reset leaves AgX's hidden rows as they are.
     TestPage toneMapping(BuildToneMappingPage);
@@ -540,30 +542,11 @@ void TestOpenDrtRows()
     }
 }
 
-// A row that depends on another stays visible and is disabled with a note while
-// that row turns it off.
+// A row that depends on a switch stays visible and is disabled while the switch
+// turns it off.
 void TestDisabledDependents()
 {
-    // Density's rows, Split Tone's Balance, Smoothness and Preserve Luminance and Per
-    // Hue's Selection are disabled without a note.
-    TestPage colors(BuildColorsPage);
-    constexpr std::string_view shaping[]{"density-range", "density-preserve-luminance",
-        "split-tone-balance", "split-tone-smoothness", "split-tone-preserve-luminance"};
-    FO4HDR_CHECK(std::ranges::none_of(shaping,
-        [&](auto id) { return colors.Enabled(id) || colors.Noted(id); }));
-    colors.draft.densityPercent = 40.0;
-    // Density enables only its own rows.
-    constexpr std::string_view densityRows[]{"density-range", "density-preserve-luminance"};
-    FO4HDR_CHECK(std::ranges::all_of(densityRows, [&](auto id) { return colors.Enabled(id); }));
-    FO4HDR_CHECK(!colors.Enabled("split-tone-balance"));
-    colors.draft.splitTone.highlightStrengthPercent = 20.0;
-    FO4HDR_CHECK(std::ranges::all_of(shaping, [&](auto id) { return colors.Enabled(id); }));
-    // Either Strength enables Balance, Smoothness and Preserve Luminance.
-    colors.draft.splitTone.highlightStrengthPercent = 0.0;
-    colors.draft.splitTone.shadowStrengthPercent = 20.0;
-    FO4HDR_CHECK(colors.Enabled("split-tone-balance") && colors.Enabled("split-tone-smoothness") &&
-        colors.Enabled("split-tone-preserve-luminance"));
-
+    // Per Hue's Strength and Selection are disabled without a note.
     TestPage perHue(BuildPerHuePage);
     constexpr std::string_view perHueRows[]{"per-hue-strength",
         "per-hue-hue-range", "per-hue-saturation-mask", "per-hue-value-mask"};
@@ -583,14 +566,28 @@ void TestDisabledDependents()
         [&](auto id) { return grade.Enabled(id) && !grade.Noted(id); }));
 }
 
-// Preserve Color is disabled without a note while Contrast is 0.
-void TestPreserveColorDependent()
+// Sliders disable no other row: Preserve Color and the rows that shape Density and
+// Split Tone stay enabled, without a note, while Contrast, Density and both strengths
+// are 0, so they can be set first; Reset all restores them.
+void TestSliderDependentsStayEnabled()
 {
     TestPage luminance(BuildLuminancePage);
-    FO4HDR_CHECK(!luminance.Enabled("contrast-preserve-color"));
-    FO4HDR_CHECK(!luminance.Noted("contrast-preserve-color"));
-    luminance.draft.contrast = -10.0;
+    luminance.draft.contrastPreserveColor = false;
     FO4HDR_CHECK(luminance.Enabled("contrast-preserve-color"));
+    luminance.ResetAll();
+    FO4HDR_CHECK((luminance.draft == HdrSettings{}));
+    TestPage colors(BuildColorsPage);
+    constexpr std::string_view shaping[]{"density-range", "density-preserve-luminance",
+        "split-tone-balance", "split-tone-smoothness", "split-tone-preserve-luminance"};
+    FO4HDR_CHECK(std::ranges::all_of(shaping,
+        [&](auto id) { return colors.Enabled(id) && !colors.Noted(id); }));
+    colors.draft.densityRange = 40.0;
+    colors.draft.densityPreserveLuminance = true;
+    colors.draft.splitTone.balance = -30.0;
+    colors.draft.splitTone.smoothnessPercent = 85.0;
+    colors.draft.splitTone.preserveLuminance = true;
+    colors.ResetAll();
+    FO4HDR_CHECK((colors.draft == HdrSettings{}));
 }
 
 // Weather Response's sliders are disabled without a note while it is off, but
@@ -635,25 +632,9 @@ void TestResetAllReachesDisabledRows()
         defaults.vanillaColorGradingLuminancePercent);
     FO4HDR_CHECK(grade.draft.colorGradingMethod == defaults.colorGradingMethod);
 
-    TestPage luminance(BuildLuminancePage);
-    luminance.draft.contrastPreserveColor = false;
-    luminance.draft.shadows = 20.0;
-    luminance.ResetAll();
-    FO4HDR_CHECK(luminance.draft.contrastPreserveColor && luminance.draft.shadows == 0.0);
-
     TestPage colors(BuildColorsPage);
-    colors.draft.densityRange = 40.0;
-    colors.draft.densityPreserveLuminance = true;
-    colors.draft.splitTone.balance = -30.0;
-    colors.draft.splitTone.smoothnessPercent = 85.0;
-    colors.draft.splitTone.preserveLuminance = true;
     colors.draft.colorBalance[0].slope = 1.2;
     colors.ResetAll();
-    FO4HDR_CHECK(colors.draft.densityRange == defaults.densityRange);
-    FO4HDR_CHECK(colors.draft.densityPreserveLuminance == defaults.densityPreserveLuminance);
-    FO4HDR_CHECK(colors.draft.splitTone.balance == defaults.splitTone.balance);
-    FO4HDR_CHECK(colors.draft.splitTone.smoothnessPercent == defaults.splitTone.smoothnessPercent);
-    FO4HDR_CHECK(colors.draft.splitTone.preserveLuminance == defaults.splitTone.preserveLuminance);
     FO4HDR_CHECK((colors.draft.colorBalance == defaults.colorBalance));
 }
 
@@ -866,7 +847,7 @@ void TestSettingsPages()
     TestSpektrafilmSectionResets();
     TestCategoryResets();
     TestDisabledDependents();
-    TestPreserveColorDependent();
+    TestSliderDependentsStayEnabled();
     TestWeatherResponseDependents();
     TestResetAllReachesDisabledRows();
     TestToneMappingResetAll();
