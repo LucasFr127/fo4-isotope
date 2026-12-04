@@ -31,8 +31,8 @@ GPL-3.0-only, without the CommonLib exceptions. The pinned API headers are
 compiled into the plugin, and the project files that compile them carry the
 same GPL-3.0-only license, without the CommonLib exceptions. See
 [GPL-3.0-only terms](LICENSES/GPL-3.0-only.txt) and the
-complete [API license](lib/commonlibf4/lib/dearmoddingui-api/LICENSE)
-retained with the dependency source.
+complete API license retained with the dependency source in
+`lib/commonlibf4/lib/dearmoddingui-api/LICENSE`.
 
 ## OpenDRT
 
