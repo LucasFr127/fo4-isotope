@@ -165,6 +165,10 @@ private:
         dmui::FieldFeedbackSeverity::kInfo;
 }
 
+// The host's icons are Phosphor private-use code points, three bytes in UTF-8;
+// every host font carries them, so one shows inside any text.
+[[nodiscard]] std::array<char, 4> IconText(char32_t glyph) noexcept;
+
 // The host's row Reset button, its icon and size, for Resets the pages draw
 // themselves: its width, and drawing it at origin; true when pressed.
 [[nodiscard]] float ResetButtonWidth() noexcept;

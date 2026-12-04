@@ -69,14 +69,6 @@ void ForEachMessage(const StatusList& messages, Visit&& visit)
                                 !dmui::IsSettingDefault(setting, setting.binding.get());
 }
 
-// The host's icons are Phosphor private-use code points, three bytes in UTF-8.
-[[nodiscard]] std::array<char, 4> IconText(char32_t glyph) noexcept
-{
-    return {static_cast<char>(0xE0 | (glyph >> 12)),
-        static_cast<char>(0x80 | ((glyph >> 6) & 0x3F)), static_cast<char>(0x80 | (glyph & 0x3F)),
-        '\0'};
-}
-
 // A category's icon centered in its box, dimmed like a collapsed heading.
 // shortcut: draws in the accent, the host's default icon color; follow the host's
 // icon color setting once the API reports it.
@@ -103,6 +95,13 @@ void DrawCategoryIcon(char32_t glyph, dmui::ui::Vec2 origin, dmui::ui::Vec2 box,
 }
 
 }  // namespace
+
+std::array<char, 4> IconText(char32_t glyph) noexcept
+{
+    return {static_cast<char>(0xE0 | (glyph >> 12)),
+        static_cast<char>(0x80 | ((glyph >> 6) & 0x3F)), static_cast<char>(0x80 | (glyph & 0x3F)),
+        '\0'};
+}
 
 SettingsFrame& CurrentSettingsFrame() noexcept { return g_frame; }
 

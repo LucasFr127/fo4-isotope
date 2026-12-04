@@ -682,7 +682,7 @@ static_assert(IsSelectableSdrToneMapper(aces2) && IsSelectableSdrToneMapper(agX)
 
 constexpr auto kMethodDescription = "How scene colors and highlights fit the display.";
 
-// Method's sentence two lines under its own: who made the selected tone mapper
+// Method's sentence below its own and a three-dots line: who made the selected tone mapper
 // and, except for Vanilla, one trait it shows at its defaults.
 [[nodiscard]] const char* ToneMapperDescription(
     ProductionToneMapperAlgorithm algorithm, bool sdr) noexcept
@@ -819,10 +819,11 @@ void AddToneMapper(SettingsPageBuilder& page)
     page.Choice<ProductionToneMapperAlgorithm>({"method", "Method", kMethodDescription},
         [](HdrSettings& settings) -> ProductionToneMapperAlgorithm& {
             return settings.productionAlgorithm;
-        }, sdr ? entries : entries.subspan(1)).resolveDescription = [sdr] {
-        return std::string{kMethodDescription} + "\n\n" +
-            ToneMapperDescription(Draft().productionAlgorithm, sdr);
-    };
+        }, sdr ? entries : entries.subspan(1)).resolveDescription =
+        [sdr, dots = IconText(DearModdingUI::FindPhosphorSlugGlyphOrZero("dots-three-outline"))] {
+            return std::string{kMethodDescription} + "\n" + dots.data() + "\n" +
+                ToneMapperDescription(Draft().productionAlgorithm, sdr);
+        };
     AddLooks(page);
     AddUnavailableLook(page);
     AddFilmAndPrint(page);
