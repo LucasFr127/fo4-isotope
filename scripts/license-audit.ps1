@@ -649,6 +649,7 @@ Assert-Fo4HdrTextContainsAll `
 -Path $noticesPath `
 -Required @(
     "CommonLibF4",
+    "Copyright (c) 2019 ryan-rsm-mckenzie",
     "commonlib-shared",
     "DearModdingUI API",
     "GPL-3.0-only",
