@@ -651,14 +651,14 @@ void TestToneMappingResetAll()
     parameters.agxContrast = 2.6;
     parameters.agxLooks[AgxLookSlot(AgxLook::punchy)].contrast = 2.3;
     parameters.gt7ToeStrength = 1.4;
-    parameters.spektrafilm.filmExposureEv = 1.0;
+    parameters.spektrafilm.filmExposureEv = 1.5;
     FO4HDR_CHECK(hdr.ResetAllEnabled());
     hdr.ResetAll();
     FO4HDR_CHECK(hdr.draft.productionAlgorithm == ProductionToneMapperAlgorithm::agX);
     FO4HDR_CHECK(parameters.agxLook == AgxLook::standard);
     FO4HDR_CHECK(parameters.agxContrast == defaults.toneMapperParameters.agxContrast);
     FO4HDR_CHECK((parameters.agxLooks == defaults.toneMapperParameters.agxLooks));
-    FO4HDR_CHECK(parameters.gt7ToeStrength == 1.4 && parameters.spektrafilm.filmExposureEv == 1.0);
+    FO4HDR_CHECK(parameters.gt7ToeStrength == 1.4 && parameters.spektrafilm.filmExposureEv == 1.5);
 
     using enum ProductionToneMapperAlgorithm;
     const auto sdrDefaults = DefaultSdrSettings();

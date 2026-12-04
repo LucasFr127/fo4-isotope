@@ -371,12 +371,11 @@ inline constexpr std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> kDefau
 // spektrafilm's per-pixel controls, one set per profile for every film and print.
 // The defaults are spektrafilm's own, except that both scanner corrections are on,
 // as its GUI's "Scan for print" sets them,
-// and that Film Exposure, Inter-Layer Inhibition, Print Exposure, Preflash
-// Exposure, Gamma Factor Fast and Black Level are set from
-// the HDR settings tuned in game. Black Level is 0.004
-// rather than their 0.001, where the black correction clipped some pairs'
-// shadows to 0. The tables are qualified at spektrafilm's own settings, both
-// corrections off.
+// and that Film Exposure, Couplers Amount, Print Exposure, Preflash Exposure,
+// Gamma Factor Fast and Black Level are set from
+// the settings tuned in game, the same in both profiles, with Black
+// Level 0.002 rather than their 0.001, further from the black correction's clip.
+// The tables are qualified at spektrafilm's own settings, both corrections off.
 struct SpektrafilmParameters
 {
     SpektrafilmFilm film{SpektrafilmFilm::kodakPortra400};
@@ -385,20 +384,20 @@ struct SpektrafilmParameters
     // replaces print, the manual choice, with the film's recommended paper. The
     // tone mapper itself reads print alone.
     bool printAuto{true};
-    double filmExposureEv{1.5};
+    double filmExposureEv{1.0};
     bool couplersEnabled{true};
-    double couplersAmount{1.0};
+    double couplersAmount{0.9};
     double sameLayerInhibition{1.0};
-    double interLayerInhibition{0.88};
+    double interLayerInhibition{1.0};
     bool printAutoCompensation{true};
-    double printExposure{1.15};
+    double printExposure{1.05};
     double printYFilterCc{};
     double printMFilterCc{};
-    double preflashExposure{0.003};
+    double preflashExposure{0.01};
     double preflashYFilterCc{};
     double preflashMFilterCc{};
     double gammaFactor{1.0};
-    double gammaFactorFast{0.8};
+    double gammaFactorFast{0.9};
     double gammaFactorSlow{1.0};
     double gammaFactorRed{1.0};
     double gammaFactorGreen{1.0};
@@ -407,7 +406,7 @@ struct SpektrafilmParameters
     bool whiteCorrection{true};
     double whiteLevel{0.98};
     bool blackCorrection{true};
-    double blackLevel{0.004};
+    double blackLevel{0.002};
     // The HDR expansion's headroom, HDR only: hdrHeadroomEv, SpektraLab's
     // default 2 stops until moved, or with hdrHeadroomAuto the display's own.
     bool hdrHeadroomAuto{};
@@ -524,8 +523,7 @@ inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
     .agxLooks = kDefaultSdrAgxLooks,
     .openDrtMiddleGrayNits = 10.3,
     .openDrtContrast = 2.0,
-    .openDrtLooks = kDefaultSdrOpenDrtLooks,
-    .spektrafilm = {.gammaFactorFast = 0.9}};
+    .openDrtLooks = kDefaultSdrOpenDrtLooks};
 
 [[nodiscard]] constexpr ToneMapperParameters ActiveToneMapperParameters(
     ProductionToneMapperAlgorithm algorithm,

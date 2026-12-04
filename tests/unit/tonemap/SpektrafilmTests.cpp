@@ -890,7 +890,7 @@ void TestOperatorTables()
     constexpr auto spektrafilm = ProductionToneMapperAlgorithm::spektrafilm;
     ToneMapperParameters parameters{};
     parameters.gt7ColorBlend = kMinimumGt7ColorBlend;
-    parameters.spektrafilm.filmExposureEv = 1.0;
+    parameters.spektrafilm.filmExposureEv = 1.5;
     ToneMapperParameters key{};
     key.spektrafilm = parameters.spektrafilm;
     const auto hdr = BuildOperatorLut(spektrafilm, 1000.0, parameters);
