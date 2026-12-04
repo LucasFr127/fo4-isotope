@@ -492,9 +492,7 @@ void BuildLuminancePage(SettingsPageBuilder& page)
     AddImageControls(page, kExposureContrastControls);
     // Enabled at Contrast 0 too: a slider disables no other row.
     (void)page.Toggle({"contrast-preserve-color", "Preserve Color",
-        "Keeps each color's hue and saturation, so Contrast changes only brightness. "
-        "When off, Contrast applies to each color channel; Shadow and Highlight Contrast "
-        "stay on luminance."},
+        "Keeps each color's hue and saturation, so Contrast changes only brightness."},
         [](HdrSettings& settings) -> bool& { return settings.contrastPreserveColor; });
     AddImageControls(page, kRangeContrastControls);
     page.Group("highlights-shadows", "Highlights & Shadows", "subtract");
