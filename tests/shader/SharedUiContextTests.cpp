@@ -1006,8 +1006,10 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
             auto* target = offscreen.rtv.Get();
             device.context->OMSetRenderTargets(1, &target, nullptr);
             {
+                // A non-zero target argument keeps this post-AA scope from seeding.
                 const ArmorUiScope scope({.owner = ArmorUiOwner::other,
-                    .threadId = GetCurrentThreadId(), .postAa = true, .hasRoot = true});
+                    .threadId = GetCurrentThreadId(), .targetArgument = 1, .postAa = true,
+                    .hasRoot = true});
                 FO4HDR_WARP_CHECK(scope.Entered());
                 device.context->Draw(3, 0);
             }
@@ -1048,7 +1050,7 @@ void VerifySharedUiContext(Device& device)
     fixture.CheckFlatMenuBindBeforeScene();
     fixture.CheckInternalTemporalContinuation();
     fixture.CheckInternalTemporalRejections();
-    for (const auto owner : {flatMenu, workshop, itemPreview, scopeMenu})
+    for (const auto owner : {flatMenu, workshop, itemPreview, scopeMenu, other})
     {
         fixture.CheckFlatMenuAdmission(owner);
         fixture.CheckFlatMenuMutations(owner);
@@ -1056,7 +1058,7 @@ void VerifySharedUiContext(Device& device)
         fixture.CheckNativeScopeGuards(owner);
     }
     // These owners submit before HUD and Flat, so each must seed for the owners after it.
-    for (const auto first : {workshop, itemPreview, scopeMenu})
+    for (const auto first : {workshop, itemPreview, scopeMenu, other})
     {
         fixture.CheckWorkshopSequence({first, flatMenu, screenSpace});
         fixture.CheckWorkshopSequence({first, hud, flatMenu, screenSpace});

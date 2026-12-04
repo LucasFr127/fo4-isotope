@@ -156,9 +156,11 @@ bool UncompositedSceneReady() noexcept
 
 bool PresentationTargetOwner(ArmorUiOwner owner) noexcept
 {
-    // Item previews draw pre-AA in vanilla; NativeScopeReady admits them only when moved post-AA.
+    // Post-AA renderers draw over the game's display-referred image, so an unidentified one
+    // seeds like Flat. NativeScopeReady requires the flag; vanilla item previews are pre-AA.
     return owner == ArmorUiOwner::flatMenu || owner == ArmorUiOwner::workshop ||
-        owner == ArmorUiOwner::itemPreview || owner == ArmorUiOwner::scopeMenu;
+        owner == ArmorUiOwner::itemPreview || owner == ArmorUiOwner::scopeMenu ||
+        owner == ArmorUiOwner::other;
 }
 
 bool SupportedOwner(const ArmorUiScopeToken& token) noexcept
