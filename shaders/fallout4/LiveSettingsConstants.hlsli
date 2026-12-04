@@ -88,17 +88,19 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     // c22-c26: the Split Tone gains, the first with Split Tone Smoothness (-1 to 1,
     // zero for the four-stop default crossover) and the second with Preserve Luminance
     // (1 when on) in their spare lanes, and Color Balance's slope, offset and power,
-    // each with a padding lane.
+    // whose spare lanes carry Shadow Saturation - 1 (zero for the 100% default),
+    // Contrast per channel (1 while Preserve Color is off) and Density's Preserve
+    // Luminance (1 when on).
     float3 Fo4HdrSplitToneShadowGain;
     float Fo4HdrSplitToneSmoothness;
     float3 Fo4HdrSplitToneHighlightGain;
     float Fo4HdrSplitTonePreserveLuminance;
     float3 Fo4HdrColorBalanceSlope;
-    float Fo4HdrColorBalanceSlopeReserved;
+    float Fo4HdrShadowSaturationChange;
     float3 Fo4HdrColorBalanceOffset;
-    float Fo4HdrColorBalanceOffsetReserved;
+    float Fo4HdrContrastPerChannel;
     float3 Fo4HdrColorBalancePower;
-    float Fo4HdrColorBalancePowerReserved;
+    float Fo4HdrDensityPreserveLuminance;
 
     // c27: Per Hue's Polar Smoothness from Hue Range, and its Saturation and Value
     // Masks, -1 to 1.

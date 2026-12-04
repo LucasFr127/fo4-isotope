@@ -33,7 +33,10 @@ constexpr std::array kExposureContrastControls{
         &HdrSettings::exposureEv,
         {kMinimumSceneExposureEv, kMaximumSceneExposureEv, "%+.2f EV", 1.0, Publish::whileDragging}},
     ImageControl{{"contrast", "Contrast", "Tonal separation around the Contrast Midpoint."},
-        &HdrSettings::contrast, kSignedAdjustment},
+        &HdrSettings::contrast, kSignedAdjustment}};
+
+// After Contrast's Preserve Color switch.
+constexpr std::array kRangeContrastControls{
     ImageControl{{"shadow-contrast", "Shadow Contrast",
         "Tonal separation in the shadows, below the Contrast Midpoint."},
         &HdrSettings::shadowContrast, kRangeContrast},
@@ -77,7 +80,10 @@ constexpr std::array kSaturationControls{
         &HdrSettings::colorBoostPercent, kColorPercent},
     ImageControl{{"highlight-saturation", "Highlight Saturation",
         "Color intensity of bright scene detail."},
-        &HdrSettings::highlightSaturationPercent, kSaturationRange}};
+        &HdrSettings::highlightSaturationPercent, kSaturationRange},
+    ImageControl{{"shadow-saturation", "Shadow Saturation",
+        "Color intensity of dark scene detail."},
+        &HdrSettings::shadowSaturationPercent, kSaturationRange}};
 
 constexpr ImageControl kDensity{{"density", "Density",
     "Deepens and darkens saturated colors, as film dye does. Grays stay the same."},
@@ -450,6 +456,10 @@ void AddDensity(SettingsPageBuilder& page)
     page.Group("density", "Density", "drop-half");
     (void)AddImageControl(page, kDensity);
     AddImageControl(page, kDensityRange).isEnabled = DensityApplies;
+    page.Toggle({"density-preserve-luminance", "Preserve Luminance",
+        "Keeps each color's luminance, so Density deepens colors without darkening them."},
+        [](HdrSettings& settings) -> bool& { return settings.densityPreserveLuminance; })
+        .isEnabled = DensityApplies;
 }
 
 [[nodiscard]] bool SplitToneApplies() noexcept
@@ -483,6 +493,8 @@ void AddSplitTone(SettingsPageBuilder& page)
         .isEnabled = SplitToneApplies;
 }
 
+[[nodiscard]] bool ContrastApplies() noexcept { return Draft().contrast != 0.0; }
+
 }  // namespace
 
 void BuildLuminancePage(SettingsPageBuilder& page)
@@ -490,8 +502,18 @@ void BuildLuminancePage(SettingsPageBuilder& page)
     page.Status(ColorSettingsMessages);
     page.Group("exposure-contrast", "Exposure & Contrast", "circle-half");
     AddImageControls(page, kExposureContrastControls);
+    page.Toggle({"contrast-preserve-color", "Preserve Color",
+        "Keeps each color's hue and saturation, so Contrast changes only brightness. "
+        "Off applies Contrast to each color channel."},
+        [](HdrSettings& settings) -> bool& { return settings.contrastPreserveColor; })
+        .isEnabled = ContrastApplies;
+    AddImageControls(page, kRangeContrastControls);
     page.Group("highlights-shadows", "Highlights & Shadows", "subtract");
     AddImageControls(page, kHighlightsShadowsControls);
+    // A row Contrast disables skips the host's Reset all, so reset it here.
+    page.AlsoOnReset([preserve = page.Defaults().contrastPreserveColor] {
+        Draft().contrastPreserveColor = preserve;
+    });
 }
 
 void BuildColorsPage(SettingsPageBuilder& page)
@@ -501,8 +523,9 @@ void BuildColorsPage(SettingsPageBuilder& page)
     AddImageControls(page, kWhiteBalanceControls);
     page.Group("saturation", "Saturation", "drop-half-bottom");
     (void)page.Choice<SaturationMethod>({"saturation-method", "Method",
-        "What Saturation, Color Boost and Highlight Saturation keep: Luminance keeps each "
-        "color's luminance; Perceptual keeps its perceived lightness and hue."},
+        "What Saturation, Color Boost, Highlight Saturation and Shadow Saturation keep: "
+        "Luminance keeps each color's luminance; Perceptual keeps its perceived lightness "
+        "and hue."},
         [](HdrSettings& settings) -> SaturationMethod& { return settings.saturationMethod; },
         std::span<const ChoiceEntry<SaturationMethod>>{kSaturationMethods});
     AddImageControls(page, kSaturationControls);
@@ -511,10 +534,12 @@ void BuildColorsPage(SettingsPageBuilder& page)
     AddTableSettings(page, kColorBalanceTable, "intersect-three");
     // Rows their parent disables skip the host's Reset all, so reset them here.
     page.AlsoOnReset([range = page.Defaults().densityRange,
+                         densityPreserve = page.Defaults().densityPreserveLuminance,
                          balance = page.Defaults().splitTone.balance,
                          smoothness = page.Defaults().splitTone.smoothnessPercent,
                          preserve = page.Defaults().splitTone.preserveLuminance] {
         Draft().densityRange = range;
+        Draft().densityPreserveLuminance = densityPreserve;
         Draft().splitTone.balance = balance;
         Draft().splitTone.smoothnessPercent = smoothness;
         Draft().splitTone.preserveLuminance = preserve;

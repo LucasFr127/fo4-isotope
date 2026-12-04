@@ -107,14 +107,16 @@ void AddPerHue(ToneMapConstants& settings)
     SetPerHueLanes(settings, prepared);
 }
 
-// Every image control on at once, with Perceptual saturation, the heaviest method, and
-// Split Tone's Preserve Luminance in the highlight gain's last lane.
+// Every image control on at once, with Perceptual saturation, the heaviest method,
+// Contrast per channel after the range contrasts, and Split Tone's and Density's
+// Preserve Luminance in the last lanes of the highlight gain and Power. Slope's last
+// lane holds Shadow Saturation at 125%.
 [[nodiscard]] ToneMapConstants AllControlsConstants()
 {
     auto settings = DefaultGradeConstants();
-    settings.colorBalanceSlope = {1.05F, 1.0F, 0.95F, 0.0F};
-    settings.colorBalanceOffset = {0.002F, 0.0F, -0.002F, 0.0F};
-    settings.colorBalancePower = {1.1F, 1.0F, 0.9F, 0.0F};
+    settings.colorBalanceSlope = {1.05F, 1.0F, 0.95F, 0.25F};
+    settings.colorBalanceOffset = {0.002F, 0.0F, -0.002F, 1.0F};
+    settings.colorBalancePower = {1.1F, 1.0F, 0.9F, 1.0F};
     settings.shadowsEv = 0.3F;
     settings.highlightsEv = -0.3F;
     settings.contrastSlope = 1.15F;

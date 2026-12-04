@@ -385,8 +385,11 @@ void SetImageControlLanes(ToneMapConstants& settings, const ImageControlChain& c
             static_cast<float>(value[2]), 0.0F};
     };
     settings.colorBalanceSlope = lane(chain.slope);
+    settings.colorBalanceSlope.alpha = static_cast<float>(chain.shadowSaturation - 1.0);
     settings.colorBalanceOffset = lane(chain.offset);
+    settings.colorBalanceOffset.alpha = chain.contrastPerChannel ? 1.0F : 0.0F;
     settings.colorBalancePower = lane(chain.power);
+    settings.colorBalancePower.alpha = chain.densityPreserveLuminance ? 1.0F : 0.0F;
     settings.contrastPivot = static_cast<float>(chain.pivot);
     settings.shadowContrastSlope = static_cast<float>(chain.shadowContrastSlope);
     settings.highlightContrastSlope = static_cast<float>(chain.highlightContrastSlope);

@@ -67,6 +67,9 @@ struct alignas(16) OperatorConstants
     // highlight gain's, which carries Preserve Luminance, 1 when on.
     std::array<float, 4> splitToneShadowGain{1.0F, 1.0F, 1.0F, 0.0F};
     std::array<float, 4> splitToneHighlightGain{1.0F, 1.0F, 1.0F, 0.0F};
+    // xyz are Color Balance's slope, offset and power. Their w lanes carry Shadow
+    // Saturation - 1, zero for the 100% default, Contrast per channel, 1 while Preserve
+    // Color is off, and Density's Preserve Luminance, 1 when on.
     std::array<float, 4> colorBalanceSlope{1.0F, 1.0F, 1.0F, 0.0F};
     std::array<float, 4> colorBalanceOffset{};
     std::array<float, 4> colorBalancePower{1.0F, 1.0F, 1.0F, 0.0F};

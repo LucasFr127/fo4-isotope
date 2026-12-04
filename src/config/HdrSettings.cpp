@@ -203,6 +203,7 @@ void DeriveColorControls(const HdrSettings& settings, HdrSettingsMath& result) n
     result.colorBoost = settings.colorBoostPercent / 100.0;
     result.densityExponent = 1.0 + settings.densityPercent / 100.0;
     result.densityRange = settings.densityRange / 100.0;
+    result.densityPreserveLuminance = settings.densityPreserveLuminance;
     const auto& split = settings.splitTone;
     result.splitTonePivot = 0.18 * std::exp2(2.0 * split.balance / 100.0);
     result.splitToneSmoothness = split.smoothnessPercent / 50.0 - 1.0;
@@ -465,6 +466,8 @@ HdrSettingsValidationError ValidateHdrImage(const HdrSettings& settings) noexcep
             HdrSettingsValidationError::saturationOutOfRange},
         {&HdrSettings::highlightSaturationPercent, kMinimumSaturationPercent,
             kMaximumSaturationPercent, HdrSettingsValidationError::highlightSaturationOutOfRange},
+        {&HdrSettings::shadowSaturationPercent, kMinimumSaturationPercent,
+            kMaximumSaturationPercent, HdrSettingsValidationError::shadowSaturationOutOfRange},
         {&HdrSettings::temperature, kMinimumImageAdjustment, kMaximumImageAdjustment,
             HdrSettingsValidationError::temperatureOutOfRange},
         {&HdrSettings::tint, kMinimumImageAdjustment, kMaximumImageAdjustment,
@@ -582,6 +585,7 @@ HdrSettingsMath DeriveHdrSettingsMath(
     result.sceneExposureMultiplier = std::exp2(settings.exposureEv);
     // The full slider range maps to a reversible one-stop contrast slope.
     result.contrastSlope = std::exp2(settings.contrast / 100.0);
+    result.contrastPerChannel = !settings.contrastPreserveColor;
     result.shadowContrastSlope = std::exp2(settings.shadowContrast / 100.0);
     result.highlightContrastSlope = std::exp2(settings.highlightContrast / 100.0);
     result.contrastPivot = 0.18 * std::exp2(settings.contrastMidpointEv);
@@ -592,6 +596,7 @@ HdrSettingsMath DeriveHdrSettingsMath(
         settings.shadows / 100.0 * kMaximumSelectiveExposureEv;
     result.saturationScale = settings.saturationPercent / 100.0;
     result.highlightSaturationScale = settings.highlightSaturationPercent / 100.0;
+    result.shadowSaturationScale = settings.shadowSaturationPercent / 100.0;
     // The grade methods run at full strength; Grade Luminance and Color share it out.
     const auto grade = EffectiveGrade(settings);
     const auto anyGrade = grade.luminancePercent > 0.0 || grade.colorPercent > 0.0;
@@ -624,9 +629,9 @@ HdrSettings DefaultSdrSettings() noexcept
 
 bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
 {
-    // Contrast Midpoint, the Saturation method, Density Range, the Split Tone hues,
-    // Balance, Smoothness and Preserve Luminance only shape another control, so alone
-    // they change nothing.
+    // Contrast Midpoint, Preserve Color, the Saturation method, Density Range, the Split
+    // Tone hues, Balance, Smoothness and both Preserve Luminance switches only shape
+    // another control, so alone they change nothing.
     const auto& split = settings.splitTone;
     const std::array neutral{
         settings.productionAlgorithm == ProductionToneMapperAlgorithm::native,
@@ -635,7 +640,8 @@ bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
         settings.shadowContrast == 0.0, settings.highlightContrast == 0.0,
         settings.blacks == 0.0, settings.highlights == 0.0,
         settings.shadows == 0.0, settings.saturationPercent == 100.0,
-        settings.highlightSaturationPercent == 100.0, settings.temperature == 0.0, settings.tint == 0.0,
+        settings.highlightSaturationPercent == 100.0, settings.shadowSaturationPercent == 100.0,
+        settings.temperature == 0.0, settings.tint == 0.0,
         settings.colorBoostPercent == 0.0, settings.densityPercent == 0.0,
         split.shadowStrengthPercent == 0.0, split.highlightStrengthPercent == 0.0,
         settings.colorBalance == HdrSettings{}.colorBalance,

@@ -123,11 +123,13 @@ void CheckSdrEditsWithoutEffect(const HdrSettings& sdr)
     auto midpoint = sdr;
     midpoint.contrastMidpointEv = 1.0;
     FO4HDR_CHECK(SdrSceneControlsNeutral(midpoint));
-    // The Saturation method, Density Range, the Split Tone hues, Balance, Smoothness and
-    // Preserve Luminance only shape a neutral control here.
+    // Preserve Color, the Saturation method, Density Range, the Split Tone hues, Balance,
+    // Smoothness and both Preserve Luminance switches only shape a neutral control here.
     auto shaping = sdr;
+    shaping.contrastPreserveColor = false;
     shaping.saturationMethod = SaturationMethod::perceptual;
     shaping.densityRange = 50.0;
+    shaping.densityPreserveLuminance = true;
     shaping.splitTone.shadowHueDegrees = 90.0;
     shaping.splitTone.balance = -40.0;
     shaping.splitTone.smoothnessPercent = 20.0;
@@ -204,6 +206,7 @@ void TestSdrProfileDefaults()
              Edit{[](HdrSettings& s) { s.shadows = 1.0; }},
              Edit{[](HdrSettings& s) { s.saturationPercent = 101.0; }},
              Edit{[](HdrSettings& s) { s.highlightSaturationPercent = 99.0; }},
+             Edit{[](HdrSettings& s) { s.shadowSaturationPercent = 101.0; }},
              Edit{[](HdrSettings& s) { s.temperature = 1.0; }},
              Edit{[](HdrSettings& s) { s.tint = -1.0; }},
              Edit{[](HdrSettings& s) {
@@ -499,7 +502,7 @@ void TestDefaultSettingsMath()
     const auto derived = DeriveHdrSettingsMath(defaults);
     FO4HDR_CHECK(test::Approx(
         derived.sceneExposureMultiplier, 1.0, 1.0e-15));
-    FO4HDR_CHECK(derived.contrastSlope == 1.0);
+    FO4HDR_CHECK(derived.contrastSlope == 1.0 && !derived.contrastPerChannel);
     FO4HDR_CHECK(derived.shadowContrastSlope == 1.0);
     FO4HDR_CHECK(derived.highlightContrastSlope == 1.0);
     FO4HDR_CHECK(derived.contrastPivot == 0.18);
@@ -507,7 +510,7 @@ void TestDefaultSettingsMath()
     FO4HDR_CHECK(derived.highlightsEv == 0.0);
     FO4HDR_CHECK(derived.shadowsEv == 0.0);
     FO4HDR_CHECK(derived.saturationScale == 1.0);
-    FO4HDR_CHECK(derived.highlightSaturationScale == 1.0);
+    FO4HDR_CHECK(derived.highlightSaturationScale == 1.0 && derived.shadowSaturationScale == 1.0);
     FO4HDR_CHECK(derived.vanillaColorGradingBlend == 1.0);
     FO4HDR_CHECK(derived.gradeLuminanceRemoval == 0.0);
     FO4HDR_CHECK(derived.gradeColorRemoval == 0.0);
@@ -522,7 +525,8 @@ void TestDefaultSettingsMath()
     const HdrSettingsMath neutral{};
     FO4HDR_CHECK(derived.saturationMethod == SaturationMethod::luminance);
     FO4HDR_CHECK(derived.colorBoost == 0.0 && derived.densityExponent == 1.0);
-    FO4HDR_CHECK(derived.densityRange == 0.0 && derived.splitTonePivot == 0.18);
+    FO4HDR_CHECK(derived.densityRange == 0.0 && !derived.densityPreserveLuminance);
+    FO4HDR_CHECK(derived.splitTonePivot == 0.18);
     FO4HDR_CHECK(derived.splitToneSmoothness == 0.0 && !derived.splitTonePreserveLuminance);
     FO4HDR_CHECK(derived.splitToneShadowGain == neutral.splitToneShadowGain);
     FO4HDR_CHECK(derived.splitToneHighlightGain == neutral.splitToneHighlightGain);
@@ -541,12 +545,14 @@ void TestColorControlsMath()
     colors.colorBoostPercent = 40.0;
     colors.densityPercent = 100.0;
     colors.densityRange = -50.0;
+    colors.densityPreserveLuminance = true;
     colors.splitTone = {0.0, 100.0, 120.0, 50.0, 50.0, 75.0, true};
     colors.colorBalance[1] = {0.02, 1.5, 0.75};
     const auto math = DeriveHdrSettingsMath(colors);
     FO4HDR_CHECK(math.saturationMethod == SaturationMethod::perceptual);
     FO4HDR_CHECK(math.colorBoost == 0.4 && math.densityExponent == 2.0);
-    FO4HDR_CHECK(math.densityRange == -0.5 && math.splitTonePivot == 0.36);
+    FO4HDR_CHECK(math.densityRange == -0.5 && math.densityPreserveLuminance);
+    FO4HDR_CHECK(math.splitTonePivot == 0.36);
     FO4HDR_CHECK(math.splitToneSmoothness == 0.5 && math.splitTonePreserveLuminance);
     constexpr std::array<double, 3> luma{0.212500006, 0.715399981, 0.0720999986};
     const auto luminance = [&luma](const std::array<double, 3>& gain) {
@@ -592,6 +598,7 @@ void TestAdjustedSettingsMath()
     HdrSettings adjusted{};
     adjusted.exposureEv = 4.0;
     adjusted.contrast = 100.0;
+    adjusted.contrastPreserveColor = false;
     adjusted.shadowContrast = -100.0;
     adjusted.highlightContrast = 100.0;
     adjusted.contrastMidpointEv = 1.0;
@@ -600,6 +607,7 @@ void TestAdjustedSettingsMath()
     adjusted.shadows = -50.0;
     adjusted.saturationPercent = 0.0;
     adjusted.highlightSaturationPercent = 150.0;
+    adjusted.shadowSaturationPercent = 25.0;
     adjusted.vanillaColorGradingLuminancePercent = 25.0;
     adjusted.vanillaColorGradingColorPercent = 0.0;
     adjusted.fallbackGradeLuminancePercent = 25.0;
@@ -607,7 +615,7 @@ void TestAdjustedSettingsMath()
     adjusted.bloomStrengthPercent = 50.0;
     const auto adjustedMath = DeriveHdrSettingsMath(adjusted);
     FO4HDR_CHECK(adjustedMath.sceneExposureMultiplier == 16.0);
-    FO4HDR_CHECK(adjustedMath.contrastSlope == 2.0);
+    FO4HDR_CHECK(adjustedMath.contrastSlope == 2.0 && adjustedMath.contrastPerChannel);
     FO4HDR_CHECK(adjustedMath.shadowContrastSlope == 0.5);
     FO4HDR_CHECK(adjustedMath.highlightContrastSlope == 2.0);
     FO4HDR_CHECK(adjustedMath.contrastPivot == 0.36);
@@ -616,6 +624,7 @@ void TestAdjustedSettingsMath()
     FO4HDR_CHECK(adjustedMath.shadowsEv == -1.0);
     FO4HDR_CHECK(adjustedMath.saturationScale == 0.0);
     FO4HDR_CHECK(adjustedMath.highlightSaturationScale == 1.5);
+    FO4HDR_CHECK(adjustedMath.shadowSaturationScale == 0.25);
     FO4HDR_CHECK(adjustedMath.vanillaColorGradingBlend == 1.0);
     FO4HDR_CHECK(adjustedMath.gradeLuminanceRemoval == 0.75);
     FO4HDR_CHECK(adjustedMath.gradeColorRemoval == 1.0);
@@ -938,6 +947,11 @@ void TestColorControlsValidation()
     for (const auto& [edit, expected] : {
              Case{[](HdrSettings& s) { s.saturationMethod = static_cast<SaturationMethod>(7); },
                  Error::unsupportedSaturationMethod},
+             Case{[](HdrSettings& s) { s.shadowSaturationPercent = 200.01; },
+                 Error::shadowSaturationOutOfRange},
+             Case{[](HdrSettings& s) {
+                 s.shadowSaturationPercent = std::numeric_limits<double>::quiet_NaN();
+             }, Error::shadowSaturationOutOfRange},
              Case{[](HdrSettings& s) { s.colorBoostPercent = 100.01; },
                  Error::colorBoostOutOfRange},
              Case{[](HdrSettings& s) { s.densityPercent = -0.01; }, Error::densityOutOfRange},

@@ -43,21 +43,9 @@ void ApplyChainColorBalance(NativeGradeRgb &color, const ImageControlChain &chai
     return 2.0 * (t * t * t - t * t * t * t / 2.0) + std::max(stops - 3.0, 0.0);
 }
 
-// The range contrasts' slope blend, then Contrast, as one scale on luminance; one more
-// scalar keeps the largest channel within FP16.
-void ApplyChainContrast(NativeGradeRgb &color, const ImageControlChain &chain)
+// Past FP16's largest value, one more scalar brings the largest channel down to it.
+void BoundChain(NativeGradeRgb &color)
 {
-    const double luminance = ImageControlLuminance(color);
-    if (!(luminance > 0.0))
-        return;
-    const double pivot = chain.pivot;
-    const bool ranged = chain.shadowContrastSlope != 1.0 || chain.highlightContrastSlope != 1.0;
-    const double stops = std::log2(std::max(luminance / pivot, ranged ? 1.0e-24 : 1.0e-12));
-    const double shaped = stops + (chain.highlightContrastSlope - 1.0) * ChainRangeExtent(stops) -
-                          (chain.shadowContrastSlope - 1.0) * ChainRangeExtent(-stops);
-    const double contrasted = pivot * std::exp2(shaped * chain.contrastSlope);
-    for (auto &channel : color)
-        channel *= contrasted / luminance;
     const double largest = std::max({color[0], color[1], color[2]});
     if (largest > 65504.0)
         for (auto &channel : color)
@@ -65,11 +53,51 @@ void ApplyChainContrast(NativeGradeRgb &color, const ImageControlChain &chain)
     ContainChain(color);
 }
 
-// Saturation around luminance, bounded so a boost drives no channel negative.
+[[nodiscard]] bool ChainRanged(const ImageControlChain &chain)
+{
+    return chain.shadowContrastSlope != 1.0 || chain.highlightContrastSlope != 1.0;
+}
+
+// The range contrasts' slope blend, then the given contrast slope, as one scale on
+// luminance.
+void ApplyChainLuminanceContrast(NativeGradeRgb &color, const ImageControlChain &chain,
+                                 double slope)
+{
+    const double luminance = ImageControlLuminance(color);
+    if (!(luminance > 0.0))
+        return;
+    const double floor = ChainRanged(chain) ? 1.0e-24 : 1.0e-12;
+    const double stops = std::log2(std::max(luminance / chain.pivot, floor));
+    const double shaped = stops + (chain.highlightContrastSlope - 1.0) * ChainRangeExtent(stops) -
+                          (chain.shadowContrastSlope - 1.0) * ChainRangeExtent(-stops);
+    const double contrasted = chain.pivot * std::exp2(shaped * slope);
+    for (auto &channel : color)
+        channel *= contrasted / luminance;
+    BoundChain(color);
+}
+
+// Contrast on luminance, or per channel: the range contrasts stay on luminance and
+// Contrast raises each channel's ratio to the pivot to its slope.
+void ApplyChainContrast(NativeGradeRgb &color, const ImageControlChain &chain)
+{
+    const bool perChannel = chain.contrastPerChannel && chain.contrastSlope != 1.0;
+    if (!perChannel || ChainRanged(chain))
+        ApplyChainLuminanceContrast(color, chain, perChannel ? 1.0 : chain.contrastSlope);
+    if (!perChannel)
+        return;
+    for (auto &channel : color)
+        channel = chain.pivot * std::pow(channel / chain.pivot, chain.contrastSlope);
+    BoundChain(color);
+}
+
+// Saturation around luminance, with Shadow Saturation fading in as the largest channel
+// falls from 0.18 to 0.18 / 16, bounded so a boost drives no channel negative.
 void ApplyChainSaturation(NativeGradeRgb &color, const ImageControlChain &chain)
 {
     const double luminance = ImageControlLuminance(color);
-    double scale = chain.saturation;
+    const double stops = std::log2(std::max({color[0], color[1], color[2], 1.0e-6}));
+    const double shadows = 1.0 - ChainSmoothStep(std::log2(0.18 / 16.0), std::log2(0.18), stops);
+    double scale = chain.saturation * (1.0 + (chain.shadowSaturation - 1.0) * shadows);
     for (const double channel : color)
         if (scale > 1.0 && channel < luminance)
             scale = std::min(scale, luminance / std::max(luminance - channel, 1.0e-6));
@@ -77,13 +105,21 @@ void ApplyChainSaturation(NativeGradeRgb &color, const ImageControlChain &chain)
         channel = luminance + (channel - luminance) * scale;
 }
 
+// Density, then with Preserve Luminance the input's luminance back.
 void ApplyChainDensity(NativeGradeRgb &color, const ImageControlChain &chain)
 {
     const double largest = std::max({color[0], color[1], color[2]});
     if (!(largest > 0.0))
         return;
+    const double luminance = ImageControlLuminance(color);
     for (auto &channel : color)
         channel = largest * std::pow(std::max(channel / largest, 0.0), chain.densityExponent);
+    if (!chain.densityPreserveLuminance)
+        return;
+    const double deepened = ImageControlLuminance(color);
+    for (auto &channel : color)
+        channel *= luminance / deepened;
+    BoundChain(color);
 }
 
 void ApplyChainSplitTone(NativeGradeRgb &color, const ImageControlChain &chain)
@@ -96,9 +132,11 @@ void ApplyChainSplitTone(NativeGradeRgb &color, const ImageControlChain &chain)
         color[channel] *= std::lerp(chain.splitToneShadowGain[channel], chain.splitToneHighlightGain[channel],
                                     highlight);
     const double toned = ImageControlLuminance(color);
-    if (chain.splitTonePreserveLuminance && toned > 0.0)
-        for (auto &channel : color)
-            channel *= luminance / toned;
+    if (!chain.splitTonePreserveLuminance || !(toned > 0.0))
+        return;
+    for (auto &channel : color)
+        channel *= luminance / toned;
+    BoundChain(color);
 }
 
 // A setting as the shaders' float lane holds it.
@@ -120,6 +158,7 @@ ImageControlChain CombinedImageControlChain()
     chain.highlightContrastSlope = LaneValue(std::exp2(-0.25));
     chain.contrastSlope = LaneValue(std::exp2(0.2));
     chain.saturation = 1.25;
+    chain.shadowSaturation = 1.5;
     chain.densityExponent = 1.5;
     chain.splitTonePivot = LaneValue(0.18 * std::exp2(0.4));
     chain.splitToneSmoothness = 0.5;

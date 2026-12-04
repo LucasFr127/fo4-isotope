@@ -157,6 +157,7 @@ enum class SettingField : std::size_t
     measurePerformance,
     videoWhiteNits,
     contrast,
+    contrastPreserveColor,
     shadowContrast,
     highlightContrast,
     contrastMidpointEv,
@@ -165,12 +166,14 @@ enum class SettingField : std::size_t
     shadows,
     saturation,
     highlightSaturation,
+    shadowSaturation,
     temperature,
     tint,
     saturationMethod,
     colorBoost,
     density,
     densityRange,
+    densityPreserveLuminance,
     splitToneShadowHue,
     splitToneShadowStrength,
     splitToneHighlightHue,
@@ -551,8 +554,9 @@ constexpr SettingKey kSettingKeys[]{
         "# Exposure: -4 to 4 EV.",
         "# No ColorGradingMethod or ColorGradingCurve: they apply only to HDR."},
     {"Image", "Contrast", SettingField::contrast, SettingProfile::shared,
-        "# -100 to 100, except ContrastMidpointEV: -3 to 3 EV, and Saturation and\n"
-        "# HighlightSaturation: 0 to 200 percent."},
+        "# -100 to 100, except ContrastPreserveColor: 0 or 1, ContrastMidpointEV: -3 to 3 EV,\n"
+        "# and Saturation, HighlightSaturation and ShadowSaturation: 0 to 200 percent."},
+    {"Image", "ContrastPreserveColor", SettingField::contrastPreserveColor, SettingProfile::shared},
     {"Image", "ShadowContrast", SettingField::shadowContrast, SettingProfile::shared},
     {"Image", "HighlightContrast", SettingField::highlightContrast, SettingProfile::shared},
     {"Image", "ContrastMidpointEV", SettingField::contrastMidpointEv, SettingProfile::shared},
@@ -561,14 +565,18 @@ constexpr SettingKey kSettingKeys[]{
     {"Image", "Shadows", SettingField::shadows, SettingProfile::shared},
     {"Image", "Saturation", SettingField::saturation, SettingProfile::shared},
     {"Image", "HighlightSaturation", SettingField::highlightSaturation, SettingProfile::shared},
+    {"Image", "ShadowSaturation", SettingField::shadowSaturation, SettingProfile::shared},
     {"Image", "Temperature", SettingField::temperature, SettingProfile::shared},
     {"Image", "Tint", SettingField::tint, SettingProfile::shared},
     {"Image", "SaturationMethod", SettingField::saturationMethod, SettingProfile::shared,
         "# SaturationMethod: Luminance or Perceptual. ColorBoost and Density: 0 to 100\n"
-        "# percent; DensityRange: -100 (darks) to 100 (brights)."},
+        "# percent; DensityRange: -100 (darks) to 100 (brights);\n"
+        "# DensityPreserveLuminance: 0 or 1."},
     {"Image", "ColorBoost", SettingField::colorBoost, SettingProfile::shared},
     {"Image", "Density", SettingField::density, SettingProfile::shared},
     {"Image", "DensityRange", SettingField::densityRange, SettingProfile::shared},
+    {"Image", "DensityPreserveLuminance", SettingField::densityPreserveLuminance,
+        SettingProfile::shared},
     {"Image", "SplitToneShadowHue", SettingField::splitToneShadowHue, SettingProfile::shared,
         "# Split Tone hues: 0 to 360 degrees; strengths and Smoothness: 0 to 100 percent;\n"
         "# Balance: -100 to 100; PreserveLuminance: 0 or 1."},
@@ -879,13 +887,16 @@ enum class RenderPass : std::uint8_t
     return found == std::end(targets) ? nullptr : found->value;
 }
 
-// The Colors page's Color Boost, Density, Split Tone and Color Balance.
+// The Colors page's saturations, Color Boost, Density, Split Tone and Color Balance.
 [[nodiscard]] double* ColorNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
     auto& split = configuration.splitTone;
     auto& [red, green, blue] = configuration.colorBalance;
     struct Target { SettingField key; double* value; };
     const Target targets[]{
+        {SettingField::saturation, &configuration.saturationPercent},
+        {SettingField::highlightSaturation, &configuration.highlightSaturationPercent},
+        {SettingField::shadowSaturation, &configuration.shadowSaturationPercent},
         {SettingField::colorBoost, &configuration.colorBoostPercent},
         {SettingField::density, &configuration.densityPercent},
         {SettingField::densityRange, &configuration.densityRange},
@@ -928,8 +939,6 @@ enum class RenderPass : std::uint8_t
         {SettingField::blacks, &configuration.blacks},
         {SettingField::highlights, &configuration.highlights},
         {SettingField::shadows, &configuration.shadows},
-        {SettingField::saturation, &configuration.saturationPercent},
-        {SettingField::highlightSaturation, &configuration.highlightSaturationPercent},
         {SettingField::temperature, &configuration.temperature},
         {SettingField::tint, &configuration.tint},
         {SettingField::perHueStrength, &configuration.perHue.strengthPercent},
@@ -1093,6 +1102,7 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::perHueMagentaBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
     {SettingField::saturation, {kMinimumSaturationPercent, kMaximumSaturationPercent}},
     {SettingField::highlightSaturation, {kMinimumSaturationPercent, kMaximumSaturationPercent}},
+    {SettingField::shadowSaturation, {kMinimumSaturationPercent, kMaximumSaturationPercent}},
     {SettingField::colorBoost, {kMinimumColorPercent, kMaximumColorPercent}},
     {SettingField::density, {kMinimumColorPercent, kMaximumColorPercent}},
     {SettingField::splitToneShadowHue, {0.0, kMaximumHueDegrees}},
@@ -1145,6 +1155,8 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
         {SettingField::weatherEnabled, &profile.weatherGradeResponse.enabled},
         {SettingField::perHueEnabled, &profile.perHue.enabled},
         {SettingField::splitTonePreserveLuminance, &profile.splitTone.preserveLuminance},
+        {SettingField::contrastPreserveColor, &profile.contrastPreserveColor},
+        {SettingField::densityPreserveLuminance, &profile.densityPreserveLuminance},
         {SettingField::aces2WeatherResponse, &OperatorWeatherResponse(profile, aces2)},
         {SettingField::agxWeatherResponse, &OperatorWeatherResponse(profile, agX)},
         {SettingField::gt7WeatherResponse, &OperatorWeatherResponse(profile, gt7)},

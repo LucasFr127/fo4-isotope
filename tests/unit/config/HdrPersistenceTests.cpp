@@ -41,7 +41,8 @@ void CheckRewrittenOutput(const std::string& rewritten, const std::string& bomRe
     for (const auto* line : {"ToeStrength=1.4", "ShoulderStart=0.52", "ColorBlend=0.3"})
         FO4HDR_CHECK(HasIniLine(gt7, line));
     const auto image = IniSection(rewritten, "Image");
-    for (const auto* line : {"ExposureEV=0.25", "Contrast=-20", "Blacks=-40"})
+    for (const auto* line : {"ExposureEV=0.25", "Contrast=-20", "ContrastPreserveColor=0",
+             "Blacks=-40", "ShadowSaturation=130", "DensityPreserveLuminance=1"})
         FO4HDR_CHECK(HasIniLine(image, line));
 }
 
@@ -62,6 +63,9 @@ void CheckRewrittenRoundTrip(const HdrSettings& settings, const HdrInterfaceSett
     FO4HDR_CHECK(test::Approx(reloadedRewrite.value.sceneExposureMultiplier,
         std::exp2(settings.exposureEv), 1.0e-15));
     FO4HDR_CHECK(reloadedRewrite.value.blacks == settings.blacks);
+    FO4HDR_CHECK(reloadedRewrite.value.contrastPreserveColor == settings.contrastPreserveColor);
+    FO4HDR_CHECK(reloadedRewrite.value.shadowSaturationPercent == settings.shadowSaturationPercent);
+    FO4HDR_CHECK(reloadedRewrite.value.densityPreserveLuminance == settings.densityPreserveLuminance);
     FO4HDR_CHECK(reloadedRewrite.value.fallbackGradeLuminancePercent ==
         settings.fallbackGradeLuminancePercent);
     FO4HDR_CHECK(reloadedRewrite.value.fallbackGradeColorPercent ==
@@ -257,7 +261,10 @@ void CheckSdrProfileRewrite()
     auto sdr = DefaultSdrSettings();
     sdr.exposureEv = -0.5;
     sdr.contrast = 15.0;
+    sdr.contrastPreserveColor = false;
     sdr.highlightSaturationPercent = 70.0;
+    sdr.shadowSaturationPercent = 140.0;
+    sdr.densityPreserveLuminance = true;
     sdr.bloomStrengthPercent = 60.0;
     sdr.perHue.enabled = true;
     sdr.perHue.regions[3].saturationPercent = 80.0;
@@ -287,8 +294,9 @@ void CheckSdrProfileRewrite()
     // The SDR shoulder minimum survives the saved 0.001 precision.
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrGT7"), "ShoulderStart=0.216"));
     const auto image = IniSection(saved, "SdrImage");
-    for (const auto* line :
-         {"ExposureEV=-0.5", "Contrast=15", "HighlightSaturation=70", "SplitTonePreserveLuminance=1"})
+    for (const auto* line : {"ExposureEV=-0.5", "Contrast=15", "ContrastPreserveColor=0",
+             "HighlightSaturation=70", "ShadowSaturation=140", "DensityPreserveLuminance=1",
+             "SplitTonePreserveLuminance=1"})
         FO4HDR_CHECK(HasIniLine(image, line));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrEffects"), "BloomStrength=60"));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrPerHue"), "Enabled=1"));
@@ -308,6 +316,21 @@ void CheckSdrProfileRewrite()
         "SdrImage");
     FO4HDR_CHECK(HasIniLine(existing, "ExposureEV=-0.5"));
     FO4HDR_CHECK(!existing.contains("\r\nColorGradingMethod=") && !existing.contains("ThirdParty"));
+}
+
+// Shadow Saturation clamps to Saturation's 0 to 200 percent in both profiles, and a
+// malformed Preserve Color keeps its default, on.
+void CheckImageKeyRepairs()
+{
+    constexpr std::string_view outside =
+        "\n[Image]\nShadowSaturation=200.01\n[SdrImage]\nShadowSaturation=-1\n";
+    const auto parsed = ParseWith(outside);
+    FO4HDR_CHECK(parsed.valid && parsed.value.shadowSaturationPercent == kMaximumSaturationPercent);
+    FO4HDR_CHECK(parsed.value.sdrSettings.shadowSaturationPercent == kMinimumSaturationPercent);
+    FO4HDR_CHECK(ExtraRepairs(outside, ConfigurationRepairKind::clamped) == 2);
+    constexpr std::string_view malformed = "\n[Image]\nContrastPreserveColor=7\n";
+    FO4HDR_CHECK(ParseWith(malformed).value.contrastPreserveColor);
+    FO4HDR_CHECK(ExtraRepairs(malformed, ConfigurationRepairKind::defaulted) == 1);
 }
 
 void TestSettingsPersistenceRewrite()
@@ -335,7 +358,10 @@ void TestSettingsPersistenceRewrite()
     settings.videoWhiteNits = 220.0;
     settings.exposureEv = 0.25;
     settings.contrast = -20.0;
+    settings.contrastPreserveColor = false;
     settings.blacks = -40.0;
+    settings.shadowSaturationPercent = 130.0;
+    settings.densityPreserveLuminance = true;
     settings.fallbackGradeLuminancePercent = 65.0;
     settings.fallbackGradeColorPercent = 35.0;
     settings.bloomStrengthPercent = 75.0;
@@ -357,6 +383,7 @@ void TestSettingsPersistenceRewrite()
     CheckRewrittenRetiredInterface(settings, interfaceSettings);
     CheckRewrittenMigration(settings, interfaceSettings);
     CheckSdrProfileRewrite();
+    CheckImageKeyRepairs();
     CheckRewrittenHdrRequest(settings, interfaceSettings, original);
     CheckGeneratedHdrRequest();
     settings.colorGradingMethod = static_cast<ColorGradingMethod>(0xFF);

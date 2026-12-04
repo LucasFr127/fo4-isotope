@@ -135,7 +135,7 @@ void TestExpectedDefaultConfiguration()
 void TestReleasedConfigurationUpgrade()
 {
     // [General] HostedPresentation, [Performance] RenderPrecision, the AgX Punchy look,
-    // ACES 2's Shadow Lift, the three contrast keys, the Colors page's 20 keys,
+    // ACES 2's Shadow Lift, the four contrast keys, the Colors page's 22 keys,
     // Per Hue's three Selection keys and OpenDRT came after 1.3.2, so every
     // released INI adds them: Look and ShadowLift in both profiles and Punchy's
     // section, its SDR twin without ShoulderPower, the contrast, Colors and
@@ -150,7 +150,7 @@ void TestReleasedConfigurationUpgrade()
     // mappers' own.
     auto upgradeRepairs = RepairCounts{};
     upgradeRepairs[static_cast<std::size_t>(added)] =
-        2 + 2 + 2 + 11 + 6 + 40 + 6 + 7 + 2 + 6 * 9 + 2 * 27 + 2;
+        2 + 2 + 2 + 11 + 8 + 44 + 6 + 7 + 2 + 6 * 9 + 2 * 27 + 2;
     upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4 + 5;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =

@@ -5,8 +5,8 @@
 
 namespace fo4hdr::tests::gpu {
 
-// Color Balance, the range contrasts and Contrast, Density, Saturation by luminance and
-// Split Tone, with the controls left out at their defaults.
+// Color Balance, the range contrasts and Contrast, Density, Saturation and Shadow
+// Saturation by luminance and Split Tone, with the controls left out at their defaults.
 struct ImageControlChain
 {
     NativeGradeRgb slope{1, 1, 1};
@@ -16,8 +16,12 @@ struct ImageControlChain
     double shadowContrastSlope{1};
     double highlightContrastSlope{1};
     double contrastSlope{1};
+    // Preserve Color off: Contrast takes each channel.
+    bool contrastPerChannel{};
     double saturation{1};
+    double shadowSaturation{1};
     double densityExponent{1};
+    bool densityPreserveLuminance{};
     double splitTonePivot{0.18};
     // -1 to 1: the crossover spans 4 * 2^smoothness stops.
     double splitToneSmoothness{};

@@ -242,6 +242,8 @@ struct ToneMapConstants
     Float4 splitToneShadowGain{1.0F, 1.0F, 1.0F, 0.0F};
     // alpha carries Preserve Luminance, 1 when on.
     Float4 splitToneHighlightGain{1.0F, 1.0F, 1.0F, 0.0F};
+    // The alphas carry Shadow Saturation - 1, zero for 100%, Contrast per channel, 1
+    // while Preserve Color is off, and Density's Preserve Luminance, 1 when on.
     Float4 colorBalanceSlope{1.0F, 1.0F, 1.0F, 0.0F};
     Float4 colorBalanceOffset{};
     Float4 colorBalancePower{1.0F, 1.0F, 1.0F, 0.0F};

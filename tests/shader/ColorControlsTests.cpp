@@ -75,6 +75,33 @@ constexpr std::array kPivotCases{
     PivotCase{2.0F, 3.0F, {4.23852616e-05, 0.000678164186, 0.0108506233, 0.043402493,
         0.173609972, 0.694439888, 11.1110382, 177.776611}}};
 
+// FP16-exact colors, one with an empty channel.
+constexpr std::array<Float4, kWidth> kChannelContrastInputs{{
+    {1, 0.5F, 0, 1}, {0.5F, 0.25F, 0.125F, 1}, {0.0625F, 0.125F, 0.25F, 1}, {2, 1, 0.25F, 1},
+    {0.03125F, 0.0234375F, 0.015625F, 1}, {4, 3, 6, 1}, {0.25F, 0.75F, 0.0625F, 1},
+    {0.1875F, 0.0078125F, 0.375F, 1}}};
+
+struct ChannelContrastCase
+{
+    float contrast;
+    float pivotEv;
+    std::array<NativeGradeRgb, kWidth> expected;
+};
+
+// OpenColorIO 2.5.2 GradingPrimaryTransform, GRADING_LIN, master contrast and pivot,
+// applied to kChannelContrastInputs: its linear contrast takes each channel.
+const std::array kChannelContrastCases{
+    ChannelContrastCase{1.5F, 0.5F,
+        {{{1.98199904, 0.700742126, 0}, {0.700742126, 0.24774988, 0.0875927657},
+            {0.030968735, 0.0875927657, 0.24774988}, {5.60593605, 1.98199904, 0.24774988},
+            {0.0109490938, 0.0071116183, 0.00387109118}, {15.8559895, 10.2987318, 29.1291981},
+            {0.24774988, 1.28734148, 0.030968735}, {0.160917684, 0.00136863673, 0.455143601}}}},
+    ChannelContrastCase{0.75F, -1.0F,
+        {{{0.547719538, 0.325677514, 0}, {0.325677514, 0.193648115, 0.115144417},
+            {0.0684649423, 0.115144417, 0.193648115}, {0.921155512, 0.547719538, 0.193648115},
+            {0.0407096893, 0.0328088477, 0.0242060144}, {1.54918492, 1.24853134, 2.09976625},
+            {0.193648115, 0.441423357, 0.0684649423}, {0.156066433, 0.0143930521, 0.262470782}}}}};
+
 struct ColorTarget
 {
     Device& device;
@@ -188,23 +215,42 @@ void CheckColorBalance(const ColorTarget& target)
     }
 }
 
-// Contrast around the Contrast Midpoint matches OpenColorIO's linear contrast on gray.
+// Contrast around the Contrast Midpoint matches OpenColorIO's linear contrast on gray,
+// on luminance and, with Preserve Color off, on each channel.
 void CheckContrastPivot(const ColorTarget& target)
 {
     std::array<Float4, kWidth> grays{};
     for (std::size_t i = 0; i < kWidth; ++i)
         grays[i] = {kPivotGrays[i], kPivotGrays[i], kPivotGrays[i], 1.0F};
     for (const auto& test : kPivotCases)
+        for (const float perChannel : {0.0F, 1.0F})
+        {
+            auto settings = ImageOnlySettings();
+            settings.contrastSlope = test.contrast;
+            settings.contrastPivot = 0.18F * std::exp2(test.pivotEv);
+            settings.colorBalanceOffset.alpha = perChannel;
+            const auto row = RenderColorRow(target, grays, settings);
+            for (std::size_t i = 0; i < kWidth; ++i)
+            {
+                const double expected = test.expected[i];
+                CheckPixelNear({"pivot", i}, row.actual[i], {expected, expected, expected}, 3.0e-5);
+            }
+        }
+}
+
+// With Preserve Color off, Contrast on colors matches OpenColorIO's linear contrast on
+// each channel, and an empty channel stays empty.
+void CheckChannelContrast(const ColorTarget& target)
+{
+    for (const auto& test : kChannelContrastCases)
     {
         auto settings = ImageOnlySettings();
         settings.contrastSlope = test.contrast;
         settings.contrastPivot = 0.18F * std::exp2(test.pivotEv);
-        const auto row = RenderColorRow(target, grays, settings);
+        settings.colorBalanceOffset.alpha = 1.0F;
+        const auto row = RenderColorRow(target, kChannelContrastInputs, settings);
         for (std::size_t i = 0; i < kWidth; ++i)
-        {
-            const double expected = test.expected[i];
-            CheckPixelNear({"pivot", i}, row.actual[i], {expected, expected, expected}, 3.0e-5);
-        }
+            CheckPixelNear({"channel contrast", i}, row.actual[i], test.expected[i], 3.0e-5);
     }
 }
 
@@ -349,9 +395,9 @@ void CheckSplitTone(const ColorTarget& target, bool preserveLuminance)
     }
 }
 
-// The Saturation method, Density Range, the Split Tone pivot, Smoothness and Preserve
-// Luminance alone leave every control neutral, so the default bypass returns the scene
-// exactly.
+// The Saturation method, Density Range, the Split Tone pivot and Smoothness, both
+// Preserve Luminance switches and Preserve Color alone leave every control neutral, so
+// the default bypass returns the scene exactly.
 void CheckShapingAloneIsExact(const ColorTarget& target)
 {
     auto settings = ImageOnlySettings();
@@ -360,6 +406,8 @@ void CheckShapingAloneIsExact(const ColorTarget& target)
     settings.splitTonePivot = 0.5F;
     settings.splitToneShadowGain.alpha = 0.5F;
     settings.splitToneHighlightGain.alpha = 1.0F;
+    settings.colorBalanceOffset.alpha = 1.0F;
+    settings.colorBalancePower.alpha = 1.0F;
     const auto row = RenderColorRow(target, kCdlInputs, settings);
     for (std::size_t i = 0; i < kWidth; ++i)
         FO4HDR_WARP_CHECK(row.actual[i] == row.source[i]);
@@ -491,6 +539,30 @@ void CheckPerceptualColorBoost(const ColorTarget& target)
     }
 }
 
+// Under Perceptual, Shadow Saturation scales Oklab chroma by its band's share of the
+// setting, all of it below 0.18 / 16 and none from 0.18, and keeps lightness and hue.
+void CheckPerceptualShadowSaturation(const ColorTarget& target)
+{
+    constexpr std::array<Float4, kWidth> inputs{{
+        {0.0078125F, 0.001953125F, 0.00390625F, 1}, {0.00390625F, 0.005859375F, 0.001953125F, 1},
+        {0.03125F, 0.015625F, 0.0078125F, 1}, {0.046875F, 0.03125F, 0.015625F, 1},
+        {0.09375F, 0.03125F, 0.0625F, 1}, {0.1875F, 0.09375F, 0.046875F, 1},
+        {0.5F, 0.25F, 0.125F, 1}, {0.25F, 0.0625F, 0.125F, 1}}};
+    constexpr double shadowSaturation = 0.5;
+    auto settings = ImageOnlySettings();
+    settings.saturationMethod = 1U;
+    settings.colorBalanceSlope.alpha = static_cast<float>(shadowSaturation - 1.0);
+    const auto row = RenderColorRow(target, inputs, settings);
+    for (std::size_t i = 0; i < kWidth; ++i)
+    {
+        const auto& source = row.source[i];
+        const double stops = std::log2(*std::ranges::max_element(source));
+        const double t = std::clamp((stops - std::log2(0.18 / 16.0)) / 4.0, 0.0, 1.0);
+        const double scale = 1.0 + (shadowSaturation - 1.0) * (1.0 - t * t * (3.0 - 2.0 * t));
+        CheckPerceptualPixel(source, row.actual[i], scale, {2.0e-5, 1.0e-3, 1.0e-3});
+    }
+}
+
 // Color Balance, the contrasts, Density, Saturation and Split Tone together match the
 // double model of the shaders' order on each grade pass.
 void CheckCombinedOrder(const ColorTarget& target, std::string_view pass)
@@ -505,6 +577,44 @@ void CheckCombinedOrder(const ColorTarget& target, std::string_view pass)
     const auto row = RenderColorRow(target, inputs, settings);
     for (std::size_t i = 0; i < kWidth; ++i)
         CheckPixelNear({pass, i}, row.actual[i], ApplyImageControlChain(row.source[i], chain), 5.0e-5);
+}
+
+// Contrast per channel, alone and after the range contrasts, Shadow Saturation at both
+// ends, Density with Preserve Luminance, and the whole chain with both switches match
+// the double model, from black to FP16's largest value.
+void CheckSwitchedChains(const ColorTarget& target, std::string_view pass)
+{
+    constexpr std::array<Float4, kWidth> inputs{{
+        {0.5F, 0.25F, 0.125F, 1}, {0.0625F, 0.125F, 0.25F, 1}, {0, 0, 0, 1},
+        {0.03125F, 0.0234375F, 0.015625F, 1}, {0.0078125F, 0, 0.00390625F, 1}, {4, 2, 3, 1},
+        {12, 6, 0, 1}, {30000, 20000, 65504, 1}}};
+    ImageControlChain perChannel{};
+    perChannel.contrastSlope = 1.5;
+    perChannel.contrastPerChannel = true;
+    auto rangedPerChannel = perChannel;
+    rangedPerChannel.contrastSlope = 0.75;
+    rangedPerChannel.shadowContrastSlope = 1.25;
+    rangedPerChannel.highlightContrastSlope = 0.875;
+    ImageControlChain grayShadows{};
+    grayShadows.shadowSaturation = 0.0;
+    ImageControlChain vividShadows{};
+    vividShadows.shadowSaturation = 2.0;
+    ImageControlChain density{};
+    density.densityExponent = 2.0;
+    density.densityPreserveLuminance = true;
+    auto combined = CombinedImageControlChain();
+    combined.contrastPerChannel = true;
+    combined.densityPreserveLuminance = true;
+    for (const auto& chain :
+        {perChannel, rangedPerChannel, grayShadows, vividShadows, density, combined})
+    {
+        auto settings = ImageOnlySettings();
+        SetImageControlLanes(settings, chain);
+        const auto row = RenderColorRow(target, inputs, settings);
+        for (std::size_t i = 0; i < kWidth; ++i)
+            CheckPixelNear({pass, i}, row.actual[i],
+                ApplyImageControlChain(row.source[i], chain), 5.0e-5);
+    }
 }
 
 // Eight quarter-stop steps of one color's luminance, the first at 2^(first/4).
@@ -644,11 +754,13 @@ void CheckLargeValues(const ColorTarget& target)
 {
     HdrSettings values{};
     values.contrast = 20.0;
+    values.contrastPreserveColor = false;
     values.highlights = -20.0;
     values.shadows = 30.0;
     values.blacks = 15.0;
     values.saturationPercent = 120.0;
     values.highlightSaturationPercent = 80.0;
+    values.shadowSaturationPercent = 60.0;
     values.temperature = 25.0;
     values.tint = -10.0;
     values.bloomStrengthPercent = 50.0;
@@ -659,6 +771,7 @@ void CheckLargeValues(const ColorTarget& target)
     values.colorBoostPercent = 35.0;
     values.densityPercent = 45.0;
     values.densityRange = -60.0;
+    values.densityPreserveLuminance = true;
     values.splitTone = {.shadowHueDegrees = 200.0, .shadowStrengthPercent = 50.0,
         .highlightHueDegrees = 50.0, .highlightStrengthPercent = 30.0, .balance = 20.0,
         .smoothnessPercent = 70.0, .preserveLuminance = true};
@@ -682,11 +795,14 @@ void CheckLargeValues(const ColorTarget& target)
 }
 
 // Each scalar color lane and the value it must hold.
-[[nodiscard]] std::array<std::pair<float, double>, 23> ScalarLanes(
+[[nodiscard]] std::array<std::pair<float, double>, 26> ScalarLanes(
     const OperatorConstants& packed, const HdrSettingsMath& math, const PerHuePrepared& perHue)
 {
     return {{
         {packed.contrastSlope, math.contrastSlope},
+        {packed.colorBalanceOffset[3], math.contrastPerChannel ? 1.0 : 0.0},
+        {packed.colorBalanceSlope[3], math.shadowSaturationScale - 1.0},
+        {packed.colorBalancePower[3], math.densityPreserveLuminance ? 1.0 : 0.0},
         {packed.highlightsEv, math.highlightsEv},
         {packed.shadowsEv, math.shadowsEv},
         {packed.blacksStrength, math.blacksStrength},
@@ -751,6 +867,10 @@ void CheckRendererPacking()
     values.vanillaColorGradingColorPercent = 0.0;
     FO4HDR_WARP_CHECK(BuildOperatorSettings(values, packed) &&
         packed.vanillaColorGradingStrength == 0.0F);
+    // Preserve Color on, with Density's Preserve Luminance still on, tells their lanes apart.
+    values.contrastPreserveColor = true;
+    FO4HDR_WARP_CHECK(BuildOperatorSettings(values, packed) &&
+        packed.colorBalanceOffset[3] == 0.0F && packed.colorBalancePower[3] == 1.0F);
 }
 
 }  // namespace
@@ -765,22 +885,27 @@ void VerifyColorControls(Device& device, ID3D11VertexShader* vertexShader,
     const ColorTarget target{device, vertexShader, shader.Get(), sceneSampler, output};
     CheckColorBalance(target);
     CheckContrastPivot(target);
+    CheckChannelContrast(target);
     CheckPerceptualSaturation(target);
     CheckPerceptualBound(target);
     CheckPerceptualEdgeReduction(target);
     CheckColorBoost(target);
     CheckPerceptualColorBoost(target);
+    CheckPerceptualShadowSaturation(target);
     CheckDensity(target);
     CheckSplitTone(target, false);
     CheckSplitTone(target, true);
     CheckShapingAloneIsExact(target);
     CheckLargeValues(target);
     CheckCombinedOrder(target, "combined RGB Ratio");
+    CheckSwitchedChains(target, "switched RGB Ratio");
     CheckDensityBeforeSaturation(target);
     CheckPerHueHomogeneity(target);
     // Affine at 0% grade skips its LUT and runs the same controls.
     const auto affine = CreatePixelShader(gpu, fo4hdr::generated::kAffineGrade);
-    CheckCombinedOrder({device, vertexShader, affine.Get(), sceneSampler, output}, "combined Affine");
+    const ColorTarget affineTarget{device, vertexShader, affine.Get(), sceneSampler, output};
+    CheckCombinedOrder(affineTarget, "combined Affine");
+    CheckSwitchedChains(affineTarget, "switched Affine");
 }
 
 }  // namespace fo4hdr::tests::gpu

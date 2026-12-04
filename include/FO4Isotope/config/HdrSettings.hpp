@@ -592,6 +592,8 @@ struct HdrSettings
     double videoWhiteNits{kDefaultVideoWhiteNits};
     double exposureEv{kDefaultProductionSceneExposureEv};
     double contrast{};
+    // Off applies Contrast to each color channel instead of to luminance.
+    bool contrastPreserveColor{true};
     double shadowContrast{};
     double highlightContrast{};
     double contrastMidpointEv{};
@@ -599,8 +601,9 @@ struct HdrSettings
     double highlights{};
     double shadows{};
     double saturationPercent{100.0};
-    // Saturation of bright highlights; it shares Saturation's range.
+    // Saturation of bright highlights and of dark detail; both share Saturation's range.
     double highlightSaturationPercent{100.0};
+    double shadowSaturationPercent{100.0};
     double temperature{};
     double tint{};
     SaturationMethod saturationMethod{SaturationMethod::luminance};
@@ -608,6 +611,8 @@ struct HdrSettings
     double densityPercent{};
     // -100 limits Density to the darks, 100 to the brights.
     double densityRange{};
+    // On, Density gives each deepened color its input's luminance back.
+    bool densityPreserveLuminance{};
     SplitToneSettings splitTone{};
     std::array<ColorBalanceChannelSettings, kColorBalanceChannelCount> colorBalance{};
     PerHueSettings perHue{};
@@ -715,6 +720,7 @@ enum class HdrSettingsValidationError : std::uint8_t
     shadowsOutOfRange,
     saturationOutOfRange,
     highlightSaturationOutOfRange,
+    shadowSaturationOutOfRange,
     temperatureOutOfRange,
     tintOutOfRange,
     unsupportedSaturationMethod,
@@ -734,6 +740,8 @@ struct HdrSettingsMath
 {
     double sceneExposureMultiplier{1.0};
     double contrastSlope{1.0};
+    // Contrast applies to each color channel: Preserve Color is off.
+    bool contrastPerChannel{};
     double shadowContrastSlope{1.0};
     double highlightContrastSlope{1.0};
     // Contrast Midpoint's pivot for Contrast and both range contrasts.
@@ -743,6 +751,7 @@ struct HdrSettingsMath
     double shadowsEv{};
     double saturationScale{1.0};
     double highlightSaturationScale{1.0};
+    double shadowSaturationScale{1.0};
     // 1 while Grade Luminance or Grade Color is above 0: the grade methods then
     // run at full strength, and the removals below share the grade out.
     double vanillaColorGradingBlend{1.0};
@@ -762,6 +771,8 @@ struct HdrSettingsMath
     double densityExponent{1.0};
     // -1 to 1: how far Density Range limits Density to the darks or the brights.
     double densityRange{};
+    // The deepened color takes back its input's luminance.
+    bool densityPreserveLuminance{};
     // Where the shadow tint gives way to the highlight tint, and over how many stops:
     // 4 * 2^smoothness, with smoothness from -1 to 1.
     double splitTonePivot{0.18};

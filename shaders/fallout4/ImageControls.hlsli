@@ -174,10 +174,23 @@ float3 Fo4HdrApplyTonalControls(float3 color)
         const float pivot = Fo4HdrContrastPivot;
         const bool ranged = Fo4HdrShadowContrastSlope != 1.0f ||
             Fo4HdrHighlightContrastSlope != 1.0f;
+        // With Preserve Color off, the range contrasts stay on luminance and Contrast
+        // takes each channel, as OpenColorIO GradingPrimary's linear contrast does: a
+        // gray comes out the same, while a color's channel ratios are raised to the
+        // slope, so more Contrast also saturates. A zero channel stays zero.
+        const bool perChannel = Fo4HdrContrastPerChannel != 0.0f && Fo4HdrContrastSlope != 1.0f;
         float shaped = log2(max(luminance / pivot, ranged ? 1.0e-24f : 1.0e-12f));
         [branch] if (ranged)
             shaped = Fo4HdrRangeContrastStops(shaped);
-        color = Fo4HdrSetLuminance(color, pivot * exp2(shaped * Fo4HdrContrastSlope));
+        [branch] if (!perChannel)
+            color = Fo4HdrSetLuminance(color, pivot * exp2(shaped * Fo4HdrContrastSlope));
+        else
+        {
+            [branch] if (ranged)
+                color = Fo4HdrSetLuminance(color, pivot * exp2(shaped));
+            color = Fo4HdrScaleLuminance(
+                pivot * exp2(Fo4HdrContrastSlope * log2(color / pivot)), 1.0f);
+        }
     }
     return color;
 }
@@ -312,8 +325,8 @@ float Fo4HdrColorBoostFactor(float3 color)
     return 1.0f + Fo4HdrColorBoost * (1.0f - saturation);
 }
 
-// Saturation, Highlight Saturation and Color Boost make one scale; the Saturation
-// method applies it.
+// Saturation, Highlight Saturation, Shadow Saturation and Color Boost make one scale;
+// the Saturation method applies it.
 float3 Fo4HdrApplySaturation(float3 color)
 {
     const float luminance = dot(color, kBt709Luma);
@@ -323,6 +336,11 @@ float3 Fo4HdrApplySaturation(float3 color)
     const float largest = max(color.r, max(color.g, color.b));
     float scale = Fo4HdrSaturation * lerp(1.0f,
         Fo4HdrHighlightSaturation, smoothstep(1.0f, 4.0f, largest));
+    // Shadow Saturation fades in as the largest channel falls through the Shadows band,
+    // from 0.18 to 0.18 / 16, measured as Highlight Saturation measures.
+    [branch] if (Fo4HdrShadowSaturationChange != 0.0f)
+        scale *= 1.0f + Fo4HdrShadowSaturationChange * (1.0f - smoothstep(
+            kFo4HdrShadowMaskStartStops, kFo4HdrShadowMaskEndStops, log2(max(largest, 1.0e-6f))));
     [branch] if (Fo4HdrColorBoost != 0.0f)
         scale *= Fo4HdrColorBoostFactor(color);
     float3 result = color;
@@ -348,14 +366,20 @@ float3 Fo4HdrApplyDensity(float3 color)
     float3 result = color;
     [branch] if (largest > 0.0f)
     {
+        const float luminance = dot(color, kBt709Luma);
         float exponent = Fo4HdrDensityExponent;
         [branch] if (Fo4HdrDensityRange != 0.0f)
         {
-            const float brights = Fo4HdrBrightMask(dot(color, kBt709Luma), kFo4HdrImagePivot);
+            const float brights = Fo4HdrBrightMask(luminance, kFo4HdrImagePivot);
             const float selected = Fo4HdrDensityRange > 0.0f ? brights : 1.0f - brights;
             exponent = lerp(1.0f, exponent, lerp(1.0f, selected, abs(Fo4HdrDensityRange)));
         }
         result = largest * pow(max(color / largest, 0.0f), exponent);
+        // Preserve Luminance gives the deepened color its input's luminance back, as
+        // RenoDX's correct::Luminance() does. The largest channel keeps its value, so
+        // the deepened luminance stays above zero.
+        [branch] if (Fo4HdrDensityPreserveLuminance != 0.0f)
+            result = Fo4HdrSetLuminance(result, luminance);
     }
     return result;
 }
@@ -381,8 +405,9 @@ float3 Fo4HdrApplySplitTone(float3 color)
     return toned;
 }
 
-// The Saturation method, Density Range, the Split Tone pivot, Smoothness and Preserve
-// Luminance only shape another control, so they are left out.
+// The Saturation method, Density Range, the Split Tone pivot and Smoothness, both
+// Preserve Luminance switches and Preserve Color only shape another control, so they
+// are left out.
 bool Fo4HdrColorControlsAreNeutral()
 {
     return Fo4HdrColorBoost == 0.0f && Fo4HdrDensityExponent == 1.0f &&
@@ -398,6 +423,7 @@ bool Fo4HdrOtherImageControlsAreNeutral()
         Fo4HdrHighlightContrastSlope == 1.0f &&
         Fo4HdrSaturation == 1.0f &&
         Fo4HdrHighlightSaturation == 1.0f &&
+        Fo4HdrShadowSaturationChange == 0.0f &&
         all(Fo4HdrColorAdaptationRow0 == float4(1.0f, 0.0f, 0.0f, 0.0f)) &&
         all(Fo4HdrColorAdaptationRow1 == float4(0.0f, 1.0f, 0.0f, 0.0f)) &&
         all(Fo4HdrColorAdaptationRow2 == float4(0.0f, 0.0f, 1.0f, 0.0f)) &&

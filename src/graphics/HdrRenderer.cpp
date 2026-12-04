@@ -354,7 +354,8 @@ namespace {
 }
 
 // The Colors page: the Saturation method, Color Boost, Density, Split Tone and
-// Color Balance.
+// Color Balance, whose spare lanes carry Shadow Saturation, Preserve Color and
+// Density's Preserve Luminance.
 void SetColorLanes(const HdrSettingsMath& math, OperatorConstants& settings) noexcept
 {
     settings.saturationMethod = static_cast<std::uint32_t>(math.saturationMethod);
@@ -367,8 +368,11 @@ void SetColorLanes(const HdrSettingsMath& math, OperatorConstants& settings) noe
     settings.splitToneHighlightGain = OperatorColorVector(math.splitToneHighlightGain);
     settings.splitToneHighlightGain[3] = math.splitTonePreserveLuminance ? 1.0F : 0.0F;
     settings.colorBalanceSlope = OperatorColorVector(math.colorBalanceSlope);
+    settings.colorBalanceSlope[3] = static_cast<float>(math.shadowSaturationScale - 1.0);
     settings.colorBalanceOffset = OperatorColorVector(math.colorBalanceOffset);
+    settings.colorBalanceOffset[3] = math.contrastPerChannel ? 1.0F : 0.0F;
     settings.colorBalancePower = OperatorColorVector(math.colorBalancePower);
+    settings.colorBalancePower[3] = math.densityPreserveLuminance ? 1.0F : 0.0F;
 }
 
 // Per Hue's regions and Selection, and the Fallback Grade removals in its planes'
