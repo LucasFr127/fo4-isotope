@@ -536,7 +536,7 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
         return HdrSettingsValidationError::perHueOutOfRange;
     const std::array gradingPercents{settings.vanillaColorGradingLuminancePercent,
         settings.vanillaColorGradingColorPercent, settings.fallbackGradeLuminancePercent,
-        settings.fallbackGradeColorPercent};
+        settings.fallbackGradeColorPercent, settings.spektrafilmGradeSharePercent};
     if (!std::ranges::all_of(gradingPercents, InGradingRange))
         return HdrSettingsValidationError::vanillaColorGradingOutOfRange;
     if (!ValidateWeatherGradeResponseSettings(settings.weatherGradeResponse))
@@ -593,11 +593,11 @@ HdrSettingsMath DeriveHdrSettingsMath(
     result.saturationScale = settings.saturationPercent / 100.0;
     result.highlightSaturationScale = settings.highlightSaturationPercent / 100.0;
     // The grade methods run at full strength; Grade Luminance and Color share it out.
-    const auto anyGrade = settings.vanillaColorGradingLuminancePercent > 0.0 ||
-        settings.vanillaColorGradingColorPercent > 0.0;
+    const auto grade = EffectiveGrade(settings);
+    const auto anyGrade = grade.luminancePercent > 0.0 || grade.colorPercent > 0.0;
     result.vanillaColorGradingBlend = anyGrade ? 1.0 : 0.0;
-    result.gradeLuminanceRemoval = 1.0 - settings.vanillaColorGradingLuminancePercent / 100.0;
-    result.gradeColorRemoval = 1.0 - settings.vanillaColorGradingColorPercent / 100.0;
+    result.gradeLuminanceRemoval = 1.0 - grade.luminancePercent / 100.0;
+    result.gradeColorRemoval = 1.0 - grade.colorPercent / 100.0;
     const auto fallback = EffectiveFallbackGrade(settings);
     result.fallbackGradeLuminanceRemoval = 1.0 - fallback.luminancePercent / 100.0;
     result.fallbackGradeColorRemoval = 1.0 - fallback.colorPercent / 100.0;
@@ -645,9 +645,10 @@ bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
 
 bool SdrGradeControlsNeutral(const HdrSettings& settings) noexcept
 {
-    // With the response off, the Fallback Grade does not count.
-    const std::array neutral{settings.vanillaColorGradingLuminancePercent == 100.0,
-        settings.vanillaColorGradingColorPercent == 100.0,
+    // With the response off, the Fallback Grade does not count. The grade as it
+    // applies decides: below 100%, spektrafilm's Grade Share lowers a saved 100%.
+    const auto grade = EffectiveGrade(settings);
+    const std::array neutral{grade.luminancePercent == 100.0, grade.colorPercent == 100.0,
         !EffectiveWeatherGradeResponse(settings).enabled};
     return std::ranges::find(neutral, false) == neutral.end();
 }

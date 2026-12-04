@@ -310,6 +310,18 @@ void TestAutoPrintRequests()
     FO4HDR_CHECK(OperatorLutParameters(settings).spektrafilm == SpektrafilmParameters{});
 }
 
+// Grade Share is no table setting: moving it keeps both targets' table key, so it
+// applies without a rebuild.
+void TestGradeShareKeepsTable()
+{
+    HdrSettings halved{};
+    halved.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
+    auto full = halved;
+    full.spektrafilmGradeSharePercent = 100.0;
+    for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr})
+        FO4HDR_CHECK(OperatorLutContentMatches(OperatorLutKeyFor(halved, target), OperatorLutKeyFor(full, target)));
+}
+
 // An AgX look's table publishes only at that look's own edge, not at Standard's.
 void TestAgxLookTableEdges()
 {

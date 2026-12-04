@@ -623,6 +623,10 @@ struct HdrSettings
     // by algorithm, turns the weather response on while that operator replaces
     // the SDR curve. Vanilla's is unused: Vanilla follows Enabled.
     std::array<bool, kProductionToneMapperAlgorithmCount> sdrOperatorWeatherResponse{};
+    // Grade Share, in each profile: the share of Grade Luminance and Grade Color kept
+    // while spektrafilm is selected. Outside toneMapperParameters, so moving it never
+    // rebuilds the tone mapper's table.
+    double spektrafilmGradeSharePercent{50.0};
     bool operator==(const HdrSettings&) const = default;
 };
 
@@ -658,6 +662,23 @@ struct HdrSettings
 {
     if (!EffectiveWeatherGradeResponse(settings).enabled) return {};
     return {settings.fallbackGradeLuminancePercent, settings.fallbackGradeColorPercent};
+}
+
+// The share of Grade Luminance and Grade Color that applies: spektrafilm's Grade
+// Share while it is selected, else all of them.
+[[nodiscard]] constexpr double GradeShare(const HdrSettings& settings) noexcept
+{
+    return settings.productionAlgorithm == ProductionToneMapperAlgorithm::spektrafilm ?
+        settings.spektrafilmGradeSharePercent / 100.0 : 1.0;
+}
+
+// Grade Luminance and Grade Color as they apply. The shader multiplies them by each
+// scene's weather response or Fallback Grade, so their share is every scene's share.
+[[nodiscard]] constexpr ResolvedLutGrade EffectiveGrade(const HdrSettings& settings) noexcept
+{
+    const auto share = GradeShare(settings);
+    return {settings.vanillaColorGradingLuminancePercent * share,
+        settings.vanillaColorGradingColorPercent * share};
 }
 
 // Interface policy is intentionally separate from HdrSettings: it publishes no

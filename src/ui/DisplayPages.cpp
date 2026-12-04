@@ -842,8 +842,21 @@ void AddToneMapper(SettingsPageBuilder& page)
     }
 }
 
-// The selected tone mapper's settings, every look's and its SDR Weather Response
-// included, back at the profile's defaults; Method stays.
+// Grade Share ends the Tone Mapper section, after SDR's Weather Response switch. Like
+// Grade Luminance and Grade Color, it changes only constants, so it publishes while dragged.
+void AddGradeShare(SettingsPageBuilder& page)
+{
+    page.Number({"spektrafilm-grade-share", "Grade Share",
+        "The share of Grade Luminance and Grade Color kept while spektrafilm is selected. "
+        "100% keeps them in full."},
+        {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent, "%.0f%%", 1.0,
+            Publish::whileDragging},
+        [](HdrSettings& settings) -> double& { return settings.spektrafilmGradeSharePercent; })
+        .isVisible = SpektrafilmSelected;
+}
+
+// The selected tone mapper's settings, every look's, its SDR Weather Response and
+// spektrafilm's Grade Share included, back at the profile's defaults; Method stays.
 void ResetSelectedToneMapper(const HdrSettings& defaults)
 {
     auto& draft = Draft();
@@ -878,6 +891,7 @@ void ResetSelectedToneMapper(const HdrSettings& defaults)
         break;
     case spektrafilm:
         parameters.spektrafilm = initial.spektrafilm;
+        draft.spektrafilmGradeSharePercent = defaults.spektrafilmGradeSharePercent;
         break;
     case native:
         return;
@@ -956,6 +970,7 @@ void BuildToneMappingPage(SettingsPageBuilder& page)
         [defaults = page.Defaults()] { ResetSelectedToneMapper(defaults); },
         [] { return Draft().productionAlgorithm != native; });
     AddToneMapper(page);
+    AddGradeShare(page);
     AddToneMapperSettings(page);
     AddSpektrafilmHeadroom(page);
     AddSpektrafilmSections(page);

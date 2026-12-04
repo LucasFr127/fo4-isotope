@@ -42,4 +42,41 @@ void TestSpektrafilmConfiguration()
         .spektrafilm.hdrHeadroomEv == kMaximumSpektrafilmHdrHeadroomEv);
 }
 
+// Grade Share, GradeShare in each profile's section, 50% by default and clamped to
+// 0-100%, scales Grade Luminance and Grade Color while spektrafilm is selected and
+// leaves the response and the Fallback Grade alone; the saved values apply in full
+// at 100% or with another tone mapper. In SDR with the response off, a share below
+// 100% keeps Isotope's grade pass, which a saved 100% would leave to the game.
+void TestSpektrafilmGradeShare()
+{
+    using enum ProductionToneMapperAlgorithm;
+    const auto parsed = ParseWith("[spektrafilm]\nGradeShare=30\n[SdrSpektrafilm]\nGradeShare=150\n");
+    FO4HDR_CHECK(parsed.value.spektrafilmGradeSharePercent == 30.0);
+    FO4HDR_CHECK(parsed.value.sdrSettings.spektrafilmGradeSharePercent == 100.0);
+    FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "spektrafilm"), "GradeShare=30"));
+    for (auto settings : {HdrSettings{}, DefaultSdrSettings()})
+    {
+        FO4HDR_CHECK(settings.spektrafilmGradeSharePercent == 50.0);
+        settings.productionAlgorithm = spektrafilm;
+        settings.vanillaColorGradingColorPercent = 90.0;
+        FO4HDR_CHECK(EffectiveGrade(settings) == (ResolvedLutGrade{50.0, 45.0}));
+        FO4HDR_CHECK(DeriveHdrSettingsMath(settings).gradeColorRemoval == 1.0 - 45.0 / 100.0);
+        FO4HDR_CHECK(EffectiveWeatherGradeResponse(settings).color == settings.weatherGradeResponse.color);
+        FO4HDR_CHECK(EffectiveFallbackGrade(settings).colorPercent == settings.fallbackGradeColorPercent);
+        settings.spektrafilmGradeSharePercent = 100.0;
+        FO4HDR_CHECK(EffectiveGrade(settings) == (ResolvedLutGrade{100.0, 90.0}));
+        settings.spektrafilmGradeSharePercent = 50.0;
+        settings.productionAlgorithm = gt7;
+        FO4HDR_CHECK(EffectiveGrade(settings) == (ResolvedLutGrade{100.0, 90.0}));
+    }
+    auto sdr = DefaultSdrSettings();
+    sdr.productionAlgorithm = spektrafilm;
+    OperatorWeatherResponse(sdr, spektrafilm) = false;
+    FO4HDR_CHECK(!SdrGradeControlsNeutral(sdr));
+    sdr.spektrafilmGradeSharePercent = 100.0;
+    FO4HDR_CHECK(SdrGradeControlsNeutral(sdr));
+    sdr.spektrafilmGradeSharePercent = 101.0;
+    FO4HDR_CHECK(ValidateProfileSettings(sdr, true) != HdrSettingsValidationError::none);
+}
+
 }  // namespace fo4hdr::tests

@@ -161,10 +161,20 @@ void AddImageControls(SettingsPageBuilder& page, const std::array<ImageControl, 
         "Applies only while Weather Response is on."};
 }
 
+// spektrafilm's Grade Share scales Grade Luminance and Grade Color; the rows keep
+// their saved values.
+[[nodiscard]] std::optional<dmui::FieldFeedback> GradeShareFeedback()
+{
+    if (GradeShare(Draft()) == 1.0) return std::nullopt;
+    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
+        "Scaled by Grade Share on the Tone Mapping page."};
+}
+
 void AddGradeStrengths(SettingsPageBuilder& page)
 {
     page.Group("master", "Master", "faders");
-    AddImageControls(page, kGradeMasterControls);
+    for (const auto& control : kGradeMasterControls)
+        AddImageControl(page, control).resolveFeedback = GradeShareFeedback;
     page.Group("fallback-grade", "Fallback Grade", "swap", false);
     for (const auto& control : kFallbackGradeControls)
     {

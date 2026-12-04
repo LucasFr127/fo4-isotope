@@ -766,6 +766,67 @@ void TestResetAllReachesSwitchedRows()
         sdrDefaults.weatherGradeResponse.enabled);
 }
 
+// Grade Share ends the Tone Mapper section while spektrafilm is selected, after
+// SDR's Weather Response switch: a free slider from 0% to 100%, 50% by default,
+// enabled with the response off too, and restored by Reset all.
+void TestGradeShareRow()
+{
+    for (const bool sdr : {false, true})
+    {
+        TestPage toneMapping(BuildToneMappingPage, sdr);
+        auto& draft = toneMapping.draft;
+        const auto hidden = toneMapping.RowIds("tone-mapper");
+        FO4HDR_CHECK(std::ranges::find(hidden, "spektrafilm-grade-share") == hidden.end());
+        draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
+        const auto rows = toneMapping.RowIds("tone-mapper");
+        FO4HDR_CHECK(rows.size() > 2 && rows.back() == "spektrafilm-grade-share");
+        FO4HDR_CHECK(!sdr || rows[rows.size() - 2] == "sdr-weather-response-spektrafilm");
+        const auto& slider =
+            std::get<dmui::DoubleSettingControl>(toneMapping.Row("spektrafilm-grade-share").control);
+        FO4HDR_CHECK(slider.range && slider.range->minimum == 0.0 && slider.range->maximum == 100.0);
+        FO4HDR_CHECK(!slider.quantization.has_value());
+        draft.weatherGradeResponse.enabled = false;
+        OperatorWeatherResponse(draft, ProductionToneMapperAlgorithm::spektrafilm) = false;
+        FO4HDR_CHECK(toneMapping.Enabled("spektrafilm-grade-share") &&
+            !toneMapping.Noted("spektrafilm-grade-share"));
+        draft.spektrafilmGradeSharePercent = 80.0;
+        toneMapping.ResetAll();
+        FO4HDR_CHECK(draft.spektrafilmGradeSharePercent == 50.0);
+    }
+}
+
+// A row Grade Share scales, saved at saved: it stays editable and shows its saved
+// value, with a note naming Grade Share while spektrafilm keeps less than 100%.
+void CheckGradeShareRow(TestPage& page, std::string_view id, double saved)
+{
+    auto& draft = page.draft;
+    const auto shown = [&page, id] { return std::get<double>(page.Row(id).binding.get()); };
+    FO4HDR_CHECK(page.Enabled(id) && !page.Noted(id) && shown() == saved);
+    draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
+    FO4HDR_CHECK(page.Enabled(id) && page.Noted(id) && shown() == saved);
+    draft.spektrafilmGradeSharePercent = 100.0;
+    FO4HDR_CHECK(page.Enabled(id) && !page.Noted(id));
+    draft.spektrafilmGradeSharePercent = 50.0;
+    draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+}
+
+// Grade Share notes Grade Luminance and Grade Color, also with the response off,
+// and neither the Fallback Grade rows nor the Baselines, which it leaves alone.
+void TestGradeShareDependents()
+{
+    TestPage grade(BuildGradePage);
+    grade.draft.vanillaColorGradingLuminancePercent = 80.0;
+    CheckGradeShareRow(grade, "grade-luminance", 80.0);
+    CheckGradeShareRow(grade, "grade-color", 100.0);
+    grade.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
+    FO4HDR_CHECK(!grade.Noted("fallback-grade-luminance"));
+    grade.draft.weatherGradeResponse.enabled = false;
+    FO4HDR_CHECK(grade.Noted("grade-luminance"));
+    TestPage weather(BuildWeatherResponsePage);
+    weather.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
+    FO4HDR_CHECK(!weather.Noted("luminance-base"));
+}
+
 }  // namespace
 
 void TestSettingsPages()
@@ -788,6 +849,8 @@ void TestSettingsPages()
     TestToneMappingResetAllOtherOperators();
     TestToneMapperSectionReset();
     TestResetAllReachesSwitchedRows();
+    TestGradeShareRow();
+    TestGradeShareDependents();
 }
 
 }  // namespace fo4hdr::tests

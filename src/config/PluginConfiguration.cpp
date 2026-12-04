@@ -287,7 +287,8 @@ enum class SettingField : std::size_t
     spektrafilmWhiteCorrection,
     spektrafilmWhiteLevel,
     spektrafilmBlackCorrection,
-    spektrafilmBlackLevel
+    spektrafilmBlackLevel,
+    spektrafilmGradeShare
 };
 
 // Which sections hold a key: a switch or HDR-only section, both an HDR
@@ -533,6 +534,9 @@ constexpr SettingKey kSettingKeys[]{
     {"spektrafilm", "BlackLevel", SettingField::spektrafilmBlackLevel, SettingProfile::shared},
     {"spektrafilm", "AutomaticWeatherResponse", SettingField::spektrafilmWeatherResponse,
         SettingProfile::sdr, nullptr, nullptr, {}, {}, "SdrToneMapper"},
+    {"spektrafilm", "GradeShare", SettingField::spektrafilmGradeShare, SettingProfile::shared,
+        "# Grade Share: 0 to 100 percent of [Effects] VanillaColorGradingLuminance and\n"
+        "# VanillaColorGradingColor kept while spektrafilm is selected."},
     {"Performance", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global,
         "# Render Precision, HDR only: High, Medium or Low; applies at game start. Medium keeps\n"
         "# the two lighting buffers and Low every scene target at the game's own 11-bit instead\n"
@@ -869,6 +873,7 @@ enum class RenderPass : std::uint8_t
         {SettingField::spektrafilmDeveloperExhaustion, &film.developerExhaustion},
         {SettingField::spektrafilmWhiteLevel, &film.whiteLevel},
         {SettingField::spektrafilmBlackLevel, &film.blackLevel},
+        {SettingField::spektrafilmGradeShare, &configuration.spektrafilmGradeSharePercent},
     };
     const auto found = std::ranges::find(targets, key, &Target::key);
     return found == std::end(targets) ? nullptr : found->value;
@@ -1108,6 +1113,7 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::vanillaColorGradingColor, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::fallbackGradeLuminance, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::fallbackGradeColor, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
+    {SettingField::spektrafilmGradeShare, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::bloomStrength, {kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent}},
 };
 
