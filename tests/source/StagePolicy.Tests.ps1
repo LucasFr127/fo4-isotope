@@ -154,9 +154,8 @@ function Test-ReleasePackage {
     if ([IO.File]::ReadAllText((Join-Path $project 'metadata-checked')) -cne 'releasedbg') {
         throw 'Release packaging must verify the ReleaseDbg build.'
     }
-    $packaged = @($relativeFiles | Where-Object { $_ -notlike '*.pdb' } | ForEach-Object { "Data/$_" })
-    Assert-ZipEntries (Join-Path $release 'FO4Isotope-1.4.0-test.zip') $packaged
-    Assert-ZipEntries (Join-Path $release 'FO4Isotope-1.4.0-test-symbols.zip') @('FO4Isotope.pdb')
+    Assert-ZipEntries (Join-Path $release 'FO4Isotope-1.4.0-test.zip') @($relativeFiles | ForEach-Object { "Data/$_" })
+    if (@(Get-ChildItem -LiteralPath $release).Count -ne 1) { throw 'Release packaging must write one archive.' }
 }
 
 function Assert-ZipEntries {

@@ -25,42 +25,28 @@ Assert-Fo4HdrStagedFileSet -RepoRoot $repoRoot -StageData $stageData
 
 New-Item -ItemType Directory -Force $OutputDirectory | Out-Null
 $package = Join-Path $OutputDirectory "FO4Isotope-$Version.zip"
-$symbols = Join-Path $OutputDirectory "FO4Isotope-$Version-symbols.zip"
-foreach ($path in @($package, $symbols)) {
-    if (Test-Path -LiteralPath $path) {
-        Remove-Item -LiteralPath $path -Force
-    }
+if (Test-Path -LiteralPath $package) {
+    Remove-Item -LiteralPath $package -Force
 }
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $packageZip = $null
-$symbolsZip = $null
 $completed = $false
 try {
     $packageZip = [IO.Compression.ZipFile]::Open($package, [IO.Compression.ZipArchiveMode]::Create)
-    $symbolsZip = [IO.Compression.ZipFile]::Open($symbols, [IO.Compression.ZipArchiveMode]::Create)
-    # The PDB ships on its own; every other staged file keeps its Data path.
+    # Every staged file, the PDB included, keeps its Data path.
     foreach ($file in Get-ChildItem -LiteralPath $stageData -Recurse -File) {
-        if ($file.Extension -eq ".pdb") {
-            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($symbolsZip, $file.FullName, $file.Name)
-            continue
-        }
         $entry = "Data/" + [IO.Path]::GetRelativePath($stageData, $file.FullName).Replace('\', '/')
         [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($packageZip, $file.FullName, $entry)
     }
     $completed = $true
 }
 finally {
-    foreach ($zip in @($packageZip, $symbolsZip)) {
-        if ($zip) { $zip.Dispose() }
-    }
+    if ($packageZip) { $packageZip.Dispose() }
     # A partial archive must not pass for a release.
-    if (-not $completed) {
-        foreach ($path in @($package, $symbols)) {
-            if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
-        }
+    if (-not $completed -and (Test-Path -LiteralPath $package)) {
+        Remove-Item -LiteralPath $package -Force
     }
 }
 
 Write-Host "Release package: $package"
-Write-Host "Symbols:         $symbols"
