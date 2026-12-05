@@ -3,16 +3,18 @@
 // SPDX-FileCopyrightText: Hanze Qiu
 // Upstream: andreavolpato/spektrafilm@3bb2c2d2801ff68b92019cf1dbcbb133d60832bc/src/spektrafilm/runtime/pipeline.py
 // Upstream: JamesQiu2005/SpektraLab@e6fdcdb79c9b1e114e38f2ab12a505152d6e632f/engine/src/pipeline/engine.cpp
-// Modified by FO4Isotope on 2026-12-02: the spektrafilm tone mapper's entry point,
+// Modified by FO4Isotope on 2026-12-06: the spektrafilm tone mapper's entry point,
 // with the paper SpektraLab's ownPaper(of:) recommends for each film.
 // spektrafilm's pointwise chain renders the selected stock pair at the tone
 // mapper's settings, and the HDR rendition expands that print as SpektraLab's
 // Enable HDR does: the lightness roll-off kept, its gain curve read off the
 // chain's own neutral ramp at its 128 samples and on the print's own axis, at a
-// headroom in its HDR Peak Brightness range, by default the display's own, and
-// the display's share of it, with the gain taken from the pixel's own luminance
-// in place of its grain-aware local luminance. Y 1 is 203 nits. The CommonLib
-// exceptions do not apply to this file.
+// headroom in its HDR Peak Brightness range, or with Auto HDR Headroom the
+// display's own, and the display's share of it, with the gain taken from the
+// pixel's own luminance in place of its grain-aware local luminance. A print the
+// curve cannot model keeps its SDR picture, as SpektraLab's app shows one whose
+// curve its engine refuses. Y 1 is 203 nits. The CommonLib exceptions do not
+// apply to this file.
 
 #include "FO4Isotope/tonemap/Spektrafilm.hpp"
 
@@ -115,8 +117,12 @@ public:
         // H, SpektraLab's HDR Peak Brightness in stops over SDR white.
         const double headroom = std::exp2(SpektrafilmHdrHeadroomEv(parameters, displayPeakNits));
         weight_ = DisplayWeight(displayPeakNits, headroom);
-        return film::BuildFilmModel(film::OutputGamut::bt2020, true, model_, parameters) &&
-            BuildGainCurve(model_, MediumShiftEv(parameters), headroom, gain_);
+        if (!film::BuildFilmModel(film::OutputGamut::bt2020, true, model_, parameters))
+            return false;
+        // SpektraLab's app greys Enable HDR and shows the SDR picture where its engine
+        // refuses the curve (HDRSessionCurve.swift, HDRLook.of): a gain of 1.
+        if (!BuildGainCurve(model_, MediumShiftEv(parameters), headroom, gain_)) gain_ = {};
+        return true;
     }
 
     [[nodiscard]] bool PrepareSdr(const SpektrafilmParameters& parameters) noexcept

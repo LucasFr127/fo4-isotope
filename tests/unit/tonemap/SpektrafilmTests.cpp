@@ -672,6 +672,40 @@ void TestFamilyAFailures()
     FO4HDR_CHECK(GainCurveFails(ev, straight, 4.0));
 }
 
+// A print family A cannot read, every coupler control at its end on C200 printed
+// on Ultra Endura, keeps its SDR picture at both peak ends, as SpektraLab's app
+// shows a print whose curve its engine refuses: no gain, so 203 nits for each unit
+// of the print. Its HDR table bakes as startup bakes it.
+void TestRefusedCurveKeepsSdrPicture()
+{
+    ToneMapperParameters parameters{};
+    auto& settings = parameters.spektrafilm;
+    settings.film = SpektrafilmFilm::fujifilmC200;
+    settings.print = SpektrafilmPrint::kodakUltraEndura;
+    settings.printAuto = false;
+    settings.couplersAmount = kMaximumSpektrafilmCouplersAmount;
+    settings.sameLayerInhibition = kMaximumSpektrafilmSameLayerInhibition;
+    settings.interLayerInhibition = kMaximumSpektrafilmInterLayerInhibition;
+    for (const double peak : {kMinimumDisplayPeakNits, kMaximumDisplayPeakNits})
+    {
+        const auto transform = CreateSpektrafilmTransform(peak, parameters);
+        FO4HDR_CHECK(transform != nullptr);
+        if (transform == nullptr) continue;
+        for (int stop = -8; stop <= 8; stop += 2)
+        {
+            const double scene = 0.184 * std::exp2(stop);
+            const LinearRgb neutral{scene, scene, scene};
+            const auto print = EvaluateSpektrafilmPrint(*transform, neutral);
+            const auto nits = EvaluateSpektrafilmLutNits(*transform, neutral);
+            FO4HDR_CHECK(nits.red == kSceneReferenceWhiteNits * print.red &&
+                nits.green == kSceneReferenceWhiteNits * print.green &&
+                nits.blue == kSceneReferenceWhiteNits * print.blue);
+        }
+    }
+    FO4HDR_CHECK(BuildOperatorLut(ProductionToneMapperAlgorithm::spektrafilm, 1000.0, parameters,
+        {.threads = OperatorLutBakeThreadCount()}).IsValid());
+}
+
 // At spektrafilm's own settings, scanned for print, HDR keeps the print below the
 // knee, mid-grey at 203 times the print's 0.178, and expands the rest at
 // SpektraLab's default headroom. Neutrals rise as spektrafilm's own do, which dip
@@ -952,6 +986,7 @@ void RunSpektrafilmTests()
     TestScannerLevels();
     TestFamilyA();
     TestFamilyAFailures();
+    TestRefusedCurveKeepsSdrPicture();
     TestHdrRendition();
     TestDisplayShare();
     TestAutoHdrHeadroom();

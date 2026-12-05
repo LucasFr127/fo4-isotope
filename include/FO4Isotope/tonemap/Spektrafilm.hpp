@@ -24,10 +24,13 @@ inline constexpr double kSpektrafilmSdrPeakNits{100.0};
 // The selected film printed on the selected paper and scanned, compressed into
 // BT.2020 with spektrafilm's lightness roll-off, then expanded by SpektraLab's
 // HDR gain curve with Y 1 at 203 nits, at SpektrafilmHdrHeadroomEv's headroom:
-// the display's own by default, or the HDR Headroom setting, of which a display
-// with less headroom over 203 nits shows its share. Valid peaks are
-// kMinimumDisplayPeakNits-kMaximumDisplayPeakNits; creation fails otherwise, and
-// for a film or paper whose data is not compiled in.
+// the HDR Headroom setting, or with Auto HDR Headroom the display's own, of which
+// a display with less headroom over 203 nits shows its share. A print the curve
+// cannot model keeps a gain of 1, as SpektraLab shows its SDR picture. Valid
+// peaks are kMinimumDisplayPeakNits-kMaximumDisplayPeakNits; creation fails
+// otherwise, and where the film model cannot be built: for a film or paper whose
+// data is not compiled in, or settings that leave the print without a finite
+// gain, re-timing or white correction.
 [[nodiscard]] SpektrafilmTransformHandle CreateSpektrafilmTransform(
     double displayPeakNits, const ToneMapperParameters& parameters = {}) noexcept;
 
