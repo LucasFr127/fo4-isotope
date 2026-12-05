@@ -778,9 +778,11 @@ void PrepareAdmittedStartup(StartupStage stage) noexcept
 {
     try
     {
+        // OG's F4SE calls Load from its own DllMain, under the loader lock.
+        const bool outsideDllMain = stage == StartupStage::preload;
         g_startup.executable = ExecutablePath();
         g_startup.configuration = LoadDiagnosticsConfiguration(
-            g_startup.executable, stage == StartupStage::preload);
+            g_startup.executable, outsideDllMain);
         UseFallbackConfiguration(g_startup.configuration);
         ApplyHostAvailability(g_startup.configuration, g_startup.executable);
         // Non-Debug builds log per-item lifecycle detail only in developer mode.
@@ -790,7 +792,7 @@ void PrepareAdmittedStartup(StartupStage stage) noexcept
             spdlog::flush_on(spdlog::level::debug);
         }
         g_startup.graphicsActive = fo4hdr::InitializeGraphicsObservation(
-            g_startup.configuration.value);
+            g_startup.configuration.value, outsideDllMain);
         if (g_startup.graphicsActive) fo4hdr::SetFrameTraceAutoReportSink(&WriteGraphicsDiagnostic);
         else if (fo4hdr::ReadGraphicsObservation().enbDetected)
             REX::WARN("renderer active=false reason=enb-detected hint=remove-enb-to-use-isotope");

@@ -158,9 +158,10 @@ struct GraphicsObservationSnapshot
 };
 
 // Production output may be enabled without DeveloperMode; tracing and
-// reference diagnostics still require it.
+// reference diagnostics still require it. Without helperThreadsAllowed, as under
+// the loader lock, the initial operator LUT bakes on the calling thread alone.
 [[nodiscard]] bool InitializeGraphicsObservation(
-    const PluginConfiguration& configuration) noexcept;
+    const PluginConfiguration& configuration, bool helperThreadsAllowed) noexcept;
 // Hosted presentation prepares the renderer without the D3D11 import, which
 // this installs once every plugin has loaded. Returns whether it is installed.
 bool InstallDeferredGraphicsImport() noexcept;

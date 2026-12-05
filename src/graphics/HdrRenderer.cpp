@@ -916,7 +916,15 @@ void InitializeGraphicsSettings(const PluginConfiguration& configuration) noexce
     InitializeLiveSettings(configuration);
 }
 
-[[nodiscard]] bool PrepareInitialOperatorLut(const PluginConfiguration& configuration) noexcept
+// A helper started under the loader lock cannot run until it is released, so
+// joining one there never returns.
+[[nodiscard]] std::uint32_t InitialBakeThreadCount(bool helperThreadsAllowed) noexcept
+{
+    return helperThreadsAllowed ? OperatorLutBakeThreadCount() : 1U;
+}
+
+[[nodiscard]] bool PrepareInitialOperatorLut(
+    const PluginConfiguration& configuration, bool helperThreadsAllowed) noexcept
 {
     const bool hdrOperator = configuration.hostedHdrRequested ||
         (configuration.enabled && configuration.productionRequested);
@@ -934,7 +942,8 @@ void InitializeGraphicsSettings(const PluginConfiguration& configuration) noexce
         retained->request = DesiredOperatorLutBuild();
         retained->data = BuildOperatorLut(
             g_activeSettings.productionAlgorithm, g_activeSettings.displayPeakNits,
-            OperatorLutParameters(g_activeSettings), {.threads = OperatorLutBakeThreadCount()});
+            OperatorLutParameters(g_activeSettings),
+            {.threads = InitialBakeThreadCount(helperThreadsAllowed)});
     }
     return retained && retained->data.IsValid() && InitializeOperatorLutWorker();
 }
@@ -960,7 +969,8 @@ std::atomic<bool> g_importDeferred{};
 
 }  // namespace
 
-bool InitializeGraphicsObservation(const PluginConfiguration& configuration) noexcept
+bool InitializeGraphicsObservation(
+    const PluginConfiguration& configuration, bool helperThreadsAllowed) noexcept
 {
     const auto hdrRequested = GraphicsHdrRequested(configuration);
     if (!GraphicsRequested(configuration)) return false;
@@ -981,7 +991,7 @@ bool InitializeGraphicsObservation(const PluginConfiguration& configuration) noe
     }
     PublishGraphicsRequest(configuration, hdrRequested);
     InitializeGraphicsSettings(configuration);
-    if (!PrepareInitialOperatorLut(configuration)) {
+    if (!PrepareInitialOperatorLut(configuration, helperThreadsAllowed)) {
         RetainedCpuLut(OperatorLutTarget::hdr10).reset();
         return FailGraphicsInitialization(GraphicsObservationFailure::resourceCreationFailed);
     }
