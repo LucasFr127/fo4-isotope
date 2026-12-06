@@ -331,6 +331,7 @@ namespace {
     case ProductionToneMapperAlgorithm::gt7: settings.mode = 3U; return true;
     case ProductionToneMapperAlgorithm::openDrt: settings.mode = 4U; return true;
     case ProductionToneMapperAlgorithm::spektrafilm: settings.mode = 5U; return true;
+    case ProductionToneMapperAlgorithm::sigmoid: settings.mode = 6U; return true;
     default: return false;
     }
 }
@@ -471,7 +472,7 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
 
 [[nodiscard]] bool RequiresOperatorLut(std::uint32_t mode) noexcept
 {
-    return mode >= 1U && mode <= 5U;
+    return mode >= 1U && mode <= 6U;
 }
 
 
@@ -569,6 +570,9 @@ void ApplyOperatorKey(
         break;
     case ProductionToneMapperAlgorithm::spektrafilm:
         settings.toneMapperParameters.spektrafilm = parameters.spektrafilm;
+        break;
+    case ProductionToneMapperAlgorithm::sigmoid:
+        settings.toneMapperParameters.sigmoid = parameters.sigmoid;
         break;
     }
 }

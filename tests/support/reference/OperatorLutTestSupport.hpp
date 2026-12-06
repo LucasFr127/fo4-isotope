@@ -8,6 +8,7 @@
 #include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/OpenDrt.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
+#include "FO4Isotope/tonemap/Sigmoid.hpp"
 
 #include <array>
 #include <cstddef>
@@ -55,6 +56,7 @@ private:
     Gt7TransformHandle gt7_;
     OpenDrtTransformHandle openDrt_;
     SpektrafilmTransformHandle spektrafilm_;
+    SigmoidTransformHandle sigmoid_;
 };
 
 // Every limit compares unrounded values and is project policy, not a standard

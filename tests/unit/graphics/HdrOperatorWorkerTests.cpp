@@ -16,7 +16,8 @@ void TestOperatorParameterMatching(const OperatorLutBuildRequest& desired)
              ProductionToneMapperAlgorithm::aces2,
              ProductionToneMapperAlgorithm::agX,
              ProductionToneMapperAlgorithm::gt7,
-             ProductionToneMapperAlgorithm::openDrt})
+             ProductionToneMapperAlgorithm::openDrt,
+             ProductionToneMapperAlgorithm::sigmoid})
     {
         auto parameterDesired = desired;
         parameterDesired.algorithm = algorithm;
@@ -39,6 +40,10 @@ void TestOperatorParameterMatching(const OperatorLutBuildRequest& desired)
             break;
         case ProductionToneMapperAlgorithm::openDrt:
             selectedMismatch.toneMapperParameters.openDrtShadowToe = 0.05;
+            inactiveMismatch.toneMapperParameters.gt7ToeStrength = 1.5;
+            break;
+        case ProductionToneMapperAlgorithm::sigmoid:
+            selectedMismatch.toneMapperParameters.sigmoid.contrast = 2.0;
             inactiveMismatch.toneMapperParameters.gt7ToeStrength = 1.5;
             break;
         }

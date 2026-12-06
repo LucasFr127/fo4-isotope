@@ -65,6 +65,9 @@ int SweepSdrOperatorRecommendations(ID3D11Device& device, ID3D11DeviceContext& c
 int SweepAgxLookRecommendations(ID3D11Device& device, ID3D11DeviceContext& context, const QualificationScope& scope);
 int SweepOpenDrtLookRecommendations(ID3D11Device& device, ID3D11DeviceContext& context,
     const QualificationScope& scope);
+// sigmoid's controls in both color processing modes.
+int SweepSigmoidRecommendations(ID3D11Device& device, ID3D11DeviceContext& context,
+    const QualificationScope& scope);
 // Every control of every spektrafilm film and print pair.
 int SweepSpektrafilmPairRecommendations(ID3D11Device& device, ID3D11DeviceContext& context,
     const QualificationScope& scope);

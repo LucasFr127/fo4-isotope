@@ -259,6 +259,14 @@ struct SampleAxis
         CreateSpektrafilmTransform(lut.displayPeakNits, lut.toneMapperParameters);
 }
 
+[[nodiscard]] SigmoidTransformHandle CreateReferenceSigmoid(const OperatorLutData& lut) noexcept
+{
+    return lut.target == OperatorLutTarget::sdr ?
+        CreateSdrSigmoidTransform(lut.toneMapperParameters) :
+        CreateSigmoidTransform(lut.displayPeakNits, lut.toneMapperParameters);
+}
+
+
 // The nearest-rank percentile that leaves 1/fraction of the errors above it:
 // ceil((1-1/fraction)*N)-1 without floating-point rounding or an integer product.
 [[nodiscard]] double NearestRank(std::vector<double>& errors, std::size_t fraction)
@@ -323,13 +331,15 @@ OperatorLutReference::OperatorLutReference(const OperatorLutData& lut) noexcept 
     openDrt_(lut.algorithm == ProductionToneMapperAlgorithm::openDrt ?
         CreateReferenceOpenDrt(lut) : OpenDrtTransformHandle{}),
     spektrafilm_(lut.algorithm == ProductionToneMapperAlgorithm::spektrafilm ?
-        CreateReferenceSpektrafilm(lut) : SpektrafilmTransformHandle{})
+        CreateReferenceSpektrafilm(lut) : SpektrafilmTransformHandle{}),
+    sigmoid_(lut.algorithm == ProductionToneMapperAlgorithm::sigmoid ?
+        CreateReferenceSigmoid(lut) : SigmoidTransformHandle{})
 {}
 
 bool OperatorLutReference::IsValid() const noexcept
 {
     return aces2_ != nullptr || agx_.has_value() || gt7_ != nullptr || openDrt_ != nullptr ||
-        spektrafilm_ != nullptr;
+        spektrafilm_ != nullptr || sigmoid_ != nullptr;
 }
 
 LinearRgb OperatorLutReference::Map(LinearRgb scene) const noexcept
@@ -343,6 +353,8 @@ LinearRgb OperatorLutReference::Map(LinearRgb scene) const noexcept
     if (spektrafilm_ != nullptr)
         return ContainBt2020Nits(
             EvaluateSpektrafilmLutNits(*spektrafilm_, scene), data_.displayPeakNits);
+    if (sigmoid_ != nullptr)
+        return ContainBt2020Nits(EvaluateSigmoidLutNits(*sigmoid_, scene), data_.displayPeakNits);
     return ContainBt2020Nits(openDrt_ != nullptr ? EvaluateOpenDrtLutNits(*openDrt_, scene) :
         EvaluateGt7LutNits(*gt7_, scene), data_.displayPeakNits);
 }
@@ -360,6 +372,8 @@ LinearRgb OperatorLutReference::MapSdr(LinearRgb scene) const noexcept
         bt709 = EvaluateOpenDrtLutNits(*openDrt_, scene);
     else if (spektrafilm_ != nullptr)
         bt709 = EvaluateSpektrafilmLutNits(*spektrafilm_, scene);
+    else if (sigmoid_ != nullptr)
+        bt709 = ConvertBt2020ToBt709(EvaluateSigmoidLutNits(*sigmoid_, scene));
     else
         bt709 = ConvertBt2020ToBt709(agx_.has_value() ?
             EvaluateAgxLutNits(*agx_, scene) : EvaluateGt7LutNits(*gt7_, scene));

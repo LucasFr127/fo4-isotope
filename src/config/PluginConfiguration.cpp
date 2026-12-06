@@ -291,7 +291,13 @@ enum class SettingField : std::size_t
     spektrafilmWhiteLevel,
     spektrafilmBlackCorrection,
     spektrafilmBlackLevel,
-    spektrafilmGradeShare
+    spektrafilmGradeShare,
+    sigmoidColorProcessing,
+    sigmoidContrast,
+    sigmoidSkew,
+    sigmoidPreserveHue,
+    sigmoidTargetBlack,
+    sigmoidWeatherResponse
 };
 
 // Which sections hold a key: a switch or HDR-only section, both an HDR
@@ -342,12 +348,12 @@ constexpr SettingKey kSettingKeys[]{
     {"Output", "VideoWhiteNits", SettingField::videoWhiteNits, SettingProfile::hdr,
         "# Video White: 80 to 500 nits, at most Peak Brightness."},
     {"ToneMapper", "Algorithm", SettingField::algorithm, SettingProfile::shared,
-        "# Tone Mapper: ACES2, AgX, GT7, OpenDRT or spektrafilm.",
+        "# Tone Mapper: ACES2, AgX, GT7, OpenDRT, spektrafilm or Sigmoid.",
         "# The Sdr sections apply when HDR is off or unavailable. They take the keys and\n"
         "# ranges of the matching sections above except where noted; these defaults\n"
         "# reproduce the game's own SDR image.\n"
-        "# Tone Mapper: Vanilla keeps the game's curve; ACES2, AgX, GT7, OpenDRT or\n"
-        "# spektrafilm replace it."},
+        "# Tone Mapper: Vanilla keeps the game's curve; ACES2, AgX, GT7, OpenDRT,\n"
+        "# spektrafilm or Sigmoid replace it."},
     {"ACES2", "LookIntensity", SettingField::acesLookIntensity, SettingProfile::shared,
         "# Look Intensity: 0 to 1; 0 removes ACES 2's contrast look.", nullptr,
         {"ContrastLookStrength"}},
@@ -540,6 +546,16 @@ constexpr SettingKey kSettingKeys[]{
     {"spektrafilm", "GradeShare", SettingField::spektrafilmGradeShare, SettingProfile::shared,
         "# Grade Share: 0 to 100 percent of [Effects] VanillaColorGradingLuminance and\n"
         "# VanillaColorGradingColor kept while spektrafilm is selected."},
+    {"Sigmoid", "ColorProcessing", SettingField::sigmoidColorProcessing, SettingProfile::shared,
+        "# Color Processing: PerChannel or RgbRatio."},
+    {"Sigmoid", "Contrast", SettingField::sigmoidContrast, SettingProfile::shared,
+        "# Contrast: 0.7 to 3; Skew: -1 to 1; PreserveHue: 0 to 100 percent, PerChannel only;\n"
+        "# TargetBlack: 0 to 100 hundredths of a percent of white."},
+    {"Sigmoid", "Skew", SettingField::sigmoidSkew, SettingProfile::shared},
+    {"Sigmoid", "PreserveHue", SettingField::sigmoidPreserveHue, SettingProfile::shared},
+    {"Sigmoid", "TargetBlack", SettingField::sigmoidTargetBlack, SettingProfile::shared},
+    {"Sigmoid", "AutomaticWeatherResponse", SettingField::sigmoidWeatherResponse, SettingProfile::sdr,
+        nullptr, nullptr, {}, {}, "SdrToneMapper"},
     {"Performance", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global,
         "# Render Precision, HDR only: High, Medium or Low; applies at game start. Medium keeps\n"
         "# the two lighting buffers and Low every scene target at the game's own 11-bit instead\n"
@@ -735,6 +751,7 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrOpenDRTDystopic", "OpenDRTDystopic"},
     SdrProfileSection{"SdrOpenDRTUmbra", "OpenDRTUmbra"},
     SdrProfileSection{"SdrSpektrafilm", "spektrafilm"},
+    SdrProfileSection{"SdrSigmoid", "Sigmoid"},
     SdrProfileSection{"SdrImage", "Image"},
     SdrProfileSection{"SdrPerHue", "PerHue"},
     SdrProfileSection{"SdrEffects", "Effects"},
@@ -887,6 +904,21 @@ enum class RenderPass : std::uint8_t
     return found == std::end(targets) ? nullptr : found->value;
 }
 
+// sigmoid's numeric controls.
+[[nodiscard]] double* SigmoidNumericTarget(HdrSettings& configuration, SettingField key) noexcept
+{
+    auto& sigmoid = configuration.toneMapperParameters.sigmoid;
+    struct Target { SettingField key; double* value; };
+    const Target targets[]{
+        {SettingField::sigmoidContrast, &sigmoid.contrast},
+        {SettingField::sigmoidSkew, &sigmoid.skew},
+        {SettingField::sigmoidPreserveHue, &sigmoid.preserveHuePercent},
+        {SettingField::sigmoidTargetBlack, &sigmoid.targetBlack},
+    };
+    const auto found = std::ranges::find(targets, key, &Target::key);
+    return found == std::end(targets) ? nullptr : found->value;
+}
+
 // The Colors page's saturations, Color Boost, Density, Split Tone and Color Balance.
 [[nodiscard]] double* ColorNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
@@ -927,6 +959,7 @@ enum class RenderPass : std::uint8_t
     if (auto* weather = WeatherNumericTarget(configuration, key)) return weather;
     if (auto* look = AgxLookNumericTarget(configuration, key)) return look;
     if (auto* film = SpektrafilmNumericTarget(configuration, key)) return film;
+    if (auto* curve = SigmoidNumericTarget(configuration, key)) return curve;
     if (auto* color = ColorNumericTarget(configuration, key)) return color;
     auto& regions = configuration.perHue.regions;
     struct Target { SettingField key; double* value; };
@@ -1073,6 +1106,10 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::spektrafilmGammaFactorBlue,
         {kMinimumSpektrafilmGammaFactor, kMaximumSpektrafilmFastAndChannelGammaFactor}},
     {SettingField::spektrafilmDeveloperExhaustion, {0.0, kMaximumSpektrafilmDeveloperExhaustion}},
+    {SettingField::sigmoidContrast, {kMinimumSigmoidContrast, kMaximumSigmoidContrast}},
+    {SettingField::sigmoidSkew, {-kMaximumSigmoidSkew, kMaximumSigmoidSkew}},
+    {SettingField::sigmoidPreserveHue, {0.0, kMaximumSigmoidPreserveHuePercent}},
+    {SettingField::sigmoidTargetBlack, {0.0, kMaximumSigmoidTargetBlack}},
     {SettingField::spektrafilmWhiteLevel, {kMinimumSpektrafilmWhiteLevel, kMaximumSpektrafilmWhiteLevel}},
     {SettingField::spektrafilmBlackLevel, {0.0, kMaximumSpektrafilmBlackLevel}},
     {SettingField::perHueStrength, {kMinimumPerHueStrengthPercent, kMaximumPerHueStrengthPercent}},
@@ -1162,6 +1199,7 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
         {SettingField::gt7WeatherResponse, &OperatorWeatherResponse(profile, gt7)},
         {SettingField::openDrtWeatherResponse, &OperatorWeatherResponse(profile, openDrt)},
         {SettingField::spektrafilmWeatherResponse, &OperatorWeatherResponse(profile, spektrafilm)},
+        {SettingField::sigmoidWeatherResponse, &OperatorWeatherResponse(profile, sigmoid)},
         {SettingField::spektrafilmCouplersEnabled, &film.couplersEnabled},
         {SettingField::spektrafilmPrintAutoCompensation, &film.printAutoCompensation},
         {SettingField::spektrafilmPrintAuto, &film.printAuto},
@@ -1277,19 +1315,34 @@ bool& BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
     return true;
 }
 
+// A choice by the name ToString gives it, in any case, among those offered.
+template <typename Choice, std::size_t Count, typename Offered>
+[[nodiscard]] bool ParseOffered(std::string_view text, Choice& target, Offered offered) noexcept
+{
+    for (std::size_t index = 0; index < Count; ++index)
+    {
+        const auto choice = static_cast<Choice>(index);
+        if (!offered(choice) || !EqualsIgnoreCase(text, ToString(choice))) continue;
+        target = choice;
+        return true;
+    }
+    return false;
+}
+
+template <typename Choice, std::size_t Count>
+[[nodiscard]] bool ParseChoice(std::string_view text, Choice& target) noexcept
+{
+    return ParseOffered<Choice, Count>(text, target, [](Choice) noexcept { return true; });
+}
+
 // The SDR profile adds the vanilla curve.
 [[nodiscard]] bool ParseAlgorithm(std::string_view text,
     ProductionToneMapperAlgorithm& target, bool sdr) noexcept
 {
-    using enum ProductionToneMapperAlgorithm;
-    for (const auto algorithm : {aces2, agX, gt7, native, openDrt, spektrafilm})
-    {
-        const auto offered = sdr ? IsSelectableSdrToneMapper(algorithm) : algorithm != native;
-        if (!offered || !EqualsIgnoreCase(text, ToString(algorithm))) continue;
-        target = algorithm;
-        return true;
-    }
-    return false;
+    return ParseOffered<ProductionToneMapperAlgorithm, kProductionToneMapperAlgorithmCount>(text, target,
+        [sdr](ProductionToneMapperAlgorithm algorithm) noexcept {
+            return sdr ? IsSelectableSdrToneMapper(algorithm) : algorithm != ProductionToneMapperAlgorithm::native;
+        });
 }
 
 // Radial and NativeReference shipped as method names; a launch rewrites them.
@@ -1308,65 +1361,6 @@ bool& BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
     target = found->method;
     formerName = found->former;
     return true;
-}
-
-[[nodiscard]] bool ParseSaturationMethod(std::string_view text, SaturationMethod& target) noexcept
-{
-    for (const auto method : {SaturationMethod::luminance, SaturationMethod::perceptual})
-    {
-        if (!EqualsIgnoreCase(text, ToString(method))) continue;
-        target = method;
-        return true;
-    }
-    return false;
-}
-
-[[nodiscard]] bool ParseGradingCurve(std::string_view text, ColorGradingCurve& target) noexcept
-{
-    for (const auto curve : {ColorGradingCurve::gamma22, ColorGradingCurve::srgb})
-    {
-        if (!EqualsIgnoreCase(text, ToString(curve))) continue;
-        target = curve;
-        return true;
-    }
-    return false;
-}
-
-// A look the menu doesn't offer yet reads as invalid, so the file falls back to Standard.
-[[nodiscard]] bool ParseAgxLook(std::string_view text, AgxLook& target, bool sdr) noexcept
-{
-    for (const auto look : {AgxLook::standard, AgxLook::punchy})
-    {
-        if (!IsSelectableAgxLook(look, sdr) || !EqualsIgnoreCase(text, ToString(look))) continue;
-        target = look;
-        return true;
-    }
-    return false;
-}
-
-// The same for OpenDRT, whose file falls back to Standard.
-[[nodiscard]] bool ParseOpenDrtLook(std::string_view text, OpenDrtLook& target, bool sdr) noexcept
-{
-    for (std::size_t index = 0; index < kOpenDrtLookCount; ++index)
-    {
-        const auto look = static_cast<OpenDrtLook>(index);
-        if (!IsSelectableOpenDrtLook(look, sdr) || !EqualsIgnoreCase(text, ToString(look))) continue;
-        target = look;
-        return true;
-    }
-    return false;
-}
-
-[[nodiscard]] bool ParseRenderPrecision(std::string_view text, RenderPrecision& target) noexcept
-{
-    for (const auto precision :
-        {RenderPrecision::high, RenderPrecision::medium, RenderPrecision::low})
-    {
-        if (!EqualsIgnoreCase(text, ToString(precision))) continue;
-        target = precision;
-        return true;
-    }
-    return false;
 }
 
 struct AppliedValue
@@ -1411,16 +1405,24 @@ template <typename Stock, std::size_t Count>
     return true;
 }
 
-// A tone mapper's look, or spektrafilm's film or print by profile id; nullopt
-// for any other setting.
+// A tone mapper's look or color processing, or spektrafilm's film or print by
+// profile id; nullopt for any other setting. A look the menu doesn't offer yet
+// reads as invalid, so the file falls back to Standard.
 [[nodiscard]] std::optional<bool> ApplyLookName(
     ToneMapperParameters& parameters, SettingField field, bool sdr, std::string_view text) noexcept
 {
     auto& film = parameters.spektrafilm;
-    if (field == SettingField::agxLook) return ParseAgxLook(text, parameters.agxLook, sdr);
-    if (field == SettingField::openDrtLook) return ParseOpenDrtLook(text, parameters.openDrtLook, sdr);
+    if (field == SettingField::agxLook)
+        return ParseOffered<AgxLook, kAgxLookCount>(text, parameters.agxLook,
+            [sdr](AgxLook look) noexcept { return IsSelectableAgxLook(look, sdr); });
+    if (field == SettingField::openDrtLook)
+        return ParseOffered<OpenDrtLook, kOpenDrtLookCount>(text, parameters.openDrtLook,
+            [sdr](OpenDrtLook look) noexcept { return IsSelectableOpenDrtLook(look, sdr); });
     if (field == SettingField::spektrafilmFilm) return ParseStock(text, kSpektrafilmFilmIds, film.film);
     if (field == SettingField::spektrafilmPrint) return ParseStock(text, kSpektrafilmPrintIds, film.print);
+    if (field == SettingField::sigmoidColorProcessing)
+        return ParseChoice<SigmoidColorProcessing, kSigmoidColorProcessingCount>(
+            text, parameters.sigmoid.colorProcessing);
     return std::nullopt;
 }
 
@@ -1432,6 +1434,7 @@ template <typename Stock, std::size_t Count>
     if (field == SettingField::openDrtLook) return ToString(parameters.openDrtLook);
     if (field == SettingField::spektrafilmFilm) return kSpektrafilmFilmIds[static_cast<std::size_t>(film.film)];
     if (field == SettingField::spektrafilmPrint) return kSpektrafilmPrintIds[static_cast<std::size_t>(film.print)];
+    if (field == SettingField::sigmoidColorProcessing) return ToString(parameters.sigmoid.colorProcessing);
     return std::nullopt;
 }
 
@@ -1452,13 +1455,13 @@ template <typename Stock, std::size_t Count>
         applied.accepted = ParseGradingMethod(text, profile.colorGradingMethod, applied.formerName);
         break;
     case SettingField::colorGradingCurve:
-        applied.accepted = ParseGradingCurve(text, profile.colorGradingCurve);
+        applied.accepted = ParseChoice<ColorGradingCurve, 2>(text, profile.colorGradingCurve);
         break;
     case SettingField::saturationMethod:
-        applied.accepted = ParseSaturationMethod(text, profile.saturationMethod);
+        applied.accepted = ParseChoice<SaturationMethod, 2>(text, profile.saturationMethod);
         break;
     case SettingField::renderPrecision:
-        applied.accepted = ParseRenderPrecision(text, stored.renderPrecision);
+        applied.accepted = ParseChoice<RenderPrecision, 3>(text, stored.renderPrecision);
         break;
     default:
         return std::nullopt;
@@ -1820,6 +1823,7 @@ std::string_view ToString(
     case ProductionToneMapperAlgorithm::native: return "Vanilla";
     case ProductionToneMapperAlgorithm::openDrt: return "OpenDRT";
     case ProductionToneMapperAlgorithm::spektrafilm: return "spektrafilm";
+    case ProductionToneMapperAlgorithm::sigmoid: return "Sigmoid";
     }
     return "unknown";
 }
@@ -1879,6 +1883,11 @@ std::string_view ToString(OpenDrtLook look) noexcept
     case OpenDrtLook::umbra: return "Umbra";
     }
     return "unknown";
+}
+
+std::string_view ToString(SigmoidColorProcessing processing) noexcept
+{
+    return processing == SigmoidColorProcessing::rgbRatio ? "RgbRatio" : "PerChannel";
 }
 
 std::string_view ToString(RenderPrecision precision) noexcept

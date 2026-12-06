@@ -189,6 +189,20 @@
       }
     ]
   },
+  "darktableSigmoid": {
+    "status": "adapted",
+    "sourceRepository": "https://github.com/darktable-org/darktable.git",
+    "sourceCommit": "71da58bafcb96a4309f6d40055c706daf8af0560",
+    "license": "GPL-3.0-only",
+    "licensePath": "LICENSE",
+    "licenseSha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+    "sourceFiles": [
+      {
+        "path": "src/iop/sigmoid.c",
+        "sha256": "604f64efc7d8f1af29145fcdcbd8bc43c200ef0d956e03030fe366df66029cd2"
+      }
+    ]
+  },
   "spektrafilm": {
     "status": "adapted",
     "sourceRepository": "https://github.com/andreavolpato/spektrafilm.git",

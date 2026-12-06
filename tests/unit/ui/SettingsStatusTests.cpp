@@ -509,6 +509,7 @@ void TestOperatorDisplayNames()
         agX, AgxLook::standard, OpenDrtLook::umbra)} == "AgX");
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(
         openDrt, AgxLook::standard, static_cast<OpenDrtLook>(kOpenDrtLookCount))} == "OpenDRT");
+    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(sigmoid, AgxLook::standard)} == "Sigmoid");
 }
 
 }  // namespace

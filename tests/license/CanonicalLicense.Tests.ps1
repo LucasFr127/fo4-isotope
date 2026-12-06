@@ -61,6 +61,26 @@ function Test-Fo4HdrOpenDrtAuthority([string]$LockText, [string]$NoticesSource) 
     }
 }
 
+function Test-Fo4HdrDarktableSigmoidAuthority([string]$LockText, [string]$NoticesSource) {
+    $script:noticesText = $NoticesSource
+    $script:lock = $LockText | ConvertFrom-Json
+    Assert-Fo4HdrDarktableSigmoidAuthority
+    foreach ($case in @("hash", "commit", "file", "license", "notice")) {
+        $script:lock = $LockText | ConvertFrom-Json
+        $script:noticesText = $NoticesSource
+        switch ($case) {
+            "hash" { $script:lock.darktableSigmoid.sourceFiles[0].sha256 = "0" * 64 }
+            "commit" { $script:lock.darktableSigmoid.sourceCommit = "0" * 40 }
+            "file" { $script:lock.darktableSigmoid.sourceFiles = @() }
+            "license" { $script:lock.darktableSigmoid.license = "GPL-3.0-or-later" }
+            "notice" { $script:noticesText = $NoticesSource.Replace("src/iop/sigmoid.c", "") }
+        }
+        $rejected = $false
+        try { Assert-Fo4HdrDarktableSigmoidAuthority } catch { $rejected = $true }
+        if (-not $rejected) { throw "The darktable sigmoid authority accepted a changed $case." }
+    }
+}
+
 $tempRoot = Join-Path `
     ([IO.Path]::GetTempPath()) `
     ("FO4Isotope-license-tests-" + [Guid]::NewGuid().ToString("N"))
@@ -131,6 +151,7 @@ try {
     }
 
     Test-Fo4HdrOpenDrtAuthority $lockText $noticesSource
+    Test-Fo4HdrDarktableSigmoidAuthority $lockText $noticesSource
     Test-Fo4HdrSpektrafilmToneMapperAuthorities $lockText $noticesSource
 }
 finally {

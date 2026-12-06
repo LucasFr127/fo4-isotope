@@ -244,13 +244,14 @@ struct SdrToneMapFixture
     case Algorithm::gt7: constants.productionMode = 3U; break;
     case Algorithm::openDrt: constants.productionMode = 4U; break;
     case Algorithm::spektrafilm: constants.productionMode = 5U; break;
+    case Algorithm::sigmoid: constants.productionMode = 6U; break;
     default: break;
     }
     constants.displayPeakNits = static_cast<float>(lut.displayPeakNits);
     return constants;
 }
 
-// Modes 1-5 replace the curve with the operator's SDR table; the filter still
+// Modes 1-6 replace the curve with the operator's SDR table; the filter still
 // follows, and the depth-mask bypass still skips both.
 void VerifySdrOperatorPixels(SdrToneMapFixture& fixture, ID3D11Device& d3d)
 {
@@ -258,7 +259,8 @@ void VerifySdrOperatorPixels(SdrToneMapFixture& fixture, ID3D11Device& d3d)
     for (const auto [algorithm, label] : {std::pair{Algorithm::aces2, "ACES2 operator"},
              std::pair{Algorithm::agX, "AgX operator"}, std::pair{Algorithm::gt7, "GT7 operator"},
              std::pair{Algorithm::openDrt, "OpenDRT operator"},
-             std::pair{Algorithm::spektrafilm, "spektrafilm operator"}})
+             std::pair{Algorithm::spektrafilm, "spektrafilm operator"},
+             std::pair{Algorithm::sigmoid, "Sigmoid operator"}})
     {
         const auto lut = fo4hdr::BuildSdrOperatorLut(algorithm);
         FO4HDR_WARP_CHECK(lut.IsValid());

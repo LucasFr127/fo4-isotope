@@ -19,7 +19,8 @@ enum class TestedToneMapper
     agX,
     gt7,
     openDrt,
-    spektrafilm
+    spektrafilm,
+    sigmoid
 };
 
 [[nodiscard]] std::array<std::array<std::uint16_t, 4>, kWidth>

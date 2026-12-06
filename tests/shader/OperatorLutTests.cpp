@@ -56,6 +56,8 @@ const char *Name(Algorithm algorithm)
         return "OpenDRT";
     case Algorithm::spektrafilm:
         return "spektrafilm";
+    case Algorithm::sigmoid:
+        return "Sigmoid";
     }
     return "unknown";
 }
@@ -65,10 +67,12 @@ bool IsAces2Family(Algorithm algorithm)
     return algorithm == Algorithm::aces2;
 }
 
-// OpenDRT's and spektrafilm's HDR responses are their tables' own references.
+// OpenDRT's, spektrafilm's and sigmoid's HDR responses are their tables' own
+// references.
 bool HasOwnHdrReference(Algorithm algorithm)
 {
-    return algorithm == Algorithm::openDrt || algorithm == Algorithm::spektrafilm;
+    constexpr std::array own{Algorithm::openDrt, Algorithm::spektrafilm, Algorithm::sigmoid};
+    return std::ranges::find(own, algorithm) != own.end();
 }
 
 struct OperatorCorpus
@@ -870,6 +874,17 @@ void AppendOpenDrtLookCases(std::vector<OperatorCase> &cases, bool benchmark)
     }
 }
 
+// sigmoid's RGB Ratio, whose tables take the size cap,
+// checks safety and reports quality at the highest peak and in SDR.
+void AppendSigmoidCases(std::vector<OperatorCase> &cases)
+{
+    fo4hdr::ToneMapperParameters rgbRatio{};
+    rgbRatio.sigmoid.colorProcessing = fo4hdr::SigmoidColorProcessing::rgbRatio;
+    cases.push_back({Algorithm::sigmoid, 2000.0, false, rgbRatio});
+    cases.push_back({Algorithm::sigmoid, fo4hdr::SdrOperatorWhiteNits(Algorithm::sigmoid), false, rgbRatio,
+                     fo4hdr::OperatorLutTarget::sdr});
+}
+
 // SDR corners check safety and report quality; defaults alone qualify size.
 // SDR AgX Middle Gray tops out at zero, and Shoulder Power has no SDR effect.
 // SDR GT7's shoulder may start lower, where its toe ends. OpenDRT's Purity has
@@ -940,7 +955,7 @@ int VerifyOperatorLutSampling(ID3D11Device &device, ID3D11DeviceContext &context
     const auto hdrDefaults = fo4hdr::test::OperatorLutQualificationDefaults(fo4hdr::OperatorLutTarget::hdr10);
     const auto sdrDefaults = fo4hdr::test::OperatorLutQualificationDefaults(fo4hdr::OperatorLutTarget::sdr);
     for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7,
-                                 Algorithm::openDrt, Algorithm::spektrafilm}) {
+                                 Algorithm::openDrt, Algorithm::spektrafilm, Algorithm::sigmoid}) {
         for (const auto peak : {400.0, 430.0, 1000.0, 2000.0})
             cases.push_back({algorithm, peak, benchmark, hdrDefaults});
         // Each SDR configuration qualifies its defaults at its fixed white.
@@ -950,6 +965,7 @@ int VerifyOperatorLutSampling(ID3D11Device &device, ID3D11DeviceContext &context
     AppendSdrCorners(cases);
     AppendAgxLookCases(cases, benchmark);
     AppendOpenDrtLookCases(cases, benchmark);
+    AppendSigmoidCases(cases);
     // Configured corners check safety and report quality; defaults alone qualify size.
     AppendHdrCorners(cases);
     AppendOpenDrtCorners(cases);

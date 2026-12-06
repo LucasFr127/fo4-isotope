@@ -141,22 +141,23 @@ void TestReleasedConfigurationUpgrade()
     // section, its SDR twin without ShoulderPower, the contrast, Colors and
     // Selection keys in both profiles, and OpenDRT's section with its SDR twin
     // without Purity, its Look in both profiles and its six looks' sections with
-    // their Look Intensity, each with its SDR twin without Purity, and
-    // spektrafilm's 27 keys in both profiles and its two HDR Headroom keys in HDR.
+    // their Look Intensity, each with its SDR twin without Purity, spektrafilm's
+    // 27 keys in both profiles and its two HDR Headroom keys in HDR, and Sigmoid's
+    // 5 keys in both profiles.
     // Every released INI also has ContrastLookStrength and ColorResponse, now
     // LookIntensity and Purity, Selective Color's 23 keys, now Per Hue's, and
     // VanillaColorGradingStrength, now both Grade keys, in both profiles, and
-    // [SdrToneMapper] AutomaticWeatherResponse, now each of the five SDR tone
+    // [SdrToneMapper] AutomaticWeatherResponse, now each of the six SDR tone
     // mappers' own.
     auto upgradeRepairs = RepairCounts{};
     upgradeRepairs[static_cast<std::size_t>(added)] =
-        2 + 2 + 2 + 11 + 8 + 44 + 6 + 7 + 2 + 6 * 9 + 2 * 27 + 2;
-    upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4 + 5;
+        2 + 2 + 2 + 11 + 8 + 44 + 6 + 7 + 2 + 6 * 9 + 2 * 27 + 2 + 2 * 5;
+    upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4 + 6;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =
         ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.3.1.ini"));
     auto previousRepairs = upgradeRepairs;
-    previousRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4 + 5 + 4;
+    previousRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4 + 6 + 4;
     FO4HDR_CHECK(previous.valid && previous.rewriteNeeded);
     FO4HDR_CHECK(previous.repairs.counts == previousRepairs);
     FO4HDR_CHECK(previous.text == WithReleasedValues(ReadText("config/FO4Isotope.ini")));
@@ -198,9 +199,9 @@ void CheckSdrOnlySwitches()
     constexpr std::string_view released{"[SdrToneMapper]\nAutomaticWeatherResponse=0\n"};
     auto moved = ParseWith(released);
     FO4HDR_CHECK(moved.valid && moved.rewriteNeeded);
-    for (const auto algorithm : {aces2, agX, gt7, openDrt, spektrafilm})
+    for (const auto algorithm : {aces2, agX, gt7, openDrt, spektrafilm, sigmoid})
         FO4HDR_CHECK(!OperatorWeatherResponse(moved.value.sdrSettings, algorithm));
-    FO4HDR_CHECK(ExtraRepairs(released, renamed) == 5 && ExtraRepairs(released, dropped) == 0);
+    FO4HDR_CHECK(ExtraRepairs(released, renamed) == 6 && ExtraRepairs(released, dropped) == 0);
     // A tone mapper's own switch wins over the released one.
     auto both = ParseWith(std::string(released) + "[SdrAgX]\nAutomaticWeatherResponse=1\n");
     FO4HDR_CHECK(OperatorWeatherResponse(both.value.sdrSettings, agX));

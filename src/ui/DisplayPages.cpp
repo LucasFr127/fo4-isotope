@@ -671,14 +671,72 @@ void AddSpektrafilmSections(SettingsPageBuilder& page)
     }
 }
 
+// One of sigmoid's sliders.
+struct SigmoidControl
+{
+    FieldText text;
+    double& (*value)(SigmoidParameters&) noexcept;
+    SliderRange range;
+    // Greys the row out while it returns false; null keeps the row enabled.
+    bool (*applies)() noexcept{};
+};
+
+[[nodiscard]] bool SigmoidPerChannel() noexcept
+{
+    return Draft().toneMapperParameters.sigmoid.colorProcessing == SigmoidColorProcessing::perChannel;
+}
+
+constexpr std::array<SigmoidControl, 4> kSigmoidControls{{
+    {{"sigmoid-contrast", "Contrast", "Slope of the curve around middle gray."},
+        [](SigmoidParameters& p) noexcept -> double& { return p.contrast; },
+        {kMinimumSigmoidContrast, kMaximumSigmoidContrast, "%.2f"}},
+    {{"sigmoid-skew", "Skew",
+        "Moves contrast between shadows and highlights: below 0 adds it to the shadows, above 0 to the highlights."},
+        [](SigmoidParameters& p) noexcept -> double& { return p.skew; },
+        {-kMaximumSigmoidSkew, kMaximumSigmoidSkew, "%.2f"}},
+    {{"sigmoid-preserve-hue", "Preserve Hue",
+        "How much of each color's hue the per-channel curve keeps. Per Channel only."},
+        [](SigmoidParameters& p) noexcept -> double& { return p.preserveHuePercent; },
+        {0.0, kMaximumSigmoidPreserveHuePercent, "%.0f%%"}, SigmoidPerChannel},
+    {{"sigmoid-target-black", "Target Black", "Brightness of black, as a share of white."},
+        [](SigmoidParameters& p) noexcept -> double& { return p.targetBlack; },
+        {0.0, kMaximumSigmoidTargetBlack, "%.4f%%", 0.01}},
+}};
+
+// sigmoid's Color Processing, Per Channel first.
+constexpr std::array<ChoiceEntry<SigmoidColorProcessing>, kSigmoidColorProcessingCount> kSigmoidColorProcessing{{
+    {SigmoidColorProcessing::perChannel, "per-channel", "Per Channel"},
+    {SigmoidColorProcessing::rgbRatio, "rgb-ratio", "RGB Ratio"}}};
+
+// sigmoid's rows, shown only while it is selected.
+void AddSigmoidSettings(SettingsPageBuilder& page)
+{
+    const auto selected = [] { return Draft().productionAlgorithm == sigmoid; };
+    page.Choice<SigmoidColorProcessing>({"sigmoid-color-processing", "Color Processing",
+        "Per Channel shapes each color channel, then restores hue; RGB Ratio shapes their mean and "
+        "keeps their ratios."},
+        [](HdrSettings& settings) -> SigmoidColorProcessing& {
+            return settings.toneMapperParameters.sigmoid.colorProcessing;
+        }, kSigmoidColorProcessing).isVisible = selected;
+    for (const auto& control : kSigmoidControls)
+    {
+        auto& setting = page.Number(control.text, control.range,
+            [value = control.value](HdrSettings& settings) -> double& {
+                return value(settings.toneMapperParameters.sigmoid);
+            });
+        setting.isVisible = selected;
+        if (control.applies != nullptr) setting.isEnabled = control.applies;
+    }
+}
+
 // SDR lists the game's curve and each qualified operator; HDR has no native curve.
-constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 6> kToneMappers{{
+constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 7> kToneMappers{{
     {native, "vanilla", "Vanilla"}, {aces2, "aces2", "ACES 2"},
     {agX, "agx", "AgX"}, {gt7, "gt7", "GT7"}, {openDrt, "opendrt", "OpenDRT"},
-    {spektrafilm, "spektrafilm", "spektrafilm"}}};
+    {spektrafilm, "spektrafilm", "spektrafilm"}, {sigmoid, "sigmoid", "Sigmoid"}}};
 static_assert(IsSelectableSdrToneMapper(aces2) && IsSelectableSdrToneMapper(agX) &&
     IsSelectableSdrToneMapper(gt7) && IsSelectableSdrToneMapper(openDrt) &&
-    IsSelectableSdrToneMapper(spektrafilm));
+    IsSelectableSdrToneMapper(spektrafilm) && IsSelectableSdrToneMapper(sigmoid));
 
 constexpr auto kMethodDescription = "How scene colors and highlights fit the display.";
 
@@ -687,30 +745,29 @@ constexpr auto kMethodDescription = "How scene colors and highlights fit the dis
 [[nodiscard]] const char* ToneMapperDescription(
     ProductionToneMapperAlgorithm algorithm, bool sdr) noexcept
 {
-    switch (algorithm)
-    {
-    case aces2:
-        return "ACES 2 is the tone mapping of the Academy's color standard for film and TV, "
-            "and keeps each color's hue as it brightens.";
-    case agX:
-        return "AgX, designed by Troy Sobotka, is Blender's default tone mapping and fades "
-            "bright colors toward white, as a camera does.";
-    case gt7:
+    constexpr auto vanilla = "Vanilla keeps the tone mapping Bethesda shipped with Fallout 4.";
+    // In enumeration order; GT7's names the white it keeps saturation to.
+    constexpr std::array<const char*, kProductionToneMapperAlgorithmCount> descriptions{
+        "ACES 2 is the tone mapping of the Academy's color standard for film and TV, "
+        "and keeps each color's hue as it brightens.",
+        "AgX, designed by Troy Sobotka, is Blender's default tone mapping and fades "
+        "bright colors toward white, as a camera does.",
+        nullptr,
+        vanilla,
+        "OpenDRT is Jed Smith's open-source tone mapping for DaVinci Resolve and Nuke, "
+        "with natural colors by default.",
+        "spektrafilm by Andrea Volpato simulates the colors of a film negative printed on "
+        "paper, physically based on spectral data from Kodak and Fujifilm datasheets.",
+        "Sigmoid is darktable's default tone mapping, a film-like curve that keeps middle "
+        "gray and rolls highlights off without clipping."};
+    if (algorithm == gt7)
         return sdr ?
             "GT7, the tone mapping Polyphony Digital made for Gran Turismo 7, keeps the "
             "saturation of bright colors until near SDR white." :
             "GT7, the tone mapping Polyphony Digital made for Gran Turismo 7, keeps the "
             "saturation of bright colors until near the peak.";
-    case openDrt:
-        return "OpenDRT is Jed Smith's open-source tone mapping for DaVinci Resolve and Nuke, "
-            "with natural colors by default.";
-    case spektrafilm:
-        return "spektrafilm by Andrea Volpato simulates the colors of a film negative printed on "
-            "paper, physically based on spectral data from Kodak and Fujifilm datasheets.";
-    case native:
-        break;
-    }
-    return "Vanilla keeps the tone mapping Bethesda shipped with Fallout 4.";
+    const auto index = static_cast<std::size_t>(algorithm);
+    return index < descriptions.size() ? descriptions[index] : vanilla;
 }
 
 constexpr auto kLookDescription =
@@ -894,6 +951,9 @@ void ResetSelectedToneMapper(const HdrSettings& defaults)
         parameters.spektrafilm = initial.spektrafilm;
         draft.spektrafilmGradeSharePercent = defaults.spektrafilmGradeSharePercent;
         break;
+    case sigmoid:
+        parameters.sigmoid = initial.sigmoid;
+        break;
     case native:
         return;
     }
@@ -973,6 +1033,7 @@ void BuildToneMappingPage(SettingsPageBuilder& page)
     AddToneMapper(page);
     AddGradeShare(page);
     AddToneMapperSettings(page);
+    AddSigmoidSettings(page);
     AddSpektrafilmHeadroom(page);
     AddSpektrafilmSections(page);
 }

@@ -690,7 +690,7 @@ void TestOperatorLutCancellation()
 void TestBakeThreadsMatchOneThread()
 {
     using enum ProductionToneMapperAlgorithm;
-    for (const auto algorithm : {aces2, agX, gt7, openDrt, spektrafilm})
+    for (const auto algorithm : {aces2, agX, gt7, openDrt, spektrafilm, sigmoid})
         for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr})
         {
             const auto request = SmallTable(algorithm, target);
@@ -717,7 +717,7 @@ void TestOperatorLutValueStorage()
     using enum ProductionToneMapperAlgorithm;
     for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr})
     {
-        for (const auto algorithm : {aces2, agX, gt7})
+        for (const auto algorithm : {aces2, agX, gt7, sigmoid})
             FO4HDR_CHECK(OperatorLutValueOffset(algorithm, target) == 0.0);
         for (const auto algorithm : {openDrt, spektrafilm})
             FO4HDR_CHECK(OperatorLutValueOffset(algorithm, target) ==

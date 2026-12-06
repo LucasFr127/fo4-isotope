@@ -25,6 +25,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "agx-look-recommendations",
     "opendrt-look-recommendations",
     "spektrafilm-pair-recommendations",
+    "sigmoid-recommendations",
     "context-query-safety",
 #if !defined(FO4HDR_DISABLE_FRAME_TRACE)
     "frame-trace",
@@ -50,7 +51,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
 // LUT-size qualification runs; --operator limits them to one operator's tables, and
 // --film and --print spektrafilm's to one film's or print's pairs.
 using QualificationRun = int (*)(ID3D11Device&, ID3D11DeviceContext&, const QualificationScope&);
-constexpr std::array<std::pair<std::string_view, QualificationRun>, 7> kQualificationRuns{{
+constexpr std::array<std::pair<std::string_view, QualificationRun>, 8> kQualificationRuns{{
     {"sdr-operator-recommendations", SweepSdrOperatorRecommendations},
     {"operator-lut-edges", [](ID3D11Device&, ID3D11DeviceContext&, const QualificationScope& scope) {
         return SearchOperatorLutEdges(scope);
@@ -59,7 +60,19 @@ constexpr std::array<std::pair<std::string_view, QualificationRun>, 7> kQualific
     {"hdr-operator-recommendations", SweepHdrOperatorRecommendations},
     {"agx-look-recommendations", SweepAgxLookRecommendations},
     {"opendrt-look-recommendations", SweepOpenDrtLookRecommendations},
-    {"spektrafilm-pair-recommendations", SweepSpektrafilmPairRecommendations}}};
+    {"spektrafilm-pair-recommendations", SweepSpektrafilmPairRecommendations},
+    {"sigmoid-recommendations", SweepSigmoidRecommendations}}};
+
+// Each look sweep and the operator whose tables it holds.
+struct LookSweep
+{
+    std::string_view filter;
+    std::string_view operatorName;
+};
+constexpr std::array kLookSweeps{LookSweep{"agx-look-recommendations", "AgX"},
+    LookSweep{"opendrt-look-recommendations", "OpenDRT"},
+    LookSweep{"spektrafilm-pair-recommendations", "spektrafilm"},
+    LookSweep{"sigmoid-recommendations", "Sigmoid"}};
 
 const char* SectionOutcome(int failuresBefore, int skipsBefore)
 {
@@ -113,9 +126,8 @@ struct ShippingShaderRun
         if (options.operatorName.empty()) return true;
         const auto qualification = std::ranges::find(kQualificationRuns, options.filter,
             &std::pair<std::string_view, QualificationRun>::first) != kQualificationRuns.end();
-        return qualification && (options.filter != "agx-look-recommendations" || options.operatorName == "AgX") &&
-            (options.filter != "opendrt-look-recommendations" || options.operatorName == "OpenDRT") &&
-            (options.filter != "spektrafilm-pair-recommendations" || options.operatorName == "spektrafilm");
+        const auto sweep = std::ranges::find(kLookSweeps, options.filter, &LookSweep::filter);
+        return qualification && (sweep == kLookSweeps.end() || sweep->operatorName == options.operatorName);
     }
     // LUT-size qualification runs only when named.
     void RunQualification(Device& device)
@@ -299,7 +311,7 @@ struct ShippingShaderRun
             return 0;
         }
         std::cout << "shipping HDR10, ACES 2, "
-                     "AgX, GT7, OpenDRT, spektrafilm, CreativeGradeLut, UI, Video, FXAA, "
+                     "AgX, GT7, OpenDRT, spektrafilm, Sigmoid, CreativeGradeLut, UI, Video, FXAA, "
                      "and both temporal variants passed on "
                   << AdapterName() << '\n';
         return 0;

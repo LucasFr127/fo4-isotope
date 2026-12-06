@@ -42,6 +42,16 @@ GPL-3.0-only, without the CommonLib exceptions. FO4Isotope's modified
 adaptation in `src/tonemap/OpenDrt.cpp` carries the same license. See
 [GPL-3.0-only terms](LICENSES/GPL-3.0-only.txt).
 
+## darktable sigmoid
+
+darktable's sigmoid module, `src/iop/sigmoid.c`, Copyright (C) 2020-2026
+darktable developers, `https://github.com/darktable-org/darktable`, at commit
+`71da58bafcb96a4309f6d40055c706daf8af0560`, licensed GPL-3.0-or-later and used as
+GPL-3.0-only, without the CommonLib exceptions. FO4Isotope's modified adaptation
+in `src/tonemap/Sigmoid.cpp` carries the same license. FO4Isotope is affiliated
+with neither darktable nor its developers. See
+[GPL-3.0-only terms](LICENSES/GPL-3.0-only.txt).
+
 ## spektrafilm
 
 spektrafilm by Andrea Volpato, `https://github.com/andreavolpato/spektrafilm`,

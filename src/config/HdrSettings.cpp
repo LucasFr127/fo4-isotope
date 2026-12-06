@@ -333,6 +333,22 @@ bool ValidateSpektrafilmParameters(const SpektrafilmParameters& parameters) noex
         InRange(parameters.hdrHeadroomEv, kMinimumSpektrafilmHdrHeadroomEv, kMaximumSpektrafilmHdrHeadroomEv);
 }
 
+bool ValidateAces2Parameters(const ToneMapperParameters& parameters) noexcept
+{
+    return InRange(parameters.acesLookIntensity, kMinimumAcesLookIntensity, kMaximumAcesLookIntensity) &&
+        InRange(parameters.acesShadowLift, kMinimumAcesShadowLift, kMaximumAcesShadowLift);
+}
+
+bool ValidateSigmoidParameters(const SigmoidParameters& parameters) noexcept
+{
+    return (parameters.colorProcessing == SigmoidColorProcessing::perChannel ||
+               parameters.colorProcessing == SigmoidColorProcessing::rgbRatio) &&
+        InRange(parameters.contrast, kMinimumSigmoidContrast, kMaximumSigmoidContrast) &&
+        InRange(parameters.skew, -kMaximumSigmoidSkew, kMaximumSigmoidSkew) &&
+        InRange(parameters.preserveHuePercent, 0.0, kMaximumSigmoidPreserveHuePercent) &&
+        InRange(parameters.targetBlack, 0.0, kMaximumSigmoidTargetBlack);
+}
+
 }  // namespace
 
 double SpektrafilmHdrHeadroomEv(const SpektrafilmParameters& parameters, double displayPeakNits) noexcept
@@ -349,9 +365,7 @@ bool ValidateToneMapperParameters(
     switch (algorithm)
     {
     case ProductionToneMapperAlgorithm::aces2:
-        return InRange(parameters.acesLookIntensity,
-                       kMinimumAcesLookIntensity, kMaximumAcesLookIntensity) &&
-                InRange(parameters.acesShadowLift, kMinimumAcesShadowLift, kMaximumAcesShadowLift);
+        return ValidateAces2Parameters(parameters);
     case ProductionToneMapperAlgorithm::agX:
         return ValidateAgxParameters(parameters);
     case ProductionToneMapperAlgorithm::gt7:
@@ -360,6 +374,8 @@ bool ValidateToneMapperParameters(
         return ValidateOpenDrtParameters(parameters);
     case ProductionToneMapperAlgorithm::spektrafilm:
         return ValidateSpektrafilmParameters(parameters.spektrafilm);
+    case ProductionToneMapperAlgorithm::sigmoid:
+        return ValidateSigmoidParameters(parameters.sigmoid);
     default:
         return false;
     }
@@ -393,7 +409,8 @@ HdrSettingsValidationError ValidateToneMappers(
 {
     constexpr std::array algorithms{ProductionToneMapperAlgorithm::aces2,
         ProductionToneMapperAlgorithm::agX, ProductionToneMapperAlgorithm::gt7,
-        ProductionToneMapperAlgorithm::openDrt, ProductionToneMapperAlgorithm::spektrafilm};
+        ProductionToneMapperAlgorithm::openDrt, ProductionToneMapperAlgorithm::spektrafilm,
+        ProductionToneMapperAlgorithm::sigmoid};
     const auto selected = settings.productionAlgorithm;
     const auto supported = sdrProfile ? IsSelectableSdrToneMapper(selected) :
         std::ranges::find(algorithms, selected) != algorithms.end();

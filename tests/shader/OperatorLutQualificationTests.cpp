@@ -180,6 +180,50 @@ constexpr std::array<SweepControl, 25> kSpektrafilmSweepControls{{
     FilmSwitch<&Film::hdrHeadroomAuto>("Auto HDR Headroom"),
 }};
 
+// sigmoid's controls, at their menu steps, in both targets and both color
+// processing modes; Preserve Hue acts only per channel. Target Black sweeps
+// whole hundredths of a percent from 0, its default lying between them.
+using Sigmoid = fo4hdr::SigmoidParameters;
+template <double Sigmoid::*Field> double &SigmoidField(Parameters &parameters)
+{
+    return parameters.sigmoid.*Field;
+}
+void WithRgbRatio(Parameters &parameters)
+{
+    parameters.sigmoid.colorProcessing = fo4hdr::SigmoidColorProcessing::rgbRatio;
+}
+void WithoutBlack(Parameters &parameters)
+{
+    parameters.sigmoid.targetBlack = 0.0;
+}
+void WithRgbRatioWithoutBlack(Parameters &parameters)
+{
+    WithRgbRatio(parameters);
+    WithoutBlack(parameters);
+}
+constexpr SweepControl SigmoidControl(const char *name, double &(*field)(Parameters &), double minimum,
+                                      double maximum, double ticksPerUnit, void (*base)(Parameters &) = nullptr)
+{
+    return {Algorithm::sigmoid, name, field, minimum, maximum, ticksPerUnit, nullptr, base};
+}
+constexpr std::size_t kSigmoidRgbRatioControls{3};
+constexpr std::array<SweepControl, 7> kSigmoidSweepControls{{
+    SigmoidControl("Contrast", &SigmoidField<&Sigmoid::contrast>, fo4hdr::kMinimumSigmoidContrast,
+                   fo4hdr::kMaximumSigmoidContrast, 100.0),
+    SigmoidControl("Skew", &SigmoidField<&Sigmoid::skew>, -fo4hdr::kMaximumSigmoidSkew, fo4hdr::kMaximumSigmoidSkew,
+                   100.0),
+    SigmoidControl("Preserve Hue", &SigmoidField<&Sigmoid::preserveHuePercent>, 0.0,
+                   fo4hdr::kMaximumSigmoidPreserveHuePercent, 1.0),
+    SigmoidControl("Target Black", &SigmoidField<&Sigmoid::targetBlack>, 0.0, fo4hdr::kMaximumSigmoidTargetBlack, 1.0,
+                   &WithoutBlack),
+    SigmoidControl("RGB Ratio Contrast", &SigmoidField<&Sigmoid::contrast>, fo4hdr::kMinimumSigmoidContrast,
+                   fo4hdr::kMaximumSigmoidContrast, 100.0, &WithRgbRatio),
+    SigmoidControl("RGB Ratio Skew", &SigmoidField<&Sigmoid::skew>, -fo4hdr::kMaximumSigmoidSkew,
+                   fo4hdr::kMaximumSigmoidSkew, 100.0, &WithRgbRatio),
+    SigmoidControl("RGB Ratio Target Black", &SigmoidField<&Sigmoid::targetBlack>, 0.0,
+                   fo4hdr::kMaximumSigmoidTargetBlack, 1.0, &WithRgbRatioWithoutBlack),
+}};
+
 using fo4hdr::AgxLook;
 using fo4hdr::AgxLookParameters;
 using fo4hdr::OpenDrtLook;
@@ -200,11 +244,13 @@ struct LookId
     OpenDrtLook openDrt{OpenDrtLook::standard};
     SpektrafilmFilm film{Film{}.film};
     SpektrafilmPrint print{Film{}.print};
+    fo4hdr::SigmoidColorProcessing sigmoid{fo4hdr::SigmoidColorProcessing::perChannel};
 
     [[nodiscard]] bool DefaultPair() const { return film == Film{}.film && print == Film{}.print; }
     [[nodiscard]] bool Standard() const
     {
-        return agx == AgxLook::standard && openDrt == OpenDrtLook::standard && DefaultPair();
+        return agx == AgxLook::standard && openDrt == OpenDrtLook::standard && DefaultPair() &&
+            sigmoid == fo4hdr::SigmoidColorProcessing::perChannel;
     }
 };
 
@@ -300,6 +346,8 @@ std::string LookName(LookId look)
         return "Punchy";
     if (look.openDrt != OpenDrtLook::standard)
         return std::string(fo4hdr::ToString(look.openDrt));
+    if (look.sigmoid == fo4hdr::SigmoidColorProcessing::rgbRatio)
+        return "RGB Ratio";
     if (!look.DefaultPair())
         return std::format("{}/{}", fo4hdr::kSpektrafilmFilmIds[static_cast<std::size_t>(look.film)],
                            fo4hdr::kSpektrafilmPrintIds[static_cast<std::size_t>(look.print)]);
@@ -326,6 +374,7 @@ Parameters Defaults(OperatorLutTarget target, LookId look = {})
     auto defaults = fo4hdr::test::OperatorLutQualificationDefaults(target);
     defaults.agxLook = look.agx;
     defaults.openDrtLook = look.openDrt;
+    defaults.sigmoid.colorProcessing = look.sigmoid;
     defaults.spektrafilm.film = look.film;
     defaults.spektrafilm.print = look.print;
     return defaults;
@@ -356,10 +405,21 @@ std::span<const SweepControl> SweepControls(OperatorLutTarget target, LookId loo
     return kHdrSweepControls;
 }
 
+// sigmoid's controls for the table's color processing, RGB Ratio's last.
+std::span<const SweepControl> SigmoidSweepControls(LookId look)
+{
+    const std::span<const SweepControl> controls{kSigmoidSweepControls};
+    return look.sigmoid == fo4hdr::SigmoidColorProcessing::rgbRatio
+               ? controls.last(kSigmoidRgbRatioControls)
+               : controls.first(controls.size() - kSigmoidRgbRatioControls);
+}
+
 // The controls a table is swept over: spektrafilm's on every pair, without the
-// HDR-only ones in SDR, and every other operator's by look.
+// HDR-only ones in SDR, sigmoid's own, and every other operator's by look.
 std::span<const SweepControl> SubjectSweepControls(Algorithm algorithm, OperatorLutTarget target, LookId look)
 {
+    if (algorithm == Algorithm::sigmoid)
+        return SigmoidSweepControls(look);
     if (algorithm != Algorithm::spektrafilm)
         return SweepControls(target, look);
     const std::span<const SweepControl> controls{kSpektrafilmSweepControls};
@@ -557,7 +617,7 @@ struct EdgeSubject
 };
 
 // The tables of one target a run covers: each selected operator, then AgX's and
-// OpenDRT's looks and spektrafilm's other pairs.
+// OpenDRT's looks, sigmoid's RGB Ratio and spektrafilm's other pairs.
 std::vector<EdgeSubject> SelectedSubjects(OperatorLutTarget target, const QualificationScope &scope)
 {
     std::vector<EdgeSubject> subjects;
@@ -567,12 +627,13 @@ std::vector<EdgeSubject> SelectedSubjects(OperatorLutTarget target, const Qualif
             subjects.push_back({algorithm, target, look});
     };
     for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7, Algorithm::openDrt,
-                                 Algorithm::spektrafilm})
+                                 Algorithm::spektrafilm, Algorithm::sigmoid})
         add(algorithm, {});
     for (const auto look : kQualifiedAgxLooks)
         add(Algorithm::agX, {.agx = look});
     for (const auto look : kQualifiedOpenDrtLooks)
         add(Algorithm::openDrt, {.openDrt = look});
+    add(Algorithm::sigmoid, {.sigmoid = fo4hdr::SigmoidColorProcessing::rgbRatio});
     for (const auto &pair : SpektrafilmPairs())
         add(Algorithm::spektrafilm, pair);
     return subjects;
@@ -1155,6 +1216,17 @@ int SweepOpenDrtLookRecommendations(ID3D11Device &device, ID3D11DeviceContext &c
     for (const auto look : kQualifiedOpenDrtLooks)
         failures += SweepLook(device, context, Algorithm::openDrt, {.openDrt = look});
     return failures;
+}
+
+// sigmoid's controls in both color processing modes.
+int SweepSigmoidRecommendations(ID3D11Device &device, ID3D11DeviceContext &context,
+                                const QualificationScope &scope)
+{
+    CheckPassingRunPolicy();
+    if (!Selected(scope.operatorName, Algorithm::sigmoid))
+        return 0;
+    return SweepLook(device, context, Algorithm::sigmoid, {}) +
+           SweepLook(device, context, Algorithm::sigmoid, {.sigmoid = fo4hdr::SigmoidColorProcessing::rgbRatio});
 }
 
 int SweepSpektrafilmPairRecommendations(ID3D11Device &device, ID3D11DeviceContext &context,

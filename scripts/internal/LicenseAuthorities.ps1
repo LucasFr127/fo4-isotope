@@ -282,6 +282,22 @@ function Assert-Fo4HdrOpenDrtAuthority {
         "OpenDRT v1.1.0, written by Jed Smith", "https://github.com/jedypod/open-display-transform")
 }
 
+# darktable's sigmoid, the GPL source of the sigmoid tone mapper.
+function Assert-Fo4HdrDarktableSigmoidAuthority {
+    Assert-Fo4HdrPinnedAdaptation "darktable sigmoid" $lock.darktableSigmoid ([ordered]@{
+            status = "adapted"
+            sourceRepository = "https://github.com/darktable-org/darktable.git"
+            sourceCommit = "71da58bafcb96a4309f6d40055c706daf8af0560"
+            license = "GPL-3.0-only"
+            licensePath = "LICENSE"
+            licenseSha256 = "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+        }) @(
+        @{ Path = "src/iop/sigmoid.c"
+            Sha256 = "604f64efc7d8f1af29145fcdcbd8bc43c200ef0d956e03030fe366df66029cd2" })
+    Assert-Fo4HdrNoticeIdentities "darktable sigmoid" @(
+        "src/iop/sigmoid.c", "https://github.com/darktable-org/darktable")
+}
+
 # spektrafilm's chain: its pin, license texts and adapted modules.
 function Assert-Fo4HdrSpektrafilmAuthority {
     Assert-Fo4HdrPinnedAdaptation "spektrafilm" $lock.spektrafilm ([ordered]@{

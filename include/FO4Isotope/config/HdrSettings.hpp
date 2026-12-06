@@ -32,10 +32,12 @@ enum class ProductionToneMapperAlgorithm : std::uint8_t
     // OpenDRT, in the look its settings select.
     openDrt,
     // spektrafilm's Kodak Portra 400 printed on Kodak Portra Endura.
-    spektrafilm
+    spektrafilm,
+    // darktable's sigmoid.
+    sigmoid
 };
 inline constexpr std::size_t kProductionToneMapperAlgorithmCount{
-    static_cast<std::size_t>(ProductionToneMapperAlgorithm::spektrafilm) + 1};
+    static_cast<std::size_t>(ProductionToneMapperAlgorithm::sigmoid) + 1};
 
 // SDR profile choices: the game's curve and each operator whose SDR
 // configuration qualified.
@@ -44,7 +46,7 @@ inline constexpr std::size_t kProductionToneMapperAlgorithmCount{
 {
     using enum ProductionToneMapperAlgorithm;
     return algorithm == native || algorithm == aces2 || algorithm == agX || algorithm == gt7 ||
-        algorithm == openDrt || algorithm == spektrafilm;
+        algorithm == openDrt || algorithm == spektrafilm || algorithm == sigmoid;
 }
 
 // AgX looks. The standard look, "Standard" in the menu and INI, is
@@ -243,6 +245,14 @@ inline constexpr double kMaximumSpektrafilmBlackLevel{0.05};
 // HDR Headroom, SpektraLab's HDR Peak Brightness: stops over SDR white.
 inline constexpr double kMinimumSpektrafilmHdrHeadroomEv{0.5};
 inline constexpr double kMaximumSpektrafilmHdrHeadroomEv{4.0};
+// darktable sigmoid's controls, at its sliders' soft ranges. Target Black is in
+// hundredths of a percent of white, upstream's 0.0152% being 1.52, since INI
+// numbers keep 0.001 steps.
+inline constexpr double kMinimumSigmoidContrast{0.7};
+inline constexpr double kMaximumSigmoidContrast{3.0};
+inline constexpr double kMaximumSigmoidSkew{1.0};
+inline constexpr double kMaximumSigmoidPreserveHuePercent{100.0};
+inline constexpr double kMaximumSigmoidTargetBlack{100.0};
 inline constexpr double kMinimumImageAdjustment{-100.0};
 inline constexpr double kMaximumImageAdjustment{100.0};
 // Shadow and Highlight Contrast: slopes 2^(value/100), from 0.5 to 2. Their blended
@@ -414,6 +424,27 @@ struct SpektrafilmParameters
     bool operator==(const SpektrafilmParameters&) const = default;
 };
 
+// darktable sigmoid's color processing: a curve per channel with hue preservation,
+// or one curve on the channel mean with hyperbolic chroma compression.
+enum class SigmoidColorProcessing : std::uint8_t
+{
+    perChannel,
+    rgbRatio
+};
+inline constexpr std::size_t kSigmoidColorProcessingCount{2};
+
+// darktable sigmoid's settings, at upstream's defaults. Target Black is in
+// hundredths of a percent of white.
+struct SigmoidParameters
+{
+    SigmoidColorProcessing colorProcessing{SigmoidColorProcessing::perChannel};
+    double contrast{1.5};
+    double skew{};
+    double preserveHuePercent{100.0};
+    double targetBlack{1.52};
+    bool operator==(const SigmoidParameters&) const = default;
+};
+
 // Plain persisted/live values only. D3D resources and publication state do not
 // belong here.
 struct ToneMapperParameters
@@ -442,6 +473,7 @@ struct ToneMapperParameters
     OpenDrtLook openDrtLook{OpenDrtLook::standard};
     std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> openDrtLooks{kDefaultOpenDrtLooks};
     SpektrafilmParameters spektrafilm{};
+    SigmoidParameters sigmoid{};
     bool operator==(const ToneMapperParameters&) const = default;
 };
 
@@ -549,6 +581,9 @@ inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
         break;
     case ProductionToneMapperAlgorithm::spektrafilm:
         active.spektrafilm = parameters.spektrafilm;
+        break;
+    case ProductionToneMapperAlgorithm::sigmoid:
+        active.sigmoid = parameters.sigmoid;
         break;
     default:
         break;

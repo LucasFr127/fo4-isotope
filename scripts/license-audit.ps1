@@ -585,6 +585,8 @@ Assert-Fo4HdrImageControlAuthorities
 
 Assert-Fo4HdrOpenDrtAuthority
 
+Assert-Fo4HdrDarktableSigmoidAuthority
+
 Assert-Fo4HdrSpektrafilmToneMapperAuthorities
 
 $expectedGplHash =

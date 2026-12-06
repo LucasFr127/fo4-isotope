@@ -202,8 +202,9 @@ void CheckOperatorSelection()
         Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "OpenDRT"}, "OpenDRT", {}},
         Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "spektrafilm"},
              "spektrafilm", {}},
+        Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "Sigmoid"}, "Sigmoid", {}},
         Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "agx"}, "agx",
-             "--operator takes ACES2, AgX, GT7, OpenDRT or spektrafilm.\n"}};
+             "--operator takes ACES2, AgX, GT7, OpenDRT, spektrafilm or Sigmoid.\n"}};
     for (auto test : cases)
         FO4HDR_CHECK(ParseAndValidate(test.arguments, test.error).operatorName == test.name);
 }

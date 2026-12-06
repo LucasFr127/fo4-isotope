@@ -44,6 +44,8 @@ UINT ProductionMode(Algorithm algorithm)
         return 4U;
     case Algorithm::spektrafilm:
         return 5U;
+    case Algorithm::sigmoid:
+        return 6U;
     }
     return 0U;
 }

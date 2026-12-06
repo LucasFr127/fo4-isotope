@@ -199,7 +199,7 @@ float3 Fo4HdrSampleOperatorLut(
         shaperAngleGain + encoded * shaperParameters.y + shaperBias);
     float3 mapped = 0.0f;
     [branch]
-    if (productionMode >= 1u && productionMode <= 5u)
+    if (productionMode >= 1u && productionMode <= 6u)
     {
         // The immutable texture is exactly the padded lattice, so its size is
         // the edge and cannot disagree with the table it holds.
@@ -211,8 +211,9 @@ float3 Fo4HdrSampleOperatorLut(
         mapped = Fo4HdrSampleOperatorCoefficientLut(
             operatorLut, operatorSampler, shaped, textureEdge - 2.0f,
             textureEdge);
-        // OpenDRT and spektrafilm store log2(max(value, 0) + offset).
-        if (productionMode >= 4u)
+        // OpenDRT and spektrafilm store log2(max(value, 0) + offset); sigmoid stores
+        // its values directly.
+        if (productionMode == 4u || productionMode == 5u)
             mapped = exp2(mapped) - kFo4HdrOperatorLutValueOffset;
     }
     else
@@ -224,7 +225,7 @@ float3 Fo4HdrSampleOperatorLut(
     // vertices: clipping first creates artificial interpolation knees.
 #if FO4HDR_SDR_OPERATOR_OUTPUT
     // ACES2 and OpenDRT clamp like their Rec.709 presets, spektrafilm like its Rec.709
-    // scan, and GT7 clips like its official sample.
+    // scan, sigmoid like darktable's export, and GT7 clips like its official sample.
     if (productionMode == 2u) return Fo4HdrSdrDisplayGamut(mapped);
     return productionMode == 3u ? Fo4HdrSdrGt7Containment(mapped) : saturate(mapped);
 #else
