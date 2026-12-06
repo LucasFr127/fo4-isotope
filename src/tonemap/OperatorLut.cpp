@@ -642,12 +642,13 @@ struct LatticeSampler
 }
 
 // Whether the table's response lifts black, as a Punchy look, OpenDRT's offset,
-// spektrafilm's paper black and sigmoid's target black do.
+// spektrafilm's paper black and sigmoid's target black above zero do.
 [[nodiscard]] bool LiftsBlack(const OperatorLutData& table) noexcept
 {
     using enum ProductionToneMapperAlgorithm;
-    constexpr std::array lifted{openDrt, spektrafilm, sigmoid};
+    constexpr std::array lifted{openDrt, spektrafilm};
     if (std::ranges::find(lifted, table.algorithm) != lifted.end()) return true;
+    if (table.algorithm == sigmoid) return table.toneMapperParameters.sigmoid.targetBlack > 0.0;
     return table.algorithm == agX && AgxLookLiftsBlack(table.toneMapperParameters);
 }
 

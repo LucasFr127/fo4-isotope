@@ -7,6 +7,7 @@
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
 #include "SigmoidOracle.generated.hpp"
 #include "TestHarness.hpp"
+#include "reference/OperatorLutTestSupport.hpp"
 
 #include <algorithm>
 #include <array>
@@ -222,7 +223,8 @@ void TestInputsAndPeaks()
 
 // Both tables bake at their color processing's edges, RGB Ratio's at the size
 // cap, with only sigmoid's settings in their key, and their black keeps the target
-// black by turning off the shader's black endpoint.
+// black by turning off the shader's black endpoint; at Target Black 0 the endpoint
+// stays on and exact black stays black.
 void TestOperatorTables()
 {
     constexpr std::array<std::array<std::uint32_t, 2>, kSigmoidColorProcessingCount> measured{{{64, 45}, {96, 96}}};
@@ -245,6 +247,13 @@ void TestOperatorTables()
     FO4HDR_CHECK(SdrOperatorWhiteNits(kSigmoid) == kSigmoidSdrPeakNits);
     FO4HDR_CHECK(hdr.rgba16.size() > 3U && hdr.rgba16[3] == 0U);
     FO4HDR_CHECK(sdr.rgba16.size() > 3U && sdr.rgba16[3] == 0U);
+    auto unlifted = ToneMapperParameters{};
+    unlifted.sigmoid.targetBlack = 0.0;
+    const auto hdrBlack = BuildOperatorLut(kSigmoid, 1000.0, unlifted);
+    const auto sdrBlack = BuildSdrOperatorLut(kSigmoid, unlifted);
+    FO4HDR_CHECK(hdrBlack.IsValid() && test::HalfToDouble(hdrBlack.rgba16[3]) == 1.0);
+    FO4HDR_CHECK(sdrBlack.IsValid() && test::HalfToDouble(sdrBlack.rgba16[3]) == 1.0);
+    if (hdrBlack.IsValid()) FO4HDR_CHECK(SameRgb(test::SampleOperatorLut(hdrBlack, {}), {}));
     const auto contained = ContainSdrOperatorOutput(kSigmoid, {1.2, 0.5, -0.1});
     FO4HDR_CHECK(contained.red == 1.0);
     FO4HDR_CHECK(contained.green == 0.5);
