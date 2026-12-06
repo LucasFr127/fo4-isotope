@@ -496,7 +496,8 @@ void TestOperatorDisplayNames()
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(agX, AgxLook::standard)} == "AgX");
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(agX, AgxLook::punchy)} ==
         "AgX (Punchy)");
-    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(aces2, AgxLook::punchy)} == "ACES 2");
+    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(aces2, AgxLook::punchy)} ==
+        "ACES 2.0");
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(spektrafilm, AgxLook::standard)} ==
         "spektrafilm");
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(

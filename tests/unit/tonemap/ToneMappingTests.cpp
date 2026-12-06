@@ -589,7 +589,7 @@ void TestProductionConfiguration()
 
     for (const auto retiredOrUnknown : {
              "ACES2LMT", "ACES1", "ACESFitted", "AgXPunchy", "ACES",
-             "ACES 2", "ACES 2 LMT", "ACES2-LMT", "ACESLMT", "aces2lmt"})
+             "ACES 2", "ACES 2.0", "ACES 2 LMT", "ACES2-LMT", "ACESLMT", "aces2lmt"})
         CheckAlgorithmName(retiredOrUnknown, HdrSettings{}.productionAlgorithm);
     for (const auto [name, algorithm] : {std::pair{"aces2", ProductionToneMapperAlgorithm::aces2},
              std::pair{"agx", ProductionToneMapperAlgorithm::agX},
@@ -627,7 +627,7 @@ void TestSdrAces2Configuration()
     FO4HDR_CHECK(EvaluateAdaptedAces2LutNits(*sdr, shadow, 0.0).green >
         EvaluateAces2LutNits(*sdr, shadow).green);
     // The direct transform keeps the preset's 10-nit gray; local regression for the
-    // production response, which ACES 2's contrast look lifts.
+    // production response, which ACES 2.0's contrast look lifts.
     const LinearRgb middleGray{0.18, 0.18, 0.18};
     FO4HDR_CHECK(test::Approx(EvaluateAces2LutNits(*sdr, middleGray).green, 10.0, 1.0e-3));
     FO4HDR_CHECK(test::Approx(EvaluateAdaptedAces2LutNits(*sdr, middleGray).green, 14.7705, 1.0e-3));

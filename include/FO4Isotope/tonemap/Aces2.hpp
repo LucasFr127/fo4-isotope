@@ -49,11 +49,11 @@ inline constexpr double kAces2SdrPeakNits{100.0};
     LinearRgb sceneLinearBt709) noexcept;
 
 // The pinned "J curve 2 + M curve 2" ACES-to-ACES Contrast LMT is applied in
-// AP0/D60 before a local ACES 2 shadow adaptation. Look strength blends the
+// AP0/D60 before a local ACES 2.0 shadow adaptation. Look strength blends the
 // AP0 input and LMT result; zero bypasses only the Look. The adaptation
 // blends toward a recomputed zero-toe scalar response, bounded by a fixed
 // power-curve shadow ceiling, below internal 0.18, before chroma/gamut
-// processing; Shadow Lift scales that lift in EV, so 0 keeps ACES 2's own
+// processing; Shadow Lift scales that lift in EV, so 0 keeps ACES 2.0's own
 // shadows and 1 the full lift. A fixed-width gamut shoulder removes the
 // reference reach/gamut crossing discontinuity. Direct Academy APIs stay unchanged.
 // Input/output units and containment rules otherwise match the direct ACES2

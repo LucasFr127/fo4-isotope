@@ -385,11 +385,11 @@ void AddToneMapperSettings(SettingsPageBuilder& page)
             hdr = client.ResolveIconGlyph("HDR", "boules").value_or(0)](
             dmui::SettingsPage& view) { LabelToneMapperSettings(view, settings, hdr); });
     AddOperatorControl(page, aces2, {{"aces-look-intensity", "Look Intensity",
-        "Strength of the ACES 2 contrast look. 0% removes it."},
+        "Strength of the ACES 2.0 contrast look. 0% removes it."},
         &ToneMapperParameters::acesLookIntensity,
         {kMinimumAcesLookIntensity, kMaximumAcesLookIntensity, "%.0f%%", 100.0}});
     AddOperatorControl(page, aces2, {{"aces-shadow-lift", "Shadow Lift",
-        "Brightens shadows below middle gray. 0% keeps ACES 2's own shadows."},
+        "Brightens shadows below middle gray. 0% keeps ACES 2.0's own shadows."},
         &ToneMapperParameters::acesShadowLift,
         {kMinimumAcesShadowLift, kMaximumAcesShadowLift, "%.0f%%", 100.0}});
     AddAgxSettings(page);
@@ -731,7 +731,7 @@ void AddSigmoidSettings(SettingsPageBuilder& page)
 
 // SDR lists the game's curve and each qualified operator; HDR has no native curve.
 constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 7> kToneMappers{{
-    {native, "vanilla", "Vanilla"}, {aces2, "aces2", "ACES 2"},
+    {native, "vanilla", "Vanilla"}, {aces2, "aces2", "ACES 2.0"},
     {agX, "agx", "AgX"}, {gt7, "gt7", "GT7"}, {openDrt, "opendrt", "OpenDRT"},
     {spektrafilm, "spektrafilm", "spektrafilm"}, {sigmoid, "sigmoid", "Sigmoid"}}};
 static_assert(IsSelectableSdrToneMapper(aces2) && IsSelectableSdrToneMapper(agX) &&
@@ -748,7 +748,7 @@ constexpr auto kMethodDescription = "How scene colors and highlights fit the dis
     constexpr auto vanilla = "Vanilla keeps the tone mapping Bethesda shipped with Fallout 4.";
     // In enumeration order; GT7's names the white it keeps saturation to.
     constexpr std::array<const char*, kProductionToneMapperAlgorithmCount> descriptions{
-        "ACES 2 is the tone mapping of the Academy's color standard for film and TV, "
+        "ACES 2.0 is the tone mapping of the Academy's color standard for film and TV, "
         "and keeps each color's hue as it brightens.",
         "AgX, designed by Troy Sobotka, is Blender's default tone mapping and fades "
         "bright colors toward white, as a camera does.",
@@ -825,7 +825,7 @@ void AddLooks(SettingsPageBuilder& page)
         looks.Offered()), openDrt, looks.count);
 }
 
-// The one look of a method without others: ACES 2's contrast look, else Standard.
+// The one look of a method without others: ACES 2.0's contrast look, else Standard.
 [[nodiscard]] std::string OnlyLook()
 {
     return Draft().productionAlgorithm == aces2 ? "contrast" : "standard";

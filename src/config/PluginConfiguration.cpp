@@ -355,10 +355,10 @@ constexpr SettingKey kSettingKeys[]{
         "# Tone Mapper: Vanilla keeps the game's curve; ACES2, AgX, GT7, OpenDRT,\n"
         "# spektrafilm or Sigmoid replace it."},
     {"ACES2", "LookIntensity", SettingField::acesLookIntensity, SettingProfile::shared,
-        "# Look Intensity: 0 to 1; 0 removes ACES 2's contrast look.", nullptr,
+        "# Look Intensity: 0 to 1; 0 removes ACES 2.0's contrast look.", nullptr,
         {"ContrastLookStrength"}},
     {"ACES2", "ShadowLift", SettingField::acesShadowLift, SettingProfile::shared,
-        "# Shadow Lift: 0 to 1; 0 keeps ACES 2's own shadows."},
+        "# Shadow Lift: 0 to 1; 0 keeps ACES 2.0's own shadows."},
     {"ACES2", "AutomaticWeatherResponse", SettingField::aces2WeatherResponse, SettingProfile::sdr,
         nullptr,
         "# Weather Response (Recommended), in each tone mapper's section: 1 turns it on\n"

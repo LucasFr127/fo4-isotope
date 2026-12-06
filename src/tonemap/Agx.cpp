@@ -525,7 +525,7 @@ constexpr double kGamutScaleKnee = 0.05;
 
 // Punchy's shadow lift, one gain per pixel from a neutral at the level of its
 // brightest formation channel, with the look at full intensity. Below middle
-// gray that neutral's shadow curves fade by the weight ACES 2 gives its shadow
+// gray that neutral's shadow curves fade by the weight ACES 2.0 gives its shadow
 // response, 1 at black and 0 from gray up, and the gain follows the faded
 // neutral's brightness over the full one's, never below 1, so a pixel keeps the
 // look's RGB ratios and black and nothing reads darker. Look Intensity scales

@@ -47,7 +47,7 @@ void ReplaceInSection(
 }
 
 // The default INI with the values the released INIs saved, which an upgrade
-// keeps: AgX's defaults until 2026-11-22, and SDR ACES 2's and GT7's, HDR Bloom
+// keeps: AgX's defaults until 2026-11-22, and SDR ACES 2.0's and GT7's, HDR Bloom
 // Strength and the SDR Fallback Grade until 2026-11-23.
 [[nodiscard]] std::string WithReleasedValues(std::string text)
 {
@@ -135,7 +135,7 @@ void TestExpectedDefaultConfiguration()
 void TestReleasedConfigurationUpgrade()
 {
     // [General] HostedPresentation, [Performance] RenderPrecision, the AgX Punchy look,
-    // ACES 2's Shadow Lift, the four contrast keys, the Colors page's 22 keys,
+    // ACES 2.0's Shadow Lift, the four contrast keys, the Colors page's 22 keys,
     // Per Hue's three Selection keys and OpenDRT came after 1.3.2, so every
     // released INI adds them: Look and ShadowLift in both profiles and Punchy's
     // section, its SDR twin without ShoulderPower, the contrast, Colors and
@@ -487,7 +487,7 @@ void TestIgnoredHostedPresentation()
     FO4HDR_CHECK(direct.value == before);
 }
 
-// The released ACES 2 and AgX names still load in both profiles; the current name
+// The released ACES 2.0 and AgX names still load in both profiles; the current name
 // wins, then the newer former one. Punchy's keys never shipped under another name.
 void TestFormerOperatorNames()
 {

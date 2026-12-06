@@ -231,7 +231,7 @@ void TestOperatorGroupLabel()
         "AgX (Punchy) Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::standard) == "AgX Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::aces2, AgxLook::punchy) ==
-        "ACES 2 Settings");
+        "ACES 2.0 Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::gt7, AgxLook::standard) == "GT7 Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::standard) == "OpenDRT Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::spektrafilm, AgxLook::standard) == "HDR");
@@ -242,7 +242,7 @@ void TestOperatorGroupLabel()
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::standard) == "AgX Settings");
 }
 
-// A method without looks shows its only one, greyed out: Contrast for ACES 2,
+// A method without looks shows its only one, greyed out: Contrast for ACES 2.0,
 // Standard for GT7 and Sigmoid.
 void TestOnlyLook()
 {
@@ -712,7 +712,7 @@ void TestToneMappingResetAll()
     FO4HDR_CHECK(!sdr.ResetAllEnabled());
 }
 
-// Reset all with ACES 2, then with OpenDRT, restores only that tone mapper, every
+// Reset all with ACES 2.0, then with OpenDRT, restores only that tone mapper, every
 // OpenDRT look's settings and the look itself included.
 void TestToneMappingResetAllOtherOperators()
 {

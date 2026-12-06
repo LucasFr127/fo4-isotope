@@ -127,7 +127,7 @@ void CheckRewrittenMigration(const HdrSettings& settings, const HdrInterfaceSett
     FO4HDR_CHECK(!migrated.contains("GradeTransfer"));
     FO4HDR_CHECK(HasIniLine(migrated, "ExposureEV=0.25"));
 
-    // A save renames the former ACES 2 and AgX names in both profiles and drops the
+    // A save renames the former ACES 2.0 and AgX names in both profiles and drops the
     // retired overlay switch.
     constexpr std::string_view formerNames =
         "[ACES2]\nContrastLookStrength=0.4\n[SdrACES2]\nContrastLookStrength=0.4\n"

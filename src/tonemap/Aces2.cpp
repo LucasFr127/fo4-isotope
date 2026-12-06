@@ -192,7 +192,7 @@ constexpr double kHdrShadowCeilingNits = 250.0;
 }
 
 // Shadow Lift scales the lift in EV: the unlifted response times the lift's
-// gain raised to the strength, so 0 keeps ACES 2's own shadows. Black has no
+// gain raised to the strength, so 0 keeps ACES 2.0's own shadows. Black has no
 // gain to scale.
 [[nodiscard]] double ScaleShadowLift(
     double unlifted,

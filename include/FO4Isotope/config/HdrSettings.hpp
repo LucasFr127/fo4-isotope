@@ -175,7 +175,7 @@ inline constexpr double kMinimumAcesLookIntensity{0.0};
 inline constexpr double kMaximumAcesLookIntensity{1.0};
 inline constexpr double kMinimumAcesShadowLift{0.0};
 inline constexpr double kMaximumAcesShadowLift{1.0};
-// 70% of ACES 2's shadow lift in EV, in HDR and SDR, as tuned in game.
+// 70% of ACES 2.0's shadow lift in EV, in HDR and SDR, as tuned in game.
 inline constexpr double kDefaultAcesShadowLift{0.7};
 inline constexpr double kMinimumAgxMiddleGrayEv{-0.5};
 inline constexpr double kMaximumAgxMiddleGrayEv{0.5};
@@ -464,7 +464,7 @@ struct ToneMapperParameters
     double acesShadowLift{kDefaultAcesShadowLift};
     // OpenDRT's Standard look's: middle gray in nits at a 100-nit peak, which HDR
     // raises with the peak, and HDR Purity, which has no effect at the SDR white.
-    // The defaults bring its levels and contrast near ACES 2's defaults.
+    // The defaults bring its levels and contrast near ACES 2.0's defaults.
     double openDrtMiddleGrayNits{16.5};
     double openDrtContrast{1.75};
     double openDrtShadowToe{0.003};
@@ -548,7 +548,7 @@ constexpr void CopySelectedOpenDrtParameters(
 }
 
 // SDR operator defaults, tuned in game separately from the HDR defaults;
-// OpenDRT's bring it near ACES 2's SDR defaults.
+// OpenDRT's bring it near ACES 2.0's SDR defaults.
 inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
     .acesLookIntensity = 0.45,
     .gt7ShoulderStart = 0.292,

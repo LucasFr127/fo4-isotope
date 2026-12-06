@@ -9,13 +9,13 @@
 // gamma-2.2 or sRGB grading curve, and insert the selected
 // production operator exactly once before TAA. Apply a project-authored
 // grade-strength blend and BT.709 image controls
-// before that operator. ACES 2, AgX, GT7, OpenDRT, spektrafilm and sigmoid use a device-scoped
+// before that operator. ACES 2.0, AgX, GT7, OpenDRT, spektrafilm and sigmoid use a device-scoped
 // immutable FP16 operator LUT generated outside the hot path. Every operator
 // publishes absolute linear BT.2020 and uses UI-white-relative BT.2020
 // transport so later native backbuffer UI may retain its own
 // paper white while temporal history keeps fixed scene units.
 // See THIRD_PARTY_NOTICES.md.
-// Direct Academy ACES 2 remains an internal component of the adapted ACES 2
+// Direct Academy ACES 2.0 remains an internal component of the adapted ACES 2.0
 // source response; only the three production operators are selectable.
 
 #include "../tonemap/OperatorLut.hlsli"

@@ -171,7 +171,7 @@ SettingsMenuHealth DescribeSettingsMenuHealth(
 const char* SettingsOperatorDisplayName(ProductionToneMapperAlgorithm algorithm) noexcept
 {
     return algorithm == ProductionToneMapperAlgorithm::aces2 ?
-        "ACES 2" : ToString(algorithm).data();
+        "ACES 2.0" : ToString(algorithm).data();
 }
 
 const char* SettingsOperatorDisplayName(ProductionToneMapperAlgorithm algorithm,

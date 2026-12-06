@@ -42,13 +42,13 @@ function Assert-Fo4HdrLicenseTextHash {
 
 function Assert-Fo4HdrAcesNotices {
     $aces2LmtNoticeIdentities = @(
-        "ACES 2 Contrast LMT",
+        "ACES 2.0 Contrast LMT",
         "Copyright Contributors to the ACES Project",
         "Apache-2.0"
     )
     foreach ($identity in $aces2LmtNoticeIdentities) {
         if (-not $noticesText.Contains($identity, [StringComparison]::Ordinal)) {
-            throw "ACES 2 Contrast LMT notice is missing: $identity"
+            throw "ACES 2.0 Contrast LMT notice is missing: $identity"
         }
     }
 
@@ -64,7 +64,7 @@ function Assert-Fo4HdrAcesAuthority {
     "43070e2d4e532684de521b885f385d0841030efa2b1a20bafb76133a5e1379c1"
     if ($lock.aces2.acesCoreCommit -cne $expectedAces2Core -or
         $lock.aces2.acesOutputCommit -cne $expectedAces2Output) {
-        throw "The locked Academy ACES 2 source authority changed."
+        throw "The locked Academy ACES 2.0 source authority changed."
     }
     $aces2Lmt = $lock.aces2.contrastLmt
     $expectedIdentity = [ordered]@{
@@ -80,7 +80,7 @@ function Assert-Fo4HdrAcesAuthority {
         selectedVariant = "J curve 2 + M curve 2"
     }
     if (Test-Fo4HdrAcesIdentityMismatch) {
-        throw "The locked ACES 2 Contrast LMT authority changed."
+        throw "The locked ACES 2.0 Contrast LMT authority changed."
     }
     Assert-Fo4HdrAcesNotices
     foreach ($relative in @(
@@ -92,7 +92,7 @@ function Assert-Fo4HdrAcesAuthority {
         if (-not (Test-Path -LiteralPath (
                     Join-Path $auditRoot $relative
                 ) -PathType Leaf)) {
-            throw "ACES 2 Contrast LMT corresponding-source file is missing: $relative"
+            throw "ACES 2.0 Contrast LMT corresponding-source file is missing: $relative"
         }
     }
 }

@@ -218,7 +218,7 @@ template <std::size_t KnotCount, std::size_t CoefficientCount>
 
     if (!(achromatic > 0.0)) return {};
 
-    // Plain atan2, as the ACES 2 output transform computes hue; the DCTL's
+    // Plain atan2, as the ACES 2.0 output transform computes hue; the DCTL's
     // zero-a special case would give a +/-90-degree hue the angle 0.
     double hue = std::atan2(opponentB, opponentA) * kRadiansToDegrees;
     if (hue < 0.0) hue += 360.0;
