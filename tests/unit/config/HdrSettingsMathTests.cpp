@@ -68,7 +68,8 @@ void TestDefaultSettingsValues()
 // The operators an SDR profile can select besides the game's curve.
 constexpr std::array kSdrOperators{ProductionToneMapperAlgorithm::aces2,
     ProductionToneMapperAlgorithm::agX, ProductionToneMapperAlgorithm::gt7,
-    ProductionToneMapperAlgorithm::openDrt, ProductionToneMapperAlgorithm::spektrafilm};
+    ProductionToneMapperAlgorithm::openDrt, ProductionToneMapperAlgorithm::spektrafilm,
+    ProductionToneMapperAlgorithm::sigmoid};
 
 // The SDR-only switches: by default an SDR operator turns the weather response on
 // while Native does not, and each operator follows only its own switch.

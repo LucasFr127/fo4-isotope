@@ -235,6 +235,7 @@ void TestOperatorGroupLabel()
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::gt7, AgxLook::standard) == "GT7 Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::standard) == "OpenDRT Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::spektrafilm, AgxLook::standard) == "HDR");
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::sigmoid, AgxLook::standard) == "Sigmoid Settings");
     toneMapping.draft.toneMapperParameters.openDrtLook = OpenDrtLook::umbra;
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::punchy) ==
         "OpenDRT (Umbra) Settings");
@@ -242,7 +243,7 @@ void TestOperatorGroupLabel()
 }
 
 // A method without looks shows its only one, greyed out: Contrast for ACES 2,
-// Standard for GT7.
+// Standard for GT7 and Sigmoid.
 void TestOnlyLook()
 {
     TestPage toneMapping(BuildToneMappingPage);
@@ -256,6 +257,7 @@ void TestOnlyLook()
     };
     FO4HDR_CHECK(shown(ProductionToneMapperAlgorithm::aces2) == "Contrast");
     FO4HDR_CHECK(shown(ProductionToneMapperAlgorithm::gt7) == "Standard");
+    FO4HDR_CHECK(shown(ProductionToneMapperAlgorithm::sigmoid) == "Standard");
     FO4HDR_CHECK(!toneMapping.Enabled("look-unavailable"));
 }
 
@@ -542,6 +544,38 @@ void TestOpenDrtRows()
     }
 }
 
+// Both profiles list Sigmoid, and its rows, the same in both, show only while it is
+// selected. Its sliders move freely; Preserve Hue greys out, with no note, under
+// RGB Ratio, where it does nothing, and the group's Reset restores the rows.
+void TestSigmoidRows()
+{
+    using enum ProductionToneMapperAlgorithm;
+    const Ids rows{"sigmoid-color-processing", "sigmoid-contrast", "sigmoid-skew", "sigmoid-preserve-hue",
+        "sigmoid-target-black"};
+    for (const bool sdr : {false, true})
+    {
+        TestPage toneMapping(BuildToneMappingPage, sdr);
+        const auto& options = std::get<dmui::ChoiceSettingControl>(toneMapping.Row("method").control).options;
+        FO4HDR_CHECK(std::ranges::find(options, "sigmoid", &dmui::ChoiceSettingOption::value) != options.end());
+        FO4HDR_CHECK(std::ranges::none_of(toneMapping.RowIds("tone-mapper-settings"),
+            [](const std::string& id) { return id.starts_with("sigmoid"); }));
+        toneMapping.draft.productionAlgorithm = sigmoid;
+        FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings") == rows);
+        for (const auto& id : rows)
+        {
+            const auto* slider = std::get_if<dmui::DoubleSettingControl>(&toneMapping.Row(id).control);
+            FO4HDR_CHECK(toneMapping.Enabled(id) && (slider == nullptr || !slider->quantization.has_value()));
+        }
+        auto& parameters = toneMapping.draft.toneMapperParameters.sigmoid;
+        parameters.colorProcessing = SigmoidColorProcessing::rgbRatio;
+        parameters.contrast = 2.0;
+        FO4HDR_CHECK(!toneMapping.Enabled("sigmoid-preserve-hue") && !toneMapping.Noted("sigmoid-preserve-hue"));
+        FO4HDR_CHECK(toneMapping.Enabled("sigmoid-target-black"));
+        toneMapping.PressReset("tone-mapper-settings");
+        FO4HDR_CHECK(parameters == SigmoidParameters{});
+    }
+}
+
 // A row that depends on a switch stays visible and is disabled while the switch
 // turns it off.
 void TestDisabledDependents()
@@ -706,6 +740,31 @@ void TestToneMappingResetAllOtherOperators()
     FO4HDR_CHECK(parameters.acesShadowLift == 0.2);
 }
 
+// Reset all with Sigmoid restores only its settings and, in SDR, its own Weather
+// Response, which shows only while it is selected.
+void TestSigmoidResetAll()
+{
+    using enum ProductionToneMapperAlgorithm;
+    for (const bool sdr : {false, true})
+    {
+        TestPage page(BuildToneMappingPage, sdr);
+        auto& parameters = page.draft.toneMapperParameters;
+        page.draft.productionAlgorithm = sigmoid;
+        parameters.sigmoid = {SigmoidColorProcessing::rgbRatio, 2.0, -0.5, 50.0, 0.0};
+        parameters.openDrtContrast = 1.2;
+        if (sdr)
+        {
+            OperatorWeatherResponse(page.draft, sigmoid) = false;
+            FO4HDR_CHECK((page.RowIds("tone-mapper") ==
+                Ids{"method", "look-unavailable", "sdr-weather-response-sigmoid"}));
+        }
+        page.ResetAll();
+        FO4HDR_CHECK(page.draft.productionAlgorithm == sigmoid);
+        FO4HDR_CHECK(parameters.sigmoid == SigmoidParameters{} && parameters.openDrtContrast == 1.2);
+        FO4HDR_CHECK(!sdr || OperatorWeatherResponse(page.draft, sigmoid));
+    }
+}
+
 // The Tone Mapper section's Reset restores every row it showed at the press, also
 // those its Method reset hides: the selected tone mapper's Look, spektrafilm's
 // Film and, in SDR, the selected tone mapper's Weather Response.
@@ -842,6 +901,7 @@ void TestSettingsPages()
     TestMethodDescriptions();
     TestHostedWhiteRows();
     TestOpenDrtRows();
+    TestSigmoidRows();
     TestSpektrafilmRows();
     TestPendingOperatorNotice();
     TestSpektrafilmSectionResets();
@@ -852,6 +912,7 @@ void TestSettingsPages()
     TestResetAllReachesDisabledRows();
     TestToneMappingResetAll();
     TestToneMappingResetAllOtherOperators();
+    TestSigmoidResetAll();
     TestToneMapperSectionReset();
     TestResetAllReachesSwitchedRows();
     TestGradeShareRow();

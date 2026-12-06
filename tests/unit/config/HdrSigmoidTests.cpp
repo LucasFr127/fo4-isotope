@@ -11,7 +11,7 @@ namespace fo4hdr::tests {
 // Sigmoid's settings load from [Sigmoid] and [SdrSigmoid] apart, Color
 // Processing by name in any case and Target Black in hundredths of a percent;
 // SDR can select it. An unknown name keeps the default, a value out of range is
-// clamped, and the file is rewritten with the names.
+// clamped at either end in either profile, and the file is rewritten with the names.
 void TestSigmoidConfiguration()
 {
     using enum ConfigurationRepairKind;
@@ -33,6 +33,15 @@ void TestSigmoidConfiguration()
     FO4HDR_CHECK(ParseWith("[Sigmoid]\nContrast=5\n").value.toneMapperParameters.sigmoid.contrast ==
         kMaximumSigmoidContrast);
     FO4HDR_CHECK(ExtraRepairs("[SdrSigmoid]\nTargetBlack=-1\n", clamped) == 1);
+    const auto sdrOnly = ParseWith("[SdrSigmoid]\nColorProcessing=RgbRatio\n").value;
+    FO4HDR_CHECK(sdrOnly.sdrSettings.toneMapperParameters.sigmoid.colorProcessing ==
+        SigmoidColorProcessing::rgbRatio);
+    FO4HDR_CHECK(sdrOnly.toneMapperParameters.sigmoid.colorProcessing == SigmoidColorProcessing::perChannel);
+    const auto bounded = ParseWith("[Sigmoid]\nContrast=0.5\nSkew=-2\nPreserveHue=150\n").value;
+    const auto& low = bounded.toneMapperParameters.sigmoid;
+    FO4HDR_CHECK(low.contrast == kMinimumSigmoidContrast && low.skew == -kMaximumSigmoidSkew);
+    FO4HDR_CHECK(low.preserveHuePercent == kMaximumSigmoidPreserveHuePercent);
+    FO4HDR_CHECK(ExtraRepairs("[SdrSigmoid]\nSkew=2\nPreserveHue=-5\n", clamped) == 2);
 }
 
 }  // namespace fo4hdr::tests
