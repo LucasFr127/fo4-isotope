@@ -398,9 +398,8 @@ void TestAces2LookIntensity()
         CheckLookSemantics(*transform);
     }
 
-    // Local scalar-adaptation regressions at a Shadow Lift of 0.5, the default
-    // until 2026-11-23, separate from the unchanged OCIO and source-float oracles
-    // above. Values are absolute display-linear nits.
+    // Local scalar-adaptation regressions at a Shadow Lift of 0.5, separate from the
+    // OCIO and source-float oracles above. Values are absolute display-linear nits.
     const auto transform = CreateAces2Transform(418.0);
     FO4HDR_CHECK(transform != nullptr);
     if (!transform) return;

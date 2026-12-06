@@ -854,7 +854,6 @@ enum class RenderPass : std::uint8_t
     return found == std::end(targets) ? nullptr : found->value;
 }
 
-// Each AgX look's own settings.
 [[nodiscard]] double* AgxLookNumericTarget(HdrSettings& configuration,
     SettingField key) noexcept
 {
@@ -872,7 +871,6 @@ enum class RenderPass : std::uint8_t
     return found == std::end(targets) ? nullptr : found->value;
 }
 
-// spektrafilm's numeric controls.
 [[nodiscard]] double* SpektrafilmNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
     auto& film = configuration.toneMapperParameters.spektrafilm;

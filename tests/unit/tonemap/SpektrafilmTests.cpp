@@ -34,7 +34,7 @@ struct OracleVector
 // Endura, from linear BT.709: the SDR rendition's values at its pipeline taps
 // (log_e_film, cmy_film, log_e_print, cmy_print, rgb_out), compressed into
 // BT.709 with the lightness roll-off, and the scan compressed into BT.2020
-// without it, which the HDR rendition used until it kept the roll-off.
+// without it.
 constexpr std::array<OracleVector, 25> kOracle{{
     {{0.0, 0.0, 0.0},
         {{-10.0, -10.0, -10.0},
@@ -562,8 +562,7 @@ void CheckExposureScalesScene(const ToneMapperParameters& base, double peak)
 
 // Without Auto Compensation the print is not re-timed, so Film Exposure only
 // scales the scene, and the HDR curve, read on the print's own axis, is the
-// same at every Film Exposure. Read on the scene's axis it moved by up to 1.4
-// stops, and these pairs had none from +3.75, +2.75 and +2.75 EV.
+// same at every Film Exposure.
 void TestFilmExposureWithoutCompensation()
 {
     constexpr std::array<std::array<std::string_view, 2>, 3> kPairs{{

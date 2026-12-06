@@ -287,7 +287,6 @@ void KeepLuminance(PerHueRgb& result, double target) noexcept
     return result;
 }
 
-// Smoothstep over 0 to 1.
 [[nodiscard]] double SmoothUnit(double value) noexcept
 {
     const auto t = std::clamp(value, 0.0, 1.0);

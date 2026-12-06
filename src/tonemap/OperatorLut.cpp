@@ -358,7 +358,6 @@ struct ShaperBounds
     return Add(left, Scale(right, -1.0));
 }
 
-// One bake's shared settings: its control and its stored-value offset.
 struct BakeRun
 {
     OperatorLutBakeControl control;
@@ -1033,7 +1032,6 @@ struct LuminanceChroma
     const OperatorLutPeakCache* cache, OperatorLutBakeControl control) noexcept
 {
     auto table = request;
-    // SDR tables use the operator's fixed white instead of an HDR display peak.
     const auto sdr = table.target == OperatorLutTarget::sdr;
     if (sdr) table.displayPeakNits = SdrOperatorWhiteNits(table.algorithm);
     const auto validOperator = sdr ?

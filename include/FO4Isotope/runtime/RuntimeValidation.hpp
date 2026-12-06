@@ -39,7 +39,7 @@ struct RuntimeValidationResult
     RuntimeValidationReason reason;
 };
 
-// Exact comparison of compiled pinned identities; startup no longer observes
+// Exact comparison of compiled pinned identities; startup does not observe
 // installed files, so release validation owns the observed side.
 [[nodiscard]] RuntimeValidationResult ValidateRuntimeIdentity(
     const RuntimeIdentity& expected,

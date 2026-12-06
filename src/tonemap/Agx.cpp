@@ -345,7 +345,6 @@ struct SigmoidShape
         kGuardRailLuminance[2] * rgb.blue;
 }
 
-// The inverted color's maximum minus its luminance, plus the color's own.
 [[nodiscard]] double CompensatedLuminance(LinearRgb rgb) noexcept
 {
     const auto maximum = std::max({rgb.red, rgb.green, rgb.blue});

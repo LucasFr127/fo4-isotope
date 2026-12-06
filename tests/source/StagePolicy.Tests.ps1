@@ -83,7 +83,7 @@ function Test-DeploymentOwnedFiles {
     $sidecarBytes = [byte[]](0xEF, 0xBB, 0xBF, 0x23, 0x0D, 0x0A, 0xFF)
     [IO.File]::WriteAllBytes($default, $sidecarBytes)
     [IO.File]::WriteAllBytes($weather, $sidecarBytes)
-    # Earlier deployments owned the shipped INI; the user's copy must survive.
+    # An ownership manifest that lists the shipped INI must not delete the user's copy.
     $ownedManifest = Join-Path $destination '.fo4isotope-owned-files.json'
     [IO.File]::WriteAllText($ownedManifest,
         '{"files":["obsolete.txt","F4SE\\Plugins\\FO4Isotope.ini","F4SE/Plugins/FO4Isotope/Personal.ini","F4SE\\Plugins\\FO4Isotope\\Default.ini","F4SE/Plugins/FO4Isotope/Weather.ini"]}')

@@ -51,7 +51,7 @@ constexpr std::array kToneCases{
     ToneCase{"highlights lowered", 0.0F, -2.0F}, ToneCase{"highlights raised", 0.0F, 2.0F},
     ToneCase{"shadows lifted, highlights lowered", 2.0F, -2.0F}};
 
-// The second pixel holds FP16's two smallest subnormals, below every former floor.
+// The second pixel holds FP16's two smallest subnormals.
 constexpr std::array<Float4, kWidth> kContrastCorpus{{
     {0, 0, 0, 1}, {5.9604645e-8F, 1.1920929e-7F, 0, 1}, {0.01F, 0.012F, 0.008F, 1},
     {0.18F, 0.18F, 0.18F, 1}, {0.5F, 0.25F, 0.1F, 1}, {4, 1, 0.25F, 1},

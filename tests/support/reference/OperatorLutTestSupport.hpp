@@ -76,8 +76,7 @@ inline constexpr double kOperatorLutGoalDeltaEItp{1.0};
 [[nodiscard]] double OperatorLutMaximumDeltaEItp(std::uint32_t edge) noexcept;
 
 // spektrafilm's own settings, both scanner corrections off: its defaults with
-// every control tuned in game back at spektrafilm's
-// values.
+// every control Isotope tunes back at spektrafilm's values.
 inline constexpr SpektrafilmParameters kSpektrafilmOwnSettings{.filmExposureEv = 0.0,
     .couplersAmount = 1.0, .interLayerInhibition = 1.0, .printExposure = 1.0,
     .preflashExposure = 0.0, .gammaFactorFast = 1.0, .whiteCorrection = false,

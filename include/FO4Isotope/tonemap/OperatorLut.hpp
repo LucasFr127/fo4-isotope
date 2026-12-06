@@ -34,8 +34,7 @@ inline constexpr std::uint32_t kSdrOpenDrtOperatorLutEdge{32};
 // profile order, by the same rules, except that HDR gray may move 3 codes: the
 // smallest edge at which a pair's defaults and every tick of its controls
 // qualify on CPU and WARP. Where none up to the size cap does, the table takes
-// the cap, where misses are fewest;
-// their misses are recorded.
+// the cap, where misses are fewest; their misses are recorded.
 inline constexpr std::array<std::array<std::array<std::uint32_t, 2>, kSpektrafilmPrintCount>,
     kSpektrafilmFilmCount>
     kSpektrafilmPairOperatorLutEdges{{

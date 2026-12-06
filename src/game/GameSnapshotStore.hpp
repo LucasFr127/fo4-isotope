@@ -123,7 +123,7 @@ constexpr void ApplyGameLifecycleTransition(
 
 namespace fo4hdr {
 
-// Full game-state observation is requested only from the reviewed one-shot
+// Full game-state observation is requested only from the one-shot
 // task boundary associated with these lifecycle events.
 [[nodiscard]] constexpr bool ShouldCollectGameSnapshotAtLifecycle(
     GameLifecycleEvent event,

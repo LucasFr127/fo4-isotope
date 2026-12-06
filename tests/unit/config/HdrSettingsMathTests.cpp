@@ -72,7 +72,7 @@ constexpr std::array kSdrOperators{ProductionToneMapperAlgorithm::aces2,
     ProductionToneMapperAlgorithm::sigmoid};
 
 // The SDR-only switches: by default an SDR operator turns the weather response on
-// while Native does not, and each operator follows only its own switch.
+// while Vanilla does not, and each operator follows only its own switch.
 void CheckSdrOperatorSwitches(const HdrSettings& sdr)
 {
     for (const auto algorithm : kSdrOperators)
@@ -156,7 +156,7 @@ void TestSdrProfileDefaults()
     const auto sdr = DefaultSdrSettings();
     FO4HDR_CHECK(sdr.productionAlgorithm == ProductionToneMapperAlgorithm::native);
     FO4HDR_CHECK(ValidateProfileSettings(sdr, true) == HdrSettingsValidationError::none);
-    // The native curve belongs to the SDR profile; operators join it once selectable.
+    // The Vanilla curve belongs to the SDR profile; operators join it once selectable.
     FO4HDR_CHECK(ValidateHdrSettings(sdr) == HdrSettingsValidationError::unsupportedAlgorithm);
     for (const auto algorithm : kSdrOperators)
     {

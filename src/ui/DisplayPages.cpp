@@ -490,7 +490,6 @@ struct SpektrafilmRow
     bool (*applies)() noexcept{};
 };
 
-// A slider range that snaps to step.
 [[nodiscard]] constexpr SliderRange Stepped(double minimum, double maximum, const char* format, double step) noexcept
 {
     return {.minimum = minimum, .maximum = maximum, .format = format, .step = step};

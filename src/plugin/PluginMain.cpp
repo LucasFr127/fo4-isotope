@@ -456,7 +456,6 @@ namespace
     return true;
 }
 
-// Writes the generated or repaired INI and logs what the load pass changed.
 void WriteNormalizedSettings(const std::filesystem::path& settingsPath,
     const fo4hdr::PluginConfigurationResult& configuration)
 {

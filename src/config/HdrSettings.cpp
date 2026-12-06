@@ -196,7 +196,6 @@ constexpr std::array<std::array<std::size_t, 2>, 6> kHueSextants{
     return gain;
 }
 
-// The Colors page's controls, in the units the shaders take.
 void DeriveColorControls(const HdrSettings& settings, HdrSettingsMath& result) noexcept
 {
     result.saturationMethod = settings.saturationMethod;
@@ -493,7 +492,6 @@ HdrSettingsValidationError ValidateHdrImage(const HdrSettings& settings) noexcep
     return ValidateNumericRules(settings, rules);
 }
 
-// A value with its inclusive range.
 struct BoundedValue
 {
     double value;
@@ -527,7 +525,6 @@ struct BoundedValue
         BoundedValue{channel.slope, kMinimumColorBalanceScale, kMaximumColorBalanceScale}});
 }
 
-// The Colors page's Saturation method, Color Boost, Density, Split Tone and Color Balance.
 HdrSettingsValidationError ValidateHdrColors(const HdrSettings& settings) noexcept
 {
     constexpr std::array methods{SaturationMethod::luminance, SaturationMethod::perceptual};

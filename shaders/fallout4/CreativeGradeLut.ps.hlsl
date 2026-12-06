@@ -16,7 +16,7 @@
 // paper white while temporal history keeps fixed scene units.
 // See THIRD_PARTY_NOTICES.md.
 // Direct Academy ACES 2.0 remains an internal component of the adapted ACES 2.0
-// source response; only the three production operators are selectable.
+// source response and is not a selectable operator.
 
 #include "../tonemap/OperatorLut.hlsli"
 #include "../output/DisplayMath.hlsli"

@@ -354,9 +354,7 @@ namespace {
     return OperatorColorVector(value[0], value[1], value[2]);
 }
 
-// The Colors page: the Saturation method, Color Boost, Density, Split Tone and
-// Color Balance, whose spare lanes carry Shadow Saturation, Preserve Color and
-// Density's Preserve Luminance.
+// The spare lanes carry Shadow Saturation, Preserve Color and Density's Preserve Luminance.
 void SetColorLanes(const HdrSettingsMath& math, OperatorConstants& settings) noexcept
 {
     settings.saturationMethod = static_cast<std::uint32_t>(math.saturationMethod);

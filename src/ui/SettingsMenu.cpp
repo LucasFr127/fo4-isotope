@@ -33,7 +33,6 @@ struct SettingsMenuState
     HdrInterfaceSettings sessionInterfaceSettings{};
     bool commitRequested{};
     bool developerMode{};
-    // FO4Isotope's pages are shown.
     bool menuActive{};
     bool overlayDemanded{};
     // What the host's status line and Health page last received.

@@ -279,7 +279,7 @@ bool EnsurePresentationTarget(IDXGISwapChain* swapChain, ID3D11Device* device) n
     return true;
 }
 
-// Optional: a failure leaves the game's own backdrop drawing, as before.
+// Optional: a failure leaves the game's own backdrop drawing.
 void CreateUiBackdropShader(ID3D11Device* device) noexcept
 {
     if (FAILED(device->CreatePixelShader(generated::kUiBackdrop.data(),

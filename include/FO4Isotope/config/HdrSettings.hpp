@@ -214,7 +214,7 @@ inline constexpr double kMaximumOpenDrtHdrPurity{1.0};
 inline constexpr double kMinimumOpenDrtLookIntensity{0.0};
 inline constexpr double kMaximumOpenDrtLookIntensity{1.0};
 // spektrafilm's controls: its GUI's ranges where it bounds them, SpektraLab's
-// for the filters, otherwise the project's. Five stop short of
+// for the filters, otherwise this project's own. Five stop short of
 // spektrafilm's own: Couplers Amount and Inter-Layer Inhibition
 // while the coupler inverse's exposure axis still rises for every film (past
 // them Portra 800 Push 2's folds, where interpolation returns nonsense; SpektraLab
@@ -380,19 +380,17 @@ inline constexpr std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> kDefau
 
 // spektrafilm's per-pixel controls, one set per profile for every film and print.
 // The defaults are spektrafilm's own, except that both scanner corrections are on,
-// as its GUI's "Scan for print" sets them,
-// and that Film Exposure, Couplers Amount, Print Exposure, Preflash Exposure,
-// Gamma Factor Fast and Black Level are set from
-// the settings tuned in game, the same in both profiles, with Black
-// Level 0.002 rather than their 0.001, further from the black correction's clip.
+// as its GUI's "Scan for print" sets them, and that Film Exposure, Couplers Amount,
+// Print Exposure, Preflash Exposure, Gamma Factor Fast and Black Level are tuned in
+// game, the same in both profiles, with Black Level 0.002 rather than the tuned
+// 0.001, further from the black correction's clip.
 // The tables are qualified at spektrafilm's own settings, both corrections off.
 struct SpektrafilmParameters
 {
     SpektrafilmFilm film{SpektrafilmFilm::kodakPortra400};
     SpektrafilmPrint print{SpektrafilmPrint::kodakPortraEndura};
-    // Auto Print, on by default: a table request
-    // replaces print, the manual choice, with the film's recommended paper. The
-    // tone mapper itself reads print alone.
+    // Auto Print: a table request replaces print, the manual choice, with the film's
+    // recommended paper. The tone mapper itself reads print alone.
     bool printAuto{true};
     double filmExposureEv{1.0};
     bool couplersEnabled{true};
@@ -685,7 +683,7 @@ struct HdrSettings
 }
 
 // The weather response the renderer applies. The operator switch leaves the saved
-// Enabled value alone, so Native keeps following it.
+// Enabled value alone, so Vanilla keeps following it.
 [[nodiscard]] constexpr WeatherGradeResponseSettings EffectiveWeatherGradeResponse(
     const HdrSettings& settings) noexcept
 {
@@ -838,7 +836,7 @@ struct HdrSettingsMath
     const ToneMapperParameters& parameters) noexcept;
 [[nodiscard]] HdrSettingsMath DeriveHdrSettingsMath(
     const HdrSettings& settings) noexcept;
-// SDR profile: vanilla-neutral defaults for the creative controls, the native
+// SDR profile: vanilla-neutral defaults for the creative controls, the Vanilla
 // tone curve and kDefaultSdrToneMapperParameters. Its output and grading-method
 // fields keep HDR defaults and are unused.
 [[nodiscard]] HdrSettings DefaultSdrSettings() noexcept;

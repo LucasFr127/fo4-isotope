@@ -55,7 +55,7 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float4 Fo4HdrPerHueMagenta;
 
     // c15-c16: precomputed origin-constrained neutral planes and grade-removal
-    // amounts. The scalar lanes occupy the former plane padding.
+    // amounts. The scalar lanes sit in the planes' padding.
     float3 Fo4HdrPerHuePlaneA;
     float Fo4HdrFallbackGradeLuminanceRemoval;
     float3 Fo4HdrPerHuePlaneB;

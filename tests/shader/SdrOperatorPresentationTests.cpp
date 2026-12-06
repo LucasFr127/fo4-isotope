@@ -160,7 +160,7 @@ void CheckDeferredOperator(Device& device)
     RetainedCpuLut(OperatorLutTarget::hdr10).reset(hdrMarker);
     const SdrModeInputs inputs{.requested = true};
     FO4HDR_WARP_CHECK(PrepareSdrMode(inputs, device.device.Get()));
-    // Without a retained table the native curve draws until the build publishes.
+    // Without a retained table the Vanilla curve draws until the build publishes.
     FO4HDR_WARP_CHECK(g_activeSettings.productionAlgorithm == ProductionToneMapperAlgorithm::native);
     FO4HDR_WARP_CHECK(g_replacements.configurationKey.mode == 0U && g_replacements.operatorLutSampler);
     FO4HDR_WARP_CHECK(g_lutPending && g_pendingLutRequest.target == OperatorLutTarget::sdr);
@@ -186,7 +186,7 @@ void CheckProfileSwitchRetiresPendingTable(Device& device)
     FO4HDR_WARP_CHECK(!g_lutPending && !g_sdrModeActive.load());
 }
 
-// The native curve leaves the last SDR table retained; returning to its
+// The Vanilla curve leaves the last SDR table retained; returning to its
 // operator publishes that table at once instead of rebuilding it.
 void CheckRetainedTableAfterNativeCurve(Device& device)
 {
@@ -205,7 +205,7 @@ void CheckRetainedTableAfterNativeCurve(Device& device)
     FO4HDR_WARP_CHECK(RetainedCpuLut(OperatorLutTarget::sdr).get() == retained);
 }
 
-// A retained table that fails to upload keeps SDR mode on the native curve
+// A retained table that fails to upload keeps SDR mode on the Vanilla curve
 // until the rebuilt table publishes.
 void CheckFailedTableUpload(Device& device)
 {

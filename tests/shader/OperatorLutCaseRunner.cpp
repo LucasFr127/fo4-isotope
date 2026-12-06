@@ -215,7 +215,6 @@ bool SameTable(const fo4hdr::OperatorLutLatticeRequest &first, const fo4hdr::Ope
     return first.parameters == second.parameters && first.edge == second.edge;
 }
 
-// Copies the sampled colors out of their rows.
 void ReadBack(ID3D11DeviceContext &context, ID3D11Texture2D &staging, std::vector<Pixel> &output)
 {
     D3D11_MAPPED_SUBRESOURCE mapped{};
