@@ -50,7 +50,7 @@ inline constexpr double kMinimumFlimPrintDensity{10.0};
 inline constexpr double kMaximumFlimPrintDensity{50.0};
 inline constexpr double kMinimumFlimBacklight{0.8};
 inline constexpr double kMaximumFlimBacklight{1.25};
-// The curve's ranges keep the toe below the shoulder and both powers at 1.5 or more
+// The curve's ranges keep the toe below the shoulder and both powers at 1.49 or more
 // in any combination.
 inline constexpr double kMinimumFlimToeX{0.38};
 inline constexpr double kMaximumFlimToeX{0.48};
