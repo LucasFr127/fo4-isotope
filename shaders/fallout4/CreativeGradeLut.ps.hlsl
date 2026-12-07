@@ -9,8 +9,9 @@
 // gamma-2.2 or sRGB grading curve, and insert the selected
 // production operator exactly once before TAA. Apply a project-authored
 // grade-strength blend and BT.709 image controls
-// before that operator. ACES 2.0, AgX, GT7, OpenDRT, spektrafilm and sigmoid use a device-scoped
-// immutable FP16 operator LUT generated outside the hot path. Every operator
+// before that operator. ACES 2.0, AgX, GT7, OpenDRT and spektrafilm use a device-scoped
+// immutable FP16 operator LUT generated outside the hot path; sigmoid and flim
+// evaluate per pixel from b13 constants. Every operator
 // publishes absolute linear BT.2020 and uses UI-white-relative BT.2020
 // transport so later native backbuffer UI may retain its own
 // paper white while temporal history keeps fixed scene units.
@@ -98,16 +99,16 @@ float4 Fo4HdrGradeAndMapScene(float2 texcoord)
         hdrLinear, result, luminanceRemoval, colorRemoval);
     result = Fo4HdrApplyImageControls(result);
     result = Fo4HdrApplyPerHue(result);
-    // Modes 1..6 are ACES2, AgX, GT7, OpenDRT, spektrafilm and sigmoid. The first
-    // five share the t7/s7 LUT seam; sigmoid runs per pixel.
-    if (Fo4HdrProductionMode >= 1u && Fo4HdrProductionMode <= 6u)
+    // Modes 1..7 are ACES2, AgX, GT7, OpenDRT, spektrafilm, sigmoid and flim. The
+    // first five share the t7/s7 LUT seam; sigmoid and flim run per pixel.
+    if (Fo4HdrProductionMode >= 1u && Fo4HdrProductionMode <= 7u)
     {
         const float3 absoluteBt2020Nits = Fo4HdrApplyOperator(
             OperatorLut, OperatorLutSampler, result,
             Fo4HdrProductionMode,
             Fo4HdrOperatorShaperAngleGain,
             Fo4HdrOperatorShaperBias, Fo4HdrDisplayPeakNits,
-            Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid);
+            Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid, Fo4HdrFlim);
         // Match RenoDX's UI-relative intermediate. The temporal replacements
         // locally undo this scale before using their fixed scene-white history.
         result = absoluteBt2020Nits / Fo4HdrUiTransportWhiteNits;

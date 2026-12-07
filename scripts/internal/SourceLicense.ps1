@@ -44,7 +44,7 @@ function Assert-Fo4HdrImportedSource {
     if (-not $copyright -or -not $gitOrigin) {
         throw "Imported source lacks retained copyright or pinned origin: $RelativePath"
     }
-    if ($LicenseExpression -match '\b(?:GPL-3\.0-(?:only|or-later)|Apache-2\.0)\b' -and
+    if ($LicenseExpression -match '\b(?:A?GPL-3\.0-(?:only|or-later)|Apache-2\.0)\b' -and
         $Text -notmatch '(?i)\bmodif(?:ied|ication|ications)\b') {
         throw "Imported source lacks a modification notice: $RelativePath"
     }

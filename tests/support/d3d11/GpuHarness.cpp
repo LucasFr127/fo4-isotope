@@ -267,8 +267,9 @@ namespace {
     fo4hdr::ProductionToneMapperAlgorithm algorithm,
     float displayPeakNits)
 {
-    // Sigmoid runs per pixel and binds no table.
-    if (algorithm == fo4hdr::ProductionToneMapperAlgorithm::sigmoid) return {};
+    // Sigmoid and flim run per pixel and bind no table.
+    if (algorithm == fo4hdr::ProductionToneMapperAlgorithm::sigmoid ||
+        algorithm == fo4hdr::ProductionToneMapperAlgorithm::flim) return {};
     return CreateOperatorLut(
         device, fo4hdr::BuildOperatorLut(algorithm, displayPeakNits));
 }
@@ -420,6 +421,33 @@ void SetSigmoidLanes(ToneMapConstants& settings, const fo4hdr::SigmoidShaderCons
     }
 }
 
+namespace {
+
+// The per-pixel operators' default constants: SDR's while the peak lane carries the
+// 203-nit white, else the peak's.
+[[nodiscard]] bool SdrPeakLane(const ToneMapConstants& constants) noexcept
+{
+    return constants.displayPeakNits <= fo4hdr::kSceneReferenceWhiteNits;
+}
+
+void SetDefaultSigmoidLanes(ToneMapConstants& constants) noexcept
+{
+    const auto sigmoid = SdrPeakLane(constants) ?
+        fo4hdr::ComputeSdrSigmoidShaderConstants(fo4hdr::kDefaultSdrToneMapperParameters) :
+        fo4hdr::ComputeSigmoidShaderConstants(constants.displayPeakNits, fo4hdr::ToneMapperParameters{});
+    if (sigmoid) SetSigmoidLanes(constants, *sigmoid);
+}
+
+void SetDefaultFlimLanes(ToneMapConstants& constants) noexcept
+{
+    const auto flim = SdrPeakLane(constants) ?
+        fo4hdr::ComputeSdrFlimShaderConstants(fo4hdr::kDefaultSdrToneMapperParameters) :
+        fo4hdr::ComputeFlimShaderConstants(constants.displayPeakNits, fo4hdr::ToneMapperParameters{});
+    if (flim) constants.flim = *flim;
+}
+
+}  // namespace
+
 [[nodiscard]] ComPtr<ID3D11Buffer> CreateConstantBuffer(
     ID3D11Device& device, ToneMapConstants constants)
 {
@@ -434,15 +462,9 @@ void SetSigmoidLanes(ToneMapConstants& settings, const fo4hdr::SigmoidShaderCons
         constants.operatorShaperBias = shaper[1];
         constants.operatorShaperParameters = {shaper[2], shaper[3]};
     }
-    // Sigmoid's mode 6 reads its default constants: SDR's while the peak lane carries
-    // its 203-nit white, else the peak's.
-    if (constants.productionMode == 6U)
-    {
-        const auto sigmoid = constants.displayPeakNits <= fo4hdr::kSigmoidSdrPeakNits ?
-            fo4hdr::ComputeSdrSigmoidShaderConstants(fo4hdr::kDefaultSdrToneMapperParameters) :
-            fo4hdr::ComputeSigmoidShaderConstants(constants.displayPeakNits, fo4hdr::ToneMapperParameters{});
-        if (sigmoid) SetSigmoidLanes(constants, *sigmoid);
-    }
+    // Sigmoid's mode 6 and flim's mode 7 read their default constants.
+    if (constants.productionMode == 6U) SetDefaultSigmoidLanes(constants);
+    if (constants.productionMode == 7U) SetDefaultFlimLanes(constants);
     return CreateConstantBuffer<ToneMapConstants>(device, constants);
 }
 

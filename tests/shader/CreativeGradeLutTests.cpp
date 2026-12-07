@@ -347,9 +347,9 @@ private:
     static constexpr std::array toneMappers{
         TestedToneMapper::aces2, TestedToneMapper::agX,
         TestedToneMapper::gt7, TestedToneMapper::openDrt, TestedToneMapper::spektrafilm,
-        TestedToneMapper::sigmoid};
+        TestedToneMapper::sigmoid, TestedToneMapper::flim};
     static constexpr std::array algorithmNames{
-        "ACES2", "AgX", "GT7", "OpenDRT", "spektrafilm", "Sigmoid"};
+        "ACES2", "AgX", "GT7", "OpenDRT", "spektrafilm", "Sigmoid", "flim"};
     Device& device;
     ID3D11VertexShader* vertexShader;
     ID3D11SamplerState* sceneSampler;

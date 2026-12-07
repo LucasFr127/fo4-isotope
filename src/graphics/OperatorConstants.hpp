@@ -3,6 +3,7 @@
 #pragma once
 
 #include "FO4Isotope/config/HdrSettings.hpp"
+#include "FO4Isotope/tonemap/Flim.hpp"
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
 #include <array>
 #include <cstddef>
@@ -88,8 +89,10 @@ struct alignas(16) OperatorConstants
         {1.0F, 0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F, 0.0F}}};
     std::array<std::array<float, 4>, 3> sigmoidRenderingToBase{{
         {1.0F, 0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F, 0.0F}}};
+    // flim's per-pixel constants and HDR gain table while it is the operator.
+    FlimShaderConstants flim{};
 };
-static_assert(sizeof(OperatorConstants) == 576);
+static_assert(sizeof(OperatorConstants) == 1856);
 static_assert(offsetof(OperatorConstants, bloomStrength) == 32);
 static_assert(offsetof(OperatorConstants, shadowsEv) == 48);
 static_assert(offsetof(OperatorConstants, blacksStrength) == 60);
@@ -132,6 +135,8 @@ static_assert(offsetof(OperatorConstants, sigmoidCurve0) == 448);
 static_assert(offsetof(OperatorConstants, sigmoidCurve1) == 464);
 static_assert(offsetof(OperatorConstants, sigmoidBaseToRendering) == 480);
 static_assert(offsetof(OperatorConstants, sigmoidRenderingToBase) == 528);
+static_assert(offsetof(OperatorConstants, flim) == 576);
+static_assert(sizeof(FlimShaderConstants) == 1280);
 static_assert(static_cast<std::uint32_t>(SaturationMethod::perceptual) == 1U);
 // b13 publishes ColorGradingCurve directly; GradeTransfer.hlsli uses these values.
 static_assert(static_cast<std::uint32_t>(ColorGradingCurve::gamma22) == 0U);
@@ -151,6 +156,19 @@ static_assert(static_cast<std::uint32_t>(ColorGradingCurve::srgb) == 1U);
     settings.sigmoidCurve1 = constants->curve1;
     settings.sigmoidBaseToRendering = constants->baseToRendering;
     settings.sigmoidRenderingToBase = constants->renderingToBase;
+    return true;
+}
+
+// flim's lanes for its selected look, at the display peak or, in SDR, without the
+// HDR gain; other operators keep them at their defaults. False for settings flim
+// rejects.
+[[nodiscard]] inline bool ApplyFlimLanes(const HdrSettings& values, bool sdr, OperatorConstants& settings) noexcept
+{
+    if (values.productionAlgorithm != ProductionToneMapperAlgorithm::flim) return true;
+    const auto constants = sdr ? ComputeSdrFlimShaderConstants(values.toneMapperParameters) :
+        ComputeFlimShaderConstants(values.displayPeakNits, values.toneMapperParameters);
+    if (!constants) return false;
+    settings.flim = *constants;
     return true;
 }
 

@@ -257,11 +257,20 @@ inline constexpr std::array<ChoiceEntry<SigmoidLook>, kSigmoidLookCount> kSigmoi
     {SigmoidLook::reinhard, "reinhard", "Reinhard"},
     {SigmoidLook::smooth, "smooth", "Smooth"}}};
 
+// flim's looks, Standard first and the others alphabetically.
+inline constexpr std::array<ChoiceEntry<FlimLook>, kFlimLookCount> kFlimLooks{{
+    {FlimLook::standard, "standard", "Standard"},
+    {FlimLook::nostalgia, "nostalgia", "Nostalgia"},
+    {FlimLook::silver, "silver", "Silver"}}};
+
 void BuildOutputPage(SettingsPageBuilder& page);
 void BuildPerformancePage(SettingsPageBuilder& page);
 void BuildToneMappingPage(SettingsPageBuilder& page);
 // The Tone Mapping page's sigmoid rows for each look (SigmoidSettings.cpp).
 void AddSigmoidSettings(SettingsPageBuilder& page);
+// flim's rows in the tone mapper's settings group, then its sections, for each look
+// (FlimSettings.cpp).
+void AddFlimSettings(SettingsPageBuilder& page);
 void BuildLuminancePage(SettingsPageBuilder& page);
 void BuildColorsPage(SettingsPageBuilder& page);
 void BuildPerHuePage(SettingsPageBuilder& page);

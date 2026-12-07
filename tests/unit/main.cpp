@@ -37,6 +37,7 @@ void RunHdrSettingsTests()
     TestAutoPrintRequests();
     TestGradeShareKeepsTable();
     TestSigmoidOperatorLanes();
+    TestFlimOperatorLanes();
     TestPerHueMathAndPersistence();
     TestSpektrafilmConfiguration();
     TestSpektrafilmGradeShare();
@@ -44,6 +45,9 @@ void RunHdrSettingsTests()
     TestSigmoidPrimariesConfiguration();
     TestSigmoidLookConfiguration();
     TestSigmoidLookSettings();
+    TestFlimConfiguration();
+    TestFlimLookConfiguration();
+    TestFlimLookSettings();
 }
 
 }  // namespace fo4hdr::tests
@@ -74,6 +78,7 @@ constexpr Section kSections[]{
     {"gt7", fo4hdr::tests::RunGt7Tests},
     {"opendrt", fo4hdr::tests::RunOpenDrtTests},
     {"sigmoid", fo4hdr::tests::RunSigmoidTests},
+    {"flim", fo4hdr::tests::RunFlimTests},
     {"performance", fo4hdr::tests::RunPerformanceTests},
     {"hdr-settings", fo4hdr::tests::RunHdrSettingsTests},
     {"native-lut-observation", fo4hdr::tests::RunNativeLutObservationTests},

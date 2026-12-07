@@ -46,6 +46,8 @@ UINT ProductionMode(Algorithm algorithm)
         return 5U;
     case Algorithm::sigmoid:
         return 6U;
+    case Algorithm::flim:
+        return 7U;
     }
     return 0U;
 }
@@ -59,10 +61,11 @@ struct BatchConstants
     float shaperBias;
     float displayPeakNits;
     std::array<float, 2> shaperParameters{};
-    // Mode 6's sigmoid constants, which no table reads.
+    // Mode 6's sigmoid and mode 7's flim constants, which no table reads.
     std::array<float, 32> sigmoid{};
+    std::array<float, 320> flim{};
 };
-static_assert(sizeof(BatchConstants) == 160);
+static_assert(sizeof(BatchConstants) == 1440);
 
 struct BatchTextureSpec
 {

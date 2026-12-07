@@ -266,41 +266,77 @@ function Assert-Fo4HdrImageControlAuthorities {
     Assert-Fo4HdrOklabGamutClippingAuthority
 }
 
-# OpenDRT, the GPL-3.0-only source of the OpenDRT tone mapper.
-function Assert-Fo4HdrOpenDrtAuthority {
-    Assert-Fo4HdrPinnedAdaptation "OpenDRT" $lock.openDrt ([ordered]@{
+# The pinned sources of the OpenDRT, sigmoid and flim tone mappers, by lock key: the
+# locked identity, the adapted files and the identities their notices name.
+$Fo4HdrToneMapperPins = @{
+    openDrt = @{
+        Name = "OpenDRT"
+        Identity = [ordered]@{
             status = "adapted"
             sourceRepository = "https://github.com/jedypod/open-display-transform.git"
             sourceCommit = "d6e81ea69be2bea68ad93fc08bf4b711d1460395"
             license = "GPL-3.0-only"
             licensePath = "LICENSE"
             licenseSha256 = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
-        }) @(
-        @{ Path = "display-transforms/opendrt/OpenDRT.dctl"
-            Sha256 = "645ba89745691742c5403f8de5964b5934cd1c59bf06fb1f1a1f6b45f54830a1" })
-    Assert-Fo4HdrNoticeIdentities "OpenDRT" @(
-        "OpenDRT v1.1.0, written by Jed Smith", "https://github.com/jedypod/open-display-transform")
-}
-
-# darktable's sigmoid and its primaries helpers, the GPL sources of the sigmoid tone
-# mapper.
-function Assert-Fo4HdrDarktableSigmoidAuthority {
-    $files = @(
-        @{ Path = "src/iop/sigmoid.c"
-            Sha256 = "604f64efc7d8f1af29145fcdcbd8bc43c200ef0d956e03030fe366df66029cd2" },
-        @{ Path = "src/common/custom_primaries.c"
-            Sha256 = "f20becf0c57c5bcb27188af8b8a1b9cb1a6786468171d6425ef094658edfb866" },
-        @{ Path = "src/common/colorspaces.c"
-            Sha256 = "6321a48a761c690ca5b4165da0c57e8cc0ff1455e70b7006a657627019efd9b0" })
-    Assert-Fo4HdrPinnedAdaptation "darktable sigmoid" $lock.darktableSigmoid ([ordered]@{
+        }
+        Files = @(
+            @{ Path = "display-transforms/opendrt/OpenDRT.dctl"
+                Sha256 = "645ba89745691742c5403f8de5964b5934cd1c59bf06fb1f1a1f6b45f54830a1" })
+        Notices = @("OpenDRT v1.1.0, written by Jed Smith", "https://github.com/jedypod/open-display-transform")
+    }
+    # darktable's sigmoid and its primaries helpers.
+    darktableSigmoid = @{
+        Name = "darktable sigmoid"
+        Identity = [ordered]@{
             status = "adapted"
             sourceRepository = "https://github.com/darktable-org/darktable.git"
             sourceCommit = "71da58bafcb96a4309f6d40055c706daf8af0560"
             license = "GPL-3.0-only"
             licensePath = "LICENSE"
             licenseSha256 = "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
-        }) $files
-    Assert-Fo4HdrNoticeIdentities "darktable sigmoid" (@($files.Path) + "https://github.com/darktable-org/darktable")
+        }
+        Files = @(
+            @{ Path = "src/iop/sigmoid.c"
+                Sha256 = "604f64efc7d8f1af29145fcdcbd8bc43c200ef0d956e03030fe366df66029cd2" },
+            @{ Path = "src/common/custom_primaries.c"
+                Sha256 = "f20becf0c57c5bcb27188af8b8a1b9cb1a6786468171d6425ef094658edfb866" },
+            @{ Path = "src/common/colorspaces.c"
+                Sha256 = "6321a48a761c690ca5b4165da0c57e8cc0ff1455e70b7006a657627019efd9b0" })
+        Notices = @("src/iop/sigmoid.c", "src/common/custom_primaries.c", "src/common/colorspaces.c",
+            "https://github.com/darktable-org/darktable")
+    }
+    # flim v1.2.0: its chain, helpers, curve and presets.
+    flim = @{
+        Name = "flim"
+        Identity = [ordered]@{
+            status = "adapted"
+            sourceRepository = "https://github.com/bean-mhm/flim.git"
+            sourceTag = "v1.2.0"
+            sourceCommit = "e096cb9b2ea18988a323843e6c4a344aa6cb7962"
+            license = "AGPL-3.0-only"
+            licensePath = "LICENSE"
+            licenseSha256 = "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef"
+        }
+        Files = @(
+            @{ Path = "flim.py"
+                Sha256 = "fa7b4a32ff61d225d3d52da91c44846e736b91f141588cbf41193fca7b3e048a" },
+            @{ Path = "utils.py"
+                Sha256 = "e4eecbb3a852c75d4a5c7920d58a51169f33a2e427b1df832ef16836462aac46" },
+            @{ Path = "super_sigmoid.py"
+                Sha256 = "d3a43748bac5b137ff103cb3d940f7c829acc8b87ff6fce1defb20f7f4e0b334" },
+            @{ Path = "main.py"
+                Sha256 = "e19aabb89fc744e8f6a912a557dc67e8445834f157ac436a1506bd1b7e581359" })
+        Notices = @("flim.py", "utils.py", "super_sigmoid.py", "main.py", "https://github.com/bean-mhm/flim",
+            "Hadi Farid")
+    }
+}
+
+# A tone mapper's pinned adaptation, by its lock key in $Fo4HdrToneMapperPins.
+function Assert-Fo4HdrToneMapperAuthority {
+    param([string]$Key)
+    $pin = $Fo4HdrToneMapperPins[$Key]
+    Assert-Fo4HdrPinnedAdaptation $pin.Name $lock.$Key $pin.Identity $pin.Files
+    Assert-Fo4HdrNoticeIdentities $pin.Name $pin.Notices
 }
 
 # spektrafilm's chain: its pin, license texts and adapted modules.

@@ -359,6 +359,37 @@ void TestSigmoidOperatorLanes()
     FO4HDR_CHECK(!ApplySigmoidLanes(other, false, untouched) && SigmoidLanes(untouched) == defaults);
 }
 
+// A profile's flim lanes are its selected look's constants, without the gain in SDR.
+[[nodiscard]] bool FlimLanesMatch(const HdrSettings& values, bool sdr)
+{
+    OperatorConstants lanes{};
+    const auto& parameters = values.toneMapperParameters;
+    const auto expected = sdr ? ComputeSdrFlimShaderConstants(parameters) :
+        ComputeFlimShaderConstants(values.displayPeakNits, parameters);
+    return ApplyFlimLanes(values, sdr, lanes) && expected == lanes.flim;
+}
+
+// flim runs per pixel, as sigmoid does: the selected look's constants, defaults for
+// another operator, and nothing for settings flim rejects.
+void TestFlimOperatorLanes()
+{
+    for (const bool sdr : {false, true})
+    {
+        auto values = sdr ? DefaultSdrSettings() : HdrSettings{};
+        values.productionAlgorithm = ProductionToneMapperAlgorithm::flim;
+        FO4HDR_CHECK(FlimLanesMatch(values, sdr));
+        values.toneMapperParameters.flimLook = FlimLook::silver;
+        FO4HDR_CHECK(FlimLanesMatch(values, sdr));
+    }
+    HdrSettings other{};
+    other.productionAlgorithm = ProductionToneMapperAlgorithm::sigmoid;
+    OperatorConstants untouched{};
+    FO4HDR_CHECK(ApplyFlimLanes(other, false, untouched) && untouched.flim == FlimShaderConstants{});
+    other.productionAlgorithm = ProductionToneMapperAlgorithm::flim;
+    other.toneMapperParameters.flim.toeX = kMaximumFlimToeX + 1.0;
+    FO4HDR_CHECK(!ApplyFlimLanes(other, false, untouched) && untouched.flim == FlimShaderConstants{});
+}
+
 // An AgX look's table publishes only at that look's own edge, not at Standard's.
 void TestAgxLookTableEdges()
 {

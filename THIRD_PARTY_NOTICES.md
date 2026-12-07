@@ -56,6 +56,18 @@ license, and so does the shader bytecode compiled from the latter. FO4Isotope is
 affiliated with neither darktable nor its developers. See
 [GPL-3.0-only terms](LICENSES/GPL-3.0-only.txt).
 
+## flim
+
+flim, a filmic color transform by Hadi Farid (bean-mhm),
+`https://github.com/bean-mhm/flim`, tag `v1.2.0` at commit
+`e096cb9b2ea18988a323843e6c4a344aa6cb7962`: `flim.py`, `utils.py`,
+`super_sigmoid.py` and the presets in `main.py`, licensed under the GNU Affero
+General Public License version 3 and used as AGPL-3.0-only, without the CommonLib
+exceptions. FO4Isotope's modified adaptations in `src/tonemap/Flim.cpp` and
+`shaders/tonemap/Flim.hlsli` carry the same license, and so does the shader
+bytecode compiled from the latter. FO4Isotope is affiliated with neither flim nor
+its author. See [AGPL-3.0-only terms](LICENSES/AGPL-3.0-only.txt).
+
 ## spektrafilm
 
 spektrafilm by Andrea Volpato, `https://github.com/andreavolpato/spektrafilm`,

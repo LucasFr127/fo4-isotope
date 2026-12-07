@@ -287,8 +287,8 @@ void LabelToneMapperSettings(dmui::SettingsPage& page, char32_t settingsGlyph, c
     if (hdr)
         std::snprintf(label.data(), label.size(), "HDR");
     else
-        std::snprintf(label.data(), label.size(), "%s Settings", SettingsOperatorDisplayName(
-            draft.productionAlgorithm, parameters.agxLook, parameters.openDrtLook, parameters.sigmoidLook));
+        std::snprintf(label.data(), label.size(), "%s Settings",
+            SettingsOperatorDisplayName(draft.productionAlgorithm, parameters));
     for (auto& group : page.groups)
     {
         if (group.id != "tone-mapper-settings") continue;
@@ -671,13 +671,13 @@ void AddSpektrafilmSections(SettingsPageBuilder& page)
 }
 
 // SDR lists the game's curve and each qualified operator; HDR has no native curve.
-constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 7> kToneMappers{{
+constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 8> kToneMappers{{
     {native, "vanilla", "Vanilla"}, {aces2, "aces2", "ACES 2.0"},
     {agX, "agx", "AgX"}, {gt7, "gt7", "GT7"}, {openDrt, "opendrt", "OpenDRT"},
-    {spektrafilm, "spektrafilm", "spektrafilm"}, {sigmoid, "sigmoid", "Sigmoid"}}};
+    {spektrafilm, "spektrafilm", "spektrafilm"}, {sigmoid, "sigmoid", "Sigmoid"}, {flim, "flim", "flim"}}};
 static_assert(IsSelectableSdrToneMapper(aces2) && IsSelectableSdrToneMapper(agX) &&
     IsSelectableSdrToneMapper(gt7) && IsSelectableSdrToneMapper(openDrt) &&
-    IsSelectableSdrToneMapper(spektrafilm) && IsSelectableSdrToneMapper(sigmoid));
+    IsSelectableSdrToneMapper(spektrafilm) && IsSelectableSdrToneMapper(sigmoid) && IsSelectableSdrToneMapper(flim));
 
 constexpr auto kMethodDescription = "How scene colors and highlights fit the display.";
 
@@ -700,7 +700,9 @@ constexpr auto kMethodDescription = "How scene colors and highlights fit the dis
         "spektrafilm by Andrea Volpato simulates the colors of a film negative printed on "
         "paper, physically based on spectral data from Kodak and Fujifilm datasheets.",
         "Sigmoid is darktable's default tone mapping, a film-like curve that keeps middle "
-        "gray and rolls highlights off without clipping."};
+        "gray and rolls highlights off without clipping.",
+        "flim by Hadi Farid, a film emulation made for Blender, develops a negative and prints it, "
+        "so highlights roll off slowly into white."};
     if (algorithm == gt7)
         return sdr ?
             "GT7, the tone mapping Polyphony Digital made for Gran Turismo 7, keeps the "
@@ -742,12 +744,15 @@ constexpr auto kHdrOpenDrtLooks = SelectableLooks(kOpenDrtLooks, IsSelectableOpe
 constexpr auto kSdrOpenDrtLooks = SelectableLooks(kOpenDrtLooks, IsSelectableOpenDrtLook, true);
 constexpr auto kHdrSigmoidLooks = SelectableLooks(kSigmoidLooks, IsSelectableSigmoidLook, false);
 constexpr auto kSdrSigmoidLooks = SelectableLooks(kSigmoidLooks, IsSelectableSigmoidLook, true);
+constexpr auto kHdrFlimLooks = SelectableLooks(kFlimLooks, IsSelectableFlimLook, false);
+constexpr auto kSdrFlimLooks = SelectableLooks(kFlimLooks, IsSelectableFlimLook, true);
 static_assert(kHdrAgxLooks.entries[0].value == AgxLook::standard &&
     kSdrAgxLooks.entries[0].value == AgxLook::standard &&
     kHdrOpenDrtLooks.entries[0].value == OpenDrtLook::standard &&
     kSdrOpenDrtLooks.entries[0].value == OpenDrtLook::standard &&
     kHdrSigmoidLooks.entries[0].value == SigmoidLook::standard &&
-    kSdrSigmoidLooks.entries[0].value == SigmoidLook::standard);
+    kSdrSigmoidLooks.entries[0].value == SigmoidLook::standard &&
+    kHdrFlimLooks.entries[0].value == FlimLook::standard && kSdrFlimLooks.entries[0].value == FlimLook::standard);
 
 // A method's Look shows while that method is selected and is greyed out while it
 // has no other look.
@@ -757,7 +762,7 @@ void ShowLookFor(dmui::SettingDescriptor& look, ProductionToneMapperAlgorithm al
     look.isEnabled = [count] { return count > 1; };
 }
 
-// AgX's, OpenDRT's and sigmoid's Look rows.
+// AgX's, OpenDRT's, sigmoid's and flim's Look rows.
 void AddLooks(SettingsPageBuilder& page)
 {
     const auto& agx = page.Sdr() ? kSdrAgxLooks : kHdrAgxLooks;
@@ -772,6 +777,10 @@ void AddLooks(SettingsPageBuilder& page)
     ShowLookFor(page.Choice<SigmoidLook>({"sigmoid-look", "Look", kLookDescription},
         [](HdrSettings& settings) -> SigmoidLook& { return settings.toneMapperParameters.sigmoidLook; },
         sigmoidLooks.Offered()), sigmoid, sigmoidLooks.count);
+    const auto& flimLooks = page.Sdr() ? kSdrFlimLooks : kHdrFlimLooks;
+    ShowLookFor(page.Choice<FlimLook>({"flim-look", "Look", kLookDescription},
+        [](HdrSettings& settings) -> FlimLook& { return settings.toneMapperParameters.flimLook; },
+        flimLooks.Offered()), flim, flimLooks.count);
 }
 
 // The one look of a method without others: ACES 2.0's contrast look, else Standard.
@@ -792,7 +801,8 @@ void AddUnavailableLook(SettingsPageBuilder& page)
     setting.binding = dmui::BindSetting(OnlyLook, [](std::string) { return OnlyLook(); });
     setting.isVisible = [] {
         const auto algorithm = Draft().productionAlgorithm;
-        return algorithm != agX && algorithm != openDrt && algorithm != spektrafilm && algorithm != sigmoid;
+        return algorithm != agX && algorithm != openDrt && algorithm != spektrafilm && algorithm != sigmoid &&
+            algorithm != flim;
     };
     setting.isEnabled = [] { return false; };
     setting.isModified = [] { return false; };
@@ -862,6 +872,44 @@ void AddGradeShare(SettingsPageBuilder& page)
         .isVisible = SpektrafilmSelected;
 }
 
+// The settings of every look of AgX, OpenDRT, sigmoid or flim back at the profile's
+// defaults.
+void ResetLooks(ProductionToneMapperAlgorithm algorithm, ToneMapperParameters& parameters,
+    const ToneMapperParameters& initial)
+{
+    switch (algorithm)
+    {
+    case agX:
+        parameters.agxMiddleGrayEv = initial.agxMiddleGrayEv;
+        parameters.agxContrast = initial.agxContrast;
+        parameters.agxHdrPurity = initial.agxHdrPurity;
+        parameters.agxHdrShoulderPower = initial.agxHdrShoulderPower;
+        parameters.agxLook = initial.agxLook;
+        parameters.agxLooks = initial.agxLooks;
+        break;
+    case openDrt:
+        parameters.openDrtMiddleGrayNits = initial.openDrtMiddleGrayNits;
+        parameters.openDrtContrast = initial.openDrtContrast;
+        parameters.openDrtShadowToe = initial.openDrtShadowToe;
+        parameters.openDrtHdrPurity = initial.openDrtHdrPurity;
+        parameters.openDrtLook = initial.openDrtLook;
+        parameters.openDrtLooks = initial.openDrtLooks;
+        break;
+    case sigmoid:
+        parameters.sigmoid = initial.sigmoid;
+        parameters.sigmoidLook = initial.sigmoidLook;
+        parameters.sigmoidLooks = initial.sigmoidLooks;
+        break;
+    case flim:
+        parameters.flim = initial.flim;
+        parameters.flimLook = initial.flimLook;
+        parameters.flimLooks = initial.flimLooks;
+        break;
+    default:
+        break;
+    }
+}
+
 // The selected tone mapper's settings, every look's, its SDR Weather Response and
 // spektrafilm's Grade Share included, back at the profile's defaults; Method stays.
 void ResetSelectedToneMapper(const HdrSettings& defaults)
@@ -875,38 +923,20 @@ void ResetSelectedToneMapper(const HdrSettings& defaults)
         parameters.acesLookIntensity = initial.acesLookIntensity;
         parameters.acesShadowLift = initial.acesShadowLift;
         break;
-    case agX:
-        parameters.agxMiddleGrayEv = initial.agxMiddleGrayEv;
-        parameters.agxContrast = initial.agxContrast;
-        parameters.agxHdrPurity = initial.agxHdrPurity;
-        parameters.agxHdrShoulderPower = initial.agxHdrShoulderPower;
-        parameters.agxLook = initial.agxLook;
-        parameters.agxLooks = initial.agxLooks;
-        break;
     case gt7:
         parameters.gt7ToeStrength = initial.gt7ToeStrength;
         parameters.gt7ShoulderStart = initial.gt7ShoulderStart;
         parameters.gt7ColorBlend = initial.gt7ColorBlend;
         break;
-    case openDrt:
-        parameters.openDrtMiddleGrayNits = initial.openDrtMiddleGrayNits;
-        parameters.openDrtContrast = initial.openDrtContrast;
-        parameters.openDrtShadowToe = initial.openDrtShadowToe;
-        parameters.openDrtHdrPurity = initial.openDrtHdrPurity;
-        parameters.openDrtLook = initial.openDrtLook;
-        parameters.openDrtLooks = initial.openDrtLooks;
-        break;
     case spektrafilm:
         parameters.spektrafilm = initial.spektrafilm;
         draft.spektrafilmGradeSharePercent = defaults.spektrafilmGradeSharePercent;
         break;
-    case sigmoid:
-        parameters.sigmoid = initial.sigmoid;
-        parameters.sigmoidLook = initial.sigmoidLook;
-        parameters.sigmoidLooks = initial.sigmoidLooks;
-        break;
     case native:
         return;
+    default:
+        ResetLooks(draft.productionAlgorithm, parameters, initial);
+        break;
     }
     const auto slot = static_cast<std::size_t>(draft.productionAlgorithm);
     draft.sdrOperatorWeatherResponse[slot] = defaults.sdrOperatorWeatherResponse[slot];
@@ -986,6 +1016,7 @@ void BuildToneMappingPage(SettingsPageBuilder& page)
     AddToneMapperSettings(page);
     AddSigmoidSettings(page);
     AddSpektrafilmHeadroom(page);
+    AddFlimSettings(page);
     AddSpektrafilmSections(page);
 }
 

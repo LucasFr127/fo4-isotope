@@ -156,8 +156,9 @@ struct SdrToneMapFixture
         // A chain of image controls the settings' lanes carry, in place of the
         // slope, Shadows, Contrast and Blacks model.
         const ImageControlChain* chain{};
-        // Sigmoid, which runs per pixel from the settings' lanes instead of a table.
+        // Sigmoid and flim, which run per pixel from the settings' lanes instead of a table.
         const fo4hdr::SigmoidTransform* sigmoid{};
+        const fo4hdr::FlimTransform* flim{};
     };
 
     void Run(const Case& test)
@@ -208,6 +209,7 @@ struct SdrToneMapFixture
             exposed = {hues.red, hues.green, hues.blue};
         }
         if (test.sigmoid != nullptr) return VanillaFilter(SdrSigmoid(*test.sigmoid, exposed), cb2, finalAffine);
+        if (test.flim != nullptr) return VanillaFilter(SdrFlim(*test.flim, exposed), cb2, finalAffine);
         if (test.lut == nullptr) return VanillaFilter(VanillaToneCurve(exposed, cb2), cb2, finalAffine);
         // The operator takes the exposed value without the curve's exposure bias.
         const auto mapped = fo4hdr::test::SampleOperatorLut(*test.lut,
@@ -222,6 +224,15 @@ struct SdrToneMapFixture
         const auto bt709 = fo4hdr::ConvertBt2020ToBt709(
             fo4hdr::EvaluateSigmoidNits(sigmoid, {exposed[0], exposed[1], exposed[2]}));
         const auto white = [](double value) { return std::clamp(value / fo4hdr::kSigmoidSdrPeakNits, 0.0, 1.0); };
+        return {white(bt709.red), white(bt709.green), white(bt709.blue)};
+    }
+
+    // flim's SDR picture, BT.709 with white at 1.
+    [[nodiscard]] static NativeGradeRgb SdrFlim(const fo4hdr::FlimTransform& flim, const NativeGradeRgb& exposed)
+    {
+        const auto bt709 =
+            fo4hdr::ConvertBt2020ToBt709(fo4hdr::EvaluateFlimNits(flim, {exposed[0], exposed[1], exposed[2]}));
+        const auto white = [](double value) { return std::clamp(value / fo4hdr::kSceneReferenceWhiteNits, 0.0, 1.0); };
         return {white(bt709.red), white(bt709.green), white(bt709.blue)};
     }
 
@@ -263,8 +274,9 @@ struct SdrToneMapFixture
     return constants;
 }
 
-// Modes 1-5 replace the curve with the operator's SDR table and mode 6 with sigmoid
-// per pixel; the filter still follows, and the depth-mask bypass still skips both.
+// Modes 1-5 replace the curve with the operator's SDR table and modes 6 and 7 with
+// sigmoid and flim per pixel; the filter still follows, and the depth-mask bypass still
+// skips both.
 void VerifySdrOperatorPixels(SdrToneMapFixture& fixture, ID3D11Device& d3d)
 {
     using Algorithm = fo4hdr::ProductionToneMapperAlgorithm;
@@ -290,6 +302,12 @@ void VerifySdrOperatorPixels(SdrToneMapFixture& fixture, ID3D11Device& d3d)
     constants.displayPeakNits = static_cast<float>(fo4hdr::kSigmoidSdrPeakNits);
     fixture.Run({"Sigmoid operator", constants, 0.02F, false, nullptr, nullptr, nullptr, nullptr, sigmoid.get()});
     fixture.Run({"operator bypass", constants, 0.02F, true, nullptr, nullptr, nullptr, nullptr, sigmoid.get()});
+    // And flim's.
+    const auto flim = fo4hdr::CreateSdrFlimTransform();
+    FO4HDR_WARP_CHECK(flim != nullptr);
+    if (flim == nullptr) return;
+    constants.productionMode = 7U;
+    fixture.Run({"flim operator", constants, 0.02F, false, nullptr, nullptr, nullptr, nullptr, nullptr, flim.get()});
 }
 
 void VerifySdrToneMapPixelShaders(Device& device, ID3D11VertexShader* vertexShader,

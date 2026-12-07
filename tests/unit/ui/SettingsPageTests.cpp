@@ -5,6 +5,7 @@
 #include "TestHarness.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <initializer_list>
 #include <stdexcept>
@@ -600,6 +601,107 @@ void TestSigmoidRows()
     }
 }
 
+// flim's sections in page order, with whether each starts expanded and its rows' suffixes.
+struct FlimSection
+{
+    const char* group;
+    bool expanded;
+    std::vector<std::string_view> suffixes;
+};
+
+const std::array<FlimSection, 6> kFlimSections{{
+    {"flim-pre-formation", false,
+        {"pre-exposure", "pre-filter-red", "pre-filter-green", "pre-filter-blue", "pre-filter-strength"}},
+    {"flim-extended-gamut", false,
+        {"red-attenuation", "green-attenuation", "blue-attenuation", "red-rotation", "green-rotation",
+            "blue-rotation", "red-multiplier", "green-multiplier", "blue-multiplier"}},
+    {"flim-film", true, {"film-exposure", "film-density"}},
+    {"flim-print", true, {"print-exposure", "print-density", "backlight-red", "backlight-green", "backlight-blue"}},
+    {"flim-curve", false, {"toe-x", "toe-y", "shoulder-x", "shoulder-y", "log2-minimum", "log2-maximum"}},
+    {"flim-post-formation", false,
+        {"post-filter-red", "post-filter-green", "post-filter-blue", "post-filter-strength",
+            "luminance-weight-red", "luminance-weight-green", "luminance-weight-blue"}}}};
+
+[[nodiscard]] Ids PrefixedIds(std::string_view prefix, const std::vector<std::string_view>& suffixes)
+{
+    Ids ids;
+    for (const auto suffix : suffixes) ids.push_back(std::string(prefix).append(suffix));
+    return ids;
+}
+
+// The settings group's rows, HDR Headroom's in HDR only; its slider steps by 0.1 and,
+// with Auto HDR Headroom on by default, is greyed and shows the display's headroom.
+void CheckFlimSettingsGroup(TestPage& toneMapping, bool sdr)
+{
+    std::vector<std::string_view> suffixes{"contrast", "target-black", "midtone-saturation"};
+    if (!sdr) suffixes.insert(suffixes.end(), {"hdr-headroom-auto", "hdr-headroom"});
+    FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings") == PrefixedIds("flim-", suffixes));
+    if (sdr) return;
+    const auto shown = [&toneMapping] {
+        return std::get<double>(toneMapping.Row("flim-hdr-headroom").binding.get());
+    };
+    FO4HDR_CHECK(!toneMapping.Enabled("flim-hdr-headroom") && !toneMapping.Noted("flim-hdr-headroom-auto"));
+    FO4HDR_CHECK(std::abs(shown() - std::log2(1000.0 / 203.0)) < 1e-12);
+    toneMapping.draft.toneMapperParameters.flim.hdrHeadroomAuto = false;
+    FO4HDR_CHECK(toneMapping.Enabled("flim-hdr-headroom") && shown() == 2.0);
+    const auto& slider = std::get<dmui::DoubleSettingControl>(toneMapping.Row("flim-hdr-headroom").control);
+    FO4HDR_CHECK(slider.quantization.has_value() && slider.quantization->interval == 0.1);
+}
+
+// Both profiles list flim and its three looks. While flim is selected its settings
+// group and six sections show the selected look's rows, Film and Print expanded,
+// every slider free; the group names the look.
+void TestFlimRows()
+{
+    using enum ProductionToneMapperAlgorithm;
+    for (const bool sdr : {false, true})
+    {
+        TestPage toneMapping(BuildToneMappingPage, sdr);
+        const auto& options = std::get<dmui::ChoiceSettingControl>(toneMapping.Row("method").control).options;
+        FO4HDR_CHECK(std::ranges::find(options, "flim", &dmui::ChoiceSettingOption::value) != options.end());
+        for (const auto& section : kFlimSections) FO4HDR_CHECK(toneMapping.RowIds(section.group).empty());
+        toneMapping.draft.productionAlgorithm = flim;
+        FO4HDR_CHECK(OptionCount(toneMapping.Row("flim-look")) == kFlimLookCount);
+        CheckFlimSettingsGroup(toneMapping, sdr);
+        for (const auto& section : kFlimSections)
+        {
+            FO4HDR_CHECK(toneMapping.RowIds(section.group) == PrefixedIds("flim-", section.suffixes));
+            FO4HDR_CHECK(toneMapping.Group(section.group).expanded == section.expanded);
+            for (const auto& id : PrefixedIds("flim-", section.suffixes))
+                FO4HDR_CHECK(toneMapping.Enabled(id) &&
+                    !std::get<dmui::DoubleSettingControl>(toneMapping.Row(id).control).quantization.has_value());
+        }
+        toneMapping.draft.toneMapperParameters.flimLook = FlimLook::silver;
+        FO4HDR_CHECK(toneMapping.RowIds("flim-print") == PrefixedIds("flim-silver-", kFlimSections[3].suffixes));
+        auto& page = toneMapping.built.page;
+        page.prepareView(page);
+        FO4HDR_CHECK(toneMapping.Group("tone-mapper-settings").label == "flim (Silver) Settings");
+    }
+}
+
+// Reset all with flim restores only its settings, the look and every look's included,
+// and, in SDR, its own Weather Response.
+void TestFlimResetAll()
+{
+    using enum ProductionToneMapperAlgorithm;
+    for (const bool sdr : {false, true})
+    {
+        TestPage page(BuildToneMappingPage, sdr);
+        auto& parameters = page.draft.toneMapperParameters;
+        page.draft.productionAlgorithm = flim;
+        parameters.flim.printDensity = 45.0;
+        parameters.flimLook = FlimLook::nostalgia;
+        parameters.flimLooks[FlimLookSlot(FlimLook::silver)].toeX = 0.4;
+        parameters.sigmoid.contrast = 2.0;
+        if (sdr) OperatorWeatherResponse(page.draft, flim) = false;
+        page.ResetAll();
+        FO4HDR_CHECK(page.draft.productionAlgorithm == flim && parameters.flimLook == FlimLook::standard);
+        FO4HDR_CHECK(parameters.flim == FlimParameters{} && parameters.flimLooks == kDefaultFlimLooks);
+        FO4HDR_CHECK(parameters.sigmoid.contrast == 2.0);
+        FO4HDR_CHECK(!sdr || OperatorWeatherResponse(page.draft, flim));
+    }
+}
+
 // A row that depends on a switch stays visible and is disabled while the switch
 // turns it off.
 void TestDisabledDependents()
@@ -930,6 +1032,7 @@ void TestSettingsPages()
     TestHostedWhiteRows();
     TestOpenDrtRows();
     TestSigmoidRows();
+    TestFlimRows();
     TestSpektrafilmRows();
     TestPendingOperatorNotice();
     TestSpektrafilmSectionResets();
@@ -941,6 +1044,7 @@ void TestSettingsPages()
     TestToneMappingResetAll();
     TestToneMappingResetAllOtherOperators();
     TestSigmoidResetAll();
+    TestFlimResetAll();
     TestToneMapperSectionReset();
     TestResetAllReachesSwitchedRows();
     TestGradeShareRow();

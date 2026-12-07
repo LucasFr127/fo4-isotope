@@ -4,6 +4,7 @@
 
 #include "../output/DisplayMath.hlsli"
 #include "OperatorInput.hlsli"
+#include "Flim.hlsli"
 #include "Sigmoid.hlsli"
 
 // SDR tables hold relative BT.709 with white at 1 instead of BT.2020 nits.
@@ -245,8 +246,24 @@ float3 Fo4HdrApplySigmoidOperator(float3 sceneLinear, float displayPeakNits,
 #endif
 }
 
+// flim per pixel: its picture times the HDR gain in absolute BT.2020 nits at 203
+// nits per unit, or in SDR the picture alone, relative BT.709 with white at 1,
+// contained as the operator tables are.
+float3 Fo4HdrApplyFlimOperator(float3 sceneLinear, float displayPeakNits, Fo4HdrFlimConstants flim)
+{
+    const float3 sanitized = float3(Fo4HdrSanitizeOperatorInput(sceneLinear.r),
+        Fo4HdrSanitizeOperatorInput(sceneLinear.g), Fo4HdrSanitizeOperatorInput(sceneLinear.b));
+    const float3 picture = Fo4HdrEvaluateFlim(sanitized, flim);
+#if FO4HDR_SDR_OPERATOR_OUTPUT
+    return picture;
+#else
+    const float3 nits = picture * (203.0f * exp2(Fo4HdrFlimGainStops(picture, flim)));
+    return clamp(Fo4HdrExpandPrimaries(nits), 0.0f, displayPeakNits);
+#endif
+}
+
 // The selected production operator for scene-linear BT.709 input: sigmoid (mode 6)
-// runs per pixel and reads no table; modes 1-5 sample theirs.
+// and flim (mode 7) run per pixel and read no table; modes 1-5 sample theirs.
 float3 Fo4HdrApplyOperator(
     Texture3D<float4> operatorLut,
     SamplerState operatorSampler,
@@ -255,12 +272,14 @@ float3 Fo4HdrApplyOperator(
     float shaperAngleGain,
     float shaperBias,
     float displayPeakNits, float2 shaperParameters,
-    Fo4HdrSigmoidConstants sigmoid)
+    Fo4HdrSigmoidConstants sigmoid, Fo4HdrFlimConstants flim)
 {
     float3 mapped;
     [branch]
     if (productionMode == 6u)
         mapped = Fo4HdrApplySigmoidOperator(sceneLinear, displayPeakNits, sigmoid);
+    else if (productionMode == 7u)
+        mapped = Fo4HdrApplyFlimOperator(sceneLinear, displayPeakNits, flim);
     else
         mapped = Fo4HdrSampleOperatorLut(operatorLut, operatorSampler, sceneLinear,
             productionMode, shaperAngleGain, shaperBias, displayPeakNits, shaperParameters);

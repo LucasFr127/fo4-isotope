@@ -14,6 +14,7 @@
     "gt7",
     "openDrt",
     "darktableSigmoid",
+    "flim",
     "spektrafilm",
     "spektraLab",
     "colourScience",
@@ -593,6 +594,43 @@
             "required": ["path", "sha256"],
             "properties": {
               "path": { "enum": ["src/iop/sigmoid.c", "src/common/custom_primaries.c", "src/common/colorspaces.c"] },
+              "sha256": { "$ref": "#/definitions/sha256" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "flim": {
+      "type": "object",
+      "required": [
+        "status",
+        "sourceRepository",
+        "sourceTag",
+        "sourceCommit",
+        "license",
+        "licensePath",
+        "licenseSha256",
+        "sourceFiles"
+      ],
+      "properties": {
+        "status": { "const": "adapted" },
+        "sourceRepository": { "type": "string", "format": "uri" },
+        "sourceTag": { "type": "string", "minLength": 1 },
+        "sourceCommit": { "type": "string", "pattern": "^[0-9a-fA-F]{40}$" },
+        "license": { "const": "AGPL-3.0-only" },
+        "licensePath": { "const": "LICENSE" },
+        "licenseSha256": { "$ref": "#/definitions/sha256" },
+        "sourceFiles": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "required": ["path", "sha256"],
+            "properties": {
+              "path": { "enum": ["flim.py", "utils.py", "super_sigmoid.py", "main.py"] },
               "sha256": { "$ref": "#/definitions/sha256" }
             },
             "additionalProperties": false

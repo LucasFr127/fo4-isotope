@@ -45,6 +45,9 @@ struct SettingsMenuHealth
 [[nodiscard]] const char* SettingsOperatorDisplayName(ProductionToneMapperAlgorithm algorithm,
     AgxLook look, OpenDrtLook openDrtLook = OpenDrtLook::standard,
     SigmoidLook sigmoidLook = SigmoidLook::standard) noexcept;
+// With the selected look of any tone mapper in the parameters, such as "flim (Silver)".
+[[nodiscard]] const char* SettingsOperatorDisplayName(
+    ProductionToneMapperAlgorithm algorithm, const ToneMapperParameters& parameters) noexcept;
 // The note on the saved HDR request, or null when it needs none.
 [[nodiscard]] const char* HdrRequestStatus(bool hdrEnabled, const SettingsMenuView& view) noexcept;
 // The note on the saved Render Precision, which the saved Hosted Presentation switch

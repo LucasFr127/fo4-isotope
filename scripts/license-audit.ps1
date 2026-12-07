@@ -553,6 +553,7 @@ $required = @(
     "LICENSES\MIT.txt",
     "COPYING.GPL-3.0-or-later",
     "LICENSES\GPL-3.0-only.txt",
+    "LICENSES\AGPL-3.0-only.txt",
     "LICENSES\LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions.txt",
     "COPYING.CommonLib-Exceptions",
     "REUSE.toml",
@@ -583,9 +584,11 @@ Assert-Fo4HdrSmoothTetraAuthority
 
 Assert-Fo4HdrImageControlAuthorities
 
-Assert-Fo4HdrOpenDrtAuthority
+Assert-Fo4HdrToneMapperAuthority "openDrt"
 
-Assert-Fo4HdrDarktableSigmoidAuthority
+Assert-Fo4HdrToneMapperAuthority "darktableSigmoid"
+
+Assert-Fo4HdrToneMapperAuthority "flim"
 
 Assert-Fo4HdrSpektrafilmToneMapperAuthorities
 
@@ -614,6 +617,10 @@ Assert-Fo4HdrLicenseTextHash $localGpl `
 Assert-Fo4HdrLicenseTextHash (Join-Path $auditRoot "LICENSES\GPL-3.0-only.txt") `
 ($expectedGplHash) `
 "Project GPL-3.0-only text differs from its canonical upstream identity."
+# The flim tone mapper's AGPL-3.0-only text: the GNU AGPLv3 text flim ships as its LICENSE.
+Assert-Fo4HdrLicenseTextHash (Join-Path $auditRoot "LICENSES\AGPL-3.0-only.txt") `
+"8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef" `
+"Project AGPL-3.0-only text differs from flim's GNU AGPLv3 text."
 Assert-Fo4HdrLicenseTextHash $localApache `
 ($expectedApacheHash) `
 "Project Apache-2.0 text differs from its canonical upstream identity."

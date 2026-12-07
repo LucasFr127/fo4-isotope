@@ -195,7 +195,48 @@ enum class SettingField : std::size_t
     sigmoidBlueRotation,
     sigmoidRecoverPurity,
     sigmoidLook,
-    sigmoidWeatherResponse
+    sigmoidWeatherResponse,
+    flimContrast,
+    flimTargetBlack,
+    flimMidtoneSaturation,
+    flimHdrHeadroomAuto,
+    flimHdrHeadroomEv,
+    flimPreExposureEv,
+    flimPreFormationFilterRed,
+    flimPreFormationFilterGreen,
+    flimPreFormationFilterBlue,
+    flimPreFormationFilterStrength,
+    flimRedAttenuation,
+    flimGreenAttenuation,
+    flimBlueAttenuation,
+    flimRedRotation,
+    flimGreenRotation,
+    flimBlueRotation,
+    flimRedMultiplier,
+    flimGreenMultiplier,
+    flimBlueMultiplier,
+    flimFilmExposureEv,
+    flimFilmDensity,
+    flimPrintExposureEv,
+    flimPrintDensity,
+    flimPrintBacklightRed,
+    flimPrintBacklightGreen,
+    flimPrintBacklightBlue,
+    flimToeX,
+    flimToeY,
+    flimShoulderX,
+    flimShoulderY,
+    flimLog2Minimum,
+    flimLog2Maximum,
+    flimPostFormationFilterRed,
+    flimPostFormationFilterGreen,
+    flimPostFormationFilterBlue,
+    flimPostFormationFilterStrength,
+    flimLuminanceWeightRed,
+    flimLuminanceWeightGreen,
+    flimLuminanceWeightBlue,
+    flimLook,
+    flimWeatherResponse
 };
 
 // Which sections hold a key: a switch or HDR-only section, both an HDR
@@ -225,6 +266,8 @@ struct SettingKey
     std::string_view formerSection{};
     // In a sigmoid look's section, the look whose own copy of the field it holds.
     SigmoidLook sigmoidLook{};
+    // In a flim look's section, the look whose own copy of the field it holds.
+    FlimLook flimLook{};
 };
 
 // The file's keys in order. The Sdr twins follow the HDR sections,
@@ -248,12 +291,12 @@ constexpr SettingKey kSettingKeys[]{
     {"Output", "VideoWhiteNits", SettingField::videoWhiteNits, SettingProfile::hdr,
         "# Video White: 80 to 500 nits, at most Peak Brightness."},
     {"ToneMapper", "Algorithm", SettingField::algorithm, SettingProfile::shared,
-        "# Tone Mapper: ACES2, AgX, GT7, OpenDRT, spektrafilm or Sigmoid.",
+        "# Tone Mapper: ACES2, AgX, GT7, OpenDRT, spektrafilm, Sigmoid or flim.",
         "# The Sdr sections apply when HDR is off or unavailable. They take the keys and\n"
         "# ranges of the matching sections above except where noted; these defaults\n"
         "# reproduce the game's own SDR image.\n"
         "# Tone Mapper: Vanilla keeps the game's curve; ACES2, AgX, GT7, OpenDRT,\n"
-        "# spektrafilm or Sigmoid replace it."},
+        "# spektrafilm, Sigmoid or flim replace it."},
     {"ACES2", "LookIntensity", SettingField::acesLookIntensity, SettingProfile::shared,
         "# Look Intensity: 0 to 1; 0 removes ACES 2.0's contrast look.", nullptr,
         {"ContrastLookStrength"}},
@@ -493,6 +536,116 @@ constexpr SettingKey kSettingKeys[]{
     FO4HDR_SIGMOID_LOOK_KEYS("SigmoidSmooth", SigmoidLook::smooth, "# Smooth: sigmoid's Smooth look."),
 #undef FO4HDR_SIGMOID_LOOK_KEYS
 #undef FO4HDR_SIGMOID_LOOK_KEY
+    {"flim", "Contrast", SettingField::flimContrast, SettingProfile::shared,
+        "# Contrast: -1.5 to 1 stops on the print's exposure, with the scene re-timed to keep\n"
+        "# middle gray; TargetBlack: 0 to 100 hundredths of a percent of white over the print's\n"
+        "# own black; MidtoneSaturation: 0 to 200 percent."},
+    {"flim", "TargetBlack", SettingField::flimTargetBlack, SettingProfile::shared},
+    {"flim", "MidtoneSaturation", SettingField::flimMidtoneSaturation, SettingProfile::shared},
+    {"flim", "HdrHeadroomAuto", SettingField::flimHdrHeadroomAuto, SettingProfile::hdr,
+        "# HDR Headroom, HDR only: HdrHeadroomAuto 0 or 1, from Peak Brightness when 1;\n"
+        "# HdrHeadroomEV 0.5 to 4 EV, used when HdrHeadroomAuto is 0."},
+    {"flim", "HdrHeadroomEV", SettingField::flimHdrHeadroomEv, SettingProfile::hdr},
+    {"flim", "PreExposureEV", SettingField::flimPreExposureEv, SettingProfile::shared,
+        "# Pre-Formation: PreExposureEV 0 to 8 EV; PreFormationFilterRed, PreFormationFilterGreen\n"
+        "# and PreFormationFilterBlue 0 to 1; PreFormationFilterStrength 0 to 100 percent."},
+    {"flim", "PreFormationFilterRed", SettingField::flimPreFormationFilterRed, SettingProfile::shared},
+    {"flim", "PreFormationFilterGreen", SettingField::flimPreFormationFilterGreen, SettingProfile::shared},
+    {"flim", "PreFormationFilterBlue", SettingField::flimPreFormationFilterBlue, SettingProfile::shared},
+    {"flim", "PreFormationFilterStrength", SettingField::flimPreFormationFilterStrength, SettingProfile::shared},
+    {"flim", "RedAttenuation", SettingField::flimRedAttenuation, SettingProfile::shared,
+        "# Extended Gamut: RedAttenuation, GreenAttenuation and BlueAttenuation 0 to 50 percent;\n"
+        "# RedRotation, GreenRotation and BlueRotation -22.918 to 22.918 degrees; RedMultiplier,\n"
+        "# GreenMultiplier and BlueMultiplier 0.8 to 1.25."},
+    {"flim", "GreenAttenuation", SettingField::flimGreenAttenuation, SettingProfile::shared},
+    {"flim", "BlueAttenuation", SettingField::flimBlueAttenuation, SettingProfile::shared},
+    {"flim", "RedRotation", SettingField::flimRedRotation, SettingProfile::shared},
+    {"flim", "GreenRotation", SettingField::flimGreenRotation, SettingProfile::shared},
+    {"flim", "BlueRotation", SettingField::flimBlueRotation, SettingProfile::shared},
+    {"flim", "RedMultiplier", SettingField::flimRedMultiplier, SettingProfile::shared},
+    {"flim", "GreenMultiplier", SettingField::flimGreenMultiplier, SettingProfile::shared},
+    {"flim", "BlueMultiplier", SettingField::flimBlueMultiplier, SettingProfile::shared},
+    {"flim", "FilmExposureEV", SettingField::flimFilmExposureEv, SettingProfile::shared,
+        "# Film: FilmExposureEV 2 to 9 EV; FilmDensity 2 to 10. Print: PrintExposureEV 3 to 9 EV;\n"
+        "# PrintDensity 10 to 50; PrintBacklightRed, PrintBacklightGreen and PrintBacklightBlue\n"
+        "# 0.8 to 1.25."},
+    {"flim", "FilmDensity", SettingField::flimFilmDensity, SettingProfile::shared},
+    {"flim", "PrintExposureEV", SettingField::flimPrintExposureEv, SettingProfile::shared},
+    {"flim", "PrintDensity", SettingField::flimPrintDensity, SettingProfile::shared},
+    {"flim", "PrintBacklightRed", SettingField::flimPrintBacklightRed, SettingProfile::shared},
+    {"flim", "PrintBacklightGreen", SettingField::flimPrintBacklightGreen, SettingProfile::shared},
+    {"flim", "PrintBacklightBlue", SettingField::flimPrintBacklightBlue, SettingProfile::shared},
+    {"flim", "ToeX", SettingField::flimToeX, SettingProfile::shared,
+        "# Curve: ToeX 0.38 to 0.48; ToeY 0.2 to 0.34; ShoulderX 0.55 to 0.65; ShoulderY 0.7 to\n"
+        "# 0.85; Log2Minimum -14 to -6 EV; Log2Maximum 18 to 26 EV."},
+    {"flim", "ToeY", SettingField::flimToeY, SettingProfile::shared},
+    {"flim", "ShoulderX", SettingField::flimShoulderX, SettingProfile::shared},
+    {"flim", "ShoulderY", SettingField::flimShoulderY, SettingProfile::shared},
+    {"flim", "Log2Minimum", SettingField::flimLog2Minimum, SettingProfile::shared},
+    {"flim", "Log2Maximum", SettingField::flimLog2Maximum, SettingProfile::shared},
+    {"flim", "PostFormationFilterRed", SettingField::flimPostFormationFilterRed, SettingProfile::shared,
+        "# Post-Formation: PostFormationFilterRed, PostFormationFilterGreen and\n"
+        "# PostFormationFilterBlue 0 to 1; PostFormationFilterStrength 0 to 100 percent;\n"
+        "# LuminanceWeightRed, LuminanceWeightGreen and LuminanceWeightBlue 0.05 to 1."},
+    {"flim", "PostFormationFilterGreen", SettingField::flimPostFormationFilterGreen, SettingProfile::shared},
+    {"flim", "PostFormationFilterBlue", SettingField::flimPostFormationFilterBlue, SettingProfile::shared},
+    {"flim", "PostFormationFilterStrength", SettingField::flimPostFormationFilterStrength, SettingProfile::shared},
+    {"flim", "LuminanceWeightRed", SettingField::flimLuminanceWeightRed, SettingProfile::shared},
+    {"flim", "LuminanceWeightGreen", SettingField::flimLuminanceWeightGreen, SettingProfile::shared},
+    {"flim", "LuminanceWeightBlue", SettingField::flimLuminanceWeightBlue, SettingProfile::shared},
+    {"flim", "Look", SettingField::flimLook, SettingProfile::shared,
+        "# Look: Standard, Nostalgia or Silver. Each look keeps its own settings, with these keys\n"
+        "# and ranges, in its section below; the keys above are Standard's."},
+    {"flim", "AutomaticWeatherResponse", SettingField::flimWeatherResponse, SettingProfile::sdr,
+        nullptr, nullptr, {}, {}, "SdrToneMapper"},
+#define FO4HDR_FLIM_LOOK_KEY(section, look, name, field, profile, heading) \
+    {section, name, SettingField::field, SettingProfile::profile, heading, heading, {}, {}, {}, {}, look}
+#define FO4HDR_FLIM_LOOK_KEYS(section, look, heading) \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "Contrast", flimContrast, shared, heading), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "TargetBlack", flimTargetBlack, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "MidtoneSaturation", flimMidtoneSaturation, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "HdrHeadroomAuto", flimHdrHeadroomAuto, hdr, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "HdrHeadroomEV", flimHdrHeadroomEv, hdr, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PreExposureEV", flimPreExposureEv, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PreFormationFilterRed", flimPreFormationFilterRed, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PreFormationFilterGreen", flimPreFormationFilterGreen, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PreFormationFilterBlue", flimPreFormationFilterBlue, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY( \
+        section, look, "PreFormationFilterStrength", flimPreFormationFilterStrength, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "RedAttenuation", flimRedAttenuation, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "GreenAttenuation", flimGreenAttenuation, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "BlueAttenuation", flimBlueAttenuation, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "RedRotation", flimRedRotation, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "GreenRotation", flimGreenRotation, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "BlueRotation", flimBlueRotation, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "RedMultiplier", flimRedMultiplier, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "GreenMultiplier", flimGreenMultiplier, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "BlueMultiplier", flimBlueMultiplier, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "FilmExposureEV", flimFilmExposureEv, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "FilmDensity", flimFilmDensity, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PrintExposureEV", flimPrintExposureEv, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PrintDensity", flimPrintDensity, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PrintBacklightRed", flimPrintBacklightRed, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PrintBacklightGreen", flimPrintBacklightGreen, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PrintBacklightBlue", flimPrintBacklightBlue, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "ToeX", flimToeX, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "ToeY", flimToeY, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "ShoulderX", flimShoulderX, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "ShoulderY", flimShoulderY, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "Log2Minimum", flimLog2Minimum, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "Log2Maximum", flimLog2Maximum, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PostFormationFilterRed", flimPostFormationFilterRed, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PostFormationFilterGreen", flimPostFormationFilterGreen, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PostFormationFilterBlue", flimPostFormationFilterBlue, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY( \
+        section, look, "PostFormationFilterStrength", flimPostFormationFilterStrength, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "LuminanceWeightRed", flimLuminanceWeightRed, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "LuminanceWeightGreen", flimLuminanceWeightGreen, shared, nullptr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "LuminanceWeightBlue", flimLuminanceWeightBlue, shared, nullptr)
+    FO4HDR_FLIM_LOOK_KEYS("flimNostalgia", FlimLook::nostalgia, "# Nostalgia: flim's Nostalgia look."),
+    FO4HDR_FLIM_LOOK_KEYS("flimSilver", FlimLook::silver, "# Silver: flim's Silver look."),
+#undef FO4HDR_FLIM_LOOK_KEYS
+#undef FO4HDR_FLIM_LOOK_KEY
     {"Performance", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global,
         "# Render Precision, HDR only: High, Medium or Low; applies at game start. Medium keeps\n"
         "# the two lighting buffers and Low every scene target at the game's own 11-bit instead\n"
@@ -693,6 +846,9 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrSigmoidNeutralGray", "SigmoidNeutralGray"},
     SdrProfileSection{"SdrSigmoidReinhard", "SigmoidReinhard"},
     SdrProfileSection{"SdrSigmoidSmooth", "SigmoidSmooth"},
+    SdrProfileSection{"SdrFlim", "flim"},
+    SdrProfileSection{"SdrFlimNostalgia", "flimNostalgia"},
+    SdrProfileSection{"SdrFlimSilver", "flimSilver"},
     SdrProfileSection{"SdrImage", "Image"},
     SdrProfileSection{"SdrPerHue", "PerHue"},
     SdrProfileSection{"SdrEffects", "Effects"},
@@ -863,6 +1019,53 @@ enum class RenderPass : std::uint8_t
     return found == std::end(targets) ? nullptr : found->value;
 }
 
+[[nodiscard]] double* FlimFieldTarget(FlimParameters& flim, SettingField key) noexcept
+{
+    struct Target { SettingField key; double* value; };
+    const Target targets[]{
+        {SettingField::flimContrast, &flim.curveContrast},
+        {SettingField::flimTargetBlack, &flim.targetBlack},
+        {SettingField::flimMidtoneSaturation, &flim.midtoneSaturationPercent},
+        {SettingField::flimHdrHeadroomEv, &flim.hdrHeadroomEv},
+        {SettingField::flimPreExposureEv, &flim.preExposureEv},
+        {SettingField::flimPreFormationFilterRed, &flim.preFormationFilter[0]},
+        {SettingField::flimPreFormationFilterGreen, &flim.preFormationFilter[1]},
+        {SettingField::flimPreFormationFilterBlue, &flim.preFormationFilter[2]},
+        {SettingField::flimPreFormationFilterStrength, &flim.preFormationFilterStrengthPercent},
+        {SettingField::flimRedAttenuation, &flim.attenuationPercent[0]},
+        {SettingField::flimGreenAttenuation, &flim.attenuationPercent[1]},
+        {SettingField::flimBlueAttenuation, &flim.attenuationPercent[2]},
+        {SettingField::flimRedRotation, &flim.rotationDegrees[0]},
+        {SettingField::flimGreenRotation, &flim.rotationDegrees[1]},
+        {SettingField::flimBlueRotation, &flim.rotationDegrees[2]},
+        {SettingField::flimRedMultiplier, &flim.multiplier[0]},
+        {SettingField::flimGreenMultiplier, &flim.multiplier[1]},
+        {SettingField::flimBlueMultiplier, &flim.multiplier[2]},
+        {SettingField::flimFilmExposureEv, &flim.filmExposureEv},
+        {SettingField::flimFilmDensity, &flim.filmDensity},
+        {SettingField::flimPrintExposureEv, &flim.printExposureEv},
+        {SettingField::flimPrintDensity, &flim.printDensity},
+        {SettingField::flimPrintBacklightRed, &flim.printBacklight[0]},
+        {SettingField::flimPrintBacklightGreen, &flim.printBacklight[1]},
+        {SettingField::flimPrintBacklightBlue, &flim.printBacklight[2]},
+        {SettingField::flimToeX, &flim.toeX},
+        {SettingField::flimToeY, &flim.toeY},
+        {SettingField::flimShoulderX, &flim.shoulderX},
+        {SettingField::flimShoulderY, &flim.shoulderY},
+        {SettingField::flimLog2Minimum, &flim.log2Minimum},
+        {SettingField::flimLog2Maximum, &flim.log2Maximum},
+        {SettingField::flimPostFormationFilterRed, &flim.postFormationFilter[0]},
+        {SettingField::flimPostFormationFilterGreen, &flim.postFormationFilter[1]},
+        {SettingField::flimPostFormationFilterBlue, &flim.postFormationFilter[2]},
+        {SettingField::flimPostFormationFilterStrength, &flim.postFormationFilterStrengthPercent},
+        {SettingField::flimLuminanceWeightRed, &flim.luminanceWeights[0]},
+        {SettingField::flimLuminanceWeightGreen, &flim.luminanceWeights[1]},
+        {SettingField::flimLuminanceWeightBlue, &flim.luminanceWeights[2]},
+    };
+    const auto found = std::ranges::find(targets, key, &Target::key);
+    return found == std::end(targets) ? nullptr : found->value;
+}
+
 // The Colors page's saturations, Color Boost, Density, Split Tone and Color Balance.
 [[nodiscard]] double* ColorNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
@@ -904,6 +1107,7 @@ enum class RenderPass : std::uint8_t
     if (auto* look = AgxLookNumericTarget(configuration, key)) return look;
     if (auto* film = SpektrafilmNumericTarget(configuration, key)) return film;
     if (auto* curve = SigmoidFieldTarget(configuration.toneMapperParameters.sigmoid, key)) return curve;
+    if (auto* flim = FlimFieldTarget(configuration.toneMapperParameters.flim, key)) return flim;
     if (auto* color = ColorNumericTarget(configuration, key)) return color;
     auto& regions = configuration.perHue.regions;
     struct Target { SettingField key; double* value; };
@@ -1061,6 +1265,44 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::sigmoidGreenRotation, {-kMaximumSigmoidRotationDegrees, kMaximumSigmoidRotationDegrees}},
     {SettingField::sigmoidBlueRotation, {-kMaximumSigmoidRotationDegrees, kMaximumSigmoidRotationDegrees}},
     {SettingField::sigmoidRecoverPurity, {0.0, kMaximumSigmoidRecoverPurityPercent}},
+    {SettingField::flimContrast, {kMinimumFlimCurveContrast, kMaximumFlimCurveContrast}},
+    {SettingField::flimTargetBlack, {0.0, kMaximumFlimTargetBlack}},
+    {SettingField::flimMidtoneSaturation, {0.0, kMaximumFlimMidtoneSaturationPercent}},
+    {SettingField::flimHdrHeadroomEv, {kMinimumFlimHdrHeadroomEv, kMaximumFlimHdrHeadroomEv}},
+    {SettingField::flimPreExposureEv, {0.0, kMaximumFlimPreExposureEv}},
+    {SettingField::flimPreFormationFilterRed, {0.0, 1.0}},
+    {SettingField::flimPreFormationFilterGreen, {0.0, 1.0}},
+    {SettingField::flimPreFormationFilterBlue, {0.0, 1.0}},
+    {SettingField::flimPreFormationFilterStrength, {0.0, kMaximumFlimFilterStrengthPercent}},
+    {SettingField::flimRedAttenuation, {0.0, kMaximumFlimAttenuationPercent}},
+    {SettingField::flimGreenAttenuation, {0.0, kMaximumFlimAttenuationPercent}},
+    {SettingField::flimBlueAttenuation, {0.0, kMaximumFlimAttenuationPercent}},
+    {SettingField::flimRedRotation, {-kMaximumFlimRotationDegrees, kMaximumFlimRotationDegrees}},
+    {SettingField::flimGreenRotation, {-kMaximumFlimRotationDegrees, kMaximumFlimRotationDegrees}},
+    {SettingField::flimBlueRotation, {-kMaximumFlimRotationDegrees, kMaximumFlimRotationDegrees}},
+    {SettingField::flimRedMultiplier, {kMinimumFlimMultiplier, kMaximumFlimMultiplier}},
+    {SettingField::flimGreenMultiplier, {kMinimumFlimMultiplier, kMaximumFlimMultiplier}},
+    {SettingField::flimBlueMultiplier, {kMinimumFlimMultiplier, kMaximumFlimMultiplier}},
+    {SettingField::flimFilmExposureEv, {kMinimumFlimFilmExposureEv, kMaximumFlimFilmExposureEv}},
+    {SettingField::flimFilmDensity, {kMinimumFlimFilmDensity, kMaximumFlimFilmDensity}},
+    {SettingField::flimPrintExposureEv, {kMinimumFlimPrintExposureEv, kMaximumFlimPrintExposureEv}},
+    {SettingField::flimPrintDensity, {kMinimumFlimPrintDensity, kMaximumFlimPrintDensity}},
+    {SettingField::flimPrintBacklightRed, {kMinimumFlimBacklight, kMaximumFlimBacklight}},
+    {SettingField::flimPrintBacklightGreen, {kMinimumFlimBacklight, kMaximumFlimBacklight}},
+    {SettingField::flimPrintBacklightBlue, {kMinimumFlimBacklight, kMaximumFlimBacklight}},
+    {SettingField::flimToeX, {kMinimumFlimToeX, kMaximumFlimToeX}},
+    {SettingField::flimToeY, {kMinimumFlimToeY, kMaximumFlimToeY}},
+    {SettingField::flimShoulderX, {kMinimumFlimShoulderX, kMaximumFlimShoulderX}},
+    {SettingField::flimShoulderY, {kMinimumFlimShoulderY, kMaximumFlimShoulderY}},
+    {SettingField::flimLog2Minimum, {kMinimumFlimLog2Minimum, kMaximumFlimLog2Minimum}},
+    {SettingField::flimLog2Maximum, {kMinimumFlimLog2Maximum, kMaximumFlimLog2Maximum}},
+    {SettingField::flimPostFormationFilterRed, {0.0, 1.0}},
+    {SettingField::flimPostFormationFilterGreen, {0.0, 1.0}},
+    {SettingField::flimPostFormationFilterBlue, {0.0, 1.0}},
+    {SettingField::flimPostFormationFilterStrength, {0.0, kMaximumFlimFilterStrengthPercent}},
+    {SettingField::flimLuminanceWeightRed, {kMinimumFlimLuminanceWeight, kMaximumFlimLuminanceWeight}},
+    {SettingField::flimLuminanceWeightGreen, {kMinimumFlimLuminanceWeight, kMaximumFlimLuminanceWeight}},
+    {SettingField::flimLuminanceWeightBlue, {kMinimumFlimLuminanceWeight, kMaximumFlimLuminanceWeight}},
     {SettingField::spektrafilmWhiteLevel, {kMinimumSpektrafilmWhiteLevel, kMaximumSpektrafilmWhiteLevel}},
     {SettingField::spektrafilmBlackLevel, {0.0, kMaximumSpektrafilmBlackLevel}},
     {SettingField::perHueStrength, {kMinimumPerHueStrengthPercent, kMaximumPerHueStrengthPercent}},
@@ -1151,6 +1393,8 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
         {SettingField::openDrtWeatherResponse, &OperatorWeatherResponse(profile, openDrt)},
         {SettingField::spektrafilmWeatherResponse, &OperatorWeatherResponse(profile, spektrafilm)},
         {SettingField::sigmoidWeatherResponse, &OperatorWeatherResponse(profile, sigmoid)},
+        {SettingField::flimWeatherResponse, &OperatorWeatherResponse(profile, flim)},
+        {SettingField::flimHdrHeadroomAuto, &profile.toneMapperParameters.flim.hdrHeadroomAuto},
         {SettingField::spektrafilmCouplersEnabled, &film.couplersEnabled},
         {SettingField::spektrafilmPrintAutoCompensation, &film.printAutoCompensation},
         {SettingField::spektrafilmPrintAuto, &film.printAuto},
@@ -1199,6 +1443,11 @@ bool& BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
     }
 }
 
+[[nodiscard]] FlimParameters& FlimLookSettings(PluginConfiguration& stored, const SettingKey& key, bool sdr) noexcept
+{
+    return FlimLookParameters(Profile(stored, sdr).toneMapperParameters, key.flimLook);
+}
+
 [[nodiscard]] double* KeyNumber(PluginConfiguration& stored, const SettingKey& key, bool sdr) noexcept
 {
     if (key.openDrtLook != OpenDrtLook::standard)
@@ -1206,12 +1455,14 @@ bool& BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
     if (key.sigmoidLook != SigmoidLook::standard)
         return SigmoidFieldTarget(SigmoidLookParameters(Profile(stored, sdr).toneMapperParameters, key.sigmoidLook),
             key.field);
+    if (key.flimLook != FlimLook::standard) return FlimFieldTarget(FlimLookSettings(stored, key, sdr), key.field);
     return sdr ? ProfileNumericTarget(stored.sdrSettings, key.field) : NumericTarget(stored, key.field);
 }
 
-[[nodiscard]] bool* KeyFlag(PluginConfiguration& stored, SettingField field, bool sdr) noexcept
+[[nodiscard]] bool* KeyFlag(PluginConfiguration& stored, const SettingKey& key, bool sdr) noexcept
 {
-    return sdr ? ProfileBooleanTarget(stored.sdrSettings, field) : &BooleanTarget(stored, field);
+    if (key.flimLook != FlimLook::standard) return &FlimLookSettings(stored, key, sdr).hdrHeadroomAuto;
+    return sdr ? ProfileBooleanTarget(stored.sdrSettings, key.field) : &BooleanTarget(stored, key.field);
 }
 
 // Weather weights keep every digit; other numbers keep the menu's 0.001 steps.
@@ -1335,15 +1586,15 @@ struct AppliedValue
 }
 
 [[nodiscard]] bool ApplyFlag(
-    PluginConfiguration& stored, SettingField field, bool sdr, std::string_view text)
+    PluginConfiguration& stored, const SettingKey& key, bool sdr, std::string_view text)
 {
-    auto* flag = KeyFlag(stored, field, sdr);
+    auto* flag = KeyFlag(stored, key, sdr);
     return flag != nullptr && ParseBoolean(text, *flag);
 }
 
-[[nodiscard]] std::string FormatFlag(PluginConfiguration& stored, SettingField field, bool sdr)
+[[nodiscard]] std::string FormatFlag(PluginConfiguration& stored, const SettingKey& key, bool sdr)
 {
-    const auto* flag = KeyFlag(stored, field, sdr);
+    const auto* flag = KeyFlag(stored, key, sdr);
     return flag != nullptr && *flag ? "1" : "0";
 }
 
@@ -1376,6 +1627,9 @@ template <typename Stock, std::size_t Count>
     if (field == SettingField::sigmoidLook)
         return ParseOffered<SigmoidLook, kSigmoidLookCount>(text, parameters.sigmoidLook,
             [sdr](SigmoidLook look) noexcept { return IsSelectableSigmoidLook(look, sdr); });
+    if (field == SettingField::flimLook)
+        return ParseOffered<FlimLook, kFlimLookCount>(text, parameters.flimLook,
+            [sdr](FlimLook look) noexcept { return IsSelectableFlimLook(look, sdr); });
     if (field == SettingField::spektrafilmFilm) return ParseStock(text, kSpektrafilmFilmIds, film.film);
     if (field == SettingField::spektrafilmPrint) return ParseStock(text, kSpektrafilmPrintIds, film.print);
     if (field == SettingField::sigmoidColorProcessing)
@@ -1392,6 +1646,7 @@ template <typename Stock, std::size_t Count>
     if (field == SettingField::agxLook) return ToString(parameters.agxLook);
     if (field == SettingField::openDrtLook) return ToString(parameters.openDrtLook);
     if (field == SettingField::sigmoidLook) return ToString(parameters.sigmoidLook);
+    if (field == SettingField::flimLook) return ToString(parameters.flimLook);
     if (field == SettingField::spektrafilmFilm) return kSpektrafilmFilmIds[static_cast<std::size_t>(film.film)];
     if (field == SettingField::spektrafilmPrint) return kSpektrafilmPrintIds[static_cast<std::size_t>(film.print)];
     if (field == SettingField::sigmoidColorProcessing)
@@ -1438,7 +1693,7 @@ template <typename Stock, std::size_t Count>
         return ApplyNumber(*number, text,
             sdr ? SdrNumericRange(key.field) : NumericRange(key.field), IsPreciseNumber(key.field));
     if (const auto named = ApplyNamedValue(stored, key, sdr, text)) return *named;
-    return {.accepted = ApplyFlag(stored, key.field, sdr, text)};
+    return {.accepted = ApplyFlag(stored, key, sdr, text)};
 }
 
 // The name a named setting holds; nullopt for any other.
@@ -1464,7 +1719,7 @@ template <typename Stock, std::size_t Count>
     if (const auto* number = KeyNumber(stored, key, sdr))
         return FormatNumber(*number, IsPreciseNumber(key.field));
     if (const auto named = FormatNamedValue(stored, key, sdr)) return std::string(*named);
-    return FormatFlag(stored, key.field, sdr);
+    return FormatFlag(stored, key, sdr);
 }
 
 // Resolves every schema key from a loaded INI and records each repair.
@@ -1777,17 +2032,11 @@ bool ApplyWindowsHdrToGeneratedFile(
 std::string_view ToString(
     ProductionToneMapperAlgorithm algorithm) noexcept
 {
-    switch (algorithm)
-    {
-    case ProductionToneMapperAlgorithm::aces2: return "ACES2";
-    case ProductionToneMapperAlgorithm::agX: return "AgX";
-    case ProductionToneMapperAlgorithm::gt7: return "GT7";
-    case ProductionToneMapperAlgorithm::native: return "Vanilla";
-    case ProductionToneMapperAlgorithm::openDrt: return "OpenDRT";
-    case ProductionToneMapperAlgorithm::spektrafilm: return "spektrafilm";
-    case ProductionToneMapperAlgorithm::sigmoid: return "Sigmoid";
-    }
-    return "unknown";
+    // The INI's tokens, in enumeration order.
+    constexpr std::array<std::string_view, kProductionToneMapperAlgorithmCount> names{
+        "ACES2", "AgX", "GT7", "Vanilla", "OpenDRT", "spektrafilm", "Sigmoid", "flim"};
+    const auto index = static_cast<std::size_t>(algorithm);
+    return index < names.size() ? names[index] : "unknown";
 }
 
 std::string_view ToString(
@@ -1856,6 +2105,17 @@ std::string_view ToString(SigmoidLook look) noexcept
     case SigmoidLook::neutralGray: return "NeutralGray";
     case SigmoidLook::reinhard: return "Reinhard";
     case SigmoidLook::smooth: return "Smooth";
+    }
+    return "unknown";
+}
+
+std::string_view ToString(FlimLook look) noexcept
+{
+    switch (look)
+    {
+    case FlimLook::standard: return "Standard";
+    case FlimLook::nostalgia: return "Nostalgia";
+    case FlimLook::silver: return "Silver";
     }
     return "unknown";
 }

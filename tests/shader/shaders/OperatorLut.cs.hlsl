@@ -17,8 +17,9 @@ cbuffer TestBatchConstants : register(b0)
     float ShaperBias;
     float DisplayPeakNits;
     float2 ShaperParameters;
-    // Mode 6 evaluates sigmoid from these instead of a table.
+    // Modes 6 and 7 evaluate sigmoid and flim from these instead of a table.
     Fo4HdrSigmoidConstants Sigmoid;
+    Fo4HdrFlimConstants Flim;
 }
 
 [numthreads(64, 1, 1)]
@@ -29,5 +30,5 @@ void main(uint3 thread : SV_DispatchThreadID)
     const float4 input = SceneInputs.Load(int3(thread.xy, 0));
     OperatorOutputs[thread.xy] = float4(Fo4HdrApplyOperator(
         OperatorLut, OperatorSampler, input.rgb, ProductionMode,
-        ShaperAngleGain, ShaperBias, DisplayPeakNits, ShaperParameters, Sigmoid), 1.0f);
+        ShaperAngleGain, ShaperBias, DisplayPeakNits, ShaperParameters, Sigmoid, Flim), 1.0f);
 }

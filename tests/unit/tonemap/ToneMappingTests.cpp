@@ -574,7 +574,8 @@ void TestProductionConfiguration()
              std::pair{"GT7", ProductionToneMapperAlgorithm::gt7},
              std::pair{"OpenDRT", ProductionToneMapperAlgorithm::openDrt},
              std::pair{"spektrafilm", ProductionToneMapperAlgorithm::spektrafilm},
-             std::pair{"Sigmoid", ProductionToneMapperAlgorithm::sigmoid}})
+             std::pair{"Sigmoid", ProductionToneMapperAlgorithm::sigmoid},
+             std::pair{"flim", ProductionToneMapperAlgorithm::flim}})
     {
         text = ProductionConfiguration();
         Replace(text, "Algorithm=ACES2",
@@ -595,7 +596,8 @@ void TestProductionConfiguration()
              std::pair{"gt7", ProductionToneMapperAlgorithm::gt7},
              std::pair{"opendrt", ProductionToneMapperAlgorithm::openDrt},
              std::pair{"Spektrafilm", ProductionToneMapperAlgorithm::spektrafilm},
-             std::pair{"sigmoid", ProductionToneMapperAlgorithm::sigmoid}})
+             std::pair{"sigmoid", ProductionToneMapperAlgorithm::sigmoid},
+             std::pair{"FLIM", ProductionToneMapperAlgorithm::flim}})
         CheckAlgorithmName(name, algorithm);
 
     CheckConfigurationPeak();

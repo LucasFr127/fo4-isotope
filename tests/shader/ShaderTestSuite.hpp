@@ -75,6 +75,8 @@ bool VerifyArmorEncodedComposition(Device& device, bool benchmark=false);
 
 // sigmoid's per-pixel shader path against its CPU reference, HDR and SDR.
 void VerifySigmoidOperator(Device& device);
+// flim's per-pixel shader path against its CPU reference, HDR and SDR.
+void VerifyFlimOperator(Device& device);
 
 void VerifyCalibrationPatterns(Device& device);
 

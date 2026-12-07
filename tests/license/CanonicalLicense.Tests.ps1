@@ -40,44 +40,26 @@ function Test-Fo4HdrSpektrafilmToneMapperAuthorities([string]$LockText, [string]
     }
 }
 
-# The OpenDRT pin accepts the lock and notice as they are and rejects any change.
-function Test-Fo4HdrOpenDrtAuthority([string]$LockText, [string]$NoticesSource) {
+# A tone mapper's pin accepts the lock and notices as they are and rejects any change,
+# the notice's by removing one of its identities.
+function Test-Fo4HdrToneMapperAuthority([string]$Key, [string]$NoticeIdentity, [string]$LockText,
+    [string]$NoticesSource) {
     $script:noticesText = $NoticesSource
     $script:lock = $LockText | ConvertFrom-Json
-    Assert-Fo4HdrOpenDrtAuthority
+    Assert-Fo4HdrToneMapperAuthority $Key
     foreach ($case in @("hash", "commit", "file", "license", "notice")) {
         $script:lock = $LockText | ConvertFrom-Json
         $script:noticesText = $NoticesSource
         switch ($case) {
-            "hash" { $script:lock.openDrt.sourceFiles[0].sha256 = "0" * 64 }
-            "commit" { $script:lock.openDrt.sourceCommit = "0" * 40 }
-            "file" { $script:lock.openDrt.sourceFiles = @() }
-            "license" { $script:lock.openDrt.license = "GPL-3.0-or-later" }
-            "notice" { $script:noticesText = $NoticesSource.Replace("written by Jed Smith", "") }
+            "hash" { $script:lock.$Key.sourceFiles[0].sha256 = "0" * 64 }
+            "commit" { $script:lock.$Key.sourceCommit = "0" * 40 }
+            "file" { $script:lock.$Key.sourceFiles = @() }
+            "license" { $script:lock.$Key.license = "GPL-3.0-or-later" }
+            "notice" { $script:noticesText = $NoticesSource.Replace($NoticeIdentity, "") }
         }
         $rejected = $false
-        try { Assert-Fo4HdrOpenDrtAuthority } catch { $rejected = $true }
-        if (-not $rejected) { throw "The OpenDRT authority accepted a changed $case." }
-    }
-}
-
-function Test-Fo4HdrDarktableSigmoidAuthority([string]$LockText, [string]$NoticesSource) {
-    $script:noticesText = $NoticesSource
-    $script:lock = $LockText | ConvertFrom-Json
-    Assert-Fo4HdrDarktableSigmoidAuthority
-    foreach ($case in @("hash", "commit", "file", "license", "notice")) {
-        $script:lock = $LockText | ConvertFrom-Json
-        $script:noticesText = $NoticesSource
-        switch ($case) {
-            "hash" { $script:lock.darktableSigmoid.sourceFiles[0].sha256 = "0" * 64 }
-            "commit" { $script:lock.darktableSigmoid.sourceCommit = "0" * 40 }
-            "file" { $script:lock.darktableSigmoid.sourceFiles = @() }
-            "license" { $script:lock.darktableSigmoid.license = "GPL-3.0-or-later" }
-            "notice" { $script:noticesText = $NoticesSource.Replace("src/iop/sigmoid.c", "") }
-        }
-        $rejected = $false
-        try { Assert-Fo4HdrDarktableSigmoidAuthority } catch { $rejected = $true }
-        if (-not $rejected) { throw "The darktable sigmoid authority accepted a changed $case." }
+        try { Assert-Fo4HdrToneMapperAuthority $Key } catch { $rejected = $true }
+        if (-not $rejected) { throw "The $Key authority accepted a changed $case." }
     }
 }
 
@@ -150,8 +132,9 @@ try {
         Assert-Fo4HdrImageControlRejects "notice: $line"
     }
 
-    Test-Fo4HdrOpenDrtAuthority $lockText $noticesSource
-    Test-Fo4HdrDarktableSigmoidAuthority $lockText $noticesSource
+    Test-Fo4HdrToneMapperAuthority "openDrt" "written by Jed Smith" $lockText $noticesSource
+    Test-Fo4HdrToneMapperAuthority "darktableSigmoid" "src/iop/sigmoid.c" $lockText $noticesSource
+    Test-Fo4HdrToneMapperAuthority "flim" "Hadi Farid" $lockText $noticesSource
     Test-Fo4HdrSpektrafilmToneMapperAuthorities $lockText $noticesSource
 }
 finally {

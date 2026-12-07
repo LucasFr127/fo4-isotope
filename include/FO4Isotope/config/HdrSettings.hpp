@@ -2,6 +2,7 @@
 #pragma once
 
 
+#include "FO4Isotope/config/FlimSettings.hpp"
 #include "FO4Isotope/output/PerHue.hpp"
 #include "FO4Isotope/output/WeatherGradeResponse.hpp"
 
@@ -34,10 +35,12 @@ enum class ProductionToneMapperAlgorithm : std::uint8_t
     // spektrafilm's Kodak Portra 400 printed on Kodak Portra Endura.
     spektrafilm,
     // darktable's sigmoid.
-    sigmoid
+    sigmoid,
+    // Hadi Farid's flim, in the look its settings select.
+    flim
 };
 inline constexpr std::size_t kProductionToneMapperAlgorithmCount{
-    static_cast<std::size_t>(ProductionToneMapperAlgorithm::sigmoid) + 1};
+    static_cast<std::size_t>(ProductionToneMapperAlgorithm::flim) + 1};
 
 // SDR profile choices: the game's curve and each operator whose SDR
 // configuration qualified.
@@ -46,7 +49,7 @@ inline constexpr std::size_t kProductionToneMapperAlgorithmCount{
 {
     using enum ProductionToneMapperAlgorithm;
     return algorithm == native || algorithm == aces2 || algorithm == agX || algorithm == gt7 ||
-        algorithm == openDrt || algorithm == spektrafilm || algorithm == sigmoid;
+        algorithm == openDrt || algorithm == spektrafilm || algorithm == sigmoid || algorithm == flim;
 }
 
 // AgX looks. The standard look, "Standard" in the menu and INI, is
@@ -524,6 +527,10 @@ struct ToneMapperParameters
     SigmoidParameters sigmoid{};
     SigmoidLook sigmoidLook{SigmoidLook::standard};
     std::array<SigmoidParameters, kSigmoidLookCount - 1> sigmoidLooks{kDefaultSigmoidLooks};
+    // flim's Standard look; the selected look and the other looks' own settings.
+    FlimParameters flim{};
+    FlimLook flimLook{FlimLook::standard};
+    std::array<FlimParameters, kFlimLookCount - 1> flimLooks{kDefaultFlimLooks};
     bool operator==(const ToneMapperParameters&) const = default;
 };
 
@@ -620,6 +627,29 @@ constexpr void CopySelectedSigmoidParameters(
     SigmoidLookParameters(destination, source.sigmoidLook) = SelectedSigmoidParameters(source);
 }
 
+// A flim look's own settings; Standard's are the flat ones. Validation rejects a look
+// outside the enumeration before anything reads them.
+template <class Parameters>
+[[nodiscard]] constexpr auto& FlimLookParameters(Parameters& parameters, FlimLook look) noexcept
+{
+    return IsFlimLookSlot(look) ? parameters.flimLooks[FlimLookSlot(look)] : parameters.flim;
+}
+
+// The selected flim look's settings.
+[[nodiscard]] constexpr const FlimParameters& SelectedFlimParameters(
+    const ToneMapperParameters& parameters) noexcept
+{
+    return FlimLookParameters(parameters, parameters.flimLook);
+}
+
+// Copies the selected flim look and only its settings.
+constexpr void CopySelectedFlimParameters(
+    const ToneMapperParameters& source, ToneMapperParameters& destination) noexcept
+{
+    destination.flimLook = source.flimLook;
+    FlimLookParameters(destination, source.flimLook) = SelectedFlimParameters(source);
+}
+
 // SDR operator defaults, tuned in game separately from the HDR defaults;
 // OpenDRT's bring it near ACES 2.0's SDR defaults.
 inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
@@ -629,6 +659,29 @@ inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
     .openDrtMiddleGrayNits = 10.3,
     .openDrtContrast = 2.0,
     .openDrtLooks = kDefaultSdrOpenDrtLooks};
+
+// Copies the selected look of a tone mapper with looks, and only its settings.
+constexpr void CopySelectedLookParameters(ProductionToneMapperAlgorithm algorithm,
+    const ToneMapperParameters& source, ToneMapperParameters& destination) noexcept
+{
+    switch (algorithm)
+    {
+    case ProductionToneMapperAlgorithm::agX:
+        CopySelectedAgxParameters(source, destination);
+        break;
+    case ProductionToneMapperAlgorithm::openDrt:
+        CopySelectedOpenDrtParameters(source, destination);
+        break;
+    case ProductionToneMapperAlgorithm::sigmoid:
+        CopySelectedSigmoidParameters(source, destination);
+        break;
+    case ProductionToneMapperAlgorithm::flim:
+        CopySelectedFlimParameters(source, destination);
+        break;
+    default:
+        break;
+    }
+}
 
 [[nodiscard]] constexpr ToneMapperParameters ActiveToneMapperParameters(
     ProductionToneMapperAlgorithm algorithm,
@@ -641,24 +694,16 @@ inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
         active.acesLookIntensity = parameters.acesLookIntensity;
         active.acesShadowLift = parameters.acesShadowLift;
         break;
-    case ProductionToneMapperAlgorithm::agX:
-        CopySelectedAgxParameters(parameters, active);
-        break;
     case ProductionToneMapperAlgorithm::gt7:
         active.gt7ToeStrength = parameters.gt7ToeStrength;
         active.gt7ShoulderStart = parameters.gt7ShoulderStart;
         active.gt7ColorBlend = parameters.gt7ColorBlend;
         break;
-    case ProductionToneMapperAlgorithm::openDrt:
-        CopySelectedOpenDrtParameters(parameters, active);
-        break;
     case ProductionToneMapperAlgorithm::spektrafilm:
         active.spektrafilm = parameters.spektrafilm;
         break;
-    case ProductionToneMapperAlgorithm::sigmoid:
-        CopySelectedSigmoidParameters(parameters, active);
-        break;
     default:
+        CopySelectedLookParameters(algorithm, parameters, active);
         break;
     }
     return active;
@@ -812,6 +857,7 @@ enum class HdrSettingsValidationError : std::uint8_t
     unsupportedAgxLook,
     unsupportedOpenDrtLook,
     unsupportedSigmoidLook,
+    unsupportedFlimLook,
     unsupportedColorGradingMethod,
     unsupportedColorGradingCurve,
     displayPeakOutOfRange,
@@ -902,6 +948,8 @@ struct HdrSettingsMath
 // peak, within HDR Headroom's range, or the manual setting.
 [[nodiscard]] double SpektrafilmHdrHeadroomEv(
     const SpektrafilmParameters& parameters, double displayPeakNits) noexcept;
+// flim's, by the same rule.
+[[nodiscard]] double FlimHdrHeadroomEv(const FlimParameters& parameters, double displayPeakNits) noexcept;
 
 [[nodiscard]] bool ValidateToneMapperParameters(
     ProductionToneMapperAlgorithm algorithm,

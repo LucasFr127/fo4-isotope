@@ -321,30 +321,28 @@ namespace {
     return {static_cast<float>(x), static_cast<float>(y), static_cast<float>(z), 0.0F};
 }
 
+// Each operator's production mode, mode 1 first; the Vanilla curve has none.
 [[nodiscard]] bool SetProductionOperatorMode(
     ProductionToneMapperAlgorithm algorithm, OperatorConstants& settings) noexcept
 {
-    switch (algorithm)
-    {
-    case ProductionToneMapperAlgorithm::aces2: settings.mode = 1U; return true;
-    case ProductionToneMapperAlgorithm::agX: settings.mode = 2U; return true;
-    case ProductionToneMapperAlgorithm::gt7: settings.mode = 3U; return true;
-    case ProductionToneMapperAlgorithm::openDrt: settings.mode = 4U; return true;
-    case ProductionToneMapperAlgorithm::spektrafilm: settings.mode = 5U; return true;
-    case ProductionToneMapperAlgorithm::sigmoid: settings.mode = 6U; return true;
-    default: return false;
-    }
+    using enum ProductionToneMapperAlgorithm;
+    constexpr std::array modeOperators{aces2, agX, gt7, openDrt, spektrafilm, sigmoid, flim};
+    const auto found = std::ranges::find(modeOperators, algorithm);
+    if (found == modeOperators.end()) return false;
+    settings.mode = static_cast<std::uint32_t>(found - modeOperators.begin()) + 1U;
+    return true;
 }
 
-// The HDR operator's mode and, for sigmoid, its constants at the display peak.
+// The HDR operator's mode and, for sigmoid and flim, their constants at the display
+// peak.
 [[nodiscard]] bool ApplyHdrOperatorMode(const HdrSettings& values, OperatorConstants& settings) noexcept
 {
     return SetProductionOperatorMode(values.productionAlgorithm, settings) &&
-        ApplySigmoidLanes(values, false, settings);
+        ApplySigmoidLanes(values, false, settings) && ApplyFlimLanes(values, false, settings);
 }
 
 // SDR tables bake at the operator's fixed white, so their shaper does too; sigmoid
-// takes its SDR constants.
+// and flim take their SDR constants.
 [[nodiscard]] bool ApplySdrOperatorMode(const HdrSettings& values, OperatorConstants& settings) noexcept
 {
     const auto algorithm = values.productionAlgorithm;
@@ -354,7 +352,7 @@ namespace {
     settings.operatorShaperAngleGain = shaper[0];
     settings.operatorShaperBias = shaper[1];
     settings.operatorShaperParameters = {shaper[2], shaper[3]};
-    return ApplySigmoidLanes(values, true, settings);
+    return ApplySigmoidLanes(values, true, settings) && ApplyFlimLanes(values, true, settings);
 }
 
 [[nodiscard]] std::array<float, 4> OperatorColorVector(const std::array<double, 3>& value) noexcept
@@ -476,7 +474,7 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
     return BuildOperatorSettings(g_activeSettings, settings);
 }
 
-// Modes 1-5 read their operator table; sigmoid's mode 6 runs per pixel.
+// Modes 1-5 read their operator table; modes 6 and up run per pixel.
 [[nodiscard]] bool RequiresOperatorLut(std::uint32_t mode) noexcept
 {
     return mode >= 1U && mode <= 5U;
@@ -507,11 +505,12 @@ void ObserveQualifiedSettingsDrawThread() noexcept
 namespace {
 bool g_sdrProfileSelected{};
 
-// Neither the native curve nor sigmoid, which runs per pixel, has a table.
+// Neither the native curve nor sigmoid and flim, which run per pixel, has a table.
 [[nodiscard]] bool NeedsOperatorLut(const HdrSettings& settings) noexcept
 {
-    return settings.productionAlgorithm != ProductionToneMapperAlgorithm::native &&
-        settings.productionAlgorithm != ProductionToneMapperAlgorithm::sigmoid;
+    const auto algorithm = settings.productionAlgorithm;
+    return algorithm != ProductionToneMapperAlgorithm::native && algorithm != ProductionToneMapperAlgorithm::sigmoid &&
+        algorithm != ProductionToneMapperAlgorithm::flim;
 }
 }
 
@@ -582,6 +581,9 @@ void ApplyOperatorKey(
         break;
     case ProductionToneMapperAlgorithm::sigmoid:
         CopySelectedSigmoidParameters(parameters, settings.toneMapperParameters);
+        break;
+    case ProductionToneMapperAlgorithm::flim:
+        CopySelectedFlimParameters(parameters, settings.toneMapperParameters);
         break;
     }
 }
@@ -944,7 +946,7 @@ void InitializeGraphicsSettings(const PluginConfiguration& configuration) noexce
 
 // Prepare before intercepting device creation, which requires a complete
 // operator. Retain these device-independent bytes for later recreation. Sigmoid
-// runs per pixel, with no table to bake.
+// and the other per-pixel operators have no table to bake.
 [[nodiscard]] bool RetainInitialOperatorLut(bool helperThreadsAllowed) noexcept
 {
     if (!NeedsOperatorLut(g_activeSettings)) return true;

@@ -250,7 +250,7 @@ struct GradeArm
     return {timing.Percentiles(0), timing.Percentiles(1)};
 }
 
-// Defaults otherwise, the harness filling the mode's shaper or sigmoid lanes.
+// Defaults otherwise, the harness filling the mode's shaper, sigmoid or flim lanes.
 [[nodiscard]] ToneMapConstants ModeConstants(TestedToneMapper toneMapper)
 {
     return {ProductionMode(toneMapper), kBenchmarkPeak, kReferenceWhiteNits, kReferenceWhiteNits, 1.0F,
@@ -278,16 +278,19 @@ void ReportGradeTiming(const std::array<std::array<double, 2>, 2>& arms)
               << '\n';
 }
 
-void ReportOperatorTiming(const char* comparison, const std::array<std::array<double, 2>, 2>& arms)
+void ReportOperatorTiming(
+    const char* comparison, const char* perPixel, const std::array<std::array<double, 2>, 2>& arms)
 {
-    const auto& [table, sigmoid] = arms;
+    const auto& [table, pixel] = arms;
     std::cout << "Operator in the creative grade, 2560x1440 at 1000 nits, game grade on, " << comparison
-              << ": table GPU p50/p95 ms=" << table[0] << '/' << table[1] << ", sigmoid per pixel p50/p95 ms="
-              << sigmoid[0] << '/' << sigmoid[1] << ", median difference ms=" << sigmoid[0] - table[0] << '\n';
+              << ": table GPU p50/p95 ms=" << table[0] << '/' << table[1] << ", " << perPixel
+              << " per pixel p50/p95 ms=" << pixel[0] << '/' << pixel[1]
+              << ", median difference ms=" << pixel[0] - table[0] << '\n';
 }
 
-// Sigmoid per pixel against a table of the size its own took before it ran per
-// pixel: ACES 2.0's 64^3 for Per Channel and an ACES 2.0 table at 96^3 for RGB Ratio.
+// Sigmoid per pixel against a table of the size its own would take as a table:
+// ACES 2.0's 64^3 for Per Channel and an ACES 2.0 table at 96^3 for RGB Ratio;
+// flim against AgX's 36^3 table, the size a table of its defaults would take.
 void MeasureOperators(Device& device)
 {
     auto& gpu = *device.device.Get();
@@ -296,12 +299,17 @@ void MeasureOperators(Device& device)
     const auto rgbRatioSizedTable = CreateOperatorLut(
         gpu, BuildOperatorLutAtEdge({.algorithm = aces2, .displayPeakNits = kBenchmarkPeak, .edge = 96}));
     const auto aces2Constants = CreateConstantBuffer(gpu, ModeConstants(TestedToneMapper::aces2));
-    ReportOperatorTiming("ACES 2.0 64^3 table vs sigmoid Per Channel",
+    ReportOperatorTiming("ACES 2.0 64^3 table vs sigmoid Per Channel", "sigmoid",
         MeasureArms(device, {GradeArm{aces2Constants, aces2Table.srv.Get()},
                                 GradeArm{CreateConstantBuffer(gpu, ModeConstants(TestedToneMapper::sigmoid))}}));
-    ReportOperatorTiming("ACES 2.0 table at 96^3 vs sigmoid RGB Ratio",
+    ReportOperatorTiming("ACES 2.0 table at 96^3 vs sigmoid RGB Ratio", "sigmoid",
         MeasureArms(device, {GradeArm{aces2Constants, rgbRatioSizedTable.srv.Get()},
                                 GradeArm{SigmoidRgbRatioConstants(gpu)}}));
+    const auto agxTable = CreateOperatorLut(gpu, agX, kBenchmarkPeak);
+    const auto agxConstants = CreateConstantBuffer(gpu, ModeConstants(TestedToneMapper::agX));
+    ReportOperatorTiming("AgX 36^3 table vs flim", "flim",
+        MeasureArms(device, {GradeArm{agxConstants, agxTable.srv.Get()},
+                                GradeArm{CreateConstantBuffer(gpu, ModeConstants(TestedToneMapper::flim))}}));
 }
 
 }  // namespace

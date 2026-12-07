@@ -58,6 +58,8 @@ const char *Name(Algorithm algorithm)
         return "spektrafilm";
     case Algorithm::sigmoid:
         return "Sigmoid";
+    case Algorithm::flim:
+        return "flim";
     }
     return "unknown";
 }

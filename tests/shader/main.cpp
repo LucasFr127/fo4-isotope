@@ -26,6 +26,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "opendrt-look-recommendations",
     "spektrafilm-pair-recommendations",
     "sigmoid-operator",
+    "flim-operator",
     "context-query-safety",
 #if !defined(FO4HDR_DISABLE_FRAME_TRACE)
     "frame-trace",
@@ -144,6 +145,7 @@ struct ShippingShaderRun
                 *device.device.Get(), *device.context.Get(), false);
         });
         RunSection(options.filter, "sigmoid-operator", [&] { VerifySigmoidOperator(device); });
+        RunSection(options.filter, "flim-operator", [&] { VerifyFlimOperator(device); });
         RunQualification(device);
         RunSection(options.filter, "context-query-safety", VerifyContextQuerySafety);
         RunSection(options.filter, "module-exports", VerifyLoadedModuleExports);
@@ -310,7 +312,7 @@ struct ShippingShaderRun
             return 0;
         }
         std::cout << "shipping HDR10, ACES 2.0, "
-                     "AgX, GT7, OpenDRT, spektrafilm, Sigmoid, CreativeGradeLut, UI, Video, FXAA, "
+                     "AgX, GT7, OpenDRT, spektrafilm, Sigmoid, flim, CreativeGradeLut, UI, Video, FXAA, "
                      "and both temporal variants passed on "
                   << AdapterName() << '\n';
         return 0;

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <span>
 
 namespace fo4hdr {
 namespace {
@@ -177,20 +178,33 @@ const char* SettingsOperatorDisplayName(ProductionToneMapperAlgorithm algorithm)
 const char* SettingsOperatorDisplayName(ProductionToneMapperAlgorithm algorithm,
     AgxLook look, OpenDrtLook openDrtLook, SigmoidLook sigmoidLook) noexcept
 {
+    constexpr std::array<const char*, kAgxLookCount> agxNames{"AgX", "AgX (Punchy)"};
     constexpr std::array<const char*, kOpenDrtLookCount> openDrtNames{"OpenDRT",
         "OpenDRT (Arriba)", "OpenDRT (Sylvan)", "OpenDRT (Colorful)", "OpenDRT (Aery)",
         "OpenDRT (Dystopic)", "OpenDRT (Umbra)"};
     constexpr std::array<const char*, kSigmoidLookCount> sigmoidNames{"Sigmoid",
         "Sigmoid (ACES 100-nit Like)", "Sigmoid (Neutral Gray)", "Sigmoid (Reinhard)", "Sigmoid (Smooth)"};
-    const auto openDrtIndex = static_cast<std::size_t>(openDrtLook);
-    const auto sigmoidIndex = static_cast<std::size_t>(sigmoidLook);
-    if (algorithm == ProductionToneMapperAlgorithm::agX && look == AgxLook::punchy)
-        return "AgX (Punchy)";
-    if (algorithm == ProductionToneMapperAlgorithm::openDrt && openDrtIndex < openDrtNames.size())
-        return openDrtNames[openDrtIndex];
-    if (algorithm == ProductionToneMapperAlgorithm::sigmoid && sigmoidIndex < sigmoidNames.size())
-        return sigmoidNames[sigmoidIndex];
-    return SettingsOperatorDisplayName(algorithm);
+    // A look outside the enumeration keeps the plain name.
+    const auto named = [](std::span<const char* const> names, auto selected) noexcept {
+        const auto index = static_cast<std::size_t>(selected);
+        return index < names.size() ? names[index] : names[0];
+    };
+    switch (algorithm)
+    {
+    case ProductionToneMapperAlgorithm::agX: return named(agxNames, look);
+    case ProductionToneMapperAlgorithm::openDrt: return named(openDrtNames, openDrtLook);
+    case ProductionToneMapperAlgorithm::sigmoid: return named(sigmoidNames, sigmoidLook);
+    default: return SettingsOperatorDisplayName(algorithm);
+    }
+}
+
+const char* SettingsOperatorDisplayName(
+    ProductionToneMapperAlgorithm algorithm, const ToneMapperParameters& parameters) noexcept
+{
+    constexpr std::array<const char*, kFlimLookCount> flimNames{"flim", "flim (Nostalgia)", "flim (Silver)"};
+    const auto flimIndex = static_cast<std::size_t>(parameters.flimLook);
+    if (algorithm == ProductionToneMapperAlgorithm::flim && flimIndex < flimNames.size()) return flimNames[flimIndex];
+    return SettingsOperatorDisplayName(algorithm, parameters.agxLook, parameters.openDrtLook, parameters.sigmoidLook);
 }
 
 const char* HdrRequestStatus(bool hdrEnabled, const SettingsMenuView& view) noexcept

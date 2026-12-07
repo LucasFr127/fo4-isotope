@@ -69,7 +69,7 @@ void TestDefaultSettingsValues()
 constexpr std::array kSdrOperators{ProductionToneMapperAlgorithm::aces2,
     ProductionToneMapperAlgorithm::agX, ProductionToneMapperAlgorithm::gt7,
     ProductionToneMapperAlgorithm::openDrt, ProductionToneMapperAlgorithm::spektrafilm,
-    ProductionToneMapperAlgorithm::sigmoid};
+    ProductionToneMapperAlgorithm::sigmoid, ProductionToneMapperAlgorithm::flim};
 
 // The SDR-only switches: by default an SDR operator turns the weather response on
 // while Vanilla does not, and each operator follows only its own switch.

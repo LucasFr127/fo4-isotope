@@ -8,6 +8,7 @@
 #include "FO4Isotope/tonemap/Spektrafilm.hpp"
 #include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/OpenDrt.hpp"
+#include "FO4Isotope/tonemap/Flim.hpp"
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
 #include <algorithm>
 #include <array>
@@ -54,7 +55,7 @@ namespace {
 }
 
 // An operator's analytical response at its defaults with its table's final
-// containment: OpenDRT's, spektrafilm's or sigmoid's.
+// containment: OpenDRT's, spektrafilm's, sigmoid's or flim's.
 template <auto Create, auto Evaluate>
 [[nodiscard]] fo4hdr::LinearRgb MapContainedToBt2020Nits(fo4hdr::LinearRgb scene, double displayPeakNits) noexcept
 {
@@ -170,6 +171,33 @@ MakeUnorm8Pixels(const std::array<Float4, kWidth>& samples)
         Binary16LargestAdjacentStep(largestNative));
 }
 
+namespace {
+
+// OpenDRT's, spektrafilm's, sigmoid's and flim's responses, contained as the shader
+// contains them.
+[[nodiscard]] fo4hdr::LinearRgb MapContainedOperator(
+    TestedToneMapper toneMapper, fo4hdr::LinearRgb scene, float displayPeakNits) noexcept
+{
+    switch (toneMapper) {
+    case TestedToneMapper::openDrt:
+        return MapContainedToBt2020Nits<fo4hdr::CreateOpenDrtTransform, fo4hdr::EvaluateOpenDrtLutNits>(
+            scene, displayPeakNits);
+    case TestedToneMapper::spektrafilm:
+        return MapContainedToBt2020Nits<fo4hdr::CreateSpektrafilmTransform, fo4hdr::EvaluateSpektrafilmLutNits>(
+            scene, displayPeakNits);
+    case TestedToneMapper::sigmoid:
+        return MapContainedToBt2020Nits<fo4hdr::CreateSigmoidTransform, fo4hdr::EvaluateSigmoidNits>(
+            scene, displayPeakNits);
+    case TestedToneMapper::flim:
+        return MapContainedToBt2020Nits<fo4hdr::CreateFlimTransform, fo4hdr::EvaluateFlimNits>(
+            scene, displayPeakNits);
+    default:
+        return {};
+    }
+}
+
+}  // namespace
+
 [[nodiscard]] fo4hdr::LinearRgb MapProductionOperator(
     TestedToneMapper toneMapper,
     fo4hdr::LinearRgb scene,
@@ -186,17 +214,9 @@ MakeUnorm8Pixels(const std::array<Float4, kWidth>& samples)
         return fo4hdr::MapAgxToBt2020Nits(scene, displayPeakNits);
     case TestedToneMapper::gt7:
         return fo4hdr::MapGt7ToBt2020Nits(scene, displayPeakNits);
-    case TestedToneMapper::openDrt:
-        return MapContainedToBt2020Nits<fo4hdr::CreateOpenDrtTransform, fo4hdr::EvaluateOpenDrtLutNits>(
-            scene, displayPeakNits);
-    case TestedToneMapper::spektrafilm:
-        return MapContainedToBt2020Nits<fo4hdr::CreateSpektrafilmTransform, fo4hdr::EvaluateSpektrafilmLutNits>(
-            scene, displayPeakNits);
-    case TestedToneMapper::sigmoid:
-        return MapContainedToBt2020Nits<fo4hdr::CreateSigmoidTransform, fo4hdr::EvaluateSigmoidNits>(
-            scene, displayPeakNits);
+    default:
+        return MapContainedOperator(toneMapper, scene, displayPeakNits);
     }
-    return {};
 }
 
 [[nodiscard]] fo4hdr::ProductionToneMapperAlgorithm ProductionAlgorithm(
@@ -215,6 +235,8 @@ MakeUnorm8Pixels(const std::array<Float4, kWidth>& samples)
         return fo4hdr::ProductionToneMapperAlgorithm::spektrafilm;
     case TestedToneMapper::sigmoid:
         return fo4hdr::ProductionToneMapperAlgorithm::sigmoid;
+    case TestedToneMapper::flim:
+        return fo4hdr::ProductionToneMapperAlgorithm::flim;
     }
     return static_cast<fo4hdr::ProductionToneMapperAlgorithm>(0xFF);
 }
@@ -229,6 +251,7 @@ MakeUnorm8Pixels(const std::array<Float4, kWidth>& samples)
     case TestedToneMapper::openDrt: return 4U;
     case TestedToneMapper::spektrafilm: return 5U;
     case TestedToneMapper::sigmoid: return 6U;
+    case TestedToneMapper::flim: return 7U;
     }
     return 0U;
 }

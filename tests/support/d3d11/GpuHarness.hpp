@@ -12,6 +12,7 @@
 #include "reference/ImageControlChain.hpp"
 #include "FO4Isotope/output/PerHue.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
+#include "FO4Isotope/tonemap/Flim.hpp"
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
 #include <array>
 #include <cstddef>
@@ -259,9 +260,12 @@ struct ToneMapConstants
         {1.0F, 0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F, 0.0F}}};
     std::array<Float4, 3> sigmoidRenderingToBase{{
         {1.0F, 0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F, 0.0F}}};
+    // flim's constants and HDR gain table while it is the operator (mode 7).
+    fo4hdr::FlimShaderConstants flim{};
 };
-static_assert(sizeof(ToneMapConstants) == 576);
+static_assert(sizeof(ToneMapConstants) == 1856);
 static_assert(offsetof(ToneMapConstants, sigmoidCurve0) == 448);
+static_assert(offsetof(ToneMapConstants, flim) == 576);
 static_assert(offsetof(ToneMapConstants, perHuePolarSmoothness) == 432);
 static_assert(offsetof(ToneMapConstants, perHueSaturationMask) == 436);
 static_assert(offsetof(ToneMapConstants, perHueValueMask) == 440);

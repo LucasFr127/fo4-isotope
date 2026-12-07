@@ -480,6 +480,67 @@ bool ValidateSigmoidParameters(const ToneMapperParameters& parameters) noexcept
         std::ranges::all_of(parameters.sigmoidLooks, ValidateSigmoidLook);
 }
 
+// A flim setting's range, or each channel's for a red, green and blue setting.
+template <class Value>
+struct FlimRange
+{
+    Value FlimParameters::* member;
+    double minimum;
+    double maximum;
+};
+
+constexpr std::array kFlimRanges{
+    FlimRange<double>{&FlimParameters::curveContrast, kMinimumFlimCurveContrast, kMaximumFlimCurveContrast},
+    FlimRange<double>{&FlimParameters::targetBlack, 0.0, kMaximumFlimTargetBlack},
+    FlimRange<double>{&FlimParameters::midtoneSaturationPercent, 0.0, kMaximumFlimMidtoneSaturationPercent},
+    FlimRange<double>{&FlimParameters::hdrHeadroomEv, kMinimumFlimHdrHeadroomEv, kMaximumFlimHdrHeadroomEv},
+    FlimRange<double>{&FlimParameters::preExposureEv, 0.0, kMaximumFlimPreExposureEv},
+    FlimRange<double>{&FlimParameters::preFormationFilterStrengthPercent, 0.0, kMaximumFlimFilterStrengthPercent},
+    FlimRange<double>{&FlimParameters::filmExposureEv, kMinimumFlimFilmExposureEv, kMaximumFlimFilmExposureEv},
+    FlimRange<double>{&FlimParameters::filmDensity, kMinimumFlimFilmDensity, kMaximumFlimFilmDensity},
+    FlimRange<double>{&FlimParameters::printExposureEv, kMinimumFlimPrintExposureEv, kMaximumFlimPrintExposureEv},
+    FlimRange<double>{&FlimParameters::printDensity, kMinimumFlimPrintDensity, kMaximumFlimPrintDensity},
+    FlimRange<double>{&FlimParameters::toeX, kMinimumFlimToeX, kMaximumFlimToeX},
+    FlimRange<double>{&FlimParameters::toeY, kMinimumFlimToeY, kMaximumFlimToeY},
+    FlimRange<double>{&FlimParameters::shoulderX, kMinimumFlimShoulderX, kMaximumFlimShoulderX},
+    FlimRange<double>{&FlimParameters::shoulderY, kMinimumFlimShoulderY, kMaximumFlimShoulderY},
+    FlimRange<double>{&FlimParameters::log2Minimum, kMinimumFlimLog2Minimum, kMaximumFlimLog2Minimum},
+    FlimRange<double>{&FlimParameters::log2Maximum, kMinimumFlimLog2Maximum, kMaximumFlimLog2Maximum},
+    FlimRange<double>{
+        &FlimParameters::postFormationFilterStrengthPercent, 0.0, kMaximumFlimFilterStrengthPercent}};
+
+using FlimChannels = std::array<double, 3>;
+constexpr std::array kFlimChannelRanges{
+    FlimRange<FlimChannels>{&FlimParameters::preFormationFilter, 0.0, 1.0},
+    FlimRange<FlimChannels>{&FlimParameters::attenuationPercent, 0.0, kMaximumFlimAttenuationPercent},
+    FlimRange<FlimChannels>{
+        &FlimParameters::rotationDegrees, -kMaximumFlimRotationDegrees, kMaximumFlimRotationDegrees},
+    FlimRange<FlimChannels>{&FlimParameters::multiplier, kMinimumFlimMultiplier, kMaximumFlimMultiplier},
+    FlimRange<FlimChannels>{&FlimParameters::printBacklight, kMinimumFlimBacklight, kMaximumFlimBacklight},
+    FlimRange<FlimChannels>{&FlimParameters::postFormationFilter, 0.0, 1.0},
+    FlimRange<FlimChannels>{
+        &FlimParameters::luminanceWeights, kMinimumFlimLuminanceWeight, kMaximumFlimLuminanceWeight}};
+
+bool ValidateFlimLook(const FlimParameters& parameters) noexcept
+{
+    const auto inRange = [&parameters](const FlimRange<double>& range) noexcept {
+        return InRange(parameters.*range.member, range.minimum, range.maximum);
+    };
+    const auto channelsInRange = [&parameters](const FlimRange<FlimChannels>& range) noexcept {
+        return std::ranges::all_of(parameters.*range.member, [&range](double value) noexcept {
+            return InRange(value, range.minimum, range.maximum);
+        });
+    };
+    return std::ranges::all_of(kFlimRanges, inRange) && std::ranges::all_of(kFlimChannelRanges, channelsInRange);
+}
+
+// Every look's settings stay valid, selected or not.
+bool ValidateFlimParameters(const ToneMapperParameters& parameters) noexcept
+{
+    return static_cast<std::size_t>(parameters.flimLook) < kFlimLookCount && ValidateFlimLook(parameters.flim) &&
+        std::ranges::all_of(parameters.flimLooks, ValidateFlimLook);
+}
+
 }  // namespace
 
 double SpektrafilmHdrHeadroomEv(const SpektrafilmParameters& parameters, double displayPeakNits) noexcept
@@ -489,27 +550,36 @@ double SpektrafilmHdrHeadroomEv(const SpektrafilmParameters& parameters, double 
         kMinimumSpektrafilmHdrHeadroomEv, kMaximumSpektrafilmHdrHeadroomEv);
 }
 
+double FlimHdrHeadroomEv(const FlimParameters& parameters, double displayPeakNits) noexcept
+{
+    if (!parameters.hdrHeadroomAuto) return parameters.hdrHeadroomEv;
+    return std::clamp(std::log2(displayPeakNits / kSceneReferenceWhiteNits), kMinimumFlimHdrHeadroomEv,
+        kMaximumFlimHdrHeadroomEv);
+}
+
 bool ValidateToneMapperParameters(
     ProductionToneMapperAlgorithm algorithm,
     const ToneMapperParameters& parameters) noexcept
 {
-    switch (algorithm)
+    // Each operator's own rule; the Vanilla curve has none.
+    using enum ProductionToneMapperAlgorithm;
+    using Rule = bool (*)(const ToneMapperParameters&) noexcept;
+    struct OperatorRule
     {
-    case ProductionToneMapperAlgorithm::aces2:
-        return ValidateAces2Parameters(parameters);
-    case ProductionToneMapperAlgorithm::agX:
-        return ValidateAgxParameters(parameters);
-    case ProductionToneMapperAlgorithm::gt7:
-        return ValidateGt7Parameters(parameters);
-    case ProductionToneMapperAlgorithm::openDrt:
-        return ValidateOpenDrtParameters(parameters);
-    case ProductionToneMapperAlgorithm::spektrafilm:
-        return ValidateSpektrafilmParameters(parameters.spektrafilm);
-    case ProductionToneMapperAlgorithm::sigmoid:
-        return ValidateSigmoidParameters(parameters);
-    default:
-        return false;
-    }
+        ProductionToneMapperAlgorithm algorithm;
+        Rule valid;
+    };
+    constexpr std::array rules{OperatorRule{aces2, ValidateAces2Parameters},
+        OperatorRule{agX, ValidateAgxParameters},
+        OperatorRule{gt7, [](const ToneMapperParameters& values) noexcept { return ValidateGt7Parameters(values); }},
+        OperatorRule{openDrt, ValidateOpenDrtParameters},
+        OperatorRule{spektrafilm,
+            [](const ToneMapperParameters& values) noexcept {
+                return ValidateSpektrafilmParameters(values.spektrafilm);
+            }},
+        OperatorRule{sigmoid, ValidateSigmoidParameters}, OperatorRule{flim, ValidateFlimParameters}};
+    const auto found = std::ranges::find(rules, algorithm, &OperatorRule::algorithm);
+    return found != rules.end() && found->valid(parameters);
 }
 
 bool ValidateSdrToneMapperParameters(
@@ -535,24 +605,32 @@ HdrSettingsValidationError ValidateColorGrading(const HdrSettings& settings) noe
     return HdrSettingsValidationError::none;
 }
 
+// The selected looks must be offered, whichever operator is selected.
+HdrSettingsValidationError ValidateLooks(const ToneMapperParameters& parameters, bool sdrProfile) noexcept
+{
+    if (!IsSelectableAgxLook(parameters.agxLook, sdrProfile)) return HdrSettingsValidationError::unsupportedAgxLook;
+    if (!IsSelectableOpenDrtLook(parameters.openDrtLook, sdrProfile))
+        return HdrSettingsValidationError::unsupportedOpenDrtLook;
+    if (!IsSelectableSigmoidLook(parameters.sigmoidLook, sdrProfile))
+        return HdrSettingsValidationError::unsupportedSigmoidLook;
+    if (!IsSelectableFlimLook(parameters.flimLook, sdrProfile)) return HdrSettingsValidationError::unsupportedFlimLook;
+    return HdrSettingsValidationError::none;
+}
+
 HdrSettingsValidationError ValidateToneMappers(
     const HdrSettings& settings, bool sdrProfile) noexcept
 {
     constexpr std::array algorithms{ProductionToneMapperAlgorithm::aces2,
         ProductionToneMapperAlgorithm::agX, ProductionToneMapperAlgorithm::gt7,
         ProductionToneMapperAlgorithm::openDrt, ProductionToneMapperAlgorithm::spektrafilm,
-        ProductionToneMapperAlgorithm::sigmoid};
+        ProductionToneMapperAlgorithm::sigmoid, ProductionToneMapperAlgorithm::flim};
     const auto selected = settings.productionAlgorithm;
     const auto supported = sdrProfile ? IsSelectableSdrToneMapper(selected) :
         std::ranges::find(algorithms, selected) != algorithms.end();
     if (!supported) return HdrSettingsValidationError::unsupportedAlgorithm;
-    // The selected looks must be offered, whichever operator is selected.
-    if (!IsSelectableAgxLook(settings.toneMapperParameters.agxLook, sdrProfile))
-        return HdrSettingsValidationError::unsupportedAgxLook;
-    if (!IsSelectableOpenDrtLook(settings.toneMapperParameters.openDrtLook, sdrProfile))
-        return HdrSettingsValidationError::unsupportedOpenDrtLook;
-    if (!IsSelectableSigmoidLook(settings.toneMapperParameters.sigmoidLook, sdrProfile))
-        return HdrSettingsValidationError::unsupportedSigmoidLook;
+    if (const auto looks = ValidateLooks(settings.toneMapperParameters, sdrProfile);
+        looks != HdrSettingsValidationError::none)
+        return looks;
     // Every operator's settings stay valid, including those not selected.
     const auto validParameters = [&settings, sdrProfile](auto algorithm) {
         const auto& parameters = settings.toneMapperParameters;

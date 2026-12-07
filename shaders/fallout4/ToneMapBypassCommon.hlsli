@@ -105,8 +105,8 @@ float3 Fo4HdrApplyNativeToneCurve(float3 color)
 }
 
 // Mode 0 keeps the game's curve. Modes 1-5 read the selected operator's SDR
-// table and mode 6 evaluates sigmoid, both taking the same scene value without
-// the curve's exposure bias.
+// table and modes 6 and 7 evaluate sigmoid and flim, all taking the same scene
+// value without the curve's exposure bias.
 float3 Fo4HdrApplySdrToneCurve(float3 color)
 {
     float3 curved;
@@ -116,7 +116,7 @@ float3 Fo4HdrApplySdrToneCurve(float3 color)
     else
         curved = Fo4HdrApplyOperator(Fo4HdrOperatorLut, Fo4HdrOperatorSampler, color,
             Fo4HdrProductionMode, Fo4HdrOperatorShaperAngleGain, Fo4HdrOperatorShaperBias,
-            1.0f, Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid);
+            1.0f, Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid, Fo4HdrFlim);
     return curved;
 }
 #endif

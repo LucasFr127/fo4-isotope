@@ -211,6 +211,33 @@
       }
     ]
   },
+  "flim": {
+    "status": "adapted",
+    "sourceRepository": "https://github.com/bean-mhm/flim.git",
+    "sourceTag": "v1.2.0",
+    "sourceCommit": "e096cb9b2ea18988a323843e6c4a344aa6cb7962",
+    "license": "AGPL-3.0-only",
+    "licensePath": "LICENSE",
+    "licenseSha256": "8486a10c4393cee1c25392769ddd3b2d6c242d6ec7928e1414efff7dfb2f07ef",
+    "sourceFiles": [
+      {
+        "path": "flim.py",
+        "sha256": "fa7b4a32ff61d225d3d52da91c44846e736b91f141588cbf41193fca7b3e048a"
+      },
+      {
+        "path": "utils.py",
+        "sha256": "e4eecbb3a852c75d4a5c7920d58a51169f33a2e427b1df832ef16836462aac46"
+      },
+      {
+        "path": "super_sigmoid.py",
+        "sha256": "d3a43748bac5b137ff103cb3d940f7c829acc8b87ff6fce1defb20f7f4e0b334"
+      },
+      {
+        "path": "main.py",
+        "sha256": "e19aabb89fc744e8f6a912a557dc67e8445834f157ac436a1506bd1b7e581359"
+      }
+    ]
+  },
   "spektrafilm": {
     "status": "adapted",
     "sourceRepository": "https://github.com/andreavolpato/spektrafilm.git",
