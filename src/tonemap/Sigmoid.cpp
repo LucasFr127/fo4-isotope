@@ -8,12 +8,13 @@
 // darktable's default linear Rec.2020 working space, which also serves as the base
 // primaries, at upstream's defaults for every parameter it does not expose. The curve
 // fit, _compute_curve, and the primaries matrices run in float as upstream computes
-// them; the per-channel and RGB-ratio paths run in double. "Follow output peak" scales
-// the target white by the display's headroom over darktable's 203-nit reference white,
-// and the result returns in absolute nits. The base-primaries choice, the target white
-// control, GUI and OpenCL kernel are omitted, and the presets' values are looks in
-// HdrSettings.hpp; the shaders evaluate the same constants through
-// shaders/tonemap/Sigmoid.hlsli.
+// them, except that the 3x3 inverse is the plain adjugate, whose determinant can round
+// one ulp apart from upstream's; the per-channel and RGB-ratio paths run in double.
+// "Follow output peak" scales the target white by the display's headroom over
+// darktable's 203-nit reference white, and the result returns in absolute nits. The
+// base-primaries choice, the target white control, GUI and OpenCL kernel are omitted,
+// and the presets' values are looks in HdrSettings.hpp; the shaders evaluate the same
+// constants through shaders/tonemap/Sigmoid.hlsli.
 // The CommonLib exceptions do not apply to this file.
 
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
@@ -127,8 +128,9 @@ struct BaseProfile
     return {{{m[0][0], m[1][0], m[2][0]}, {m[0][1], m[1][1], m[2][1]}, {m[0][2], m[1][2], m[2][2]}}};
 }
 
-// The 3x3 inverse by the adjugate; false, leaving inverse untouched, when the
-// determinant is below upstream's 1e-7.
+// The 3x3 inverse by the adjugate, the determinant expanded along the first row;
+// false, leaving inverse untouched, when the determinant is below upstream's 1e-7 or
+// NaN, which upstream would invert.
 [[nodiscard]] constexpr bool Invert(const Matrix3& a, Matrix3& inverse) noexcept
 {
     const float c00 = a[1][1] * a[2][2] - a[1][2] * a[2][1];
