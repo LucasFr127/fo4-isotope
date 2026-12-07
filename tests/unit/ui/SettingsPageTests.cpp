@@ -590,6 +590,10 @@ void TestSigmoidRows()
         FO4HDR_CHECK(parameters.sigmoid == SigmoidParameters{});
         parameters.sigmoidLook = SigmoidLook::smooth;
         FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings") == rows("sigmoid-smooth-"));
+        // A look's rows follow its own Color Processing.
+        FO4HDR_CHECK(toneMapping.Enabled("sigmoid-smooth-red-attenuation"));
+        parameters.sigmoidLooks[smooth].colorProcessing = SigmoidColorProcessing::rgbRatio;
+        FO4HDR_CHECK(!toneMapping.Enabled("sigmoid-smooth-red-attenuation"));
         parameters.sigmoidLooks[smooth].attenuationPercent[2] = 30.0;
         toneMapping.PressReset("tone-mapper-settings");
         FO4HDR_CHECK(parameters.sigmoidLooks[smooth] == kDefaultSigmoidLooks[smooth]);

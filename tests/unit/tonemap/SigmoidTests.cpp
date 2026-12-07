@@ -82,11 +82,17 @@ constexpr double kMiddleGrey{0.1845};
     return left.red == right.red && left.green == right.green && left.blue == right.blue;
 }
 
+// Every vector of one oracle case; an unknown case has none, which fails.
 void CheckOracleVectors(const SigmoidTransform& transform, int caseIndex)
 {
+    std::size_t matched{};
     for (const auto& vector : oracle::kVectors)
         if (vector.caseIndex == caseIndex)
+        {
+            ++matched;
             FO4HDR_CHECK(MatchesOracle(EvaluateSigmoidNits(transform, {vector.red, vector.green, vector.blue}), vector));
+        }
+    FO4HDR_CHECK(matched > 0);
 }
 
 // darktable sigmoid's own float32 code at each case's settings and peak, the

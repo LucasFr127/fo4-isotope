@@ -90,7 +90,7 @@ void TestSigmoidLookConfiguration()
     FO4HDR_CHECK(hdr.sigmoidLooks[smooth].contrast == 2.0 && hdr.sigmoidLooks[smooth].rotationDegrees[2] == -5.0);
     FO4HDR_CHECK(hdr.sigmoidLooks[reinhard] == kDefaultSigmoidLooks[reinhard]);
     const auto& sdr = edited.value.sdrSettings.toneMapperParameters;
-    FO4HDR_CHECK(sdr.sigmoidLook == SigmoidLook::standard);
+    FO4HDR_CHECK(sdr.sigmoidLook == SigmoidLook::standard && sdr.sigmoidLooks[smooth] == kDefaultSigmoidLooks[smooth]);
     FO4HDR_CHECK(sdr.sigmoidLooks[reinhard].colorProcessing == SigmoidColorProcessing::perChannel);
     FO4HDR_CHECK(sdr.sigmoidLooks[reinhard].attenuationPercent[0] == kMaximumSigmoidAttenuationPercent);
     FO4HDR_CHECK(ExtraRepairs("[SdrSigmoidReinhard]\nRedAttenuation=60\n", clamped) == 1);
