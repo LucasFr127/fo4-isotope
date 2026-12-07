@@ -692,6 +692,10 @@ void PublishCompletedOperatorLut(ID3D11Device* device,
     std::unique_ptr<OperatorLutBuildResult> result) noexcept
 {
     auto completedSettings = g_activeSettings;
+    // The operator that drew meanwhile kept its own settings, which a Revert may have
+    // changed: take every tone mapper's from the draft, then the table's key restores its
+    // own committed ones over any value still being dragged.
+    completedSettings.toneMapperParameters = ReadSettingsDraft().toneMapperParameters;
     ApplyOperatorKey(result->request, completedSettings);
     if (!PublishReplacementLut(device, context, *result, completedSettings))
     {

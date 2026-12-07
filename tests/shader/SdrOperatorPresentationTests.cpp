@@ -99,11 +99,18 @@ struct SdrOperatorFixture : SharedPresentationContextFixture
         RetainedCpuLut(OperatorLutTarget::sdr) = std::move(result);
     }
 
-    // Commits an SDR draft through the path end Present takes on a commit request.
-    void CommitSdrDraft(const HdrSettings& draft)
+    // Edits the SDR draft without a commit, as a slider that publishes on release does
+    // while dragged.
+    static void EditSdrDraft(const HdrSettings& draft)
     {
         InitializeSettingsMenu({HdrSettings{}, draft}, {}, false);
         SelectSettingsMenuProfile(true);
+    }
+
+    // Commits an SDR draft through the path end Present takes on a commit request.
+    void CommitSdrDraft(const HdrSettings& draft)
+    {
+        EditSdrDraft(draft);
         CommitUiDraft(device.device.Get(), device.context.Get());
     }
 };
@@ -203,6 +210,44 @@ void CheckRetainedTableAfterNativeCurve(Device& device)
     FO4HDR_WARP_CHECK(!g_lutPending && !g_liveSettingsError);
     FO4HDR_WARP_CHECK(g_replacements.configurationKey.mode == 3U && ReplacementSetMatchesConfiguration());
     FO4HDR_WARP_CHECK(RetainedCpuLut(OperatorLutTarget::sdr).get() == retained);
+}
+
+// A page Revert can leave sigmoid for a retained table and restore sigmoid's Look in one
+// commit. The table draws at once, and the renderer then holds the whole draft, which
+// autosave waits for.
+void CheckRevertLeavingSigmoid(Device& device)
+{
+    SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::gt7);
+    SdrOperatorFixture::RetainSdrTable();
+    FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
+    const auto reverted = g_activeSettings;
+    auto edited = reverted;
+    edited.productionAlgorithm = ProductionToneMapperAlgorithm::sigmoid;
+    edited.toneMapperParameters.sigmoidLook = SigmoidLook::reinhard;
+    fixture.CommitSdrDraft(edited);
+    FO4HDR_WARP_CHECK(g_replacements.configurationKey.mode == 6U);
+    fixture.CommitSdrDraft(reverted);
+    FO4HDR_WARP_CHECK(g_replacements.configurationKey.mode == 3U && ReplacementSetMatchesConfiguration());
+    FO4HDR_WARP_CHECK(!SettingsCommitRequested() && SettingsHoldDraft(g_activeSettings, reverted));
+}
+
+// A table that publishes while a slider is still dragged leaves the dragged value
+// uncommitted: the table's operator keeps its committed settings, and no commit follows.
+void CheckTablePublishedDuringDrag(Device& device)
+{
+    SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::sigmoid);
+    FO4HDR_WARP_CHECK(InitializeOperatorLutWorker());
+    FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
+    auto committed = g_activeSettings;
+    committed.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+    fixture.CommitSdrDraft(committed);
+    FO4HDR_WARP_CHECK(g_lutPending && g_replacements.configurationKey.mode == 6U);
+    auto dragged = committed;
+    dragged.toneMapperParameters.gt7ToeStrength = kMaximumGt7ToeStrength;
+    SdrOperatorFixture::EditSdrDraft(dragged);
+    PublishPendingTable(device);
+    FO4HDR_WARP_CHECK(!g_lutPending && g_replacements.configurationKey.mode == 3U);
+    FO4HDR_WARP_CHECK(!SettingsCommitRequested() && SettingsHoldDraft(g_activeSettings, committed));
 }
 
 // A retained table that fails to upload keeps SDR mode on the Vanilla curve
@@ -535,6 +580,8 @@ void VerifySdrOperatorPresentation(Device& device)
     CheckDeferredOperator(device);
     CheckProfileSwitchRetiresPendingTable(device);
     CheckRetainedTableAfterNativeCurve(device);
+    CheckRevertLeavingSigmoid(device);
+    CheckTablePublishedDuringDrag(device);
     CheckFailedTableUpload(device);
     CheckFailedSdrShaderBuild(device);
     CheckEnbKeepsGameShaders(device);
