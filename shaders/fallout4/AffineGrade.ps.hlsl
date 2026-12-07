@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
+#include "../tonemap/OperatorLut.hlsli"
 #include "LiveSettingsConstants.hlsli"
 #include "ImageControls.hlsli"
 #include "PerHue.hlsli"
@@ -45,10 +46,10 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target0
     // highlight convergence and the conversion to absolute linear BT.2020.
     if (Fo4HdrProductionMode >= 1u && Fo4HdrProductionMode <= 6u)
     {
-        result = Fo4HdrSampleOperatorLut(OperatorLut, OperatorLutSampler,
+        result = Fo4HdrApplyOperator(OperatorLut, OperatorLutSampler,
             result, Fo4HdrProductionMode, Fo4HdrOperatorShaperAngleGain,
             Fo4HdrOperatorShaperBias, Fo4HdrDisplayPeakNits,
-            Fo4HdrOperatorShaperParameters) /
+            Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid) /
             Fo4HdrUiTransportWhiteNits;
     }
     return float4(result, source.a);

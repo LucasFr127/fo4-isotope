@@ -12,6 +12,7 @@
 #include "reference/ImageControlChain.hpp"
 #include "FO4Isotope/output/PerHue.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
+#include "FO4Isotope/tonemap/Sigmoid.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -251,8 +252,16 @@ struct ToneMapConstants
     float perHueSaturationMask{};
     float perHueValueMask{};
     float perHueSelectionReserved{};
+    // Sigmoid's curve and matrix rows while it is the operator (mode 6).
+    Float4 sigmoidCurve0{};
+    Float4 sigmoidCurve1{};
+    std::array<Float4, 3> sigmoidBaseToRendering{{
+        {1.0F, 0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F, 0.0F}}};
+    std::array<Float4, 3> sigmoidRenderingToBase{{
+        {1.0F, 0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F, 0.0F}}};
 };
-static_assert(sizeof(ToneMapConstants) == 448);
+static_assert(sizeof(ToneMapConstants) == 576);
+static_assert(offsetof(ToneMapConstants, sigmoidCurve0) == 448);
 static_assert(offsetof(ToneMapConstants, perHuePolarSmoothness) == 432);
 static_assert(offsetof(ToneMapConstants, perHueSaturationMask) == 436);
 static_assert(offsetof(ToneMapConstants, perHueValueMask) == 440);
@@ -289,6 +298,9 @@ void SetPerHueLanes(ToneMapConstants& settings, const fo4hdr::PerHuePrepared& pr
 
 // The lanes of a chain of image controls the reference model runs.
 void SetImageControlLanes(ToneMapConstants& settings, const ImageControlChain& chain) noexcept;
+
+// Sigmoid's per-pixel lanes as the renderer fills them.
+void SetSigmoidLanes(ToneMapConstants& settings, const fo4hdr::SigmoidShaderConstants& sigmoid) noexcept;
 
 [[nodiscard]] ComPtr<ID3D11Buffer> CreateConstantBuffer(
     ID3D11Device& device, ToneMapConstants constants);

@@ -249,9 +249,19 @@ dmui::SettingDescriptor& SettingsPageBuilder::Choice(const FieldText& text,
     return Add(std::move(setting));
 }
 
+// sigmoid's looks, Standard first and the others alphabetically.
+inline constexpr std::array<ChoiceEntry<SigmoidLook>, kSigmoidLookCount> kSigmoidLooks{{
+    {SigmoidLook::standard, "standard", "Standard"},
+    {SigmoidLook::aces100NitLike, "aces-100-nit-like", "ACES 100-nit Like"},
+    {SigmoidLook::neutralGray, "neutral-gray", "Neutral Gray"},
+    {SigmoidLook::reinhard, "reinhard", "Reinhard"},
+    {SigmoidLook::smooth, "smooth", "Smooth"}}};
+
 void BuildOutputPage(SettingsPageBuilder& page);
 void BuildPerformancePage(SettingsPageBuilder& page);
 void BuildToneMappingPage(SettingsPageBuilder& page);
+// The Tone Mapping page's sigmoid rows for each look (SigmoidSettings.cpp).
+void AddSigmoidSettings(SettingsPageBuilder& page);
 void BuildLuminancePage(SettingsPageBuilder& page);
 void BuildColorsPage(SettingsPageBuilder& page);
 void BuildPerHuePage(SettingsPageBuilder& page);

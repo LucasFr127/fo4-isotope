@@ -36,10 +36,14 @@ void RunHdrSettingsTests()
     TestAgxLookTableEdges();
     TestAutoPrintRequests();
     TestGradeShareKeepsTable();
+    TestSigmoidOperatorLanes();
     TestPerHueMathAndPersistence();
     TestSpektrafilmConfiguration();
     TestSpektrafilmGradeShare();
     TestSigmoidConfiguration();
+    TestSigmoidPrimariesConfiguration();
+    TestSigmoidLookConfiguration();
+    TestSigmoidLookSettings();
 }
 
 }  // namespace fo4hdr::tests

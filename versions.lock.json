@@ -200,6 +200,14 @@
       {
         "path": "src/iop/sigmoid.c",
         "sha256": "604f64efc7d8f1af29145fcdcbd8bc43c200ef0d956e03030fe366df66029cd2"
+      },
+      {
+        "path": "src/common/custom_primaries.c",
+        "sha256": "f20becf0c57c5bcb27188af8b8a1b9cb1a6786468171d6425ef094658edfb866"
+      },
+      {
+        "path": "src/common/colorspaces.c",
+        "sha256": "6321a48a761c690ca5b4165da0c57e8cc0ff1455e70b7006a657627019efd9b0"
       }
     ]
   },

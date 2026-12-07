@@ -71,13 +71,6 @@ inline constexpr std::array<std::array<std::uint32_t, 2>, kAgxLookCount> kAgxLoo
 inline constexpr std::array<std::array<std::uint32_t, 2>, kOpenDrtLookCount> kOpenDrtLookOperatorLutEdges{{
     {kOpenDrtOperatorLutEdge, kSdrOpenDrtOperatorLutEdge}, {34, 32}, {32, 32}, {33, 36}, {32, 32},
     {55, 40}, {32, 34}}};
-// darktable sigmoid's HDR and SDR edges by the same rules, Per Channel's then RGB
-// Ratio's. RGB Ratio misses the gates even at its defaults at every edge, so its
-// tables take the size cap.
-inline constexpr std::array<std::array<std::uint32_t, 2>, kSigmoidColorProcessingCount>
-    kSigmoidColorProcessingOperatorLutEdges{{{64, 45}, {96, 96}}};
-inline constexpr std::uint32_t kSigmoidOperatorLutEdge{kSigmoidColorProcessingOperatorLutEdges[0][0]};
-inline constexpr std::uint32_t kSdrSigmoidOperatorLutEdge{kSigmoidColorProcessingOperatorLutEdges[0][1]};
 inline constexpr std::uint32_t kOperatorLutCoefficientPadding{2};
 // A valid table may hold any edge in this range, so qualification can measure
 // candidates; the renderer publishes only the measured edge.
@@ -106,13 +99,12 @@ enum class OperatorLutTarget : std::uint8_t
 
 // The measured edge a table for this target and look renders with: AgX's look
 // for AgX, OpenDRT's for OpenDRT. Each look has its own. spektrafilm's is its
-// default pair's, sigmoid's Per Channel's.
+// default pair's. Zero for sigmoid, which the shaders evaluate per pixel.
 [[nodiscard]] std::uint32_t QualifiedOperatorLutEdge(
     ProductionToneMapperAlgorithm algorithm, OperatorLutTarget target,
     AgxLook look = AgxLook::standard, OpenDrtLook openDrtLook = OpenDrtLook::standard) noexcept;
 // The same for a table's settings, where spektrafilm's film and print pick its
-// pair's edge and sigmoid's color processing its own; zero for a pair or mode
-// outside the table.
+// pair's edge; zero for a pair outside the table.
 [[nodiscard]] std::uint32_t QualifiedOperatorLutEdge(ProductionToneMapperAlgorithm algorithm,
     OperatorLutTarget target, const ToneMapperParameters& parameters) noexcept;
 

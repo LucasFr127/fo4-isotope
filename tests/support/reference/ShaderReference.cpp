@@ -193,7 +193,7 @@ MakeUnorm8Pixels(const std::array<Float4, kWidth>& samples)
         return MapContainedToBt2020Nits<fo4hdr::CreateSpektrafilmTransform, fo4hdr::EvaluateSpektrafilmLutNits>(
             scene, displayPeakNits);
     case TestedToneMapper::sigmoid:
-        return MapContainedToBt2020Nits<fo4hdr::CreateSigmoidTransform, fo4hdr::EvaluateSigmoidLutNits>(
+        return MapContainedToBt2020Nits<fo4hdr::CreateSigmoidTransform, fo4hdr::EvaluateSigmoidNits>(
             scene, displayPeakNits);
     }
     return {};

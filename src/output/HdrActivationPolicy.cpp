@@ -197,8 +197,7 @@ HostedSwitch DecideHostedSwitch(const HostedSwitchInputs& inputs) noexcept
 {
     if (!HostedSwitchReady(inputs)) return HostedSwitch::hold;
     if (inputs.hostedHdr) return inputs.hostShowsSdr ? HostedSwitch::toSdr : HostedSwitch::hold;
-    const bool hdrReady = inputs.hostReportsHdr && inputs.hdrTableRetained;
-    return hdrReady ? HostedSwitch::toHdr : HostedSwitch::hold;
+    return inputs.hostReportsHdr ? HostedSwitch::toHdr : HostedSwitch::hold;
 }
 
 const char* SdrModeReasonName(SdrModeReason reason) noexcept

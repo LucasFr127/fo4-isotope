@@ -3,6 +3,7 @@
 #pragma once
 
 #include "FO4Isotope/config/HdrSettings.hpp"
+#include "FO4Isotope/tonemap/Sigmoid.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -78,8 +79,17 @@ struct alignas(16) OperatorConstants
     float perHueSaturationMask{};
     float perHueValueMask{};
     float perHueSelectionReserved{};
+    // Sigmoid's per-pixel constants while it is the operator (SigmoidShaderConstants):
+    // its fitted curve and the rows of its base-to-rendering and rendering-to-base
+    // matrices.
+    std::array<float, 4> sigmoidCurve0{};
+    std::array<float, 4> sigmoidCurve1{};
+    std::array<std::array<float, 4>, 3> sigmoidBaseToRendering{{
+        {1.0F, 0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F, 0.0F}}};
+    std::array<std::array<float, 4>, 3> sigmoidRenderingToBase{{
+        {1.0F, 0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F, 0.0F}}};
 };
-static_assert(sizeof(OperatorConstants) == 448);
+static_assert(sizeof(OperatorConstants) == 576);
 static_assert(offsetof(OperatorConstants, bloomStrength) == 32);
 static_assert(offsetof(OperatorConstants, shadowsEv) == 48);
 static_assert(offsetof(OperatorConstants, blacksStrength) == 60);
@@ -118,10 +128,30 @@ static_assert(offsetof(OperatorConstants, colorBalancePower) == 416);
 static_assert(offsetof(OperatorConstants, perHuePolarSmoothness) == 432);
 static_assert(offsetof(OperatorConstants, perHueSaturationMask) == 436);
 static_assert(offsetof(OperatorConstants, perHueValueMask) == 440);
+static_assert(offsetof(OperatorConstants, sigmoidCurve0) == 448);
+static_assert(offsetof(OperatorConstants, sigmoidCurve1) == 464);
+static_assert(offsetof(OperatorConstants, sigmoidBaseToRendering) == 480);
+static_assert(offsetof(OperatorConstants, sigmoidRenderingToBase) == 528);
 static_assert(static_cast<std::uint32_t>(SaturationMethod::perceptual) == 1U);
 // b13 publishes ColorGradingCurve directly; GradeTransfer.hlsli uses these values.
 static_assert(static_cast<std::uint32_t>(ColorGradingCurve::gamma22) == 0U);
 static_assert(static_cast<std::uint32_t>(ColorGradingCurve::srgb) == 1U);
 
+// Sigmoid's lanes for its selected look, at the display peak or, in SDR, at a
+// headroom of 1; other operators keep them at their defaults. False for settings
+// sigmoid rejects.
+[[nodiscard]] inline bool ApplySigmoidLanes(
+    const HdrSettings& values, bool sdr, OperatorConstants& settings) noexcept
+{
+    if (values.productionAlgorithm != ProductionToneMapperAlgorithm::sigmoid) return true;
+    const auto constants = sdr ? ComputeSdrSigmoidShaderConstants(values.toneMapperParameters) :
+        ComputeSigmoidShaderConstants(values.displayPeakNits, values.toneMapperParameters);
+    if (!constants) return false;
+    settings.sigmoidCurve0 = constants->curve0;
+    settings.sigmoidCurve1 = constants->curve1;
+    settings.sigmoidBaseToRendering = constants->baseToRendering;
+    settings.sigmoidRenderingToBase = constants->renderingToBase;
+    return true;
+}
 
 } // namespace fo4hdr

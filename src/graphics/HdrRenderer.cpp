@@ -336,17 +336,25 @@ namespace {
     }
 }
 
-// SDR tables bake at the operator's fixed white, so their shaper does too.
-[[nodiscard]] bool ApplySdrOperatorMode(
-    ProductionToneMapperAlgorithm algorithm, OperatorConstants& settings) noexcept
+// The HDR operator's mode and, for sigmoid, its constants at the display peak.
+[[nodiscard]] bool ApplyHdrOperatorMode(const HdrSettings& values, OperatorConstants& settings) noexcept
 {
+    return SetProductionOperatorMode(values.productionAlgorithm, settings) &&
+        ApplySigmoidLanes(values, false, settings);
+}
+
+// SDR tables bake at the operator's fixed white, so their shaper does too; sigmoid
+// takes its SDR constants.
+[[nodiscard]] bool ApplySdrOperatorMode(const HdrSettings& values, OperatorConstants& settings) noexcept
+{
+    const auto algorithm = values.productionAlgorithm;
     if (algorithm == ProductionToneMapperAlgorithm::native) return true;
     if (!SetProductionOperatorMode(algorithm, settings)) return false;
     const auto shaper = OperatorLutShaperParameters(algorithm, SdrOperatorWhiteNits(algorithm));
     settings.operatorShaperAngleGain = shaper[0];
     settings.operatorShaperBias = shaper[1];
     settings.operatorShaperParameters = {shaper[2], shaper[3]};
-    return true;
+    return ApplySigmoidLanes(values, true, settings);
 }
 
 [[nodiscard]] std::array<float, 4> OperatorColorVector(const std::array<double, 3>& value) noexcept
@@ -450,11 +458,11 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
     {
         settings.sceneExposureMultiplier =
             static_cast<float>(math.sceneExposureMultiplier);
-        return ApplySdrOperatorMode(values.productionAlgorithm, settings);
+        return ApplySdrOperatorMode(values, settings);
     }
     if (!HdrOperatorActive()) return true;
 
-    if (!SetProductionOperatorMode(values.productionAlgorithm, settings)) return false;
+    if (!ApplyHdrOperatorMode(values, settings)) return false;
     settings.uiTransportWhiteNits = OperatorTransportWhiteNits(values.uiPaperWhiteNits);
     settings.sceneExposureMultiplier =
         static_cast<float>(math.sceneExposureMultiplier);
@@ -468,9 +476,10 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
     return BuildOperatorSettings(g_activeSettings, settings);
 }
 
+// Modes 1-5 read their operator table; sigmoid's mode 6 runs per pixel.
 [[nodiscard]] bool RequiresOperatorLut(std::uint32_t mode) noexcept
 {
-    return mode >= 1U && mode <= 6U;
+    return mode >= 1U && mode <= 5U;
 }
 
 
@@ -498,9 +507,11 @@ void ObserveQualifiedSettingsDrawThread() noexcept
 namespace {
 bool g_sdrProfileSelected{};
 
+// Neither the native curve nor sigmoid, which runs per pixel, has a table.
 [[nodiscard]] bool NeedsOperatorLut(const HdrSettings& settings) noexcept
 {
-    return settings.productionAlgorithm != ProductionToneMapperAlgorithm::native;
+    return settings.productionAlgorithm != ProductionToneMapperAlgorithm::native &&
+        settings.productionAlgorithm != ProductionToneMapperAlgorithm::sigmoid;
 }
 }
 
@@ -570,7 +581,7 @@ void ApplyOperatorKey(
         settings.toneMapperParameters.spektrafilm = parameters.spektrafilm;
         break;
     case ProductionToneMapperAlgorithm::sigmoid:
-        settings.toneMapperParameters.sigmoid = parameters.sigmoid;
+        CopySelectedSigmoidParameters(parameters, settings.toneMapperParameters);
         break;
     }
 }
@@ -804,10 +815,12 @@ void DeferUnpreparedSdrOperator() noexcept
 
 void DeferUnpreparedHdrOperator() noexcept
 {
+    if (!NeedsOperatorLut(g_activeSettings)) return;
     const auto& retained = RetainedCpuLut(OperatorLutTarget::hdr10);
     const auto key = OperatorLutKeyFor(g_activeSettings, OperatorLutTarget::hdr10);
-    if (!retained || PreparedOperatorLutMatches(retained->data, key)) return;
-    ApplyOperatorKey(retained->request, g_activeSettings);
+    if (retained && PreparedOperatorLutMatches(retained->data, key)) return;
+    if (retained) ApplyOperatorKey(retained->request, g_activeSettings);
+    else g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::sigmoid;
     if (!PendingOperatorKeyMatches(ReadSettingsDraft())) QueueDesiredOperatorLutBuild();
 }
 
@@ -925,6 +938,24 @@ void InitializeGraphicsSettings(const PluginConfiguration& configuration) noexce
     return helperThreadsAllowed ? OperatorLutBakeThreadCount() : 1U;
 }
 
+// Prepare before intercepting device creation, which requires a complete
+// operator. Retain these device-independent bytes for later recreation. Sigmoid
+// runs per pixel, with no table to bake.
+[[nodiscard]] bool RetainInitialOperatorLut(bool helperThreadsAllowed) noexcept
+{
+    if (!NeedsOperatorLut(g_activeSettings)) return true;
+    auto& retained = RetainedCpuLut(OperatorLutTarget::hdr10);
+    retained.reset(new (std::nothrow) OperatorLutBuildResult{});
+    if (retained) {
+        retained->request = DesiredOperatorLutBuild();
+        retained->data = BuildOperatorLut(
+            g_activeSettings.productionAlgorithm, g_activeSettings.displayPeakNits,
+            OperatorLutParameters(g_activeSettings),
+            {.threads = InitialBakeThreadCount(helperThreadsAllowed)});
+    }
+    return retained && retained->data.IsValid();
+}
+
 [[nodiscard]] bool PrepareInitialOperatorLut(
     const PluginConfiguration& configuration, bool helperThreadsAllowed) noexcept
 {
@@ -936,18 +967,7 @@ void InitializeGraphicsSettings(const PluginConfiguration& configuration) noexce
         if (configuration.sdrEnabled) (void)InitializeOperatorLutWorker();
         return true;
     }
-    // Prepare before intercepting device creation, which requires a complete
-    // operator. Retain these device-independent bytes for later recreation.
-    auto& retained = RetainedCpuLut(OperatorLutTarget::hdr10);
-    retained.reset(new (std::nothrow) OperatorLutBuildResult{});
-    if (retained) {
-        retained->request = DesiredOperatorLutBuild();
-        retained->data = BuildOperatorLut(
-            g_activeSettings.productionAlgorithm, g_activeSettings.displayPeakNits,
-            OperatorLutParameters(g_activeSettings),
-            {.threads = InitialBakeThreadCount(helperThreadsAllowed)});
-    }
-    return retained && retained->data.IsValid() && InitializeOperatorLutWorker();
+    return RetainInitialOperatorLut(helperThreadsAllowed) && InitializeOperatorLutWorker();
 }
 
 [[nodiscard]] bool FailGraphicsInitialization(GraphicsObservationFailure failure) noexcept

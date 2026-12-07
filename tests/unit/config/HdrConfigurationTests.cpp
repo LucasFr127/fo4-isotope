@@ -143,7 +143,7 @@ void TestReleasedConfigurationUpgrade()
     // without Purity, its Look in both profiles and its six looks' sections with
     // their Look Intensity, each with its SDR twin without Purity, spektrafilm's
     // 27 keys in both profiles and its two HDR Headroom keys in HDR, and Sigmoid's
-    // 5 keys in both profiles.
+    // 13 keys and its four looks' 12 each in both profiles.
     // Every released INI also has ContrastLookStrength and ColorResponse, now
     // LookIntensity and Purity, Selective Color's 23 keys, now Per Hue's, and
     // VanillaColorGradingStrength, now both Grade keys, in both profiles, and
@@ -151,7 +151,7 @@ void TestReleasedConfigurationUpgrade()
     // mappers' own.
     auto upgradeRepairs = RepairCounts{};
     upgradeRepairs[static_cast<std::size_t>(added)] =
-        2 + 2 + 2 + 11 + 8 + 44 + 6 + 7 + 2 + 6 * 9 + 2 * 27 + 2 + 2 * 5;
+        2 + 2 + 2 + 11 + 8 + 44 + 6 + 7 + 2 + 6 * 9 + 2 * 27 + 2 + 2 * 13 + 2 * 4 * 12;
     upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4 + 6;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =

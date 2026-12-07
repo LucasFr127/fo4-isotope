@@ -510,7 +510,8 @@ void ApplyWindowsHdr(fo4hdr::PluginConfigurationResult& configuration, bool dxgi
         "diagnostics_configuration valid={} error={} "
         "developer_mode={} trace_render_pipeline={} measure_performance={} shared_ui={} reference={} "
         "forced_failure={} enabled={} sdr_enabled={} hosted_presentation={} "
-        "production_requested={} algorithm={} agx_look={} opendrt_look={} display_peak_nits={} "
+        "production_requested={} algorithm={} agx_look={} opendrt_look={} sigmoid_look={} "
+        "display_peak_nits={} "
         "ui_paper_white_nits={} "
         "exposure_ev={} exposure_multiplier={}",
         diagnosticsConfiguration.valid,
@@ -528,6 +529,7 @@ void ApplyWindowsHdr(fo4hdr::PluginConfigurationResult& configuration, bool dxgi
         fo4hdr::ToString(diagnosticsConfiguration.value.productionAlgorithm),
         fo4hdr::ToString(diagnosticsConfiguration.value.toneMapperParameters.agxLook),
         fo4hdr::ToString(diagnosticsConfiguration.value.toneMapperParameters.openDrtLook),
+        fo4hdr::ToString(diagnosticsConfiguration.value.toneMapperParameters.sigmoidLook),
         diagnosticsConfiguration.value.displayPeakNits,
         diagnosticsConfiguration.value.uiPaperWhiteNits,
         diagnosticsConfiguration.value.exposureEv,

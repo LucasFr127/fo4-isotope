@@ -488,8 +488,8 @@ void TestSettingsMenuHealth()
     FO4HDR_CHECK(std::string_view{health.summary} == "Renderer not running");
 }
 
-// Pending and diagnostic names carry AgX's or OpenDRT's look; each standard look
-// keeps the plain name.
+// Pending and diagnostic names carry AgX's, OpenDRT's or Sigmoid's look; each
+// standard look keeps the plain name.
 void TestOperatorDisplayNames()
 {
     using enum ProductionToneMapperAlgorithm;
@@ -511,6 +511,12 @@ void TestOperatorDisplayNames()
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(
         openDrt, AgxLook::standard, static_cast<OpenDrtLook>(kOpenDrtLookCount))} == "OpenDRT");
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(sigmoid, AgxLook::standard)} == "Sigmoid");
+    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(
+        sigmoid, AgxLook::punchy, OpenDrtLook::umbra, SigmoidLook::aces100NitLike)} == "Sigmoid (ACES 100-nit Like)");
+    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(
+        openDrt, AgxLook::standard, OpenDrtLook::standard, SigmoidLook::smooth)} == "OpenDRT");
+    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(
+        sigmoid, AgxLook::standard, OpenDrtLook::standard, static_cast<SigmoidLook>(kSigmoidLookCount))} == "Sigmoid");
 }
 
 }  // namespace

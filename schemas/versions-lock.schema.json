@@ -586,13 +586,13 @@
         "licenseSha256": { "$ref": "#/definitions/sha256" },
         "sourceFiles": {
           "type": "array",
-          "minItems": 1,
-          "maxItems": 1,
+          "minItems": 3,
+          "maxItems": 3,
           "items": {
             "type": "object",
             "required": ["path", "sha256"],
             "properties": {
-              "path": { "const": "src/iop/sigmoid.c" },
+              "path": { "enum": ["src/iop/sigmoid.c", "src/common/custom_primaries.c", "src/common/colorspaces.c"] },
               "sha256": { "$ref": "#/definitions/sha256" }
             },
             "additionalProperties": false

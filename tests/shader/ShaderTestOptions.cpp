@@ -39,7 +39,7 @@ bool ShaderTestOptions::Parse(int argumentCount, char** arguments)
         if (ParseValue(argument, {arguments, static_cast<std::size_t>(argumentCount)}, index)) continue;
         std::cerr << "Usage: fo4hdr-shader-tests [--hardware [--adapter <index>]] [--debug-layer] "
                      "[--ae-runtime|--ng-runtime] "
-                     "[--list|--filter <section> [--operator <ACES2|AgX|GT7|OpenDRT|spektrafilm|Sigmoid> "
+                     "[--list|--filter <section> [--operator <ACES2|AgX|GT7|OpenDRT|spektrafilm> "
                      "[--film <id>] [--print <id>]]] "
                      "[--presentation-benchmark|--overlay-benchmark|--operator-lut-benchmark|"
                      "--grade-benchmark|--armor-encoded-only|--armor-encoded-benchmark]\n";
@@ -64,8 +64,8 @@ bool ShaderTestOptions::ParseValue(std::string_view argument, std::span<char*> a
 bool ShaderTestOptions::UnknownOperator() const
 {
     // The names the qualification runs print.
-    constexpr std::array<std::string_view, 6> names{
-        "ACES2", "AgX", "GT7", "OpenDRT", "spektrafilm", "Sigmoid"};
+    constexpr std::array<std::string_view, 5> names{
+        "ACES2", "AgX", "GT7", "OpenDRT", "spektrafilm"};
     return !operatorName.empty() && std::ranges::find(names, operatorName) == names.end();
 }
 bool ShaderTestOptions::UnknownFilm() const
@@ -118,7 +118,7 @@ bool ShaderTestOptions::ValidateModes() const
         {debugLayer && Benchmark(), "Benchmarks require the debug layer disabled.\n"},
         {list && filtering, "--list and --filter are mutually exclusive.\n"},
         {SelectionConflicts(), "Selection and benchmark/armor-only modes are mutually exclusive.\n"},
-        {UnknownOperator(), "--operator takes ACES2, AgX, GT7, OpenDRT, spektrafilm or Sigmoid.\n"},
+        {UnknownOperator(), "--operator takes ACES2, AgX, GT7, OpenDRT or spektrafilm.\n"},
         {!operatorName.empty() && !filtering, "--operator needs --filter.\n"},
         {PairWithoutSpektrafilm(), "--film and --print need --operator spektrafilm.\n"},
         {UnknownFilm(), "--film takes a spektrafilm film id.\n"},

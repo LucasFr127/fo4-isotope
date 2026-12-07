@@ -253,6 +253,11 @@ inline constexpr double kMaximumSigmoidContrast{3.0};
 inline constexpr double kMaximumSigmoidSkew{1.0};
 inline constexpr double kMaximumSigmoidPreserveHuePercent{100.0};
 inline constexpr double kMaximumSigmoidTargetBlack{100.0};
+// The primaries: attenuation and recovered purity in percent, rotation in degrees,
+// where 22.918 is upstream's 0.4 radian at the INI's three decimals.
+inline constexpr double kMaximumSigmoidAttenuationPercent{50.0};
+inline constexpr double kMaximumSigmoidRotationDegrees{22.918};
+inline constexpr double kMaximumSigmoidRecoverPurityPercent{100.0};
 inline constexpr double kMinimumImageAdjustment{-100.0};
 inline constexpr double kMaximumImageAdjustment{100.0};
 // Shadow and Highlight Contrast: slopes 2^(value/100), from 0.5 to 2. Their blended
@@ -432,7 +437,9 @@ enum class SigmoidColorProcessing : std::uint8_t
 inline constexpr std::size_t kSigmoidColorProcessingCount{2};
 
 // darktable sigmoid's settings, at upstream's defaults. Target Black is in
-// hundredths of a percent of white.
+// hundredths of a percent of white. The primaries act only per channel: each
+// red, green and blue primary's attenuation toward white and rotation before the
+// curve, and the share of the attenuation recovered after it.
 struct SigmoidParameters
 {
     SigmoidColorProcessing colorProcessing{SigmoidColorProcessing::perChannel};
@@ -440,8 +447,50 @@ struct SigmoidParameters
     double skew{};
     double preserveHuePercent{100.0};
     double targetBlack{1.52};
+    std::array<double, 3> attenuationPercent{};
+    std::array<double, 3> rotationDegrees{};
+    double recoverPurityPercent{};
     bool operator==(const SigmoidParameters&) const = default;
 };
+
+// sigmoid's looks, upstream's presets: Standard, the scene-referred default, then
+// the others alphabetically.
+enum class SigmoidLook : std::uint8_t
+{
+    standard,
+    aces100NitLike,
+    neutralGray,
+    reinhard,
+    smooth
+};
+inline constexpr std::size_t kSigmoidLookCount{5};
+
+// Every look is offered in both profiles.
+[[nodiscard]] constexpr bool IsSelectableSigmoidLook(
+    SigmoidLook look, [[maybe_unused]] bool sdrProfile) noexcept
+{
+    return static_cast<std::size_t>(look) < kSigmoidLookCount;
+}
+
+// Each look after Standard, in look order, at the settings upstream's preset
+// assigns; Reinhard keeps the 0% Preserve Hue upstream carries into it.
+inline constexpr std::array<SigmoidParameters, kSigmoidLookCount - 1> kDefaultSigmoidLooks{{
+    {.contrast = 1.6, .skew = -0.2, .preserveHuePercent = 0.0},
+    {.contrast = 1.22, .skew = 0.65},
+    {.colorProcessing = SigmoidColorProcessing::rgbRatio, .contrast = 1.0, .preserveHuePercent = 0.0},
+    {.skew = -0.2, .preserveHuePercent = 0.0, .attenuationPercent = {10.0, 10.0, 15.0},
+        .rotationDegrees = {2.0, -1.0, -3.0}}}};
+
+// A non-standard look's place in ToneMapperParameters::sigmoidLooks.
+[[nodiscard]] constexpr bool IsSigmoidLookSlot(SigmoidLook look) noexcept
+{
+    return look != SigmoidLook::standard && static_cast<std::size_t>(look) < kSigmoidLookCount;
+}
+
+[[nodiscard]] constexpr std::size_t SigmoidLookSlot(SigmoidLook look) noexcept
+{
+    return static_cast<std::size_t>(look) - 1U;
+}
 
 // Plain persisted/live values only. D3D resources and publication state do not
 // belong here.
@@ -471,7 +520,10 @@ struct ToneMapperParameters
     OpenDrtLook openDrtLook{OpenDrtLook::standard};
     std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> openDrtLooks{kDefaultOpenDrtLooks};
     SpektrafilmParameters spektrafilm{};
+    // sigmoid's Standard look; the selected look and the other looks' own settings.
     SigmoidParameters sigmoid{};
+    SigmoidLook sigmoidLook{SigmoidLook::standard};
+    std::array<SigmoidParameters, kSigmoidLookCount - 1> sigmoidLooks{kDefaultSigmoidLooks};
     bool operator==(const ToneMapperParameters&) const = default;
 };
 
@@ -545,6 +597,29 @@ constexpr void CopySelectedOpenDrtParameters(
     destination.openDrtHdrPurity = source.openDrtHdrPurity;
 }
 
+// A sigmoid look's own settings; Standard's are the flat ones. Validation rejects a
+// look outside the enumeration before anything reads them.
+template <class Parameters>
+[[nodiscard]] constexpr auto& SigmoidLookParameters(Parameters& parameters, SigmoidLook look) noexcept
+{
+    return IsSigmoidLookSlot(look) ? parameters.sigmoidLooks[SigmoidLookSlot(look)] : parameters.sigmoid;
+}
+
+// The selected sigmoid look's settings.
+[[nodiscard]] constexpr const SigmoidParameters& SelectedSigmoidParameters(
+    const ToneMapperParameters& parameters) noexcept
+{
+    return SigmoidLookParameters(parameters, parameters.sigmoidLook);
+}
+
+// Copies the selected sigmoid look and only its settings.
+constexpr void CopySelectedSigmoidParameters(
+    const ToneMapperParameters& source, ToneMapperParameters& destination) noexcept
+{
+    destination.sigmoidLook = source.sigmoidLook;
+    SigmoidLookParameters(destination, source.sigmoidLook) = SelectedSigmoidParameters(source);
+}
+
 // SDR operator defaults, tuned in game separately from the HDR defaults;
 // OpenDRT's bring it near ACES 2.0's SDR defaults.
 inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
@@ -581,7 +656,7 @@ inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
         active.spektrafilm = parameters.spektrafilm;
         break;
     case ProductionToneMapperAlgorithm::sigmoid:
-        active.sigmoid = parameters.sigmoid;
+        CopySelectedSigmoidParameters(parameters, active);
         break;
     default:
         break;
@@ -736,6 +811,7 @@ enum class HdrSettingsValidationError : std::uint8_t
     unsupportedAlgorithm,
     unsupportedAgxLook,
     unsupportedOpenDrtLook,
+    unsupportedSigmoidLook,
     unsupportedColorGradingMethod,
     unsupportedColorGradingCurve,
     displayPeakOutOfRange,

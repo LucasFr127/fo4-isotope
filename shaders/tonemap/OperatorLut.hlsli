@@ -2,6 +2,10 @@
 #ifndef FO4ISOTOPE_OPERATOR_LUT_HLSLI
 #define FO4ISOTOPE_OPERATOR_LUT_HLSLI
 
+#include "../output/DisplayMath.hlsli"
+#include "OperatorInput.hlsli"
+#include "Sigmoid.hlsli"
+
 // SDR tables hold relative BT.709 with white at 1 instead of BT.2020 nits.
 #ifndef FO4HDR_SDR_OPERATOR_OUTPUT
 #define FO4HDR_SDR_OPERATOR_OUTPUT 0
@@ -18,14 +22,6 @@ static const float kFo4HdrAces2ShaperWidth = 2.0f;
 static const float kFo4HdrOperatorLutValueOffset = 0.01f;
 #endif
 
-
-float Fo4HdrSanitizeOperatorInput(float value)
-{
-    // A bit test retains the NaN policy under FXC's optimized arithmetic;
-    // the clamp takes positive infinity to the upper endpoint.
-    if ((asuint(value) & 0x7fffffffu) > 0x7f800000u) return 0.0f;
-    return clamp(value, 0.0f, 65504.0f);
-}
 
 void Fo4HdrGroupedOperatorCoefficient(
     float position, float logicalEdge, float textureEdge,
@@ -199,7 +195,7 @@ float3 Fo4HdrSampleOperatorLut(
         shaperAngleGain + encoded * shaperParameters.y + shaperBias);
     float3 mapped = 0.0f;
     [branch]
-    if (productionMode >= 1u && productionMode <= 6u)
+    if (productionMode >= 1u && productionMode <= 5u)
     {
         // The immutable texture is exactly the padded lattice, so its size is
         // the edge and cannot disagree with the table it holds.
@@ -211,8 +207,7 @@ float3 Fo4HdrSampleOperatorLut(
         mapped = Fo4HdrSampleOperatorCoefficientLut(
             operatorLut, operatorSampler, shaped, textureEdge - 2.0f,
             textureEdge);
-        // OpenDRT and spektrafilm store log2(max(value, 0) + offset); sigmoid stores
-        // its values directly.
+        // OpenDRT and spektrafilm store log2(max(value, 0) + offset).
         if (productionMode == 4u || productionMode == 5u)
             mapped = exp2(mapped) - kFo4HdrOperatorLutValueOffset;
     }
@@ -225,7 +220,7 @@ float3 Fo4HdrSampleOperatorLut(
     // vertices: clipping first creates artificial interpolation knees.
 #if FO4HDR_SDR_OPERATOR_OUTPUT
     // ACES2 and OpenDRT clamp like their Rec.709 presets, spektrafilm like its Rec.709
-    // scan, sigmoid like darktable's export, and GT7 clips like its official sample.
+    // scan, and GT7 clips like its official sample.
     if (productionMode == 2u) return Fo4HdrSdrDisplayGamut(mapped);
     return productionMode == 3u ? Fo4HdrSdrGt7Containment(mapped) : saturate(mapped);
 #else
@@ -233,6 +228,43 @@ float3 Fo4HdrSampleOperatorLut(
         return Fo4HdrAgxDisplayGamut(mapped, displayPeakNits);
     return clamp(mapped, 0.0f, displayPeakNits);
 #endif
+}
+
+// Sigmoid per pixel: absolute BT.2020 nits at 203 nits per unit, or in SDR relative
+// BT.709 with white at 1, contained as the operator tables are.
+float3 Fo4HdrApplySigmoidOperator(float3 sceneLinear, float displayPeakNits,
+    Fo4HdrSigmoidConstants sigmoid)
+{
+    const float3 sanitized = float3(Fo4HdrSanitizeOperatorInput(sceneLinear.r),
+        Fo4HdrSanitizeOperatorInput(sceneLinear.g), Fo4HdrSanitizeOperatorInput(sceneLinear.b));
+    const float3 relative = Fo4HdrEvaluateSigmoid(Fo4HdrExpandPrimaries(sanitized), sigmoid);
+#if FO4HDR_SDR_OPERATOR_OUTPUT
+    return saturate(Fo4HdrReducePrimaries(relative));
+#else
+    return clamp(relative * 203.0f, 0.0f, displayPeakNits);
+#endif
+}
+
+// The selected production operator for scene-linear BT.709 input: sigmoid (mode 6)
+// runs per pixel and reads no table; modes 1-5 sample theirs.
+float3 Fo4HdrApplyOperator(
+    Texture3D<float4> operatorLut,
+    SamplerState operatorSampler,
+    float3 sceneLinear,
+    uint productionMode,
+    float shaperAngleGain,
+    float shaperBias,
+    float displayPeakNits, float2 shaperParameters,
+    Fo4HdrSigmoidConstants sigmoid)
+{
+    float3 mapped;
+    [branch]
+    if (productionMode == 6u)
+        mapped = Fo4HdrApplySigmoidOperator(sceneLinear, displayPeakNits, sigmoid);
+    else
+        mapped = Fo4HdrSampleOperatorLut(operatorLut, operatorSampler, sceneLinear,
+            productionMode, shaperAngleGain, shaperBias, displayPeakNits, shaperParameters);
+    return mapped;
 }
 
 #endif

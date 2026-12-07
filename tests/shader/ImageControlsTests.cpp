@@ -465,7 +465,7 @@ struct ImageControlFixture
         {
             std::uint32_t width, count, mode;
             float minimum, maximum, peak;
-            std::array<float, 2> padding{};
+            std::array<float, 34> padding{};  // to the shader's ten registers
         };
         const auto directConstants = CreateConstantBuffer(
             *device.device.Get(),

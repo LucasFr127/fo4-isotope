@@ -2,10 +2,12 @@
 #ifndef FO4HDR_LIVE_SETTINGS_CONSTANTS_HLSLI
 #define FO4HDR_LIVE_SETTINGS_CONSTANTS_HLSLI
 
+#include "../tonemap/SigmoidConstants.hlsli"
+
 // Slot b13 is absent from the matched Fallout 4 shader family. This buffer
 // starts with a fixed 32-byte operator prefix followed by Image/Effects controls.
 // The native renderer owns validation,
-// publication, and preservation/restoration of this complete 448-byte buffer.
+// publication, and preservation/restoration of this complete 576-byte buffer.
 cbuffer Fo4HdrToneMapConstants : register(b13)
 {
     // c0: operator/transport prefix.
@@ -108,6 +110,9 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float Fo4HdrPerHueSaturationMask;
     float Fo4HdrPerHueValueMask;
     float Fo4HdrPerHueSelectionReserved;
+
+    // c28-c35: sigmoid's per-pixel constants while it is the operator.
+    Fo4HdrSigmoidConstants Fo4HdrSigmoid;
 }
 
 #endif

@@ -113,7 +113,6 @@ void FollowHostMode(const HostHdrOutputState* answer) noexcept
         .available = g_hostedState.available.load(std::memory_order_acquire),
         .hostedHdr = g_hostedHdrActive.load(std::memory_order_acquire), .hostReportsHdr = hdr,
         .hostShowsSdr = ClassifyHostOutput(answer) == HostOutput::sdr,
-        .hdrTableRetained = RetainedCpuLut(OperatorLutTarget::hdr10) != nullptr,
         .threadCompatible = SwitchThreadCompatible(), .commitPending = SettingsCommitRequested(),
         .failed = g_replacements.sdrSubstitutionDisabled});
     auto* device = g_rendererDevice.activeDevice;
@@ -169,7 +168,7 @@ void RefreshHostedState(ID3D11DeviceContext* context) noexcept
 bool HostedHdrFollowable() noexcept
 {
     return g_hostedState.available.load(std::memory_order_acquire) &&
-        !g_replacements.sdrSubstitutionDisabled && RetainedCpuLut(OperatorLutTarget::hdr10);
+        !g_replacements.sdrSubstitutionDisabled;
 }
 
 SdrModeReason ReportedSdrModeReason() noexcept

@@ -240,10 +240,12 @@ void TestOperatorGroupLabel()
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::punchy) ==
         "OpenDRT (Umbra) Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::standard) == "AgX Settings");
+    toneMapping.draft.toneMapperParameters.sigmoidLook = SigmoidLook::smooth;
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::sigmoid, AgxLook::standard) == "Sigmoid (Smooth) Settings");
 }
 
 // A method without looks shows its only one, greyed out: Contrast for ACES 2.0,
-// Standard for GT7 and Sigmoid.
+// Standard for GT7.
 void TestOnlyLook()
 {
     TestPage toneMapping(BuildToneMappingPage);
@@ -257,7 +259,6 @@ void TestOnlyLook()
     };
     FO4HDR_CHECK(shown(ProductionToneMapperAlgorithm::aces2) == "Contrast");
     FO4HDR_CHECK(shown(ProductionToneMapperAlgorithm::gt7) == "Standard");
-    FO4HDR_CHECK(shown(ProductionToneMapperAlgorithm::sigmoid) == "Standard");
     FO4HDR_CHECK(!toneMapping.Enabled("look-unavailable"));
 }
 
@@ -544,14 +545,22 @@ void TestOpenDrtRows()
     }
 }
 
-// Both profiles list Sigmoid, and its rows, the same in both, show only while it is
-// selected. Its sliders move freely; Preserve Hue greys out, with no note, under
-// RGB Ratio, where it does nothing, and the group's Reset restores the rows.
+// Both profiles list Sigmoid and its five looks, and each look's rows, the same in
+// both, show only while it and Sigmoid are selected. Its sliders move freely;
+// Preserve Hue and the primaries rows grey out, with no note, under RGB Ratio, where
+// they do nothing, and the group's Reset restores the look's own defaults.
 void TestSigmoidRows()
 {
     using enum ProductionToneMapperAlgorithm;
-    const Ids rows{"sigmoid-color-processing", "sigmoid-contrast", "sigmoid-skew", "sigmoid-preserve-hue",
-        "sigmoid-target-black"};
+    const auto rows = [](std::string_view prefix) {
+        Ids ids;
+        for (const std::string_view suffix : {"color-processing", "contrast", "skew", "preserve-hue",
+                 "target-black", "red-attenuation", "green-attenuation", "blue-attenuation", "red-rotation",
+                 "green-rotation", "blue-rotation", "recover-purity"})
+            ids.push_back(std::string(prefix).append(suffix));
+        return ids;
+    };
+    const auto smooth = SigmoidLookSlot(SigmoidLook::smooth);
     for (const bool sdr : {false, true})
     {
         TestPage toneMapping(BuildToneMappingPage, sdr);
@@ -560,19 +569,30 @@ void TestSigmoidRows()
         FO4HDR_CHECK(std::ranges::none_of(toneMapping.RowIds("tone-mapper-settings"),
             [](const std::string& id) { return id.starts_with("sigmoid"); }));
         toneMapping.draft.productionAlgorithm = sigmoid;
-        FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings") == rows);
-        for (const auto& id : rows)
+        FO4HDR_CHECK(std::get<dmui::ChoiceSettingControl>(toneMapping.Row("sigmoid-look").control)
+                .options.size() == kSigmoidLookCount);
+        FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings") == rows("sigmoid-"));
+        for (const auto& id : rows("sigmoid-"))
         {
             const auto* slider = std::get_if<dmui::DoubleSettingControl>(&toneMapping.Row(id).control);
             FO4HDR_CHECK(toneMapping.Enabled(id) && (slider == nullptr || !slider->quantization.has_value()));
         }
-        auto& parameters = toneMapping.draft.toneMapperParameters.sigmoid;
-        parameters.colorProcessing = SigmoidColorProcessing::rgbRatio;
-        parameters.contrast = 2.0;
-        FO4HDR_CHECK(!toneMapping.Enabled("sigmoid-preserve-hue") && !toneMapping.Noted("sigmoid-preserve-hue"));
+        auto& parameters = toneMapping.draft.toneMapperParameters;
+        parameters.sigmoid.colorProcessing = SigmoidColorProcessing::rgbRatio;
+        parameters.sigmoid.contrast = 2.0;
+        for (const std::string_view suffix : {"preserve-hue", "red-attenuation", "blue-rotation", "recover-purity"})
+        {
+            const auto id = std::string("sigmoid-").append(suffix);
+            FO4HDR_CHECK(!toneMapping.Enabled(id) && !toneMapping.Noted(id));
+        }
         FO4HDR_CHECK(toneMapping.Enabled("sigmoid-target-black"));
         toneMapping.PressReset("tone-mapper-settings");
-        FO4HDR_CHECK(parameters == SigmoidParameters{});
+        FO4HDR_CHECK(parameters.sigmoid == SigmoidParameters{});
+        parameters.sigmoidLook = SigmoidLook::smooth;
+        FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings") == rows("sigmoid-smooth-"));
+        parameters.sigmoidLooks[smooth].attenuationPercent[2] = 30.0;
+        toneMapping.PressReset("tone-mapper-settings");
+        FO4HDR_CHECK(parameters.sigmoidLooks[smooth] == kDefaultSigmoidLooks[smooth]);
     }
 }
 
@@ -740,8 +760,9 @@ void TestToneMappingResetAllOtherOperators()
     FO4HDR_CHECK(parameters.acesShadowLift == 0.2);
 }
 
-// Reset all with Sigmoid restores only its settings and, in SDR, its own Weather
-// Response, which shows only while it is selected.
+// Reset all with Sigmoid restores only its settings, the look and every look's
+// settings included, and, in SDR, its own Weather Response, which shows only while
+// it is selected.
 void TestSigmoidResetAll()
 {
     using enum ProductionToneMapperAlgorithm;
@@ -751,16 +772,19 @@ void TestSigmoidResetAll()
         auto& parameters = page.draft.toneMapperParameters;
         page.draft.productionAlgorithm = sigmoid;
         parameters.sigmoid = {SigmoidColorProcessing::rgbRatio, 2.0, -0.5, 50.0, 0.0};
+        parameters.sigmoidLook = SigmoidLook::smooth;
+        parameters.sigmoidLooks[SigmoidLookSlot(SigmoidLook::reinhard)].recoverPurityPercent = 40.0;
         parameters.openDrtContrast = 1.2;
         if (sdr)
         {
             OperatorWeatherResponse(page.draft, sigmoid) = false;
             FO4HDR_CHECK((page.RowIds("tone-mapper") ==
-                Ids{"method", "look-unavailable", "sdr-weather-response-sigmoid"}));
+                Ids{"method", "sigmoid-look", "sdr-weather-response-sigmoid"}));
         }
         page.ResetAll();
-        FO4HDR_CHECK(page.draft.productionAlgorithm == sigmoid);
-        FO4HDR_CHECK(parameters.sigmoid == SigmoidParameters{} && parameters.openDrtContrast == 1.2);
+        FO4HDR_CHECK(page.draft.productionAlgorithm == sigmoid && parameters.sigmoidLook == SigmoidLook::standard);
+        FO4HDR_CHECK(parameters.sigmoid == SigmoidParameters{} && parameters.sigmoidLooks == kDefaultSigmoidLooks);
+        FO4HDR_CHECK(parameters.openDrtContrast == 1.2);
         FO4HDR_CHECK(!sdr || OperatorWeatherResponse(page.draft, sigmoid));
     }
 }

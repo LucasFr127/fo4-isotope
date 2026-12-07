@@ -224,8 +224,7 @@ void TestSdrShaperWeights()
         Weights{ProductionToneMapperAlgorithm::agX, 0.9, 0.9},
         Weights{ProductionToneMapperAlgorithm::gt7, 0.6, 0.6},
         Weights{ProductionToneMapperAlgorithm::openDrt, 0.8, 0.8},
-        Weights{ProductionToneMapperAlgorithm::spektrafilm, 0.45, 0.25},
-        Weights{ProductionToneMapperAlgorithm::sigmoid, 0.5, 0.5}};
+        Weights{ProductionToneMapperAlgorithm::spektrafilm, 0.45, 0.25}};
     for (const auto& [algorithm, sdr, hdr] : cases)
     {
         const auto logSpan = std::log2(kOperatorLutSceneMaximum + OperatorLutInputOffset(algorithm)) + 16.0;
@@ -282,13 +281,10 @@ void RunSdrOperatorLutTests()
     const auto punchyLut = BuildSdrOperatorLut(ProductionToneMapperAlgorithm::agX, punchy);
     FO4HDR_CHECK(punchyLut.IsValid());
     if (punchyLut.IsValid()) CheckSdrNeutral(punchyLut);
-    // OpenDRT and sigmoid lift black too; their tables meet the same neutral bounds.
-    for (const auto algorithm : {ProductionToneMapperAlgorithm::openDrt, ProductionToneMapperAlgorithm::sigmoid})
-    {
-        const auto lut = BuildSdrOperatorLut(algorithm);
-        FO4HDR_CHECK(lut.IsValid());
-        if (lut.IsValid()) CheckSdrNeutral(lut);
-    }
+    // OpenDRT lifts black too; its table meets the same neutral bounds.
+    const auto openDrtLut = BuildSdrOperatorLut(ProductionToneMapperAlgorithm::openDrt);
+    FO4HDR_CHECK(openDrtLut.IsValid());
+    if (openDrtLut.IsValid()) CheckSdrNeutral(openDrtLut);
 }
 
 }  // namespace fo4hdr::tests

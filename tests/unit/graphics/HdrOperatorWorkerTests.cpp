@@ -2,6 +2,7 @@
 
 #include "../UnitTestSuite.hpp"
 
+#include "OperatorConstants.hpp"
 #include "OperatorLutLattice.hpp"
 #include "OperatorLutWorker.hpp"
 #include "TestHarness.hpp"
@@ -16,8 +17,7 @@ void TestOperatorParameterMatching(const OperatorLutBuildRequest& desired)
              ProductionToneMapperAlgorithm::aces2,
              ProductionToneMapperAlgorithm::agX,
              ProductionToneMapperAlgorithm::gt7,
-             ProductionToneMapperAlgorithm::openDrt,
-             ProductionToneMapperAlgorithm::sigmoid})
+             ProductionToneMapperAlgorithm::openDrt})
     {
         auto parameterDesired = desired;
         parameterDesired.algorithm = algorithm;
@@ -40,10 +40,6 @@ void TestOperatorParameterMatching(const OperatorLutBuildRequest& desired)
             break;
         case ProductionToneMapperAlgorithm::openDrt:
             selectedMismatch.toneMapperParameters.openDrtShadowToe = 0.05;
-            inactiveMismatch.toneMapperParameters.gt7ToeStrength = 1.5;
-            break;
-        case ProductionToneMapperAlgorithm::sigmoid:
-            selectedMismatch.toneMapperParameters.sigmoid.contrast = 2.0;
             inactiveMismatch.toneMapperParameters.gt7ToeStrength = 1.5;
             break;
         }
@@ -325,6 +321,42 @@ void TestGradeShareKeepsTable()
     full.spektrafilmGradeSharePercent = 100.0;
     for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr})
         FO4HDR_CHECK(OperatorLutContentMatches(OperatorLutKeyFor(halved, target), OperatorLutKeyFor(full, target)));
+}
+
+// The sigmoid lanes of b13, as the constants they carry.
+[[nodiscard]] SigmoidShaderConstants SigmoidLanes(const OperatorConstants& lanes) noexcept
+{
+    return {lanes.sigmoidCurve0, lanes.sigmoidCurve1, lanes.sigmoidBaseToRendering, lanes.sigmoidRenderingToBase};
+}
+
+// One profile's lanes at one look: that look's constants, at a headroom of 1 in SDR.
+void CheckSigmoidLanes(SigmoidLook look, bool sdr)
+{
+    auto values = sdr ? DefaultSdrSettings() : HdrSettings{};
+    values.productionAlgorithm = ProductionToneMapperAlgorithm::sigmoid;
+    values.toneMapperParameters.sigmoidLook = look;
+    OperatorConstants lanes{};
+    const auto expected = sdr ? ComputeSdrSigmoidShaderConstants(values.toneMapperParameters) :
+        ComputeSigmoidShaderConstants(values.displayPeakNits, values.toneMapperParameters);
+    FO4HDR_CHECK(ApplySigmoidLanes(values, sdr, lanes) && expected.has_value());
+    FO4HDR_CHECK(expected && SigmoidLanes(lanes) == *expected);
+}
+
+// Sigmoid runs per pixel: the renderer's b13 lanes carry the selected look's
+// constants, another operator leaves them at their defaults, and settings sigmoid
+// rejects publish nothing.
+void TestSigmoidOperatorLanes()
+{
+    for (const auto look : {SigmoidLook::standard, SigmoidLook::smooth})
+        for (const bool sdr : {false, true}) CheckSigmoidLanes(look, sdr);
+    const auto defaults = SigmoidLanes(OperatorConstants{});
+    HdrSettings other{};
+    other.productionAlgorithm = ProductionToneMapperAlgorithm::openDrt;
+    OperatorConstants untouched{};
+    FO4HDR_CHECK(ApplySigmoidLanes(other, false, untouched) && SigmoidLanes(untouched) == defaults);
+    other.productionAlgorithm = ProductionToneMapperAlgorithm::sigmoid;
+    other.toneMapperParameters.sigmoid.contrast = kMaximumSigmoidContrast + 1.0;
+    FO4HDR_CHECK(!ApplySigmoidLanes(other, false, untouched) && SigmoidLanes(untouched) == defaults);
 }
 
 // An AgX look's table publishes only at that look's own edge, not at Standard's.

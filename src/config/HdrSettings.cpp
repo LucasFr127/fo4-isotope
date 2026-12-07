@@ -449,14 +449,35 @@ bool ValidateAces2Parameters(const ToneMapperParameters& parameters) noexcept
         InRange(parameters.acesShadowLift, kMinimumAcesShadowLift, kMaximumAcesShadowLift);
 }
 
-bool ValidateSigmoidParameters(const SigmoidParameters& parameters) noexcept
+bool ValidateSigmoidPrimaries(const SigmoidParameters& parameters) noexcept
+{
+    const auto attenuation = [](double value) noexcept {
+        return InRange(value, 0.0, kMaximumSigmoidAttenuationPercent);
+    };
+    const auto rotation = [](double value) noexcept {
+        return WithinMagnitude(value, kMaximumSigmoidRotationDegrees);
+    };
+    return std::ranges::all_of(parameters.attenuationPercent, attenuation) &&
+        std::ranges::all_of(parameters.rotationDegrees, rotation) &&
+        InRange(parameters.recoverPurityPercent, 0.0, kMaximumSigmoidRecoverPurityPercent);
+}
+
+bool ValidateSigmoidLook(const SigmoidParameters& parameters) noexcept
 {
     return (parameters.colorProcessing == SigmoidColorProcessing::perChannel ||
                parameters.colorProcessing == SigmoidColorProcessing::rgbRatio) &&
         InRange(parameters.contrast, kMinimumSigmoidContrast, kMaximumSigmoidContrast) &&
-        InRange(parameters.skew, -kMaximumSigmoidSkew, kMaximumSigmoidSkew) &&
+        WithinMagnitude(parameters.skew, kMaximumSigmoidSkew) &&
         InRange(parameters.preserveHuePercent, 0.0, kMaximumSigmoidPreserveHuePercent) &&
-        InRange(parameters.targetBlack, 0.0, kMaximumSigmoidTargetBlack);
+        InRange(parameters.targetBlack, 0.0, kMaximumSigmoidTargetBlack) && ValidateSigmoidPrimaries(parameters);
+}
+
+// Every look's settings stay valid, selected or not.
+bool ValidateSigmoidParameters(const ToneMapperParameters& parameters) noexcept
+{
+    return static_cast<std::size_t>(parameters.sigmoidLook) < kSigmoidLookCount &&
+        ValidateSigmoidLook(parameters.sigmoid) &&
+        std::ranges::all_of(parameters.sigmoidLooks, ValidateSigmoidLook);
 }
 
 }  // namespace
@@ -485,7 +506,7 @@ bool ValidateToneMapperParameters(
     case ProductionToneMapperAlgorithm::spektrafilm:
         return ValidateSpektrafilmParameters(parameters.spektrafilm);
     case ProductionToneMapperAlgorithm::sigmoid:
-        return ValidateSigmoidParameters(parameters.sigmoid);
+        return ValidateSigmoidParameters(parameters);
     default:
         return false;
     }
@@ -530,6 +551,8 @@ HdrSettingsValidationError ValidateToneMappers(
         return HdrSettingsValidationError::unsupportedAgxLook;
     if (!IsSelectableOpenDrtLook(settings.toneMapperParameters.openDrtLook, sdrProfile))
         return HdrSettingsValidationError::unsupportedOpenDrtLook;
+    if (!IsSelectableSigmoidLook(settings.toneMapperParameters.sigmoidLook, sdrProfile))
+        return HdrSettingsValidationError::unsupportedSigmoidLook;
     // Every operator's settings stay valid, including those not selected.
     const auto validParameters = [&settings, sdrProfile](auto algorithm) {
         const auto& parameters = settings.toneMapperParameters;

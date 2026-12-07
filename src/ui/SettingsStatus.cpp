@@ -175,16 +175,21 @@ const char* SettingsOperatorDisplayName(ProductionToneMapperAlgorithm algorithm)
 }
 
 const char* SettingsOperatorDisplayName(ProductionToneMapperAlgorithm algorithm,
-    AgxLook look, OpenDrtLook openDrtLook) noexcept
+    AgxLook look, OpenDrtLook openDrtLook, SigmoidLook sigmoidLook) noexcept
 {
     constexpr std::array<const char*, kOpenDrtLookCount> openDrtNames{"OpenDRT",
         "OpenDRT (Arriba)", "OpenDRT (Sylvan)", "OpenDRT (Colorful)", "OpenDRT (Aery)",
         "OpenDRT (Dystopic)", "OpenDRT (Umbra)"};
+    constexpr std::array<const char*, kSigmoidLookCount> sigmoidNames{"Sigmoid",
+        "Sigmoid (ACES 100-nit Like)", "Sigmoid (Neutral Gray)", "Sigmoid (Reinhard)", "Sigmoid (Smooth)"};
     const auto openDrtIndex = static_cast<std::size_t>(openDrtLook);
+    const auto sigmoidIndex = static_cast<std::size_t>(sigmoidLook);
     if (algorithm == ProductionToneMapperAlgorithm::agX && look == AgxLook::punchy)
         return "AgX (Punchy)";
     if (algorithm == ProductionToneMapperAlgorithm::openDrt && openDrtIndex < openDrtNames.size())
         return openDrtNames[openDrtIndex];
+    if (algorithm == ProductionToneMapperAlgorithm::sigmoid && sigmoidIndex < sigmoidNames.size())
+        return sigmoidNames[sigmoidIndex];
     return SettingsOperatorDisplayName(algorithm);
 }
 

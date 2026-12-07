@@ -25,7 +25,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "agx-look-recommendations",
     "opendrt-look-recommendations",
     "spektrafilm-pair-recommendations",
-    "sigmoid-recommendations",
+    "sigmoid-operator",
     "context-query-safety",
 #if !defined(FO4HDR_DISABLE_FRAME_TRACE)
     "frame-trace",
@@ -51,7 +51,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
 // LUT-size qualification runs; --operator limits them to one operator's tables, and
 // --film and --print spektrafilm's to one film's or print's pairs.
 using QualificationRun = int (*)(ID3D11Device&, ID3D11DeviceContext&, const QualificationScope&);
-constexpr std::array<std::pair<std::string_view, QualificationRun>, 8> kQualificationRuns{{
+constexpr std::array<std::pair<std::string_view, QualificationRun>, 7> kQualificationRuns{{
     {"sdr-operator-recommendations", SweepSdrOperatorRecommendations},
     {"operator-lut-edges", [](ID3D11Device&, ID3D11DeviceContext&, const QualificationScope& scope) {
         return SearchOperatorLutEdges(scope);
@@ -60,8 +60,7 @@ constexpr std::array<std::pair<std::string_view, QualificationRun>, 8> kQualific
     {"hdr-operator-recommendations", SweepHdrOperatorRecommendations},
     {"agx-look-recommendations", SweepAgxLookRecommendations},
     {"opendrt-look-recommendations", SweepOpenDrtLookRecommendations},
-    {"spektrafilm-pair-recommendations", SweepSpektrafilmPairRecommendations},
-    {"sigmoid-recommendations", SweepSigmoidRecommendations}}};
+    {"spektrafilm-pair-recommendations", SweepSpektrafilmPairRecommendations}}};
 
 // Each look sweep and the operator whose tables it holds.
 struct LookSweep
@@ -71,8 +70,7 @@ struct LookSweep
 };
 constexpr std::array kLookSweeps{LookSweep{"agx-look-recommendations", "AgX"},
     LookSweep{"opendrt-look-recommendations", "OpenDRT"},
-    LookSweep{"spektrafilm-pair-recommendations", "spektrafilm"},
-    LookSweep{"sigmoid-recommendations", "Sigmoid"}};
+    LookSweep{"spektrafilm-pair-recommendations", "spektrafilm"}};
 
 const char* SectionOutcome(int failuresBefore, int skipsBefore)
 {
@@ -145,6 +143,7 @@ struct ShippingShaderRun
             g_failures += VerifyOperatorLutSampling(
                 *device.device.Get(), *device.context.Get(), false);
         });
+        RunSection(options.filter, "sigmoid-operator", [&] { VerifySigmoidOperator(device); });
         RunQualification(device);
         RunSection(options.filter, "context-query-safety", VerifyContextQuerySafety);
         RunSection(options.filter, "module-exports", VerifyLoadedModuleExports);

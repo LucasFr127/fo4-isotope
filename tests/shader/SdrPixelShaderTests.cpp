@@ -156,6 +156,8 @@ struct SdrToneMapFixture
         // A chain of image controls the settings' lanes carry, in place of the
         // slope, Shadows, Contrast and Blacks model.
         const ImageControlChain* chain{};
+        // Sigmoid, which runs per pixel from the settings' lanes instead of a table.
+        const fo4hdr::SigmoidTransform* sigmoid{};
     };
 
     void Run(const Case& test)
@@ -205,11 +207,22 @@ struct SdrToneMapFixture
             const auto hues = fo4hdr::ApplyPerHue({exposed[0], exposed[1], exposed[2]}, *test.perHue);
             exposed = {hues.red, hues.green, hues.blue};
         }
+        if (test.sigmoid != nullptr) return VanillaFilter(SdrSigmoid(*test.sigmoid, exposed), cb2, finalAffine);
         if (test.lut == nullptr) return VanillaFilter(VanillaToneCurve(exposed, cb2), cb2, finalAffine);
         // The operator takes the exposed value without the curve's exposure bias.
         const auto mapped = fo4hdr::test::SampleOperatorLut(*test.lut,
             {exposed[0], exposed[1], exposed[2]});
         return VanillaFilter({mapped.red, mapped.green, mapped.blue}, cb2, finalAffine);
+    }
+
+    // Sigmoid's SDR output: BT.709 at its 203-nit white, clamped as the shader does.
+    [[nodiscard]] static NativeGradeRgb SdrSigmoid(const fo4hdr::SigmoidTransform& sigmoid,
+        const NativeGradeRgb& exposed)
+    {
+        const auto bt709 = fo4hdr::ConvertBt2020ToBt709(
+            fo4hdr::EvaluateSigmoidNits(sigmoid, {exposed[0], exposed[1], exposed[2]}));
+        const auto white = [](double value) { return std::clamp(value / fo4hdr::kSigmoidSdrPeakNits, 0.0, 1.0); };
+        return {white(bt709.red), white(bt709.green), white(bt709.blue)};
     }
 
     // The image controls before Per Hue. Color Balance's slope comes first, as in the
@@ -244,23 +257,21 @@ struct SdrToneMapFixture
     case Algorithm::gt7: constants.productionMode = 3U; break;
     case Algorithm::openDrt: constants.productionMode = 4U; break;
     case Algorithm::spektrafilm: constants.productionMode = 5U; break;
-    case Algorithm::sigmoid: constants.productionMode = 6U; break;
     default: break;
     }
     constants.displayPeakNits = static_cast<float>(lut.displayPeakNits);
     return constants;
 }
 
-// Modes 1-6 replace the curve with the operator's SDR table; the filter still
-// follows, and the depth-mask bypass still skips both.
+// Modes 1-5 replace the curve with the operator's SDR table and mode 6 with sigmoid
+// per pixel; the filter still follows, and the depth-mask bypass still skips both.
 void VerifySdrOperatorPixels(SdrToneMapFixture& fixture, ID3D11Device& d3d)
 {
     using Algorithm = fo4hdr::ProductionToneMapperAlgorithm;
     for (const auto [algorithm, label] : {std::pair{Algorithm::aces2, "ACES2 operator"},
              std::pair{Algorithm::agX, "AgX operator"}, std::pair{Algorithm::gt7, "GT7 operator"},
              std::pair{Algorithm::openDrt, "OpenDRT operator"},
-             std::pair{Algorithm::spektrafilm, "spektrafilm operator"},
-             std::pair{Algorithm::sigmoid, "Sigmoid operator"}})
+             std::pair{Algorithm::spektrafilm, "spektrafilm operator"}})
     {
         const auto lut = fo4hdr::BuildSdrOperatorLut(algorithm);
         FO4HDR_WARP_CHECK(lut.IsValid());
@@ -270,6 +281,15 @@ void VerifySdrOperatorPixels(SdrToneMapFixture& fixture, ID3D11Device& d3d)
         fixture.Run({label, constants, 0.02F, false, &lut, table.srv.Get()});
         fixture.Run({"operator bypass", constants, 0.02F, true, &lut, table.srv.Get()});
     }
+    // The harness fits sigmoid's SDR lanes while the peak lane carries its white.
+    const auto sigmoid = fo4hdr::CreateSdrSigmoidTransform();
+    FO4HDR_WARP_CHECK(sigmoid != nullptr);
+    if (sigmoid == nullptr) return;
+    auto constants = NeutralSdrConstants();
+    constants.productionMode = 6U;
+    constants.displayPeakNits = static_cast<float>(fo4hdr::kSigmoidSdrPeakNits);
+    fixture.Run({"Sigmoid operator", constants, 0.02F, false, nullptr, nullptr, nullptr, nullptr, sigmoid.get()});
+    fixture.Run({"operator bypass", constants, 0.02F, true, nullptr, nullptr, nullptr, nullptr, sigmoid.get()});
 }
 
 void VerifySdrToneMapPixelShaders(Device& device, ID3D11VertexShader* vertexShader,

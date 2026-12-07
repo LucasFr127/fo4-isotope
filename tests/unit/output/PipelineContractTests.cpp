@@ -323,9 +323,8 @@ void TestHostedHdrDecision()
 void TestHostedSwitch()
 {
     using enum HostedSwitch;
-    // SDR mode facing a host that now reports HDR, with the HDR table retained.
-    const HostedSwitchInputs toHdrReady{.available = true, .hostReportsHdr = true,
-        .hdrTableRetained = true, .threadCompatible = true};
+    // SDR mode facing a host that now reports HDR.
+    const HostedSwitchInputs toHdrReady{.available = true, .hostReportsHdr = true, .threadCompatible = true};
     FO4HDR_CHECK(DecideHostedSwitch(toHdrReady) == toHdr);
     const auto with = [&](bool HostedSwitchInputs::* flag, bool value) {
         auto inputs = toHdrReady;
@@ -334,7 +333,6 @@ void TestHostedSwitch()
     };
     FO4HDR_CHECK(with(&HostedSwitchInputs::available, false) == hold);
     FO4HDR_CHECK(with(&HostedSwitchInputs::hostReportsHdr, false) == hold);
-    FO4HDR_CHECK(with(&HostedSwitchInputs::hdrTableRetained, false) == hold);
     FO4HDR_CHECK(with(&HostedSwitchInputs::threadCompatible, false) == hold);
     FO4HDR_CHECK(with(&HostedSwitchInputs::commitPending, true) == hold);
     FO4HDR_CHECK(with(&HostedSwitchInputs::failed, true) == hold);

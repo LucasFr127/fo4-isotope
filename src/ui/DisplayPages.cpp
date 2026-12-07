@@ -288,7 +288,7 @@ void LabelToneMapperSettings(dmui::SettingsPage& page, char32_t settingsGlyph, c
         std::snprintf(label.data(), label.size(), "HDR");
     else
         std::snprintf(label.data(), label.size(), "%s Settings", SettingsOperatorDisplayName(
-            draft.productionAlgorithm, parameters.agxLook, parameters.openDrtLook));
+            draft.productionAlgorithm, parameters.agxLook, parameters.openDrtLook, parameters.sigmoidLook));
     for (auto& group : page.groups)
     {
         if (group.id != "tone-mapper-settings") continue;
@@ -670,64 +670,6 @@ void AddSpektrafilmSections(SettingsPageBuilder& page)
     }
 }
 
-// One of sigmoid's sliders.
-struct SigmoidControl
-{
-    FieldText text;
-    double& (*value)(SigmoidParameters&) noexcept;
-    SliderRange range;
-    // Greys the row out while it returns false; null keeps the row enabled.
-    bool (*applies)() noexcept{};
-};
-
-[[nodiscard]] bool SigmoidPerChannel() noexcept
-{
-    return Draft().toneMapperParameters.sigmoid.colorProcessing == SigmoidColorProcessing::perChannel;
-}
-
-constexpr std::array<SigmoidControl, 4> kSigmoidControls{{
-    {{"sigmoid-contrast", "Contrast", "Slope of the curve around middle gray."},
-        [](SigmoidParameters& p) noexcept -> double& { return p.contrast; },
-        {kMinimumSigmoidContrast, kMaximumSigmoidContrast, "%.2f"}},
-    {{"sigmoid-skew", "Skew",
-        "Moves contrast between shadows and highlights: below 0 adds it to the shadows, above 0 to the highlights."},
-        [](SigmoidParameters& p) noexcept -> double& { return p.skew; },
-        {-kMaximumSigmoidSkew, kMaximumSigmoidSkew, "%.2f"}},
-    {{"sigmoid-preserve-hue", "Preserve Hue",
-        "How much of each color's hue the per-channel curve keeps. Per Channel only."},
-        [](SigmoidParameters& p) noexcept -> double& { return p.preserveHuePercent; },
-        {0.0, kMaximumSigmoidPreserveHuePercent, "%.0f%%"}, SigmoidPerChannel},
-    {{"sigmoid-target-black", "Target Black", "Brightness of black, as a share of white."},
-        [](SigmoidParameters& p) noexcept -> double& { return p.targetBlack; },
-        {0.0, kMaximumSigmoidTargetBlack, "%.4f%%", 0.01}},
-}};
-
-// sigmoid's Color Processing, Per Channel first.
-constexpr std::array<ChoiceEntry<SigmoidColorProcessing>, kSigmoidColorProcessingCount> kSigmoidColorProcessing{{
-    {SigmoidColorProcessing::perChannel, "per-channel", "Per Channel"},
-    {SigmoidColorProcessing::rgbRatio, "rgb-ratio", "RGB Ratio"}}};
-
-// sigmoid's rows, shown only while it is selected.
-void AddSigmoidSettings(SettingsPageBuilder& page)
-{
-    const auto selected = [] { return Draft().productionAlgorithm == sigmoid; };
-    page.Choice<SigmoidColorProcessing>({"sigmoid-color-processing", "Color Processing",
-        "Per Channel shapes each color channel, then restores hue; RGB Ratio shapes their mean and "
-        "keeps their ratios."},
-        [](HdrSettings& settings) -> SigmoidColorProcessing& {
-            return settings.toneMapperParameters.sigmoid.colorProcessing;
-        }, kSigmoidColorProcessing).isVisible = selected;
-    for (const auto& control : kSigmoidControls)
-    {
-        auto& setting = page.Number(control.text, control.range,
-            [value = control.value](HdrSettings& settings) -> double& {
-                return value(settings.toneMapperParameters.sigmoid);
-            });
-        setting.isVisible = selected;
-        if (control.applies != nullptr) setting.isEnabled = control.applies;
-    }
-}
-
 // SDR lists the game's curve and each qualified operator; HDR has no native curve.
 constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 7> kToneMappers{{
     {native, "vanilla", "Vanilla"}, {aces2, "aces2", "ACES 2.0"},
@@ -798,10 +740,14 @@ constexpr auto kHdrAgxLooks = SelectableLooks(kAgxLooks, IsSelectableAgxLook, fa
 constexpr auto kSdrAgxLooks = SelectableLooks(kAgxLooks, IsSelectableAgxLook, true);
 constexpr auto kHdrOpenDrtLooks = SelectableLooks(kOpenDrtLooks, IsSelectableOpenDrtLook, false);
 constexpr auto kSdrOpenDrtLooks = SelectableLooks(kOpenDrtLooks, IsSelectableOpenDrtLook, true);
+constexpr auto kHdrSigmoidLooks = SelectableLooks(kSigmoidLooks, IsSelectableSigmoidLook, false);
+constexpr auto kSdrSigmoidLooks = SelectableLooks(kSigmoidLooks, IsSelectableSigmoidLook, true);
 static_assert(kHdrAgxLooks.entries[0].value == AgxLook::standard &&
     kSdrAgxLooks.entries[0].value == AgxLook::standard &&
     kHdrOpenDrtLooks.entries[0].value == OpenDrtLook::standard &&
-    kSdrOpenDrtLooks.entries[0].value == OpenDrtLook::standard);
+    kSdrOpenDrtLooks.entries[0].value == OpenDrtLook::standard &&
+    kHdrSigmoidLooks.entries[0].value == SigmoidLook::standard &&
+    kSdrSigmoidLooks.entries[0].value == SigmoidLook::standard);
 
 // A method's Look shows while that method is selected and is greyed out while it
 // has no other look.
@@ -811,7 +757,7 @@ void ShowLookFor(dmui::SettingDescriptor& look, ProductionToneMapperAlgorithm al
     look.isEnabled = [count] { return count > 1; };
 }
 
-// AgX's and OpenDRT's Look rows.
+// AgX's, OpenDRT's and sigmoid's Look rows.
 void AddLooks(SettingsPageBuilder& page)
 {
     const auto& agx = page.Sdr() ? kSdrAgxLooks : kHdrAgxLooks;
@@ -822,6 +768,10 @@ void AddLooks(SettingsPageBuilder& page)
     ShowLookFor(page.Choice<OpenDrtLook>({"opendrt-look", "Look", kLookDescription},
         [](HdrSettings& settings) -> OpenDrtLook& { return settings.toneMapperParameters.openDrtLook; },
         looks.Offered()), openDrt, looks.count);
+    const auto& sigmoidLooks = page.Sdr() ? kSdrSigmoidLooks : kHdrSigmoidLooks;
+    ShowLookFor(page.Choice<SigmoidLook>({"sigmoid-look", "Look", kLookDescription},
+        [](HdrSettings& settings) -> SigmoidLook& { return settings.toneMapperParameters.sigmoidLook; },
+        sigmoidLooks.Offered()), sigmoid, sigmoidLooks.count);
 }
 
 // The one look of a method without others: ACES 2.0's contrast look, else Standard.
@@ -842,7 +792,7 @@ void AddUnavailableLook(SettingsPageBuilder& page)
     setting.binding = dmui::BindSetting(OnlyLook, [](std::string) { return OnlyLook(); });
     setting.isVisible = [] {
         const auto algorithm = Draft().productionAlgorithm;
-        return algorithm != agX && algorithm != openDrt && algorithm != spektrafilm;
+        return algorithm != agX && algorithm != openDrt && algorithm != spektrafilm && algorithm != sigmoid;
     };
     setting.isEnabled = [] { return false; };
     setting.isModified = [] { return false; };
@@ -952,6 +902,8 @@ void ResetSelectedToneMapper(const HdrSettings& defaults)
         break;
     case sigmoid:
         parameters.sigmoid = initial.sigmoid;
+        parameters.sigmoidLook = initial.sigmoidLook;
+        parameters.sigmoidLooks = initial.sigmoidLooks;
         break;
     case native:
         return;

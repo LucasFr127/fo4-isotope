@@ -43,8 +43,8 @@ void ClearLatchedModes() noexcept;
 // Once per Present in a hosted session: switches between hosted HDR and SDR mode
 // with the host's live HDR setting when available, and follows its paper white.
 void RefreshHostedState(ID3D11DeviceContext*) noexcept;
-// Present thread only: the session can still switch to hosted HDR, since a failed
-// build or a missing HDR table holds it.
+// Present thread only: whether the session can still switch to hosted HDR, which a
+// failed build, publish or draw rules out.
 [[nodiscard]] bool HostedHdrFollowable() noexcept;
 // The latched SDR mode reason, or the reason SDR mode yields while the host shows HDR.
 [[nodiscard]] SdrModeReason ReportedSdrModeReason() noexcept;

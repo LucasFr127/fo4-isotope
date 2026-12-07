@@ -282,8 +282,16 @@ function Assert-Fo4HdrOpenDrtAuthority {
         "OpenDRT v1.1.0, written by Jed Smith", "https://github.com/jedypod/open-display-transform")
 }
 
-# darktable's sigmoid, the GPL source of the sigmoid tone mapper.
+# darktable's sigmoid and its primaries helpers, the GPL sources of the sigmoid tone
+# mapper.
 function Assert-Fo4HdrDarktableSigmoidAuthority {
+    $files = @(
+        @{ Path = "src/iop/sigmoid.c"
+            Sha256 = "604f64efc7d8f1af29145fcdcbd8bc43c200ef0d956e03030fe366df66029cd2" },
+        @{ Path = "src/common/custom_primaries.c"
+            Sha256 = "f20becf0c57c5bcb27188af8b8a1b9cb1a6786468171d6425ef094658edfb866" },
+        @{ Path = "src/common/colorspaces.c"
+            Sha256 = "6321a48a761c690ca5b4165da0c57e8cc0ff1455e70b7006a657627019efd9b0" })
     Assert-Fo4HdrPinnedAdaptation "darktable sigmoid" $lock.darktableSigmoid ([ordered]@{
             status = "adapted"
             sourceRepository = "https://github.com/darktable-org/darktable.git"
@@ -291,11 +299,8 @@ function Assert-Fo4HdrDarktableSigmoidAuthority {
             license = "GPL-3.0-only"
             licensePath = "LICENSE"
             licenseSha256 = "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
-        }) @(
-        @{ Path = "src/iop/sigmoid.c"
-            Sha256 = "604f64efc7d8f1af29145fcdcbd8bc43c200ef0d956e03030fe366df66029cd2" })
-    Assert-Fo4HdrNoticeIdentities "darktable sigmoid" @(
-        "src/iop/sigmoid.c", "https://github.com/darktable-org/darktable")
+        }) $files
+    Assert-Fo4HdrNoticeIdentities "darktable sigmoid" (@($files.Path) + "https://github.com/darktable-org/darktable")
 }
 
 # spektrafilm's chain: its pin, license texts and adapted modules.

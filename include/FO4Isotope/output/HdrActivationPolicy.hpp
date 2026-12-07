@@ -218,8 +218,6 @@ struct HostedSwitchInputs
     bool hostReportsHdr{};
     // The host shows SDR, which SDR mode needs.
     bool hostShowsSdr{};
-    // The HDR operators have no native curve, so hosted HDR needs its retained table.
-    bool hdrTableRetained{};
     // Qualified draws ran only on the Present thread, where the settings menu commits.
     bool threadCompatible{};
     // A requested settings commit belongs to the profile it was made in.

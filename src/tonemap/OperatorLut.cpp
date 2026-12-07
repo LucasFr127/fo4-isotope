@@ -10,7 +10,6 @@
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/OpenDrt.hpp"
-#include "FO4Isotope/tonemap/Sigmoid.hpp"
 
 #include <Windows.h>
 
@@ -128,13 +127,6 @@ namespace {
         CreateSpektrafilmTransform(data.displayPeakNits, data.toneMapperParameters);
 }
 
-[[nodiscard]] SigmoidTransformHandle PrepareSigmoid(const OperatorLutData& data) noexcept
-{
-    return data.target == OperatorLutTarget::sdr ?
-        CreateSdrSigmoidTransform(data.toneMapperParameters) :
-        CreateSigmoidTransform(data.displayPeakNits, data.toneMapperParameters);
-}
-
 struct PreparedOperator
 {
     explicit PreparedOperator(const OperatorLutData& data) noexcept :
@@ -149,9 +141,7 @@ struct PreparedOperator
         openDrt(algorithm == ProductionToneMapperAlgorithm::openDrt ?
             PrepareOpenDrt(data) : OpenDrtTransformHandle{}),
         spektrafilm(algorithm == ProductionToneMapperAlgorithm::spektrafilm ?
-            PrepareSpektrafilm(data) : SpektrafilmTransformHandle{}),
-        sigmoid(algorithm == ProductionToneMapperAlgorithm::sigmoid ?
-            PrepareSigmoid(data) : SigmoidTransformHandle{})
+            PrepareSpektrafilm(data) : SpektrafilmTransformHandle{})
     {}
 
     ProductionToneMapperAlgorithm algorithm;
@@ -162,7 +152,6 @@ struct PreparedOperator
     Gt7TransformHandle gt7;
     OpenDrtTransformHandle openDrt;
     SpektrafilmTransformHandle spektrafilm;
-    SigmoidTransformHandle sigmoid;
 
     [[nodiscard]] bool IsValid() const noexcept
     {
@@ -173,7 +162,6 @@ struct PreparedOperator
         case ProductionToneMapperAlgorithm::gt7: return gt7 != nullptr;
         case ProductionToneMapperAlgorithm::openDrt: return openDrt != nullptr;
         case ProductionToneMapperAlgorithm::spektrafilm: return spektrafilm != nullptr;
-        case ProductionToneMapperAlgorithm::sigmoid: return sigmoid != nullptr;
         }
         return false;
     }
@@ -188,12 +176,11 @@ struct PreparedOperator
         if (gt7 != nullptr) return EvaluateGt7LutNits(*gt7, sceneLinear);
         if (openDrt != nullptr) return EvaluateOpenDrtLutNits(*openDrt, sceneLinear);
         if (spektrafilm != nullptr) return EvaluateSpektrafilmLutNits(*spektrafilm, sceneLinear);
-        if (sigmoid != nullptr) return EvaluateSigmoidLutNits(*sigmoid, sceneLinear);
         return {};
     }
 
-    // ACES2's, OpenDRT's and spektrafilm's SDR transforms already emit Rec.709; AgX,
-    // GT7 and sigmoid emit BT.2020.
+    // ACES2's, OpenDRT's and spektrafilm's SDR transforms already emit Rec.709; every
+    // other operator emits BT.2020.
     [[nodiscard]] LinearRgb Evaluate(LinearRgb sceneLinear) const noexcept
     {
         const auto nits = EvaluateNits(sceneLinear);
@@ -220,8 +207,7 @@ struct PreparedOperator
         algorithm == ProductionToneMapperAlgorithm::agX ||
         algorithm == ProductionToneMapperAlgorithm::gt7 ||
         algorithm == ProductionToneMapperAlgorithm::openDrt ||
-        algorithm == ProductionToneMapperAlgorithm::spektrafilm ||
-        algorithm == ProductionToneMapperAlgorithm::sigmoid;
+        algorithm == ProductionToneMapperAlgorithm::spektrafilm;
 }
 
 [[nodiscard]] bool IsValidPeak(double peak) noexcept
@@ -294,7 +280,6 @@ struct PreparedOperator
             2.4 + 0.5 * std::max(0.0, std::log2(peak / 1000.0));
     // spektrafilm's knots favor its dark mid-tones, where its film curves bend hardest.
     if (algorithm == ProductionToneMapperAlgorithm::spektrafilm) return 1.0;
-    if (algorithm == ProductionToneMapperAlgorithm::sigmoid) return 2.0;
     return algorithm == ProductionToneMapperAlgorithm::gt7 ?
         std::log2(8.0 * peak / kSceneReferenceWhiteNits) : 4.0;
 }
@@ -318,7 +303,6 @@ struct PreparedOperator
     if (algorithm == ProductionToneMapperAlgorithm::agX) return 0.9;
     if (algorithm == ProductionToneMapperAlgorithm::openDrt) return 0.8;
     if (algorithm == ProductionToneMapperAlgorithm::gt7) return 0.6;
-    if (algorithm == ProductionToneMapperAlgorithm::sigmoid) return 0.5;
     if (algorithm == ProductionToneMapperAlgorithm::spektrafilm) return sdr ? 0.45 : 0.25;
     return sdr ? 0.35 : 0.25;
 }
@@ -640,14 +624,13 @@ struct LatticeSampler
     return IsLutAlgorithm(algorithm) && ValidateSdrToneMapperParameters(algorithm, parameters);
 }
 
-// Whether the table's response lifts black, as a Punchy look, OpenDRT's offset,
-// spektrafilm's paper black and sigmoid's target black above zero do.
+// Whether the table's response lifts black, as a Punchy look, OpenDRT's offset and
+// spektrafilm's paper black do.
 [[nodiscard]] bool LiftsBlack(const OperatorLutData& table) noexcept
 {
     using enum ProductionToneMapperAlgorithm;
     constexpr std::array lifted{openDrt, spektrafilm};
     if (std::ranges::find(lifted, table.algorithm) != lifted.end()) return true;
-    if (table.algorithm == sigmoid) return table.toneMapperParameters.sigmoid.targetBlack > 0.0;
     return table.algorithm == agX && AgxLookLiftsBlack(table.toneMapperParameters);
 }
 
@@ -741,8 +724,7 @@ double OperatorLutInputOffset(ProductionToneMapperAlgorithm algorithm) noexcept
     case ProductionToneMapperAlgorithm::agX:
     case ProductionToneMapperAlgorithm::gt7:
     case ProductionToneMapperAlgorithm::openDrt:
-    case ProductionToneMapperAlgorithm::spektrafilm:
-    case ProductionToneMapperAlgorithm::sigmoid: return 1.0 / 65536.0;
+    case ProductionToneMapperAlgorithm::spektrafilm: return 1.0 / 65536.0;
     }
     return 0.0;
 }
@@ -753,7 +735,6 @@ std::uint32_t OperatorLutEdge(
     if (!IsLutAlgorithm(algorithm)) return 0U;
     if (algorithm == ProductionToneMapperAlgorithm::openDrt) return kOpenDrtOperatorLutEdge;
     if (algorithm == ProductionToneMapperAlgorithm::spektrafilm) return kSpektrafilmOperatorLutEdge;
-    if (algorithm == ProductionToneMapperAlgorithm::sigmoid) return kSigmoidOperatorLutEdge;
     return IsAces2Algorithm(algorithm) ? kAces2OperatorLutEdge :
         (algorithm == ProductionToneMapperAlgorithm::agX ?
             kAgxOperatorLutEdge : kGt7OperatorLutEdge);
@@ -766,7 +747,6 @@ std::uint32_t SdrOperatorLutEdge(
     if (algorithm == ProductionToneMapperAlgorithm::openDrt) return kSdrOpenDrtOperatorLutEdge;
     if (algorithm == ProductionToneMapperAlgorithm::spektrafilm)
         return kSdrSpektrafilmOperatorLutEdge;
-    if (algorithm == ProductionToneMapperAlgorithm::sigmoid) return kSdrSigmoidOperatorLutEdge;
     return IsAces2Algorithm(algorithm) ? kSdrAces2OperatorLutEdge :
         (algorithm == ProductionToneMapperAlgorithm::agX ?
             kSdrAgxOperatorLutEdge : kSdrGt7OperatorLutEdge);
@@ -799,9 +779,6 @@ std::uint32_t QualifiedOperatorLutEdge(
 std::uint32_t QualifiedOperatorLutEdge(ProductionToneMapperAlgorithm algorithm,
     OperatorLutTarget target, const ToneMapperParameters& parameters) noexcept
 {
-    if (algorithm == ProductionToneMapperAlgorithm::sigmoid)
-        return LookEdge(kSigmoidColorProcessingOperatorLutEdges,
-            static_cast<std::size_t>(parameters.sigmoid.colorProcessing), target == OperatorLutTarget::sdr);
     if (algorithm != ProductionToneMapperAlgorithm::spektrafilm)
         return QualifiedOperatorLutEdge(algorithm, target, parameters.agxLook, parameters.openDrtLook);
     const auto film = static_cast<std::size_t>(parameters.spektrafilm.film);
@@ -1169,7 +1146,6 @@ double SdrOperatorWhiteNits(ProductionToneMapperAlgorithm algorithm) noexcept
     case ProductionToneMapperAlgorithm::gt7: return kGt7SdrPaperWhiteNits;
     case ProductionToneMapperAlgorithm::openDrt: return kOpenDrtSdrPeakNits;
     case ProductionToneMapperAlgorithm::spektrafilm: return kSpektrafilmSdrPeakNits;
-    case ProductionToneMapperAlgorithm::sigmoid: return kSigmoidSdrPeakNits;
     default: return 0.0;
     }
 }

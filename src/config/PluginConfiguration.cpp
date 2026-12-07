@@ -187,6 +187,14 @@ enum class SettingField : std::size_t
     sigmoidSkew,
     sigmoidPreserveHue,
     sigmoidTargetBlack,
+    sigmoidRedAttenuation,
+    sigmoidGreenAttenuation,
+    sigmoidBlueAttenuation,
+    sigmoidRedRotation,
+    sigmoidGreenRotation,
+    sigmoidBlueRotation,
+    sigmoidRecoverPurity,
+    sigmoidLook,
     sigmoidWeatherResponse
 };
 
@@ -215,6 +223,8 @@ struct SettingKey
     // A released section that held an Sdr-only key, by its full name; a launch
     // moves the key from there.
     std::string_view formerSection{};
+    // In a sigmoid look's section, the look whose own copy of the field it holds.
+    SigmoidLook sigmoidLook{};
 };
 
 // The file's keys in order. The Sdr twins follow the HDR sections,
@@ -444,8 +454,45 @@ constexpr SettingKey kSettingKeys[]{
     {"Sigmoid", "Skew", SettingField::sigmoidSkew, SettingProfile::shared},
     {"Sigmoid", "PreserveHue", SettingField::sigmoidPreserveHue, SettingProfile::shared},
     {"Sigmoid", "TargetBlack", SettingField::sigmoidTargetBlack, SettingProfile::shared},
+    {"Sigmoid", "RedAttenuation", SettingField::sigmoidRedAttenuation, SettingProfile::shared,
+        "# PerChannel only: RedAttenuation, GreenAttenuation and BlueAttenuation 0 to 50 percent;\n"
+        "# RedRotation, GreenRotation and BlueRotation -22.918 to 22.918 degrees;\n"
+        "# RecoverPurity 0 to 100 percent."},
+    {"Sigmoid", "GreenAttenuation", SettingField::sigmoidGreenAttenuation, SettingProfile::shared},
+    {"Sigmoid", "BlueAttenuation", SettingField::sigmoidBlueAttenuation, SettingProfile::shared},
+    {"Sigmoid", "RedRotation", SettingField::sigmoidRedRotation, SettingProfile::shared},
+    {"Sigmoid", "GreenRotation", SettingField::sigmoidGreenRotation, SettingProfile::shared},
+    {"Sigmoid", "BlueRotation", SettingField::sigmoidBlueRotation, SettingProfile::shared},
+    {"Sigmoid", "RecoverPurity", SettingField::sigmoidRecoverPurity, SettingProfile::shared},
+    {"Sigmoid", "Look", SettingField::sigmoidLook, SettingProfile::shared,
+        "# Look: Standard, Aces100NitLike, NeutralGray, Reinhard or Smooth. Each look keeps its\n"
+        "# own settings, with these keys and ranges, in its section below; the keys above are\n"
+        "# Standard's."},
     {"Sigmoid", "AutomaticWeatherResponse", SettingField::sigmoidWeatherResponse, SettingProfile::sdr,
         nullptr, nullptr, {}, {}, "SdrToneMapper"},
+#define FO4HDR_SIGMOID_LOOK_KEY(section, look, name, field, heading) \
+    {section, name, SettingField::field, SettingProfile::shared, heading, heading, {}, {}, {}, look}
+#define FO4HDR_SIGMOID_LOOK_KEYS(section, look, heading) \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "ColorProcessing", sigmoidColorProcessing, heading), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "Contrast", sigmoidContrast, nullptr), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "Skew", sigmoidSkew, nullptr), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "PreserveHue", sigmoidPreserveHue, nullptr), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "TargetBlack", sigmoidTargetBlack, nullptr), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "RedAttenuation", sigmoidRedAttenuation, nullptr), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "GreenAttenuation", sigmoidGreenAttenuation, nullptr), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "BlueAttenuation", sigmoidBlueAttenuation, nullptr), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "RedRotation", sigmoidRedRotation, nullptr), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "GreenRotation", sigmoidGreenRotation, nullptr), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "BlueRotation", sigmoidBlueRotation, nullptr), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "RecoverPurity", sigmoidRecoverPurity, nullptr)
+    FO4HDR_SIGMOID_LOOK_KEYS("SigmoidAces100NitLike", SigmoidLook::aces100NitLike,
+        "# Aces100NitLike: sigmoid's ACES 100-nit Like look."),
+    FO4HDR_SIGMOID_LOOK_KEYS("SigmoidNeutralGray", SigmoidLook::neutralGray,
+        "# NeutralGray: sigmoid's Neutral Gray look."),
+    FO4HDR_SIGMOID_LOOK_KEYS("SigmoidReinhard", SigmoidLook::reinhard, "# Reinhard: sigmoid's Reinhard look."),
+    FO4HDR_SIGMOID_LOOK_KEYS("SigmoidSmooth", SigmoidLook::smooth, "# Smooth: sigmoid's Smooth look."),
+#undef FO4HDR_SIGMOID_LOOK_KEYS
+#undef FO4HDR_SIGMOID_LOOK_KEY
     {"Performance", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global,
         "# Render Precision, HDR only: High, Medium or Low; applies at game start. Medium keeps\n"
         "# the two lighting buffers and Low every scene target at the game's own 11-bit instead\n"
@@ -642,6 +689,10 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrOpenDRTUmbra", "OpenDRTUmbra"},
     SdrProfileSection{"SdrSpektrafilm", "spektrafilm"},
     SdrProfileSection{"SdrSigmoid", "Sigmoid"},
+    SdrProfileSection{"SdrSigmoidAces100NitLike", "SigmoidAces100NitLike"},
+    SdrProfileSection{"SdrSigmoidNeutralGray", "SigmoidNeutralGray"},
+    SdrProfileSection{"SdrSigmoidReinhard", "SigmoidReinhard"},
+    SdrProfileSection{"SdrSigmoidSmooth", "SigmoidSmooth"},
     SdrProfileSection{"SdrImage", "Image"},
     SdrProfileSection{"SdrPerHue", "PerHue"},
     SdrProfileSection{"SdrEffects", "Effects"},
@@ -792,16 +843,21 @@ enum class RenderPass : std::uint8_t
     return found == std::end(targets) ? nullptr : found->value;
 }
 
-// sigmoid's numeric controls.
-[[nodiscard]] double* SigmoidNumericTarget(HdrSettings& configuration, SettingField key) noexcept
+[[nodiscard]] double* SigmoidFieldTarget(SigmoidParameters& sigmoid, SettingField key) noexcept
 {
-    auto& sigmoid = configuration.toneMapperParameters.sigmoid;
     struct Target { SettingField key; double* value; };
     const Target targets[]{
         {SettingField::sigmoidContrast, &sigmoid.contrast},
         {SettingField::sigmoidSkew, &sigmoid.skew},
         {SettingField::sigmoidPreserveHue, &sigmoid.preserveHuePercent},
         {SettingField::sigmoidTargetBlack, &sigmoid.targetBlack},
+        {SettingField::sigmoidRedAttenuation, &sigmoid.attenuationPercent[0]},
+        {SettingField::sigmoidGreenAttenuation, &sigmoid.attenuationPercent[1]},
+        {SettingField::sigmoidBlueAttenuation, &sigmoid.attenuationPercent[2]},
+        {SettingField::sigmoidRedRotation, &sigmoid.rotationDegrees[0]},
+        {SettingField::sigmoidGreenRotation, &sigmoid.rotationDegrees[1]},
+        {SettingField::sigmoidBlueRotation, &sigmoid.rotationDegrees[2]},
+        {SettingField::sigmoidRecoverPurity, &sigmoid.recoverPurityPercent},
     };
     const auto found = std::ranges::find(targets, key, &Target::key);
     return found == std::end(targets) ? nullptr : found->value;
@@ -847,7 +903,7 @@ enum class RenderPass : std::uint8_t
     if (auto* weather = WeatherNumericTarget(configuration, key)) return weather;
     if (auto* look = AgxLookNumericTarget(configuration, key)) return look;
     if (auto* film = SpektrafilmNumericTarget(configuration, key)) return film;
-    if (auto* curve = SigmoidNumericTarget(configuration, key)) return curve;
+    if (auto* curve = SigmoidFieldTarget(configuration.toneMapperParameters.sigmoid, key)) return curve;
     if (auto* color = ColorNumericTarget(configuration, key)) return color;
     auto& regions = configuration.perHue.regions;
     struct Target { SettingField key; double* value; };
@@ -998,6 +1054,13 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::sigmoidSkew, {-kMaximumSigmoidSkew, kMaximumSigmoidSkew}},
     {SettingField::sigmoidPreserveHue, {0.0, kMaximumSigmoidPreserveHuePercent}},
     {SettingField::sigmoidTargetBlack, {0.0, kMaximumSigmoidTargetBlack}},
+    {SettingField::sigmoidRedAttenuation, {0.0, kMaximumSigmoidAttenuationPercent}},
+    {SettingField::sigmoidGreenAttenuation, {0.0, kMaximumSigmoidAttenuationPercent}},
+    {SettingField::sigmoidBlueAttenuation, {0.0, kMaximumSigmoidAttenuationPercent}},
+    {SettingField::sigmoidRedRotation, {-kMaximumSigmoidRotationDegrees, kMaximumSigmoidRotationDegrees}},
+    {SettingField::sigmoidGreenRotation, {-kMaximumSigmoidRotationDegrees, kMaximumSigmoidRotationDegrees}},
+    {SettingField::sigmoidBlueRotation, {-kMaximumSigmoidRotationDegrees, kMaximumSigmoidRotationDegrees}},
+    {SettingField::sigmoidRecoverPurity, {0.0, kMaximumSigmoidRecoverPurityPercent}},
     {SettingField::spektrafilmWhiteLevel, {kMinimumSpektrafilmWhiteLevel, kMaximumSpektrafilmWhiteLevel}},
     {SettingField::spektrafilmBlackLevel, {0.0, kMaximumSpektrafilmBlackLevel}},
     {SettingField::perHueStrength, {kMinimumPerHueStrengthPercent, kMaximumPerHueStrengthPercent}},
@@ -1140,6 +1203,9 @@ bool& BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
 {
     if (key.openDrtLook != OpenDrtLook::standard)
         return OpenDrtLookNumericTarget(Profile(stored, sdr), key.field, key.openDrtLook);
+    if (key.sigmoidLook != SigmoidLook::standard)
+        return SigmoidFieldTarget(SigmoidLookParameters(Profile(stored, sdr).toneMapperParameters, key.sigmoidLook),
+            key.field);
     return sdr ? ProfileNumericTarget(stored.sdrSettings, key.field) : NumericTarget(stored, key.field);
 }
 
@@ -1297,41 +1363,49 @@ template <typename Stock, std::size_t Count>
 // profile id; nullopt for any other setting. A look the menu doesn't offer yet
 // reads as invalid, so the file falls back to Standard.
 [[nodiscard]] std::optional<bool> ApplyLookName(
-    ToneMapperParameters& parameters, SettingField field, bool sdr, std::string_view text) noexcept
+    ToneMapperParameters& parameters, const SettingKey& key, bool sdr, std::string_view text) noexcept
 {
     auto& film = parameters.spektrafilm;
+    const auto field = key.field;
     if (field == SettingField::agxLook)
         return ParseOffered<AgxLook, kAgxLookCount>(text, parameters.agxLook,
             [sdr](AgxLook look) noexcept { return IsSelectableAgxLook(look, sdr); });
     if (field == SettingField::openDrtLook)
         return ParseOffered<OpenDrtLook, kOpenDrtLookCount>(text, parameters.openDrtLook,
             [sdr](OpenDrtLook look) noexcept { return IsSelectableOpenDrtLook(look, sdr); });
+    if (field == SettingField::sigmoidLook)
+        return ParseOffered<SigmoidLook, kSigmoidLookCount>(text, parameters.sigmoidLook,
+            [sdr](SigmoidLook look) noexcept { return IsSelectableSigmoidLook(look, sdr); });
     if (field == SettingField::spektrafilmFilm) return ParseStock(text, kSpektrafilmFilmIds, film.film);
     if (field == SettingField::spektrafilmPrint) return ParseStock(text, kSpektrafilmPrintIds, film.print);
     if (field == SettingField::sigmoidColorProcessing)
         return ParseChoice<SigmoidColorProcessing, kSigmoidColorProcessingCount>(
-            text, parameters.sigmoid.colorProcessing);
+            text, SigmoidLookParameters(parameters, key.sigmoidLook).colorProcessing);
     return std::nullopt;
 }
 
 [[nodiscard]] std::optional<std::string_view> FormatLookName(
-    const ToneMapperParameters& parameters, SettingField field) noexcept
+    const ToneMapperParameters& parameters, const SettingKey& key) noexcept
 {
     const auto& film = parameters.spektrafilm;
+    const auto field = key.field;
     if (field == SettingField::agxLook) return ToString(parameters.agxLook);
     if (field == SettingField::openDrtLook) return ToString(parameters.openDrtLook);
+    if (field == SettingField::sigmoidLook) return ToString(parameters.sigmoidLook);
     if (field == SettingField::spektrafilmFilm) return kSpektrafilmFilmIds[static_cast<std::size_t>(film.film)];
     if (field == SettingField::spektrafilmPrint) return kSpektrafilmPrintIds[static_cast<std::size_t>(film.print)];
-    if (field == SettingField::sigmoidColorProcessing) return ToString(parameters.sigmoid.colorProcessing);
+    if (field == SettingField::sigmoidColorProcessing)
+        return ToString(SigmoidLookParameters(parameters, key.sigmoidLook).colorProcessing);
     return std::nullopt;
 }
 
 // A setting that takes a name, such as a tone mapper; nullopt for any other.
 [[nodiscard]] std::optional<AppliedValue> ApplyNamedValue(PluginConfiguration& stored,
-    SettingField field, bool sdr, std::string_view text)
+    const SettingKey& key, bool sdr, std::string_view text)
 {
     auto& profile = Profile(stored, sdr);
-    if (const auto look = ApplyLookName(profile.toneMapperParameters, field, sdr, text))
+    const auto field = key.field;
+    if (const auto look = ApplyLookName(profile.toneMapperParameters, key, sdr, text))
         return AppliedValue{.accepted = *look};
     AppliedValue applied{};
     switch (field)
@@ -1363,17 +1437,17 @@ template <typename Stock, std::size_t Count>
     if (auto* number = KeyNumber(stored, key, sdr))
         return ApplyNumber(*number, text,
             sdr ? SdrNumericRange(key.field) : NumericRange(key.field), IsPreciseNumber(key.field));
-    if (const auto named = ApplyNamedValue(stored, key.field, sdr, text)) return *named;
+    if (const auto named = ApplyNamedValue(stored, key, sdr, text)) return *named;
     return {.accepted = ApplyFlag(stored, key.field, sdr, text)};
 }
 
 // The name a named setting holds; nullopt for any other.
 [[nodiscard]] std::optional<std::string_view> FormatNamedValue(
-    PluginConfiguration& stored, SettingField field, bool sdr)
+    PluginConfiguration& stored, const SettingKey& key, bool sdr)
 {
     const auto& profile = Profile(stored, sdr);
-    if (const auto look = FormatLookName(profile.toneMapperParameters, field)) return look;
-    switch (field)
+    if (const auto look = FormatLookName(profile.toneMapperParameters, key)) return look;
+    switch (key.field)
     {
     case SettingField::algorithm: return ToString(profile.productionAlgorithm);
     case SettingField::colorGradingMethod: return ToString(profile.colorGradingMethod);
@@ -1389,7 +1463,7 @@ template <typename Stock, std::size_t Count>
 {
     if (const auto* number = KeyNumber(stored, key, sdr))
         return FormatNumber(*number, IsPreciseNumber(key.field));
-    if (const auto named = FormatNamedValue(stored, key.field, sdr)) return std::string(*named);
+    if (const auto named = FormatNamedValue(stored, key, sdr)) return std::string(*named);
     return FormatFlag(stored, key.field, sdr);
 }
 
@@ -1769,6 +1843,19 @@ std::string_view ToString(OpenDrtLook look) noexcept
     case OpenDrtLook::aery: return "Aery";
     case OpenDrtLook::dystopic: return "Dystopic";
     case OpenDrtLook::umbra: return "Umbra";
+    }
+    return "unknown";
+}
+
+std::string_view ToString(SigmoidLook look) noexcept
+{
+    switch (look)
+    {
+    case SigmoidLook::standard: return "Standard";
+    case SigmoidLook::aces100NitLike: return "Aces100NitLike";
+    case SigmoidLook::neutralGray: return "NeutralGray";
+    case SigmoidLook::reinhard: return "Reinhard";
+    case SigmoidLook::smooth: return "Smooth";
     }
     return "unknown";
 }

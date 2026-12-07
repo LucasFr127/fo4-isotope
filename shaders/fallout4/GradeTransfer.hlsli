@@ -2,7 +2,7 @@
 #ifndef FO4HDR_GRADE_TRANSFER
 #define FO4HDR_GRADE_TRANSFER
 
-#include "../tonemap/OperatorLut.hlsli"
+#include "../tonemap/OperatorInput.hlsli"
 
 float Fo4HdrLargestGradeChannel(float3 rgb) { return max(rgb.x, max(rgb.y, rgb.z)); }
 

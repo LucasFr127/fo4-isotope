@@ -3,6 +3,7 @@
 #include "GpuHarness.hpp"
 #include "FO4Isotope/config/HdrSettings.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
+#include "FO4Isotope/tonemap/Sigmoid.hpp"
 #include <d3d11sdklayers.h>
 #include <dxgi1_2.h>
 #include <array>
@@ -266,6 +267,8 @@ namespace {
     fo4hdr::ProductionToneMapperAlgorithm algorithm,
     float displayPeakNits)
 {
+    // Sigmoid runs per pixel and binds no table.
+    if (algorithm == fo4hdr::ProductionToneMapperAlgorithm::sigmoid) return {};
     return CreateOperatorLut(
         device, fo4hdr::BuildOperatorLut(algorithm, displayPeakNits));
 }
@@ -403,12 +406,26 @@ void SetImageControlLanes(ToneMapConstants& settings, const ImageControlChain& c
     settings.splitToneHighlightGain.alpha = chain.splitTonePreserveLuminance ? 1.0F : 0.0F;
 }
 
+void SetSigmoidLanes(ToneMapConstants& settings, const fo4hdr::SigmoidShaderConstants& sigmoid) noexcept
+{
+    const auto lane = [](const std::array<float, 4>& value) noexcept {
+        return Float4{value[0], value[1], value[2], value[3]};
+    };
+    settings.sigmoidCurve0 = lane(sigmoid.curve0);
+    settings.sigmoidCurve1 = lane(sigmoid.curve1);
+    for (std::size_t row = 0; row < 3; ++row)
+    {
+        settings.sigmoidBaseToRendering[row] = lane(sigmoid.baseToRendering[row]);
+        settings.sigmoidRenderingToBase[row] = lane(sigmoid.renderingToBase[row]);
+    }
+}
+
 [[nodiscard]] ComPtr<ID3D11Buffer> CreateConstantBuffer(
     ID3D11Device& device, ToneMapConstants constants)
 {
-    // Each production mode's operator, mode 1 first.
+    // Each table operator's production mode, mode 1 first.
     using enum fo4hdr::ProductionToneMapperAlgorithm;
-    constexpr std::array modeOperators{aces2, agX, gt7, openDrt, spektrafilm, sigmoid};
+    constexpr std::array modeOperators{aces2, agX, gt7, openDrt, spektrafilm};
     if (constants.productionMode >= 1U && constants.productionMode <= modeOperators.size())
     {
         const auto shaper = fo4hdr::OperatorLutShaperParameters(
@@ -416,6 +433,15 @@ void SetImageControlLanes(ToneMapConstants& settings, const ImageControlChain& c
         constants.operatorShaperAngleGain = shaper[0];
         constants.operatorShaperBias = shaper[1];
         constants.operatorShaperParameters = {shaper[2], shaper[3]};
+    }
+    // Sigmoid's mode 6 reads its default constants: SDR's while the peak lane carries
+    // its 203-nit white, else the peak's.
+    if (constants.productionMode == 6U)
+    {
+        const auto sigmoid = constants.displayPeakNits <= fo4hdr::kSigmoidSdrPeakNits ?
+            fo4hdr::ComputeSdrSigmoidShaderConstants(fo4hdr::kDefaultSdrToneMapperParameters) :
+            fo4hdr::ComputeSigmoidShaderConstants(constants.displayPeakNits, fo4hdr::ToneMapperParameters{});
+        if (sigmoid) SetSigmoidLanes(constants, *sigmoid);
     }
     return CreateConstantBuffer<ToneMapConstants>(device, constants);
 }

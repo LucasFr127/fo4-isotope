@@ -325,10 +325,9 @@ struct PlayedHost
 };
 
 // SDR mode facing a host that reports HDR holds, and the host's own shaders draw, when
-// the frame drew off the Present thread, when the last qualified draw ran on another
-// thread, and without a retained HDR table.
-void CheckHostedSwitchHolds(Device& device, SdrOperatorFixture& fixture,
-    std::unique_ptr<OperatorLutBuildResult>& hdrTable)
+// the frame drew off the Present thread and when the last qualified draw ran on another
+// thread.
+void CheckHostedSwitchHolds(Device& device, SdrOperatorFixture& fixture)
 {
     auto* game = fixture.hudShader.Get();
     const auto holds = [&] {
@@ -342,14 +341,12 @@ void CheckHostedSwitchHolds(Device& device, SdrOperatorFixture& fixture,
         g_observedPresentThread.load() + 1U, std::memory_order_release);
     FO4HDR_WARP_CHECK(holds());
     g_observedQualifiedDrawThread.store(0, std::memory_order_release);
-    auto retained = std::move(hdrTable);
-    FO4HDR_WARP_CHECK(holds() && !HostedHdrFollowable());
-    hdrTable = std::move(retained);
 }
 
 // An available session follows the host's HDR setting at the end of Present: hosted
 // HDR with the HDR profile while it reports HDR, SDR mode with the SDR profile while it
-// reports SDR, and a retained HDR table of another key until the profile's own is built.
+// reports SDR, and a retained HDR table of another key, or sigmoid without one, until
+// the profile's own is built.
 void CheckHostedModeFollowsHost(Device& device)
 {
     using enum ProductionToneMapperAlgorithm;
@@ -391,7 +388,15 @@ void CheckHostedModeFollowsHost(Device& device)
     FO4HDR_WARP_CHECK(g_activeSettings.displayPeakNits == stalePeak);
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapA) == g_replacements.toneMapA.Get());
     PlayedHost::Show(device, false);
-    CheckHostedSwitchHolds(device, fixture, hdrTable);
+    // Without a retained HDR table, as after a start on sigmoid, sigmoid draws.
+    auto retained = std::move(hdrTable);
+    FO4HDR_WARP_CHECK(HostedHdrFollowable());
+    PlayedHost::Show(device, true);
+    FO4HDR_WARP_CHECK(g_hostedHdrActive.load() && g_activeSettings.productionAlgorithm == sigmoid);
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapA) == g_replacements.toneMapA.Get());
+    PlayedHost::Show(device, false);
+    hdrTable = std::move(retained);
+    CheckHostedSwitchHolds(device, fixture);
 
     // With SdrEnabled=0 the host's SDR leaves neither mode substituting.
     g_hostedState.inputs.requested = false;

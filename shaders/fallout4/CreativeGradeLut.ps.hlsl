@@ -98,16 +98,16 @@ float4 Fo4HdrGradeAndMapScene(float2 texcoord)
         hdrLinear, result, luminanceRemoval, colorRemoval);
     result = Fo4HdrApplyImageControls(result);
     result = Fo4HdrApplyPerHue(result);
-    // Modes 1..6 are ACES2, AgX, GT7, OpenDRT, spektrafilm and sigmoid. They share
-    // the t7/s7 LUT seam.
+    // Modes 1..6 are ACES2, AgX, GT7, OpenDRT, spektrafilm and sigmoid. The first
+    // five share the t7/s7 LUT seam; sigmoid runs per pixel.
     if (Fo4HdrProductionMode >= 1u && Fo4HdrProductionMode <= 6u)
     {
-        const float3 absoluteBt2020Nits = Fo4HdrSampleOperatorLut(
+        const float3 absoluteBt2020Nits = Fo4HdrApplyOperator(
             OperatorLut, OperatorLutSampler, result,
             Fo4HdrProductionMode,
             Fo4HdrOperatorShaperAngleGain,
             Fo4HdrOperatorShaperBias, Fo4HdrDisplayPeakNits,
-            Fo4HdrOperatorShaperParameters);
+            Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid);
         // Match RenoDX's UI-relative intermediate. The temporal replacements
         // locally undo this scale before using their fixed scene-white history.
         result = absoluteBt2020Nits / Fo4HdrUiTransportWhiteNits;

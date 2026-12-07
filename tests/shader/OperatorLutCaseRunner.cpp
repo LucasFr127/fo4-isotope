@@ -59,8 +59,10 @@ struct BatchConstants
     float shaperBias;
     float displayPeakNits;
     std::array<float, 2> shaperParameters{};
+    // Mode 6's sigmoid constants, which no table reads.
+    std::array<float, 32> sigmoid{};
 };
-static_assert(sizeof(BatchConstants) == 32);
+static_assert(sizeof(BatchConstants) == 160);
 
 struct BatchTextureSpec
 {

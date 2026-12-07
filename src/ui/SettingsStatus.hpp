@@ -40,10 +40,11 @@ struct SettingsMenuHealth
 [[nodiscard]] const char* EnbRendererOffText(const SettingsMenuView& view) noexcept;
 
 [[nodiscard]] const char* SettingsOperatorDisplayName(ProductionToneMapperAlgorithm algorithm) noexcept;
-// With its look, such as "AgX (Punchy)" or "OpenDRT (Umbra)"; each standard look
-// keeps the plain name.
+// With its look, such as "AgX (Punchy)", "OpenDRT (Umbra)" or "Sigmoid (Smooth)";
+// each standard look keeps the plain name.
 [[nodiscard]] const char* SettingsOperatorDisplayName(ProductionToneMapperAlgorithm algorithm,
-    AgxLook look, OpenDrtLook openDrtLook = OpenDrtLook::standard) noexcept;
+    AgxLook look, OpenDrtLook openDrtLook = OpenDrtLook::standard,
+    SigmoidLook sigmoidLook = SigmoidLook::standard) noexcept;
 // The note on the saved HDR request, or null when it needs none.
 [[nodiscard]] const char* HdrRequestStatus(bool hdrEnabled, const SettingsMenuView& view) noexcept;
 // The note on the saved Render Precision, which the saved Hosted Presentation switch
