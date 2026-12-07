@@ -361,8 +361,25 @@ void CheckSdrResponse(const FlimTransform& transform)
     }
 }
 
-// Each look, alone at each end of every range: the SDR response holds and the HDR
-// curve builds.
+// Curve Contrast at both its ends keeps the settings' middle gray: the re-timed
+// exposure stays inside the bisection's span. Only a gray under the contrasted
+// picture's black is out of reach, as Nostalgia's at Pre-Exposure 0 and Curve
+// Contrast -1.5, where its lifted black rises over it.
+void CheckGrayHeld(const FlimParameters& settings, double gray)
+{
+    for (const double contrast : {kMinimumFlimCurveContrast, kMaximumFlimCurveContrast})
+    {
+        auto contrasted = settings;
+        contrasted.curveContrast = contrast;
+        const auto transform = CreateAt(0.0, contrasted);
+        FO4HDR_CHECK(transform != nullptr);
+        if (transform != nullptr && gray > Neutral(*transform, 0.0))
+            FO4HDR_CHECK(std::abs(Neutral(*transform, kMiddleGray) - gray) <= 1e-9 * gray);
+    }
+}
+
+// Each look, alone at each end of every range: the SDR response holds, Curve Contrast
+// keeps middle gray and the HDR curve builds.
 void CheckRangeEnds(const FlimParameters& look)
 {
     for (const auto& range : kRangeEnds)
@@ -376,6 +393,8 @@ void CheckRangeEnds(const FlimParameters& look)
             const auto hdr = ComputeFlimShaderConstants(1000.0, parameters);
             FO4HDR_CHECK(sdr != nullptr && hdr.has_value());
             if (sdr != nullptr) CheckSdrResponse(*sdr);
+            if (sdr != nullptr && settings.curveContrast == 0.0)
+                CheckGrayHeld(settings, Neutral(*sdr, kMiddleGray));
             if (hdr) FO4HDR_CHECK(hdr->gain[kFlimGainRegisters - 1][3] > 0.0F);
         }
 }

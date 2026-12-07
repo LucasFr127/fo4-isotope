@@ -231,6 +231,18 @@ void CheckRevertLeavingSigmoid(Device& device)
     FO4HDR_WARP_CHECK(!SettingsCommitRequested() && SettingsHoldDraft(g_activeSettings, reverted));
 }
 
+// flim runs per pixel in mode 7 and queues no table.
+void CheckFlimRunsPerPixel(Device& device)
+{
+    SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::gt7);
+    SdrOperatorFixture::RetainSdrTable();
+    FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
+    auto edited = g_activeSettings;
+    edited.productionAlgorithm = ProductionToneMapperAlgorithm::flim;
+    fixture.CommitSdrDraft(edited);
+    FO4HDR_WARP_CHECK(g_replacements.configurationKey.mode == 7U && !g_lutPending);
+}
+
 // A table that publishes while a slider is still dragged leaves the dragged value
 // uncommitted: the table's operator keeps its committed settings, and no commit follows.
 void CheckTablePublishedDuringDrag(Device& device)
@@ -581,6 +593,7 @@ void VerifySdrOperatorPresentation(Device& device)
     CheckProfileSwitchRetiresPendingTable(device);
     CheckRetainedTableAfterNativeCurve(device);
     CheckRevertLeavingSigmoid(device);
+    CheckFlimRunsPerPixel(device);
     CheckTablePublishedDuringDrag(device);
     CheckFailedTableUpload(device);
     CheckFailedSdrShaderBuild(device);

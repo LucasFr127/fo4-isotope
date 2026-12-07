@@ -308,6 +308,7 @@ void VerifySdrOperatorPixels(SdrToneMapFixture& fixture, ID3D11Device& d3d)
     if (flim == nullptr) return;
     constants.productionMode = 7U;
     fixture.Run({"flim operator", constants, 0.02F, false, nullptr, nullptr, nullptr, nullptr, nullptr, flim.get()});
+    fixture.Run({"operator bypass", constants, 0.02F, true, nullptr, nullptr, nullptr, nullptr, nullptr, flim.get()});
 }
 
 void VerifySdrToneMapPixelShaders(Device& device, ID3D11VertexShader* vertexShader,

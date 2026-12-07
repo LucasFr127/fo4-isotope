@@ -676,6 +676,39 @@ void TestFlimRows()
         auto& page = toneMapping.built.page;
         page.prepareView(page);
         FO4HDR_CHECK(toneMapping.Group("tone-mapper-settings").label == "flim (Silver) Settings");
+        if (sdr) continue;
+        // Each look keeps its own Auto HDR Headroom: Standard's is off, Silver's
+        // greys its row.
+        FO4HDR_CHECK(!toneMapping.Enabled("flim-silver-hdr-headroom"));
+        auto& silver = toneMapping.draft.toneMapperParameters.flimLooks[FlimLookSlot(FlimLook::silver)];
+        silver.hdrHeadroomAuto = false;
+        FO4HDR_CHECK(toneMapping.Enabled("flim-silver-hdr-headroom"));
+    }
+}
+
+// Each flim section has a category Reset over the selected look's rows only: Silver's
+// Print Reset restores Silver's Print and keeps Standard's Print and Silver's Film.
+void TestFlimSectionResets()
+{
+    for (const bool sdr : {false, true})
+    {
+        TestPage toneMapping(BuildToneMappingPage, sdr);
+        auto& parameters = toneMapping.draft.toneMapperParameters;
+        toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::flim;
+        parameters.flimLook = FlimLook::silver;
+        for (const auto& section : kFlimSections)
+            FO4HDR_CHECK(
+                toneMapping.HasReset(section.group) && !toneMapping.ResetEnabled(section.group));
+        const auto slot = FlimLookSlot(FlimLook::silver);
+        auto& silver = parameters.flimLooks[slot];
+        silver.printDensity = 40.0;
+        silver.filmDensity = 6.0;
+        parameters.flim.printDensity = 45.0;
+        FO4HDR_CHECK(toneMapping.ResetEnabled("flim-print"));
+        toneMapping.PressReset("flim-print");
+        FO4HDR_CHECK(silver.printDensity == kDefaultFlimLooks[slot].printDensity);
+        FO4HDR_CHECK(silver.filmDensity == 6.0 && parameters.flim.printDensity == 45.0);
+        FO4HDR_CHECK(!toneMapping.ResetEnabled("flim-print"));
     }
 }
 
@@ -1036,6 +1069,7 @@ void TestSettingsPages()
     TestSpektrafilmRows();
     TestPendingOperatorNotice();
     TestSpektrafilmSectionResets();
+    TestFlimSectionResets();
     TestCategoryResets();
     TestDisabledDependents();
     TestSliderDependentsStayEnabled();
