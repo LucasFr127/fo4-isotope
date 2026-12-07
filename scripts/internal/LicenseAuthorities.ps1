@@ -331,6 +331,104 @@ $Fo4HdrToneMapperPins = @{
     }
 }
 
+# The SPDX expression each adapted source file carries, by expression. The audit rejects a
+# listed file whose own expression differs, so relabelling an adaptation fails.
+$Fo4HdrSourceSpdxPins = @{
+    'AGPL-3.0-only' = @(
+        'shaders/tonemap/Flim.hlsli'
+        'src/tonemap/Flim.cpp'
+    )
+    'Apache-2.0' = @(
+        'src/tonemap/Aces2.cpp'
+        'src/tonemap/aces2/Aces2ColorAppearance.cpp'
+        'src/tonemap/aces2/Aces2Model.hpp'
+        'src/tonemap/aces2/Aces2Tables.cpp'
+        'tests/support/reference/Aces2LmtSourceOracle.cpp'
+        'tests/support/reference/Aces2LmtSourceOracle.hpp'
+    )
+    'CC-BY-SA-4.0' = @(
+        'src/tonemap/film/stocks/fujifilm_crystal_archive_typeii.generated.cpp'
+        'src/tonemap/film/stocks/kodak_2383.generated.cpp'
+        'src/tonemap/film/stocks/kodak_2393.generated.cpp'
+        'src/tonemap/film/stocks/kodak_ektacolor_edge.generated.cpp'
+        'src/tonemap/film/stocks/kodak_endura_premier.generated.cpp'
+        'src/tonemap/film/stocks/kodak_portra_endura.generated.cpp'
+        'src/tonemap/film/stocks/kodak_supra_endura.generated.cpp'
+        'src/tonemap/film/stocks/kodak_ultra_endura.generated.cpp'
+    )
+    'CC-BY-SA-4.0 AND GPL-3.0-only' = @(
+        'src/tonemap/film/stocks/fujifilm_c200.generated.cpp'
+        'src/tonemap/film/stocks/fujifilm_pro_400h.generated.cpp'
+        'src/tonemap/film/stocks/fujifilm_xtra_400.generated.cpp'
+        'src/tonemap/film/stocks/kodak_ektar_100.generated.cpp'
+        'src/tonemap/film/stocks/kodak_gold_200.generated.cpp'
+        'src/tonemap/film/stocks/kodak_portra_160.generated.cpp'
+        'src/tonemap/film/stocks/kodak_portra_400.generated.cpp'
+        'src/tonemap/film/stocks/kodak_portra_800.generated.cpp'
+        'src/tonemap/film/stocks/kodak_portra_800_push1.generated.cpp'
+        'src/tonemap/film/stocks/kodak_portra_800_push2.generated.cpp'
+        'src/tonemap/film/stocks/kodak_ultramax_400.generated.cpp'
+        'src/tonemap/film/stocks/kodak_verita_200d.generated.cpp'
+        'src/tonemap/film/stocks/kodak_vision3_200t.generated.cpp'
+        'src/tonemap/film/stocks/kodak_vision3_250d.generated.cpp'
+        'src/tonemap/film/stocks/kodak_vision3_500t.generated.cpp'
+        'src/tonemap/film/stocks/kodak_vision3_50d.generated.cpp'
+    )
+    'CC-BY-SA-4.0 AND GPL-3.0-only AND BSD-3-Clause' = @(
+        'src/tonemap/film/FilmData.generated.hpp'
+    )
+    'GPL-3.0-only' = @(
+        'shaders/tonemap/Sigmoid.hlsli'
+        'src/tonemap/OpenDrt.cpp'
+        'src/tonemap/Sigmoid.cpp'
+        'src/tonemap/Spektrafilm.cpp'
+        'src/tonemap/film/FilmChain.cpp'
+        'src/tonemap/film/FilmGamut.cpp'
+        'src/tonemap/film/FilmHdr.cpp'
+        'src/tonemap/film/FilmModel.hpp'
+        'src/tonemap/film/FilmStocks.cpp'
+        'src/tonemap/film/FilmStocks.hpp'
+        'src/ui/ColorPages.cpp'
+        'src/ui/DiagnosticsPage.cpp'
+        'src/ui/DisplayPages.cpp'
+        'src/ui/FlimSettings.cpp'
+        'src/ui/SettingsFields.cpp'
+        'src/ui/SettingsMenu.cpp'
+        'src/ui/SettingsPages.hpp'
+        'src/ui/SigmoidSettings.cpp'
+        'src/ui/WeatherResponsePage.cpp'
+        'tests/unit/ui/SettingsPageTests.cpp'
+    )
+    'MIT' = @(
+        'shaders/armor/EncodedComposition.cs.hlsl'
+        'shaders/fallout4/CreativeGradeLut.ps.hlsl'
+        'shaders/fallout4/CreativeGradeLutSdr.ps.hlsl'
+        'shaders/fallout4/Fxaa.ps.hlsl'
+        'shaders/fallout4/ImageControls.hlsli'
+        'shaders/fallout4/PerHue.hlsli'
+        'shaders/fallout4/TemporalAa.ps.hlsl'
+        'shaders/fallout4/TemporalAa2.ps.hlsl'
+        'shaders/fallout4/TemporalIntermediate.hlsli'
+        'shaders/fallout4/ToneMapA.ps.hlsl'
+        'shaders/fallout4/ToneMapASdr.ps.hlsl'
+        'shaders/fallout4/ToneMapB.ps.hlsl'
+        'shaders/fallout4/ToneMapBSdr.ps.hlsl'
+        'shaders/fallout4/ToneMapBypassCommon.hlsli'
+        'shaders/fallout4/ToneMapNewA.ps.hlsl'
+        'shaders/fallout4/ToneMapNewASdr.ps.hlsl'
+        'shaders/fallout4/ToneMapNewB.ps.hlsl'
+        'shaders/fallout4/ToneMapNewBSdr.ps.hlsl'
+        'shaders/fallout4/Video.ps.hlsl'
+        'shaders/tonemap/Gt7.hlsli'
+        'src/graphics/RenoDxShaderIdentity.hpp'
+        'src/graphics/resources/HdrResourcePolicy.hpp'
+        'src/output/PerHue.cpp'
+        'src/tonemap/Gt7.cpp'
+        'tests/support/reference/PerHueSourceOracle.cpp'
+        'tests/support/reference/PerHueSourceOracle.hpp'
+    )
+}
+
 # A tone mapper's pinned adaptation, by its lock key in $Fo4HdrToneMapperPins.
 function Assert-Fo4HdrToneMapperAuthority {
     param([string]$Key)

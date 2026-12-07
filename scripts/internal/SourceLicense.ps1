@@ -118,6 +118,11 @@ function Assert-Fo4HdrProductionSourceLicense {
     }
     if ($snippets.Count -gt 0) { throw "Unclosed SPDX snippet: $RelativePath" }
 
+    $pinned = @($Fo4HdrSourceSpdxPins.Keys | Where-Object { $Fo4HdrSourceSpdxPins[$_] -ccontains $RelativePath })
+    if ($pinned.Count -gt 0 -and [string]::Join(' ', $fileExpressions) -cne $pinned[0]) {
+        throw "Adapted source must carry $($pinned[0]) only: $RelativePath"
+    }
+
     $ownLicense = Get-Fo4HdrOwnSourceLicense $RelativePath $Text $fileExpressions
     $importedExpressions = @($fileExpressions | Where-Object { $_ -cne $ownLicense })
     if ($importedExpressions.Count -gt 0) {
@@ -218,6 +223,12 @@ function Assert-Fo4HdrImportedOnlySourceLicenseSelfTests {
     Assert-Fo4HdrProductionSourceLicense 'src/imported.cpp' $imported
     Assert-Fo4HdrRejectedSourceLicense @{ name = 'GPL-3.0-only import without a modification notice'
         path = 'src/imported.cpp'; text = $imported.Replace('// Modified by FO4Isotope', '') }
+    # A pinned adaptation keeps its identifier even when relabelled to a license that passes alone.
+    Assert-Fo4HdrProductionSourceLicense 'src/tonemap/OpenDrt.cpp' $imported
+    foreach ($license in @($projectSpdxId, 'Apache-2.0')) {
+        Assert-Fo4HdrRejectedSourceLicense @{ name = "pinned adaptation relabelled to $license"
+            path = 'src/tonemap/OpenDrt.cpp'; text = $imported.Replace('GPL-3.0-only', $license) }
+    }
 }
 
 function Assert-Fo4HdrClientSourceLicenseSelfTests {
