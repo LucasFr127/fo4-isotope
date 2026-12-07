@@ -317,6 +317,7 @@ function Add-Fo4HdrRegisteredPackageArchives {
 }
 
 function Assert-Fo4HdrSelectedSourceLicenses {
+    $scanned = [Collections.Generic.List[string]]::new()
     foreach ($relative in $tracked) {
         $normalized = $relative.Replace('\', '/')
         if ($relative -like "third_party/*" -or
@@ -335,10 +336,12 @@ function Assert-Fo4HdrSelectedSourceLicenses {
 
         $full = Join-Path $auditRoot $relative
         $text = Get-Content $full -Raw
+        $scanned.Add($normalized)
         Assert-Fo4HdrProductionSourceLicense `
         -RelativePath $normalized `
         -Text $text
     }
+    Assert-Fo4HdrSourceSpdxPinsScanned $scanned.ToArray()
 }
 
 function Add-Fo4HdrLinkedPackageFiles {

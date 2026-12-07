@@ -132,6 +132,16 @@ function Assert-Fo4HdrProductionSourceLicense {
     }
 }
 
+# A pin on a file the audit does not read, as after a rename, protects nothing.
+function Assert-Fo4HdrSourceSpdxPinsScanned {
+    param([string[]]$Scanned)
+
+    $stale = @($Fo4HdrSourceSpdxPins.Values | ForEach-Object { $_ } | Where-Object { $Scanned -cnotcontains $_ })
+    if ($stale.Count -gt 0) {
+        throw "SPDX pins name files the audit does not read: $([string]::Join(', ', $stale))"
+    }
+}
+
 function Assert-Fo4HdrRejectedSourceLicense {
     param([Collections.IDictionary]$Case)
 
@@ -229,6 +239,13 @@ function Assert-Fo4HdrImportedOnlySourceLicenseSelfTests {
         Assert-Fo4HdrRejectedSourceLicense @{ name = "pinned adaptation relabelled to $license"
             path = 'src/tonemap/OpenDrt.cpp'; text = $imported.Replace('GPL-3.0-only', $license) }
     }
+    # Every pin names a file the audit reads; one it does not read fails.
+    $pinnedPaths = @($Fo4HdrSourceSpdxPins.Values | ForEach-Object { $_ })
+    Assert-Fo4HdrSourceSpdxPinsScanned $pinnedPaths
+    $rejected = $false
+    try { Assert-Fo4HdrSourceSpdxPinsScanned @($pinnedPaths | Where-Object { $_ -cne 'src/tonemap/OpenDrt.cpp' }) }
+    catch { $rejected = $true }
+    if (-not $rejected) { throw "Source-license self-test accepted a pin on a file the audit does not read." }
 }
 
 function Assert-Fo4HdrClientSourceLicenseSelfTests {
