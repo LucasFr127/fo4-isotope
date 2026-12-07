@@ -436,6 +436,8 @@ public:
         constants.shoulder = Lane(
             Vec4{1.0 / (1.0 - curve.shoulderX), 1.0 - curve.shoulderY, curve.shoulderPower, curve.shoulderX});
         constants.straight = Lane(Vec3{curve.slope, curve.intercept, weight_});
+        // The gain lanes hold family A's whole table, four samples a register.
+        static_assert(kFlimGainRegisters * 4U == film::kHdrGainSamples);
         for (std::size_t index = 0; index < film::kHdrGainSamples; ++index)
             constants.gain[index / 4U][index % 4U] = static_cast<float>(gain_.smoothed[index]);
         return constants;
