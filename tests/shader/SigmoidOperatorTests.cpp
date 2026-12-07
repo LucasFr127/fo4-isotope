@@ -54,8 +54,8 @@ static_assert(offsetof(ToneMapConstants, sigmoidRenderingToBase) == offsetof(Ope
     std::array<Float4, kInputs> inputs{{{nan, 0.18F, 0.18F, 1.0F}, {infinity, 0.5F, 0.1F, 1.0F},
         {-1.0F, 0.18F, 4.0F, 1.0F}, {-infinity, nan, infinity, 1.0F}}};
     std::size_t count{4};
-    for (const float value :
-        {0.0F, 1e-6F, 1e-4F, 1e-3F, 0.01F, 0.05F, 0.18F, 0.5F, 1.0F, 2.0F, 4.0F, 16.0F, 256.0F, 65504.0F})
+    for (const float value : {0.0F, 1e-6F, 1e-4F, 1e-3F, 0.01F, 0.05F, 0.18F, 0.5F, 1.0F, 2.0F, 4.0F, 16.0F,
+             256.0F, 1400.0F, 65504.0F})
         inputs[count++] = {value, value, value, 1.0F};
     constexpr std::array<std::array<float, 3>, 10> swatches{{{0.45F, 0.30F, 0.22F}, {1.0F, 0.35F, 0.05F},
         {0.08F, 0.15F, 0.04F}, {0.20F, 0.35F, 0.70F}, {1.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F}, {0.0F, 0.0F, 1.0F},
@@ -84,23 +84,25 @@ struct SigmoidCase
     ToneMapperParameters parameters;
 };
 
-// The defaults, RGB Ratio, a curve corner, the primaries' corner and every look.
-[[nodiscard]] std::array<SigmoidCase, 8> Cases() noexcept
+// The defaults, RGB Ratio, two curve corners, the primaries' corner and every look.
+// The steepest highlights' film response passes 2^126 near a channel of 1400.
+[[nodiscard]] std::array<SigmoidCase, 9> Cases() noexcept
 {
-    std::array<SigmoidCase, 8> cases{{{"defaults", {}}, {"rgb ratio", {}}, {"curve corner", {}},
-        {"primaries corner", {}}, {"ACES 100-nit Like", {}}, {"Neutral Gray", {}}, {"Reinhard", {}},
-        {"Smooth", {}}}};
+    std::array<SigmoidCase, 9> cases{{{"defaults", {}}, {"rgb ratio", {}}, {"curve corner", {}},
+        {"steepest highlights", {}}, {"primaries corner", {}}, {"ACES 100-nit Like", {}}, {"Neutral Gray", {}},
+        {"Reinhard", {}}, {"Smooth", {}}}};
     cases[1].parameters.sigmoid.colorProcessing = SigmoidColorProcessing::rgbRatio;
     cases[2].parameters.sigmoid = {.contrast = kMaximumSigmoidContrast, .skew = -kMaximumSigmoidSkew,
         .targetBlack = kMaximumSigmoidTargetBlack};
-    cases[3].parameters.sigmoid = {.preserveHuePercent = 0.0,
+    cases[3].parameters.sigmoid = {.contrast = kMaximumSigmoidContrast, .skew = kMaximumSigmoidSkew};
+    cases[4].parameters.sigmoid = {.preserveHuePercent = 0.0,
         .attenuationPercent = {kMaximumSigmoidAttenuationPercent, 0.0, kMaximumSigmoidAttenuationPercent},
         .rotationDegrees = {kMaximumSigmoidRotationDegrees, -kMaximumSigmoidRotationDegrees,
             kMaximumSigmoidRotationDegrees},
         .recoverPurityPercent = kMaximumSigmoidRecoverPurityPercent};
     constexpr std::array looks{SigmoidLook::aces100NitLike, SigmoidLook::neutralGray, SigmoidLook::reinhard,
         SigmoidLook::smooth};
-    for (std::size_t index = 0; index < looks.size(); ++index) cases[4 + index].parameters.sigmoidLook = looks[index];
+    for (std::size_t index = 0; index < looks.size(); ++index) cases[5 + index].parameters.sigmoidLook = looks[index];
     return cases;
 }
 

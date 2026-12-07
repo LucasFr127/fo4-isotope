@@ -20,11 +20,13 @@ bool Fo4HdrSigmoidIsNan(float value)
     return (asuint(value) & 0x7fffffffu) > 0x7f800000u;
 }
 
-// _generalized_loglogistic_sigmoid; a NaN from overflow takes the white target. Both
-// bases are never negative: abs only shows FXC pow's domain and keeps that NaN.
+// _generalized_loglogistic_sigmoid; a NaN takes the white target. The film response
+// stops at 1e30, where its ratio already rounds to 1, so the divisor stays below the
+// 2^126 that D3D11 guarantees div for: past it a GPU may flush the reciprocal to zero
+// and turn white black. Both bases are never negative: abs only shows FXC pow's domain.
 float Fo4HdrSigmoidCurve(float value, Fo4HdrSigmoidConstants sigmoid)
 {
-    const float filmResponse = pow(abs(sigmoid.curve0.w + max(value, 0.0f)), sigmoid.curve1.x);
+    const float filmResponse = min(pow(abs(sigmoid.curve0.w + max(value, 0.0f)), sigmoid.curve1.x), 1e30f);
     const float paperResponse = sigmoid.curve0.x *
         pow(abs(filmResponse / (sigmoid.curve0.z + filmResponse)), sigmoid.curve1.y);
     return Fo4HdrSigmoidIsNan(paperResponse) ? sigmoid.curve0.x : paperResponse;
