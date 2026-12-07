@@ -100,19 +100,24 @@ void TestOracleVectors()
     }
 }
 
-// The looks' defaults are the oracle's, the same in both profiles, and the selected
-// look renders its own settings.
+// The looks' defaults are the oracle's, the same in both profiles, except Nostalgia's
+// Target Black, which is Silver's; the selected look renders its own settings.
 void TestLooks()
 {
     FO4HDR_CHECK(FlimParameters{} == oracle::kCases[CaseIndex("standard")].parameters);
     FO4HDR_CHECK(ToneMapperParameters{}.flimLooks == kDefaultFlimLooks);
     FO4HDR_CHECK(kDefaultSdrToneMapperParameters.flimLooks == kDefaultFlimLooks);
+    const double silverBlack = oracle::kCases[CaseIndex("silver")].parameters.targetBlack;
     for (const auto look : {FlimLook::nostalgia, FlimLook::silver})
     {
         const auto name = look == FlimLook::nostalgia ? "nostalgia" : "silver";
-        FO4HDR_CHECK(kDefaultFlimLooks[FlimLookSlot(look)] == oracle::kCases[CaseIndex(name)].parameters);
+        const auto& preset = oracle::kCases[CaseIndex(name)].parameters;
+        auto expected = preset;
+        expected.targetBlack = silverBlack;
+        FO4HDR_CHECK(kDefaultFlimLooks[FlimLookSlot(look)] == expected);
         auto parameters = kDefaultSdrToneMapperParameters;
         parameters.flimLook = look;
+        parameters.flimLooks[FlimLookSlot(look)] = preset;
         const auto transform = CreateSdrFlimTransform(parameters);
         FO4HDR_CHECK(transform != nullptr);
         if (transform != nullptr) CheckOracleVectors(*transform, {CaseIndex(name), kPortTolerance});
@@ -344,8 +349,9 @@ constexpr std::array kRangeEnds{
 // floor of 1e-4 of white, where upstream's black guard jumped 5.6 stops. A tinted look's
 // BT.709 luminance may dip by up to 1e-4 of white a step, the feasibility study's bound:
 // where a channel clips and the extended gamut's inverse mixes the others, as upstream's
-// does, and in the six stops above Nostalgia's lifted black, which follows its print's
-// own color and dips 1% of itself. Saturated colors stay finite.
+// does, and above Nostalgia's black where Target Black lifts it: that black follows its
+// print's own color and sinks 4% of itself at Target Black's maximum. Saturated colors
+// stay finite.
 void CheckSdrResponse(const FlimTransform& transform)
 {
     double previous = Neutral(transform, 0.0);
@@ -362,9 +368,8 @@ void CheckSdrResponse(const FlimTransform& transform)
 }
 
 // Curve Contrast at both its ends keeps the settings' middle gray: the re-timed
-// exposure stays inside the bisection's span. Only a gray under the contrasted
-// picture's black is out of reach, as Nostalgia's at Pre-Exposure 0 and Curve
-// Contrast -1.5, where its lifted black rises over it.
+// exposure stays inside the bisection's span, and no range end lifts the contrasted
+// picture's black over the gray it holds.
 void CheckGrayHeld(const FlimParameters& settings, double gray)
 {
     for (const double contrast : {kMinimumFlimCurveContrast, kMaximumFlimCurveContrast})
@@ -373,7 +378,7 @@ void CheckGrayHeld(const FlimParameters& settings, double gray)
         contrasted.curveContrast = contrast;
         const auto transform = CreateAt(0.0, contrasted);
         FO4HDR_CHECK(transform != nullptr);
-        if (transform != nullptr && gray > Neutral(*transform, 0.0))
+        if (transform != nullptr)
             FO4HDR_CHECK(std::abs(Neutral(*transform, kMiddleGray) - gray) <= 1e-9 * gray);
     }
 }

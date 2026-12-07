@@ -105,10 +105,12 @@ struct FlimParameters
     bool operator==(const FlimParameters&) const = default;
 };
 
-// Nostalgia and Silver at their presets' values. Their Target Black is the lift
-// their absolute black point gives over the print's own black at those values.
+// Nostalgia and Silver at their presets' values, except Nostalgia's Target Black,
+// which is Silver's: the lift Silver's absolute black point gives over the print's
+// own black at those values. Nostalgia's own black point would lift black to 0.5% of
+// white.
 inline constexpr std::array<FlimParameters, kFlimLookCount - 1> kDefaultFlimLooks{{
-    {.targetBlack = 50.327,
+    {.targetBlack = 4.908,
         .midtoneSaturationPercent = 110.0,
         .preExposureEv = 5.563,
         .multiplier = {1.1, 1.0, 1.2},
