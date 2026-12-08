@@ -593,6 +593,8 @@ Assert-Fo4HdrToneMapperAuthority "darktableSigmoid"
 
 Assert-Fo4HdrToneMapperAuthority "flim"
 
+Assert-Fo4HdrToneMapperAuthority "libreDtLab"
+
 Assert-Fo4HdrSpektrafilmToneMapperAuthorities
 
 $expectedGplHash =

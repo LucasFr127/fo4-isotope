@@ -329,6 +329,28 @@ $Fo4HdrToneMapperPins = @{
         Notices = @("flim.py", "utils.py", "super_sigmoid.py", "main.py", "https://github.com/bean-mhm/flim",
             "Hadi Farid")
     }
+    # libre-dt-lab's base curve workflows and 3DCF, and their JzAzBz helpers.
+    libreDtLab = @{
+        Name = "libre-dt-lab"
+        Identity = [ordered]@{
+            status = "adapted"
+            sourceRepository = "https://github.com/Christian-Bouhon/libre-dt-lab.git"
+            sourceCommit = "8da5085f871653571ae31085672624bb909cb83f"
+            license = "GPL-3.0-only"
+            licensePath = "LICENSE"
+            licenseSha256 = "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903"
+        }
+        Files = @(
+            @{ Path = "src/iop/basecurve.c"
+                Sha256 = "356da8126714095de4af1fa4e5fe0bbcf8767cd805e7f5d5250e253a5e392938" },
+            @{ Path = "src/iop/3dcf.c"
+                Sha256 = "c81c3c48caea4ba3418c8f53fe5c07d997732957cda934317962c1d2da1aae95" },
+            @{ Path = "src/common/colorspaces_inline_conversions.h"
+                Sha256 = "3b2abd590ac854da3f9735b172e3990e2bbc251bbfa8bcd3780b6fcea84e29dd" })
+        Notices = @("src/iop/basecurve.c", "src/iop/3dcf.c", "src/common/colorspaces_inline_conversions.h",
+            "https://github.com/Christian-Bouhon/libre-dt-lab", "Christian Bouhon", "Copyright (c) 2016 MJP",
+            "lib/Lib.Academy.Tonescale.ctl")
+    }
 }
 
 # The SPDX expression each adapted source file carries, by expression. The audit rejects a
@@ -378,7 +400,11 @@ $Fo4HdrSourceSpdxPins = @{
         'src/tonemap/film/FilmData.generated.hpp'
     )
     'GPL-3.0-only' = @(
+        'shaders/tonemap/Basecurve.hlsli'
+        'shaders/tonemap/Dcf.hlsli'
         'shaders/tonemap/Sigmoid.hlsli'
+        'src/tonemap/Basecurve.cpp'
+        'src/tonemap/Dcf.cpp'
         'src/tonemap/OpenDrt.cpp'
         'src/tonemap/Sigmoid.cpp'
         'src/tonemap/Spektrafilm.cpp'
@@ -388,7 +414,9 @@ $Fo4HdrSourceSpdxPins = @{
         'src/tonemap/film/FilmModel.hpp'
         'src/tonemap/film/FilmStocks.cpp'
         'src/tonemap/film/FilmStocks.hpp'
+        'src/ui/BasecurveSettings.cpp'
         'src/ui/ColorPages.cpp'
+        'src/ui/DcfSettings.cpp'
         'src/ui/DiagnosticsPage.cpp'
         'src/ui/DisplayPages.cpp'
         'src/ui/FlimSettings.cpp'
@@ -397,7 +425,9 @@ $Fo4HdrSourceSpdxPins = @{
         'src/ui/SettingsPages.hpp'
         'src/ui/SigmoidSettings.cpp'
         'src/ui/WeatherResponsePage.cpp'
+        'tests/unit/ui/LibreDtLabSettingsTests.cpp'
         'tests/unit/ui/SettingsPageTests.cpp'
+        'tests/unit/ui/SettingsTestPage.hpp'
     )
     'MIT' = @(
         'shaders/armor/EncodedComposition.cs.hlsl'

@@ -68,6 +68,33 @@ exceptions. FO4Isotope's modified adaptations in `src/tonemap/Flim.cpp` and
 bytecode compiled from the latter. FO4Isotope is affiliated with neither flim nor
 its author. See [AGPL-3.0-only terms](LICENSES/AGPL-3.0-only.txt).
 
+## libre-dt-lab
+
+libre-dt-lab, Christian Bouhon's Libre DT-lab Edition of darktable,
+`https://github.com/Christian-Bouhon/libre-dt-lab`, at commit
+`8da5085f871653571ae31085672624bb909cb83f`: its base curve module,
+`src/iop/basecurve.c`, Copyright (C) 2010-2026 darktable developers, Libre DT-lab
+Edition (C) 2026 Christian Bouhon; its 3D Colorimetric Film module, `src/iop/3dcf.c`,
+Copyright (C) 2026 darktable developers, Libre DT-lab Edition (C) 2026 Christian
+Bouhon; and the JzAzBz conversions of `src/common/colorspaces_inline_conversions.h`,
+Copyright (C) 2017-2023 darktable developers; licensed GPL-3.0-or-later and used as
+GPL-3.0-only, without the CommonLib exceptions. FO4Isotope's modified adaptations in
+`src/tonemap/Basecurve.cpp`, `src/tonemap/Dcf.cpp`, `shaders/tonemap/Basecurve.hlsli`
+and `shaders/tonemap/Dcf.hlsli` carry the same license, and so does the shader
+bytecode compiled from the latter two. FO4Isotope is affiliated with neither
+libre-dt-lab, darktable nor their developers. See
+[GPL-3.0-only terms](LICENSES/GPL-3.0-only.txt).
+
+As `basecurve.c` credits them, Kinematic follows Krzysztof Narkowicz's 2016 ACES
+filmic tone mapping curve, and Dynamic and Cinematic DRT follow Stephen Hill's
+`RRTAndODTFit` from BakingLab, `https://github.com/TheRealMJP/BakingLab`,
+Copyright (c) 2016 MJP, licensed under the MIT License; see
+[MIT terms](LICENSES/MIT.txt).
+Cinematic DRT works in Björn Ottosson's Oklab and the base curve workflows in Safdar
+et al.'s JzAzBz, both published color-science references. 3DCF's tone scale follows
+the Academy's ACES 2.0 tone scale, `lib/Lib.Academy.Tonescale.ctl`, which the
+Academy ACES 2.0 notice below covers.
+
 ## spektrafilm
 
 spektrafilm by Andrea Volpato, `https://github.com/andreavolpato/spektrafilm`,

@@ -37,8 +37,10 @@ struct FlimBatchConstants
     std::array<float, 2> shaperParameters;
     SigmoidShaderConstants sigmoid;
     FlimShaderConstants flim;
+    DcfShaderConstants dcf{};
+    BasecurveShaderConstants basecurve{};
 };
-static_assert(sizeof(FlimBatchConstants) == 1440);
+static_assert(sizeof(FlimBatchConstants) == 2784);
 // The harness's b13 mirror keeps production's flim lanes.
 static_assert(offsetof(ToneMapConstants, flim) == offsetof(OperatorConstants, flim));
 

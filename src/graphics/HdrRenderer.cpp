@@ -326,23 +326,24 @@ namespace {
     ProductionToneMapperAlgorithm algorithm, OperatorConstants& settings) noexcept
 {
     using enum ProductionToneMapperAlgorithm;
-    constexpr std::array modeOperators{aces2, agX, gt7, openDrt, spektrafilm, sigmoid, flim};
+    constexpr std::array modeOperators{
+        aces2, agX, gt7, openDrt, spektrafilm, sigmoid, flim, kinematic, dynamic, cinematicDrt, dcf};
     const auto found = std::ranges::find(modeOperators, algorithm);
     if (found == modeOperators.end()) return false;
     settings.mode = static_cast<std::uint32_t>(found - modeOperators.begin()) + 1U;
     return true;
 }
 
-// The HDR operator's mode and, for sigmoid and flim, their constants at the display
-// peak.
+// The HDR operator's mode and, for the per-pixel operators, their constants at the
+// display peak.
 [[nodiscard]] bool ApplyHdrOperatorMode(const HdrSettings& values, OperatorConstants& settings) noexcept
 {
     return SetProductionOperatorMode(values.productionAlgorithm, settings) &&
-        ApplySigmoidLanes(values, false, settings) && ApplyFlimLanes(values, false, settings);
+        ApplyOperatorLanes(values, false, settings);
 }
 
-// SDR tables bake at the operator's fixed white, so their shaper does too; sigmoid
-// and flim take their SDR constants.
+// SDR tables bake at the operator's fixed white, so their shaper does too; the
+// per-pixel operators take their SDR constants.
 [[nodiscard]] bool ApplySdrOperatorMode(const HdrSettings& values, OperatorConstants& settings) noexcept
 {
     const auto algorithm = values.productionAlgorithm;
@@ -352,7 +353,7 @@ namespace {
     settings.operatorShaperAngleGain = shaper[0];
     settings.operatorShaperBias = shaper[1];
     settings.operatorShaperParameters = {shaper[2], shaper[3]};
-    return ApplySigmoidLanes(values, true, settings) && ApplyFlimLanes(values, true, settings);
+    return ApplyOperatorLanes(values, true, settings);
 }
 
 [[nodiscard]] std::array<float, 4> OperatorColorVector(const std::array<double, 3>& value) noexcept
@@ -505,12 +506,12 @@ void ObserveQualifiedSettingsDrawThread() noexcept
 namespace {
 bool g_sdrProfileSelected{};
 
-// Neither the native curve nor sigmoid and flim, which run per pixel, has a table.
+// Neither the Vanilla curve nor the operators that run per pixel has a table.
 [[nodiscard]] bool NeedsOperatorLut(const HdrSettings& settings) noexcept
 {
-    const auto algorithm = settings.productionAlgorithm;
-    return algorithm != ProductionToneMapperAlgorithm::native && algorithm != ProductionToneMapperAlgorithm::sigmoid &&
-        algorithm != ProductionToneMapperAlgorithm::flim;
+    using enum ProductionToneMapperAlgorithm;
+    constexpr std::array untabled{native, sigmoid, flim, kinematic, dynamic, cinematicDrt, dcf};
+    return std::ranges::find(untabled, settings.productionAlgorithm) == untabled.end();
 }
 }
 
@@ -561,10 +562,6 @@ void ApplyOperatorKey(
         settings.toneMapperParameters.acesShadowLift =
             parameters.acesShadowLift;
         break;
-    case ProductionToneMapperAlgorithm::agX:
-        // The key holds only its look's settings; the profile keeps the others.
-        CopySelectedAgxParameters(parameters, settings.toneMapperParameters);
-        break;
     case ProductionToneMapperAlgorithm::gt7:
         settings.toneMapperParameters.gt7ToeStrength =
             parameters.gt7ToeStrength;
@@ -573,17 +570,14 @@ void ApplyOperatorKey(
         settings.toneMapperParameters.gt7ColorBlend =
             parameters.gt7ColorBlend;
         break;
-    case ProductionToneMapperAlgorithm::openDrt:
-        CopySelectedOpenDrtParameters(parameters, settings.toneMapperParameters);
-        break;
     case ProductionToneMapperAlgorithm::spektrafilm:
         settings.toneMapperParameters.spektrafilm = parameters.spektrafilm;
         break;
-    case ProductionToneMapperAlgorithm::sigmoid:
-        CopySelectedSigmoidParameters(parameters, settings.toneMapperParameters);
-        break;
-    case ProductionToneMapperAlgorithm::flim:
-        CopySelectedFlimParameters(parameters, settings.toneMapperParameters);
+    default:
+        // A tone mapper with looks keys only its selected look's settings; the profile
+        // keeps the others.
+        CopySelectedLookParameters(algorithm, parameters, settings.toneMapperParameters);
+        CopyLibreDtLabParameters(algorithm, parameters, settings.toneMapperParameters);
         break;
     }
 }

@@ -541,6 +541,63 @@ bool ValidateFlimParameters(const ToneMapperParameters& parameters) noexcept
         std::ranges::all_of(parameters.flimLooks, ValidateFlimLook);
 }
 
+// A setting's range, in the units the menu shows.
+template <class Parameters>
+struct PercentRange
+{
+    double Parameters::* member;
+    double minimum;
+    double maximum;
+};
+
+// Each workflow keeps every field in range, including those only another workflow reads.
+bool ValidateBasecurveWorkflow(const BasecurveParameters& parameters) noexcept
+{
+    using Range = PercentRange<BasecurveParameters>;
+    constexpr std::array ranges{Range{&BasecurveParameters::lookIntensityPercent, 0.0, 100.0},
+        Range{&BasecurveParameters::saturationBalancePercent, -kMaximumBasecurveSaturationBalancePercent,
+            kMaximumBasecurveSaturationBalancePercent},
+        Range{&BasecurveParameters::highlightHueSatPercent, -kMaximumBasecurveHighlightHueSatPercent,
+            kMaximumBasecurveHighlightHueSatPercent},
+        Range{&BasecurveParameters::highlightRollOffPercent, 0.0, kMaximumBasecurveHighlightRollOffPercent},
+        Range{&BasecurveParameters::shadowCorrectionPercent, kMinimumBasecurveShadowCorrectionPercent,
+            kMaximumBasecurveShadowCorrectionPercent},
+        Range{&BasecurveParameters::contrastPercent, -kMaximumBasecurveContrastPercent,
+            kMaximumBasecurveContrastPercent},
+        Range{&BasecurveParameters::highlightGainPercent, kMinimumBasecurveHighlightGainPercent,
+            kMaximumBasecurveHighlightGainPercent},
+        Range{&BasecurveParameters::hdrHeadroomEv, kMinimumBasecurveHdrHeadroomEv, kMaximumBasecurveHdrHeadroomEv}};
+    return static_cast<std::size_t>(parameters.look) < kBasecurveLookCount &&
+        std::ranges::all_of(ranges, [&parameters](const Range& range) noexcept {
+            return InRange(parameters.*range.member, range.minimum, range.maximum);
+        });
+}
+
+bool ValidateDcfParameters(const ToneMapperParameters& values) noexcept
+{
+    using Range = PercentRange<DcfParameters>;
+    constexpr std::array ranges{Range{&DcfParameters::lookIntensityPercent, 0.0, 100.0},
+        Range{&DcfParameters::contrastPercent, -kMaximumDcfContrastPercent, kMaximumDcfContrastPercent},
+        Range{&DcfParameters::curvePeakPercent, kMinimumDcfCurvePeakPercent, kMaximumDcfCurvePeakPercent},
+        Range{&DcfParameters::highlightRollOffPercent, 0.0, 100.0},
+        Range{&DcfParameters::toePowerPercent, kMinimumDcfCurvePowerPercent, kMaximumDcfCurvePowerPercent},
+        Range{&DcfParameters::shoulderPowerPercent, kMinimumDcfCurvePowerPercent, kMaximumDcfCurvePowerPercent},
+        Range{&DcfParameters::contrastPivotPercent, -kMaximumDcfContrastPivotPercent,
+            kMaximumDcfContrastPivotPercent},
+        Range{&DcfParameters::desaturationThresholdPercent, 0.0, 100.0},
+        Range{&DcfParameters::chromaticBoostPercent, 0.0, 100.0},
+        Range{&DcfParameters::highlightHueRotationPercent, -kMaximumDcfSignedPercent, kMaximumDcfSignedPercent},
+        Range{&DcfParameters::gammaPercent, -kMaximumDcfSignedPercent, kMaximumDcfSignedPercent},
+        Range{&DcfParameters::vibrancePercent, -kMaximumDcfVibrancePercent, kMaximumDcfVibrancePercent},
+        Range{&DcfParameters::gamutKneePercent, 0.0, 100.0},
+        Range{&DcfParameters::gamutSteepnessPercent, 0.0, 100.0}};
+    const auto& parameters = values.dcf;
+    return static_cast<std::size_t>(parameters.look) < kDcfLookCount &&
+        std::ranges::all_of(ranges, [&parameters](const Range& range) noexcept {
+            return InRange(parameters.*range.member, range.minimum, range.maximum);
+        });
+}
+
 }  // namespace
 
 double SpektrafilmHdrHeadroomEv(const SpektrafilmParameters& parameters, double displayPeakNits) noexcept
@@ -555,6 +612,15 @@ double FlimHdrHeadroomEv(const FlimParameters& parameters, double displayPeakNit
     if (!parameters.hdrHeadroomAuto) return parameters.hdrHeadroomEv;
     return std::clamp(std::log2(displayPeakNits / kSceneReferenceWhiteNits), kMinimumFlimHdrHeadroomEv,
         kMaximumFlimHdrHeadroomEv);
+}
+
+double CinematicHdrHeadroomEv(const BasecurveParameters& parameters, double displayPeakNits) noexcept
+{
+    // Cinematic DRT's SDR picture keeps its white at 100 nits in HDR.
+    constexpr double sdrWhiteNits = 100.0;
+    if (!parameters.hdrHeadroomAuto) return parameters.hdrHeadroomEv;
+    return std::clamp(
+        std::log2(displayPeakNits / sdrWhiteNits), kMinimumBasecurveHdrHeadroomEv, kMaximumBasecurveHdrHeadroomEv);
 }
 
 bool ValidateToneMapperParameters(
@@ -577,7 +643,14 @@ bool ValidateToneMapperParameters(
             [](const ToneMapperParameters& values) noexcept {
                 return ValidateSpektrafilmParameters(values.spektrafilm);
             }},
-        OperatorRule{sigmoid, ValidateSigmoidParameters}, OperatorRule{flim, ValidateFlimParameters}};
+        OperatorRule{sigmoid, ValidateSigmoidParameters}, OperatorRule{flim, ValidateFlimParameters},
+        OperatorRule{kinematic,
+            [](const ToneMapperParameters& values) noexcept { return ValidateBasecurveWorkflow(values.kinematic); }},
+        OperatorRule{dynamic,
+            [](const ToneMapperParameters& values) noexcept { return ValidateBasecurveWorkflow(values.dynamic); }},
+        OperatorRule{cinematicDrt,
+            [](const ToneMapperParameters& values) noexcept { return ValidateBasecurveWorkflow(values.cinematicDrt); }},
+        OperatorRule{dcf, ValidateDcfParameters}};
     const auto found = std::ranges::find(rules, algorithm, &OperatorRule::algorithm);
     return found != rules.end() && found->valid(parameters);
 }
@@ -623,7 +696,9 @@ HdrSettingsValidationError ValidateToneMappers(
     constexpr std::array algorithms{ProductionToneMapperAlgorithm::aces2,
         ProductionToneMapperAlgorithm::agX, ProductionToneMapperAlgorithm::gt7,
         ProductionToneMapperAlgorithm::openDrt, ProductionToneMapperAlgorithm::spektrafilm,
-        ProductionToneMapperAlgorithm::sigmoid, ProductionToneMapperAlgorithm::flim};
+        ProductionToneMapperAlgorithm::sigmoid, ProductionToneMapperAlgorithm::flim,
+        ProductionToneMapperAlgorithm::kinematic, ProductionToneMapperAlgorithm::dynamic,
+        ProductionToneMapperAlgorithm::cinematicDrt, ProductionToneMapperAlgorithm::dcf};
     const auto selected = settings.productionAlgorithm;
     const auto supported = sdrProfile ? IsSelectableSdrToneMapper(selected) :
         std::ranges::find(algorithms, selected) != algorithms.end();

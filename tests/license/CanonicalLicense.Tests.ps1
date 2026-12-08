@@ -135,6 +135,7 @@ try {
     Test-Fo4HdrToneMapperAuthority "openDrt" "written by Jed Smith" $lockText $noticesSource
     Test-Fo4HdrToneMapperAuthority "darktableSigmoid" "src/iop/sigmoid.c" $lockText $noticesSource
     Test-Fo4HdrToneMapperAuthority "flim" "Hadi Farid" $lockText $noticesSource
+    Test-Fo4HdrToneMapperAuthority "libreDtLab" "Christian Bouhon" $lockText $noticesSource
     Test-Fo4HdrSpektrafilmToneMapperAuthorities $lockText $noticesSource
 }
 finally {

@@ -390,6 +390,68 @@ void TestFlimOperatorLanes()
     FO4HDR_CHECK(!ApplyFlimLanes(other, false, untouched) && untouched.flim == FlimShaderConstants{});
 }
 
+// A profile with a libre-dt-lab tone mapper selected, Dynamic's look Soft.
+[[nodiscard]] HdrSettings LibreDtLabProfile(ProductionToneMapperAlgorithm algorithm, bool sdr)
+{
+    auto values = sdr ? DefaultSdrSettings() : HdrSettings{};
+    values.toneMapperParameters.dynamic.look = BasecurveLook::soft;
+    values.productionAlgorithm = algorithm;
+    return values;
+}
+
+// A base curve workflow's lanes are its constants, 3DCF's stay at their defaults.
+void CheckBasecurveLanes(ProductionToneMapperAlgorithm algorithm, bool sdr)
+{
+    const auto values = LibreDtLabProfile(algorithm, sdr);
+    const auto& parameters = values.toneMapperParameters;
+    const auto expected = sdr ? ComputeSdrBasecurveShaderConstants(algorithm, parameters) :
+        ComputeBasecurveShaderConstants(algorithm, values.displayPeakNits, parameters);
+    OperatorConstants lanes{};
+    FO4HDR_CHECK(ApplyOperatorLanes(values, sdr, lanes));
+    FO4HDR_CHECK(expected == lanes.basecurve);
+    FO4HDR_CHECK(lanes.dcf == DcfShaderConstants{});
+}
+
+// 3DCF's lanes are its constants, the base curve workflows' stay at their defaults.
+void CheckDcfLanes(bool sdr)
+{
+    const auto values = LibreDtLabProfile(ProductionToneMapperAlgorithm::dcf, sdr);
+    const auto expected = sdr ? ComputeSdrDcfShaderConstants(values.toneMapperParameters) :
+        ComputeDcfShaderConstants(values.displayPeakNits, values.toneMapperParameters);
+    OperatorConstants lanes{};
+    FO4HDR_CHECK(ApplyOperatorLanes(values, sdr, lanes));
+    FO4HDR_CHECK(expected == lanes.dcf);
+    FO4HDR_CHECK(lanes.basecurve == BasecurveShaderConstants{});
+}
+
+// Settings a libre-dt-lab tone mapper rejects publish nothing.
+void CheckRejectedLibreDtLabLanes()
+{
+    HdrSettings other{};
+    other.productionAlgorithm = ProductionToneMapperAlgorithm::kinematic;
+    other.toneMapperParameters.kinematic.shadowCorrectionPercent = kMaximumBasecurveShadowCorrectionPercent + 1.0;
+    OperatorConstants untouched{};
+    FO4HDR_CHECK(!ApplyBasecurveLanes(other, false, untouched));
+    FO4HDR_CHECK(untouched.basecurve == BasecurveShaderConstants{});
+    other.productionAlgorithm = ProductionToneMapperAlgorithm::dcf;
+    other.toneMapperParameters.dcf.contrastPercent = kMaximumDcfContrastPercent + 1.0;
+    FO4HDR_CHECK(!ApplyDcfLanes(other, false, untouched));
+    FO4HDR_CHECK(untouched.dcf == DcfShaderConstants{});
+}
+
+// Kinematic, Dynamic, Cinematic DRT and 3DCF run per pixel from their lanes in both
+// profiles.
+void TestLibreDtLabOperatorLanes()
+{
+    using enum ProductionToneMapperAlgorithm;
+    for (const bool sdr : {false, true})
+    {
+        for (const auto algorithm : {kinematic, dynamic, cinematicDrt}) CheckBasecurveLanes(algorithm, sdr);
+        CheckDcfLanes(sdr);
+    }
+    CheckRejectedLibreDtLabLanes();
+}
+
 // An AgX look's table publishes only at that look's own edge, not at Standard's.
 void TestAgxLookTableEdges()
 {

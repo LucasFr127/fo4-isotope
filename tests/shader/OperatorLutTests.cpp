@@ -45,23 +45,11 @@ double Milliseconds(Clock::time_point start, Clock::time_point end)
 
 const char *Name(Algorithm algorithm)
 {
-    switch (algorithm) {
-    case Algorithm::aces2:
-        return "ACES2";
-    case Algorithm::agX:
-        return "AgX";
-    case Algorithm::gt7:
-        return "GT7";
-    case Algorithm::openDrt:
-        return "OpenDRT";
-    case Algorithm::spektrafilm:
-        return "spektrafilm";
-    case Algorithm::sigmoid:
-        return "Sigmoid";
-    case Algorithm::flim:
-        return "flim";
-    }
-    return "unknown";
+    // In enumeration order; the vanilla curve has no table.
+    constexpr std::array<const char *, fo4hdr::kProductionToneMapperAlgorithmCount> names{"ACES2", "AgX", "GT7",
+        "unknown", "OpenDRT", "spektrafilm", "Sigmoid", "flim", "Kinematic", "Dynamic", "CinematicDRT", "3DCF"};
+    const auto index = static_cast<std::size_t>(algorithm);
+    return index < names.size() ? names[index] : "unknown";
 }
 
 bool IsAces2Family(Algorithm algorithm)

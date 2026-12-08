@@ -1,0 +1,134 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+#include "SettingsPages.hpp"
+
+#include <array>
+#include <span>
+
+namespace fo4hdr {
+namespace {
+
+[[nodiscard]] HdrSettings& Draft() noexcept { return *CurrentSettingsFrame().draft; }
+
+[[nodiscard]] bool DcfSelected() noexcept
+{
+    return Draft().productionAlgorithm == ProductionToneMapperAlgorithm::dcf;
+}
+
+// One of 3DCF's sliders. Each changes only shader constants, so it publishes while
+// dragged.
+struct DcfControl
+{
+    const char* id;
+    const char* label;
+    const char* description;
+    double DcfParameters::* value;
+    SliderRange range;
+};
+
+[[nodiscard]] constexpr SliderRange Percent(double minimum, double maximum, const char* format = "%.0f%%") noexcept
+{
+    return {minimum, maximum, format, 1.0, Publish::whileDragging};
+}
+
+// The rows of the tone mapper's own settings group.
+constexpr std::array<DcfControl, 4> kSettingsControls{{
+    {"3dcf-look-intensity", "Look Intensity", "Strength of the look. 0% removes it.",
+        &DcfParameters::lookIntensityPercent, Percent(0.0, 100.0)},
+    {"3dcf-contrast", "Contrast", "Steepness of the S-curve around its pivot. 0% keeps 3DCF's own.",
+        &DcfParameters::contrastPercent, Percent(-kMaximumDcfContrastPercent, kMaximumDcfContrastPercent, "%+.0f%%")},
+    {"3dcf-curve-peak", "Curve Peak",
+        "Peak of the curve's own tone scale. Higher values reach white sooner and harden highlights; 0% sets it "
+        "to twice white.",
+        &DcfParameters::curvePeakPercent,
+        Percent(kMinimumDcfCurvePeakPercent, kMaximumDcfCurvePeakPercent, "%+.0f%%")},
+    {"3dcf-highlight-roll-off", "Highlight Roll-off", "How strongly highlights fade to white. 0% turns it off.",
+        &DcfParameters::highlightRollOffPercent, Percent(0.0, 100.0)},
+}};
+
+constexpr std::array<DcfControl, 4> kCurveControls{{
+    {"3dcf-toe-power", "Toe Power", "Shape of the S-curve below its pivot. Higher values deepen shadows.",
+        &DcfParameters::toePowerPercent,
+        Percent(kMinimumDcfCurvePowerPercent, kMaximumDcfCurvePowerPercent, "%+.0f%%")},
+    {"3dcf-shoulder-power", "Shoulder Power",
+        "Shape of the S-curve above its pivot. Higher values brighten highlights.", &DcfParameters::shoulderPowerPercent,
+        Percent(kMinimumDcfCurvePowerPercent, kMaximumDcfCurvePowerPercent, "%+.0f%%")},
+    {"3dcf-contrast-pivot", "Contrast Pivot", "Where the S-curve turns. Higher values brighten the image.",
+        &DcfParameters::contrastPivotPercent,
+        Percent(-kMaximumDcfContrastPivotPercent, kMaximumDcfContrastPivotPercent, "%+.0f%%")},
+    {"3dcf-gamma", "Gamma", "Brightness of mid-tones after the curve. Higher values brighten them.",
+        &DcfParameters::gammaPercent, Percent(-kMaximumDcfSignedPercent, kMaximumDcfSignedPercent, "%+.0f%%")},
+}};
+
+constexpr std::array<DcfControl, 4> kColorControls{{
+    {"3dcf-desaturation-threshold", "Desaturation Threshold",
+        "Scene level where Highlight Roll-off starts. Higher values start it later.",
+        &DcfParameters::desaturationThresholdPercent, Percent(0.0, 100.0)},
+    {"3dcf-highlight-hue-rotation", "Highlight Hue Rotation",
+        "Turns the hue of bright colors as they near white, positive values toward magenta. 0% leaves them "
+        "unchanged.",
+        &DcfParameters::highlightHueRotationPercent,
+        Percent(-kMaximumDcfSignedPercent, kMaximumDcfSignedPercent, "%+.0f%%")},
+    {"3dcf-chromatic-boost", "Chromatic Boost",
+        "Adds color to mid-tones, a little more to blues than to yellows. 0% turns it off.",
+        &DcfParameters::chromaticBoostPercent, Percent(0.0, 100.0)},
+    {"3dcf-vibrance", "Vibrance",
+        "Saturation of muted colors; raising it spares saturated ones. 0% leaves them unchanged.",
+        &DcfParameters::vibrancePercent,
+        Percent(-kMaximumDcfVibrancePercent, kMaximumDcfVibrancePercent, "%+.0f%%")},
+}};
+
+constexpr std::array<DcfControl, 2> kGamutControls{{
+    {"3dcf-gamut-knee", "Gamut Knee", "Saturation where the gamut roll-off starts. Lower values start it sooner.",
+        &DcfParameters::gamutKneePercent, Percent(0.0, 100.0)},
+    {"3dcf-gamut-steepness", "Gamut Steepness",
+        "How gently colors past the knee roll off. Higher values roll them off more gently.",
+        &DcfParameters::gamutSteepnessPercent, Percent(0.0, 100.0)},
+}};
+
+// A group of 3DCF's rows, in 3DCF's processing order.
+struct DcfSection
+{
+    const char* group;
+    const char* label;
+    const char* icon;
+    std::span<const DcfControl> controls;
+};
+
+constexpr std::array<DcfSection, 3> kDcfSections{{
+    {"3dcf-curve", "Curve", "bezier-curve", kCurveControls},
+    {"3dcf-color", "Color", "palette", kColorControls},
+    {"3dcf-gamut", "Gamut", "triangle", kGamutControls}}};
+
+void AddRow(SettingsPageBuilder& page, const DcfControl& control)
+{
+    page.Number({control.id, control.label, control.description}, control.range,
+        [value = control.value](HdrSettings& settings) -> double& {
+            return settings.toneMapperParameters.dcf.*value;
+        }).isVisible = DcfSelected;
+}
+
+}  // namespace
+
+void AddDcfLook(SettingsPageBuilder& page)
+{
+    page.Choice<DcfLook>({"3dcf-look", "Look", "Color look applied to the finished picture."},
+        [](HdrSettings& settings) -> DcfLook& { return settings.toneMapperParameters.dcf.look; }, kDcfLooks)
+        .isVisible = DcfSelected;
+}
+
+void AddDcfSettings(SettingsPageBuilder& page)
+{
+    for (const auto& control : kSettingsControls) AddRow(page, control);
+}
+
+void AddDcfSections(SettingsPageBuilder& page)
+{
+    for (const auto& section : kDcfSections)
+    {
+        page.Group(section.group, section.label, section.icon, false);
+        for (const auto& control : section.controls) AddRow(page, control);
+    }
+}
+
+}  // namespace fo4hdr

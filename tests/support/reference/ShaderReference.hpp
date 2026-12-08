@@ -21,7 +21,11 @@ enum class TestedToneMapper
     openDrt,
     spektrafilm,
     sigmoid,
-    flim
+    flim,
+    kinematic,
+    dynamic,
+    cinematicDrt,
+    dcf
 };
 
 [[nodiscard]] std::array<std::array<std::uint16_t, 4>, kWidth>

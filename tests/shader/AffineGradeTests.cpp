@@ -226,13 +226,24 @@ struct AffineOperatorTest
     const std::array<Float4, kWidth>& full;
 };
 
+// The two grade paths' bound per channel: Kinematic's and Dynamic's JzAzBz stage turns a
+// shader build's float rounding into up to 2e-3 of a channel, as their WARP bound allows;
+// the other operators match within 2e-5.
+[[nodiscard]] bool AffineOperatorNear(TestedToneMapper mapper, float value, float reference) noexcept
+{
+    const bool jzazbz = mapper == TestedToneMapper::kinematic || mapper == TestedToneMapper::dynamic;
+    const float bound = jzazbz ? 2.0e-3F * std::abs(reference) + 2.0e-4F : 2.0e-5F;
+    return std::abs(value - reference) < bound;
+}
+
 template <class Render>
 void VerifyAffineOperators(Device& device, const Render& render,
     ToneMapConstants& settings, const AffineOperatorTest& test)
 {
     for (const auto mapper : {TestedToneMapper::aces2, TestedToneMapper::agX, TestedToneMapper::gt7,
              TestedToneMapper::openDrt, TestedToneMapper::spektrafilm, TestedToneMapper::sigmoid,
-             TestedToneMapper::flim}) {
+             TestedToneMapper::flim, TestedToneMapper::kinematic, TestedToneMapper::dynamic,
+             TestedToneMapper::cinematicDrt, TestedToneMapper::dcf}) {
         const auto algorithm = ProductionAlgorithm(mapper);
         const auto op = CreateOperatorLut(*device.device.Get(), algorithm, 1000);
         settings.productionMode = ProductionMode(mapper);
@@ -255,9 +266,9 @@ void VerifyAffineOperators(Device& device, const Render& render,
         settings.vanillaGradeStrength = 0;
         const auto expected = render(test.rgbRatio, test.full, settings, op.srv.Get());
         for (std::size_t i = 0; i < kWidth; ++i) {
-            FO4HDR_WARP_CHECK(std::abs(actual[i].red - expected[i].red) < 2.0e-5F);
-            FO4HDR_WARP_CHECK(std::abs(actual[i].green - expected[i].green) < 2.0e-5F);
-            FO4HDR_WARP_CHECK(std::abs(actual[i].blue - expected[i].blue) < 2.0e-5F);
+            FO4HDR_WARP_CHECK(AffineOperatorNear(mapper, actual[i].red, expected[i].red));
+            FO4HDR_WARP_CHECK(AffineOperatorNear(mapper, actual[i].green, expected[i].green));
+            FO4HDR_WARP_CHECK(AffineOperatorNear(mapper, actual[i].blue, expected[i].blue));
             FO4HDR_WARP_CHECK(actual[i].alpha == expected[i].alpha);
         }
     }

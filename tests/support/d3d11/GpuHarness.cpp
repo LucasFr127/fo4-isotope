@@ -267,9 +267,7 @@ namespace {
     fo4hdr::ProductionToneMapperAlgorithm algorithm,
     float displayPeakNits)
 {
-    // Sigmoid and flim run per pixel and bind no table.
-    if (algorithm == fo4hdr::ProductionToneMapperAlgorithm::sigmoid ||
-        algorithm == fo4hdr::ProductionToneMapperAlgorithm::flim) return {};
+    if (fo4hdr::OperatorLutEdge(algorithm) == 0U) return {};
     return CreateOperatorLut(
         device, fo4hdr::BuildOperatorLut(algorithm, displayPeakNits));
 }
@@ -446,6 +444,22 @@ void SetDefaultFlimLanes(ToneMapConstants& constants) noexcept
     if (flim) constants.flim = *flim;
 }
 
+void SetDefaultBasecurveLanes(ToneMapConstants& constants, fo4hdr::ProductionToneMapperAlgorithm algorithm) noexcept
+{
+    const auto basecurve = SdrPeakLane(constants) ?
+        fo4hdr::ComputeSdrBasecurveShaderConstants(algorithm, fo4hdr::kDefaultSdrToneMapperParameters) :
+        fo4hdr::ComputeBasecurveShaderConstants(algorithm, constants.displayPeakNits, fo4hdr::ToneMapperParameters{});
+    if (basecurve) constants.basecurve = *basecurve;
+}
+
+void SetDefaultDcfLanes(ToneMapConstants& constants) noexcept
+{
+    const auto dcf = SdrPeakLane(constants) ?
+        fo4hdr::ComputeSdrDcfShaderConstants(fo4hdr::kDefaultSdrToneMapperParameters) :
+        fo4hdr::ComputeDcfShaderConstants(constants.displayPeakNits, fo4hdr::ToneMapperParameters{});
+    if (dcf) constants.dcf = *dcf;
+}
+
 }  // namespace
 
 [[nodiscard]] ComPtr<ID3D11Buffer> CreateConstantBuffer(
@@ -462,9 +476,12 @@ void SetDefaultFlimLanes(ToneMapConstants& constants) noexcept
         constants.operatorShaperBias = shaper[1];
         constants.operatorShaperParameters = {shaper[2], shaper[3]};
     }
-    // Sigmoid's mode 6 and flim's mode 7 read their default constants.
+    constexpr std::array basecurveOperators{kinematic, dynamic, cinematicDrt};
     if (constants.productionMode == 6U) SetDefaultSigmoidLanes(constants);
     if (constants.productionMode == 7U) SetDefaultFlimLanes(constants);
+    if (constants.productionMode >= 8U && constants.productionMode <= 10U)
+        SetDefaultBasecurveLanes(constants, basecurveOperators[constants.productionMode - 8U]);
+    if (constants.productionMode == 11U) SetDefaultDcfLanes(constants);
     return CreateConstantBuffer<ToneMapConstants>(device, constants);
 }
 

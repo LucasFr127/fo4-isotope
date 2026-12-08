@@ -671,13 +671,17 @@ void AddSpektrafilmSections(SettingsPageBuilder& page)
 }
 
 // SDR lists the game's curve and each qualified operator; HDR has no native curve.
-constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 8> kToneMappers{{
+constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 12> kToneMappers{{
     {native, "vanilla", "Vanilla"}, {aces2, "aces2", "ACES 2.0"},
     {agX, "agx", "AgX"}, {gt7, "gt7", "GT7"}, {openDrt, "opendrt", "OpenDRT"},
-    {spektrafilm, "spektrafilm", "spektrafilm"}, {sigmoid, "sigmoid", "Sigmoid"}, {flim, "flim", "flim"}}};
+    {spektrafilm, "spektrafilm", "spektrafilm"}, {sigmoid, "sigmoid", "Sigmoid"}, {flim, "flim", "flim"},
+    {kinematic, "kinematic", "Kinematic"}, {dynamic, "dynamic", "Dynamic"},
+    {cinematicDrt, "cinematic-drt", "Cinematic DRT"}, {dcf, "3dcf", "3DCF"}}};
 static_assert(IsSelectableSdrToneMapper(aces2) && IsSelectableSdrToneMapper(agX) &&
     IsSelectableSdrToneMapper(gt7) && IsSelectableSdrToneMapper(openDrt) &&
-    IsSelectableSdrToneMapper(spektrafilm) && IsSelectableSdrToneMapper(sigmoid) && IsSelectableSdrToneMapper(flim));
+    IsSelectableSdrToneMapper(spektrafilm) && IsSelectableSdrToneMapper(sigmoid) && IsSelectableSdrToneMapper(flim) &&
+    IsSelectableSdrToneMapper(kinematic) && IsSelectableSdrToneMapper(dynamic) &&
+    IsSelectableSdrToneMapper(cinematicDrt) && IsSelectableSdrToneMapper(dcf));
 
 constexpr auto kMethodDescription = "How scene colors and highlights fit the display.";
 
@@ -702,7 +706,15 @@ constexpr auto kMethodDescription = "How scene colors and highlights fit the dis
         "Sigmoid is darktable's default tone mapping, a film-like curve that keeps middle "
         "gray and rolls highlights off without clipping.",
         "flim by Hadi Farid, a film emulation made for Blender, develops a negative and prints it, "
-        "so highlights roll off slowly into white."};
+        "so highlights roll off slowly into white.",
+        "Kinematic, from Christian Bouhon's libre-dt-lab, tone maps luminance with Krzysztof "
+        "Narkowicz's fit of ACES 1, so bright colors keep their saturation.",
+        "Dynamic, from Christian Bouhon's libre-dt-lab, tone maps luminance with Stephen Hill's "
+        "fit of ACES 1, a little brighter than Kinematic in mid-tones.",
+        "Cinematic DRT, from Christian Bouhon's libre-dt-lab, shapes lightness in Oklab and "
+        "fades bright colors to white early.",
+        "3DCF, Christian Bouhon's 3D Colorimetric Film from libre-dt-lab, tone maps luminance "
+        "with ACES 2.0's tone scale and keeps colors within the spectral locus."};
     if (algorithm == gt7)
         return sdr ?
             "GT7, the tone mapping Polyphony Digital made for Gran Turismo 7, keeps the "
@@ -781,6 +793,8 @@ void AddLooks(SettingsPageBuilder& page)
     ShowLookFor(page.Choice<FlimLook>({"flim-look", "Look", kLookDescription},
         [](HdrSettings& settings) -> FlimLook& { return settings.toneMapperParameters.flimLook; },
         flimLooks.Offered()), flim, flimLooks.count);
+    AddBasecurveLooks(page);
+    AddDcfLook(page);
 }
 
 // The one look of a method without others: ACES 2.0's contrast look, else Standard.
@@ -802,7 +816,7 @@ void AddUnavailableLook(SettingsPageBuilder& page)
     setting.isVisible = [] {
         const auto algorithm = Draft().productionAlgorithm;
         return algorithm != agX && algorithm != openDrt && algorithm != spektrafilm && algorithm != sigmoid &&
-            algorithm != flim;
+            algorithm != flim && !IsBasecurveWorkflow(algorithm) && algorithm != dcf;
     };
     setting.isEnabled = [] { return false; };
     setting.isModified = [] { return false; };
@@ -872,8 +886,8 @@ void AddGradeShare(SettingsPageBuilder& page)
         .isVisible = SpektrafilmSelected;
 }
 
-// The settings of every look of AgX, OpenDRT, sigmoid or flim back at the profile's
-// defaults.
+// The settings of every look of AgX, OpenDRT, sigmoid or flim, or of a libre-dt-lab tone
+// mapper, back at the profile's defaults.
 void ResetLooks(ProductionToneMapperAlgorithm algorithm, ToneMapperParameters& parameters,
     const ToneMapperParameters& initial)
 {
@@ -906,6 +920,7 @@ void ResetLooks(ProductionToneMapperAlgorithm algorithm, ToneMapperParameters& p
         parameters.flimLooks = initial.flimLooks;
         break;
     default:
+        CopyLibreDtLabParameters(algorithm, initial, parameters);
         break;
     }
 }
@@ -1015,9 +1030,12 @@ void BuildToneMappingPage(SettingsPageBuilder& page)
     AddGradeShare(page);
     AddToneMapperSettings(page);
     AddSigmoidSettings(page);
+    AddBasecurveSettings(page);
+    AddDcfSettings(page);
     AddSpektrafilmHeadroom(page);
     AddFlimSettings(page);
     AddSpektrafilmSections(page);
+    AddDcfSections(page);
 }
 
 void BuildPerformancePage(SettingsPageBuilder& page)

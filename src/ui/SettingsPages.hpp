@@ -263,6 +263,34 @@ inline constexpr std::array<ChoiceEntry<FlimLook>, kFlimLookCount> kFlimLooks{{
     {FlimLook::nostalgia, "nostalgia", "Nostalgia"},
     {FlimLook::silver, "silver", "Silver"}}};
 
+// libre-dt-lab's color looks, in upstream's order.
+inline constexpr std::array<ChoiceEntry<BasecurveLook>, kBasecurveLookCount> kBasecurveLooks{{
+    {BasecurveLook::neutral, "neutral", "Neutral"},
+    {BasecurveLook::naturalLook, "natural-look", "Natural Look"},
+    {BasecurveLook::portrait, "portrait", "Portrait"},
+    {BasecurveLook::vibrant, "vibrant", "Vibrant"},
+    {BasecurveLook::nature, "nature", "Nature"},
+    {BasecurveLook::blueSky, "blue-sky", "Blue Sky"},
+    {BasecurveLook::softWarm, "soft-warm", "Soft Warm"},
+    {BasecurveLook::soft, "soft", "Soft"},
+    {BasecurveLook::deepCool, "deep-cool", "Deep Cool"},
+    {BasecurveLook::authenticCinema, "authentic-cinema", "Authentic Cinema"},
+    {BasecurveLook::brightAtmosphere, "bright-atmosphere", "Bright Atmosphere"}}};
+// 3DCF's: the same, then Monochrome.
+inline constexpr std::array<ChoiceEntry<DcfLook>, kDcfLookCount> kDcfLooks{{
+    {DcfLook::neutral, "neutral", "Neutral"},
+    {DcfLook::naturalLook, "natural-look", "Natural Look"},
+    {DcfLook::portrait, "portrait", "Portrait"},
+    {DcfLook::vibrant, "vibrant", "Vibrant"},
+    {DcfLook::nature, "nature", "Nature"},
+    {DcfLook::blueSky, "blue-sky", "Blue Sky"},
+    {DcfLook::softWarm, "soft-warm", "Soft Warm"},
+    {DcfLook::soft, "soft", "Soft"},
+    {DcfLook::deepCool, "deep-cool", "Deep Cool"},
+    {DcfLook::authenticCinema, "authentic-cinema", "Authentic Cinema"},
+    {DcfLook::brightAtmosphere, "bright-atmosphere", "Bright Atmosphere"},
+    {DcfLook::monochrome, "monochrome", "Monochrome"}}};
+
 void BuildOutputPage(SettingsPageBuilder& page);
 void BuildPerformancePage(SettingsPageBuilder& page);
 void BuildToneMappingPage(SettingsPageBuilder& page);
@@ -271,6 +299,15 @@ void AddSigmoidSettings(SettingsPageBuilder& page);
 // flim's rows in the tone mapper's settings group, then its sections, for each look
 // (FlimSettings.cpp).
 void AddFlimSettings(SettingsPageBuilder& page);
+// Kinematic's, Dynamic's and Cinematic DRT's Look rows in the Tone Mapper group and
+// their rows in the tone mapper's settings group (BasecurveSettings.cpp).
+void AddBasecurveLooks(SettingsPageBuilder& page);
+void AddBasecurveSettings(SettingsPageBuilder& page);
+// 3DCF's Look row, its rows in the tone mapper's settings group, then its sections
+// (DcfSettings.cpp).
+void AddDcfLook(SettingsPageBuilder& page);
+void AddDcfSettings(SettingsPageBuilder& page);
+void AddDcfSections(SettingsPageBuilder& page);
 void BuildLuminancePage(SettingsPageBuilder& page);
 void BuildColorsPage(SettingsPageBuilder& page);
 void BuildPerHuePage(SettingsPageBuilder& page);

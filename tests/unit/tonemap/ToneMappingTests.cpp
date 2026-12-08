@@ -575,7 +575,11 @@ void TestProductionConfiguration()
              std::pair{"OpenDRT", ProductionToneMapperAlgorithm::openDrt},
              std::pair{"spektrafilm", ProductionToneMapperAlgorithm::spektrafilm},
              std::pair{"Sigmoid", ProductionToneMapperAlgorithm::sigmoid},
-             std::pair{"flim", ProductionToneMapperAlgorithm::flim}})
+             std::pair{"flim", ProductionToneMapperAlgorithm::flim},
+             std::pair{"Kinematic", ProductionToneMapperAlgorithm::kinematic},
+             std::pair{"Dynamic", ProductionToneMapperAlgorithm::dynamic},
+             std::pair{"CinematicDRT", ProductionToneMapperAlgorithm::cinematicDrt},
+             std::pair{"3DCF", ProductionToneMapperAlgorithm::dcf}})
     {
         text = ProductionConfiguration();
         Replace(text, "Algorithm=ACES2",
@@ -597,7 +601,11 @@ void TestProductionConfiguration()
              std::pair{"opendrt", ProductionToneMapperAlgorithm::openDrt},
              std::pair{"Spektrafilm", ProductionToneMapperAlgorithm::spektrafilm},
              std::pair{"sigmoid", ProductionToneMapperAlgorithm::sigmoid},
-             std::pair{"FLIM", ProductionToneMapperAlgorithm::flim}})
+             std::pair{"FLIM", ProductionToneMapperAlgorithm::flim},
+             std::pair{"kinematic", ProductionToneMapperAlgorithm::kinematic},
+             std::pair{"DYNAMIC", ProductionToneMapperAlgorithm::dynamic},
+             std::pair{"cinematicdrt", ProductionToneMapperAlgorithm::cinematicDrt},
+             std::pair{"3dcf", ProductionToneMapperAlgorithm::dcf}})
         CheckAlgorithmName(name, algorithm);
 
     CheckConfigurationPeak();

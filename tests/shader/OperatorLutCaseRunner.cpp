@@ -4,6 +4,8 @@
 #include "FO4Isotope/TestShaders.generated.hpp"
 #include "OperatorLutLattice.hpp"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <mutex>
@@ -33,23 +35,12 @@ void Require(HRESULT result, const char *operation,
 
 UINT ProductionMode(Algorithm algorithm)
 {
-    switch (algorithm) {
-    case Algorithm::aces2:
-        return 1U;
-    case Algorithm::agX:
-        return 2U;
-    case Algorithm::gt7:
-        return 3U;
-    case Algorithm::openDrt:
-        return 4U;
-    case Algorithm::spektrafilm:
-        return 5U;
-    case Algorithm::sigmoid:
-        return 6U;
-    case Algorithm::flim:
-        return 7U;
-    }
-    return 0U;
+    // Each operator's production mode, mode 1 first.
+    constexpr std::array modes{Algorithm::aces2, Algorithm::agX, Algorithm::gt7, Algorithm::openDrt,
+        Algorithm::spektrafilm, Algorithm::sigmoid, Algorithm::flim, Algorithm::kinematic, Algorithm::dynamic,
+        Algorithm::cinematicDrt, Algorithm::dcf};
+    const auto found = std::ranges::find(modes, algorithm);
+    return found == modes.end() ? 0U : static_cast<UINT>(found - modes.begin()) + 1U;
 }
 
 struct BatchConstants
@@ -61,11 +52,14 @@ struct BatchConstants
     float shaperBias;
     float displayPeakNits;
     std::array<float, 2> shaperParameters{};
-    // Mode 6's sigmoid and mode 7's flim constants, which no table reads.
+    // The per-pixel operators' constants, sigmoid's, flim's, 3DCF's and the base curve
+    // workflows', which no table reads.
     std::array<float, 32> sigmoid{};
     std::array<float, 320> flim{};
+    std::array<float, 32> dcf{};
+    std::array<float, 304> basecurve{};
 };
-static_assert(sizeof(BatchConstants) == 1440);
+static_assert(sizeof(BatchConstants) == 2784);
 
 struct BatchTextureSpec
 {

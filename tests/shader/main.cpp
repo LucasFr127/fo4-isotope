@@ -27,6 +27,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "spektrafilm-pair-recommendations",
     "sigmoid-operator",
     "flim-operator",
+    "libre-dt-lab-operators",
     "context-query-safety",
 #if !defined(FO4HDR_DISABLE_FRAME_TRACE)
     "frame-trace",
@@ -146,6 +147,7 @@ struct ShippingShaderRun
         });
         RunSection(options.filter, "sigmoid-operator", [&] { VerifySigmoidOperator(device); });
         RunSection(options.filter, "flim-operator", [&] { VerifyFlimOperator(device); });
+        RunSection(options.filter, "libre-dt-lab-operators", [&] { VerifyLibreDtLabOperators(device); });
         RunQualification(device);
         RunSection(options.filter, "context-query-safety", VerifyContextQuerySafety);
         RunSection(options.filter, "module-exports", VerifyLoadedModuleExports);

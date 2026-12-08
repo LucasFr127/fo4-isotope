@@ -6,6 +6,7 @@
 
 #include "FO4Isotope/tonemap/Aces2.hpp"
 #include "FO4Isotope/tonemap/Agx.hpp"
+#include "FO4Isotope/tonemap/Basecurve.hpp"
 #include "FO4Isotope/tonemap/Spektrafilm.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "FO4Isotope/tonemap/Gt7.hpp"
@@ -1162,6 +1163,12 @@ LinearRgb ContainSdrOperatorOutput(
     case ProductionToneMapperAlgorithm::gt7:
         return FitSdrLuminance(ConvertBt2020ToBt709(
             ClampToWhite(ConvertBt709ToBt2020(relativeBt709))));
+    // Kinematic, Dynamic and Cinematic DRT keep upstream's clip toward luminance.
+    case ProductionToneMapperAlgorithm::kinematic:
+    case ProductionToneMapperAlgorithm::dynamic:
+    case ProductionToneMapperAlgorithm::cinematicDrt:
+        return FitSdrLuminance(ConvertBt2020ToBt709(
+            ClampToWhite(ClipBasecurveOutput(ConvertBt709ToBt2020(relativeBt709), 1.0))));
     default: return ClampToWhite(relativeBt709);
     }
 }

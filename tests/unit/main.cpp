@@ -26,6 +26,7 @@ void RunHdrSettingsTests()
     TestWeatherGradeResponse();
     TestSettingsStatus();
     TestSettingsPages();
+    TestLibreDtLabSettingsPages();
     TestConfigurationValues();
     TestConfigurationRepairs();
     TestSettingsPersistenceRewrite();
@@ -38,6 +39,7 @@ void RunHdrSettingsTests()
     TestGradeShareKeepsTable();
     TestSigmoidOperatorLanes();
     TestFlimOperatorLanes();
+    TestLibreDtLabOperatorLanes();
     TestPerHueMathAndPersistence();
     TestSpektrafilmConfiguration();
     TestSpektrafilmGradeShare();
@@ -79,6 +81,8 @@ constexpr Section kSections[]{
     {"opendrt", fo4hdr::tests::RunOpenDrtTests},
     {"sigmoid", fo4hdr::tests::RunSigmoidTests},
     {"flim", fo4hdr::tests::RunFlimTests},
+    {"basecurve", fo4hdr::tests::RunBasecurveTests},
+    {"3dcf", fo4hdr::tests::RunDcfTests},
     {"performance", fo4hdr::tests::RunPerformanceTests},
     {"hdr-settings", fo4hdr::tests::RunHdrSettingsTests},
     {"native-lut-observation", fo4hdr::tests::RunNativeLutObservationTests},

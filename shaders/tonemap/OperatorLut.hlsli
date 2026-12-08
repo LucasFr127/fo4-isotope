@@ -2,15 +2,18 @@
 #ifndef FO4ISOTOPE_OPERATOR_LUT_HLSLI
 #define FO4ISOTOPE_OPERATOR_LUT_HLSLI
 
-#include "../output/DisplayMath.hlsli"
-#include "OperatorInput.hlsli"
-#include "Flim.hlsli"
-#include "Sigmoid.hlsli"
-
-// SDR tables hold relative BT.709 with white at 1 instead of BT.2020 nits.
+// SDR tables hold relative BT.709 with white at 1 instead of BT.2020 nits; 3DCF takes
+// its sRGB display target there.
 #ifndef FO4HDR_SDR_OPERATOR_OUTPUT
 #define FO4HDR_SDR_OPERATOR_OUTPUT 0
 #endif
+
+#include "../output/DisplayMath.hlsli"
+#include "OperatorInput.hlsli"
+#include "Basecurve.hlsli"
+#include "Dcf.hlsli"
+#include "Flim.hlsli"
+#include "Sigmoid.hlsli"
 
 // The ACES2 shaper width must match the CPU lattice, and so must OpenDRT's and
 // spektrafilm's stored-value offset (OperatorLutValueOffset): 0.01 nit, relative
@@ -262,8 +265,47 @@ float3 Fo4HdrApplyFlimOperator(float3 sceneLinear, float displayPeakNits, Fo4Hdr
 #endif
 }
 
-// The selected production operator for scene-linear BT.709 input: sigmoid (mode 6)
-// and flim (mode 7) run per pixel and read no table; modes 1-5 sample theirs.
+// Kinematic (mode 8), Dynamic (mode 9) and Cinematic DRT (mode 10) per pixel: absolute
+// BT.2020 nits with SDR white at 100 nits, Cinematic DRT's SDR picture times its gain by
+// scene exposure, or in SDR relative BT.709 with white at 1, fitted as GT7's is.
+float3 Fo4HdrApplyBasecurveOperator(float3 sceneLinear, uint productionMode, float displayPeakNits,
+    Fo4HdrBasecurveConstants basecurve)
+{
+    const float3 sanitized = float3(Fo4HdrSanitizeOperatorInput(sceneLinear.r),
+        Fo4HdrSanitizeOperatorInput(sceneLinear.g), Fo4HdrSanitizeOperatorInput(sceneLinear.b));
+    const float3 looked = Fo4HdrBasecurveLook(sanitized, basecurve);
+    const bool cinematic = productionMode == 10u;
+    float3 picture;
+    [branch]
+    if (cinematic)
+        picture = Fo4HdrEvaluateCinematicDrt(looked, basecurve);
+    else
+        picture = Fo4HdrEvaluateFitWorkflow(looked, basecurve);
+#if FO4HDR_SDR_OPERATOR_OUTPUT
+    return Fo4HdrSdrGt7Containment(Fo4HdrReducePrimaries(picture));
+#else
+    const float gainStops = cinematic ? Fo4HdrCinematicGainStops(sanitized, basecurve) : 0.0f;
+    return clamp(picture * (100.0f * exp2(gainStops)), 0.0f, displayPeakNits);
+#endif
+}
+
+// 3DCF per pixel: absolute BT.2020 nits with white at the display peak, or in SDR its
+// sRGB-target picture as relative BT.709 with white at 1.
+float3 Fo4HdrApplyDcfOperator(float3 sceneLinear, float displayPeakNits, Fo4HdrDcfConstants dcf)
+{
+    const float3 sanitized = float3(Fo4HdrSanitizeOperatorInput(sceneLinear.r),
+        Fo4HdrSanitizeOperatorInput(sceneLinear.g), Fo4HdrSanitizeOperatorInput(sceneLinear.b));
+    const float3 picture = Fo4HdrEvaluateDcf(sanitized, dcf);
+#if FO4HDR_SDR_OPERATOR_OUTPUT
+    return saturate(Fo4HdrReducePrimaries(picture));
+#else
+    return clamp(picture * dcf.output.y, 0.0f, displayPeakNits);
+#endif
+}
+
+// The selected production operator for scene-linear BT.709 input: sigmoid (mode 6),
+// flim (mode 7), Kinematic (mode 8), Dynamic (mode 9), Cinematic DRT (mode 10) and 3DCF
+// (mode 11) run per pixel and read no table; modes 1-5 sample theirs.
 float3 Fo4HdrApplyOperator(
     Texture3D<float4> operatorLut,
     SamplerState operatorSampler,
@@ -272,7 +314,8 @@ float3 Fo4HdrApplyOperator(
     float shaperAngleGain,
     float shaperBias,
     float displayPeakNits, float2 shaperParameters,
-    Fo4HdrSigmoidConstants sigmoid, Fo4HdrFlimConstants flim)
+    Fo4HdrSigmoidConstants sigmoid, Fo4HdrFlimConstants flim,
+    Fo4HdrBasecurveConstants basecurve, Fo4HdrDcfConstants dcf)
 {
     float3 mapped;
     [branch]
@@ -280,6 +323,10 @@ float3 Fo4HdrApplyOperator(
         mapped = Fo4HdrApplySigmoidOperator(sceneLinear, displayPeakNits, sigmoid);
     else if (productionMode == 7u)
         mapped = Fo4HdrApplyFlimOperator(sceneLinear, displayPeakNits, flim);
+    else if (productionMode >= 8u && productionMode <= 10u)
+        mapped = Fo4HdrApplyBasecurveOperator(sceneLinear, productionMode, displayPeakNits, basecurve);
+    else if (productionMode == 11u)
+        mapped = Fo4HdrApplyDcfOperator(sceneLinear, displayPeakNits, dcf);
     else
         mapped = Fo4HdrSampleOperatorLut(operatorLut, operatorSampler, sceneLinear,
             productionMode, shaperAngleGain, shaperBias, displayPeakNits, shaperParameters);

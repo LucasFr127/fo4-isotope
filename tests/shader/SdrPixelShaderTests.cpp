@@ -8,6 +8,8 @@
 #include "reference/NativeGradeReference.hpp"
 #include "reference/OperatorLutTestSupport.hpp"
 #include "reference/ShaderReference.hpp"
+#include "FO4Isotope/tonemap/Basecurve.hpp"
+#include "FO4Isotope/tonemap/Dcf.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 #include <algorithm>
 #include <array>
@@ -16,6 +18,7 @@
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <tuple>
 
 namespace fo4hdr::tests::gpu {
 namespace {
@@ -156,9 +159,13 @@ struct SdrToneMapFixture
         // A chain of image controls the settings' lanes carry, in place of the
         // slope, Shadows, Contrast and Blacks model.
         const ImageControlChain* chain{};
-        // Sigmoid and flim, which run per pixel from the settings' lanes instead of a table.
+        // Sigmoid, flim, the base curve workflows and 3DCF, which run per pixel from the
+        // settings' lanes instead of a table.
         const fo4hdr::SigmoidTransform* sigmoid{};
         const fo4hdr::FlimTransform* flim{};
+        const fo4hdr::BasecurveTransform* basecurve{};
+        fo4hdr::ProductionToneMapperAlgorithm basecurveAlgorithm{};
+        const fo4hdr::DcfTransform* dcf{};
     };
 
     void Run(const Case& test)
@@ -168,8 +175,9 @@ struct SdrToneMapFixture
         const auto imageSpace = CreateConstantBuffer(*device.device.Get(), cb2);
         const auto settings = CreateConstantBuffer(*device.device.Get(), test.settings);
         auto* depthView = test.bypass ? bypassDepth.srv.Get() : depth.srv.Get();
-        // GPU filtering of the coefficient table adds subtexel interpolation error.
-        const double tolerance = test.lut != nullptr ? 1.0e-3 : 1.0e-4;
+        // GPU filtering of the coefficient table adds subtexel interpolation error, and the
+        // base curve workflows' JzAzBz stage float rounding.
+        const double tolerance = test.lut != nullptr || test.basecurve != nullptr ? 1.0e-3 : 1.0e-4;
         for (std::size_t variant = 0; variant < shaders.size(); ++variant)
         {
             const bool newVariant = variant >= 2;
@@ -210,6 +218,8 @@ struct SdrToneMapFixture
         }
         if (test.sigmoid != nullptr) return VanillaFilter(SdrSigmoid(*test.sigmoid, exposed), cb2, finalAffine);
         if (test.flim != nullptr) return VanillaFilter(SdrFlim(*test.flim, exposed), cb2, finalAffine);
+        if (test.basecurve != nullptr) return VanillaFilter(SdrBasecurve(test, exposed), cb2, finalAffine);
+        if (test.dcf != nullptr) return VanillaFilter(SdrDcf(*test.dcf, exposed), cb2, finalAffine);
         if (test.lut == nullptr) return VanillaFilter(VanillaToneCurve(exposed, cb2), cb2, finalAffine);
         // The operator takes the exposed value without the curve's exposure bias.
         const auto mapped = fo4hdr::test::SampleOperatorLut(*test.lut,
@@ -233,6 +243,26 @@ struct SdrToneMapFixture
         const auto bt709 =
             fo4hdr::ConvertBt2020ToBt709(fo4hdr::EvaluateFlimNits(flim, {exposed[0], exposed[1], exposed[2]}));
         const auto white = [](double value) { return std::clamp(value / fo4hdr::kSceneReferenceWhiteNits, 0.0, 1.0); };
+        return {white(bt709.red), white(bt709.green), white(bt709.blue)};
+    }
+
+    // A base curve workflow's SDR picture, BT.709 with white at 1, fitted as the shader
+    // fits it.
+    [[nodiscard]] static NativeGradeRgb SdrBasecurve(const Case& test, const NativeGradeRgb& exposed)
+    {
+        const auto bt709 = fo4hdr::ConvertBt2020ToBt709(
+            fo4hdr::EvaluateBasecurveNits(*test.basecurve, {exposed[0], exposed[1], exposed[2]}));
+        const auto contained = fo4hdr::ContainSdrOperatorOutput(
+            test.basecurveAlgorithm, {bt709.red / 100.0, bt709.green / 100.0, bt709.blue / 100.0});
+        return {contained.red, contained.green, contained.blue};
+    }
+
+    // 3DCF's SDR picture, BT.709 with white at 1, clamped as the shader does.
+    [[nodiscard]] static NativeGradeRgb SdrDcf(const fo4hdr::DcfTransform& dcf, const NativeGradeRgb& exposed)
+    {
+        const auto bt709 =
+            fo4hdr::ConvertBt2020ToBt709(fo4hdr::EvaluateDcfNits(dcf, {exposed[0], exposed[1], exposed[2]}));
+        const auto white = [](double value) { return std::clamp(value / 100.0, 0.0, 1.0); };
         return {white(bt709.red), white(bt709.green), white(bt709.blue)};
     }
 
@@ -274,9 +304,36 @@ struct SdrToneMapFixture
     return constants;
 }
 
-// Modes 1-5 replace the curve with the operator's SDR table and modes 6 and 7 with
-// sigmoid and flim per pixel; the filter still follows, and the depth-mask bypass still
-// skips both.
+// Kinematic, Dynamic, Cinematic DRT (modes 8-10) and 3DCF (mode 11), whose SDR lanes the
+// harness fits while the peak lane carries a white at most 203 nits.
+void VerifySdrLibreDtLabPixels(SdrToneMapFixture& fixture, ToneMapConstants constants)
+{
+    using Algorithm = fo4hdr::ProductionToneMapperAlgorithm;
+    constants.displayPeakNits = 100.0F;
+    for (const auto [algorithm, mode, label] : {std::tuple{Algorithm::kinematic, 8U, "Kinematic operator"},
+             std::tuple{Algorithm::dynamic, 9U, "Dynamic operator"},
+             std::tuple{Algorithm::cinematicDrt, 10U, "Cinematic DRT operator"}})
+    {
+        const auto basecurve = fo4hdr::CreateSdrBasecurveTransform(algorithm);
+        FO4HDR_WARP_CHECK(basecurve != nullptr);
+        if (basecurve == nullptr) continue;
+        constants.productionMode = mode;
+        fixture.Run({.label = label, .settings = constants, .toeNumerator = 0.02F, .bypass = false,
+            .basecurve = basecurve.get(), .basecurveAlgorithm = algorithm});
+    }
+    const auto dcf = fo4hdr::CreateSdrDcfTransform();
+    FO4HDR_WARP_CHECK(dcf != nullptr);
+    if (dcf == nullptr) return;
+    constants.productionMode = 11U;
+    fixture.Run({.label = "3DCF operator", .settings = constants, .toeNumerator = 0.02F, .bypass = false,
+        .dcf = dcf.get()});
+    fixture.Run({.label = "operator bypass", .settings = constants, .toeNumerator = 0.02F, .bypass = true,
+        .dcf = dcf.get()});
+}
+
+// Modes 1-5 replace the curve with the operator's SDR table and modes 6-11 with the
+// per-pixel operators; the filter still follows, and the depth-mask bypass still skips
+// both.
 void VerifySdrOperatorPixels(SdrToneMapFixture& fixture, ID3D11Device& d3d)
 {
     using Algorithm = fo4hdr::ProductionToneMapperAlgorithm;
@@ -309,6 +366,7 @@ void VerifySdrOperatorPixels(SdrToneMapFixture& fixture, ID3D11Device& d3d)
     constants.productionMode = 7U;
     fixture.Run({"flim operator", constants, 0.02F, false, nullptr, nullptr, nullptr, nullptr, nullptr, flim.get()});
     fixture.Run({"operator bypass", constants, 0.02F, true, nullptr, nullptr, nullptr, nullptr, nullptr, flim.get()});
+    VerifySdrLibreDtLabPixels(fixture, constants);
 }
 
 void VerifySdrToneMapPixelShaders(Device& device, ID3D11VertexShader* vertexShader,

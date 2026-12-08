@@ -15,6 +15,7 @@
 #include <fstream>
 #include <iterator>
 #include <optional>
+#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <system_error>
@@ -236,7 +237,14 @@ enum class SettingField : std::size_t
     flimLuminanceWeightGreen,
     flimLuminanceWeightBlue,
     flimLook,
-    flimWeatherResponse
+    flimWeatherResponse,
+    basecurveLook,
+    basecurveNumber,
+    basecurveHdrHeadroomAuto,
+    basecurveWeatherResponse,
+    dcfLook,
+    dcfNumber,
+    dcfWeatherResponse
 };
 
 // Which sections hold a key: a switch or HDR-only section, both an HDR
@@ -268,6 +276,12 @@ struct SettingKey
     SigmoidLook sigmoidLook{};
     // In a flim look's section, the look whose own copy of the field it holds.
     FlimLook flimLook{};
+    // In a base curve workflow's section, the workflow whose settings it holds.
+    ProductionToneMapperAlgorithm workflow{};
+    // A base curve workflow's or 3DCF's number: its member and range.
+    double BasecurveParameters::* basecurveNumber{};
+    double DcfParameters::* dcfNumber{};
+    std::array<double, 2> range{};
 };
 
 // The file's keys in order. The Sdr twins follow the HDR sections,
@@ -291,12 +305,13 @@ constexpr SettingKey kSettingKeys[]{
     {"Output", "VideoWhiteNits", SettingField::videoWhiteNits, SettingProfile::hdr,
         "# Video White: 80 to 500 nits, at most Peak Brightness."},
     {"ToneMapper", "Algorithm", SettingField::algorithm, SettingProfile::shared,
-        "# Tone Mapper: ACES2, AgX, GT7, OpenDRT, spektrafilm, Sigmoid or flim.",
+        "# Tone Mapper: ACES2, AgX, GT7, OpenDRT, spektrafilm, Sigmoid, flim, Kinematic, Dynamic,\n"
+        "# CinematicDRT or 3DCF.",
         "# The Sdr sections apply when HDR is off or unavailable. They take the keys and\n"
         "# ranges of the matching sections above except where noted; these defaults\n"
         "# reproduce the game's own SDR image.\n"
         "# Tone Mapper: Vanilla keeps the game's curve; ACES2, AgX, GT7, OpenDRT,\n"
-        "# spektrafilm, Sigmoid or flim replace it."},
+        "# spektrafilm, Sigmoid, flim, Kinematic, Dynamic, CinematicDRT or 3DCF replace it."},
     {"ACES2", "LookIntensity", SettingField::acesLookIntensity, SettingProfile::shared,
         "# Look Intensity: 0 to 1; 0 removes ACES 2.0's contrast look.", nullptr,
         {"ContrastLookStrength"}},
@@ -646,6 +661,91 @@ constexpr SettingKey kSettingKeys[]{
     FO4HDR_FLIM_LOOK_KEYS("flimSilver", FlimLook::silver, "# Silver: flim's Silver look."),
 #undef FO4HDR_FLIM_LOOK_KEYS
 #undef FO4HDR_FLIM_LOOK_KEY
+#define FO4HDR_BASECURVE_KEY(section, workflow, name, field, profile, comment) \
+    {section, name, SettingField::field, SettingProfile::profile, comment, nullptr, {}, {}, {}, {}, {}, \
+        ProductionToneMapperAlgorithm::workflow}
+#define FO4HDR_BASECURVE_NUMBER(section, workflow, name, member, profile, minimum, maximum) \
+    {section, name, SettingField::basecurveNumber, SettingProfile::profile, nullptr, nullptr, {}, {}, {}, {}, {}, \
+        ProductionToneMapperAlgorithm::workflow, &BasecurveParameters::member, {}, {minimum, maximum}}
+#define FO4HDR_BASECURVE_COMMON_KEYS(section, workflow, heading) \
+    FO4HDR_BASECURVE_KEY(section, workflow, "Look", basecurveLook, shared, heading), \
+    FO4HDR_BASECURVE_NUMBER(section, workflow, "LookIntensity", lookIntensityPercent, shared, 0.0, 100.0), \
+    FO4HDR_BASECURVE_NUMBER(section, workflow, "SaturationBalance", saturationBalancePercent, shared, \
+        -kMaximumBasecurveSaturationBalancePercent, kMaximumBasecurveSaturationBalancePercent)
+#define FO4HDR_BASECURVE_HIGHLIGHT_KEYS(section, workflow) \
+    FO4HDR_BASECURVE_NUMBER(section, workflow, "HighlightHueSat", highlightHueSatPercent, shared, \
+        -kMaximumBasecurveHighlightHueSatPercent, kMaximumBasecurveHighlightHueSatPercent), \
+    FO4HDR_BASECURVE_NUMBER(section, workflow, "HighlightRollOff", highlightRollOffPercent, shared, 0.0, \
+        kMaximumBasecurveHighlightRollOffPercent), \
+    FO4HDR_BASECURVE_KEY(section, workflow, "AutomaticWeatherResponse", basecurveWeatherResponse, sdr, nullptr)
+#define FO4HDR_BASECURVE_SHADOW_KEY(section, workflow) \
+    FO4HDR_BASECURVE_NUMBER(section, workflow, "ShadowCorrection", shadowCorrectionPercent, shared, \
+        kMinimumBasecurveShadowCorrectionPercent, kMaximumBasecurveShadowCorrectionPercent)
+#define FO4HDR_BASECURVE_LOOKS \
+    "# Look: Neutral, NaturalLook, Portrait, Vibrant, Nature, BlueSky, SoftWarm, Soft, DeepCool,\n" \
+    "# AuthenticCinema or BrightAtmosphere. LookIntensity: 0 to 100 percent;\n" \
+    "# SaturationBalance: -75 to 75 percent; "
+    FO4HDR_BASECURVE_COMMON_KEYS("Kinematic", kinematic,
+        "# Kinematic: libre-dt-lab's Narkowicz fit of ACES 1; HDR runs the ACES 1.1 tone scale.\n"
+        FO4HDR_BASECURVE_LOOKS "ShadowCorrection: 75 to 125 percent;\n"
+        "# HighlightHueSat: -100 to 100 percent; HighlightRollOff: 0 to 100 percent."),
+    FO4HDR_BASECURVE_SHADOW_KEY("Kinematic", kinematic),
+    FO4HDR_BASECURVE_HIGHLIGHT_KEYS("Kinematic", kinematic),
+    FO4HDR_BASECURVE_COMMON_KEYS("Dynamic", dynamic,
+        "# Dynamic: libre-dt-lab's Hill fit of ACES 1; HDR runs the ACES 1.1 tone scale. Keys and\n"
+        "# ranges as [Kinematic]."),
+    FO4HDR_BASECURVE_SHADOW_KEY("Dynamic", dynamic),
+    FO4HDR_BASECURVE_HIGHLIGHT_KEYS("Dynamic", dynamic),
+    FO4HDR_BASECURVE_COMMON_KEYS("CinematicDRT", cinematicDrt,
+        "# CinematicDRT: libre-dt-lab's Cinematic DRT.\n"
+        FO4HDR_BASECURVE_LOOKS "Contrast: -100 to 100 percent;\n"
+        "# HighlightGain: 25 to 175 percent; HighlightHueSat: -100 to 100 percent;\n"
+        "# HighlightRollOff: 0 to 100 percent."),
+    FO4HDR_BASECURVE_NUMBER("CinematicDRT", cinematicDrt, "Contrast", contrastPercent, shared,
+        -kMaximumBasecurveContrastPercent, kMaximumBasecurveContrastPercent),
+    FO4HDR_BASECURVE_NUMBER("CinematicDRT", cinematicDrt, "HighlightGain", highlightGainPercent, shared,
+        kMinimumBasecurveHighlightGainPercent, kMaximumBasecurveHighlightGainPercent),
+    FO4HDR_BASECURVE_HIGHLIGHT_KEYS("CinematicDRT", cinematicDrt),
+    FO4HDR_BASECURVE_KEY("CinematicDRT", cinematicDrt, "HdrHeadroomAuto", basecurveHdrHeadroomAuto, hdr,
+        "# HdrHeadroomAuto, HDR only: 1 sets the headroom from Peak Brightness; HdrHeadroomEV: 0.5\n"
+        "# to 4 stops over its 100-nit SDR white."),
+    FO4HDR_BASECURVE_NUMBER("CinematicDRT", cinematicDrt, "HdrHeadroomEV", hdrHeadroomEv, hdr,
+        kMinimumBasecurveHdrHeadroomEv, kMaximumBasecurveHdrHeadroomEv),
+#undef FO4HDR_BASECURVE_LOOKS
+#undef FO4HDR_BASECURVE_SHADOW_KEY
+#undef FO4HDR_BASECURVE_HIGHLIGHT_KEYS
+#undef FO4HDR_BASECURVE_COMMON_KEYS
+#undef FO4HDR_BASECURVE_NUMBER
+#undef FO4HDR_BASECURVE_KEY
+#define FO4HDR_DCF_NUMBER(name, member, minimum, maximum) \
+    {"3DCF", name, SettingField::dcfNumber, SettingProfile::shared, nullptr, nullptr, {}, {}, {}, {}, {}, {}, {}, \
+        &DcfParameters::member, {minimum, maximum}}
+    {"3DCF", "Look", SettingField::dcfLook, SettingProfile::shared,
+        "# 3DCF: libre-dt-lab's 3D Colorimetric Film; SDR takes its sRGB display target.\n"
+        "# Look: as [Kinematic]'s, or Monochrome. LookIntensity, HighlightRollOff,\n"
+        "# DesaturationThreshold, ChromaticBoost, GamutKnee and GamutSteepness: 0 to 100 percent;\n"
+        "# Contrast, HighlightHueRotation, Gamma and Vibrance: -100 to 100 percent; CurvePeak:\n"
+        "# -50 to 100 percent; ToePower and ShoulderPower: -75 to 200 percent; ContrastPivot:\n"
+        "# -49 to 49 percent."},
+    FO4HDR_DCF_NUMBER("LookIntensity", lookIntensityPercent, 0.0, 100.0),
+    FO4HDR_DCF_NUMBER("Contrast", contrastPercent, -kMaximumDcfContrastPercent, kMaximumDcfContrastPercent),
+    FO4HDR_DCF_NUMBER("CurvePeak", curvePeakPercent, kMinimumDcfCurvePeakPercent, kMaximumDcfCurvePeakPercent),
+    FO4HDR_DCF_NUMBER("HighlightRollOff", highlightRollOffPercent, 0.0, 100.0),
+    FO4HDR_DCF_NUMBER("ToePower", toePowerPercent, kMinimumDcfCurvePowerPercent, kMaximumDcfCurvePowerPercent),
+    FO4HDR_DCF_NUMBER("ShoulderPower", shoulderPowerPercent, kMinimumDcfCurvePowerPercent,
+        kMaximumDcfCurvePowerPercent),
+    FO4HDR_DCF_NUMBER("ContrastPivot", contrastPivotPercent, -kMaximumDcfContrastPivotPercent,
+        kMaximumDcfContrastPivotPercent),
+    FO4HDR_DCF_NUMBER("Gamma", gammaPercent, -kMaximumDcfSignedPercent, kMaximumDcfSignedPercent),
+    FO4HDR_DCF_NUMBER("DesaturationThreshold", desaturationThresholdPercent, 0.0, 100.0),
+    FO4HDR_DCF_NUMBER("HighlightHueRotation", highlightHueRotationPercent, -kMaximumDcfSignedPercent,
+        kMaximumDcfSignedPercent),
+    FO4HDR_DCF_NUMBER("ChromaticBoost", chromaticBoostPercent, 0.0, 100.0),
+    FO4HDR_DCF_NUMBER("Vibrance", vibrancePercent, -kMaximumDcfVibrancePercent, kMaximumDcfVibrancePercent),
+    FO4HDR_DCF_NUMBER("GamutKnee", gamutKneePercent, 0.0, 100.0),
+    FO4HDR_DCF_NUMBER("GamutSteepness", gamutSteepnessPercent, 0.0, 100.0),
+#undef FO4HDR_DCF_NUMBER
+    {"3DCF", "AutomaticWeatherResponse", SettingField::dcfWeatherResponse, SettingProfile::sdr},
     {"Performance", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global,
         "# Render Precision, HDR only: High, Medium or Low; applies at game start. Medium keeps\n"
         "# the two lighting buffers and Low every scene target at the game's own 11-bit instead\n"
@@ -849,6 +949,10 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrFlim", "flim"},
     SdrProfileSection{"SdrFlimNostalgia", "flimNostalgia"},
     SdrProfileSection{"SdrFlimSilver", "flimSilver"},
+    SdrProfileSection{"SdrKinematic", "Kinematic"},
+    SdrProfileSection{"SdrDynamic", "Dynamic"},
+    SdrProfileSection{"SdrCinematicDRT", "CinematicDRT"},
+    SdrProfileSection{"Sdr3DCF", "3DCF"},
     SdrProfileSection{"SdrImage", "Image"},
     SdrProfileSection{"SdrPerHue", "PerHue"},
     SdrProfileSection{"SdrEffects", "Effects"},
@@ -1364,15 +1468,17 @@ constexpr ConfigurationRange kConfigurationRanges[]{
         std::array{kMinimumImageAdjustment, kMaximumImageAdjustment} : found->range;
 }
 
-// The HDR ranges with the SDR AgX Middle Gray and GT7 Shoulder Start limits.
-[[nodiscard]] constexpr std::array<double, 2> SdrNumericRange(SettingField key) noexcept
+// A key's own range, else its field's, with the SDR AgX Middle Gray and GT7 Shoulder
+// Start limits in SDR.
+[[nodiscard]] constexpr std::array<double, 2> KeyNumericRange(const SettingKey& key, bool sdr) noexcept
 {
+    if (key.range[0] < key.range[1]) return key.range;
     constexpr std::array middleGray{SettingField::agxMiddleGrayEv, SettingField::punchyMiddleGrayEv};
-    if (std::ranges::find(middleGray, key) != middleGray.end())
+    if (sdr && std::ranges::find(middleGray, key.field) != middleGray.end())
         return {kMinimumAgxMiddleGrayEv, kMaximumSdrAgxMiddleGrayEv};
-    if (key == SettingField::gt7ShoulderStart)
+    if (sdr && key.field == SettingField::gt7ShoulderStart)
         return {kMinimumSdrGt7ShoulderStart, kMaximumGt7ShoulderStart};
-    return NumericRange(key);
+    return NumericRange(key.field);
 }
 
 // The switches both profiles hold.
@@ -1394,6 +1500,7 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
         {SettingField::spektrafilmWeatherResponse, &OperatorWeatherResponse(profile, spektrafilm)},
         {SettingField::sigmoidWeatherResponse, &OperatorWeatherResponse(profile, sigmoid)},
         {SettingField::flimWeatherResponse, &OperatorWeatherResponse(profile, flim)},
+        {SettingField::dcfWeatherResponse, &OperatorWeatherResponse(profile, dcf)},
         {SettingField::flimHdrHeadroomAuto, &profile.toneMapperParameters.flim.hdrHeadroomAuto},
         {SettingField::spektrafilmCouplersEnabled, &film.couplersEnabled},
         {SettingField::spektrafilmPrintAutoCompensation, &film.printAutoCompensation},
@@ -1456,12 +1563,20 @@ bool& BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
         return SigmoidFieldTarget(SigmoidLookParameters(Profile(stored, sdr).toneMapperParameters, key.sigmoidLook),
             key.field);
     if (key.flimLook != FlimLook::standard) return FlimFieldTarget(FlimLookSettings(stored, key, sdr), key.field);
+    auto& parameters = Profile(stored, sdr).toneMapperParameters;
+    if (key.field == SettingField::basecurveNumber)
+        return &(BasecurveWorkflowParameters(parameters, key.workflow).*key.basecurveNumber);
+    if (key.field == SettingField::dcfNumber) return &(parameters.dcf.*key.dcfNumber);
     return sdr ? ProfileNumericTarget(stored.sdrSettings, key.field) : NumericTarget(stored, key.field);
 }
 
 [[nodiscard]] bool* KeyFlag(PluginConfiguration& stored, const SettingKey& key, bool sdr) noexcept
 {
     if (key.flimLook != FlimLook::standard) return &FlimLookSettings(stored, key, sdr).hdrHeadroomAuto;
+    if (key.field == SettingField::basecurveWeatherResponse)
+        return &OperatorWeatherResponse(Profile(stored, sdr), key.workflow);
+    if (IsBasecurveWorkflow(key.workflow))
+        return &BasecurveWorkflowParameters(Profile(stored, sdr).toneMapperParameters, key.workflow).hdrHeadroomAuto;
     return sdr ? ProfileBooleanTarget(stored.sdrSettings, key.field) : &BooleanTarget(stored, key.field);
 }
 
@@ -1598,7 +1713,14 @@ struct AppliedValue
     return flag != nullptr && *flag ? "1" : "0";
 }
 
-// A spektrafilm stock by its profile id, in any case.
+// The INI's tokens for the base curve workflows' and 3DCF's looks, in look order.
+constexpr std::array<std::string_view, kBasecurveLookCount> kBasecurveLookIds{"Neutral", "NaturalLook", "Portrait",
+    "Vibrant", "Nature", "BlueSky", "SoftWarm", "Soft", "DeepCool", "AuthenticCinema", "BrightAtmosphere"};
+constexpr std::array<std::string_view, kDcfLookCount> kDcfLookIds{"Neutral", "NaturalLook", "Portrait", "Vibrant",
+    "Nature", "BlueSky", "SoftWarm", "Soft", "DeepCool", "AuthenticCinema", "BrightAtmosphere", "Monochrome"};
+static_assert(std::ranges::equal(kBasecurveLookIds, kDcfLookIds | std::views::take(kBasecurveLookCount)));
+
+// A spektrafilm stock, or a look, by its id, in any case.
 template <typename Stock, std::size_t Count>
 [[nodiscard]] bool ParseStock(
     std::string_view text, const std::array<std::string_view, Count>& ids, Stock& target) noexcept
@@ -1690,8 +1812,12 @@ template <typename Stock, std::size_t Count>
     const SettingKey& key, bool sdr, std::string_view text)
 {
     if (auto* number = KeyNumber(stored, key, sdr))
-        return ApplyNumber(*number, text,
-            sdr ? SdrNumericRange(key.field) : NumericRange(key.field), IsPreciseNumber(key.field));
+        return ApplyNumber(*number, text, KeyNumericRange(key, sdr), IsPreciseNumber(key.field));
+    auto& parameters = Profile(stored, sdr).toneMapperParameters;
+    if (key.field == SettingField::basecurveLook)
+        return {.accepted =
+                ParseStock(text, kBasecurveLookIds, BasecurveWorkflowParameters(parameters, key.workflow).look)};
+    if (key.field == SettingField::dcfLook) return {.accepted = ParseStock(text, kDcfLookIds, parameters.dcf.look)};
     if (const auto named = ApplyNamedValue(stored, key, sdr, text)) return *named;
     return {.accepted = ApplyFlag(stored, key, sdr, text)};
 }
@@ -1718,6 +1844,12 @@ template <typename Stock, std::size_t Count>
 {
     if (const auto* number = KeyNumber(stored, key, sdr))
         return FormatNumber(*number, IsPreciseNumber(key.field));
+    const auto& parameters = Profile(stored, sdr).toneMapperParameters;
+    if (key.field == SettingField::basecurveLook)
+        return std::string(kBasecurveLookIds[static_cast<std::size_t>(
+            BasecurveWorkflowParameters(parameters, key.workflow).look)]);
+    if (key.field == SettingField::dcfLook)
+        return std::string(kDcfLookIds[static_cast<std::size_t>(parameters.dcf.look)]);
     if (const auto named = FormatNamedValue(stored, key, sdr)) return std::string(*named);
     return FormatFlag(stored, key, sdr);
 }
@@ -2034,7 +2166,8 @@ std::string_view ToString(
 {
     // The INI's tokens, in enumeration order.
     constexpr std::array<std::string_view, kProductionToneMapperAlgorithmCount> names{
-        "ACES2", "AgX", "GT7", "Vanilla", "OpenDRT", "spektrafilm", "Sigmoid", "flim"};
+        "ACES2", "AgX", "GT7", "Vanilla", "OpenDRT", "spektrafilm", "Sigmoid", "flim", "Kinematic", "Dynamic",
+        "CinematicDRT", "3DCF"};
     const auto index = static_cast<std::size_t>(algorithm);
     return index < names.size() ? names[index] : "unknown";
 }

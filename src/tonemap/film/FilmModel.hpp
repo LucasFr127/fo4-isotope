@@ -135,5 +135,16 @@ struct HdrGainCurve
     double headroom, HdrGainCurve& curve) noexcept;
 // The linear gain for a pixel of luminance Y, read from the smoothed table.
 [[nodiscard]] double HdrGain(const HdrGainCurve& curve, double y) noexcept;
+// Exposures in stops over the ramp's mid-grey, and the log2 gains read at them.
+struct ExposureGains
+{
+    std::span<const double> ev;
+    std::span<double> log2Gain;
+};
+// Family A read by scene exposure: the expanded curve's log2 gain over the
+// medium at each exposure, 0 at and below the knee. Fails as BuildHdrGainCurve does, and
+// for spans of different sizes, leaving every gain at 0.
+[[nodiscard]] bool BuildHdrExposureGains(std::span<const double> rampEv, std::span<const double> rampY,
+    double headroom, const ExposureGains& gains) noexcept;
 
 }  // namespace fo4hdr::film

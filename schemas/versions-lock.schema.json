@@ -15,6 +15,7 @@
     "openDrt",
     "darktableSigmoid",
     "flim",
+    "libreDtLab",
     "spektrafilm",
     "spektraLab",
     "colourScience",
@@ -191,7 +192,10 @@
             "xmake",
             "powerShell",
             "git",
-            "reuse"
+            "reuse",
+            "python",
+            "numpy",
+            "scipy"
           ],
           "properties": {
             "visualStudio": {
@@ -266,6 +270,18 @@
               "minLength": 1
             },
             "reuse": {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+            },
+            "python": {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+            },
+            "numpy": {
+              "type": "string",
+              "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+            },
+            "scipy": {
               "type": "string",
               "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
             }
@@ -631,6 +647,43 @@
             "required": ["path", "sha256"],
             "properties": {
               "path": { "enum": ["flim.py", "utils.py", "super_sigmoid.py", "main.py"] },
+              "sha256": { "$ref": "#/definitions/sha256" }
+            },
+            "additionalProperties": false
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "libreDtLab": {
+      "type": "object",
+      "required": [
+        "status",
+        "sourceRepository",
+        "sourceCommit",
+        "license",
+        "licensePath",
+        "licenseSha256",
+        "sourceFiles"
+      ],
+      "properties": {
+        "status": { "const": "adapted" },
+        "sourceRepository": { "type": "string", "format": "uri" },
+        "sourceCommit": { "type": "string", "pattern": "^[0-9a-fA-F]{40}$" },
+        "license": { "const": "GPL-3.0-only" },
+        "licensePath": { "const": "LICENSE" },
+        "licenseSha256": { "$ref": "#/definitions/sha256" },
+        "sourceFiles": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "required": ["path", "sha256"],
+            "properties": {
+              "path": {
+                "enum": ["src/iop/basecurve.c", "src/iop/3dcf.c", "src/common/colorspaces_inline_conversions.h"]
+              },
               "sha256": { "$ref": "#/definitions/sha256" }
             },
             "additionalProperties": false

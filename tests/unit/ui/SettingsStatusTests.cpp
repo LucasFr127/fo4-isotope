@@ -489,7 +489,8 @@ void TestSettingsMenuHealth()
 }
 
 // Pending and diagnostic names carry AgX's, OpenDRT's, Sigmoid's or flim's look;
-// each standard look keeps the plain name.
+// each standard look keeps the plain name, as do libre-dt-lab's tone mappers, whose
+// looks are settings.
 void TestOperatorDisplayNames()
 {
     using enum ProductionToneMapperAlgorithm;
@@ -527,6 +528,11 @@ void TestOperatorDisplayNames()
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(openDrt, parameters)} == "OpenDRT (Umbra)");
     parameters.flimLook = static_cast<FlimLook>(kFlimLookCount);
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(flim, parameters)} == "flim");
+    parameters.cinematicDrt.look = BasecurveLook::soft;
+    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(kinematic, parameters)} == "Kinematic");
+    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(dynamic, parameters)} == "Dynamic");
+    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(cinematicDrt, parameters)} == "Cinematic DRT");
+    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(dcf, parameters)} == "3DCF");
 }
 
 }  // namespace

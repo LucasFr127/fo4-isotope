@@ -44,12 +44,12 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target0
     result = Fo4HdrApplyPerHue(result);
     // Grading retains scene-linear BT.709; the complete display operator owns
     // highlight convergence and the conversion to absolute linear BT.2020.
-    if (Fo4HdrProductionMode >= 1u && Fo4HdrProductionMode <= 7u)
+    if (Fo4HdrProductionMode >= 1u && Fo4HdrProductionMode <= 11u)
     {
         result = Fo4HdrApplyOperator(OperatorLut, OperatorLutSampler,
             result, Fo4HdrProductionMode, Fo4HdrOperatorShaperAngleGain,
             Fo4HdrOperatorShaperBias, Fo4HdrDisplayPeakNits,
-            Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid, Fo4HdrFlim) /
+            Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid, Fo4HdrFlim, Fo4HdrBasecurve, Fo4HdrDcf) /
             Fo4HdrUiTransportWhiteNits;
     }
     return float4(result, source.a);

@@ -3,6 +3,8 @@
 #pragma once
 
 #include "FO4Isotope/config/HdrSettings.hpp"
+#include "FO4Isotope/tonemap/Basecurve.hpp"
+#include "FO4Isotope/tonemap/Dcf.hpp"
 #include "FO4Isotope/tonemap/Flim.hpp"
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
 #include <array>
@@ -91,8 +93,13 @@ struct alignas(16) OperatorConstants
         {1.0F, 0.0F, 0.0F, 0.0F}, {0.0F, 1.0F, 0.0F, 0.0F}, {0.0F, 0.0F, 1.0F, 0.0F}}};
     // flim's per-pixel constants and HDR gain table while it is the operator.
     FlimShaderConstants flim{};
+    // 3DCF's per-pixel constants while it is the operator.
+    DcfShaderConstants dcf{};
+    // The base curve workflows' per-pixel constants, with Kinematic's and Dynamic's HDR
+    // tone scale and Cinematic DRT's HDR gain table, while one is the operator.
+    BasecurveShaderConstants basecurve{};
 };
-static_assert(sizeof(OperatorConstants) == 1856);
+static_assert(sizeof(OperatorConstants) == 3200);
 static_assert(offsetof(OperatorConstants, bloomStrength) == 32);
 static_assert(offsetof(OperatorConstants, shadowsEv) == 48);
 static_assert(offsetof(OperatorConstants, blacksStrength) == 60);
@@ -137,6 +144,10 @@ static_assert(offsetof(OperatorConstants, sigmoidBaseToRendering) == 480);
 static_assert(offsetof(OperatorConstants, sigmoidRenderingToBase) == 528);
 static_assert(offsetof(OperatorConstants, flim) == 576);
 static_assert(sizeof(FlimShaderConstants) == 1280);
+static_assert(offsetof(OperatorConstants, dcf) == 1856);
+static_assert(sizeof(DcfShaderConstants) == 128);
+static_assert(offsetof(OperatorConstants, basecurve) == 1984);
+static_assert(sizeof(BasecurveShaderConstants) == 1216);
 static_assert(static_cast<std::uint32_t>(SaturationMethod::perceptual) == 1U);
 // b13 publishes ColorGradingCurve directly; GradeTransfer.hlsli uses these values.
 static_assert(static_cast<std::uint32_t>(ColorGradingCurve::gamma22) == 0U);
@@ -170,6 +181,39 @@ static_assert(static_cast<std::uint32_t>(ColorGradingCurve::srgb) == 1U);
     if (!constants) return false;
     settings.flim = *constants;
     return true;
+}
+
+// A base curve workflow's lanes, at the display peak or for SDR; other operators keep
+// them at their defaults. False for settings the workflow rejects.
+[[nodiscard]] inline bool ApplyBasecurveLanes(
+    const HdrSettings& values, bool sdr, OperatorConstants& settings) noexcept
+{
+    const auto algorithm = values.productionAlgorithm;
+    if (!IsBasecurveWorkflow(algorithm)) return true;
+    const auto constants = sdr ? ComputeSdrBasecurveShaderConstants(algorithm, values.toneMapperParameters) :
+        ComputeBasecurveShaderConstants(algorithm, values.displayPeakNits, values.toneMapperParameters);
+    if (!constants) return false;
+    settings.basecurve = *constants;
+    return true;
+}
+
+// 3DCF's lanes, at the display peak or for SDR; other operators keep them at their
+// defaults. False for settings 3DCF rejects.
+[[nodiscard]] inline bool ApplyDcfLanes(const HdrSettings& values, bool sdr, OperatorConstants& settings) noexcept
+{
+    if (values.productionAlgorithm != ProductionToneMapperAlgorithm::dcf) return true;
+    const auto constants = sdr ? ComputeSdrDcfShaderConstants(values.toneMapperParameters) :
+        ComputeDcfShaderConstants(values.displayPeakNits, values.toneMapperParameters);
+    if (!constants) return false;
+    settings.dcf = *constants;
+    return true;
+}
+
+// Every per-pixel operator's lanes.
+[[nodiscard]] inline bool ApplyOperatorLanes(const HdrSettings& values, bool sdr, OperatorConstants& settings) noexcept
+{
+    return ApplySigmoidLanes(values, sdr, settings) && ApplyFlimLanes(values, sdr, settings) &&
+        ApplyBasecurveLanes(values, sdr, settings) && ApplyDcfLanes(values, sdr, settings);
 }
 
 } // namespace fo4hdr

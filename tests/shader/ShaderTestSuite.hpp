@@ -77,6 +77,9 @@ bool VerifyArmorEncodedComposition(Device& device, bool benchmark=false);
 void VerifySigmoidOperator(Device& device);
 // flim's per-pixel shader path against its CPU reference, HDR and SDR.
 void VerifyFlimOperator(Device& device);
+// Kinematic's, Dynamic's, Cinematic DRT's and 3DCF's per-pixel shader paths against their
+// CPU references, HDR and SDR (LibreDtLabOperatorTests.cpp).
+void VerifyLibreDtLabOperators(Device& device);
 
 void VerifyCalibrationPatterns(Device& device);
 

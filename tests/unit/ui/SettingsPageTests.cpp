@@ -2,13 +2,12 @@
 // Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
 #include "../UnitTestSuite.hpp"
 #include "SettingsPages.hpp"
+#include "SettingsTestPage.hpp"
 #include "TestHarness.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <initializer_list>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -16,148 +15,6 @@
 namespace fo4hdr::tests {
 
 namespace {
-
-using Ids = std::vector<std::string>;
-
-// One page built as the menu builds it, against a client with no host, so the
-// rows' callbacks read this page's draft.
-class TestPage
-{
-public:
-    TestPage(void (*build)(SettingsPageBuilder&), bool sdr = false) :
-        draft(sdr ? DefaultSdrSettings() : HdrSettings{}), session_(draft)
-    {
-        Activate();
-        SettingsPageBuilder builder(built, draft, sdr);
-        build(builder);
-    }
-    TestPage(const TestPage&) = delete;
-    TestPage& operator=(const TestPage&) = delete;
-    ~TestPage() { CurrentSettingsFrame() = {}; }
-
-    // The page's groups in order, without its Status group.
-    [[nodiscard]] Ids GroupIds() const
-    {
-        Ids ids;
-        for (const auto& group : built.page.groups)
-            if (group.id != "status") ids.push_back(group.id);
-        return ids;
-    }
-
-    // A group's rows that the host shows.
-    [[nodiscard]] Ids RowIds(std::string_view groupId) const
-    {
-        Ids ids;
-        for (const auto& setting : Group(groupId).settings)
-            if (!setting.isVisible || setting.isVisible()) ids.push_back(setting.id);
-        return ids;
-    }
-
-    [[nodiscard]] const dmui::SettingGroup& Group(std::string_view id) const
-    {
-        const auto& groups = built.page.groups;
-        const auto found = std::ranges::find(groups, id, &dmui::SettingGroup::id);
-        if (found == groups.end()) throw std::runtime_error("missing group " + std::string(id));
-        return *found;
-    }
-
-    [[nodiscard]] const dmui::SettingDescriptor& Row(std::string_view id) const
-    {
-        for (const auto& group : built.page.groups)
-            for (const auto& setting : group.settings)
-                if (setting.id == id) return setting;
-        throw std::runtime_error("missing row " + std::string(id));
-    }
-
-    // The header's Reset all, as the menu runs it: the page's own reset, else the
-    // host's; and whether it takes a press now.
-    void ResetAll()
-    {
-        Activate();
-        if (built.page.actions.reset) built.page.actions.reset();
-        else built.page.ResetToDefaults();
-    }
-
-    [[nodiscard]] bool ResetAllEnabled()
-    {
-        Activate();
-        return !built.resetEnabled || built.resetEnabled();
-    }
-
-    // Whether the row takes edits now.
-    [[nodiscard]] bool Enabled(std::string_view id)
-    {
-        Activate();
-        const auto& row = Row(id);
-        return !row.isEnabled || row.isEnabled();
-    }
-
-    // Whether the row shows a note now.
-    [[nodiscard]] bool Noted(std::string_view id)
-    {
-        Activate();
-        const auto& row = Row(id);
-        return row.resolveFeedback && row.resolveFeedback().has_value();
-    }
-
-    // The notice a group shows left of its Reset now.
-    [[nodiscard]] std::string Notice(std::string_view groupId)
-    {
-        Activate();
-        return GroupNoticeText(built, groupId);
-    }
-
-    // A category Reset over just these rows.
-    void ResetRows(std::initializer_list<std::string_view> ids)
-    {
-        Activate();
-        dmui::SettingGroup group;
-        for (const auto id : ids) group.settings.push_back(Row(id));
-        ResetCategory(group);
-    }
-
-    // Whether a group shows its category Reset, whether it takes a press now,
-    // and pressing it.
-    [[nodiscard]] bool HasReset(std::string_view groupId)
-    {
-        Activate();
-        return HasCategoryReset(Group(groupId));
-    }
-
-    [[nodiscard]] bool ResetEnabled(std::string_view groupId)
-    {
-        Activate();
-        return CategoryModified(Group(groupId));
-    }
-
-    void PressReset(std::string_view groupId)
-    {
-        Activate();
-        ResetCategory(Group(groupId));
-    }
-
-    HdrSettings draft;
-    BuiltSettingsPage built;
-    SettingsMenuView view{};
-
-private:
-    void Activate()
-    {
-        auto& frame = CurrentSettingsFrame();
-        frame = {};
-        frame.client = &client_;
-        frame.draft = &draft;
-        frame.session = &session_;
-        frame.interfaceDraft = &interface_;
-        frame.view = &view;
-        frame.commitRequested = &commitRequested_;
-    }
-
-    dmui::Client client_{"fo4isotope-tests", "FO4Isotope tests", {1, 0}};
-    HdrSettings session_;
-    HdrInterfaceSettings interface_{};
-    bool commitRequested_{};
-};
 
 // The groups and rows on the Luminance, Colors, Per Hue, Effects and Grade pages.
 void TestColorPageStructure()

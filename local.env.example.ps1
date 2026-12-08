@@ -26,3 +26,7 @@ $env:FO4HDR_PWSH = ""
 
 # Optional REUSE executable. Leave empty to resolve reuse through PATH.
 $env:FO4HDR_REUSE = ""
+
+# Optional Python with the locked NumPy and SciPy, for scripts/generate-aces1-fit.ps1.
+# Leave empty to resolve python through PATH.
+$env:FO4HDR_PYTHON = ""

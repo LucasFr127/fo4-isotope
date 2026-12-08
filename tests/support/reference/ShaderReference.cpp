@@ -8,6 +8,8 @@
 #include "FO4Isotope/tonemap/Spektrafilm.hpp"
 #include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/OpenDrt.hpp"
+#include "FO4Isotope/tonemap/Basecurve.hpp"
+#include "FO4Isotope/tonemap/Dcf.hpp"
 #include "FO4Isotope/tonemap/Flim.hpp"
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
 #include <algorithm>
@@ -55,7 +57,7 @@ namespace {
 }
 
 // An operator's analytical response at its defaults with its table's final
-// containment: OpenDRT's, spektrafilm's, sigmoid's or flim's.
+// containment: OpenDRT's, spektrafilm's, sigmoid's, flim's or 3DCF's.
 template <auto Create, auto Evaluate>
 [[nodiscard]] fo4hdr::LinearRgb MapContainedToBt2020Nits(fo4hdr::LinearRgb scene, double displayPeakNits) noexcept
 {
@@ -173,11 +175,21 @@ MakeUnorm8Pixels(const std::array<Float4, kWidth>& samples)
 
 namespace {
 
-// OpenDRT's, spektrafilm's, sigmoid's and flim's responses, contained as the shader
-// contains them.
+// A base curve workflow's response at its defaults, contained as the shader contains it.
+[[nodiscard]] fo4hdr::LinearRgb MapBasecurve(
+    fo4hdr::ProductionToneMapperAlgorithm algorithm, fo4hdr::LinearRgb scene, double displayPeakNits) noexcept
+{
+    const auto transform = fo4hdr::CreateBasecurveTransform(algorithm, displayPeakNits);
+    return transform ? fo4hdr::ContainBt2020Nits(fo4hdr::EvaluateBasecurveNits(*transform, scene), displayPeakNits) :
+        fo4hdr::LinearRgb{};
+}
+
+// The operators after GT7, contained as the shader contains them.
 [[nodiscard]] fo4hdr::LinearRgb MapContainedOperator(
     TestedToneMapper toneMapper, fo4hdr::LinearRgb scene, float displayPeakNits) noexcept
 {
+    const auto algorithm = ProductionAlgorithm(toneMapper);
+    if (fo4hdr::IsBasecurveWorkflow(algorithm)) return MapBasecurve(algorithm, scene, displayPeakNits);
     switch (toneMapper) {
     case TestedToneMapper::openDrt:
         return MapContainedToBt2020Nits<fo4hdr::CreateOpenDrtTransform, fo4hdr::EvaluateOpenDrtLutNits>(
@@ -190,6 +202,9 @@ namespace {
             scene, displayPeakNits);
     case TestedToneMapper::flim:
         return MapContainedToBt2020Nits<fo4hdr::CreateFlimTransform, fo4hdr::EvaluateFlimNits>(
+            scene, displayPeakNits);
+    case TestedToneMapper::dcf:
+        return MapContainedToBt2020Nits<fo4hdr::CreateDcfTransform, fo4hdr::EvaluateDcfNits>(
             scene, displayPeakNits);
     default:
         return {};
@@ -219,41 +234,28 @@ namespace {
     }
 }
 
+// The tested operators in production-mode order, mode 1 first.
+constexpr std::array kModeAlgorithms{fo4hdr::ProductionToneMapperAlgorithm::aces2,
+    fo4hdr::ProductionToneMapperAlgorithm::agX, fo4hdr::ProductionToneMapperAlgorithm::gt7,
+    fo4hdr::ProductionToneMapperAlgorithm::openDrt, fo4hdr::ProductionToneMapperAlgorithm::spektrafilm,
+    fo4hdr::ProductionToneMapperAlgorithm::sigmoid, fo4hdr::ProductionToneMapperAlgorithm::flim,
+    fo4hdr::ProductionToneMapperAlgorithm::kinematic, fo4hdr::ProductionToneMapperAlgorithm::dynamic,
+    fo4hdr::ProductionToneMapperAlgorithm::cinematicDrt, fo4hdr::ProductionToneMapperAlgorithm::dcf};
+static_assert(kModeAlgorithms.size() == static_cast<std::size_t>(TestedToneMapper::dcf) + 1U);
+
 [[nodiscard]] fo4hdr::ProductionToneMapperAlgorithm ProductionAlgorithm(
     TestedToneMapper toneMapper) noexcept
 {
-    switch (toneMapper) {
-    case TestedToneMapper::aces2:
-        return fo4hdr::ProductionToneMapperAlgorithm::aces2;
-    case TestedToneMapper::agX:
-        return fo4hdr::ProductionToneMapperAlgorithm::agX;
-    case TestedToneMapper::gt7:
-        return fo4hdr::ProductionToneMapperAlgorithm::gt7;
-    case TestedToneMapper::openDrt:
-        return fo4hdr::ProductionToneMapperAlgorithm::openDrt;
-    case TestedToneMapper::spektrafilm:
-        return fo4hdr::ProductionToneMapperAlgorithm::spektrafilm;
-    case TestedToneMapper::sigmoid:
-        return fo4hdr::ProductionToneMapperAlgorithm::sigmoid;
-    case TestedToneMapper::flim:
-        return fo4hdr::ProductionToneMapperAlgorithm::flim;
-    }
-    return static_cast<fo4hdr::ProductionToneMapperAlgorithm>(0xFF);
+    const auto index = static_cast<std::size_t>(toneMapper);
+    return index < kModeAlgorithms.size() ? kModeAlgorithms[index] :
+        static_cast<fo4hdr::ProductionToneMapperAlgorithm>(0xFF);
 }
 
 [[nodiscard]] std::uint32_t ProductionMode(
     TestedToneMapper toneMapper) noexcept
 {
-    switch (toneMapper) {
-    case TestedToneMapper::aces2: return 1U;
-    case TestedToneMapper::agX: return 2U;
-    case TestedToneMapper::gt7: return 3U;
-    case TestedToneMapper::openDrt: return 4U;
-    case TestedToneMapper::spektrafilm: return 5U;
-    case TestedToneMapper::sigmoid: return 6U;
-    case TestedToneMapper::flim: return 7U;
-    }
-    return 0U;
+    const auto index = static_cast<std::size_t>(toneMapper);
+    return index < kModeAlgorithms.size() ? static_cast<std::uint32_t>(index) + 1U : 0U;
 }
 
 [[nodiscard]] double DecodeSrgb(double encoded) noexcept

@@ -32,7 +32,10 @@
       "xmake": "3.0.9",
       "powerShell": "7.6.5",
       "git": "2.55.0.windows.3",
-      "reuse": "6.2.0"
+      "reuse": "6.2.0",
+      "python": "3.12.14",
+      "numpy": "2.4.6",
+      "scipy": "1.17.1"
     },
     "hostedCi": {
       "servicingFamilies": {
@@ -235,6 +238,28 @@
       {
         "path": "main.py",
         "sha256": "e19aabb89fc744e8f6a912a557dc67e8445834f157ac436a1506bd1b7e581359"
+      }
+    ]
+  },
+  "libreDtLab": {
+    "status": "adapted",
+    "sourceRepository": "https://github.com/Christian-Bouhon/libre-dt-lab.git",
+    "sourceCommit": "8da5085f871653571ae31085672624bb909cb83f",
+    "license": "GPL-3.0-only",
+    "licensePath": "LICENSE",
+    "licenseSha256": "8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+    "sourceFiles": [
+      {
+        "path": "src/iop/basecurve.c",
+        "sha256": "356da8126714095de4af1fa4e5fe0bbcf8767cd805e7f5d5250e253a5e392938"
+      },
+      {
+        "path": "src/iop/3dcf.c",
+        "sha256": "c81c3c48caea4ba3418c8f53fe5c07d997732957cda934317962c1d2da1aae95"
+      },
+      {
+        "path": "src/common/colorspaces_inline_conversions.h",
+        "sha256": "3b2abd590ac854da3f9735b172e3990e2bbc251bbfa8bcd3780b6fcea84e29dd"
       }
     ]
   },

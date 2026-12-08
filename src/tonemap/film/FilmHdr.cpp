@@ -7,7 +7,8 @@
 // without the clip easing, which only clipped camera frames need, and without
 // the grain slope, on a ramp the caller supplies in place of SpektraLab's
 // medium probe. The headroom range is the caller's:
-// SpektraLab's wire stops at 16. SpektraLab's code is GPL-3.0-or-later and used
+// SpektraLab's wire stops at 16. Modified on 2026-12-08: the expanded curve also
+// read by scene exposure instead of the pixel's luminance. SpektraLab's code is GPL-3.0-or-later and used
 // here as GPL-3.0-only. The CommonLib exceptions do not apply to this file.
 
 #include "FilmModel.hpp"
@@ -285,6 +286,53 @@ bool BuildHdrGainCurve(std::span<const double> rampEv, std::span<const double> r
         curve = {};
         return false;
     }
+}
+
+namespace {
+
+// ExpandMedium's curve at each exposure, over the medium's own, in stops.
+void ExpandByExposure(const Medium& medium, double log2Headroom, const ExposureGains& gains)
+{
+    const double delta = medium.kneeEv - medium.Inverse(medium.kneeLog2Y - log2Headroom);
+    for (std::size_t index = 0; index < gains.ev.size(); ++index)
+    {
+        const double ev = gains.ev[index];
+        const double t = ev <= medium.kneeEv ? 0.0 : Smoothstep((ev - medium.kneeEv) / kBlendStops);
+        gains.log2Gain[index] = t * (log2Headroom + medium.At(ev - delta) - medium.At(ev));
+    }
+}
+
+// The expanded curve's gains from a ramp; false where it has no knee or a gain is not
+// finite.
+[[nodiscard]] bool ExpandRamp(std::span<const double> rampEv, std::span<const double> rampY, double log2Headroom,
+    const ExposureGains& gains)
+{
+    Medium medium;
+    if (!ReadMedium(rampEv, rampY, medium) || !FindKnee(medium)) return false;
+    ExpandByExposure(medium, log2Headroom, gains);
+    return std::ranges::all_of(gains.log2Gain, [](double value) { return std::isfinite(value); });
+}
+
+}  // namespace
+
+bool BuildHdrExposureGains(std::span<const double> rampEv, std::span<const double> rampY, double headroom,
+    const ExposureGains& gains) noexcept
+{
+    std::ranges::fill(gains.log2Gain, 0.0);
+    const bool usable = headroom >= kMinimumHeadroom && std::isfinite(headroom);
+    if (!usable || gains.ev.size() != gains.log2Gain.size()) return false;
+    bool built{};
+    try
+    {
+        built = ExpandRamp(rampEv, rampY, std::log2(headroom), gains);
+    }
+    catch (...)
+    {
+        built = false;
+    }
+    // A refused or failed curve keeps a gain of 1.
+    if (!built) std::ranges::fill(gains.log2Gain, 0.0);
+    return built;
 }
 
 double HdrGain(const HdrGainCurve& curve, double y) noexcept

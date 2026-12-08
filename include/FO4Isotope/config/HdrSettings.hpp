@@ -2,6 +2,8 @@
 #pragma once
 
 
+#include "FO4Isotope/config/BasecurveSettings.hpp"
+#include "FO4Isotope/config/DcfSettings.hpp"
 #include "FO4Isotope/config/FlimSettings.hpp"
 #include "FO4Isotope/output/PerHue.hpp"
 #include "FO4Isotope/output/WeatherGradeResponse.hpp"
@@ -37,19 +39,24 @@ enum class ProductionToneMapperAlgorithm : std::uint8_t
     // darktable's sigmoid.
     sigmoid,
     // Hadi Farid's flim, in the look its settings select.
-    flim
+    flim,
+    // libre-dt-lab's base curve workflows: Narkowicz's and Hill's ACES 1 fits, then
+    // Cinematic DRT.
+    kinematic,
+    dynamic,
+    cinematicDrt,
+    // libre-dt-lab's 3D Colorimetric Film.
+    dcf
 };
 inline constexpr std::size_t kProductionToneMapperAlgorithmCount{
-    static_cast<std::size_t>(ProductionToneMapperAlgorithm::flim) + 1};
+    static_cast<std::size_t>(ProductionToneMapperAlgorithm::dcf) + 1};
 
-// SDR profile choices: the game's curve and each operator whose SDR
-// configuration qualified.
+// SDR profile choices: the game's curve and every operator, each of whose SDR
+// configurations qualified.
 [[nodiscard]] constexpr bool IsSelectableSdrToneMapper(
     ProductionToneMapperAlgorithm algorithm) noexcept
 {
-    using enum ProductionToneMapperAlgorithm;
-    return algorithm == native || algorithm == aces2 || algorithm == agX || algorithm == gt7 ||
-        algorithm == openDrt || algorithm == spektrafilm || algorithm == sigmoid || algorithm == flim;
+    return static_cast<std::size_t>(algorithm) < kProductionToneMapperAlgorithmCount;
 }
 
 // AgX looks. The standard look, "Standard" in the menu and INI, is
@@ -531,8 +538,40 @@ struct ToneMapperParameters
     FlimParameters flim{};
     FlimLook flimLook{FlimLook::standard};
     std::array<FlimParameters, kFlimLookCount - 1> flimLooks{kDefaultFlimLooks};
+    // libre-dt-lab's base curve workflows, each with its own settings, and 3DCF.
+    BasecurveParameters kinematic{};
+    BasecurveParameters dynamic{};
+    BasecurveParameters cinematicDrt{};
+    DcfParameters dcf{};
     bool operator==(const ToneMapperParameters&) const = default;
 };
+
+// A base curve workflow's settings; Cinematic DRT's for any other algorithm.
+template <class Parameters>
+[[nodiscard]] constexpr auto& BasecurveWorkflowParameters(
+    Parameters& parameters, ProductionToneMapperAlgorithm algorithm) noexcept
+{
+    if (algorithm == ProductionToneMapperAlgorithm::kinematic) return parameters.kinematic;
+    if (algorithm == ProductionToneMapperAlgorithm::dynamic) return parameters.dynamic;
+    return parameters.cinematicDrt;
+}
+
+[[nodiscard]] constexpr bool IsBasecurveWorkflow(ProductionToneMapperAlgorithm algorithm) noexcept
+{
+    using enum ProductionToneMapperAlgorithm;
+    return algorithm == kinematic || algorithm == dynamic || algorithm == cinematicDrt;
+}
+
+// Copies a libre-dt-lab tone mapper's settings, a base curve workflow's or 3DCF's; any
+// other algorithm copies nothing.
+constexpr void CopyLibreDtLabParameters(ProductionToneMapperAlgorithm algorithm,
+    const ToneMapperParameters& source, ToneMapperParameters& destination) noexcept
+{
+    if (IsBasecurveWorkflow(algorithm))
+        BasecurveWorkflowParameters(destination, algorithm) = BasecurveWorkflowParameters(source, algorithm);
+    else if (algorithm == ProductionToneMapperAlgorithm::dcf)
+        destination.dcf = source.dcf;
+}
 
 [[nodiscard]] constexpr AgxLookParameters StandardAgxParameters(
     const ToneMapperParameters& parameters) noexcept
@@ -704,6 +743,7 @@ constexpr void CopySelectedLookParameters(ProductionToneMapperAlgorithm algorith
         break;
     default:
         CopySelectedLookParameters(algorithm, parameters, active);
+        CopyLibreDtLabParameters(algorithm, parameters, active);
         break;
     }
     return active;
@@ -950,6 +990,9 @@ struct HdrSettingsMath
     const SpektrafilmParameters& parameters, double displayPeakNits) noexcept;
 // flim's, by the same rule.
 [[nodiscard]] double FlimHdrHeadroomEv(const FlimParameters& parameters, double displayPeakNits) noexcept;
+// Cinematic DRT's, over its 100-nit SDR white rather than 203 nits, so Auto puts its
+// white at the peak.
+[[nodiscard]] double CinematicHdrHeadroomEv(const BasecurveParameters& parameters, double displayPeakNits) noexcept;
 
 [[nodiscard]] bool ValidateToneMapperParameters(
     ProductionToneMapperAlgorithm algorithm,
