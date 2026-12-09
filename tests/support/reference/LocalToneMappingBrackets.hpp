@@ -24,35 +24,52 @@ struct LocalToneMappingBracketConstants {
     double maxHighlightEv = 6.0;
     // Seconds over which the reach follows its measurements.
     double reachSeconds = 0.25;
+    // The side of a tile in base texels, and the tiles over which a tile's highlight reach
+    // falls to nothing.
+    int tileTexels = 16;
+    int reachTiles = 12;
 };
 
-// How far the shadow and highlight exposures reach, in stops.
+// How far the exposures reach, in stops: the shadow exposure's for the frame, and the
+// highlight exposure's per tile of base texels.
 struct LocalToneMappingBrackets {
     double shadowEv = 0.0;
-    double highlightEv = 0.0;
+    LocalToneMappingPlane highlightEv;
 };
 
-// The 8x8-pixel regions, 2x2 base texels each: counts per bin and the brightest mean.
+// The regions, 2x2 base texels each: counts per bin, and the brightest mean per tile.
 struct LocalToneMappingRegions {
     std::vector<int> counts;
-    double brightest = 0.0;
+    LocalToneMappingPlane brightest;
 };
 
 [[nodiscard]] LocalToneMappingRegions LocalToneMappingRecordRegions(const LocalToneMappingPlane &base,
                                                                     const LocalToneMappingBracketConstants &constants);
+// The reach a frame's regions measure, each capped by its setting: the shadow reach from the
+// darkest share, and per tile the largest highlight reach round it, each less the cap over
+// `reachTiles` tiles of distance.
 [[nodiscard]] LocalToneMappingBrackets LocalToneMappingMeasure(const LocalToneMappingRegions &regions,
+                                                               const LocalToneMappingSettings &caps,
                                                                const LocalToneMappingBracketConstants &constants);
-// The settings with each exposure capped at the measured reach.
-[[nodiscard]] LocalToneMappingSettings LocalToneMappingWithBrackets(LocalToneMappingSettings settings,
-                                                                    LocalToneMappingBrackets brackets);
-// The measured reach capped by the settings, as the measure pass stores it.
-[[nodiscard]] LocalToneMappingBrackets LocalToneMappingCapReach(LocalToneMappingBrackets measured,
-                                                                const LocalToneMappingSettings &settings);
+// One reach for every tile of a base, as before the first measurement.
+[[nodiscard]] LocalToneMappingBrackets LocalToneMappingUniformReach(LocalToneMappingSize base, double shadowEv,
+                                                                    double highlightEv,
+                                                                    const LocalToneMappingBracketConstants &constants);
 // How far a measurement moves the stored reach `seconds` after the last; with no time
 // between them, as after a restart, it replaces it.
 [[nodiscard]] double LocalToneMappingReachBlend(double seconds, const LocalToneMappingBracketConstants &constants);
-// The stored reach moved toward a capped measurement by `blend`.
-[[nodiscard]] LocalToneMappingBrackets LocalToneMappingFollowReach(LocalToneMappingBrackets stored,
-                                                                   LocalToneMappingBrackets measured, double blend);
+// The stored reach moved toward a measurement by `blend`.
+[[nodiscard]] LocalToneMappingBrackets LocalToneMappingFollowReach(const LocalToneMappingBrackets &stored,
+                                                                   const LocalToneMappingBrackets &measured,
+                                                                   double blend);
+// The highlight reach at each base texel, between the centres of its four nearest tiles.
+[[nodiscard]] LocalToneMappingPlane LocalToneMappingHighlightReach(const LocalToneMappingBrackets &brackets,
+                                                                   LocalToneMappingSize base,
+                                                                   const LocalToneMappingBracketConstants &constants);
+// A frame at a reach: each exposure reaches as far as the brackets say and its setting allows.
+[[nodiscard]] LocalToneMappingFrame EvaluateLocalToneMappingAtReach(const LocalToneMappingPlane &base,
+                                                                    LocalToneMappingSettings settings,
+                                                                    const LocalToneMappingBrackets &brackets,
+                                                                    const LocalToneMappingConstants &constants);
 
 }  // namespace fo4hdr::tests::gpu

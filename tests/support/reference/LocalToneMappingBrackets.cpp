@@ -31,56 +31,80 @@ double RegionMean(const LocalToneMappingPlane &base, LocalToneMappingTexel origi
     return sum / count;
 }
 
-}  // namespace
-
-LocalToneMappingRegions LocalToneMappingRecordRegions(const LocalToneMappingPlane &base,
-                                                      const LocalToneMappingBracketConstants &constants)
+LocalToneMappingSize Tiles(LocalToneMappingSize base, const LocalToneMappingBracketConstants &constants)
 {
-    LocalToneMappingRegions regions{std::vector<int>(static_cast<std::size_t>(constants.bins)), 0.0};
-    for (int y = 0; y < base.height; y += 2) {
-        for (int x = 0; x < base.width; x += 2) {
-            const double region = RegionMean(base, {x, y});
-            const double position = (Stops(region, constants) - constants.binLow) / constants.binWidth;
-            const auto bin = static_cast<int>(std::clamp(std::floor(position), 0.0, constants.bins - 1.0));
-            ++regions.counts[static_cast<std::size_t>(bin)];
-            regions.brightest = std::max(regions.brightest, region);
-        }
-    }
-    return regions;
+    return {(base.width + constants.tileTexels - 1) / constants.tileTexels,
+            (base.height + constants.tileTexels - 1) / constants.tileTexels};
 }
 
-LocalToneMappingBrackets LocalToneMappingMeasure(const LocalToneMappingRegions &regions,
-                                                 const LocalToneMappingBracketConstants &constants)
+// How far the darkest share of the regions sits beyond the band under mid grey.
+double ShadowReach(const std::vector<int> &counts, const LocalToneMappingBracketConstants &constants)
 {
-    const double target = constants.darkShare * std::accumulate(regions.counts.begin(), regions.counts.end(), 0);
+    const double target = constants.darkShare * std::accumulate(counts.begin(), counts.end(), 0);
     double dark = constants.binLow + constants.bins * constants.binWidth;
     double below = 0.0;
-    for (std::size_t bin = 0; bin < regions.counts.size(); ++bin) {
-        const double count = regions.counts[bin];
+    for (std::size_t bin = 0; bin < counts.size(); ++bin) {
+        const double count = counts[bin];
         if (count > 0.0 && below + count >= target) {
             dark = constants.binLow + (static_cast<double>(bin) + (target - below) / count) * constants.binWidth;
             break;
         }
         below += count;
     }
-    const double bright = Stops(regions.brightest, constants);
-    return {std::clamp(-constants.band - dark, 0.0, constants.maxShadowEv),
-            std::clamp(bright - constants.band, 0.0, constants.maxHighlightEv)};
+    return std::clamp(-constants.band - dark, 0.0, constants.maxShadowEv);
 }
 
-LocalToneMappingSettings LocalToneMappingWithBrackets(LocalToneMappingSettings settings,
-                                                      LocalToneMappingBrackets brackets)
+// The largest reach round a tile, each less the cap over the cone's radius.
+double ConeReach(const LocalToneMappingPlane &own, LocalToneMappingTexel tile, double cap, int radius)
 {
-    settings.shadowExposureEv = std::min(settings.shadowExposureEv, brackets.shadowEv);
-    settings.highlightExposureEv = std::min(settings.highlightExposureEv, brackets.highlightEv);
-    return settings;
+    double reach = 0.0;
+    for (int y = std::max(tile.y - radius, 0); y <= std::min(tile.y + radius, own.height - 1); ++y) {
+        for (int x = std::max(tile.x - radius, 0); x <= std::min(tile.x + radius, own.width - 1); ++x)
+            reach = std::max(reach, own.At({x, y}) - cap * std::hypot(x - tile.x, y - tile.y) / radius);
+    }
+    return reach;
 }
 
-LocalToneMappingBrackets LocalToneMappingCapReach(LocalToneMappingBrackets measured,
-                                                  const LocalToneMappingSettings &settings)
+}  // namespace
+
+LocalToneMappingRegions LocalToneMappingRecordRegions(const LocalToneMappingPlane &base,
+                                                      const LocalToneMappingBracketConstants &constants)
 {
-    return {std::min(measured.shadowEv, settings.shadowExposureEv),
-            std::min(measured.highlightEv, settings.highlightExposureEv)};
+    LocalToneMappingRegions regions{std::vector<int>(static_cast<std::size_t>(constants.bins)),
+                                    LocalToneMappingPlane(Tiles(base.Size(), constants))};
+    for (int y = 0; y < base.height; y += 2) {
+        for (int x = 0; x < base.width; x += 2) {
+            const double region = RegionMean(base, {x, y});
+            const double position = (Stops(region, constants) - constants.binLow) / constants.binWidth;
+            const auto bin = static_cast<int>(std::clamp(std::floor(position), 0.0, constants.bins - 1.0));
+            ++regions.counts[static_cast<std::size_t>(bin)];
+            auto &brightest = regions.brightest[{x / constants.tileTexels, y / constants.tileTexels}];
+            brightest = std::max(brightest, region);
+        }
+    }
+    return regions;
+}
+
+LocalToneMappingBrackets LocalToneMappingMeasure(const LocalToneMappingRegions &regions,
+                                                 const LocalToneMappingSettings &caps,
+                                                 const LocalToneMappingBracketConstants &constants)
+{
+    const double cap = caps.highlightExposureEv;
+    LocalToneMappingPlane own(regions.brightest.Size());
+    for (std::size_t i = 0; i < own.values.size(); ++i)
+        own.values[i] = std::clamp(Stops(regions.brightest.values[i], constants) - constants.band, 0.0, cap);
+    LocalToneMappingBrackets brackets{std::min(ShadowReach(regions.counts, constants), caps.shadowExposureEv),
+                                      LocalToneMappingPlane(own.Size())};
+    for (int y = 0; y < own.height; ++y)
+        for (int x = 0; x < own.width; ++x)
+            brackets.highlightEv[{x, y}] = ConeReach(own, {x, y}, cap, constants.reachTiles);
+    return brackets;
+}
+
+LocalToneMappingBrackets LocalToneMappingUniformReach(LocalToneMappingSize base, double shadowEv, double highlightEv,
+                                                      const LocalToneMappingBracketConstants &constants)
+{
+    return {shadowEv, LocalToneMappingPlane(Tiles(base, constants), highlightEv)};
 }
 
 double LocalToneMappingReachBlend(double seconds, const LocalToneMappingBracketConstants &constants)
@@ -88,11 +112,47 @@ double LocalToneMappingReachBlend(double seconds, const LocalToneMappingBracketC
     return seconds > 0.0 ? 1.0 - std::exp(-seconds / constants.reachSeconds) : 1.0;
 }
 
-LocalToneMappingBrackets LocalToneMappingFollowReach(LocalToneMappingBrackets stored,
-                                                     LocalToneMappingBrackets measured, double blend)
+LocalToneMappingBrackets LocalToneMappingFollowReach(const LocalToneMappingBrackets &stored,
+                                                     const LocalToneMappingBrackets &measured, double blend)
 {
-    return {stored.shadowEv * (1.0 - blend) + measured.shadowEv * blend,
-            stored.highlightEv * (1.0 - blend) + measured.highlightEv * blend};
+    LocalToneMappingBrackets followed{stored.shadowEv * (1.0 - blend) + measured.shadowEv * blend,
+                                      stored.highlightEv};
+    for (std::size_t i = 0; i < followed.highlightEv.values.size(); ++i)
+        followed.highlightEv.values[i] =
+            stored.highlightEv.values[i] * (1.0 - blend) + measured.highlightEv.values[i] * blend;
+    return followed;
+}
+
+LocalToneMappingPlane LocalToneMappingHighlightReach(const LocalToneMappingBrackets &brackets,
+                                                     LocalToneMappingSize base,
+                                                     const LocalToneMappingBracketConstants &constants)
+{
+    LocalToneMappingPlane reach(base);
+    for (int y = 0; y < base.height; ++y) {
+        for (int x = 0; x < base.width; ++x) {
+            const double px = (x + 0.5) / constants.tileTexels - 0.5;
+            const double py = (y + 0.5) / constants.tileTexels - 0.5;
+            const auto x0 = static_cast<int>(std::floor(px));
+            const auto y0 = static_cast<int>(std::floor(py));
+            const double tx = px - x0;
+            const double ty = py - y0;
+            const auto &tiles = brackets.highlightEv;
+            const double top = std::lerp(tiles.At({x0, y0}), tiles.At({x0 + 1, y0}), tx);
+            const double bottom = std::lerp(tiles.At({x0, y0 + 1}), tiles.At({x0 + 1, y0 + 1}), tx);
+            reach[{x, y}] = std::lerp(top, bottom, ty);
+        }
+    }
+    return reach;
+}
+
+LocalToneMappingFrame EvaluateLocalToneMappingAtReach(const LocalToneMappingPlane &base,
+                                                      LocalToneMappingSettings settings,
+                                                      const LocalToneMappingBrackets &brackets,
+                                                      const LocalToneMappingConstants &constants)
+{
+    settings.shadowExposureEv = std::min(settings.shadowExposureEv, brackets.shadowEv);
+    const auto reach = LocalToneMappingHighlightReach(brackets, base.Size(), LocalToneMappingBracketConstants{});
+    return EvaluateLocalToneMapping(base, settings, constants, &reach);
 }
 
 }  // namespace fo4hdr::tests::gpu

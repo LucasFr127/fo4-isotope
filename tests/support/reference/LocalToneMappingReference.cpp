@@ -226,16 +226,19 @@ LocalToneMappingPlane LocalToneMappingBase(const LocalToneMappingScene &scene, d
 
 LocalToneMappingTriple LocalToneMappingExposures(const LocalToneMappingPlane &base,
                                                  const LocalToneMappingSettings &settings,
-                                                 const LocalToneMappingConstants &constants)
+                                                 const LocalToneMappingConstants &constants,
+                                                 const LocalToneMappingPlane *highlightReach)
 {
-    const std::array<double, 3> factors = {std::exp2(-settings.highlightExposureEv), 1.0,
-                                           std::exp2(settings.shadowExposureEv)};
     LocalToneMappingTriple exposures;
-    for (std::size_t k = 0; k < factors.size(); ++k) {
-        exposures[k] = LocalToneMappingPlane(base.Size());
-        for (std::size_t i = 0; i < base.values.size(); ++i)
-            exposures[k].values[i] =
-                LocalToneMappingProxy(base.values[i] * constants.proxyExposure * factors[k]);
+    for (auto &plane : exposures)
+        plane = LocalToneMappingPlane(base.Size());
+    for (std::size_t i = 0; i < base.values.size(); ++i) {
+        const double highlightEv = highlightReach != nullptr
+                                       ? std::min(settings.highlightExposureEv, highlightReach->values[i])
+                                       : settings.highlightExposureEv;
+        const std::array<double, 3> factors = {std::exp2(-highlightEv), 1.0, std::exp2(settings.shadowExposureEv)};
+        for (std::size_t k = 0; k < factors.size(); ++k)
+            exposures[k].values[i] = LocalToneMappingProxy(base.values[i] * constants.proxyExposure * factors[k]);
     }
     return exposures;
 }
@@ -313,10 +316,11 @@ LocalToneMappingCoefficients LocalToneMappingFit(const LocalToneMappingPlane &ba
 
 LocalToneMappingFrame EvaluateLocalToneMapping(const LocalToneMappingPlane &base,
                                                const LocalToneMappingSettings &settings,
-                                               const LocalToneMappingConstants &constants)
+                                               const LocalToneMappingConstants &constants,
+                                               const LocalToneMappingPlane *highlightReach)
 {
     LocalToneMappingFrame frame;
-    const LocalToneMappingTriple exposures = LocalToneMappingExposures(base, settings, constants);
+    const LocalToneMappingTriple exposures = LocalToneMappingExposures(base, settings, constants, highlightReach);
     frame.fused = LocalToneMappingFuse(exposures, LocalToneMappingWeights(exposures, constants), constants);
     frame.logGain = LocalToneMappingLogGain(base, frame.fused, settings, constants);
     frame.coefficients = LocalToneMappingFit(base, frame.logGain, constants);

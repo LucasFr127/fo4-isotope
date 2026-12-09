@@ -211,7 +211,7 @@ struct Pass
 {
     ID3D11ComputeShader* shader;
     std::array<ID3D11ShaderResourceView*, 4> inputs;
-    std::array<ID3D11UnorderedAccessView*, 4> outputs;
+    std::array<ID3D11UnorderedAccessView*, 5> outputs;
     LocalToneMappingExtent size;
 };
 
@@ -224,9 +224,9 @@ void Run(ID3D11DeviceContext* context, const Pass& pass) noexcept
     context->Dispatch((pass.size[0] + kGroup - 1) / kGroup, (pass.size[1] + kGroup - 1) / kGroup, 1);
 }
 
-// Until the first measurement, each exposure reaches as far as the settings allow: both
-// texels hold the larger maximum, which the settings cap. The guide pass then records this
-// frame's regions from zero.
+// Until the first measurement, each exposure reaches as far as the settings allow: every
+// texel holds the larger maximum, which the settings cap. The guide pass then records this
+// frame's regions and tiles from zero.
 void PrepareBrackets(ID3D11DeviceContext* context, LocalToneMappingResources& resources) noexcept
 {
     if (!resources.measured)
@@ -238,6 +238,7 @@ void PrepareBrackets(ID3D11DeviceContext* context, LocalToneMappingResources& re
     }
     constexpr std::array<UINT, 4> zero{};
     context->ClearUnorderedAccessViewUint(resources.statistics.uav.Get(), zero.data());
+    context->ClearUnorderedAccessViewUint(resources.tiles.uav.Get(), zero.data());
 }
 
 // Exposure fusion from the scene to (a, b): the base and the three exposures, the pyramid
@@ -253,7 +254,8 @@ void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noex
     PrepareBrackets(context, resources);
     Run(context, {resources.prepare.Get(),
         {inputs.scene.Get(), inputs.exposure.Get(), inputs.tag.Get(), resources.brackets.srv.Get()},
-        {resources.base.uav.Get(), exposures[0].uav.Get(), weights[0].uav.Get(), resources.statistics.uav.Get()},
+        {resources.base.uav.Get(), exposures[0].uav.Get(), weights[0].uav.Get(), resources.statistics.uav.Get(),
+            resources.tiles.uav.Get()},
         sizes[0]});
     for (std::size_t level = 1; level <= levels; ++level)
         Run(context, {resources.downsample.Get(), {exposures[level - 1].srv.Get(), weights[level - 1].srv.Get()},
@@ -269,7 +271,10 @@ void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noex
         {resources.logGain.uav.Get()}, sizes[0]});
     Run(context, {resources.fit.Get(), {resources.logGain.srv.Get(), resources.base.srv.Get()},
         {resources.coefficients.uav.Get()}, sizes[0]});
-    Run(context, {resources.measure.Get(), {resources.statistics.srv.Get()}, {resources.brackets.uav.Get()}, {1U, 1U}});
+    D3D11_TEXTURE2D_DESC brackets{};
+    resources.brackets.texture->GetDesc(&brackets);
+    Run(context, {resources.measure.Get(), {resources.statistics.srv.Get(), resources.tiles.srv.Get()},
+        {resources.brackets.uav.Get()}, {brackets.Width, brackets.Height}});
 }
 
 // Runs the fusion on this draw's scene; false leaves the draw without the stage.

@@ -103,10 +103,12 @@ struct LocalToneMappingFrame {
 // block holds nothing else.
 [[nodiscard]] LocalToneMappingPlane LocalToneMappingBase(const LocalToneMappingScene &scene, double exposure);
 
-// Highlight, mid and shadow exposures' display values, and their normalised weights.
+// Highlight, mid and shadow exposures' display values, and their normalised weights. With a
+// highlight reach per base texel, the highlight exposure reaches no further than it.
 [[nodiscard]] LocalToneMappingTriple LocalToneMappingExposures(const LocalToneMappingPlane &base,
                                                                const LocalToneMappingSettings &settings,
-                                                               const LocalToneMappingConstants &constants);
+                                                               const LocalToneMappingConstants &constants,
+                                                               const LocalToneMappingPlane *highlightReach = nullptr);
 [[nodiscard]] LocalToneMappingTriple LocalToneMappingWeights(const LocalToneMappingTriple &exposures,
                                                              const LocalToneMappingConstants &constants);
 
@@ -132,7 +134,8 @@ struct LocalToneMappingFrame {
 // One frame on its own: like RTX Remix, the stage keeps no history.
 [[nodiscard]] LocalToneMappingFrame EvaluateLocalToneMapping(const LocalToneMappingPlane &base,
                                                              const LocalToneMappingSettings &settings,
-                                                             const LocalToneMappingConstants &constants);
+                                                             const LocalToneMappingConstants &constants,
+                                                             const LocalToneMappingPlane *highlightReach = nullptr);
 
 // The scalar gain one pixel receives: a lift fades out on bright pixels, and the gain fades
 // toward 1 near black as RTX Remix fades it.

@@ -21,12 +21,14 @@
 Texture2D<float4> Fo4HdrScene : register(t0);
 Texture2D<float4> Fo4HdrMeasuredExposure : register(t1);
 Texture2D<float4> Fo4HdrSceneTag : register(t2);
-// The shadow reach at texel 0, the highlight reach at texel 1.
+// The highlight reach of each tile of base texels, then one more row whose first texel
+// holds the frame's shadow reach.
 Texture2D<float> Fo4HdrBrackets : register(t3);
 RWTexture2D<float> Fo4HdrBaseLuminance : register(u0);
 RWTexture2D<float4> Fo4HdrExposures : register(u1);
 RWTexture2D<float4> Fo4HdrWeights : register(u2);
 RWTexture2D<uint> Fo4HdrStatistics : register(u3);
+RWTexture2D<uint> Fo4HdrTiles : register(u4);
 
 cbuffer Fo4HdrGameExposureConstants : register(b2)
 {
@@ -85,6 +87,31 @@ float BlockBase(uint2 texel)
     return base;
 }
 
+// The highlight reach at a base texel, between the centres of its four nearest tiles.
+float HighlightReach(uint2 texel)
+{
+    uint width, height;
+    Fo4HdrBrackets.GetDimensions(width, height);
+    const float2 position = (float2(texel) + 0.5f) / float(Fo4HdrLocalToneMappingTileTexels) - 0.5f;
+    const float2 origin = floor(position);
+    const float2 t = position - origin;
+    // The last row is the shadow reach's.
+    const int2 maximum = int2(width, height) - int2(1, 2);
+    const int2 p0 = clamp(int2(origin), 0, maximum);
+    const int2 p1 = clamp(int2(origin) + 1, 0, maximum);
+    const float top = lerp(Fo4HdrBrackets.Load(int3(p0.x, p0.y, 0)), Fo4HdrBrackets.Load(int3(p1.x, p0.y, 0)), t.x);
+    const float bottom = lerp(Fo4HdrBrackets.Load(int3(p0.x, p1.y, 0)), Fo4HdrBrackets.Load(int3(p1.x, p1.y, 0)), t.x);
+    return lerp(top, bottom, t.y);
+}
+
+// The frame's shadow reach, in the first texel of the brackets' last row.
+float ShadowReach()
+{
+    uint width, height;
+    Fo4HdrBrackets.GetDimensions(width, height);
+    return Fo4HdrBrackets.Load(int3(0, height - 1u, 0));
+}
+
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID, uint3 local : SV_GroupThreadID, uint index : SV_GroupIndex)
 {
@@ -97,7 +124,7 @@ void main(uint3 id : SV_DispatchThreadID, uint3 local : SV_GroupThreadID, uint i
     {
         base = BlockBase(id.xy);
         // The settings cap the reach the previous frames measured, a lowered one at once.
-        const float2 reach = min(float2(Fo4HdrBrackets.Load(int3(0, 0, 0)), Fo4HdrBrackets.Load(int3(1, 0, 0))),
+        const float2 reach = min(float2(ShadowReach(), HighlightReach(id.xy)),
             float2(Fo4HdrLocalToneMappingShadowExposureEv, Fo4HdrLocalToneMappingHighlightExposureEv));
         const float proxyBase = base * Fo4HdrLocalToneMappingProxyExposure;
         const float3 lumas = float3(
@@ -108,5 +135,6 @@ void main(uint3 id : SV_DispatchThreadID, uint3 local : SV_GroupThreadID, uint i
         Fo4HdrExposures[id.xy] = float4(lumas, 1.0f);
         Fo4HdrWeights[id.xy] = float4(Fo4HdrLocalToneMappingWeights(lumas), 1.0f);
     }
-    Fo4HdrLocalToneMappingRecordRegions(Fo4HdrStatistics, index, local.xy, id.xy, uint2(baseWidth, baseHeight), base);
+    const Fo4HdrLocalToneMappingThread thread = {index, local.xy, id.xy};
+    Fo4HdrLocalToneMappingRecordRegions(Fo4HdrStatistics, Fo4HdrTiles, thread, uint2(baseWidth, baseHeight), base);
 }

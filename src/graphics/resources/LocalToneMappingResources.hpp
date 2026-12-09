@@ -68,9 +68,11 @@ struct LocalToneMappingResources
     LocalToneMappingImage logGain;
     // The (a, b) the tone map reads at t10.
     LocalToneMappingImage coefficients;
-    // This frame's region histogram and brightest region, and the shadow and highlight
-    // exposures' reach the next frame uses, one texel each (scene-adaptive brackets).
+    // This frame's region histogram and each tile's brightest region, and the reach the
+    // next frame's exposures use: the highlight exposure's per tile, then one more row whose
+    // first texel holds the shadow exposure's (scene-adaptive brackets).
     LocalToneMappingImage statistics;
+    LocalToneMappingImage tiles;
     LocalToneMappingImage brackets;
     Microsoft::WRL::ComPtr<ID3D11Buffer> constants;
     Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler;
@@ -127,9 +129,10 @@ inline constexpr std::uint32_t kLocalToneMappingMaximumBlock = 8;
         kLocalToneMappingMaximumBlock);
 }
 
-// The region histogram's bins; the statistics image holds one more texel, the brightest
-// region. Mirrors LocalToneMappingStatistics.hlsli.
+// The region histogram's bins, and the side of a tile in base texels. Mirror
+// LocalToneMappingStatistics.hlsli.
 inline constexpr std::uint32_t kLocalToneMappingBins = 256;
+inline constexpr std::uint32_t kLocalToneMappingTileTexels = 16;
 
 [[nodiscard]] bool LocalToneMappingResourcesMatch(ID3D11Device*, LocalToneMappingExtent scene) noexcept;
 // At the end of Present: creates everything at the presentation's size while the settings

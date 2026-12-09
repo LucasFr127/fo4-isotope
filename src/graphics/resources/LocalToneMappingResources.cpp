@@ -45,12 +45,11 @@ using Microsoft::WRL::ComPtr;
     return {(size[0] + by - 1U) / by, (size[1] + by - 1U) / by};
 }
 
-// The base, each level's exposures, weights and fused value, the gain, (a, b), the region
-// statistics and the brackets' reach.
 [[nodiscard]] bool CreateImages(LocalToneMappingResources& resources) noexcept
 {
     auto* device = resources.device.Get();
     const auto base = Divided(resources.scene, resources.block);
+    const auto tiles = Divided(base, kLocalToneMappingTileTexels);
     constexpr auto levels = kLocalToneMappingLevels + 1U;
     resources.exposures.resize(levels);
     resources.weights.resize(levels);
@@ -73,8 +72,9 @@ using Microsoft::WRL::ComPtr;
     return atBase(DXGI_FORMAT_R32_FLOAT, resources.base) &&
         atBase(DXGI_FORMAT_R32_FLOAT, resources.logGain) &&
         atBase(DXGI_FORMAT_R32G32_FLOAT, resources.coefficients) &&
-        CreateImage(device, {kLocalToneMappingBins + 1U, 1U}, DXGI_FORMAT_R32_UINT, resources.statistics) &&
-        CreateImage(device, {2U, 1U}, DXGI_FORMAT_R32_FLOAT, resources.brackets);
+        CreateImage(device, {kLocalToneMappingBins, 1U}, DXGI_FORMAT_R32_UINT, resources.statistics) &&
+        CreateImage(device, tiles, DXGI_FORMAT_R32_UINT, resources.tiles) &&
+        CreateImage(device, {tiles[0], tiles[1] + 1U}, DXGI_FORMAT_R32_FLOAT, resources.brackets);
 }
 
 // A compute pass from its build-time bytecode.
