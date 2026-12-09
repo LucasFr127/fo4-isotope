@@ -587,6 +587,8 @@ Assert-Fo4HdrSmoothTetraAuthority
 
 Assert-Fo4HdrImageControlAuthorities
 
+Assert-Fo4HdrRtxRemixLocalToneMappingAuthority
+
 Assert-Fo4HdrToneMapperAuthority "openDrt"
 
 Assert-Fo4HdrToneMapperAuthority "darktableSigmoid"

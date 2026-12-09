@@ -231,6 +231,29 @@ function Assert-Fo4HdrOklabGamutClippingAuthority {
         $page, "Copyright (c) 2021 Bj$([char]0xF6)rn Ottosson")
 }
 
+# The NVIDIA RTX Remix local tonemapper that Local Tone Mapping adapts.
+function Assert-Fo4HdrRtxRemixLocalToneMappingAuthority {
+    Assert-Fo4HdrPinnedAdaptation "RTX Remix local tone mapping" $lock.rtxRemixLocalToneMapping `
+        ([ordered]@{
+            status = "adapted"
+            sourceRepository = "https://github.com/NVIDIAGameWorks/dxvk-remix.git"
+            sourceCommit = "7a96c4d300859651656444a0f3d5650a7076a909"
+            license = "MIT"
+            licensePath = "src/dxvk/shaders/rtx/pass/local_tonemap/final_combine.comp.slang"
+            licenseSha256 = "435c5c47a926e90671ef96ed3b63946145ab3d1407de52481fc4895e34db024b"
+        }) @(
+        @{ Path = "src/dxvk/rtx_render/rtx_local_tone_mapping.h"; Sha256 = "61000b572e1234e890a97b75f6c878b65e7bb5172b4aa6d8b92b452302a9995f" },
+        @{ Path = "src/dxvk/shaders/rtx/pass/image_utils/generate_mipmap.comp.slang"; Sha256 = "50684d10a4b7c02b3e7e6175ccde3d5cf43bf18de230fef48a9332fd2fa8bf13" },
+        @{ Path = "src/dxvk/shaders/rtx/pass/local_tonemap/blend.comp.slang"; Sha256 = "f7a5deffed6b03de8f061171e195f297369be81494bb0c5357cab195f1113ab0" },
+        @{ Path = "src/dxvk/shaders/rtx/pass/local_tonemap/blend_laplacian.comp.slang"; Sha256 = "993555aedd45902b49be73b29cdcfb810d9d400f2e78ede01405c2d039a19ef5" },
+        @{ Path = "src/dxvk/shaders/rtx/pass/local_tonemap/exposure_weight.comp.slang"; Sha256 = "1ebfc8cc92e9dfa27e11c29cc465187f530e671b07fdf7016cc48bca6bdca87c" },
+        @{ Path = "src/dxvk/shaders/rtx/pass/local_tonemap/final_combine.comp.slang"; Sha256 = "435c5c47a926e90671ef96ed3b63946145ab3d1407de52481fc4895e34db024b" },
+        @{ Path = "src/dxvk/shaders/rtx/pass/local_tonemap/luminance.comp.slang"; Sha256 = "013c5beb3360c4ebb64ca45f4abf88eb9575245cdd75203e71665bc9f7edfbd1" },
+        @{ Path = "src/dxvk/shaders/rtx/pass/tonemap/tonemapping.slangh"; Sha256 = "fcc6acabb3c5305be8ad6aa48cf651fb6f035f6f3cc9eba2dfff6ba0b5ef8a5a" })
+    Assert-Fo4HdrNoticeIdentities "RTX Remix local tone mapping" @(
+        "NVIDIAGameWorks/dxvk-remix", "Copyright (c) 2022-2026, NVIDIA CORPORATION")
+}
+
 # The image controls' utility-dctls, SweetFX and Oklab gamut-clipping sources.
 function Assert-Fo4HdrImageControlAuthorities {
     Assert-Fo4HdrPinnedAdaptation "utility-dctls image-control" $lock.utilityDctlsImageControls `
