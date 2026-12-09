@@ -17,6 +17,8 @@ cbuffer Fo4HdrLocalToneMappingConstants : register(b0)
     float Fo4HdrLocalToneMappingStrength;
     // How far this frame's measured reach moves the one the next frame uses; 1 replaces it.
     float Fo4HdrLocalToneMappingReachBlend;
+    // The share of each pull-down that applies: 1 in SDR, less as an HDR display's headroom grows.
+    float Fo4HdrLocalToneMappingHighlightWeight;
 }
 
 #endif

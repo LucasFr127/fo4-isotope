@@ -33,9 +33,17 @@ struct LocalToneMappingConstants
     float strength{};
     // How far this frame's measured reach moves the one the next frame uses; 1 replaces it.
     float reachBlend{1.0F};
-    std::array<float, 3> reserved{};
+    // The share of each pull-down that applies; LocalToneMappingHighlightWeight sets it.
+    float highlightWeight{1.0F};
+    std::array<float, 2> reserved{};
 };
 static_assert(sizeof(LocalToneMappingConstants) == 32);
+
+// The share of each pull-down the stage applies: all of it in SDR and on HDR
+// displays up to a stop over the 203-nit reference white, where the tone mapper's shoulder
+// still flattens highlights, and none from 1000 nits, scaled in stops between, as gain maps
+// scale their gain with headroom. A lift always applies whole.
+[[nodiscard]] float LocalToneMappingHighlightWeight(bool sdrMode, double displayPeakNits) noexcept;
 
 // Local Tone Mapping's images and shaders. They exist while the committed
 // settings turn the stage on, at the presentation's size. Present creates and releases

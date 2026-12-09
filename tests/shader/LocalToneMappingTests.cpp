@@ -330,6 +330,51 @@ void CheckReachAverage()
     FO4HDR_WARP_CHECK(followed < 0.06 && instant > 0.15);
 }
 
+// All of each pull-down applies in SDR and up to a stop of HDR headroom over 203 nits, none
+// from 1000 nits, scaled in stops between; a peak that is not a positive number keeps it all.
+void CheckHighlightWeight()
+{
+    FO4HDR_WARP_CHECK(fo4hdr::LocalToneMappingHighlightWeight(true, 1000.0) == 1.0F);
+    for (const double peak : {203.0, 400.0, 406.0, 0.0, -1.0, std::numeric_limits<double>::quiet_NaN()})
+        FO4HDR_WARP_CHECK(fo4hdr::LocalToneMappingHighlightWeight(false, peak) == 1.0F);
+    for (const double peak : {1000.0, 2000.0, 10000.0})
+        FO4HDR_WARP_CHECK(fo4hdr::LocalToneMappingHighlightWeight(false, peak) == 0.0F);
+    const double middle = 1.0 - (std::log2(600.0 / 203.0) - 1.0) / (std::log2(1000.0 / 203.0) - 1.0);
+    FO4HDR_WARP_CHECK(std::abs(fo4hdr::LocalToneMappingHighlightWeight(false, 600.0) - middle) < 1.0e-6);
+    bool falling = true;
+    float previous = 1.0F;
+    for (double peak = 300.0; peak <= 1100.0; peak += 25.0)
+    {
+        const float weight = fo4hdr::LocalToneMappingHighlightWeight(false, peak);
+        falling = falling && weight <= previous;
+        previous = weight;
+    }
+    FO4HDR_WARP_CHECK(falling);
+}
+
+// A pull-down keeps the weight's share of itself and a lift stays whole: weight 1 is the
+// stage as in SDR, and 0 leaves no texel darker.
+void CheckHeadroomPullDowns()
+{
+    const auto base = TwoTones(0.03, 2.0);
+    const auto gains = [&base](double weight) {
+        CpuSettings settings;
+        settings.highlightWeight = weight;
+        return EvaluateLocalToneMapping(base, settings, CpuConstants{}).logGain.values;
+    };
+    const auto full = gains(1.0);
+    for (const double weight : {0.5, 0.0})
+    {
+        const auto weighted = gains(weight);
+        Worst error{"weighted pull-down (EV)", 1.0e-12};
+        for (std::size_t index = 0; index < full.size(); ++index)
+            error.Add(weighted[index], full[index] < 0.0 ? weight * full[index] : full[index]);
+        FO4HDR_WARP_CHECK(error.Within());
+    }
+    const auto [lowest, highest] = std::ranges::minmax(full);
+    FO4HDR_WARP_CHECK(lowest < -0.5 && highest > 0.5);
+}
+
 void VerifyLocalToneMappingModel()
 {
     CheckInverseProxy();
@@ -342,6 +387,8 @@ void VerifyLocalToneMappingModel()
     CheckBracketReach();
     CheckLowRangeFrames();
     CheckReachAverage();
+    CheckHighlightWeight();
+    CheckHeadroomPullDowns();
 }
 
 }  // namespace
@@ -603,7 +650,8 @@ struct SceneTextures
         .highlightExposureEv = static_cast<float>(settings.highlightExposureEv),
         .shadowExposureEv = static_cast<float>(settings.shadowExposureEv),
         .strength = static_cast<float>(settings.strength),
-        .reachBlend = reachBlend};
+        .reachBlend = reachBlend,
+        .highlightWeight = static_cast<float>(settings.highlightWeight)};
     return CreateConstantBuffer(device, constants);
 }
 
@@ -733,6 +781,22 @@ void VerifyLocalToneMappingPasses(Device& device)
     const double change = LargestChange(first.logGain.values, second.logGain.values);
     if (change <= 0.1) std::cerr << "Local Tone Mapping gain moved only " << change << " EV between frames\n";
     FO4HDR_WARP_CHECK(change > 0.1);
+
+    // At half the highlight weight each pull-down halves and each lift stays, at the reach
+    // the brighter frame measured.
+    auto halfPull = LocalToneMappingWithBrackets(settings, LocalToneMappingCapReach(MeasuredReach(doubled), settings));
+    halfPull.highlightWeight = 0.5;
+    const auto weighted = CreatePassConstants(gpu, halfPull, 1.25F);
+    inputs.constants = weighted.Get();
+    RunFusion(context, shaders, images, inputs);
+    const auto third = EvaluateLocalToneMapping(base, halfPull, CpuConstants{});
+    CheckFusionGain(context, images, {third, base});
+    auto wholePull = halfPull;
+    wholePull.highlightWeight = 1.0;
+    const double halved =
+        LargestChange(EvaluateLocalToneMapping(base, wholePull, CpuConstants{}).logGain.values, third.logGain.values);
+    if (halved <= 0.1) std::cerr << "Local Tone Mapping half weight moved the gain only " << halved << " EV\n";
+    FO4HDR_WARP_CHECK(halved > 0.1);
 }
 
 // The bracket scene's stops from mid grey: a dark band 2.9 stops under it whose first eight
@@ -1262,12 +1326,14 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
     return a * std::log2(std::max(base, 5.9604644775390625e-08)) + b;
 }
 
-// The gain the model's fit gives each base texel of the hooked draw's scene, at a reach.
+// The gain the model's fit gives each base texel of the hooked draw's scene, at a reach and
+// with the share of each pull-down the active HDR display keeps.
 [[nodiscard]] std::vector<double> DrawGains(LocalToneMappingBrackets reach)
 {
     const auto base = DrawBase();
-    const auto frame =
-        EvaluateLocalToneMapping(base, LocalToneMappingWithBrackets(kDrawSettings, reach), CpuConstants{});
+    auto settings = LocalToneMappingWithBrackets(kDrawSettings, reach);
+    settings.highlightWeight = fo4hdr::LocalToneMappingHighlightWeight(false, g_activeSettings.displayPeakNits);
+    const auto frame = EvaluateLocalToneMapping(base, settings, CpuConstants{});
     std::vector<double> gains;
     for (std::size_t index = 0; index < base.values.size(); ++index)
         gains.push_back(

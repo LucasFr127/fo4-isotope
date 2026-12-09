@@ -3,7 +3,8 @@
 // Upstream: NVIDIAGameWorks/dxvk-remix@7a96c4d300859651656444a0f3d5650a7076a909/src/dxvk/shaders/rtx/pass
 // Local Tone Mapping's double-precision model: the shaders' exposure fusion, step by step.
 // Modification: luminance-only fusion at quarter resolution, the exact inverse of the proxy
-// curve, log2 coefficients and a lift that fades out on bright pixels; see
+// curve, log2 coefficients, a lift that fades out on bright pixels and pull-downs weighted by
+// an HDR display's headroom; see
 // THIRD_PARTY_NOTICES.md.
 #pragma once
 
@@ -56,6 +57,8 @@ struct LocalToneMappingSettings {
     double strength = 0.5;
     double shadowExposureEv = 2.0;
     double highlightExposureEv = 2.0;
+    // The share of each pull-down that applies: 1 in SDR, less as an HDR display's headroom grows.
+    double highlightWeight = 1.0;
 };
 
 struct LocalToneMappingConstants {

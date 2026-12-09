@@ -289,7 +289,8 @@ LocalToneMappingPlane LocalToneMappingLogGain(const LocalToneMappingPlane &base,
     for (std::size_t i = 0; i < logGain.values.size(); ++i) {
         const double target = LocalToneMappingInverseProxy(fused.values[i]) / constants.proxyExposure;
         const double stops = Log2Floored(target) - Log2Floored(base.values[i]);
-        logGain.values[i] = std::clamp(settings.strength * stops, -constants.maxEv, constants.maxEv);
+        const double strength = stops < 0.0 ? settings.strength * settings.highlightWeight : settings.strength;
+        logGain.values[i] = std::clamp(strength * stops, -constants.maxEv, constants.maxEv);
     }
     return logGain;
 }

@@ -195,7 +195,9 @@ struct GameInputs
         .highlightExposureEv = static_cast<float>(settings.highlightExposureEv),
         .shadowExposureEv = static_cast<float>(settings.shadowExposureEv),
         .strength = static_cast<float>(settings.strengthPercent / 100.0),
-        .reachBlend = ReachBlend(now)};
+        .reachBlend = ReachBlend(now),
+        .highlightWeight = LocalToneMappingHighlightWeight(
+            g_sdrModeActive.load(std::memory_order_acquire), g_activeSettings.displayPeakNits)};
     auto* buffer = g_localToneMapping.constants.Get();
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) return false;
