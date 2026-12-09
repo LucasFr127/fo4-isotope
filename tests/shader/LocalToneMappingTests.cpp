@@ -1094,8 +1094,10 @@ namespace fo4hdr::tests::gpu {
 namespace {
 
 constexpr std::string_view kActive{"Active."};
-constexpr std::string_view kLocked{"Paused while the developer exposure lock holds the exposure."};
-constexpr std::string_view kInputs{"Paused: this tone map's inputs are not the game's usual ones."};
+constexpr std::string_view kLocked{
+    "The developer exposure lock holds the exposure, so Local Tone Mapping is paused."};
+constexpr std::string_view kInputs{
+    "This tone map's inputs are not the game's usual ones, so Local Tone Mapping is paused."};
 
 [[nodiscard]] bool StatusIs(std::string_view text)
 {

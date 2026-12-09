@@ -95,11 +95,12 @@ struct LocalToneMappingResources
 };
 
 extern LocalToneMappingResources g_localToneMapping;
-// The menu's status line: waiting, active, or why a full-size draw went without the stage.
+// The stage's state: waiting or active, both info the menu leaves out, or why a full-size
+// draw went without the stage, which the menu shows under the switch.
 extern StatusMessage g_localToneMappingStatus;
 inline constexpr StatusMessage kLocalToneMappingWaitingStatus{"Waiting for a scene draw."};
 inline constexpr StatusMessage kLocalToneMappingFailedStatus{
-    "Unavailable: its images could not be created.", StatusSeverity::error};
+    "Local Tone Mapping's images could not be created, so it cannot run.", StatusSeverity::error};
 
 // The pixel slots of the coefficients and their sampler in the eight tone-map programs.
 inline constexpr unsigned kLocalToneMappingSlot = 10;

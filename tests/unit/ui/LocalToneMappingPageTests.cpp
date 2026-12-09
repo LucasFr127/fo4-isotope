@@ -29,8 +29,9 @@ constexpr std::array<std::string_view, 3> kSliders{"local-tone-mapping-strength"
 
 // Local Tone Mapping's page in both profiles: its switch, then Strength, Shadow Exposure
 // and Highlight Exposure as free sliders, disabled without a note while it is off. Reset
-// all still restores them. While on, the switch shows the renderer's status, and under
-// ENB a warning instead.
+// all still restores them. Only HDR's Highlight Exposure says how Peak Brightness scales
+// it. While on, the switch notes only why the stage could not run: running and waiting
+// need no note, and the page's own note covers ENB.
 void TestLocalToneMappingPage()
 {
     for (const bool sdr : {false, true})
@@ -44,8 +45,9 @@ void TestLocalToneMappingPage()
             const auto* slider = std::get_if<dmui::DoubleSettingControl>(&page.Row(id).control);
             FO4HDR_CHECK(slider != nullptr && !slider->quantization.has_value());
         }
+        FO4HDR_CHECK(page.Row(kSliders[2]).description.contains("Peak Brightness") == !sdr);
         FO4HDR_CHECK(std::ranges::none_of(kSliders, [&](auto id) { return page.Enabled(id) || page.Noted(id); }));
-        page.view.localToneMappingStatus = {"Active."};
+        page.view.localToneMappingStatus = {"Paused.", StatusSeverity::warning};
         FO4HDR_CHECK(SwitchNote(page).empty());
 
         page.draft.localToneMapping = {false, 80.0, 3.0, 4.5};
@@ -54,9 +56,11 @@ void TestLocalToneMappingPage()
 
         page.draft.localToneMapping.enabled = true;
         FO4HDR_CHECK(std::ranges::all_of(kSliders, [&](auto id) { return page.Enabled(id); }));
-        FO4HDR_CHECK(SwitchNote(page) == "Active.");
+        FO4HDR_CHECK(SwitchNote(page) == "Paused.");
+        page.view.localToneMappingStatus = {"Active."};
+        FO4HDR_CHECK(!page.Noted(kSwitch));
         page.view.enbDetected = true;
-        FO4HDR_CHECK(SwitchNote(page) == "Has no effect while ENB is loaded.");
+        FO4HDR_CHECK(!page.Noted(kSwitch));
     }
 }
 

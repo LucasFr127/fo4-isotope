@@ -19,31 +19,37 @@ struct LocalToneMappingControl
     SliderRange range;
 };
 
-constexpr std::array kControls{
-    LocalToneMappingControl{{"local-tone-mapping-strength", "Strength",
-        "How much of the fused exposure applies. 0% leaves the image unchanged."},
-        &LocalToneMappingSettings::strengthPercent,
-        {0.0, kMaximumLocalToneMappingStrengthPercent, "%.0f%%", 1.0, Publish::whileDragging}},
-    LocalToneMappingControl{{"local-tone-mapping-shadow-exposure", "Shadow Exposure",
-        "The most the exposure for dark areas brightens. Each frame uses only what its darkest "
-        "areas need. Higher values lift deep shadows more."},
-        &LocalToneMappingSettings::shadowExposureEv,
-        {0.0, kMaximumLocalToneMappingShadowExposureEv, "%.1f EV", 1.0, Publish::whileDragging}},
-    LocalToneMappingControl{{"local-tone-mapping-highlight-exposure", "Highlight Exposure",
-        "The most the exposure for bright areas darkens. Each frame uses only what its brightest "
-        "areas need. Higher values pull very bright areas further down."},
-        &LocalToneMappingSettings::highlightExposureEv,
-        {0.0, kMaximumLocalToneMappingHighlightExposureEv, "%.1f EV", 1.0, Publish::whileDragging}}};
+// Highlight Exposure says that HDR's headroom scales it; SDR darkens highlights
+// the same at every setting.
+constexpr auto kHighlightExposureText = "Limit on how far highlights darken. Each frame uses only what its "
+    "brightest areas need.";
+constexpr auto kHdrHighlightExposureText = "Limit on how far highlights darken. Each frame uses only what its "
+    "brightest areas need. A higher Peak Brightness darkens them less.";
 
-// While on, the switch shows whether the stage reaches the scene.
+[[nodiscard]] std::array<LocalToneMappingControl, 3> Controls(bool sdr) noexcept
+{
+    return {{
+        {{"local-tone-mapping-strength", "Strength", "Strength of Local Tone Mapping. 0% removes it."},
+            &LocalToneMappingSettings::strengthPercent,
+            {0.0, kMaximumLocalToneMappingStrengthPercent, "%.0f%%", 1.0, Publish::whileDragging}},
+        {{"local-tone-mapping-shadow-exposure", "Shadow Exposure",
+             "Limit on how far shadows brighten. Each frame uses only what its darkest areas need."},
+            &LocalToneMappingSettings::shadowExposureEv,
+            {0.0, kMaximumLocalToneMappingShadowExposureEv, "%.1f EV", 1.0, Publish::whileDragging}},
+        {{"local-tone-mapping-highlight-exposure", "Highlight Exposure",
+             sdr ? kHighlightExposureText : kHdrHighlightExposureText},
+            &LocalToneMappingSettings::highlightExposureEv,
+            {0.0, kMaximumLocalToneMappingHighlightExposureEv, "%.1f EV", 1.0, Publish::whileDragging}},
+    }};
+}
+
+// While on, the switch shows why the stage could not run. Running needs no note, and the
+// page's own note covers ENB.
 [[nodiscard]] std::optional<dmui::FieldFeedback> EnabledFeedback()
 {
     if (!LocalToneMappingEnabled()) return std::nullopt;
-    const auto& view = *CurrentSettingsFrame().view;
-    if (view.enbDetected)
-        return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kWarning, "Has no effect while ENB is loaded."};
-    const auto& status = view.localToneMappingStatus;
-    if (status.text == nullptr) return std::nullopt;
+    const auto& status = CurrentSettingsFrame().view->localToneMappingStatus;
+    if (status.text == nullptr || status.severity == StatusSeverity::info) return std::nullopt;
     return dmui::FieldFeedback{FeedbackSeverity(status.severity), status.text};
 }
 
@@ -54,11 +60,11 @@ void BuildLocalToneMappingPage(SettingsPageBuilder& page)
     page.Status(ColorSettingsMessages);
     page.Group("master", "Master", "faders");
     auto& enabled = page.Toggle({"local-tone-mapping-enabled", "Enabled",
-        "Lifts dark areas and pulls bright ones down, each by its own amount, before the tone "
-        "mapper. It blends a brighter and a darker exposure of the scene where each looks best."},
+        "Brightens shadows and darkens highlights, each by its own amount, before the tone mapper. "
+        "It blends a brighter and a darker exposure of the scene, area by area."},
         [](HdrSettings& settings) -> bool& { return settings.localToneMapping.enabled; });
     enabled.resolveFeedback = EnabledFeedback;
-    for (const auto& control : kControls)
+    for (const auto& control : Controls(page.Sdr()))
         page.Number(control.text, control.range,
             [value = control.value](HdrSettings& settings) -> double& {
                 return settings.localToneMapping.*value;

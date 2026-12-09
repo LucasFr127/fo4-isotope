@@ -31,11 +31,12 @@ constexpr double kReachSeconds = 0.25;
 
 constexpr StatusMessage kActiveStatus{"Active."};
 constexpr StatusMessage kLockedStatus{
-    "Paused while the developer exposure lock holds the exposure.", StatusSeverity::warning};
+    "The developer exposure lock holds the exposure, so Local Tone Mapping is paused.", StatusSeverity::warning};
 constexpr StatusMessage kResolutionStatus{
-    "Paused: the scene is not drawn at the screen's size.", StatusSeverity::warning};
+    "The scene is not drawn at the screen's size, so Local Tone Mapping is paused.", StatusSeverity::warning};
 constexpr StatusMessage kInputsStatus{
-    "Paused: this tone map's inputs are not the game's usual ones.", StatusSeverity::warning};
+    "This tone map's inputs are not the game's usual ones, so Local Tone Mapping is paused.",
+    StatusSeverity::warning};
 
 [[nodiscard]] bool AllOf(const auto& conditions) noexcept
 {

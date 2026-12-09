@@ -379,7 +379,7 @@ const std::array kPages{
         &DrawPage<BuildToneMappingPage>},
     PageEntry{{.id = "local-tone-mapping", .displayName = "Local Tone Mapping",
                   .categoryId = "color-management",
-                  .summary = "Lifts dark areas and pulls bright ones down, each on its own.", .sortKey = 50,
+                  .summary = "Exposure per area of the scene.", .sortKey = 50,
                   .iconName = "circle-half-tilt"},
         &DrawPage<BuildLocalToneMappingPage>},
     PageEntry{{.id = "luminance", .displayName = "Luminance", .categoryId = "color-management",
