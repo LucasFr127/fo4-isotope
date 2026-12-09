@@ -82,13 +82,6 @@ struct LocalToneMappingCoefficients {
     LocalToneMappingPlane b;
 };
 
-// The running average's previous gain and this frame's weight in it; no plane, or a
-// weight of 1, restarts the average.
-struct LocalToneMappingHistory {
-    const LocalToneMappingPlane *plane = nullptr;
-    double blend = 1.0;
-};
-
 struct LocalToneMappingFrame {
     LocalToneMappingPlane fused;
     LocalToneMappingPlane logGain;
@@ -127,19 +120,15 @@ struct LocalToneMappingFrame {
                                                             const LocalToneMappingSettings &settings,
                                                             const LocalToneMappingConstants &constants);
 
-// Exponential average toward the current gain.
-[[nodiscard]] LocalToneMappingPlane LocalToneMappingAverage(const LocalToneMappingPlane &current,
-                                                            LocalToneMappingHistory history);
-
 // Local linear model logGain = a * log2(base) + b over RTX Remix's 3x3 Gaussian window.
 [[nodiscard]] LocalToneMappingCoefficients LocalToneMappingFit(const LocalToneMappingPlane &base,
                                                                const LocalToneMappingPlane &logGain,
                                                                const LocalToneMappingConstants &constants);
 
+// One frame on its own: like RTX Remix, the stage keeps no history.
 [[nodiscard]] LocalToneMappingFrame EvaluateLocalToneMapping(const LocalToneMappingPlane &base,
                                                              const LocalToneMappingSettings &settings,
-                                                             const LocalToneMappingConstants &constants,
-                                                             LocalToneMappingHistory history = {});
+                                                             const LocalToneMappingConstants &constants);
 
 // The scalar gain one pixel receives: a lift fades out on bright pixels, and the gain fades
 // toward 1 near black as RTX Remix fades it.

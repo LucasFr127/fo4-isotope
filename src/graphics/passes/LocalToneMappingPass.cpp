@@ -25,10 +25,6 @@ using Microsoft::WRL::ComPtr;
 
 // LocalToneMapping*.cs.hlsl's thread groups.
 constexpr UINT kGroup = 8;
-// Seconds over which the running average settles; a longer time lags a moving camera.
-constexpr double kAverageSeconds = 0.05;
-// A longer gap restarts the average instead of blending in a stale frame.
-constexpr double kStaleSeconds = 0.25;
 
 constexpr StatusMessage kActiveStatus{"Active."};
 constexpr StatusMessage kLockedStatus{
@@ -167,35 +163,14 @@ struct GameInputs
     return AllOf(valid);
 }
 
-[[nodiscard]] std::int64_t Counter() noexcept
-{
-    LARGE_INTEGER counter{};
-    QueryPerformanceCounter(&counter);
-    return counter.QuadPart;
-}
-
-// This frame's weight in the running average: all of it after a restart or a long gap.
-[[nodiscard]] float HistoryBlend(std::int64_t now) noexcept
-{
-    const auto& resources = g_localToneMapping;
-    if (!resources.historyValid) return 1.0F;
-    LARGE_INTEGER frequency{};
-    QueryPerformanceFrequency(&frequency);
-    const double seconds =
-        static_cast<double>(now - resources.historyCounter) / static_cast<double>(frequency.QuadPart);
-    if (!(seconds > 0.0) || seconds > kStaleSeconds) return 1.0F;
-    return static_cast<float>(1.0 - std::exp(-seconds / kAverageSeconds));
-}
-
-[[nodiscard]] bool PublishConstants(ID3D11DeviceContext* context, std::int64_t now) noexcept
+[[nodiscard]] bool PublishConstants(ID3D11DeviceContext* context) noexcept
 {
     const auto& settings = g_activeSettings.localToneMapping;
     const LocalToneMappingConstants values{
         .sceneExposure = g_replacements.configurationKey.sceneExposureMultiplier,
         .highlightFactor = static_cast<float>(std::exp2(-settings.highlightExposureEv)),
         .shadowFactor = static_cast<float>(std::exp2(settings.shadowExposureEv)),
-        .strength = static_cast<float>(settings.strengthPercent / 100.0),
-        .historyBlend = HistoryBlend(now)};
+        .strength = static_cast<float>(settings.strengthPercent / 100.0)};
     auto* buffer = g_localToneMapping.constants.Get();
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) return false;
@@ -242,13 +217,10 @@ void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noex
             {resources.fused[level].srv.Get(), exposures[level - 1].srv.Get(), exposures[level].srv.Get(),
                 weights[level - 1].srv.Get()},
             {resources.fused[level - 1].uav.Get()}, sizes[level - 1]});
-    const auto next = 1U - resources.latest;
-    Run(context, {resources.gain.Get(),
-        {resources.fused[0].srv.Get(), resources.base.srv.Get(), resources.logGain[resources.latest].srv.Get()},
-        {resources.logGain[next].uav.Get()}, sizes[0]});
-    Run(context, {resources.fit.Get(), {resources.logGain[next].srv.Get(), resources.base.srv.Get()},
+    Run(context, {resources.gain.Get(), {resources.fused[0].srv.Get(), resources.base.srv.Get()},
+        {resources.logGain.uav.Get()}, sizes[0]});
+    Run(context, {resources.fit.Get(), {resources.logGain.srv.Get(), resources.base.srv.Get()},
         {resources.coefficients.uav.Get()}, sizes[0]});
-    resources.latest = next;
 }
 
 // Runs the fusion on this draw's scene; false leaves the draw without the stage.
@@ -264,15 +236,12 @@ void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noex
     ScopedD3D11ComputeConstantBuffer gameConstants;
     gameConstants.Capture(context, context1, 2);
     const BorrowedComputeState borrowed(context, context1);
-    const auto now = Counter();
-    if (!PublishConstants(context, now)) return false;
+    if (!PublishConstants(context)) return false;
     auto* constants = g_localToneMapping.constants.Get();
     context->CSSetConstantBuffers(0, 1, &constants);
     auto* game = inputs.constants.Get();
     ConstantBufferRangeSlot(context1, ConstantBufferStage::compute, 2).Set(&game, &inputs.first, &inputs.count);
     DispatchFusion(context, inputs);
-    g_localToneMapping.historyValid = true;
-    g_localToneMapping.historyCounter = now;
     return true;
 }
 

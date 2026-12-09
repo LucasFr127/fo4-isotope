@@ -294,17 +294,6 @@ LocalToneMappingPlane LocalToneMappingLogGain(const LocalToneMappingPlane &base,
     return logGain;
 }
 
-LocalToneMappingPlane LocalToneMappingAverage(const LocalToneMappingPlane &current, LocalToneMappingHistory history)
-{
-    if (history.plane == nullptr || history.blend >= 1.0)
-        return current;
-    LocalToneMappingPlane averaged(current.Size());
-    for (std::size_t i = 0; i < averaged.values.size(); ++i)
-        averaged.values[i] =
-            history.plane->values[i] + (current.values[i] - history.plane->values[i]) * history.blend;
-    return averaged;
-}
-
 LocalToneMappingCoefficients LocalToneMappingFit(const LocalToneMappingPlane &base,
                                                  const LocalToneMappingPlane &logGain,
                                                  const LocalToneMappingConstants &constants)
@@ -322,13 +311,12 @@ LocalToneMappingCoefficients LocalToneMappingFit(const LocalToneMappingPlane &ba
 
 LocalToneMappingFrame EvaluateLocalToneMapping(const LocalToneMappingPlane &base,
                                                const LocalToneMappingSettings &settings,
-                                               const LocalToneMappingConstants &constants,
-                                               LocalToneMappingHistory history)
+                                               const LocalToneMappingConstants &constants)
 {
     LocalToneMappingFrame frame;
     const LocalToneMappingTriple exposures = LocalToneMappingExposures(base, settings, constants);
     frame.fused = LocalToneMappingFuse(exposures, LocalToneMappingWeights(exposures, constants), constants);
-    frame.logGain = LocalToneMappingAverage(LocalToneMappingLogGain(base, frame.fused, settings, constants), history);
+    frame.logGain = LocalToneMappingLogGain(base, frame.fused, settings, constants);
     frame.coefficients = LocalToneMappingFit(base, frame.logGain, constants);
     return frame;
 }

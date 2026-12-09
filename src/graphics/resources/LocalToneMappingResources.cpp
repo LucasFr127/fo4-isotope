@@ -38,7 +38,7 @@ using Microsoft::WRL::ComPtr;
         SUCCEEDED(device->CreateUnorderedAccessView(image.texture.Get(), nullptr, &image.uav));
 }
 
-// The base, each level's exposures, weights and fused value, the running gain and (a, b).
+// The base, each level's exposures, weights and fused value, the gain and (a, b).
 [[nodiscard]] bool CreateImages(LocalToneMappingResources& resources) noexcept
 {
     auto* device = resources.device.Get();
@@ -63,8 +63,7 @@ using Microsoft::WRL::ComPtr;
         return CreateImage(device, base, format, image);
     };
     return quarter(DXGI_FORMAT_R32_FLOAT, resources.base) &&
-        quarter(DXGI_FORMAT_R32_FLOAT, resources.logGain[0]) &&
-        quarter(DXGI_FORMAT_R32_FLOAT, resources.logGain[1]) &&
+        quarter(DXGI_FORMAT_R32_FLOAT, resources.logGain) &&
         quarter(DXGI_FORMAT_R32G32_FLOAT, resources.coefficients);
 }
 
@@ -175,11 +174,6 @@ void ResetLocalToneMappingResources() noexcept
 {
     g_localToneMapping = {};
     g_localToneMappingStatus = kLocalToneMappingWaitingStatus;
-}
-
-void ResetLocalToneMappingHistory() noexcept
-{
-    g_localToneMapping.historyValid = false;
 }
 
 } // namespace fo4hdr

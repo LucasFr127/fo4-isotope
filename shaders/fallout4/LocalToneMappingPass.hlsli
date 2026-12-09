@@ -15,9 +15,6 @@ cbuffer Fo4HdrLocalToneMappingConstants : register(b0)
     float Fo4HdrLocalToneMappingShadowFactor;
     // Strength as a fraction.
     float Fo4HdrLocalToneMappingStrength;
-    // Weight of this frame in the running average; 1 restarts it.
-    float Fo4HdrLocalToneMappingHistoryBlend;
-    float3 Fo4HdrLocalToneMappingReserved;
 }
 
 #endif

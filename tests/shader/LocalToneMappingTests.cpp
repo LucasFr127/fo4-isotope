@@ -223,8 +223,7 @@ struct FusionImages
     Texture base;
     std::vector<Extent> sizes;
     std::vector<Texture> exposures, weights, fused;
-    std::array<Texture, 2> logGain;
-    Texture coefficients;
+    Texture logGain, coefficients;
 };
 
 [[nodiscard]] FusionImages CreateFusionImages(ID3D11Device& device, UINT width, UINT height)
@@ -235,7 +234,7 @@ struct FusionImages
         return CreateSizedTexture(device, {extent[0], extent[1], format, kComputeBind});
     };
     images.base = create(size, DXGI_FORMAT_R32_FLOAT);
-    for (auto& gain : images.logGain) gain = create(size, DXGI_FORMAT_R32_FLOAT);
+    images.logGain = create(size, DXGI_FORMAT_R32_FLOAT);
     images.coefficients = create(size, DXGI_FORMAT_R32G32_FLOAT);
     const auto levels = fo4hdr::kLocalToneMappingLevels + 1U;
     for (std::uint32_t level = 0; level < levels; ++level)
@@ -264,8 +263,7 @@ struct FusionShaders
     }
 };
 
-// The game's inputs and the pass constants; the gain averages into logGain[target] from
-// the other image.
+// The game's inputs and the pass constants.
 struct FusionInputs
 {
     ID3D11ShaderResourceView* scene;
@@ -273,7 +271,6 @@ struct FusionInputs
     ID3D11ShaderResourceView* tag;
     ID3D11Buffer* imageSpace;
     ID3D11Buffer* constants;
-    std::size_t target{};
 };
 
 struct ComputePass
@@ -315,11 +312,9 @@ void RunFusion(ID3D11DeviceContext& context, const FusionShaders& shaders, Fusio
             {fused[level].srv.Get(), exposures[level - 1].srv.Get(), exposures[level].srv.Get(),
                 weights[level - 1].srv.Get()},
             {fused[level - 1].uav.Get()}, sizes[level - 1]});
-    const auto target = inputs.target;
-    RunPass(context, {shaders.gain.Get(),
-        {fused[0].srv.Get(), images.base.srv.Get(), images.logGain[1 - target].srv.Get()},
-        {images.logGain[target].uav.Get()}, sizes[0]});
-    RunPass(context, {shaders.fit.Get(), {images.logGain[target].srv.Get(), images.base.srv.Get()},
+    RunPass(context, {shaders.gain.Get(), {fused[0].srv.Get(), images.base.srv.Get()},
+        {images.logGain.uav.Get()}, sizes[0]});
+    RunPass(context, {shaders.fit.Get(), {images.logGain.srv.Get(), images.base.srv.Get()},
         {images.coefficients.uav.Get()}, sizes[0]});
     RunPass(context, {});
 }
@@ -442,13 +437,12 @@ struct SceneTextures
 }
 
 [[nodiscard]] ComPtr<ID3D11Buffer> CreatePassConstants(
-    ID3D11Device& device, const CpuSettings& settings, float sceneExposure, float blend)
+    ID3D11Device& device, const CpuSettings& settings, float sceneExposure)
 {
     const fo4hdr::LocalToneMappingConstants constants{.sceneExposure = sceneExposure,
         .highlightFactor = static_cast<float>(std::exp2(-settings.highlightExposureEv)),
         .shadowFactor = static_cast<float>(std::exp2(settings.shadowExposureEv)),
-        .strength = static_cast<float>(settings.strength),
-        .historyBlend = blend};
+        .strength = static_cast<float>(settings.strength)};
     return CreateConstantBuffer(device, constants);
 }
 
@@ -489,20 +483,19 @@ void CheckFusionImages(ID3D11DeviceContext& context, FusionImages& images, const
     FO4HDR_WARP_CHECK(weightError.Within() && fusedError.Within());
 }
 
-// The model's frame for the base the passes read; the GPU wrote the gain to logGain[target].
+// The model's frame for the base the passes read.
 struct FusionExpectation
 {
-    std::size_t target;
     const LocalToneMappingFrame& expected;
     const LocalToneMappingPlane& base;
 };
 
-// The averaged log gain and the fit, as the gain each base texel applies to itself.
+// The log gain and the fit, as the gain each base texel applies to itself.
 void CheckFusionGain(ID3D11DeviceContext& context, const FusionImages& images, const FusionExpectation& check)
 {
-    const auto& [target, expected, base] = check;
+    const auto& [expected, base] = check;
     const auto size = images.sizes[0];
-    const auto gpuGain = ReadPlane(context, images.logGain[target], size);
+    const auto gpuGain = ReadPlane(context, images.logGain, size);
     const auto gpuFit = ReadTexels<std::array<float, 2>>(context, images.coefficients.texture.Get(), size);
     Worst gainError{"log gain (EV)", 0.02};
     Worst appliedError{"fitted gain (EV)", 0.03};
@@ -520,8 +513,8 @@ void CheckFusionGain(ID3D11DeviceContext& context, const FusionImages& images, c
     FO4HDR_WARP_CHECK(gainError.Within() && appliedError.Within() && slopeError.Within());
 }
 
-// Each compute pass against the double-precision model, then the running average: a
-// later frame blends into the earlier gain, and a non-finite history is ignored.
+// Each compute pass against the double-precision model. The stage keeps no history, so a
+// later frame's gain is its own scene's alone.
 void VerifyLocalToneMappingPasses(Device& device)
 {
     auto& gpu = *device.device.Get();
@@ -532,29 +525,21 @@ void VerifyLocalToneMappingPasses(Device& device)
     auto images = CreateFusionImages(gpu, kSceneWidth, kSceneHeight);
     FO4HDR_WARP_CHECK(images.sizes.size() == 2);
     const CpuSettings settings;
-    const auto constants = CreatePassConstants(gpu, settings, 1.25F, 1.0F);
+    const auto constants = CreatePassConstants(gpu, settings, 1.25F);
     FusionInputs inputs{textures.scene.srv.Get(), textures.exposure.srv.Get(), textures.tag.srv.Get(),
         textures.imageSpace.Get(), constants.Get()};
     RunFusion(context, shaders, images, inputs);
     const auto base = LocalToneMappingBase({scene.reference, {kSceneWidth, kSceneHeight}}, GameExposure(1.25F));
     const auto first = EvaluateLocalToneMapping(base, settings, CpuConstants{});
     CheckFusionImages(context, images, base, settings);
-    CheckFusionGain(context, images, {0, first, base});
+    CheckFusionGain(context, images, {first, base});
 
-    const auto brighter = CreatePassConstants(gpu, settings, 2.5F, 0.5F);
+    const auto brighter = CreatePassConstants(gpu, settings, 2.5F);
     inputs.constants = brighter.Get();
-    inputs.target = 1;
     RunFusion(context, shaders, images, inputs);
     const auto doubled = LocalToneMappingBase({scene.reference, {kSceneWidth, kSceneHeight}}, GameExposure(2.5F));
-    const auto averaged = EvaluateLocalToneMapping(doubled, settings, CpuConstants{}, {&first.logGain, 0.5});
-    CheckFusionGain(context, images, {1, averaged, doubled});
-
-    const std::vector<float> invalid(images.sizes[0][0] * images.sizes[0][1], std::numeric_limits<float>::quiet_NaN());
-    context.UpdateSubresource(images.logGain[0].texture.Get(), 0, nullptr, invalid.data(),
-        images.sizes[0][0] * sizeof(float), 0);
-    RunFusion(context, shaders, images, inputs);
-    const auto restarted = EvaluateLocalToneMapping(doubled, settings, CpuConstants{});
-    CheckFusionGain(context, images, {1, restarted, doubled});
+    const auto second = EvaluateLocalToneMapping(doubled, settings, CpuConstants{});
+    CheckFusionGain(context, images, {second, doubled});
 }
 
 }  // namespace
@@ -1189,8 +1174,7 @@ void BenchmarkLocalToneMapping(Device& device)
     const auto textures = CreateSceneTextures(gpu, MakeSyntheticScene());
     const FusionShaders shaders(gpu);
     auto images = CreateFusionImages(gpu, kBenchmarkWidth, kBenchmarkHeight);
-    // A running average, as every frame after the first reads its history.
-    const auto constants = CreatePassConstants(gpu, CpuSettings{}, 1.0F, 0.5F);
+    const auto constants = CreatePassConstants(gpu, CpuSettings{}, 1.0F);
     FusionInputs inputs{scene.srv.Get(), textures.exposure.srv.Get(), tag.srv.Get(), textures.imageSpace.Get(),
         constants.Get()};
     BindBenchmarkToneMap(device, state, {toneMap.Get(), scene.srv.Get(), tag.srv.Get(), target.rtv.Get()});
@@ -1200,7 +1184,6 @@ void BenchmarkLocalToneMapping(Device& device)
         if (arm == 1)
         {
             RunFusion(context, shaders, images, inputs);
-            inputs.target = 1 - inputs.target;
             coefficients = images.coefficients.srv.Get();
         }
         context.PSSetShaderResources(kLocalToneMappingSlot, 1, &coefficients);
