@@ -27,6 +27,7 @@ void RunHdrSettingsTests()
     TestSettingsStatus();
     TestSettingsPages();
     TestLibreDtLabSettingsPages();
+    TestLocalToneMappingPage();
     TestConfigurationValues();
     TestConfigurationRepairs();
     TestSettingsPersistenceRewrite();
@@ -50,6 +51,7 @@ void RunHdrSettingsTests()
     TestFlimConfiguration();
     TestFlimLookConfiguration();
     TestFlimLookSettings();
+    TestLocalToneMappingConfiguration();
 }
 
 }  // namespace fo4hdr::tests

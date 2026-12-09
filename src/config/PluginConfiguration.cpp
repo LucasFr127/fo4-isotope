@@ -114,6 +114,10 @@ enum class SettingField : std::size_t
     colorGradingMethod,
     colorGradingCurve,
     bloomStrength,
+    localToneMappingEnabled,
+    localToneMappingStrength,
+    localToneMappingShadowExposure,
+    localToneMappingHighlightExposure,
     weatherEnabled,
     weatherLuminanceBase,
     weatherLuminanceGain,
@@ -746,6 +750,12 @@ constexpr SettingKey kSettingKeys[]{
     FO4HDR_DCF_NUMBER("GamutSteepness", gamutSteepnessPercent, 0.0, 100.0),
 #undef FO4HDR_DCF_NUMBER
     {"3DCF", "AutomaticWeatherResponse", SettingField::dcfWeatherResponse, SettingProfile::sdr},
+    {"LocalToneMapping", "Enabled", SettingField::localToneMappingEnabled, SettingProfile::shared,
+        "# Local Tone Mapping: 0 or 1, exposure fusion before the tone mapper. Strength: 0 to 100\n"
+        "# percent; ShadowExposure: 0 to 4 EV; HighlightExposure: 0 to 6 EV."},
+    {"LocalToneMapping", "Strength", SettingField::localToneMappingStrength, SettingProfile::shared},
+    {"LocalToneMapping", "ShadowExposure", SettingField::localToneMappingShadowExposure, SettingProfile::shared},
+    {"LocalToneMapping", "HighlightExposure", SettingField::localToneMappingHighlightExposure, SettingProfile::shared},
     {"Performance", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global,
         "# Render Precision, HDR only: High, Medium or Low; applies at game start. Medium keeps\n"
         "# the two lighting buffers and Low every scene target at the game's own 11-bit instead\n"
@@ -953,6 +963,7 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrDynamic", "Dynamic"},
     SdrProfileSection{"SdrCinematicDRT", "CinematicDRT"},
     SdrProfileSection{"Sdr3DCF", "3DCF"},
+    SdrProfileSection{"SdrLocalToneMapping", "LocalToneMapping"},
     SdrProfileSection{"SdrImage", "Image"},
     SdrProfileSection{"SdrPerHue", "PerHue"},
     SdrProfileSection{"SdrEffects", "Effects"},
@@ -1027,8 +1038,7 @@ enum class RenderPass : std::uint8_t
         [](char first, char second) { return AsciiLower(first) == AsciiLower(second); });
 }
 
-[[nodiscard]] double* WeatherNumericTarget(HdrSettings& configuration,
-    SettingField key) noexcept
+[[nodiscard]] double* WeatherNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
     struct Target { SettingField key; double* value; };
     const Target targets[]{
@@ -1055,8 +1065,7 @@ enum class RenderPass : std::uint8_t
     return found == std::end(targets) ? nullptr : found->value;
 }
 
-[[nodiscard]] double* AgxLookNumericTarget(HdrSettings& configuration,
-    SettingField key) noexcept
+[[nodiscard]] double* AgxLookNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
     auto& punchy = configuration.toneMapperParameters.agxLooks[AgxLookSlot(AgxLook::punchy)];
     struct Target { SettingField key; double* value; };
@@ -1170,13 +1179,17 @@ enum class RenderPass : std::uint8_t
     return found == std::end(targets) ? nullptr : found->value;
 }
 
-// The Colors page's saturations, Color Boost, Density, Split Tone and Color Balance.
+// The Colors page's saturations, Color Boost, Density, Split Tone and Color Balance, and
+// Local Tone Mapping's sliders.
 [[nodiscard]] double* ColorNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
     auto& split = configuration.splitTone;
     auto& [red, green, blue] = configuration.colorBalance;
     struct Target { SettingField key; double* value; };
     const Target targets[]{
+        {SettingField::localToneMappingStrength, &configuration.localToneMapping.strengthPercent},
+        {SettingField::localToneMappingShadowExposure, &configuration.localToneMapping.shadowExposureEv},
+        {SettingField::localToneMappingHighlightExposure, &configuration.localToneMapping.highlightExposureEv},
         {SettingField::saturation, &configuration.saturationPercent},
         {SettingField::highlightSaturation, &configuration.highlightSaturationPercent},
         {SettingField::shadowSaturation, &configuration.shadowSaturationPercent},
@@ -1204,8 +1217,7 @@ enum class RenderPass : std::uint8_t
 }
 
 // Creative controls shared by the HDR settings and the SDR profile.
-[[nodiscard]] double* ProfileNumericTarget(HdrSettings& configuration,
-    SettingField key) noexcept
+[[nodiscard]] double* ProfileNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
     if (auto* weather = WeatherNumericTarget(configuration, key)) return weather;
     if (auto* look = AgxLookNumericTarget(configuration, key)) return look;
@@ -1274,8 +1286,7 @@ enum class RenderPass : std::uint8_t
     return found == std::end(targets) ? nullptr : found->value;
 }
 
-[[nodiscard]] double* NumericTarget(PluginConfiguration& configuration,
-    SettingField key) noexcept
+[[nodiscard]] double* NumericTarget(PluginConfiguration& configuration, SettingField key) noexcept
 {
     if (auto* profile = ProfileNumericTarget(configuration, key)) return profile;
     struct Target { SettingField key; double* value; };
@@ -1459,6 +1470,9 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::fallbackGradeColor, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::spektrafilmGradeShare, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::bloomStrength, {kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent}},
+    {SettingField::localToneMappingStrength, {0.0, kMaximumLocalToneMappingStrengthPercent}},
+    {SettingField::localToneMappingShadowExposure, {0.0, kMaximumLocalToneMappingShadowExposureEv}},
+    {SettingField::localToneMappingHighlightExposure, {0.0, kMaximumLocalToneMappingHighlightExposureEv}},
 };
 
 [[nodiscard]] constexpr std::array<double, 2> NumericRange(SettingField key) noexcept
@@ -1493,6 +1507,7 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
         {SettingField::splitTonePreserveLuminance, &profile.splitTone.preserveLuminance},
         {SettingField::contrastPreserveColor, &profile.contrastPreserveColor},
         {SettingField::densityPreserveLuminance, &profile.densityPreserveLuminance},
+        {SettingField::localToneMappingEnabled, &profile.localToneMapping.enabled},
         {SettingField::aces2WeatherResponse, &OperatorWeatherResponse(profile, aces2)},
         {SettingField::agxWeatherResponse, &OperatorWeatherResponse(profile, agX)},
         {SettingField::gt7WeatherResponse, &OperatorWeatherResponse(profile, gt7)},

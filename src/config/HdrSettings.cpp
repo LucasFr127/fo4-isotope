@@ -848,6 +848,12 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
     if (!InRange(settings.bloomStrengthPercent,
             kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent))
         return HdrSettingsValidationError::bloomStrengthOutOfRange;
+    const auto& local = settings.localToneMapping;
+    const std::array localInRange{InRange(local.strengthPercent, 0.0, kMaximumLocalToneMappingStrengthPercent),
+        InRange(local.shadowExposureEv, 0.0, kMaximumLocalToneMappingShadowExposureEv),
+        InRange(local.highlightExposureEv, 0.0, kMaximumLocalToneMappingHighlightExposureEv)};
+    if (std::ranges::find(localInRange, false) != localInRange.end())
+        return HdrSettingsValidationError::localToneMappingOutOfRange;
     return HdrSettingsValidationError::none;
 }
 
@@ -946,7 +952,7 @@ bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
         settings.colorBoostPercent == 0.0, settings.densityPercent == 0.0,
         split.shadowStrengthPercent == 0.0, split.highlightStrengthPercent == 0.0,
         settings.colorBalance == HdrSettings{}.colorBalance,
-        !IsPerHueEffective(settings.perHue)};
+        !IsPerHueEffective(settings.perHue), !LocalToneMappingActive(settings.localToneMapping)};
     return std::ranges::find(neutral, false) == neutral.end();
 }
 

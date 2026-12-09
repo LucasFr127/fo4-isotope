@@ -118,6 +118,8 @@ struct SettingsMenuView
     OpenDrtLook pendingOpenDrtLook{};
     double pendingPeakNits{};
     StatusMessage affineStatus{};
+    // Local Tone Mapping: waiting, active, or why the frame's scene went without it.
+    StatusMessage localToneMappingStatus{};
     const char* armorEncodedStatus{"Off"};
     const char* rendererFailure{"none"};
     std::uint64_t resourceGeneration{}, frame{}, settingsGeneration{}, desiredSettingsGeneration{}, lutRequestGeneration{};

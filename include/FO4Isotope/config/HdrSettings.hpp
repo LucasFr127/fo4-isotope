@@ -5,6 +5,7 @@
 #include "FO4Isotope/config/BasecurveSettings.hpp"
 #include "FO4Isotope/config/DcfSettings.hpp"
 #include "FO4Isotope/config/FlimSettings.hpp"
+#include "FO4Isotope/config/LocalToneMappingSettings.hpp"
 #include "FO4Isotope/output/PerHue.hpp"
 #include "FO4Isotope/output/WeatherGradeResponse.hpp"
 
@@ -823,6 +824,7 @@ struct HdrSettings
     // while spektrafilm is selected. Outside toneMapperParameters, so moving it never
     // rebuilds the tone mapper's table.
     double spektrafilmGradeSharePercent{50.0};
+    LocalToneMappingSettings localToneMapping{};
     bool operator==(const HdrSettings&) const = default;
 };
 
@@ -926,7 +928,8 @@ enum class HdrSettingsValidationError : std::uint8_t
     perHueOutOfRange,
     vanillaColorGradingOutOfRange,
     weatherGradeResponseInvalid,
-    bloomStrengthOutOfRange
+    bloomStrengthOutOfRange,
+    localToneMappingOutOfRange
 };
 
 struct HdrSettingsMath

@@ -308,6 +308,7 @@ void AddBasecurveSettings(SettingsPageBuilder& page);
 void AddDcfLook(SettingsPageBuilder& page);
 void AddDcfSettings(SettingsPageBuilder& page);
 void AddDcfSections(SettingsPageBuilder& page);
+void BuildLocalToneMappingPage(SettingsPageBuilder& page);
 void BuildLuminancePage(SettingsPageBuilder& page);
 void BuildColorsPage(SettingsPageBuilder& page);
 void BuildPerHuePage(SettingsPageBuilder& page);
