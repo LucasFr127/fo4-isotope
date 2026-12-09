@@ -25,12 +25,13 @@ constexpr std::array kControls{
         &LocalToneMappingSettings::strengthPercent,
         {0.0, kMaximumLocalToneMappingStrengthPercent, "%.0f%%", 1.0, Publish::whileDragging}},
     LocalToneMappingControl{{"local-tone-mapping-shadow-exposure", "Shadow Exposure",
-        "How much brighter the exposure for dark areas is. Higher values lift shadows more."},
+        "The most the exposure for dark areas brightens. Each frame uses only what its darkest "
+        "areas need. Higher values lift deep shadows more."},
         &LocalToneMappingSettings::shadowExposureEv,
         {0.0, kMaximumLocalToneMappingShadowExposureEv, "%.1f EV", 1.0, Publish::whileDragging}},
     LocalToneMappingControl{{"local-tone-mapping-highlight-exposure", "Highlight Exposure",
-        "How much darker the exposure for bright areas is. Higher values pull bright areas "
-        "further down."},
+        "The most the exposure for bright areas darkens. Each frame uses only what its brightest "
+        "areas need. Higher values pull very bright areas further down."},
         &LocalToneMappingSettings::highlightExposureEv,
         {0.0, kMaximumLocalToneMappingHighlightExposureEv, "%.1f EV", 1.0, Publish::whileDragging}}};
 

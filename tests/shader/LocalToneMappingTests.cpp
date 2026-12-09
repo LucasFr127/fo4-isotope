@@ -3,6 +3,7 @@
 #include "PairedGpuTiming.hpp"
 #include "ShaderTestSuite.hpp"
 #include "d3d11/PresentationContextFixture.hpp"
+#include "reference/LocalToneMappingBrackets.hpp"
 #include "reference/LocalToneMappingReference.hpp"
 #include "reference/LocalToneMappingSourceOracle.hpp"
 #include "resources/DeveloperExposureResources.hpp"
@@ -191,6 +192,82 @@ void CheckHighlightInDarkRoom()
         }
 }
 
+// A rectangle of texels, right and bottom exclusive.
+struct TexelRect
+{
+    int left, top, right, bottom;
+};
+
+void Fill(LocalToneMappingPlane& plane, TexelRect rect, double value)
+{
+    for (int y = rect.top; y < rect.bottom; ++y)
+        for (int x = rect.left; x < rect.right; ++x) plane[{x, y}] = value;
+}
+
+// The reach: the darkest 2% of the regions, interpolated in its bin, past half a stop under
+// mid grey, and the brightest region past half a stop over it.
+void CheckBracketReach()
+{
+    const LocalToneMappingBracketConstants constants;
+    LocalToneMappingPlane base({64, 48}, 0.18);
+    // Three of the 24 region rows sit 3.1 stops under mid grey; one region 2.6 stops over.
+    Fill(base, {0, 0, base.width, 6}, 0.18 * std::exp2(-3.1));
+    Fill(base, {40, 20, 42, 22}, 0.18 * std::exp2(2.6));
+    const auto regions = LocalToneMappingRecordRegions(base, constants);
+    const double darkBin = std::floor((-3.1 - constants.binLow) / constants.binWidth);
+    const double dark = constants.binLow + (darkBin + 0.02 * 768.0 / 96.0) * constants.binWidth;
+    const auto brackets = LocalToneMappingMeasure(regions, constants);
+    FO4HDR_WARP_CHECK(std::abs(brackets.shadowEv - (-0.5 - dark)) < 1.0e-9);
+    FO4HDR_WARP_CHECK(std::abs(brackets.highlightEv - 2.1) < 1.0e-9);
+
+    // A black frame opens the shadow reach fully and leaves the highlight one closed.
+    const auto black = LocalToneMappingMeasure(LocalToneMappingRecordRegions(LocalToneMappingPlane({8, 8}), constants),
+        constants);
+    FO4HDR_WARP_CHECK(black.shadowEv == constants.maxShadowEv && black.highlightEv == 0.0);
+    const auto capped = LocalToneMappingWithBrackets(CpuSettings{}, black);
+    FO4HDR_WARP_CHECK(capped.shadowExposureEv == 2.0 && capped.highlightExposureEv == 0.0);
+}
+
+// The log gain on each half of a two-tone frame, at the reach its own regions measure.
+struct HalfGains
+{
+    double dark;
+    double bright;
+};
+
+[[nodiscard]] HalfGains GainsOfTwoTones(double dark, double bright)
+{
+    LocalToneMappingPlane base({640, 360}, dark);
+    Fill(base, {base.width / 2, 0, base.width, base.height}, bright);
+    const LocalToneMappingBracketConstants bracketConstants;
+    const auto brackets = LocalToneMappingMeasure(LocalToneMappingRecordRegions(base, bracketConstants),
+        bracketConstants);
+    const auto frame =
+        EvaluateLocalToneMapping(base, LocalToneMappingWithBrackets(CpuSettings{}, brackets), CpuConstants{});
+    return {frame.logGain.At({8, 180}), frame.logGain.At({base.width - 9, 180})};
+}
+
+// A frame whose range fits keeps it: a two-stop frame round mid grey moves less than an
+// eighth of a stop on either side, where fixed brackets moved it about a third of a stop.
+// A six-stop frame keeps the full effect.
+void CheckLowRangeFrames()
+{
+    const auto narrow = GainsOfTwoTones(0.0875, 0.37);
+    if (narrow.dark > 0.12 || narrow.bright < -0.12)
+        std::cerr << "Local Tone Mapping two-stop frame: " << narrow.dark << " / " << narrow.bright << " EV\n";
+    FO4HDR_WARP_CHECK(narrow.dark <= 0.12 && narrow.bright >= -0.12);
+    const auto wide = GainsOfTwoTones(0.03, 2.0);
+    FO4HDR_WARP_CHECK(wide.dark > 0.5 && wide.bright < -0.5);
+    // A frame inside the band fuses three equal exposures.
+    const LocalToneMappingPlane flat({64, 48}, 0.18);
+    const LocalToneMappingBracketConstants bracketConstants;
+    const auto closed = LocalToneMappingMeasure(LocalToneMappingRecordRegions(flat, bracketConstants),
+        bracketConstants);
+    FO4HDR_WARP_CHECK(closed.shadowEv == 0.0 && closed.highlightEv == 0.0);
+    const auto frame = EvaluateLocalToneMapping(flat, LocalToneMappingWithBrackets(CpuSettings{}, closed), CpuConstants{});
+    FO4HDR_WARP_CHECK(std::ranges::all_of(frame.logGain.values, [](double gain) { return std::abs(gain) < 1.0e-3; }));
+}
+
 void VerifyLocalToneMappingModel()
 {
     CheckInverseProxy();
@@ -200,6 +277,8 @@ void VerifyLocalToneMappingModel()
     CheckFades();
     CheckLevels();
     CheckHighlightInDarkRoom();
+    CheckBracketReach();
+    CheckLowRangeFrames();
 }
 
 }  // namespace
@@ -217,13 +296,15 @@ constexpr Float4 kExposureBounds{4.0F, 0.25F, 0.18F, 0.0F};
 using Extent = std::array<UINT, 2>;
 using Half4 = std::array<std::uint16_t, 4>;
 
-// Test-owned images in the renderer's formats, each with a staging copy.
+// Test-owned images in the renderer's formats, each with a staging copy, and whether the
+// brackets hold a measured reach yet.
 struct FusionImages
 {
     Texture base;
     std::vector<Extent> sizes;
     std::vector<Texture> exposures, weights, fused;
-    Texture logGain, coefficients;
+    Texture logGain, coefficients, statistics, brackets;
+    bool measured{};
 };
 
 [[nodiscard]] FusionImages CreateFusionImages(ID3D11Device& device, UINT width, UINT height)
@@ -236,6 +317,8 @@ struct FusionImages
     images.base = create(size, DXGI_FORMAT_R32_FLOAT);
     images.logGain = create(size, DXGI_FORMAT_R32_FLOAT);
     images.coefficients = create(size, DXGI_FORMAT_R32G32_FLOAT);
+    images.statistics = create({fo4hdr::kLocalToneMappingBins + 1U, 1U}, DXGI_FORMAT_R32_UINT);
+    images.brackets = create({1U, 1U}, DXGI_FORMAT_R32G32_FLOAT);
     const auto levels = fo4hdr::kLocalToneMappingLevels + 1U;
     for (std::uint32_t level = 0; level < levels; ++level)
     {
@@ -250,7 +333,7 @@ struct FusionImages
 
 struct FusionShaders
 {
-    ComPtr<ID3D11ComputeShader> prepare, downsample, blend, laplacian, gain, fit;
+    ComPtr<ID3D11ComputeShader> prepare, downsample, blend, laplacian, gain, fit, measure;
 
     explicit FusionShaders(ID3D11Device& device) :
         prepare(CreateShader(device, generated::kLocalToneMappingPrepareCs)),
@@ -258,7 +341,8 @@ struct FusionShaders
         blend(CreateShader(device, generated::kLocalToneMappingBlendCs)),
         laplacian(CreateShader(device, generated::kLocalToneMappingLaplacianCs)),
         gain(CreateShader(device, generated::kLocalToneMappingGainCs)),
-        fit(CreateShader(device, generated::kLocalToneMappingCoefficientsCs))
+        fit(CreateShader(device, generated::kLocalToneMappingCoefficientsCs)),
+        measure(CreateShader(device, generated::kLocalToneMappingMeasureCs))
     {
     }
 };
@@ -277,7 +361,7 @@ struct ComputePass
 {
     ID3D11ComputeShader* shader;
     std::array<ID3D11ShaderResourceView*, 4> inputs;
-    std::array<ID3D11UnorderedAccessView*, 3> outputs;
+    std::array<ID3D11UnorderedAccessView*, 4> outputs;
     Extent size;
 };
 
@@ -300,8 +384,17 @@ void RunFusion(ID3D11DeviceContext& context, const FusionShaders& shaders, Fusio
     const auto& weights = images.weights;
     const auto& fused = images.fused;
     const auto& sizes = images.sizes;
-    RunPass(context, {shaders.prepare.Get(), {inputs.scene, inputs.exposure, inputs.tag},
-        {images.base.uav.Get(), exposures[0].uav.Get(), weights[0].uav.Get()}, sizes[0]});
+    if (!images.measured)
+    {
+        const std::array<FLOAT, 4> full{static_cast<FLOAT>(kMaximumLocalToneMappingShadowExposureEv),
+            static_cast<FLOAT>(kMaximumLocalToneMappingHighlightExposureEv), 0.0F, 0.0F};
+        context.ClearUnorderedAccessViewFloat(images.brackets.uav.Get(), full.data());
+    }
+    constexpr std::array<UINT, 4> zero{};
+    context.ClearUnorderedAccessViewUint(images.statistics.uav.Get(), zero.data());
+    RunPass(context, {shaders.prepare.Get(), {inputs.scene, inputs.exposure, inputs.tag, images.brackets.srv.Get()},
+        {images.base.uav.Get(), exposures[0].uav.Get(), weights[0].uav.Get(), images.statistics.uav.Get()},
+        sizes[0]});
     for (std::size_t level = 1; level <= levels; ++level)
         RunPass(context, {shaders.downsample.Get(), {exposures[level - 1].srv.Get(), weights[level - 1].srv.Get()},
             {exposures[level].uav.Get(), weights[level].uav.Get()}, sizes[level]});
@@ -316,7 +409,9 @@ void RunFusion(ID3D11DeviceContext& context, const FusionShaders& shaders, Fusio
         {images.logGain.uav.Get()}, sizes[0]});
     RunPass(context, {shaders.fit.Get(), {images.logGain.srv.Get(), images.base.srv.Get()},
         {images.coefficients.uav.Get()}, sizes[0]});
+    RunPass(context, {shaders.measure.Get(), {images.statistics.srv.Get()}, {images.brackets.uav.Get()}, {1U, 1U}});
     RunPass(context, {});
+    images.measured = true;
 }
 
 template <class Texel>
@@ -440,8 +535,8 @@ struct SceneTextures
     ID3D11Device& device, const CpuSettings& settings, float sceneExposure)
 {
     const fo4hdr::LocalToneMappingConstants constants{.sceneExposure = sceneExposure,
-        .highlightFactor = static_cast<float>(std::exp2(-settings.highlightExposureEv)),
-        .shadowFactor = static_cast<float>(std::exp2(settings.shadowExposureEv)),
+        .highlightExposureEv = static_cast<float>(settings.highlightExposureEv),
+        .shadowExposureEv = static_cast<float>(settings.shadowExposureEv),
         .strength = static_cast<float>(settings.strength)};
     return CreateConstantBuffer(device, constants);
 }
@@ -513,6 +608,18 @@ void CheckFusionGain(ID3D11DeviceContext& context, const FusionImages& images, c
     FO4HDR_WARP_CHECK(gainError.Within() && appliedError.Within() && slopeError.Within());
 }
 
+// The reach the measure pass wrote against the model's, from the same base.
+void CheckBrackets(ID3D11DeviceContext& context, const FusionImages& images, const LocalToneMappingPlane& base)
+{
+    const LocalToneMappingBracketConstants constants;
+    const auto expected = LocalToneMappingMeasure(LocalToneMappingRecordRegions(base, constants), constants);
+    const auto reach = ReadTexels<std::array<float, 2>>(context, images.brackets.texture.Get(), {1U, 1U})[0];
+    Worst error{"bracket reach (EV)", 1.0e-3};
+    error.Add(reach[0], expected.shadowEv);
+    error.Add(reach[1], expected.highlightEv);
+    FO4HDR_WARP_CHECK(error.Within());
+}
+
 // Each compute pass against the double-precision model. The stage keeps no history, so a
 // later frame's gain is its own scene's alone.
 void VerifyLocalToneMappingPasses(Device& device)
@@ -533,6 +640,8 @@ void VerifyLocalToneMappingPasses(Device& device)
     const auto first = EvaluateLocalToneMapping(base, settings, CpuConstants{});
     CheckFusionImages(context, images, base, settings);
     CheckFusionGain(context, images, {first, base});
+    // The scene spans more than the settings allow, so the next frames keep the full reach.
+    CheckBrackets(context, images, base);
 
     const auto brighter = CreatePassConstants(gpu, settings, 2.5F);
     inputs.constants = brighter.Get();
@@ -540,6 +649,61 @@ void VerifyLocalToneMappingPasses(Device& device)
     const auto doubled = LocalToneMappingBase({scene.reference, {kSceneWidth, kSceneHeight}}, GameExposure(2.5F));
     const auto second = EvaluateLocalToneMapping(doubled, settings, CpuConstants{});
     CheckFusionGain(context, images, {second, doubled});
+}
+
+// The bracket scene's stops from mid grey: a dark band 2.9 stops under it, one region 2.3
+// stops over it, and the rest just over it.
+[[nodiscard]] double BracketStops(UINT x, UINT y)
+{
+    constexpr PixelRect kBright{80, 80, 88, 88};
+    if (y < 16) return -2.9;
+    return kBright.Contains(x, y) ? 2.3 : 0.1;
+}
+
+// The bracket scene before the game's exposure.
+[[nodiscard]] SyntheticScene MakeBracketScene(double exposure)
+{
+    SyntheticScene scene;
+    const auto count = static_cast<std::size_t>(kSceneWidth) * kSceneHeight;
+    scene.pixels.resize(count);
+    scene.tags.assign(count, 0xff000000U);
+    for (UINT y = 0; y < kSceneHeight; ++y)
+        for (UINT x = 0; x < kSceneWidth; ++x)
+        {
+            const auto value = static_cast<float>(0.18 * std::exp2(BracketStops(x, y)) / exposure);
+            scene.pixels[static_cast<std::size_t>(y) * kSceneWidth + x] = {value, value, value, 1.0F};
+        }
+    for (const auto& pixel : scene.pixels) scene.reference.push_back({pixel.red, pixel.green, pixel.blue, 1.0});
+    return scene;
+}
+
+// The measure pass's reach against the model's, and the next frame's exposures taking it:
+// the shadow reach past the setting is capped at it, the highlight reach of 1.8 EV is not.
+void VerifyLocalToneMappingBrackets(Device& device)
+{
+    auto& gpu = *device.device.Get();
+    auto& context = *device.context.Get();
+    const double exposure = GameExposure(1.0F);
+    const auto scene = MakeBracketScene(exposure);
+    const auto textures = CreateSceneTextures(gpu, scene);
+    const FusionShaders shaders(gpu);
+    auto images = CreateFusionImages(gpu, kSceneWidth, kSceneHeight);
+    const CpuSettings settings;
+    const auto constants = CreatePassConstants(gpu, settings, 1.0F);
+    FusionInputs inputs{textures.scene.srv.Get(), textures.exposure.srv.Get(), textures.tag.srv.Get(),
+        textures.imageSpace.Get(), constants.Get()};
+    RunFusion(context, shaders, images, inputs);
+    const auto base = LocalToneMappingBase({scene.reference, {kSceneWidth, kSceneHeight}}, exposure);
+    CheckBrackets(context, images, base);
+    const LocalToneMappingBracketConstants bracketConstants;
+    const auto reach =
+        LocalToneMappingMeasure(LocalToneMappingRecordRegions(base, bracketConstants), bracketConstants);
+    FO4HDR_WARP_CHECK(reach.shadowEv > 2.0 && reach.highlightEv > 1.7 && reach.highlightEv < 1.9);
+    RunFusion(context, shaders, images, inputs);
+    const auto reached = LocalToneMappingWithBrackets(settings, reach);
+    CheckFusionImages(context, images, base, reached);
+    const auto expected = EvaluateLocalToneMapping(base, reached, CpuConstants{});
+    CheckFusionGain(context, images, {expected, base});
 }
 
 }  // namespace
@@ -971,13 +1135,21 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
     }
 };
 
-// The coefficients of the frame's draw against the model of its 8x1 scene.
-void CheckDrawCoefficients(LocalToneMappingDrawFixture& fixture)
+// The model's base of the hooked draw's 8x1 scene.
+[[nodiscard]] LocalToneMappingPlane DrawBase()
 {
     std::vector<LocalToneMappingInputPixel> pixels;
     for (const auto& pixel : kDrawScene) pixels.push_back({pixel.red, pixel.green, pixel.blue, 1.0});
-    const auto base = LocalToneMappingBase({pixels, {kWidth, kHeight}}, GameExposure(1.0F));
-    const auto expected = EvaluateLocalToneMapping(base, CpuSettings{}, CpuConstants{});
+    return LocalToneMappingBase({pixels, {kWidth, kHeight}}, GameExposure(1.0F));
+}
+
+// The coefficients of the frame's draw against the model of its scene, at the reach its
+// exposures took: the most the settings allow until the stage has measured a frame.
+void CheckDrawCoefficients(LocalToneMappingDrawFixture& fixture, LocalToneMappingBrackets reach)
+{
+    const auto base = DrawBase();
+    const auto expected =
+        EvaluateLocalToneMapping(base, LocalToneMappingWithBrackets(CpuSettings{}, reach), CpuConstants{});
     const Extent size{static_cast<UINT>(base.width), static_cast<UINT>(base.height)};
     const auto fit = ReadTexels<std::array<float, 2>>(
         *fixture.device.context.Get(), g_localToneMapping.coefficients.texture.Get(), size);
@@ -989,7 +1161,7 @@ void CheckDrawCoefficients(LocalToneMappingDrawFixture& fixture)
             expected.coefficients.a.values[index] * guide + expected.coefficients.b.values[index]);
     }
     FO4HDR_WARP_CHECK(error.Within());
-    FO4HDR_WARP_CHECK(std::abs(expected.logGain.values[0]) > 0.1);
+    FO4HDR_WARP_CHECK(std::ranges::any_of(expected.logGain.values, [](double gain) { return std::abs(gain) > 0.1; }));
 }
 
 // The frame's first full-screen tone map runs the stage and binds its coefficients for
@@ -1006,12 +1178,15 @@ void VerifyLocalToneMappingDraw(Device& device)
     FO4HDR_WARP_CHECK(fixture.DrawBound());
     fixture.CheckSentinels();
     FO4HDR_WARP_CHECK(StatusIs(kActive));
-    CheckDrawCoefficients(fixture);
+    CheckDrawCoefficients(fixture, {4.0, 6.0});
     FO4HDR_WARP_CHECK(fixture.DrawUnbound());
     fixture.CheckSentinels();
+    // The next frame runs again, at the reach the first frame measured.
     fixture.NextFrame();
     FO4HDR_WARP_CHECK(fixture.DrawBound());
-    CheckDrawCoefficients(fixture);
+    const LocalToneMappingBracketConstants bracketConstants;
+    CheckDrawCoefficients(fixture,
+        LocalToneMappingMeasure(LocalToneMappingRecordRegions(DrawBase(), bracketConstants), bracketConstants));
 
     fixture.NextFrame();
     fixture.BindScene(fixture.smallScene.srv.Get());
@@ -1090,6 +1265,7 @@ void VerifyLocalToneMapping(Device& device)
 {
     VerifyLocalToneMappingModel();
     VerifyLocalToneMappingPasses(device);
+    VerifyLocalToneMappingBrackets(device);
     VerifyLocalToneMappingApply(device);
     auto native = CreateNativeContextDevice(device);
     VerifyLocalToneMappingDraw(native);

@@ -15,7 +15,6 @@
 #include <wrl/client.h>
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstring>
 #include <iterator>
 
@@ -168,8 +167,8 @@ struct GameInputs
     const auto& settings = g_activeSettings.localToneMapping;
     const LocalToneMappingConstants values{
         .sceneExposure = g_replacements.configurationKey.sceneExposureMultiplier,
-        .highlightFactor = static_cast<float>(std::exp2(-settings.highlightExposureEv)),
-        .shadowFactor = static_cast<float>(std::exp2(settings.shadowExposureEv)),
+        .highlightExposureEv = static_cast<float>(settings.highlightExposureEv),
+        .shadowExposureEv = static_cast<float>(settings.shadowExposureEv),
         .strength = static_cast<float>(settings.strengthPercent / 100.0)};
     auto* buffer = g_localToneMapping.constants.Get();
     D3D11_MAPPED_SUBRESOURCE mapped{};
@@ -183,7 +182,7 @@ struct Pass
 {
     ID3D11ComputeShader* shader;
     std::array<ID3D11ShaderResourceView*, 4> inputs;
-    std::array<ID3D11UnorderedAccessView*, 3> outputs;
+    std::array<ID3D11UnorderedAccessView*, 4> outputs;
     LocalToneMappingExtent size;
 };
 
@@ -196,8 +195,23 @@ void Run(ID3D11DeviceContext* context, const Pass& pass) noexcept
     context->Dispatch((pass.size[0] + kGroup - 1) / kGroup, (pass.size[1] + kGroup - 1) / kGroup, 1);
 }
 
+// Until the first measurement, each exposure reaches as far as the settings allow; the
+// guide pass then records this frame's regions from zero.
+void PrepareBrackets(ID3D11DeviceContext* context, LocalToneMappingResources& resources) noexcept
+{
+    if (!resources.measured)
+    {
+        const std::array<FLOAT, 4> full{static_cast<FLOAT>(kMaximumLocalToneMappingShadowExposureEv),
+            static_cast<FLOAT>(kMaximumLocalToneMappingHighlightExposureEv), 0.0F, 0.0F};
+        context->ClearUnorderedAccessViewFloat(resources.brackets.uav.Get(), full.data());
+    }
+    constexpr std::array<UINT, 4> zero{};
+    context->ClearUnorderedAccessViewUint(resources.statistics.uav.Get(), zero.data());
+}
+
 // Exposure fusion from the scene to (a, b): the base and the three exposures, the pyramid
-// down, the blend at its coarsest level, the Laplacians back up, the gain and its fit.
+// down, the blend at its coarsest level, the Laplacians back up, the gain and its fit, then
+// the reach of the next frame's exposures.
 void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noexcept
 {
     auto& resources = g_localToneMapping;
@@ -205,8 +219,11 @@ void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noex
     const auto& sizes = resources.sizes;
     const auto& exposures = resources.exposures;
     const auto& weights = resources.weights;
-    Run(context, {resources.prepare.Get(), {inputs.scene.Get(), inputs.exposure.Get(), inputs.tag.Get()},
-        {resources.base.uav.Get(), exposures[0].uav.Get(), weights[0].uav.Get()}, sizes[0]});
+    PrepareBrackets(context, resources);
+    Run(context, {resources.prepare.Get(),
+        {inputs.scene.Get(), inputs.exposure.Get(), inputs.tag.Get(), resources.brackets.srv.Get()},
+        {resources.base.uav.Get(), exposures[0].uav.Get(), weights[0].uav.Get(), resources.statistics.uav.Get()},
+        sizes[0]});
     for (std::size_t level = 1; level <= levels; ++level)
         Run(context, {resources.downsample.Get(), {exposures[level - 1].srv.Get(), weights[level - 1].srv.Get()},
             {exposures[level].uav.Get(), weights[level].uav.Get()}, sizes[level]});
@@ -221,6 +238,8 @@ void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noex
         {resources.logGain.uav.Get()}, sizes[0]});
     Run(context, {resources.fit.Get(), {resources.logGain.srv.Get(), resources.base.srv.Get()},
         {resources.coefficients.uav.Get()}, sizes[0]});
+    Run(context, {resources.measure.Get(), {resources.statistics.srv.Get()}, {resources.brackets.uav.Get()}, {1U, 1U}});
+    resources.measured = true;
 }
 
 // Runs the fusion on this draw's scene; false leaves the draw without the stage.

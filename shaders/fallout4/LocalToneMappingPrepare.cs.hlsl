@@ -4,16 +4,21 @@
 // and exposure_weight.comp.slang, MIT.
 // Modification: one pass takes the quarter-resolution mean luminance of the game's exposed
 // scene, skipping pixels the tone map leaves unexposed unless a block holds nothing else,
-// and makes the three exposures and their weights from it. See THIRD_PARTY_NOTICES.md for
-// the retained MIT permission text.
+// and makes the three exposures and their weights from it, each exposure reaching only as
+// far as the previous frame measured (LocalToneMappingStatistics.hlsli, project code), whose
+// region statistics it also records. See THIRD_PARTY_NOTICES.md for the retained MIT
+// permission text.
 #include "LocalToneMappingPass.hlsli"
+#include "LocalToneMappingStatistics.hlsli"
 
 Texture2D<float4> Fo4HdrScene : register(t0);
 Texture2D<float4> Fo4HdrMeasuredExposure : register(t1);
 Texture2D<float4> Fo4HdrSceneTag : register(t2);
+Texture2D<float2> Fo4HdrBrackets : register(t3);
 RWTexture2D<float> Fo4HdrBaseLuminance : register(u0);
 RWTexture2D<float4> Fo4HdrExposures : register(u1);
 RWTexture2D<float4> Fo4HdrWeights : register(u2);
+RWTexture2D<uint> Fo4HdrStatistics : register(u3);
 
 cbuffer Fo4HdrGameExposureConstants : register(b2)
 {
@@ -30,17 +35,12 @@ float GameExposure()
     return Fo4HdrLocalToneMappingFinite(exposure) && exposure > 0.0f ? exposure : 0.0f;
 }
 
-[numthreads(8, 8, 1)]
-void main(uint3 id : SV_DispatchThreadID)
+// The guide of the 4x4 block of pixels at a base texel.
+float BlockBase(uint2 texel)
 {
-    uint baseWidth, baseHeight;
-    Fo4HdrBaseLuminance.GetDimensions(baseWidth, baseHeight);
-    if (id.x >= baseWidth || id.y >= baseHeight)
-        return;
     uint width, height, tagWidth, tagHeight;
     Fo4HdrScene.GetDimensions(width, height);
     Fo4HdrSceneTag.GetDimensions(tagWidth, tagHeight);
-
     float sum = 0.0f;
     float taggedSum = 0.0f;
     uint count = 0u;
@@ -51,7 +51,7 @@ void main(uint3 id : SV_DispatchThreadID)
         [unroll]
         for (uint dx = 0u; dx < 4u; ++dx)
         {
-            const uint2 pixel = id.xy * 4u + uint2(dx, dy);
+            const uint2 pixel = texel * 4u + uint2(dx, dy);
             if (pixel.x >= width || pixel.y >= height)
                 continue;
             const uint2 tagPixel = min(pixel * uint2(tagWidth, tagHeight) / uint2(width, height),
@@ -74,12 +74,31 @@ void main(uint3 id : SV_DispatchThreadID)
     float base = taggedCount > 0u ? taggedSum / float(taggedCount) : 0.0f;
     if (count > 0u)
         base = sum / float(count) * GameExposure();
-    const float proxyBase = base * Fo4HdrLocalToneMappingProxyExposure;
-    const float3 lumas = float3(
-        Fo4HdrLocalToneMappingProxy(proxyBase * Fo4HdrLocalToneMappingHighlightFactor),
-        Fo4HdrLocalToneMappingProxy(proxyBase),
-        Fo4HdrLocalToneMappingProxy(proxyBase * Fo4HdrLocalToneMappingShadowFactor));
-    Fo4HdrBaseLuminance[id.xy] = base;
-    Fo4HdrExposures[id.xy] = float4(lumas, 1.0f);
-    Fo4HdrWeights[id.xy] = float4(Fo4HdrLocalToneMappingWeights(lumas), 1.0f);
+    return base;
+}
+
+[numthreads(8, 8, 1)]
+void main(uint3 id : SV_DispatchThreadID, uint3 local : SV_GroupThreadID, uint index : SV_GroupIndex)
+{
+    Fo4HdrLocalToneMappingClearRegions(index);
+    uint baseWidth, baseHeight;
+    Fo4HdrBaseLuminance.GetDimensions(baseWidth, baseHeight);
+    float base = 0.0f;
+    [branch]
+    if (id.x < baseWidth && id.y < baseHeight)
+    {
+        base = BlockBase(id.xy);
+        // The settings cap the reach the previous frame measured.
+        const float2 reach = min(Fo4HdrBrackets.Load(int3(0, 0, 0)),
+            float2(Fo4HdrLocalToneMappingShadowExposureEv, Fo4HdrLocalToneMappingHighlightExposureEv));
+        const float proxyBase = base * Fo4HdrLocalToneMappingProxyExposure;
+        const float3 lumas = float3(
+            Fo4HdrLocalToneMappingProxy(proxyBase * exp2(-reach.y)),
+            Fo4HdrLocalToneMappingProxy(proxyBase),
+            Fo4HdrLocalToneMappingProxy(proxyBase * exp2(reach.x)));
+        Fo4HdrBaseLuminance[id.xy] = base;
+        Fo4HdrExposures[id.xy] = float4(lumas, 1.0f);
+        Fo4HdrWeights[id.xy] = float4(Fo4HdrLocalToneMappingWeights(lumas), 1.0f);
+    }
+    Fo4HdrLocalToneMappingRecordRegions(Fo4HdrStatistics, index, local.xy, id.xy, uint2(baseWidth, baseHeight), base);
 }

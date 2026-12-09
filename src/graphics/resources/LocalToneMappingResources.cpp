@@ -38,7 +38,8 @@ using Microsoft::WRL::ComPtr;
         SUCCEEDED(device->CreateUnorderedAccessView(image.texture.Get(), nullptr, &image.uav));
 }
 
-// The base, each level's exposures, weights and fused value, the gain and (a, b).
+// The base, each level's exposures, weights and fused value, the gain, (a, b), the region
+// statistics and the brackets' reach.
 [[nodiscard]] bool CreateImages(LocalToneMappingResources& resources) noexcept
 {
     auto* device = resources.device.Get();
@@ -64,7 +65,9 @@ using Microsoft::WRL::ComPtr;
     };
     return quarter(DXGI_FORMAT_R32_FLOAT, resources.base) &&
         quarter(DXGI_FORMAT_R32_FLOAT, resources.logGain) &&
-        quarter(DXGI_FORMAT_R32G32_FLOAT, resources.coefficients);
+        quarter(DXGI_FORMAT_R32G32_FLOAT, resources.coefficients) &&
+        CreateImage(device, {kLocalToneMappingBins + 1U, 1U}, DXGI_FORMAT_R32_UINT, resources.statistics) &&
+        CreateImage(device, {1U, 1U}, DXGI_FORMAT_R32G32_FLOAT, resources.brackets);
 }
 
 // A compute pass from its build-time bytecode.
@@ -80,7 +83,8 @@ constexpr LocalShader kShaders[]{
     {generated::kLocalToneMappingBlendCs, &LocalToneMappingResources::blend},
     {generated::kLocalToneMappingLaplacianCs, &LocalToneMappingResources::laplacian},
     {generated::kLocalToneMappingGainCs, &LocalToneMappingResources::gain},
-    {generated::kLocalToneMappingCoefficientsCs, &LocalToneMappingResources::fit}};
+    {generated::kLocalToneMappingCoefficientsCs, &LocalToneMappingResources::fit},
+    {generated::kLocalToneMappingMeasureCs, &LocalToneMappingResources::measure}};
 
 [[nodiscard]] bool CreatePipeline(LocalToneMappingResources& resources) noexcept
 {

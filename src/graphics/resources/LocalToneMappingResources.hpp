@@ -27,8 +27,9 @@ struct LocalToneMappingImage
 struct LocalToneMappingConstants
 {
     float sceneExposure{1.0F};
-    float highlightFactor{1.0F};
-    float shadowFactor{1.0F};
+    // The most the highlight and shadow exposures may reach, in stops.
+    float highlightExposureEv{};
+    float shadowExposureEv{};
     float strength{};
 };
 static_assert(sizeof(LocalToneMappingConstants) == 16);
@@ -53,6 +54,10 @@ struct LocalToneMappingResources
     LocalToneMappingImage logGain;
     // The (a, b) the tone map reads at t10.
     LocalToneMappingImage coefficients;
+    // This frame's region histogram and brightest region, and the shadow and highlight
+    // exposures' reach the next frame uses (scene-adaptive brackets).
+    LocalToneMappingImage statistics;
+    LocalToneMappingImage brackets;
     Microsoft::WRL::ComPtr<ID3D11Buffer> constants;
     Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> prepare;
@@ -61,6 +66,10 @@ struct LocalToneMappingResources
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> laplacian;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> gain;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> fit;
+    Microsoft::WRL::ComPtr<ID3D11ComputeShader> measure;
+    // Whether the brackets hold a measured reach; until then they are set to the most the
+    // settings allow, so the first frame fuses as it would without them.
+    bool measured{};
     // The frame and resource generation the stage last ran in: it runs once per frame.
     std::uint64_t ranFrame{};
     std::uint64_t ranGeneration{};
@@ -85,6 +94,10 @@ inline constexpr unsigned kLocalToneMappingSamplerSlot = 4;
 // frame's size, where RTX Remix blends (its mip 3). A deeper blend lifts small bright areas
 // in dark scenes.
 inline constexpr std::uint32_t kLocalToneMappingLevels = 1;
+
+// The region histogram's bins; the statistics image holds one more texel, the brightest
+// region. Mirrors LocalToneMappingStatistics.hlsli.
+inline constexpr std::uint32_t kLocalToneMappingBins = 256;
 
 [[nodiscard]] bool LocalToneMappingResourcesMatch(ID3D11Device*, LocalToneMappingExtent scene) noexcept;
 // At the end of Present: creates everything at the presentation's size while the settings

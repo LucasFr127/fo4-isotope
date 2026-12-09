@@ -10,9 +10,9 @@ cbuffer Fo4HdrLocalToneMappingConstants : register(b0)
 {
     // The Exposure EV multiplier the tone map applies, from the published b13.
     float Fo4HdrLocalToneMappingSceneExposure;
-    // 2^-Highlight Exposure and 2^Shadow Exposure.
-    float Fo4HdrLocalToneMappingHighlightFactor;
-    float Fo4HdrLocalToneMappingShadowFactor;
+    // Highlight Exposure and Shadow Exposure in stops: the most each exposure may reach.
+    float Fo4HdrLocalToneMappingHighlightExposureEv;
+    float Fo4HdrLocalToneMappingShadowExposureEv;
     // Strength as a fraction.
     float Fo4HdrLocalToneMappingStrength;
 }
