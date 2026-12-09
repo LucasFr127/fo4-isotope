@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2022-2026, NVIDIA CORPORATION. All rights reserved.
 // Upstream: NVIDIAGameWorks/dxvk-remix@7a96c4d300859651656444a0f3d5650a7076a909/src/dxvk/shaders/rtx/pass/local_tonemap/final_combine.comp.slang, MIT.
-// Modification: the guided upsampling's local linear model is fitted once per quarter-resolution
+// Modification: the guided upsampling's local linear model is fitted once per base
 // texel, in log2 of the scene luminance, with a larger epsilon that keeps detail; the tone map
 // interpolates (a, b), He's fast guided filter. See THIRD_PARTY_NOTICES.md for the MIT text.
 #include "LocalToneMapping.hlsli"

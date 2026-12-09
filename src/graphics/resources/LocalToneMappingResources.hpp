@@ -6,6 +6,7 @@
 #include "FO4Isotope/ui/SettingsMenu.hpp"
 #include <d3d11.h>
 #include <wrl/client.h>
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <vector>
@@ -53,7 +54,9 @@ struct LocalToneMappingResources
     Microsoft::WRL::ComPtr<ID3D11Device> device;
     // The scene's size; every image derives from it.
     LocalToneMappingExtent scene{};
-    // The quarter-resolution mean luminance of the exposed scene.
+    // The side of a guide block in pixels, from LocalToneMappingBlock.
+    std::uint32_t block{};
+    // The mean luminance of the exposed scene per guide block.
     LocalToneMappingImage base;
     // Per pyramid level, from the base down: its size, the three exposures, their weights
     // and the fused display value.
@@ -106,10 +109,23 @@ inline constexpr StatusMessage kLocalToneMappingFailedStatus{
 inline constexpr unsigned kLocalToneMappingSlot = 10;
 inline constexpr unsigned kLocalToneMappingSamplerSlot = 4;
 
-// Pyramid levels below the quarter-resolution base: the exposures blend an eighth of the
-// frame's size, where RTX Remix blends (its mip 3). A deeper blend lifts small bright areas
-// in dark scenes.
+// Pyramid levels below the base: the exposures blend one level under it, an eighth of a
+// 1440-row frame's size, where RTX Remix blends (its mip 3). A deeper blend lifts small
+// bright areas in dark scenes.
 inline constexpr std::uint32_t kLocalToneMappingLevels = 1;
+
+// The base's rows at every render size, and the largest guide block the build compiles.
+inline constexpr std::uint32_t kLocalToneMappingBaseRows = 360;
+inline constexpr std::uint32_t kLocalToneMappingMaximumBlock = 8;
+
+// The side of a guide block in pixels for a scene of this height: the whole number that
+// brings the base nearest 360 rows, so the stage covers the same share of the picture at
+// every render size.
+[[nodiscard]] constexpr std::uint32_t LocalToneMappingBlock(std::uint32_t sceneHeight) noexcept
+{
+    return std::clamp((sceneHeight + kLocalToneMappingBaseRows / 2U) / kLocalToneMappingBaseRows, 1U,
+        kLocalToneMappingMaximumBlock);
+}
 
 // The region histogram's bins; the statistics image holds one more texel, the brightest
 // region. Mirrors LocalToneMappingStatistics.hlsli.

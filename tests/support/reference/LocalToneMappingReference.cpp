@@ -70,10 +70,10 @@ struct BlockSums {
 BlockSums SumBlock(const LocalToneMappingScene &scene, LocalToneMappingTexel block)
 {
     BlockSums sums;
-    const int right = std::min(4 * block.x + 4, scene.size.width);
-    const int bottom = std::min(4 * block.y + 4, scene.size.height);
-    for (int y = 4 * block.y; y < bottom; ++y) {
-        for (int x = 4 * block.x; x < right; ++x) {
+    const int right = std::min(scene.block * (block.x + 1), scene.size.width);
+    const int bottom = std::min(scene.block * (block.y + 1), scene.size.height);
+    for (int y = scene.block * block.y; y < bottom; ++y) {
+        for (int x = scene.block * block.x; x < right; ++x) {
             const auto &pixel = scene.pixels[Index(scene.size, {x, y})];
             const double luminance = LocalToneMappingLuminance(pixel);
             if (!std::isfinite(luminance))
@@ -216,7 +216,8 @@ double LocalToneMappingInverseProxy(double displayValue)
 
 LocalToneMappingPlane LocalToneMappingBase(const LocalToneMappingScene &scene, double exposure)
 {
-    LocalToneMappingPlane base({(scene.size.width + 3) / 4, (scene.size.height + 3) / 4});
+    LocalToneMappingPlane base(
+        {(scene.size.width + scene.block - 1) / scene.block, (scene.size.height + scene.block - 1) / scene.block});
     for (int y = 0; y < base.height; ++y)
         for (int x = 0; x < base.width; ++x)
             base[{x, y}] = BlockGuide(SumBlock(scene, {x, y}), exposure);

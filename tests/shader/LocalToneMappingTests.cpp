@@ -20,6 +20,7 @@
 #include <cstring>
 #include <iostream>
 #include <limits>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -397,7 +398,7 @@ void VerifyLocalToneMappingModel()
 namespace fo4hdr::tests::gpu {
 namespace {
 
-// Neither side divides by 4, so the last guide blocks and regions hold part of a block.
+// Neither side divides by 3 or 4, so the last guide blocks and regions hold part of a block.
 constexpr UINT kSceneWidth = 250;
 constexpr UINT kSceneHeight = 186;
 constexpr UINT kComputeBind = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS;
@@ -418,10 +419,17 @@ struct FusionImages
     bool measured{};
 };
 
-[[nodiscard]] FusionImages CreateFusionImages(ID3D11Device& device, UINT width, UINT height)
+// The guide pass per block side, from 1 pixel.
+constexpr std::array<std::span<const std::byte>, fo4hdr::kLocalToneMappingMaximumBlock> kPrepareShaders{
+    generated::kLocalToneMappingPrepareBlock1Cs, generated::kLocalToneMappingPrepareBlock2Cs,
+    generated::kLocalToneMappingPrepareBlock3Cs, generated::kLocalToneMappingPrepareBlock4Cs,
+    generated::kLocalToneMappingPrepareBlock5Cs, generated::kLocalToneMappingPrepareBlock6Cs,
+    generated::kLocalToneMappingPrepareBlock7Cs, generated::kLocalToneMappingPrepareBlock8Cs};
+
+[[nodiscard]] FusionImages CreateFusionImages(ID3D11Device& device, UINT width, UINT height, UINT block = 4)
 {
     FusionImages images;
-    Extent size{(width + 3) / 4, (height + 3) / 4};
+    Extent size{(width + block - 1) / block, (height + block - 1) / block};
     const auto create = [&](Extent extent, DXGI_FORMAT format) {
         return CreateSizedTexture(device, {extent[0], extent[1], format, kComputeBind});
     };
@@ -442,12 +450,21 @@ struct FusionImages
     return images;
 }
 
+[[nodiscard]] ComPtr<ID3D11ComputeShader> CreatePrepareShader(ID3D11Device& device, UINT block)
+{
+    const auto bytecode = kPrepareShaders[block - 1U];
+    ComPtr<ID3D11ComputeShader> shader;
+    CheckHresult(device.CreateComputeShader(bytecode.data(), bytecode.size(), nullptr, &shader),
+        "Create Local Tone Mapping guide pass");
+    return shader;
+}
+
 struct FusionShaders
 {
     ComPtr<ID3D11ComputeShader> prepare, downsample, blend, laplacian, gain, fit, measure;
 
-    explicit FusionShaders(ID3D11Device& device) :
-        prepare(CreateShader(device, generated::kLocalToneMappingPrepareCs)),
+    explicit FusionShaders(ID3D11Device& device, UINT block = 4) :
+        prepare(CreatePrepareShader(device, block)),
         downsample(CreateShader(device, generated::kLocalToneMappingDownsampleCs)),
         blend(CreateShader(device, generated::kLocalToneMappingBlendCs)),
         laplacian(CreateShader(device, generated::kLocalToneMappingLaplacianCs)),
@@ -797,6 +814,35 @@ void VerifyLocalToneMappingPasses(Device& device)
         LargestChange(EvaluateLocalToneMapping(base, wholePull, CpuConstants{}).logGain.values, third.logGain.values);
     if (halved <= 0.1) std::cerr << "Local Tone Mapping half weight moved the gain only " << halved << " EV\n";
     FO4HDR_WARP_CHECK(halved > 0.1);
+}
+
+// The guide block follows the scene's height so the base holds about 360 rows, and a guide
+// pass of another block side matches the model on the same scene.
+static_assert(fo4hdr::LocalToneMappingBlock(720) == 2 && fo4hdr::LocalToneMappingBlock(1080) == 3);
+static_assert(fo4hdr::LocalToneMappingBlock(1440) == 4 && fo4hdr::LocalToneMappingBlock(2160) == 6);
+static_assert(fo4hdr::LocalToneMappingBlock(1) == 1 && fo4hdr::LocalToneMappingBlock(4320) == 8);
+
+void VerifyLocalToneMappingBlocks(Device& device)
+{
+    constexpr UINT kBlock = 3;
+    auto& gpu = *device.device.Get();
+    auto& context = *device.context.Get();
+    const auto scene = MakeSyntheticScene();
+    const auto textures = CreateSceneTextures(gpu, scene);
+    const FusionShaders shaders(gpu, kBlock);
+    auto images = CreateFusionImages(gpu, kSceneWidth, kSceneHeight, kBlock);
+    const CpuSettings settings;
+    const auto constants = CreatePassConstants(gpu, settings, 1.25F);
+    const FusionInputs inputs{textures.scene.srv.Get(), textures.exposure.srv.Get(), textures.tag.srv.Get(),
+        textures.imageSpace.Get(), constants.Get()};
+    RunFusion(context, shaders, images, inputs);
+    const auto base =
+        LocalToneMappingBase({scene.reference, {kSceneWidth, kSceneHeight}, kBlock}, GameExposure(1.25F));
+    FO4HDR_WARP_CHECK(images.sizes[0] == (Extent{static_cast<UINT>(base.width), static_cast<UINT>(base.height)}));
+    CheckFusionImages(context, images, base, settings);
+    CheckFusionGain(context, images, {EvaluateLocalToneMapping(base, settings, CpuConstants{}), base});
+    CheckStatistics(context, images, base);
+    CheckBrackets(context, images, LocalToneMappingCapReach(MeasuredReach(base), settings));
 }
 
 // The bracket scene's stops from mid grey: a dark band 2.9 stops under it whose first eight
@@ -1319,7 +1365,8 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
 {
     std::vector<LocalToneMappingInputPixel> pixels;
     for (const auto& pixel : kDrawScene) pixels.push_back({pixel.red, pixel.green, pixel.blue, 1.0});
-    return LocalToneMappingBase({pixels, {kWidth, kHeight}}, GameExposure(1.0F));
+    const auto block = static_cast<int>(fo4hdr::LocalToneMappingBlock(kHeight));
+    return LocalToneMappingBase({pixels, {kWidth, kHeight}, block}, GameExposure(1.0F));
 }
 
 // The gain a fit (a, b) gives a base texel.
@@ -1393,8 +1440,10 @@ void VerifyLocalToneMappingDraw(Device& device)
         DrawGains({kMaximumLocalToneMappingShadowExposureEv, kMaximumLocalToneMappingHighlightExposureEv});
     const auto reach = MeasuredReach(DrawBase());
     const auto measured = DrawGains(reach);
-    // Each draw's gains tell the full reach from the measured one and from a closed one.
-    FO4HDR_WARP_CHECK(LargestChange(full, measured) > 0.1 && LargestChange(full, DrawGains({})) > 0.1);
+    // Each draw's gains tell the full reach from a closed one. At the default 1000-nit peak
+    // the display keeps no pull-down and this scene's shadows reach their cap either way, so
+    // the stored reach itself tells the measured one from the full one below.
+    FO4HDR_WARP_CHECK(LargestChange(full, DrawGains({})) > 0.1);
     LocalToneMappingDrawFixture fixture(device);
     fixture.Commit();
     FO4HDR_WARP_CHECK(LocalToneMappingResourcesMatch(device.device.Get(), {kWidth, kHeight}));
@@ -1405,6 +1454,12 @@ void VerifyLocalToneMappingDraw(Device& device)
     fixture.CheckSentinels();
     FO4HDR_WARP_CHECK(StatusIs(kActive));
     CheckDrawCoefficients(fixture, full);
+    // The first frame's measurement, from its own regions and under the settings' caps.
+    const auto stored = StoredReach(fixture);
+    const auto capped = LocalToneMappingCapReach(reach, kDrawSettings);
+    FO4HDR_WARP_CHECK(std::abs(stored[0] - capped.shadowEv) < 1.0e-3);
+    FO4HDR_WARP_CHECK(std::abs(stored[1] - capped.highlightEv) < 1.0e-3 &&
+        stored[1] < kMaximumLocalToneMappingHighlightExposureEv - 0.1);
     FO4HDR_WARP_CHECK(fixture.DrawUnbound());
     fixture.CheckSentinels();
     // The next frame runs again, at the reach the first frame measured.
@@ -1496,6 +1551,7 @@ void VerifyLocalToneMapping(Device& device)
 {
     VerifyLocalToneMappingModel();
     VerifyLocalToneMappingPasses(device);
+    VerifyLocalToneMappingBlocks(device);
     VerifyLocalToneMappingBrackets(device);
     VerifyLocalToneMappingApply(device);
     auto native = CreateNativeContextDevice(device);

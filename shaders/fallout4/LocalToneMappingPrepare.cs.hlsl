@@ -2,14 +2,21 @@
 // Copyright (c) 2022-2026, NVIDIA CORPORATION. All rights reserved.
 // Upstream: NVIDIAGameWorks/dxvk-remix@7a96c4d300859651656444a0f3d5650a7076a909/src/dxvk/shaders/rtx/pass/local_tonemap/luminance.comp.slang
 // and exposure_weight.comp.slang, MIT.
-// Modification: one pass takes the quarter-resolution mean luminance of the game's exposed
-// scene, skipping pixels the tone map leaves unexposed unless a block holds nothing else,
+// Modification: one pass takes the mean luminance of the game's exposed scene per block of
+// pixels, skipping pixels the tone map leaves unexposed unless a block holds nothing else,
 // and makes the three exposures and their weights from it, each exposure reaching only as
 // far as the previous frames measured (LocalToneMappingStatistics.hlsli, project code), whose
 // region statistics it also records; each block's reads are issued before any is used. See
 // THIRD_PARTY_NOTICES.md for the retained MIT permission text.
 #include "LocalToneMappingPass.hlsli"
 #include "LocalToneMappingStatistics.hlsli"
+
+// The side of a guide block in pixels. The build compiles one program per side, and the
+// renderer picks the side that gives the base about 360 rows, so the stage covers the same
+// share of the picture at every render size.
+#ifndef FO4HDR_LOCAL_TONE_MAPPING_BLOCK
+#define FO4HDR_LOCAL_TONE_MAPPING_BLOCK 4
+#endif
 
 Texture2D<float4> Fo4HdrScene : register(t0);
 Texture2D<float4> Fo4HdrMeasuredExposure : register(t1);
@@ -36,7 +43,7 @@ float GameExposure()
     return Fo4HdrLocalToneMappingFinite(exposure) && exposure > 0.0f ? exposure : 0.0f;
 }
 
-// The guide of the 4x4 block of pixels at a base texel. Every scene and tag read is issued
+// The guide of the block of pixels at a base texel. Every scene and tag read is issued
 // before any is used, with selects in place of branches: a tag read that waited on its scene
 // read made the pass several times slower on high-latency GPUs. Reads past the scene's edge
 // return zero and are not counted.
@@ -50,12 +57,12 @@ float BlockBase(uint2 texel)
     float count = 0.0f;
     float taggedCount = 0.0f;
     [unroll]
-    for (uint dy = 0u; dy < 4u; ++dy)
+    for (uint dy = 0u; dy < FO4HDR_LOCAL_TONE_MAPPING_BLOCK; ++dy)
     {
         [unroll]
-        for (uint dx = 0u; dx < 4u; ++dx)
+        for (uint dx = 0u; dx < FO4HDR_LOCAL_TONE_MAPPING_BLOCK; ++dx)
         {
-            const uint2 pixel = texel * 4u + uint2(dx, dy);
+            const uint2 pixel = texel * FO4HDR_LOCAL_TONE_MAPPING_BLOCK + uint2(dx, dy);
             const uint2 tagPixel = min(pixel * uint2(tagWidth, tagHeight) / uint2(width, height),
                 uint2(tagWidth, tagHeight) - 1u);
             const float luminance = Fo4HdrLocalToneMappingLuminance(Fo4HdrScene.Load(int3(pixel, 0)).rgb);

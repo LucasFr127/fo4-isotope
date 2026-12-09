@@ -40,12 +40,17 @@ using Microsoft::WRL::ComPtr;
         SUCCEEDED(device->CreateUnorderedAccessView(image.texture.Get(), nullptr, &image.uav));
 }
 
+[[nodiscard]] constexpr LocalToneMappingExtent Divided(LocalToneMappingExtent size, std::uint32_t by) noexcept
+{
+    return {(size[0] + by - 1U) / by, (size[1] + by - 1U) / by};
+}
+
 // The base, each level's exposures, weights and fused value, the gain, (a, b), the region
 // statistics and the brackets' reach.
 [[nodiscard]] bool CreateImages(LocalToneMappingResources& resources) noexcept
 {
     auto* device = resources.device.Get();
-    const LocalToneMappingExtent base{(resources.scene[0] + 3U) / 4U, (resources.scene[1] + 3U) / 4U};
+    const auto base = Divided(resources.scene, resources.block);
     constexpr auto levels = kLocalToneMappingLevels + 1U;
     resources.exposures.resize(levels);
     resources.weights.resize(levels);
@@ -62,12 +67,12 @@ using Microsoft::WRL::ComPtr;
         if (!AllOf(created)) return false;
         size = {Halved(size[0]), Halved(size[1])};
     }
-    const auto quarter = [&](DXGI_FORMAT format, LocalToneMappingImage& image) {
+    const auto atBase = [&](DXGI_FORMAT format, LocalToneMappingImage& image) {
         return CreateImage(device, base, format, image);
     };
-    return quarter(DXGI_FORMAT_R32_FLOAT, resources.base) &&
-        quarter(DXGI_FORMAT_R32_FLOAT, resources.logGain) &&
-        quarter(DXGI_FORMAT_R32G32_FLOAT, resources.coefficients) &&
+    return atBase(DXGI_FORMAT_R32_FLOAT, resources.base) &&
+        atBase(DXGI_FORMAT_R32_FLOAT, resources.logGain) &&
+        atBase(DXGI_FORMAT_R32G32_FLOAT, resources.coefficients) &&
         CreateImage(device, {kLocalToneMappingBins + 1U, 1U}, DXGI_FORMAT_R32_UINT, resources.statistics) &&
         CreateImage(device, {2U, 1U}, DXGI_FORMAT_R32_FLOAT, resources.brackets);
 }
@@ -79,8 +84,14 @@ struct LocalShader
     ComPtr<ID3D11ComputeShader> LocalToneMappingResources::*destination;
 };
 
+// The guide pass per block side, from 1 pixel.
+constexpr std::array<std::span<const std::byte>, kLocalToneMappingMaximumBlock> kPrepareShaders{
+    generated::kLocalToneMappingPrepareBlock1Cs, generated::kLocalToneMappingPrepareBlock2Cs,
+    generated::kLocalToneMappingPrepareBlock3Cs, generated::kLocalToneMappingPrepareBlock4Cs,
+    generated::kLocalToneMappingPrepareBlock5Cs, generated::kLocalToneMappingPrepareBlock6Cs,
+    generated::kLocalToneMappingPrepareBlock7Cs, generated::kLocalToneMappingPrepareBlock8Cs};
+
 constexpr LocalShader kShaders[]{
-    {generated::kLocalToneMappingPrepareCs, &LocalToneMappingResources::prepare},
     {generated::kLocalToneMappingDownsampleCs, &LocalToneMappingResources::downsample},
     {generated::kLocalToneMappingBlendCs, &LocalToneMappingResources::blend},
     {generated::kLocalToneMappingLaplacianCs, &LocalToneMappingResources::laplacian},
@@ -95,6 +106,7 @@ constexpr LocalShader kShaders[]{
         return SUCCEEDED(device->CreateComputeShader(
             shader.bytecode.data(), shader.bytecode.size(), nullptr, &(resources.*shader.destination)));
     };
+    const LocalShader prepare{kPrepareShaders[resources.block - 1U], &LocalToneMappingResources::prepare};
     D3D11_BUFFER_DESC constants{};
     constants.ByteWidth = sizeof(LocalToneMappingConstants);
     constants.Usage = D3D11_USAGE_DYNAMIC;
@@ -107,7 +119,7 @@ constexpr LocalShader kShaders[]{
     sampler.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
     sampler.ComparisonFunc = D3D11_COMPARISON_NEVER;
     sampler.MaxLOD = D3D11_FLOAT32_MAX;
-    return std::ranges::all_of(kShaders, create) &&
+    return create(prepare) && std::ranges::all_of(kShaders, create) &&
         SUCCEEDED(device->CreateBuffer(&constants, nullptr, &resources.constants)) &&
         SUCCEEDED(device->CreateSamplerState(&sampler, &resources.sampler));
 }
@@ -123,6 +135,7 @@ void Name(ID3D11DeviceChild* object, const char (&name)[Size]) noexcept
     LocalToneMappingResources candidate;
     candidate.device = device;
     candidate.scene = scene;
+    candidate.block = LocalToneMappingBlock(scene[1]);
     if (!CreateImages(candidate) || !CreatePipeline(candidate)) return false;
     Name(candidate.base.texture.Get(), "FO4Isotope Local Tone Mapping base");
     Name(candidate.coefficients.texture.Get(), "FO4Isotope Local Tone Mapping coefficients");

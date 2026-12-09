@@ -47,10 +47,11 @@ struct LocalToneMappingInputPixel {
     double tag = 1.0;
 };
 
-// A scene's pixels, row by row.
+// A scene's pixels, row by row, and the side of a guide block in pixels.
 struct LocalToneMappingScene {
     std::span<const LocalToneMappingInputPixel> pixels;
     LocalToneMappingSize size;
+    int block = 4;
 };
 
 struct LocalToneMappingSettings {
@@ -98,7 +99,7 @@ struct LocalToneMappingFrame {
 [[nodiscard]] double LocalToneMappingProxy(double sceneValue);
 [[nodiscard]] double LocalToneMappingInverseProxy(double displayValue);
 
-// Quarter-resolution mean luminance of the exposed scene, ignoring tagged pixels unless a
+// Mean luminance of the exposed scene per guide block, ignoring tagged pixels unless a
 // block holds nothing else.
 [[nodiscard]] LocalToneMappingPlane LocalToneMappingBase(const LocalToneMappingScene &scene, double exposure);
 

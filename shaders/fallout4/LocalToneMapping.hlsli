@@ -4,7 +4,7 @@
 // (luminance, exposure_weight, blend, blend_laplacian, final_combine), image_utils/generate_mipmap
 // and tonemap/tonemapping.slangh, MIT.
 // Modification: Local Tone Mapping fuses three synthetic exposures of the scene's luminance
-// at quarter resolution through Remix's legacy ACES approximation, inverts the same curve
+// at the base's resolution through Remix's legacy ACES approximation, inverts the same curve
 // into a scene-linear log2 gain, fits log2 guided-upsampling coefficients and fades a lift
 // out on bright pixels as Remix fades the gain near black.
 // See THIRD_PARTY_NOTICES.md for the retained MIT permission text.

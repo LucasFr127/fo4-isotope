@@ -69,7 +69,7 @@ SamplerState s3_s : register(s3);
 SamplerState Fo4HdrOperatorSampler : register(s7);
 #endif
 #if FO4HDR_LOCAL_TONE_MAPPING
-// Local Tone Mapping's quarter-resolution (a, b): null, or zero, where the stage did not run.
+// Local Tone Mapping's (a, b) per guide block: null, or zero, where the stage did not run.
 Texture2D<float2> Fo4HdrLocalToneMapping : register(t10);
 SamplerState Fo4HdrLocalToneMappingSampler : register(s4);
 #endif
