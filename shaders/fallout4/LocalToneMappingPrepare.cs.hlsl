@@ -6,8 +6,8 @@
 // scene, skipping pixels the tone map leaves unexposed unless a block holds nothing else,
 // and makes the three exposures and their weights from it, each exposure reaching only as
 // far as the previous frame measured (LocalToneMappingStatistics.hlsli, project code), whose
-// region statistics it also records. See THIRD_PARTY_NOTICES.md for the retained MIT
-// permission text.
+// region statistics it also records; each block's reads are issued before any is used. See
+// THIRD_PARTY_NOTICES.md for the retained MIT permission text.
 #include "LocalToneMappingPass.hlsli"
 #include "LocalToneMappingStatistics.hlsli"
 
@@ -35,7 +35,10 @@ float GameExposure()
     return Fo4HdrLocalToneMappingFinite(exposure) && exposure > 0.0f ? exposure : 0.0f;
 }
 
-// The guide of the 4x4 block of pixels at a base texel.
+// The guide of the 4x4 block of pixels at a base texel. Every scene and tag read is issued
+// before any is used, with selects in place of branches: a tag read that waited on its scene
+// read made the pass several times slower on high-latency GPUs. Reads past the scene's edge
+// return zero and are not counted.
 float BlockBase(uint2 texel)
 {
     uint width, height, tagWidth, tagHeight;
@@ -43,8 +46,8 @@ float BlockBase(uint2 texel)
     Fo4HdrSceneTag.GetDimensions(tagWidth, tagHeight);
     float sum = 0.0f;
     float taggedSum = 0.0f;
-    uint count = 0u;
-    uint taggedCount = 0u;
+    float count = 0.0f;
+    float taggedCount = 0.0f;
     [unroll]
     for (uint dy = 0u; dy < 4u; ++dy)
     {
@@ -52,28 +55,25 @@ float BlockBase(uint2 texel)
         for (uint dx = 0u; dx < 4u; ++dx)
         {
             const uint2 pixel = texel * 4u + uint2(dx, dy);
-            if (pixel.x >= width || pixel.y >= height)
-                continue;
             const uint2 tagPixel = min(pixel * uint2(tagWidth, tagHeight) / uint2(width, height),
                 uint2(tagWidth, tagHeight) - 1u);
             const float luminance = Fo4HdrLocalToneMappingLuminance(Fo4HdrScene.Load(int3(pixel, 0)).rgb);
-            if (!Fo4HdrLocalToneMappingFinite(luminance))
-                continue;
-            if (Fo4HdrLocalToneMappingTagged(Fo4HdrSceneTag.Load(int3(tagPixel, 0)).w))
-            {
-                taggedSum += max(luminance, 0.0f);
-                ++taggedCount;
-                continue;
-            }
-            sum += max(luminance, 0.0f);
-            ++count;
+            const bool tagged = Fo4HdrLocalToneMappingTagged(Fo4HdrSceneTag.Load(int3(tagPixel, 0)).w);
+            const bool counted = pixel.x < width && pixel.y < height && Fo4HdrLocalToneMappingFinite(luminance);
+            const float value = counted ? max(luminance, 0.0f) : 0.0f;
+            const float exposed = counted && !tagged ? 1.0f : 0.0f;
+            const float kept = counted && tagged ? 1.0f : 0.0f;
+            sum += exposed * value;
+            count += exposed;
+            taggedSum += kept * value;
+            taggedCount += kept;
         }
     }
     // The tone map leaves tagged pixels unexposed, so a block of nothing else reads at their
     // own luminance rather than as black.
-    float base = taggedCount > 0u ? taggedSum / float(taggedCount) : 0.0f;
-    if (count > 0u)
-        base = sum / float(count) * GameExposure();
+    float base = taggedCount > 0.0f ? taggedSum / taggedCount : 0.0f;
+    if (count > 0.0f)
+        base = sum / count * GameExposure();
     return base;
 }
 
