@@ -101,6 +101,7 @@ void ResetSceneTracking() noexcept
     ResetArmorUiScope();
     g_developerExposure.state.Reset();
     g_developerExposure.observedFrame = 0;
+    RestartLocalToneMappingReach();
     ResetSceneResources();
 }
 void UnbindPresentationProxy() noexcept

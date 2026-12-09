@@ -18,8 +18,6 @@ static const float Fo4HdrLocalToneMappingMidGrey = 0.18f;
 static const float Fo4HdrLocalToneMappingBand = 0.5f;
 // The darkest share of the regions that sets the shadow reach.
 static const float Fo4HdrLocalToneMappingDarkShare = 0.02f;
-// The stored reach stays within the settings' ranges, which cap it each frame.
-static const float2 Fo4HdrLocalToneMappingMaxReach = float2(4.0f, 6.0f);
 
 float Fo4HdrLocalToneMappingStops(float value)
 {

@@ -15,6 +15,8 @@ cbuffer Fo4HdrLocalToneMappingConstants : register(b0)
     float Fo4HdrLocalToneMappingShadowExposureEv;
     // Strength as a fraction.
     float Fo4HdrLocalToneMappingStrength;
+    // How far this frame's measured reach moves the one the next frame uses; 1 replaces it.
+    float Fo4HdrLocalToneMappingReachBlend;
 }
 
 #endif

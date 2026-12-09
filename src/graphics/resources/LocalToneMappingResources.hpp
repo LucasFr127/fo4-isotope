@@ -31,8 +31,11 @@ struct LocalToneMappingConstants
     float highlightExposureEv{};
     float shadowExposureEv{};
     float strength{};
+    // How far this frame's measured reach moves the one the next frame uses; 1 replaces it.
+    float reachBlend{1.0F};
+    std::array<float, 3> reserved{};
 };
-static_assert(sizeof(LocalToneMappingConstants) == 16);
+static_assert(sizeof(LocalToneMappingConstants) == 32);
 
 // Local Tone Mapping's images and shaders. They exist while the committed
 // settings turn the stage on, at the presentation's size. Present creates and releases
@@ -55,7 +58,7 @@ struct LocalToneMappingResources
     // The (a, b) the tone map reads at t10.
     LocalToneMappingImage coefficients;
     // This frame's region histogram and brightest region, and the shadow and highlight
-    // exposures' reach the next frame uses (scene-adaptive brackets).
+    // exposures' reach the next frame uses, one texel each (scene-adaptive brackets).
     LocalToneMappingImage statistics;
     LocalToneMappingImage brackets;
     Microsoft::WRL::ComPtr<ID3D11Buffer> constants;
@@ -70,6 +73,10 @@ struct LocalToneMappingResources
     // Whether the brackets hold a measured reach; until then they are set to the most the
     // settings allow, so the first frame fuses as it would without them.
     bool measured{};
+    // Whether the next measurement moves the reach by the time since the last one, at this
+    // performance counter, rather than replacing it.
+    bool reachFollows{};
+    std::int64_t measuredCounter{};
     // The frame and resource generation the stage last ran in: it runs once per frame.
     std::uint64_t ranFrame{};
     std::uint64_t ranGeneration{};
@@ -107,5 +114,7 @@ void CommitLocalToneMappingAtEndPresent(
     ID3D11Device*, const HdrSettings& active, LocalToneMappingExtent scene, std::uint64_t frame) noexcept;
 void SetLocalToneMappingStatus(const StatusMessage& status, std::uint64_t frame) noexcept;
 void ResetLocalToneMappingResources() noexcept;
+// Loads, fast travel and menus restart the reach's average: the next measurement replaces it.
+void RestartLocalToneMappingReach() noexcept;
 
 } // namespace fo4hdr

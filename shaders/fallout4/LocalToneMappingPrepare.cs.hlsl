@@ -5,7 +5,7 @@
 // Modification: one pass takes the quarter-resolution mean luminance of the game's exposed
 // scene, skipping pixels the tone map leaves unexposed unless a block holds nothing else,
 // and makes the three exposures and their weights from it, each exposure reaching only as
-// far as the previous frame measured (LocalToneMappingStatistics.hlsli, project code), whose
+// far as the previous frames measured (LocalToneMappingStatistics.hlsli, project code), whose
 // region statistics it also records; each block's reads are issued before any is used. See
 // THIRD_PARTY_NOTICES.md for the retained MIT permission text.
 #include "LocalToneMappingPass.hlsli"
@@ -14,7 +14,8 @@
 Texture2D<float4> Fo4HdrScene : register(t0);
 Texture2D<float4> Fo4HdrMeasuredExposure : register(t1);
 Texture2D<float4> Fo4HdrSceneTag : register(t2);
-Texture2D<float2> Fo4HdrBrackets : register(t3);
+// The shadow reach at texel 0, the highlight reach at texel 1.
+Texture2D<float> Fo4HdrBrackets : register(t3);
 RWTexture2D<float> Fo4HdrBaseLuminance : register(u0);
 RWTexture2D<float4> Fo4HdrExposures : register(u1);
 RWTexture2D<float4> Fo4HdrWeights : register(u2);
@@ -88,8 +89,8 @@ void main(uint3 id : SV_DispatchThreadID, uint3 local : SV_GroupThreadID, uint i
     if (id.x < baseWidth && id.y < baseHeight)
     {
         base = BlockBase(id.xy);
-        // The settings cap the reach the previous frame measured.
-        const float2 reach = min(Fo4HdrBrackets.Load(int3(0, 0, 0)),
+        // The settings cap the reach the previous frames measured, a lowered one at once.
+        const float2 reach = min(float2(Fo4HdrBrackets.Load(int3(0, 0, 0)), Fo4HdrBrackets.Load(int3(1, 0, 0))),
             float2(Fo4HdrLocalToneMappingShadowExposureEv, Fo4HdrLocalToneMappingHighlightExposureEv));
         const float proxyBase = base * Fo4HdrLocalToneMappingProxyExposure;
         const float3 lumas = float3(

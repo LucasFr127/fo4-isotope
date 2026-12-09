@@ -15,6 +15,7 @@
 #include <wrl/client.h>
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <iterator>
 
@@ -24,6 +25,9 @@ using Microsoft::WRL::ComPtr;
 
 // LocalToneMapping*.cs.hlsl's thread groups.
 constexpr UINT kGroup = 8;
+// Seconds over which the reach follows its measurements, as auto-exposure adapts: a flash
+// of a frame or two barely moves it, and a lasting change settles in about half a second.
+constexpr double kReachSeconds = 0.25;
 
 constexpr StatusMessage kActiveStatus{"Active."};
 constexpr StatusMessage kLockedStatus{
@@ -162,14 +166,36 @@ struct GameInputs
     return AllOf(valid);
 }
 
-[[nodiscard]] bool PublishConstants(ID3D11DeviceContext* context) noexcept
+[[nodiscard]] std::int64_t Counter() noexcept
+{
+    LARGE_INTEGER counter{};
+    QueryPerformanceCounter(&counter);
+    return counter.QuadPart;
+}
+
+// How far this frame's measurement moves the reach the next frame uses: all the way after
+// a restart, otherwise by the time since the last measurement, whatever the frame rate.
+[[nodiscard]] float ReachBlend(std::int64_t now) noexcept
+{
+    const auto& resources = g_localToneMapping;
+    if (!resources.reachFollows) return 1.0F;
+    LARGE_INTEGER frequency{};
+    QueryPerformanceFrequency(&frequency);
+    const double seconds =
+        static_cast<double>(now - resources.measuredCounter) / static_cast<double>(frequency.QuadPart);
+    if (!(seconds > 0.0)) return 1.0F;
+    return static_cast<float>(1.0 - std::exp(-seconds / kReachSeconds));
+}
+
+[[nodiscard]] bool PublishConstants(ID3D11DeviceContext* context, std::int64_t now) noexcept
 {
     const auto& settings = g_activeSettings.localToneMapping;
     const LocalToneMappingConstants values{
         .sceneExposure = g_replacements.configurationKey.sceneExposureMultiplier,
         .highlightExposureEv = static_cast<float>(settings.highlightExposureEv),
         .shadowExposureEv = static_cast<float>(settings.shadowExposureEv),
-        .strength = static_cast<float>(settings.strengthPercent / 100.0)};
+        .strength = static_cast<float>(settings.strengthPercent / 100.0),
+        .reachBlend = ReachBlend(now)};
     auto* buffer = g_localToneMapping.constants.Get();
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) return false;
@@ -195,14 +221,16 @@ void Run(ID3D11DeviceContext* context, const Pass& pass) noexcept
     context->Dispatch((pass.size[0] + kGroup - 1) / kGroup, (pass.size[1] + kGroup - 1) / kGroup, 1);
 }
 
-// Until the first measurement, each exposure reaches as far as the settings allow; the
-// guide pass then records this frame's regions from zero.
+// Until the first measurement, each exposure reaches as far as the settings allow: both
+// texels hold the larger maximum, which the settings cap. The guide pass then records this
+// frame's regions from zero.
 void PrepareBrackets(ID3D11DeviceContext* context, LocalToneMappingResources& resources) noexcept
 {
     if (!resources.measured)
     {
-        const std::array<FLOAT, 4> full{static_cast<FLOAT>(kMaximumLocalToneMappingShadowExposureEv),
-            static_cast<FLOAT>(kMaximumLocalToneMappingHighlightExposureEv), 0.0F, 0.0F};
+        constexpr auto kFull = static_cast<FLOAT>(
+            std::max(kMaximumLocalToneMappingShadowExposureEv, kMaximumLocalToneMappingHighlightExposureEv));
+        constexpr std::array<FLOAT, 4> full{kFull, kFull, kFull, kFull};
         context->ClearUnorderedAccessViewFloat(resources.brackets.uav.Get(), full.data());
     }
     constexpr std::array<UINT, 4> zero{};
@@ -239,7 +267,6 @@ void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noex
     Run(context, {resources.fit.Get(), {resources.logGain.srv.Get(), resources.base.srv.Get()},
         {resources.coefficients.uav.Get()}, sizes[0]});
     Run(context, {resources.measure.Get(), {resources.statistics.srv.Get()}, {resources.brackets.uav.Get()}, {1U, 1U}});
-    resources.measured = true;
 }
 
 // Runs the fusion on this draw's scene; false leaves the draw without the stage.
@@ -255,12 +282,17 @@ void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noex
     ScopedD3D11ComputeConstantBuffer gameConstants;
     gameConstants.Capture(context, context1, 2);
     const BorrowedComputeState borrowed(context, context1);
-    if (!PublishConstants(context)) return false;
+    const auto now = Counter();
+    if (!PublishConstants(context, now)) return false;
     auto* constants = g_localToneMapping.constants.Get();
     context->CSSetConstantBuffers(0, 1, &constants);
     auto* game = inputs.constants.Get();
     ConstantBufferRangeSlot(context1, ConstantBufferStage::compute, 2).Set(&game, &inputs.first, &inputs.count);
     DispatchFusion(context, inputs);
+    auto& resources = g_localToneMapping;
+    resources.measured = true;
+    resources.reachFollows = true;
+    resources.measuredCounter = now;
     return true;
 }
 

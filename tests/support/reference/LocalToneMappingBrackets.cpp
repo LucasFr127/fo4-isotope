@@ -76,4 +76,23 @@ LocalToneMappingSettings LocalToneMappingWithBrackets(LocalToneMappingSettings s
     return settings;
 }
 
+LocalToneMappingBrackets LocalToneMappingCapReach(LocalToneMappingBrackets measured,
+                                                  const LocalToneMappingSettings &settings)
+{
+    return {std::min(measured.shadowEv, settings.shadowExposureEv),
+            std::min(measured.highlightEv, settings.highlightExposureEv)};
+}
+
+double LocalToneMappingReachBlend(double seconds, const LocalToneMappingBracketConstants &constants)
+{
+    return seconds > 0.0 ? 1.0 - std::exp(-seconds / constants.reachSeconds) : 1.0;
+}
+
+LocalToneMappingBrackets LocalToneMappingFollowReach(LocalToneMappingBrackets stored,
+                                                     LocalToneMappingBrackets measured, double blend)
+{
+    return {stored.shadowEv * (1.0 - blend) + measured.shadowEv * blend,
+            stored.highlightEv * (1.0 - blend) + measured.highlightEv * blend};
+}
+
 }  // namespace fo4hdr::tests::gpu

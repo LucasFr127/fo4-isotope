@@ -299,6 +299,37 @@ void CheckLowRangeFrames()
     FO4HDR_WARP_CHECK(LargestMove(GainAtOwnReach(band)) < 1.0e-3);
 }
 
+// The reach follows its measurements over a quarter second at any frame rate. A lamp shown
+// for two frames in a two-stop frame then moves the gain about 0.04 EV, where taking each
+// frame's reach at once moved it about 0.21 EV.
+void CheckReachAverage()
+{
+    const LocalToneMappingBracketConstants constants;
+    const double frame = LocalToneMappingReachBlend(1.0 / 60.0, constants);
+    const double halfFrame = LocalToneMappingReachBlend(1.0 / 120.0, constants);
+    FO4HDR_WARP_CHECK(std::abs((1.0 - halfFrame) * (1.0 - halfFrame) - (1.0 - frame)) < 1.0e-12);
+    FO4HDR_WARP_CHECK(std::abs(LocalToneMappingReachBlend(0.25, constants) - (1.0 - std::exp(-1.0))) < 1.0e-12);
+    FO4HDR_WARP_CHECK(LocalToneMappingReachBlend(0.0, constants) == 1.0);
+    const auto still = TwoTones(0.0875, 0.37);
+    auto lit = still;
+    Fill(lit, {70, 290, 80, 300}, 3.8);
+    const CpuSettings settings;
+    const auto quiet = LocalToneMappingCapReach(MeasuredReach(still), settings);
+    const auto lamp = LocalToneMappingCapReach(MeasuredReach(lit), settings);
+    // Each lamp frame's measurement moves the reach the frame after it uses.
+    const auto moved = LocalToneMappingFollowReach(LocalToneMappingFollowReach(quiet, lamp, frame), lamp, frame);
+    const auto gain = [&](LocalToneMappingBrackets reach) {
+        return EvaluateLocalToneMapping(still, LocalToneMappingWithBrackets(settings, reach), CpuConstants{})
+            .logGain.values;
+    };
+    const auto before = gain(quiet);
+    const double instant = LargestChange(before, gain(lamp));
+    const double followed = LargestChange(before, gain(moved));
+    if (followed >= 0.06 || instant <= 0.15)
+        std::cerr << "Local Tone Mapping two-frame lamp: " << followed << " EV, at once " << instant << " EV\n";
+    FO4HDR_WARP_CHECK(followed < 0.06 && instant > 0.15);
+}
+
 void VerifyLocalToneMappingModel()
 {
     CheckInverseProxy();
@@ -310,6 +341,7 @@ void VerifyLocalToneMappingModel()
     CheckHighlightInDarkRoom();
     CheckBracketReach();
     CheckLowRangeFrames();
+    CheckReachAverage();
 }
 
 }  // namespace
@@ -350,7 +382,7 @@ struct FusionImages
     images.logGain = create(size, DXGI_FORMAT_R32_FLOAT);
     images.coefficients = create(size, DXGI_FORMAT_R32G32_FLOAT);
     images.statistics = create({fo4hdr::kLocalToneMappingBins + 1U, 1U}, DXGI_FORMAT_R32_UINT);
-    images.brackets = create({1U, 1U}, DXGI_FORMAT_R32G32_FLOAT);
+    images.brackets = create({2U, 1U}, DXGI_FORMAT_R32_FLOAT);
     const auto levels = fo4hdr::kLocalToneMappingLevels + 1U;
     for (std::uint32_t level = 0; level < levels; ++level)
     {
@@ -418,8 +450,9 @@ void RunFusion(ID3D11DeviceContext& context, const FusionShaders& shaders, Fusio
     const auto& sizes = images.sizes;
     if (!images.measured)
     {
-        const std::array<FLOAT, 4> full{static_cast<FLOAT>(kMaximumLocalToneMappingShadowExposureEv),
-            static_cast<FLOAT>(kMaximumLocalToneMappingHighlightExposureEv), 0.0F, 0.0F};
+        constexpr auto kFull = static_cast<FLOAT>(
+            std::max(kMaximumLocalToneMappingShadowExposureEv, kMaximumLocalToneMappingHighlightExposureEv));
+        constexpr std::array<FLOAT, 4> full{kFull, kFull, kFull, kFull};
         context.ClearUnorderedAccessViewFloat(images.brackets.uav.Get(), full.data());
     }
     constexpr std::array<UINT, 4> zero{};
@@ -564,12 +597,13 @@ struct SceneTextures
 }
 
 [[nodiscard]] ComPtr<ID3D11Buffer> CreatePassConstants(
-    ID3D11Device& device, const CpuSettings& settings, float sceneExposure)
+    ID3D11Device& device, const CpuSettings& settings, float sceneExposure, float reachBlend = 1.0F)
 {
     const fo4hdr::LocalToneMappingConstants constants{.sceneExposure = sceneExposure,
         .highlightExposureEv = static_cast<float>(settings.highlightExposureEv),
         .shadowExposureEv = static_cast<float>(settings.shadowExposureEv),
-        .strength = static_cast<float>(settings.strength)};
+        .strength = static_cast<float>(settings.strength),
+        .reachBlend = reachBlend};
     return CreateConstantBuffer(device, constants);
 }
 
@@ -643,7 +677,7 @@ void CheckFusionGain(ID3D11DeviceContext& context, const FusionImages& images, c
 // The reach the measure pass stored against the model's.
 void CheckBrackets(ID3D11DeviceContext& context, const FusionImages& images, LocalToneMappingBrackets expected)
 {
-    const auto reach = ReadTexels<std::array<float, 2>>(context, images.brackets.texture.Get(), {1U, 1U})[0];
+    const auto reach = ReadTexels<float>(context, images.brackets.texture.Get(), {2U, 1U});
     Worst error{"bracket reach (EV)", 1.0e-3};
     error.Add(reach[0], expected.shadowEv);
     error.Add(reach[1], expected.highlightEv);
@@ -687,7 +721,7 @@ void VerifyLocalToneMappingPasses(Device& device)
     CheckFusionImages(context, images, base, settings);
     CheckFusionGain(context, images, {first, base});
     // The scene spans more than the settings allow, so the next frames keep the full reach.
-    CheckBrackets(context, images, MeasuredReach(base));
+    CheckBrackets(context, images, LocalToneMappingCapReach(MeasuredReach(base), settings));
 
     const auto brighter = CreatePassConstants(gpu, settings, 2.5F);
     inputs.constants = brighter.Get();
@@ -733,8 +767,8 @@ template <class Base>
 
 // The measure pass's regions and reach against the model's, and the next frame's exposures
 // taking it: the shadow reach past the setting is capped at it, the highlight reach of 1.8 EV
-// is not. A frame inside the band then measures a closed reach from its own regions alone,
-// and the frame after it fuses three equal exposures.
+// is not. A frame inside the band at a blend of a half then moves the reach halfway to its
+// own closed one, from its own regions alone, and the next frame's exposures take that.
 void VerifyLocalToneMappingBrackets(Device& device)
 {
     auto& gpu = *device.device.Get();
@@ -753,23 +787,29 @@ void VerifyLocalToneMappingBrackets(Device& device)
     CheckStatistics(context, images, base);
     const auto reach = MeasuredReach(base);
     FO4HDR_WARP_CHECK(reach.shadowEv > 2.0 && reach.highlightEv > 1.7 && reach.highlightEv < 1.9);
-    CheckBrackets(context, images, reach);
+    const auto stored = LocalToneMappingCapReach(reach, settings);
+    CheckBrackets(context, images, stored);
     RunFusion(context, shaders, images, inputs);
-    const auto reached = LocalToneMappingWithBrackets(settings, reach);
+    const auto reached = LocalToneMappingWithBrackets(settings, stored);
     CheckFusionImages(context, images, base, reached);
     CheckFusionGain(context, images, {EvaluateLocalToneMapping(base, reached, CpuConstants{}), base});
 
-    // Regions left over from the frames before would reopen the reach.
+    // Regions left over from the frames before would hold the reach where it was.
     const auto band = MakeGreyScene(exposure, [](UINT x, UINT) { return 0.15 + 0.07 * x / (kSceneWidth - 1.0); });
     const auto bandTextures = CreateSceneTextures(gpu, band);
+    const auto halfway = CreatePassConstants(gpu, settings, 1.0F, 0.5F);
     inputs.scene = bandTextures.scene.srv.Get();
+    inputs.constants = halfway.Get();
     RunFusion(context, shaders, images, inputs);
     const auto bandBase = LocalToneMappingBase({band.reference, {kSceneWidth, kSceneHeight}}, exposure);
-    CheckBrackets(context, images, MeasuredReach(bandBase));
+    const auto followed =
+        LocalToneMappingFollowReach(stored, LocalToneMappingCapReach(MeasuredReach(bandBase), settings), 0.5);
+    CheckBrackets(context, images, followed);
+    inputs.constants = constants.Get();
     RunFusion(context, shaders, images, inputs);
-    const auto closed = LocalToneMappingWithBrackets(settings, {});
-    CheckFusionImages(context, images, bandBase, closed);
-    CheckFusionGain(context, images, {EvaluateLocalToneMapping(bandBase, closed, CpuConstants{}), bandBase});
+    const auto bandReached = LocalToneMappingWithBrackets(settings, followed);
+    CheckFusionImages(context, images, bandBase, bandReached);
+    CheckFusionGain(context, images, {EvaluateLocalToneMapping(bandBase, bandReached, CpuConstants{}), bandBase});
 }
 
 }  // namespace
@@ -1248,16 +1288,43 @@ void CheckDrawCoefficients(LocalToneMappingDrawFixture& fixture, const std::vect
     FO4HDR_WARP_CHECK(error.Within());
 }
 
+// The reach the renderer stored for the next frame.
+[[nodiscard]] std::vector<float> StoredReach(LocalToneMappingDrawFixture& fixture)
+{
+    return ReadTexels<float>(*fixture.device.context.Get(), g_localToneMapping.brackets.texture.Get(), {2U, 1U});
+}
+
+// After a restart a grey frame's measurement replaces the reach, from its own regions alone.
+// The next frame takes that closed reach, and its own measurement, a moment later, moves the
+// reach only part of the way toward the scene's.
+void CheckReachRestart(LocalToneMappingDrawFixture& fixture, double measuredHighlight)
+{
+    RestartLocalToneMappingReach();
+    fixture.NextFrame();
+    fixture.BindScene(fixture.greyScene.srv.Get());
+    FO4HDR_WARP_CHECK(fixture.DrawBound());
+    const auto closed = StoredReach(fixture);
+    FO4HDR_WARP_CHECK(closed[0] == 0.0F && closed[1] == 0.0F);
+    fixture.NextFrame();
+    fixture.BindScene(fixture.scene.srv.Get());
+    FO4HDR_WARP_CHECK(fixture.DrawBound());
+    CheckDrawCoefficients(fixture, DrawGains({}));
+    const auto followed = StoredReach(fixture);
+    FO4HDR_WARP_CHECK(followed[1] > 0.0F && followed[1] < measuredHighlight - 1.0e-3);
+}
+
 // The frame's first full-screen tone map runs the stage and binds its coefficients for
 // that draw alone; later draws that frame bind none; every borrowed slot returns. The
-// first frame takes the full reach, the next the reach the first measured. The developer
-// lock, a scene of another size and Strength 0 each leave the draw without the stage, and
-// turned back on it starts again from the full reach.
+// first frame takes the full reach, the next the reach the first measured, and a restart
+// lets the next measurement replace the reach. The developer lock, a scene of another size
+// and Strength 0 each leave the draw without the stage, and turned back on it starts again
+// from the full reach.
 void VerifyLocalToneMappingDraw(Device& device)
 {
     const auto full =
         DrawGains({kMaximumLocalToneMappingShadowExposureEv, kMaximumLocalToneMappingHighlightExposureEv});
-    const auto measured = DrawGains(MeasuredReach(DrawBase()));
+    const auto reach = MeasuredReach(DrawBase());
+    const auto measured = DrawGains(reach);
     // Each draw's gains tell the full reach from the measured one and from a closed one.
     FO4HDR_WARP_CHECK(LargestChange(full, measured) > 0.1 && LargestChange(full, DrawGains({})) > 0.1);
     LocalToneMappingDrawFixture fixture(device);
@@ -1276,13 +1343,7 @@ void VerifyLocalToneMappingDraw(Device& device)
     fixture.NextFrame();
     FO4HDR_WARP_CHECK(fixture.DrawBound());
     CheckDrawCoefficients(fixture, measured);
-    // A grey frame measures a closed reach from its own regions alone.
-    fixture.NextFrame();
-    fixture.BindScene(fixture.greyScene.srv.Get());
-    FO4HDR_WARP_CHECK(fixture.DrawBound());
-    const auto reach = ReadTexels<std::array<float, 2>>(
-        *fixture.device.context.Get(), g_localToneMapping.brackets.texture.Get(), {1U, 1U})[0];
-    FO4HDR_WARP_CHECK(reach[0] == 0.0F && reach[1] == 0.0F);
+    CheckReachRestart(fixture, reach.highlightEv);
 
     fixture.NextFrame();
     fixture.BindScene(fixture.smallScene.srv.Get());

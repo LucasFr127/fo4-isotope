@@ -67,7 +67,7 @@ using Microsoft::WRL::ComPtr;
         quarter(DXGI_FORMAT_R32_FLOAT, resources.logGain) &&
         quarter(DXGI_FORMAT_R32G32_FLOAT, resources.coefficients) &&
         CreateImage(device, {kLocalToneMappingBins + 1U, 1U}, DXGI_FORMAT_R32_UINT, resources.statistics) &&
-        CreateImage(device, {1U, 1U}, DXGI_FORMAT_R32G32_FLOAT, resources.brackets);
+        CreateImage(device, {2U, 1U}, DXGI_FORMAT_R32_FLOAT, resources.brackets);
 }
 
 // A compute pass from its build-time bytecode.
@@ -178,6 +178,11 @@ void ResetLocalToneMappingResources() noexcept
 {
     g_localToneMapping = {};
     g_localToneMappingStatus = kLocalToneMappingWaitingStatus;
+}
+
+void RestartLocalToneMappingReach() noexcept
+{
+    g_localToneMapping.reachFollows = false;
 }
 
 } // namespace fo4hdr

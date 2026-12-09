@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 // Local Tone Mapping's scene-adaptive brackets in double precision, as
 // LocalToneMappingStatistics.hlsli records the regions and LocalToneMappingMeasure.cs.hlsl
-// turns them into the reach of the next frame's exposures.
+// turns them into the reach of the next frame's exposures, following its measurements.
 #pragma once
 
 #include "LocalToneMappingReference.hpp"
@@ -22,6 +22,8 @@ struct LocalToneMappingBracketConstants {
     double darkShare = 0.02;
     double maxShadowEv = 4.0;
     double maxHighlightEv = 6.0;
+    // Seconds over which the reach follows its measurements.
+    double reachSeconds = 0.25;
 };
 
 // How far the shadow and highlight exposures reach, in stops.
@@ -43,5 +45,14 @@ struct LocalToneMappingRegions {
 // The settings with each exposure capped at the measured reach.
 [[nodiscard]] LocalToneMappingSettings LocalToneMappingWithBrackets(LocalToneMappingSettings settings,
                                                                     LocalToneMappingBrackets brackets);
+// The measured reach capped by the settings, as the measure pass stores it.
+[[nodiscard]] LocalToneMappingBrackets LocalToneMappingCapReach(LocalToneMappingBrackets measured,
+                                                                const LocalToneMappingSettings &settings);
+// How far a measurement moves the stored reach `seconds` after the last; with no time
+// between them, as after a restart, it replaces it.
+[[nodiscard]] double LocalToneMappingReachBlend(double seconds, const LocalToneMappingBracketConstants &constants);
+// The stored reach moved toward a capped measurement by `blend`.
+[[nodiscard]] LocalToneMappingBrackets LocalToneMappingFollowReach(LocalToneMappingBrackets stored,
+                                                                   LocalToneMappingBrackets measured, double blend);
 
 }  // namespace fo4hdr::tests::gpu
