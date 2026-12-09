@@ -80,6 +80,9 @@ void VerifyFlimOperator(Device& device);
 // Kinematic's, Dynamic's, Cinematic DRT's and 3DCF's per-pixel shader paths against their
 // CPU references, HDR and SDR (LibreDtLabOperatorTests.cpp).
 void VerifyLibreDtLabOperators(Device& device);
+// Local Tone Mapping's model, its compute passes against it, the tone-map programs with
+// and without the stage, and the stage around a hooked draw (LocalToneMappingTests.cpp).
+void VerifyLocalToneMapping(Device& device);
 
 void VerifyCalibrationPatterns(Device& device);
 
@@ -101,6 +104,8 @@ void VerifySharedUiComposition(Device& device);
 void BenchmarkDirectPresentation(Device& device, bool compareHiddenOverlay = false);
 
 void BenchmarkCreativeGrade(Device& device);
+// Tone map A at 2560x1440 without the stage, and with its six compute passes first.
+void BenchmarkLocalToneMapping(Device& device);
 
 void VerifyGt7OperatorAndUi(Device& device);
 

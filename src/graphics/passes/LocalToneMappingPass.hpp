@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
+#pragma once
+
+#include "../DrawObservation.hpp"
+
+#include <d3d11.h>
+
+namespace fo4hdr {
+
+// Local Tone Mapping around a draw of one of this renderer's tone-map programs,
+// in HDR, hosted and SDR presentation. Before the frame's first full-screen tone map it
+// runs exposure fusion on that draw's own scene and binds the coefficients at t10, with
+// their sampler at s4. Every other draw of those programs, bypass settings included, binds
+// none, so the program leaves the scene exactly as it was. After the draw both slots are
+// restored. Production health and hosted or SDR substitution are never touched.
+class ScopedLocalToneMappingDraw
+{
+public:
+    // replacementDraws: the draw runs with production, hosted or SDR settings, so the
+    // stage may run for it.
+    ScopedLocalToneMappingDraw(
+        ID3D11DeviceContext* context, const DrawObservation& record, bool replacementDraws) noexcept;
+    ~ScopedLocalToneMappingDraw() noexcept;
+    ScopedLocalToneMappingDraw(const ScopedLocalToneMappingDraw&) = delete;
+    ScopedLocalToneMappingDraw& operator=(const ScopedLocalToneMappingDraw&) = delete;
+
+private:
+    ID3D11DeviceContext* context_{};
+    ID3D11ShaderResourceView* previousView_{};
+    ID3D11SamplerState* previousSampler_{};
+};
+
+} // namespace fo4hdr

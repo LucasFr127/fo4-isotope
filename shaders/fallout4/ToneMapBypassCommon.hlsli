@@ -25,6 +25,14 @@
 #include "PerHue.hlsli"
 #endif
 
+// Tests compile the programs once more with 0 to prove the stage changes nothing when off.
+#ifndef FO4HDR_LOCAL_TONE_MAPPING
+#define FO4HDR_LOCAL_TONE_MAPPING 1
+#endif
+#if FO4HDR_LOCAL_TONE_MAPPING
+#include "LocalToneMapping.hlsli"
+#endif
+
 #ifndef FO4HDR_SCENE_TEXTURE
 #error FO4HDR_SCENE_TEXTURE must identify the Fallout 4 scene texture
 #endif
@@ -60,11 +68,30 @@ SamplerState s3_s : register(s3);
 #if FO4HDR_SDR_SCENE_CONTROLS
 SamplerState Fo4HdrOperatorSampler : register(s7);
 #endif
+#if FO4HDR_LOCAL_TONE_MAPPING
+// Local Tone Mapping's quarter-resolution (a, b): null, or zero, where the stage did not run.
+Texture2D<float2> Fo4HdrLocalToneMapping : register(t10);
+SamplerState Fo4HdrLocalToneMappingSampler : register(s4);
+#endif
 
 cbuffer Fallout4ImageSpaceConstants : register(b2)
 {
     float4 cb2[FO4HDR_CB2_COUNT];
 }
+
+#if FO4HDR_LOCAL_TONE_MAPPING
+// Multiplies the exposed scene by the pixel's local gain. Where the stage did not run the
+// coefficients read zero and the colour is left exactly as it was.
+void Fo4HdrApplyLocalToneMapping(inout float3 color, float2 texcoord, float3 scene, float exposure)
+{
+    const float2 coefficients =
+        Fo4HdrLocalToneMapping.SampleLevel(Fo4HdrLocalToneMappingSampler, texcoord, 0.0f);
+    [branch]
+    if (any(coefficients != 0.0f))
+        color *= Fo4HdrLocalToneMappingPixelGain(coefficients,
+            Fo4HdrLocalToneMappingLuminance(scene) * exposure * Fo4HdrSceneExposureMultiplier);
+}
+#endif
 
 float3 Fo4HdrApplySceneFilter(
     float3 inputColor,
@@ -147,6 +174,9 @@ void main(
     // ImageSpace filter then runs on display-referred values, as in vanilla.
     float3 controlled = (scene + bloom * Fo4HdrBloomStrength) *
         (exposure * Fo4HdrSceneExposureMultiplier);
+#if FO4HDR_LOCAL_TONE_MAPPING
+    Fo4HdrApplyLocalToneMapping(controlled, texcoord, scene, exposure);
+#endif
     controlled = Fo4HdrApplyPerHue(Fo4HdrApplyImageControls(controlled));
     output = float4(Fo4HdrApplySceneFilter(
         Fo4HdrApplySdrToneCurve(controlled), measuredExposure), 1.0f);
@@ -164,7 +194,12 @@ void main(
     }
 
     // Retain bloom and bounded exposure; the destructive normalized Hable curve is absent.
-    const float3 exposedScene = (scene + bloom * Fo4HdrBloomStrength) * exposure;
+    float3 exposedScene = (scene + bloom * Fo4HdrBloomStrength) * exposure;
+#if FO4HDR_LOCAL_TONE_MAPPING
+    // Like exposure, the local gain precedes the scene filter, whose contrast pivots on the
+    // measured exposure, so in HDR the change is close to, not exactly, a pure exposure.
+    Fo4HdrApplyLocalToneMapping(exposedScene, texcoord, scene, exposure);
+#endif
     float3 targetColor =
         Fo4HdrApplySceneFilter(exposedScene, measuredExposure) *
             Fo4HdrSceneExposureMultiplier;

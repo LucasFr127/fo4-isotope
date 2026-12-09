@@ -28,6 +28,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "sigmoid-operator",
     "flim-operator",
     "libre-dt-lab-operators",
+    "local-tone-mapping",
     "context-query-safety",
 #if !defined(FO4HDR_DISABLE_FRAME_TRACE)
     "frame-trace",
@@ -148,6 +149,7 @@ struct ShippingShaderRun
         RunSection(options.filter, "sigmoid-operator", [&] { VerifySigmoidOperator(device); });
         RunSection(options.filter, "flim-operator", [&] { VerifyFlimOperator(device); });
         RunSection(options.filter, "libre-dt-lab-operators", [&] { VerifyLibreDtLabOperators(device); });
+        RunSection(options.filter, "local-tone-mapping", [&] { VerifyLocalToneMapping(device); });
         RunQualification(device);
         RunSection(options.filter, "context-query-safety", VerifyContextQuerySafety);
         RunSection(options.filter, "module-exports", VerifyLoadedModuleExports);
@@ -244,6 +246,7 @@ struct ShippingShaderRun
         else if (options.gradeBenchmark)
         {
             RunSection({}, "creative-grade", [&] { BenchmarkCreativeGrade(device); });
+            RunSection({}, "local-tone-mapping", [&] { BenchmarkLocalToneMapping(device); });
         }
         else
         {

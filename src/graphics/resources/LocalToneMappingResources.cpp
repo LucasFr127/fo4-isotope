@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
+
+#include "LocalToneMappingResources.hpp"
+#include <FO4Isotope/ShippingShaders.generated.hpp>
+#include <algorithm>
+#include <cstddef>
+#include <span>
+#include <utility>
+
+namespace fo4hdr {
+namespace {
+using Microsoft::WRL::ComPtr;
+
+[[nodiscard]] constexpr std::uint32_t Halved(std::uint32_t size) noexcept
+{
+    return (size + 1U) / 2U;
+}
+
+[[nodiscard]] bool AllOf(const auto& conditions) noexcept
+{
+    return std::ranges::all_of(conditions, [](bool value) { return value; });
+}
+
+[[nodiscard]] bool CreateImage(
+    ID3D11Device* device, LocalToneMappingExtent size, DXGI_FORMAT format, LocalToneMappingImage& image) noexcept
+{
+    D3D11_TEXTURE2D_DESC description{};
+    description.Width = size[0];
+    description.Height = size[1];
+    description.MipLevels = 1;
+    description.ArraySize = 1;
+    description.Format = format;
+    description.SampleDesc.Count = 1;
+    description.Usage = D3D11_USAGE_DEFAULT;
+    description.BindFlags = D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_SHADER_RESOURCE;
+    return SUCCEEDED(device->CreateTexture2D(&description, nullptr, &image.texture)) &&
+        SUCCEEDED(device->CreateShaderResourceView(image.texture.Get(), nullptr, &image.srv)) &&
+        SUCCEEDED(device->CreateUnorderedAccessView(image.texture.Get(), nullptr, &image.uav));
+}
+
+// The base, each level's exposures, weights and fused value, the running gain and (a, b).
+[[nodiscard]] bool CreateImages(LocalToneMappingResources& resources) noexcept
+{
+    auto* device = resources.device.Get();
+    const LocalToneMappingExtent base{(resources.scene[0] + 3U) / 4U, (resources.scene[1] + 3U) / 4U};
+    constexpr auto levels = kLocalToneMappingLevels + 1U;
+    resources.exposures.resize(levels);
+    resources.weights.resize(levels);
+    resources.fused.resize(levels);
+    resources.sizes.resize(levels);
+    auto size = base;
+    for (std::uint32_t level = 0; level < levels; ++level)
+    {
+        resources.sizes[level] = size;
+        const std::array created{
+            CreateImage(device, size, DXGI_FORMAT_R16G16B16A16_FLOAT, resources.exposures[level]),
+            CreateImage(device, size, DXGI_FORMAT_R16G16B16A16_FLOAT, resources.weights[level]),
+            CreateImage(device, size, DXGI_FORMAT_R32_FLOAT, resources.fused[level])};
+        if (!AllOf(created)) return false;
+        size = {Halved(size[0]), Halved(size[1])};
+    }
+    const auto quarter = [&](DXGI_FORMAT format, LocalToneMappingImage& image) {
+        return CreateImage(device, base, format, image);
+    };
+    return quarter(DXGI_FORMAT_R32_FLOAT, resources.base) &&
+        quarter(DXGI_FORMAT_R32_FLOAT, resources.logGain[0]) &&
+        quarter(DXGI_FORMAT_R32_FLOAT, resources.logGain[1]) &&
+        quarter(DXGI_FORMAT_R32G32_FLOAT, resources.coefficients);
+}
+
+// A compute pass from its build-time bytecode.
+struct LocalShader
+{
+    std::span<const std::byte> bytecode;
+    ComPtr<ID3D11ComputeShader> LocalToneMappingResources::*destination;
+};
+
+constexpr LocalShader kShaders[]{
+    {generated::kLocalToneMappingPrepareCs, &LocalToneMappingResources::prepare},
+    {generated::kLocalToneMappingDownsampleCs, &LocalToneMappingResources::downsample},
+    {generated::kLocalToneMappingBlendCs, &LocalToneMappingResources::blend},
+    {generated::kLocalToneMappingLaplacianCs, &LocalToneMappingResources::laplacian},
+    {generated::kLocalToneMappingGainCs, &LocalToneMappingResources::gain},
+    {generated::kLocalToneMappingCoefficientsCs, &LocalToneMappingResources::fit}};
+
+[[nodiscard]] bool CreatePipeline(LocalToneMappingResources& resources) noexcept
+{
+    auto* device = resources.device.Get();
+    const auto create = [&](const LocalShader& shader) {
+        return SUCCEEDED(device->CreateComputeShader(
+            shader.bytecode.data(), shader.bytecode.size(), nullptr, &(resources.*shader.destination)));
+    };
+    D3D11_BUFFER_DESC constants{};
+    constants.ByteWidth = sizeof(LocalToneMappingConstants);
+    constants.Usage = D3D11_USAGE_DYNAMIC;
+    constants.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+    constants.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    D3D11_SAMPLER_DESC sampler{};
+    sampler.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+    sampler.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sampler.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sampler.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+    sampler.ComparisonFunc = D3D11_COMPARISON_NEVER;
+    sampler.MaxLOD = D3D11_FLOAT32_MAX;
+    return std::ranges::all_of(kShaders, create) &&
+        SUCCEEDED(device->CreateBuffer(&constants, nullptr, &resources.constants)) &&
+        SUCCEEDED(device->CreateSamplerState(&sampler, &resources.sampler));
+}
+
+template <std::size_t Size>
+void Name(ID3D11DeviceChild* object, const char (&name)[Size]) noexcept
+{
+    (void)object->SetPrivateData(WKPDID_D3DDebugObjectName, static_cast<UINT>(Size - 1), name);
+}
+
+[[nodiscard]] bool Create(ID3D11Device* device, LocalToneMappingExtent scene) noexcept
+{
+    LocalToneMappingResources candidate;
+    candidate.device = device;
+    candidate.scene = scene;
+    if (!CreateImages(candidate) || !CreatePipeline(candidate)) return false;
+    Name(candidate.base.texture.Get(), "FO4Isotope Local Tone Mapping base");
+    Name(candidate.coefficients.texture.Get(), "FO4Isotope Local Tone Mapping coefficients");
+    g_localToneMapping = std::move(candidate);
+    return true;
+}
+
+// The stage is on, with a device and a presentation to size its images from.
+[[nodiscard]] bool Wanted(const ID3D11Device* device, const HdrSettings& active, LocalToneMappingExtent scene) noexcept
+{
+    const std::array wanted{
+        device != nullptr, LocalToneMappingActive(active.localToneMapping), scene[0] != 0U, scene[1] != 0U};
+    return AllOf(wanted);
+}
+} // namespace
+
+LocalToneMappingResources g_localToneMapping;
+StatusMessage g_localToneMappingStatus = kLocalToneMappingWaitingStatus;
+
+bool LocalToneMappingResourcesMatch(ID3D11Device* device, LocalToneMappingExtent scene) noexcept
+{
+    const auto& resources = g_localToneMapping;
+    const std::array matches{
+        device != nullptr, resources.device.Get() == device, resources.sampler != nullptr, resources.scene == scene};
+    return AllOf(matches);
+}
+
+void SetLocalToneMappingStatus(const StatusMessage& status, std::uint64_t frame) noexcept
+{
+    g_localToneMappingStatus = status;
+    g_localToneMapping.statusFrame = frame;
+}
+
+void CommitLocalToneMappingAtEndPresent(
+    ID3D11Device* device, const HdrSettings& active, LocalToneMappingExtent scene, std::uint64_t frame) noexcept
+{
+    auto& resources = g_localToneMapping;
+    // Off, everything goes, a refused size included.
+    if (!Wanted(device, active, scene))
+    {
+        ResetLocalToneMappingResources();
+        return;
+    }
+    const bool refused = scene == resources.failed;
+    if (resources.statusFrame != frame)
+        g_localToneMappingStatus = refused ? kLocalToneMappingFailedStatus : kLocalToneMappingWaitingStatus;
+    if (refused || LocalToneMappingResourcesMatch(device, scene)) return;
+    if (Create(device, scene)) return;
+    ResetLocalToneMappingResources();
+    g_localToneMapping.failed = scene;
+    g_localToneMappingStatus = kLocalToneMappingFailedStatus;
+}
+
+void ResetLocalToneMappingResources() noexcept
+{
+    g_localToneMapping = {};
+    g_localToneMappingStatus = kLocalToneMappingWaitingStatus;
+}
+
+void ResetLocalToneMappingHistory() noexcept
+{
+    g_localToneMapping.historyValid = false;
+}
+
+} // namespace fo4hdr

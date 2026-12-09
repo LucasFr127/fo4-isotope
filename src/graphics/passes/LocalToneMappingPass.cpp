@@ -1,0 +1,357 @@
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
+
+#include "LocalToneMappingPass.hpp"
+#include "../GraphicsDiagnostics.hpp"
+#include "../LiveSettings.hpp"
+#include "../RendererLifetime.hpp"
+#include "../d3d11/BorrowedComputeState.hpp"
+#include "../d3d11/ConstantBufferRanges.hpp"
+#include "../d3d11/ScopedD3D11ComputeConstantBuffer.hpp"
+#include "../hooks/ContextHooks.hpp"
+#include "../resources/DeveloperExposureResources.hpp"
+#include "../resources/LocalToneMappingResources.hpp"
+#include "../resources/PresentationResources.hpp"
+#include "../resources/ReplacementShaders.hpp"
+#include <wrl/client.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstring>
+#include <iterator>
+
+namespace fo4hdr {
+namespace {
+using Microsoft::WRL::ComPtr;
+
+// LocalToneMapping*.cs.hlsl's thread groups.
+constexpr UINT kGroup = 8;
+// Seconds over which the running average settles; a longer time lags a moving camera.
+constexpr double kAverageSeconds = 0.05;
+// A longer gap restarts the average instead of blending in a stale frame.
+constexpr double kStaleSeconds = 0.25;
+
+constexpr StatusMessage kActiveStatus{"Active."};
+constexpr StatusMessage kLockedStatus{
+    "Paused while the developer exposure lock holds the exposure.", StatusSeverity::warning};
+constexpr StatusMessage kResolutionStatus{
+    "Paused: the scene is not drawn at the screen's size.", StatusSeverity::warning};
+constexpr StatusMessage kInputsStatus{
+    "Paused: this tone map's inputs are not the game's usual ones.", StatusSeverity::warning};
+
+[[nodiscard]] bool AllOf(const auto& conditions) noexcept
+{
+    return std::ranges::all_of(conditions, [](bool value) { return value; });
+}
+
+// A tone-map program this renderer owns in HDR and hosted presentation or in SDR, with
+// the pixel slot its scene arrives in.
+struct ToneMapProgram
+{
+    RenoDxShaderPass pass;
+    ComPtr<ID3D11PixelShader> ReplacementShaderSet::*hdr;
+    ComPtr<ID3D11PixelShader> ReplacementShaderSet::*sdr;
+    UINT sceneSlot;
+};
+
+constexpr ToneMapProgram kToneMapPrograms[]{
+    {RenoDxShaderPass::toneMapA, &ReplacementShaderSet::toneMapA, &ReplacementShaderSet::toneMapASdr, 1},
+    {RenoDxShaderPass::toneMapB, &ReplacementShaderSet::toneMapB, &ReplacementShaderSet::toneMapBSdr, 1},
+    {RenoDxShaderPass::toneMapNewA, &ReplacementShaderSet::toneMapNewA, &ReplacementShaderSet::toneMapNewASdr, 0},
+    {RenoDxShaderPass::toneMapNewB, &ReplacementShaderSet::toneMapNewB, &ReplacementShaderSet::toneMapNewBSdr, 0}};
+
+// The bound program, when it is one of ours for this pass; otherwise none, and the draw
+// never reads t10.
+[[nodiscard]] const ToneMapProgram* BoundToneMap(ID3D11DeviceContext* context, RenoDxShaderPass pass) noexcept
+{
+    const auto* program = std::ranges::find(kToneMapPrograms, pass, &ToneMapProgram::pass);
+    if (program == std::end(kToneMapPrograms)) return nullptr;
+    ComPtr<ID3D11PixelShader> bound;
+    context->PSGetShader(&bound, nullptr, nullptr);
+    if (!bound) return nullptr;
+    const bool owned =
+        bound.Get() == (g_replacements.*program->hdr).Get() || bound.Get() == (g_replacements.*program->sdr).Get();
+    return owned ? program : nullptr;
+}
+
+// Owned work runs on the active immediate context, outside query scopes and command-list
+// replay, without a predicate. The caller has checked Present's thread.
+[[nodiscard]] bool OwnedWorkSafe(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
+{
+    const std::array safe{context == g_rendererDevice.activeContext, record.immediate,
+        g_rendererDevice.activeContext1 != nullptr, record.computeQueries.CanDispatch()};
+    if (!AllOf(safe)) return false;
+    ComPtr<ID3D11Predicate> predicate;
+    BOOL value{};
+    context->GetPredication(&predicate, &value);
+    return !predicate;
+}
+
+// The single-sample 2D texture behind a view of its first mip.
+[[nodiscard]] bool ViewTexture(ID3D11ShaderResourceView* view, D3D11_TEXTURE2D_DESC& description) noexcept
+{
+    if (view == nullptr) return false;
+    D3D11_SHADER_RESOURCE_VIEW_DESC viewDescription{};
+    view->GetDesc(&viewDescription);
+    if (viewDescription.ViewDimension != D3D11_SRV_DIMENSION_TEXTURE2D ||
+        viewDescription.Texture2D.MostDetailedMip != 0)
+        return false;
+    ComPtr<ID3D11Resource> resource;
+    view->GetResource(&resource);
+    ComPtr<ID3D11Texture2D> texture;
+    if (!resource || FAILED(resource.As(&texture))) return false;
+    texture->GetDesc(&description);
+    return description.SampleDesc.Count == 1;
+}
+
+// The draw writes a single-sample target of the screen's size, which its first viewport covers.
+[[nodiscard]] bool DrawCoversScreen(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
+{
+    if (record.currentPrimaryRtv == nullptr) return false;
+    D3D11_RENDER_TARGET_VIEW_DESC view{};
+    record.currentPrimaryRtv->GetDesc(&view);
+    if (view.ViewDimension != D3D11_RTV_DIMENSION_TEXTURE2D || view.Texture2D.MipSlice != 0) return false;
+    ComPtr<ID3D11Resource> resource;
+    record.currentPrimaryRtv->GetResource(&resource);
+    ComPtr<ID3D11Texture2D> texture;
+    if (!resource || FAILED(resource.As(&texture))) return false;
+    D3D11_TEXTURE2D_DESC description{};
+    texture->GetDesc(&description);
+    std::array<D3D11_VIEWPORT, D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE> viewports{};
+    auto count = static_cast<UINT>(viewports.size());
+    context->RSGetViewports(&count, viewports.data());
+    const auto& viewport = viewports[0];
+    const std::array covers{description.SampleDesc.Count == 1U, description.Width == g_presentation.width,
+        description.Height == g_presentation.height, count >= 1U, viewport.TopLeftX == 0.0F,
+        viewport.TopLeftY == 0.0F, viewport.Width == static_cast<float>(description.Width),
+        viewport.Height == static_cast<float>(description.Height)};
+    return AllOf(covers);
+}
+
+// The tone map's own inputs: its scene, the 1x1 measured exposure, the tag mask and the
+// ImageSpace constants' range, as the program reads them.
+struct GameInputs
+{
+    ComPtr<ID3D11ShaderResourceView> scene;
+    ComPtr<ID3D11ShaderResourceView> exposure;
+    ComPtr<ID3D11ShaderResourceView> tag;
+    ComPtr<ID3D11Buffer> constants;
+    UINT first{};
+    UINT count{};
+};
+
+[[nodiscard]] bool ValidConstantRange(const GameInputs& inputs) noexcept
+{
+    if (!inputs.constants || inputs.count < 2) return false;
+    D3D11_BUFFER_DESC description{};
+    inputs.constants->GetDesc(&description);
+    return inputs.first <= description.ByteWidth / 16 && description.ByteWidth - inputs.first * 16 >= 32;
+}
+
+[[nodiscard]] bool ReadGameInputs(ID3D11DeviceContext* context, UINT sceneSlot, GameInputs& inputs) noexcept
+{
+    context->PSGetShaderResources(sceneSlot, 1, &inputs.scene);
+    context->PSGetShaderResources(2, 1, &inputs.exposure);
+    context->PSGetShaderResources(3, 1, &inputs.tag);
+    ID3D11Buffer* constants{};
+    ConstantBufferRangeSlot(g_rendererDevice.activeContext1.Get(), ConstantBufferStage::pixel, 2)
+        .Get(&constants, &inputs.first, &inputs.count);
+    inputs.constants.Attach(constants);
+    D3D11_TEXTURE2D_DESC scene{};
+    D3D11_TEXTURE2D_DESC exposure{};
+    D3D11_TEXTURE2D_DESC tag{};
+    const std::array views{ViewTexture(inputs.scene.Get(), scene), ViewTexture(inputs.exposure.Get(), exposure),
+        ViewTexture(inputs.tag.Get(), tag)};
+    if (!AllOf(views)) return false;
+    const std::array valid{scene.Width == g_presentation.width, scene.Height == g_presentation.height,
+        exposure.Width == 1U, exposure.Height == 1U, ValidConstantRange(inputs)};
+    return AllOf(valid);
+}
+
+[[nodiscard]] std::int64_t Counter() noexcept
+{
+    LARGE_INTEGER counter{};
+    QueryPerformanceCounter(&counter);
+    return counter.QuadPart;
+}
+
+// This frame's weight in the running average: all of it after a restart or a long gap.
+[[nodiscard]] float HistoryBlend(std::int64_t now) noexcept
+{
+    const auto& resources = g_localToneMapping;
+    if (!resources.historyValid) return 1.0F;
+    LARGE_INTEGER frequency{};
+    QueryPerformanceFrequency(&frequency);
+    const double seconds =
+        static_cast<double>(now - resources.historyCounter) / static_cast<double>(frequency.QuadPart);
+    if (!(seconds > 0.0) || seconds > kStaleSeconds) return 1.0F;
+    return static_cast<float>(1.0 - std::exp(-seconds / kAverageSeconds));
+}
+
+[[nodiscard]] bool PublishConstants(ID3D11DeviceContext* context, std::int64_t now) noexcept
+{
+    const auto& settings = g_activeSettings.localToneMapping;
+    const LocalToneMappingConstants values{
+        .sceneExposure = g_replacements.configurationKey.sceneExposureMultiplier,
+        .highlightFactor = static_cast<float>(std::exp2(-settings.highlightExposureEv)),
+        .shadowFactor = static_cast<float>(std::exp2(settings.shadowExposureEv)),
+        .strength = static_cast<float>(settings.strengthPercent / 100.0),
+        .historyBlend = HistoryBlend(now)};
+    auto* buffer = g_localToneMapping.constants.Get();
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(context->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) return false;
+    std::memcpy(mapped.pData, &values, sizeof(values));
+    context->Unmap(buffer, 0);
+    return true;
+}
+
+struct Pass
+{
+    ID3D11ComputeShader* shader;
+    std::array<ID3D11ShaderResourceView*, 4> inputs;
+    std::array<ID3D11UnorderedAccessView*, 3> outputs;
+    LocalToneMappingExtent size;
+};
+
+// Outputs first, so no input is still bound for writing, then inputs.
+void Run(ID3D11DeviceContext* context, const Pass& pass) noexcept
+{
+    context->CSSetUnorderedAccessViews(0, static_cast<UINT>(pass.outputs.size()), pass.outputs.data(), nullptr);
+    context->CSSetShaderResources(0, static_cast<UINT>(pass.inputs.size()), pass.inputs.data());
+    context->CSSetShader(pass.shader, nullptr, 0);
+    context->Dispatch((pass.size[0] + kGroup - 1) / kGroup, (pass.size[1] + kGroup - 1) / kGroup, 1);
+}
+
+// Exposure fusion from the scene to (a, b): the base and the three exposures, the pyramid
+// down, the blend at its coarsest level, the Laplacians back up, the gain and its fit.
+void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noexcept
+{
+    auto& resources = g_localToneMapping;
+    const auto levels = resources.exposures.size() - 1;
+    const auto& sizes = resources.sizes;
+    const auto& exposures = resources.exposures;
+    const auto& weights = resources.weights;
+    Run(context, {resources.prepare.Get(), {inputs.scene.Get(), inputs.exposure.Get(), inputs.tag.Get()},
+        {resources.base.uav.Get(), exposures[0].uav.Get(), weights[0].uav.Get()}, sizes[0]});
+    for (std::size_t level = 1; level <= levels; ++level)
+        Run(context, {resources.downsample.Get(), {exposures[level - 1].srv.Get(), weights[level - 1].srv.Get()},
+            {exposures[level].uav.Get(), weights[level].uav.Get()}, sizes[level]});
+    Run(context, {resources.blend.Get(), {exposures[levels].srv.Get(), weights[levels].srv.Get()},
+        {resources.fused[levels].uav.Get()}, sizes[levels]});
+    for (std::size_t level = levels; level > 0; --level)
+        Run(context, {resources.laplacian.Get(),
+            {resources.fused[level].srv.Get(), exposures[level - 1].srv.Get(), exposures[level].srv.Get(),
+                weights[level - 1].srv.Get()},
+            {resources.fused[level - 1].uav.Get()}, sizes[level - 1]});
+    const auto next = 1U - resources.latest;
+    Run(context, {resources.gain.Get(),
+        {resources.fused[0].srv.Get(), resources.base.srv.Get(), resources.logGain[resources.latest].srv.Get()},
+        {resources.logGain[next].uav.Get()}, sizes[0]});
+    Run(context, {resources.fit.Get(), {resources.logGain[next].srv.Get(), resources.base.srv.Get()},
+        {resources.coefficients.uav.Get()}, sizes[0]});
+    resources.latest = next;
+}
+
+// Runs the fusion on this draw's scene; false leaves the draw without the stage.
+[[nodiscard]] bool RunFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noexcept
+{
+    // Owned calls bypass observation, so they rewrite neither this draw's record nor its
+    // targets; the context stays owned until the borrowed state is restored.
+    const ScopedPresentationContext presentation(context, PresentationScope::midFrame);
+    if (!presentation.Ready()) return false;
+    auto* context1 = g_rendererDevice.activeContext1.Get();
+    // The general guard restores b0 only, so the game's b2 range has its own, which
+    // restores after it.
+    ScopedD3D11ComputeConstantBuffer gameConstants;
+    gameConstants.Capture(context, context1, 2);
+    const BorrowedComputeState borrowed(context, context1);
+    const auto now = Counter();
+    if (!PublishConstants(context, now)) return false;
+    auto* constants = g_localToneMapping.constants.Get();
+    context->CSSetConstantBuffers(0, 1, &constants);
+    auto* game = inputs.constants.Get();
+    ConstantBufferRangeSlot(context1, ConstantBufferStage::compute, 2).Set(&game, &inputs.first, &inputs.count);
+    DispatchFusion(context, inputs);
+    g_localToneMapping.historyValid = true;
+    g_localToneMapping.historyCounter = now;
+    return true;
+}
+
+void SetStatus(const StatusMessage& status) noexcept
+{
+    SetLocalToneMappingStatus(status, g_frame);
+}
+
+// The stage is on, has not run this frame, Present has made its images and owned work is
+// safe on this draw. Nothing here sets the status.
+[[nodiscard]] bool Eligible(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
+{
+    // Present's thread owns the settings and images, so nothing is read before this check.
+    if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return false;
+    if (!LocalToneMappingActive(g_activeSettings.localToneMapping) || !g_replacements.configurationReady)
+        return false;
+    const auto& resources = g_localToneMapping;
+    const auto generation = g_evidence.resourceGeneration.load(std::memory_order_acquire);
+    const std::array eligible{resources.ranFrame != g_frame || resources.ranGeneration != generation,
+        LocalToneMappingResourcesMatch(g_rendererDevice.activeDevice, {g_presentation.width, g_presentation.height}),
+        OwnedWorkSafe(context, record)};
+    return AllOf(eligible);
+}
+
+// Why this full-screen tone map goes without the stage, or null with its inputs read.
+[[nodiscard]] const StatusMessage* Paused(ID3D11DeviceContext* context, const DrawObservation& record,
+    const ToneMapProgram& program, GameInputs& inputs) noexcept
+{
+    if (!DrawCoversScreen(context, record)) return &kResolutionStatus;
+    // The lock replaces the exposure the shader applies, so the fusion's guide would not match.
+    if (g_developerExposure.state.Active()) return &kLockedStatus;
+    return ReadGameInputs(context, program.sceneSlot, inputs) ? nullptr : &kInputsStatus;
+}
+
+// The stage for the frame's first full-screen tone map, when everything it needs holds.
+[[nodiscard]] bool RunStage(
+    ID3D11DeviceContext* context, const DrawObservation& record, const ToneMapProgram& program) noexcept
+{
+    if (!Eligible(context, record)) return false;
+    GameInputs inputs;
+    if (const auto* paused = Paused(context, record, program, inputs))
+    {
+        SetStatus(*paused);
+        return false;
+    }
+    if (!RunFusion(context, inputs)) return false;
+    auto& resources = g_localToneMapping;
+    resources.ranFrame = g_frame;
+    resources.ranGeneration = g_evidence.resourceGeneration.load(std::memory_order_acquire);
+    SetStatus(kActiveStatus);
+    return true;
+}
+} // namespace
+
+ScopedLocalToneMappingDraw::ScopedLocalToneMappingDraw(
+    ID3D11DeviceContext* context, const DrawObservation& record, bool replacementDraws) noexcept
+{
+    if (context == nullptr) return;
+    const auto* program = BoundToneMap(context, record.currentPass);
+    if (program == nullptr) return;
+    context_ = context;
+    context_->PSGetShaderResources(kLocalToneMappingSlot, 1, &previousView_);
+    context_->PSGetSamplers(kLocalToneMappingSamplerSlot, 1, &previousSampler_);
+    // Our programs read t10 on every draw, bypass settings included, so a draw the stage
+    // does not run for binds nothing there rather than whatever the game left.
+    const bool ran = replacementDraws && RunStage(context, record, *program);
+    auto* view = ran ? g_localToneMapping.coefficients.srv.Get() : nullptr;
+    auto* sampler = ran ? g_localToneMapping.sampler.Get() : nullptr;
+    context_->PSSetShaderResources(kLocalToneMappingSlot, 1, &view);
+    context_->PSSetSamplers(kLocalToneMappingSamplerSlot, 1, &sampler);
+}
+
+ScopedLocalToneMappingDraw::~ScopedLocalToneMappingDraw() noexcept
+{
+    if (context_ == nullptr) return;
+    context_->PSSetShaderResources(kLocalToneMappingSlot, 1, &previousView_);
+    context_->PSSetSamplers(kLocalToneMappingSamplerSlot, 1, &previousSampler_);
+    if (previousView_ != nullptr) previousView_->Release();
+    if (previousSampler_ != nullptr) previousSampler_->Release();
+}
+
+} // namespace fo4hdr

@@ -19,28 +19,6 @@ namespace {
 constexpr std::size_t kDeviceCreateTexture3D{kDeviceCreateTexture2D + 1U};
 static_assert(kDeviceCreateTexture3D + 1U == kDeviceCreateSrv);
 
-// Fails one device creation method while alive. Like a production shadow, the
-// object points at a copy of its table that keeps the original RTTI header.
-class FailingDeviceCreation
-{
-public:
-    FailingDeviceCreation(ID3D11Device* device, std::size_t slot, void* failure) noexcept :
-        object_(reinterpret_cast<void***>(device)), original_(*object_)
-    {
-        std::copy_n(original_ - kShadowHeaderSlots, table_.size(), table_.begin());
-        table_[kShadowHeaderSlots + slot] = failure;
-        *object_ = table_.data() + kShadowHeaderSlots;
-    }
-    ~FailingDeviceCreation() { *object_ = original_; }
-    FailingDeviceCreation(const FailingDeviceCreation&) = delete;
-    FailingDeviceCreation& operator=(const FailingDeviceCreation&) = delete;
-
-private:
-    void*** object_;
-    void** original_;
-    std::array<void*, kShadowHeaderSlots + kDeviceBaseSlots> table_{};
-};
-
 HRESULT STDMETHODCALLTYPE FailTexture3D(ID3D11Device*, const D3D11_TEXTURE3D_DESC*,
     const D3D11_SUBRESOURCE_DATA*, ID3D11Texture3D** texture) noexcept
 {

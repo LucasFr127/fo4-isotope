@@ -32,6 +32,7 @@
 #include "resources/SceneResources.hpp"
 #include "resources/ReplacementShaders.hpp"
 #include "resources/DeveloperExposureResources.hpp"
+#include "resources/LocalToneMappingResources.hpp"
 #include "resources/ArmorCompositionResources.hpp"
 #include "LutProfileBindings.hpp"
 #include "DrawObservation.hpp"
@@ -100,6 +101,7 @@ void ResetSceneTracking() noexcept
     ResetArmorUiScope();
     g_developerExposure.state.Reset();
     g_developerExposure.observedFrame = 0;
+    ResetLocalToneMappingHistory();
     ResetSceneResources();
 }
 void UnbindPresentationProxy() noexcept
@@ -130,6 +132,7 @@ void ResetResources(bool retainColorControl, bool retainPresentationBuffer) noex
     ResetSceneTracking();
     ResetSharedUiResources(retainPresentationBuffer);
     ResetDeveloperExposureResources();
+    ResetLocalToneMappingResources();
     g_presentation.presentationRedirectedThisFrame = false;
     ResetArmorCompositionResources();
     // Retire the real output view before the proxy.

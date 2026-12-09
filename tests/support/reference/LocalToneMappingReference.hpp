@@ -1,0 +1,149 @@
+// SPDX-License-Identifier: MIT
+// Copyright (c) 2022-2026, NVIDIA CORPORATION. All rights reserved.
+// Upstream: NVIDIAGameWorks/dxvk-remix@7a96c4d300859651656444a0f3d5650a7076a909/src/dxvk/shaders/rtx/pass
+// Local Tone Mapping's double-precision model: the shaders' exposure fusion, step by step.
+// Modification: luminance-only fusion at quarter resolution, the exact inverse of the proxy
+// curve, log2 coefficients and a lift that fades out on bright pixels; see
+// THIRD_PARTY_NOTICES.md.
+#pragma once
+
+#include <array>
+#include <span>
+#include <vector>
+
+namespace fo4hdr::tests::gpu {
+
+struct LocalToneMappingSize {
+    int width = 0;
+    int height = 0;
+};
+
+struct LocalToneMappingTexel {
+    int x = 0;
+    int y = 0;
+};
+
+struct LocalToneMappingPlane {
+    int width = 0;
+    int height = 0;
+    std::vector<double> values;
+
+    LocalToneMappingPlane() = default;
+    explicit LocalToneMappingPlane(LocalToneMappingSize size, double value = 0.0);
+
+    [[nodiscard]] LocalToneMappingSize Size() const { return {width, height}; }
+    // Reads clamp to the edge, as the shaders' loads do.
+    [[nodiscard]] double At(LocalToneMappingTexel texel) const;
+    double &operator[](LocalToneMappingTexel texel);
+};
+
+using LocalToneMappingTriple = std::array<LocalToneMappingPlane, 3>;
+
+struct LocalToneMappingInputPixel {
+    double r = 0.0;
+    double g = 0.0;
+    double b = 0.0;
+    double tag = 1.0;
+};
+
+// A scene's pixels, row by row.
+struct LocalToneMappingScene {
+    std::span<const LocalToneMappingInputPixel> pixels;
+    LocalToneMappingSize size;
+};
+
+struct LocalToneMappingSettings {
+    double strength = 0.5;
+    double shadowExposureEv = 2.0;
+    double highlightExposureEv = 2.0;
+};
+
+struct LocalToneMappingConstants {
+    double proxyExposure = 0.75;
+    double sigma = 4.0;
+    // Levels below the base where the exposures blend: RTX Remix's mip 3 of the frame.
+    int levels = 1;
+    double coefficientEpsilon = 0.1;
+    double maxEv = 4.0;
+    double darkThreshold = 0.007;
+    // The proxy display values over which a lift fades out on bright pixels.
+    double brightFadeStart = 0.5;
+    double brightFadeEnd = 0.9;
+};
+
+// One texel's fit: log2 gain = a * log2(luminance) + b.
+struct LocalToneMappingCoefficient {
+    double a = 0.0;
+    double b = 0.0;
+};
+
+struct LocalToneMappingCoefficients {
+    LocalToneMappingPlane a;
+    LocalToneMappingPlane b;
+};
+
+// The running average's previous gain and this frame's weight in it; no plane, or a
+// weight of 1, restarts the average.
+struct LocalToneMappingHistory {
+    const LocalToneMappingPlane *plane = nullptr;
+    double blend = 1.0;
+};
+
+struct LocalToneMappingFrame {
+    LocalToneMappingPlane fused;
+    LocalToneMappingPlane logGain;
+    LocalToneMappingCoefficients coefficients;
+};
+
+[[nodiscard]] double LocalToneMappingLuminance(const LocalToneMappingInputPixel &pixel);
+[[nodiscard]] bool LocalToneMappingTagged(double tag);
+
+// The fixed SDR proxy: RTX Remix's legacy ACES approximation, then gamma 2.2.
+[[nodiscard]] double LocalToneMappingProxy(double sceneValue);
+[[nodiscard]] double LocalToneMappingInverseProxy(double displayValue);
+
+// Quarter-resolution mean luminance of the exposed scene, ignoring tagged pixels unless a
+// block holds nothing else.
+[[nodiscard]] LocalToneMappingPlane LocalToneMappingBase(const LocalToneMappingScene &scene, double exposure);
+
+// Highlight, mid and shadow exposures' display values, and their normalised weights.
+[[nodiscard]] LocalToneMappingTriple LocalToneMappingExposures(const LocalToneMappingPlane &base,
+                                                               const LocalToneMappingSettings &settings,
+                                                               const LocalToneMappingConstants &constants);
+[[nodiscard]] LocalToneMappingTriple LocalToneMappingWeights(const LocalToneMappingTriple &exposures,
+                                                             const LocalToneMappingConstants &constants);
+
+// The 4x4 box of RTX Remix's mip kernel, on a half-size grid rounded up.
+[[nodiscard]] LocalToneMappingPlane LocalToneMappingDownsample(const LocalToneMappingPlane &plane);
+
+// Exposure fusion: weighted blend at the coarsest level, then Laplacians back to the base.
+[[nodiscard]] LocalToneMappingPlane LocalToneMappingFuse(const LocalToneMappingTriple &exposures,
+                                                         const LocalToneMappingTriple &weights,
+                                                         const LocalToneMappingConstants &constants);
+
+// The fused display value inverted through the proxy, against the base, in stops.
+[[nodiscard]] LocalToneMappingPlane LocalToneMappingLogGain(const LocalToneMappingPlane &base,
+                                                            const LocalToneMappingPlane &fused,
+                                                            const LocalToneMappingSettings &settings,
+                                                            const LocalToneMappingConstants &constants);
+
+// Exponential average toward the current gain.
+[[nodiscard]] LocalToneMappingPlane LocalToneMappingAverage(const LocalToneMappingPlane &current,
+                                                            LocalToneMappingHistory history);
+
+// Local linear model logGain = a * log2(base) + b over RTX Remix's 3x3 Gaussian window.
+[[nodiscard]] LocalToneMappingCoefficients LocalToneMappingFit(const LocalToneMappingPlane &base,
+                                                               const LocalToneMappingPlane &logGain,
+                                                               const LocalToneMappingConstants &constants);
+
+[[nodiscard]] LocalToneMappingFrame EvaluateLocalToneMapping(const LocalToneMappingPlane &base,
+                                                             const LocalToneMappingSettings &settings,
+                                                             const LocalToneMappingConstants &constants,
+                                                             LocalToneMappingHistory history = {});
+
+// The scalar gain one pixel receives: a lift fades out on bright pixels, and the gain fades
+// toward 1 near black as RTX Remix fades it.
+[[nodiscard]] double LocalToneMappingPixelGain(double pixelLuminance, LocalToneMappingCoefficient coefficient,
+                                               const LocalToneMappingConstants &constants);
+
+}  // namespace fo4hdr::tests::gpu

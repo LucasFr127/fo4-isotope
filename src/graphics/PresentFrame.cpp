@@ -15,6 +15,7 @@
 #include "resources/SceneResources.hpp"
 #include "resources/ReplacementShaders.hpp"
 #include "resources/DeveloperExposureResources.hpp"
+#include "resources/LocalToneMappingResources.hpp"
 #include "resources/ArmorCompositionResources.hpp"
 #include "resources/HdrResourcePolicy.hpp"
 #include <FO4Isotope/output/HdrActivationPolicy.hpp>
@@ -1066,6 +1067,8 @@ struct PresentFrame
             CommitLiveSettingsAtEndPresent(
                 g_rendererDevice.activeDevice,
                 g_rendererDevice.activeContext);
+            CommitLocalToneMappingAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings,
+                {g_presentation.width, g_presentation.height}, g_frame);
             CommitDeveloperExposureAtEndPresent(g_rendererDevice.activeDevice,
                 g_rendererDevice.activeContext, rendered);
         }

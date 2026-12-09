@@ -22,6 +22,7 @@
 #include "resources/ReplacementShaders.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -138,6 +139,28 @@ struct SharedPresentationContextFixture : PresentationContextFixture
     void PresentReadable(double linear, float white = 203);
     void PresentBlack(bool hdr = true);
     void CheckOutputCode(std::uint16_t expected, UINT x = 0, UINT y = 0);
+};
+
+// Fails one device creation method while alive. Like a production shadow, the
+// object points at a copy of its table that keeps the original RTTI header.
+class FailingDeviceCreation
+{
+public:
+    FailingDeviceCreation(ID3D11Device* device, std::size_t slot, void* failure) noexcept :
+        object_(reinterpret_cast<void***>(device)), original_(*object_)
+    {
+        std::copy_n(original_ - kShadowHeaderSlots, table_.size(), table_.begin());
+        table_[kShadowHeaderSlots + slot] = failure;
+        *object_ = table_.data() + kShadowHeaderSlots;
+    }
+    ~FailingDeviceCreation() { *object_ = original_; }
+    FailingDeviceCreation(const FailingDeviceCreation&) = delete;
+    FailingDeviceCreation& operator=(const FailingDeviceCreation&) = delete;
+
+private:
+    void*** object_;
+    void** original_;
+    std::array<void*, kShadowHeaderSlots + kDeviceBaseSlots> table_{};
 };
 
 struct ObservedConstantProbe

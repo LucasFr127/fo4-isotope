@@ -14,6 +14,7 @@
 #include "../FrameTrace.hpp"
 #include "ArmorCompositionPass.hpp"
 #include "AffineGradePass.hpp"
+#include "LocalToneMappingPass.hpp"
 #include "../resources/SceneResources.hpp"
 #include "../resources/PresentationResources.hpp"
 #include "../resources/ArmorCompositionResources.hpp"
@@ -873,12 +874,13 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
     // A selected operator's SDR table replaces the curve in the tone-map passes.
     const bool bindOperatorLut = !lutPass && RequiresOperatorLut(g_replacements.configurationKey.mode);
     ScopedD3D11PixelBindings bindings;
-    if (bindings.Bind(context, g_rendererDevice.activeContext1.Get(),
-            {.constantBufferSlot = kProductionOperatorConstantSlot, .constantBuffer = constants,
-            .shaderResourceSlot = kProductionOperatorLutSlot,
-            .shaderResource = g_replacements.operatorLutSrv.Get(),
-            .samplerSlot = kProductionOperatorSamplerSlot,
-            .sampler = g_replacements.operatorLutSampler.Get(), .bindShaderResource = bindOperatorLut}))
+    const bool replaced = bindings.Bind(context, g_rendererDevice.activeContext1.Get(),
+        {.constantBufferSlot = kProductionOperatorConstantSlot, .constantBuffer = constants,
+        .shaderResourceSlot = kProductionOperatorLutSlot,
+        .shaderResource = g_replacements.operatorLutSrv.Get(),
+        .samplerSlot = kProductionOperatorSamplerSlot,
+        .sampler = g_replacements.operatorLutSampler.Get(), .bindShaderResource = bindOperatorLut});
+    if (replaced)
     {
         ObserveQualifiedSettingsDrawThread();
     }
@@ -887,7 +889,10 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
         DisableSdrSubstitution();
         (void)RestoreNativePixelShader(context, record);
     }
-    draw();
+    {
+        const ScopedLocalToneMappingDraw local(context, record, replaced);
+        draw();
+    }
     ObserveCompletedNativeDraw(context, record);
     return true;
 }
@@ -950,7 +955,10 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
         DisableSdrSubstitution();
         (void)RestoreNativePixelShader(context, record);
     }
-    draw();
+    {
+        const ScopedLocalToneMappingDraw local(context, record, replaced);
+        draw();
+    }
     // Pairs this frame's LUT with its tone map; the HDR path's observer does not run here.
     if (replaced) g_heartbeat.Observe(pass);
     ObserveCompletedNativeDraw(context, record);
@@ -1056,6 +1064,7 @@ void ExecuteObservedDraw(
         {
             ScopedAffineDraw grading(context, record,
                 operatorBindings.UsesProductionSettings());
+            const ScopedLocalToneMappingDraw local(context, record, operatorBindings.UsesProductionSettings());
             const ScopedUiBackdropDraw backdrop(context, record);
             draw();
         }
