@@ -43,11 +43,12 @@ public:
 
 private:
     void Acknowledge(const SettingsPersistenceSnapshot& persistence) noexcept;
+    void ScheduleRetry(std::uint64_t now) noexcept;
     [[nodiscard]] bool Ready(const SettingsPersistenceSnapshot& persistence,
         const SettingsAutosaveFrame& frame) const noexcept;
     HdrSettingsProfiles persistedSettings_{}, observedSettings_{}, requestedSettings_{};
     HdrInterfaceSettings persistedInterface_{}, observedInterface_{}, requestedInterface_{};
-    std::uint64_t changedAt_{}, retryAt_{}, requestGeneration_{};
+    std::uint64_t changedAt_{}, retryAt_{}, retryDelay_{}, requestGeneration_{};
     bool requestFailed_{};
 };
 
@@ -56,7 +57,15 @@ private:
     const std::filesystem::path& iniPath, std::string_view text) noexcept;
 [[nodiscard]] bool InitializeSettingsPersistence(
     const std::filesystem::path& iniPath) noexcept;
-[[nodiscard]] std::uint64_t RequestHdrSettingsSave(
+struct SettingsSaveRequest
+{
+    // Zero when the save was not queued.
+    std::uint64_t generation{};
+    // Only the worker's brief hold of the request was in the way; a later frame retries.
+    bool busy{};
+};
+
+[[nodiscard]] SettingsSaveRequest RequestHdrSettingsSave(
     const HdrSettingsProfiles& settings,
     const HdrInterfaceSettings& interfaceSettings) noexcept;
 [[nodiscard]] SettingsPersistenceSnapshot

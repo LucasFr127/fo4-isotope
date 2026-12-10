@@ -6,6 +6,7 @@
 
 #include <Windows.h>
 
+#include <algorithm>
 #include <atomic>
 #include <fstream>
 #include <iterator>
@@ -27,6 +28,8 @@ std::atomic<SettingsPersistenceState> g_state{
     SettingsPersistenceState::unavailable};
 std::atomic<bool> g_started{};
 HANDLE g_saveEvent{};
+constexpr std::uint64_t kFirstSaveRetryMilliseconds = 2000;
+constexpr std::uint64_t kLastSaveRetryMilliseconds = 60000;
 
 void LockPersistenceWorker() noexcept
 {
@@ -85,6 +88,23 @@ void LockPersistenceWorker() noexcept
     }
 }
 
+// The write-through move commits only the rename: the data reaches the disk first, or a
+// power loss could leave the renamed INI empty.
+[[nodiscard]] bool WriteDurableFile(
+    const std::filesystem::path& path,
+    std::string_view contents) noexcept
+{
+    if (contents.size() > MAXDWORD) return false;
+    const auto file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr,
+        CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) return false;
+    DWORD written{};
+    const bool durable = WriteFile(file, contents.data(), static_cast<DWORD>(contents.size()),
+        &written, nullptr) && written == contents.size() && FlushFileBuffers(file);
+    CloseHandle(file);
+    return durable;
+}
+
 [[nodiscard]] bool ReplacePersistenceFile(
     const std::filesystem::path& path,
     std::string_view contents) noexcept
@@ -93,14 +113,10 @@ void LockPersistenceWorker() noexcept
     {
         auto temporary = path;
         temporary += L".tmp";
+        if (!WriteDurableFile(temporary, contents))
         {
-            std::ofstream output(
-                temporary, std::ios::binary | std::ios::trunc);
-            if (!output) return false;
-            output.write(contents.data(),
-                static_cast<std::streamsize>(contents.size()));
-            output.flush();
-            if (!output) return false;
+            (void)DeleteFileW(temporary.c_str());
+            return false;
         }
         if (!MoveFileExW(temporary.c_str(), path.c_str(),
                 MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
@@ -270,14 +286,14 @@ bool InitializeSettingsPersistence(
     return true;
 }
 
-std::uint64_t RequestHdrSettingsSave(
+SettingsSaveRequest RequestHdrSettingsSave(
     const HdrSettingsProfiles& settings,
     const HdrInterfaceSettings& interfaceSettings) noexcept
 {
     if (!g_started.load(std::memory_order_acquire) ||
         !ValidSettingsForPersistence(settings))
-        return 0;
-    if (!TryLockPersistenceRequest()) return 0;
+        return {};
+    if (!TryLockPersistenceRequest()) return {.busy = true};
     g_requestedSettings = settings;
     g_requestedInterfaceSettings = interfaceSettings;
     const auto generation =
@@ -288,9 +304,9 @@ std::uint64_t RequestHdrSettingsSave(
     {
         g_state.store(SettingsPersistenceState::failed,
             std::memory_order_release);
-        return 0;
+        return {};
     }
-    return generation;
+    return {.generation = generation};
 }
 
 SettingsPersistenceSnapshot ReadSettingsPersistenceSnapshot() noexcept
@@ -307,6 +323,7 @@ void SettingsAutosave::Initialize(const HdrSettingsProfiles& settings,
     persistedSettings_ = observedSettings_ = settings;
     persistedInterface_ = observedInterface_ = interfaceSettings;
     changedAt_ = retryAt_ = requestGeneration_ = 0;
+    retryDelay_ = kFirstSaveRetryMilliseconds;
     requestFailed_ = false;
 }
 
@@ -324,6 +341,16 @@ void SettingsAutosave::Acknowledge(const SettingsPersistenceSnapshot& persistenc
     persistedInterface_ = requestedInterface_;
     requestGeneration_ = retryAt_ = 0;
     requestFailed_ = false;
+}
+
+// An unacknowledged request means the last save failed; each failure in a row doubles
+// the wait, so a read-only INI is not rewritten every two seconds for the session.
+void SettingsAutosave::ScheduleRetry(std::uint64_t now) noexcept
+{
+    const bool failedBefore = requestFailed_ || requestGeneration_ != 0;
+    retryDelay_ = failedBefore ?
+        std::min(retryDelay_ * 2U, kLastSaveRetryMilliseconds) : kFirstSaveRetryMilliseconds;
+    retryAt_ = now + retryDelay_;
 }
 
 bool SettingsAutosave::Ready(const SettingsPersistenceSnapshot& persistence,
@@ -348,13 +375,14 @@ void SettingsAutosave::Update(const HdrSettingsProfiles& settings,
     }
     if (!Dirty(settings, interfaceSettings) || !Ready(persistence, frame)) return;
 
-    const auto generation = RequestHdrSettingsSave(settings, interfaceSettings);
-    retryAt_ = frame.now + 2000U;
-    requestFailed_ = generation == 0;
-    if (generation == 0) return;
+    const auto request = RequestHdrSettingsSave(settings, interfaceSettings);
+    if (request.busy) return;
+    ScheduleRetry(frame.now);
+    requestFailed_ = request.generation == 0;
+    if (request.generation == 0) return;
     requestedSettings_ = settings;
     requestedInterface_ = interfaceSettings;
-    requestGeneration_ = generation;
+    requestGeneration_ = request.generation;
 }
 
 }  // namespace fo4hdr

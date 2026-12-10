@@ -493,7 +493,7 @@ void TestPersistedMainSettings(PersistenceFixture& fixture)
 {
     auto& [root, path, profileDirectory, personalPath, settings, interfaceSettings] = fixture;
     const auto generation =
-        RequestHdrSettingsSave({settings}, interfaceSettings);
+        RequestHdrSettingsSave({settings}, interfaceSettings).generation;
     FO4HDR_CHECK(generation != 0);
     const auto snapshot = WaitForGeneration(generation);
     FO4HDR_CHECK(snapshot.generation == generation);
@@ -592,14 +592,21 @@ void TestSettingsAutosaveRetry(PersistenceFixture& fixture)
     if (locked == INVALID_HANDLE_VALUE) return;
     autosave.Update({fixture.settings}, fixture.interfaceSettings, {2000, true, false});
     const auto failed = WaitPersistence();
-    CloseHandle(locked);
     FO4HDR_CHECK(failed.state == SettingsPersistenceState::failed);
     FO4HDR_CHECK(autosave.Dirty({fixture.settings}, fixture.interfaceSettings));
     autosave.Update({fixture.settings}, fixture.interfaceSettings, {3999, true, false});
     FO4HDR_CHECK(ReadSettingsPersistenceSnapshot().generation == failed.generation);
     autosave.Update({fixture.settings}, fixture.interfaceSettings, {4000, true, false});
+    const auto failedAgain = WaitPersistence();
+    CloseHandle(locked);
+    FO4HDR_CHECK(failedAgain.state == SettingsPersistenceState::failed);
+    FO4HDR_CHECK(failedAgain.generation != failed.generation);
+    // A second failure in a row doubles the wait.
+    autosave.Update({fixture.settings}, fixture.interfaceSettings, {7999, true, false});
+    FO4HDR_CHECK(ReadSettingsPersistenceSnapshot().generation == failedAgain.generation);
+    autosave.Update({fixture.settings}, fixture.interfaceSettings, {8000, true, false});
     FO4HDR_CHECK(WaitPersistence().state == SettingsPersistenceState::saved);
-    autosave.Update({fixture.settings}, fixture.interfaceSettings, {4001, true, false});
+    autosave.Update({fixture.settings}, fixture.interfaceSettings, {8001, true, false});
     FO4HDR_CHECK(!autosave.Dirty({fixture.settings}, fixture.interfaceSettings));
     FO4HDR_CHECK(LoadPluginConfiguration(fixture.path).value.exposureEv == fixture.settings.exposureEv);
 }
@@ -611,7 +618,7 @@ void TestSettingsSaveRecreatesMissingFile(PersistenceFixture& fixture)
     FO4HDR_CHECK(std::filesystem::remove(fixture.path, error) && !error);
     auto settings = fixture.settings;
     settings.exposureEv = -0.5;
-    const auto generation = RequestHdrSettingsSave({settings}, fixture.interfaceSettings);
+    const auto generation = RequestHdrSettingsSave({settings}, fixture.interfaceSettings).generation;
     FO4HDR_CHECK(generation != 0);
     FO4HDR_CHECK(WaitForGeneration(generation).state == SettingsPersistenceState::saved);
     const auto reloaded = LoadPluginConfiguration(fixture.path);
