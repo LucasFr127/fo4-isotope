@@ -702,40 +702,60 @@ void VerifyLocalToneMappingCeiling(Device& device)
     CheckHeldScene(device, shaders, {scene, {0.06, 0.12, 1.5, 3.5}, 1.99, 2.01});
 }
 
-// The ImageSpace's Middle Gray moves the stage's mid grey through every pass, as the setting
-// does: under a Middle Gray of 0.36, which the exposure meets inside its bounds, the game
-// exposes the scene twice as bright, and the guide, exposures, weights, fused value, gain and
-// brackets match the model at mid grey 0.36, more than 0.1 EV from its gain at 0.18. Both
-// exposures may reach their furthest, so no bracket that mid grey moves stops at its cap.
-void VerifyLocalToneMappingGameKey(Device& device)
+// A scene's second frame under a game exposure, which fuses at the reach the first measured
+// and measures it again: its base, exposures, weights, fused value, gain and reach against the
+// model at the mid grey that exposure gives. Both exposures may reach their furthest, so no
+// bracket that mid grey moves stops at its cap. Returns the model's frame.
+[[nodiscard]] LocalToneMappingFrame CheckGameKeyScene(Device& device, const FusionShaders& shaders,
+    const SyntheticScene& scene, const LocalToneMappingGameExposure& game)
 {
     auto& gpu = *device.device.Get();
     auto& context = *device.context.Get();
-    const auto scene = MakeSyntheticScene();
-    auto game = SceneGame(1.25F);
-    game.middleGrey *= 2.0;
     const auto textures = CreateSceneTextures(gpu, scene, game);
-    const FusionShaders shaders(gpu);
     auto images = CreateFusionImages(gpu, kSceneWidth, kSceneHeight);
     const CpuSettings settings{kMaximumLocalToneMappingShadowExposureEv, kMaximumLocalToneMappingHighlightExposureEv};
-    const auto constants = CreatePassConstants(gpu, settings, 1.25F);
+    const auto constants = CreatePassConstants(gpu, settings, static_cast<float>(game.sceneExposure));
     const FusionInputs inputs{textures.scene.srv.Get(), textures.exposure.srv.Get(), textures.tag.srv.Get(),
         textures.imageSpace.Get(), constants.Get()};
-    // The second frame fuses at the reach the first measured, which it measures again.
     RunFusion(context, shaders, images, inputs);
     RunFusion(context, shaders, images, inputs);
     const auto base = LocalToneMappingBase({scene.reference, {kSceneWidth, kSceneHeight}}, GameExposure(game));
-    FO4HDR_WARP_CHECK(std::abs(LocalToneMappingMidGrey(game) - game.middleGrey) < 1.0e-12);
     const auto model = AtGameKey(settings, game);
     const auto reach = MeasuredReach(base, settings, &game);
-    const auto keyed = AtReach(base, model, reach);
+    auto frame = AtReach(base, model, reach);
     CheckFusionImages(context, images, {base, model, reach});
-    CheckFusionGain(context, images, {keyed, base});
+    CheckFusionGain(context, images, {frame, base});
     CheckBrackets(context, images, reach);
-    const double moved = LargestChange(AtReach(base, settings, MeasuredReach(base, settings)).logGain.values,
-        keyed.logGain.values);
+    return frame;
+}
+
+// The ImageSpace's Middle Gray moves the stage's mid grey through every pass, as the setting
+// does. Under a Middle Gray of 0.36, which the exposure meets inside its bounds, the game
+// exposes the scene twice as bright and the passes match the model at mid grey 0.36, more than
+// 0.1 EV from its gain at 0.18. Under 0.12 with a floor that holds the frame at 0.15 they match
+// it at 0.15, and under the loading screen's Middle Gray of 0 at 0.18.
+void VerifyLocalToneMappingGameKey(Device& device)
+{
+    const FusionShaders shaders(*device.device.Get());
+    const auto scene = MakeSyntheticScene();
+    auto keyed = SceneGame(1.25F);
+    keyed.middleGrey *= 2.0;
+    FO4HDR_WARP_CHECK(std::abs(LocalToneMappingMidGrey(keyed) - keyed.middleGrey) < 1.0e-12);
+    const auto frame = CheckGameKeyScene(device, shaders, scene, keyed);
+    const CpuSettings open{kMaximumLocalToneMappingShadowExposureEv, kMaximumLocalToneMappingHighlightExposureEv};
+    const auto base = LocalToneMappingBase({scene.reference, {kSceneWidth, kSceneHeight}}, GameExposure(keyed));
+    const double moved = LargestChange(AtReach(base, open, MeasuredReach(base, open)).logGain.values,
+        frame.logGain.values);
     if (moved <= 0.1) std::cerr << "Local Tone Mapping Middle Gray 0.36 moved the gain only " << moved << " EV\n";
     FO4HDR_WARP_CHECK(moved > 0.1);
+    const LocalToneMappingGameExposure floored{kMeasuredExposure, 0.12, 0.6, 4.0, 1.25};
+    const double floorKey = LocalToneMappingMidGrey(floored);
+    FO4HDR_WARP_CHECK(floorKey > 0.15 && floorKey < 0.152);
+    (void)CheckGameKeyScene(device, shaders, scene, floored);
+    auto loading = SceneGame(1.25F);
+    loading.middleGrey = 0.0;
+    FO4HDR_WARP_CHECK(LocalToneMappingMidGrey(loading) == 0.18);
+    (void)CheckGameKeyScene(device, shaders, scene, loading);
 }
 
 }  // namespace
@@ -778,12 +798,16 @@ struct ApplyDraw
         vertexShader(CreateVertexShader(device, generated::test::kFullscreenVs)),
         point(CreateClampPointSampler(device)), linear(CreateClampLinearSampler(device))
     {
+        // Bloom and the measured exposure are not the scene's size, as in game, so a program
+        // that took its blocks from either would misplace its coefficients.
         const auto zero = MakeFp16Pixels(UniformPixels({}));
         const D3D11_SUBRESOURCE_DATA zeroData{zero.data(), static_cast<UINT>(sizeof(zero)), 0};
-        bloom = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, D3D11_BIND_SHADER_RESOURCE, &zeroData);
+        bloom = CreateSizedTexture(device,
+            {kWidth / 2, kHeight, DXGI_FORMAT_R16G16B16A16_FLOAT, D3D11_BIND_SHADER_RESOURCE, &zeroData});
         const auto one = MakeFp16Pixels(UniformPixels({1.0F, 1.0F, 1.0F, 1.0F}));
         const D3D11_SUBRESOURCE_DATA oneData{one.data(), static_cast<UINT>(sizeof(one)), 0};
-        exposure = CreateTexture(device, DXGI_FORMAT_R16G16B16A16_FLOAT, D3D11_BIND_SHADER_RESOURCE, &oneData);
+        exposure =
+            CreateSizedTexture(device, {1, 1, DXGI_FORMAT_R16G16B16A16_FLOAT, D3D11_BIND_SHADER_RESOURCE, &oneData});
         std::array<std::uint32_t, kWidth> tags{};
         tags.fill(0xff000000U);
         tags[kTaggedPixel] = 0x04000000U;
@@ -949,6 +973,16 @@ void CheckApplyProgram(Device& device, ApplyDraw& draw, const ApplyProgram& prog
     FO4HDR_WARP_CHECK(passed);
 }
 
+// A program with no build without the stage: its own draw with no coefficients stands in for
+// one, which the four programs that have such builds prove draws as that build does.
+template <std::size_t Size>
+[[nodiscard]] ApplyProgram SelfComparedProgram(ID3D11Device& device, const char* name,
+    const std::array<std::byte, Size>& bytecode, bool newLayout)
+{
+    const auto shader = CreatePixelShader(device, bytecode);
+    return {name, shader, shader, newLayout};
+}
+
 void VerifyLocalToneMappingApply(Device& device)
 {
     auto& gpu = *device.device.Get();
@@ -961,7 +995,11 @@ void VerifyLocalToneMappingApply(Device& device)
         ApplyProgram{"ToneMapASdr", CreatePixelShader(gpu, generated::kToneMapASdr),
             CreatePixelShader(gpu, generated::test::kToneMapASdrWithoutLocalToneMapping), false},
         ApplyProgram{"ToneMapNewBSdr", CreatePixelShader(gpu, generated::kToneMapNewBSdr),
-            CreatePixelShader(gpu, generated::test::kToneMapNewBSdrWithoutLocalToneMapping), true}};
+            CreatePixelShader(gpu, generated::test::kToneMapNewBSdrWithoutLocalToneMapping), true},
+        SelfComparedProgram(gpu, "ToneMapB", generated::kToneMapB, false),
+        SelfComparedProgram(gpu, "ToneMapNewA", generated::kToneMapNewA, true),
+        SelfComparedProgram(gpu, "ToneMapBSdr", generated::kToneMapBSdr, false),
+        SelfComparedProgram(gpu, "ToneMapNewASdr", generated::kToneMapNewASdr, true)};
     for (const auto& program : programs) CheckApplyProgram(device, draw, program);
 }
 
