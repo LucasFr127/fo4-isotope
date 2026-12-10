@@ -115,9 +115,9 @@ enum class SettingField : std::size_t
     colorGradingCurve,
     bloomStrength,
     localToneMappingEnabled,
-    localToneMappingStrength,
     localToneMappingShadowExposure,
     localToneMappingHighlightExposure,
+    localToneMappingMiddleGray,
     weatherEnabled,
     weatherLuminanceBase,
     weatherLuminanceGain,
@@ -751,11 +751,11 @@ constexpr SettingKey kSettingKeys[]{
 #undef FO4HDR_DCF_NUMBER
     {"3DCF", "AutomaticWeatherResponse", SettingField::dcfWeatherResponse, SettingProfile::sdr},
     {"LocalToneMapping", "Enabled", SettingField::localToneMappingEnabled, SettingProfile::shared,
-        "# Local Tone Mapping: 0 or 1, exposure fusion before the tone mapper. Strength: 0 to 100\n"
-        "# percent; ShadowExposure: 0 to 4 EV; HighlightExposure: 0 to 6 EV."},
-    {"LocalToneMapping", "Strength", SettingField::localToneMappingStrength, SettingProfile::shared},
+        "# Local Tone Mapping: 0 or 1, exposure fusion before the tone mapper. ShadowExposure: 0 to\n"
+        "# 4 EV; HighlightExposure: 0 to 6 EV; MiddleGrayOffsetEV: -2 to 2 EV."},
     {"LocalToneMapping", "ShadowExposure", SettingField::localToneMappingShadowExposure, SettingProfile::shared},
     {"LocalToneMapping", "HighlightExposure", SettingField::localToneMappingHighlightExposure, SettingProfile::shared},
+    {"LocalToneMapping", "MiddleGrayOffsetEV", SettingField::localToneMappingMiddleGray, SettingProfile::shared},
     {"Performance", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global,
         "# Render Precision, HDR only: High, Medium or Low; applies at game start. Medium keeps\n"
         "# the two lighting buffers and Low every scene target at the game's own 11-bit instead\n"
@@ -1187,9 +1187,9 @@ enum class RenderPass : std::uint8_t
     auto& [red, green, blue] = configuration.colorBalance;
     struct Target { SettingField key; double* value; };
     const Target targets[]{
-        {SettingField::localToneMappingStrength, &configuration.localToneMapping.strengthPercent},
         {SettingField::localToneMappingShadowExposure, &configuration.localToneMapping.shadowExposureEv},
         {SettingField::localToneMappingHighlightExposure, &configuration.localToneMapping.highlightExposureEv},
+        {SettingField::localToneMappingMiddleGray, &configuration.localToneMapping.middleGrayEv},
         {SettingField::saturation, &configuration.saturationPercent},
         {SettingField::highlightSaturation, &configuration.highlightSaturationPercent},
         {SettingField::shadowSaturation, &configuration.shadowSaturationPercent},
@@ -1470,9 +1470,10 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::fallbackGradeColor, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::spektrafilmGradeShare, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::bloomStrength, {kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent}},
-    {SettingField::localToneMappingStrength, {0.0, kMaximumLocalToneMappingStrengthPercent}},
     {SettingField::localToneMappingShadowExposure, {0.0, kMaximumLocalToneMappingShadowExposureEv}},
     {SettingField::localToneMappingHighlightExposure, {0.0, kMaximumLocalToneMappingHighlightExposureEv}},
+    {SettingField::localToneMappingMiddleGray,
+        {kMinimumLocalToneMappingMiddleGrayEv, kMaximumLocalToneMappingMiddleGrayEv}},
 };
 
 [[nodiscard]] constexpr std::array<double, 2> NumericRange(SettingField key) noexcept

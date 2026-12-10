@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 // Local Tone Mapping's scene-adaptive brackets. The shadow exposure reaches as far
-// as the darkest 2% of this frame's regions sit beyond the band, three quarters of a stop,
-// under mid grey. The highlight exposure has one reach per tile of base texels: how far the
+// as the darkest 2% of this frame's regions sit beyond the band, a stop and a quarter, under
+// mid grey. The highlight exposure has one reach per tile of base texels: how far the
 // brightest region near the tile sits beyond the band over mid grey, where each tile takes the
 // largest reach round it less the whole cap over twelve tiles of distance, so a lamp opens the
 // highlight exposure near itself and not across the frame. The settings cap both. The reach
@@ -44,7 +44,7 @@ float HeldStops(float frameMean)
 {
     const float measured = 0.00100000005f + Fo4HdrMeasuredExposure.Load(int3(0, 0, 0)).x;
     const float exposure = clamp(Fo4HdrExposureBounds.z / measured, Fo4HdrExposureBounds.y, Fo4HdrExposureBounds.x);
-    const float grey = min(Fo4HdrExposureBounds.z, Fo4HdrLocalToneMappingMidGrey);
+    const float grey = min(Fo4HdrExposureBounds.z, Fo4HdrLocalToneMappingMiddleGray);
     const float adapted = log2(grey / (measured * exposure));
     const float own = log2(grey * Fo4HdrLocalToneMappingSceneExposure /
         max(frameMean, Fo4HdrLocalToneMappingLogFloor));
@@ -56,14 +56,17 @@ float HeldStops(float frameMean)
 float MeasureShadowReach()
 {
     uint total = 0u;
-    // The regions' luminance over mid grey, each at its bin's centre.
+    // The regions' luminance over mid grey, each at its bin's centre and weighted as the game's
+    // meter weighs the frame.
+    uint weights = 0u;
     float sum = 0.0f;
     [loop]
     for (uint bin = 0u; bin < Fo4HdrLocalToneMappingBins; ++bin)
     {
-        const uint regions = Fo4HdrStatistics.Load(int3(bin, 0, 0));
-        total += regions;
-        sum += float(regions) *
+        total += Fo4HdrStatistics.Load(int3(bin, 0, 0));
+        const uint weight = Fo4HdrStatistics.Load(int3(bin, 1, 0));
+        weights += weight;
+        sum += float(weight) *
             exp2(Fo4HdrLocalToneMappingBinLow + (float(bin) + 0.5f) * Fo4HdrLocalToneMappingBinWidth);
     }
     // The darkest share's upper edge, interpolated within its bin.
@@ -83,7 +86,7 @@ float MeasureShadowReach()
         below += count;
     }
     const float reach = clamp(-Fo4HdrLocalToneMappingBand - dark, 0.0f, Fo4HdrLocalToneMappingShadowExposureEv);
-    const float mean = Fo4HdrLocalToneMappingMidGrey * sum / max(float(total), 1.0f);
+    const float mean = Fo4HdrLocalToneMappingMiddleGray * sum / max(float(weights), 1.0f);
     return max(reach - HeldStops(mean), 0.0f);
 }
 

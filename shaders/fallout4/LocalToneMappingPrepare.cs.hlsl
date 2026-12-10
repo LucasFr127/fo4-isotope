@@ -126,7 +126,7 @@ void main(uint3 id : SV_DispatchThreadID, uint3 local : SV_GroupThreadID, uint i
         // The settings cap the reach the previous frames measured, a lowered one at once.
         const float2 reach = min(float2(ShadowReach(), HighlightReach(id.xy)),
             float2(Fo4HdrLocalToneMappingShadowExposureEv, Fo4HdrLocalToneMappingHighlightExposureEv));
-        const float proxyBase = base * Fo4HdrLocalToneMappingProxyExposure;
+        const float proxyBase = base * Fo4HdrLocalToneMappingAnchoredExposure();
         const float3 lumas = float3(
             Fo4HdrLocalToneMappingProxy(proxyBase * exp2(-reach.y)),
             Fo4HdrLocalToneMappingProxy(proxyBase),

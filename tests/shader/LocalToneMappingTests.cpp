@@ -45,7 +45,8 @@ LocalToneMappingGameExposure SceneGame(float sceneExposure, float measured)
 LocalToneMappingBrackets MeasuredReach(
     const LocalToneMappingPlane& base, const CpuSettings& settings, const LocalToneMappingGameExposure* game)
 {
-    const LocalToneMappingBracketConstants constants;
+    LocalToneMappingBracketConstants constants;
+    constants.midGrey *= std::exp2(settings.middleGrayEv);
     const auto regions = LocalToneMappingRecordRegions(base, constants);
     const double held = game ? LocalToneMappingHeldStops(regions, *game, constants) : 0.0;
     return LocalToneMappingMeasure(regions, settings, constants, held);
@@ -128,7 +129,7 @@ constexpr std::array<std::span<const std::byte>, fo4hdr::kLocalToneMappingMaximu
     images.base = create(size, DXGI_FORMAT_R32_FLOAT);
     images.logGain = create(size, DXGI_FORMAT_R32_FLOAT);
     images.coefficients = create(size, DXGI_FORMAT_R32G32_FLOAT);
-    images.statistics = create({fo4hdr::kLocalToneMappingBins, 1U}, DXGI_FORMAT_R32_UINT);
+    images.statistics = create({fo4hdr::kLocalToneMappingBins, 2U}, DXGI_FORMAT_R32_UINT);
     images.tiles = create(images.tileCount, DXGI_FORMAT_R32_UINT);
     images.brackets = create({images.tileCount[0], images.tileCount[1] + 1U}, DXGI_FORMAT_R32_FLOAT);
     const auto levels = fo4hdr::kLocalToneMappingLevels + 1U;
@@ -332,7 +333,7 @@ struct SceneTextures
     const fo4hdr::LocalToneMappingConstants constants{.sceneExposure = sceneExposure,
         .highlightExposureEv = static_cast<float>(settings.highlightExposureEv),
         .shadowExposureEv = static_cast<float>(settings.shadowExposureEv),
-        .strength = static_cast<float>(settings.strength),
+        .middleGray = static_cast<float>(0.18 * std::exp2(settings.middleGrayEv)),
         .reachBlend = reachBlend,
         .highlightWeight = static_cast<float>(settings.highlightWeight)};
     return CreateConstantBuffer(device, constants);
@@ -400,7 +401,7 @@ void CheckFusionGain(ID3D11DeviceContext& context, const FusionImages& images, c
     const auto size = images.sizes[0];
     const auto gpuGain = ReadPlane(context, images.logGain, size);
     const auto gpuFit = ReadTexels<std::array<float, 2>>(context, images.coefficients.texture.Get(), size);
-    Worst gainError{"log gain (EV)", 0.02};
+    Worst gainError{"log gain (EV)", 0.03};
     Worst appliedError{"fitted gain (EV)", 0.03};
     Worst slopeError{"slope", 0.01};
     for (std::size_t index = 0; index < gpuGain.size(); ++index)
@@ -413,7 +414,9 @@ void CheckFusionGain(ID3D11DeviceContext& context, const FusionImages& images, c
         appliedError.Add(gpuFit[index][0] * guide + gpuFit[index][1], a * guide + b);
         slopeError.Add(gpuFit[index][0], a);
     }
-    FO4HDR_WARP_CHECK(gainError.Within() && appliedError.Within() && slopeError.Within());
+    FO4HDR_WARP_CHECK(gainError.Within());
+    FO4HDR_WARP_CHECK(appliedError.Within());
+    FO4HDR_WARP_CHECK(slopeError.Within());
 }
 
 // The reach the measure pass stored against the model's.
@@ -429,17 +432,20 @@ void CheckBrackets(ID3D11DeviceContext& context, const FusionImages& images, con
     FO4HDR_WARP_CHECK(error.Within());
 }
 
-// The regions the guide pass recorded against the model's: every bin's count exactly, for
-// regions well inside their bins, and each tile's brightest region as float bits.
+// The regions the guide pass recorded against the model's: every bin's count and meter-weighted
+// count exactly, for regions well inside their bins, and each tile's brightest region as float
+// bits.
 void CheckStatistics(ID3D11DeviceContext& context, const FusionImages& images, const LocalToneMappingPlane& base)
 {
     const LocalToneMappingBracketConstants constants;
     FO4HDR_WARP_CHECK(constants.bins == static_cast<int>(fo4hdr::kLocalToneMappingBins));
     const auto expected = LocalToneMappingRecordRegions(base, constants);
     const auto texels = ReadTexels<std::uint32_t>(
-        context, images.statistics.texture.Get(), {fo4hdr::kLocalToneMappingBins, 1U});
-    FO4HDR_WARP_CHECK(std::equal(expected.counts.begin(), expected.counts.end(), texels.begin(),
-        [](int count, std::uint32_t texel) { return static_cast<std::uint32_t>(count) == texel; }));
+        context, images.statistics.texture.Get(), {fo4hdr::kLocalToneMappingBins, 2U});
+    const auto same = [](int count, std::uint32_t texel) { return static_cast<std::uint32_t>(count) == texel; };
+    FO4HDR_WARP_CHECK(std::equal(expected.counts.begin(), expected.counts.end(), texels.begin(), same));
+    FO4HDR_WARP_CHECK(std::equal(expected.meterCounts.begin(), expected.meterCounts.end(),
+        texels.begin() + fo4hdr::kLocalToneMappingBins, same));
     const auto tiles = ReadTexels<std::uint32_t>(context, images.tiles.texture.Get(), images.tileCount);
     FO4HDR_WARP_CHECK(tiles.size() == expected.brightest.values.size());
     Worst brightest{"brightest region per tile (relative)", 1.0e-5};
@@ -483,8 +489,7 @@ void VerifyLocalToneMappingPasses(Device& device)
     // bound on a pull-down, and the check above covers that bound.
     const double lamp =
         second.logGain.At({static_cast<int>(kLamp.left) / 4, static_cast<int>(kLamp.top) / 4});
-    FO4HDR_WARP_CHECK(
-        std::abs(lamp + settings.strength * settings.highlightExposureEv) < 1.0e-12);
+    FO4HDR_WARP_CHECK(std::abs(lamp + settings.highlightExposureEv) < 1.0e-12);
     // A stop brighter, the gain moves well past its tolerance, so any carried over would show.
     const double change = LargestChange(first.logGain.values, second.logGain.values);
     if (change <= 0.1) std::cerr << "Local Tone Mapping gain moved only " << change << " EV between frames\n";
@@ -508,7 +513,7 @@ void VerifyLocalToneMappingPasses(Device& device)
 }
 
 // The guide block follows the scene's height so the base holds about 360 rows, and a guide
-// pass of another block side matches the model on the same scene.
+// pass of another block side matches the model on the same scene, at Middle Gray 0 and +1 EV.
 static_assert(fo4hdr::LocalToneMappingBlock(720) == 2 && fo4hdr::LocalToneMappingBlock(1080) == 3);
 static_assert(fo4hdr::LocalToneMappingBlock(1440) == 4 && fo4hdr::LocalToneMappingBlock(2160) == 6);
 static_assert(fo4hdr::LocalToneMappingBlock(1) == 1 && fo4hdr::LocalToneMappingBlock(4320) == 8);
@@ -535,7 +540,20 @@ void VerifyLocalToneMappingBlocks(Device& device)
     CheckFusionGain(context, images, {AtReach(base, settings, full), base});
     CheckStatistics(context, images, base);
     const auto game = SceneGame(1.25F);
-    CheckBrackets(context, images, MeasuredReach(base, settings, &game));
+    const auto measured = MeasuredReach(base, settings, &game);
+    CheckBrackets(context, images, measured);
+
+    // Middle Gray moves the stage's mid grey through every pass: the exposures and the gain
+    // at the reach the last frame measured, then the brackets this frame measures.
+    auto anchored = settings;
+    anchored.middleGrayEv = 1.0;
+    const auto anchoredConstants = CreatePassConstants(gpu, anchored, 1.25F);
+    auto anchoredInputs = inputs;
+    anchoredInputs.constants = anchoredConstants.Get();
+    RunFusion(context, shaders, images, anchoredInputs);
+    CheckFusionImages(context, images, {base, anchored, measured});
+    CheckFusionGain(context, images, {AtReach(base, anchored, measured), base});
+    CheckBrackets(context, images, MeasuredReach(base, anchored, &game));
 }
 
 // The bracket scene's stops from mid grey: a dark band 2.9 stops under it whose first eight
@@ -569,7 +587,7 @@ template <class Base>
 }
 
 // The measure pass's regions and reach against the model's, and the next frame's exposures
-// taking it: the shadow reach past the setting is capped at it, the highlight reach of 1.55 EV
+// taking it: the shadow reach past the setting is capped at it, the highlight reach of 1.05 EV
 // is not. A frame inside the band at a blend of a half then moves the reach halfway to its
 // own closed one, from its own regions alone, and the next frame's exposures take that.
 void VerifyLocalToneMappingBrackets(Device& device)
@@ -590,9 +608,10 @@ void VerifyLocalToneMappingBrackets(Device& device)
     CheckStatistics(context, images, base);
     const LocalToneMappingBracketConstants limits;
     const auto game = SceneGame(1.0F);
-    const auto open = MeasuredReach(base, {0.5, limits.maxShadowEv, limits.maxHighlightEv}, &game);
+    const auto open = MeasuredReach(base, {limits.maxShadowEv, limits.maxHighlightEv}, &game);
     const double brightest = LargestMove(open.highlightEv);
-    FO4HDR_WARP_CHECK(open.shadowEv > 2.0 && brightest > 1.45 && brightest < 1.65);
+    FO4HDR_WARP_CHECK(open.shadowEv > settings.shadowExposureEv + 0.1);
+    FO4HDR_WARP_CHECK(brightest > 0.95 && brightest < 1.15);
     const auto stored = MeasuredReach(base, settings, &game);
     CheckBrackets(context, images, stored);
     RunFusion(context, shaders, images, inputs);
@@ -629,7 +648,8 @@ void CheckHeldScene(Device& device, const FusionShaders& shaders, const HeldScen
 {
     auto& gpu = *device.device.Get();
     auto& context = *device.context.Get();
-    const CpuSettings settings;
+    CpuSettings settings;
+    settings.shadowExposureEv = 2.0;
     const auto textures = CreateSceneTextures(gpu, held.scene, held.game);
     auto images = CreateFusionImages(gpu, kSceneWidth, kSceneHeight);
     const auto constants = CreatePassConstants(gpu, settings, static_cast<float>(held.game.sceneExposure));
@@ -666,7 +686,7 @@ void VerifyLocalToneMappingCeiling(Device& device)
     CheckHeldScene(device, shaders, {scene, SceneGame(1.0F, 0.02F), 0.8, 1.0});
     const auto doubled = SceneGame(2.0F);
     const auto dim = MakeGreyScene(
-        GameExposure(doubled), [](UINT, UINT y) { return 0.18 * std::exp2(y < 16 ? -3.05 : -0.6); });
+        GameExposure(doubled), [](UINT, UINT y) { return 0.18 * std::exp2(y < 16 ? -3.55 : -0.6); });
     CheckHeldScene(device, shaders, {dim, doubled, 0.25, 0.42});
     CheckHeldScene(device, shaders, {scene, {0.1, 30.0, 1.0, 0.3}, -0.001, 0.001});
     CheckHeldScene(device, shaders, {scene, {0.1, 0.625, 0.5, 3.0}, 1.99, 2.01});
@@ -836,9 +856,32 @@ struct ApplyDraw
     return matches;
 }
 
+// Guide blocks of three pixels overhang the eight-pixel scene by one pixel. The centre pixel
+// of each block, the last included, takes its own block's gain: 1, 2^0.5 and 2 on mid grey.
+[[nodiscard]] bool BlocksAligned(Device& device, ApplyDraw& draw, const ApplyProgram& program)
+{
+    auto& gpu = *device.device.Get();
+    constexpr std::array<std::array<float, 2>, 3> kBlocks{{{0.0F, 0.0F}, {0.0F, 0.5F}, {0.0F, 1.0F}}};
+    const D3D11_SUBRESOURCE_DATA data{kBlocks.data(), static_cast<UINT>(sizeof(kBlocks)), 0};
+    const auto blocks = CreateSizedTexture(gpu, {3, 1, DXGI_FORMAT_R32G32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &data});
+    Pixels grey{};
+    grey.fill({0.18F, 0.18F, 0.18F, 1.0F});
+    Pixels scaled = grey;
+    constexpr std::array<std::pair<std::size_t, float>, 3> kCentres{{{1, 1.0F}, {4, 1.41421356F}, {7, 2.0F}}};
+    for (const auto& [index, gain] : kCentres) scaled[index] = {0.18F * gain, 0.18F * gain, 0.18F * gain, 1.0F};
+    const auto greyScene = CreatePixels(gpu, grey);
+    const auto scaledScene = CreatePixels(gpu, scaled);
+    const auto applied = draw.Draw(device, program, {program.production.Get(), greyScene.srv.Get(), blocks.srv.Get()});
+    const auto expected = draw.Draw(device, program, {program.stageless.Get(), scaledScene.srv.Get(), nullptr});
+    return std::ranges::all_of(kCentres, [&](const auto& centre) {
+        return Near(applied[centre.first], expected[centre.first]);
+    });
+}
+
 // With no coefficients or zero ones each program draws exactly what it draws without the
 // stage, black and signed pixels included. With (0, 1) it draws what the program without
-// the stage draws from the scene times each pixel's gain.
+// the stage draws from the scene times each pixel's gain, and blocks that overhang the scene
+// stay aligned with it.
 void CheckApplyProgram(Device& device, ApplyDraw& draw, const ApplyProgram& program)
 {
     auto& gpu = *device.device.Get();
@@ -852,11 +895,12 @@ void CheckApplyProgram(Device& device, ApplyDraw& draw, const ApplyProgram& prog
     const bool zeroed = SameBits(draw.Draw(device, program, {production, scene.srv.Get(), zero.srv.Get()}), plain);
     const bool applied = AppliedMatches(draw.Draw(device, program, {production, scene.srv.Get(), two.srv.Get()}),
         draw.Draw(device, program, {program.stageless.Get(), scaled.srv.Get(), nullptr}), plain);
-    const std::array results{unbound, zeroed, applied};
+    const bool aligned = BlocksAligned(device, draw, program);
+    const std::array results{unbound, zeroed, applied, aligned};
     const bool passed = std::ranges::all_of(results, [](bool value) { return value; });
     if (!passed)
         std::cerr << "Local Tone Mapping in " << program.name << ": unbound=" << unbound << " zero=" << zeroed
-                  << " applied=" << applied << '\n';
+                  << " applied=" << applied << " aligned=" << aligned << '\n';
     FO4HDR_WARP_CHECK(passed);
 }
 

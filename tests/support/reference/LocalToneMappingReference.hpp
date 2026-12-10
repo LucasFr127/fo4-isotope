@@ -55,11 +55,13 @@ struct LocalToneMappingScene {
 };
 
 struct LocalToneMappingSettings {
-    double strength = 0.5;
-    double shadowExposureEv = 2.0;
-    double highlightExposureEv = 2.0;
+    double shadowExposureEv = 1.3;
+    double highlightExposureEv = 1.3;
     // The share of each pull-down that applies: 1 in SDR, less as an HDR display's headroom grows.
     double highlightWeight = 1.0;
+    // The stage's middle gray in stops from 0.18: the fusion judges exposures at a proxy
+    // exposure that puts it where 0.18 was, while the fades stay where they are.
+    double middleGrayEv = 0.0;
 };
 
 struct LocalToneMappingConstants {
@@ -74,6 +76,10 @@ struct LocalToneMappingConstants {
     double brightFadeStart = 0.5;
     double brightFadeEnd = 0.9;
 };
+
+// The proxy exposure the fusion judges a setting's exposures at.
+[[nodiscard]] double LocalToneMappingAnchoredExposure(const LocalToneMappingSettings &settings,
+                                                      const LocalToneMappingConstants &constants);
 
 // One texel's fit: log2 gain = a * log2(luminance) + b.
 struct LocalToneMappingCoefficient {

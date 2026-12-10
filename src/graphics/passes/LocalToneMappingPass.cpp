@@ -195,7 +195,7 @@ struct GameInputs
         .sceneExposure = g_replacements.configurationKey.sceneExposureMultiplier,
         .highlightExposureEv = static_cast<float>(settings.highlightExposureEv),
         .shadowExposureEv = static_cast<float>(settings.shadowExposureEv),
-        .strength = static_cast<float>(settings.strengthPercent / 100.0),
+        .middleGray = static_cast<float>(0.18 * std::exp2(settings.middleGrayEv)),
         .reachBlend = ReachBlend(now),
         .highlightWeight = LocalToneMappingHighlightWeight(
             g_sdrModeActive.load(std::memory_order_acquire), g_activeSettings.displayPeakNits)};

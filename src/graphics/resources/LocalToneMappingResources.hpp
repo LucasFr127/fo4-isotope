@@ -31,7 +31,8 @@ struct LocalToneMappingConstants
     // The most the highlight and shadow exposures may reach, in stops.
     float highlightExposureEv{};
     float shadowExposureEv{};
-    float strength{};
+    // The scene level the stage leaves as it is: 0.18 moved by Middle Gray.
+    float middleGray{0.18F};
     // How far this frame's measured reach moves the one the next frame uses; 1 replaces it.
     float reachBlend{1.0F};
     // The share of each pull-down that applies; LocalToneMappingHighlightWeight sets it.
@@ -68,9 +69,10 @@ struct LocalToneMappingResources
     LocalToneMappingImage logGain;
     // The (a, b) the tone map reads at t10.
     LocalToneMappingImage coefficients;
-    // This frame's region histogram and each tile's brightest region, and the reach the
-    // next frame's exposures use: the highlight exposure's per tile, then one more row whose
-    // first texel holds the shadow exposure's (scene-adaptive brackets).
+    // This frame's region histogram, then the same weighted as the game's exposure meter
+    // weighs the frame, and each tile's brightest region, and the reach the next frame's
+    // exposures use: the highlight exposure's per tile, then one more row whose first texel
+    // holds the shadow exposure's (scene-adaptive brackets).
     LocalToneMappingImage statistics;
     LocalToneMappingImage tiles;
     LocalToneMappingImage brackets;

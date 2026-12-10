@@ -2,11 +2,13 @@
 
 #include "LocalToneMappingTests.hpp"
 #include "ShaderTestSuite.hpp"
+#include "LiveSettings.hpp"
 #include "d3d11/PresentationContextFixture.hpp"
 #include "reference/LocalToneMappingBrackets.hpp"
 #include "reference/LocalToneMappingReference.hpp"
 #include "resources/DeveloperExposureResources.hpp"
 #include "resources/LocalToneMappingResources.hpp"
+#include "resources/ReplacementShaders.hpp"
 
 #include <algorithm>
 #include <array>
@@ -24,10 +26,25 @@ constexpr std::string_view kLocked{
     "The developer exposure lock holds the exposure, so Local Tone Mapping is paused."};
 constexpr std::string_view kInputs{
     "This tone map's inputs are not the game's usual ones, so Local Tone Mapping is paused."};
+constexpr std::string_view kResolution{
+    "The scene is not drawn at the screen's size, so Local Tone Mapping is paused."};
 
 [[nodiscard]] bool StatusIs(std::string_view text)
 {
     return g_localToneMappingStatus.text != nullptr && text == g_localToneMappingStatus.text;
+}
+
+// Whether every view a getter returned is the expected one; each reference it added goes back.
+template <class View, std::size_t Count>
+[[nodiscard]] bool ReleaseAndMatch(const std::array<View*, Count>& views, View* expected)
+{
+    bool matches = true;
+    for (auto* bound : views)
+    {
+        matches = matches && bound == expected;
+        if (bound) bound->Release();
+    }
+    return matches;
 }
 
 // What the hooked draw forwards to the device at t10 and s4.
@@ -89,7 +106,7 @@ constexpr std::array<Float4, kWidth> kDrawScene{{
 // Both exposures may reach their furthest, so the full reach of a frame not yet measured and
 // the reach measured from this scene give different gains.
 constexpr CpuSettings kDrawSettings{
-    0.5, kMaximumLocalToneMappingShadowExposureEv, kMaximumLocalToneMappingHighlightExposureEv};
+    kMaximumLocalToneMappingShadowExposureEv, kMaximumLocalToneMappingHighlightExposureEv};
 
 // A production tone map in a hooked context, with the game's inputs bound, and a
 // sentinel in every slot the stage borrows.
@@ -110,8 +127,7 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
         g_presentation.colorDomainGeneration = g_evidence.resourceGeneration.load();
         PublishActiveDisplay(nullptr, 1);
         g_observedPresentThread = GetCurrentThreadId();
-        g_activeSettings.localToneMapping = {true, 100.0 * kDrawSettings.strength, kDrawSettings.shadowExposureEv,
-            kDrawSettings.highlightExposureEv};
+        g_activeSettings.localToneMapping = {true, kDrawSettings.shadowExposureEv, kDrawSettings.highlightExposureEv};
         auto& gpu = *device.device.Get();
         nativeConstants = CreateConstantBuffer(gpu, OperatorConstants{});
         ImageSpaceConstants values{};
@@ -206,11 +222,7 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
         FO4HDR_WARP_CHECK(view.Get() == sentinel.srv.Get() && sampler.Get() == sentinelSampler.Get());
         std::array<ID3D11ShaderResourceView*, 4> computeViews{};
         device.context->CSGetShaderResources(0, static_cast<UINT>(computeViews.size()), computeViews.data());
-        for (auto* bound : computeViews)
-        {
-            FO4HDR_WARP_CHECK(bound == sentinel.srv.Get());
-            if (bound) bound->Release();
-        }
+        FO4HDR_WARP_CHECK(ReleaseAndMatch(computeViews, sentinel.srv.Get()));
         ComPtr<ID3D11Buffer> constants, range;
         UINT first{};
         UINT count{};
@@ -220,9 +232,14 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
         FO4HDR_WARP_CHECK(range.Get() == computeRange.Get() && first == 16U && count == 16U);
         ComPtr<ID3D11ComputeShader> shader;
         device.context->CSGetShader(&shader, nullptr, nullptr);
-        ComPtr<ID3D11UnorderedAccessView> unordered;
-        device.context->CSGetUnorderedAccessViews(0, 1, &unordered);
-        FO4HDR_WARP_CHECK(!shader && !unordered);
+        FO4HDR_WARP_CHECK(!shader);
+        // Every output the passes bind, u0 to u4, and the tone map's own target.
+        std::array<ID3D11UnorderedAccessView*, 5> unordered{};
+        device.context->CSGetUnorderedAccessViews(0, static_cast<UINT>(unordered.size()), unordered.data());
+        FO4HDR_WARP_CHECK(ReleaseAndMatch(unordered, static_cast<ID3D11UnorderedAccessView*>(nullptr)));
+        ComPtr<ID3D11RenderTargetView> target;
+        device.context->OMGetRenderTargets(1, &target, nullptr);
+        FO4HDR_WARP_CHECK(target.Get() == proxy.rtv.Get());
     }
 
     // One hooked draw, and what reached t10 and s4.
@@ -263,12 +280,12 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
 }
 
 // The gain the model's fit gives each base texel of the hooked draw's scene, at a reach and
-// with the share of each pull-down the active HDR display keeps.
-[[nodiscard]] std::vector<double> DrawGains(const LocalToneMappingBrackets& reach)
+// with the share of each pull-down the active HDR display keeps, or SDR keeps.
+[[nodiscard]] std::vector<double> DrawGains(const LocalToneMappingBrackets& reach, bool sdrMode = false)
 {
     const auto base = DrawBase();
     auto settings = kDrawSettings;
-    settings.highlightWeight = fo4hdr::LocalToneMappingHighlightWeight(false, g_activeSettings.displayPeakNits);
+    settings.highlightWeight = fo4hdr::LocalToneMappingHighlightWeight(sdrMode, g_activeSettings.displayPeakNits);
     const auto frame = AtReach(base, settings, reach);
     std::vector<double> gains;
     for (std::size_t index = 0; index < base.values.size(); ++index)
@@ -327,18 +344,84 @@ void CheckReachRestart(LocalToneMappingDrawFixture& fixture, double measuredHigh
     FO4HDR_WARP_CHECK(closed.shadow == 0.0F && closed.highlight == 0.0F);
     fixture.NextFrame();
     fixture.BindScene(fixture.scene.srv.Get());
+    // The last measurement a sixtieth of a second ago, however long the test itself took.
+    LARGE_INTEGER now{};
+    LARGE_INTEGER frequency{};
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&frequency);
+    g_localToneMapping.measuredCounter = now.QuadPart - frequency.QuadPart / 60;
     FO4HDR_WARP_CHECK(fixture.DrawBound());
     CheckDrawCoefficients(fixture, DrawGains(ClosedReach()));
     const auto followed = StoredReach(fixture);
     FO4HDR_WARP_CHECK(followed.highlight > 0.0F && followed.highlight < measuredHighlight - 1.0e-3);
 }
 
+// A scene of another size, a viewport short of the screen and the developer exposure lock
+// each leave the draw without the stage, with their status.
+void CheckPausedDraws(LocalToneMappingDrawFixture& fixture, Device& device)
+{
+    fixture.NextFrame();
+    fixture.BindScene(fixture.smallScene.srv.Get());
+    FO4HDR_WARP_CHECK(fixture.DrawUnbound() && StatusIs(kInputs));
+    fixture.BindScene(fixture.scene.srv.Get());
+    fixture.CheckSentinels();
+
+    fixture.NextFrame();
+    D3D11_VIEWPORT screen{};
+    UINT viewports = 1;
+    device.context->RSGetViewports(&viewports, &screen);
+    auto half = screen;
+    half.Width /= 2.0F;
+    device.context->RSSetViewports(1, &half);
+    FO4HDR_WARP_CHECK(fixture.DrawUnbound() && StatusIs(kResolution));
+    device.context->RSSetViewports(1, &screen);
+
+    // The lock's held exposure draws with its own b13 and snapshot.
+    fixture.NextFrame();
+    auto& lock = g_developerExposure;
+    lock.constants = fixture.nativeConstants;
+    lock.srv = fixture.sentinel.srv;
+    lock.state.Request(true);
+    lock.state.Capture(g_frame, 1);
+    lock.state.EndFrame(g_frame, 1, true);
+    FO4HDR_WARP_CHECK(lock.state.Active() && fixture.DrawUnbound() && StatusIs(kLocked));
+    lock.state.Reset();
+}
+
+// Switched off, the stage releases its images so the draw binds nothing; switched back on it
+// starts again from the full reach. A reset, as a resize or device loss makes, does the same
+// once the next commit makes the images again.
+void CheckRestartsFromFullReach(LocalToneMappingDrawFixture& fixture, const std::vector<double>& full)
+{
+    g_activeSettings.localToneMapping.enabled = false;
+    fixture.Commit();
+    FO4HDR_WARP_CHECK(!g_localToneMapping.coefficients.srv && !g_localToneMapping.sampler);
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(fixture.DrawUnbound());
+
+    g_activeSettings.localToneMapping.enabled = true;
+    fixture.Commit();
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(fixture.DrawBound());
+    CheckDrawCoefficients(fixture, full);
+
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(fixture.DrawBound());
+    ResetLocalToneMappingResources();
+    FO4HDR_WARP_CHECK(!g_localToneMapping.coefficients.srv && !g_localToneMapping.reachFollows);
+    fixture.Commit();
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(fixture.DrawBound());
+    CheckDrawCoefficients(fixture, full);
+    fixture.CheckSentinels();
+}
+
 // The frame's first full-screen tone map runs the stage and binds its coefficients for
 // that draw alone; later draws that frame bind none; every borrowed slot returns. The
 // first frame takes the full reach, the next the reach the first measured, and a restart
-// lets the next measurement replace the reach. The developer lock, a scene of another size
-// and Strength 0 each leave the draw without the stage, and turned back on it starts again
-// from the full reach.
+// lets the next measurement replace the reach. The developer lock, a scene of another size, a
+// draw short of the screen and the switch turned off each leave the draw without the stage,
+// and turned back on, or reset as a resize resets it, it starts again from the full reach.
 void VerifyLocalToneMappingDraw(Device& device)
 {
     const auto full = DrawGains(FullReach(DrawBase()));
@@ -371,41 +454,14 @@ void VerifyLocalToneMappingDraw(Device& device)
     FO4HDR_WARP_CHECK(fixture.DrawBound());
     CheckDrawCoefficients(fixture, measured);
     CheckReachRestart(fixture, LargestMove(reach.highlightEv));
-
-    fixture.NextFrame();
-    fixture.BindScene(fixture.smallScene.srv.Get());
-    FO4HDR_WARP_CHECK(fixture.DrawUnbound() && StatusIs(kInputs));
-    fixture.BindScene(fixture.scene.srv.Get());
-    fixture.CheckSentinels();
-
-    // The lock's held exposure draws with its own b13 and snapshot.
-    fixture.NextFrame();
-    auto& lock = g_developerExposure;
-    lock.constants = fixture.nativeConstants;
-    lock.srv = fixture.sentinel.srv;
-    lock.state.Request(true);
-    lock.state.Capture(g_frame, 1);
-    lock.state.EndFrame(g_frame, 1, true);
-    FO4HDR_WARP_CHECK(lock.state.Active() && fixture.DrawUnbound() && StatusIs(kLocked));
-    lock.state.Reset();
+    CheckPausedDraws(fixture, device);
 
     // A frame whose heartbeat has not begun draws our program with bypass settings; it
     // still reads t10, so the game's view there must not reach it.
     ++g_frame;
     FO4HDR_WARP_CHECK(fixture.DrawOursUnbound());
     fixture.CheckSentinels();
-
-    g_activeSettings.localToneMapping.strengthPercent = 0.0;
-    fixture.Commit();
-    FO4HDR_WARP_CHECK(!g_localToneMapping.coefficients.srv && !g_localToneMapping.sampler);
-    fixture.NextFrame();
-    FO4HDR_WARP_CHECK(fixture.DrawUnbound());
-
-    g_activeSettings.localToneMapping.strengthPercent = 100.0 * kDrawSettings.strength;
-    fixture.Commit();
-    fixture.NextFrame();
-    FO4HDR_WARP_CHECK(fixture.DrawBound());
-    CheckDrawCoefficients(fixture, full);
+    CheckRestartsFromFullReach(fixture, full);
 }
 
 std::atomic<unsigned> g_refusedTextures{};
@@ -416,6 +472,24 @@ HRESULT STDMETHODCALLTYPE RefuseTexture2D(
     g_refusedTextures.fetch_add(1U);
     if (texture != nullptr) *texture = nullptr;
     return E_OUTOFMEMORY;
+}
+
+// In SDR mode the tone map's substitution draw runs the stage as the HDR draw does, and
+// returns every borrowed slot.
+void VerifyLocalToneMappingSdrDraw(Device& device)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    SetSdrModeActive(true);
+    g_activeSettings.localToneMapping = {true, kDrawSettings.shadowExposureEv, kDrawSettings.highlightExposureEv};
+    FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
+    fixture.Commit();
+    fixture.BindToneMap();
+    fixture.BindSentinels();
+    FO4HDR_WARP_CHECK(fixture.DrawBound());
+    FO4HDR_WARP_CHECK(StatusIs(kActive));
+    CheckDrawCoefficients(fixture, DrawGains(FullReach(DrawBase()), true));
+    fixture.CheckSentinels();
+    SetSdrModeActive(false);
 }
 
 // A refused creation leaves no partial resources and is not retried each frame at the
@@ -455,6 +529,7 @@ void VerifyLocalToneMappingContext(Device& device)
 {
     auto native = CreateNativeContextDevice(device);
     VerifyLocalToneMappingDraw(native);
+    VerifyLocalToneMappingSdrDraw(native);
     VerifyLocalToneMappingCreationFailure(native);
 }
 

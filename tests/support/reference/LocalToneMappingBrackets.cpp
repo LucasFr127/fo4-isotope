@@ -3,6 +3,7 @@
 #include "LocalToneMappingBrackets.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <numeric>
@@ -11,6 +12,20 @@ namespace fo4hdr::tests::gpu {
 namespace {
 
 constexpr double kLogFloor = 5.9604644775390625e-08;  // 2^-24
+// Each tenth of the width's and sixth of the height's share at the 10x6 stage of Fallout 4's
+// exposure meter, in whole numbers; a region weighs their product.
+constexpr std::array<int, 10> kMeterColumns{4, 3, 3, 4, 2, 2, 4, 3, 3, 4};
+constexpr std::array<int, 6> kMeterRows{3, 2, 3, 3, 2, 3};
+
+// The meter weight of the region whose first base texel is `origin`, at the region's centre.
+int MeterWeight(LocalToneMappingTexel origin, LocalToneMappingSize size)
+{
+    const auto cell = [](int first, int extent, int cells) {
+        return std::min(static_cast<int>((first + 1.0) / extent * cells), cells - 1);
+    };
+    return kMeterColumns[static_cast<std::size_t>(cell(origin.x, size.width, 10))] *
+           kMeterRows[static_cast<std::size_t>(cell(origin.y, size.height, 6))];
+}
 
 double Stops(double value, const LocalToneMappingBracketConstants &constants)
 {
@@ -73,7 +88,8 @@ double ConeReach(const LocalToneMappingPlane &own, LocalToneMappingTexel tile, d
 LocalToneMappingRegions LocalToneMappingRecordRegions(const LocalToneMappingPlane &base,
                                                       const LocalToneMappingBracketConstants &constants)
 {
-    LocalToneMappingRegions regions{std::vector<int>(static_cast<std::size_t>(constants.bins)),
+    const auto bins = static_cast<std::size_t>(constants.bins);
+    LocalToneMappingRegions regions{std::vector<int>(bins), std::vector<int>(bins),
                                     LocalToneMappingPlane(Tiles(base.Size(), constants))};
     for (int y = 0; y < base.height; y += 2) {
         for (int x = 0; x < base.width; x += 2) {
@@ -81,6 +97,7 @@ LocalToneMappingRegions LocalToneMappingRecordRegions(const LocalToneMappingPlan
             const double position = (Stops(region, constants) - constants.binLow) / constants.binWidth;
             const auto bin = static_cast<int>(std::clamp(std::floor(position), 0.0, constants.bins - 1.0));
             ++regions.counts[static_cast<std::size_t>(bin)];
+            regions.meterCounts[static_cast<std::size_t>(bin)] += MeterWeight({x, y}, base.Size());
             auto &brightest = regions.brightest[{x / constants.tileTexels, y / constants.tileTexels}];
             brightest = std::max(brightest, region);
         }
@@ -93,10 +110,10 @@ double LocalToneMappingHeldStops(const LocalToneMappingRegions &regions, const L
 {
     double sum = 0.0;
     double total = 0.0;
-    for (std::size_t bin = 0; bin < regions.counts.size(); ++bin) {
+    for (std::size_t bin = 0; bin < regions.meterCounts.size(); ++bin) {
         const double centre = constants.binLow + (static_cast<double>(bin) + 0.5) * constants.binWidth;
-        sum += regions.counts[bin] * std::exp2(centre);
-        total += regions.counts[bin];
+        sum += regions.meterCounts[bin] * std::exp2(centre);
+        total += regions.meterCounts[bin];
     }
     const double mean = constants.midGrey * sum / std::max(total, 1.0);
     // The tone map's own exposure, with its guard against a zero measurement. fmin and fmax

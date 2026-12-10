@@ -6,6 +6,7 @@
 #define FO4HDR_CB2_COUNT 5
 #define FO4HDR_HAS_FINAL_AFFINE 0
 #define FO4HDR_SCENE_TEXTURE t1.Sample(s1_s, texcoord).rgb
+#define FO4HDR_SCENE_IMAGE t1
 #define FO4HDR_BLOOM_UV (cb2[4].zw * texcoord)
 #define FO4HDR_BLOOM_TEXTURE t0.Sample(s0_s, bloomUv).rgb
 #include "ToneMapBypassCommon.hlsli"

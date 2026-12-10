@@ -232,13 +232,14 @@ LocalToneMappingTriple LocalToneMappingExposures(const LocalToneMappingPlane &ba
     LocalToneMappingTriple exposures;
     for (auto &plane : exposures)
         plane = LocalToneMappingPlane(base.Size());
+    const double exposure = LocalToneMappingAnchoredExposure(settings, constants);
     for (std::size_t i = 0; i < base.values.size(); ++i) {
         const double highlightEv = highlightReach != nullptr
                                        ? std::min(settings.highlightExposureEv, highlightReach->values[i])
                                        : settings.highlightExposureEv;
         const std::array<double, 3> factors = {std::exp2(-highlightEv), 1.0, std::exp2(settings.shadowExposureEv)};
         for (std::size_t k = 0; k < factors.size(); ++k)
-            exposures[k].values[i] = LocalToneMappingProxy(base.values[i] * constants.proxyExposure * factors[k]);
+            exposures[k].values[i] = LocalToneMappingProxy(base.values[i] * exposure * factors[k]);
     }
     return exposures;
 }
@@ -290,14 +291,15 @@ LocalToneMappingPlane LocalToneMappingLogGain(const LocalToneMappingPlane &base,
                                               const LocalToneMappingConstants &constants)
 {
     LocalToneMappingPlane logGain(base.Size());
+    const double exposure = LocalToneMappingAnchoredExposure(settings, constants);
     for (std::size_t i = 0; i < logGain.values.size(); ++i) {
-        const double target = LocalToneMappingInverseProxy(fused.values[i]) / constants.proxyExposure;
+        const double target = LocalToneMappingInverseProxy(fused.values[i]) / exposure;
         // Past the proxy's white the inverse stops at the curve's white, so a pull-down keeps the
         // bound the darkest exposure gives it below that white.
         const double stops =
             std::max(Log2Floored(target) - Log2Floored(base.values[i]), -settings.highlightExposureEv);
-        const double strength = stops < 0.0 ? settings.strength * settings.highlightWeight : settings.strength;
-        logGain.values[i] = std::clamp(strength * stops, -constants.maxEv, constants.maxEv);
+        const double share = stops < 0.0 ? settings.highlightWeight : 1.0;
+        logGain.values[i] = std::clamp(share * stops, -constants.maxEv, constants.maxEv);
     }
     return logGain;
 }
@@ -315,6 +317,12 @@ LocalToneMappingCoefficients LocalToneMappingFit(const LocalToneMappingPlane &ba
         }
     }
     return coefficients;
+}
+
+double LocalToneMappingAnchoredExposure(const LocalToneMappingSettings &settings,
+                                        const LocalToneMappingConstants &constants)
+{
+    return constants.proxyExposure * std::exp2(-settings.middleGrayEv);
 }
 
 LocalToneMappingFrame EvaluateLocalToneMapping(const LocalToneMappingPlane &base,

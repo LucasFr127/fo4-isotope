@@ -29,9 +29,6 @@ constexpr auto kHdrHighlightExposureText = "Limit on how far highlights darken. 
 [[nodiscard]] std::array<LocalToneMappingControl, 3> Controls(bool sdr) noexcept
 {
     return {{
-        {{"local-tone-mapping-strength", "Strength", "Strength of Local Tone Mapping. 0% removes it."},
-            &LocalToneMappingSettings::strengthPercent,
-            {0.0, kMaximumLocalToneMappingStrengthPercent, "%.0f%%", 1.0, Publish::whileDragging}},
         {{"local-tone-mapping-shadow-exposure", "Shadow Exposure",
              "Limit on how far shadows brighten. Each frame uses only what its darkest areas need."},
             &LocalToneMappingSettings::shadowExposureEv,
@@ -40,6 +37,12 @@ constexpr auto kHdrHighlightExposureText = "Limit on how far highlights darken. 
              sdr ? kHighlightExposureText : kHdrHighlightExposureText},
             &LocalToneMappingSettings::highlightExposureEv,
             {0.0, kMaximumLocalToneMappingHighlightExposureEv, "%.1f EV", 1.0, Publish::whileDragging}},
+        {{"local-tone-mapping-middle-gray", "Middle Gray",
+             "Brightness that stays as it is. Darker areas brighten and brighter ones darken, so "
+             "raising it brightens the picture."},
+            &LocalToneMappingSettings::middleGrayEv,
+            {kMinimumLocalToneMappingMiddleGrayEv, kMaximumLocalToneMappingMiddleGrayEv, "%+.1f EV", 1.0,
+                Publish::whileDragging}},
     }};
 }
 

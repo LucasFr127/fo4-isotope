@@ -37,6 +37,10 @@
 #error FO4HDR_SCENE_TEXTURE must identify the Fallout 4 scene texture
 #endif
 
+#ifndef FO4HDR_SCENE_IMAGE
+#error FO4HDR_SCENE_IMAGE must name the texture FO4HDR_SCENE_TEXTURE reads
+#endif
+
 #ifndef FO4HDR_BLOOM_TEXTURE
 #error FO4HDR_BLOOM_TEXTURE must identify the Fallout 4 bloom texture
 #endif
@@ -81,11 +85,19 @@ cbuffer Fallout4ImageSpaceConstants : register(b2)
 
 #if FO4HDR_LOCAL_TONE_MAPPING
 // Multiplies the exposed scene by the pixel's local gain. Where the stage did not run the
-// coefficients read zero and the colour is left exactly as it was.
-void Fo4HdrApplyLocalToneMapping(inout float3 color, float2 texcoord, float3 scene, float exposure)
+// coefficients read zero and the colour is left exactly as it was. They hold one texel per
+// guide block, and the blocks overhang a scene the block does not divide, so the pixel is
+// placed in blocks rather than across the texture. The block is the whole number of pixels
+// ceil(scene / blocks), which holds for any scene larger than the block squared.
+void Fo4HdrApplyLocalToneMapping(inout float3 color, float2 pixel, float3 scene, float exposure)
 {
+    uint sceneWidth, sceneHeight, blocksWide, blocksHigh;
+    FO4HDR_SCENE_IMAGE.GetDimensions(sceneWidth, sceneHeight);
+    Fo4HdrLocalToneMapping.GetDimensions(blocksWide, blocksHigh);
+    const float2 blocks = float2(blocksWide, blocksHigh);
+    const float2 block = ceil(float2(sceneWidth, sceneHeight) / blocks);
     const float2 coefficients =
-        Fo4HdrLocalToneMapping.SampleLevel(Fo4HdrLocalToneMappingSampler, texcoord, 0.0f);
+        Fo4HdrLocalToneMapping.SampleLevel(Fo4HdrLocalToneMappingSampler, pixel / (block * blocks), 0.0f);
     [branch]
     if (any(coefficients != 0.0f))
         color *= Fo4HdrLocalToneMappingPixelGain(coefficients,
@@ -175,7 +187,7 @@ void main(
     float3 controlled = (scene + bloom * Fo4HdrBloomStrength) *
         (exposure * Fo4HdrSceneExposureMultiplier);
 #if FO4HDR_LOCAL_TONE_MAPPING
-    Fo4HdrApplyLocalToneMapping(controlled, texcoord, scene, exposure);
+    Fo4HdrApplyLocalToneMapping(controlled, position.xy, scene, exposure);
 #endif
     controlled = Fo4HdrApplyPerHue(Fo4HdrApplyImageControls(controlled));
     output = float4(Fo4HdrApplySceneFilter(
@@ -198,7 +210,7 @@ void main(
 #if FO4HDR_LOCAL_TONE_MAPPING
     // Like exposure, the local gain precedes the scene filter, whose contrast pivots on the
     // measured exposure, so in HDR the change is close to, not exactly, a pure exposure.
-    Fo4HdrApplyLocalToneMapping(exposedScene, texcoord, scene, exposure);
+    Fo4HdrApplyLocalToneMapping(exposedScene, position.xy, scene, exposure);
 #endif
     float3 targetColor =
         Fo4HdrApplySceneFilter(exposedScene, measuredExposure) *

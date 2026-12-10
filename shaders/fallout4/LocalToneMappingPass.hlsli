@@ -13,12 +13,19 @@ cbuffer Fo4HdrLocalToneMappingConstants : register(b0)
     // Highlight Exposure and Shadow Exposure in stops: the most each exposure may reach.
     float Fo4HdrLocalToneMappingHighlightExposureEv;
     float Fo4HdrLocalToneMappingShadowExposureEv;
-    // Strength as a fraction.
-    float Fo4HdrLocalToneMappingStrength;
+    // The scene level the stage leaves as it is: 0.18 moved by Middle Gray.
+    float Fo4HdrLocalToneMappingMiddleGray;
     // How far this frame's measured reach moves the one the next frame uses; 1 replaces it.
     float Fo4HdrLocalToneMappingReachBlend;
     // The share of each pull-down that applies: 1 in SDR, less as an HDR display's headroom grows.
     float Fo4HdrLocalToneMappingHighlightWeight;
+}
+
+// The proxy exposure the fusion judges exposures at: Remix's, which puts a 0.18 scene grey
+// near display 0.47, scaled so the stage's middle gray lands there instead.
+float Fo4HdrLocalToneMappingAnchoredExposure()
+{
+    return Fo4HdrLocalToneMappingProxyExposure * 0.18f / Fo4HdrLocalToneMappingMiddleGray;
 }
 
 #endif

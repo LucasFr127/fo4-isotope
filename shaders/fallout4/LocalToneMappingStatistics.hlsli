@@ -4,11 +4,12 @@
 // region of each tile of base texels. LocalToneMappingMeasure.cs.hlsl turns the histogram
 // into how far the shadow exposure reaches in the next frame, and the tiles into how far the
 // highlight exposure reaches round each, so a frame whose range fits is left alone and a
-// lamp opens the highlight exposure only near itself.
+// lamp opens the highlight exposure only near itself. Mid grey here and in the measure pass
+// is the stage's middle gray: 0.18 moved by Middle Gray.
 #ifndef FO4HDR_LOCAL_TONE_MAPPING_STATISTICS_HLSLI
 #define FO4HDR_LOCAL_TONE_MAPPING_STATISTICS_HLSLI
 
-#include "LocalToneMapping.hlsli"
+#include "LocalToneMappingPass.hlsli"
 
 // Eighth-stop bins from 16 stops under mid grey to 16 over. Mirrors
 // LocalToneMappingResources.hpp.
@@ -19,15 +20,19 @@ static const uint Fo4HdrLocalToneMappingTileTexels = 16u;
 static const int Fo4HdrLocalToneMappingReachTiles = 12;
 static const float Fo4HdrLocalToneMappingBinLow = -16.0f;
 static const float Fo4HdrLocalToneMappingBinWidth = 0.125f;
-static const float Fo4HdrLocalToneMappingMidGrey = 0.18f;
+// Each tenth of the width's and sixth of the height's share at the 10x6 stage of Fallout 4's
+// exposure meter, in whole numbers. A region weighs their product in a second histogram row,
+// whose mean is the frame as the game's meter reads it.
+static const uint Fo4HdrLocalToneMappingMeterColumns[10] = {4u, 3u, 3u, 4u, 2u, 2u, 4u, 3u, 3u, 4u};
+static const uint Fo4HdrLocalToneMappingMeterRows[6] = {3u, 2u, 3u, 3u, 2u, 3u};
 // A bracket opens only for regions more than this many stops from mid grey.
-static const float Fo4HdrLocalToneMappingBand = 0.75f;
+static const float Fo4HdrLocalToneMappingBand = 1.25f;
 // The darkest share of the regions that sets the shadow reach.
 static const float Fo4HdrLocalToneMappingDarkShare = 0.02f;
 
 float Fo4HdrLocalToneMappingStops(float value)
 {
-    return log2(max(value, Fo4HdrLocalToneMappingLogFloor)) - log2(Fo4HdrLocalToneMappingMidGrey);
+    return log2(max(value, Fo4HdrLocalToneMappingLogFloor)) - log2(Fo4HdrLocalToneMappingMiddleGray);
 }
 
 uint Fo4HdrLocalToneMappingBin(float region)
@@ -37,8 +42,17 @@ uint Fo4HdrLocalToneMappingBin(float region)
     return uint(clamp(floor(position), 0.0f, float(Fo4HdrLocalToneMappingBins - 1u)));
 }
 
+// The meter weight of the region whose first base texel is `texel`, at the region's centre.
+uint Fo4HdrLocalToneMappingMeterWeight(uint2 texel, uint2 size)
+{
+    const float2 centre = (float2(texel) + 1.0f) / float2(size);
+    return Fo4HdrLocalToneMappingMeterColumns[min(uint(centre.x * 10.0f), 9u)] *
+        Fo4HdrLocalToneMappingMeterRows[min(uint(centre.y * 6.0f), 5u)];
+}
+
 groupshared float gFo4HdrLocalToneMappingTexels[64];
 groupshared uint gFo4HdrLocalToneMappingCounts[Fo4HdrLocalToneMappingBins];
+groupshared uint gFo4HdrLocalToneMappingMeterCounts[Fo4HdrLocalToneMappingBins];
 groupshared uint gFo4HdrLocalToneMappingBrightest;
 
 // Before anything else in the guide pass's 8x8 group: each thread owns four bins.
@@ -46,7 +60,10 @@ void Fo4HdrLocalToneMappingClearRegions(uint index)
 {
     [unroll]
     for (uint part = 0u; part < Fo4HdrLocalToneMappingBins / 64u; ++part)
+    {
         gFo4HdrLocalToneMappingCounts[index + part * 64u] = 0u;
+        gFo4HdrLocalToneMappingMeterCounts[index + part * 64u] = 0u;
+    }
     if (index == 0u)
         gFo4HdrLocalToneMappingBrightest = 0u;
 }
@@ -87,7 +104,9 @@ void Fo4HdrLocalToneMappingRecordRegions(RWTexture2D<uint> statistics, RWTexture
             }
         }
         const float region = sum / count;
-        InterlockedAdd(gFo4HdrLocalToneMappingCounts[Fo4HdrLocalToneMappingBin(region)], 1u);
+        const uint bin = Fo4HdrLocalToneMappingBin(region);
+        InterlockedAdd(gFo4HdrLocalToneMappingCounts[bin], 1u);
+        InterlockedAdd(gFo4HdrLocalToneMappingMeterCounts[bin], Fo4HdrLocalToneMappingMeterWeight(texel, size));
         InterlockedMax(gFo4HdrLocalToneMappingBrightest, asuint(region));
     }
     GroupMemoryBarrierWithGroupSync();
@@ -96,7 +115,10 @@ void Fo4HdrLocalToneMappingRecordRegions(RWTexture2D<uint> statistics, RWTexture
     {
         const uint bin = index + part * 64u;
         if (gFo4HdrLocalToneMappingCounts[bin] != 0u)
+        {
             InterlockedAdd(statistics[uint2(bin, 0u)], gFo4HdrLocalToneMappingCounts[bin]);
+            InterlockedAdd(statistics[uint2(bin, 1u)], gFo4HdrLocalToneMappingMeterCounts[bin]);
+        }
     }
     // Non-negative floats order as their bits do.
     if (index == 0u)

@@ -16,8 +16,8 @@ namespace fo4hdr::tests {
 namespace {
 
 constexpr std::string_view kSwitch{"local-tone-mapping-enabled"};
-constexpr std::array<std::string_view, 3> kSliders{"local-tone-mapping-strength",
-    "local-tone-mapping-shadow-exposure", "local-tone-mapping-highlight-exposure"};
+constexpr std::array<std::string_view, 3> kSliders{"local-tone-mapping-shadow-exposure",
+    "local-tone-mapping-highlight-exposure", "local-tone-mapping-middle-gray"};
 
 [[nodiscard]] std::string SwitchNote(TestPage& page)
 {
@@ -27,8 +27,8 @@ constexpr std::array<std::string_view, 3> kSliders{"local-tone-mapping-strength"
 
 }  // namespace
 
-// Local Tone Mapping's page in both profiles: its switch, then Strength, Shadow Exposure
-// and Highlight Exposure as free sliders, disabled without a note while it is off. Reset
+// Local Tone Mapping's page in both profiles: its switch, then Shadow Exposure, Highlight
+// Exposure and Middle Gray as free sliders, disabled without a note while it is off. Reset
 // all still restores them. Only HDR's Highlight Exposure says how Peak Brightness scales
 // it. While on, the switch notes only why the stage could not run: running and waiting
 // need no note, and the page's own note covers ENB.
@@ -45,12 +45,12 @@ void TestLocalToneMappingPage()
             const auto* slider = std::get_if<dmui::DoubleSettingControl>(&page.Row(id).control);
             FO4HDR_CHECK(slider != nullptr && !slider->quantization.has_value());
         }
-        FO4HDR_CHECK(page.Row(kSliders[2]).description.contains("Peak Brightness") == !sdr);
+        FO4HDR_CHECK(page.Row(kSliders[1]).description.contains("Peak Brightness") == !sdr);
         FO4HDR_CHECK(std::ranges::none_of(kSliders, [&](auto id) { return page.Enabled(id) || page.Noted(id); }));
         page.view.localToneMappingStatus = {"Paused.", StatusSeverity::warning};
         FO4HDR_CHECK(SwitchNote(page).empty());
 
-        page.draft.localToneMapping = {false, 80.0, 3.0, 4.5};
+        page.draft.localToneMapping = {false, 3.0, 4.5, -1.5};
         page.ResetAll();
         FO4HDR_CHECK(page.draft.localToneMapping == LocalToneMappingSettings{});
 

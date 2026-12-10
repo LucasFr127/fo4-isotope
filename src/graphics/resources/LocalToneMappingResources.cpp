@@ -72,7 +72,7 @@ using Microsoft::WRL::ComPtr;
     return atBase(DXGI_FORMAT_R32_FLOAT, resources.base) &&
         atBase(DXGI_FORMAT_R32_FLOAT, resources.logGain) &&
         atBase(DXGI_FORMAT_R32G32_FLOAT, resources.coefficients) &&
-        CreateImage(device, {kLocalToneMappingBins, 1U}, DXGI_FORMAT_R32_UINT, resources.statistics) &&
+        CreateImage(device, {kLocalToneMappingBins, 2U}, DXGI_FORMAT_R32_UINT, resources.statistics) &&
         CreateImage(device, tiles, DXGI_FORMAT_R32_UINT, resources.tiles) &&
         CreateImage(device, {tiles[0], tiles[1] + 1U}, DXGI_FORMAT_R32_FLOAT, resources.brackets);
 }

@@ -17,7 +17,7 @@ struct LocalToneMappingBracketConstants {
     double binWidth = 0.125;
     double midGrey = 0.18;
     // A bracket opens only for regions more than this many stops from mid grey.
-    double band = 0.75;
+    double band = 1.25;
     // The darkest share of the regions that sets the shadow reach.
     double darkShare = 0.02;
     double maxShadowEv = 4.0;
@@ -47,9 +47,11 @@ struct LocalToneMappingBrackets {
     LocalToneMappingPlane highlightEv;
 };
 
-// The regions, 2x2 base texels each: counts per bin, and the brightest mean per tile.
+// The regions, 2x2 base texels each: counts per bin, the same weighted as Fallout 4's
+// exposure meter weighs the frame, and the brightest mean per tile.
 struct LocalToneMappingRegions {
     std::vector<int> counts;
+    std::vector<int> meterCounts;
     LocalToneMappingPlane brightest;
 };
 
@@ -57,8 +59,8 @@ struct LocalToneMappingRegions {
                                                                     const LocalToneMappingBracketConstants &constants);
 // The stops the game's exposure holds a frame under the stage's mid grey, or under the
 // ImageSpace's Middle Gray where that is lower: the larger of the game's adapted luminance
-// through its bounded exposure and the regions' own mean, each bin at its centre, without
-// Exposure EV. 0 where neither is a positive finite number.
+// through its bounded exposure and the regions' own mean as the game's meter weighs them,
+// each bin at its centre, without Exposure EV. 0 where neither is a positive finite number.
 [[nodiscard]] double LocalToneMappingHeldStops(const LocalToneMappingRegions &regions,
                                                const LocalToneMappingGameExposure &game,
                                                const LocalToneMappingBracketConstants &constants);
