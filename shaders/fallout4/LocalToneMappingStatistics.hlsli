@@ -21,7 +21,7 @@ static const float Fo4HdrLocalToneMappingBinLow = -16.0f;
 static const float Fo4HdrLocalToneMappingBinWidth = 0.125f;
 static const float Fo4HdrLocalToneMappingMidGrey = 0.18f;
 // A bracket opens only for regions more than this many stops from mid grey.
-static const float Fo4HdrLocalToneMappingBand = 0.5f;
+static const float Fo4HdrLocalToneMappingBand = 0.75f;
 // The darkest share of the regions that sets the shadow reach.
 static const float Fo4HdrLocalToneMappingDarkShare = 0.02f;
 

@@ -177,8 +177,8 @@ void Fill(LocalToneMappingPlane& plane, TexelRect rect, double value)
         for (int x = rect.left; x < rect.right; ++x) plane[{x, y}] = value;
 }
 
-// The reach: the darkest 2% of the regions, interpolated in its bin, past half a stop under
-// mid grey, and per tile the brightest region near it past half a stop over mid grey.
+// The reach: the darkest 2% of the regions, interpolated in its bin, past the band under mid
+// grey, and per tile the brightest region near it past the band over mid grey.
 void CheckBracketReach()
 {
     const LocalToneMappingBracketConstants constants;
@@ -191,10 +191,12 @@ void CheckBracketReach()
     const double dark = constants.binLow + (darkBin + 0.02 * 768.0 / 96.0) * constants.binWidth;
     const CpuSettings widest{0.5, constants.maxShadowEv, constants.maxHighlightEv};
     const auto brackets = LocalToneMappingMeasure(regions, widest, constants);
-    FO4HDR_WARP_CHECK(std::abs(brackets.shadowEv - (-0.5 - dark)) < 1.0e-9);
-    // The bright region's tile reaches its 2.1 EV, and the tile beside it a twelfth of the cap less.
-    FO4HDR_WARP_CHECK(std::abs(brackets.highlightEv.At({2, 1}) - 2.1) < 1.0e-9);
-    FO4HDR_WARP_CHECK(std::abs(brackets.highlightEv.At({3, 1}) - (2.1 - constants.maxHighlightEv / 12.0)) < 1.0e-9);
+    FO4HDR_WARP_CHECK(constants.band == 0.75);
+    FO4HDR_WARP_CHECK(std::abs(brackets.shadowEv - (-constants.band - dark)) < 1.0e-9);
+    // The bright region's tile reaches its 1.85 EV, and the tile beside it a twelfth of the cap less.
+    const double bright = 2.6 - constants.band;
+    FO4HDR_WARP_CHECK(std::abs(brackets.highlightEv.At({2, 1}) - bright) < 1.0e-9);
+    FO4HDR_WARP_CHECK(std::abs(brackets.highlightEv.At({3, 1}) - (bright - constants.maxHighlightEv / 12.0)) < 1.0e-9);
 
     // A black frame opens the shadow reach fully, as far as its setting, and leaves the
     // highlight one closed.
@@ -214,7 +216,7 @@ void CheckBracketReach()
     const auto split = LocalToneMappingMeasure(LocalToneMappingRecordRegions(spread, constants), widest, constants);
     const double secondBin = std::floor((-2.9 - constants.binLow) / constants.binWidth);
     const double past = constants.binLow + (secondBin + (0.02 * 768.0 - 8.0) / 56.0) * constants.binWidth;
-    FO4HDR_WARP_CHECK(std::abs(split.shadowEv - (-0.5 - past)) < 1.0e-9);
+    FO4HDR_WARP_CHECK(std::abs(split.shadowEv - (-constants.band - past)) < 1.0e-9);
     FO4HDR_WARP_CHECK(split.highlightEv.At({2, 1}) == constants.maxHighlightEv);
 }
 
@@ -231,15 +233,15 @@ void CheckBracketReach()
     return base;
 }
 
-// A frame whose range fits keeps it: no texel of a two-stop frame round mid grey moves 0.15
+// A frame whose range fits keeps it: no texel of a two-stop frame round mid grey moves 0.1
 // of a stop, where fixed brackets moved it about a third of a stop. A six-stop
 // frame keeps the full effect. A frame inside the band, a gentle gradient, fuses three
 // equal exposures.
 void CheckLowRangeFrames()
 {
     const double narrow = LargestMove(GainAtOwnReach(TwoTones(0.0875, 0.37)));
-    if (narrow > 0.15) std::cerr << "Local Tone Mapping two-stop frame moved " << narrow << " EV\n";
-    FO4HDR_WARP_CHECK(narrow <= 0.15);
+    if (narrow > 0.1) std::cerr << "Local Tone Mapping two-stop frame moved " << narrow << " EV\n";
+    FO4HDR_WARP_CHECK(narrow <= 0.1);
     const auto wide = GainAtOwnReach(TwoTones(0.03, 2.0));
     FO4HDR_WARP_CHECK(wide.At({8, 180}) > 0.5 && wide.At({wide.width - 9, 180}) < -0.5);
     LocalToneMappingPlane band({64, 48});

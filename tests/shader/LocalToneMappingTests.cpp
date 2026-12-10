@@ -541,7 +541,7 @@ template <class Base>
 }
 
 // The measure pass's regions and reach against the model's, and the next frame's exposures
-// taking it: the shadow reach past the setting is capped at it, the highlight reach of 1.8 EV
+// taking it: the shadow reach past the setting is capped at it, the highlight reach of 1.55 EV
 // is not. A frame inside the band at a blend of a half then moves the reach halfway to its
 // own closed one, from its own regions alone, and the next frame's exposures take that.
 void VerifyLocalToneMappingBrackets(Device& device)
@@ -563,7 +563,7 @@ void VerifyLocalToneMappingBrackets(Device& device)
     const LocalToneMappingBracketConstants limits;
     const auto open = MeasuredReach(base, {0.5, limits.maxShadowEv, limits.maxHighlightEv});
     const double brightest = LargestMove(open.highlightEv);
-    FO4HDR_WARP_CHECK(open.shadowEv > 2.0 && brightest > 1.7 && brightest < 1.9);
+    FO4HDR_WARP_CHECK(open.shadowEv > 2.0 && brightest > 1.45 && brightest < 1.65);
     const auto stored = MeasuredReach(base, settings);
     CheckBrackets(context, images, stored);
     RunFusion(context, shaders, images, inputs);

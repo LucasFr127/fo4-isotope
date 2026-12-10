@@ -17,7 +17,7 @@ struct LocalToneMappingBracketConstants {
     double binWidth = 0.125;
     double midGrey = 0.18;
     // A bracket opens only for regions more than this many stops from mid grey.
-    double band = 0.5;
+    double band = 0.75;
     // The darkest share of the regions that sets the shadow reach.
     double darkShare = 0.02;
     double maxShadowEv = 4.0;
