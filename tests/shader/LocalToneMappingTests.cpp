@@ -479,6 +479,12 @@ void VerifyLocalToneMappingPasses(Device& device)
     const auto doubled = LocalToneMappingBase({scene.reference, {kSceneWidth, kSceneHeight}}, GameExposure(2.5F));
     const auto second = AtReach(doubled, settings, measured);
     CheckFusionGain(context, images, {second, doubled});
+    // This frame every exposure shows the lamp past the proxy's white, so it takes exactly the
+    // bound on a pull-down, and the check above covers that bound.
+    const double lamp =
+        second.logGain.At({static_cast<int>(kLamp.left) / 4, static_cast<int>(kLamp.top) / 4});
+    FO4HDR_WARP_CHECK(
+        std::abs(lamp + settings.strength * settings.highlightExposureEv) < 1.0e-12);
     // A stop brighter, the gain moves well past its tolerance, so any carried over would show.
     const double change = LargestChange(first.logGain.values, second.logGain.values);
     if (change <= 0.1) std::cerr << "Local Tone Mapping gain moved only " << change << " EV between frames\n";

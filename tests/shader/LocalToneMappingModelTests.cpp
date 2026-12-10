@@ -413,6 +413,37 @@ void CheckHeadroomPullDowns()
     FO4HDR_WARP_CHECK(lowest < -0.5 && highest > 0.5);
 }
 
+// Past the proxy's white every exposure reads 1 and the inverse stops at the curve's white, so
+// unbounded, a flat field of 20 lost 0.53 EV at Highlight Exposure 0 and one of 154 lost 4 EV
+// at Strength 100%. A pull-down goes no further than Strength times Highlight Exposure, and a
+// field every exposure shows at white takes exactly that, so its texture keeps its contrast.
+void CheckPullDownBound()
+{
+    for (const double highlight : {0.0, 2.0, 6.0})
+    {
+        for (const double strength : {0.5, 1.0})
+        {
+            CpuSettings settings;
+            settings.strength = strength;
+            settings.highlightExposureEv = highlight;
+            for (const double level : {20.0, 40.0, 154.0, 1000.0})
+            {
+                const LocalToneMappingPlane base({64, 48}, level);
+                const auto gain = EvaluateLocalToneMapping(base, settings, CpuConstants{}).logGain;
+                const auto [lowest, highest] = std::ranges::minmax(gain.values);
+                FO4HDR_WARP_CHECK(lowest >= -strength * highlight - 1.0e-12 && highest <= 1.0e-12);
+            }
+        }
+    }
+    const CpuSettings settings;
+    const LocalToneMappingPlane white({64, 48}, 154.0);
+    const auto gain = EvaluateLocalToneMapping(white, settings, CpuConstants{}).logGain;
+    Worst bound{"pull-down past the proxy's white (EV)", 1.0e-12};
+    for (const double value : gain.values)
+        bound.Add(value, -settings.strength * settings.highlightExposureEv);
+    FO4HDR_WARP_CHECK(bound.Within());
+}
+
 }  // namespace
 
 void VerifyLocalToneMappingModel()
@@ -432,6 +463,7 @@ void VerifyLocalToneMappingModel()
     CheckExposureCeiling();
     CheckHighlightWeight();
     CheckHeadroomPullDowns();
+    CheckPullDownBound();
 }
 
 }  // namespace fo4hdr::tests::gpu

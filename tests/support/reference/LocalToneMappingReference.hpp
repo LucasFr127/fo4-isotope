@@ -120,7 +120,8 @@ struct LocalToneMappingFrame {
                                                          const LocalToneMappingTriple &weights,
                                                          const LocalToneMappingConstants &constants);
 
-// The fused display value inverted through the proxy, against the base, in stops.
+// The fused display value inverted through the proxy, against the base, in stops; a pull-down
+// goes no further than Highlight Exposure.
 [[nodiscard]] LocalToneMappingPlane LocalToneMappingLogGain(const LocalToneMappingPlane &base,
                                                             const LocalToneMappingPlane &fused,
                                                             const LocalToneMappingSettings &settings,

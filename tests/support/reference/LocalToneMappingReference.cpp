@@ -292,7 +292,10 @@ LocalToneMappingPlane LocalToneMappingLogGain(const LocalToneMappingPlane &base,
     LocalToneMappingPlane logGain(base.Size());
     for (std::size_t i = 0; i < logGain.values.size(); ++i) {
         const double target = LocalToneMappingInverseProxy(fused.values[i]) / constants.proxyExposure;
-        const double stops = Log2Floored(target) - Log2Floored(base.values[i]);
+        // Past the proxy's white the inverse stops at the curve's white, so a pull-down keeps the
+        // bound the darkest exposure gives it below that white.
+        const double stops =
+            std::max(Log2Floored(target) - Log2Floored(base.values[i]), -settings.highlightExposureEv);
         const double strength = stops < 0.0 ? settings.strength * settings.highlightWeight : settings.strength;
         logGain.values[i] = std::clamp(strength * stops, -constants.maxEv, constants.maxEv);
     }
