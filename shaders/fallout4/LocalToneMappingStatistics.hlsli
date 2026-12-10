@@ -5,7 +5,7 @@
 // into how far the shadow exposure reaches in the next frame, and the tiles into how far the
 // highlight exposure reaches round each, so a frame whose range fits is left alone and a
 // lamp opens the highlight exposure only near itself. Mid grey here and in the measure pass
-// is the stage's middle gray: 0.18 moved by Middle Gray.
+// is the stage's, from Fo4HdrLocalToneMappingMidGrey.
 #ifndef FO4HDR_LOCAL_TONE_MAPPING_STATISTICS_HLSLI
 #define FO4HDR_LOCAL_TONE_MAPPING_STATISTICS_HLSLI
 
@@ -30,15 +30,15 @@ static const float Fo4HdrLocalToneMappingBand = 1.25f;
 // The darkest share of the regions that sets the shadow reach.
 static const float Fo4HdrLocalToneMappingDarkShare = 0.02f;
 
-float Fo4HdrLocalToneMappingStops(float value)
+float Fo4HdrLocalToneMappingStops(float value, float midGrey)
 {
-    return log2(max(value, Fo4HdrLocalToneMappingLogFloor)) - log2(Fo4HdrLocalToneMappingMiddleGray);
+    return log2(max(value, Fo4HdrLocalToneMappingLogFloor)) - log2(midGrey);
 }
 
-uint Fo4HdrLocalToneMappingBin(float region)
+uint Fo4HdrLocalToneMappingBin(float region, float midGrey)
 {
     const float position =
-        (Fo4HdrLocalToneMappingStops(region) - Fo4HdrLocalToneMappingBinLow) / Fo4HdrLocalToneMappingBinWidth;
+        (Fo4HdrLocalToneMappingStops(region, midGrey) - Fo4HdrLocalToneMappingBinLow) / Fo4HdrLocalToneMappingBinWidth;
     return uint(clamp(floor(position), 0.0f, float(Fo4HdrLocalToneMappingBins - 1u)));
 }
 
@@ -70,12 +70,14 @@ void Fo4HdrLocalToneMappingClearRegions(uint index)
 
 // Adds the group's 2x2 blocks of base texels to the frame's histogram and brightest region.
 // Every thread of the group calls it, inside the base or not.
-// A guide-pass thread: its index and place in its 8x8 group, and its base texel.
+// A guide-pass thread: its index and place in its 8x8 group, its base texel, and the frame's
+// mid grey, which its regions' stops count from.
 struct Fo4HdrLocalToneMappingThread
 {
     uint index;
     uint2 local;
     uint2 texel;
+    float midGrey;
 };
 
 void Fo4HdrLocalToneMappingRecordRegions(RWTexture2D<uint> statistics, RWTexture2D<uint> tiles,
@@ -104,7 +106,7 @@ void Fo4HdrLocalToneMappingRecordRegions(RWTexture2D<uint> statistics, RWTexture
             }
         }
         const float region = sum / count;
-        const uint bin = Fo4HdrLocalToneMappingBin(region);
+        const uint bin = Fo4HdrLocalToneMappingBin(region, thread.midGrey);
         InterlockedAdd(gFo4HdrLocalToneMappingCounts[bin], 1u);
         InterlockedAdd(gFo4HdrLocalToneMappingMeterCounts[bin], Fo4HdrLocalToneMappingMeterWeight(texel, size));
         InterlockedMax(gFo4HdrLocalToneMappingBrightest, asuint(region));

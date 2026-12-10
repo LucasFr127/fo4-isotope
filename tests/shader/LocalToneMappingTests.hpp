@@ -51,10 +51,14 @@ struct Worst
 
 // What the scenes' tone map takes its exposure from, at an Exposure EV multiplier.
 [[nodiscard]] LocalToneMappingGameExposure SceneGame(float sceneExposure, float measured = kMeasuredExposure);
-// The reach a frame's own regions measure, each capped by its setting; given the game's
-// exposure, the shadow reach less the stops it holds the frame.
+// The reach a frame's own regions measure, each capped by its setting. Given the game's
+// exposure, they count from the mid grey it gives with the settings' Middle Gray, and the
+// shadow reach is less the stops it holds the frame; without it, from 0.18 moved by Middle Gray.
 [[nodiscard]] LocalToneMappingBrackets MeasuredReach(const LocalToneMappingPlane& base,
     const CpuSettings& settings = {}, const LocalToneMappingGameExposure* game = nullptr);
+// The model's settings for a frame under the game's exposure: their Middle Gray, which the
+// renderer's constants take as the setting, becomes the stage's mid grey in stops from 0.18.
+[[nodiscard]] CpuSettings AtGameKey(const CpuSettings& settings, const LocalToneMappingGameExposure& game);
 // The reach before the first measurement: as far as the settings allow, everywhere.
 [[nodiscard]] LocalToneMappingBrackets FullReach(const LocalToneMappingPlane& base);
 // A frame at a reach, each exposure capped by its setting.

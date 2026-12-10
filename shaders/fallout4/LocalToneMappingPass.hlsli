@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
-// The per-frame constants Local Tone Mapping's compute passes share; mirrors
-// LocalToneMappingConstants in src/graphics/resources/LocalToneMappingResources.hpp.
+// The per-frame constants Local Tone Mapping's compute passes share, which mirror
+// LocalToneMappingConstants in src/graphics/resources/LocalToneMappingResources.hpp, and the
+// game's exposure, from which they take the stage's mid grey.
 #ifndef FO4HDR_LOCAL_TONE_MAPPING_PASS_HLSLI
 #define FO4HDR_LOCAL_TONE_MAPPING_PASS_HLSLI
 
@@ -13,19 +14,54 @@ cbuffer Fo4HdrLocalToneMappingConstants : register(b0)
     // Highlight Exposure and Shadow Exposure in stops: the most each exposure may reach.
     float Fo4HdrLocalToneMappingHighlightExposureEv;
     float Fo4HdrLocalToneMappingShadowExposureEv;
-    // The scene level the stage leaves as it is: 0.18 moved by Middle Gray.
-    float Fo4HdrLocalToneMappingMiddleGray;
+    // Middle Gray as a factor on the stage's mid grey: 2 to the power of its stops.
+    float Fo4HdrLocalToneMappingMiddleGrayScale;
     // How far this frame's measured reach moves the one the next frame uses; 1 replaces it.
     float Fo4HdrLocalToneMappingReachBlend;
     // The share of each pull-down that applies: 1 in SDR, less as an HDR display's headroom grows.
     float Fo4HdrLocalToneMappingHighlightWeight;
 }
 
-// The proxy exposure the fusion judges exposures at: Remix's, which puts a 0.18 scene grey
-// near display 0.47, scaled so the stage's middle gray lands there instead.
-float Fo4HdrLocalToneMappingAnchoredExposure()
+// The tone map's own constants, bound at b2 as the game's tone map reads them.
+cbuffer Fo4HdrGameExposureConstants : register(b2)
 {
-    return Fo4HdrLocalToneMappingProxyExposure * 0.18f / Fo4HdrLocalToneMappingMiddleGray;
+    float4 Fo4HdrUnusedGameConstants;
+    // The ImageSpace's Auto Exposure Max, Auto Exposure Min and Middle Gray, then Tonemap E.
+    float4 Fo4HdrExposureBounds;
+}
+
+// What the tone map divides Middle Gray by: its 1x1 measured luminance plus 0.001.
+float Fo4HdrLocalToneMappingMeasured(Texture2D<float4> measuredExposure)
+{
+    return 0.00100000005f + measuredExposure.Load(int3(0, 0, 0)).x;
+}
+
+// The tone map's exposure for that luminance: Middle Gray over it, within Auto Exposure Min
+// and Max. HLSL's clamp lets the Max win over a larger Min, as the game's does.
+float Fo4HdrLocalToneMappingGameExposure(float measured)
+{
+    return clamp(Fo4HdrExposureBounds.z / measured, Fo4HdrExposureBounds.y, Fo4HdrExposureBounds.x);
+}
+
+// The scene level the stage leaves as it is: where the game's exposure puts the
+// luminance it measured, which is the ImageSpace's Middle Gray while the exposure is inside
+// its bounds, kept between 0.18 and that Middle Gray, then moved by Middle Gray. So a frame
+// the game keys brighter or darker than 0.18 keeps its key, and one a bound holds past 0.18
+// is judged as at 0.18. A Middle Gray or key that is not a positive finite number gives 0.18.
+float Fo4HdrLocalToneMappingMidGrey(float measured)
+{
+    const float middleGray = Fo4HdrExposureBounds.z;
+    const float aim = Fo4HdrLocalToneMappingFinite(middleGray) && middleGray > 0.0f ? middleGray : 0.18f;
+    const float key = Fo4HdrLocalToneMappingGameExposure(measured) * measured;
+    const float grey = Fo4HdrLocalToneMappingFinite(key) ? clamp(key, min(aim, 0.18f), max(aim, 0.18f)) : 0.18f;
+    return grey * Fo4HdrLocalToneMappingMiddleGrayScale;
+}
+
+// The proxy exposure the fusion judges exposures at: Remix's, which puts a 0.18 scene grey
+// near display 0.47, scaled so the stage's mid grey lands there instead.
+float Fo4HdrLocalToneMappingAnchoredExposure(float midGrey)
+{
+    return Fo4HdrLocalToneMappingProxyExposure * 0.18f / midGrey;
 }
 
 #endif

@@ -11,6 +11,8 @@
 
 Texture2D<float4> Fo4HdrFused : register(t0);
 Texture2D<float4> Fo4HdrBaseLuminance : register(t1);
+// The tone map's 1x1 measured luminance, from which the stage's mid grey comes.
+Texture2D<float4> Fo4HdrMeasuredExposure : register(t2);
 RWTexture2D<float> Fo4HdrLogGain : register(u0);
 
 [numthreads(8, 8, 1)]
@@ -20,8 +22,9 @@ void main(uint3 id : SV_DispatchThreadID)
     Fo4HdrLogGain.GetDimensions(width, height);
     if (id.x >= width || id.y >= height)
         return;
+    const float midGrey = Fo4HdrLocalToneMappingMidGrey(Fo4HdrLocalToneMappingMeasured(Fo4HdrMeasuredExposure));
     const float target = Fo4HdrLocalToneMappingInverseProxy(Fo4HdrFused.Load(int3(id.xy, 0)).x) /
-        Fo4HdrLocalToneMappingAnchoredExposure();
+        Fo4HdrLocalToneMappingAnchoredExposure(midGrey);
     const float base = Fo4HdrBaseLuminance.Load(int3(id.xy, 0)).x;
     const float stops = log2(max(target, Fo4HdrLocalToneMappingLogFloor)) -
         log2(max(base, Fo4HdrLocalToneMappingLogFloor));

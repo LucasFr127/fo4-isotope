@@ -31,8 +31,9 @@ struct LocalToneMappingConstants
     // The most the highlight and shadow exposures may reach, in stops.
     float highlightExposureEv{};
     float shadowExposureEv{};
-    // The scene level the stage leaves as it is: 0.18 moved by Middle Gray.
-    float middleGray{0.18F};
+    // Middle Gray as a factor on the stage's mid grey, which the passes take from the game's
+    // exposure: 2 to the power of its stops.
+    float middleGrayScale{1.0F};
     // How far this frame's measured reach moves the one the next frame uses; 1 replaces it.
     float reachBlend{1.0F};
     // The share of each pull-down that applies; LocalToneMappingHighlightWeight sets it.

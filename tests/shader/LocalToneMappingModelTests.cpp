@@ -309,10 +309,11 @@ void CheckReachAverage()
     FO4HDR_WARP_CHECK(followed < 0.06 && instant > 0.15);
 }
 
-// The held stops of a flat frame at `level` under a game exposure.
+// The held stops of a flat frame at `level` under a game exposure, against the mid grey it gives.
 [[nodiscard]] double HeldAt(double level, const LocalToneMappingGameExposure& game)
 {
-    const LocalToneMappingBracketConstants constants;
+    LocalToneMappingBracketConstants constants;
+    constants.midGrey = LocalToneMappingMidGrey(game);
     const auto regions = LocalToneMappingRecordRegions(LocalToneMappingPlane({8, 8}, level), constants);
     return LocalToneMappingHeldStops(regions, game, constants);
 }
@@ -335,9 +336,9 @@ void CheckHeldStops()
     // Exposure EV is not the game's: of a frame whose bin sits 1.0625 stops under, it explains a stop.
     FO4HDR_WARP_CHECK(std::abs(HeldAt(0.18 * std::exp2(-1.05), {0.25, 0.18, 0.25, 4.0, 0.5}) - 0.0625) < 1.0e-9);
     FO4HDR_WARP_CHECK(std::abs(HeldAt(0.18 * std::exp2(-1.05), {}) - 1.0625) < 1.0e-9);
-    // A Middle Gray over the stage's: a frame the ceiling leaves over 0.18 is not held. One
-    // under it: an exposure inside its bounds holds nothing, though the frame sits under 0.18.
-    FO4HDR_WARP_CHECK(HeldAt(0.3, {0.1, 0.625, 0.5, 3.0}) == 0.0);
+    // A Middle Gray over 0.18 whose ceiling holds the frame at 0.303: mid grey follows the frame
+    // there, so it is not held. One under 0.18: an exposure inside its bounds holds nothing.
+    FO4HDR_WARP_CHECK(HeldAt(0.303 * std::exp2(0.06), {0.1, 0.625, 0.5, 3.0}) == 0.0);
     FO4HDR_WARP_CHECK(HeldAt(0.12 * std::exp2(0.02), {0.06, 0.12, 1.5, 3.5}) < 1.0e-12);
     // A Middle Gray of 30 with a Max under its Min pins the exposure at the Max, not the Min.
     const double pinned = std::log2(0.18 / ((0.00100000005 + 0.1) * 0.3));
@@ -490,6 +491,70 @@ void CheckMiddleGray()
     FO4HDR_WARP_CHECK(LargestMove(still.logGain) > 0.5);
 }
 
+// The raw mean at which the game's exposure puts a frame at `key`, the exposure given.
+[[nodiscard]] double AdaptedFor(double key, double exposure)
+{
+    return key / exposure - 0.00100000005;
+}
+
+// Mid grey is where the game's exposure puts the luminance it measured, kept between 0.18 and
+// the ImageSpace's Middle Gray, then moved by Middle Gray: 0.18 under a Middle Gray of 0.18
+// whatever the exposure does; the Middle Gray itself inside the bounds; the frame's own key
+// where a bound holds it between the two, and 0.18 past them; and 0.18 for a Middle Gray or
+// measurement that is not a positive finite number.
+void CheckGameKey()
+{
+    using Game = LocalToneMappingGameExposure;
+    for (const Game& game : {Game{0.25, 0.18, 0.25, 4.0}, Game{0.01, 0.18, 0.25, 4.0}, Game{2.0, 0.18, 0.25, 4.0},
+             Game{0.1, 0.18, 3.0, 3.0}})
+        FO4HDR_WARP_CHECK(LocalToneMappingMidGrey(game) == 0.18 && LocalToneMappingMidGrey(game, 1.0) == 0.36);
+    // Vault 81's 0.38, Min 0.5 and Max 9: inside its bounds, the ceiling holding the frame at
+    // 0.25 and at 0.12, and the floor holding it at 0.5.
+    const auto vault = [](double adapted) { return LocalToneMappingMidGrey({adapted, 0.38, 0.5, 9.0}); };
+    FO4HDR_WARP_CHECK(std::abs(vault(0.2) - 0.38) < 1.0e-15);
+    FO4HDR_WARP_CHECK(std::abs(vault(AdaptedFor(0.25, 9.0)) - 0.25) < 1.0e-12);
+    FO4HDR_WARP_CHECK(vault(AdaptedFor(0.12, 9.0)) == 0.18 && vault(AdaptedFor(0.5, 0.5)) == 0.38);
+    // A dusty day's 0.12, Min 1.5 and Max 3.5: inside, the floor holding the frame at 0.15 and
+    // at 0.3, and the ceiling holding it at 0.05.
+    const auto dusty = [](double adapted) { return LocalToneMappingMidGrey({adapted, 0.12, 1.5, 3.5}); };
+    FO4HDR_WARP_CHECK(std::abs(dusty(0.06) - 0.12) < 1.0e-15);
+    FO4HDR_WARP_CHECK(std::abs(dusty(AdaptedFor(0.15, 1.5)) - 0.15) < 1.0e-12);
+    FO4HDR_WARP_CHECK(dusty(AdaptedFor(0.3, 1.5)) == 0.18 && dusty(AdaptedFor(0.05, 3.5)) == 0.12);
+    // Diamond City's pastel night pins the exposure at its Max of 0.3, under its Min: 0.18
+    // until that puts the frame over it.
+    FO4HDR_WARP_CHECK(LocalToneMappingMidGrey({0.1, 30.0, 1.0, 0.3}) == 0.18);
+    FO4HDR_WARP_CHECK(std::abs(LocalToneMappingMidGrey({AdaptedFor(0.3, 0.3), 30.0, 1.0, 0.3}) - 0.3) < 1.0e-12);
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double infinity = std::numeric_limits<double>::infinity();
+    for (const double middleGray : {0.0, -1.0, nan, infinity})
+        FO4HDR_WARP_CHECK(LocalToneMappingMidGrey({0.25, middleGray, 0.25, 4.0}) == 0.18);
+    for (const double adapted : {nan, infinity})
+        FO4HDR_WARP_CHECK(vault(adapted) == 0.18);
+}
+
+// The Institute weather's day blend runs from a Middle Gray of 0.18 (Min 1, Max 5) to one of 4
+// whose Max of 0.35 falls under its Min of 2.3 on the way. At raw means of 0.2, 0.5 and 1, mid
+// grey moves less than a hundredth of a stop in any ten-thousandth of the blend.
+void CheckGameKeyBlend()
+{
+    for (const double adapted : {0.2, 0.5, 1.0})
+    {
+        double previous = 0.18;
+        double largest = 0.0;
+        for (int step = 0; step <= 10000; ++step)
+        {
+            const double t = step / 10000.0;
+            const auto lerp = [t](double from, double to) { return from + (to - from) * t; };
+            const double grey =
+                LocalToneMappingMidGrey({adapted, lerp(0.18, 4.0), lerp(1.0, 2.3), lerp(5.0, 0.35)});
+            largest = std::max(largest, std::abs(std::log2(grey / previous)));
+            previous = grey;
+        }
+        if (largest >= 0.01) std::cerr << "Local Tone Mapping mid grey stepped " << largest << " EV in a blend\n";
+        FO4HDR_WARP_CHECK(largest < 0.01);
+    }
+}
+
 }  // namespace
 
 void VerifyLocalToneMappingModel()
@@ -511,6 +576,8 @@ void VerifyLocalToneMappingModel()
     CheckHeadroomPullDowns();
     CheckPullDownBound();
     CheckMiddleGray();
+    CheckGameKey();
+    CheckGameKeyBlend();
 }
 
 }  // namespace fo4hdr::tests::gpu

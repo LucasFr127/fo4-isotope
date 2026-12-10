@@ -195,7 +195,7 @@ struct GameInputs
         .sceneExposure = g_replacements.configurationKey.sceneExposureMultiplier,
         .highlightExposureEv = static_cast<float>(settings.highlightExposureEv),
         .shadowExposureEv = static_cast<float>(settings.shadowExposureEv),
-        .middleGray = static_cast<float>(0.18 * std::exp2(settings.middleGrayEv)),
+        .middleGrayScale = static_cast<float>(std::exp2(settings.middleGrayEv)),
         .reachBlend = ReachBlend(now),
         .highlightWeight = LocalToneMappingHighlightWeight(
             g_sdrModeActive.load(std::memory_order_acquire), g_activeSettings.displayPeakNits)};
@@ -267,7 +267,8 @@ void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noex
             {resources.fused[level].srv.Get(), exposures[level - 1].srv.Get(), exposures[level].srv.Get(),
                 weights[level - 1].srv.Get()},
             {resources.fused[level - 1].uav.Get()}, sizes[level - 1]});
-    Run(context, {resources.gain.Get(), {resources.fused[0].srv.Get(), resources.base.srv.Get()},
+    Run(context, {resources.gain.Get(),
+        {resources.fused[0].srv.Get(), resources.base.srv.Get(), inputs.exposure.Get()},
         {resources.logGain.uav.Get()}, sizes[0]});
     Run(context, {resources.fit.Get(), {resources.logGain.srv.Get(), resources.base.srv.Get()},
         {resources.coefficients.uav.Get()}, sizes[0]});

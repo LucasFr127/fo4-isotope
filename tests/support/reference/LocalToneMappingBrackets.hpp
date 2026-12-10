@@ -15,6 +15,7 @@ struct LocalToneMappingBracketConstants {
     // Eighth-stop bins of stops from mid grey, from 16 stops under it.
     double binLow = -16.0;
     double binWidth = 0.125;
+    // The stage's mid grey, which LocalToneMappingMidGrey takes from the game's exposure.
     double midGrey = 0.18;
     // A bracket opens only for regions more than this many stops from mid grey.
     double band = 1.25;
@@ -39,6 +40,12 @@ struct LocalToneMappingGameExposure {
     double maximum = 4.0;
     double sceneExposure = 1.0;
 };
+
+// The stage's mid grey: where the game's exposure puts the luminance it measured, which is
+// the ImageSpace's Middle Gray inside the exposure's bounds, kept between 0.18 and that Middle
+// Gray, then moved by `offsetEv` stops of Middle Gray. 0.18 for a Middle Gray or key that is
+// not a positive finite number.
+[[nodiscard]] double LocalToneMappingMidGrey(const LocalToneMappingGameExposure &game, double offsetEv = 0.0);
 
 // How far the exposures reach, in stops: the shadow exposure's for the frame, and the
 // highlight exposure's per tile of base texels.

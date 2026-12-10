@@ -30,18 +30,12 @@ RWTexture2D<float4> Fo4HdrWeights : register(u2);
 RWTexture2D<uint> Fo4HdrStatistics : register(u3);
 RWTexture2D<uint> Fo4HdrTiles : register(u4);
 
-cbuffer Fo4HdrGameExposureConstants : register(b2)
-{
-    float4 Fo4HdrUnusedGameConstants;
-    float4 Fo4HdrExposureBounds;
-}
-
-// The tone map's bounded exposure, or 0 when the game's inputs are not usable.
+// The tone map's bounded exposure with Exposure EV, or 0 when the game's inputs are not usable.
 float GameExposure()
 {
-    const float measured = Fo4HdrMeasuredExposure.Load(int3(0, 0, 0)).x;
-    const float exposure = clamp(Fo4HdrExposureBounds.z / (0.00100000005f + measured),
-        Fo4HdrExposureBounds.y, Fo4HdrExposureBounds.x) * Fo4HdrLocalToneMappingSceneExposure;
+    const float exposure =
+        Fo4HdrLocalToneMappingGameExposure(Fo4HdrLocalToneMappingMeasured(Fo4HdrMeasuredExposure)) *
+        Fo4HdrLocalToneMappingSceneExposure;
     return Fo4HdrLocalToneMappingFinite(exposure) && exposure > 0.0f ? exposure : 0.0f;
 }
 
@@ -118,6 +112,7 @@ void main(uint3 id : SV_DispatchThreadID, uint3 local : SV_GroupThreadID, uint i
     Fo4HdrLocalToneMappingClearRegions(index);
     uint baseWidth, baseHeight;
     Fo4HdrBaseLuminance.GetDimensions(baseWidth, baseHeight);
+    const float midGrey = Fo4HdrLocalToneMappingMidGrey(Fo4HdrLocalToneMappingMeasured(Fo4HdrMeasuredExposure));
     float base = 0.0f;
     [branch]
     if (id.x < baseWidth && id.y < baseHeight)
@@ -126,7 +121,7 @@ void main(uint3 id : SV_DispatchThreadID, uint3 local : SV_GroupThreadID, uint i
         // The settings cap the reach the previous frames measured, a lowered one at once.
         const float2 reach = min(float2(ShadowReach(), HighlightReach(id.xy)),
             float2(Fo4HdrLocalToneMappingShadowExposureEv, Fo4HdrLocalToneMappingHighlightExposureEv));
-        const float proxyBase = base * Fo4HdrLocalToneMappingAnchoredExposure();
+        const float proxyBase = base * Fo4HdrLocalToneMappingAnchoredExposure(midGrey);
         const float3 lumas = float3(
             Fo4HdrLocalToneMappingProxy(proxyBase * exp2(-reach.y)),
             Fo4HdrLocalToneMappingProxy(proxyBase),
@@ -135,6 +130,6 @@ void main(uint3 id : SV_DispatchThreadID, uint3 local : SV_GroupThreadID, uint i
         Fo4HdrExposures[id.xy] = float4(lumas, 1.0f);
         Fo4HdrWeights[id.xy] = float4(Fo4HdrLocalToneMappingWeights(lumas), 1.0f);
     }
-    const Fo4HdrLocalToneMappingThread thread = {index, local.xy, id.xy};
+    const Fo4HdrLocalToneMappingThread thread = {index, local.xy, id.xy, midGrey};
     Fo4HdrLocalToneMappingRecordRegions(Fo4HdrStatistics, Fo4HdrTiles, thread, uint2(baseWidth, baseHeight), base);
 }

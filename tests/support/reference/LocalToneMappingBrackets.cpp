@@ -72,6 +72,16 @@ double ShadowReach(const std::vector<int> &counts, const LocalToneMappingBracket
 // Stops under a grey, or 0 when they are not a positive finite number.
 double StopsUnder(double stops) { return std::isfinite(stops) ? std::max(stops, 0.0) : 0.0; }
 
+// What the tone map divides Middle Gray by, with its guard against a zero measurement.
+double Measured(const LocalToneMappingGameExposure &game) { return 0.00100000005 + game.measured; }
+
+// The tone map's bounded exposure. fmin and fmax return the operand that is a number, as
+// HLSL's min, max and clamp do, so the Max wins over a larger Min.
+double BoundedExposure(const LocalToneMappingGameExposure &game, double measured)
+{
+    return std::fmin(std::fmax(game.middleGrey / measured, game.minimum), game.maximum);
+}
+
 // The largest reach round a tile, each less the cap over the cone's radius.
 double ConeReach(const LocalToneMappingPlane &own, LocalToneMappingTexel tile, double cap, int radius)
 {
@@ -105,6 +115,15 @@ LocalToneMappingRegions LocalToneMappingRecordRegions(const LocalToneMappingPlan
     return regions;
 }
 
+double LocalToneMappingMidGrey(const LocalToneMappingGameExposure &game, double offsetEv)
+{
+    const double aim = std::isfinite(game.middleGrey) && game.middleGrey > 0.0 ? game.middleGrey : 0.18;
+    const double measured = Measured(game);
+    const double key = BoundedExposure(game, measured) * measured;
+    const double grey = std::isfinite(key) ? std::clamp(key, std::min(aim, 0.18), std::max(aim, 0.18)) : 0.18;
+    return grey * std::exp2(offsetEv);
+}
+
 double LocalToneMappingHeldStops(const LocalToneMappingRegions &regions, const LocalToneMappingGameExposure &game,
                                  const LocalToneMappingBracketConstants &constants)
 {
@@ -116,10 +135,8 @@ double LocalToneMappingHeldStops(const LocalToneMappingRegions &regions, const L
         total += regions.meterCounts[bin];
     }
     const double mean = constants.midGrey * sum / std::max(total, 1.0);
-    // The tone map's own exposure, with its guard against a zero measurement. fmin and fmax
-    // return the operand that is a number, as HLSL's min, max and clamp do.
-    const double measured = 0.00100000005 + game.measured;
-    const double exposure = std::fmin(std::fmax(game.middleGrey / measured, game.minimum), game.maximum);
+    const double measured = Measured(game);
+    const double exposure = BoundedExposure(game, measured);
     const double grey = std::fmin(game.middleGrey, constants.midGrey);
     const double adapted = std::log2(grey / (measured * exposure));
     const double own = std::log2(grey * game.sceneExposure / std::max(mean, kLogFloor));

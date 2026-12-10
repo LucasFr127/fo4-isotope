@@ -34,6 +34,16 @@ constexpr std::string_view kResolution{
     return g_localToneMappingStatus.text != nullptr && text == g_localToneMappingStatus.text;
 }
 
+// The tone map's ImageSpace constants for a game exposure, with a neutral scene filter.
+[[nodiscard]] ImageSpaceConstants ImageSpaceValues(const LocalToneMappingGameExposure& game)
+{
+    ImageSpaceConstants values{};
+    values.values[1] = {static_cast<float>(game.maximum), static_cast<float>(game.minimum),
+        static_cast<float>(game.middleGrey), 0.0F};
+    values.values[2] = {1.0F, 0.0F, 1.0F, 1.0F};
+    return values;
+}
+
 // Whether every view a getter returned is the expected one; each reference it added goes back.
 template <class View, std::size_t Count>
 [[nodiscard]] bool ReleaseAndMatch(const std::array<View*, Count>& views, View* expected)
@@ -130,19 +140,14 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
         g_activeSettings.localToneMapping = {true, kDrawSettings.shadowExposureEv, kDrawSettings.highlightExposureEv};
         auto& gpu = *device.device.Get();
         nativeConstants = CreateConstantBuffer(gpu, OperatorConstants{});
-        ImageSpaceConstants values{};
-        values.values[1] = kExposureBounds;
-        values.values[2] = {1.0F, 0.0F, 1.0F, 1.0F};
-        imageSpace = CreateConstantBuffer(gpu, values);
-        computeConstants = CreateConstantBuffer(gpu, values);
+        computeConstants = CreateConstantBuffer(gpu, ImageSpaceValues(SceneGame(1.0F)));
         computeRange = CreateConstantBuffer(gpu, std::array<ImageSpaceConstants, 8>{});
+        SetGame(SceneGame(1.0F));
         scene = CreatePixels(gpu, kDrawScene);
         // Mid grey after the game's exposure.
         greyScene = CreatePixels(gpu, UniformPixels({0.25F, 0.25F, 0.25F, 1.0F}));
         smallScene = CreateSizedTexture(gpu, {kWidth / 2, kHeight, DXGI_FORMAT_R16G16B16A16_FLOAT,
             D3D11_BIND_SHADER_RESOURCE});
-        const D3D11_SUBRESOURCE_DATA measured{&kMeasuredExposure, sizeof(float), 0};
-        exposure = CreateSizedTexture(gpu, {1, 1, DXGI_FORMAT_R32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &measured});
         tag = CreateTexture(gpu, DXGI_FORMAT_R16G16B16A16_FLOAT, D3D11_BIND_SHADER_RESOURCE);
         sentinel = CreateTexture(gpu, DXGI_FORMAT_R16G16B16A16_FLOAT, D3D11_BIND_SHADER_RESOURCE);
         sentinelSampler = CreateClampPointSampler(gpu);
@@ -162,6 +167,16 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
     void Commit()
     {
         CommitLocalToneMappingAtEndPresent(device.device.Get(), g_activeSettings, {kWidth, kHeight}, g_frame);
+    }
+
+    // The measured luminance and ImageSpace constants the tone map reads.
+    void SetGame(const LocalToneMappingGameExposure& game)
+    {
+        auto& gpu = *device.device.Get();
+        const auto measured = static_cast<float>(game.measured);
+        const D3D11_SUBRESOURCE_DATA data{&measured, sizeof(float), 0};
+        exposure = CreateSizedTexture(gpu, {1, 1, DXGI_FORMAT_R32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &data});
+        imageSpace = CreateConstantBuffer(gpu, ImageSpaceValues(game));
     }
 
     // The next frame, with the heartbeat production draws need.
@@ -279,13 +294,16 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
     return a * std::log2(std::max(base, 5.9604644775390625e-08)) + b;
 }
 
-// The gain the model's fit gives each base texel of the hooked draw's scene, at a reach and
-// with the share of each pull-down the active HDR display keeps, or SDR keeps.
-[[nodiscard]] std::vector<double> DrawGains(const LocalToneMappingBrackets& reach, bool sdrMode = false)
+// The gain the model's fit gives each base texel of the hooked draw's scene, at a reach, with
+// the share of each pull-down the active HDR display keeps, or SDR keeps, and at mid grey
+// `midGreyEv` stops from 0.18.
+[[nodiscard]] std::vector<double> DrawGains(
+    const LocalToneMappingBrackets& reach, bool sdrMode = false, double midGreyEv = 0.0)
 {
     const auto base = DrawBase();
     auto settings = kDrawSettings;
     settings.highlightWeight = fo4hdr::LocalToneMappingHighlightWeight(sdrMode, g_activeSettings.displayPeakNits);
+    settings.middleGrayEv = midGreyEv;
     const auto frame = AtReach(base, settings, reach);
     std::vector<double> gains;
     for (std::size_t index = 0; index < base.values.size(); ++index)
@@ -492,6 +510,32 @@ void VerifyLocalToneMappingSdrDraw(Device& device)
     SetSdrModeActive(false);
 }
 
+// The renderer's passes take mid grey from the game's exposure: twice the measured luminance
+// under twice the ImageSpace's Middle Gray keeps the exposure, and with it the scene's base,
+// but doubles the key the exposure puts it at, so the draw's coefficients match the model at
+// mid grey 0.36, more than 0.1 EV from the model's at 0.18.
+void VerifyLocalToneMappingDrawGameKey(Device& device)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    auto game = SceneGame(1.0F);
+    game.measured = 2.0 * game.measured + 0.001;
+    game.middleGrey *= 2.0;
+    fixture.SetGame(game);
+    fixture.Commit();
+    fixture.BindToneMap();
+    fixture.BindSentinels();
+    FO4HDR_WARP_CHECK(fixture.DrawBound());
+    FO4HDR_WARP_CHECK(StatusIs(kActive));
+    const auto full = FullReach(DrawBase());
+    const auto keyed = DrawGains(full, false, std::log2(LocalToneMappingMidGrey(game) / 0.18));
+    CheckDrawCoefficients(fixture, keyed);
+    fixture.CheckSentinels();
+    const double moved = LargestChange(DrawGains(full), keyed);
+    if (moved <= 0.1)
+        std::cerr << "Local Tone Mapping hooked Middle Gray 0.36 moved the gain only " << moved << " EV\n";
+    FO4HDR_WARP_CHECK(moved > 0.1);
+}
+
 // A refused creation leaves no partial resources and is not retried each frame at the
 // same size; another size retries, and a reset clears the refusal.
 void VerifyLocalToneMappingCreationFailure(Device& device)
@@ -530,6 +574,7 @@ void VerifyLocalToneMappingContext(Device& device)
     auto native = CreateNativeContextDevice(device);
     VerifyLocalToneMappingDraw(native);
     VerifyLocalToneMappingSdrDraw(native);
+    VerifyLocalToneMappingDrawGameKey(native);
     VerifyLocalToneMappingCreationFailure(native);
 }
 

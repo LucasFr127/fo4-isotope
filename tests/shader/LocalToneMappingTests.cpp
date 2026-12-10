@@ -46,10 +46,18 @@ LocalToneMappingBrackets MeasuredReach(
     const LocalToneMappingPlane& base, const CpuSettings& settings, const LocalToneMappingGameExposure* game)
 {
     LocalToneMappingBracketConstants constants;
-    constants.midGrey *= std::exp2(settings.middleGrayEv);
+    constants.midGrey = game ? LocalToneMappingMidGrey(*game, settings.middleGrayEv)
+                             : constants.midGrey * std::exp2(settings.middleGrayEv);
     const auto regions = LocalToneMappingRecordRegions(base, constants);
     const double held = game ? LocalToneMappingHeldStops(regions, *game, constants) : 0.0;
     return LocalToneMappingMeasure(regions, settings, constants, held);
+}
+
+CpuSettings AtGameKey(const CpuSettings& settings, const LocalToneMappingGameExposure& game)
+{
+    auto model = settings;
+    model.middleGrayEv = std::log2(LocalToneMappingMidGrey(game, settings.middleGrayEv) / 0.18);
+    return model;
 }
 
 LocalToneMappingBrackets FullReach(const LocalToneMappingPlane& base)
@@ -230,7 +238,7 @@ void RunFusion(ID3D11DeviceContext& context, const FusionShaders& shaders, Fusio
             {fused[level].srv.Get(), exposures[level - 1].srv.Get(), exposures[level].srv.Get(),
                 weights[level - 1].srv.Get()},
             {fused[level - 1].uav.Get()}, sizes[level - 1]});
-    RunPass(context, {shaders.gain.Get(), {fused[0].srv.Get(), images.base.srv.Get()},
+    RunPass(context, {shaders.gain.Get(), {fused[0].srv.Get(), images.base.srv.Get(), inputs.exposure},
         {images.logGain.uav.Get()}, sizes[0]});
     RunPass(context, {shaders.fit.Get(), {images.logGain.srv.Get(), images.base.srv.Get()},
         {images.coefficients.uav.Get()}, sizes[0]});
@@ -333,7 +341,7 @@ struct SceneTextures
     const fo4hdr::LocalToneMappingConstants constants{.sceneExposure = sceneExposure,
         .highlightExposureEv = static_cast<float>(settings.highlightExposureEv),
         .shadowExposureEv = static_cast<float>(settings.shadowExposureEv),
-        .middleGray = static_cast<float>(0.18 * std::exp2(settings.middleGrayEv)),
+        .middleGrayScale = static_cast<float>(std::exp2(settings.middleGrayEv)),
         .reachBlend = reachBlend,
         .highlightWeight = static_cast<float>(settings.highlightWeight)};
     return CreateConstantBuffer(device, constants);
@@ -665,8 +673,9 @@ void CheckHeldScene(Device& device, const FusionShaders& shaders, const HeldScen
     FO4HDR_WARP_CHECK(reach.shadowEv > held.leastReach && reach.shadowEv < held.mostReach);
     CheckBrackets(context, images, reach);
     RunFusion(context, shaders, images, inputs);
-    CheckFusionImages(context, images, {base, settings, reach});
-    CheckFusionGain(context, images, {AtReach(base, settings, reach), base});
+    const auto model = AtGameKey(settings, held.game);
+    CheckFusionImages(context, images, {base, model, reach});
+    CheckFusionGain(context, images, {AtReach(base, model, reach), base});
 }
 
 // The measure pass takes the stops the game's exposure holds a frame off its shadow reach,
@@ -691,6 +700,42 @@ void VerifyLocalToneMappingCeiling(Device& device)
     CheckHeldScene(device, shaders, {scene, {0.1, 30.0, 1.0, 0.3}, -0.001, 0.001});
     CheckHeldScene(device, shaders, {scene, {0.1, 0.625, 0.5, 3.0}, 1.99, 2.01});
     CheckHeldScene(device, shaders, {scene, {0.06, 0.12, 1.5, 3.5}, 1.99, 2.01});
+}
+
+// The ImageSpace's Middle Gray moves the stage's mid grey through every pass, as the setting
+// does: under a Middle Gray of 0.36, which the exposure meets inside its bounds, the game
+// exposes the scene twice as bright, and the guide, exposures, weights, fused value, gain and
+// brackets match the model at mid grey 0.36, more than 0.1 EV from its gain at 0.18. Both
+// exposures may reach their furthest, so no bracket that mid grey moves stops at its cap.
+void VerifyLocalToneMappingGameKey(Device& device)
+{
+    auto& gpu = *device.device.Get();
+    auto& context = *device.context.Get();
+    const auto scene = MakeSyntheticScene();
+    auto game = SceneGame(1.25F);
+    game.middleGrey *= 2.0;
+    const auto textures = CreateSceneTextures(gpu, scene, game);
+    const FusionShaders shaders(gpu);
+    auto images = CreateFusionImages(gpu, kSceneWidth, kSceneHeight);
+    const CpuSettings settings{kMaximumLocalToneMappingShadowExposureEv, kMaximumLocalToneMappingHighlightExposureEv};
+    const auto constants = CreatePassConstants(gpu, settings, 1.25F);
+    const FusionInputs inputs{textures.scene.srv.Get(), textures.exposure.srv.Get(), textures.tag.srv.Get(),
+        textures.imageSpace.Get(), constants.Get()};
+    // The second frame fuses at the reach the first measured, which it measures again.
+    RunFusion(context, shaders, images, inputs);
+    RunFusion(context, shaders, images, inputs);
+    const auto base = LocalToneMappingBase({scene.reference, {kSceneWidth, kSceneHeight}}, GameExposure(game));
+    FO4HDR_WARP_CHECK(std::abs(LocalToneMappingMidGrey(game) - game.middleGrey) < 1.0e-12);
+    const auto model = AtGameKey(settings, game);
+    const auto reach = MeasuredReach(base, settings, &game);
+    const auto keyed = AtReach(base, model, reach);
+    CheckFusionImages(context, images, {base, model, reach});
+    CheckFusionGain(context, images, {keyed, base});
+    CheckBrackets(context, images, reach);
+    const double moved = LargestChange(AtReach(base, settings, MeasuredReach(base, settings)).logGain.values,
+        keyed.logGain.values);
+    if (moved <= 0.1) std::cerr << "Local Tone Mapping Middle Gray 0.36 moved the gain only " << moved << " EV\n";
+    FO4HDR_WARP_CHECK(moved > 0.1);
 }
 
 }  // namespace
@@ -929,6 +974,7 @@ void VerifyLocalToneMapping(Device& device)
     VerifyLocalToneMappingBlocks(device);
     VerifyLocalToneMappingBrackets(device);
     VerifyLocalToneMappingCeiling(device);
+    VerifyLocalToneMappingGameKey(device);
     VerifyLocalToneMappingApply(device);
     VerifyLocalToneMappingContext(device);
 }
