@@ -709,7 +709,8 @@ public:
         g_evidence.lastDeviceResult.store(result_, std::memory_order_release);
         if (FAILED(result_))
         {
-            if (owner_ && !attemptHdr_) g_rendererCreationClaimed.store(false, std::memory_order_release);
+            // No renderer came of it, the HDR attempt's retry included, so a later creation may claim one.
+            if (owner_) g_rendererCreationClaimed.store(false, std::memory_order_release);
             return result_;
         }
         g_evidence.successfulDeviceCreateCount.fetch_add(1, std::memory_order_relaxed);
