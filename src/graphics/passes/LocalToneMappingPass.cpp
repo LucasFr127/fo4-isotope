@@ -191,6 +191,7 @@ struct GameInputs
 [[nodiscard]] bool PublishConstants(ID3D11DeviceContext* context, std::int64_t now) noexcept
 {
     const auto& settings = g_activeSettings.localToneMapping;
+    const auto depth = LocalToneMappingDepth(settings.regionalContrastPercent);
     const LocalToneMappingConstants values{
         .sceneExposure = g_replacements.configurationKey.sceneExposureMultiplier,
         .highlightExposureEv = static_cast<float>(settings.highlightExposureEv),
@@ -198,7 +199,11 @@ struct GameInputs
         .middleGrayScale = static_cast<float>(std::exp2(settings.middleGrayEv)),
         .reachBlend = ReachBlend(now),
         .highlightWeight = LocalToneMappingHighlightWeight(
-            g_sdrModeActive.load(std::memory_order_acquire), g_activeSettings.displayPeakNits)};
+            g_sdrModeActive.load(std::memory_order_acquire), g_activeSettings.displayPeakNits),
+        .shadowThresholdEv = static_cast<float>(settings.shadowThresholdEv),
+        .highlightThresholdEv = static_cast<float>(settings.highlightThresholdEv),
+        .regionalShare = depth.share,
+        .contrastBoost = depth.boost};
     auto* buffer = g_localToneMapping.constants.Get();
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) return false;
@@ -241,32 +246,40 @@ void PrepareBrackets(ID3D11DeviceContext* context, LocalToneMappingResources& re
     context->ClearUnorderedAccessViewUint(resources.tiles.uav.Get(), zero.data());
 }
 
-// Exposure fusion from the scene to (a, b): the base and the three exposures, the pyramid
-// down, the blend at its coarsest level, the Laplacians back up, the gain and its fit, then
-// the reach of the next frame's exposures.
-void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noexcept
+// The coarsest level's Laplacian takes only its share where the depth is fractional.
+void DispatchPyramid(ID3D11DeviceContext* context, const LocalToneMappingResources& resources) noexcept
 {
-    auto& resources = g_localToneMapping;
-    const auto levels = resources.exposures.size() - 1;
+    const auto depth = LocalToneMappingDepth(g_activeSettings.localToneMapping.regionalContrastPercent);
+    const auto levels = std::min<std::size_t>(depth.levels, resources.exposures.size() - 1);
     const auto& sizes = resources.sizes;
     const auto& exposures = resources.exposures;
     const auto& weights = resources.weights;
-    PrepareBrackets(context, resources);
-    Run(context, {resources.prepare.Get(),
-        {inputs.scene.Get(), inputs.exposure.Get(), inputs.tag.Get(), resources.brackets.srv.Get()},
-        {resources.base.uav.Get(), exposures[0].uav.Get(), weights[0].uav.Get(), resources.statistics.uav.Get(),
-            resources.tiles.uav.Get()},
-        sizes[0]});
     for (std::size_t level = 1; level <= levels; ++level)
         Run(context, {resources.downsample.Get(), {exposures[level - 1].srv.Get(), weights[level - 1].srv.Get()},
             {exposures[level].uav.Get(), weights[level].uav.Get()}, sizes[level]});
     Run(context, {resources.blend.Get(), {exposures[levels].srv.Get(), weights[levels].srv.Get()},
         {resources.fused[levels].uav.Get()}, sizes[levels]});
     for (std::size_t level = levels; level > 0; --level)
-        Run(context, {resources.laplacian.Get(),
+    {
+        const bool share = level == levels && depth.share < 1.0F;
+        Run(context, {share ? resources.laplacianShare.Get() : resources.laplacian.Get(),
             {resources.fused[level].srv.Get(), exposures[level - 1].srv.Get(), exposures[level].srv.Get(),
                 weights[level - 1].srv.Get()},
             {resources.fused[level - 1].uav.Get()}, sizes[level - 1]});
+    }
+}
+
+void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noexcept
+{
+    auto& resources = g_localToneMapping;
+    const auto& sizes = resources.sizes;
+    PrepareBrackets(context, resources);
+    Run(context, {resources.prepare.Get(),
+        {inputs.scene.Get(), inputs.exposure.Get(), inputs.tag.Get(), resources.brackets.srv.Get()},
+        {resources.base.uav.Get(), resources.exposures[0].uav.Get(), resources.weights[0].uav.Get(),
+            resources.statistics.uav.Get(), resources.tiles.uav.Get()},
+        sizes[0]});
+    DispatchPyramid(context, resources);
     Run(context, {resources.gain.Get(),
         {resources.fused[0].srv.Get(), resources.base.srv.Get(), inputs.exposure.Get()},
         {resources.logGain.uav.Get()}, sizes[0]});

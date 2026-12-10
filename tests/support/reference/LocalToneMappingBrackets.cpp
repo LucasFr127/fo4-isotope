@@ -52,8 +52,8 @@ LocalToneMappingSize Tiles(LocalToneMappingSize base, const LocalToneMappingBrac
             (base.height + constants.tileTexels - 1) / constants.tileTexels};
 }
 
-// How far the darkest share of the regions sits beyond the band under mid grey.
-double ShadowReach(const std::vector<int> &counts, const LocalToneMappingBracketConstants &constants)
+// How far the darkest share of the regions sits beyond `threshold` stops under mid grey.
+double ShadowReach(const std::vector<int> &counts, double threshold, const LocalToneMappingBracketConstants &constants)
 {
     const double target = constants.darkShare * std::accumulate(counts.begin(), counts.end(), 0);
     double dark = constants.binLow + constants.bins * constants.binWidth;
@@ -66,7 +66,7 @@ double ShadowReach(const std::vector<int> &counts, const LocalToneMappingBracket
         }
         below += count;
     }
-    return std::clamp(-constants.band - dark, 0.0, constants.maxShadowEv);
+    return std::clamp(-threshold - dark, 0.0, constants.maxShadowEv);
 }
 
 // Stops under a grey, or 0 when they are not a positive finite number.
@@ -150,8 +150,10 @@ LocalToneMappingBrackets LocalToneMappingMeasure(const LocalToneMappingRegions &
     const double cap = caps.highlightExposureEv;
     LocalToneMappingPlane own(regions.brightest.Size());
     for (std::size_t i = 0; i < own.values.size(); ++i)
-        own.values[i] = std::clamp(Stops(regions.brightest.values[i], constants) - constants.band, 0.0, cap);
-    const double shadow = std::min(ShadowReach(regions.counts, constants), caps.shadowExposureEv);
+        own.values[i] =
+            std::clamp(Stops(regions.brightest.values[i], constants) - caps.highlightThresholdEv, 0.0, cap);
+    const double shadow =
+        std::min(ShadowReach(regions.counts, caps.shadowThresholdEv, constants), caps.shadowExposureEv);
     LocalToneMappingBrackets brackets{std::max(shadow - heldEv, 0.0), LocalToneMappingPlane(own.Size())};
     for (int y = 0; y < own.height; ++y)
         for (int x = 0; x < own.width; ++x)

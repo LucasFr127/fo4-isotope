@@ -8,10 +8,13 @@
 #include "resources/LocalToneMappingResources.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <iostream>
 #include <limits>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 namespace fo4hdr::tests::gpu {
@@ -125,30 +128,67 @@ void CheckFades()
     FO4HDR_WARP_CHECK(LocalToneMappingPixelGain(8.0, {0.0, -1.0}, constants) == 0.5);
 }
 
-// The renderer and the model blend at the same depth.
-void CheckLevels()
+// The renderer and the model blend at the same depth: one whole level without the boost at
+// 0%, two at 50%, three at 100% with all of it, a fraction of a level between, and the most
+// the renderer's images hold at 100%. RTX Remix's Laplacian with and without boostLocalContrast
+// is the model's at an exponent of 1 and 0.
+void CheckDepth()
 {
-    FO4HDR_WARP_CHECK(CpuConstants{}.levels == static_cast<int>(fo4hdr::kLocalToneMappingLevels));
+    Worst share{"Regional Contrast share", 1.0e-6};
+    Worst boost{"Regional Contrast boost", 1.0e-6};
+    for (const double percent : {-5.0, 0.0, 1.0e-3, 10.0, 25.0, 50.0, 50.5, 75.0, 99.0, 100.0, 140.0})
+    {
+        const auto renderer = fo4hdr::LocalToneMappingDepth(percent);
+        const auto model = LocalToneMappingBlendDepth(percent);
+        FO4HDR_WARP_CHECK(static_cast<int>(renderer.levels) == model.levels);
+        share.Add(renderer.share, model.share);
+        boost.Add(renderer.boost, model.boost);
+    }
+    FO4HDR_WARP_CHECK(share.Within());
+    FO4HDR_WARP_CHECK(boost.Within());
+    const auto depth = [](double percent) {
+        const auto model = LocalToneMappingBlendDepth(percent);
+        return std::tuple{model.levels, model.share, model.boost};
+    };
+    const int deepest = static_cast<int>(fo4hdr::kLocalToneMappingMaximumLevels);
+    FO4HDR_WARP_CHECK((depth(0.0) == std::tuple{1, 1.0, 0.0}));
+    FO4HDR_WARP_CHECK((depth(25.0) == std::tuple{2, 0.5, 0.25}));
+    FO4HDR_WARP_CHECK((depth(100.0) == std::tuple{deepest, 1.0, 1.0}));
+    const LocalToneMappingLaplacianTexelInputs texel{0.4, {0.2, 0.55, 0.9}, {0.3, 0.5, 0.7}, {0.1, 0.6, 0.3}};
+    FO4HDR_WARP_CHECK(std::abs(LocalToneMappingLaplacianTexel(texel, 0.0) -
+        RemixLaplacianBlend(texel.accumulated, texel.lumas, texel.coarser, texel.weights)) < 1.0e-15);
+    FO4HDR_WARP_CHECK(std::abs(LocalToneMappingLaplacianTexel(texel, 1.0) -
+        RemixBoostedLaplacianBlend(texel.accumulated, texel.lumas, texel.coarser, texel.weights)) < 1.0e-15);
 }
 
-// The gain a square highlight of `texels` base texels gets at its centre, in a dark room at
-// 2560x1440, with the room's own gain.
+// A square highlight of `texels` base texels at `luminance` in a dark room at 2560x1440, and
+// the gain it gets at its centre at a Regional Contrast, with the room's own gain.
+struct DarkRoomHighlight
+{
+    double luminance;
+    int texels;
+    double regionalContrastPercent{};
+};
+
 struct HighlightGain
 {
     double highlight;
     double room;
 };
 
-[[nodiscard]] HighlightGain GainOfHighlight(double luminance, int texels)
+[[nodiscard]] HighlightGain GainOfHighlight(const DarkRoomHighlight& highlight)
 {
     constexpr double kRoom = 0.05;
+    const auto [luminance, texels, contrast] = highlight;
     LocalToneMappingPlane base({640, 360}, kRoom);
     const int left = (base.width - texels) / 2;
     const int top = (base.height - texels) / 2;
     for (int y = top; y < top + texels; ++y)
         for (int x = left; x < left + texels; ++x) base[{x, y}] = luminance;
     const CpuConstants constants;
-    const auto frame = EvaluateLocalToneMapping(base, CpuSettings{}, constants);
+    CpuSettings settings;
+    settings.regionalContrastPercent = contrast;
+    const auto frame = EvaluateLocalToneMapping(base, settings, constants);
     const auto stops = [&](LocalToneMappingTexel texel, double pixel) {
         const LocalToneMappingCoefficient fit{frame.coefficients.a.At(texel), frame.coefficients.b.At(texel)};
         return std::log2(LocalToneMappingPixelGain(pixel, fit, constants));
@@ -157,19 +197,29 @@ struct HighlightGain
 }
 
 // A highlight in a dark room is pulled down, or left within an eighth of a stop when small,
-// while the room is lifted. A deeper blend lifted such highlights by up to 1.3 EV in game.
+// while the room is lifted. At full Regional Contrast none rises past an eighth of a stop or
+// is pulled further, and one of 16 texels, two of the coarsest level's there, keeps a quarter
+// of a stop more of its contrast.
+void CheckDarkRoomHighlight(const DarkRoomHighlight& highlight)
+{
+    const double luminance = highlight.luminance;
+    const int texels = highlight.texels;
+    const auto gain = GainOfHighlight(highlight);
+    const auto deep = GainOfHighlight({luminance, texels, 100.0});
+    const double limit = texels >= 4 && luminance < 4.0 ? -0.2 : 0.15;
+    if (gain.highlight > limit || deep.highlight > 0.15)
+        std::cerr << "Local Tone Mapping highlight " << luminance << " over " << texels << " texels: "
+                  << gain.highlight << " EV, " << deep.highlight << " EV at full Regional Contrast\n";
+    FO4HDR_WARP_CHECK(gain.highlight <= limit && gain.room > 0.5);
+    FO4HDR_WARP_CHECK(deep.highlight <= 0.15 && deep.room > 0.5);
+    FO4HDR_WARP_CHECK(deep.highlight >= gain.highlight);
+    if (texels == 16) FO4HDR_WARP_CHECK(deep.highlight > gain.highlight + 0.25);
+}
+
 void CheckHighlightInDarkRoom()
 {
     for (const double luminance : {2.0, 8.0})
-        for (const int texels : {1, 2, 4, 16, 64})
-        {
-            const auto gain = GainOfHighlight(luminance, texels);
-            const double limit = texels >= 4 && luminance < 4.0 ? -0.2 : 0.15;
-            if (gain.highlight > limit)
-                std::cerr << "Local Tone Mapping highlight " << luminance << " over " << texels
-                          << " texels: " << gain.highlight << " EV > " << limit << '\n';
-            FO4HDR_WARP_CHECK(gain.highlight <= limit && gain.room > 0.5);
-        }
+        for (const int texels : {1, 2, 4, 16, 64}) CheckDarkRoomHighlight({luminance, texels});
 }
 
 // A rectangle of texels, right and bottom exclusive.
@@ -184,8 +234,9 @@ void Fill(LocalToneMappingPlane& plane, TexelRect rect, double value)
         for (int x = rect.left; x < rect.right; ++x) plane[{x, y}] = value;
 }
 
-// The reach: the darkest 2% of the regions, interpolated in its bin, past the band under mid
-// grey, and per tile the brightest region near it past the band over mid grey.
+// The reach: the darkest 2% of the regions, interpolated in its bin, past Shadow Threshold
+// under mid grey, and per tile the brightest region near it past Highlight Threshold over mid
+// grey, each threshold on its own side.
 void CheckBracketReach()
 {
     const LocalToneMappingBracketConstants constants;
@@ -198,12 +249,16 @@ void CheckBracketReach()
     const double dark = constants.binLow + (darkBin + 0.02 * 768.0 / 96.0) * constants.binWidth;
     const CpuSettings widest{constants.maxShadowEv, constants.maxHighlightEv};
     const auto brackets = LocalToneMappingMeasure(regions, widest, constants);
-    FO4HDR_WARP_CHECK(constants.band == 1.25);
-    FO4HDR_WARP_CHECK(std::abs(brackets.shadowEv - (-constants.band - dark)) < 1.0e-9);
+    FO4HDR_WARP_CHECK(std::abs(brackets.shadowEv - (-widest.shadowThresholdEv - dark)) < 1.0e-9);
     // The bright region's tile reaches its 1.35 EV, and the tile beside it a twelfth of the cap less.
-    const double bright = 2.6 - constants.band;
+    const double bright = 2.6 - widest.highlightThresholdEv;
     FO4HDR_WARP_CHECK(std::abs(brackets.highlightEv.At({2, 1}) - bright) < 1.0e-9);
     FO4HDR_WARP_CHECK(std::abs(brackets.highlightEv.At({3, 1}) - (bright - constants.maxHighlightEv / 12.0)) < 1.0e-9);
+    auto swapped = widest;
+    std::swap(swapped.shadowThresholdEv, swapped.highlightThresholdEv);
+    const auto moved = LocalToneMappingMeasure(regions, swapped, constants);
+    FO4HDR_WARP_CHECK(std::abs(moved.shadowEv - (brackets.shadowEv - 0.25)) < 1.0e-9);
+    FO4HDR_WARP_CHECK(std::abs(moved.highlightEv.At({2, 1}) - (bright + 0.25)) < 1.0e-9);
 
     // A black frame opens the shadow reach fully, as far as its setting, and leaves the
     // highlight one closed.
@@ -214,7 +269,7 @@ void CheckBracketReach()
         CpuSettings{}.shadowExposureEv);
 
     // Dark regions over two bins: 8 at 3.6 stops under mid grey, 56 at 2.9, so the 2% point
-    // lies in the second bin past the first one's 8. A region 8 stops over meets the 6 EV limit.
+    // lies in the second bin past the first one's 8. A region 8 stops over meets the 4 EV limit.
     // The stops sit well inside their bins, so float and double agree on them.
     LocalToneMappingPlane spread({64, 48}, 0.18);
     Fill(spread, {0, 0, 16, 2}, 0.18 * std::exp2(-3.6));
@@ -224,7 +279,7 @@ void CheckBracketReach()
     const auto split = LocalToneMappingMeasure(LocalToneMappingRecordRegions(spread, constants), widest, constants);
     const double secondBin = std::floor((-2.9 - constants.binLow) / constants.binWidth);
     const double past = constants.binLow + (secondBin + (0.02 * 768.0 - 8.0) / 56.0) * constants.binWidth;
-    FO4HDR_WARP_CHECK(std::abs(split.shadowEv - (-constants.band - past)) < 1.0e-9);
+    FO4HDR_WARP_CHECK(std::abs(split.shadowEv - (-widest.shadowThresholdEv - past)) < 1.0e-9);
     FO4HDR_WARP_CHECK(split.highlightEv.At({2, 1}) == constants.maxHighlightEv);
 }
 
@@ -444,7 +499,7 @@ void CheckHeadroomPullDowns()
 // white takes exactly that, so its texture keeps its contrast.
 void CheckPullDownBound()
 {
-    for (const double highlight : {0.0, 1.0, 2.0, 6.0})
+    for (const double highlight : {0.0, 1.0, 2.0, 4.0})
     {
         CpuSettings settings;
         settings.highlightExposureEv = highlight;
@@ -564,7 +619,7 @@ void VerifyLocalToneMappingModel()
     CheckFlatField();
     CheckStep();
     CheckFades();
-    CheckLevels();
+    CheckDepth();
     CheckHighlightInDarkRoom();
     CheckBracketReach();
     CheckLowRangeFrames();

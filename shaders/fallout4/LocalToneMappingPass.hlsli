@@ -20,6 +20,14 @@ cbuffer Fo4HdrLocalToneMappingConstants : register(b0)
     float Fo4HdrLocalToneMappingReachBlend;
     // The share of each pull-down that applies: 1 in SDR, less as an HDR display's headroom grows.
     float Fo4HdrLocalToneMappingHighlightWeight;
+    // Shadow Threshold and Highlight Threshold: how far under and over mid grey, in stops, a
+    // region must sit before the shadow or the highlight exposure opens for it.
+    float Fo4HdrLocalToneMappingShadowThresholdEv;
+    float Fo4HdrLocalToneMappingHighlightThresholdEv;
+    // Regional Contrast: the share of the coarser reconstruction at a level that takes only
+    // part of it, and the exponent on RTX Remix's local contrast boost.
+    float Fo4HdrLocalToneMappingRegionalShare;
+    float Fo4HdrLocalToneMappingContrastBoost;
 }
 
 // The tone map's own constants, bound at b2 as the game's tone map reads them.

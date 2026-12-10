@@ -111,10 +111,11 @@ constexpr std::array<Float4, kWidth> kDrawScene{{
     {1.0F, 0.9F, 0.8F, 1.0F},
     {3.0F, 3.0F, 3.0F, 1.0F},
     {8.0F, 6.0F, 4.0F, 1.0F},
-    {20.0F, 20.0F, 20.0F, 1.0F},
+    {5.0F, 5.0F, 5.0F, 1.0F},
 }};
 // Both exposures may reach their furthest, so the full reach of a frame not yet measured and
-// the reach measured from this scene give different gains.
+// the reach measured from this scene give different gains. The brightest region measures a
+// highlight reach under the cap.
 constexpr CpuSettings kDrawSettings{
     kMaximumLocalToneMappingShadowExposureEv, kMaximumLocalToneMappingHighlightExposureEv};
 

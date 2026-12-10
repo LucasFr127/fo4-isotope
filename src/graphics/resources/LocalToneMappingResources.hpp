@@ -38,9 +38,15 @@ struct LocalToneMappingConstants
     float reachBlend{1.0F};
     // The share of each pull-down that applies; LocalToneMappingHighlightWeight sets it.
     float highlightWeight{1.0F};
+    // How far under and over mid grey, in stops, a region opens each exposure.
+    float shadowThresholdEv{};
+    float highlightThresholdEv{};
+    // Regional Contrast's LocalToneMappingBlendDepth share and boost.
+    float regionalShare{1.0F};
+    float contrastBoost{};
     std::array<float, 2> reserved{};
 };
-static_assert(sizeof(LocalToneMappingConstants) == 32);
+static_assert(sizeof(LocalToneMappingConstants) == 48);
 
 // The share of each pull-down the stage applies: all of it in SDR and on HDR
 // displays up to a stop over the 203-nit reference white, where the tone mapper's shoulder
@@ -83,6 +89,8 @@ struct LocalToneMappingResources
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> downsample;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> blend;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> laplacian;
+    // The Laplacian pass at a level the reconstruction takes only a share of.
+    Microsoft::WRL::ComPtr<ID3D11ComputeShader> laplacianShare;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> gain;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> fit;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> measure;
@@ -114,10 +122,29 @@ inline constexpr StatusMessage kLocalToneMappingFailedStatus{
 inline constexpr unsigned kLocalToneMappingSlot = 10;
 inline constexpr unsigned kLocalToneMappingSamplerSlot = 4;
 
-// Pyramid levels below the base: the exposures blend one level under it, an eighth of a
-// 1440-row frame's size, where RTX Remix blends (its mip 3). A deeper blend lifts small
-// bright areas in dark scenes.
-inline constexpr std::uint32_t kLocalToneMappingLevels = 1;
+// Pyramid levels below the base, at most: Regional Contrast blends the exposures one to three
+// levels under it. One level, an eighth of a 1440-row frame's size, is where RTX Remix blends
+// (its mip 3); past three, halos widen fast while lamps gain little.
+inline constexpr std::uint32_t kLocalToneMappingMaximumLevels = 3;
+
+// Where Regional Contrast blends the exposures: `levels` below the base, the share the
+// coarsest level's reconstruction takes at the level above it, whose own blend has the rest,
+// so the depth moves smoothly from one to three levels, and the exponent on RTX Remix's local
+// contrast boost, which grows alongside. 0% is one whole level without the boost.
+struct LocalToneMappingBlendDepth
+{
+    std::uint32_t levels{1};
+    float share{1.0F};
+    float boost{};
+};
+
+[[nodiscard]] constexpr LocalToneMappingBlendDepth LocalToneMappingDepth(double regionalContrastPercent) noexcept
+{
+    const double contrast = std::clamp(regionalContrastPercent / 100.0, 0.0, 1.0);
+    const std::uint32_t levels = contrast == 0.0 ? 1U : contrast <= 0.5 ? 2U : 3U;
+    // The depth is 1 + 2 * contrast levels; the coarsest level's share is its fraction.
+    return {levels, static_cast<float>(2.0 + 2.0 * contrast - levels), static_cast<float>(contrast)};
+}
 
 // The base's rows at every render size, and the largest guide block the build compiles.
 inline constexpr std::uint32_t kLocalToneMappingBaseRows = 360;

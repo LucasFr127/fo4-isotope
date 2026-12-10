@@ -2,10 +2,10 @@
 // Copyright (c) 2022-2026, NVIDIA CORPORATION. All rights reserved.
 // Upstream: NVIDIAGameWorks/dxvk-remix@7a96c4d300859651656444a0f3d5650a7076a909/src/dxvk/shaders/rtx/pass
 // Local Tone Mapping's double-precision model: the shaders' exposure fusion, step by step.
-// Modification: luminance-only fusion at quarter resolution, the exact inverse of the proxy
+// Modification: luminance-only fusion at quarter resolution, a blend depth between whole
+// levels with boostLocalContrast's factor raised to a power, the exact inverse of the proxy
 // curve, log2 coefficients, a lift that fades out on bright pixels and pull-downs weighted by
-// an HDR display's headroom; see
-// THIRD_PARTY_NOTICES.md.
+// an HDR display's headroom; see THIRD_PARTY_NOTICES.md.
 #pragma once
 
 #include <array>
@@ -62,13 +62,29 @@ struct LocalToneMappingSettings {
     // The stage's middle gray in stops from 0.18: the fusion judges exposures at a proxy
     // exposure that puts it where 0.18 was, while the fades stay where they are.
     double middleGrayEv = 0.0;
+    // How far under and over mid grey a region must sit before each exposure opens for it.
+    double shadowThresholdEv = 1.0;
+    double highlightThresholdEv = 1.25;
+    // Regional Contrast: the blend's depth and boostLocalContrast's share (LocalToneMappingBlendDepth).
+    double regionalContrastPercent = 0.0;
 };
+
+// Where the exposures blend: `levels` below the base, the share of the coarsest level's
+// reconstruction at the level above it, whose own blend has the rest, and the exponent on
+// boostLocalContrast's factor.
+struct LocalToneMappingDepth {
+    int levels = 1;
+    double share = 1.0;
+    double boost = 0.0;
+};
+
+// Regional Contrast's depth: 1 + 2 * contrast levels, contrast running from 0 to 1, and the
+// boost's exponent the same contrast.
+[[nodiscard]] LocalToneMappingDepth LocalToneMappingBlendDepth(double regionalContrastPercent);
 
 struct LocalToneMappingConstants {
     double proxyExposure = 0.75;
     double sigma = 4.0;
-    // Levels below the base where the exposures blend: RTX Remix's mip 3 of the frame.
-    int levels = 1;
     double coefficientEpsilon = 0.1;
     double maxEv = 4.0;
     double darkThreshold = 0.007;
@@ -121,10 +137,22 @@ struct LocalToneMappingFrame {
 // The 4x4 box of RTX Remix's mip kernel, on a half-size grid rounded up.
 [[nodiscard]] LocalToneMappingPlane LocalToneMappingDownsample(const LocalToneMappingPlane &plane);
 
-// Exposure fusion: weighted blend at the coarsest level, then Laplacians back to the base.
+// One texel of a Laplacian level: the coarser fused value upsampled to it, its three
+// exposures, theirs upsampled from the coarser level, and their weights.
+struct LocalToneMappingLaplacianTexelInputs {
+    double accumulated = 0.0;
+    std::array<double, 3> lumas{};
+    std::array<double, 3> coarser{};
+    std::array<double, 3> weights{};
+};
+// One texel's Laplacian blend: RTX Remix's, with boostLocalContrast's factor, the size of each
+// exposure's detail, raised to the power `boost` (0 leaves Remix's default, 1 is its boost).
+[[nodiscard]] double LocalToneMappingLaplacianTexel(const LocalToneMappingLaplacianTexelInputs &texel, double boost);
+// Exposure fusion: weighted blend at the coarsest level, then Laplacians back to the base,
+// the first of them taking the depth's share of the level's own blend.
 [[nodiscard]] LocalToneMappingPlane LocalToneMappingFuse(const LocalToneMappingTriple &exposures,
                                                          const LocalToneMappingTriple &weights,
-                                                         const LocalToneMappingConstants &constants);
+                                                         const LocalToneMappingDepth &depth);
 
 // The fused display value inverted through the proxy, against the base, in stops; a pull-down
 // goes no further than Highlight Exposure.

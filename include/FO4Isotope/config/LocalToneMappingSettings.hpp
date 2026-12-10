@@ -4,10 +4,12 @@
 
 namespace fo4hdr {
 
+// Both exposures stop at the gain's own ±4 EV bound, past which a larger cap changes nothing.
 inline constexpr double kMaximumLocalToneMappingShadowExposureEv{4.0};
-inline constexpr double kMaximumLocalToneMappingHighlightExposureEv{6.0};
+inline constexpr double kMaximumLocalToneMappingHighlightExposureEv{4.0};
 inline constexpr double kMinimumLocalToneMappingMiddleGrayEv{-2.0};
 inline constexpr double kMaximumLocalToneMappingMiddleGrayEv{2.0};
+inline constexpr double kMaximumLocalToneMappingThresholdEv{4.0};
 
 // Exposure fusion in front of the tone mapper. Shadow and Highlight Exposure place the
 // brighter and darker synthetic exposures the fusion chooses between, in stops, and so
@@ -21,6 +23,15 @@ struct LocalToneMappingSettings
     // The scene level the stage leaves as it is, in stops from 0.18, as Unreal's Local
     // Exposure Middle Grey Bias: it brightens what is darker and darkens what is brighter.
     double middleGrayEv{};
+    // How far under and over mid grey, in stops, a region must sit before the shadow or the
+    // highlight exposure opens for it, as Unreal's Local Exposure Shadow and Highlight
+    // Threshold: a frame whose regions all sit nearer keeps its tone.
+    double shadowThresholdEv{1.0};
+    double highlightThresholdEv{1.25};
+    // How deep the exposures blend, and so how much contrast areas tens to hundreds of
+    // pixels wide keep against their surroundings: 0 blends one level below the base, 100
+    // three, with RTX Remix's local contrast boost growing alongside.
+    double regionalContrastPercent{};
     bool operator==(const LocalToneMappingSettings&) const = default;
 };
 

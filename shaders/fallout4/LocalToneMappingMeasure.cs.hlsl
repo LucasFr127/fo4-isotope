@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 // Local Tone Mapping's scene-adaptive brackets. The shadow exposure reaches as far
-// as the darkest 2% of this frame's regions sit beyond the band, a stop and a quarter, under
-// mid grey. The highlight exposure has one reach per tile of base texels: how far the
-// brightest region near the tile sits beyond the band over mid grey, where each tile takes the
-// largest reach round it less the whole cap over twelve tiles of distance, so a lamp opens the
+// as the darkest 2% of this frame's regions sit beyond Shadow Threshold under mid grey. The
+// highlight exposure has one reach per tile of base texels: how far the brightest region near
+// the tile sits beyond Highlight Threshold over mid grey, where each tile takes the largest
+// reach round it less the whole cap over twelve tiles of distance, so a lamp opens the
 // highlight exposure near itself and not across the frame. The settings cap both. The reach
 // the next frame uses follows these measurements with a quarter-second time constant, so a
-// passing flash barely moves it; a frame inside the band fuses three equal exposures and keeps
-// its tone. The shadow reach gives up the stops the game's exposure holds the frame dark, so
-// the stage does not lift a night the ImageSpace's exposure ceiling keeps dark.
+// passing flash barely moves it; a frame inside both thresholds fuses three equal exposures
+// and keeps its tone. The shadow reach gives up the stops the game's exposure holds the frame
+// dark, so the stage does not lift a night the ImageSpace's exposure ceiling keeps dark.
 #include "LocalToneMappingPass.hlsli"
 #include "LocalToneMappingStatistics.hlsli"
 
@@ -44,8 +44,8 @@ float HeldStops(float frameMean, float midGrey)
     return max(StopsUnder(adapted), StopsUnder(own));
 }
 
-// How far the darkest share of the regions sits beyond the band under mid grey, less the
-// stops the game's exposure holds the frame.
+// How far the darkest share of the regions sits beyond Shadow Threshold under mid grey, less
+// the stops the game's exposure holds the frame.
 float MeasureShadowReach(float midGrey)
 {
     uint total = 0u;
@@ -78,7 +78,8 @@ float MeasureShadowReach(float midGrey)
         }
         below += count;
     }
-    const float reach = clamp(-Fo4HdrLocalToneMappingBand - dark, 0.0f, Fo4HdrLocalToneMappingShadowExposureEv);
+    const float reach =
+        clamp(-Fo4HdrLocalToneMappingShadowThresholdEv - dark, 0.0f, Fo4HdrLocalToneMappingShadowExposureEv);
     const float mean = midGrey * sum / max(float(weights), 1.0f);
     return max(reach - HeldStops(mean, midGrey), 0.0f);
 }
@@ -98,7 +99,7 @@ float MeasureHighlightReach(int2 tile, int2 size, float midGrey)
             if (any(other < 0) || any(other >= size))
                 continue;
             const float own = clamp(Fo4HdrLocalToneMappingStops(asfloat(Fo4HdrTiles.Load(int3(other, 0))), midGrey) -
-                Fo4HdrLocalToneMappingBand, 0.0f, cap);
+                Fo4HdrLocalToneMappingHighlightThresholdEv, 0.0f, cap);
             reach = max(reach, own - cap * length(float2(dx, dy)) / float(Fo4HdrLocalToneMappingReachTiles));
         }
     }

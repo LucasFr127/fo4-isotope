@@ -851,7 +851,10 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
     const auto& local = settings.localToneMapping;
     const std::array localInRange{InRange(local.shadowExposureEv, 0.0, kMaximumLocalToneMappingShadowExposureEv),
         InRange(local.highlightExposureEv, 0.0, kMaximumLocalToneMappingHighlightExposureEv),
-        InRange(local.middleGrayEv, kMinimumLocalToneMappingMiddleGrayEv, kMaximumLocalToneMappingMiddleGrayEv)};
+        InRange(local.middleGrayEv, kMinimumLocalToneMappingMiddleGrayEv, kMaximumLocalToneMappingMiddleGrayEv),
+        InRange(local.shadowThresholdEv, 0.0, kMaximumLocalToneMappingThresholdEv),
+        InRange(local.highlightThresholdEv, 0.0, kMaximumLocalToneMappingThresholdEv),
+        InRange(local.regionalContrastPercent, 0.0, 100.0)};
     if (std::ranges::find(localInRange, false) != localInRange.end())
         return HdrSettingsValidationError::localToneMappingOutOfRange;
     return HdrSettingsValidationError::none;

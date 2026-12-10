@@ -57,6 +57,15 @@ double RemixLaplacianBlend(double accumulated, const RemixExposureTriple &lumas,
     return accumulated + laplacian;
 }
 
+double RemixBoostedLaplacianBlend(double accumulated, const RemixExposureTriple &lumas,
+                                  const RemixExposureTriple &coarserLumas, const RemixExposureTriple &weights)
+{
+    RemixExposureTriple boosted{};
+    for (std::size_t k = 0; k < lumas.size(); ++k)
+        boosted[k] = weights[k] * (std::abs(lumas[k] - coarserLumas[k]) + 0.00001);
+    return RemixLaplacianBlend(accumulated, lumas, coarserLumas, boosted);
+}
+
 double RemixGuidedTapWeight(int dx, int dy)
 {
     return std::exp(-0.5 * static_cast<double>(dx * dx + dy * dy) / (0.7 * 0.7));

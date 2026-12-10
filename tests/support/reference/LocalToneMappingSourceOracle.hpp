@@ -31,6 +31,11 @@ using RemixExposureTriple = std::array<double, 3>;
                                          const RemixExposureTriple &coarserLumas,
                                          const RemixExposureTriple &weights);
 
+// blend_laplacian.comp.slang with boostLocalContrast.
+[[nodiscard]] double RemixBoostedLaplacianBlend(double accumulated, const RemixExposureTriple &lumas,
+                                                const RemixExposureTriple &coarserLumas,
+                                                const RemixExposureTriple &weights);
+
 // final_combine.comp.slang's Gaussian weight of a guided-upsampling tap.
 [[nodiscard]] double RemixGuidedTapWeight(int dx, int dy);
 

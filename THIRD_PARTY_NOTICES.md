@@ -309,7 +309,8 @@ Local Tone Mapping's exposure fusion adapts NVIDIA RTX Remix's local tonemapper 
 <https://github.com/NVIDIAGameWorks/dxvk-remix> (NVIDIAGameWorks/dxvk-remix) at commit
 `7a96c4d300859651656444a0f3d5650a7076a909`: the synthetic exposures of
 `luminance.comp.slang`, the exposure weights of `exposure_weight.comp.slang`, the blend
-of `blend.comp.slang`, the Laplacian blend of `blend_laplacian.comp.slang`, the
+of `blend.comp.slang`, the Laplacian blend and its boostLocalContrast weighting of
+`blend_laplacian.comp.slang`, the
 guided-upsampling window and dark-pixel fade of `final_combine.comp.slang`, the mip
 kernel of `generate_mipmap.comp.slang`, the legacy ACES approximation of
 `tonemapping.slangh` and the option defaults of `rtx_local_tone_mapping.h`. Those files

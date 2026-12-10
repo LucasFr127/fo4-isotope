@@ -140,7 +140,7 @@ constexpr std::array<std::span<const std::byte>, fo4hdr::kLocalToneMappingMaximu
     images.statistics = create({fo4hdr::kLocalToneMappingBins, 2U}, DXGI_FORMAT_R32_UINT);
     images.tiles = create(images.tileCount, DXGI_FORMAT_R32_UINT);
     images.brackets = create({images.tileCount[0], images.tileCount[1] + 1U}, DXGI_FORMAT_R32_FLOAT);
-    const auto levels = fo4hdr::kLocalToneMappingLevels + 1U;
+    const auto levels = fo4hdr::kLocalToneMappingMaximumLevels + 1U;
     for (std::uint32_t level = 0; level < levels; ++level)
     {
         images.sizes.push_back(size);
@@ -163,13 +163,14 @@ constexpr std::array<std::span<const std::byte>, fo4hdr::kLocalToneMappingMaximu
 
 struct FusionShaders
 {
-    ComPtr<ID3D11ComputeShader> prepare, downsample, blend, laplacian, gain, fit, measure;
+    ComPtr<ID3D11ComputeShader> prepare, downsample, blend, laplacian, laplacianShare, gain, fit, measure;
 
     explicit FusionShaders(ID3D11Device& device, UINT block = 4) :
         prepare(CreatePrepareShader(device, block)),
         downsample(CreateShader(device, generated::kLocalToneMappingDownsampleCs)),
         blend(CreateShader(device, generated::kLocalToneMappingBlendCs)),
         laplacian(CreateShader(device, generated::kLocalToneMappingLaplacianCs)),
+        laplacianShare(CreateShader(device, generated::kLocalToneMappingLaplacianShareCs)),
         gain(CreateShader(device, generated::kLocalToneMappingGainCs)),
         fit(CreateShader(device, generated::kLocalToneMappingCoefficientsCs)),
         measure(CreateShader(device, generated::kLocalToneMappingMeasureCs))
@@ -177,7 +178,7 @@ struct FusionShaders
     }
 };
 
-// The game's inputs and the pass constants.
+// The game's inputs and the pass constants, with the Regional Contrast they were made at.
 struct FusionInputs
 {
     ID3D11ShaderResourceView* scene;
@@ -185,6 +186,7 @@ struct FusionInputs
     ID3D11ShaderResourceView* tag;
     ID3D11Buffer* imageSpace;
     ID3D11Buffer* constants;
+    double regionalContrastPercent{};
 };
 
 struct ComputePass
@@ -209,7 +211,8 @@ void RunFusion(ID3D11DeviceContext& context, const FusionShaders& shaders, Fusio
 {
     context.CSSetConstantBuffers(0, 1, &inputs.constants);
     context.CSSetConstantBuffers(2, 1, &inputs.imageSpace);
-    const auto levels = images.sizes.size() - 1;
+    const auto depth = LocalToneMappingBlendDepth(inputs.regionalContrastPercent);
+    const auto levels = static_cast<std::size_t>(depth.levels);
     const auto& exposures = images.exposures;
     const auto& weights = images.weights;
     const auto& fused = images.fused;
@@ -234,10 +237,13 @@ void RunFusion(ID3D11DeviceContext& context, const FusionShaders& shaders, Fusio
     RunPass(context, {shaders.blend.Get(), {exposures[levels].srv.Get(), weights[levels].srv.Get()},
         {fused[levels].uav.Get()}, sizes[levels]});
     for (std::size_t level = levels; level > 0; --level)
-        RunPass(context, {shaders.laplacian.Get(),
+    {
+        const bool share = level == levels && depth.share < 1.0;
+        RunPass(context, {share ? shaders.laplacianShare.Get() : shaders.laplacian.Get(),
             {fused[level].srv.Get(), exposures[level - 1].srv.Get(), exposures[level].srv.Get(),
                 weights[level - 1].srv.Get()},
             {fused[level - 1].uav.Get()}, sizes[level - 1]});
+    }
     RunPass(context, {shaders.gain.Get(), {fused[0].srv.Get(), images.base.srv.Get(), inputs.exposure},
         {images.logGain.uav.Get()}, sizes[0]});
     RunPass(context, {shaders.fit.Get(), {images.logGain.srv.Get(), images.base.srv.Get()},
@@ -338,12 +344,17 @@ struct SceneTextures
 [[nodiscard]] ComPtr<ID3D11Buffer> CreatePassConstants(
     ID3D11Device& device, const CpuSettings& settings, float sceneExposure, float reachBlend = 1.0F)
 {
+    const auto depth = LocalToneMappingBlendDepth(settings.regionalContrastPercent);
     const fo4hdr::LocalToneMappingConstants constants{.sceneExposure = sceneExposure,
         .highlightExposureEv = static_cast<float>(settings.highlightExposureEv),
         .shadowExposureEv = static_cast<float>(settings.shadowExposureEv),
         .middleGrayScale = static_cast<float>(std::exp2(settings.middleGrayEv)),
         .reachBlend = reachBlend,
-        .highlightWeight = static_cast<float>(settings.highlightWeight)};
+        .highlightWeight = static_cast<float>(settings.highlightWeight),
+        .shadowThresholdEv = static_cast<float>(settings.shadowThresholdEv),
+        .highlightThresholdEv = static_cast<float>(settings.highlightThresholdEv),
+        .regionalShare = static_cast<float>(depth.share),
+        .contrastBoost = static_cast<float>(depth.boost)};
     return CreateConstantBuffer(device, constants);
 }
 
@@ -370,7 +381,8 @@ void CheckFusionImages(ID3D11DeviceContext& context, FusionImages& images, const
     const auto reach = LocalToneMappingHighlightReach(frame.reach, base.Size(), LocalToneMappingBracketConstants{});
     const auto exposures = LocalToneMappingExposures(base, settings, constants, &reach);
     const auto weights = LocalToneMappingWeights(exposures, constants);
-    const auto fused = LocalToneMappingFuse(exposures, weights, constants);
+    const auto fused =
+        LocalToneMappingFuse(exposures, weights, LocalToneMappingBlendDepth(settings.regionalContrastPercent));
     const auto size = images.sizes[0];
     const auto gpuBase = ReadPlane(context, images.base, size);
     const auto gpuExposures = ReadTexels<Half4>(context, images.exposures[0].texture.Get(), size);
@@ -472,7 +484,7 @@ void VerifyLocalToneMappingPasses(Device& device)
     const auto textures = CreateSceneTextures(gpu, scene);
     const FusionShaders shaders(gpu);
     auto images = CreateFusionImages(gpu, kSceneWidth, kSceneHeight);
-    FO4HDR_WARP_CHECK(images.sizes.size() == 2);
+    FO4HDR_WARP_CHECK(images.sizes.size() == fo4hdr::kLocalToneMappingMaximumLevels + 1U);
     const CpuSettings settings;
     const auto constants = CreatePassConstants(gpu, settings, 1.25F);
     FusionInputs inputs{textures.scene.srv.Get(), textures.exposure.srv.Get(), textures.tag.srv.Get(),
@@ -561,7 +573,29 @@ void VerifyLocalToneMappingBlocks(Device& device)
     RunFusion(context, shaders, images, anchoredInputs);
     CheckFusionImages(context, images, {base, anchored, measured});
     CheckFusionGain(context, images, {AtReach(base, anchored, measured), base});
-    CheckBrackets(context, images, MeasuredReach(base, anchored, &game));
+    auto reach = MeasuredReach(base, anchored, &game);
+    CheckBrackets(context, images, reach);
+
+    // Regional Contrast through every pass, each frame at the reach the one before measured: a
+    // quarter blends two levels, the first at half its share, with a quarter of the boost, and
+    // all of it three whole levels with the whole boost. Each moves the gain well past its
+    // tolerance from the stage without it.
+    for (const double contrast : {25.0, 100.0})
+    {
+        auto regional = settings;
+        regional.regionalContrastPercent = contrast;
+        const auto regionalConstants = CreatePassConstants(gpu, regional, 1.25F);
+        auto regionalInputs = inputs;
+        regionalInputs.constants = regionalConstants.Get();
+        regionalInputs.regionalContrastPercent = contrast;
+        RunFusion(context, shaders, images, regionalInputs);
+        CheckFusionImages(context, images, {base, regional, reach});
+        const auto frame = AtReach(base, regional, reach);
+        CheckFusionGain(context, images, {frame, base});
+        FO4HDR_WARP_CHECK(LargestChange(AtReach(base, settings, reach).logGain.values, frame.logGain.values) > 0.1);
+        reach = MeasuredReach(base, regional, &game);
+        CheckBrackets(context, images, reach);
+    }
 }
 
 // The bracket scene's stops from mid grey: a dark band 2.9 stops under it whose first eight
@@ -596,8 +630,11 @@ template <class Base>
 
 // The measure pass's regions and reach against the model's, and the next frame's exposures
 // taking it: the shadow reach past the setting is capped at it, the highlight reach of 1.05 EV
-// is not. A frame inside the band at a blend of a half then moves the reach halfway to its
-// own closed one, from its own regions alone, and the next frame's exposures take that.
+// is not. A frame inside both thresholds at a blend of a half then moves the reach halfway to
+// its own closed one, from its own regions alone, and the next frame's exposures take that.
+// Thresholds of 0.5 and 2 EV, with both exposures at their caps, move each side's reach by
+// their own difference from the defaults: the shadow reach out by half a stop, the highlight
+// reach in by three quarters.
 void VerifyLocalToneMappingBrackets(Device& device)
 {
     auto& gpu = *device.device.Get();
@@ -640,6 +677,19 @@ void VerifyLocalToneMappingBrackets(Device& device)
     RunFusion(context, shaders, images, inputs);
     CheckFusionImages(context, images, {bandBase, settings, followed});
     CheckFusionGain(context, images, {AtReach(bandBase, settings, followed), bandBase});
+
+    CpuSettings shifted{limits.maxShadowEv, limits.maxHighlightEv};
+    const auto unshifted = MeasuredReach(base, shifted, &game);
+    shifted.shadowThresholdEv = 0.5;
+    shifted.highlightThresholdEv = 2.0;
+    const auto shiftedConstants = CreatePassConstants(gpu, shifted, 1.0F);
+    inputs.scene = textures.scene.srv.Get();
+    inputs.constants = shiftedConstants.Get();
+    RunFusion(context, shaders, images, inputs);
+    const auto moved = MeasuredReach(base, shifted, &game);
+    CheckBrackets(context, images, moved);
+    FO4HDR_WARP_CHECK(std::abs(moved.shadowEv - unshifted.shadowEv - 0.5) < 1.0e-9);
+    FO4HDR_WARP_CHECK(std::abs(LargestMove(unshifted.highlightEv) - LargestMove(moved.highlightEv) - 0.75) < 1.0e-9);
 }
 
 // A scene under a game exposure, and the bounds its measured shadow reach must sit between.
@@ -1095,29 +1145,36 @@ void BenchmarkLocalToneMapping(Device& device)
     const auto textures = CreateSceneTextures(gpu, MakeSyntheticScene());
     const FusionShaders shaders(gpu);
     auto images = CreateFusionImages(gpu, kBenchmarkWidth, kBenchmarkHeight);
-    const auto constants = CreatePassConstants(gpu, CpuSettings{}, 1.0F);
-    FusionInputs inputs{scene.srv.Get(), textures.exposure.srv.Get(), tag.srv.Get(), textures.imageSpace.Get(),
-        constants.Get()};
     BindBenchmarkToneMap(device, state, {toneMap.Get(), scene.srv.Get(), tag.srv.Get(), target.rtv.Get()});
-    PairedGpuTiming timing(device);
-    timing.Measure([&](UINT arm) {
-        ID3D11ShaderResourceView* coefficients{};
-        if (arm == 1)
-        {
-            RunFusion(context, shaders, images, inputs);
-            coefficients = images.coefficients.srv.Get();
-        }
-        context.PSSetShaderResources(kLocalToneMappingSlot, 1, &coefficients);
-        context.Draw(3, 0);
-        ID3D11ShaderResourceView* none{};
-        context.PSSetShaderResources(kLocalToneMappingSlot, 1, &none);
-    });
-    const auto without = timing.Percentiles(0);
-    const auto with = timing.Percentiles(1);
-    std::cout << "Local Tone Mapping 2560x1440 before tone map A: without the stage GPU p50/p95 ms=" << without[0]
-              << '/' << without[1] << ", with its compute passes p50/p95 ms=" << with[0] << '/' << with[1]
-              << ", median difference ms=" << with[0] - without[0]
-              << "; 16 warmups/64 alternating samples. Excludes the rest of the frame; no game FPS claim.\n";
+    // The default, one level, then the deepest blend with the whole boost.
+    for (const double contrast : {0.0, 100.0})
+    {
+        CpuSettings settings;
+        settings.regionalContrastPercent = contrast;
+        const auto constants = CreatePassConstants(gpu, settings, 1.0F);
+        const FusionInputs inputs{scene.srv.Get(), textures.exposure.srv.Get(), tag.srv.Get(),
+            textures.imageSpace.Get(), constants.Get(), contrast};
+        PairedGpuTiming timing(device);
+        timing.Measure([&](UINT arm) {
+            ID3D11ShaderResourceView* coefficients{};
+            if (arm == 1)
+            {
+                RunFusion(context, shaders, images, inputs);
+                coefficients = images.coefficients.srv.Get();
+            }
+            context.PSSetShaderResources(kLocalToneMappingSlot, 1, &coefficients);
+            context.Draw(3, 0);
+            ID3D11ShaderResourceView* none{};
+            context.PSSetShaderResources(kLocalToneMappingSlot, 1, &none);
+        });
+        const auto without = timing.Percentiles(0);
+        const auto with = timing.Percentiles(1);
+        std::cout << "Local Tone Mapping 2560x1440 at Regional Contrast " << contrast
+                  << "% before tone map A: without the stage GPU p50/p95 ms=" << without[0] << '/' << without[1]
+                  << ", with its compute passes p50/p95 ms=" << with[0] << '/' << with[1]
+                  << ", median difference ms=" << with[0] - without[0]
+                  << "; 16 warmups/64 alternating samples. Excludes the rest of the frame; no game FPS claim.\n";
+    }
     context.ClearState();
 }
 

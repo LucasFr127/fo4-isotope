@@ -25,8 +25,6 @@ static const float Fo4HdrLocalToneMappingBinWidth = 0.125f;
 // whose mean is the frame as the game's meter reads it.
 static const uint Fo4HdrLocalToneMappingMeterColumns[10] = {4u, 3u, 3u, 4u, 2u, 2u, 4u, 3u, 3u, 4u};
 static const uint Fo4HdrLocalToneMappingMeterRows[6] = {3u, 2u, 3u, 3u, 2u, 3u};
-// A bracket opens only for regions more than this many stops from mid grey.
-static const float Fo4HdrLocalToneMappingBand = 1.25f;
 // The darkest share of the regions that sets the shadow reach.
 static const float Fo4HdrLocalToneMappingDarkShare = 0.02f;
 

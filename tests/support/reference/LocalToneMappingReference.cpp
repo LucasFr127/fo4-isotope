@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 
 namespace fo4hdr::tests::gpu {
 namespace {
@@ -119,19 +120,27 @@ LocalToneMappingPlane BlendCoarsest(const LocalToneMappingTriple &exposures, con
     return fused;
 }
 
+// A Laplacian level's exposures, the next coarser level's, and its own weights.
+struct PyramidLevel {
+    const LocalToneMappingTriple &fine;
+    const LocalToneMappingTriple &coarse;
+    const LocalToneMappingTriple &fineWeights;
+};
+
 // One level of Laplacian accumulation: the coarser fused value, upsampled, plus the fine
-// level's detail blended by its weights.
-LocalToneMappingPlane AccumulateLevel(const LocalToneMappingPlane &fused, const LocalToneMappingTriple &fine,
-                                      const LocalToneMappingTriple &coarse, const LocalToneMappingTriple &fineWeights)
+// level's detail blended by its weights, each times the size of its detail to the power
+// `boost` (boostLocalContrast at 1).
+LocalToneMappingPlane AccumulateLevel(const LocalToneMappingPlane &fused, const PyramidLevel &level, double boost)
 {
+    const auto &[fine, coarse, fineWeights] = level;
     LocalToneMappingPlane accumulated(fine[0].Size());
     for (int y = 0; y < accumulated.height; ++y) {
         for (int x = 0; x < accumulated.width; ++x) {
             const LocalToneMappingTexel texel{x, y};
             const RemixExposureTriple coarser = {Upsample(coarse[0], texel), Upsample(coarse[1], texel),
                                                  Upsample(coarse[2], texel)};
-            accumulated[texel] = RemixLaplacianBlend(Upsample(fused, texel), TexelTriple(fine, texel), coarser,
-                                                     TexelTriple(fineWeights, texel));
+            accumulated[texel] = LocalToneMappingLaplacianTexel(
+                {Upsample(fused, texel), TexelTriple(fine, texel), coarser, TexelTriple(fineWeights, texel)}, boost);
         }
     }
     return accumulated;
@@ -270,19 +279,44 @@ LocalToneMappingPlane LocalToneMappingDownsample(const LocalToneMappingPlane &pl
 }
 
 
+double LocalToneMappingLaplacianTexel(const LocalToneMappingLaplacianTexelInputs &texel, double boost)
+{
+    auto weights = texel.weights;
+    for (std::size_t k = 0; k < weights.size(); ++k)
+        weights[k] *= std::pow(std::abs(texel.lumas[k] - texel.coarser[k]) + 0.00001, boost);
+    return RemixLaplacianBlend(texel.accumulated, texel.lumas, texel.coarser, weights);
+}
+
+LocalToneMappingDepth LocalToneMappingBlendDepth(double regionalContrastPercent)
+{
+    const double contrast = std::clamp(regionalContrastPercent / 100.0, 0.0, 1.0);
+    const double depth = 1.0 + 2.0 * contrast;
+    const int levels = static_cast<int>(std::ceil(depth));
+    return {levels, depth - (levels - 1), contrast};
+}
+
 LocalToneMappingPlane LocalToneMappingFuse(const LocalToneMappingTriple &exposures,
                                            const LocalToneMappingTriple &weights,
-                                           const LocalToneMappingConstants &constants)
+                                           const LocalToneMappingDepth &depth)
 {
     std::vector<LocalToneMappingTriple> exposurePyramid = {exposures};
     std::vector<LocalToneMappingTriple> weightPyramid = {weights};
-    for (int level = 1; level <= constants.levels; ++level) {
+    for (int level = 1; level <= depth.levels; ++level) {
         exposurePyramid.push_back(Downsample(exposurePyramid.back()));
         weightPyramid.push_back(Downsample(weightPyramid.back()));
     }
     LocalToneMappingPlane fused = BlendCoarsest(exposurePyramid.back(), weightPyramid.back());
-    for (auto level = static_cast<std::size_t>(constants.levels); level > 0; --level)
-        fused = AccumulateLevel(fused, exposurePyramid[level - 1], exposurePyramid[level], weightPyramid[level - 1]);
+    for (auto level = static_cast<std::size_t>(depth.levels); level > 0; --level) {
+        LocalToneMappingPlane rebuilt = AccumulateLevel(
+            fused, {exposurePyramid[level - 1], exposurePyramid[level], weightPyramid[level - 1]}, depth.boost);
+        if (level == static_cast<std::size_t>(depth.levels) && depth.share < 1.0) {
+            // The level's own blend, moved toward the coarser reconstruction by the share.
+            const LocalToneMappingPlane own = BlendCoarsest(exposurePyramid[level - 1], weightPyramid[level - 1]);
+            for (std::size_t i = 0; i < rebuilt.values.size(); ++i)
+                rebuilt.values[i] = own.values[i] + depth.share * (rebuilt.values[i] - own.values[i]);
+        }
+        fused = std::move(rebuilt);
+    }
     return fused;
 }
 
@@ -332,7 +366,8 @@ LocalToneMappingFrame EvaluateLocalToneMapping(const LocalToneMappingPlane &base
 {
     LocalToneMappingFrame frame;
     const LocalToneMappingTriple exposures = LocalToneMappingExposures(base, settings, constants, highlightReach);
-    frame.fused = LocalToneMappingFuse(exposures, LocalToneMappingWeights(exposures, constants), constants);
+    frame.fused = LocalToneMappingFuse(exposures, LocalToneMappingWeights(exposures, constants),
+                                       LocalToneMappingBlendDepth(settings.regionalContrastPercent));
     frame.logGain = LocalToneMappingLogGain(base, frame.fused, settings, constants);
     frame.coefficients = LocalToneMappingFit(base, frame.logGain, constants);
     return frame;

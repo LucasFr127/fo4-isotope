@@ -17,12 +17,10 @@ struct LocalToneMappingBracketConstants {
     double binWidth = 0.125;
     // The stage's mid grey, which LocalToneMappingMidGrey takes from the game's exposure.
     double midGrey = 0.18;
-    // A bracket opens only for regions more than this many stops from mid grey.
-    double band = 1.25;
     // The darkest share of the regions that sets the shadow reach.
     double darkShare = 0.02;
     double maxShadowEv = 4.0;
-    double maxHighlightEv = 6.0;
+    double maxHighlightEv = 4.0;
     // Seconds over which the reach follows its measurements.
     double reachSeconds = 0.25;
     // The side of a tile in base texels, and the tiles over which a tile's highlight reach

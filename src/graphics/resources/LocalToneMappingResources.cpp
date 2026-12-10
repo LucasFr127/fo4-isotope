@@ -50,7 +50,7 @@ using Microsoft::WRL::ComPtr;
     auto* device = resources.device.Get();
     const auto base = Divided(resources.scene, resources.block);
     const auto tiles = Divided(base, kLocalToneMappingTileTexels);
-    constexpr auto levels = kLocalToneMappingLevels + 1U;
+    constexpr auto levels = kLocalToneMappingMaximumLevels + 1U;
     resources.exposures.resize(levels);
     resources.weights.resize(levels);
     resources.fused.resize(levels);
@@ -95,6 +95,7 @@ constexpr LocalShader kShaders[]{
     {generated::kLocalToneMappingDownsampleCs, &LocalToneMappingResources::downsample},
     {generated::kLocalToneMappingBlendCs, &LocalToneMappingResources::blend},
     {generated::kLocalToneMappingLaplacianCs, &LocalToneMappingResources::laplacian},
+    {generated::kLocalToneMappingLaplacianShareCs, &LocalToneMappingResources::laplacianShare},
     {generated::kLocalToneMappingGainCs, &LocalToneMappingResources::gain},
     {generated::kLocalToneMappingCoefficientsCs, &LocalToneMappingResources::fit},
     {generated::kLocalToneMappingMeasureCs, &LocalToneMappingResources::measure}};
