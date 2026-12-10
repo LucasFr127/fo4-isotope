@@ -207,6 +207,11 @@ void CheckRevertLeavingSigmoid(Device& device)
     fixture.CommitSdrDraft(reverted);
     FO4HDR_WARP_CHECK(g_replacements.configurationKey.mode == 3U && ReplacementSetMatchesConfiguration());
     FO4HDR_WARP_CHECK(!SettingsCommitRequested() && SettingsHoldDraft(g_activeSettings, reverted));
+    // Only the Present thread can report that hold to the menu.
+    const auto menu = PresentationSettingsMenuRenderer();
+    FO4HDR_WARP_CHECK(menu.draftApplied(reverted));
+    g_observedPresentThread.store(GetCurrentThreadId() + 1U, std::memory_order_release);
+    FO4HDR_WARP_CHECK(!menu.draftApplied(reverted));
 }
 
 // flim runs per pixel in mode 7 and queues no table.

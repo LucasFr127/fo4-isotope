@@ -175,6 +175,8 @@ void RefreshSettingsView(SettingsMenuView& view) noexcept
 
 bool SettingsDraftApplied(const HdrSettings& draft) noexcept
 {
+    // Present-thread state is read only from that thread; elsewhere the menu edits nothing.
+    if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return false;
     if (!HdrOperatorActive() && !g_sdrModeActive.load(std::memory_order_acquire))
         return true;
     return !g_lutPending && SettingsHoldDraft(g_activeSettings, draft);
