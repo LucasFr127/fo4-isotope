@@ -52,10 +52,10 @@ namespace fo4hdr {
 // Per-context bookkeeping: these opaque keys are never dereferenced or
 // owned. The caller must keep the API object alive for its Begin/End scope.
 // Open occlusion/predicate scopes disable optional owned GPU work until End,
-// or until they have stayed open across openPresentLimit presenting Presents:
-// a query released while open never ends. Unknown state lasts only until the
-// next presenting Present; final output is never gated, so a stale key cannot
-// cause black.
+// or until the presenting Present after the openPresentLimit that follow their
+// last Begin: a query released while open never ends. Unknown state lasts only
+// until the next presenting Present; final output is never gated, so a stale key
+// cannot cause black.
 struct ContextQuerySafety
 {
     static constexpr std::size_t capacity = 32;
