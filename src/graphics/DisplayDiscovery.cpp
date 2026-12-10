@@ -176,12 +176,13 @@ struct DisplayOutputSearch
         return true;
     }
 
-    bool Publish() noexcept
+    bool Publish(HMONITOR monitor) noexcept
     {
         if (!candidate.known || !g_displayFactory->IsCurrent()) return false;
         ReadDisplayConfiguration(candidate);
         if (!g_displayFactory->IsCurrent()) return false;
         g_displayCapabilities = candidate;
+        g_displayDiscoveryMonitor = monitor;
         g_displayRetryAfter = 0;
         return true;
     }
@@ -189,7 +190,9 @@ struct DisplayOutputSearch
 
 bool CachedDisplayMatches(HMONITOR monitor, bool factoryCurrent) noexcept
 {
-    return factoryCurrent && monitor == g_displayDiscoveryMonitor && g_displayCapabilities.known;
+    // A pending retry means the capabilities predate the last read, which failed.
+    return factoryCurrent && g_displayRetryAfter == 0 && monitor == g_displayDiscoveryMonitor &&
+        g_displayCapabilities.known;
 }
 
 bool RefreshDisplayFactory(bool factoryCurrent) noexcept
@@ -199,30 +202,31 @@ bool RefreshDisplayFactory(bool factoryCurrent) noexcept
     return SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&g_displayFactory)));
 }
 
-bool BeginDisplayDiscovery(HMONITOR monitor, bool factoryCurrent) noexcept
+[[nodiscard]] bool ReadDisplayCapabilities(HWND window, HMONITOR monitor, bool factoryCurrent) noexcept
 {
-    g_displayCapabilities = {};
-    const auto now = GetTickCount64();
-    if (now < g_displayRetryAfter) return false;
-    g_displayRetryAfter = now + 1000;
-    g_displayDiscoveryMonitor = monitor;
     if (!RefreshDisplayFactory(factoryCurrent)) return false;
-    return true;
-}
-
-[[nodiscard]] bool DiscoverDisplayCapabilities(HWND window) noexcept
-{
-    const auto monitor = window ? MonitorFromWindow(window, MONITOR_DEFAULTTONULL) : nullptr;
-    const bool factoryCurrent = g_displayFactory && g_displayFactory->IsCurrent();
-    if (CachedDisplayMatches(monitor, factoryCurrent)) return true;
-    if (!BeginDisplayDiscovery(monitor, factoryCurrent)) return false;
     DisplayOutputSearch search;
     if (monitor == nullptr || !GetWindowRect(window, &search.bounds)) return false;
     const auto consider = [&search](const ComPtr<IDXGIOutput>& output) noexcept {
         return search.ConsiderOutput(output);
     };
-    if (!VisitOutputs(*g_displayFactory.Get(), consider)) return false;
-    return search.Publish();
+    return VisitOutputs(*g_displayFactory.Get(), consider) && search.Publish(monitor);
+}
+
+// A failed read keeps the last capabilities until its retry a second later, so one
+// transient failure does not take the display away and give it back; a second clears them.
+[[nodiscard]] bool DiscoverDisplayCapabilities(HWND window) noexcept
+{
+    const auto monitor = window ? MonitorFromWindow(window, MONITOR_DEFAULTTONULL) : nullptr;
+    const bool factoryCurrent = g_displayFactory && g_displayFactory->IsCurrent();
+    if (CachedDisplayMatches(monitor, factoryCurrent)) return true;
+    const auto now = GetTickCount64();
+    if (now < g_displayRetryAfter) return g_displayCapabilities.known;
+    const bool retry = g_displayRetryAfter != 0;
+    g_displayRetryAfter = now + 1000;
+    if (ReadDisplayCapabilities(window, monitor, factoryCurrent)) return true;
+    if (retry) g_displayCapabilities = {};
+    return g_displayCapabilities.known;
 }
 
 }  // namespace
