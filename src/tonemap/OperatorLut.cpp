@@ -1115,6 +1115,9 @@ std::uint32_t OperatorLutBakeThreadCount() noexcept
     return std::clamp(std::thread::hardware_concurrency() / 4U, 1U, 4U);
 }
 
+// OperatorLut.hlsli hard-codes the SDR tables' offset for a 100-nit white.
+static_assert(kOpenDrtSdrPeakNits == 100.0 && kSpektrafilmSdrPeakNits == 100.0);
+
 double OperatorLutValueOffset(
     ProductionToneMapperAlgorithm algorithm, OperatorLutTarget target) noexcept
 {
