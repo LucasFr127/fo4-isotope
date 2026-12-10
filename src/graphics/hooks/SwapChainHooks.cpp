@@ -84,7 +84,8 @@ struct SwapChainResize
             !EnsureWideGamutResources(swapChain, g_rendererDevice.activeDevice, g_rendererDevice.activeContext);
     }
 
-    void RebuildHdrResources() const
+    // BeginOwnedResize cleared the presentation size; it follows the new buffers on success.
+    void ReadResizedDimensions() const
     {
         DXGI_SWAP_CHAIN_DESC actual{};
         if (SUCCEEDED(swapChain->GetDesc(&actual)))
@@ -92,8 +93,22 @@ struct SwapChainResize
             g_presentation.width = actual.BufferDesc.Width;
             g_presentation.height = actual.BufferDesc.Height;
         }
+    }
+
+    void RebuildHdrResources() const
+    {
+        ReadResizedDimensions();
         if (ResourceRebuildFailed())
             RecordProductionResourceFailure(swapChain);
+    }
+
+    // SDR and hosted chains keep the game's format, but the stages that check their draws
+    // against the presentation size still need the new one.
+    HRESULT ResizeGameFormat() const
+    {
+        const auto result = ForwardOriginal();
+        if (SUCCEEDED(result)) ReadResizedDimensions();
+        return result;
     }
 
     HRESULT ResizeHdr() const
@@ -146,7 +161,7 @@ struct SwapChainResize
                 swapChain, bufferCount, width, height, format, flags);
         if (!record->ownsRendererClaim) return ForwardOriginal();
         BeginOwnedResize();
-        if (!HdrResizeRequested()) return Complete(ForwardOriginal());
+        if (!HdrResizeRequested()) return Complete(ResizeGameFormat());
         return Complete(ResizeHdr());
     }
 };

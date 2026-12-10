@@ -245,6 +245,7 @@ ComPtr<ID3D11InfoQueue> VerifyRejectedPresentationView(Device& device, Texture& 
 void VerifyDirectPresentation(Device& device)
 {
     VerifyPresentationResize(device);
+    VerifySdrPresentationResize(device);
     constexpr UINT width = 37, height = 19;
     const auto shader = CreatePresentationShaders(*device.device.Get());
     const auto referenceShader = CreateShader(*device.device.Get(), fo4hdr::generated::test::kLayerEvaluationCs);

@@ -99,6 +99,7 @@ void VerifyDirectPresentation(Device& device);
 void VerifyPublicPresentationOutput(Device& device);
 
 void VerifyPresentationResize(Device& device);
+void VerifySdrPresentationResize(Device& device);
 void VerifyLoadedModuleExports();
 void VerifyHdrCandidateRejection(Device& device);
 

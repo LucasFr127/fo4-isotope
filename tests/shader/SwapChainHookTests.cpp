@@ -8,6 +8,7 @@
 #include "LiveSettings.hpp"
 #include "RendererLifetime.hpp"
 #include "GraphicsDiagnostics.hpp"
+#include "resources/PresentationResources.hpp"
 
 #include <algorithm>
 #include <array>
@@ -174,6 +175,40 @@ void VerifyPresentationResize(Device& device)
     DXGI_SWAP_CHAIN_DESC recovered{};
     CheckHresult(base->GetDesc(&recovered), "Read recovered resize descriptor");
     FO4HDR_WARP_CHECK(recovered.BufferCount == 8);
+    CheckDebugMessages(device);
+}
+
+// An SDR or hosted chain keeps the game's format through a resize, and the presentation size,
+// which Local Tone Mapping checks its draws against, follows the new buffers; a resize that
+// fails publishes no size.
+void VerifySdrPresentationResize(Device& device)
+{
+    constexpr UINT width = 37, height = 19, resizedWidth = 41, resizedHeight = 23;
+    PresentationWindow window;
+    auto chain = CreatePresentationChain(device, window.handle, width, height);
+    ComPtr<IDXGISwapChain> base;
+    CheckHresult(chain.As(&base), "Get base SDR resize interface");
+    PresentationResizeHookScope scope(base.Get());
+    scope.record.developerHdrDescriptor = false;
+    g_presentation.width = width;
+    g_presentation.height = height;
+    CheckHresult(HookResizeBuffers(base.Get(), 0, resizedWidth, resizedHeight,
+        DXGI_FORMAT_R8G8B8A8_UNORM, 0), "Resize an SDR chain through the hook");
+    DXGI_SWAP_CHAIN_DESC actual{};
+    CheckHresult(base->GetDesc(&actual), "Read SDR resize descriptor");
+    FO4HDR_WARP_CHECK(actual.BufferDesc.Format == DXGI_FORMAT_R8G8B8A8_UNORM);
+    FO4HDR_WARP_CHECK(g_presentation.width == resizedWidth && g_presentation.height == resizedHeight);
+    auto retained = GetPresentationBuffer(device, *chain.Get());
+    ComPtr<ID3D11InfoQueue> diagnostics;
+    (void)device.device.As(&diagnostics);
+    CheckDebugMessages(device);
+    FO4HDR_WARP_CHECK(FAILED(HookResizeBuffers(base.Get(), 0, width, height, DXGI_FORMAT_UNKNOWN, 0)));
+    FO4HDR_WARP_CHECK(g_presentation.width == 0 && g_presentation.height == 0);
+    if (diagnostics) diagnostics->ClearStoredMessages();
+    retained = {};
+    CheckHresult(HookResizeBuffers(base.Get(), 0, width, height, DXGI_FORMAT_UNKNOWN, 0),
+        "Recover SDR resize after releasing buffer references");
+    FO4HDR_WARP_CHECK(g_presentation.width == width && g_presentation.height == height);
     CheckDebugMessages(device);
 }
 
