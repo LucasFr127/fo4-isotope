@@ -49,8 +49,12 @@ struct Worst
 // The largest absolute difference between matching values.
 [[nodiscard]] double LargestChange(const std::vector<double>& before, const std::vector<double>& after);
 
-// The reach a frame's own regions measure, each capped by its setting.
-[[nodiscard]] LocalToneMappingBrackets MeasuredReach(const LocalToneMappingPlane& base, const CpuSettings& settings = {});
+// What the scenes' tone map takes its exposure from, at an Exposure EV multiplier.
+[[nodiscard]] LocalToneMappingGameExposure SceneGame(float sceneExposure, float measured = kMeasuredExposure);
+// The reach a frame's own regions measure, each capped by its setting; given the game's
+// exposure, the shadow reach less the stops it holds the frame.
+[[nodiscard]] LocalToneMappingBrackets MeasuredReach(const LocalToneMappingPlane& base,
+    const CpuSettings& settings = {}, const LocalToneMappingGameExposure* game = nullptr);
 // The reach before the first measurement: as far as the settings allow, everywhere.
 [[nodiscard]] LocalToneMappingBrackets FullReach(const LocalToneMappingPlane& base);
 // A frame at a reach, each exposure capped by its setting.
@@ -58,7 +62,8 @@ struct Worst
     const LocalToneMappingPlane& base, const CpuSettings& settings, const LocalToneMappingBrackets& reach);
 
 // The tone map's bounded exposure times the scene exposure, in the shader's precision.
-[[nodiscard]] double GameExposure(float sceneExposure);
+[[nodiscard]] double GameExposure(const LocalToneMappingGameExposure& game);
+[[nodiscard]] double GameExposure(float sceneExposure, float measured = kMeasuredExposure);
 
 [[nodiscard]] Texture CreatePixels(ID3D11Device& device, const Pixels& pixels);
 

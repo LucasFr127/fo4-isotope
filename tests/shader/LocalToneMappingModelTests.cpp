@@ -301,6 +301,73 @@ void CheckReachAverage()
     FO4HDR_WARP_CHECK(followed < 0.06 && instant > 0.15);
 }
 
+// The held stops of a flat frame at `level` under a game exposure.
+[[nodiscard]] double HeldAt(double level, const LocalToneMappingGameExposure& game)
+{
+    const LocalToneMappingBracketConstants constants;
+    const auto regions = LocalToneMappingRecordRegions(LocalToneMappingPlane({8, 8}, level), constants);
+    return LocalToneMappingHeldStops(regions, game, constants);
+}
+
+// The stops the game's exposure holds a frame under the stage's mid grey: by its adapted
+// luminance once the exposure meets its ceiling, and by the frame's own mean at once. The
+// flat frames sit inside their eighth-stop bins, whose centres their own reading uses.
+void CheckHeldStops()
+{
+    // Just over mid grey: its bin's centre is 0.0625 stops over, so its own reading holds nothing.
+    const double grey = 0.18 * std::exp2(0.06);
+    // An exposure inside its bounds holds nothing, to rounding.
+    FO4HDR_WARP_CHECK(HeldAt(grey, {}) < 1.0e-12);
+    // The adapted reading: Middle Gray 0.18 over a measured 0.01 asks for more than the ceiling of 4.
+    const double adapted = std::log2(0.18 / ((0.00100000005 + 0.01) * 4.0));
+    FO4HDR_WARP_CHECK(std::abs(HeldAt(grey, {0.01, 0.18, 0.25, 4.0}) - adapted) < 1.0e-12 && adapted > 2.0);
+    // The frame's own reading while the game's is still at mid grey: 2.55 stops under falls in
+    // the bin whose centre is 2.5625 under.
+    FO4HDR_WARP_CHECK(std::abs(HeldAt(0.18 * std::exp2(-2.55), {}) - 2.5625) < 1.0e-9);
+    // Exposure EV is not the game's: of a frame whose bin sits 1.0625 stops under, it explains a stop.
+    FO4HDR_WARP_CHECK(std::abs(HeldAt(0.18 * std::exp2(-1.05), {0.25, 0.18, 0.25, 4.0, 0.5}) - 0.0625) < 1.0e-9);
+    FO4HDR_WARP_CHECK(std::abs(HeldAt(0.18 * std::exp2(-1.05), {}) - 1.0625) < 1.0e-9);
+    // A Middle Gray over the stage's: a frame the ceiling leaves over 0.18 is not held. One
+    // under it: an exposure inside its bounds holds nothing, though the frame sits under 0.18.
+    FO4HDR_WARP_CHECK(HeldAt(0.3, {0.1, 0.625, 0.5, 3.0}) == 0.0);
+    FO4HDR_WARP_CHECK(HeldAt(0.12 * std::exp2(0.02), {0.06, 0.12, 1.5, 3.5}) < 1.0e-12);
+    // A Middle Gray of 30 with a Max under its Min pins the exposure at the Max, not the Min.
+    const double pinned = std::log2(0.18 / ((0.00100000005 + 0.1) * 0.3));
+    FO4HDR_WARP_CHECK(std::abs(HeldAt(grey, {0.1, 30.0, 1.0, 0.3}) - pinned) < 1.0e-12 && pinned > 2.5);
+    // A ceiling the tone map could not use holds nothing by the adapted reading; one that is
+    // not a number leaves the exposure inside its other bound.
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    for (const double ceiling : {0.0, -1.0, nan})
+        FO4HDR_WARP_CHECK(HeldAt(grey, {0.01, 0.18, 0.25, ceiling}) < 1.0e-12);
+    FO4HDR_WARP_CHECK(HeldAt(grey, {nan, 0.18, 0.25, 4.0}) == 0.0 && HeldAt(grey, {0.01, 0.0, 0.25, 4.0}) == 0.0);
+    // A Middle Gray that is not a number: the shader's min and clamp take 0.18 and the Min.
+    const double floored = std::log2(0.18 / ((0.00100000005 + 0.25) * 0.25));
+    FO4HDR_WARP_CHECK(std::abs(HeldAt(grey, {0.25, nan, 0.25, 4.0}) - floored) < 1.0e-12);
+}
+
+// The held stops come off the shadow reach after its setting's cap, and leave the highlight
+// reach. A night 2.5 stops under mid grey then stays as dark, where the stage otherwise lifts
+// it more than half a stop, and a lamp in it is still pulled down.
+void CheckExposureCeiling()
+{
+    const CpuSettings settings;
+    const LocalToneMappingBracketConstants constants;
+    const auto black = LocalToneMappingRecordRegions(LocalToneMappingPlane({8, 8}), constants);
+    FO4HDR_WARP_CHECK(LocalToneMappingMeasure(black, settings, constants, 0.5).shadowEv == 1.5);
+    FO4HDR_WARP_CHECK(LocalToneMappingMeasure(black, settings, constants, 3.0).shadowEv == 0.0);
+
+    LocalToneMappingPlane night({640, 360}, 0.18 * std::exp2(-2.5));
+    Fill(night, {300, 170, 310, 180}, 3.8);
+    const LocalToneMappingGameExposure game;
+    const auto free = MeasuredReach(night, settings);
+    const auto held = MeasuredReach(night, settings, &game);
+    FO4HDR_WARP_CHECK(held.shadowEv == 0.0 && held.highlightEv.values == free.highlightEv.values);
+    const double lifted = AtReach(night, settings, free).logGain.At({8, 8});
+    const auto kept = AtReach(night, settings, held).logGain;
+    FO4HDR_WARP_CHECK(lifted > 0.5 && std::abs(kept.At({8, 8})) < 1.0e-3);
+    FO4HDR_WARP_CHECK(kept.At({305, 175}) < -0.25);
+}
+
 // All of each pull-down applies in SDR and up to a stop of HDR headroom over 203 nits, none
 // from 1000 nits, scaled in stops between; a peak that is not a positive number keeps it all.
 void CheckHighlightWeight()
@@ -361,6 +428,8 @@ void VerifyLocalToneMappingModel()
     CheckLowRangeFrames();
     CheckLocalReach();
     CheckReachAverage();
+    CheckHeldStops();
+    CheckExposureCeiling();
     CheckHighlightWeight();
     CheckHeadroomPullDowns();
 }

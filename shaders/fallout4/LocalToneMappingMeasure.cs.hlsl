@@ -7,7 +7,8 @@
 // highlight exposure near itself and not across the frame. The settings cap both. The reach
 // the next frame uses follows these measurements with a quarter-second time constant, so a
 // passing flash barely moves it; a frame inside the band fuses three equal exposures and keeps
-// its tone.
+// its tone. The shadow reach gives up the stops the game's exposure holds the frame dark, so
+// the stage does not lift a night the ImageSpace's exposure ceiling keeps dark.
 #include "LocalToneMappingPass.hlsli"
 #include "LocalToneMappingStatistics.hlsli"
 
@@ -17,14 +18,54 @@ Texture2D<uint> Fo4HdrTiles : register(t1);
 // The highlight reach of each tile, then one more row whose first texel holds the shadow
 // reach; read and written here.
 RWTexture2D<float> Fo4HdrBrackets : register(u0);
+// The tone map's 1x1 measured luminance and ImageSpace exposure bounds, as the guide pass
+// reads them.
+Texture2D<float4> Fo4HdrMeasuredExposure : register(t2);
 
-// How far the darkest share of the regions sits beyond the band under mid grey.
+cbuffer Fo4HdrGameExposureConstants : register(b2)
+{
+    float4 Fo4HdrUnusedGameConstants;
+    float4 Fo4HdrExposureBounds;
+}
+
+// Stops under a grey, or 0 when they are not a positive finite number.
+float StopsUnder(float stops)
+{
+    return Fo4HdrLocalToneMappingFinite(stops) ? max(stops, 0.0f) : 0.0f;
+}
+
+// The stops the game's exposure holds a frame of this mean under the stage's mid grey, or
+// under the ImageSpace's Middle Gray where that is lower, so an exposure the game aims lower
+// on purpose holds nothing. The larger of two readings: the game's adapted luminance through
+// its bounded exposure, which is 0 until the exposure meets a bound, and the frame's own
+// mean, which shows a dark frame at once while the game's eye is still adapting to it.
+// Exposure EV is Isotope's own and holds nothing.
+float HeldStops(float frameMean)
+{
+    const float measured = 0.00100000005f + Fo4HdrMeasuredExposure.Load(int3(0, 0, 0)).x;
+    const float exposure = clamp(Fo4HdrExposureBounds.z / measured, Fo4HdrExposureBounds.y, Fo4HdrExposureBounds.x);
+    const float grey = min(Fo4HdrExposureBounds.z, Fo4HdrLocalToneMappingMidGrey);
+    const float adapted = log2(grey / (measured * exposure));
+    const float own = log2(grey * Fo4HdrLocalToneMappingSceneExposure /
+        max(frameMean, Fo4HdrLocalToneMappingLogFloor));
+    return max(StopsUnder(adapted), StopsUnder(own));
+}
+
+// How far the darkest share of the regions sits beyond the band under mid grey, less the
+// stops the game's exposure holds the frame.
 float MeasureShadowReach()
 {
     uint total = 0u;
+    // The regions' luminance over mid grey, each at its bin's centre.
+    float sum = 0.0f;
     [loop]
     for (uint bin = 0u; bin < Fo4HdrLocalToneMappingBins; ++bin)
-        total += Fo4HdrStatistics.Load(int3(bin, 0, 0));
+    {
+        const uint regions = Fo4HdrStatistics.Load(int3(bin, 0, 0));
+        total += regions;
+        sum += float(regions) *
+            exp2(Fo4HdrLocalToneMappingBinLow + (float(bin) + 0.5f) * Fo4HdrLocalToneMappingBinWidth);
+    }
     // The darkest share's upper edge, interpolated within its bin.
     const float target = Fo4HdrLocalToneMappingDarkShare * float(total);
     float dark = Fo4HdrLocalToneMappingBinLow + float(Fo4HdrLocalToneMappingBins) * Fo4HdrLocalToneMappingBinWidth;
@@ -41,7 +82,9 @@ float MeasureShadowReach()
         }
         below += count;
     }
-    return clamp(-Fo4HdrLocalToneMappingBand - dark, 0.0f, Fo4HdrLocalToneMappingShadowExposureEv);
+    const float reach = clamp(-Fo4HdrLocalToneMappingBand - dark, 0.0f, Fo4HdrLocalToneMappingShadowExposureEv);
+    const float mean = Fo4HdrLocalToneMappingMidGrey * sum / max(float(total), 1.0f);
+    return max(reach - HeldStops(mean), 0.0f);
 }
 
 // The largest highlight reach round a tile, each less the cap over the cone's radius.

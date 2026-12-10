@@ -186,7 +186,9 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
         auto* sampler = sentinelSampler.Get();
         device.context->PSSetShaderResources(kLocalToneMappingSlot, 1, &view);
         device.context->PSSetSamplers(kLocalToneMappingSamplerSlot, 1, &sampler);
-        device.context->CSSetShaderResources(0, 1, &view);
+        // Every compute input the passes bind: t0 to t3.
+        const std::array<ID3D11ShaderResourceView*, 4> views{view, view, view, view};
+        device.context->CSSetShaderResources(0, static_cast<UINT>(views.size()), views.data());
         auto* constants = computeConstants.Get();
         device.context->CSSetConstantBuffers(0, 1, &constants);
         auto* range = computeRange.Get();
@@ -197,13 +199,18 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
 
     void CheckSentinels()
     {
-        ComPtr<ID3D11ShaderResourceView> view, computeView;
+        ComPtr<ID3D11ShaderResourceView> view;
         ComPtr<ID3D11SamplerState> sampler;
         device.context->PSGetShaderResources(kLocalToneMappingSlot, 1, &view);
         device.context->PSGetSamplers(kLocalToneMappingSamplerSlot, 1, &sampler);
-        device.context->CSGetShaderResources(0, 1, &computeView);
         FO4HDR_WARP_CHECK(view.Get() == sentinel.srv.Get() && sampler.Get() == sentinelSampler.Get());
-        FO4HDR_WARP_CHECK(computeView.Get() == sentinel.srv.Get());
+        std::array<ID3D11ShaderResourceView*, 4> computeViews{};
+        device.context->CSGetShaderResources(0, static_cast<UINT>(computeViews.size()), computeViews.data());
+        for (auto* bound : computeViews)
+        {
+            FO4HDR_WARP_CHECK(bound == sentinel.srv.Get());
+            if (bound) bound->Release();
+        }
         ComPtr<ID3D11Buffer> constants, range;
         UINT first{};
         UINT count{};
@@ -335,7 +342,8 @@ void CheckReachRestart(LocalToneMappingDrawFixture& fixture, double measuredHigh
 void VerifyLocalToneMappingDraw(Device& device)
 {
     const auto full = DrawGains(FullReach(DrawBase()));
-    const auto reach = MeasuredReach(DrawBase(), kDrawSettings);
+    const auto game = SceneGame(1.0F);
+    const auto reach = MeasuredReach(DrawBase(), kDrawSettings, &game);
     const auto measured = DrawGains(reach);
     // Each draw's gains tell the full reach from a closed one. At the default 1000-nit peak
     // the display keeps no pull-down and this scene's shadows reach their cap either way, so

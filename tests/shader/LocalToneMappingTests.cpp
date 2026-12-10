@@ -37,10 +37,18 @@ double LargestChange(const std::vector<double>& before, const std::vector<double
     return largest;
 }
 
-LocalToneMappingBrackets MeasuredReach(const LocalToneMappingPlane& base, const CpuSettings& settings)
+LocalToneMappingGameExposure SceneGame(float sceneExposure, float measured)
+{
+    return {measured, kExposureBounds.blue, kExposureBounds.green, kExposureBounds.red, sceneExposure};
+}
+
+LocalToneMappingBrackets MeasuredReach(
+    const LocalToneMappingPlane& base, const CpuSettings& settings, const LocalToneMappingGameExposure* game)
 {
     const LocalToneMappingBracketConstants constants;
-    return LocalToneMappingMeasure(LocalToneMappingRecordRegions(base, constants), settings, constants);
+    const auto regions = LocalToneMappingRecordRegions(base, constants);
+    const double held = game ? LocalToneMappingHeldStops(regions, *game, constants) : 0.0;
+    return LocalToneMappingMeasure(regions, settings, constants, held);
 }
 
 LocalToneMappingBrackets FullReach(const LocalToneMappingPlane& base)
@@ -55,11 +63,19 @@ LocalToneMappingFrame AtReach(
     return EvaluateLocalToneMappingAtReach(base, settings, reach, CpuConstants{});
 }
 
-double GameExposure(float sceneExposure)
+double GameExposure(const LocalToneMappingGameExposure& game)
 {
-    const float exposure = std::clamp(kExposureBounds.blue / (0.00100000005F + kMeasuredExposure),
-        kExposureBounds.green, kExposureBounds.red);
-    return static_cast<double>(exposure * sceneExposure);
+    // HLSL's clamp: the Max wins over a larger Min.
+    const float unbounded =
+        static_cast<float>(game.middleGrey) / (0.00100000005F + static_cast<float>(game.measured));
+    const float exposure =
+        std::fmin(std::fmax(unbounded, static_cast<float>(game.minimum)), static_cast<float>(game.maximum));
+    return static_cast<double>(exposure * static_cast<float>(game.sceneExposure));
+}
+
+double GameExposure(float sceneExposure, float measured)
+{
+    return GameExposure(SceneGame(sceneExposure, measured));
 }
 
 Texture CreatePixels(ID3D11Device& device, const Pixels& pixels)
@@ -217,7 +233,7 @@ void RunFusion(ID3D11DeviceContext& context, const FusionShaders& shaders, Fusio
         {images.logGain.uav.Get()}, sizes[0]});
     RunPass(context, {shaders.fit.Get(), {images.logGain.srv.Get(), images.base.srv.Get()},
         {images.coefficients.uav.Get()}, sizes[0]});
-    RunPass(context, {shaders.measure.Get(), {images.statistics.srv.Get(), images.tiles.srv.Get()},
+    RunPass(context, {shaders.measure.Get(), {images.statistics.srv.Get(), images.tiles.srv.Get(), inputs.exposure},
         {images.brackets.uav.Get()}, {images.tileCount[0], images.tileCount[1] + 1U}});
     RunPass(context, {});
     images.measured = true;
@@ -289,8 +305,10 @@ struct SceneTextures
     ComPtr<ID3D11Buffer> imageSpace;
 };
 
-[[nodiscard]] SceneTextures CreateSceneTextures(ID3D11Device& device, const SyntheticScene& scene)
+[[nodiscard]] SceneTextures CreateSceneTextures(
+    ID3D11Device& device, const SyntheticScene& scene, const LocalToneMappingGameExposure& game = SceneGame(1.0F))
 {
+    const auto measuredExposure = static_cast<float>(game.measured);
     SceneTextures textures;
     const D3D11_SUBRESOURCE_DATA pixels{scene.pixels.data(), kSceneWidth * sizeof(Float4), 0};
     textures.scene = CreateSizedTexture(device,
@@ -298,11 +316,12 @@ struct SceneTextures
     const D3D11_SUBRESOURCE_DATA tags{scene.tags.data(), kSceneWidth * sizeof(std::uint32_t), 0};
     textures.tag = CreateSizedTexture(device,
         {kSceneWidth, kSceneHeight, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_BIND_SHADER_RESOURCE, &tags});
-    const D3D11_SUBRESOURCE_DATA measured{&kMeasuredExposure, sizeof(float), 0};
+    const D3D11_SUBRESOURCE_DATA measured{&measuredExposure, sizeof(float), 0};
     textures.exposure =
         CreateSizedTexture(device, {1, 1, DXGI_FORMAT_R32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &measured});
     ImageSpaceConstants imageSpace{};
-    imageSpace.values[1] = kExposureBounds;
+    imageSpace.values[1] = {static_cast<float>(game.maximum), static_cast<float>(game.minimum),
+        static_cast<float>(game.middleGrey), 0.0F};
     textures.imageSpace = CreateConstantBuffer(device, imageSpace);
     return textures;
 }
@@ -450,7 +469,8 @@ void VerifyLocalToneMappingPasses(Device& device)
     const auto first = AtReach(base, settings, full);
     CheckFusionImages(context, images, {base, settings, full});
     CheckFusionGain(context, images, {first, base});
-    const auto measured = MeasuredReach(base, settings);
+    const auto game = SceneGame(1.25F);
+    const auto measured = MeasuredReach(base, settings, &game);
     CheckBrackets(context, images, measured);
 
     const auto brighter = CreatePassConstants(gpu, settings, 2.5F);
@@ -466,7 +486,8 @@ void VerifyLocalToneMappingPasses(Device& device)
 
     // At half the highlight weight each pull-down halves and each lift stays, at the reach
     // the brighter frame measured.
-    const auto brighterReach = MeasuredReach(doubled, settings);
+    const auto brighterGame = SceneGame(2.5F);
+    const auto brighterReach = MeasuredReach(doubled, settings, &brighterGame);
     auto halfPull = settings;
     halfPull.highlightWeight = 0.5;
     const auto weighted = CreatePassConstants(gpu, halfPull, 1.25F);
@@ -507,7 +528,8 @@ void VerifyLocalToneMappingBlocks(Device& device)
     CheckFusionImages(context, images, {base, settings, full});
     CheckFusionGain(context, images, {AtReach(base, settings, full), base});
     CheckStatistics(context, images, base);
-    CheckBrackets(context, images, MeasuredReach(base, settings));
+    const auto game = SceneGame(1.25F);
+    CheckBrackets(context, images, MeasuredReach(base, settings, &game));
 }
 
 // The bracket scene's stops from mid grey: a dark band 2.9 stops under it whose first eight
@@ -561,10 +583,11 @@ void VerifyLocalToneMappingBrackets(Device& device)
     const auto base = LocalToneMappingBase({scene.reference, {kSceneWidth, kSceneHeight}}, exposure);
     CheckStatistics(context, images, base);
     const LocalToneMappingBracketConstants limits;
-    const auto open = MeasuredReach(base, {0.5, limits.maxShadowEv, limits.maxHighlightEv});
+    const auto game = SceneGame(1.0F);
+    const auto open = MeasuredReach(base, {0.5, limits.maxShadowEv, limits.maxHighlightEv}, &game);
     const double brightest = LargestMove(open.highlightEv);
     FO4HDR_WARP_CHECK(open.shadowEv > 2.0 && brightest > 1.45 && brightest < 1.65);
-    const auto stored = MeasuredReach(base, settings);
+    const auto stored = MeasuredReach(base, settings, &game);
     CheckBrackets(context, images, stored);
     RunFusion(context, shaders, images, inputs);
     CheckFusionImages(context, images, {base, settings, stored});
@@ -578,12 +601,70 @@ void VerifyLocalToneMappingBrackets(Device& device)
     inputs.constants = halfway.Get();
     RunFusion(context, shaders, images, inputs);
     const auto bandBase = LocalToneMappingBase({band.reference, {kSceneWidth, kSceneHeight}}, exposure);
-    const auto followed = LocalToneMappingFollowReach(stored, MeasuredReach(bandBase, settings), 0.5);
+    const auto followed = LocalToneMappingFollowReach(stored, MeasuredReach(bandBase, settings, &game), 0.5);
     CheckBrackets(context, images, followed);
     inputs.constants = constants.Get();
     RunFusion(context, shaders, images, inputs);
     CheckFusionImages(context, images, {bandBase, settings, followed});
     CheckFusionGain(context, images, {AtReach(bandBase, settings, followed), bandBase});
+}
+
+// A scene under a game exposure, and the bounds its measured shadow reach must sit between.
+struct HeldScene
+{
+    const SyntheticScene& scene;
+    LocalToneMappingGameExposure game;
+    double leastReach, mostReach;
+};
+
+// The measure pass's reach against the model's, held stops off the shadow reach alone, and
+// the next frame's exposures taking it.
+void CheckHeldScene(Device& device, const FusionShaders& shaders, const HeldScene& held)
+{
+    auto& gpu = *device.device.Get();
+    auto& context = *device.context.Get();
+    const CpuSettings settings;
+    const auto textures = CreateSceneTextures(gpu, held.scene, held.game);
+    auto images = CreateFusionImages(gpu, kSceneWidth, kSceneHeight);
+    const auto constants = CreatePassConstants(gpu, settings, static_cast<float>(held.game.sceneExposure));
+    const FusionInputs inputs{textures.scene.srv.Get(), textures.exposure.srv.Get(), textures.tag.srv.Get(),
+        textures.imageSpace.Get(), constants.Get()};
+    RunFusion(context, shaders, images, inputs);
+    const auto base =
+        LocalToneMappingBase({held.scene.reference, {kSceneWidth, kSceneHeight}}, GameExposure(held.game));
+    const auto reach = MeasuredReach(base, settings, &held.game);
+    if (reach.shadowEv <= held.leastReach || reach.shadowEv >= held.mostReach)
+        std::cerr << "Local Tone Mapping held scene's model reach " << reach.shadowEv << " EV is outside "
+                  << held.leastReach << " to " << held.mostReach << '\n';
+    FO4HDR_WARP_CHECK(reach.shadowEv > held.leastReach && reach.shadowEv < held.mostReach);
+    CheckBrackets(context, images, reach);
+    RunFusion(context, shaders, images, inputs);
+    CheckFusionImages(context, images, {base, settings, reach});
+    CheckFusionGain(context, images, {AtReach(base, settings, reach), base});
+}
+
+// The measure pass takes the stops the game's exposure holds a frame off its shadow reach,
+// here 2 EV by its setting where nothing is held:
+// - a measured luminance asking for a stop more exposure than the ceiling of 4 gives leaves a
+//   stop less, by the game's adapted reading alone;
+// - a frame whose own mean sits 0.7 stops under mid grey under an Exposure EV of a stop, with
+//   the game's reading at mid grey, leaves 1.7 less: Exposure EV is not the game's;
+// - a Middle Gray of 30 with a Max of 0.3 under its Min pins the exposure at the Max, which
+//   holds more than the reach, so none is left;
+// - a Middle Gray of 0.625 whose ceiling leaves the frame over 0.18 holds nothing;
+// - a Middle Gray of 0.12 the exposure meets inside its bounds holds nothing either.
+void VerifyLocalToneMappingCeiling(Device& device)
+{
+    const FusionShaders shaders(*device.device.Get());
+    const auto scene = MakeSyntheticScene();
+    CheckHeldScene(device, shaders, {scene, SceneGame(1.0F, 0.02F), 0.8, 1.0});
+    const auto doubled = SceneGame(2.0F);
+    const auto dim = MakeGreyScene(
+        GameExposure(doubled), [](UINT, UINT y) { return 0.18 * std::exp2(y < 16 ? -3.05 : -0.6); });
+    CheckHeldScene(device, shaders, {dim, doubled, 0.25, 0.42});
+    CheckHeldScene(device, shaders, {scene, {0.1, 30.0, 1.0, 0.3}, -0.001, 0.001});
+    CheckHeldScene(device, shaders, {scene, {0.1, 0.625, 0.5, 3.0}, 1.99, 2.01});
+    CheckHeldScene(device, shaders, {scene, {0.06, 0.12, 1.5, 3.5}, 1.99, 2.01});
 }
 
 }  // namespace
@@ -797,6 +878,7 @@ void VerifyLocalToneMapping(Device& device)
     VerifyLocalToneMappingPasses(device);
     VerifyLocalToneMappingBlocks(device);
     VerifyLocalToneMappingBrackets(device);
+    VerifyLocalToneMappingCeiling(device);
     VerifyLocalToneMappingApply(device);
     VerifyLocalToneMappingContext(device);
 }

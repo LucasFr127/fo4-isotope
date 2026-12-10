@@ -273,7 +273,8 @@ void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noex
         {resources.coefficients.uav.Get()}, sizes[0]});
     D3D11_TEXTURE2D_DESC brackets{};
     resources.brackets.texture->GetDesc(&brackets);
-    Run(context, {resources.measure.Get(), {resources.statistics.srv.Get(), resources.tiles.srv.Get()},
+    Run(context, {resources.measure.Get(),
+        {resources.statistics.srv.Get(), resources.tiles.srv.Get(), inputs.exposure.Get()},
         {resources.brackets.uav.Get()}, {brackets.Width, brackets.Height}});
 }
 

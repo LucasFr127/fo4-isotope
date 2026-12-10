@@ -30,6 +30,16 @@ struct LocalToneMappingBracketConstants {
     int reachTiles = 12;
 };
 
+// What the tone map's exposure comes from: the game's adapted luminance, the ImageSpace's
+// Middle Gray and Auto Exposure Min and Max, and Isotope's Exposure EV multiplier.
+struct LocalToneMappingGameExposure {
+    double measured = 0.25;
+    double middleGrey = 0.18;
+    double minimum = 0.25;
+    double maximum = 4.0;
+    double sceneExposure = 1.0;
+};
+
 // How far the exposures reach, in stops: the shadow exposure's for the frame, and the
 // highlight exposure's per tile of base texels.
 struct LocalToneMappingBrackets {
@@ -45,12 +55,20 @@ struct LocalToneMappingRegions {
 
 [[nodiscard]] LocalToneMappingRegions LocalToneMappingRecordRegions(const LocalToneMappingPlane &base,
                                                                     const LocalToneMappingBracketConstants &constants);
+// The stops the game's exposure holds a frame under the stage's mid grey, or under the
+// ImageSpace's Middle Gray where that is lower: the larger of the game's adapted luminance
+// through its bounded exposure and the regions' own mean, each bin at its centre, without
+// Exposure EV. 0 where neither is a positive finite number.
+[[nodiscard]] double LocalToneMappingHeldStops(const LocalToneMappingRegions &regions,
+                                               const LocalToneMappingGameExposure &game,
+                                               const LocalToneMappingBracketConstants &constants);
 // The reach a frame's regions measure, each capped by its setting: the shadow reach from the
-// darkest share, and per tile the largest highlight reach round it, each less the cap over
-// `reachTiles` tiles of distance.
+// darkest share, less the stops the game's exposure holds the frame, and per tile the largest
+// highlight reach round it, each less the cap over `reachTiles` tiles of distance.
 [[nodiscard]] LocalToneMappingBrackets LocalToneMappingMeasure(const LocalToneMappingRegions &regions,
                                                                const LocalToneMappingSettings &caps,
-                                                               const LocalToneMappingBracketConstants &constants);
+                                                               const LocalToneMappingBracketConstants &constants,
+                                                               double heldEv = 0.0);
 // One reach for every tile of a base, as before the first measurement.
 [[nodiscard]] LocalToneMappingBrackets LocalToneMappingUniformReach(LocalToneMappingSize base, double shadowEv,
                                                                     double highlightEv,

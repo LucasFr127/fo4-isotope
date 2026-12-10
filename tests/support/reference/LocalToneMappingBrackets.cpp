@@ -54,6 +54,9 @@ double ShadowReach(const std::vector<int> &counts, const LocalToneMappingBracket
     return std::clamp(-constants.band - dark, 0.0, constants.maxShadowEv);
 }
 
+// Stops under a grey, or 0 when they are not a positive finite number.
+double StopsUnder(double stops) { return std::isfinite(stops) ? std::max(stops, 0.0) : 0.0; }
+
 // The largest reach round a tile, each less the cap over the cone's radius.
 double ConeReach(const LocalToneMappingPlane &own, LocalToneMappingTexel tile, double cap, int radius)
 {
@@ -85,16 +88,37 @@ LocalToneMappingRegions LocalToneMappingRecordRegions(const LocalToneMappingPlan
     return regions;
 }
 
+double LocalToneMappingHeldStops(const LocalToneMappingRegions &regions, const LocalToneMappingGameExposure &game,
+                                 const LocalToneMappingBracketConstants &constants)
+{
+    double sum = 0.0;
+    double total = 0.0;
+    for (std::size_t bin = 0; bin < regions.counts.size(); ++bin) {
+        const double centre = constants.binLow + (static_cast<double>(bin) + 0.5) * constants.binWidth;
+        sum += regions.counts[bin] * std::exp2(centre);
+        total += regions.counts[bin];
+    }
+    const double mean = constants.midGrey * sum / std::max(total, 1.0);
+    // The tone map's own exposure, with its guard against a zero measurement. fmin and fmax
+    // return the operand that is a number, as HLSL's min, max and clamp do.
+    const double measured = 0.00100000005 + game.measured;
+    const double exposure = std::fmin(std::fmax(game.middleGrey / measured, game.minimum), game.maximum);
+    const double grey = std::fmin(game.middleGrey, constants.midGrey);
+    const double adapted = std::log2(grey / (measured * exposure));
+    const double own = std::log2(grey * game.sceneExposure / std::max(mean, kLogFloor));
+    return std::max(StopsUnder(adapted), StopsUnder(own));
+}
+
 LocalToneMappingBrackets LocalToneMappingMeasure(const LocalToneMappingRegions &regions,
                                                  const LocalToneMappingSettings &caps,
-                                                 const LocalToneMappingBracketConstants &constants)
+                                                 const LocalToneMappingBracketConstants &constants, double heldEv)
 {
     const double cap = caps.highlightExposureEv;
     LocalToneMappingPlane own(regions.brightest.Size());
     for (std::size_t i = 0; i < own.values.size(); ++i)
         own.values[i] = std::clamp(Stops(regions.brightest.values[i], constants) - constants.band, 0.0, cap);
-    LocalToneMappingBrackets brackets{std::min(ShadowReach(regions.counts, constants), caps.shadowExposureEv),
-                                      LocalToneMappingPlane(own.Size())};
+    const double shadow = std::min(ShadowReach(regions.counts, constants), caps.shadowExposureEv);
+    LocalToneMappingBrackets brackets{std::max(shadow - heldEv, 0.0), LocalToneMappingPlane(own.Size())};
     for (int y = 0; y < own.height; ++y)
         for (int x = 0; x < own.width; ++x)
             brackets.highlightEv[{x, y}] = ConeReach(own, {x, y}, cap, constants.reachTiles);
