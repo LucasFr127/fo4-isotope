@@ -626,6 +626,33 @@ void TestSettingsSaveRecreatesMissingFile(PersistenceFixture& fixture)
     FO4HDR_CHECK(reloaded.value.exposureEv == -0.5);
 }
 
+[[nodiscard]] std::string FileBytes(const std::filesystem::path& path)
+{
+    std::ifstream input(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(input), {}};
+}
+
+// A read-only INI fails the save only at the replace, after the temporary file is written:
+// the INI keeps its bytes, the temporary file goes, and a save once the INI is writable
+// again goes through.
+void TestSettingsSaveKeepsReadOnlyFile(PersistenceFixture& fixture)
+{
+    auto temporary = fixture.path;
+    temporary += L".tmp";
+    const auto before = FileBytes(fixture.path);
+    FO4HDR_CHECK(SetFileAttributesW(fixture.path.c_str(), FILE_ATTRIBUTE_READONLY) != FALSE);
+    auto settings = fixture.settings;
+    settings.exposureEv = 0.25;
+    const auto refused = RequestHdrSettingsSave({settings}, fixture.interfaceSettings).generation;
+    FO4HDR_CHECK(refused != 0);
+    FO4HDR_CHECK(WaitForGeneration(refused).state == SettingsPersistenceState::failed);
+    FO4HDR_CHECK(FileBytes(fixture.path) == before && !std::filesystem::exists(temporary));
+    FO4HDR_CHECK(SetFileAttributesW(fixture.path.c_str(), FILE_ATTRIBUTE_NORMAL) != FALSE);
+    const auto saved = RequestHdrSettingsSave({settings}, fixture.interfaceSettings).generation;
+    FO4HDR_CHECK(WaitForGeneration(saved).state == SettingsPersistenceState::saved);
+    FO4HDR_CHECK(LoadPluginConfiguration(fixture.path).value.exposureEv == 0.25);
+}
+
 void TestSettingsPersistenceSave()
 {
     auto fixture = CreatePersistenceFixture();
@@ -633,6 +660,7 @@ void TestSettingsPersistenceSave()
     TestSettingsAutosaveDebounce(fixture);
     TestSettingsAutosaveRetry(fixture);
     TestSettingsSaveRecreatesMissingFile(fixture);
+    TestSettingsSaveKeepsReadOnlyFile(fixture);
     const auto& root = fixture.root;
     std::error_code error;
     FO4HDR_CHECK(std::filesystem::remove_all(root, error) != 0 && !error);

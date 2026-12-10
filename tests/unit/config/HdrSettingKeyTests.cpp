@@ -35,7 +35,7 @@ struct KeyValue
         const auto separator = line.find('=');
         if (line.starts_with('['))
             section = line;
-        else if (!line.starts_with(';') && separator != std::string_view::npos)
+        else if (!line.starts_with('#') && !line.starts_with(';') && separator != std::string_view::npos)
             values.push_back({start + separator + 1, end, std::string(section).append(line.substr(0, separator))});
         start = end + 2;
     }
@@ -69,18 +69,21 @@ struct KeyValue
         ValidateProfileSettings(value.sdrSettings, true) == HdrSettingsValidationError::none;
 }
 
-// The INI rendered after turning a 0 or 1 value to the other. A switch shows the flip and a
-// number its clamp of it; a number at the end of its range clamps the flip back, so it steps
-// the other way.
-[[nodiscard]] std::string RenderedAfterFlip(const std::string& text, const KeyValue& key)
+// The INI rendered after changing a number: 0 and 1 to the other, anything else to 0. A
+// switch shows the change and a number its clamp of it; a number at the end of its range
+// clamps the change back, so it then goes past the other end.
+[[nodiscard]] std::string RenderedAfterChange(const std::string& text, const KeyValue& key)
 {
-    const bool zero = text[key.begin] == '0';
-    auto flipped = text;
-    flipped[key.begin] = zero ? '1' : '0';
-    auto rendered = ParsePluginConfiguration(flipped).text;
-    if (rendered != text) return rendered;
-    flipped.replace(key.begin, 1, zero ? "-1" : "2");
-    return ParsePluginConfiguration(flipped).text;
+    const std::string value(text, key.begin, key.end - key.begin);
+    const auto rendered = [&](std::string_view replacement) {
+        auto changed = text;
+        changed.replace(key.begin, value.size(), replacement);
+        return ParsePluginConfiguration(changed).text;
+    };
+    auto result = rendered(value == "0" ? "1" : "0");
+    if (result != text) return result;
+    if (value == "0") return rendered("-1");
+    return rendered(value == "1" ? "2" : "1000000000");
 }
 
 // The rendered INI differs from the original in the key's own line alone.
@@ -93,7 +96,7 @@ struct KeyValue
 
 }  // namespace
 
-// Every INI line owns its setting. A 0 or 1 turned to the other moves that line and no
+// Every INI line owns its setting. Any switch or number changed moves that line and no
 // other, so each key has a target of its own; numbers pushed far past either end parse
 // to values the settings accept, so no key falls back to a range wider than its own.
 void TestSettingKeysOwnTheirValues()
@@ -103,9 +106,8 @@ void TestSettingKeysOwnTheirValues()
     FO4HDR_CHECK(values.size() > 100);
     for (const auto& key : values)
     {
-        const auto value = std::string_view(text).substr(key.begin, key.end - key.begin);
-        if (value == "0" || value == "1")
-            test::Check(OnlyLineMoved(text, RenderedAfterFlip(text, key), key), key.name, __FILE__, __LINE__);
+        if (IsNumber(std::string_view(text).substr(key.begin, key.end - key.begin)))
+            test::Check(OnlyLineMoved(text, RenderedAfterChange(text, key), key), key.name, __FILE__, __LINE__);
     }
     for (const auto* extreme : {"1000000000", "-1000000000"})
     {
