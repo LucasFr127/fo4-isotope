@@ -1527,11 +1527,14 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
     return found == std::end(targets) ? nullptr : found->value;
 }
 
-bool& BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
+// Null for a switch neither table holds, which then fails to parse instead of reading
+// and writing another switch.
+bool* BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
 {
-    if (auto* profile = ProfileBooleanTarget(parsed, key)) return *profile;
+    if (auto* profile = ProfileBooleanTarget(parsed, key)) return profile;
     struct Target { SettingField key; bool* value; };
     const Target targets[]{
+        {SettingField::enabled, &parsed.enabled},
         {SettingField::developerMode, &parsed.developerMode},
         {SettingField::traceRenderPipeline, &parsed.traceRenderPipeline},
         {SettingField::measurePerformance, &parsed.measurePerformance},
@@ -1540,7 +1543,7 @@ bool& BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
         {SettingField::sdrEnabled, &parsed.sdrEnabled},
         {SettingField::hostedPresentation, &parsed.hostedPresentation}};
     const auto found = std::ranges::find(targets, key, &Target::key);
-    return found == std::end(targets) ? parsed.enabled : *found->value;
+    return found == std::end(targets) ? nullptr : found->value;
 }
 
 [[nodiscard]] HdrSettings& Profile(PluginConfiguration& stored, bool sdr) noexcept
@@ -1592,7 +1595,7 @@ bool& BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
         return &OperatorWeatherResponse(Profile(stored, sdr), key.workflow);
     if (IsBasecurveWorkflow(key.workflow))
         return &BasecurveWorkflowParameters(Profile(stored, sdr).toneMapperParameters, key.workflow).hdrHeadroomAuto;
-    return sdr ? ProfileBooleanTarget(stored.sdrSettings, key.field) : &BooleanTarget(stored, key.field);
+    return sdr ? ProfileBooleanTarget(stored.sdrSettings, key.field) : BooleanTarget(stored, key.field);
 }
 
 // Weather weights keep every digit; other numbers keep the menu's 0.001 steps.

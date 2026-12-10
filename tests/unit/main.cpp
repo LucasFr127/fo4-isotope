@@ -52,6 +52,7 @@ void RunHdrSettingsTests()
     TestFlimLookConfiguration();
     TestFlimLookSettings();
     TestLocalToneMappingConfiguration();
+    TestSettingKeysOwnTheirValues();
 }
 
 }  // namespace fo4hdr::tests
