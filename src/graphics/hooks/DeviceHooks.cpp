@@ -719,6 +719,9 @@ public:
         InitializeRendererLifetime();
         RetirePreviousDevice();
         InstallAndPublish();
+        // A rolled-back HDR installation whose original-descriptor retry failed made no
+        // renderer either.
+        if (FAILED(result_)) g_rendererCreationClaimed.store(false, std::memory_order_release);
         // Descriptor ownership only initializes the chain. Present publishes
         // HDR after ordered heartbeat, composition, color-space and output checks.
         g_evidence.hdrChainActive.store(false, std::memory_order_release);
