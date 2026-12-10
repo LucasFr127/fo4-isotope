@@ -23,6 +23,7 @@
 #include <array>
 #include <atomic>
 #include <cstring>
+#include <limits>
 #include <span>
 #include <utility>
 
@@ -232,7 +233,9 @@ void RegisterLateGameUiShader(
 
 void ResetShaderRegistry() noexcept
 {
-    BoundedAtomicFlagGuard guard(g_shaderLock, kRegistryAttempts);
+    // Only device creation and retirement reset, so this waits out a registration in
+    // progress: kept pointers would match new shaders created at reused addresses.
+    BoundedAtomicFlagGuard guard(g_shaderLock, std::numeric_limits<std::size_t>::max());
     if (!guard.OwnsLock()) return;
     for (auto& entry : g_shaders)
     {
