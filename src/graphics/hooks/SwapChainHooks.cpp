@@ -13,6 +13,7 @@
 
 #include <wrl/client.h>
 #include <algorithm>
+#include <utility>
 
 namespace fo4hdr {
 
@@ -22,6 +23,15 @@ static void RetireSwapChainGeneration(SwapChainRecord& owner) noexcept
 {
     owner.ownsRendererClaim = false;
     RetireLostDeviceGeneration();
+}
+
+// Owned work around a forwarded call: a throw is recorded and yields the fallback, so
+// the forwarded call and the bookkeeping after it still run.
+template <class Result, class Work>
+static Result GuardOwnedWork(Result fallback, Work&& work) noexcept
+{
+    return InvokeNoexceptBoundary<Result>(fallback, std::forward<Work>(work),
+        []() noexcept { RecordAbiException(); });
 }
 
 ULONG STDMETHODCALLTYPE HookSwapChainRelease(IDXGISwapChain* swapChain) noexcept
@@ -161,8 +171,10 @@ struct SwapChainResize
                 swapChain, bufferCount, width, height, format, flags);
         if (!record->ownsRendererClaim) return ForwardOriginal();
         BeginOwnedResize();
-        if (!HdrResizeRequested()) return Complete(ResizeGameFormat());
-        return Complete(ResizeHdr());
+        // A throw from the next ResizeBuffers still completes the owned resize, as a failure.
+        return Complete(GuardOwnedWork(E_FAIL, [this]() {
+            return HdrResizeRequested() ? ResizeHdr() : ResizeGameFormat();
+        }));
     }
 };
 
@@ -238,11 +250,19 @@ HRESULT STDMETHODCALLTYPE HookPresent(
                 TraceFramePresent(swapChain, FrameTraceKind::presentResult, {syncInterval, flags, result});
             return result;
         }
-        const bool rendered = PreparePresentFrame(swapChain, record->developerHdrDescriptor);
+        // The frame's own work never decides the Present or its result.
+        const bool rendered = GuardOwnedWork(false, [&]() {
+            return PreparePresentFrame(swapChain, record->developerHdrDescriptor);
+        });
         TraceFramePresent(swapChain, FrameTraceKind::nextPresent, {syncInterval, flags});
-        const auto result = InvokeLowerPresent(*record, swapChain, syncInterval, flags);
+        const auto result = GuardOwnedWork(E_FAIL, [&]() {
+            return InvokeLowerPresent(*record, swapChain, syncInterval, flags);
+        });
         TraceFramePresent(swapChain, FrameTraceKind::presentResult, {syncInterval, flags, result});
-        CompleteOwnedPresent(*record, swapChain, rendered, result);
+        (void)GuardOwnedWork(false, [&]() {
+            CompleteOwnedPresent(*record, swapChain, rendered, result);
+            return true;
+        });
         return result;
     }, []() noexcept { RecordAbiException(); });
 }
