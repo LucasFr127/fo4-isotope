@@ -200,7 +200,7 @@ static void CompleteOwnedPresent(SwapChainRecord& record, IDXGISwapChain* swapCh
     bool rendered, HRESULT result)
 {
     const bool deviceLost = result == DXGI_ERROR_DEVICE_REMOVED || result == DXGI_ERROR_DEVICE_RESET;
-    // Unknown query state is per frame; open scopes persist until their End.
+    // Unknown query state is per frame; open scopes last until their End, or age out.
     if (auto* context = FindContext(g_rendererDevice.activeContext))
         context->computeQueries.RetireFrame();
     if (deviceLost)

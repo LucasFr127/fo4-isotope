@@ -1063,7 +1063,7 @@ void VerifyContextQueryKinds()
     }
 }
 
-// Unknown state never outlives its frame; open scopes persist until their End.
+// Unknown state never outlives its frame; open scopes last until their End or age out.
 void VerifyContextQueryFrameRetirement()
 {
     using fo4hdr::ContextQuerySafety;
@@ -1080,6 +1080,15 @@ void VerifyContextQueryFrameRetirement()
     queries.LeaveCommandList();
     FO4HDR_WARP_CHECK(!queries.CanDispatch());  // The open scope survives retirement.
     queries.End(&keys[1]);
+    FO4HDR_WARP_CHECK(queries.CanDispatch());
+    queries.Begin(&keys[2]);  // Released while open: its End never comes; a restart reopens it.
+    queries.RetireFrame();
+    queries.Begin(&keys[2]);
+    for (unsigned present = 0; present <= ContextQuerySafety::openPresentLimit; ++present)
+    {
+        FO4HDR_WARP_CHECK(!queries.CanDispatch());
+        queries.RetireFrame();
+    }
     FO4HDR_WARP_CHECK(queries.CanDispatch());
     for (const auto& key : keys) queries.Begin(&key);  // Slot overflow.
     queries.RetireFrame();

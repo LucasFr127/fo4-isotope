@@ -21,10 +21,11 @@ void ContextQuerySafety::Begin(const void* key) noexcept
 {
     if (key == nullptr) { unknown = true; return; }
     // D3D11 restarts an active range on another Begin; one End still closes it.
-    if (std::find(active.begin(), active.end(), key) != active.end()) return;
-    const auto empty = std::find(active.begin(), active.end(), nullptr);
-    if (empty == active.end()) { unknown = true; return; }
-    *empty = key;
+    auto slot = std::find(active.begin(), active.end(), key);
+    if (slot == active.end()) slot = std::find(active.begin(), active.end(), nullptr);
+    if (slot == active.end()) { unknown = true; return; }
+    *slot = key;
+    openPresents[static_cast<std::size_t>(slot - active.begin())] = 0;
 }
 
 void ContextQuerySafety::End(const void* key) noexcept
@@ -45,7 +46,9 @@ bool ContextQuerySafety::CanDispatch() const noexcept
 
 void ContextQuerySafety::RetireFrame() noexcept
 {
-    // Open scopes stay live until End; command-list depth is balanced by its scope.
+    // Command-list depth is balanced by its scope.
+    for (std::size_t slot = 0; slot < capacity; ++slot)
+        if (active[slot] != nullptr && ++openPresents[slot] > openPresentLimit) active[slot] = nullptr;
     unknown = false;
 }
 
