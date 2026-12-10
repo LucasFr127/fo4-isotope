@@ -1,0 +1,366 @@
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
+
+#include "LocalToneMappingTests.hpp"
+#include "ShaderTestSuite.hpp"
+#include "reference/LocalToneMappingBrackets.hpp"
+#include "reference/LocalToneMappingReference.hpp"
+#include "reference/LocalToneMappingSourceOracle.hpp"
+#include "resources/LocalToneMappingResources.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <iostream>
+#include <limits>
+#include <vector>
+
+namespace fo4hdr::tests::gpu {
+namespace {
+
+// The proxy's inverse recovers the scene value below the curve's white, near 7.24.
+void CheckInverseProxy()
+{
+    Worst roundTrip{"inverse round trip (stops)", 1.0e-9};
+    for (int step = -400; step <= 56; ++step)
+    {
+        const double scene = std::exp2(step / 20.0);
+        roundTrip.Add(std::log2(LocalToneMappingInverseProxy(LocalToneMappingProxy(scene)) / scene), 0.0);
+    }
+    FO4HDR_WARP_CHECK(roundTrip.Within());
+    const double white = LocalToneMappingInverseProxy(1.0);
+    FO4HDR_WARP_CHECK(LocalToneMappingInverseProxy(0.0) == 0.0 && white > 7.2 && white < 7.3);
+    FO4HDR_WARP_CHECK(LocalToneMappingInverseProxy(2.0) == white && LocalToneMappingInverseProxy(-1.0) == 0.0);
+}
+
+// A 4x4 block drops tagged and non-finite pixels and counts negative ones as black; a block
+// of tagged pixels alone reads at their own luminance, unexposed.
+void CheckBase()
+{
+    constexpr double kTag = 4.0 / 255.0;
+    std::vector<LocalToneMappingInputPixel> scene(8 * 4, {0.5, 0.5, 0.5, kTag});
+    for (int y = 0; y < 4; ++y)
+        for (int x = 0; x < 4; ++x) scene[static_cast<std::size_t>(y * 8 + x)].tag = 1.0;
+    scene[0] = {100.0, 100.0, 100.0, kTag};
+    scene[1] = {std::numeric_limits<double>::quiet_NaN(), 0.5, 0.5, 1.0};
+    scene[2] = {std::numeric_limits<double>::infinity(), 0.5, 0.5, 1.0};
+    scene[3] = {-1.0, -1.0, -1.0, 1.0};
+    const auto base = LocalToneMappingBase({scene, {8, 4}}, 2.0);
+    FO4HDR_WARP_CHECK(base.width == 2 && base.height == 1);
+    FO4HDR_WARP_CHECK(std::abs(base.At({0, 0}) - 12.0 / 13.0) < 1.0e-12 && std::abs(base.At({1, 0}) - 0.5) < 1.0e-12);
+}
+
+// A flat field fuses to its coarsest blend everywhere: one gain, and no slope in the fit.
+void CheckFlatField()
+{
+    const LocalToneMappingPlane base({64, 48}, 0.18);
+    const auto constants = CpuConstants{};
+    const CpuSettings settings;
+    const auto frame = EvaluateLocalToneMapping(base, settings, constants);
+    const auto exposures = LocalToneMappingExposures(base, settings, constants);
+    const auto weights = LocalToneMappingWeights(exposures, constants);
+    const double blend = RemixBlend({exposures[0].At({0, 0}), exposures[1].At({0, 0}), exposures[2].At({0, 0})},
+        {weights[0].At({0, 0}), weights[1].At({0, 0}), weights[2].At({0, 0})});
+    const double gain =
+        settings.strength * std::log2(LocalToneMappingInverseProxy(blend) / constants.proxyExposure / 0.18);
+    Worst fused{"flat fused value", 1.0e-9};
+    Worst logGain{"flat log gain", 1.0e-9};
+    Worst slope{"flat slope", 1.0e-9};
+    for (std::size_t index = 0; index < base.values.size(); ++index)
+    {
+        fused.Add(frame.fused.values[index], blend);
+        logGain.Add(frame.logGain.values[index], gain);
+        logGain.Add(frame.coefficients.b.values[index], gain);
+        slope.Add(frame.coefficients.a.values[index], 0.0);
+    }
+    FO4HDR_WARP_CHECK(fused.Within() && logGain.Within() && slope.Within());
+    FO4HDR_WARP_CHECK(gain > 0.0);
+}
+
+// Strength 0 leaves every coefficient at exactly 0, which the tone map reads as off.
+void CheckZeroStrength(const LocalToneMappingPlane& base)
+{
+    const auto frame = EvaluateLocalToneMapping(base, {0.0, 2.0, 2.0}, CpuConstants{});
+    const auto zero = [](double value) { return value == 0.0; };
+    FO4HDR_WARP_CHECK(std::ranges::all_of(frame.coefficients.a.values, zero));
+    FO4HDR_WARP_CHECK(std::ranges::all_of(frame.coefficients.b.values, zero));
+    FO4HDR_WARP_CHECK(LocalToneMappingPixelGain(0.18, {0.0, 0.0}, CpuConstants{}) == 1.0);
+}
+
+// An isolated step: the dark side is lifted, the bright side pulled down, and the gain
+// falls from one to the other without rising anywhere.
+void CheckStep()
+{
+    LocalToneMappingPlane base({64, 48}, 0.01);
+    for (int y = 0; y < base.height; ++y)
+        for (int x = base.width / 2; x < base.width; ++x) base[{x, y}] = 4.0;
+    const auto frame = EvaluateLocalToneMapping(base, CpuSettings{}, CpuConstants{});
+    const int row = base.height / 2;
+    FO4HDR_WARP_CHECK(frame.logGain.At({0, row}) > 0.25 && frame.logGain.At({base.width - 1, row}) < -0.25);
+    Worst rise{"rise across a step (EV)", 1.0e-6};
+    for (int x = 1; x < base.width; ++x)
+        rise.Add(std::max(frame.logGain.At({x, row}) - frame.logGain.At({x - 1, row}), 0.0), 0.0);
+    FO4HDR_WARP_CHECK(rise.Within());
+    CheckZeroStrength(base);
+}
+
+// Near black the gain fades toward 1, as RTX Remix fades it. On bright pixels a lift fades
+// out and a pull-down stays whole.
+void CheckFades()
+{
+    const CpuConstants constants;
+    FO4HDR_WARP_CHECK(LocalToneMappingPixelGain(0.18, {0.0, 1.0}, constants) == 2.0);
+    FO4HDR_WARP_CHECK(std::abs(LocalToneMappingPixelGain(0.0, {0.0, 1.0}, constants) - 1.0) < 0.01);
+    const double faded = LocalToneMappingPixelGain(1.0e-4, {0.0, 1.0}, constants);
+    FO4HDR_WARP_CHECK(faded > 1.0 && faded < 2.0);
+    const double halfLift = LocalToneMappingPixelGain(0.4, {0.0, 1.0}, constants);
+    FO4HDR_WARP_CHECK(halfLift > 1.2 && halfLift < 1.6);
+    FO4HDR_WARP_CHECK(LocalToneMappingPixelGain(8.0, {0.0, 1.0}, constants) == 1.0);
+    FO4HDR_WARP_CHECK(LocalToneMappingPixelGain(8.0, {0.0, -1.0}, constants) == 0.5);
+}
+
+// The renderer and the model blend at the same depth.
+void CheckLevels()
+{
+    FO4HDR_WARP_CHECK(CpuConstants{}.levels == static_cast<int>(fo4hdr::kLocalToneMappingLevels));
+}
+
+// The gain a square highlight of `texels` base texels gets at its centre, in a dark room at
+// 2560x1440, with the room's own gain.
+struct HighlightGain
+{
+    double highlight;
+    double room;
+};
+
+[[nodiscard]] HighlightGain GainOfHighlight(double luminance, int texels)
+{
+    constexpr double kRoom = 0.05;
+    LocalToneMappingPlane base({640, 360}, kRoom);
+    const int left = (base.width - texels) / 2;
+    const int top = (base.height - texels) / 2;
+    for (int y = top; y < top + texels; ++y)
+        for (int x = left; x < left + texels; ++x) base[{x, y}] = luminance;
+    const CpuConstants constants;
+    const auto frame = EvaluateLocalToneMapping(base, CpuSettings{}, constants);
+    const auto stops = [&](LocalToneMappingTexel texel, double pixel) {
+        const LocalToneMappingCoefficient fit{frame.coefficients.a.At(texel), frame.coefficients.b.At(texel)};
+        return std::log2(LocalToneMappingPixelGain(pixel, fit, constants));
+    };
+    return {stops({left + texels / 2, top + texels / 2}, luminance), stops({8, 8}, kRoom)};
+}
+
+// A highlight in a dark room is pulled down, or left within an eighth of a stop when small,
+// while the room is lifted. A deeper blend lifted such highlights by up to 1.3 EV in game.
+void CheckHighlightInDarkRoom()
+{
+    for (const double luminance : {2.0, 8.0})
+        for (const int texels : {1, 2, 4, 16, 64})
+        {
+            const auto gain = GainOfHighlight(luminance, texels);
+            const double limit = texels >= 4 && luminance < 4.0 ? -0.25 : 0.15;
+            if (gain.highlight > limit)
+                std::cerr << "Local Tone Mapping highlight " << luminance << " over " << texels
+                          << " texels: " << gain.highlight << " EV > " << limit << '\n';
+            FO4HDR_WARP_CHECK(gain.highlight <= limit && gain.room > 0.5);
+        }
+}
+
+// A rectangle of texels, right and bottom exclusive.
+struct TexelRect
+{
+    int left, top, right, bottom;
+};
+
+void Fill(LocalToneMappingPlane& plane, TexelRect rect, double value)
+{
+    for (int y = rect.top; y < rect.bottom; ++y)
+        for (int x = rect.left; x < rect.right; ++x) plane[{x, y}] = value;
+}
+
+// The reach: the darkest 2% of the regions, interpolated in its bin, past half a stop under
+// mid grey, and per tile the brightest region near it past half a stop over mid grey.
+void CheckBracketReach()
+{
+    const LocalToneMappingBracketConstants constants;
+    LocalToneMappingPlane base({64, 48}, 0.18);
+    // Three of the 24 region rows sit 3.1 stops under mid grey; one region 2.6 stops over.
+    Fill(base, {0, 0, base.width, 6}, 0.18 * std::exp2(-3.1));
+    Fill(base, {40, 20, 42, 22}, 0.18 * std::exp2(2.6));
+    const auto regions = LocalToneMappingRecordRegions(base, constants);
+    const double darkBin = std::floor((-3.1 - constants.binLow) / constants.binWidth);
+    const double dark = constants.binLow + (darkBin + 0.02 * 768.0 / 96.0) * constants.binWidth;
+    const CpuSettings widest{0.5, constants.maxShadowEv, constants.maxHighlightEv};
+    const auto brackets = LocalToneMappingMeasure(regions, widest, constants);
+    FO4HDR_WARP_CHECK(std::abs(brackets.shadowEv - (-0.5 - dark)) < 1.0e-9);
+    // The bright region's tile reaches its 2.1 EV, and the tile beside it a twelfth of the cap less.
+    FO4HDR_WARP_CHECK(std::abs(brackets.highlightEv.At({2, 1}) - 2.1) < 1.0e-9);
+    FO4HDR_WARP_CHECK(std::abs(brackets.highlightEv.At({3, 1}) - (2.1 - constants.maxHighlightEv / 12.0)) < 1.0e-9);
+
+    // A black frame opens the shadow reach fully, as far as its setting, and leaves the
+    // highlight one closed.
+    const auto blackRegions = LocalToneMappingRecordRegions(LocalToneMappingPlane({8, 8}), constants);
+    const auto black = LocalToneMappingMeasure(blackRegions, widest, constants);
+    FO4HDR_WARP_CHECK(black.shadowEv == constants.maxShadowEv && LargestMove(black.highlightEv) == 0.0);
+    FO4HDR_WARP_CHECK(LocalToneMappingMeasure(blackRegions, CpuSettings{}, constants).shadowEv == 2.0);
+
+    // Dark regions over two bins: 8 at 3.6 stops under mid grey, 56 at 2.9, so the 2% point
+    // lies in the second bin past the first one's 8. A region 8 stops over meets the 6 EV limit.
+    // The stops sit well inside their bins, so float and double agree on them.
+    LocalToneMappingPlane spread({64, 48}, 0.18);
+    Fill(spread, {0, 0, 16, 2}, 0.18 * std::exp2(-3.6));
+    Fill(spread, {16, 0, spread.width, 4}, 0.18 * std::exp2(-2.9));
+    Fill(spread, {0, 2, 16, 4}, 0.18 * std::exp2(-2.9));
+    Fill(spread, {40, 20, 42, 22}, 0.18 * std::exp2(8.0));
+    const auto split = LocalToneMappingMeasure(LocalToneMappingRecordRegions(spread, constants), widest, constants);
+    const double secondBin = std::floor((-2.9 - constants.binLow) / constants.binWidth);
+    const double past = constants.binLow + (secondBin + (0.02 * 768.0 - 8.0) / 56.0) * constants.binWidth;
+    FO4HDR_WARP_CHECK(std::abs(split.shadowEv - (-0.5 - past)) < 1.0e-9);
+    FO4HDR_WARP_CHECK(split.highlightEv.At({2, 1}) == constants.maxHighlightEv);
+}
+
+// The log gain of a frame at the reach its own regions measure.
+[[nodiscard]] LocalToneMappingPlane GainAtOwnReach(const LocalToneMappingPlane& base)
+{
+    return AtReach(base, CpuSettings{}, MeasuredReach(base)).logGain;
+}
+
+[[nodiscard]] LocalToneMappingPlane TwoTones(double dark, double bright)
+{
+    LocalToneMappingPlane base({640, 360}, dark);
+    Fill(base, {base.width / 2, 0, base.width, base.height}, bright);
+    return base;
+}
+
+// A frame whose range fits keeps it: no texel of a two-stop frame round mid grey moves 0.15
+// of a stop, where fixed brackets moved it about a third of a stop. A six-stop
+// frame keeps the full effect. A frame inside the band, a gentle gradient, fuses three
+// equal exposures.
+void CheckLowRangeFrames()
+{
+    const double narrow = LargestMove(GainAtOwnReach(TwoTones(0.0875, 0.37)));
+    if (narrow > 0.15) std::cerr << "Local Tone Mapping two-stop frame moved " << narrow << " EV\n";
+    FO4HDR_WARP_CHECK(narrow <= 0.15);
+    const auto wide = GainAtOwnReach(TwoTones(0.03, 2.0));
+    FO4HDR_WARP_CHECK(wide.At({8, 180}) > 0.5 && wide.At({wide.width - 9, 180}) < -0.5);
+    LocalToneMappingPlane band({64, 48});
+    for (int y = 0; y < band.height; ++y)
+        for (int x = 0; x < band.width; ++x) band[{x, y}] = 0.15 + 0.07 * x / (band.width - 1.0);
+    const auto closed = MeasuredReach(band);
+    FO4HDR_WARP_CHECK(closed.shadowEv == 0.0 && LargestMove(closed.highlightEv) == 0.0);
+    FO4HDR_WARP_CHECK(LargestMove(GainAtOwnReach(band)) < 1.0e-3);
+}
+
+// The highlight reach is local: a lamp in the dark half of a two-stop frame, more than the
+// cone's twelve tiles from the bright half, leaves that half's gain as it was, but for the
+// few regions it takes out of the shadow reach's darkest share.
+void CheckLocalReach()
+{
+    const auto still = TwoTones(0.0875, 0.37);
+    auto lit = still;
+    Fill(lit, {70, 290, 80, 300}, 3.8);
+    const CpuSettings settings;
+    const auto before = AtReach(still, settings, MeasuredReach(still, settings)).logGain;
+    const auto after = AtReach(still, settings, MeasuredReach(lit, settings)).logGain;
+    double bright = 0.0;
+    for (int y = 0; y < still.height; ++y)
+        for (int x = still.width / 2; x < still.width; ++x)
+            bright = std::max(bright, std::abs(after.At({x, y}) - before.At({x, y})));
+    if (bright > 1.0e-4) std::cerr << "Local Tone Mapping far lamp moved the bright half " << bright << " EV\n";
+    FO4HDR_WARP_CHECK(bright <= 1.0e-4);
+}
+
+// The reach follows its measurements over a quarter second at any frame rate. A lamp shown
+// for two frames in the bright half of a two-stop frame then moves the gain near it a few
+// hundredths of a stop, where taking each frame's reach at once moves it past 0.15 EV.
+void CheckReachAverage()
+{
+    const LocalToneMappingBracketConstants constants;
+    const double frame = LocalToneMappingReachBlend(1.0 / 60.0, constants);
+    const double halfFrame = LocalToneMappingReachBlend(1.0 / 120.0, constants);
+    FO4HDR_WARP_CHECK(std::abs((1.0 - halfFrame) * (1.0 - halfFrame) - (1.0 - frame)) < 1.0e-12);
+    FO4HDR_WARP_CHECK(std::abs(LocalToneMappingReachBlend(0.25, constants) - (1.0 - std::exp(-1.0))) < 1.0e-12);
+    FO4HDR_WARP_CHECK(LocalToneMappingReachBlend(0.0, constants) == 1.0);
+    const auto still = TwoTones(0.0875, 0.37);
+    auto lit = still;
+    Fill(lit, {400, 290, 410, 300}, 3.8);
+    const CpuSettings settings;
+    const auto quiet = MeasuredReach(still, settings);
+    const auto lamp = MeasuredReach(lit, settings);
+    // Each lamp frame's measurement moves the reach the frame after it uses.
+    const auto moved = LocalToneMappingFollowReach(LocalToneMappingFollowReach(quiet, lamp, frame), lamp, frame);
+    const auto gain = [&](const LocalToneMappingBrackets& reach) {
+        return AtReach(still, settings, reach).logGain.values;
+    };
+    const auto before = gain(quiet);
+    const double instant = LargestChange(before, gain(lamp));
+    const double followed = LargestChange(before, gain(moved));
+    if (followed >= 0.06 || instant <= 0.15)
+        std::cerr << "Local Tone Mapping two-frame lamp: " << followed << " EV, at once " << instant << " EV\n";
+    FO4HDR_WARP_CHECK(followed < 0.06 && instant > 0.15);
+}
+
+// All of each pull-down applies in SDR and up to a stop of HDR headroom over 203 nits, none
+// from 1000 nits, scaled in stops between; a peak that is not a positive number keeps it all.
+void CheckHighlightWeight()
+{
+    FO4HDR_WARP_CHECK(fo4hdr::LocalToneMappingHighlightWeight(true, 1000.0) == 1.0F);
+    for (const double peak : {203.0, 400.0, 406.0, 0.0, -1.0, std::numeric_limits<double>::quiet_NaN()})
+        FO4HDR_WARP_CHECK(fo4hdr::LocalToneMappingHighlightWeight(false, peak) == 1.0F);
+    for (const double peak : {1000.0, 2000.0, 10000.0})
+        FO4HDR_WARP_CHECK(fo4hdr::LocalToneMappingHighlightWeight(false, peak) == 0.0F);
+    const double middle = 1.0 - (std::log2(600.0 / 203.0) - 1.0) / (std::log2(1000.0 / 203.0) - 1.0);
+    FO4HDR_WARP_CHECK(std::abs(fo4hdr::LocalToneMappingHighlightWeight(false, 600.0) - middle) < 1.0e-6);
+    bool falling = true;
+    float previous = 1.0F;
+    for (double peak = 300.0; peak <= 1100.0; peak += 25.0)
+    {
+        const float weight = fo4hdr::LocalToneMappingHighlightWeight(false, peak);
+        falling = falling && weight <= previous;
+        previous = weight;
+    }
+    FO4HDR_WARP_CHECK(falling);
+}
+
+// A pull-down keeps the weight's share of itself and a lift stays whole: weight 1 is the
+// stage as in SDR, and 0 leaves no texel darker.
+void CheckHeadroomPullDowns()
+{
+    const auto base = TwoTones(0.03, 2.0);
+    const auto gains = [&base](double weight) {
+        CpuSettings settings;
+        settings.highlightWeight = weight;
+        return EvaluateLocalToneMapping(base, settings, CpuConstants{}).logGain.values;
+    };
+    const auto full = gains(1.0);
+    for (const double weight : {0.5, 0.0})
+    {
+        const auto weighted = gains(weight);
+        Worst error{"weighted pull-down (EV)", 1.0e-12};
+        for (std::size_t index = 0; index < full.size(); ++index)
+            error.Add(weighted[index], full[index] < 0.0 ? weight * full[index] : full[index]);
+        FO4HDR_WARP_CHECK(error.Within());
+    }
+    const auto [lowest, highest] = std::ranges::minmax(full);
+    FO4HDR_WARP_CHECK(lowest < -0.5 && highest > 0.5);
+}
+
+}  // namespace
+
+void VerifyLocalToneMappingModel()
+{
+    CheckInverseProxy();
+    CheckBase();
+    CheckFlatField();
+    CheckStep();
+    CheckFades();
+    CheckLevels();
+    CheckHighlightInDarkRoom();
+    CheckBracketReach();
+    CheckLowRangeFrames();
+    CheckLocalReach();
+    CheckReachAverage();
+    CheckHighlightWeight();
+    CheckHeadroomPullDowns();
+}
+
+}  // namespace fo4hdr::tests::gpu

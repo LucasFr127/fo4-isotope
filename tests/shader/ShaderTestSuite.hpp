@@ -80,9 +80,14 @@ void VerifyFlimOperator(Device& device);
 // Kinematic's, Dynamic's, Cinematic DRT's and 3DCF's per-pixel shader paths against their
 // CPU references, HDR and SDR (LibreDtLabOperatorTests.cpp).
 void VerifyLibreDtLabOperators(Device& device);
-// Local Tone Mapping's model, its compute passes against it, the tone-map programs with
-// and without the stage, and the stage around a hooked draw (LocalToneMappingTests.cpp).
+// Local Tone Mapping's compute passes against its model and the tone-map programs with and
+// without the stage (LocalToneMappingTests.cpp); it runs the two cases below first and last.
 void VerifyLocalToneMapping(Device& device);
+// Local Tone Mapping's double-precision model (LocalToneMappingModelTests.cpp).
+void VerifyLocalToneMappingModel();
+// The stage around a hooked draw, and its resources when creation fails, through the
+// production context hooks (LocalToneMappingContextTests.cpp).
+void VerifyLocalToneMappingContext(Device& device);
 
 void VerifyCalibrationPatterns(Device& device);
 
