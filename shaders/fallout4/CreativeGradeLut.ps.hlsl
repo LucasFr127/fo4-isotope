@@ -14,13 +14,15 @@
 // evaluate per pixel from b13 constants. Every operator
 // publishes absolute linear BT.2020 and uses UI-white-relative BT.2020
 // transport so later native backbuffer UI may retain its own
-// paper white while temporal history keeps fixed scene units.
+// paper white while temporal history keeps fixed scene units. The stored color is
+// dithered for its target's precision.
 // See THIRD_PARTY_NOTICES.md.
 // Direct Academy ACES 2.0 remains an internal component of the adapted ACES 2.0
 // source response and is not a selectable operator.
 
 #include "../tonemap/OperatorLut.hlsli"
 #include "../output/DisplayMath.hlsli"
+#include "../output/Dithering.hlsli"
 #include "LiveSettingsConstants.hlsli"
 #include "PerHue.hlsli"
 #include "ImageControls.hlsli"
@@ -122,6 +124,7 @@ void main(
     out float4 output : SV_Target0)
 {
     output = Fo4HdrGradeAndMapScene(texcoord);
+    output.rgb = Fo4HdrDitherStore(output.rgb, position.xy, Fo4HdrDitherTarget);
 }
 
 // Hosted presentation: the transport white is the host's paper white, and the
@@ -132,7 +135,8 @@ void mainHosted(
     out float4 output : SV_Target0)
 {
     const float4 scene = Fo4HdrGradeAndMapScene(texcoord);
-    output = float4(Fo4HdrEncodeHostedScene(scene.rgb, false), scene.a);
+    output = float4(Fo4HdrDitherStore(Fo4HdrEncodeHostedScene(scene.rgb, false), position.xy,
+        Fo4HdrDitherTarget), scene.a);
 }
 
 // The same for a target that stores no negative values.
@@ -142,5 +146,6 @@ void mainHostedContained(
     out float4 output : SV_Target0)
 {
     const float4 scene = Fo4HdrGradeAndMapScene(texcoord);
-    output = float4(Fo4HdrEncodeHostedScene(scene.rgb, true), scene.a);
+    output = float4(Fo4HdrDitherStore(Fo4HdrEncodeHostedScene(scene.rgb, true), position.xy,
+        Fo4HdrDitherTarget), scene.a);
 }

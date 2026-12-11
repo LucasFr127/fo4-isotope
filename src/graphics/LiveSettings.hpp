@@ -14,6 +14,8 @@ namespace fo4hdr {
 
 extern PluginConfiguration g_configuration;
 extern HdrSettings g_activeSettings;
+// [Precision] Dithering as last committed; the menu changes it live in every mode.
+extern bool g_activeDithering;
 extern std::uint64_t g_settingsGeneration;
 extern std::uint64_t g_desiredSettingsGeneration;
 extern std::uint64_t g_lutRequestGeneration;

@@ -126,8 +126,11 @@ public:
     }
 
     HdrSettings draft;
+    HdrInterfaceSettings interfaceDraft{};
     BuiltSettingsPage built;
     SettingsMenuView view{};
+    // A row asked the renderer to commit, as a live edit does.
+    bool commitRequested{};
 
 private:
     void Activate()
@@ -137,15 +140,13 @@ private:
         frame.client = &client_;
         frame.draft = &draft;
         frame.session = &session_;
-        frame.interfaceDraft = &interface_;
+        frame.interfaceDraft = &interfaceDraft;
         frame.view = &view;
-        frame.commitRequested = &commitRequested_;
+        frame.commitRequested = &commitRequested;
     }
 
     dmui::Client client_{"fo4isotope-tests", "FO4Isotope tests", {1, 0}};
     HdrSettings session_;
-    HdrInterfaceSettings interface_{};
-    bool commitRequested_{};
 };
 
 }  // namespace fo4hdr::tests

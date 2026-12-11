@@ -19,7 +19,8 @@ struct CompositionConstants
     float uiPaperWhiteNits{1.0F};
     float sceneReferenceWhiteNits{kDeveloperReferenceNits};
     float displayPeakNits{1000.0F};
-    std::uint32_t reserved0{};
+    // 1 dithers the HDR10 output in the scene modes 1 and 3.
+    std::uint32_t dithering{};
     std::uint32_t reserved1{};
     std::uint32_t reserved2{};
     std::uint32_t sharedUiEncoded{};
@@ -27,7 +28,7 @@ struct CompositionConstants
     float armorPeakUiRelative{};
 };
 static_assert(sizeof(CompositionConstants) == 48);
-static_assert(offsetof(CompositionConstants, reserved0) == 24);
+static_assert(offsetof(CompositionConstants, dithering) == 24);
 static_assert(offsetof(CompositionConstants, reserved1) == 28);
 static_assert(offsetof(CompositionConstants, reserved2) == 32);
 

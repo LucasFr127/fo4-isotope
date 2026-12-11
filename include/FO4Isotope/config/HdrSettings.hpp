@@ -879,8 +879,8 @@ struct HdrSettings
         settings.vanillaColorGradingColorPercent * share};
 }
 
-// Interface policy is intentionally separate from HdrSettings: it publishes no
-// shader constants, rebuilds no operator LUT and keeps temporal history.
+// Interface policy is intentionally separate from HdrSettings: it rebuilds no
+// operator LUT and keeps temporal history, and only Dithering reaches a shader.
 struct HdrInterfaceSettings
 {
     // [General] HdrEnabled; it applies at the next game start.
@@ -889,6 +889,8 @@ struct HdrInterfaceSettings
     bool hostedPresentation{};
     // [Precision] RenderPrecision; it applies at the next game start.
     RenderPrecision renderPrecision{RenderPrecision::high};
+    // [Precision] Dithering; unlike the others, it applies at once.
+    bool dithering{true};
     bool operator==(const HdrInterfaceSettings&) const = default;
 };
 

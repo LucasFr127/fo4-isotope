@@ -247,6 +247,7 @@ std::string RewriteHdrSettingsIni(
     stored.enabled = interfaceSettings.hdrEnabled;
     stored.hostedPresentation = interfaceSettings.hostedPresentation;
     stored.renderPrecision = interfaceSettings.renderPrecision;
+    stored.interfaceSettings.dithering = interfaceSettings.dithering;
     return RenderPluginConfiguration(stored);
 }
 

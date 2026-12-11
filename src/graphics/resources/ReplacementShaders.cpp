@@ -17,6 +17,7 @@
 #include "../RendererLifetime.hpp"
 #include "../HostedPresentation.hpp"
 #include "../LiveSettings.hpp"
+#include "../DrawObservation.hpp"
 #include <FO4Isotope/ShippingShaders.generated.hpp>
 #include <algorithm>
 #include <span>
@@ -156,6 +157,7 @@ void ResetReplacementShaders() noexcept
     g_replacements.sdrSubstitutionDisabled = false;
     g_replacements.bypassConstants.Reset();
     g_replacements.operatorConstants.Reset();
+    for (auto& buffer : g_replacements.ditheredOperatorConstants) buffer.Reset();
     g_replacements.lutProfileConstants.Reset();
     g_replacements.lutProfileKeyReady = false;
     g_replacements.operatorLutSampler.Reset();
@@ -200,6 +202,27 @@ void ResetReplacementShaders() noexcept
         &viewDescription, srv.GetAddressOf()));
 }
 
+// A copy that cannot be refreshed is dropped, so no draw reads stale settings.
+void PublishDitheredOperatorConstants(
+    ID3D11DeviceContext* context, const OperatorConstants& published) noexcept
+{
+    for (std::size_t index = 0; index < g_replacements.ditheredOperatorConstants.size(); ++index)
+    {
+        auto& buffer = g_replacements.ditheredOperatorConstants[index];
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (!buffer) continue;
+        if (FAILED(context->Map(buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+        {
+            buffer.Reset();
+            continue;
+        }
+        auto dithered = published;
+        dithered.ditherTarget = static_cast<std::uint32_t>(index + 1);
+        std::memcpy(mapped.pData, &dithered, sizeof(dithered));
+        context->Unmap(buffer.Get(), 0);
+    }
+}
+
 [[nodiscard]] bool PublishOperatorConstants(
     ID3D11DeviceContext* context,
     const HdrSettings& values,
@@ -217,6 +240,7 @@ void ResetReplacementShaders() noexcept
     g_replacements.configurationGeneration = 0;
     std::memcpy(mapped.pData, &published, sizeof(published));
     context->Unmap(g_replacements.operatorConstants.Get(), 0);
+    PublishDitheredOperatorConstants(context, published);
     return true;
 }
 
@@ -336,6 +360,15 @@ void ResetColorLanes(OperatorConstants& constants) noexcept
     // Profile failure leaves the existing Fallback Grade controls available.
     (void)device->CreateBuffer(&description, &operatorData,
         &candidate.lutProfileConstants);
+    // Without a dithered copy, draws to that target stay undithered.
+    for (std::size_t index = 0; index < candidate.ditheredOperatorConstants.size(); ++index)
+    {
+        auto dithered = settings;
+        dithered.ditherTarget = static_cast<std::uint32_t>(index + 1);
+        D3D11_SUBRESOURCE_DATA ditheredData{&dithered, 0, 0};
+        (void)device->CreateBuffer(&description, &ditheredData,
+            &candidate.ditheredOperatorConstants[index]);
+    }
 
     return true;
 }
@@ -469,5 +502,33 @@ void ReleaseReplacementLut() noexcept
     return ToneMapProgramsReady() && PostProcessProgramsReady() && ReplacementConstantsReady();
 }
 
+
+// An sRGB view encodes on store, where one code is no fixed step of the shader's value.
+[[nodiscard]] constexpr DitherTarget DitherTargetOf(DXGI_FORMAT format) noexcept
+{
+    if (format == DXGI_FORMAT_R11G11B10_FLOAT) return DitherTarget::r11g11b10Float;
+    const bool unorm8 = format == DXGI_FORMAT_R8G8B8A8_UNORM || format == DXGI_FORMAT_B8G8R8A8_UNORM;
+    return unorm8 ? DitherTarget::unorm8 : DitherTarget::none;
+}
+
+DitherTarget DrawDitherTarget(const DrawObservation& record) noexcept
+{
+    const bool temporal = record.currentPass == RenoDxShaderPass::taa ||
+        record.currentPass == RenoDxShaderPass::taa2;
+    auto* target = temporal ? record.currentSecondaryRtv : record.currentPrimaryRtv;
+    if (!g_activeDithering || target == nullptr) return DitherTarget::none;
+    D3D11_RENDER_TARGET_VIEW_DESC description{};
+    target->GetDesc(&description);
+    return DitherTargetOf(description.Format);
+}
+
+ID3D11Buffer* OperatorConstantsFor(const DrawObservation& record) noexcept
+{
+    const auto target = static_cast<std::size_t>(DrawDitherTarget(record));
+    auto* plain = g_replacements.operatorConstants.Get();
+    if (target == 0) return plain;
+    auto* dithered = g_replacements.ditheredOperatorConstants[target - 1].Get();
+    return dithered != nullptr ? dithered : plain;
+}
 
 } // namespace fo4hdr

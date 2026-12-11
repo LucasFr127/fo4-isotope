@@ -179,7 +179,7 @@ struct CompositionConstants
     float uiPaperWhiteNits;
     float sceneReferenceWhiteNits;
     float displayPeakNits;
-    std::uint32_t reserved0{};
+    std::uint32_t dithering{};
     std::uint32_t reserved1{};
     std::uint32_t reserved2{};
     std::uint32_t sharedUiEncoded{};
@@ -187,7 +187,7 @@ struct CompositionConstants
     float armorPeakUiRelative{};
 };
 static_assert(sizeof(CompositionConstants) == 48);
-static_assert(offsetof(CompositionConstants, reserved0) == 24);
+static_assert(offsetof(CompositionConstants, dithering) == 24);
 static_assert(offsetof(CompositionConstants, reserved1) == 28);
 static_assert(offsetof(CompositionConstants, reserved2) == 32);
 static_assert(offsetof(CompositionConstants, sharedUiEncoded) == 36);
@@ -254,7 +254,7 @@ struct ToneMapConstants
     float perHuePolarSmoothness{5.0F};
     float perHueSaturationMask{};
     float perHueValueMask{};
-    float perHueSelectionReserved{};
+    std::uint32_t ditherTarget{};
     // Sigmoid's curve and matrix rows while it is the operator (mode 6).
     Float4 sigmoidCurve0{};
     Float4 sigmoidCurve1{};

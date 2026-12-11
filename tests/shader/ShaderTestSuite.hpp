@@ -127,7 +127,8 @@ void VerifyScopedPixelBindingRestoration(Device& device);
 
 void VerifyPresentationProxy(Device& device);
 
-void VerifyOutputDitherExperiment(Device& device);
+void VerifyOutputDither(Device& device);
+void VerifyStoreDither(Device& device);
 
 void VerifyPresentationState(Device& device);
 void VerifyPresentationContext(Device& device);

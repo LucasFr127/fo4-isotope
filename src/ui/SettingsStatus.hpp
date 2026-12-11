@@ -64,6 +64,9 @@ struct SettingsMenuHealth
 // The Hosted Presentation row's feedback: its restart or missing host, else a hosted
 // cause of SDR, else the hosted-HDR note. Its text is null when there is none.
 [[nodiscard]] StatusMessage HostedSwitchStatus(bool hosted, const SettingsMenuView& view) noexcept;
+// The Dithering row's feedback while it is on: what it cannot reach under hosted HDR or
+// SDR mode with vanilla controls. Its text is null when there is none.
+[[nodiscard]] StatusMessage DitheringStatus(bool dithering, const SettingsMenuView& view) noexcept;
 // Whether the next start would be hosted: saved on, unless this start found no host.
 [[nodiscard]] bool HostedAtNextStart(
     const HdrInterfaceSettings& saved, const SettingsMenuView& view) noexcept;

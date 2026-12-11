@@ -4,9 +4,11 @@
 // Adapted for FO4Isotope from the pinned TAA2 0x61CC29E6 shader. Modification:
 // preserve the original Fallout 4 temporal body and bindings while wrapping
 // color in the project HDR intermediate defined by TemporalIntermediate.hlsli,
-// and convert the R8 history luma between that code and its stored form.
+// convert the R8 history luma between that code and its stored form, and
+// dither the stored color for its target's precision.
 // See THIRD_PARTY_NOTICES.md.
 #include "TemporalIntermediate.hlsli"
+#include "../output/Dithering.hlsli"
 
 Texture2D<float4> t0 : register(t0);
 Texture2D<float4> t1 : register(t1);
@@ -307,7 +309,7 @@ void main(float4 v0 : SV_POSITION0, float2 v1 : TEXCOORD0, out float4 o0 : SV_Ta
   r1.xyz = r2.xyz + -r0.xyz;
   o1.xyz = saturate(cb2[4].www * r1.xyz + r0.xyz);
 
-  o1.xyz = convertRenderOutput(o1.xyz);
+  o1.xyz = Fo4HdrDitherStore(convertRenderOutput(o1.xyz), v0.xy, Fo4HdrDitherTarget);
 
   o1.w = 1;
   return;

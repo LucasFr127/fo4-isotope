@@ -324,6 +324,19 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+## Filament
+
+Dithering's noise adapts `triangleNoise` and the channel offsets of
+`Dither_TriangleNoiseRGB` from `shaders/src/inline_dithering.fs` of Filament
+(<https://github.com/google/filament>) at commit
+`57d1760b7e6ec403304fa27baccdbd26be5f12a8`. Filament has no NOTICE file, and
+`inline_dithering.fs` carries no notice of its own; Filament's sources name The Android
+Open Source Project as their copyright holder.
+
+Copyright (C) 2020 The Android Open Source Project
+
+Licensed under [Apache-2.0](LICENSES/Apache-2.0.txt).
+
 ## Community Shaders API header
 
 Copyright 2026 FO4CommunityShaders. GPL-3.0-or-later with the Community

@@ -913,6 +913,25 @@ void TestGradeShareDependents()
     FO4HDR_CHECK(!weather.Noted("luminance-base"));
 }
 
+// Render Precision and Dithering share one group. Dithering alone applies at once, so
+// its reset asks the renderer to commit; Enable HDR's waits for the next start.
+void TestPrecisionPage()
+{
+    TestPage precision(BuildPrecisionPage);
+    FO4HDR_CHECK((precision.RowIds("bit-depth") == Ids{"render-precision", "dithering"}));
+    FO4HDR_CHECK(precision.Enabled("dithering") && !precision.Noted("dithering"));
+    precision.interfaceDraft.dithering = false;
+    precision.interfaceDraft.renderPrecision = RenderPrecision::low;
+    precision.ResetAll();
+    FO4HDR_CHECK(precision.interfaceDraft.dithering && precision.commitRequested);
+    FO4HDR_CHECK(precision.interfaceDraft.renderPrecision == RenderPrecision::high);
+
+    TestPage output(BuildOutputPage);
+    output.interfaceDraft.hdrEnabled = false;
+    output.ResetRows({"hdr-enabled"});
+    FO4HDR_CHECK(output.interfaceDraft.hdrEnabled && !output.commitRequested);
+}
+
 }  // namespace
 
 void TestSettingsPages()
@@ -931,6 +950,7 @@ void TestSettingsPages()
     TestSpektrafilmSectionResets();
     TestFlimSectionResets();
     TestCategoryResets();
+    TestPrecisionPage();
     TestDisabledDependents();
     TestSliderDependentsStayEnabled();
     TestWeatherResponseDependents();

@@ -374,7 +374,7 @@ const std::array kPages{
                   .iconName = "plugs-connected"},
         &DrawPage<BuildCompatibilityPage>},
     PageEntry{{.id = "precision", .displayName = "Precision", .categoryId = "display",
-                  .summary = "Bit depth of the image.",
+                  .summary = "Bit depth of the image and dithering to hide its steps.",
                   .sortKey = 100, .iconName = "gauge"},
         &DrawPage<BuildPrecisionPage>},
     PageEntry{{.id = "global-tone-mapping", .displayName = "Global Tone Mapping",
@@ -508,6 +508,7 @@ const char* SettingsMenuHostUnavailableReason() noexcept
 }
 
 const HdrSettings& ReadSettingsDraft() noexcept { return g_state.draft; }
+const HdrInterfaceSettings& ReadInterfaceSettingsDraft() noexcept { return g_state.interfaceDraft; }
 bool SettingsCommitRequested() noexcept { return g_state.commitRequested; }
 bool ConsumeSettingsCommitRequest() noexcept { return std::exchange(g_state.commitRequested, false); }
 

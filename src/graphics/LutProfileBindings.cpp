@@ -30,6 +30,8 @@ std::atomic<std::uint32_t> g_heldLutDraws{};
 WeatherGradeResponseHold::Views g_lutDrawViews{};
 // DeveloperMode: the shown-drop reason of the draw the hold stored, null when it showed the response.
 const char* g_heldShownReason{};
+// The dither target of the draw being prepared; only the Present thread prepares them.
+DitherTarget g_lutDrawDitherTarget{};
 
 // How a color grading draw's weather checks ended.
 enum class LutDrawCheck : std::uint8_t
@@ -47,6 +49,14 @@ struct LutProfileDraw
     ID3D11Buffer* constants{};
     LutDrawCheck check{};
 };
+
+// Each per-draw profile starts from the published key, with the draw's dither target.
+[[nodiscard]] OperatorConstants LutDrawKey() noexcept
+{
+    auto key = g_replacements.configurationKey;
+    key.ditherTarget = static_cast<std::uint32_t>(g_lutDrawDitherTarget);
+    return key;
+}
 }
 
 void ResetWeatherResponseHold() noexcept
@@ -490,7 +500,7 @@ ID3D11Buffer* HoldWeatherResponse(ID3D11DeviceContext* context, ID3D11Buffer* ow
     MergeHeldGrades(CurrentNativeLutObservation(), held, automatic);
     g_lutInspectorResolved = held;
     g_lutInspectorAutomaticSlots = automatic;
-    auto constants = g_replacements.configurationKey;
+    auto constants = LutDrawKey();
     if (!ApplyLutProfileGrades(held, constants)) return fallback;
     auto* prepared = UploadLutProfileConstants(context, constants, fallback);
     if (prepared == fallback) return fallback;
@@ -534,7 +544,7 @@ LutProfileDraw ResolveLutProfileDraw(
     const auto check = CheckLutProfileDraw(context, record, native);
     if (check != LutDrawCheck::verified) return {fallback, check};
 
-    auto constants = g_replacements.configurationKey;
+    auto constants = LutDrawKey();
     const bool customized = ResolveLutProfileConstants(native, constants);
     const auto resolved = IsWeatherSourceUnanswered(native) ?
         LutDrawCheck::unanswered : LutDrawCheck::verified;
@@ -563,6 +573,7 @@ ID3D11Buffer* PrepareLutProfileDraw(
             g_foreignThreadLutDraws.fetch_add(1, std::memory_order_relaxed);
         return fallback;
     }
+    g_lutDrawDitherTarget = DrawDitherTarget(record);
     ResetLutProfileInspector();
     const auto& native = CurrentNativeLutObservation();
     const auto draw = ResolveLutProfileDraw(context, record, native, fallback);

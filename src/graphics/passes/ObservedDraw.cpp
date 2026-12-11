@@ -616,7 +616,7 @@ private:
     [[nodiscard]] ID3D11Buffer* SelectConstants(const DrawObservation& record) noexcept
     {
         ID3D11Buffer* owned = production_ ?
-            g_replacements.operatorConstants.Get() :
+            OperatorConstantsFor(record) :
             g_replacements.bypassConstants.Get();
         if (production_ && lut_) owned = PrepareLutProfileDraw(context_, record, owned);
         return owned;
@@ -869,7 +869,7 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
     if (!record.currentReplacementActive || !g_sdrModeActive.load(std::memory_order_acquire))
         return false;
     const bool lutPass = record.currentPass == RenoDxShaderPass::lut;
-    auto* constants = g_replacements.operatorConstants.Get();
+    auto* constants = OperatorConstantsFor(record);
     if (lutPass) constants = PrepareLutProfileDraw(context, record, constants);
     // A selected operator's SDR table replaces the curve in the tone-map passes.
     const bool bindOperatorLut = !lutPass && RequiresOperatorLut(g_replacements.configurationKey.mode);
@@ -917,7 +917,7 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
 {
     if (!SelectHostedProgram(context, record, action)) return false;
     const bool lutPass = record.currentPass == RenoDxShaderPass::lut;
-    auto* constants = g_replacements.operatorConstants.Get();
+    auto* constants = OperatorConstantsFor(record);
     if (lutPass) constants = PrepareLutProfileDraw(context, record, constants);
     const bool bindOperatorLut = lutPass && RequiresOperatorLut(g_replacements.configurationKey.mode);
     return bindings.Bind(context, g_rendererDevice.activeContext1.Get(),

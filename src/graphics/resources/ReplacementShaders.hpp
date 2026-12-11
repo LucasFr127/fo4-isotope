@@ -10,8 +10,11 @@
 #include "AffineResources.hpp"
 #include <d3d11.h>
 #include <wrl/client.h>
+#include <array>
 
 namespace fo4hdr {
+
+struct DrawObservation;
 
 struct ReplacementShaderSet
 {
@@ -40,6 +43,9 @@ struct ReplacementShaderSet
     bool sdrSubstitutionDisabled{};
     Microsoft::WRL::ComPtr<ID3D11Buffer> bypassConstants;
     Microsoft::WRL::ComPtr<ID3D11Buffer> operatorConstants;
+    // operatorConstants for an R11G11B10_FLOAT and an 8-bit target, in DitherTarget order;
+    // without one such draws stay undithered.
+    std::array<Microsoft::WRL::ComPtr<ID3D11Buffer>, 2> ditheredOperatorConstants;
     Microsoft::WRL::ComPtr<ID3D11Buffer> lutProfileConstants;
     OperatorConstants lutProfileKey{};
     bool lutProfileKeyReady{};
@@ -77,5 +83,10 @@ bool PublishReplacementLut(ID3D11Device*, ID3D11DeviceContext*,
     const OperatorLutBuildResult&, const HdrSettings&) noexcept;
 // Drops the table once no mode reads it; the sampler stays for the next one.
 void ReleaseReplacementLut() noexcept;
+// The store a replacement's color target rounds to while Dithering is on; TAA writes its
+// color to the second target.
+[[nodiscard]] DitherTarget DrawDitherTarget(const DrawObservation&) noexcept;
+// The operator constants for a production, SDR or hosted draw, with its dither target.
+[[nodiscard]] ID3D11Buffer* OperatorConstantsFor(const DrawObservation&) noexcept;
 
 } // namespace fo4hdr

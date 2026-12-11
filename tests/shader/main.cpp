@@ -38,6 +38,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "presentation-state",
     "direct-presentation",
     "output-dither",
+    "store-dither",
     "scoped-pixel-binding-restoration",
     "shipping-pixel-shaders",
     "lut-grade-profiles",
@@ -163,7 +164,8 @@ struct ShippingShaderRun
         });
         RunSection(options.filter, "direct-presentation", [&] { VerifyDirectPresentation(device); });
         RunSection(options.filter, "shared-ui-composition", [&] { VerifySharedUiComposition(device); });
-        RunSection(options.filter, "output-dither", [&] { VerifyOutputDitherExperiment(device); });
+        RunSection(options.filter, "output-dither", [&] { VerifyOutputDither(device); });
+        RunSection(options.filter, "store-dither", [&] { VerifyStoreDither(device); });
         RunSection(options.filter, "presentation-state", [&] {
             VerifyPresentationState(device);
             VerifyAffineState(device);

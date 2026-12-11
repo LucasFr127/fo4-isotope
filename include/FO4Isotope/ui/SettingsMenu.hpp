@@ -162,6 +162,9 @@ void ConnectSettingsMenuRenderer(const SettingsMenuRenderer& renderer) noexcept;
 // Safe from any thread.
 [[nodiscard]] const char* SettingsMenuHostUnavailableReason() noexcept;
 [[nodiscard]] const HdrSettings& ReadSettingsDraft() noexcept;
+// The menu's HdrEnabled, HostedPresentation, RenderPrecision and Dithering; only
+// Dithering applies before the next start.
+[[nodiscard]] const HdrInterfaceSettings& ReadInterfaceSettingsDraft() noexcept;
 [[nodiscard]] bool SettingsCommitRequested() noexcept;
 [[nodiscard]] bool ConsumeSettingsCommitRequest() noexcept;
 

@@ -20,7 +20,7 @@ cbuffer FrameMapping : register(b0)
     float MenuWhite;
     float ReferenceWhite;
     float PeakWhite;
-    uint Reserved0;
+    uint Dithering;
     uint Reserved1;
     uint Reserved2;
     uint SharedUiEncoded;

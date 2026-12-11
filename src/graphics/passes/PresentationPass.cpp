@@ -279,6 +279,8 @@ CompositionConstants ReferenceComposition(LinearColorDomain requiredDomain) noex
             static_cast<float>(kSceneReferenceWhiteNits),
         .displayPeakNits =
             static_cast<float>(g_activeSettings.displayPeakNits),
+        // The developer reference stays exact for its measurements.
+        .dithering = g_configuration.productionRequested && g_activeDithering ? 1U : 0U,
         .sharedUiEncoded = encoding,
     };
     if (encoding != 0U)

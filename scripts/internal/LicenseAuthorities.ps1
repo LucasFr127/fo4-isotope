@@ -289,7 +289,8 @@ function Assert-Fo4HdrImageControlAuthorities {
     Assert-Fo4HdrOklabGamutClippingAuthority
 }
 
-# The pinned sources of the OpenDRT, sigmoid and flim tone mappers, by lock key: the
+# The pinned sources of the OpenDRT, sigmoid and flim tone mappers, and of Dithering's
+# adaptation, by lock key: the
 # locked identity, the adapted files and the identities their notices name.
 $Fo4HdrToneMapperPins = @{
     openDrt = @{
@@ -374,6 +375,22 @@ $Fo4HdrToneMapperPins = @{
             "https://github.com/Christian-Bouhon/libre-dt-lab", "Christian Bouhon", "Copyright (c) 2016 MJP",
             "lib/Lib.Academy.Tonescale.ctl")
     }
+    # Filament's triangular noise, which Dithering adapts; not a tone mapper, but checked alike.
+    filamentDithering = @{
+        Name = "Filament dithering"
+        Identity = [ordered]@{
+            status = "adapted"
+            sourceRepository = "https://github.com/google/filament.git"
+            sourceCommit = "57d1760b7e6ec403304fa27baccdbd26be5f12a8"
+            license = "Apache-2.0"
+            licensePath = "LICENSE"
+            licenseSha256 = "02d70b593dd8e9355dd8e1ca8d13c303bee5bcaf3065b66ff6e4f534e1e6a2c1"
+        }
+        Files = @(
+            @{ Path = "shaders/src/inline_dithering.fs"
+                Sha256 = "508df201537e952829f7830e3e2328ea6d75dfdbcadbc8c1beae3a9ae6f49549" })
+        Notices = @("google/filament", "Copyright (C) 2020 The Android Open Source Project")
+    }
 }
 
 # The SPDX expression each adapted source file carries, by expression. The audit rejects a
@@ -384,6 +401,7 @@ $Fo4HdrSourceSpdxPins = @{
         'src/tonemap/Flim.cpp'
     )
     'Apache-2.0' = @(
+        'shaders/output/TriangleNoise.hlsli'
         'src/tonemap/Aces2.cpp'
         'src/tonemap/aces2/Aces2ColorAppearance.cpp'
         'src/tonemap/aces2/Aces2Model.hpp'

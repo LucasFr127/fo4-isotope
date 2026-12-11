@@ -41,17 +41,19 @@ constexpr auto kDisplayDescription = "The display the game runs on, as Windows r
     return text;
 }
 
-struct RestartSwitch
+struct InterfaceSwitch
 {
     FieldText text;
     bool HdrInterfaceSettings::* flag;
     bool defaultValue;
     // The row's note for the saved value; its text is null when there is none.
     StatusMessage (*status)(bool value, const SettingsMenuView& view) noexcept;
+    // Applies at once through the renderer's commit instead of at the next start.
+    bool live{};
 };
 
-// These switches are the interface draft's, not the color profile's, and apply at the next start.
-void AddRestartSwitch(SettingsPageBuilder& page, const RestartSwitch& control)
+// These switches are the interface draft's, not the color profile's.
+void AddInterfaceSwitch(SettingsPageBuilder& page, const InterfaceSwitch& control)
 {
     const auto flag = control.flag;
     const auto status = control.status;
@@ -61,6 +63,7 @@ void AddRestartSwitch(SettingsPageBuilder& page, const RestartSwitch& control)
     setting.binding = dmui::BindSetting(
         [flag] { return CurrentSettingsFrame().interfaceDraft->*flag; },
         [flag](bool enabled) { return CurrentSettingsFrame().interfaceDraft->*flag = enabled; });
+    if (control.live) setting.onEdit = PublishOnRelease;
     setting.isModified = [flag, defaultValue = control.defaultValue] {
         return CurrentSettingsFrame().interfaceDraft->*flag != defaultValue;
     };
@@ -82,7 +85,7 @@ void AddRestartSwitch(SettingsPageBuilder& page, const RestartSwitch& control)
 void AddPresentation(SettingsPageBuilder& page)
 {
     page.Group("presentation", "Presentation", "monitor-play");
-    AddRestartSwitch(page, {{"hdr-enabled", "Enable HDR",
+    AddInterfaceSwitch(page, {{"hdr-enabled", "Enable HDR",
         "Uses HDR10 output on an HDR display with Windows HDR on. Applies after a restart."},
         &HdrInterfaceSettings::hdrEnabled, true, &HdrSwitchStatus});
 }
@@ -960,7 +963,6 @@ constexpr std::array<ChoiceEntry<RenderPrecision>, 3> kRenderPrecisions{{
 // Like Enable HDR, an interface draft: saved now, applied at the next game start.
 void AddRenderPrecision(SettingsPageBuilder& page)
 {
-    page.Group("hdr", "HDR", "boules");
     const std::span<const ChoiceEntry<RenderPrecision>> entries{kRenderPrecisions};
     dmui::ChoiceSettingControl control;
     for (const auto& entry : entries) control.options.push_back({entry.key, entry.label});
@@ -1019,7 +1021,7 @@ void BuildCompatibilityPage(SettingsPageBuilder& page)
 {
     page.Status();
     page.Group("community-shaders", "Community Shaders", "plugs-connected");
-    AddRestartSwitch(page, {{"hosted-presentation", "Hosted Presentation",
+    AddInterfaceSwitch(page, {{"hosted-presentation", "Hosted Presentation",
         "Makes Community Shaders the host, for compatibility with its display features. "
         "Isotope keeps its tone mapping and color settings. For HDR, also turn on HDR in "
         "Community Shaders. Applies after a restart."},
@@ -1049,7 +1051,13 @@ void BuildGlobalToneMappingPage(SettingsPageBuilder& page)
 void BuildPrecisionPage(SettingsPageBuilder& page)
 {
     page.Status();
+    page.Group("bit-depth", "Bit Depth", "gradient");
     AddRenderPrecision(page);
+    AddInterfaceSwitch(page, {{"dithering", "Dithering",
+        "Adds faint static noise to hide banding in smooth gradients. In HDR it dithers the "
+        "HDR10 output; with Render Precision Low, Hosted Presentation or SDR mode it also "
+        "dithers the lower-precision buffers Isotope writes."},
+        &HdrInterfaceSettings::dithering, true, &DitheringStatus, true});
 }
 
 }  // namespace fo4hdr

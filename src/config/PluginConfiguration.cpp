@@ -251,7 +251,8 @@ enum class SettingField : std::size_t
     basecurveWeatherResponse,
     dcfLook,
     dcfNumber,
-    dcfWeatherResponse
+    dcfWeatherResponse,
+    dithering
 };
 
 // Which sections hold a key: a switch or HDR-only section, both an HDR
@@ -768,6 +769,10 @@ constexpr SettingKey kSettingKeys[]{
         "# the two lighting buffers and Low every scene target at the game's own 11-bit instead\n"
         "# of 16-bit: half the memory per target, with possible banding in smooth gradients.\n"
         "# Hosted Presentation keeps the game's own precision."},
+    {"Precision", "Dithering", SettingField::dithering, SettingProfile::global,
+        "# Dithering: faint static noise that hides banding in smooth gradients. In HDR it\n"
+        "# dithers the HDR10 output; with Render Precision Low, Hosted Presentation or SDR\n"
+        "# mode it also dithers the lower-precision buffers Isotope writes. Applies at once."},
     {"Image", "ColorGradingMethod", SettingField::colorGradingMethod, SettingProfile::hdr,
         "# Grading Method, HDR only: RgbRatio or Affine."},
     {"Image", "ColorGradingCurve", SettingField::colorGradingCurve, SettingProfile::hdr,
@@ -1562,7 +1567,7 @@ bool* BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
         {SettingField::measurePerformance, &parsed.measurePerformance},
         {SettingField::developerHdr10Reference, &parsed.developerHdr10Reference},
         {SettingField::forceHdrSwapChainFailure, &parsed.forceHdrSwapChainFailure},
-        {SettingField::sdrEnabled, &parsed.sdrEnabled},
+        {SettingField::sdrEnabled, &parsed.sdrEnabled}, {SettingField::dithering, &parsed.interfaceSettings.dithering},
         {SettingField::hostedPresentation, &parsed.hostedPresentation}};
     const auto found = std::ranges::find(targets, key, &Target::key);
     return found == std::end(targets) ? nullptr : found->value;
@@ -2070,9 +2075,8 @@ private:
     configuration.forceHdrSwapChainFailure = configuration.forceHdrSwapChainFailure &&
         (configuration.developerHdr10Reference || configuration.productionRequested);
     configuration.sceneExposureMultiplier = std::exp2(configuration.exposureEv);
-    configuration.interfaceSettings.hdrEnabled = configuration.enabled;
-    configuration.interfaceSettings.hostedPresentation = configuration.hostedPresentation;
-    configuration.interfaceSettings.renderPrecision = configuration.renderPrecision;
+    configuration.interfaceSettings = {configuration.enabled, configuration.hostedPresentation,
+        configuration.renderPrecision, configuration.interfaceSettings.dithering};
     return configuration;
 }
 

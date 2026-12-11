@@ -181,7 +181,8 @@ void CheckRewrittenMigration(const HdrSettings& settings, const HdrInterfaceSett
 }
 
 // The settings menu saves the HDR request, Hosted Presentation and Render Precision
-// for the next game start and keeps the switches it does not edit.
+// for the next game start, and Dithering, which is on by default, and keeps the
+// switches it does not edit.
 void CheckRewrittenHdrRequest(const HdrSettings& settings,
     const HdrInterfaceSettings& interfaceSettings, std::string_view original)
 {
@@ -220,6 +221,15 @@ void CheckRewrittenHdrRequest(const HdrSettings& settings,
         FO4HDR_CHECK(reloadedPrecision.valid && reloadedPrecision.value.renderPrecision == precision);
         FO4HDR_CHECK(reloadedPrecision.value.interfaceSettings.renderPrecision == precision);
     }
+
+    FO4HDR_CHECK(ParsePluginConfiguration(MinimalProductionConfiguration()).value.interfaceSettings.dithering);
+    auto undithered = interfaceSettings;
+    undithered.dithering = false;
+    const auto ditherText = RewriteHdrSettingsIni(original, {settings}, undithered);
+    FO4HDR_CHECK(HasIniLine(IniSection(ditherText, "Precision"), "Dithering=0"));
+    const auto ditherReloaded = ParsePluginConfiguration(ditherText);
+    FO4HDR_CHECK(ditherReloaded.valid && !ditherReloaded.value.interfaceSettings.dithering);
+    FO4HDR_CHECK(ditherReloaded.value.interfaceSettings == undithered);
 
     const auto switches = RewriteHdrSettingsIni(
         "[General]\nSdrEnabled=0\nDeveloperMode=1\n[Debug]\nTraceRenderPipeline=1\n",

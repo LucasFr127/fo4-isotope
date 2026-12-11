@@ -332,6 +332,28 @@ void TestHostedSwitchStatus()
     FO4HDR_CHECK(Says(HostedSwitchStatus(true, hosted), StatusSeverity::info, "presents in HDR"));
 }
 
+// Dithering notes what it cannot reach: the host's HDR output, and SDR mode while every
+// SDR control is at vanilla, when Isotope draws nothing. Off, it needs no note.
+void TestDitheringStatus()
+{
+    SettingsMenuView hdr{};
+    hdr.hdrActive = true;
+    FO4HDR_CHECK(DitheringStatus(true, hdr).text == nullptr);
+    auto hosted = hdr;
+    hosted.hostedHdr = true;
+    FO4HDR_CHECK(Says(DitheringStatus(true, hosted), StatusSeverity::info, "11-bit"));
+    FO4HDR_CHECK(DitheringStatus(false, hosted).text == nullptr);
+    SettingsMenuView sdr{};
+    sdr.sdrMode = true;
+    sdr.activeSettings = DefaultSdrSettings();
+    sdr.activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+    sdr.activeSettings.weatherGradeResponse.enabled = false;
+    FO4HDR_CHECK(SdrSceneControlsNeutral(sdr.activeSettings) && SdrGradeControlsNeutral(sdr.activeSettings));
+    FO4HDR_CHECK(Says(DitheringStatus(true, sdr), StatusSeverity::info, "SDR color controls"));
+    sdr.activeSettings.saturationPercent = 110.0;
+    FO4HDR_CHECK(DitheringStatus(true, sdr).text == nullptr);
+}
+
 
 // The status names the first reason the response cannot reach the current draw: a
 // bypass is an error, an observer failure that lasts the session a warning, every scene
@@ -547,6 +569,7 @@ void TestSettingsStatus()
     TestHostedPresentationStatus();
     TestHdrSwitchStatus();
     TestHostedSwitchStatus();
+    TestDitheringStatus();
     TestHostedHdrStatus();
     TestHostedHdrFailure();
     TestHostToneMappingReasons();

@@ -19,6 +19,14 @@ inline constexpr unsigned kProductionOperatorConstantSlot = 13;
 inline constexpr unsigned kProductionOperatorLutSlot = 7;
 inline constexpr unsigned kProductionOperatorSamplerSlot = 7;
 
+// The store a draw's color target rounds to: none for FP16 and other formats.
+enum class DitherTarget : std::uint32_t
+{
+    none,
+    r11g11b10Float,
+    unorm8
+};
+
 struct alignas(16) OperatorConstants
 {
     std::uint32_t mode{};
@@ -81,7 +89,9 @@ struct alignas(16) OperatorConstants
     float perHuePolarSmoothness{static_cast<float>(kDefaultPerHuePolarSmoothness)};
     float perHueSaturationMask{};
     float perHueValueMask{};
-    float perHueSelectionReserved{};
+    // The store the draw's target rounds to (DitherTarget), which dithering sizes its noise
+    // for. Set per draw; the published key keeps none.
+    std::uint32_t ditherTarget{};
     // Sigmoid's per-pixel constants while it is the operator (SigmoidShaderConstants):
     // its fitted curve and the rows of its base-to-rendering and rendering-to-base
     // matrices.
@@ -138,6 +148,7 @@ static_assert(offsetof(OperatorConstants, colorBalancePower) == 416);
 static_assert(offsetof(OperatorConstants, perHuePolarSmoothness) == 432);
 static_assert(offsetof(OperatorConstants, perHueSaturationMask) == 436);
 static_assert(offsetof(OperatorConstants, perHueValueMask) == 440);
+static_assert(offsetof(OperatorConstants, ditherTarget) == 444);
 static_assert(offsetof(OperatorConstants, sigmoidCurve0) == 448);
 static_assert(offsetof(OperatorConstants, sigmoidCurve1) == 464);
 static_assert(offsetof(OperatorConstants, sigmoidBaseToRendering) == 480);

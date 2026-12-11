@@ -5,6 +5,7 @@
 #include "PerHue.hlsli"
 #include "GradeTransfer.hlsli"
 #include "AffineGrade.hlsli"
+#include "../output/Dithering.hlsli"
 
 Texture2D<float4> SceneTexture : register(t0);
 Texture3D<float4> OperatorLut : register(t7);
@@ -52,5 +53,5 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target0
             Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid, Fo4HdrFlim, Fo4HdrBasecurve, Fo4HdrDcf) /
             Fo4HdrUiTransportWhiteNits;
     }
-    return float4(result, source.a);
+    return float4(Fo4HdrDitherStore(result, position.xy, Fo4HdrDitherTarget), source.a);
 }

@@ -5,7 +5,8 @@
 // Modification: retain Fallout 4 exposure, separate bloom, mask, and
 // scene-filter stages while removing only normalized Uncharted 2/Hable range
 // compression; apply a project-authored multiplier on that separate bloom
-// contribution before addition. The SDR-mode variants instead keep the
+// contribution before addition, and dither the stored color for its target's
+// precision. The SDR-mode variants instead keep the
 // game's own curve, or an operator's SDR table in its place, and apply
 // project scene controls before it.
 // See THIRD_PARTY_NOTICES.md for the retained MIT permission text.
@@ -13,6 +14,7 @@
 #define FO4HDR_TONEMAP_BYPASS_COMMON_HLSLI
 
 #include "LiveSettingsConstants.hlsli"
+#include "../output/Dithering.hlsli"
 
 #ifndef FO4HDR_SDR_SCENE_CONTROLS
 #define FO4HDR_SDR_SCENE_CONTROLS 0
@@ -190,8 +192,9 @@ void main(
     Fo4HdrApplyLocalToneMapping(controlled, position.xy, scene, exposure);
 #endif
     controlled = Fo4HdrApplyPerHue(Fo4HdrApplyImageControls(controlled));
-    output = float4(Fo4HdrApplySceneFilter(
-        Fo4HdrApplySdrToneCurve(controlled), measuredExposure), 1.0f);
+    const float3 filtered = Fo4HdrApplySceneFilter(
+        Fo4HdrApplySdrToneCurve(controlled), measuredExposure);
+    output = float4(Fo4HdrDitherStore(filtered, position.xy, Fo4HdrDitherTarget), 1.0f);
 #else
     [branch]
     if (Fo4HdrDeveloperExposureLocked != 0u)
@@ -222,7 +225,7 @@ void main(
         max(abs(targetColor.g), abs(targetColor.b)));
     if (maxTargetChannel > 65504.0f)
         targetColor *= 65504.0f / maxTargetChannel;
-    output = float4(targetColor, 1.0f);
+    output = float4(Fo4HdrDitherStore(targetColor, position.xy, Fo4HdrDitherTarget), 1.0f);
 #endif
 }
 

@@ -107,12 +107,13 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float3 Fo4HdrColorBalancePower;
     float Fo4HdrDensityPreserveLuminance;
 
-    // c27: Per Hue's Polar Smoothness from Hue Range, and its Saturation and Value
-    // Masks, -1 to 1.
+    // c27: Per Hue's Polar Smoothness from Hue Range, its Saturation and Value Masks,
+    // -1 to 1, and the store the draw's target rounds to: 0 none, 1 R11G11B10_FLOAT,
+    // 2 8-bit UNORM, which Dithering.hlsli sizes its noise for.
     float Fo4HdrPerHuePolarSmoothness;
     float Fo4HdrPerHueSaturationMask;
     float Fo4HdrPerHueValueMask;
-    float Fo4HdrPerHueSelectionReserved;
+    uint Fo4HdrDitherTarget;
 
     // c28-c35: sigmoid's per-pixel constants while it is the operator.
     Fo4HdrSigmoidConstants Fo4HdrSigmoid;

@@ -293,6 +293,7 @@ void RetireLostDeviceGeneration() noexcept
 
 PluginConfiguration g_configuration{};
 HdrSettings g_activeSettings{};
+bool g_activeDithering{true};
 std::uint64_t g_settingsGeneration{1};
 std::uint64_t g_desiredSettingsGeneration{1};
 std::uint64_t g_lutRequestGeneration{};
@@ -527,6 +528,7 @@ void InitializeLiveSettings(const PluginConfiguration& configuration) noexcept
 {
     g_activeSettings = static_cast<const HdrSettings&>(configuration);
     g_sdrProfileSelected = false;
+    g_activeDithering = configuration.interfaceSettings.dithering;
     ConnectSettingsMenuRenderer(PresentationSettingsMenuRenderer());
     InitializeSettingsMenu({g_activeSettings, configuration.sdrSettings},
         configuration.interfaceSettings, configuration.developerMode);
@@ -739,6 +741,8 @@ void UpdateDesiredOperator(ID3D11Device* device, ID3D11DeviceContext* context,
 void CommitUiDraft(ID3D11Device* device, ID3D11DeviceContext* context) noexcept
 {
     (void)ConsumeSettingsCommitRequest();
+    // Dithering is global, so it applies even when the profile draft is invalid.
+    g_activeDithering = ReadInterfaceSettingsDraft().dithering;
     g_liveSettingsError = false;
     if (ValidateProfileSettings(ReadSettingsDraft(), g_sdrProfileSelected) !=
         HdrSettingsValidationError::none)

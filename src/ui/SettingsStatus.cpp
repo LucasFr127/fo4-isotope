@@ -314,6 +314,27 @@ StatusMessage HostedSwitchStatus(bool hosted, const SettingsMenuView& view) noex
     return HostedHdrStatus(view);
 }
 
+namespace {
+
+// With every SDR control at vanilla, the game's own shaders draw, so Isotope writes nothing.
+[[nodiscard]] bool SdrDrawsVanilla(const SettingsMenuView& view) noexcept
+{
+    if (!view.sdrMode) return false;
+    return SdrSceneControlsNeutral(view.activeSettings) && SdrGradeControlsNeutral(view.activeSettings);
+}
+
+}  // namespace
+
+StatusMessage DitheringStatus(bool dithering, const SettingsMenuView& view) noexcept
+{
+    if (!dithering) return {};
+    if (view.hostedHdr)
+        return {"Community Shaders writes the HDR output; Isotope dithers only its own 11-bit "
+            "buffers."};
+    if (SdrDrawsVanilla(view)) return {"Acts while the SDR color controls are active."};
+    return {};
+}
+
 StatusMessage HostToneMappingStatus(const SettingsMenuView& view) noexcept
 {
     if (HostedShadersFailed(view)) return {kHostedShadersFailedText, StatusSeverity::error};

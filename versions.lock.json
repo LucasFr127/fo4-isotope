@@ -570,6 +570,20 @@
       }
     ]
   },
+  "filamentDithering": {
+    "status": "adapted",
+    "sourceRepository": "https://github.com/google/filament.git",
+    "sourceCommit": "57d1760b7e6ec403304fa27baccdbd26be5f12a8",
+    "license": "Apache-2.0",
+    "licensePath": "LICENSE",
+    "licenseSha256": "02d70b593dd8e9355dd8e1ca8d13c303bee5bcaf3065b66ff6e4f534e1e6a2c1",
+    "sourceFiles": [
+      {
+        "path": "shaders/src/inline_dithering.fs",
+        "sha256": "508df201537e952829f7830e3e2328ea6d75dfdbcadbc8c1beae3a9ae6f49549"
+      }
+    ]
+  },
   "communityShadersApi": {
     "status": "imported",
     "sourceRepository": "https://github.com/northaxosky/fallout4-community-shaders.git",
