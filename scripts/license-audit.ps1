@@ -589,6 +589,8 @@ Assert-Fo4HdrImageControlAuthorities
 
 Assert-Fo4HdrRtxRemixLocalToneMappingAuthority
 Assert-Fo4HdrToneMapperAuthority "filamentDithering"
+Assert-Fo4HdrToneMapperAuthority "filamentEvils"
+Assert-Fo4HdrToneMapperAuthority "fidelityFxLpm"
 
 Assert-Fo4HdrToneMapperAuthority "openDrt"
 

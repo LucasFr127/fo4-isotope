@@ -295,6 +295,9 @@ void BuildOutputPage(SettingsPageBuilder& page);
 void BuildCompatibilityPage(SettingsPageBuilder& page);
 void BuildPrecisionPage(SettingsPageBuilder& page);
 void BuildGlobalToneMappingPage(SettingsPageBuilder& page);
+// The Tone Mapper group's Color Mode, Amount and Path to White rows, after the looks
+// (ColorModeRows.cpp).
+void AddColorMode(SettingsPageBuilder& page);
 // The Tone Mapping page's sigmoid rows for each look (SigmoidSettings.cpp).
 void AddSigmoidSettings(SettingsPageBuilder& page);
 // flim's rows in the tone mapper's settings group, then its sections, for each look

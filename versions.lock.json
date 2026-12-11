@@ -584,6 +584,34 @@
       }
     ]
   },
+  "filamentEvils": {
+    "status": "adapted",
+    "sourceRepository": "https://github.com/google/filament.git",
+    "sourceCommit": "95f846f183181632922ebd81d78c853d46ffa649",
+    "license": "Apache-2.0",
+    "licensePath": "LICENSE",
+    "licenseSha256": "02d70b593dd8e9355dd8e1ca8d13c303bee5bcaf3065b66ff6e4f534e1e6a2c1",
+    "sourceFiles": [
+      {
+        "path": "filament/src/details/ColorGrading.cpp",
+        "sha256": "4f59b2deb66deb8d63f4cab04e46da15db11e3618f5bdae79f6d43b83f17d488"
+      }
+    ]
+  },
+  "fidelityFxLpm": {
+    "status": "adapted",
+    "sourceRepository": "https://github.com/GPUOpen-Effects/FidelityFX-LPM.git",
+    "sourceCommit": "ed6ecd5b8963d2ec24603809b90ecfa00a1c3614",
+    "license": "MIT",
+    "licensePath": "ffx-lpm/ffx_lpm.h",
+    "licenseSha256": "7a7c0f376c89bcecd51fe8a5d8ba3b34ec59841e9915cb5b3e16ee87e9448c4d",
+    "sourceFiles": [
+      {
+        "path": "ffx-lpm/ffx_lpm.h",
+        "sha256": "7a7c0f376c89bcecd51fe8a5d8ba3b34ec59841e9915cb5b3e16ee87e9448c4d"
+      }
+    ]
+  },
   "communityShadersApi": {
     "status": "imported",
     "sourceRepository": "https://github.com/northaxosky/fallout4-community-shaders.git",

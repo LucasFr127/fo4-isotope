@@ -722,7 +722,7 @@ void TestToneMappingResetAll()
     OperatorWeatherResponse(sdr.draft, agX) = false;
     // Only the selected tone mapper's switch shows.
     FO4HDR_CHECK((sdr.RowIds("tone-mapper") ==
-        Ids{"method", "look-unavailable", "sdr-weather-response-gt7"}));
+        Ids{"method", "look-unavailable", "color-mode", "sdr-weather-response-gt7"}));
     sdr.ResetAll();
     FO4HDR_CHECK(sdr.draft.toneMapperParameters.gt7ToeStrength ==
         sdrDefaults.toneMapperParameters.gt7ToeStrength);
@@ -778,7 +778,7 @@ void TestSigmoidResetAll()
         {
             OperatorWeatherResponse(page.draft, sigmoid) = false;
             FO4HDR_CHECK((page.RowIds("tone-mapper") ==
-                Ids{"method", "sigmoid-look", "sdr-weather-response-sigmoid"}));
+                Ids{"method", "sigmoid-look", "color-mode", "sdr-weather-response-sigmoid"}));
         }
         page.ResetAll();
         FO4HDR_CHECK(page.draft.productionAlgorithm == sigmoid && parameters.sigmoidLook == SigmoidLook::standard);

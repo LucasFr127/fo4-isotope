@@ -39,6 +39,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "direct-presentation",
     "output-dither",
     "store-dither",
+    "color-mode",
     "scoped-pixel-binding-restoration",
     "shipping-pixel-shaders",
     "lut-grade-profiles",
@@ -166,6 +167,7 @@ struct ShippingShaderRun
         RunSection(options.filter, "shared-ui-composition", [&] { VerifySharedUiComposition(device); });
         RunSection(options.filter, "output-dither", [&] { VerifyOutputDither(device); });
         RunSection(options.filter, "store-dither", [&] { VerifyStoreDither(device); });
+        RunSection(options.filter, "color-mode", [&] { VerifyColorModeSites(device); });
         RunSection(options.filter, "presentation-state", [&] {
             VerifyPresentationState(device);
             VerifyAffineState(device);
@@ -174,9 +176,7 @@ struct ShippingShaderRun
             VerifyUnpairedSceneFallback(device);
             VerifyUiBackdrop(device);
         });
-        RunSection(options.filter, "scoped-pixel-binding-restoration", [&] {
-            VerifyScopedPixelBindingRestoration(device);
-        });
+        RunSection(options.filter, "scoped-pixel-binding-restoration", [&] { VerifyScopedPixelBindingRestoration(device); });
         RunSection(options.filter, "shipping-pixel-shaders", [&] {
             VerifyShippingPixelShaders(device);
             VerifyNativeVanillaGradeRemoval(device);

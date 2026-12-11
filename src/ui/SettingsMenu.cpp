@@ -379,7 +379,7 @@ const std::array kPages{
         &DrawPage<BuildPrecisionPage>},
     PageEntry{{.id = "global-tone-mapping", .displayName = "Global Tone Mapping",
                   .categoryId = "color-management",
-                  .summary = "Tone mapper and its settings.",
+                  .summary = "Tone mapper, its color mode and its settings.",
                   .sortKey = 0, .iconName = "chart-line"},
         &DrawPage<BuildGlobalToneMappingPage>},
     PageEntry{{.id = "local-tone-mapping", .displayName = "Local Tone Mapping",

@@ -3,6 +3,7 @@
 #define FO4HDR_LIVE_SETTINGS_CONSTANTS_HLSLI
 
 #include "../tonemap/BasecurveConstants.hlsli"
+#include "../tonemap/ColorModeConstants.hlsli"
 #include "../tonemap/DcfConstants.hlsli"
 #include "../tonemap/FlimConstants.hlsli"
 #include "../tonemap/SigmoidConstants.hlsli"
@@ -10,7 +11,7 @@
 // Slot b13 is absent from the matched Fallout 4 shader family. This buffer
 // starts with a fixed 32-byte operator prefix followed by Image/Effects controls.
 // The native renderer owns validation,
-// publication, and preservation/restoration of this complete 3200-byte buffer.
+// publication, and preservation/restoration of this complete 3216-byte buffer.
 cbuffer Fo4HdrToneMapConstants : register(b13)
 {
     // c0: operator/transport prefix.
@@ -129,6 +130,9 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     // operator, with Kinematic's and Dynamic's HDR tone scale and Cinematic DRT's HDR gain
     // table.
     Fo4HdrBasecurveConstants Fo4HdrBasecurve;
+
+    // c200: Color Mode, its Amount and MaxRGB's Path to White.
+    Fo4HdrColorModeConstants Fo4HdrColorMode;
 }
 
 #endif

@@ -252,7 +252,10 @@ enum class SettingField : std::size_t
     dcfLook,
     dcfNumber,
     dcfWeatherResponse,
-    dithering
+    dithering,
+    colorMode,
+    colorModeAmount,
+    pathToWhite
 };
 
 // Which sections hold a key: a switch or HDR-only section, both an HDR
@@ -320,6 +323,14 @@ constexpr SettingKey kSettingKeys[]{
         "# reproduce the game's own SDR image.\n"
         "# Tone Mapper: Vanilla keeps the game's curve; ACES2, AgX, GT7, OpenDRT,\n"
         "# spektrafilm, Sigmoid, flim, Kinematic, Dynamic, CinematicDRT or 3DCF replace it."},
+    {"GlobalToneMapping", "ColorMode", SettingField::colorMode, SettingProfile::shared,
+        "# Color Mode: ToneMapper keeps the tone mapper's own color; MaxRGB, EVILS or LPM tone\n"
+        "# map each color's brightness and keep its hue. SDR Vanilla has no color mode."},
+    {"GlobalToneMapping", "ColorModeAmount", SettingField::colorModeAmount, SettingProfile::shared,
+        "# Amount: 0 to 100 percent, how much the color mode replaces the tone mapper's color."},
+    {"GlobalToneMapping", "PathToWhite", SettingField::pathToWhite, SettingProfile::shared,
+        "# Path to White, MaxRGB only: 0 to 100 percent, how early very bright colors fade to\n"
+        "# white; 0 never fades."},
     {"ACES2", "LookIntensity", SettingField::acesLookIntensity, SettingProfile::shared,
         "# Look Intensity: 0 to 1; 0 removes ACES 2.0's contrast look.", nullptr,
         {"ContrastLookStrength"}},
@@ -1205,7 +1216,7 @@ constexpr LocalToneMappingField kLocalToneMappingFields[]{
 };
 
 // The Colors page's saturations, Color Boost, Density, Split Tone and Color Balance, and
-// Local Tone Mapping's sliders.
+// Local Tone Mapping's and Color Mode's sliders.
 [[nodiscard]] double* ColorNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
     auto& split = configuration.splitTone;
@@ -1235,6 +1246,8 @@ constexpr LocalToneMappingField kLocalToneMappingFields[]{
         {SettingField::colorBalanceSlopeRed, &red.slope},
         {SettingField::colorBalanceSlopeGreen, &green.slope},
         {SettingField::colorBalanceSlopeBlue, &blue.slope},
+        {SettingField::colorModeAmount, &configuration.colorMode.amountPercent},
+        {SettingField::pathToWhite, &configuration.colorMode.pathToWhitePercent},
     };
     const auto found = std::ranges::find(targets, key, &Target::key);
     return found == std::end(targets) ? nullptr : found->value;
@@ -1500,6 +1513,8 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::localToneMappingShadowThreshold, {0.0, kMaximumLocalToneMappingThresholdEv}},
     {SettingField::localToneMappingHighlightThreshold, {0.0, kMaximumLocalToneMappingThresholdEv}},
     {SettingField::localToneMappingRegionalContrast, {0.0, 100.0}},
+    {SettingField::colorModeAmount, {0.0, 100.0}},
+    {SettingField::pathToWhite, {0.0, 100.0}},
 };
 
 [[nodiscard]] constexpr std::array<double, 2> NumericRange(SettingField key) noexcept
@@ -1764,8 +1779,10 @@ constexpr std::array<std::string_view, kBasecurveLookCount> kBasecurveLookIds{"N
 constexpr std::array<std::string_view, kDcfLookCount> kDcfLookIds{"Neutral", "NaturalLook", "Portrait", "Vibrant",
     "Nature", "BlueSky", "SoftWarm", "Soft", "DeepCool", "AuthenticCinema", "BrightAtmosphere", "Monochrome"};
 static_assert(std::ranges::equal(kBasecurveLookIds, kDcfLookIds | std::views::take(kBasecurveLookCount)));
+// Color Mode's tokens, in mode order.
+constexpr std::array<std::string_view, kColorModeCount> kColorModeIds{"ToneMapper", "MaxRGB", "EVILS", "LPM"};
 
-// A spektrafilm stock, or a look, by its id, in any case.
+// A spektrafilm stock, a look or a color mode, by its id, in any case.
 template <typename Stock, std::size_t Count>
 [[nodiscard]] bool ParseStock(
     std::string_view text, const std::array<std::string_view, Count>& ids, Stock& target) noexcept
@@ -1826,11 +1843,9 @@ template <typename Stock, std::size_t Count>
     const SettingKey& key, bool sdr, std::string_view text)
 {
     auto& profile = Profile(stored, sdr);
-    const auto field = key.field;
-    if (const auto look = ApplyLookName(profile.toneMapperParameters, key, sdr, text))
-        return AppliedValue{.accepted = *look};
+    if (const auto look = ApplyLookName(profile.toneMapperParameters, key, sdr, text)) return AppliedValue{.accepted = *look};
     AppliedValue applied{};
-    switch (field)
+    switch (key.field)
     {
     case SettingField::algorithm:
         applied.accepted = ParseAlgorithm(text, profile.productionAlgorithm, sdr);
@@ -1858,11 +1873,12 @@ template <typename Stock, std::size_t Count>
 {
     if (auto* number = KeyNumber(stored, key, sdr))
         return ApplyNumber(*number, text, KeyNumericRange(key, sdr), IsPreciseNumber(key.field));
-    auto& parameters = Profile(stored, sdr).toneMapperParameters;
+    auto& profile = Profile(stored, sdr);
+    auto& parameters = profile.toneMapperParameters;
     if (key.field == SettingField::basecurveLook)
-        return {.accepted =
-                ParseStock(text, kBasecurveLookIds, BasecurveWorkflowParameters(parameters, key.workflow).look)};
+        return {.accepted = ParseStock(text, kBasecurveLookIds, BasecurveWorkflowParameters(parameters, key.workflow).look)};
     if (key.field == SettingField::dcfLook) return {.accepted = ParseStock(text, kDcfLookIds, parameters.dcf.look)};
+    if (key.field == SettingField::colorMode) return {.accepted = ParseStock(text, kColorModeIds, profile.colorMode.mode)};
     if (const auto named = ApplyNamedValue(stored, key, sdr, text)) return *named;
     return {.accepted = ApplyFlag(stored, key, sdr, text)};
 }
@@ -1887,14 +1903,15 @@ template <typename Stock, std::size_t Count>
 [[nodiscard]] std::string FormatSetting(PluginConfiguration& stored,
     const SettingKey& key, bool sdr)
 {
-    if (const auto* number = KeyNumber(stored, key, sdr))
-        return FormatNumber(*number, IsPreciseNumber(key.field));
-    const auto& parameters = Profile(stored, sdr).toneMapperParameters;
+    if (const auto* number = KeyNumber(stored, key, sdr)) return FormatNumber(*number, IsPreciseNumber(key.field));
+    const auto& profile = Profile(stored, sdr);
+    const auto& parameters = profile.toneMapperParameters;
     if (key.field == SettingField::basecurveLook)
         return std::string(kBasecurveLookIds[static_cast<std::size_t>(
             BasecurveWorkflowParameters(parameters, key.workflow).look)]);
-    if (key.field == SettingField::dcfLook)
-        return std::string(kDcfLookIds[static_cast<std::size_t>(parameters.dcf.look)]);
+    if (key.field == SettingField::dcfLook) return std::string(kDcfLookIds[static_cast<std::size_t>(parameters.dcf.look)]);
+    if (key.field == SettingField::colorMode)
+        return std::string(kColorModeIds[static_cast<std::size_t>(profile.colorMode.mode)]);
     if (const auto named = FormatNamedValue(stored, key, sdr)) return std::string(*named);
     return FormatFlag(stored, key, sdr);
 }

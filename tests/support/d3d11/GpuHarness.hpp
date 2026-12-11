@@ -268,8 +268,14 @@ struct ToneMapConstants
     fo4hdr::DcfShaderConstants dcf{};
     // The base curve workflows' (modes 8-10).
     fo4hdr::BasecurveShaderConstants basecurve{};
+    // Color Mode, its Amount, Path to White's exponent and its off switch (c200).
+    std::uint32_t colorMode{};
+    float colorModeAmount{1.0F};
+    float colorModeCrosstalk{1.0F};
+    std::uint32_t colorModePathToWhiteOff{};
 };
-static_assert(sizeof(ToneMapConstants) == 3200);
+static_assert(sizeof(ToneMapConstants) == 3216);
+static_assert(offsetof(ToneMapConstants, colorMode) == 3200);
 static_assert(offsetof(ToneMapConstants, dcf) == 1856);
 static_assert(offsetof(ToneMapConstants, basecurve) == 1984);
 static_assert(offsetof(ToneMapConstants, sigmoidCurve0) == 448);

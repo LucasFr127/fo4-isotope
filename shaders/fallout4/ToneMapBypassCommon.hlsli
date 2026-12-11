@@ -7,7 +7,7 @@
 // compression; apply a project-authored multiplier on that separate bloom
 // contribution before addition, and dither the stored color for its target's
 // precision. The SDR-mode variants instead keep the
-// game's own curve, or an operator's SDR table in its place, and apply
+// game's own curve, or an operator's SDR table through its Color Mode in its place, and apply
 // project scene controls before it.
 // See THIRD_PARTY_NOTICES.md for the retained MIT permission text.
 #ifndef FO4HDR_TONEMAP_BYPASS_COMMON_HLSLI
@@ -22,7 +22,7 @@
 
 #if FO4HDR_SDR_SCENE_CONTROLS
 #define FO4HDR_SDR_OPERATOR_OUTPUT 1
-#include "../tonemap/OperatorLut.hlsli"
+#include "../tonemap/ColorMode.hlsli"
 #include "ImageControls.hlsli"
 #include "PerHue.hlsli"
 #endif
@@ -155,9 +155,10 @@ float3 Fo4HdrApplySdrToneCurve(float3 color)
     if (Fo4HdrProductionMode == 0u)
         curved = Fo4HdrApplyNativeToneCurve(color);
     else
-        curved = Fo4HdrApplyOperator(Fo4HdrOperatorLut, Fo4HdrOperatorSampler, color,
+        curved = Fo4HdrApplyColorMode(Fo4HdrOperatorLut, Fo4HdrOperatorSampler, color,
             Fo4HdrProductionMode, Fo4HdrOperatorShaperAngleGain, Fo4HdrOperatorShaperBias,
-            1.0f, Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid, Fo4HdrFlim, Fo4HdrBasecurve, Fo4HdrDcf);
+            1.0f, Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid, Fo4HdrFlim, Fo4HdrBasecurve, Fo4HdrDcf,
+            Fo4HdrColorMode, false);
     return curved;
 }
 #endif

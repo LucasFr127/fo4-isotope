@@ -855,6 +855,7 @@ void AddToneMapper(SettingsPageBuilder& page)
     AddLooks(page);
     AddUnavailableLook(page);
     AddFilmAndPrint(page);
+    AddColorMode(page);
     if (!sdr) return;
     // Each tone mapper's own switch; Vanilla follows the Weather Response page instead.
     for (const auto& entry : entries.subspan(1))
@@ -953,6 +954,7 @@ void ResetSelectedToneMapper(const HdrSettings& defaults)
     }
     const auto slot = static_cast<std::size_t>(draft.productionAlgorithm);
     draft.sdrOperatorWeatherResponse[slot] = defaults.sdrOperatorWeatherResponse[slot];
+    draft.colorMode = defaults.colorMode;
 }
 
 constexpr std::array<ChoiceEntry<RenderPrecision>, 3> kRenderPrecisions{{
@@ -1033,7 +1035,8 @@ void BuildGlobalToneMappingPage(SettingsPageBuilder& page)
     page.Status(ColorSettingsMessages);
     // Vanilla has no settings of its own, so its Reset all is greyed out.
     page.ResetOnly(
-        "Restores every setting of the selected tone mapper, its looks included, to its default.",
+        "Restores every setting of the selected tone mapper, its looks and color mode included, to "
+        "its default.",
         [defaults = page.Defaults()] { ResetSelectedToneMapper(defaults); },
         [] { return Draft().productionAlgorithm != native; });
     AddToneMapper(page);

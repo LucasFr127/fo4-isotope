@@ -289,8 +289,8 @@ function Assert-Fo4HdrImageControlAuthorities {
     Assert-Fo4HdrOklabGamutClippingAuthority
 }
 
-# The pinned sources of the OpenDRT, sigmoid and flim tone mappers, and of Dithering's
-# adaptation, by lock key: the
+# The pinned sources of the OpenDRT, sigmoid and flim tone mappers, and of Color Mode's and
+# Dithering's adaptations, by lock key: the
 # locked identity, the adapted files and the identities their notices name.
 $Fo4HdrToneMapperPins = @{
     openDrt = @{
@@ -391,6 +391,38 @@ $Fo4HdrToneMapperPins = @{
                 Sha256 = "508df201537e952829f7830e3e2328ea6d75dfdbcadbc8c1beae3a9ae6f49549" })
         Notices = @("google/filament", "Copyright (C) 2020 The Android Open Source Project")
     }
+    # Filament's EVILS luminance scaling, which Color Mode adapts.
+    filamentEvils = @{
+        Name = "Filament EVILS"
+        Identity = [ordered]@{
+            status = "adapted"
+            sourceRepository = "https://github.com/google/filament.git"
+            sourceCommit = "95f846f183181632922ebd81d78c853d46ffa649"
+            license = "Apache-2.0"
+            licensePath = "LICENSE"
+            licenseSha256 = "02d70b593dd8e9355dd8e1ca8d13c303bee5bcaf3065b66ff6e4f534e1e6a2c1"
+        }
+        Files = @(
+            @{ Path = "filament/src/details/ColorGrading.cpp"
+                Sha256 = "4f59b2deb66deb8d63f4cab04e46da15db11e3618f5bdae79f6d43b83f17d488" })
+        Notices = @("google/filament", "Copyright (C) 2020 The Android Open Source Project")
+    }
+    # AMD FidelityFX LPM's mapping step, which Color Mode adapts.
+    fidelityFxLpm = @{
+        Name = "AMD FidelityFX LPM"
+        Identity = [ordered]@{
+            status = "adapted"
+            sourceRepository = "https://github.com/GPUOpen-Effects/FidelityFX-LPM.git"
+            sourceCommit = "ed6ecd5b8963d2ec24603809b90ecfa00a1c3614"
+            license = "MIT"
+            licensePath = "ffx-lpm/ffx_lpm.h"
+            licenseSha256 = "7a7c0f376c89bcecd51fe8a5d8ba3b34ec59841e9915cb5b3e16ee87e9448c4d"
+        }
+        Files = @(
+            @{ Path = "ffx-lpm/ffx_lpm.h"
+                Sha256 = "7a7c0f376c89bcecd51fe8a5d8ba3b34ec59841e9915cb5b3e16ee87e9448c4d" })
+        Notices = @("GPUOpen-Effects/FidelityFX-LPM", "Copyright (c) 2017-2019 Advanced Micro Devices, Inc.")
+    }
 }
 
 # The SPDX expression each adapted source file carries, by expression. The audit rejects a
@@ -402,6 +434,7 @@ $Fo4HdrSourceSpdxPins = @{
     )
     'Apache-2.0' = @(
         'shaders/output/TriangleNoise.hlsli'
+        'shaders/tonemap/ColorModeEvils.hlsli'
         'src/tonemap/Aces2.cpp'
         'src/tonemap/aces2/Aces2ColorAppearance.cpp'
         'src/tonemap/aces2/Aces2Model.hpp'
@@ -456,6 +489,7 @@ $Fo4HdrSourceSpdxPins = @{
         'src/tonemap/film/FilmStocks.cpp'
         'src/tonemap/film/FilmStocks.hpp'
         'src/ui/BasecurveSettings.cpp'
+        'src/ui/ColorModeRows.cpp'
         'src/ui/ColorPages.cpp'
         'src/ui/DcfSettings.cpp'
         'src/ui/DiagnosticsPage.cpp'
@@ -466,6 +500,7 @@ $Fo4HdrSourceSpdxPins = @{
         'src/ui/SettingsPages.hpp'
         'src/ui/SigmoidSettings.cpp'
         'src/ui/WeatherResponsePage.cpp'
+        'tests/unit/ui/ColorModeRowsTests.cpp'
         'tests/unit/ui/LibreDtLabSettingsTests.cpp'
         'tests/unit/ui/SettingsPageTests.cpp'
         'tests/unit/ui/SettingsTestPage.hpp'
@@ -490,6 +525,7 @@ $Fo4HdrSourceSpdxPins = @{
         'shaders/fallout4/ToneMapNewB.ps.hlsl'
         'shaders/fallout4/ToneMapNewBSdr.ps.hlsl'
         'shaders/fallout4/Video.ps.hlsl'
+        'shaders/tonemap/ColorModeLpm.hlsli'
         'shaders/tonemap/Gt7.hlsli'
         'src/graphics/RenoDxShaderIdentity.hpp'
         'src/graphics/resources/HdrResourcePolicy.hpp'

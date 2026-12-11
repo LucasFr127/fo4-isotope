@@ -327,15 +327,32 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 ## Filament
 
 Dithering's noise adapts `triangleNoise` and the channel offsets of
-`Dither_TriangleNoiseRGB` from `shaders/src/inline_dithering.fs` of Filament
-(<https://github.com/google/filament>) at commit
-`57d1760b7e6ec403304fa27baccdbd26be5f12a8`. Filament has no NOTICE file, and
+`Dither_TriangleNoiseRGB` from `shaders/src/inline_dithering.fs`, and Color Mode's EVILS
+adapts `luminanceScaling` from `filament/src/details/ColorGrading.cpp`, of Filament
+(<https://github.com/google/filament>) at commits
+`57d1760b7e6ec403304fa27baccdbd26be5f12a8` and
+`95f846f183181632922ebd81d78c853d46ffa649`. Filament has no NOTICE file, and
 `inline_dithering.fs` carries no notice of its own; Filament's sources name The Android
 Open Source Project as their copyright holder.
 
 Copyright (C) 2020 The Android Open Source Project
 
 Licensed under [Apache-2.0](LICENSES/Apache-2.0.txt).
+
+## AMD FidelityFX LPM
+
+Color Mode's LPM adapts the mapping step of `LpmMap` from `ffx-lpm/ffx_lpm.h`, LUMA
+PRESERVING MAPPER 1.20200225, of FidelityFX LPM
+(<https://github.com/GPUOpen-Effects/FidelityFX-LPM>) at commit
+`ed6ecd5b8963d2ec24603809b90ecfa00a1c3614`. That file is provided under the MIT license.
+
+Copyright (c) 2017-2019 Advanced Micro Devices, Inc. All rights reserved.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## Community Shaders API header
 
