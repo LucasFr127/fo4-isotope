@@ -25,7 +25,7 @@ void TestFlimConfiguration()
         "PreExposureEV=5\nPreFormationFilterRed=0.25\nRedAttenuation=12\nGreenRotation=-3\nBlueMultiplier=1.1\n"
         "FilmExposureEV=7\nPrintDensity=35\nPrintBacklightGreen=1.05\nToeX=0.4\nLog2Maximum=20\n"
         "PostFormationFilterStrength=50\nLuminanceWeightBlue=0.4\n"
-        "[SdrToneMapper]\nAlgorithm=flim\n[SdrFlim]\nContrast=-1\nShoulderY=0.8\nAutomaticWeatherResponse=0\n");
+        "[SdrGlobalToneMapping]\nAlgorithm=flim\n[SdrFlim]\nContrast=-1\nShoulderY=0.8\nAutomaticWeatherResponse=0\n");
     const FlimParameters expected{.curveContrast = 0.5, .targetBlack = 2.5, .midtoneSaturationPercent = 120.0,
         .hdrHeadroomAuto = false, .hdrHeadroomEv = 3.5, .preExposureEv = 5.0, .preFormationFilter = {0.25, 1.0, 1.0},
         .attenuationPercent = {12.0, 10.714, 4.306}, .rotationDegrees = {0.5, -3.0, 0.1},

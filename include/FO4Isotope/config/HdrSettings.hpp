@@ -887,7 +887,7 @@ struct HdrInterfaceSettings
     bool hdrEnabled{true};
     // [General] HostedPresentation; it applies at the next game start.
     bool hostedPresentation{};
-    // [Performance] RenderPrecision; it applies at the next game start.
+    // [Precision] RenderPrecision; it applies at the next game start.
     RenderPrecision renderPrecision{RenderPrecision::high};
     bool operator==(const HdrInterfaceSettings&) const = default;
 };

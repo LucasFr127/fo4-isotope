@@ -77,7 +77,7 @@ void TestWeatherResponseStructure()
 // Standard, and "HDR" for spektrafilm, whose group holds only its HDR headroom.
 void TestOperatorGroupLabel()
 {
-    TestPage toneMapping(BuildToneMappingPage);
+    TestPage toneMapping(BuildGlobalToneMappingPage);
     const auto label = [&](ProductionToneMapperAlgorithm algorithm, AgxLook look) {
         toneMapping.draft.productionAlgorithm = algorithm;
         toneMapping.draft.toneMapperParameters.agxLook = look;
@@ -106,7 +106,7 @@ void TestOperatorGroupLabel()
 // Standard for GT7.
 void TestOnlyLook()
 {
-    TestPage toneMapping(BuildToneMappingPage);
+    TestPage toneMapping(BuildGlobalToneMappingPage);
     const auto shown = [&toneMapping](ProductionToneMapperAlgorithm algorithm) {
         toneMapping.draft.productionAlgorithm = algorithm;
         const auto& row = toneMapping.Row("look-unavailable");
@@ -128,7 +128,7 @@ void TestMethodDescriptions()
     const std::string row = "How scene colors and highlights fit the display.\n\xEE\x88\x84\n";
     for (const bool sdr : {false, true})
     {
-        TestPage toneMapping(BuildToneMappingPage, sdr);
+        TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         const auto& method = toneMapping.Row("method");
         for (const auto& option : std::get<dmui::ChoiceSettingControl>(method.control).options)
         {
@@ -193,7 +193,7 @@ void TestPendingOperatorNotice()
 {
     for (const bool sdr : {false, true})
     {
-        TestPage toneMapping(BuildToneMappingPage, sdr);
+        TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         FO4HDR_CHECK(toneMapping.Notice("tone-mapper").empty());
         toneMapping.view = {.lutPending = true, .sdrMode = sdr,
             .pendingAlgorithm = ProductionToneMapperAlgorithm::spektrafilm, .pendingPeakNits = 1000.0};
@@ -273,7 +273,7 @@ void TestSpektrafilmRows()
 {
     for (const bool sdr : {false, true})
     {
-        TestPage toneMapping(BuildToneMappingPage, sdr);
+        TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         const auto& rows = toneMapping.Group("tone-mapper").settings;
         const auto method = std::ranges::find(rows, "method", &dmui::SettingDescriptor::id);
         FO4HDR_CHECK(method != rows.end());
@@ -311,7 +311,7 @@ void TestSpektrafilmSectionResets()
 {
     for (const bool sdr : {false, true})
     {
-        TestPage toneMapping(BuildToneMappingPage, sdr);
+        TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
         for (const auto* section : {"film", "couplers", "print", "print-chemistry", "scanner"})
         {
@@ -342,7 +342,7 @@ void TestSpektrafilmSectionResets()
 // still resets its own. Status and read-only categories have none.
 void TestCategoryResets()
 {
-    TestPage spektrafilm(BuildToneMappingPage);
+    TestPage spektrafilm(BuildGlobalToneMappingPage);
     spektrafilm.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
     auto& film = spektrafilm.draft.toneMapperParameters.spektrafilm;
     film.print = SpektrafilmPrint::kodak2383;
@@ -350,9 +350,12 @@ void TestCategoryResets()
     FO4HDR_CHECK(film.printAuto && film.print == SpektrafilmParameters{}.print);
 
     TestPage output(BuildOutputPage);
-    FO4HDR_CHECK((output.RowIds("presentation") == Ids{"hdr-enabled", "hosted-presentation"}));
+    FO4HDR_CHECK((output.RowIds("presentation") == Ids{"hdr-enabled"}));
     FO4HDR_CHECK(!output.HasReset("status") && !output.HasReset("display-info"));
     FO4HDR_CHECK(output.HasReset("presentation") && output.HasReset("brightness"));
+    TestPage compatibility(BuildCompatibilityPage);
+    FO4HDR_CHECK((compatibility.RowIds("community-shaders") == Ids{"hosted-presentation"}));
+    FO4HDR_CHECK(compatibility.HasReset("community-shaders") && !compatibility.HasReset("status"));
 
     TestPage perHue(BuildPerHuePage);
     const HdrSettings defaults{};
@@ -363,7 +366,7 @@ void TestCategoryResets()
     FO4HDR_CHECK(!perHue.ResetEnabled("selection"));
 
     // GT7 is shown, so the reset leaves AgX's hidden rows as they are.
-    TestPage toneMapping(BuildToneMappingPage);
+    TestPage toneMapping(BuildGlobalToneMappingPage);
     toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
     toneMapping.draft.toneMapperParameters.agxContrast = 2.0;
     FO4HDR_CHECK(!toneMapping.ResetEnabled("tone-mapper-settings"));
@@ -378,7 +381,7 @@ void TestOpenDrtRows()
 {
     for (const bool sdr : {false, true})
     {
-        TestPage toneMapping(BuildToneMappingPage, sdr);
+        TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         const auto& rows = toneMapping.Group("tone-mapper").settings;
         const auto method = std::ranges::find(rows, "method", &dmui::SettingDescriptor::id);
         FO4HDR_CHECK(method != rows.end());
@@ -421,7 +424,7 @@ void TestSigmoidRows()
     const auto smooth = SigmoidLookSlot(SigmoidLook::smooth);
     for (const bool sdr : {false, true})
     {
-        TestPage toneMapping(BuildToneMappingPage, sdr);
+        TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         const auto& options = std::get<dmui::ChoiceSettingControl>(toneMapping.Row("method").control).options;
         FO4HDR_CHECK(std::ranges::find(options, "sigmoid", &dmui::ChoiceSettingOption::value) != options.end());
         FO4HDR_CHECK(std::ranges::none_of(toneMapping.RowIds("tone-mapper-settings"),
@@ -513,7 +516,7 @@ void TestFlimRows()
     using enum ProductionToneMapperAlgorithm;
     for (const bool sdr : {false, true})
     {
-        TestPage toneMapping(BuildToneMappingPage, sdr);
+        TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         const auto& options = std::get<dmui::ChoiceSettingControl>(toneMapping.Row("method").control).options;
         FO4HDR_CHECK(std::ranges::find(options, "flim", &dmui::ChoiceSettingOption::value) != options.end());
         for (const auto& section : kFlimSections) FO4HDR_CHECK(toneMapping.RowIds(section.group).empty());
@@ -549,7 +552,7 @@ void TestFlimSectionResets()
 {
     for (const bool sdr : {false, true})
     {
-        TestPage toneMapping(BuildToneMappingPage, sdr);
+        TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         auto& parameters = toneMapping.draft.toneMapperParameters;
         toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::flim;
         parameters.flimLook = FlimLook::silver;
@@ -576,7 +579,7 @@ void TestFlimResetAll()
     using enum ProductionToneMapperAlgorithm;
     for (const bool sdr : {false, true})
     {
-        TestPage page(BuildToneMappingPage, sdr);
+        TestPage page(BuildGlobalToneMappingPage, sdr);
         auto& parameters = page.draft.toneMapperParameters;
         page.draft.productionAlgorithm = flim;
         parameters.flim.printDensity = 45.0;
@@ -694,7 +697,7 @@ void TestResetAllReachesDisabledRows()
 void TestToneMappingResetAll()
 {
     const HdrSettings defaults{};
-    TestPage hdr(BuildToneMappingPage);
+    TestPage hdr(BuildGlobalToneMappingPage);
     auto& parameters = hdr.draft.toneMapperParameters;
     hdr.draft.productionAlgorithm = ProductionToneMapperAlgorithm::agX;
     parameters.agxLook = AgxLook::punchy;
@@ -712,7 +715,7 @@ void TestToneMappingResetAll()
 
     using enum ProductionToneMapperAlgorithm;
     const auto sdrDefaults = DefaultSdrSettings();
-    TestPage sdr(BuildToneMappingPage, true);
+    TestPage sdr(BuildGlobalToneMappingPage, true);
     sdr.draft.productionAlgorithm = gt7;
     sdr.draft.toneMapperParameters.gt7ToeStrength = 1.4;
     OperatorWeatherResponse(sdr.draft, gt7) = false;
@@ -734,7 +737,7 @@ void TestToneMappingResetAllOtherOperators()
 {
     using enum ProductionToneMapperAlgorithm;
     const ToneMapperParameters defaults{};
-    TestPage page(BuildToneMappingPage);
+    TestPage page(BuildGlobalToneMappingPage);
     auto& parameters = page.draft.toneMapperParameters;
     page.draft.productionAlgorithm = aces2;
     parameters.acesLookIntensity = 0.5;
@@ -764,7 +767,7 @@ void TestSigmoidResetAll()
     using enum ProductionToneMapperAlgorithm;
     for (const bool sdr : {false, true})
     {
-        TestPage page(BuildToneMappingPage, sdr);
+        TestPage page(BuildGlobalToneMappingPage, sdr);
         auto& parameters = page.draft.toneMapperParameters;
         page.draft.productionAlgorithm = sigmoid;
         parameters.sigmoid = {SigmoidColorProcessing::rgbRatio, 2.0, -0.5, 50.0, 0.0};
@@ -792,7 +795,7 @@ void TestToneMapperSectionReset()
 {
     using enum ProductionToneMapperAlgorithm;
     const HdrSettings defaults{};
-    TestPage hdr(BuildToneMappingPage);
+    TestPage hdr(BuildGlobalToneMappingPage);
     auto& parameters = hdr.draft.toneMapperParameters;
     hdr.draft.productionAlgorithm = agX;
     parameters.agxLook = AgxLook::punchy;
@@ -804,7 +807,7 @@ void TestToneMapperSectionReset()
     hdr.PressReset("tone-mapper");
     FO4HDR_CHECK(parameters.spektrafilm.film == defaults.toneMapperParameters.spektrafilm.film);
 
-    TestPage sdr(BuildToneMappingPage, true);
+    TestPage sdr(BuildGlobalToneMappingPage, true);
     sdr.draft.productionAlgorithm = gt7;
     OperatorWeatherResponse(sdr.draft, gt7) = false;
     sdr.PressReset("tone-mapper");
@@ -816,7 +819,7 @@ void TestToneMapperSectionReset()
 // on, and Print, which Auto Print disables, with the rest of spektrafilm's settings.
 void TestResetAllReachesSwitchedRows()
 {
-    TestPage toneMapping(BuildToneMappingPage);
+    TestPage toneMapping(BuildGlobalToneMappingPage);
     toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
     auto& film = toneMapping.draft.toneMapperParameters.spektrafilm;
     film.printAuto = false;
@@ -856,7 +859,7 @@ void TestGradeShareRow()
 {
     for (const bool sdr : {false, true})
     {
-        TestPage toneMapping(BuildToneMappingPage, sdr);
+        TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         auto& draft = toneMapping.draft;
         const auto hidden = toneMapping.RowIds("tone-mapper");
         FO4HDR_CHECK(std::ranges::find(hidden, "spektrafilm-grade-share") == hidden.end());

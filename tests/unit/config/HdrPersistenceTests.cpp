@@ -30,7 +30,7 @@ void CheckRewrittenOutput(const std::string& rewritten, const std::string& bomRe
     FO4HDR_CHECK(HasIniLine(rewritten, "VideoWhiteNits=220"));
     FO4HDR_CHECK(HasIniLine(rewritten, "ColorGradingMethod=Affine"));
     FO4HDR_CHECK(HasIniLine(rewritten, "ColorGradingCurve=sRGB"));
-    FO4HDR_CHECK(HasIniLine(IniSection(rewritten, "ToneMapper"), "Algorithm=ACES2"));
+    FO4HDR_CHECK(HasIniLine(IniSection(rewritten, "GlobalToneMapping"), "Algorithm=ACES2"));
     FO4HDR_CHECK(HasIniLine(IniSection(rewritten, "ACES2"), "LookIntensity=0.35"));
     FO4HDR_CHECK(HasIniLine(IniSection(rewritten, "ACES2"), "ShadowLift=0.65"));
     const auto agx = IniSection(rewritten, "AgX");
@@ -214,7 +214,7 @@ void CheckRewrittenHdrRequest(const HdrSettings& settings,
         auto saved = interfaceSettings;
         saved.renderPrecision = precision;
         FO4HDR_CHECK(HasIniLine(IniSection(RewriteHdrSettingsIni(original, {settings}, saved),
-            "Performance"), line));
+            "Precision"), line));
         const auto reloadedPrecision = ParsePluginConfiguration(
             RewriteHdrSettingsIni(MinimalProductionConfiguration(), {settings}, saved));
         FO4HDR_CHECK(reloadedPrecision.valid && reloadedPrecision.value.renderPrecision == precision);
@@ -278,7 +278,7 @@ void CheckSdrProfileRewrite()
     const HdrSettingsProfiles profiles{.hdr = HdrSettings{}, .sdr = sdr};
     // Every SDR section is written under its own name, without HDR-only keys.
     const auto saved = RewriteHdrSettingsIni(MinimalProductionConfiguration(), profiles, {});
-    FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrToneMapper"), "Algorithm=Vanilla"));
+    FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrGlobalToneMapping"), "Algorithm=Vanilla"));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgX"), "Contrast=2.5"));
     FO4HDR_CHECK(!IniSection(saved, "SdrAgX").contains("\r\nShoulderPower="));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgX"), "Look=Punchy"));
@@ -291,7 +291,7 @@ void CheckSdrProfileRewrite()
          {"SdrACES2", "SdrAgX", "SdrGT7", "SdrOpenDRT", "SdrSpektrafilm", "SdrSigmoid", "SdrFlim", "SdrKinematic",
              "SdrDynamic", "SdrCinematicDRT", "Sdr3DCF"})
         FO4HDR_CHECK(HasIniLine(IniSection(saved, section), "AutomaticWeatherResponse=1"));
-    for (const auto* section : {"SdrToneMapper", "ACES2", "AgX", "GT7", "OpenDRT", "spektrafilm", "Sigmoid", "flim",
+    for (const auto* section : {"SdrGlobalToneMapping", "ACES2", "AgX", "GT7", "OpenDRT", "spektrafilm", "Sigmoid", "flim",
              "Kinematic", "Dynamic", "CinematicDRT", "3DCF"})
         FO4HDR_CHECK(!IniSection(saved, section).contains("AutomaticWeatherResponse="));
     // The SDR shoulder minimum survives the saved 0.001 precision.

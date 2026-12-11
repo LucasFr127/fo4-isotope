@@ -292,8 +292,9 @@ inline constexpr std::array<ChoiceEntry<DcfLook>, kDcfLookCount> kDcfLooks{{
     {DcfLook::monochrome, "monochrome", "Monochrome"}}};
 
 void BuildOutputPage(SettingsPageBuilder& page);
-void BuildPerformancePage(SettingsPageBuilder& page);
-void BuildToneMappingPage(SettingsPageBuilder& page);
+void BuildCompatibilityPage(SettingsPageBuilder& page);
+void BuildPrecisionPage(SettingsPageBuilder& page);
+void BuildGlobalToneMappingPage(SettingsPageBuilder& page);
 // The Tone Mapping page's sigmoid rows for each look (SigmoidSettings.cpp).
 void AddSigmoidSettings(SettingsPageBuilder& page);
 // flim's rows in the tone mapper's settings group, then its sections, for each look

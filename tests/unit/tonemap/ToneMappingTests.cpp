@@ -435,7 +435,7 @@ DeveloperMode=0
 [Output]
 DisplayPeakNits=1000
 UiPaperWhiteNits=203
-[ToneMapper]
+[GlobalToneMapping]
 Algorithm=ACES2
 [Image]
 ExposureEV=0

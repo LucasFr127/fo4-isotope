@@ -74,6 +74,7 @@ void TestFlimLookConfiguration();
 void TestFlimLookSettings();
 void TestLocalToneMappingConfiguration();
 void TestSettingKeysOwnTheirValues();
+void TestRenamedSectionsLoad();
 void TestSettingsStatus();
 void TestSettingsPages();
 void TestLibreDtLabSettingsPages();

@@ -299,7 +299,10 @@ StatusMessage HdrSwitchStatus(bool hdrEnabled, const SettingsMenuView& view) noe
 {
     if (const auto* restart = HdrRequestStatus(hdrEnabled, view))
         return {restart, StatusSeverity::warning};
-    if (!view.sdrMode || HostedSdrReason(view.sdrModeReason)) return {};
+    if (!view.sdrMode) return {};
+    // Hosted Presentation explains these causes on the Compatibility page.
+    if (HostedSdrReason(view.sdrModeReason))
+        return {"Hosted Presentation sets the output this session. See Compatibility."};
     return SdrReasonStatus(view);
 }
 

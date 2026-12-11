@@ -276,7 +276,7 @@ void TestHostedPresentationStatus()
 }
 
 // Enable HDR's row names a needed restart first, then why the requested HDR shows as
-// SDR; Windows HDR off warns, and the hosted causes are left to Hosted Presentation.
+// SDR; Windows HDR off warns, and the hosted causes point to Hosted Presentation's page.
 void TestHdrSwitchStatus()
 {
     SettingsMenuView view{};
@@ -295,7 +295,7 @@ void TestHdrSwitchStatus()
              SdrModeReason::hostNotFound, SdrModeReason::hostFormatUnknown})
     {
         view.sdrModeReason = reason;
-        FO4HDR_CHECK(HdrSwitchStatus(true, view).text == nullptr);
+        FO4HDR_CHECK(Says(HdrSwitchStatus(true, view), StatusSeverity::info, "See Compatibility"));
     }
     SettingsMenuView off{};
     off.sdrMode = true;

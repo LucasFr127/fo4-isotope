@@ -100,18 +100,18 @@ void TestBasecurveRows()
         Workflow{kinematic, "kinematic-"}, Workflow{dynamic, "dynamic-"}, Workflow{cinematicDrt, "cinematic-drt-"}};
     for (const bool sdr : {false, true})
     {
-        TestPage page(BuildToneMappingPage, sdr);
+        TestPage page(BuildGlobalToneMappingPage, sdr);
         CheckMethodOptions(page);
         for (const auto& [algorithm, prefix] : workflows) CheckWorkflowRows(page, algorithm, prefix, sdr);
     }
-    TestPage hdr(BuildToneMappingPage);
+    TestPage hdr(BuildGlobalToneMappingPage);
     CheckCinematicHeadroom(hdr);
 }
 
 // 3DCF's Look, settings group and Curve, Color and Gamut sections, every slider free.
 void CheckDcfRows(bool sdr)
 {
-    TestPage page(BuildToneMappingPage, sdr);
+    TestPage page(BuildGlobalToneMappingPage, sdr);
     for (const auto* group : {"3dcf-curve", "3dcf-color", "3dcf-gamut"}) FO4HDR_CHECK(page.RowIds(group).empty());
     page.draft.productionAlgorithm = dcf;
     FO4HDR_CHECK(LookCount(page, "3dcf-look") == kDcfLookCount);
@@ -137,7 +137,7 @@ void TestDcfRows()
 // Reset all restores only the selected workflow, and, in SDR, its own Weather Response.
 void CheckResetAll(bool sdr)
 {
-    TestPage page(BuildToneMappingPage, sdr);
+    TestPage page(BuildGlobalToneMappingPage, sdr);
     auto defaults = sdr ? DefaultSdrSettings() : HdrSettings{};
     auto& parameters = page.draft.toneMapperParameters;
     page.draft.productionAlgorithm = dynamic;

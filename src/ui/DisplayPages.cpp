@@ -85,11 +85,6 @@ void AddPresentation(SettingsPageBuilder& page)
     AddRestartSwitch(page, {{"hdr-enabled", "Enable HDR",
         "Uses HDR10 output on an HDR display with Windows HDR on. Applies after a restart."},
         &HdrInterfaceSettings::hdrEnabled, true, &HdrSwitchStatus});
-    AddRestartSwitch(page, {{"hosted-presentation", "Hosted Presentation",
-        "Makes Community Shaders the host, for compatibility with its display features. "
-        "Isotope keeps its tone mapping and color settings. For HDR, also turn on HDR in "
-        "Community Shaders. Applies after a restart."},
-        &HdrInterfaceSettings::hostedPresentation, false, &HostedSwitchStatus});
 }
 
 // Under hosted HDR the host owns the menu, HUD and video brightness, so their
@@ -1018,7 +1013,20 @@ void BuildOutputPage(SettingsPageBuilder& page)
     AddInfo(page);
 }
 
-void BuildToneMappingPage(SettingsPageBuilder& page)
+// The switch's own note gives Community Shaders' live state, so Status holds only the
+// shared problems.
+void BuildCompatibilityPage(SettingsPageBuilder& page)
+{
+    page.Status();
+    page.Group("community-shaders", "Community Shaders", "plugs-connected");
+    AddRestartSwitch(page, {{"hosted-presentation", "Hosted Presentation",
+        "Makes Community Shaders the host, for compatibility with its display features. "
+        "Isotope keeps its tone mapping and color settings. For HDR, also turn on HDR in "
+        "Community Shaders. Applies after a restart."},
+        &HdrInterfaceSettings::hostedPresentation, false, &HostedSwitchStatus});
+}
+
+void BuildGlobalToneMappingPage(SettingsPageBuilder& page)
 {
     page.Status(ColorSettingsMessages);
     // Vanilla has no settings of its own, so its Reset all is greyed out.
@@ -1038,7 +1046,7 @@ void BuildToneMappingPage(SettingsPageBuilder& page)
     AddDcfSections(page);
 }
 
-void BuildPerformancePage(SettingsPageBuilder& page)
+void BuildPrecisionPage(SettingsPageBuilder& page)
 {
     page.Status();
     AddRenderPrecision(page);

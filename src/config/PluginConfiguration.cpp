@@ -311,7 +311,7 @@ constexpr SettingKey kSettingKeys[]{
         "# Menu & HUD White: 80 to 500 nits, at most Peak Brightness."},
     {"Output", "VideoWhiteNits", SettingField::videoWhiteNits, SettingProfile::hdr,
         "# Video White: 80 to 500 nits, at most Peak Brightness."},
-    {"ToneMapper", "Algorithm", SettingField::algorithm, SettingProfile::shared,
+    {"GlobalToneMapping", "Algorithm", SettingField::algorithm, SettingProfile::shared,
         "# Tone Mapper: ACES2, AgX, GT7, OpenDRT, spektrafilm, Sigmoid, flim, Kinematic, Dynamic,\n"
         "# CinematicDRT or 3DCF.",
         "# The Sdr sections apply when HDR is off or unavailable. They take the keys and\n"
@@ -763,7 +763,7 @@ constexpr SettingKey kSettingKeys[]{
     {"LocalToneMapping", "ShadowThreshold", SettingField::localToneMappingShadowThreshold, SettingProfile::shared},
     {"LocalToneMapping", "HighlightThreshold", SettingField::localToneMappingHighlightThreshold, SettingProfile::shared},
     {"LocalToneMapping", "RegionalContrast", SettingField::localToneMappingRegionalContrast, SettingProfile::shared},
-    {"Performance", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global,
+    {"Precision", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global,
         "# Render Precision, HDR only: High, Medium or Low; applies at game start. Medium keeps\n"
         "# the two lighting buffers and Low every scene target at the game's own 11-bit instead\n"
         "# of 16-bit: half the memory per target, with possible banding in smooth gradients.\n"
@@ -945,7 +945,7 @@ constexpr const char* kFileComment =
 // SDR profile sections reuse their HDR section's key names.
 struct SdrProfileSection { std::string_view sdr; std::string_view base; };
 constexpr std::array kSdrProfileSections{
-    SdrProfileSection{"SdrToneMapper", "ToneMapper"},
+    SdrProfileSection{"SdrGlobalToneMapping", "GlobalToneMapping"},
     SdrProfileSection{"SdrACES2", "ACES2"},
     SdrProfileSection{"SdrAgX", "AgX"},
     SdrProfileSection{"SdrAgXPunchy", "AgXPunchy"},
@@ -986,8 +986,11 @@ constexpr std::array kSdrProfileSections{
 // Sections renamed after a release; a launch still reads the released name.
 struct FormerSection { std::string_view current; std::string_view former; };
 constexpr std::array kFormerSections{
+    FormerSection{"GlobalToneMapping", "ToneMapper"},
+    FormerSection{"SdrGlobalToneMapping", "SdrToneMapper"},
     FormerSection{"PerHue", "SelectiveColor"},
-    FormerSection{"SdrPerHue", "SdrSelectiveColor"}};
+    FormerSection{"SdrPerHue", "SdrSelectiveColor"},
+    FormerSection{"Precision", "Performance"}};
 
 [[nodiscard]] constexpr std::string_view FormerSectionName(std::string_view current) noexcept
 {

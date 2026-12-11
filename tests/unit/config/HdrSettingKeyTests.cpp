@@ -116,4 +116,29 @@ void TestSettingKeysOwnTheirValues()
     }
 }
 
+// The released [ToneMapper], [SdrToneMapper] and [Performance] sections load into
+// [GlobalToneMapping], [SdrGlobalToneMapping] and [Precision] and are rewritten under
+// those names; with both names present, the current section wins.
+void TestRenamedSectionsLoad()
+{
+    constexpr std::string_view released = "[General]\nHdrEnabled=1\n"
+        "[ToneMapper]\nAlgorithm=AgX\n[SdrToneMapper]\nAlgorithm=GT7\n[Performance]\nRenderPrecision=Low\n";
+    const auto parsed = ParsePluginConfiguration(released);
+    FO4HDR_CHECK(parsed.valid);
+    FO4HDR_CHECK(parsed.value.productionAlgorithm == ProductionToneMapperAlgorithm::agX);
+    FO4HDR_CHECK(parsed.value.sdrSettings.productionAlgorithm == ProductionToneMapperAlgorithm::gt7);
+    FO4HDR_CHECK(parsed.value.renderPrecision == RenderPrecision::low);
+    const auto current = ParsePluginConfiguration(parsed.text);
+    FO4HDR_CHECK(RepairCount(parsed, ConfigurationRepairKind::renamed) ==
+        RepairCount(current, ConfigurationRepairKind::renamed) + 3);
+    FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "GlobalToneMapping"), "Algorithm=AgX"));
+    FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "SdrGlobalToneMapping"), "Algorithm=GT7"));
+    FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "Precision"), "RenderPrecision=Low"));
+    for (const auto* former : {"[ToneMapper]", "[SdrToneMapper]", "[Performance]"})
+        FO4HDR_CHECK(!parsed.text.contains(former));
+    const auto both = ParsePluginConfiguration(
+        "[GlobalToneMapping]\nAlgorithm=GT7\n[ToneMapper]\nAlgorithm=AgX\n");
+    FO4HDR_CHECK(both.value.productionAlgorithm == ProductionToneMapperAlgorithm::gt7);
+}
+
 }  // namespace fo4hdr::tests

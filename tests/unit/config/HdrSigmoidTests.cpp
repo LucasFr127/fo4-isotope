@@ -22,7 +22,7 @@ void TestSigmoidConfiguration()
     using enum ConfigurationRepairKind;
     auto edited = ParseWith(
         "[Sigmoid]\nColorProcessing=rgbratio\nContrast=2.25\nSkew=-0.4\nPreserveHue=35\nTargetBlack=0.5\n"
-        "[SdrToneMapper]\nAlgorithm=Sigmoid\n"
+        "[SdrGlobalToneMapping]\nAlgorithm=Sigmoid\n"
         "[SdrSigmoid]\nContrast=0.9\nTargetBlack=12.5\nAutomaticWeatherResponse=0\n");
     const auto& hdr = edited.value.toneMapperParameters.sigmoid;
     FO4HDR_CHECK(hdr.colorProcessing == SigmoidColorProcessing::rgbRatio);

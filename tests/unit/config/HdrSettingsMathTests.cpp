@@ -709,7 +709,7 @@ void TestOpenDrtSelection()
     {
         const auto parsed = ParsePluginConfiguration(std::string("[General]\nDeveloperMode=") +
             (developerMode ? "1" : "0") +
-            "\n[ToneMapper]\nAlgorithm=OpenDRT\n[SdrToneMapper]\nAlgorithm=OpenDRT\n"
+            "\n[GlobalToneMapping]\nAlgorithm=OpenDRT\n[SdrGlobalToneMapping]\nAlgorithm=OpenDRT\n"
             "[OpenDRT]\nMiddleGrayNits=18\nContrast=1.4\nShadowToe=0.02\nPurity=0.8\n"
             "[SdrOpenDRT]\nMiddleGrayNits=12.5\nContrast=1.9\nShadowToe=0\nPurity=0.1\n");
         FO4HDR_CHECK(parsed.valid);

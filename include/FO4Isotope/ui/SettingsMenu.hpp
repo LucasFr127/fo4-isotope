@@ -91,7 +91,7 @@ struct SettingsMenuView
     bool hostedPresentationAtStart{};
     // HostedPresentation=1 found no plugin that can host, so this session runs without it.
     bool hostedPresentationIgnored{};
-    // [Performance] RenderPrecision as this game session started, and how many
+    // [Precision] RenderPrecision as this game session started, and how many
     // lighting textures kept the game's format under Medium.
     RenderPrecision renderPrecisionAtStart{};
     std::uint64_t vanillaLightingTargets{};

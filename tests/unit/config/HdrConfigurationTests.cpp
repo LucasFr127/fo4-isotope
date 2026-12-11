@@ -127,14 +127,14 @@ void TestExpectedDefaultConfiguration()
     FO4HDR_CHECK(HasIniLine(expected, "ColorGradingMethod=RgbRatio"));
     for (const auto* former : {"Radial", "NativeReference", "ColorResponse",
              "ContrastLookStrength", "VanillaGradeLuminanceStrength", "VanillaGradeColorStrength",
-             "[Interface]", "SelectiveColor", "\nAmount="})
+             "[Interface]", "SelectiveColor", "\nAmount=", "ToneMapper]", "[Performance]"})
         FO4HDR_CHECK(!expected.contains(former));
 }
 
 // The INIs that 1.3.0 to 1.3.2 shipped upgrade to the expected default, keeping their values.
 void TestReleasedConfigurationUpgrade()
 {
-    // [General] HostedPresentation, [Performance] RenderPrecision, the AgX Punchy look,
+    // [General] HostedPresentation, [Precision] RenderPrecision, the AgX Punchy look,
     // ACES 2.0's Shadow Lift, the four contrast keys, the Colors page's 22 keys,
     // Per Hue's three Selection keys and OpenDRT came after 1.3.2, so every
     // released INI adds them: Look and ShadowLift in both profiles and Punchy's
@@ -151,17 +151,18 @@ void TestReleasedConfigurationUpgrade()
     // LookIntensity and Purity, Selective Color's 23 keys, now Per Hue's, and
     // VanillaColorGradingStrength, now both Grade keys, in both profiles, and
     // [SdrToneMapper] AutomaticWeatherResponse, now each of the eleven SDR tone
-    // mappers' own.
+    // mappers' own, and both Algorithm keys, now under [GlobalToneMapping] and
+    // [SdrGlobalToneMapping].
     auto upgradeRepairs = RepairCounts{};
     upgradeRepairs[static_cast<std::size_t>(added)] =
         2 + 2 + 2 + 11 + 8 + 44 + 6 + 7 + 2 + 6 * 9 + 2 * 27 + 2 + 2 * 13 + 2 * 4 * 12 + 40 + 38 + 2 * (39 + 37) +
         36 + 38 + 2 * 7;
-    upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4 + 7;
+    upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4 + 7 + 2;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =
         ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.3.1.ini"));
     auto previousRepairs = upgradeRepairs;
-    previousRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4 + 7 + 4;
+    previousRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4 + 7 + 2 + 4;
     FO4HDR_CHECK(previous.valid && previous.rewriteNeeded);
     FO4HDR_CHECK(previous.repairs.counts == previousRepairs);
     FO4HDR_CHECK(previous.text == WithReleasedValues(ReadText("config/FO4Isotope.ini")));
@@ -227,7 +228,7 @@ void TestSdrProfileConfiguration()
         "[SdrEffects]\nBloomStrength=40\nFallbackGradeColor=20\n"
         "[SdrPerHue]\nEnabled=1\nRedHue=5\n"
         "[SdrWeatherLutResponse]\nEnabled=1\nColorGain=0.5\n"
-        "[SdrToneMapper]\nAlgorithm=Vanilla\n"
+        "[SdrGlobalToneMapping]\nAlgorithm=Vanilla\n"
         "[SdrAgX]\nContrast=2.5\nShoulderPower=1.8\n";
     const auto parsed = ParseWith(sdrKeys);
     FO4HDR_CHECK(parsed.valid);
@@ -302,7 +303,7 @@ void TestSdrProfileAlgorithms()
              std::pair{"OpenDRT", ProductionToneMapperAlgorithm::openDrt},
              std::pair{"spektrafilm", ProductionToneMapperAlgorithm::spektrafilm},
              std::pair{"Sigmoid", ProductionToneMapperAlgorithm::sigmoid}})
-        FO4HDR_CHECK(sdr("[SdrToneMapper]\nAlgorithm=" + std::string(name) + "\n")
+        FO4HDR_CHECK(sdr("[SdrGlobalToneMapping]\nAlgorithm=" + std::string(name) + "\n")
             .productionAlgorithm == (IsSelectableSdrToneMapper(algorithm) ? algorithm :
                 ProductionToneMapperAlgorithm::native));
     // The HDR profile never takes the vanilla curve.
@@ -423,7 +424,7 @@ void TestOptionalDiagnosticKeys()
 {
     const auto parsed = ParsePluginConfiguration(
         "[General]\nHdrEnabled=1\n[Output]\nDisplayPeakNits=1000\nUiPaperWhiteNits=203\n"
-        "[ToneMapper]\nAlgorithm=AgX\n[Image]\nExposureEV=0\n");
+        "[GlobalToneMapping]\nAlgorithm=AgX\n[Image]\nExposureEV=0\n");
     FO4HDR_CHECK(parsed.valid && parsed.value.productionRequested);
     FO4HDR_CHECK(!parsed.value.developerMode && !parsed.value.traceRenderPipeline);
     FO4HDR_CHECK(!parsed.value.measurePerformance && !parsed.value.developerHdr10Reference);
@@ -936,7 +937,7 @@ void TestConfigurationRenderPrecisionRepairs()
              std::pair{"low", RenderPrecision::low}, std::pair{"Medium", RenderPrecision::medium},
              std::pair{"medium", RenderPrecision::medium}, std::pair{"high", RenderPrecision::high}})
     {
-        const auto parsed = ParseWith(std::string("\n[Performance]\nRenderPrecision=") + token + "\n");
+        const auto parsed = ParseWith(std::string("\n[Precision]\nRenderPrecision=") + token + "\n");
         FO4HDR_CHECK(parsed.valid && parsed.value.renderPrecision == precision);
         FO4HDR_CHECK(parsed.value.interfaceSettings.renderPrecision == precision);
         FO4HDR_CHECK(parsed.value.enabled && parsed.value.productionRequested);
@@ -945,11 +946,11 @@ void TestConfigurationRenderPrecisionRepairs()
     // The unreleased former values have no alias either.
     for (const auto token : {"Lowest", "1", "", "Full", "VanillaLighting", "Vanilla"})
     {
-        const auto text = std::string("\n[Performance]\nRenderPrecision=") + token + "\n";
+        const auto text = std::string("\n[Precision]\nRenderPrecision=") + token + "\n";
         FO4HDR_CHECK(ParseWith(text).value.renderPrecision == RenderPrecision::high);
         FO4HDR_CHECK(ExtraRepairs(text, defaulted) == 1);
     }
-    const auto repeated = ParseWith("\n[Performance]\nRenderPrecision=High\nRenderPrecision=Low\n");
+    const auto repeated = ParseWith("\n[Precision]\nRenderPrecision=High\nRenderPrecision=Low\n");
     FO4HDR_CHECK(repeated.value.renderPrecision == RenderPrecision::low);
     // The unreleased former key has no alias, so its value is not carried over.
     const auto former = ParseWith("\n[Performance]\nLightingPrecision=Vanilla\n");
