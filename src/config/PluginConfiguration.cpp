@@ -114,6 +114,7 @@ enum class SettingField : std::size_t
     colorGradingMethod,
     colorGradingCurve,
     bloomStrength,
+    distanceBlurStrength,
     localToneMappingEnabled,
     localToneMappingShadowExposure,
     localToneMappingHighlightExposure,
@@ -895,6 +896,9 @@ constexpr SettingKey kSettingKeys[]{
     {"Effects", "FallbackGradeColor", SettingField::fallbackGradeColor,
         SettingProfile::shared, nullptr, nullptr, "VanillaGradeColorStrength"},
     {"Effects", "BloomStrength", SettingField::bloomStrength, SettingProfile::shared},
+    {"Effects", "DistanceBlurStrength", SettingField::distanceBlurStrength, SettingProfile::shared,
+        "# Distance Blur Strength: 0 to 200 percent of the game's distance blur, also behind the\n"
+        "# Pip-Boy; 0 removes it."},
     {"WeatherLutResponse", "Enabled", SettingField::weatherEnabled, SettingProfile::shared,
         "# Weather Response: one automatic, fixed response per weather ImageSpace.\n"
         "# While Weather Response is off, only VanillaColorGradingLuminance and\n"
@@ -1215,8 +1219,18 @@ constexpr LocalToneMappingField kLocalToneMappingFields[]{
     {SettingField::localToneMappingRegionalContrast, &LocalToneMappingSettings::regionalContrastPercent},
 };
 
-// The Colors page's saturations, Color Boost, Density, Split Tone and Color Balance, and
-// Local Tone Mapping's and Color Handling's sliders.
+struct EffectsField { SettingField key; double HdrSettings::* value; };
+constexpr EffectsField kEffectsFields[]{
+    {SettingField::vanillaColorGradingLuminance, &HdrSettings::vanillaColorGradingLuminancePercent},
+    {SettingField::vanillaColorGradingColor, &HdrSettings::vanillaColorGradingColorPercent},
+    {SettingField::fallbackGradeLuminance, &HdrSettings::fallbackGradeLuminancePercent},
+    {SettingField::fallbackGradeColor, &HdrSettings::fallbackGradeColorPercent},
+    {SettingField::bloomStrength, &HdrSettings::bloomStrengthPercent},
+    {SettingField::distanceBlurStrength, &HdrSettings::distanceBlurStrengthPercent},
+};
+
+// The Colors page's saturations, Color Boost, Density, Split Tone and Color Balance,
+// Local Tone Mapping's and Color Handling's sliders, and the [Effects] section's.
 [[nodiscard]] double* ColorNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
     auto& split = configuration.splitTone;
@@ -1224,6 +1238,8 @@ constexpr LocalToneMappingField kLocalToneMappingFields[]{
     struct Target { SettingField key; double* value; };
     const auto local = std::ranges::find(kLocalToneMappingFields, key, &LocalToneMappingField::key);
     if (local != std::end(kLocalToneMappingFields)) return &(configuration.localToneMapping.*local->value);
+    const auto effect = std::ranges::find(kEffectsFields, key, &EffectsField::key);
+    if (effect != std::end(kEffectsFields)) return &(configuration.*effect->value);
     const Target targets[]{
         {SettingField::saturation, &configuration.saturationPercent},
         {SettingField::highlightSaturation, &configuration.highlightSaturationPercent},
@@ -1300,11 +1316,6 @@ constexpr LocalToneMappingField kLocalToneMappingFields[]{
         {SettingField::perHueMagentaHue, &regions[6].hueDegrees},
         {SettingField::perHueMagentaSaturation, &regions[6].saturationPercent},
         {SettingField::perHueMagentaBrightness, &regions[6].brightness},
-        {SettingField::vanillaColorGradingLuminance, &configuration.vanillaColorGradingLuminancePercent},
-        {SettingField::vanillaColorGradingColor, &configuration.vanillaColorGradingColorPercent},
-        {SettingField::fallbackGradeLuminance, &configuration.fallbackGradeLuminancePercent},
-        {SettingField::fallbackGradeColor, &configuration.fallbackGradeColorPercent},
-        {SettingField::bloomStrength, &configuration.bloomStrengthPercent},
         {SettingField::acesLookIntensity, &configuration.toneMapperParameters.acesLookIntensity},
         {SettingField::acesShadowLift, &configuration.toneMapperParameters.acesShadowLift},
         {SettingField::agxMiddleGrayEv, &configuration.toneMapperParameters.agxMiddleGrayEv},
@@ -1507,6 +1518,7 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::fallbackGradeColor, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::spektrafilmGradeShare, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::bloomStrength, {kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent}},
+    {SettingField::distanceBlurStrength, {kMinimumDistanceBlurStrengthPercent, kMaximumDistanceBlurStrengthPercent}},
     {SettingField::localToneMappingShadowExposure, {0.0, kMaximumLocalToneMappingShadowExposureEv}},
     {SettingField::localToneMappingHighlightExposure, {0.0, kMaximumLocalToneMappingHighlightExposureEv}},
     {SettingField::localToneMappingMiddleGray, {kMinimumLocalToneMappingMiddleGrayEv, kMaximumLocalToneMappingMiddleGrayEv}},

@@ -48,7 +48,8 @@ void TestColorPageStructure()
     FO4HDR_CHECK(perHue.Group("hues").settings.size() == 21);
 
     const TestPage effects(BuildEffectsPage);
-    FO4HDR_CHECK((effects.GroupIds() == Ids{"bloom"}));
+    FO4HDR_CHECK((effects.GroupIds() == Ids{"bloom", "distance-blur"}));
+    FO4HDR_CHECK((effects.RowIds("distance-blur") == Ids{"distance-blur"}));
     const TestPage grade(BuildGradePage);
     FO4HDR_CHECK((grade.GroupIds() == Ids{"master", "fallback-grade", "hdr-conversion"}));
     FO4HDR_CHECK((grade.RowIds("master") == Ids{"grade-luminance", "grade-color"}));
@@ -684,6 +685,16 @@ void TestResetAllReachesDisabledRows()
     FO4HDR_CHECK(grade.draft.vanillaColorGradingLuminancePercent ==
         defaults.vanillaColorGradingLuminancePercent);
     FO4HDR_CHECK(grade.draft.colorGradingMethod == defaults.colorGradingMethod);
+
+    // Hosted Presentation disables Distance Blur Strength and says why.
+    TestPage effects(BuildEffectsPage);
+    FO4HDR_CHECK(!effects.Noted("distance-blur"));
+    effects.view.hostedHdr = true;
+    effects.draft.distanceBlurStrengthPercent = 40.0;
+    FO4HDR_CHECK(!effects.Enabled("distance-blur"));
+    FO4HDR_CHECK(effects.Noted("distance-blur"));
+    effects.ResetAll();
+    FO4HDR_CHECK(effects.draft.distanceBlurStrengthPercent == defaults.distanceBlurStrengthPercent);
 
     TestPage colors(BuildColorsPage);
     colors.draft.colorBalance[0].slope = 1.2;

@@ -63,6 +63,7 @@ void TestDefaultSettingsValues()
     FO4HDR_CHECK(defaults.fallbackGradeLuminancePercent == 87.0);
     FO4HDR_CHECK(defaults.fallbackGradeColorPercent == 87.0);
     FO4HDR_CHECK(defaults.bloomStrengthPercent == 100.0);
+    FO4HDR_CHECK(defaults.distanceBlurStrengthPercent == 100.0);
 }
 
 // The operators an SDR profile can select besides the game's curve.
@@ -160,6 +161,7 @@ void CheckSdrDefaults(const HdrSettings& sdr)
     FO4HDR_CHECK(sdr.productionAlgorithm == ProductionToneMapperAlgorithm::gt7);
     FO4HDR_CHECK(ValidateProfileSettings(sdr, true) == HdrSettingsValidationError::none);
     FO4HDR_CHECK(sdr.bloomStrengthPercent == 100.0);
+    FO4HDR_CHECK(sdr.distanceBlurStrengthPercent == 100.0);
     FO4HDR_CHECK(sdr.fallbackGradeLuminancePercent == 87.0);
     FO4HDR_CHECK(sdr.fallbackGradeColorPercent == 87.0);
     FO4HDR_CHECK(!sdr.weatherGradeResponse.enabled && EffectiveWeatherGradeResponse(sdr).enabled);
@@ -683,6 +685,27 @@ void TestAdjustedSettingsMath()
     }
 }
 
+// Distance Blur Strength is valid from 0 to 200%, and its lane holds the change from 100%,
+// so a zeroed lane keeps the game's blend.
+void TestDistanceBlurStrengthMath()
+{
+    for (const auto strength : {0.0, 100.0, 200.0})
+    {
+        HdrSettings distanceBlurOnly{};
+        distanceBlurOnly.distanceBlurStrengthPercent = strength;
+        FO4HDR_CHECK(ValidateHdrSettings(distanceBlurOnly) == HdrSettingsValidationError::none);
+        const auto change = DeriveHdrSettingsMath(distanceBlurOnly).distanceBlurChange;
+        FO4HDR_CHECK(change == strength / 100.0 - 1.0);
+    }
+    for (const auto strength : {-0.01, 200.01, std::numeric_limits<double>::quiet_NaN()})
+    {
+        HdrSettings outOfRange{};
+        outOfRange.distanceBlurStrengthPercent = strength;
+        FO4HDR_CHECK(ValidateHdrSettings(outOfRange) ==
+            HdrSettingsValidationError::distanceBlurStrengthOutOfRange);
+    }
+}
+
 // An independent double model of the CIE 15 daylight locus stepped in mired, Tint
 // along Krystek's Planckian isotherm and the CAT16 adaptation gives these vectors.
 void TestColorAdaptationMath()
@@ -818,6 +841,7 @@ void TestSettingsDefaultsAndMath()
     TestOpenDrtLookSettings();
     TestDefaultSettingsMath();
     TestAdjustedSettingsMath();
+    TestDistanceBlurStrengthMath();
     TestColorAdaptationMath();
     TestColorControlsMath();
     TestSplitToneHues();

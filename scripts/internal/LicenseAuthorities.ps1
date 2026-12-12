@@ -511,6 +511,7 @@ $Fo4HdrSourceSpdxPins = @{
         'shaders/fallout4/CreativeGradeLut.ps.hlsl'
         'shaders/fallout4/CreativeGradeLutSdr.ps.hlsl'
         'shaders/fallout4/Fxaa.ps.hlsl'
+        'shaders/fallout4/GameDepthOfField.ps.hlsl'
         'shaders/fallout4/ImageControls.hlsli'
         'shaders/fallout4/PerHue.hlsli'
         'shaders/fallout4/TemporalAa.ps.hlsl'

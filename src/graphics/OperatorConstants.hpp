@@ -114,9 +114,14 @@ struct alignas(16) OperatorConstants
     float colorHandlingAmount{1.0F};
     float colorHandlingCrosstalk{1.0F};
     std::uint32_t colorHandlingPathToWhiteOff{};
+    // c201: Distance Blur Strength less 100%, as a fraction, which the distance-blur
+    // replacement scales its blend by; 0, as in a zero buffer, keeps the game's own.
+    float distanceBlurChange{};
+    std::array<float, 3> distanceBlurReserved{};
 };
-static_assert(sizeof(OperatorConstants) == 3216);
+static_assert(sizeof(OperatorConstants) == 3232);
 static_assert(offsetof(OperatorConstants, colorHandlingMethod) == 3200);
+static_assert(offsetof(OperatorConstants, distanceBlurChange) == 3216);
 static_assert(offsetof(OperatorConstants, bloomStrength) == 32);
 static_assert(offsetof(OperatorConstants, shadowsEv) == 48);
 static_assert(offsetof(OperatorConstants, blacksStrength) == 60);

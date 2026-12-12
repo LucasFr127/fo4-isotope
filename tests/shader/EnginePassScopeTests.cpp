@@ -35,7 +35,7 @@ struct EffectScope
     Pass pass;
     bool replaced;
 };
-// Depth of field has no replacement; its identity only advances the scene.
+// A foreign depth of field keeps its own blend, so its identity only advances the scene.
 constexpr std::array<EffectScope, 6> kEffectScopes{{{Scope::temporalAa, Pass::taa2, true},
     {Scope::temporalAaPipboy, Pass::taa2, true}, {Scope::temporalAaPowerArmorPipboy, Pass::taa, true},
     {Scope::bokehDofBlend, Pass::dofBlender, false}, {Scope::distantBlur, Pass::gameDof, false},

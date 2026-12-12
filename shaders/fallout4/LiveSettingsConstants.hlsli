@@ -11,7 +11,7 @@
 // Slot b13 is absent from the matched Fallout 4 shader family. This buffer
 // starts with a fixed 32-byte operator prefix followed by Image/Effects controls.
 // The native renderer owns validation,
-// publication, and preservation/restoration of this complete 3216-byte buffer.
+// publication, and preservation/restoration of this complete 3232-byte buffer.
 cbuffer Fo4HdrToneMapConstants : register(b13)
 {
     // c0: operator/transport prefix.
@@ -133,6 +133,10 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
 
     // c200: Color Handling, its Amount and MaxRGB's Path to White.
     Fo4HdrColorHandlingConstants Fo4HdrColorHandling;
+
+    // c201: Distance Blur Strength less 100%, as a fraction; 0 keeps the game's blend.
+    float Fo4HdrDistanceBlurChange;
+    float3 Fo4HdrDistanceBlurReserved;
 }
 
 #endif

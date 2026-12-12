@@ -118,6 +118,12 @@ constexpr std::array kBloomControls{
         {kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent, "%.0f%%", 1.0,
             Publish::whileDragging}}};
 
+constexpr ImageControl kDistanceBlurControl{{"distance-blur", "Distance Blur Strength",
+    "Strength of the game's distance blur, also behind the Pip-Boy. 0% removes it."},
+    &HdrSettings::distanceBlurStrengthPercent,
+    {kMinimumDistanceBlurStrengthPercent, kMaximumDistanceBlurStrengthPercent, "%.0f%%", 1.0,
+        Publish::whileDragging}};
+
 constexpr SliderRange kGradePercent{kMinimumVanillaColorGradingPercent,
     kMaximumVanillaColorGradingPercent, "%.0f%%", 1.0, Publish::whileDragging};
 
@@ -527,6 +533,19 @@ void BuildEffectsPage(SettingsPageBuilder& page)
     page.Status(ColorSettingsMessages);
     page.Group("bloom", "Bloom", "sparkle");
     AddImageControls(page, kBloomControls);
+    page.Group("distance-blur", "Distance Blur", "aperture");
+    auto& distanceBlur = AddImageControl(page, kDistanceBlurControl);
+    // Hosted Presentation leaves the game's distance blur to its own shader.
+    distanceBlur.isEnabled = [] { return !CurrentSettingsFrame().view->hostedHdr; };
+    distanceBlur.resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
+        if (!CurrentSettingsFrame().view->hostedHdr) return std::nullopt;
+        return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
+            "Hosted Presentation keeps the game's distance blur."};
+    };
+    // The disabled row skips the host's Reset all, so reset it here.
+    page.AlsoOnReset([strength = page.Defaults().distanceBlurStrengthPercent] {
+        Draft().distanceBlurStrengthPercent = strength;
+    });
 }
 
 void BuildGradePage(SettingsPageBuilder& page)

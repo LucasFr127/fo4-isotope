@@ -40,6 +40,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "output-dither",
     "store-dither",
     "color-handling",
+    "game-depth-of-field",
     "scoped-pixel-binding-restoration",
     "shipping-pixel-shaders",
     "lut-grade-profiles",
@@ -168,6 +169,7 @@ struct ShippingShaderRun
         RunSection(options.filter, "output-dither", [&] { VerifyOutputDither(device); });
         RunSection(options.filter, "store-dither", [&] { VerifyStoreDither(device); });
         RunSection(options.filter, "color-handling", [&] { VerifyColorHandlingSites(device); });
+        RunSection(options.filter, "game-depth-of-field", [&] { VerifyGameDepthOfField(device); });
         RunSection(options.filter, "presentation-state", [&] {
             VerifyPresentationState(device);
             VerifyAffineState(device);
@@ -201,9 +203,7 @@ struct ShippingShaderRun
         RunSection(options.filter, "ui-relative-temporal-agx", [&] {
             VerifyUiRelativeTemporalTransport(TestedToneMapper::agX);
         });
-        RunSection(options.filter, "gt7-operator-ui", [&] {
-            VerifyGt7OperatorAndUi(device);
-        });
+        RunSection(options.filter, "gt7-operator-ui", [&] { VerifyGt7OperatorAndUi(device); });
         RunSection(options.filter, "ui-relative-temporal-gt7", [&] {
             VerifyUiRelativeTemporalTransport(TestedToneMapper::gt7);
         });

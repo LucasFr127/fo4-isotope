@@ -303,6 +303,9 @@ inline constexpr double kMinimumVanillaColorGradingPercent{0.0};
 inline constexpr double kMaximumVanillaColorGradingPercent{100.0};
 inline constexpr double kMinimumBloomStrengthPercent{0.0};
 inline constexpr double kMaximumBloomStrengthPercent{100.0};
+// Distance Blur Strength scales the game's distance blur blend: 100% is vanilla, 200% doubles it.
+inline constexpr double kMinimumDistanceBlurStrengthPercent{0.0};
+inline constexpr double kMaximumDistanceBlurStrengthPercent{200.0};
 inline constexpr double kDefaultUiPaperWhiteNits{203.0};
 inline constexpr double kDefaultVideoWhiteNits{203.0};
 inline constexpr double kMaximumSelectiveExposureEv{2.0};
@@ -816,6 +819,7 @@ struct HdrSettings
     double fallbackGradeColorPercent{87.0};
     WeatherGradeResponseSettings weatherGradeResponse{};
     double bloomStrengthPercent{100.0};
+    double distanceBlurStrengthPercent{100.0};
     // SDR profile only; the HDR profile keeps them off. Each operator's own switch,
     // by algorithm, turns the weather response on while that operator replaces
     // the SDR curve. Vanilla's is unused: Vanilla follows Enabled.
@@ -935,7 +939,8 @@ enum class HdrSettingsValidationError : std::uint8_t
     weatherGradeResponseInvalid,
     bloomStrengthOutOfRange,
     localToneMappingOutOfRange,
-    colorHandlingOutOfRange
+    colorHandlingOutOfRange,
+    distanceBlurStrengthOutOfRange
 };
 
 struct HdrSettingsMath
@@ -962,6 +967,8 @@ struct HdrSettingsMath
     double fallbackGradeLuminanceRemoval{};
     double fallbackGradeColorRemoval{};
     double bloomMultiplier{1.0};
+    // Distance Blur Strength less 100%, as a fraction: 0 keeps the game's own blend.
+    double distanceBlurChange{};
     // Row-major linear BT.709 RGB transform. Neutral temperature/tint is the
     // exact identity matrix.
     std::array<double, 9> colorAdaptationBt709{

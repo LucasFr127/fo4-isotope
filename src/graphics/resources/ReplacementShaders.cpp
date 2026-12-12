@@ -47,7 +47,8 @@ constexpr ReplacementProgram kReplacementPrograms[]{
     {RenoDxShaderPass::taa, generated::kTemporalAa, &ReplacementShaderSet::temporalAa},
     {RenoDxShaderPass::taa2, generated::kTemporalAa2, &ReplacementShaderSet::temporalAa2},
     {RenoDxShaderPass::fxaa, generated::kFxaa, &ReplacementShaderSet::fxaa},
-    {RenoDxShaderPass::video, generated::kVideo, &ReplacementShaderSet::video}
+    {RenoDxShaderPass::video, generated::kVideo, &ReplacementShaderSet::video},
+    {RenoDxShaderPass::gameDof, generated::kGameDepthOfField, &ReplacementShaderSet::gameDepthOfField}
 };
 
 constexpr ReplacementProgram kSdrReplacementPrograms[]{
@@ -55,8 +56,15 @@ constexpr ReplacementProgram kSdrReplacementPrograms[]{
     {RenoDxShaderPass::toneMapB, generated::kToneMapBSdr, &ReplacementShaderSet::toneMapBSdr},
     {RenoDxShaderPass::toneMapNewA, generated::kToneMapNewASdr, &ReplacementShaderSet::toneMapNewASdr},
     {RenoDxShaderPass::toneMapNewB, generated::kToneMapNewBSdr, &ReplacementShaderSet::toneMapNewBSdr},
-    {RenoDxShaderPass::lut, generated::kCreativeGradeLutSdr, &ReplacementShaderSet::lutSdr}
+    {RenoDxShaderPass::lut, generated::kCreativeGradeLutSdr, &ReplacementShaderSet::lutSdr},
+    {RenoDxShaderPass::gameDof, generated::kGameDepthOfField, &ReplacementShaderSet::gameDepthOfField}
 };
+
+// At 100% Distance Blur Strength the game's own distance blur draws.
+[[nodiscard]] bool DistanceBlurReplaced() noexcept
+{
+    return g_activeSettings.distanceBlurStrengthPercent != 100.0;
+}
 
 // Hosted HDR selects by pass from the first five rows; the draw picks the contained LUT.
 constexpr ReplacementProgram kHostedReplacementPrograms[]{
@@ -77,6 +85,7 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
     if (!resourcesReady) return nullptr;
     const auto program = std::ranges::find(kReplacementPrograms, pass, &ReplacementProgram::pass);
     if (program == std::end(kReplacementPrograms)) return nullptr;
+    if (pass == RenoDxShaderPass::gameDof && !DistanceBlurReplaced()) return nullptr;
     return (g_replacements.*program->destination).Get();
 }
 
@@ -101,8 +110,8 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
     if (!SdrReplacementsReady()) return nullptr;
     const auto program = std::ranges::find(kSdrReplacementPrograms, pass, &ReplacementProgram::pass);
     if (program == std::end(kSdrReplacementPrograms)) return nullptr;
-    const auto neutral = pass == RenoDxShaderPass::lut ?
-        SdrGradeControlsNeutral(g_activeSettings) : SdrSceneControlsNeutral(g_activeSettings);
+    const auto neutral = pass == RenoDxShaderPass::lut ? SdrGradeControlsNeutral(g_activeSettings) :
+        pass == RenoDxShaderPass::gameDof ? !DistanceBlurReplaced() : SdrSceneControlsNeutral(g_activeSettings);
     return neutral ? nullptr : (g_replacements.*program->destination).Get();
 }
 
@@ -147,6 +156,7 @@ void ResetReplacementShaders() noexcept
     g_replacements.temporalAa2.Reset();
     g_replacements.fxaa.Reset();
     g_replacements.video.Reset();
+    g_replacements.gameDepthOfField.Reset();
     g_replacements.toneMapASdr.Reset();
     g_replacements.toneMapBSdr.Reset();
     g_replacements.toneMapNewASdr.Reset();

@@ -506,7 +506,9 @@ struct ProductionDrawKind
     bool toneMap{};
     bool temporal{};
     bool video{};
-    [[nodiscard]] bool Supported() const noexcept { return toneMap || lut || temporal || video; }
+    // The game's distance blur, which reads its strength from b13.
+    bool effect{};
+    [[nodiscard]] bool Supported() const noexcept { return toneMap || lut || temporal || video || effect; }
 };
 
 [[nodiscard]] ProductionDrawKind ClassifyProductionDraw(RenoDxShaderPass pass) noexcept
@@ -516,7 +518,7 @@ struct ProductionDrawKind
     return {pass == RenoDxShaderPass::lut,
         std::ranges::find(tonePasses, pass) != tonePasses.end(),
         pass == RenoDxShaderPass::taa || pass == RenoDxShaderPass::taa2,
-        pass == RenoDxShaderPass::video};
+        pass == RenoDxShaderPass::video, pass == RenoDxShaderPass::gameDof};
 }
 
 [[nodiscard]] bool ProductionResourcesReady() noexcept
@@ -554,7 +556,8 @@ struct ProductionDrawKind
         // may undo and restore production UI-relative transport around history.
         return IsProductionTemporal(context, record, heartbeat);
     }
-    // Video uses the fixed b13 layout without claiming the gameplay heartbeat.
+    // Video and the distance blur use the fixed b13 layout without claiming the
+    // gameplay heartbeat.
     return true;
 }
 
@@ -872,7 +875,8 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
     auto* constants = OperatorConstantsFor(record);
     if (lutPass) constants = PrepareLutProfileDraw(context, record, constants);
     // A selected operator's SDR table replaces the curve in the tone-map passes.
-    const bool bindOperatorLut = !lutPass && RequiresOperatorLut(g_replacements.configurationKey.mode);
+    const bool bindOperatorLut = ClassifyProductionDraw(record.currentPass).toneMap &&
+        RequiresOperatorLut(g_replacements.configurationKey.mode);
     ScopedD3D11PixelBindings bindings;
     const bool replaced = bindings.Bind(context, g_rendererDevice.activeContext1.Get(),
         {.constantBufferSlot = kProductionOperatorConstantSlot, .constantBuffer = constants,

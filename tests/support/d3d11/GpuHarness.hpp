@@ -273,9 +273,13 @@ struct ToneMapConstants
     float colorHandlingAmount{1.0F};
     float colorHandlingCrosstalk{1.0F};
     std::uint32_t colorHandlingPathToWhiteOff{};
+    // Distance Blur Strength less 100%, as a fraction (c201).
+    float distanceBlurChange{};
+    std::array<float, 3> distanceBlurReserved{};
 };
-static_assert(sizeof(ToneMapConstants) == 3216);
+static_assert(sizeof(ToneMapConstants) == 3232);
 static_assert(offsetof(ToneMapConstants, colorHandlingMethod) == 3200);
+static_assert(offsetof(ToneMapConstants, distanceBlurChange) == 3216);
 static_assert(offsetof(ToneMapConstants, dcf) == 1856);
 static_assert(offsetof(ToneMapConstants, basecurve) == 1984);
 static_assert(offsetof(ToneMapConstants, sigmoidCurve0) == 448);

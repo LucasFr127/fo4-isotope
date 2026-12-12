@@ -849,6 +849,9 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
     if (!InRange(settings.bloomStrengthPercent,
             kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent))
         return HdrSettingsValidationError::bloomStrengthOutOfRange;
+    if (!InRange(settings.distanceBlurStrengthPercent,
+            kMinimumDistanceBlurStrengthPercent, kMaximumDistanceBlurStrengthPercent))
+        return HdrSettingsValidationError::distanceBlurStrengthOutOfRange;
     const auto& local = settings.localToneMapping;
     const std::array localInRange{InRange(local.shadowExposureEv, 0.0, kMaximumLocalToneMappingShadowExposureEv),
         InRange(local.highlightExposureEv, 0.0, kMaximumLocalToneMappingHighlightExposureEv),
@@ -918,6 +921,7 @@ HdrSettingsMath DeriveHdrSettingsMath(
     result.fallbackGradeLuminanceRemoval = 1.0 - fallback.luminancePercent / 100.0;
     result.fallbackGradeColorRemoval = 1.0 - fallback.colorPercent / 100.0;
     result.bloomMultiplier = settings.bloomStrengthPercent / 100.0;
+    result.distanceBlurChange = settings.distanceBlurStrengthPercent / 100.0 - 1.0;
     result.colorAdaptationBt709 = BuildColorAdaptationMatrix(settings);
     DeriveColorControls(settings, result);
     return result;

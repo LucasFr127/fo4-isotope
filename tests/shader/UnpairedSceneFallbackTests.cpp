@@ -141,12 +141,15 @@ struct UnpairedSceneFixture : SharedPresentationContextFixture
 
 void CheckUnpairedProducers(Device& device)
 {
-    for (const auto pass : {Pass::taa, Pass::taa2, Pass::fxaa, Pass::lut})
+    for (const auto pass : {Pass::taa, Pass::taa2, Pass::gameDof, Pass::fxaa, Pass::lut})
     {
         UnpairedSceneFixture fixture(device);
+        // The distance blur is replaced only away from 100%.
+        g_activeSettings.distanceBlurStrengthPercent = 50.0;
         fixture.DrawDeclared(fixture.BindReplacement(pass, fixture.proxy.rtv.Get()));
         fixture.PresentReadable(std::pow(0.5, 2.2));
     }
+    g_activeSettings.distanceBlurStrengthPercent = 100.0;
 }
 
 // Without a tone map the LUT stays native even onto an internal target, so the TAA that
@@ -182,15 +185,17 @@ void CheckDepthOfFieldKeepsDeclaration(Device& device)
 // the LUT missed, and their public write revokes a declaration. Video needs no tone map.
 void CheckKeptReplacements(Device& device)
 {
-    for (const auto pass : {Pass::taa, Pass::taa2, Pass::fxaa, Pass::lut, Pass::video})
+    for (const auto pass : {Pass::taa, Pass::taa2, Pass::gameDof, Pass::fxaa, Pass::lut, Pass::video})
     {
         UnpairedSceneFixture fixture(device);
+        g_activeSettings.distanceBlurStrengthPercent = 50.0;
         FO4HDR_WARP_CHECK(DeclareSharedUiNativeSdr(false));
         if (pass != Pass::video) g_heartbeat.Observe(Pass::toneMapA);
         (void)fixture.BindReplacement(pass, fixture.proxy.rtv.Get());
         fixture.DrawKept();
         FO4HDR_WARP_CHECK(!SharedUiStartupPresentation());
     }
+    g_activeSettings.distanceBlurStrengthPercent = 100.0;
     // A temporal branch before the tone map that writes only internal targets keeps its replacement.
     UnpairedSceneFixture fixture(device);
     const auto internal = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,

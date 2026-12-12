@@ -138,7 +138,7 @@ void TestSceneReplacementAllowed()
     heartbeat.BeginFrame(3, 5);
     heartbeat.Observe(toneMapA);
     const auto toneMapped = heartbeat.Evaluate(3, 5);
-    for (const auto pass : {lut, taa, taa2, fxaa})
+    for (const auto pass : {lut, taa, taa2, gameDof, fxaa})
     {
         FO4HDR_CHECK(!SceneReplacementAllowed(pass, empty));
         FO4HDR_CHECK(!SceneReplacementAllowed(pass, lutOnly));
@@ -147,7 +147,7 @@ void TestSceneReplacementAllowed()
         FO4HDR_CHECK(!SceneReplacementAllowed(pass, heartbeat.Evaluate(3, 6)));
         FO4HDR_CHECK(!SceneReplacementAllowed(pass, heartbeat.Evaluate(4, 5)));
     }
-    for (const auto pass : {toneMapA, toneMapNewB, video, dofBlender, gameDof})
+    for (const auto pass : {toneMapA, toneMapNewB, video, dofBlender})
         FO4HDR_CHECK(SceneReplacementAllowed(pass, empty));
 }
 

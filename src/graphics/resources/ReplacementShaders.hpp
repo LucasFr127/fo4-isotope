@@ -28,6 +28,8 @@ struct ReplacementShaderSet
     Microsoft::WRL::ComPtr<ID3D11PixelShader> temporalAa2;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> fxaa;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> video;
+    // HDR and SDR alike, and only while Distance Blur Strength is not 100%.
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> gameDepthOfField;
     // SDR-mode set; it holds no HDR programs, and only a selected operator
     // needs the table and sampler below.
     Microsoft::WRL::ComPtr<ID3D11PixelShader> toneMapASdr;

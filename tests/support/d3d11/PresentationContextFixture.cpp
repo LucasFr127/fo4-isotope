@@ -390,7 +390,7 @@ void PrepareObservedProductionBindings(Device& device)
     constexpr std::array programs{&ReplacementShaderSet::toneMapA, &ReplacementShaderSet::toneMapB,
         &ReplacementShaderSet::toneMapNewA, &ReplacementShaderSet::toneMapNewB,
         &ReplacementShaderSet::lut, &ReplacementShaderSet::temporalAa, &ReplacementShaderSet::temporalAa2,
-        &ReplacementShaderSet::fxaa, &ReplacementShaderSet::video};
+        &ReplacementShaderSet::fxaa, &ReplacementShaderSet::video, &ReplacementShaderSet::gameDepthOfField};
     for (auto program : programs) g_replacements.*program = g_presentation.presentShader;
     g_replacements.operatorConstants = CreateConstantBuffer(*device.device.Get(),
         g_replacements.configurationKey);

@@ -130,6 +130,7 @@ void VerifyPresentationProxy(Device& device);
 void VerifyOutputDither(Device& device);
 void VerifyStoreDither(Device& device);
 void VerifyColorHandlingSites(Device& device);
+void VerifyGameDepthOfField(Device& device);
 
 void VerifyPresentationState(Device& device);
 void VerifyPresentationContext(Device& device);
