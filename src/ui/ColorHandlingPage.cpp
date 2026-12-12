@@ -101,8 +101,6 @@ void BuildColorHandlingPage(SettingsPageBuilder& page)
         "How early very bright colors fade to white (Lottes' crosstalk). 0% never fades."},
         Percent(), [](HdrSettings& settings) -> double& { return settings.colorHandling.pathToWhitePercent; })
         .isVisible = [] { return MethodSelected() && Draft().colorHandling.method == ColorHandlingMethod::maxRgb; };
-    // Hidden rows skip the host's Reset all, so reset them here.
-    page.AlsoOnReset([defaults = page.Defaults().colorHandling] { Draft().colorHandling = defaults; });
 }
 
 }  // namespace fo4hdr

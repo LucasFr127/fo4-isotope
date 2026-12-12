@@ -32,8 +32,8 @@ const Ids kLibreDtLabLooks{"Neutral", "Authentic Cinema", "Blue Sky", "Bright At
 
 }  // namespace
 
-// Method lists the tone mappers alphabetically, Vanilla in SDR only; Film, Print and the
-// libre-dt-lab looks list the default first and the others alphabetically.
+// Method lists the tone mappers alphabetically, Vanilla in SDR only; every Look, Film and
+// Print lists the default first and the others alphabetically.
 void TestChoiceOrder()
 {
     Ids methods{"3DCF", "ACES 2.0", "AgX", "Cinematic DRT", "Dynamic", "flim", "GT7", "Kinematic", "OpenDRT",
@@ -41,6 +41,12 @@ void TestChoiceOrder()
     {
         TestPage hdr(BuildGlobalToneMappingPage);
         FO4HDR_CHECK(Labels(hdr, "method") == methods);
+        FO4HDR_CHECK((Labels(hdr, "look") == Ids{"Standard", "Punchy"}));
+        FO4HDR_CHECK((Labels(hdr, "opendrt-look") ==
+            Ids{"Standard", "Aery", "Arriba", "Colorful", "Dystopic", "Sylvan", "Umbra"}));
+        FO4HDR_CHECK((Labels(hdr, "sigmoid-look") ==
+            Ids{"Standard", "ACES 100-nit Like", "Neutral Gray", "Reinhard", "Smooth"}));
+        FO4HDR_CHECK((Labels(hdr, "flim-look") == Ids{"Standard", "Nostalgia", "Silver"}));
         FO4HDR_CHECK(Labels(hdr, "spektrafilm-film") == kFilms && Labels(hdr, "spektrafilm-print") == kPrints);
         FO4HDR_CHECK(Labels(hdr, "kinematic-look") == kLibreDtLabLooks);
         auto dcfLooks = kLibreDtLabLooks;
