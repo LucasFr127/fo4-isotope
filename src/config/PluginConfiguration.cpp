@@ -288,9 +288,7 @@ struct SettingKey
     SigmoidLook sigmoidLook{};
     // In a flim look's section, the look whose own copy of the field it holds.
     FlimLook flimLook{};
-    // In a base curve workflow's section, the workflow whose settings it holds.
-    ProductionToneMapperAlgorithm workflow{};
-    // A base curve workflow's or 3DCF's number: its member and range.
+    // A base curve or 3DCF number: its member and range.
     double BasecurveParameters::* basecurveNumber{};
     double DcfParameters::* dcfNumber{};
     std::array<double, 2> range{};
@@ -672,68 +670,43 @@ constexpr SettingKey kSettingKeys[]{
     FO4HDR_FLIM_LOOK_KEYS("flimSilver", FlimLook::silver, "# Silver: flim's Silver look."),
 #undef FO4HDR_FLIM_LOOK_KEYS
 #undef FO4HDR_FLIM_LOOK_KEY
-#define FO4HDR_BASECURVE_KEY(section, workflow, name, field, profile, comment) \
-    {section, name, SettingField::field, SettingProfile::profile, comment, nullptr, {}, {}, {}, {}, {}, \
-        ProductionToneMapperAlgorithm::workflow}
-#define FO4HDR_BASECURVE_NUMBER(section, workflow, name, member, profile, minimum, maximum) \
-    {section, name, SettingField::basecurveNumber, SettingProfile::profile, nullptr, nullptr, {}, {}, {}, {}, {}, \
-        ProductionToneMapperAlgorithm::workflow, &BasecurveParameters::member, {}, {minimum, maximum}}
-#define FO4HDR_BASECURVE_COMMON_KEYS(section, workflow, heading) \
-    FO4HDR_BASECURVE_KEY(section, workflow, "Look", basecurveLook, shared, heading), \
-    FO4HDR_BASECURVE_NUMBER(section, workflow, "LookIntensity", lookIntensityPercent, shared, 0.0, 100.0), \
-    FO4HDR_BASECURVE_NUMBER(section, workflow, "SaturationBalance", saturationBalancePercent, shared, \
-        -kMaximumBasecurveSaturationBalancePercent, kMaximumBasecurveSaturationBalancePercent)
-#define FO4HDR_BASECURVE_HIGHLIGHT_KEYS(section, workflow) \
-    FO4HDR_BASECURVE_NUMBER(section, workflow, "HighlightHueSat", highlightHueSatPercent, shared, \
-        -kMaximumBasecurveHighlightHueSatPercent, kMaximumBasecurveHighlightHueSatPercent), \
-    FO4HDR_BASECURVE_NUMBER(section, workflow, "HighlightRollOff", highlightRollOffPercent, shared, 0.0, \
-        kMaximumBasecurveHighlightRollOffPercent), \
-    FO4HDR_BASECURVE_KEY(section, workflow, "AutomaticWeatherResponse", basecurveWeatherResponse, sdr, nullptr)
-#define FO4HDR_BASECURVE_SHADOW_KEY(section, workflow) \
-    FO4HDR_BASECURVE_NUMBER(section, workflow, "ShadowCorrection", shadowCorrectionPercent, shared, \
-        kMinimumBasecurveShadowCorrectionPercent, kMaximumBasecurveShadowCorrectionPercent)
-#define FO4HDR_BASECURVE_LOOKS \
-    "# Look: Neutral, NaturalLook, Portrait, Vibrant, Nature, BlueSky, SoftWarm, Soft, DeepCool,\n" \
-    "# AuthenticCinema or BrightAtmosphere. LookIntensity: 0 to 100 percent;\n" \
-    "# SaturationBalance: -75 to 75 percent; "
-    FO4HDR_BASECURVE_COMMON_KEYS("Kinematic", kinematic,
-        "# Kinematic: libre-dt-lab's Narkowicz fit of ACES 1; HDR runs the ACES 1.1 tone scale.\n"
-        FO4HDR_BASECURVE_LOOKS "ShadowCorrection: 75 to 125 percent;\n"
-        "# HighlightHueSat: -100 to 100 percent; HighlightRollOff: 0 to 100 percent."),
-    FO4HDR_BASECURVE_SHADOW_KEY("Kinematic", kinematic),
-    FO4HDR_BASECURVE_HIGHLIGHT_KEYS("Kinematic", kinematic),
-    FO4HDR_BASECURVE_COMMON_KEYS("Dynamic", dynamic,
-        "# Dynamic: libre-dt-lab's Hill fit of ACES 1; HDR runs the ACES 1.1 tone scale. Keys and\n"
-        "# ranges as [Kinematic]."),
-    FO4HDR_BASECURVE_SHADOW_KEY("Dynamic", dynamic),
-    FO4HDR_BASECURVE_HIGHLIGHT_KEYS("Dynamic", dynamic),
-    FO4HDR_BASECURVE_COMMON_KEYS("CinematicDRT", cinematicDrt,
-        "# CinematicDRT: libre-dt-lab's Cinematic DRT.\n"
-        FO4HDR_BASECURVE_LOOKS "Contrast: -100 to 100 percent;\n"
-        "# HighlightGain: 25 to 175 percent; HighlightHueSat: -100 to 100 percent;\n"
-        "# HighlightRollOff: 0 to 100 percent."),
-    FO4HDR_BASECURVE_NUMBER("CinematicDRT", cinematicDrt, "Contrast", contrastPercent, shared,
-        -kMaximumBasecurveContrastPercent, kMaximumBasecurveContrastPercent),
-    FO4HDR_BASECURVE_NUMBER("CinematicDRT", cinematicDrt, "HighlightGain", highlightGainPercent, shared,
-        kMinimumBasecurveHighlightGainPercent, kMaximumBasecurveHighlightGainPercent),
-    FO4HDR_BASECURVE_HIGHLIGHT_KEYS("CinematicDRT", cinematicDrt),
-    FO4HDR_BASECURVE_KEY("CinematicDRT", cinematicDrt, "HdrHeadroomAuto", basecurveHdrHeadroomAuto, hdr,
-        "# HdrHeadroomAuto, HDR only: 1 sets the headroom from Peak Brightness; HdrHeadroomEV: 0.5\n"
-        "# to 4 stops over its 100-nit SDR white."),
-    FO4HDR_BASECURVE_NUMBER("CinematicDRT", cinematicDrt, "HdrHeadroomEV", hdrHeadroomEv, hdr,
-        kMinimumBasecurveHdrHeadroomEv, kMaximumBasecurveHdrHeadroomEv),
-#undef FO4HDR_BASECURVE_LOOKS
-#undef FO4HDR_BASECURVE_SHADOW_KEY
-#undef FO4HDR_BASECURVE_HIGHLIGHT_KEYS
-#undef FO4HDR_BASECURVE_COMMON_KEYS
+#define FO4HDR_BASECURVE_NUMBER(name, member, profile, minimum, maximum) \
+    {"BaseCurve", name, SettingField::basecurveNumber, SettingProfile::profile, nullptr, nullptr, {}, {}, {}, {}, \
+        {}, &BasecurveParameters::member, {}, {minimum, maximum}}
+    {"BaseCurve", "Look", SettingField::basecurveLook, SettingProfile::shared,
+        "# BaseCurve: libre-dt-lab's base curve, whose settings Kinematic, Dynamic and Cinematic DRT\n"
+        "# share. Kinematic and Dynamic fit ACES 1 (Narkowicz's and Hill's fits) and in HDR run the\n"
+        "# ACES 1.1 tone scale. Look: Neutral, NaturalLook, Portrait, Vibrant, Nature, BlueSky,\n"
+        "# SoftWarm, Soft, DeepCool, AuthenticCinema or BrightAtmosphere. LookIntensity and\n"
+        "# HighlightRollOff: 0 to 100 percent; HighlightGain, ShadowCorrection and\n"
+        "# SaturationBalance: -75 to 75 percent; Contrast and HighlightHueSat: -100 to 100 percent.\n"
+        "# ShadowCorrection acts in Kinematic and Dynamic, Contrast in Cinematic DRT."},
+    FO4HDR_BASECURVE_NUMBER("LookIntensity", lookIntensityPercent, shared, 0.0, 100.0),
+    FO4HDR_BASECURVE_NUMBER("HighlightGain", highlightGainPercent, shared, -kMaximumBasecurveHighlightGainPercent,
+        kMaximumBasecurveHighlightGainPercent),
+    FO4HDR_BASECURVE_NUMBER("ShadowCorrection", shadowCorrectionPercent, shared,
+        -kMaximumBasecurveShadowCorrectionPercent, kMaximumBasecurveShadowCorrectionPercent),
+    FO4HDR_BASECURVE_NUMBER("Contrast", contrastPercent, shared, -kMaximumBasecurveContrastPercent,
+        kMaximumBasecurveContrastPercent),
+    FO4HDR_BASECURVE_NUMBER("SaturationBalance", saturationBalancePercent, shared,
+        -kMaximumBasecurveSaturationBalancePercent, kMaximumBasecurveSaturationBalancePercent),
+    FO4HDR_BASECURVE_NUMBER("HighlightHueSat", highlightHueSatPercent, shared,
+        -kMaximumBasecurveHighlightHueSatPercent, kMaximumBasecurveHighlightHueSatPercent),
+    FO4HDR_BASECURVE_NUMBER("HighlightRollOff", highlightRollOffPercent, shared, 0.0,
+        kMaximumBasecurveHighlightRollOffPercent),
+    {"BaseCurve", "HdrHeadroomAuto", SettingField::basecurveHdrHeadroomAuto, SettingProfile::hdr,
+        "# HdrHeadroomAuto, HDR only, Cinematic DRT: 1 sets the headroom from Peak Brightness;\n"
+        "# HdrHeadroomEV: 0.5 to 4 stops over its 100-nit SDR white."},
+    FO4HDR_BASECURVE_NUMBER("HdrHeadroomEV", hdrHeadroomEv, hdr, kMinimumBasecurveHdrHeadroomEv,
+        kMaximumBasecurveHdrHeadroomEv),
+    {"BaseCurve", "AutomaticWeatherResponse", SettingField::basecurveWeatherResponse, SettingProfile::sdr},
 #undef FO4HDR_BASECURVE_NUMBER
-#undef FO4HDR_BASECURVE_KEY
 #define FO4HDR_DCF_NUMBER(name, member, minimum, maximum) \
-    {"3DCF", name, SettingField::dcfNumber, SettingProfile::shared, nullptr, nullptr, {}, {}, {}, {}, {}, {}, {}, \
+    {"3DCF", name, SettingField::dcfNumber, SettingProfile::shared, nullptr, nullptr, {}, {}, {}, {}, {}, {}, \
         &DcfParameters::member, {minimum, maximum}}
     {"3DCF", "Look", SettingField::dcfLook, SettingProfile::shared,
         "# 3DCF: libre-dt-lab's 3D Colorimetric Film; SDR takes its sRGB display target.\n"
-        "# Look: as [Kinematic]'s, or Monochrome. LookIntensity, HighlightRollOff,\n"
+        "# Look: as [BaseCurve]'s, or Monochrome. LookIntensity, HighlightRollOff,\n"
         "# DesaturationThreshold, ChromaticBoost, GamutKnee and GamutSteepness: 0 to 100 percent;\n"
         "# Contrast, HighlightHueRotation, Gamma and Vibrance: -100 to 100 percent; CurvePeak:\n"
         "# -50 to 100 percent; ToePower and ShoulderPower: -75 to 200 percent; ContrastPivot:\n"
@@ -985,9 +958,7 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrFlim", "flim"},
     SdrProfileSection{"SdrFlimNostalgia", "flimNostalgia"},
     SdrProfileSection{"SdrFlimSilver", "flimSilver"},
-    SdrProfileSection{"SdrKinematic", "Kinematic"},
-    SdrProfileSection{"SdrDynamic", "Dynamic"},
-    SdrProfileSection{"SdrCinematicDRT", "CinematicDRT"},
+    SdrProfileSection{"SdrBaseCurve", "BaseCurve"},
     SdrProfileSection{"Sdr3DCF", "3DCF"},
     SdrProfileSection{"SdrColorHandling", "ColorHandling"},
     SdrProfileSection{"SdrLocalToneMapping", "LocalToneMapping"},
@@ -1636,8 +1607,7 @@ bool* BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
             key.field);
     if (key.flimLook != FlimLook::standard) return FlimFieldTarget(FlimLookSettings(stored, key, sdr), key.field);
     auto& parameters = Profile(stored, sdr).toneMapperParameters;
-    if (key.field == SettingField::basecurveNumber)
-        return &(BasecurveWorkflowParameters(parameters, key.workflow).*key.basecurveNumber);
+    if (key.field == SettingField::basecurveNumber) return &(parameters.baseCurve.*key.basecurveNumber);
     if (key.field == SettingField::dcfNumber) return &(parameters.dcf.*key.dcfNumber);
     return sdr ? ProfileNumericTarget(stored.sdrSettings, key.field) : NumericTarget(stored, key.field);
 }
@@ -1646,9 +1616,9 @@ bool* BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
 {
     if (key.flimLook != FlimLook::standard) return &FlimLookSettings(stored, key, sdr).hdrHeadroomAuto;
     if (key.field == SettingField::basecurveWeatherResponse)
-        return &OperatorWeatherResponse(Profile(stored, sdr), key.workflow);
-    if (IsBasecurveWorkflow(key.workflow))
-        return &BasecurveWorkflowParameters(Profile(stored, sdr).toneMapperParameters, key.workflow).hdrHeadroomAuto;
+        return &OperatorWeatherResponse(Profile(stored, sdr), ProductionToneMapperAlgorithm::kinematic);
+    if (key.field == SettingField::basecurveHdrHeadroomAuto)
+        return &Profile(stored, sdr).toneMapperParameters.baseCurve.hdrHeadroomAuto;
     return sdr ? ProfileBooleanTarget(stored.sdrSettings, key.field) : BooleanTarget(stored, key.field);
 }
 
@@ -1888,7 +1858,7 @@ template <typename Stock, std::size_t Count>
     auto& profile = Profile(stored, sdr);
     auto& parameters = profile.toneMapperParameters;
     if (key.field == SettingField::basecurveLook)
-        return {.accepted = ParseStock(text, kBasecurveLookIds, BasecurveWorkflowParameters(parameters, key.workflow).look)};
+        return {.accepted = ParseStock(text, kBasecurveLookIds, parameters.baseCurve.look)};
     if (key.field == SettingField::dcfLook) return {.accepted = ParseStock(text, kDcfLookIds, parameters.dcf.look)};
     if (key.field == SettingField::colorHandlingMethod) return {.accepted = ParseStock(text, kColorHandlingMethodIds, profile.colorHandling.method)};
     if (const auto named = ApplyNamedValue(stored, key, sdr, text)) return *named;
@@ -1919,8 +1889,7 @@ template <typename Stock, std::size_t Count>
     const auto& profile = Profile(stored, sdr);
     const auto& parameters = profile.toneMapperParameters;
     if (key.field == SettingField::basecurveLook)
-        return std::string(kBasecurveLookIds[static_cast<std::size_t>(
-            BasecurveWorkflowParameters(parameters, key.workflow).look)]);
+        return std::string(kBasecurveLookIds[static_cast<std::size_t>(parameters.baseCurve.look)]);
     if (key.field == SettingField::dcfLook) return std::string(kDcfLookIds[static_cast<std::size_t>(parameters.dcf.look)]);
     if (key.field == SettingField::colorHandlingMethod)
         return std::string(kColorHandlingMethodIds[static_cast<std::size_t>(profile.colorHandling.method)]);

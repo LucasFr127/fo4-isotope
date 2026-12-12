@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
-// The settings of libre-dt-lab's base curve workflows: Kinematic, Dynamic and
-// Cinematic DRT, each with its own copy, in the units the menu shows.
+// The settings of libre-dt-lab's base curve, which its workflows Kinematic,
+// Dynamic and Cinematic DRT share as upstream's module does, in the units the menu shows.
 #pragma once
 
 #include <cstddef>
@@ -25,24 +25,22 @@ enum class BasecurveLook : std::uint8_t
 };
 inline constexpr std::size_t kBasecurveLookCount{11};
 
-// Upstream's ranges, as percentages of its values. Shadow Correction keeps middle gray
-// within about a stop of its default; upstream's 25-175% flattens the picture
-// toward black or white. Highlight Gain keeps upstream's soft range. HDR Headroom is
-// SpektraLab's HDR Peak Brightness range in stops over Cinematic DRT's 100-nit SDR white.
+// Upstream's slider ranges, in the percentages it shows. Highlight Gain and Shadow
+// Correction show their value v as (v - 1) x 100%, so 0% is upstream's 1; its sliders stop
+// at +-75%, short of the typed-in +-100%, where Shadow Correction makes every channel 1.
+// HDR Headroom is SpektraLab's HDR Peak Brightness range in stops over Cinematic DRT's
+// 100-nit SDR white.
 inline constexpr double kMaximumBasecurveSaturationBalancePercent{75.0};
 inline constexpr double kMaximumBasecurveHighlightHueSatPercent{100.0};
 inline constexpr double kMaximumBasecurveHighlightRollOffPercent{100.0};
-inline constexpr double kMinimumBasecurveShadowCorrectionPercent{75.0};
-inline constexpr double kMaximumBasecurveShadowCorrectionPercent{125.0};
+inline constexpr double kMaximumBasecurveShadowCorrectionPercent{75.0};
 inline constexpr double kMaximumBasecurveContrastPercent{100.0};
-inline constexpr double kMinimumBasecurveHighlightGainPercent{25.0};
-inline constexpr double kMaximumBasecurveHighlightGainPercent{175.0};
+inline constexpr double kMaximumBasecurveHighlightGainPercent{75.0};
 inline constexpr double kMinimumBasecurveHdrHeadroomEv{0.5};
 inline constexpr double kMaximumBasecurveHdrHeadroomEv{4.0};
 
-// One workflow's settings at upstream's scene-referred defaults. Shadow Correction acts in
-// Kinematic and Dynamic, Contrast, Highlight Gain and the HDR headroom in Cinematic DRT;
-// each workflow ignores the others'.
+// The base curve's settings at upstream's scene-referred defaults. Shadow Correction acts
+// in Kinematic and Dynamic; Contrast and the HDR headroom in Cinematic DRT.
 struct BasecurveParameters
 {
     BasecurveLook look{BasecurveLook::neutral};
@@ -50,10 +48,10 @@ struct BasecurveParameters
     double saturationBalancePercent{20.0};
     double highlightHueSatPercent{};
     double highlightRollOffPercent{};
-    double shadowCorrectionPercent{100.0};
+    double shadowCorrectionPercent{};
     // Upstream shows its brilliance power p as (p - 1) x 400%.
     double contrastPercent{};
-    double highlightGainPercent{100.0};
+    double highlightGainPercent{};
     // The HDR expansion's headroom, HDR only: the display's own while hdrHeadroomAuto
     // is on, else hdrHeadroomEv.
     bool hdrHeadroomAuto{true};

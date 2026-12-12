@@ -44,17 +44,14 @@ void CheckFreeRows(const TestPage& page, const Ids& ids)
     return std::get<dmui::ChoiceSettingControl>(page.Row(id).control).options.size();
 }
 
-// Kinematic's and Dynamic's rows, and Cinematic DRT's, with its HDR Headroom pair in HDR,
-// at Neutral, which has no Look Intensity.
-[[nodiscard]] Ids BasecurveRows(std::string_view prefix, bool cinematic, bool sdr)
+// The base curve's shared rows as Kinematic and Dynamic show them, and Cinematic DRT with
+// its HDR Headroom pair in HDR, at Neutral, which has no Look Intensity.
+[[nodiscard]] Ids BasecurveRows(bool cinematic, bool sdr)
 {
-    if (!cinematic)
-        return Prefixed(prefix,
-            {"saturation-balance", "shadow-correction", "highlight-hue-sat", "highlight-roll-off"});
-    auto rows = Prefixed(prefix, {"contrast", "highlight-gain", "saturation-balance",
-        "highlight-hue-sat", "highlight-roll-off"});
-    if (sdr) return rows;
-    for (const auto& id : Prefixed(prefix, {"hdr-headroom-auto", "hdr-headroom"})) rows.push_back(id);
+    auto rows = Prefixed("base-curve-", {"highlight-gain", cinematic ? "contrast" : "shadow-correction",
+        "saturation-balance", "highlight-hue-sat", "highlight-roll-off"});
+    if (!cinematic || sdr) return rows;
+    for (const auto& id : Prefixed("base-curve-", {"hdr-headroom-auto", "hdr-headroom"})) rows.push_back(id);
     return rows;
 }
 
@@ -66,20 +63,35 @@ void CheckMethodOptions(const TestPage& page)
         FO4HDR_CHECK(std::ranges::find(options, value, &dmui::ChoiceSettingOption::value) != options.end());
 }
 
-// While a base curve workflow is selected, its Look and settings rows show, Look
+// While a base curve workflow is selected, the shared Look and settings rows show, Look
 // Intensity first while a look other than Neutral is selected, as upstream's look opacity.
-void CheckWorkflowRows(TestPage& page, ProductionToneMapperAlgorithm algorithm, std::string_view prefix, bool sdr)
+void CheckWorkflowRows(TestPage& page, ProductionToneMapperAlgorithm algorithm, bool sdr)
 {
     page.draft.productionAlgorithm = algorithm;
-    auto rows = BasecurveRows(prefix, algorithm == cinematicDrt, sdr);
+    auto rows = BasecurveRows(algorithm == cinematicDrt, sdr);
     FO4HDR_CHECK(page.RowIds("tone-mapper-settings") == rows);
-    auto& look = BasecurveWorkflowParameters(page.draft.toneMapperParameters, algorithm).look;
+    auto& look = page.draft.toneMapperParameters.baseCurve.look;
     look = BasecurveLook::soft;
-    rows.insert(rows.begin(), std::string(prefix).append("look-intensity"));
+    rows.insert(rows.begin(), "base-curve-look-intensity");
     FO4HDR_CHECK(page.RowIds("tone-mapper-settings") == rows);
     look = BasecurveLook::neutral;
-    FO4HDR_CHECK(LookCount(page, std::string(prefix).append("look")) == kBasecurveLookCount);
+    FO4HDR_CHECK(LookCount(page, "base-curve-look") == kBasecurveLookCount);
     CheckFreeRows(page, rows);
+}
+
+// Highlight Gain's, Highlight Hue/Sat's and Highlight Roll-off's descriptions follow the
+// workflow, where the same value means something else.
+void CheckWorkflowDescriptions(TestPage& page)
+{
+    const auto description = [&page](ProductionToneMapperAlgorithm algorithm, std::string_view id) {
+        page.draft.productionAlgorithm = algorithm;
+        return page.Row(id).resolveDescription();
+    };
+    FO4HDR_CHECK(description(kinematic, "base-curve-highlight-gain").ends_with("0% leaves it unchanged."));
+    FO4HDR_CHECK(description(cinematicDrt, "base-curve-highlight-gain").ends_with("Cinematic DRT's own."));
+    FO4HDR_CHECK(description(dynamic, "base-curve-highlight-roll-off").contains("gray"));
+    FO4HDR_CHECK(description(cinematicDrt, "base-curve-highlight-roll-off").contains("to white"));
+    FO4HDR_CHECK(description(cinematicDrt, "base-curve-highlight-hue-sat").starts_with("How much color"));
 }
 
 // Cinematic DRT's HDR Headroom is greyed and shows the display's headroom while Auto HDR
@@ -87,32 +99,57 @@ void CheckWorkflowRows(TestPage& page, ProductionToneMapperAlgorithm algorithm, 
 void CheckCinematicHeadroom(TestPage& page)
 {
     page.draft.productionAlgorithm = cinematicDrt;
-    const auto shown = [&page] { return std::get<double>(page.Row("cinematic-drt-hdr-headroom").binding.get()); };
-    FO4HDR_CHECK(!page.Enabled("cinematic-drt-hdr-headroom"));
+    const auto shown = [&page] { return std::get<double>(page.Row("base-curve-hdr-headroom").binding.get()); };
+    FO4HDR_CHECK(!page.Enabled("base-curve-hdr-headroom"));
     FO4HDR_CHECK(std::abs(shown() - std::log2(1000.0 / 100.0)) < 1e-12);
-    page.draft.toneMapperParameters.cinematicDrt.hdrHeadroomAuto = false;
-    FO4HDR_CHECK(page.Enabled("cinematic-drt-hdr-headroom"));
+    page.draft.toneMapperParameters.baseCurve.hdrHeadroomAuto = false;
+    FO4HDR_CHECK(page.Enabled("base-curve-hdr-headroom"));
     FO4HDR_CHECK(shown() == 2.0);
 }
 
-// Both profiles list the four and show each workflow's rows while it is selected.
+// Both profiles list the four and show the shared rows while a workflow is selected.
 void TestBasecurveRows()
 {
-    struct Workflow
-    {
-        ProductionToneMapperAlgorithm algorithm;
-        std::string_view prefix;
-    };
-    constexpr std::array workflows{
-        Workflow{kinematic, "kinematic-"}, Workflow{dynamic, "dynamic-"}, Workflow{cinematicDrt, "cinematic-drt-"}};
     for (const bool sdr : {false, true})
     {
         TestPage page(BuildGlobalToneMappingPage, sdr);
         CheckMethodOptions(page);
-        for (const auto& [algorithm, prefix] : workflows) CheckWorkflowRows(page, algorithm, prefix, sdr);
+        for (const auto algorithm : {kinematic, dynamic, cinematicDrt}) CheckWorkflowRows(page, algorithm, sdr);
+        CheckWorkflowDescriptions(page);
     }
     TestPage hdr(BuildGlobalToneMappingPage);
     CheckCinematicHeadroom(hdr);
+}
+
+// Upstream's switching rules: moving Method into Cinematic DRT from Kinematic or Dynamic
+// turns Highlight Roll-off off, and moving it out returns Shadow Correction to its
+// default; between Kinematic and Dynamic, and from another tone mapper, every value stays.
+void CheckWorkflowSwitch(bool sdr)
+{
+    TestPage page(BuildGlobalToneMappingPage, sdr);
+    auto& baseCurve = page.draft.toneMapperParameters.baseCurve;
+    const auto select = [&page](const char* key) { (void)page.Row("method").binding.set(std::string{key}); };
+    select("kinematic");
+    baseCurve.highlightRollOffPercent = 40.0;
+    baseCurve.shadowCorrectionPercent = 30.0;
+    baseCurve.saturationBalancePercent = -10.0;
+    select("dynamic");
+    FO4HDR_CHECK(baseCurve.highlightRollOffPercent == 40.0 && baseCurve.shadowCorrectionPercent == 30.0);
+    select("cinematic-drt");
+    FO4HDR_CHECK(baseCurve.highlightRollOffPercent == 0.0 && baseCurve.shadowCorrectionPercent == 30.0);
+    baseCurve.highlightRollOffPercent = 25.0;
+    select("kinematic");
+    FO4HDR_CHECK(baseCurve.shadowCorrectionPercent == 0.0 && baseCurve.highlightRollOffPercent == 25.0);
+    FO4HDR_CHECK(baseCurve.saturationBalancePercent == -10.0);
+    select("gt7");
+    baseCurve.highlightRollOffPercent = 40.0;
+    select("cinematic-drt");
+    FO4HDR_CHECK(baseCurve.highlightRollOffPercent == 40.0);
+}
+
+void TestBasecurveWorkflowSwitch()
+{
+    for (const bool sdr : {false, true}) CheckWorkflowSwitch(sdr);
 }
 
 // 3DCF's Look, settings group and Curve, Color and Gamut sections, every slider free;
@@ -153,28 +190,30 @@ void TestDcfRows()
     for (const bool sdr : {false, true}) CheckDcfRows(sdr);
 }
 
-// Reset all restores only the selected workflow, and, in SDR, its own Weather Response.
+// Reset all restores only the selected tone mapper: for a workflow, the base curve's shared
+// settings and, in SDR, its one Weather Response switch, which all three workflows share.
 void CheckResetAll(bool sdr)
 {
     TestPage page(BuildGlobalToneMappingPage, sdr);
     auto defaults = sdr ? DefaultSdrSettings() : HdrSettings{};
     auto& parameters = page.draft.toneMapperParameters;
     page.draft.productionAlgorithm = dynamic;
-    parameters.dynamic.look = BasecurveLook::soft;
-    parameters.dynamic.shadowCorrectionPercent = 110.0;
-    parameters.kinematic.highlightRollOffPercent = 40.0;
+    parameters.baseCurve.look = BasecurveLook::soft;
+    parameters.baseCurve.shadowCorrectionPercent = 10.0;
     parameters.dcf.contrastPercent = 30.0;
     OperatorWeatherResponse(page.draft, dynamic) = !sdr;
+    FO4HDR_CHECK(OperatorWeatherResponse(page.draft, kinematic) == !sdr);
+    FO4HDR_CHECK(OperatorWeatherResponse(page.draft, cinematicDrt) == !sdr);
     page.ResetAll();
     FO4HDR_CHECK(page.draft.productionAlgorithm == dynamic);
-    FO4HDR_CHECK(parameters.dynamic == defaults.toneMapperParameters.dynamic);
-    FO4HDR_CHECK(parameters.kinematic.highlightRollOffPercent == 40.0);
+    FO4HDR_CHECK(parameters.baseCurve == defaults.toneMapperParameters.baseCurve);
     FO4HDR_CHECK(parameters.dcf.contrastPercent == 30.0);
-    FO4HDR_CHECK(OperatorWeatherResponse(page.draft, dynamic) == OperatorWeatherResponse(defaults, dynamic));
+    FO4HDR_CHECK(OperatorWeatherResponse(page.draft, cinematicDrt) == OperatorWeatherResponse(defaults, kinematic));
     page.draft.productionAlgorithm = dcf;
+    parameters.baseCurve.highlightRollOffPercent = 40.0;
     page.ResetAll();
     FO4HDR_CHECK(parameters.dcf == defaults.toneMapperParameters.dcf);
-    FO4HDR_CHECK(parameters.kinematic.highlightRollOffPercent == 40.0);
+    FO4HDR_CHECK(parameters.baseCurve.highlightRollOffPercent == 40.0);
 }
 
 void TestLibreDtLabResetAll()
@@ -187,6 +226,7 @@ void TestLibreDtLabResetAll()
 void TestLibreDtLabSettingsPages()
 {
     TestBasecurveRows();
+    TestBasecurveWorkflowSwitch();
     TestDcfRows();
     TestLibreDtLabResetAll();
 }

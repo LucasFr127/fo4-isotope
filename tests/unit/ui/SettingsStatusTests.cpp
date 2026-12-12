@@ -551,7 +551,7 @@ void TestOperatorDisplayNames()
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(openDrt, parameters)} == "OpenDRT (Umbra)");
     parameters.flimLook = static_cast<FlimLook>(kFlimLookCount);
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(flim, parameters)} == "flim");
-    parameters.cinematicDrt.look = BasecurveLook::soft;
+    parameters.baseCurve.look = BasecurveLook::soft;
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(kinematic, parameters)} == "Kinematic");
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(dynamic, parameters)} == "Dynamic");
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(cinematicDrt, parameters)} == "Cinematic DRT");

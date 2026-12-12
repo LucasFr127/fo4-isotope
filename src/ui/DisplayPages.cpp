@@ -275,7 +275,8 @@ void AddAgxSettings(SettingsPageBuilder& page)
 }
 
 // The group names the selected tone mapper and look, such as "AgX (Punchy) Settings";
-// spektrafilm's holds only its HDR headroom, so it reads "HDR" with Performance's HDR icon.
+// spektrafilm's holds only its HDR headroom, so it reads "HDR" with Performance's HDR icon,
+// and Kinematic, Dynamic and Cinematic DRT share "Base Curve Settings".
 void LabelToneMapperSettings(dmui::SettingsPage& page, char32_t settingsGlyph, char32_t hdrGlyph)
 {
     const auto& draft = Draft();
@@ -284,6 +285,8 @@ void LabelToneMapperSettings(dmui::SettingsPage& page, char32_t settingsGlyph, c
     const auto hdr = draft.productionAlgorithm == spektrafilm;
     if (hdr)
         std::snprintf(label.data(), label.size(), "HDR");
+    else if (IsBasecurveWorkflow(draft.productionAlgorithm))
+        std::snprintf(label.data(), label.size(), "Base Curve Settings");
     else
         std::snprintf(label.data(), label.size(), "%s Settings",
             SettingsOperatorDisplayName(draft.productionAlgorithm, parameters));
@@ -878,6 +881,7 @@ void AddToneMapper(SettingsPageBuilder& page)
                 ToneMapperDescription(Draft().productionAlgorithm, sdr);
         };
     method.resolveFeedback = ColorHandlingFeedback;
+    FollowBasecurveWorkflowSwitch(method);
     AddLooks(page);
     AddUnavailableLook(page);
     AddFilmAndPrint(page);
@@ -967,7 +971,7 @@ void ResetSelectedToneMapper(const HdrSettings& defaults)
         ResetLooks(draft.productionAlgorithm, parameters, initial);
         break;
     }
-    const auto slot = static_cast<std::size_t>(draft.productionAlgorithm);
+    const auto slot = WeatherResponseSlot(draft.productionAlgorithm);
     draft.sdrOperatorWeatherResponse[slot] = defaults.sdrOperatorWeatherResponse[slot];
 }
 

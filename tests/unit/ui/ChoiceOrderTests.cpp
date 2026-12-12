@@ -48,7 +48,7 @@ void TestChoiceOrder()
             Ids{"Standard", "ACES 100-nit Like", "Neutral Gray", "Reinhard", "Smooth"}));
         FO4HDR_CHECK((Labels(hdr, "flim-look") == Ids{"Standard", "Nostalgia", "Silver"}));
         FO4HDR_CHECK(Labels(hdr, "spektrafilm-film") == kFilms && Labels(hdr, "spektrafilm-print") == kPrints);
-        FO4HDR_CHECK(Labels(hdr, "kinematic-look") == kLibreDtLabLooks);
+        FO4HDR_CHECK(Labels(hdr, "base-curve-look") == kLibreDtLabLooks);
         auto dcfLooks = kLibreDtLabLooks;
         dcfLooks.insert(dcfLooks.begin() + 5, "Monochrome");
         FO4HDR_CHECK(Labels(hdr, "3dcf-look") == dcfLooks);

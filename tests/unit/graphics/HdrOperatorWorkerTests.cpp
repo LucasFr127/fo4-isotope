@@ -390,11 +390,11 @@ void TestFlimOperatorLanes()
     FO4HDR_CHECK(!ApplyFlimLanes(other, false, untouched) && untouched.flim == FlimShaderConstants{});
 }
 
-// A profile with a libre-dt-lab tone mapper selected, Dynamic's look Soft.
+// A profile with a libre-dt-lab tone mapper selected, the base curve's look Soft.
 [[nodiscard]] HdrSettings LibreDtLabProfile(ProductionToneMapperAlgorithm algorithm, bool sdr)
 {
     auto values = sdr ? DefaultSdrSettings() : HdrSettings{};
-    values.toneMapperParameters.dynamic.look = BasecurveLook::soft;
+    values.toneMapperParameters.baseCurve.look = BasecurveLook::soft;
     values.productionAlgorithm = algorithm;
     return values;
 }
@@ -429,7 +429,7 @@ void CheckRejectedLibreDtLabLanes()
 {
     HdrSettings other{};
     other.productionAlgorithm = ProductionToneMapperAlgorithm::kinematic;
-    other.toneMapperParameters.kinematic.shadowCorrectionPercent = kMaximumBasecurveShadowCorrectionPercent + 1.0;
+    other.toneMapperParameters.baseCurve.shadowCorrectionPercent = kMaximumBasecurveShadowCorrectionPercent + 1.0;
     OperatorConstants untouched{};
     FO4HDR_CHECK(!ApplyBasecurveLanes(other, false, untouched));
     FO4HDR_CHECK(untouched.basecurve == BasecurveShaderConstants{});

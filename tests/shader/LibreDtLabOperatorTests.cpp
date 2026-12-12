@@ -128,20 +128,20 @@ struct OperatorCase
     double absolute{1e-5};
 };
 
-// Kinematic's or Dynamic's look and its settings' ends.
-[[nodiscard]] std::array<OperatorCase, 7> FitCases(ProductionToneMapperAlgorithm algorithm) noexcept
+// Kinematic's or Dynamic's look and the base curve settings' ends.
+[[nodiscard]] std::array<OperatorCase, 7> FitCases() noexcept
 {
     std::array<OperatorCase, 7> cases{{{"defaults", {}}, {"look blue sky", {}}, {"shadows lifted", {}},
         {"shadows deepened", {}}, {"hue/sat high", {}}, {"hue/sat low", {}}, {"roll-off", {}}}};
-    auto workflow = [&cases, algorithm](std::size_t index) -> BasecurveParameters& {
-        return BasecurveWorkflowParameters(cases[index].parameters, algorithm);
-    };
+    auto workflow = [&cases](std::size_t index) -> BasecurveParameters& { return cases[index].parameters.baseCurve; };
     workflow(1).look = BasecurveLook::blueSky;
     workflow(1).lookIntensityPercent = 60.0;
     workflow(2).shadowCorrectionPercent = kMaximumBasecurveShadowCorrectionPercent;
     workflow(2).saturationBalancePercent = kMaximumBasecurveSaturationBalancePercent;
-    workflow(3).shadowCorrectionPercent = kMinimumBasecurveShadowCorrectionPercent;
+    workflow(2).highlightGainPercent = -kMaximumBasecurveHighlightGainPercent;
+    workflow(3).shadowCorrectionPercent = -kMaximumBasecurveShadowCorrectionPercent;
     workflow(3).saturationBalancePercent = -kMaximumBasecurveSaturationBalancePercent;
+    workflow(3).highlightGainPercent = kMaximumBasecurveHighlightGainPercent;
     workflow(4).highlightHueSatPercent = kMaximumBasecurveHighlightHueSatPercent;
     workflow(5).highlightHueSatPercent = -kMaximumBasecurveHighlightHueSatPercent;
     workflow(6).highlightRollOffPercent = kMaximumBasecurveHighlightRollOffPercent;
@@ -159,13 +159,13 @@ struct OperatorCase
     std::array<OperatorCase, 9> cases{{{"defaults", {}}, {"look soft", {}}, {"contrast high", {}},
         {"contrast low", {}}, {"gain ends", {}}, {"hue/sat high", {}}, {"hue/sat low", {}}, {"roll-off", {}},
         {"headroom 4 EV", {}}}};
-    auto workflow = [&cases](std::size_t index) -> BasecurveParameters& { return cases[index].parameters.cinematicDrt; };
+    auto workflow = [&cases](std::size_t index) -> BasecurveParameters& { return cases[index].parameters.baseCurve; };
     workflow(1).look = BasecurveLook::soft;
     workflow(1).lookIntensityPercent = 60.0;
     workflow(2).contrastPercent = kMaximumBasecurveContrastPercent;
     workflow(3).contrastPercent = -kMaximumBasecurveContrastPercent;
     workflow(3).highlightGainPercent = kMaximumBasecurveHighlightGainPercent;
-    workflow(4).highlightGainPercent = kMinimumBasecurveHighlightGainPercent;
+    workflow(4).highlightGainPercent = -kMaximumBasecurveHighlightGainPercent;
     workflow(4).saturationBalancePercent = -kMaximumBasecurveSaturationBalancePercent;
     workflow(5).highlightHueSatPercent = kMaximumBasecurveHighlightHueSatPercent;
     workflow(6).highlightHueSatPercent = -kMaximumBasecurveHighlightHueSatPercent;
@@ -383,8 +383,8 @@ void VerifyCases(Device& device, ProductionToneMapperAlgorithm algorithm, const 
 void VerifyLibreDtLabOperators(Device& device)
 {
     using enum ProductionToneMapperAlgorithm;
-    VerifyCases(device, kinematic, FitCases(kinematic), "Kinematic");
-    VerifyCases(device, dynamic, FitCases(dynamic), "Dynamic");
+    VerifyCases(device, kinematic, FitCases(), "Kinematic");
+    VerifyCases(device, dynamic, FitCases(), "Dynamic");
     VerifyCases(device, cinematicDrt, CinematicCases(), "Cinematic DRT");
     VerifyCases(device, dcf, DcfCases(), "3DCF");
 }

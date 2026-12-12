@@ -550,8 +550,8 @@ struct PercentRange
     double maximum;
 };
 
-// Each workflow keeps every field in range, including those only another workflow reads.
-bool ValidateBasecurveWorkflow(const BasecurveParameters& parameters) noexcept
+// Every field stays in range, including those only another workflow reads.
+bool ValidateBasecurveParameters(const ToneMapperParameters& values) noexcept
 {
     using Range = PercentRange<BasecurveParameters>;
     constexpr std::array ranges{Range{&BasecurveParameters::lookIntensityPercent, 0.0, 100.0},
@@ -560,13 +560,14 @@ bool ValidateBasecurveWorkflow(const BasecurveParameters& parameters) noexcept
         Range{&BasecurveParameters::highlightHueSatPercent, -kMaximumBasecurveHighlightHueSatPercent,
             kMaximumBasecurveHighlightHueSatPercent},
         Range{&BasecurveParameters::highlightRollOffPercent, 0.0, kMaximumBasecurveHighlightRollOffPercent},
-        Range{&BasecurveParameters::shadowCorrectionPercent, kMinimumBasecurveShadowCorrectionPercent,
+        Range{&BasecurveParameters::shadowCorrectionPercent, -kMaximumBasecurveShadowCorrectionPercent,
             kMaximumBasecurveShadowCorrectionPercent},
         Range{&BasecurveParameters::contrastPercent, -kMaximumBasecurveContrastPercent,
             kMaximumBasecurveContrastPercent},
-        Range{&BasecurveParameters::highlightGainPercent, kMinimumBasecurveHighlightGainPercent,
+        Range{&BasecurveParameters::highlightGainPercent, -kMaximumBasecurveHighlightGainPercent,
             kMaximumBasecurveHighlightGainPercent},
         Range{&BasecurveParameters::hdrHeadroomEv, kMinimumBasecurveHdrHeadroomEv, kMaximumBasecurveHdrHeadroomEv}};
+    const auto& parameters = values.baseCurve;
     return static_cast<std::size_t>(parameters.look) < kBasecurveLookCount &&
         std::ranges::all_of(ranges, [&parameters](const Range& range) noexcept {
             return InRange(parameters.*range.member, range.minimum, range.maximum);
@@ -644,12 +645,8 @@ bool ValidateToneMapperParameters(
                 return ValidateSpektrafilmParameters(values.spektrafilm);
             }},
         OperatorRule{sigmoid, ValidateSigmoidParameters}, OperatorRule{flim, ValidateFlimParameters},
-        OperatorRule{kinematic,
-            [](const ToneMapperParameters& values) noexcept { return ValidateBasecurveWorkflow(values.kinematic); }},
-        OperatorRule{dynamic,
-            [](const ToneMapperParameters& values) noexcept { return ValidateBasecurveWorkflow(values.dynamic); }},
-        OperatorRule{cinematicDrt,
-            [](const ToneMapperParameters& values) noexcept { return ValidateBasecurveWorkflow(values.cinematicDrt); }},
+        OperatorRule{kinematic, ValidateBasecurveParameters}, OperatorRule{dynamic, ValidateBasecurveParameters},
+        OperatorRule{cinematicDrt, ValidateBasecurveParameters},
         OperatorRule{dcf, ValidateDcfParameters}};
     const auto found = std::ranges::find(rules, algorithm, &OperatorRule::algorithm);
     return found != rules.end() && found->valid(parameters);

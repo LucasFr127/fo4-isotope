@@ -14,7 +14,9 @@
 // SDR rendering, and Cinematic DRT multiplies its SDR picture by SpektraLab's family A
 // gain read by scene exposure. libre-dt-lab is GPL-3.0-or-later and used here as
 // GPL-3.0-only. The shaders evaluate the three workflows per pixel through
-// shaders/tonemap/Basecurve.hlsli. The CommonLib exceptions do not apply to this file.
+// shaders/tonemap/Basecurve.hlsli. Modified by FO4Isotope on 2026-12-12: the workflows
+// share one set of settings and Kinematic and Dynamic take Highlight Gain, as upstream's
+// module does. The CommonLib exceptions do not apply to this file.
 
 #include "FO4Isotope/tonemap/Basecurve.hpp"
 
@@ -214,6 +216,9 @@ struct Settings
     Workflow workflow{};
     bool look{};
     Matrix3 lookMatrix{};
+    // Kinematic's and Dynamic's Highlight Gain, a gain on the looked values; 1 in Cinematic
+    // DRT, which reads it through gainOffset.
+    double highlightGain{1.0};
     double saturationBalance{};
     double highlightHueSat{};
     double rollOff{};
@@ -237,11 +242,14 @@ struct Settings
     settings.saturationBalance = parameters.saturationBalancePercent * kPercent;
     settings.highlightHueSat = parameters.highlightHueSatPercent * kPercent;
     settings.rollOff = parameters.highlightRollOffPercent * kPercent;
-    // commit_params' inversion: Shadow Correction above 100% lowers the exponent.
-    settings.shadowExponent = 2.0 - parameters.shadowCorrectionPercent * kPercent;
+    // The menu shows Highlight Gain's and Shadow Correction's values v as (v - 1) x 100%.
+    const double highlightGain = 1.0 + parameters.highlightGainPercent * kPercent;
+    if (workflow != Workflow::cinematic) settings.highlightGain = highlightGain;
+    // commit_params' inversion: Shadow Correction above 0% lowers the exponent.
+    settings.shadowExponent = 1.0 - parameters.shadowCorrectionPercent * kPercent;
     // The menu shows Contrast's power p as (p - 1) x 400%.
     settings.contrast = 1.0 + parameters.contrastPercent * kPercent / 4.0;
-    settings.gainOffset = parameters.highlightGainPercent * kPercent + 1.189;
+    settings.gainOffset = highlightGain + 1.189;
     settings.gatePower = 0.5 * (1.0 - settings.highlightHueSat);
     return settings;
 }
@@ -373,11 +381,12 @@ struct LuminanceCurve
     return {hdr, sdr / std::max(hdr, 1e-12)};
 }
 
-// Workflows 1-2 after the look: Shadow Correction, the curve's gain on RGB, Highlight
-// Roll-off and the JzAzBz stage, relative to SDR white.
+// Workflows 1-2 after the look: Highlight Gain, Shadow Correction, the curve's gain on
+// RGB, Highlight Roll-off and the JzAzBz stage, relative to SDR white.
 [[nodiscard]] Vec3 ApplyFitWorkflow(
     const Settings& settings, const aces1::FittedToneScale* toneScale, Vec3 rgb) noexcept
 {
+    rgb = Scale(rgb, settings.highlightGain);
     if (settings.shadowExponent != 1.0)
         for (auto& channel : rgb) channel = channel > 0.0 ? std::pow(channel, settings.shadowExponent) : channel;
     const Vec3 xyz = Multiply(kWorkingToXyz, rgb);
@@ -566,12 +575,13 @@ public:
     [[nodiscard]] BasecurveShaderConstants Constants() const noexcept
     {
         BasecurveShaderConstants constants;
-        // The lanes take scene Rec.709 to the looked BT.2020 working values, input gain
-        // included; the first row's w is 1 while a look applies, which also clamps at 0.
+        // The lanes take scene Rec.709 to the looked BT.2020 working values, input gain and
+        // Kinematic's and Dynamic's Highlight Gain included, which a clamp at 0 lets through;
+        // the first row's w is 1 while a look applies, which also clamps at 0.
         const Matrix3 look = Multiply(settings_.lookMatrix, kBt709ToBt2020);
+        const double gain = kInputGain * settings_.highlightGain;
         for (std::size_t row = 0; row < constants.look.size(); ++row)
-            constants.look[row] =
-                Lane(look[row][0] * kInputGain, look[row][1] * kInputGain, look[row][2] * kInputGain, 0.0);
+            constants.look[row] = Lane(look[row][0] * gain, look[row][1] * gain, look[row][2] * gain, 0.0);
         constants.look[0][3] = settings_.look ? 1.0F : 0.0F;
         constants.stage = Lane(settings_.saturationBalance, settings_.contrast, settings_.gainOffset,
             settings_.gatePower);
@@ -654,7 +664,7 @@ BasecurveTransformHandle CreateBasecurveTransform(
     if (!valid || !ValidateToneMapperParameters(algorithm, parameters)) return {};
     std::unique_ptr<BasecurveTransform> transform(new (std::nothrow) BasecurveTransform());
     if (transform == nullptr) return {};
-    transform->PrepareHdr(workflow, displayPeakNits, BasecurveWorkflowParameters(parameters, algorithm));
+    transform->PrepareHdr(workflow, displayPeakNits, parameters.baseCurve);
     return BasecurveTransformHandle(transform.release());
 }
 
@@ -665,7 +675,7 @@ BasecurveTransformHandle CreateSdrBasecurveTransform(
     if (!ToWorkflow(algorithm, workflow) || !ValidateSdrToneMapperParameters(algorithm, parameters)) return {};
     std::unique_ptr<BasecurveTransform> transform(new (std::nothrow) BasecurveTransform());
     if (transform == nullptr) return {};
-    transform->PrepareSdr(workflow, BasecurveWorkflowParameters(parameters, algorithm));
+    transform->PrepareSdr(workflow, parameters.baseCurve);
     return BasecurveTransformHandle(transform.release());
 }
 

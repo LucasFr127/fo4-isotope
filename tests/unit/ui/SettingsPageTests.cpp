@@ -75,7 +75,8 @@ void TestWeatherResponseStructure()
 }
 
 // The operator group reads "<Method> Settings", with the look when it is not
-// Standard, and "HDR" for spektrafilm, whose group holds only its HDR headroom.
+// Standard, "HDR" for spektrafilm, whose group holds only its HDR headroom, and "Base
+// Curve Settings" for the three workflows that share them.
 void TestOperatorGroupLabel()
 {
     TestPage toneMapping(BuildGlobalToneMappingPage);
@@ -95,6 +96,9 @@ void TestOperatorGroupLabel()
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::standard) == "OpenDRT Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::spektrafilm, AgxLook::standard) == "HDR");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::sigmoid, AgxLook::standard) == "Sigmoid Settings");
+    for (const auto algorithm : {ProductionToneMapperAlgorithm::kinematic, ProductionToneMapperAlgorithm::dynamic,
+             ProductionToneMapperAlgorithm::cinematicDrt})
+        FO4HDR_CHECK(label(algorithm, AgxLook::standard) == "Base Curve Settings");
     toneMapping.draft.toneMapperParameters.openDrtLook = OpenDrtLook::umbra;
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::punchy) ==
         "OpenDRT (Umbra) Settings");

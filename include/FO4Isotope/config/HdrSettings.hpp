@@ -543,23 +543,11 @@ struct ToneMapperParameters
     FlimParameters flim{};
     FlimLook flimLook{FlimLook::standard};
     std::array<FlimParameters, kFlimLookCount - 1> flimLooks{kDefaultFlimLooks};
-    // libre-dt-lab's base curve workflows, each with its own settings, and 3DCF.
-    BasecurveParameters kinematic{};
-    BasecurveParameters dynamic{};
-    BasecurveParameters cinematicDrt{};
+    // libre-dt-lab's base curve, whose settings its three workflows share, and 3DCF.
+    BasecurveParameters baseCurve{};
     DcfParameters dcf{};
     bool operator==(const ToneMapperParameters&) const = default;
 };
-
-// A base curve workflow's settings; Cinematic DRT's for any other algorithm.
-template <class Parameters>
-[[nodiscard]] constexpr auto& BasecurveWorkflowParameters(
-    Parameters& parameters, ProductionToneMapperAlgorithm algorithm) noexcept
-{
-    if (algorithm == ProductionToneMapperAlgorithm::kinematic) return parameters.kinematic;
-    if (algorithm == ProductionToneMapperAlgorithm::dynamic) return parameters.dynamic;
-    return parameters.cinematicDrt;
-}
 
 [[nodiscard]] constexpr bool IsBasecurveWorkflow(ProductionToneMapperAlgorithm algorithm) noexcept
 {
@@ -567,13 +555,13 @@ template <class Parameters>
     return algorithm == kinematic || algorithm == dynamic || algorithm == cinematicDrt;
 }
 
-// Copies a libre-dt-lab tone mapper's settings, a base curve workflow's or 3DCF's; any
-// other algorithm copies nothing.
+// Copies a libre-dt-lab tone mapper's settings, the base curve's or 3DCF's; any other
+// algorithm copies nothing.
 constexpr void CopyLibreDtLabParameters(ProductionToneMapperAlgorithm algorithm,
     const ToneMapperParameters& source, ToneMapperParameters& destination) noexcept
 {
     if (IsBasecurveWorkflow(algorithm))
-        BasecurveWorkflowParameters(destination, algorithm) = BasecurveWorkflowParameters(source, algorithm);
+        destination.baseCurve = source.baseCurve;
     else if (algorithm == ProductionToneMapperAlgorithm::dcf)
         destination.dcf = source.dcf;
 }
@@ -822,7 +810,8 @@ struct HdrSettings
     double distanceBlurStrengthPercent{100.0};
     // SDR profile only; the HDR profile keeps them off. Each operator's own switch,
     // by algorithm, turns the weather response on while that operator replaces
-    // the SDR curve. Vanilla's is unused: Vanilla follows Enabled.
+    // the SDR curve. Vanilla's is unused: Vanilla follows Enabled. The base curve's
+    // workflows share Kinematic's, so Dynamic's and Cinematic DRT's are unused too.
     std::array<bool, kProductionToneMapperAlgorithmCount> sdrOperatorWeatherResponse{};
     // Grade Share, in each profile: the share of Grade Luminance and Grade Color kept
     // while spektrafilm is selected. Outside toneMapperParameters, so moving it never
@@ -835,18 +824,26 @@ struct HdrSettings
     bool operator==(const HdrSettings&) const = default;
 };
 
+// Where an operator's SDR Weather Response switch sits: the base curve's three workflows
+// share Kinematic's, as they share their settings.
+[[nodiscard]] constexpr std::size_t WeatherResponseSlot(ProductionToneMapperAlgorithm algorithm) noexcept
+{
+    return static_cast<std::size_t>(
+        IsBasecurveWorkflow(algorithm) ? ProductionToneMapperAlgorithm::kinematic : algorithm);
+}
+
 // One operator's SDR Weather Response switch.
 [[nodiscard]] constexpr bool& OperatorWeatherResponse(
     HdrSettings& settings, ProductionToneMapperAlgorithm algorithm) noexcept
 {
-    return settings.sdrOperatorWeatherResponse[static_cast<std::size_t>(algorithm)];
+    return settings.sdrOperatorWeatherResponse[WeatherResponseSlot(algorithm)];
 }
 
 // The selected SDR operator's switch turns the weather response on regardless of Enabled.
 [[nodiscard]] constexpr bool OperatorForcesWeatherResponse(const HdrSettings& settings) noexcept
 {
     const auto& switches = settings.sdrOperatorWeatherResponse;
-    const auto slot = static_cast<std::size_t>(settings.productionAlgorithm);
+    const auto slot = WeatherResponseSlot(settings.productionAlgorithm);
     return settings.productionAlgorithm != ProductionToneMapperAlgorithm::native &&
         slot < switches.size() && switches[slot];
 }

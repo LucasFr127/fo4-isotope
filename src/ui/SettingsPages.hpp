@@ -305,10 +305,12 @@ void AddSigmoidSettings(SettingsPageBuilder& page);
 // flim's rows in the tone mapper's settings group, then its sections, for each look
 // (FlimSettings.cpp).
 void AddFlimSettings(SettingsPageBuilder& page);
-// Kinematic's, Dynamic's and Cinematic DRT's Look rows in the Master group and
-// their rows in the tone mapper's settings group (BasecurveSettings.cpp).
+// The base curve's Look row in the Master group and its rows in the tone mapper's
+// settings group, which Kinematic, Dynamic and Cinematic DRT share; Method's switch
+// between them follows upstream's rules (BasecurveSettings.cpp).
 void AddBasecurveLooks(SettingsPageBuilder& page);
 void AddBasecurveSettings(SettingsPageBuilder& page);
+void FollowBasecurveWorkflowSwitch(dmui::SettingDescriptor& method);
 // 3DCF's Look row, its rows in the tone mapper's settings group, then its sections
 // (DcfSettings.cpp).
 void AddDcfLook(SettingsPageBuilder& page);

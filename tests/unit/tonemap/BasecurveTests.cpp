@@ -53,13 +53,13 @@ constexpr double kOracleTolerance{2e-6};
 [[nodiscard]] ToneMapperParameters OracleParameters(const oracle::Case& source) noexcept
 {
     auto parameters = kDefaultSdrToneMapperParameters;
-    auto& workflow = BasecurveWorkflowParameters(parameters, kWorkflows[static_cast<std::size_t>(source.workflow - 1)]);
+    auto& workflow = parameters.baseCurve;
     workflow.look = static_cast<BasecurveLook>(source.look);
     workflow.lookIntensityPercent = Percent(source.lookIntensity);
     workflow.contrastPercent = Percent(source.contrast * 4.0, -400.0);
-    workflow.highlightGainPercent = Percent(source.highlightGain);
+    workflow.highlightGainPercent = Percent(source.highlightGain, -100.0);
     workflow.saturationBalancePercent = Percent(source.saturationBalance);
-    workflow.shadowCorrectionPercent = Percent(source.shadowCorrection);
+    workflow.shadowCorrectionPercent = Percent(source.shadowCorrection, -100.0);
     workflow.highlightHueSatPercent = Percent(source.highlightHueSat);
     workflow.highlightRollOffPercent = Percent(source.highlightRollOff);
     return parameters;
@@ -191,11 +191,11 @@ void CheckRamp(const BasecurveTransform& transform, double ceiling, double dip)
 void CheckRampCase(Algorithm algorithm, const std::array<double, 2>& highlights)
 {
     auto parameters = ToneMapperParameters{};
-    auto& workflow = BasecurveWorkflowParameters(parameters, algorithm);
+    auto& workflow = parameters.baseCurve;
     workflow.highlightHueSatPercent = highlights[0];
     workflow.highlightRollOffPercent = highlights[1];
     auto sdrParameters = kDefaultSdrToneMapperParameters;
-    BasecurveWorkflowParameters(sdrParameters, algorithm) = workflow;
+    sdrParameters.baseCurve = workflow;
     const bool dips = algorithm == Algorithm::cinematicDrt && highlights[0] < 0.0;
     const double dip = dips ? 0.008 : 1e-6;
     const auto sdr = CreateSdrBasecurveTransform(algorithm, sdrParameters);
@@ -293,7 +293,7 @@ template <class Edit>
 [[nodiscard]] std::optional<BasecurveShaderConstants> EditedConstants(Algorithm algorithm, double peak, Edit edit)
 {
     auto parameters = ToneMapperParameters{};
-    edit(BasecurveWorkflowParameters(parameters, algorithm));
+    edit(parameters.baseCurve);
     return ComputeBasecurveShaderConstants(algorithm, peak, parameters);
 }
 
@@ -302,10 +302,10 @@ template <class Edit>
 void CheckEditedLanes()
 {
     const auto lifted = EditedConstants(Algorithm::kinematic, 1000.0, [](BasecurveParameters& workflow) {
-        workflow.shadowCorrectionPercent = kMinimumBasecurveShadowCorrectionPercent;
+        workflow.shadowCorrectionPercent = -kMaximumBasecurveShadowCorrectionPercent;
     });
     FO4HDR_CHECK(lifted.has_value());
-    if (lifted) FO4HDR_CHECK(Near(lifted->highlights[3], 1.25));
+    if (lifted) FO4HDR_CHECK(Near(lifted->highlights[3], 1.75));
     const auto soft = EditedConstants(
         Algorithm::dynamic, 1000.0, [](BasecurveParameters& workflow) { workflow.look = BasecurveLook::soft; });
     FO4HDR_CHECK(soft.has_value());
@@ -386,10 +386,10 @@ void TestInvalid()
     FO4HDR_CHECK(CreateBasecurveTransform(Algorithm::kinematic, kMinimumDisplayPeakNits - 1.0) == nullptr);
     FO4HDR_CHECK(CreateBasecurveTransform(Algorithm::dynamic, std::numeric_limits<double>::quiet_NaN()) == nullptr);
     auto invalid = ToneMapperParameters{};
-    invalid.kinematic.shadowCorrectionPercent = kMaximumBasecurveShadowCorrectionPercent + 1.0;
+    invalid.baseCurve.shadowCorrectionPercent = kMaximumBasecurveShadowCorrectionPercent + 1.0;
     FO4HDR_CHECK(CreateBasecurveTransform(Algorithm::kinematic, 1000.0, invalid) == nullptr);
     invalid = ToneMapperParameters{};
-    invalid.cinematicDrt.look = static_cast<BasecurveLook>(kBasecurveLookCount);
+    invalid.baseCurve.look = static_cast<BasecurveLook>(kBasecurveLookCount);
     FO4HDR_CHECK(!ComputeBasecurveShaderConstants(Algorithm::cinematicDrt, 1000.0, invalid));
     // Every workflow runs per pixel: none has a table.
     for (const auto algorithm : kWorkflows)

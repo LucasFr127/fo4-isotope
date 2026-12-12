@@ -298,11 +298,11 @@ void CheckSdrProfileRewrite()
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrGT7"), "ToeStrength=1.28"));
     // Each SDR tone mapper's own switch is written only to its SDR section.
     for (const auto* section :
-         {"SdrACES2", "SdrAgX", "SdrGT7", "SdrOpenDRT", "SdrSpektrafilm", "SdrSigmoid", "SdrFlim", "SdrKinematic",
-             "SdrDynamic", "SdrCinematicDRT", "Sdr3DCF"})
+         {"SdrACES2", "SdrAgX", "SdrGT7", "SdrOpenDRT", "SdrSpektrafilm", "SdrSigmoid", "SdrFlim", "SdrBaseCurve",
+             "Sdr3DCF"})
         FO4HDR_CHECK(HasIniLine(IniSection(saved, section), "AutomaticWeatherResponse=1"));
     for (const auto* section : {"SdrGlobalToneMapping", "ACES2", "AgX", "GT7", "OpenDRT", "spektrafilm", "Sigmoid", "flim",
-             "Kinematic", "Dynamic", "CinematicDRT", "3DCF"})
+             "BaseCurve", "3DCF"})
         FO4HDR_CHECK(!IniSection(saved, section).contains("AutomaticWeatherResponse="));
     // The SDR shoulder minimum survives the saved 0.001 precision.
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrGT7"), "ShoulderStart=0.216"));
