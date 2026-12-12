@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2025 Carlos Lopez Jr.
 // Upstream: clshortfuse/renodx@9ac0ad2f0e4a7a28fcdd0c0ece912b5ac4772e27/src/games/fallout4/13_gamedof_0x83660755.ps_5_0.hlsl
-// Whole-file adaptation for FO4Isotope. Modification: Distance Blur Strength from b13
-// scales the blend's weight, which a raised strength takes no further than the blurred
-// image or the game's own weight, where the source scales it unbounded; the decompiled
-// register steps are named.
+// Whole-file adaptation for FO4Isotope. Modification: Distance Blur Strength from b13,
+// 0 to 100%, scales the blend's weight in place of the source's CUSTOM_DOF; the
+// decompiled register steps are named.
 // See THIRD_PARTY_NOTICES.md.
 
 #include "LiveSettingsConstants.hlsli"
@@ -32,6 +31,6 @@ void main(float4 v0 : SV_POSITION0, float2 v1 : TEXCOORD0, out float4 o0 : SV_Ta
     float amount = cb2[1].x * saturate((distance - cb2[0].z) / cb2[0].y);
     // With cb2[1].w set, the far plane stays sharp.
     if (cb2[1].w != 0.0f && !(inverseDepth > 9.99999975e-06f)) amount = 0.0f;
-    const float weight = min(amount * (1.0f + Fo4HdrDistanceBlurChange), max(amount, 1.0f));
+    const float weight = amount * (1.0f + Fo4HdrDistanceBlurChange);
     o0 = lerp(t0.Sample(s0_s, v1.xy), t1.Sample(s1_s, cb2[3].zw * v1.xy), weight);
 }

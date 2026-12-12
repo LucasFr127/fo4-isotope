@@ -685,11 +685,11 @@ void TestAdjustedSettingsMath()
     }
 }
 
-// Distance Blur Strength is valid from 0 to 200%, and its lane holds the change from 100%,
+// Distance Blur Strength is valid from 0 to 100%, and its lane holds the change from 100%,
 // so a zeroed lane keeps the game's blend.
 void TestDistanceBlurStrengthMath()
 {
-    for (const auto strength : {0.0, 100.0, 200.0})
+    for (const auto strength : {0.0, 50.0, 100.0})
     {
         HdrSettings distanceBlurOnly{};
         distanceBlurOnly.distanceBlurStrengthPercent = strength;
@@ -697,7 +697,7 @@ void TestDistanceBlurStrengthMath()
         const auto change = DeriveHdrSettingsMath(distanceBlurOnly).distanceBlurChange;
         FO4HDR_CHECK(change == strength / 100.0 - 1.0);
     }
-    for (const auto strength : {-0.01, 200.01, std::numeric_limits<double>::quiet_NaN()})
+    for (const auto strength : {-0.01, 100.01, std::numeric_limits<double>::quiet_NaN()})
     {
         HdrSettings outOfRange{};
         outOfRange.distanceBlurStrengthPercent = strength;

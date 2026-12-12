@@ -109,7 +109,7 @@ VanillaColorGradingColor=45
 FallbackGradeLuminance=75
 FallbackGradeColor=40
 BloomStrength=75
-DistanceBlurStrength=150
+DistanceBlurStrength=50
 [PerHue]
 HueRange=30
 SaturationMask=-40

@@ -47,15 +47,14 @@ struct Case
     return constants;
 }
 
-// The replacement's blend for one depth: the game's own, scaled by the strength, stopping
-// at the blurred image or at the game's blend where that passes it.
+// The replacement's blend for one depth: the game's own, scaled by the strength.
 [[nodiscard]] double Weight(const Case& test, float depth)
 {
     const auto inverseDepth = 1.0 - depth;
     const auto distance = 1.0 / inverseDepth;
     auto amount = test.strength * std::clamp((distance - 1.0) / 4.0, 0.0, 1.0);
     if (test.farMask && !(inverseDepth > 9.99999975e-06)) amount = 0.0;
-    return std::min(amount * (1.0 + test.change), std::max(amount, 1.0));
+    return amount * (1.0 + test.change);
 }
 
 [[nodiscard]] Row Draw(Device& device, const Case& test)
@@ -95,8 +94,7 @@ struct Case
 
 [[nodiscard]] std::array<float, 3> Rgb(const Float4& pixel) { return {pixel.red, pixel.green, pixel.blue}; }
 
-// Each pixel matches the blend of the sharp and blurred samples by its weight and, where
-// the game's own blend stays between the two images, stays between them too.
+// Each pixel matches the blend of the sharp and blurred samples by its weight.
 void CheckCase(Device& device, const Case& test, const char* name)
 {
     const auto row = Draw(device, test);
@@ -108,11 +106,9 @@ void CheckCase(Device& device, const Case& test, const char* name)
         {
             const auto expected = sharp[channel] + (blur[channel] - sharp[channel]) * weight;
             const bool matches = std::abs(actual[channel] - expected) <= 1.0e-5 + 1.0e-5 * std::abs(expected);
-            const auto [low, high] = std::minmax(sharp[channel], blur[channel]);
-            const bool inside = test.strength > 1.0F || (actual[channel] >= low && actual[channel] <= high);
-            if (!matches || !inside) std::cerr << name << ": pixel=" << index << " channel=" << channel
-                                               << " actual=" << actual[channel] << " expected=" << expected << '\n';
-            FO4HDR_WARP_CHECK(matches && inside);
+            if (!matches) std::cerr << name << ": pixel=" << index << " channel=" << channel
+                                    << " actual=" << actual[channel] << " expected=" << expected << '\n';
+            FO4HDR_WARP_CHECK(matches);
         }
     }
 }
@@ -120,17 +116,16 @@ void CheckCase(Device& device, const Case& test, const char* name)
 }  // namespace
 
 // The game depth of field replacement: at 100% the game's own blend, at 0% the sharp
-// image, and at 200% twice the blend, which stops at the blurred image unless the game's
-// own blend passes it; the far plane stays sharp under its mask.
+// image, and in between that share of the game's weight, also one past the blurred image;
+// the far plane stays sharp under its mask.
 void VerifyGameDepthOfField(Device& device)
 {
     CheckCase(device, {1.0F, false, 0.0F}, "100%");
     CheckCase(device, {1.0F, false, -1.0F}, "0%");
-    CheckCase(device, {1.0F, false, 1.0F}, "200%");
-    CheckCase(device, {0.4F, false, 0.5F}, "150% of a weak blend");
-    CheckCase(device, {1.5F, false, 1.0F}, "200% of a blend past the blur");
+    CheckCase(device, {1.0F, false, -0.5F}, "50%");
+    CheckCase(device, {1.5F, false, -0.5F}, "50% of a blend past the blur");
     CheckCase(device, {1.0F, true, 0.0F}, "100% with the far-plane mask");
-    CheckCase(device, {1.0F, true, 1.0F}, "200% with the far-plane mask");
+    CheckCase(device, {1.0F, true, -0.5F}, "50% with the far-plane mask");
     // 0% returns the sharp image exactly.
     const auto none = Draw(device, {1.0F, false, -1.0F});
     FO4HDR_WARP_CHECK(std::ranges::all_of(none, [](const Float4& pixel) {

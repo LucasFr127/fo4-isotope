@@ -273,8 +273,8 @@ void TestSdrProfileRanges()
     FO4HDR_CHECK(sdr("[SdrImage]\nContrast=1\n[SdrImage]\nContrast=2\n").contrast == 2.0);
     FO4HDR_CHECK(sdr("[SdrImage]\nExposureEV=4.5\n").exposureEv == kMaximumSceneExposureEv);
     FO4HDR_CHECK(sdr("[SdrEffects]\nBloomStrength=100.01\n").bloomStrengthPercent == 100.0);
-    FO4HDR_CHECK(sdr("[SdrEffects]\nDistanceBlurStrength=200.01\n").distanceBlurStrengthPercent ==
-        200.0);
+    FO4HDR_CHECK(sdr("[SdrEffects]\nDistanceBlurStrength=100.01\n").distanceBlurStrengthPercent ==
+        100.0);
     FO4HDR_CHECK(sdr("[SdrPerHue]\nRedSaturation=151\n").perHue.regions[0]
         .saturationPercent == kMaximumPerHueSaturationPercent);
     FO4HDR_CHECK(sdr("[SdrPerHue]\nValueMask=-101\n").perHue.valueMask == kMinimumPerHueMask);
@@ -793,7 +793,7 @@ void TestExtendedConfiguration()
     FO4HDR_CHECK(parsed.value.fallbackGradeLuminancePercent == 75.0);
     FO4HDR_CHECK(parsed.value.fallbackGradeColorPercent == 40.0);
     FO4HDR_CHECK(parsed.value.bloomStrengthPercent == 75.0);
-    FO4HDR_CHECK(parsed.value.distanceBlurStrengthPercent == 150.0);
+    FO4HDR_CHECK(parsed.value.distanceBlurStrengthPercent == 50.0);
     FO4HDR_CHECK(parsed.value.perHue.hueRangePercent == 30.0);
     FO4HDR_CHECK(parsed.value.perHue.saturationMask == -40.0);
     FO4HDR_CHECK(parsed.value.perHue.valueMask == 60.0);
@@ -1053,7 +1053,7 @@ void TestConfigurationRangeRepairs()
              "VanillaColorGradingLuminance=101", "VanillaColorGradingColor=-1",
              "FallbackGradeLuminance=-1", "FallbackGradeColor=nan", "HueRange=101",
              "SaturationMask=nan", "ValueMask=-101", "BloomStrength=-1", "BloomStrength=100.01",
-             "DistanceBlurStrength=-1", "DistanceBlurStrength=200.01", "DistanceBlurStrength=nan",
+             "DistanceBlurStrength=-1", "DistanceBlurStrength=100.01", "DistanceBlurStrength=nan",
              "MiddleGrayNits=25.1", "ShadowToe=nan", "DisplayPeakNits=1e70"})
     {
         auto text = ExtendedProductionConfiguration();

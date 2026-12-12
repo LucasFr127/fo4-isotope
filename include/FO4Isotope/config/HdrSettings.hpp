@@ -303,9 +303,9 @@ inline constexpr double kMinimumVanillaColorGradingPercent{0.0};
 inline constexpr double kMaximumVanillaColorGradingPercent{100.0};
 inline constexpr double kMinimumBloomStrengthPercent{0.0};
 inline constexpr double kMaximumBloomStrengthPercent{100.0};
-// Distance Blur Strength scales the game's distance blur blend: 100% is vanilla, 200% doubles it.
+// Distance Blur Strength scales the game's distance blur blend: 100% is vanilla, 0% removes it.
 inline constexpr double kMinimumDistanceBlurStrengthPercent{0.0};
-inline constexpr double kMaximumDistanceBlurStrengthPercent{200.0};
+inline constexpr double kMaximumDistanceBlurStrengthPercent{100.0};
 inline constexpr double kDefaultUiPaperWhiteNits{203.0};
 inline constexpr double kDefaultVideoWhiteNits{203.0};
 inline constexpr double kMaximumSelectiveExposureEv{2.0};

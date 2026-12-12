@@ -897,7 +897,7 @@ constexpr SettingKey kSettingKeys[]{
         SettingProfile::shared, nullptr, nullptr, "VanillaGradeColorStrength"},
     {"Effects", "BloomStrength", SettingField::bloomStrength, SettingProfile::shared},
     {"Effects", "DistanceBlurStrength", SettingField::distanceBlurStrength, SettingProfile::shared,
-        "# Distance Blur Strength: 0 to 200 percent of the game's distance blur, also behind the\n"
+        "# Distance Blur Strength: 0 to 100 percent of the game's distance blur, also behind the\n"
         "# Pip-Boy; 0 removes it."},
     {"WeatherLutResponse", "Enabled", SettingField::weatherEnabled, SettingProfile::shared,
         "# Weather Response: one automatic, fixed response per weather ImageSpace.\n"
