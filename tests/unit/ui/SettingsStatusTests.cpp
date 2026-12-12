@@ -552,9 +552,10 @@ void TestOperatorDisplayNames()
     parameters.flimLook = static_cast<FlimLook>(kFlimLookCount);
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(flim, parameters)} == "flim");
     parameters.baseCurve.look = BasecurveLook::soft;
-    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(kinematic, parameters)} == "Kinematic");
-    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(dynamic, parameters)} == "Dynamic");
-    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(cinematicDrt, parameters)} == "Cinematic DRT");
+    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(kinematic, parameters)} == "Bouhon Base Curve (Kinematic)");
+    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(dynamic, parameters)} == "Bouhon Base Curve (Dynamic)");
+    FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(cinematicDrt, parameters)} ==
+        "Bouhon Base Curve (Cinematic DRT)");
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(dcf, parameters)} == "3DCF");
 }
 

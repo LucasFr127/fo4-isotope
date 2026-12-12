@@ -171,8 +171,12 @@ SettingsMenuHealth DescribeSettingsMenuHealth(
 
 const char* SettingsOperatorDisplayName(ProductionToneMapperAlgorithm algorithm) noexcept
 {
-    if (algorithm == ProductionToneMapperAlgorithm::aces2) return "ACES 2.0";
-    if (algorithm == ProductionToneMapperAlgorithm::cinematicDrt) return "Cinematic DRT";
+    using enum ProductionToneMapperAlgorithm;
+    // Bouhon Base Curve names its workflow as other tone mappers name their look.
+    constexpr std::array<const char*, kBasecurveWorkflowCount> baseCurveNames{"Bouhon Base Curve (Cinematic DRT)",
+        "Bouhon Base Curve (Dynamic)", "Bouhon Base Curve (Kinematic)"};
+    if (algorithm == aces2) return "ACES 2.0";
+    if (IsBasecurveWorkflow(algorithm)) return baseCurveNames[static_cast<std::size_t>(BasecurveWorkflowOf(algorithm))];
     return ToString(algorithm).data();
 }
 

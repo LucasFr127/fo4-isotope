@@ -465,6 +465,26 @@ void CheckAlgorithmName(std::string_view algorithm, ProductionToneMapperAlgorith
     FO4HDR_CHECK(parsed.value.productionAlgorithm == expected);
 }
 
+// Bouhon Base Curve's one Algorithm name runs the workflow its Workflow key holds, Cinematic
+// DRT without one, and saves the name back with that workflow, in either section order.
+void CheckBouhonBaseCurveWorkflow()
+{
+    for (const auto& [workflow, expected] : {std::pair{"Dynamic", ProductionToneMapperAlgorithm::dynamic},
+             std::pair{"kinematic", ProductionToneMapperAlgorithm::kinematic}})
+    {
+        auto text = ProductionConfiguration();
+        Replace(text, "Algorithm=ACES2", "Algorithm=BouhonBaseCurve");
+        text = "[BouhonBaseCurve]\nWorkflow=" + std::string(workflow) + "\n" + text;
+        const auto parsed = ParsePluginConfiguration(text);
+        FO4HDR_CHECK(parsed.valid && parsed.value.productionAlgorithm == expected);
+        FO4HDR_CHECK(parsed.value.toneMapperParameters.baseCurve.workflow == BasecurveWorkflowOf(expected));
+        const auto saved = RenderPluginConfiguration(parsed.stored);
+        const auto name = expected == ProductionToneMapperAlgorithm::dynamic ? "Dynamic" : "Kinematic";
+        FO4HDR_CHECK(saved.contains("Algorithm=BouhonBaseCurve\r\n"));
+        FO4HDR_CHECK(saved.contains("\r\nWorkflow=" + std::string(name) + "\r\n"));
+    }
+}
+
 [[nodiscard]] double ParsedPeak(std::string_view peak)
 {
     auto text = ProductionConfiguration();
@@ -576,9 +596,6 @@ void TestProductionConfiguration()
              std::pair{"spektrafilm", ProductionToneMapperAlgorithm::spektrafilm},
              std::pair{"Sigmoid", ProductionToneMapperAlgorithm::sigmoid},
              std::pair{"flim", ProductionToneMapperAlgorithm::flim},
-             std::pair{"Kinematic", ProductionToneMapperAlgorithm::kinematic},
-             std::pair{"Dynamic", ProductionToneMapperAlgorithm::dynamic},
-             std::pair{"CinematicDRT", ProductionToneMapperAlgorithm::cinematicDrt},
              std::pair{"3DCF", ProductionToneMapperAlgorithm::dcf}})
     {
         text = ProductionConfiguration();
@@ -591,9 +608,13 @@ void TestProductionConfiguration()
             algorithm.first);
     }
 
+    CheckBouhonBaseCurveWorkflow();
+
+    // Bouhon Base Curve's workflows are no Algorithm names of their own.
     for (const auto retiredOrUnknown : {
              "ACES2LMT", "ACES1", "ACESFitted", "AgXPunchy", "ACES",
-             "ACES 2", "ACES 2.0", "ACES 2 LMT", "ACES2-LMT", "ACESLMT", "aces2lmt"})
+             "ACES 2", "ACES 2.0", "ACES 2 LMT", "ACES2-LMT", "ACESLMT", "aces2lmt", "Kinematic",
+             "Dynamic", "CinematicDRT"})
         CheckAlgorithmName(retiredOrUnknown, HdrSettings{}.productionAlgorithm);
     for (const auto [name, algorithm] : {std::pair{"aces2", ProductionToneMapperAlgorithm::aces2},
              std::pair{"agx", ProductionToneMapperAlgorithm::agX},
@@ -602,9 +623,7 @@ void TestProductionConfiguration()
              std::pair{"Spektrafilm", ProductionToneMapperAlgorithm::spektrafilm},
              std::pair{"sigmoid", ProductionToneMapperAlgorithm::sigmoid},
              std::pair{"FLIM", ProductionToneMapperAlgorithm::flim},
-             std::pair{"kinematic", ProductionToneMapperAlgorithm::kinematic},
-             std::pair{"DYNAMIC", ProductionToneMapperAlgorithm::dynamic},
-             std::pair{"cinematicdrt", ProductionToneMapperAlgorithm::cinematicDrt},
+             std::pair{"bouhonbasecurve", ProductionToneMapperAlgorithm::cinematicDrt},
              std::pair{"3dcf", ProductionToneMapperAlgorithm::dcf}})
         CheckAlgorithmName(name, algorithm);
 

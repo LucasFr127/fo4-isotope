@@ -42,8 +42,8 @@ enum class ProductionToneMapperAlgorithm : std::uint8_t
     sigmoid,
     // Hadi Farid's flim, in the look its settings select.
     flim,
-    // libre-dt-lab's base curve workflows: Narkowicz's and Hill's ACES 1 fits, then
-    // Cinematic DRT.
+    // Bouhon Base Curve, libre-dt-lab's base curve, in the workflow its Workflow setting
+    // selects: Narkowicz's and Hill's ACES 1 fits, then Cinematic DRT.
     kinematic,
     dynamic,
     cinematicDrt,
@@ -555,6 +555,22 @@ struct ToneMapperParameters
     return algorithm == kinematic || algorithm == dynamic || algorithm == cinematicDrt;
 }
 
+// The algorithm that runs a base curve workflow, and the workflow of one; any other
+// algorithm reads as Cinematic DRT.
+[[nodiscard]] constexpr ProductionToneMapperAlgorithm BasecurveAlgorithm(BasecurveWorkflow workflow) noexcept
+{
+    using enum ProductionToneMapperAlgorithm;
+    if (workflow == BasecurveWorkflow::kinematic) return kinematic;
+    return workflow == BasecurveWorkflow::dynamic ? dynamic : cinematicDrt;
+}
+
+[[nodiscard]] constexpr BasecurveWorkflow BasecurveWorkflowOf(ProductionToneMapperAlgorithm algorithm) noexcept
+{
+    using enum ProductionToneMapperAlgorithm;
+    if (algorithm == kinematic) return BasecurveWorkflow::kinematic;
+    return algorithm == dynamic ? BasecurveWorkflow::dynamic : BasecurveWorkflow::cinematicDrt;
+}
+
 // Copies a libre-dt-lab tone mapper's settings, the base curve's or 3DCF's; any other
 // algorithm copies nothing.
 constexpr void CopyLibreDtLabParameters(ProductionToneMapperAlgorithm algorithm,
@@ -823,6 +839,14 @@ struct HdrSettings
     ColorHandlingSettings colorHandling{};
     bool operator==(const HdrSettings&) const = default;
 };
+
+// A selected base curve workflow follows the base curve's Workflow setting, which the INI
+// and the menu store.
+constexpr void FollowBasecurveWorkflow(HdrSettings& settings) noexcept
+{
+    if (IsBasecurveWorkflow(settings.productionAlgorithm))
+        settings.productionAlgorithm = BasecurveAlgorithm(settings.toneMapperParameters.baseCurve.workflow);
+}
 
 // Where an operator's SDR Weather Response switch sits: the base curve's three workflows
 // share Kinematic's, as they share their settings.

@@ -577,7 +577,8 @@ bool ValidateBasecurveParameters(const ToneMapperParameters& values) noexcept
         Range{&BasecurveParameters::yellowLimitPercent, 0.0, kMaximumBasecurveGamutPercent},
         Range{&BasecurveParameters::hdrHeadroomEv, kMinimumBasecurveHdrHeadroomEv, kMaximumBasecurveHdrHeadroomEv}};
     const auto& parameters = values.baseCurve;
-    return static_cast<std::size_t>(parameters.look) < kBasecurveLookCount &&
+    return static_cast<std::size_t>(parameters.workflow) < kBasecurveWorkflowCount &&
+        static_cast<std::size_t>(parameters.look) < kBasecurveLookCount &&
         std::ranges::all_of(ranges, [&parameters](const Range& range) noexcept {
             return InRange(parameters.*range.member, range.minimum, range.maximum);
         });

@@ -2,7 +2,9 @@
 // Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
 #include "SettingsPages.hpp"
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <utility>
@@ -185,6 +187,29 @@ void FollowWorkflowSwitch(ProductionToneMapperAlgorithm previous, HdrSettings& s
     if (left) baseCurve.shadowCorrectionPercent = BasecurveParameters{}.shadowCorrectionPercent;
 }
 
+// Upstream's workflow modes without its display one: its default, Cinematic DRT, first,
+// then the others alphabetically.
+constexpr std::array<ChoiceEntry<BasecurveWorkflow>, kBasecurveWorkflowCount> kBasecurveWorkflows{{
+    {BasecurveWorkflow::cinematicDrt, "cinematic-drt", "Cinematic DRT"},
+    {BasecurveWorkflow::dynamic, "dynamic", "Dynamic"},
+    {BasecurveWorkflow::kinematic, "kinematic", "Kinematic"}}};
+
+constexpr auto kWorkflowDescription = "How Bouhon Base Curve fits scene colors and highlights to the display.";
+
+// Each workflow's sentence below the row's own, in workflow order.
+constexpr std::array<const char*, kBasecurveWorkflowCount> kWorkflowDescriptions{
+    "Cinematic DRT shapes lightness in Oklab and fades bright colors to white early.",
+    "Dynamic tone maps luminance with Stephen Hill's fit of ACES 1, a little brighter than Kinematic in "
+    "mid-tones.",
+    "Kinematic tone maps luminance with Krzysztof Narkowicz's fit of ACES 1, so bright colors keep their "
+    "saturation."};
+
+// The tone mapper Method shows: any workflow shows as Bouhon Base Curve's one entry.
+[[nodiscard]] ProductionToneMapperAlgorithm MethodChoice(ProductionToneMapperAlgorithm algorithm) noexcept
+{
+    return IsBasecurveWorkflow(algorithm) ? cinematicDrt : algorithm;
+}
+
 }  // namespace
 
 void AddBasecurveLooks(SettingsPageBuilder& page)
@@ -206,12 +231,41 @@ void AddBasecurveSections(SettingsPageBuilder& page)
     for (const auto& control : kGamutControls) AddRow(page, control);
 }
 
-void FollowBasecurveWorkflowSwitch(dmui::SettingDescriptor& method)
+void GroupBasecurveWorkflows(dmui::SettingDescriptor& method, std::string key)
 {
+    method.binding.get = [get = std::move(method.binding.get), key = std::move(key)]() -> dmui::SettingValue {
+        return IsBasecurveWorkflow(Draft().productionAlgorithm) ? dmui::SettingValue{key} : get();
+    };
+    // Choosing Bouhon Base Curve runs the workflow its Workflow setting holds.
     method.binding.set = [set = std::move(method.binding.set)](dmui::SettingValue value) {
-        const auto previous = Draft().productionAlgorithm;
         auto applied = set(std::move(value));
-        FollowWorkflowSwitch(previous, Draft());
+        FollowBasecurveWorkflow(Draft());
+        return applied;
+    };
+    method.isDirty = [] {
+        const auto& frame = CurrentSettingsFrame();
+        return MethodChoice(frame.draft->productionAlgorithm) != MethodChoice(frame.session->productionAlgorithm);
+    };
+}
+
+void AddBasecurveWorkflow(SettingsPageBuilder& page)
+{
+    auto& workflow = page.Choice<BasecurveWorkflow>({"base-curve-workflow", "Workflow", kWorkflowDescription},
+        [](HdrSettings& settings) -> BasecurveWorkflow& { return BaseCurve(settings).workflow; },
+        kBasecurveWorkflows);
+    workflow.isVisible = [] { return Shows(Shown::all); };
+    workflow.resolveDescription = [dots = IconText(DearModdingUI::FindPhosphorSlugGlyphOrZero("dots-three-outline"))] {
+        const auto selected = static_cast<std::size_t>(BaseCurve(Draft()).workflow);
+        return std::string{kWorkflowDescription} + "\n" + dots.data() + "\n" +
+            kWorkflowDescriptions[std::min(selected, kBasecurveWorkflowCount - 1U)];
+    };
+    // The workflow runs at once, under upstream's switching rules.
+    workflow.binding.set = [set = std::move(workflow.binding.set)](dmui::SettingValue value) {
+        auto& draft = Draft();
+        const auto previous = draft.productionAlgorithm;
+        auto applied = set(std::move(value));
+        FollowBasecurveWorkflow(draft);
+        FollowWorkflowSwitch(previous, draft);
         return applied;
     };
 }

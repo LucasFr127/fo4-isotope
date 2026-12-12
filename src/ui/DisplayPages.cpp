@@ -276,7 +276,7 @@ void AddAgxSettings(SettingsPageBuilder& page)
 
 // The group names the selected tone mapper and look, such as "AgX (Punchy) Settings";
 // spektrafilm's holds only its HDR headroom, so it reads "HDR" with Performance's HDR icon,
-// and Kinematic, Dynamic and Cinematic DRT share "Base Curve Settings".
+// and Bouhon Base Curve's three workflows share "Bouhon Base Curve Settings".
 void LabelToneMapperSettings(dmui::SettingsPage& page, char32_t settingsGlyph, char32_t hdrGlyph)
 {
     const auto& draft = Draft();
@@ -286,7 +286,7 @@ void LabelToneMapperSettings(dmui::SettingsPage& page, char32_t settingsGlyph, c
     if (hdr)
         std::snprintf(label.data(), label.size(), "HDR");
     else if (IsBasecurveWorkflow(draft.productionAlgorithm))
-        std::snprintf(label.data(), label.size(), "Base Curve Settings");
+        std::snprintf(label.data(), label.size(), "Bouhon Base Curve Settings");
     else
         std::snprintf(label.data(), label.size(), "%s Settings",
             SettingsOperatorDisplayName(draft.productionAlgorithm, parameters));
@@ -676,11 +676,11 @@ void AddSpektrafilmSections(SettingsPageBuilder& page)
 }
 
 // SDR lists the game's curve and each qualified operator: GT7, the default, first and the
-// others alphabetically.
-constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 12> kToneMappers{{
+// others alphabetically. Bouhon Base Curve's one entry stands for its three workflows,
+// which its Workflow row selects, Cinematic DRT by default.
+constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 10> kToneMappers{{
     {gt7, "gt7", "GT7"}, {dcf, "3dcf", "3DCF"}, {aces2, "aces2", "ACES 2.0"}, {agX, "agx", "AgX"},
-    {cinematicDrt, "cinematic-drt", "Cinematic DRT"}, {dynamic, "dynamic", "Dynamic"}, {flim, "flim", "flim"},
-    {kinematic, "kinematic", "Kinematic"}, {openDrt, "opendrt", "OpenDRT"},
+    {cinematicDrt, "bouhon-base-curve", "Bouhon Base Curve"}, {flim, "flim", "flim"}, {openDrt, "opendrt", "OpenDRT"},
     {sigmoid, "sigmoid", "Sigmoid"}, {spektrafilm, "spektrafilm", "spektrafilm"}, {native, "vanilla", "Vanilla"}}};
 // HDR has no Vanilla curve, so its list leaves Vanilla out.
 constexpr auto kOperators = [] {
@@ -702,6 +702,9 @@ constexpr auto kMethodDescription = "How scene colors and highlights fit the dis
     ProductionToneMapperAlgorithm algorithm, bool sdr) noexcept
 {
     constexpr auto vanilla = "Vanilla keeps the tone mapping Bethesda shipped with Fallout 4.";
+    constexpr auto baseCurve =
+        "Bouhon Base Curve, from Christian Bouhon's libre-dt-lab, extends darktable's base curve and "
+        "by default fades bright colors to white early.";
     // In enumeration order; GT7's names the white it keeps saturation to.
     constexpr std::array<const char*, kProductionToneMapperAlgorithmCount> descriptions{
         "ACES 2.0 is the tone mapping of the Academy's color standard for film and TV, "
@@ -718,12 +721,9 @@ constexpr auto kMethodDescription = "How scene colors and highlights fit the dis
         "gray and rolls highlights off without clipping.",
         "flim by Hadi Farid, a film emulation made for Blender, develops a negative and prints it, "
         "so highlights roll off slowly into white.",
-        "Kinematic, from Christian Bouhon's libre-dt-lab, tone maps luminance with Krzysztof "
-        "Narkowicz's fit of ACES 1, so bright colors keep their saturation.",
-        "Dynamic, from Christian Bouhon's libre-dt-lab, tone maps luminance with Stephen Hill's "
-        "fit of ACES 1, a little brighter than Kinematic in mid-tones.",
-        "Cinematic DRT, from Christian Bouhon's libre-dt-lab, shapes lightness in Oklab and "
-        "fades bright colors to white early.",
+        baseCurve,
+        baseCurve,
+        baseCurve,
         "3DCF, Christian Bouhon's 3D Colorimetric Film from libre-dt-lab, tone maps luminance "
         "with ACES 2.0's tone scale and keeps colors within the spectral locus."};
     if (algorithm == gt7)
@@ -862,7 +862,9 @@ void AddSdrWeatherResponse(SettingsPageBuilder& page, const ChoiceEntry<Producti
         "Response page decides."},
         [algorithm](HdrSettings& settings) -> bool& {
             return OperatorWeatherResponse(settings, algorithm);
-        }).isVisible = [algorithm] { return Draft().productionAlgorithm == algorithm; };
+        }).isVisible = [slot = WeatherResponseSlot(algorithm)] {
+            return WeatherResponseSlot(Draft().productionAlgorithm) == slot;
+        };
 }
 
 void AddToneMapper(SettingsPageBuilder& page)
@@ -881,7 +883,8 @@ void AddToneMapper(SettingsPageBuilder& page)
                 ToneMapperDescription(Draft().productionAlgorithm, sdr);
         };
     method.resolveFeedback = ColorHandlingFeedback;
-    FollowBasecurveWorkflowSwitch(method);
+    GroupBasecurveWorkflows(method, ChoiceKey<ProductionToneMapperAlgorithm>(kOperators, cinematicDrt));
+    AddBasecurveWorkflow(page);
     AddLooks(page);
     AddUnavailableLook(page);
     AddFilmAndPrint(page);
@@ -971,6 +974,8 @@ void ResetSelectedToneMapper(const HdrSettings& defaults)
         ResetLooks(draft.productionAlgorithm, parameters, initial);
         break;
     }
+    // Bouhon Base Curve's Workflow resets with its settings.
+    FollowBasecurveWorkflow(draft);
     const auto slot = WeatherResponseSlot(draft.productionAlgorithm);
     draft.sdrOperatorWeatherResponse[slot] = defaults.sdrOperatorWeatherResponse[slot];
 }

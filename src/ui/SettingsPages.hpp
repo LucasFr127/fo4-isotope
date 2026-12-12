@@ -306,13 +306,15 @@ void AddSigmoidSettings(SettingsPageBuilder& page);
 // flim's rows in the tone mapper's settings group, then its sections, for each look
 // (FlimSettings.cpp).
 void AddFlimSettings(SettingsPageBuilder& page);
-// The base curve's Look row in the Master group, its rows in the tone mapper's settings
-// group, then its Gamut section, which Kinematic, Dynamic and Cinematic DRT share; Method's
-// switch between them follows upstream's rules (BasecurveSettings.cpp).
+// Bouhon Base Curve's one Method entry, under key; its Workflow and Look rows in the Master
+// group, its rows in the tone mapper's settings group, then its Gamut section, which its
+// workflows share; Workflow's switch between them follows upstream's rules
+// (BasecurveSettings.cpp).
+void GroupBasecurveWorkflows(dmui::SettingDescriptor& method, std::string key);
+void AddBasecurveWorkflow(SettingsPageBuilder& page);
 void AddBasecurveLooks(SettingsPageBuilder& page);
 void AddBasecurveSettings(SettingsPageBuilder& page);
 void AddBasecurveSections(SettingsPageBuilder& page);
-void FollowBasecurveWorkflowSwitch(dmui::SettingDescriptor& method);
 // 3DCF's Look row, then its Tone, Colors and Advanced sections, upstream's tabs
 // (DcfSettings.cpp).
 void AddDcfLook(SettingsPageBuilder& page);

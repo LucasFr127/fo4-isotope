@@ -246,6 +246,7 @@ enum class SettingField : std::size_t
     flimLuminanceWeightBlue,
     flimLook,
     flimWeatherResponse,
+    basecurveWorkflow,
     basecurveLook,
     basecurveNumber,
     basecurveHdrHeadroomAuto,
@@ -319,12 +320,12 @@ constexpr SettingKey kSettingKeys[]{
     {"Output", "VideoWhiteNits", SettingField::videoWhiteNits, SettingProfile::hdr,
         "# Video White: 80 to 500 nits, at most Peak Brightness."},
     {"GlobalToneMapping", "Algorithm", SettingField::algorithm, SettingProfile::shared,
-        "# Tone Mapper: 3DCF, ACES2, AgX, CinematicDRT, Dynamic, flim, GT7, Kinematic, OpenDRT,\n"
-        "# Sigmoid or spektrafilm.",
+        "# Tone Mapper: 3DCF, ACES2, AgX, BouhonBaseCurve, flim, GT7, OpenDRT, Sigmoid or\n"
+        "# spektrafilm.",
         "# The Sdr sections apply when HDR is off or unavailable. They take the keys and\n"
         "# ranges of the matching sections above except where noted.\n"
-        "# Tone Mapper: 3DCF, ACES2, AgX, CinematicDRT, Dynamic, flim, GT7, Kinematic, OpenDRT,\n"
-        "# Sigmoid or spektrafilm replace the game's curve; Vanilla keeps it."},
+        "# Tone Mapper: 3DCF, ACES2, AgX, BouhonBaseCurve, flim, GT7, OpenDRT, Sigmoid or\n"
+        "# spektrafilm replace the game's curve; Vanilla keeps it."},
     {"ACES2", "LookIntensity", SettingField::acesLookIntensity, SettingProfile::shared,
         "# Look Intensity: 0 to 1; 0 removes ACES 2.0's contrast look.", nullptr,
         {"ContrastLookStrength"}},
@@ -675,17 +676,18 @@ constexpr SettingKey kSettingKeys[]{
 #undef FO4HDR_FLIM_LOOK_KEYS
 #undef FO4HDR_FLIM_LOOK_KEY
 #define FO4HDR_BASECURVE_NUMBER(name, member, profile, minimum, maximum) \
-    {"BaseCurve", name, SettingField::basecurveNumber, SettingProfile::profile, nullptr, nullptr, {}, {}, {}, {}, \
+    {"BouhonBaseCurve", name, SettingField::basecurveNumber, SettingProfile::profile, nullptr, nullptr, {}, {}, {}, {}, \
         {}, &BasecurveParameters::member, {}, {minimum, maximum}}
-    {"BaseCurve", "Look", SettingField::basecurveLook, SettingProfile::shared,
-        "# BaseCurve: libre-dt-lab's base curve, whose settings Kinematic, Dynamic and Cinematic DRT\n"
-        "# share. Kinematic and Dynamic fit ACES 1 (Narkowicz's and Hill's fits) and in HDR run the\n"
-        "# ACES 1.1 tone scale. Look: Neutral, NaturalLook, Portrait, Vibrant, Nature, BlueSky,\n"
-        "# SoftWarm, Soft, DeepCool, AuthenticCinema or BrightAtmosphere. LookIntensity and\n"
-        "# HighlightRollOff: 0 to 100 percent; HighlightGain, ShadowCorrection and\n"
-        "# SaturationBalance: -75 to 75 percent; Contrast, SaturationBoost and HighlightHueSat:\n"
-        "# -100 to 100 percent. ShadowCorrection acts in Kinematic and Dynamic, Contrast in\n"
-        "# Cinematic DRT."},
+    {"BouhonBaseCurve", "Workflow", SettingField::basecurveWorkflow, SettingProfile::shared,
+        "# BouhonBaseCurve: Christian Bouhon's base curve from libre-dt-lab, whose settings its\n"
+        "# workflows share. Workflow: CinematicDRT, Dynamic or Kinematic; Kinematic and Dynamic fit\n"
+        "# ACES 1 (Narkowicz's and Hill's fits) and in HDR run the ACES 1.1 tone scale."},
+    {"BouhonBaseCurve", "Look", SettingField::basecurveLook, SettingProfile::shared,
+        "# Look: Neutral, NaturalLook, Portrait, Vibrant, Nature, BlueSky, SoftWarm, Soft,\n"
+        "# DeepCool, AuthenticCinema or BrightAtmosphere. LookIntensity and HighlightRollOff: 0 to\n"
+        "# 100 percent; HighlightGain, ShadowCorrection and SaturationBalance: -75 to 75 percent;\n"
+        "# Contrast, SaturationBoost and HighlightHueSat: -100 to 100 percent. ShadowCorrection\n"
+        "# acts in Kinematic and Dynamic, Contrast in Cinematic DRT."},
     FO4HDR_BASECURVE_NUMBER("LookIntensity", lookIntensityPercent, shared, 0.0, 100.0),
     FO4HDR_BASECURVE_NUMBER("HighlightGain", highlightGainPercent, shared, -kMaximumBasecurveHighlightGainPercent,
         kMaximumBasecurveHighlightGainPercent),
@@ -701,7 +703,7 @@ constexpr SettingKey kSettingKeys[]{
         -kMaximumBasecurveHighlightHueSatPercent, kMaximumBasecurveHighlightHueSatPercent),
     FO4HDR_BASECURVE_NUMBER("HighlightRollOff", highlightRollOffPercent, shared, 0.0,
         kMaximumBasecurveHighlightRollOffPercent),
-    {"BaseCurve", "GamutCompression", SettingField::basecurveNumber, SettingProfile::shared,
+    {"BouhonBaseCurve", "GamutCompression", SettingField::basecurveNumber, SettingProfile::shared,
         "# GamutCompression, CyanThreshold, MagentaThreshold, YellowThreshold, CyanLimit,\n"
         "# MagentaLimit and YellowLimit: 0 to 100 percent; the thresholds and limits act on colors\n"
         "# low in red (cyan), green (magenta) and blue (yellow).",
@@ -713,19 +715,19 @@ constexpr SettingKey kSettingKeys[]{
     FO4HDR_BASECURVE_NUMBER("CyanLimit", cyanLimitPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
     FO4HDR_BASECURVE_NUMBER("MagentaLimit", magentaLimitPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
     FO4HDR_BASECURVE_NUMBER("YellowLimit", yellowLimitPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
-    {"BaseCurve", "HdrHeadroomAuto", SettingField::basecurveHdrHeadroomAuto, SettingProfile::hdr,
+    {"BouhonBaseCurve", "HdrHeadroomAuto", SettingField::basecurveHdrHeadroomAuto, SettingProfile::hdr,
         "# HdrHeadroomAuto, HDR only, Cinematic DRT: 1 sets the headroom from Peak Brightness;\n"
         "# HdrHeadroomEV: 0.5 to 4 stops over its 100-nit SDR white."},
     FO4HDR_BASECURVE_NUMBER("HdrHeadroomEV", hdrHeadroomEv, hdr, kMinimumBasecurveHdrHeadroomEv,
         kMaximumBasecurveHdrHeadroomEv),
-    {"BaseCurve", "AutomaticWeatherResponse", SettingField::basecurveWeatherResponse, SettingProfile::sdr},
+    {"BouhonBaseCurve", "AutomaticWeatherResponse", SettingField::basecurveWeatherResponse, SettingProfile::sdr},
 #undef FO4HDR_BASECURVE_NUMBER
 #define FO4HDR_DCF_NUMBER(name, member, minimum, maximum) \
     {"3DCF", name, SettingField::dcfNumber, SettingProfile::shared, nullptr, nullptr, {}, {}, {}, {}, {}, {}, \
         &DcfParameters::member, {minimum, maximum}}
     {"3DCF", "Look", SettingField::dcfLook, SettingProfile::shared,
         "# 3DCF: libre-dt-lab's 3D Colorimetric Film; SDR takes its sRGB display target.\n"
-        "# Look: as [BaseCurve]'s, or Monochrome. LookIntensity, HighlightRollOff,\n"
+        "# Look: as [BouhonBaseCurve]'s, or Monochrome. LookIntensity, HighlightRollOff,\n"
         "# DesaturationThreshold, ChromaticBoost, GamutKnee and GamutSteepness: 0 to 100 percent;\n"
         "# Contrast, HighlightHueRotation, Gamma and Vibrance: -100 to 100 percent; CurvePeak:\n"
         "# -50 to 100 percent; ToePower and ShoulderPower: -75 to 200 percent; ContrastPivot:\n"
@@ -986,7 +988,7 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrFlim", "flim"},
     SdrProfileSection{"SdrFlimNostalgia", "flimNostalgia"},
     SdrProfileSection{"SdrFlimSilver", "flimSilver"},
-    SdrProfileSection{"SdrBaseCurve", "BaseCurve"},
+    SdrProfileSection{"SdrBouhonBaseCurve", "BouhonBaseCurve"},
     SdrProfileSection{"Sdr3DCF", "3DCF"},
     SdrProfileSection{"SdrColorHandling", "ColorHandling"},
     SdrProfileSection{"SdrLocalToneMapping", "LocalToneMapping"},
@@ -1741,7 +1743,8 @@ template <typename Choice, std::size_t Count>
     return ParseOffered<Choice, Count>(text, target, [](Choice) noexcept { return true; });
 }
 
-// The SDR profile adds the vanilla curve.
+// The SDR profile adds the vanilla curve. BouhonBaseCurve reads as its first workflow
+// until the resolver applies its Workflow key.
 [[nodiscard]] bool ParseAlgorithm(std::string_view text,
     ProductionToneMapperAlgorithm& target, bool sdr) noexcept
 {
@@ -1799,7 +1802,10 @@ struct AppliedValue
     return flag != nullptr && *flag ? "1" : "0";
 }
 
-// The INI's tokens for the base curve workflows' and 3DCF's looks, in look order.
+// The INI's tokens for Bouhon Base Curve's workflows, in workflow order.
+constexpr std::array<std::string_view, kBasecurveWorkflowCount> kBasecurveWorkflowIds{
+    "CinematicDRT", "Dynamic", "Kinematic"};
+// The INI's tokens for the base curve's and 3DCF's looks, in look order.
 constexpr std::array<std::string_view, kBasecurveLookCount> kBasecurveLookIds{"Neutral", "NaturalLook", "Portrait",
     "Vibrant", "Nature", "BlueSky", "SoftWarm", "Soft", "DeepCool", "AuthenticCinema", "BrightAtmosphere"};
 constexpr std::array<std::string_view, kDcfLookCount> kDcfLookIds{"Neutral", "NaturalLook", "Portrait", "Vibrant",
@@ -1901,6 +1907,8 @@ template <typename Stock, std::size_t Count>
         return ApplyNumber(*number, text, KeyNumericRange(key, sdr), IsPreciseNumber(key.field));
     auto& profile = Profile(stored, sdr);
     auto& parameters = profile.toneMapperParameters;
+    if (key.field == SettingField::basecurveWorkflow)
+        return {.accepted = ParseStock(text, kBasecurveWorkflowIds, parameters.baseCurve.workflow)};
     if (key.field == SettingField::basecurveLook)
         return {.accepted = ParseStock(text, kBasecurveLookIds, parameters.baseCurve.look)};
     if (key.field == SettingField::dcfLook) return {.accepted = ParseStock(text, kDcfLookIds, parameters.dcf.look)};
@@ -1932,6 +1940,8 @@ template <typename Stock, std::size_t Count>
     if (const auto* number = KeyNumber(stored, key, sdr)) return FormatNumber(*number, IsPreciseNumber(key.field));
     const auto& profile = Profile(stored, sdr);
     const auto& parameters = profile.toneMapperParameters;
+    if (key.field == SettingField::basecurveWorkflow)
+        return std::string(kBasecurveWorkflowIds[static_cast<std::size_t>(parameters.baseCurve.workflow)]);
     if (key.field == SettingField::basecurveLook)
         return std::string(kBasecurveLookIds[static_cast<std::size_t>(parameters.baseCurve.look)]);
     if (key.field == SettingField::dcfLook) return std::string(kDcfLookIds[static_cast<std::size_t>(parameters.dcf.look)]);
@@ -1960,6 +1970,7 @@ public:
         KeepMaximumsAboveMinimums(stored, false);
         KeepMaximumsAboveMinimums(stored, true);
         KeepWhiteLevelsAtPeak(stored);
+        for (const bool sdr : {false, true}) FollowBasecurveWorkflow(Profile(stored, sdr));
         RecordDroppedEntries();
     }
 
@@ -2250,10 +2261,11 @@ bool ApplyWindowsHdrToGeneratedFile(
 std::string_view ToString(
     ProductionToneMapperAlgorithm algorithm) noexcept
 {
-    // The INI's tokens, in enumeration order.
-    constexpr std::array<std::string_view, kProductionToneMapperAlgorithmCount> names{
-        "ACES2", "AgX", "GT7", "Vanilla", "OpenDRT", "spektrafilm", "Sigmoid", "flim", "Kinematic", "Dynamic",
-        "CinematicDRT", "3DCF"};
+    // The INI's tokens, in enumeration order; Bouhon Base Curve's three workflows share one,
+    // and its Workflow key selects among them.
+    constexpr std::array<std::string_view, kProductionToneMapperAlgorithmCount> names{"ACES2", "AgX", "GT7",
+        "Vanilla", "OpenDRT", "spektrafilm", "Sigmoid", "flim", "BouhonBaseCurve", "BouhonBaseCurve",
+        "BouhonBaseCurve", "3DCF"};
     const auto index = static_cast<std::size_t>(algorithm);
     return index < names.size() ? names[index] : "unknown";
 }
