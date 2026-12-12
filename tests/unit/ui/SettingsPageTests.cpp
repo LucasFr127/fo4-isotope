@@ -703,14 +703,16 @@ void TestResetAllReachesDisabledRows()
 }
 
 // Tone Mapping's Reset all restores only the selected tone mapper: every look's
-// settings, the look itself and, in SDR, its own Weather Response. Method and the
-// other tone mappers stay. Vanilla has nothing to reset, so it is greyed out.
+// settings, the look itself and, in SDR, its own Weather Response. Method, Color
+// Handling and the other tone mappers stay. Vanilla has nothing to reset, so it is
+// greyed out.
 void TestToneMappingResetAll()
 {
     const HdrSettings defaults{};
     TestPage hdr(BuildGlobalToneMappingPage);
     auto& parameters = hdr.draft.toneMapperParameters;
     hdr.draft.productionAlgorithm = ProductionToneMapperAlgorithm::agX;
+    hdr.draft.colorHandling.method = ColorHandlingMethod::maxRgb;
     parameters.agxLook = AgxLook::punchy;
     parameters.agxContrast = 2.6;
     parameters.agxLooks[AgxLookSlot(AgxLook::punchy)].contrast = 2.3;
@@ -719,6 +721,7 @@ void TestToneMappingResetAll()
     FO4HDR_CHECK(hdr.ResetAllEnabled());
     hdr.ResetAll();
     FO4HDR_CHECK(hdr.draft.productionAlgorithm == ProductionToneMapperAlgorithm::agX);
+    FO4HDR_CHECK(hdr.draft.colorHandling.method == ColorHandlingMethod::maxRgb);
     FO4HDR_CHECK(parameters.agxLook == AgxLook::standard);
     FO4HDR_CHECK(parameters.agxContrast == defaults.toneMapperParameters.agxContrast);
     FO4HDR_CHECK((parameters.agxLooks == defaults.toneMapperParameters.agxLooks));

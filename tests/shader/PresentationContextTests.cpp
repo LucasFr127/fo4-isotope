@@ -940,6 +940,10 @@ void CheckSdrReplacements(Device& device)
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::lut) == g_replacements.lutSdr.Get());
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapNewB) == original);
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::taa) == original);
+    // The distance blur is replaced only away from 100%.
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::gameDof) == original);
+    g_activeSettings.distanceBlurStrengthPercent = 50.0;
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::gameDof) == g_replacements.gameDepthOfField.Get());
     g_activeSettings.exposureEv = 1.0;
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapA) == g_replacements.toneMapASdr.Get());
     {

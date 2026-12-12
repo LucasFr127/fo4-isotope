@@ -150,6 +150,9 @@ void CheckUnpairedProducers(Device& device)
         fixture.PresentReadable(std::pow(0.5, 2.2));
     }
     g_activeSettings.distanceBlurStrengthPercent = 100.0;
+    UnpairedSceneFixture fixture(device);
+    (void)fixture.BindStock(Pass::gameDof, fixture.proxy.rtv.Get());
+    FO4HDR_WARP_CHECK(fixture.record->currentPassKnown && !fixture.record->currentReplacementActive);
 }
 
 // Without a tone map the LUT stays native even onto an internal target, so the TAA that
