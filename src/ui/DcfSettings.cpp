@@ -15,6 +15,19 @@ namespace {
     return Draft().productionAlgorithm == ProductionToneMapperAlgorithm::dcf;
 }
 
+// A look other than Neutral, for which upstream shows look opacity.
+[[nodiscard]] bool DcfLookSelected() noexcept
+{
+    return DcfSelected() && Draft().toneMapperParameters.dcf.look != DcfLook::neutral;
+}
+
+// A color look: not Neutral, and not Monochrome, which has no opacity.
+[[nodiscard]] bool DcfColorLookSelected() noexcept
+{
+    const auto look = Draft().toneMapperParameters.dcf.look;
+    return DcfSelected() && look != DcfLook::neutral && look != DcfLook::monochrome;
+}
+
 // One of 3DCF's sliders. Each changes only shader constants, so it publishes while
 // dragged.
 struct DcfControl
@@ -100,12 +113,17 @@ constexpr std::array<DcfSection, 3> kDcfSections{{
     {"3dcf-color", "Color", "palette", kColorControls},
     {"3dcf-gamut", "Gamut", "triangle", kGamutControls}}};
 
+// A row shown while 3DCF is selected; Look Intensity only for a look other than Neutral,
+// as upstream's look opacity, and greyed at Monochrome rather than hidden.
 void AddRow(SettingsPageBuilder& page, const DcfControl& control)
 {
-    page.Number({control.id, control.label, control.description}, control.range,
+    auto& row = page.Number({control.id, control.label, control.description}, control.range,
         [value = control.value](HdrSettings& settings) -> double& {
             return settings.toneMapperParameters.dcf.*value;
-        }).isVisible = DcfSelected;
+        });
+    const bool lookIntensity = control.value == &DcfParameters::lookIntensityPercent;
+    row.isVisible = lookIntensity ? DcfLookSelected : DcfSelected;
+    if (lookIntensity) row.isEnabled = DcfColorLookSelected;
 }
 
 }  // namespace

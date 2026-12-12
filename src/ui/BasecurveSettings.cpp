@@ -93,7 +93,8 @@ constexpr auto kRollOffCinematic = "Fades the brightest highlights to white. 0% 
     return id;
 }
 
-// A workflow's row, shown while that workflow is selected.
+// A workflow's row, shown while that workflow is selected; Look Intensity, as upstream's
+// look opacity, only while a look other than Neutral is.
 void AddRow(SettingsPageBuilder& page, const Workflow& workflow, const BasecurveControl& control)
 {
     const auto algorithm = workflow.algorithm;
@@ -103,10 +104,15 @@ void AddRow(SettingsPageBuilder& page, const Workflow& workflow, const Basecurve
     range.publish = Publish::whileDragging;
     const auto* description =
         control.description != nullptr ? control.description : (cinematic ? kRollOffCinematic : kRollOffFits);
+    const bool lookStrength = control.value == &BasecurveParameters::lookIntensityPercent;
     page.Number({RowId(workflow, control.suffix).data(), control.label, description}, range,
         [algorithm, value = control.value](HdrSettings& settings) -> double& {
             return BasecurveWorkflowParameters(settings.toneMapperParameters, algorithm).*value;
-        }).isVisible = [algorithm] { return Selected(algorithm); };
+        }).isVisible = [algorithm, lookStrength] {
+        return Selected(algorithm) &&
+            (!lookStrength ||
+                BasecurveWorkflowParameters(Draft().toneMapperParameters, algorithm).look != BasecurveLook::neutral);
+    };
 }
 
 // HDR Headroom for Cinematic DRT's gain, HDR only, as flim's: it follows Peak
