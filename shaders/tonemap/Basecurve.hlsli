@@ -9,7 +9,8 @@
 // of the ACES 1.1 tone scale (Aces1Fit.cpp) in Kinematic's and Dynamic's HDR and Cinematic
 // DRT's HDR gain read from the family A table Basecurve.cpp builds. Cinematic DRT's JzAzBz stage runs
 // only for Highlight Hue/Sat: alone, its fade above Jz 0.95 needs a luminance far above
-// white, which the final clip makes white whatever the fade did.
+// white, which the final clip makes white whatever the fade did. Modified by FO4Isotope
+// on 2026-12-12: Saturation Boost, as upstream applies it in each workflow.
 // The CommonLib exceptions do not apply to this file.
 #ifndef FO4ISOTOPE_BASECURVE_HLSLI
 #define FO4ISOTOPE_BASECURVE_HLSLI
@@ -177,10 +178,10 @@ float Fo4HdrBasecurveToneScale(float aces, Fo4HdrBasecurveConstants basecurve)
         ((t3 - 2.0f * t2 + t) * start.y + (t3 - t2) * end.y) * step);
 }
 
-// The JzAzBz stage: Saturation Balance (Kinematic and Dynamic), Highlight Hue/Sat's
-// desaturation and turn faded in by Jz, the fade above Jz 0.95, then negative channels
-// pulled to their luminance. maskScale takes the pixel's values to those its masks read:
-// its SDR rendering in Kinematic's and Dynamic's HDR.
+// The JzAzBz stage: Saturation Balance and then Saturation Boost (Kinematic and Dynamic),
+// Highlight Hue/Sat's desaturation and turn faded in by Jz, the fade above Jz 0.95, then
+// negative channels pulled to their luminance. maskScale takes the pixel's values to those
+// its masks read: its SDR rendering in Kinematic's and Dynamic's HDR.
 float3 Fo4HdrBasecurveJzazbzStage(float3 rgb, Fo4HdrBasecurveConstants basecurve, float maskScale, bool fit)
 {
     const float3 xyz = max(mul(kFo4HdrBasecurveWorkingToXyz, rgb), 0.0f);
@@ -188,12 +189,14 @@ float3 Fo4HdrBasecurveJzazbzStage(float3 rgb, Fo4HdrBasecurveConstants basecurve
     const float maskJz = maskScale == 1.0f ? jab.x : Fo4HdrBasecurveJz(xyz * (400.0f * maskScale));
     bool modified = false;
     const float balance = basecurve.stage.x;
-    if (fit && balance != 0.0f)
+    const float boost = basecurve.saturation.x;
+    if (fit && (balance != 0.0f || boost != 0.0f))
     {
         const float chroma = (max(rgb.r, max(rgb.g, rgb.b)) - min(rgb.r, min(rgb.g, rgb.b))) * maskScale;
         const float lightness = sqrt(max(xyz.y * maskScale, 0.0f));
         const float shadowMask = 1.0f / (1.0f + exp((lightness - 0.65f) / 0.65f * 4.0f));
-        jab.yz *= 1.0f + balance * min(chroma * 2.0f, 1.0f) * (2.0f * shadowMask - 1.0f) * min(lightness * 4.0f, 1.0f);
+        jab.yz *= (1.0f + balance * min(chroma * 2.0f, 1.0f) * (2.0f * shadowMask - 1.0f) * min(lightness * 4.0f, 1.0f)) *
+            (1.0f + boost);
         modified = true;
     }
     const float hueSat = basecurve.highlights.x;
@@ -219,6 +222,19 @@ float3 Fo4HdrBasecurveJzazbzStage(float3 rgb, Fo4HdrBasecurveConstants basecurve
     const float minimum = min(rgb.r, min(rgb.g, rgb.b));
     const float luminance = dot(rgb, kFo4HdrBasecurveRec2020Luminance);
     if (minimum < 0.0f && luminance > 0.0f) rgb = luminance + luminance / (luminance - minimum) * (rgb - luminance);
+    return rgb;
+}
+
+// Saturation Boost's last step, in every workflow: red and blue pushed away from the
+// luminance, each spared as it moves 2/3 of white from it, read on the SDR rendering
+// through maskScale.
+float3 Fo4HdrBasecurveBoostRedAndBlue(float3 rgb, Fo4HdrBasecurveConstants basecurve, float maskScale)
+{
+    const float boost = basecurve.saturation.x;
+    if (boost == 0.0f) return rgb;
+    const float2 offset = rgb.rb - dot(rgb, kFo4HdrBasecurveRec2020Luminance);
+    const float2 protection = max(1.0f - abs(offset * maskScale) * 1.5f, 0.0f);
+    rgb.rb += boost * offset * protection;
     return rgb;
 }
 
@@ -256,7 +272,7 @@ float3 Fo4HdrEvaluateFitWorkflow(float3 rgb, Fo4HdrBasecurveConstants basecurve)
     [branch]
     if (basecurve.stage.x != 0.0f || basecurve.highlights.x != 0.0f)
         rgb = Fo4HdrBasecurveJzazbzStage(rgb, basecurve, maskScale, true);
-    return Fo4HdrBasecurveClip(rgb, curve.x);
+    return Fo4HdrBasecurveClip(Fo4HdrBasecurveBoostRedAndBlue(rgb, basecurve, maskScale), curve.x);
 }
 
 // Cinematic DRT on the looked working values: relative BT.2020 with white at 1, after
@@ -265,9 +281,10 @@ float3 Fo4HdrEvaluateCinematicDrt(float3 rgb, Fo4HdrBasecurveConstants basecurve
 {
     float3 lab = Fo4HdrBasecurveOklab(rgb);
     const float lightness = lab.x;
-    // Saturation Balance by lightness, then the chroma knee.
     const float weight = 2.0f / (1.0f + exp((lightness - 0.5f) * 10.0f)) - 1.0f;
-    lab.yz *= 1.0f + basecurve.stage.x * weight * weight * weight;
+    const float midTones = 1.0f - weight * weight * (0.7f + 0.3f * lightness);
+    const float muted = max(1.0f - length(lab.yz) * 2.5f, 0.0f);
+    lab.yz *= (1.0f + basecurve.saturation.x * midTones * muted) * (1.0f + basecurve.stage.x * weight * weight * weight);
     const float saturated = length(lab.yz);
     const float knee = min(0.30f, max(0.01f, 0.32f * (1.0f - max(0.0f, lightness - 0.2f))) * 0.75f);
     if (saturated > knee && saturated > 1e-6f)
@@ -306,7 +323,7 @@ float3 Fo4HdrEvaluateCinematicDrt(float3 rgb, Fo4HdrBasecurveConstants basecurve
     }
     [branch]
     if (basecurve.highlights.x != 0.0f) picture = Fo4HdrBasecurveJzazbzStage(picture, basecurve, 1.0f, false);
-    return Fo4HdrBasecurveClip(picture, 1.0f);
+    return Fo4HdrBasecurveClip(Fo4HdrBasecurveBoostRedAndBlue(picture, basecurve, 1.0f), 1.0f);
 }
 
 // Cinematic DRT's HDR gain in stops at the scene's luminance, read linearly over scene

@@ -47,7 +47,7 @@ inline constexpr std::size_t kBasecurveGainRegisters{64};
 inline constexpr double kCinematicGainLowEv{0.0};
 inline constexpr double kCinematicGainHighEv{16.0};
 
-// What the shaders read for a base curve workflow (BasecurveConstants.hlsli), 76
+// What the shaders read for a base curve workflow (BasecurveConstants.hlsli), 77
 // registers.
 struct BasecurveShaderConstants
 {
@@ -68,6 +68,8 @@ struct BasecurveShaderConstants
     std::array<std::array<float, 4>, 7> toneScale{};
     // Cinematic DRT's HDR gain in stops.
     std::array<std::array<float, 4>, kBasecurveGainRegisters> gain{};
+    // Saturation Boost; the other lanes are free.
+    std::array<float, 4> saturation{};
 
     bool operator==(const BasecurveShaderConstants&) const = default;
 };

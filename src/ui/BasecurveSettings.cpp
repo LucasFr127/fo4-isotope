@@ -56,7 +56,7 @@ constexpr auto kHighlightHueSatCinematic =
     "also turning their hue slightly. 0% leaves them unchanged.";
 
 // In upstream's order, the look first.
-constexpr std::array<BasecurveControl, 7> kControls{{
+constexpr std::array<BasecurveControl, 8> kControls{{
     {"look-intensity", "Look Intensity", "Strength of the look. 0% removes it.", nullptr,
         &BasecurveParameters::lookIntensityPercent, {0.0, 100.0, "%.0f%%"}, Shown::all},
     {"highlight-gain", "Highlight Gain", "Brightness of the image before the curve. 0% leaves it unchanged.",
@@ -74,6 +74,13 @@ constexpr std::array<BasecurveControl, 7> kControls{{
         "Cinematic DRT's own.",
         nullptr, &BasecurveParameters::contrastPercent,
         {-kMaximumBasecurveContrastPercent, kMaximumBasecurveContrastPercent, "%+.0f%%"}, Shown::cinematic},
+    {"saturation-boost", "Saturation Boost",
+        "Raises or lowers color saturation, with an extra push on the red and blue channels. 0% leaves it "
+        "unchanged.",
+        "Raises or lowers the saturation of mid-tones and muted colors, with an extra push on the red and blue "
+        "channels. 0% leaves it unchanged.",
+        &BasecurveParameters::saturationBoostPercent,
+        {-kMaximumBasecurveSaturationBoostPercent, kMaximumBasecurveSaturationBoostPercent, "%+.0f%%"}, Shown::all},
     {"saturation-balance", "Saturation Balance",
         "Moves saturation between shadows and highlights: positive values add it to shadows and take it from "
         "highlights. 0% leaves both unchanged.",

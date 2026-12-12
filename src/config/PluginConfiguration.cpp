@@ -679,8 +679,9 @@ constexpr SettingKey kSettingKeys[]{
         "# ACES 1.1 tone scale. Look: Neutral, NaturalLook, Portrait, Vibrant, Nature, BlueSky,\n"
         "# SoftWarm, Soft, DeepCool, AuthenticCinema or BrightAtmosphere. LookIntensity and\n"
         "# HighlightRollOff: 0 to 100 percent; HighlightGain, ShadowCorrection and\n"
-        "# SaturationBalance: -75 to 75 percent; Contrast and HighlightHueSat: -100 to 100 percent.\n"
-        "# ShadowCorrection acts in Kinematic and Dynamic, Contrast in Cinematic DRT."},
+        "# SaturationBalance: -75 to 75 percent; Contrast, SaturationBoost and HighlightHueSat:\n"
+        "# -100 to 100 percent. ShadowCorrection acts in Kinematic and Dynamic, Contrast in\n"
+        "# Cinematic DRT."},
     FO4HDR_BASECURVE_NUMBER("LookIntensity", lookIntensityPercent, shared, 0.0, 100.0),
     FO4HDR_BASECURVE_NUMBER("HighlightGain", highlightGainPercent, shared, -kMaximumBasecurveHighlightGainPercent,
         kMaximumBasecurveHighlightGainPercent),
@@ -688,6 +689,8 @@ constexpr SettingKey kSettingKeys[]{
         -kMaximumBasecurveShadowCorrectionPercent, kMaximumBasecurveShadowCorrectionPercent),
     FO4HDR_BASECURVE_NUMBER("Contrast", contrastPercent, shared, -kMaximumBasecurveContrastPercent,
         kMaximumBasecurveContrastPercent),
+    FO4HDR_BASECURVE_NUMBER("SaturationBoost", saturationBoostPercent, shared,
+        -kMaximumBasecurveSaturationBoostPercent, kMaximumBasecurveSaturationBoostPercent),
     FO4HDR_BASECURVE_NUMBER("SaturationBalance", saturationBalancePercent, shared,
         -kMaximumBasecurveSaturationBalancePercent, kMaximumBasecurveSaturationBalancePercent),
     FO4HDR_BASECURVE_NUMBER("HighlightHueSat", highlightHueSatPercent, shared,

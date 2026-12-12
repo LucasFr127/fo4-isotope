@@ -268,18 +268,18 @@ struct ToneMapConstants
     fo4hdr::DcfShaderConstants dcf{};
     // The base curve workflows' (modes 8-10).
     fo4hdr::BasecurveShaderConstants basecurve{};
-    // Color Handling's method, its Amount, Path to White's exponent and its off switch (c200).
+    // Color Handling's method, its Amount, Path to White's exponent and its off switch (c201).
     std::uint32_t colorHandlingMethod{};
     float colorHandlingAmount{1.0F};
     float colorHandlingCrosstalk{1.0F};
     std::uint32_t colorHandlingPathToWhiteOff{};
-    // Distance Blur Strength less 100%, as a fraction (c201).
+    // Distance Blur Strength less 100%, as a fraction (c202).
     float distanceBlurChange{};
     std::array<float, 3> distanceBlurReserved{};
 };
-static_assert(sizeof(ToneMapConstants) == 3232);
-static_assert(offsetof(ToneMapConstants, colorHandlingMethod) == 3200);
-static_assert(offsetof(ToneMapConstants, distanceBlurChange) == 3216);
+static_assert(sizeof(ToneMapConstants) == 3248);
+static_assert(offsetof(ToneMapConstants, colorHandlingMethod) == 3216);
+static_assert(offsetof(ToneMapConstants, distanceBlurChange) == 3232);
 static_assert(offsetof(ToneMapConstants, dcf) == 1856);
 static_assert(offsetof(ToneMapConstants, basecurve) == 1984);
 static_assert(offsetof(ToneMapConstants, sigmoidCurve0) == 448);

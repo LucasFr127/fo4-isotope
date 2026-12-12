@@ -49,7 +49,7 @@ void CheckFreeRows(const TestPage& page, const Ids& ids)
 [[nodiscard]] Ids BasecurveRows(bool cinematic, bool sdr)
 {
     auto rows = Prefixed("base-curve-", {"highlight-gain", cinematic ? "contrast" : "shadow-correction",
-        "saturation-balance", "highlight-hue-sat", "highlight-roll-off"});
+        "saturation-boost", "saturation-balance", "highlight-hue-sat", "highlight-roll-off"});
     if (!cinematic || sdr) return rows;
     for (const auto& id : Prefixed("base-curve-", {"hdr-headroom-auto", "hdr-headroom"})) rows.push_back(id);
     return rows;
@@ -79,8 +79,8 @@ void CheckWorkflowRows(TestPage& page, ProductionToneMapperAlgorithm algorithm, 
     CheckFreeRows(page, rows);
 }
 
-// Highlight Gain's, Highlight Hue/Sat's and Highlight Roll-off's descriptions follow the
-// workflow, where the same value means something else.
+// Highlight Gain's, Saturation Boost's, Highlight Hue/Sat's and Highlight Roll-off's
+// descriptions follow the workflow, where the same value means something else.
 void CheckWorkflowDescriptions(TestPage& page)
 {
     const auto description = [&page](ProductionToneMapperAlgorithm algorithm, std::string_view id) {
@@ -92,6 +92,8 @@ void CheckWorkflowDescriptions(TestPage& page)
     FO4HDR_CHECK(description(dynamic, "base-curve-highlight-roll-off").contains("gray"));
     FO4HDR_CHECK(description(cinematicDrt, "base-curve-highlight-roll-off").contains("to white"));
     FO4HDR_CHECK(description(cinematicDrt, "base-curve-highlight-hue-sat").starts_with("How much color"));
+    FO4HDR_CHECK(description(cinematicDrt, "base-curve-saturation-boost").contains("mid-tones and muted colors"));
+    FO4HDR_CHECK(!description(kinematic, "base-curve-saturation-boost").contains("mid-tones"));
 }
 
 // Cinematic DRT's HDR Headroom is greyed and shows the display's headroom while Auto HDR

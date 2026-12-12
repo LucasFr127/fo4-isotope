@@ -15,8 +15,9 @@
 // gain read by scene exposure. libre-dt-lab is GPL-3.0-or-later and used here as
 // GPL-3.0-only. The shaders evaluate the three workflows per pixel through
 // shaders/tonemap/Basecurve.hlsli. Modified by FO4Isotope on 2026-12-12: the workflows
-// share one set of settings and Kinematic and Dynamic take Highlight Gain, as upstream's
-// module does. The CommonLib exceptions do not apply to this file.
+// share one set of settings, Kinematic and Dynamic take Highlight Gain, and every workflow
+// takes Saturation Boost, as upstream's module does. The CommonLib exceptions do not apply
+// to this file.
 
 #include "FO4Isotope/tonemap/Basecurve.hpp"
 
@@ -219,6 +220,7 @@ struct Settings
     // Kinematic's and Dynamic's Highlight Gain, a gain on the looked values; 1 in Cinematic
     // DRT, which reads it through gainOffset.
     double highlightGain{1.0};
+    double saturationBoost{};
     double saturationBalance{};
     double highlightHueSat{};
     double rollOff{};
@@ -239,6 +241,7 @@ struct Settings
         for (std::size_t column = 0; column < 3U; ++column)
             settings.lookMatrix[row][column] =
                 (row == column ? 1.0 - intensity : 0.0) + kLooks[look][row][column] * intensity;
+    settings.saturationBoost = parameters.saturationBoostPercent * kPercent;
     settings.saturationBalance = parameters.saturationBalancePercent * kPercent;
     settings.highlightHueSat = parameters.highlightHueSatPercent * kPercent;
     settings.rollOff = parameters.highlightRollOffPercent * kPercent;
@@ -308,14 +311,17 @@ struct StageInput
     double maskScale;
 };
 
-// Saturation Balance on the chroma, in workflows 1-2; false where it does not run.
+// Saturation Balance and then Saturation Boost on the chroma, in workflows 1-2; false
+// where neither runs.
 [[nodiscard]] bool BalanceSaturation(const Settings& settings, const StageInput& input, Vec3& jab) noexcept
 {
-    const bool balances = settings.workflow != Workflow::cinematic && settings.saturationBalance != 0.0;
-    if (!balances) return false;
-    const double adjust = SaturationBalanceAdjust(settings, input.rgb, input.xyz, input.maskScale);
-    jab[1] *= 1.0 + adjust;
-    jab[2] *= 1.0 + adjust;
+    const bool saturates = settings.saturationBalance != 0.0 || settings.saturationBoost != 0.0;
+    if (settings.workflow == Workflow::cinematic || !saturates) return false;
+    const double adjust = settings.saturationBalance != 0.0 ?
+        SaturationBalanceAdjust(settings, input.rgb, input.xyz, input.maskScale) : 0.0;
+    const double scale = (1.0 + adjust) * (1.0 + settings.saturationBoost);
+    jab[1] *= scale;
+    jab[2] *= scale;
     return true;
 }
 
@@ -341,9 +347,25 @@ struct StageInput
     return rgb;
 }
 
-// The JzAzBz stage: Saturation Balance (workflows 1-2), Highlight Hue/Sat and the fade
-// above Jz 0.95, then negative channels pulled to their luminance. maskScale takes this
-// pixel's values to those its masks read: its SDR rendering in HDR.
+// Saturation Boost's last step, in every workflow: red and blue pushed away from the
+// luminance, each spared as it moves 2/3 of white from it, read on the SDR rendering
+// through maskScale.
+[[nodiscard]] Vec3 BoostRedAndBlue(const Settings& settings, Vec3 rgb, double maskScale) noexcept
+{
+    if (settings.saturationBoost == 0.0) return rgb;
+    const double luminance = Dot(rgb, kRec2020Luminance);
+    for (const std::size_t channel : {0U, 2U})
+    {
+        const double offset = rgb[channel] - luminance;
+        const double protection = std::max(0.0, 1.0 - std::abs(offset * maskScale) * 1.5);
+        rgb[channel] += settings.saturationBoost * offset * protection;
+    }
+    return rgb;
+}
+
+// The JzAzBz stage: Saturation Balance and Boost (workflows 1-2), Highlight Hue/Sat and
+// the fade above Jz 0.95, then negative channels pulled to their luminance. maskScale
+// takes this pixel's values to those its masks read: its SDR rendering in HDR.
 [[nodiscard]] Vec3 ApplyJzazbzStage(const Settings& settings, Vec3 rgb, double maskScale) noexcept
 {
     const bool inactive = settings.saturationBalance == 0.0 && settings.highlightHueSat == 0.0;
@@ -382,7 +404,8 @@ struct LuminanceCurve
 }
 
 // Workflows 1-2 after the look: Highlight Gain, Shadow Correction, the curve's gain on
-// RGB, Highlight Roll-off and the JzAzBz stage, relative to SDR white.
+// RGB, Highlight Roll-off, the JzAzBz stage and Saturation Boost's red and blue,
+// relative to SDR white.
 [[nodiscard]] Vec3 ApplyFitWorkflow(
     const Settings& settings, const aces1::FittedToneScale* toneScale, Vec3 rgb) noexcept
 {
@@ -393,7 +416,7 @@ struct LuminanceCurve
     const auto curve = CurveLuminance(settings.workflow, toneScale, xyz);
     rgb = Scale(rgb, curve.output / std::max(xyz[1], 1e-6));
     rgb = RollOff(rgb, curve.output * curve.maskScale, curve.output, settings.rollOff);
-    return ApplyJzazbzStage(settings, rgb, curve.maskScale);
+    return BoostRedAndBlue(settings, ApplyJzazbzStage(settings, rgb, curve.maskScale), curve.maskScale);
 }
 
 // Cinematic DRT's Oklab stage: its Oklab color after the 25% detail blend, and the
@@ -404,14 +427,15 @@ struct CinematicLab
     double mapped{};
 };
 
-// Saturation Balance, the chroma knee, the vector norm's purity, Contrast and Highlight
-// Gain on the norm, its exponent 2, Hill's fit, the saturation gate and the blend.
 [[nodiscard]] CinematicLab FormCinematicLab(const Settings& settings, const Vec3& rgb) noexcept
 {
     Vec3 lab = RgbToOklab(rgb);
     const double lightness = lab[0];
     const double weight = 2.0 / (1.0 + std::exp((lightness - 0.5) * 10.0)) - 1.0;
-    const double saturation = 1.0 + settings.saturationBalance * weight * weight * weight;
+    const double midTones = 1.0 - weight * weight * (0.7 + 0.3 * lightness);
+    const double muted = std::max(0.0, 1.0 - std::hypot(lab[1], lab[2]) * 2.5);
+    const double saturation = (1.0 + settings.saturationBoost * midTones * muted) *
+        (1.0 + settings.saturationBalance * weight * weight * weight);
     lab[1] *= saturation;
     lab[2] *= saturation;
     const double saturated = std::hypot(lab[1], lab[2]);
@@ -441,8 +465,8 @@ struct CinematicLab
 }
 
 // Workflow 3 after the look: the Oklab stage, the path to white above a mapped norm of
-// 0.85, Highlight Roll-off on the blended lightness and the JzAzBz stage, relative to
-// SDR white.
+// 0.85, Highlight Roll-off on the blended lightness, the JzAzBz stage and Saturation
+// Boost's red and blue, relative to SDR white.
 [[nodiscard]] Vec3 ApplyCinematicWorkflow(const Settings& settings, const Vec3& rgb) noexcept
 {
     const auto [lab, mapped] = FormCinematicLab(settings, rgb);
@@ -454,7 +478,7 @@ struct CinematicLab
         for (auto& channel : picture) channel = channel * (1.0 - fade) + fade;
     }
     picture = RollOff(picture, lab[0], 1.0, settings.rollOff);
-    return ApplyJzazbzStage(settings, picture, 1.0);
+    return BoostRedAndBlue(settings, ApplyJzazbzStage(settings, picture, 1.0), 1.0);
 }
 
 // Upstream's final clip on working Rec.2020 with SDR white at 1, at a ceiling.
@@ -590,6 +614,7 @@ public:
         SetToneScaleLanes(constants);
         for (std::size_t index = 0; index < kGainSamples; ++index)
             constants.gain[index / 4U][index % 4U] = static_cast<float>(gain_[index]);
+        constants.saturation = Lane(settings_.saturationBoost, 0.0, 0.0, 0.0);
         return constants;
     }
 

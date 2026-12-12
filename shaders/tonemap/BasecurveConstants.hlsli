@@ -3,7 +3,7 @@
 #define FO4ISOTOPE_BASECURVE_CONSTANTS_HLSLI
 
 // A base curve workflow's constants as the CPU folds them (BasecurveShaderConstants in
-// include/FO4Isotope/tonemap/Basecurve.hpp), 76 registers.
+// include/FO4Isotope/tonemap/Basecurve.hpp), 77 registers.
 struct Fo4HdrBasecurveConstants
 {
     // The look's rows, blended by Look Intensity, from linear Rec.709 scene RGB to the
@@ -24,6 +24,8 @@ struct Fo4HdrBasecurveConstants
     // Cinematic DRT's HDR gain in stops over scene stops 0 to 16 above 0.18, 256 samples,
     // four to a register.
     float4 gain[64];
+    // Saturation Boost; the other lanes are free.
+    float4 saturation;
 };
 
 #endif

@@ -555,6 +555,8 @@ bool ValidateBasecurveParameters(const ToneMapperParameters& values) noexcept
 {
     using Range = PercentRange<BasecurveParameters>;
     constexpr std::array ranges{Range{&BasecurveParameters::lookIntensityPercent, 0.0, 100.0},
+        Range{&BasecurveParameters::saturationBoostPercent, -kMaximumBasecurveSaturationBoostPercent,
+            kMaximumBasecurveSaturationBoostPercent},
         Range{&BasecurveParameters::saturationBalancePercent, -kMaximumBasecurveSaturationBalancePercent,
             kMaximumBasecurveSaturationBalancePercent},
         Range{&BasecurveParameters::highlightHueSatPercent, -kMaximumBasecurveHighlightHueSatPercent,

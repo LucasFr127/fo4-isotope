@@ -46,7 +46,7 @@ struct BatchConstants
     DcfShaderConstants dcf{};
     BasecurveShaderConstants basecurve{};
 };
-static_assert(sizeof(BatchConstants) == 2784);
+static_assert(sizeof(BatchConstants) == 2800);
 // The harness's b13 mirror keeps production's lanes.
 static_assert(offsetof(ToneMapConstants, dcf) == offsetof(OperatorConstants, dcf));
 static_assert(offsetof(ToneMapConstants, basecurve) == offsetof(OperatorConstants, basecurve));
@@ -122,8 +122,9 @@ struct OperatorCase
     // The bound's shares of each channel and of white. The JzAzBz stage's powers of 134
     // and 6.28 raise float rounding: to 6e-4 and 1e-4 in Cinematic DRT, where the stage
     // runs for Highlight Hue/Sat, and to 2e-3 and 2e-4 in Kinematic and Dynamic, where it
-    // always runs and upstream's final clip amplifies it near white. Upstream's own float
-    // build differs from its double build by up to 1.2e-3 of white there.
+    // always runs and upstream's final clip amplifies it near white, twice that with
+    // Saturation Boost +100%. Upstream's own float build differs from its double build by
+    // up to 2e-3 of white there.
     double relative{1e-4};
     double absolute{1e-5};
 };
@@ -136,6 +137,7 @@ struct OperatorCase
     auto workflow = [&cases](std::size_t index) -> BasecurveParameters& { return cases[index].parameters.baseCurve; };
     workflow(1).look = BasecurveLook::blueSky;
     workflow(1).lookIntensityPercent = 60.0;
+    workflow(1).saturationBoostPercent = -kMaximumBasecurveSaturationBoostPercent;
     workflow(2).shadowCorrectionPercent = kMaximumBasecurveShadowCorrectionPercent;
     workflow(2).saturationBalancePercent = kMaximumBasecurveSaturationBalancePercent;
     workflow(2).highlightGainPercent = -kMaximumBasecurveHighlightGainPercent;
@@ -145,11 +147,16 @@ struct OperatorCase
     workflow(4).highlightHueSatPercent = kMaximumBasecurveHighlightHueSatPercent;
     workflow(5).highlightHueSatPercent = -kMaximumBasecurveHighlightHueSatPercent;
     workflow(6).highlightRollOffPercent = kMaximumBasecurveHighlightRollOffPercent;
+    workflow(6).saturationBoostPercent = kMaximumBasecurveSaturationBoostPercent;
     for (auto& test : cases)
     {
         test.relative = 2e-3;
         test.absolute = 2e-4;
     }
+    // Saturation Boost +100% doubles the chroma the JzAzBz stage's powers turn back into
+    // RGB, so saturated colors near the final clip round to about 4e-3 of a channel.
+    cases[6].relative = 4e-3;
+    cases[6].absolute = 4e-4;
     return cases;
 }
 
@@ -163,6 +170,7 @@ struct OperatorCase
     workflow(1).look = BasecurveLook::soft;
     workflow(1).lookIntensityPercent = 60.0;
     workflow(2).contrastPercent = kMaximumBasecurveContrastPercent;
+    workflow(2).saturationBoostPercent = -kMaximumBasecurveSaturationBoostPercent;
     workflow(3).contrastPercent = -kMaximumBasecurveContrastPercent;
     workflow(3).highlightGainPercent = kMaximumBasecurveHighlightGainPercent;
     workflow(4).highlightGainPercent = -kMaximumBasecurveHighlightGainPercent;
@@ -176,6 +184,7 @@ struct OperatorCase
     }
     workflow(6).saturationBalancePercent = kMaximumBasecurveSaturationBalancePercent;
     workflow(7).highlightRollOffPercent = kMaximumBasecurveHighlightRollOffPercent;
+    workflow(7).saturationBoostPercent = kMaximumBasecurveSaturationBoostPercent;
     workflow(8).hdrHeadroomAuto = false;
     workflow(8).hdrHeadroomEv = kMaximumBasecurveHdrHeadroomEv;
     return cases;

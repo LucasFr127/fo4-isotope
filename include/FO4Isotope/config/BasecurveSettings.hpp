@@ -31,6 +31,7 @@ inline constexpr std::size_t kBasecurveLookCount{11};
 // HDR Headroom is SpektraLab's HDR Peak Brightness range in stops over Cinematic DRT's
 // 100-nit SDR white.
 inline constexpr double kMaximumBasecurveSaturationBalancePercent{75.0};
+inline constexpr double kMaximumBasecurveSaturationBoostPercent{100.0};
 inline constexpr double kMaximumBasecurveHighlightHueSatPercent{100.0};
 inline constexpr double kMaximumBasecurveHighlightRollOffPercent{100.0};
 inline constexpr double kMaximumBasecurveShadowCorrectionPercent{75.0};
@@ -45,6 +46,7 @@ struct BasecurveParameters
 {
     BasecurveLook look{BasecurveLook::neutral};
     double lookIntensityPercent{100.0};
+    double saturationBoostPercent{};
     double saturationBalancePercent{20.0};
     double highlightHueSatPercent{};
     double highlightRollOffPercent{};

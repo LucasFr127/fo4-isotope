@@ -28,10 +28,11 @@ constexpr std::array kWorkflows{Algorithm::kinematic, Algorithm::dynamic, Algori
 constexpr std::array kPeaks{kMinimumDisplayPeakNits, 1000.0, kMaximumDisplayPeakNits};
 constexpr double kMiddleGray{0.18};
 // The port against upstream's own code built in double: float literals and the
-// float-rounded working matrix leave about 1.3e-6 of white. Upstream's float32 build
-// differs from its double build by up to 1.2e-3 (Kinematic and Dynamic, in JzAzBz's
+// float-rounded working matrix leave about 1.3e-6 of white, and up to 3.7e-6 where
+// Saturation Boost +100% doubles the chroma before the final clip. Upstream's float32
+// build differs from its double build by up to 1.2e-3 (Kinematic and Dynamic, in JzAzBz's
 // powers) and 1.8e-4 (Cinematic DRT).
-constexpr double kOracleTolerance{2e-6};
+constexpr double kOracleTolerance{4e-6};
 
 [[nodiscard]] double Luminance(const LinearRgb& bt2020) noexcept
 {
@@ -62,6 +63,7 @@ constexpr double kOracleTolerance{2e-6};
     workflow.shadowCorrectionPercent = Percent(source.shadowCorrection, -100.0);
     workflow.highlightHueSatPercent = Percent(source.highlightHueSat);
     workflow.highlightRollOffPercent = Percent(source.highlightRollOff);
+    workflow.saturationBoostPercent = Percent(source.saturationBoost);
     return parameters;
 }
 
