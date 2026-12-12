@@ -305,7 +305,7 @@ void AddSigmoidSettings(SettingsPageBuilder& page);
 // flim's rows in the tone mapper's settings group, then its sections, for each look
 // (FlimSettings.cpp).
 void AddFlimSettings(SettingsPageBuilder& page);
-// Kinematic's, Dynamic's and Cinematic DRT's Look rows in the Tone Mapper group and
+// Kinematic's, Dynamic's and Cinematic DRT's Look rows in the Master group and
 // their rows in the tone mapper's settings group (BasecurveSettings.cpp).
 void AddBasecurveLooks(SettingsPageBuilder& page);
 void AddBasecurveSettings(SettingsPageBuilder& page);

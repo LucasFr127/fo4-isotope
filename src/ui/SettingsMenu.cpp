@@ -363,7 +363,7 @@ struct PageEntry
 // Four sidebar categories, and Diagnostics in developer mode; within each, pages sort by key.
 const std::array kCategories{
     dmui::CategoryDescriptor{"display", "Display", 0, "monitor"},
-    dmui::CategoryDescriptor{"tone-mapping", "Tone Mapping", 50, "chart-line"},
+    dmui::CategoryDescriptor{"tone-mapping", "Tone Mapping", 50, "vector-two"},
     dmui::CategoryDescriptor{"color-management", "Color Management", 100, "palette"},
     dmui::CategoryDescriptor{"game-grading", "Game Grading", 200, "frame-corners"}};
 const std::array kPages{

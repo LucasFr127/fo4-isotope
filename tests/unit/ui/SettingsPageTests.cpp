@@ -188,17 +188,17 @@ void CheckSpektrafilmSettingsGroup(TestPage& toneMapping, bool sdr)
     film.hdrHeadroomAuto = false;
 }
 
-// While a table is prepared, the Tone Mapper group names it left of its Reset,
+// While a table is prepared, the Master group names it left of its Reset,
 // at the peak in HDR, and Method has no note.
 void TestPendingOperatorNotice()
 {
     for (const bool sdr : {false, true})
     {
         TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
-        FO4HDR_CHECK(toneMapping.Notice("tone-mapper").empty());
+        FO4HDR_CHECK(toneMapping.Notice("master").empty());
         toneMapping.view = {.lutPending = true, .sdrMode = sdr,
             .pendingAlgorithm = ProductionToneMapperAlgorithm::spektrafilm, .pendingPeakNits = 1000.0};
-        FO4HDR_CHECK(toneMapping.Notice("tone-mapper") ==
+        FO4HDR_CHECK(toneMapping.Notice("master") ==
             (sdr ? "Applying spektrafilm..." : "Applying spektrafilm at 1000 nits..."));
         FO4HDR_CHECK(!toneMapping.Noted("method") && toneMapping.Notice("tone-mapper-settings").empty());
     }
@@ -209,7 +209,7 @@ void TestPendingOperatorNotice()
 // paper, though its own choice stays.
 void CheckAutoPrint(TestPage& toneMapping)
 {
-    const auto rows = toneMapping.RowIds("tone-mapper");
+    const auto rows = toneMapping.RowIds("master");
     const auto film = std::ranges::find(rows, "spektrafilm-film");
     FO4HDR_CHECK(film != rows.end() && film + 2 < rows.end() && film[1] == "spektrafilm-print-auto" &&
         film[2] == "spektrafilm-print");
@@ -275,7 +275,7 @@ void TestSpektrafilmRows()
     for (const bool sdr : {false, true})
     {
         TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
-        const auto& rows = toneMapping.Group("tone-mapper").settings;
+        const auto& rows = toneMapping.Group("master").settings;
         const auto method = std::ranges::find(rows, "method", &dmui::SettingDescriptor::id);
         FO4HDR_CHECK(method != rows.end());
         if (method == rows.end()) continue;
@@ -285,7 +285,7 @@ void TestSpektrafilmRows()
         for (const auto& group : kSpektrafilmGroups) FO4HDR_CHECK(toneMapping.RowIds(group).empty());
         toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
         CheckSpektrafilmSettingsGroup(toneMapping, sdr);
-        const auto toneMapperRows = toneMapping.RowIds("tone-mapper");
+        const auto toneMapperRows = toneMapping.RowIds("master");
         FO4HDR_CHECK(std::ranges::find(toneMapperRows, "look-unavailable") == toneMapperRows.end());
         FO4HDR_CHECK(OptionCount(toneMapping.Row("spektrafilm-film")) == kSpektrafilmFilmCount);
         FO4HDR_CHECK(OptionCount(toneMapping.Row("spektrafilm-print")) == kSpektrafilmPrintCount);
@@ -383,7 +383,7 @@ void TestOpenDrtRows()
     for (const bool sdr : {false, true})
     {
         TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
-        const auto& rows = toneMapping.Group("tone-mapper").settings;
+        const auto& rows = toneMapping.Group("master").settings;
         const auto method = std::ranges::find(rows, "method", &dmui::SettingDescriptor::id);
         FO4HDR_CHECK(method != rows.end());
         if (method == rows.end()) continue;
@@ -395,7 +395,7 @@ void TestOpenDrtRows()
         Ids expected{"opendrt-middle-gray", "opendrt-contrast", "opendrt-toe"};
         if (!sdr) expected.push_back("opendrt-purity");
         FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings") == expected);
-        const auto lookRows = toneMapping.RowIds("tone-mapper");
+        const auto lookRows = toneMapping.RowIds("master");
         FO4HDR_CHECK(std::ranges::find(lookRows, "opendrt-look") != lookRows.end());
         FO4HDR_CHECK(std::ranges::find(lookRows, "look-unavailable") == lookRows.end());
         FO4HDR_CHECK(toneMapping.Enabled("opendrt-look") == IsSelectableOpenDrtLook(OpenDrtLook::arriba, sdr));
@@ -735,7 +735,7 @@ void TestToneMappingResetAll()
     OperatorWeatherResponse(sdr.draft, gt7) = false;
     OperatorWeatherResponse(sdr.draft, agX) = false;
     // Only the selected tone mapper's switch shows.
-    FO4HDR_CHECK((sdr.RowIds("tone-mapper") ==
+    FO4HDR_CHECK((sdr.RowIds("master") ==
         Ids{"method", "look-unavailable", "sdr-weather-response-gt7"}));
     sdr.ResetAll();
     FO4HDR_CHECK(sdr.draft.toneMapperParameters.gt7ToeStrength ==
@@ -791,7 +791,7 @@ void TestSigmoidResetAll()
         if (sdr)
         {
             OperatorWeatherResponse(page.draft, sigmoid) = false;
-            FO4HDR_CHECK((page.RowIds("tone-mapper") ==
+            FO4HDR_CHECK((page.RowIds("master") ==
                 Ids{"method", "sigmoid-look", "sdr-weather-response-sigmoid"}));
         }
         page.ResetAll();
@@ -802,10 +802,10 @@ void TestSigmoidResetAll()
     }
 }
 
-// The Tone Mapper section's Reset restores every row it showed at the press, also
+// Global Tone Mapping's Master section Reset restores every row it showed at the press, also
 // those its Method reset hides: the selected tone mapper's Look, spektrafilm's
 // Film and, in SDR, the selected tone mapper's Weather Response.
-void TestToneMapperSectionReset()
+void TestToneMappingMasterReset()
 {
     using enum ProductionToneMapperAlgorithm;
     const HdrSettings defaults{};
@@ -813,18 +813,18 @@ void TestToneMapperSectionReset()
     auto& parameters = hdr.draft.toneMapperParameters;
     hdr.draft.productionAlgorithm = agX;
     parameters.agxLook = AgxLook::punchy;
-    hdr.PressReset("tone-mapper");
+    hdr.PressReset("master");
     FO4HDR_CHECK(hdr.draft.productionAlgorithm == defaults.productionAlgorithm);
     FO4HDR_CHECK(parameters.agxLook == AgxLook::standard);
     hdr.draft.productionAlgorithm = spektrafilm;
     parameters.spektrafilm.film = SpektrafilmFilm::kodakVision3_500t;
-    hdr.PressReset("tone-mapper");
+    hdr.PressReset("master");
     FO4HDR_CHECK(parameters.spektrafilm.film == defaults.toneMapperParameters.spektrafilm.film);
 
     TestPage sdr(BuildGlobalToneMappingPage, true);
     sdr.draft.productionAlgorithm = agX;
     OperatorWeatherResponse(sdr.draft, agX) = false;
-    sdr.PressReset("tone-mapper");
+    sdr.PressReset("master");
     FO4HDR_CHECK(sdr.draft.productionAlgorithm == gt7 && OperatorWeatherResponse(sdr.draft, agX));
 }
 
@@ -867,7 +867,7 @@ void TestResetAllReachesSwitchedRows()
 }
 
 // Grade Share follows Film and Print while spektrafilm is selected, before SDR's Weather
-// Response switch, which ends the Tone Mapper section: a free slider from 0% to 100%, 50% by
+// Response switch, which ends the Master section: a free slider from 0% to 100%, 50% by
 // default, enabled with the response off too, and restored by Reset all.
 void TestGradeShareRow()
 {
@@ -875,10 +875,10 @@ void TestGradeShareRow()
     {
         TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         auto& draft = toneMapping.draft;
-        const auto hidden = toneMapping.RowIds("tone-mapper");
+        const auto hidden = toneMapping.RowIds("master");
         FO4HDR_CHECK(std::ranges::find(hidden, "spektrafilm-grade-share") == hidden.end());
         draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
-        const auto rows = toneMapping.RowIds("tone-mapper");
+        const auto rows = toneMapping.RowIds("master");
         const auto share = sdr ? rows.size() - 2 : rows.size() - 1;
         FO4HDR_CHECK(rows.size() > 2 && rows[share] == "spektrafilm-grade-share");
         FO4HDR_CHECK(!sdr || rows.back() == "sdr-weather-response-spektrafilm");
@@ -974,7 +974,7 @@ void TestSettingsPages()
     TestToneMappingResetAllOtherOperators();
     TestSigmoidResetAll();
     TestFlimResetAll();
-    TestToneMapperSectionReset();
+    TestToneMappingMasterReset();
     TestResetAllReachesSwitchedRows();
     TestGradeShareRow();
     TestGradeShareDependents();

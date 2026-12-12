@@ -32,11 +32,11 @@ const Ids kLibreDtLabLooks{"Neutral", "Authentic Cinema", "Blue Sky", "Bright At
 
 }  // namespace
 
-// Method lists the tone mappers alphabetically, Vanilla in SDR only; every Look, Film and
-// Print lists the default first and the others alphabetically.
+// Every Method, Look, Film and Print list starts with its default and lists the others
+// alphabetically; Method has Vanilla in SDR only.
 void TestChoiceOrder()
 {
-    Ids methods{"3DCF", "ACES 2.0", "AgX", "Cinematic DRT", "Dynamic", "flim", "GT7", "Kinematic", "OpenDRT",
+    Ids methods{"GT7", "3DCF", "ACES 2.0", "AgX", "Cinematic DRT", "Dynamic", "flim", "Kinematic", "OpenDRT",
         "Sigmoid", "spektrafilm"};
     {
         TestPage hdr(BuildGlobalToneMappingPage);

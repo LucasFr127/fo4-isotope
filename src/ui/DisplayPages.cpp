@@ -672,11 +672,12 @@ void AddSpektrafilmSections(SettingsPageBuilder& page)
     }
 }
 
-// SDR lists the game's curve and each qualified operator, alphabetically.
+// SDR lists the game's curve and each qualified operator: GT7, the default, first and the
+// others alphabetically.
 constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 12> kToneMappers{{
-    {dcf, "3dcf", "3DCF"}, {aces2, "aces2", "ACES 2.0"}, {agX, "agx", "AgX"},
+    {gt7, "gt7", "GT7"}, {dcf, "3dcf", "3DCF"}, {aces2, "aces2", "ACES 2.0"}, {agX, "agx", "AgX"},
     {cinematicDrt, "cinematic-drt", "Cinematic DRT"}, {dynamic, "dynamic", "Dynamic"}, {flim, "flim", "flim"},
-    {gt7, "gt7", "GT7"}, {kinematic, "kinematic", "Kinematic"}, {openDrt, "opendrt", "OpenDRT"},
+    {kinematic, "kinematic", "Kinematic"}, {openDrt, "opendrt", "OpenDRT"},
     {sigmoid, "sigmoid", "Sigmoid"}, {spektrafilm, "spektrafilm", "spektrafilm"}, {native, "vanilla", "Vanilla"}}};
 // HDR has no Vanilla curve, so its list leaves Vanilla out.
 constexpr auto kOperators = [] {
@@ -832,7 +833,7 @@ void AddUnavailableLook(SettingsPageBuilder& page)
     (void)page.Custom(std::move(setting), [] {});
 }
 
-// The table being prepared, which the Tone Mapper group names beside its Reset.
+// The table being prepared, which the Master group names beside its Reset.
 [[nodiscard]] std::string PendingOperatorNotice()
 {
     const auto& view = View();
@@ -864,7 +865,7 @@ void AddSdrWeatherResponse(SettingsPageBuilder& page, const ChoiceEntry<Producti
 void AddToneMapper(SettingsPageBuilder& page)
 {
     const auto sdr = page.Sdr();
-    page.Group("tone-mapper", "Tone Mapper", "vector-two");
+    page.Group("master", "Master", "faders");
     page.Notice(PendingOperatorNotice);
     const std::span<const ChoiceEntry<ProductionToneMapperAlgorithm>> entries{kToneMappers};
     auto& method = page.Choice<ProductionToneMapperAlgorithm>({"method", "Method", kMethodDescription},
