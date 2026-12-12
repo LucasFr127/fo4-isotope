@@ -635,7 +635,7 @@ void TestLookEdges()
         }
     }
     constexpr std::array<std::array<std::uint32_t, 2>, kOpenDrtLookCount> measured{{
-        {32, 32}, {34, 32}, {32, 32}, {33, 36}, {32, 32}, {55, 40}, {32, 34}}};
+        {32, 32}, {34, 32}, {32, 32}, {33, 36}, {32, 32}, {55, 39}, {32, 34}}};
     FO4HDR_CHECK(kOpenDrtLookOperatorLutEdges == measured);
     FO4HDR_CHECK(kOpenDrtLookOperatorLutEdges[0][0] == kOpenDrtOperatorLutEdge);
     FO4HDR_CHECK(kOpenDrtLookOperatorLutEdges[0][1] == kSdrOpenDrtOperatorLutEdge);

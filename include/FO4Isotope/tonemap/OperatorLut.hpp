@@ -70,7 +70,7 @@ inline constexpr std::array<std::array<std::uint32_t, 2>, kAgxLookCount> kAgxLoo
 // Dystopic's HDR defaults qualify only from 52 and its full ranges from 55.
 inline constexpr std::array<std::array<std::uint32_t, 2>, kOpenDrtLookCount> kOpenDrtLookOperatorLutEdges{{
     {kOpenDrtOperatorLutEdge, kSdrOpenDrtOperatorLutEdge}, {34, 32}, {32, 32}, {33, 36}, {32, 32},
-    {55, 40}, {32, 34}}};
+    {55, 39}, {32, 34}}};
 inline constexpr std::uint32_t kOperatorLutCoefficientPadding{2};
 // A valid table may hold any edge in this range, so qualification can measure
 // candidates; the renderer publishes only the measured edge.

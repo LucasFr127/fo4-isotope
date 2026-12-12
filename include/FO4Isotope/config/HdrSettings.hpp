@@ -380,12 +380,12 @@ inline constexpr std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> kDefau
     {.contrast = 1.8, .shadowToe = 0.002}}};
 // The same for SDR, at SDR Standard's Middle Gray.
 inline constexpr std::array<OpenDrtLookParameters, kOpenDrtLookCount - 1> kDefaultSdrOpenDrtLooks{{
-    {.middleGrayNits = 10.3, .contrast = 1.34, .shadowToe = 0.048},
-    {.middleGrayNits = 10.3, .contrast = 1.93, .shadowToe = 0.009},
-    {.middleGrayNits = 10.3, .contrast = 1.76, .shadowToe = 0.004},
-    {.middleGrayNits = 10.3, .contrast = 1.34, .shadowToe = 0.044},
-    {.middleGrayNits = 10.3, .contrast = 2.0, .shadowToe = 0.005},
-    {.middleGrayNits = 10.3, .contrast = 2.0, .shadowToe = 0.002}}};
+    {.middleGrayNits = 13.1, .contrast = 1.53, .shadowToe = 0.057},
+    {.middleGrayNits = 13.1, .contrast = 1.81, .shadowToe = 0.081},
+    {.middleGrayNits = 13.1, .contrast = 1.91, .shadowToe = 0.011},
+    {.middleGrayNits = 13.1, .contrast = 1.46, .shadowToe = 0.1},
+    {.middleGrayNits = 13.1, .contrast = 1.84, .shadowToe = 0.053},
+    {.middleGrayNits = 13.1, .contrast = 1.6, .shadowToe = 0.086}}};
 
 // A non-standard look's place in ToneMapperParameters::openDrtLooks.
 [[nodiscard]] constexpr bool IsOpenDrtLookSlot(OpenDrtLook look) noexcept
@@ -699,12 +699,12 @@ constexpr void CopySelectedFlimParameters(
 }
 
 // SDR operator defaults, tuned in game separately from the HDR defaults;
-// OpenDRT's bring it near ACES 2.0 at Look Intensity 0.45, its SDR default
-// until 2026-12-13.
+// OpenDRT's bring it near ACES 2.0's SDR defaults.
 inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
     .agxLooks = kDefaultSdrAgxLooks,
-    .openDrtMiddleGrayNits = 10.3,
-    .openDrtContrast = 2.0,
+    .openDrtMiddleGrayNits = 13.1,
+    .openDrtContrast = 1.67,
+    .openDrtShadowToe = 0.1,
     .openDrtLooks = kDefaultSdrOpenDrtLooks};
 
 // Copies the selected look of a tone mapper with looks, and only its settings.

@@ -53,13 +53,12 @@ void TestDefaultSettingsValues()
     // OpenDRT's Standard look, in HDR and SDR.
     FO4HDR_CHECK(defaults.toneMapperParameters.openDrtMiddleGrayNits == 16.5);
     FO4HDR_CHECK(defaults.toneMapperParameters.openDrtContrast == 1.75);
-    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.openDrtMiddleGrayNits == 10.3);
-    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.openDrtContrast == 2.0);
+    FO4HDR_CHECK(defaults.toneMapperParameters.openDrtShadowToe == 0.003);
+    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.openDrtMiddleGrayNits == 13.1);
+    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.openDrtContrast == 1.67);
+    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.openDrtShadowToe == 0.1);
     for (const auto& parameters : {defaults.toneMapperParameters, kDefaultSdrToneMapperParameters})
-    {
-        FO4HDR_CHECK(parameters.openDrtShadowToe == 0.003);
         FO4HDR_CHECK(parameters.openDrtHdrPurity == 0.5);
-    }
     FO4HDR_CHECK(defaults.fallbackGradeLuminancePercent == 87.0);
     FO4HDR_CHECK(defaults.fallbackGradeColorPercent == 87.0);
     FO4HDR_CHECK(defaults.bloomStrengthPercent == 100.0);
@@ -468,7 +467,7 @@ void TestOpenDrtLookSettings()
     const auto umbra = OpenDrtLookSlot(OpenDrtLook::umbra);
     FO4HDR_CHECK((kDefaultOpenDrtLooks[umbra] == OpenDrtLookParameters{.contrast = 1.8, .shadowToe = 0.002}));
     FO4HDR_CHECK((kDefaultSdrOpenDrtLooks[umbra] ==
-        OpenDrtLookParameters{.middleGrayNits = 10.3, .contrast = 2.0, .shadowToe = 0.002}));
+        OpenDrtLookParameters{.middleGrayNits = 13.1, .contrast = 1.6, .shadowToe = 0.086}));
     FO4HDR_CHECK(SelectedOpenDrtParameters(parameters) == StandardOpenDrtParameters(parameters));
     auto edited = parameters;
     edited.openDrtLooks[umbra].contrast = 1.3;
