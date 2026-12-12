@@ -96,6 +96,34 @@ constexpr std::array<BasecurveControl, 8> kControls{{
         {0.0, kMaximumBasecurveHighlightRollOffPercent, "%.0f%%"}, Shown::all},
 }};
 
+constexpr SliderRange kGamutRange{0.0, kMaximumBasecurveGamutPercent, "%.0f%%"};
+
+// Upstream's gamut section without its purity boost, in its order.
+constexpr std::array<BasecurveControl, 7> kGamutControls{{
+    {"gamut-compression", "Gamut Compression",
+        "Strength of the gamut compression, which lowers saturation, most in saturated and bright colors. 0% "
+        "turns it off.",
+        nullptr, &BasecurveParameters::gamutCompressionPercent, kGamutRange, Shown::all},
+    {"cyan-threshold", "Cyan Threshold",
+        "Where the compression starts on colors low in red (toward cyan). Higher values compress more colors.",
+        nullptr, &BasecurveParameters::cyanThresholdPercent, kGamutRange, Shown::all},
+    {"magenta-threshold", "Magenta Threshold",
+        "Where the compression starts on colors low in green (toward magenta). Higher values compress more colors.",
+        nullptr, &BasecurveParameters::magentaThresholdPercent, kGamutRange, Shown::all},
+    {"yellow-threshold", "Yellow Threshold",
+        "Where the compression starts on colors low in blue (toward yellow). Higher values compress more colors.",
+        nullptr, &BasecurveParameters::yellowThresholdPercent, kGamutRange, Shown::all},
+    {"cyan-limit", "Cyan Limit",
+        "How strongly colors low in red (toward cyan) are compressed. Higher values compress more.", nullptr,
+        &BasecurveParameters::cyanLimitPercent, kGamutRange, Shown::all},
+    {"magenta-limit", "Magenta Limit",
+        "How strongly colors low in green (toward magenta) are compressed. Higher values compress more.", nullptr,
+        &BasecurveParameters::magentaLimitPercent, kGamutRange, Shown::all},
+    {"yellow-limit", "Yellow Limit",
+        "How strongly colors low in blue (toward yellow) are compressed. Higher values compress more.", nullptr,
+        &BasecurveParameters::yellowLimitPercent, kGamutRange, Shown::all},
+}};
+
 [[nodiscard]] std::string RowId(const char* suffix)
 {
     return std::string("base-curve-").append(suffix);
@@ -170,6 +198,12 @@ void AddBasecurveSettings(SettingsPageBuilder& page)
 {
     for (const auto& control : kControls) AddRow(page, control);
     if (!page.Sdr()) AddHeadroomRows(page);
+}
+
+void AddBasecurveSections(SettingsPageBuilder& page)
+{
+    page.Group("base-curve-gamut", "Gamut", "triangle", false);
+    for (const auto& control : kGamutControls) AddRow(page, control);
 }
 
 void FollowBasecurveWorkflowSwitch(dmui::SettingDescriptor& method)

@@ -57,9 +57,9 @@ struct BatchConstants
     std::array<float, 32> sigmoid{};
     std::array<float, 320> flim{};
     std::array<float, 32> dcf{};
-    std::array<float, 308> basecurve{};
+    std::array<float, 316> basecurve{};
 };
-static_assert(sizeof(BatchConstants) == 2800);
+static_assert(sizeof(BatchConstants) == 2832);
 
 struct BatchTextureSpec
 {

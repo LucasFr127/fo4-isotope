@@ -16,8 +16,8 @@
 // GPL-3.0-only. The shaders evaluate the three workflows per pixel through
 // shaders/tonemap/Basecurve.hlsli. Modified by FO4Isotope on 2026-12-12: the workflows
 // share one set of settings, Kinematic and Dynamic take Highlight Gain, and every workflow
-// takes Saturation Boost, as upstream's module does. The CommonLib exceptions do not apply
-// to this file.
+// takes Saturation Boost and the gamut compression without its purity boost, as upstream's
+// module does. The CommonLib exceptions do not apply to this file.
 
 #include "FO4Isotope/tonemap/Basecurve.hpp"
 
@@ -228,7 +228,29 @@ struct Settings
     double contrast{1.0};
     double gainOffset{};
     double gatePower{};
+    // Gamut Compression's strength, and per channel its distance threshold and its curve's
+    // scale.
+    double gamutCompression{};
+    Vec3 gamutThreshold{};
+    Vec3 gamutScale{};
 };
+
+// Gamut Compression as upstream folds it: each channel's distance threshold 1 - t, and the
+// scale that takes its limit 1 + l, read as at least 1.001, to the gamut's edge.
+void ResolveGamut(const BasecurveParameters& parameters, Settings& settings) noexcept
+{
+    settings.gamutCompression = parameters.gamutCompressionPercent * kPercent;
+    const Vec3 thresholds{
+        parameters.cyanThresholdPercent, parameters.magentaThresholdPercent, parameters.yellowThresholdPercent};
+    const Vec3 limits{parameters.cyanLimitPercent, parameters.magentaLimitPercent, parameters.yellowLimitPercent};
+    for (std::size_t channel = 0; channel < 3U; ++channel)
+    {
+        const double threshold = 1.0 - thresholds[channel] * kPercent;
+        settings.gamutThreshold[channel] = threshold;
+        settings.gamutScale[channel] =
+            (1.0 - threshold) / std::sqrt(std::max(1.001, 1.0 + limits[channel] * kPercent) - 1.0);
+    }
+}
 
 [[nodiscard]] Settings Resolve(Workflow workflow, const BasecurveParameters& parameters) noexcept
 {
@@ -254,6 +276,7 @@ struct Settings
     settings.contrast = 1.0 + parameters.contrastPercent * kPercent / 4.0;
     settings.gainOffset = highlightGain + 1.189;
     settings.gatePower = 0.5 * (1.0 - settings.highlightHueSat);
+    ResolveGamut(parameters, settings);
     return settings;
 }
 
@@ -325,6 +348,18 @@ struct StageInput
     return true;
 }
 
+// Gamut Compression's chroma step, more in brighter colors, read on the SDR rendering
+// through maskScale; false while it is off.
+[[nodiscard]] bool CompressChroma(const Settings& settings, const StageInput& input, Vec3& jab) noexcept
+{
+    if (!(settings.gamutCompression > 0.0)) return false;
+    const double lightness = std::sqrt(std::max(input.xyz[1] * input.maskScale, 0.0));
+    const double factor = 1.0 - settings.gamutCompression * (0.2 + 0.2 * lightness);
+    jab[1] *= factor;
+    jab[2] *= factor;
+    return true;
+}
+
 // The chroma fade above Jz 0.95; false below it.
 [[nodiscard]] bool FadeNearWhite(double maskJz, Vec3& jab) noexcept
 {
@@ -347,6 +382,28 @@ struct StageInput
     return rgb;
 }
 
+// Gamut Compression's distance step, in every workflow: each channel's distance from the
+// largest, past its threshold, compressed so its limit reaches the gamut's edge, the result
+// blended in by the strength. The step scales with the color, so HDR needs no mask.
+[[nodiscard]] Vec3 CompressDistances(const Settings& settings, const Vec3& rgb) noexcept
+{
+    const double achromatic = std::max({rgb[0], rgb[1], rgb[2]});
+    if (!(settings.gamutCompression > 0.0) || !(achromatic > 0.0)) return rgb;
+    Vec3 result{};
+    for (std::size_t channel = 0; channel < 3U; ++channel)
+    {
+        const double threshold = settings.gamutThreshold[channel];
+        const double scale = settings.gamutScale[channel];
+        const double quarter = scale * scale * 0.25;
+        const double distance = (achromatic - rgb[channel]) / achromatic;
+        const double compressed = distance < threshold ? distance :
+            scale * std::sqrt(distance - threshold + quarter) - scale * std::sqrt(quarter) + threshold;
+        result[channel] = rgb[channel] * (1.0 - settings.gamutCompression) +
+            (achromatic - compressed * achromatic) * settings.gamutCompression;
+    }
+    return result;
+}
+
 // Saturation Boost's last step, in every workflow: red and blue pushed away from the
 // luminance, each spared as it moves 2/3 of white from it, read on the SDR rendering
 // through maskScale.
@@ -363,17 +420,25 @@ struct StageInput
     return rgb;
 }
 
-// The JzAzBz stage: Saturation Balance and Boost (workflows 1-2), Highlight Hue/Sat and
-// the fade above Jz 0.95, then negative channels pulled to their luminance. maskScale
-// takes this pixel's values to those its masks read: its SDR rendering in HDR.
+// Upstream runs the JzAzBz stage only while Saturation Balance, Gamut Compression or
+// Highlight Hue/Sat is on.
+[[nodiscard]] bool RunsJzazbzStage(const Settings& settings) noexcept
+{
+    return settings.saturationBalance != 0.0 || settings.gamutCompression > 0.0 ||
+        settings.highlightHueSat != 0.0;
+}
+
+// The JzAzBz stage. maskScale takes this pixel's values to those its masks read: its SDR
+// rendering in HDR.
 [[nodiscard]] Vec3 ApplyJzazbzStage(const Settings& settings, Vec3 rgb, double maskScale) noexcept
 {
-    const bool inactive = settings.saturationBalance == 0.0 && settings.highlightHueSat == 0.0;
-    if (inactive) return rgb;
+    if (!RunsJzazbzStage(settings)) return rgb;
     const Vec3 xyz = ClipNegative(Multiply(kWorkingToXyz, rgb));
     Vec3 jab = XyzToJzazbz(Scale(xyz, kJzazbzScale));
     const double maskJz = maskScale == 1.0 ? jab[0] : XyzToJzazbz(Scale(xyz, kJzazbzScale * maskScale))[0];
-    bool modified = BalanceSaturation(settings, {rgb, xyz, maskScale}, jab);
+    const StageInput input{rgb, xyz, maskScale};
+    bool modified = BalanceSaturation(settings, input, jab);
+    modified = CompressChroma(settings, input, jab) || modified;
     modified = TurnHighlights(settings.highlightHueSat, maskJz, jab) || modified;
     modified = FadeNearWhite(maskJz, jab) || modified;
     if (!modified) return rgb;
@@ -403,9 +468,7 @@ struct LuminanceCurve
     return {hdr, sdr / std::max(hdr, 1e-12)};
 }
 
-// Workflows 1-2 after the look: Highlight Gain, Shadow Correction, the curve's gain on
-// RGB, Highlight Roll-off, the JzAzBz stage and Saturation Boost's red and blue,
-// relative to SDR white.
+// Workflows 1-2 after the look, relative to SDR white.
 [[nodiscard]] Vec3 ApplyFitWorkflow(
     const Settings& settings, const aces1::FittedToneScale* toneScale, Vec3 rgb) noexcept
 {
@@ -416,7 +479,8 @@ struct LuminanceCurve
     const auto curve = CurveLuminance(settings.workflow, toneScale, xyz);
     rgb = Scale(rgb, curve.output / std::max(xyz[1], 1e-6));
     rgb = RollOff(rgb, curve.output * curve.maskScale, curve.output, settings.rollOff);
-    return BoostRedAndBlue(settings, ApplyJzazbzStage(settings, rgb, curve.maskScale), curve.maskScale);
+    rgb = CompressDistances(settings, ApplyJzazbzStage(settings, rgb, curve.maskScale));
+    return BoostRedAndBlue(settings, rgb, curve.maskScale);
 }
 
 // Cinematic DRT's Oklab stage: its Oklab color after the 25% detail blend, and the
@@ -464,9 +528,7 @@ struct CinematicLab
     return {{formed * 0.75 + achromatic * 0.25, lab[1] * chromaScale, lab[2] * chromaScale}, mapped};
 }
 
-// Workflow 3 after the look: the Oklab stage, the path to white above a mapped norm of
-// 0.85, Highlight Roll-off on the blended lightness, the JzAzBz stage and Saturation
-// Boost's red and blue, relative to SDR white.
+// Workflow 3 after the look, relative to SDR white.
 [[nodiscard]] Vec3 ApplyCinematicWorkflow(const Settings& settings, const Vec3& rgb) noexcept
 {
     const auto [lab, mapped] = FormCinematicLab(settings, rgb);
@@ -478,7 +540,8 @@ struct CinematicLab
         for (auto& channel : picture) channel = channel * (1.0 - fade) + fade;
     }
     picture = RollOff(picture, lab[0], 1.0, settings.rollOff);
-    return BoostRedAndBlue(settings, ApplyJzazbzStage(settings, picture, 1.0), 1.0);
+    picture = CompressDistances(settings, ApplyJzazbzStage(settings, picture, 1.0));
+    return BoostRedAndBlue(settings, picture, 1.0);
 }
 
 // Upstream's final clip on working Rec.2020 with SDR white at 1, at a ceiling.
@@ -615,6 +678,10 @@ public:
         for (std::size_t index = 0; index < kGainSamples; ++index)
             constants.gain[index / 4U][index % 4U] = static_cast<float>(gain_[index]);
         constants.saturation = Lane(settings_.saturationBoost, 0.0, 0.0, 0.0);
+        const auto& threshold = settings_.gamutThreshold;
+        const auto& scale = settings_.gamutScale;
+        constants.gamut = {Lane(threshold[0], threshold[1], threshold[2], settings_.gamutCompression),
+            Lane(scale[0], scale[1], scale[2], 0.0)};
         return constants;
     }
 

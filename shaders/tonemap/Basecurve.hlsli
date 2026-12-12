@@ -8,9 +8,10 @@
 // Cinematic DRT, from the constants src/tonemap/Basecurve.cpp folds, with FO4Isotope's fit
 // of the ACES 1.1 tone scale (Aces1Fit.cpp) in Kinematic's and Dynamic's HDR and Cinematic
 // DRT's HDR gain read from the family A table Basecurve.cpp builds. Cinematic DRT's JzAzBz stage runs
-// only for Highlight Hue/Sat: alone, its fade above Jz 0.95 needs a luminance far above
-// white, which the final clip makes white whatever the fade did. Modified by FO4Isotope
-// on 2026-12-12: Saturation Boost, as upstream applies it in each workflow.
+// only for Gamut Compression and Highlight Hue/Sat: alone, its fade above Jz 0.95 needs a
+// luminance far above white, which the final clip makes white whatever the fade did.
+// Modified by FO4Isotope on 2026-12-12: Saturation Boost and the gamut compression without
+// its purity boost, as upstream applies them in each workflow.
 // The CommonLib exceptions do not apply to this file.
 #ifndef FO4ISOTOPE_BASECURVE_HLSLI
 #define FO4ISOTOPE_BASECURVE_HLSLI
@@ -178,25 +179,29 @@ float Fo4HdrBasecurveToneScale(float aces, Fo4HdrBasecurveConstants basecurve)
         ((t3 - 2.0f * t2 + t) * start.y + (t3 - t2) * end.y) * step);
 }
 
-// The JzAzBz stage: Saturation Balance and then Saturation Boost (Kinematic and Dynamic),
-// Highlight Hue/Sat's desaturation and turn faded in by Jz, the fade above Jz 0.95, then
-// negative channels pulled to their luminance. maskScale takes the pixel's values to those
-// its masks read: its SDR rendering in Kinematic's and Dynamic's HDR.
+// maskScale takes the pixel's values to those the masks read: its SDR rendering in
+// Kinematic's and Dynamic's HDR.
 float3 Fo4HdrBasecurveJzazbzStage(float3 rgb, Fo4HdrBasecurveConstants basecurve, float maskScale, bool fit)
 {
     const float3 xyz = max(mul(kFo4HdrBasecurveWorkingToXyz, rgb), 0.0f);
     float3 jab = Fo4HdrBasecurveJzazbz(xyz * 400.0f);
     const float maskJz = maskScale == 1.0f ? jab.x : Fo4HdrBasecurveJz(xyz * (400.0f * maskScale));
+    const float lightness = sqrt(max(xyz.y * maskScale, 0.0f));
     bool modified = false;
     const float balance = basecurve.stage.x;
     const float boost = basecurve.saturation.x;
     if (fit && (balance != 0.0f || boost != 0.0f))
     {
         const float chroma = (max(rgb.r, max(rgb.g, rgb.b)) - min(rgb.r, min(rgb.g, rgb.b))) * maskScale;
-        const float lightness = sqrt(max(xyz.y * maskScale, 0.0f));
         const float shadowMask = 1.0f / (1.0f + exp((lightness - 0.65f) / 0.65f * 4.0f));
         jab.yz *= (1.0f + balance * min(chroma * 2.0f, 1.0f) * (2.0f * shadowMask - 1.0f) * min(lightness * 4.0f, 1.0f)) *
             (1.0f + boost);
+        modified = true;
+    }
+    const float gamut = basecurve.gamut[0].w;
+    if (gamut > 0.0f)
+    {
+        jab.yz *= 1.0f - gamut * (0.2f + 0.2f * lightness);
         modified = true;
     }
     const float hueSat = basecurve.highlights.x;
@@ -225,6 +230,25 @@ float3 Fo4HdrBasecurveJzazbzStage(float3 rgb, Fo4HdrBasecurveConstants basecurve
     return rgb;
 }
 
+// Gamut Compression's distance step, in every workflow: each channel's distance from the
+// largest, past its threshold, compressed so its limit reaches the gamut's edge, the result
+// blended in by the strength. The step scales with the color, so HDR needs no mask.
+float3 Fo4HdrBasecurveCompressDistances(float3 rgb, Fo4HdrBasecurveConstants basecurve)
+{
+    const float strength = basecurve.gamut[0].w;
+    const float achromatic = max(rgb.r, max(rgb.g, rgb.b));
+    if (!(strength > 0.0f) || !(achromatic > 0.0f)) return rgb;
+    const float3 threshold = basecurve.gamut[0].xyz;
+    const float3 scale = basecurve.gamut[1].xyz;
+    const float3 quarter = scale * scale * 0.25f;
+    const float3 distances = (achromatic - rgb) / achromatic;
+    // The max keeps the square root finite in lanes below their threshold, which keep their
+    // distance.
+    const float3 compressed = distances < threshold ? distances :
+        scale * sqrt(max(distances - threshold, 0.0f) + quarter) - scale * sqrt(quarter) + threshold;
+    return rgb * (1.0f - strength) + (achromatic - compressed * achromatic) * strength;
+}
+
 // Saturation Boost's last step, in every workflow: red and blue pushed away from the
 // luminance, each spared as it moves 2/3 of white from it, read on the SDR rendering
 // through maskScale.
@@ -239,9 +263,10 @@ float3 Fo4HdrBasecurveBoostRedAndBlue(float3 rgb, Fo4HdrBasecurveConstants basec
 }
 
 // Kinematic and Dynamic on the looked working values: Shadow Correction, the fit (or in HDR
-// the fitted ACES 1.1 tone scale) on luminance scaled by Jz's adaptive k, Highlight Roll-off and
-// the JzAzBz stage, whose masks read the SDR rendering, then upstream's final clip.
-// Relative BT.2020 with SDR white at 1.
+// the fitted ACES 1.1 tone scale) on luminance scaled by Jz's adaptive k, Highlight Roll-off,
+// the JzAzBz stage, whose masks read the SDR rendering, Gamut Compression's distance step
+// and Saturation Boost's red and blue, then upstream's final clip. Relative BT.2020 with SDR
+// white at 1.
 float3 Fo4HdrEvaluateFitWorkflow(float3 rgb, Fo4HdrBasecurveConstants basecurve)
 {
     const float exponent = basecurve.highlights.w;
@@ -270,8 +295,9 @@ float3 Fo4HdrEvaluateFitWorkflow(float3 rgb, Fo4HdrBasecurveConstants basecurve)
         rgb = rgb * (1.0f - factor) + luminance * factor;
     }
     [branch]
-    if (basecurve.stage.x != 0.0f || basecurve.highlights.x != 0.0f)
+    if (basecurve.stage.x != 0.0f || basecurve.gamut[0].w > 0.0f || basecurve.highlights.x != 0.0f)
         rgb = Fo4HdrBasecurveJzazbzStage(rgb, basecurve, maskScale, true);
+    rgb = Fo4HdrBasecurveCompressDistances(rgb, basecurve);
     return Fo4HdrBasecurveClip(Fo4HdrBasecurveBoostRedAndBlue(rgb, basecurve, maskScale), curve.x);
 }
 
@@ -322,7 +348,9 @@ float3 Fo4HdrEvaluateCinematicDrt(float3 rgb, Fo4HdrBasecurveConstants basecurve
         picture = picture * (1.0f - factor) + factor;
     }
     [branch]
-    if (basecurve.highlights.x != 0.0f) picture = Fo4HdrBasecurveJzazbzStage(picture, basecurve, 1.0f, false);
+    if (basecurve.gamut[0].w > 0.0f || basecurve.highlights.x != 0.0f)
+        picture = Fo4HdrBasecurveJzazbzStage(picture, basecurve, 1.0f, false);
+    picture = Fo4HdrBasecurveCompressDistances(picture, basecurve);
     return Fo4HdrBasecurveClip(Fo4HdrBasecurveBoostRedAndBlue(picture, basecurve, 1.0f), 1.0f);
 }
 

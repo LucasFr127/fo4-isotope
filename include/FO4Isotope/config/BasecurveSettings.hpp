@@ -37,6 +37,7 @@ inline constexpr double kMaximumBasecurveHighlightRollOffPercent{100.0};
 inline constexpr double kMaximumBasecurveShadowCorrectionPercent{75.0};
 inline constexpr double kMaximumBasecurveContrastPercent{100.0};
 inline constexpr double kMaximumBasecurveHighlightGainPercent{75.0};
+inline constexpr double kMaximumBasecurveGamutPercent{100.0};
 inline constexpr double kMinimumBasecurveHdrHeadroomEv{0.5};
 inline constexpr double kMaximumBasecurveHdrHeadroomEv{4.0};
 
@@ -54,6 +55,15 @@ struct BasecurveParameters
     // Upstream shows its brilliance power p as (p - 1) x 400%.
     double contrastPercent{};
     double highlightGainPercent{};
+    // The gamut compression's strength, and its thresholds and limits for colors low in
+    // red (cyan), green (magenta) and blue (yellow), upstream's defaults.
+    double gamutCompressionPercent{};
+    double cyanThresholdPercent{15.0};
+    double magentaThresholdPercent{15.0};
+    double yellowThresholdPercent{15.0};
+    double cyanLimitPercent{20.0};
+    double magentaLimitPercent{30.0};
+    double yellowLimitPercent{20.0};
     // The HDR expansion's headroom, HDR only: the display's own while hdrHeadroomAuto
     // is on, else hdrHeadroomEv.
     bool hdrHeadroomAuto{true};

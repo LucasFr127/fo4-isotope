@@ -1068,6 +1068,7 @@ void BuildGlobalToneMappingPage(SettingsPageBuilder& page)
     AddSpektrafilmHeadroom(page);
     AddFlimSettings(page);
     AddSpektrafilmSections(page);
+    AddBasecurveSections(page);
     AddDcfSections(page);
 }
 

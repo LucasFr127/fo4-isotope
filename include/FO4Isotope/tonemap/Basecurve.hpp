@@ -47,7 +47,7 @@ inline constexpr std::size_t kBasecurveGainRegisters{64};
 inline constexpr double kCinematicGainLowEv{0.0};
 inline constexpr double kCinematicGainHighEv{16.0};
 
-// What the shaders read for a base curve workflow (BasecurveConstants.hlsli), 77
+// What the shaders read for a base curve workflow (BasecurveConstants.hlsli), 79
 // registers.
 struct BasecurveShaderConstants
 {
@@ -70,6 +70,9 @@ struct BasecurveShaderConstants
     std::array<std::array<float, 4>, kBasecurveGainRegisters> gain{};
     // Saturation Boost; the other lanes are free.
     std::array<float, 4> saturation{};
+    // Gamut Compression's distance thresholds for red, green and blue and its strength,
+    // then its curve's scales for the same channels.
+    std::array<std::array<float, 4>, 2> gamut{};
 
     bool operator==(const BasecurveShaderConstants&) const = default;
 };

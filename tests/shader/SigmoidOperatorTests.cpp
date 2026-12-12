@@ -41,7 +41,7 @@ struct SigmoidBatchConstants
     DcfShaderConstants dcf{};
     BasecurveShaderConstants basecurve{};
 };
-static_assert(sizeof(SigmoidBatchConstants) == 2800);
+static_assert(sizeof(SigmoidBatchConstants) == 2832);
 // The harness's b13 mirror keeps production's sigmoid lanes.
 static_assert(sizeof(ToneMapConstants) == sizeof(OperatorConstants));
 static_assert(offsetof(ToneMapConstants, sigmoidCurve0) == offsetof(OperatorConstants, sigmoidCurve0));

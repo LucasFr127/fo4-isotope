@@ -697,6 +697,18 @@ constexpr SettingKey kSettingKeys[]{
         -kMaximumBasecurveHighlightHueSatPercent, kMaximumBasecurveHighlightHueSatPercent),
     FO4HDR_BASECURVE_NUMBER("HighlightRollOff", highlightRollOffPercent, shared, 0.0,
         kMaximumBasecurveHighlightRollOffPercent),
+    {"BaseCurve", "GamutCompression", SettingField::basecurveNumber, SettingProfile::shared,
+        "# GamutCompression, CyanThreshold, MagentaThreshold, YellowThreshold, CyanLimit,\n"
+        "# MagentaLimit and YellowLimit: 0 to 100 percent; the thresholds and limits act on colors\n"
+        "# low in red (cyan), green (magenta) and blue (yellow).",
+        nullptr, {}, {}, {}, {}, {}, &BasecurveParameters::gamutCompressionPercent, {},
+        {0.0, kMaximumBasecurveGamutPercent}},
+    FO4HDR_BASECURVE_NUMBER("CyanThreshold", cyanThresholdPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
+    FO4HDR_BASECURVE_NUMBER("MagentaThreshold", magentaThresholdPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
+    FO4HDR_BASECURVE_NUMBER("YellowThreshold", yellowThresholdPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
+    FO4HDR_BASECURVE_NUMBER("CyanLimit", cyanLimitPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
+    FO4HDR_BASECURVE_NUMBER("MagentaLimit", magentaLimitPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
+    FO4HDR_BASECURVE_NUMBER("YellowLimit", yellowLimitPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
     {"BaseCurve", "HdrHeadroomAuto", SettingField::basecurveHdrHeadroomAuto, SettingProfile::hdr,
         "# HdrHeadroomAuto, HDR only, Cinematic DRT: 1 sets the headroom from Peak Brightness;\n"
         "# HdrHeadroomEV: 0.5 to 4 stops over its 100-nit SDR white."},

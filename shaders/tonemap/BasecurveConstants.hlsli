@@ -3,7 +3,7 @@
 #define FO4ISOTOPE_BASECURVE_CONSTANTS_HLSLI
 
 // A base curve workflow's constants as the CPU folds them (BasecurveShaderConstants in
-// include/FO4Isotope/tonemap/Basecurve.hpp), 77 registers.
+// include/FO4Isotope/tonemap/Basecurve.hpp), 79 registers.
 struct Fo4HdrBasecurveConstants
 {
     // The look's rows, blended by Look Intensity, from linear Rec.709 scene RGB to the
@@ -26,6 +26,9 @@ struct Fo4HdrBasecurveConstants
     float4 gain[64];
     // Saturation Boost; the other lanes are free.
     float4 saturation;
+    // Gamut Compression's distance thresholds for red, green and blue and its strength,
+    // then its curve's scales for the same channels.
+    float4 gamut[2];
 };
 
 #endif

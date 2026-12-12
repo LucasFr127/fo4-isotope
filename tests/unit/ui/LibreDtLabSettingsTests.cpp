@@ -55,6 +55,14 @@ void CheckFreeRows(const TestPage& page, const Ids& ids)
     return rows;
 }
 
+// The base curve's Gamut section, upstream's without its purity boost, which all three
+// workflows show.
+[[nodiscard]] Ids BasecurveGamutRows()
+{
+    return Prefixed("base-curve-", {"gamut-compression", "cyan-threshold", "magenta-threshold", "yellow-threshold",
+        "cyan-limit", "magenta-limit", "yellow-limit"});
+}
+
 // Method lists the four.
 void CheckMethodOptions(const TestPage& page)
 {
@@ -63,13 +71,16 @@ void CheckMethodOptions(const TestPage& page)
         FO4HDR_CHECK(std::ranges::find(options, value, &dmui::ChoiceSettingOption::value) != options.end());
 }
 
-// While a base curve workflow is selected, the shared Look and settings rows show, Look
-// Intensity first while a look other than Neutral is selected, as upstream's look opacity.
+// While a base curve workflow is selected, the shared Look, settings and Gamut rows show,
+// Look Intensity first while a look other than Neutral is selected, as upstream's look
+// opacity.
 void CheckWorkflowRows(TestPage& page, ProductionToneMapperAlgorithm algorithm, bool sdr)
 {
     page.draft.productionAlgorithm = algorithm;
     auto rows = BasecurveRows(algorithm == cinematicDrt, sdr);
     FO4HDR_CHECK(page.RowIds("tone-mapper-settings") == rows);
+    FO4HDR_CHECK(page.RowIds("base-curve-gamut") == BasecurveGamutRows());
+    CheckFreeRows(page, BasecurveGamutRows());
     auto& look = page.draft.toneMapperParameters.baseCurve.look;
     look = BasecurveLook::soft;
     rows.insert(rows.begin(), "base-curve-look-intensity");
@@ -116,6 +127,7 @@ void TestBasecurveRows()
     {
         TestPage page(BuildGlobalToneMappingPage, sdr);
         CheckMethodOptions(page);
+        FO4HDR_CHECK(page.RowIds("base-curve-gamut").empty());
         for (const auto algorithm : {kinematic, dynamic, cinematicDrt}) CheckWorkflowRows(page, algorithm, sdr);
         CheckWorkflowDescriptions(page);
     }
@@ -162,6 +174,7 @@ void CheckDcfRows(bool sdr)
     TestPage page(BuildGlobalToneMappingPage, sdr);
     for (const auto* group : {"3dcf-curve", "3dcf-color", "3dcf-gamut"}) FO4HDR_CHECK(page.RowIds(group).empty());
     page.draft.productionAlgorithm = dcf;
+    FO4HDR_CHECK(page.RowIds("base-curve-gamut").empty());
     FO4HDR_CHECK(LookCount(page, "3dcf-look") == kDcfLookCount);
     auto& look = page.draft.toneMapperParameters.dcf.look;
     const auto withoutLookIntensity = Prefixed("3dcf-", {"contrast", "curve-peak", "highlight-roll-off"});
@@ -202,6 +215,8 @@ void CheckResetAll(bool sdr)
     page.draft.productionAlgorithm = dynamic;
     parameters.baseCurve.look = BasecurveLook::soft;
     parameters.baseCurve.shadowCorrectionPercent = 10.0;
+    parameters.baseCurve.gamutCompressionPercent = 50.0;
+    parameters.baseCurve.magentaLimitPercent = 60.0;
     parameters.dcf.contrastPercent = 30.0;
     OperatorWeatherResponse(page.draft, dynamic) = !sdr;
     FO4HDR_CHECK(OperatorWeatherResponse(page.draft, kinematic) == !sdr);

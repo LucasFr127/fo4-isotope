@@ -155,7 +155,7 @@ void TestReleasedConfigurationUpgrade()
     // 27 keys in both profiles and its two HDR Headroom keys in HDR, Sigmoid's
     // 13 keys and its four looks' 12 each in both profiles, flim's 40 keys in
     // HDR and 38 in SDR and its two looks' 39 and 37, libre-dt-lab's tone
-    // mappers' 26 keys in each profile, Local Tone Mapping's 7 keys in both
+    // mappers' 33 keys in each profile, Local Tone Mapping's 7 keys in both
     // profiles, [Precision] Dithering, Color Handling's 3 keys in both profiles and
     // Distance Blur Strength in both profiles.
     // Every released INI also has ContrastLookStrength and ColorResponse, now
@@ -167,7 +167,7 @@ void TestReleasedConfigurationUpgrade()
     auto upgradeRepairs = RepairCounts{};
     upgradeRepairs[static_cast<std::size_t>(added)] =
         2 + 2 + 2 + 11 + 8 + 44 + 6 + 7 + 2 + 6 * 9 + 2 * 27 + 2 + 2 * 13 + 2 * 4 * 12 + 40 + 38 + 2 * (39 + 37) +
-        2 * 26 + 2 * 7 + 1 + 2 * 3 + 2;
+        2 * 33 + 2 * 7 + 1 + 2 * 3 + 2;
     upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4 + 7 + 2;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =

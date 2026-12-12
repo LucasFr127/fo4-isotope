@@ -64,6 +64,13 @@ constexpr double kOracleTolerance{4e-6};
     workflow.highlightHueSatPercent = Percent(source.highlightHueSat);
     workflow.highlightRollOffPercent = Percent(source.highlightRollOff);
     workflow.saturationBoostPercent = Percent(source.saturationBoost);
+    workflow.gamutCompressionPercent = Percent(source.gamutStrength);
+    workflow.cyanThresholdPercent = Percent(source.gamutThreshold[0]);
+    workflow.magentaThresholdPercent = Percent(source.gamutThreshold[1]);
+    workflow.yellowThresholdPercent = Percent(source.gamutThreshold[2]);
+    workflow.cyanLimitPercent = Percent(source.gamutLimit[0]);
+    workflow.magentaLimitPercent = Percent(source.gamutLimit[1]);
+    workflow.yellowLimitPercent = Percent(source.gamutLimit[2]);
     return parameters;
 }
 

@@ -108,20 +108,20 @@ struct alignas(16) OperatorConstants
     // The base curve workflows' per-pixel constants, with Kinematic's and Dynamic's HDR
     // tone scale and Cinematic DRT's HDR gain table, while one is the operator.
     BasecurveShaderConstants basecurve{};
-    // c201: Color Handling's method, Amount 0 to 1, Path to White's crosstalk exponent, and
+    // c203: Color Handling's method, Amount 0 to 1, Path to White's crosstalk exponent, and
     // 1 while Path to White is at 0%, where it fades nothing.
     std::uint32_t colorHandlingMethod{};
     float colorHandlingAmount{1.0F};
     float colorHandlingCrosstalk{1.0F};
     std::uint32_t colorHandlingPathToWhiteOff{};
-    // c202: Distance Blur Strength less 100%, as a fraction, which the distance-blur
+    // c204: Distance Blur Strength less 100%, as a fraction, which the distance-blur
     // replacement scales its blend by; 0, as in a zero buffer, keeps the game's own.
     float distanceBlurChange{};
     std::array<float, 3> distanceBlurReserved{};
 };
-static_assert(sizeof(OperatorConstants) == 3248);
-static_assert(offsetof(OperatorConstants, colorHandlingMethod) == 3216);
-static_assert(offsetof(OperatorConstants, distanceBlurChange) == 3232);
+static_assert(sizeof(OperatorConstants) == 3280);
+static_assert(offsetof(OperatorConstants, colorHandlingMethod) == 3248);
+static_assert(offsetof(OperatorConstants, distanceBlurChange) == 3264);
 static_assert(offsetof(OperatorConstants, bloomStrength) == 32);
 static_assert(offsetof(OperatorConstants, shadowsEv) == 48);
 static_assert(offsetof(OperatorConstants, blacksStrength) == 60);
@@ -170,7 +170,7 @@ static_assert(sizeof(FlimShaderConstants) == 1280);
 static_assert(offsetof(OperatorConstants, dcf) == 1856);
 static_assert(sizeof(DcfShaderConstants) == 128);
 static_assert(offsetof(OperatorConstants, basecurve) == 1984);
-static_assert(sizeof(BasecurveShaderConstants) == 1232);
+static_assert(sizeof(BasecurveShaderConstants) == 1264);
 static_assert(static_cast<std::uint32_t>(SaturationMethod::perceptual) == 1U);
 // b13 publishes ColorGradingCurve directly; GradeTransfer.hlsli uses these values.
 static_assert(static_cast<std::uint32_t>(ColorGradingCurve::gamma22) == 0U);

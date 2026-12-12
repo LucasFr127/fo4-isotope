@@ -568,6 +568,13 @@ bool ValidateBasecurveParameters(const ToneMapperParameters& values) noexcept
             kMaximumBasecurveContrastPercent},
         Range{&BasecurveParameters::highlightGainPercent, -kMaximumBasecurveHighlightGainPercent,
             kMaximumBasecurveHighlightGainPercent},
+        Range{&BasecurveParameters::gamutCompressionPercent, 0.0, kMaximumBasecurveGamutPercent},
+        Range{&BasecurveParameters::cyanThresholdPercent, 0.0, kMaximumBasecurveGamutPercent},
+        Range{&BasecurveParameters::magentaThresholdPercent, 0.0, kMaximumBasecurveGamutPercent},
+        Range{&BasecurveParameters::yellowThresholdPercent, 0.0, kMaximumBasecurveGamutPercent},
+        Range{&BasecurveParameters::cyanLimitPercent, 0.0, kMaximumBasecurveGamutPercent},
+        Range{&BasecurveParameters::magentaLimitPercent, 0.0, kMaximumBasecurveGamutPercent},
+        Range{&BasecurveParameters::yellowLimitPercent, 0.0, kMaximumBasecurveGamutPercent},
         Range{&BasecurveParameters::hdrHeadroomEv, kMinimumBasecurveHdrHeadroomEv, kMaximumBasecurveHdrHeadroomEv}};
     const auto& parameters = values.baseCurve;
     return static_cast<std::size_t>(parameters.look) < kBasecurveLookCount &&

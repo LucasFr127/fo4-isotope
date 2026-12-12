@@ -46,7 +46,7 @@ struct BatchConstants
     DcfShaderConstants dcf{};
     BasecurveShaderConstants basecurve{};
 };
-static_assert(sizeof(BatchConstants) == 2800);
+static_assert(sizeof(BatchConstants) == 2832);
 // The harness's b13 mirror keeps production's lanes.
 static_assert(offsetof(ToneMapConstants, dcf) == offsetof(OperatorConstants, dcf));
 static_assert(offsetof(ToneMapConstants, basecurve) == offsetof(OperatorConstants, basecurve));
@@ -121,19 +121,33 @@ struct OperatorCase
     ToneMapperParameters parameters;
     // The bound's shares of each channel and of white. The JzAzBz stage's powers of 134
     // and 6.28 raise float rounding: to 6e-4 and 1e-4 in Cinematic DRT, where the stage
-    // runs for Highlight Hue/Sat, and to 2e-3 and 2e-4 in Kinematic and Dynamic, where it
-    // always runs and upstream's final clip amplifies it near white, twice that with
-    // Saturation Boost +100%. Upstream's own float build differs from its double build by
-    // up to 2e-3 of white there.
+    // runs for Gamut Compression and Highlight Hue/Sat, and to 2e-3 and 2e-4 in Kinematic
+    // and Dynamic, where it always runs and upstream's final clip amplifies it near white,
+    // twice that with Saturation Boost +100%. Upstream's own float build differs from its
+    // double build by up to 2e-3 of white there.
     double relative{1e-4};
     double absolute{1e-5};
 };
 
-// Kinematic's or Dynamic's look and the base curve settings' ends.
-[[nodiscard]] std::array<OperatorCase, 7> FitCases() noexcept
+// Gamut Compression at 100% with the cyan, magenta and yellow thresholds and limits.
+void SetGamut(BasecurveParameters& parameters, const std::array<double, 3>& thresholds,
+    const std::array<double, 3>& limits) noexcept
 {
-    std::array<OperatorCase, 7> cases{{{"defaults", {}}, {"look blue sky", {}}, {"shadows lifted", {}},
-        {"shadows deepened", {}}, {"hue/sat high", {}}, {"hue/sat low", {}}, {"roll-off", {}}}};
+    parameters.gamutCompressionPercent = kMaximumBasecurveGamutPercent;
+    parameters.cyanThresholdPercent = thresholds[0];
+    parameters.magentaThresholdPercent = thresholds[1];
+    parameters.yellowThresholdPercent = thresholds[2];
+    parameters.cyanLimitPercent = limits[0];
+    parameters.magentaLimitPercent = limits[1];
+    parameters.yellowLimitPercent = limits[2];
+}
+
+// Kinematic's or Dynamic's look and the base curve settings' ends.
+[[nodiscard]] std::array<OperatorCase, 9> FitCases() noexcept
+{
+    std::array<OperatorCase, 9> cases{{{"defaults", {}}, {"look blue sky", {}}, {"shadows lifted", {}},
+        {"shadows deepened", {}}, {"hue/sat high", {}}, {"hue/sat low", {}}, {"roll-off", {}},
+        {"gamut per channel", {}}, {"gamut ends", {}}}};
     auto workflow = [&cases](std::size_t index) -> BasecurveParameters& { return cases[index].parameters.baseCurve; };
     workflow(1).look = BasecurveLook::blueSky;
     workflow(1).lookIntensityPercent = 60.0;
@@ -148,6 +162,8 @@ struct OperatorCase
     workflow(5).highlightHueSatPercent = -kMaximumBasecurveHighlightHueSatPercent;
     workflow(6).highlightRollOffPercent = kMaximumBasecurveHighlightRollOffPercent;
     workflow(6).saturationBoostPercent = kMaximumBasecurveSaturationBoostPercent;
+    SetGamut(workflow(7), {40.0, 30.0, 50.0}, {60.0, 80.0, 40.0});
+    SetGamut(workflow(8), {100.0, 100.0, 100.0}, {});
     for (auto& test : cases)
     {
         test.relative = 2e-3;
@@ -161,11 +177,11 @@ struct OperatorCase
 }
 
 // Cinematic DRT's looks, its settings' ends and a manual headroom past the display's.
-[[nodiscard]] std::array<OperatorCase, 9> CinematicCases() noexcept
+[[nodiscard]] std::array<OperatorCase, 10> CinematicCases() noexcept
 {
-    std::array<OperatorCase, 9> cases{{{"defaults", {}}, {"look soft", {}}, {"contrast high", {}},
+    std::array<OperatorCase, 10> cases{{{"defaults", {}}, {"look soft", {}}, {"contrast high", {}},
         {"contrast low", {}}, {"gain ends", {}}, {"hue/sat high", {}}, {"hue/sat low", {}}, {"roll-off", {}},
-        {"headroom 4 EV", {}}}};
+        {"headroom 4 EV", {}}, {"gamut per channel", {}}}};
     auto workflow = [&cases](std::size_t index) -> BasecurveParameters& { return cases[index].parameters.baseCurve; };
     workflow(1).look = BasecurveLook::soft;
     workflow(1).lookIntensityPercent = 60.0;
@@ -177,7 +193,8 @@ struct OperatorCase
     workflow(4).saturationBalancePercent = -kMaximumBasecurveSaturationBalancePercent;
     workflow(5).highlightHueSatPercent = kMaximumBasecurveHighlightHueSatPercent;
     workflow(6).highlightHueSatPercent = -kMaximumBasecurveHighlightHueSatPercent;
-    for (const std::size_t index : {5U, 6U})
+    SetGamut(workflow(9), {40.0, 30.0, 50.0}, {60.0, 80.0, 40.0});
+    for (const std::size_t index : {5U, 6U, 9U})
     {
         cases[index].relative = 6e-4;
         cases[index].absolute = 1e-4;
