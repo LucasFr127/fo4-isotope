@@ -127,8 +127,11 @@ void TestExpectedDefaultConfiguration()
     FO4HDR_CHECK(HasIniLine(expected, "ColorGradingMethod=RgbRatio"));
     for (const auto* former : {"Radial", "NativeReference", "ColorResponse",
              "ContrastLookStrength", "VanillaGradeLuminanceStrength", "VanillaGradeColorStrength",
-             "[Interface]", "SelectiveColor", "\nAmount=", "ToneMapper]", "[Performance]"})
+             "[Interface]", "SelectiveColor", "ToneMapper]", "[Performance]"})
         FO4HDR_CHECK(!expected.contains(former));
+    // Per Hue's former Amount is its Strength; Color Handling's Amount is its own.
+    for (const auto* section : {"PerHue", "SdrPerHue"})
+        FO4HDR_CHECK(!IniSection(expected, section).contains("Amount="));
 }
 
 // The INIs that 1.3.0 to 1.3.2 shipped upgrade to the expected default, keeping their values.
@@ -146,7 +149,7 @@ void TestReleasedConfigurationUpgrade()
     // 13 keys and its four looks' 12 each in both profiles, flim's 40 keys in
     // HDR and 38 in SDR and its two looks' 39 and 37, libre-dt-lab's tone
     // mappers' 36 keys in HDR and 38 in SDR, Local Tone Mapping's 7 keys in both
-    // profiles, [Precision] Dithering and Color Mode's 3 keys in both profiles.
+    // profiles, [Precision] Dithering and Color Handling's 3 keys in both profiles.
     // Every released INI also has ContrastLookStrength and ColorResponse, now
     // LookIntensity and Purity, Selective Color's 23 keys, now Per Hue's, and
     // VanillaColorGradingStrength, now both Grade keys, in both profiles, and
@@ -569,7 +572,8 @@ void TestFormerPerHueNames()
     FO4HDR_CHECK(HasIniLine(IniSection(former.text, "PerHue"), "Strength=40"));
     FO4HDR_CHECK(HasIniLine(IniSection(former.text, "SdrPerHue"), "Strength=30"));
     FO4HDR_CHECK(!former.text.contains("SelectiveColor"));
-    FO4HDR_CHECK(!former.text.contains("\nAmount="));
+    FO4HDR_CHECK(!IniSection(former.text, "PerHue").contains("Amount=") &&
+        !IniSection(former.text, "SdrPerHue").contains("Amount="));
     constexpr std::string_view both = "[PerHue]\nStrength=60\n[SelectiveColor]\nAmount=40\n";
     FO4HDR_CHECK(ParseWith(both).value.perHue.strengthPercent == 60.0);
     FO4HDR_CHECK(ExtraRepairs(both, dropped) == 1);
@@ -1028,42 +1032,16 @@ void TestConfigurationOperatorRepairs()
 void TestConfigurationRangeRepairs()
 {
     const auto extended = ParsePluginConfiguration(ExtendedProductionConfiguration());
-    for (const auto keyValue : {
-             "VideoWhiteNits=79",
-             "Contrast=-101",
-             "ShadowContrast=-101",
-             "HighlightContrast=101",
-             "ContrastMidpointEV=nan",
-             "ContrastMidpointEV=3.01",
-             "ColorBoost=101",
-             "Density=-1",
-             "DensityRange=101",
-             "SplitToneShadowHue=361",
-             "SplitToneHighlightStrength=nan",
-             "SplitToneBalance=-101",
-             "SplitToneSmoothness=101",
-             "OffsetRed=0.021",
-             "PowerGreen=2.5",
-             "SlopeBlue=nan",
-             "Blacks=101",
-             "Blacks=nan",
-             "Highlights=101",
-             "Shadows=nan",
-             "Saturation=201",
-             "Temperature=-101",
-             "Tint=101",
-             "VanillaColorGradingLuminance=101",
-             "VanillaColorGradingColor=-1",
-             "FallbackGradeLuminance=-1",
-             "FallbackGradeColor=nan",
-             "HueRange=101",
-             "SaturationMask=nan",
-             "ValueMask=-101",
-             "BloomStrength=-1",
-             "BloomStrength=100.01",
-             "MiddleGrayNits=25.1",
-             "ShadowToe=nan",
-             "DisplayPeakNits=1e70"})
+    for (const auto keyValue : {"VideoWhiteNits=79", "Contrast=-101", "ShadowContrast=-101",
+             "HighlightContrast=101", "ContrastMidpointEV=nan", "ContrastMidpointEV=3.01",
+             "ColorBoost=101", "Density=-1", "DensityRange=101", "SplitToneShadowHue=361",
+             "SplitToneHighlightStrength=nan", "SplitToneBalance=-101", "SplitToneSmoothness=101",
+             "OffsetRed=0.021", "PowerGreen=2.5", "SlopeBlue=nan", "Blacks=101", "Blacks=nan",
+             "Highlights=101", "Shadows=nan", "Saturation=201", "Temperature=-101", "Tint=101",
+             "VanillaColorGradingLuminance=101", "VanillaColorGradingColor=-1",
+             "FallbackGradeLuminance=-1", "FallbackGradeColor=nan", "HueRange=101",
+             "SaturationMask=nan", "ValueMask=-101", "BloomStrength=-1", "BloomStrength=100.01",
+             "MiddleGrayNits=25.1", "ShadowToe=nan", "DisplayPeakNits=1e70"})
     {
         auto text = ExtendedProductionConfiguration();
         const std::string_view replacement{keyValue};

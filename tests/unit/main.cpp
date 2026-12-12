@@ -28,7 +28,8 @@ void RunHdrSettingsTests()
     TestSettingsPages();
     TestLibreDtLabSettingsPages();
     TestLocalToneMappingPage();
-    TestColorModeRows();
+    TestColorHandlingPage();
+    TestChoiceOrder();
     TestConfigurationValues();
     TestConfigurationRepairs();
     TestSettingsPersistenceRewrite();
@@ -53,7 +54,7 @@ void RunHdrSettingsTests()
     TestFlimLookConfiguration();
     TestFlimLookSettings();
     TestLocalToneMappingConfiguration();
-    TestColorModeConfiguration();
+    TestColorHandlingConfiguration();
     TestSettingKeysOwnTheirValues();
     TestRenamedSectionsLoad();
 }

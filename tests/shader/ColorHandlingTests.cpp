@@ -71,7 +71,7 @@ Row Draw(const GradeSite& site, const std::array<Float4, kWidth>& colors, const 
         samplers.data(), 8, &view, 1});
     context.CopyResource(output.staging.Get(), output.texture.Get());
     D3D11_MAPPED_SUBRESOURCE mapped{};
-    CheckHresult(context.Map(output.staging.Get(), 0, D3D11_MAP_READ, 0, &mapped), "Map color mode output");
+    CheckHresult(context.Map(output.staging.Get(), 0, D3D11_MAP_READ, 0, &mapped), "Map color handling output");
     const auto* values = static_cast<const Float4*>(mapped.pData);
     Row row{};
     for (std::size_t index = 0; index < kWidth; ++index)
@@ -81,7 +81,7 @@ Row Draw(const GradeSite& site, const std::array<Float4, kWidth>& colors, const 
     return row;
 }
 
-// HDR b13 for one operator at the test peak: no grade, neutral controls, Color Mode off.
+// HDR b13 for one operator at the test peak: no grade, neutral controls, Color Handling off.
 OperatorConstants SiteConstants(ProductionToneMapperAlgorithm algorithm)
 {
     using enum ProductionToneMapperAlgorithm;
@@ -118,7 +118,7 @@ OperatorConstants SiteConstants(ProductionToneMapperAlgorithm algorithm)
 
 [[nodiscard]] double Maximum(const Rgb& color) { return std::max({color[0], color[1], color[2]}); }
 
-// The colors Color Mode maps: a positive largest channel and luminance.
+// The colors Color Handling maps: a positive largest channel and luminance.
 [[nodiscard]] bool Usable(const Rgb& color) { return Maximum(color) > 0.0 && Luminance(color) > 0.0; }
 
 [[nodiscard]] bool Near(double actual, double expected, double relative)
@@ -126,21 +126,21 @@ OperatorConstants SiteConstants(ProductionToneMapperAlgorithm algorithm)
     return std::isfinite(actual) && std::abs(actual - expected) <= 1.0e-3 + relative * std::abs(expected);
 }
 
-struct ModeCase
+struct MethodCase
 {
-    ColorMode mode;
+    ColorHandlingMethod method;
     float amount;
     float pathToWhitePercent;
 };
 
 // The operator's response to gray at each color's level, read from the same program.
-Row GrayResponse(const GradeSite& site, const OperatorConstants& plain, ColorMode mode)
+Row GrayResponse(const GradeSite& site, const OperatorConstants& plain, ColorHandlingMethod method)
 {
     std::array<Float4, kWidth> grays{};
     for (std::size_t index = 0; index < kWidth; ++index)
     {
         const auto color = Bt2020(kColors[index]);
-        const auto level = static_cast<float>(mode == ColorMode::maxRgb ? Maximum(color) : Luminance(color));
+        const auto level = static_cast<float>(method == ColorHandlingMethod::maxRgb ? Maximum(color) : Luminance(color));
         grays[index] = {level, level, level, 1.0F};
     }
     return Draw(site, grays, plain);
@@ -175,14 +175,14 @@ void CheckMaxRgbPixel(const PixelCheck& pixel, const Rgb& result, const Rgb& gra
     }
 }
 
-void CheckMaxRgb(const Row& result, const Row& gray, const ModeCase& mode, const char* name)
+void CheckMaxRgb(const Row& result, const Row& gray, const MethodCase& test, const char* name)
 {
-    const auto crosstalk = PathToWhiteExponent(mode.pathToWhitePercent);
+    const auto crosstalk = PathToWhiteExponent(test.pathToWhitePercent);
     for (std::size_t index = 0; index < kWidth; ++index)
     {
         if (!Usable(Bt2020(kColors[index]))) continue;
         const auto mapped = std::clamp(Maximum(gray[index]) / kPeak, 0.0, 1.0);
-        const auto white = mode.pathToWhitePercent <= 0.0F ? 0.0 : std::pow(mapped, crosstalk);
+        const auto white = test.pathToWhitePercent <= 0.0F ? 0.0 : std::pow(mapped, crosstalk);
         CheckMaxRgbPixel({name, index}, result[index], gray[index], white);
     }
 }
@@ -202,7 +202,7 @@ void CheckLuminancePixel(const PixelCheck& pixel, const Rgb& result, const Rgb& 
         FO4HDR_WARP_CHECK(Near(result[channel], ratio[channel] * target / Luminance(ratio), 2.0e-3));
 }
 
-void CheckLuminanceModes(const Row& result, const Row& gray, const char* name)
+void CheckLuminanceMethods(const Row& result, const Row& gray, const char* name)
 {
     for (std::size_t index = 0; index < kWidth; ++index)
         if (Usable(Bt2020(kColors[index]))) CheckLuminancePixel({name, index}, result[index], gray[index]);
@@ -218,34 +218,34 @@ void CheckBounds(const Row& result, const Row& own, const Row& gray)
             const auto tint = luminance > 0.0 ? std::max(1.0, Maximum(gray[index]) / luminance) : 1.0;
             FO4HDR_WARP_CHECK(std::isfinite(result[index][channel]) && result[index][channel] >= -1.0e-3);
             FO4HDR_WARP_CHECK(result[index][channel] <= double{kPeak} * tint * 1.001);
-            // Black, which no mode maps, and gray, whose response the modes keep, match the operator.
+            // Black, which no method maps, and gray, whose response the methods keep, match the operator.
             if (index == 0 || index == 6)
                 FO4HDR_WARP_CHECK(Near(result[index][channel], own[index][channel], 2.0e-4));
         }
 }
 
-void VerifyColorModes(const GradeSite& site, ProductionToneMapperAlgorithm algorithm, const char* name)
+void VerifyColorHandlingMethods(const GradeSite& site, ProductionToneMapperAlgorithm algorithm, const char* name)
 {
     const auto plain = SiteConstants(algorithm);
     const auto own = Draw(site, kColors, plain);
-    // A selected mode at zero Amount, which the lanes never send, still leaves the operator alone.
+    // A selected method at zero Amount, which the lanes never send, still leaves the operator alone.
     auto zero = plain;
-    zero.colorMode = 1U;
-    zero.colorModeAmount = 0.0F;
+    zero.colorHandlingMethod = 1U;
+    zero.colorHandlingAmount = 0.0F;
     FO4HDR_WARP_CHECK(Draw(site, kColors, zero) == own);
-    for (const auto& mode : {ModeCase{ColorMode::maxRgb, 100.0F, 25.0F}, ModeCase{ColorMode::maxRgb, 100.0F, 0.0F},
-             ModeCase{ColorMode::maxRgb, 100.0F, 100.0F}, ModeCase{ColorMode::evils, 100.0F, 25.0F},
-             ModeCase{ColorMode::lpm, 100.0F, 25.0F}})
+    for (const auto& test : {MethodCase{ColorHandlingMethod::maxRgb, 100.0F, 25.0F},
+             MethodCase{ColorHandlingMethod::maxRgb, 100.0F, 0.0F}, MethodCase{ColorHandlingMethod::maxRgb, 100.0F, 100.0F},
+             MethodCase{ColorHandlingMethod::evils, 100.0F, 25.0F}, MethodCase{ColorHandlingMethod::lpm, 100.0F, 25.0F}})
     {
         auto constants = plain;
-        SetColorModeLanes({mode.mode, mode.amount, mode.pathToWhitePercent}, constants);
+        SetColorHandlingLanes({test.method, test.amount, test.pathToWhitePercent}, constants);
         const auto result = Draw(site, kColors, constants);
-        const auto gray = GrayResponse(site, plain, mode.mode);
-        if (mode.mode == ColorMode::maxRgb) CheckMaxRgb(result, gray, mode, name);
-        else CheckLuminanceModes(result, gray, name);
+        const auto gray = GrayResponse(site, plain, test.method);
+        if (test.method == ColorHandlingMethod::maxRgb) CheckMaxRgb(result, gray, test, name);
+        else CheckLuminanceMethods(result, gray, name);
         CheckBounds(result, own, gray);
-        // Half the Amount lands halfway between the operator's own color and the mode's.
-        SetColorModeLanes({mode.mode, 50.0, mode.pathToWhitePercent}, constants);
+        // Half the Amount lands halfway between the operator's own color and the method's.
+        SetColorHandlingLanes({test.method, 50.0, test.pathToWhitePercent}, constants);
         const auto half = Draw(site, kColors, constants);
         for (std::size_t index = 0; index < kWidth; ++index)
             for (std::size_t channel = 0; channel < 3; ++channel)
@@ -254,14 +254,14 @@ void VerifyColorModes(const GradeSite& site, ProductionToneMapperAlgorithm algor
     }
     // LPM's crosstalk turns an over-exposed red toward yellow before it brightens blue.
     auto lpm = plain;
-    SetColorModeLanes({ColorMode::lpm, 100.0, 25.0}, lpm);
+    SetColorHandlingLanes({ColorHandlingMethod::lpm, 100.0, 25.0}, lpm);
     const auto brightRed = Draw(site, kColors, lpm)[1];
     FO4HDR_WARP_CHECK(brightRed[1] > brightRed[2]);
 }
 
 }  // namespace
 
-void VerifyColorModeSites(Device& device)
+void VerifyColorHandlingSites(Device& device)
 {
     auto& gpu = *device.device.Get();
     const auto vertexShader = CreateVertexShader(gpu, generated::test::kFullscreenVs);
@@ -275,9 +275,9 @@ void VerifyColorModeSites(Device& device)
         const auto table = CreateOperatorLut(gpu, algorithm, kPeak);
         constexpr std::array names{"ACES2", "AgX", "GT7", "", "OpenDRT", "spektrafilm", "Sigmoid", "flim"};
         const auto* name = names[static_cast<std::size_t>(algorithm)];
-        VerifyColorModes({device, vertexShader.Get(), lut.Get(), pointSampler.Get(), lutSampler.Get(),
+        VerifyColorHandlingMethods({device, vertexShader.Get(), lut.Get(), pointSampler.Get(), lutSampler.Get(),
             table.srv.Get()}, algorithm, name);
-        VerifyColorModes({device, vertexShader.Get(), affine.Get(), pointSampler.Get(), lutSampler.Get(),
+        VerifyColorHandlingMethods({device, vertexShader.Get(), affine.Get(), pointSampler.Get(), lutSampler.Get(),
             table.srv.Get()}, algorithm, name);
     }
     CheckDebugMessages(device);

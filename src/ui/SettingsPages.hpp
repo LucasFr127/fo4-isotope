@@ -263,42 +263,44 @@ inline constexpr std::array<ChoiceEntry<FlimLook>, kFlimLookCount> kFlimLooks{{
     {FlimLook::nostalgia, "nostalgia", "Nostalgia"},
     {FlimLook::silver, "silver", "Silver"}}};
 
-// libre-dt-lab's color looks, in upstream's order.
+// libre-dt-lab's color looks, Neutral first and the others alphabetically.
 inline constexpr std::array<ChoiceEntry<BasecurveLook>, kBasecurveLookCount> kBasecurveLooks{{
     {BasecurveLook::neutral, "neutral", "Neutral"},
-    {BasecurveLook::naturalLook, "natural-look", "Natural Look"},
-    {BasecurveLook::portrait, "portrait", "Portrait"},
-    {BasecurveLook::vibrant, "vibrant", "Vibrant"},
-    {BasecurveLook::nature, "nature", "Nature"},
-    {BasecurveLook::blueSky, "blue-sky", "Blue Sky"},
-    {BasecurveLook::softWarm, "soft-warm", "Soft Warm"},
-    {BasecurveLook::soft, "soft", "Soft"},
-    {BasecurveLook::deepCool, "deep-cool", "Deep Cool"},
     {BasecurveLook::authenticCinema, "authentic-cinema", "Authentic Cinema"},
-    {BasecurveLook::brightAtmosphere, "bright-atmosphere", "Bright Atmosphere"}}};
-// 3DCF's: the same, then Monochrome.
+    {BasecurveLook::blueSky, "blue-sky", "Blue Sky"},
+    {BasecurveLook::brightAtmosphere, "bright-atmosphere", "Bright Atmosphere"},
+    {BasecurveLook::deepCool, "deep-cool", "Deep Cool"},
+    {BasecurveLook::naturalLook, "natural-look", "Natural Look"},
+    {BasecurveLook::nature, "nature", "Nature"},
+    {BasecurveLook::portrait, "portrait", "Portrait"},
+    {BasecurveLook::soft, "soft", "Soft"},
+    {BasecurveLook::softWarm, "soft-warm", "Soft Warm"},
+    {BasecurveLook::vibrant, "vibrant", "Vibrant"}}};
+// 3DCF's: the same with Monochrome.
 inline constexpr std::array<ChoiceEntry<DcfLook>, kDcfLookCount> kDcfLooks{{
     {DcfLook::neutral, "neutral", "Neutral"},
-    {DcfLook::naturalLook, "natural-look", "Natural Look"},
-    {DcfLook::portrait, "portrait", "Portrait"},
-    {DcfLook::vibrant, "vibrant", "Vibrant"},
-    {DcfLook::nature, "nature", "Nature"},
-    {DcfLook::blueSky, "blue-sky", "Blue Sky"},
-    {DcfLook::softWarm, "soft-warm", "Soft Warm"},
-    {DcfLook::soft, "soft", "Soft"},
-    {DcfLook::deepCool, "deep-cool", "Deep Cool"},
     {DcfLook::authenticCinema, "authentic-cinema", "Authentic Cinema"},
+    {DcfLook::blueSky, "blue-sky", "Blue Sky"},
     {DcfLook::brightAtmosphere, "bright-atmosphere", "Bright Atmosphere"},
-    {DcfLook::monochrome, "monochrome", "Monochrome"}}};
+    {DcfLook::deepCool, "deep-cool", "Deep Cool"},
+    {DcfLook::monochrome, "monochrome", "Monochrome"},
+    {DcfLook::naturalLook, "natural-look", "Natural Look"},
+    {DcfLook::nature, "nature", "Nature"},
+    {DcfLook::portrait, "portrait", "Portrait"},
+    {DcfLook::soft, "soft", "Soft"},
+    {DcfLook::softWarm, "soft-warm", "Soft Warm"},
+    {DcfLook::vibrant, "vibrant", "Vibrant"}}};
 
 void BuildOutputPage(SettingsPageBuilder& page);
 void BuildCompatibilityPage(SettingsPageBuilder& page);
 void BuildPrecisionPage(SettingsPageBuilder& page);
 void BuildGlobalToneMappingPage(SettingsPageBuilder& page);
-// The Tone Mapper group's Color Mode, Amount and Path to White rows, after the looks
-// (ColorModeRows.cpp).
-void AddColorMode(SettingsPageBuilder& page);
-// The Tone Mapping page's sigmoid rows for each look (SigmoidSettings.cpp).
+// The Color Handling page's Method, Amount and Path to White (ColorHandlingPage.cpp).
+void BuildColorHandlingPage(SettingsPageBuilder& page);
+// The note under Global Tone Mapping's Method while Color Handling replaces the tone
+// mapper's own color.
+[[nodiscard]] std::optional<dmui::FieldFeedback> ColorHandlingFeedback();
+// The Global Tone Mapping page's sigmoid rows for each look (SigmoidSettings.cpp).
 void AddSigmoidSettings(SettingsPageBuilder& page);
 // flim's rows in the tone mapper's settings group, then its sections, for each look
 // (FlimSettings.cpp).

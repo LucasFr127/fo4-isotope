@@ -5,7 +5,7 @@
 #include "ShaderTestSuite.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
-#include "FO4Isotope/config/ColorModeSettings.hpp"
+#include "FO4Isotope/config/ColorHandlingSettings.hpp"
 #include "FO4Isotope/output/PerHue.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
@@ -228,20 +228,20 @@ void MeasureOperators(Device& device)
 
 // MaxRGB against Tone Mapper with GT7's table: at 100% the grade maps only the gray, at 50%
 // the color as well.
-void MeasureColorModes(Device& device, ID3D11ShaderResourceView* gt7Table)
+void MeasureColorHandling(Device& device, ID3D11ShaderResourceView* gt7Table)
 {
     auto& gpu = *device.device.Get();
     const auto toneMapper = CreateConstantBuffer(gpu, DefaultGradeConstants());
     for (const auto amount : {1.0F, 0.5F})
     {
         auto settings = DefaultGradeConstants();
-        settings.colorMode = 1U;
-        settings.colorModeAmount = amount;
-        settings.colorModeCrosstalk = static_cast<float>(fo4hdr::PathToWhiteExponent(25.0));
+        settings.colorHandlingMethod = 1U;
+        settings.colorHandlingAmount = amount;
+        settings.colorHandlingCrosstalk = static_cast<float>(fo4hdr::PathToWhiteExponent(25.0));
         const auto arms = MeasureArms(device,
             {GradeArm{toneMapper, gt7Table}, GradeArm{CreateConstantBuffer(gpu, settings), gt7Table}});
         const auto& [plain, mapped] = arms;
-        std::cout << "Color Mode in the creative grade, GT7 at 1000 nits: Tone Mapper GPU p50/p95 ms="
+        std::cout << "Color Handling in the creative grade, GT7 at 1000 nits: Tone Mapper GPU p50/p95 ms="
                   << plain[0] << '/' << plain[1] << ", MaxRGB at " << amount * 100.0F << "% p50/p95 ms="
                   << mapped[0] << '/' << mapped[1] << ", median difference ms=" << mapped[0] - plain[0] << '\n';
     }
@@ -294,7 +294,7 @@ void BenchmarkCreativeGrade(Device& device)
                                               GradeArm{CreateConstantBuffer(gpu, AllControlsConstants()),
                                                   operatorLut.srv.Get()}}));
     MeasureOperators(device);
-    MeasureColorModes(device, operatorLut.srv.Get());
+    MeasureColorHandling(device, operatorLut.srv.Get());
     std::cout << "Shipping CreativeGradeLut, identical synthetic scene and four blended 16^3 RGBA8 "
                  "identity game LUTs; 16 warmups/64 alternating samples. Excludes the rest of the "
                  "frame; no game FPS claim.\n";

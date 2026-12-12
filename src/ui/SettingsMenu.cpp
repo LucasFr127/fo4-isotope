@@ -360,31 +360,35 @@ struct PageEntry
     void (*draw)();
 };
 
-// Three sidebar categories, and Diagnostics in developer mode; within each, pages sort by key.
+// Four sidebar categories, and Diagnostics in developer mode; within each, pages sort by key.
 const std::array kCategories{
     dmui::CategoryDescriptor{"display", "Display", 0, "monitor"},
+    dmui::CategoryDescriptor{"tone-mapping", "Tone Mapping", 50, "chart-line"},
     dmui::CategoryDescriptor{"color-management", "Color Management", 100, "palette"},
     dmui::CategoryDescriptor{"game-grading", "Game Grading", 200, "frame-corners"}};
 const std::array kPages{
     PageEntry{{.id = "output", .displayName = "Output", .categoryId = "display",
                   .summary = "HDR output and display brightness.", .sortKey = 0, .iconName = "sun"},
         &DrawPage<BuildOutputPage>},
-    PageEntry{{.id = "compatibility", .displayName = "Compatibility", .categoryId = "display",
-                  .summary = "Working with other mods that present the image.", .sortKey = 50,
-                  .iconName = "plugs-connected"},
-        &DrawPage<BuildCompatibilityPage>},
     PageEntry{{.id = "precision", .displayName = "Precision", .categoryId = "display",
                   .summary = "Bit depth of the image and dithering to hide its steps.",
-                  .sortKey = 100, .iconName = "gauge"},
+                  .sortKey = 50, .iconName = "gauge"},
         &DrawPage<BuildPrecisionPage>},
+    PageEntry{{.id = "compatibility", .displayName = "Compatibility", .categoryId = "display",
+                  .summary = "Working with other mods that present the image.", .sortKey = 100,
+                  .iconName = "plugs-connected"},
+        &DrawPage<BuildCompatibilityPage>},
     PageEntry{{.id = "global-tone-mapping", .displayName = "Global Tone Mapping",
-                  .categoryId = "color-management",
-                  .summary = "Tone mapper, its color mode and its settings.",
+                  .categoryId = "tone-mapping", .summary = "Tone mapper and its settings.",
                   .sortKey = 0, .iconName = "chart-line"},
         &DrawPage<BuildGlobalToneMappingPage>},
+    PageEntry{{.id = "color-handling", .displayName = "Color Handling",
+                  .categoryId = "tone-mapping", .summary = "Hue and saturation through the tone mapper.",
+                  .sortKey = 50, .iconName = "drop-half"},
+        &DrawPage<BuildColorHandlingPage>},
     PageEntry{{.id = "local-tone-mapping", .displayName = "Local Tone Mapping",
-                  .categoryId = "color-management",
-                  .summary = "Exposure per area of the scene.", .sortKey = 50,
+                  .categoryId = "tone-mapping",
+                  .summary = "Exposure per area of the scene.", .sortKey = 100,
                   .iconName = "circle-half-tilt"},
         &DrawPage<BuildLocalToneMappingPage>},
     PageEntry{{.id = "luminance", .displayName = "Luminance", .categoryId = "color-management",

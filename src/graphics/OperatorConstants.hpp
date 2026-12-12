@@ -108,15 +108,15 @@ struct alignas(16) OperatorConstants
     // The base curve workflows' per-pixel constants, with Kinematic's and Dynamic's HDR
     // tone scale and Cinematic DRT's HDR gain table, while one is the operator.
     BasecurveShaderConstants basecurve{};
-    // c200: Color Mode, Amount 0 to 1, Path to White's crosstalk exponent, and 1 while Path
-    // to White is at 0%, where it fades nothing.
-    std::uint32_t colorMode{};
-    float colorModeAmount{1.0F};
-    float colorModeCrosstalk{1.0F};
-    std::uint32_t colorModePathToWhiteOff{};
+    // c200: Color Handling's method, Amount 0 to 1, Path to White's crosstalk exponent, and
+    // 1 while Path to White is at 0%, where it fades nothing.
+    std::uint32_t colorHandlingMethod{};
+    float colorHandlingAmount{1.0F};
+    float colorHandlingCrosstalk{1.0F};
+    std::uint32_t colorHandlingPathToWhiteOff{};
 };
 static_assert(sizeof(OperatorConstants) == 3216);
-static_assert(offsetof(OperatorConstants, colorMode) == 3200);
+static_assert(offsetof(OperatorConstants, colorHandlingMethod) == 3200);
 static_assert(offsetof(OperatorConstants, bloomStrength) == 32);
 static_assert(offsetof(OperatorConstants, shadowsEv) == 48);
 static_assert(offsetof(OperatorConstants, blacksStrength) == 60);
@@ -234,14 +234,14 @@ static_assert(static_cast<std::uint32_t>(ColorGradingCurve::srgb) == 1U);
         ApplyBasecurveLanes(values, sdr, settings) && ApplyDcfLanes(values, sdr, settings);
 }
 
-// Color Mode's lanes; with Tone Mapper or a zero Amount the shaders skip it.
-inline void SetColorModeLanes(const ColorModeSettings& colorMode, OperatorConstants& settings) noexcept
+// Color Handling's lanes; with Tone Mapper or a zero Amount the shaders skip it.
+inline void SetColorHandlingLanes(const ColorHandlingSettings& colorHandling, OperatorConstants& settings) noexcept
 {
-    settings.colorMode = static_cast<std::uint32_t>(
-        ColorModeActive(colorMode) ? colorMode.mode : ColorMode::toneMapper);
-    settings.colorModeAmount = static_cast<float>(colorMode.amountPercent / 100.0);
-    settings.colorModeCrosstalk = static_cast<float>(PathToWhiteExponent(colorMode.pathToWhitePercent));
-    settings.colorModePathToWhiteOff = colorMode.pathToWhitePercent <= 0.0 ? 1U : 0U;
+    settings.colorHandlingMethod = static_cast<std::uint32_t>(
+        ColorHandlingActive(colorHandling) ? colorHandling.method : ColorHandlingMethod::toneMapper);
+    settings.colorHandlingAmount = static_cast<float>(colorHandling.amountPercent / 100.0);
+    settings.colorHandlingCrosstalk = static_cast<float>(PathToWhiteExponent(colorHandling.pathToWhitePercent));
+    settings.colorHandlingPathToWhiteOff = colorHandling.pathToWhitePercent <= 0.0 ? 1U : 0U;
 }
 
 } // namespace fo4hdr

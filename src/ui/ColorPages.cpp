@@ -173,7 +173,7 @@ void AddImageControls(SettingsPageBuilder& page, const std::array<ImageControl, 
 {
     if (GradeShare(Draft()) == 1.0) return std::nullopt;
     return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
-        "Scaled by Grade Share on the Tone Mapping page."};
+        "Scaled by Grade Share on the Global Tone Mapping page."};
 }
 
 void AddGradeStrengths(SettingsPageBuilder& page)

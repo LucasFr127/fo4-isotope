@@ -248,7 +248,7 @@ void AddEnabled(SettingsPageBuilder& page)
     enabled.resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
         if (!OperatorForcesWeatherResponse(Draft())) return std::nullopt;
         return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
-            "Kept on by Weather Response (Recommended) on the Tone Mapping page."};
+            "Kept on by Weather Response (Recommended) on the Global Tone Mapping page."};
     };
 }
 

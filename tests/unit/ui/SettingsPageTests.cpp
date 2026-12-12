@@ -722,7 +722,7 @@ void TestToneMappingResetAll()
     OperatorWeatherResponse(sdr.draft, agX) = false;
     // Only the selected tone mapper's switch shows.
     FO4HDR_CHECK((sdr.RowIds("tone-mapper") ==
-        Ids{"method", "look-unavailable", "color-mode", "sdr-weather-response-gt7"}));
+        Ids{"method", "look-unavailable", "sdr-weather-response-gt7"}));
     sdr.ResetAll();
     FO4HDR_CHECK(sdr.draft.toneMapperParameters.gt7ToeStrength ==
         sdrDefaults.toneMapperParameters.gt7ToeStrength);
@@ -778,7 +778,7 @@ void TestSigmoidResetAll()
         {
             OperatorWeatherResponse(page.draft, sigmoid) = false;
             FO4HDR_CHECK((page.RowIds("tone-mapper") ==
-                Ids{"method", "sigmoid-look", "color-mode", "sdr-weather-response-sigmoid"}));
+                Ids{"method", "sigmoid-look", "sdr-weather-response-sigmoid"}));
         }
         page.ResetAll();
         FO4HDR_CHECK(page.draft.productionAlgorithm == sigmoid && parameters.sigmoidLook == SigmoidLook::standard);
@@ -852,9 +852,9 @@ void TestResetAllReachesSwitchedRows()
         sdrDefaults.weatherGradeResponse.enabled);
 }
 
-// Grade Share ends the Tone Mapper section while spektrafilm is selected, after
-// SDR's Weather Response switch: a free slider from 0% to 100%, 50% by default,
-// enabled with the response off too, and restored by Reset all.
+// Grade Share follows Film and Print while spektrafilm is selected, before SDR's Weather
+// Response switch, which ends the Tone Mapper section: a free slider from 0% to 100%, 50% by
+// default, enabled with the response off too, and restored by Reset all.
 void TestGradeShareRow()
 {
     for (const bool sdr : {false, true})
@@ -865,8 +865,9 @@ void TestGradeShareRow()
         FO4HDR_CHECK(std::ranges::find(hidden, "spektrafilm-grade-share") == hidden.end());
         draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
         const auto rows = toneMapping.RowIds("tone-mapper");
-        FO4HDR_CHECK(rows.size() > 2 && rows.back() == "spektrafilm-grade-share");
-        FO4HDR_CHECK(!sdr || rows[rows.size() - 2] == "sdr-weather-response-spektrafilm");
+        const auto share = sdr ? rows.size() - 2 : rows.size() - 1;
+        FO4HDR_CHECK(rows.size() > 2 && rows[share] == "spektrafilm-grade-share");
+        FO4HDR_CHECK(!sdr || rows.back() == "sdr-weather-response-spektrafilm");
         const auto& slider =
             std::get<dmui::DoubleSettingControl>(toneMapping.Row("spektrafilm-grade-share").control);
         FO4HDR_CHECK(slider.range && slider.range->minimum == 0.0 && slider.range->maximum == 100.0);

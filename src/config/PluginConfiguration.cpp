@@ -253,8 +253,8 @@ enum class SettingField : std::size_t
     dcfNumber,
     dcfWeatherResponse,
     dithering,
-    colorMode,
-    colorModeAmount,
+    colorHandlingMethod,
+    colorHandlingAmount,
     pathToWhite
 };
 
@@ -316,21 +316,13 @@ constexpr SettingKey kSettingKeys[]{
     {"Output", "VideoWhiteNits", SettingField::videoWhiteNits, SettingProfile::hdr,
         "# Video White: 80 to 500 nits, at most Peak Brightness."},
     {"GlobalToneMapping", "Algorithm", SettingField::algorithm, SettingProfile::shared,
-        "# Tone Mapper: ACES2, AgX, GT7, OpenDRT, spektrafilm, Sigmoid, flim, Kinematic, Dynamic,\n"
-        "# CinematicDRT or 3DCF.",
+        "# Tone Mapper: 3DCF, ACES2, AgX, CinematicDRT, Dynamic, flim, GT7, Kinematic, OpenDRT,\n"
+        "# Sigmoid or spektrafilm.",
         "# The Sdr sections apply when HDR is off or unavailable. They take the keys and\n"
         "# ranges of the matching sections above except where noted; these defaults\n"
         "# reproduce the game's own SDR image.\n"
-        "# Tone Mapper: Vanilla keeps the game's curve; ACES2, AgX, GT7, OpenDRT,\n"
-        "# spektrafilm, Sigmoid, flim, Kinematic, Dynamic, CinematicDRT or 3DCF replace it."},
-    {"GlobalToneMapping", "ColorMode", SettingField::colorMode, SettingProfile::shared,
-        "# Color Mode: ToneMapper keeps the tone mapper's own color; MaxRGB, EVILS or LPM tone\n"
-        "# map each color's brightness and keep its hue. SDR Vanilla has no color mode."},
-    {"GlobalToneMapping", "ColorModeAmount", SettingField::colorModeAmount, SettingProfile::shared,
-        "# Amount: 0 to 100 percent, how much the color mode replaces the tone mapper's color."},
-    {"GlobalToneMapping", "PathToWhite", SettingField::pathToWhite, SettingProfile::shared,
-        "# Path to White, MaxRGB only: 0 to 100 percent, how early very bright colors fade to\n"
-        "# white; 0 never fades."},
+        "# Tone Mapper: 3DCF, ACES2, AgX, CinematicDRT, Dynamic, flim, GT7, Kinematic, OpenDRT,\n"
+        "# Sigmoid or spektrafilm replace the game's curve; Vanilla keeps it."},
     {"ACES2", "LookIntensity", SettingField::acesLookIntensity, SettingProfile::shared,
         "# Look Intensity: 0 to 1; 0 removes ACES 2.0's contrast look.", nullptr,
         {"ContrastLookStrength"}},
@@ -765,6 +757,14 @@ constexpr SettingKey kSettingKeys[]{
     FO4HDR_DCF_NUMBER("GamutSteepness", gamutSteepnessPercent, 0.0, 100.0),
 #undef FO4HDR_DCF_NUMBER
     {"3DCF", "AutomaticWeatherResponse", SettingField::dcfWeatherResponse, SettingProfile::sdr},
+    {"ColorHandling", "Method", SettingField::colorHandlingMethod, SettingProfile::shared,
+        "# Color Handling: ToneMapper keeps the tone mapper's own color; MaxRGB, EVILS or LPM\n"
+        "# tone map each color's brightness and keep its hue. SDR's Vanilla keeps its own."},
+    {"ColorHandling", "Amount", SettingField::colorHandlingAmount, SettingProfile::shared,
+        "# Amount: 0 to 100 percent, how much the method replaces the tone mapper's color."},
+    {"ColorHandling", "PathToWhite", SettingField::pathToWhite, SettingProfile::shared,
+        "# Path to White, MaxRGB only: 0 to 100 percent, how early very bright colors fade to\n"
+        "# white; 0 never fades."},
     {"LocalToneMapping", "Enabled", SettingField::localToneMappingEnabled, SettingProfile::shared,
         "# Local Tone Mapping: 0 or 1, exposure fusion before the tone mapper. ShadowExposure and\n"
         "# HighlightExposure: 0 to 4 EV; MiddleGrayOffsetEV: -2 to 2 EV; ShadowThreshold and\n"
@@ -986,6 +986,7 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrDynamic", "Dynamic"},
     SdrProfileSection{"SdrCinematicDRT", "CinematicDRT"},
     SdrProfileSection{"Sdr3DCF", "3DCF"},
+    SdrProfileSection{"SdrColorHandling", "ColorHandling"},
     SdrProfileSection{"SdrLocalToneMapping", "LocalToneMapping"},
     SdrProfileSection{"SdrImage", "Image"},
     SdrProfileSection{"SdrPerHue", "PerHue"},
@@ -1216,7 +1217,7 @@ constexpr LocalToneMappingField kLocalToneMappingFields[]{
 };
 
 // The Colors page's saturations, Color Boost, Density, Split Tone and Color Balance, and
-// Local Tone Mapping's and Color Mode's sliders.
+// Local Tone Mapping's and Color Handling's sliders.
 [[nodiscard]] double* ColorNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
     auto& split = configuration.splitTone;
@@ -1246,8 +1247,8 @@ constexpr LocalToneMappingField kLocalToneMappingFields[]{
         {SettingField::colorBalanceSlopeRed, &red.slope},
         {SettingField::colorBalanceSlopeGreen, &green.slope},
         {SettingField::colorBalanceSlopeBlue, &blue.slope},
-        {SettingField::colorModeAmount, &configuration.colorMode.amountPercent},
-        {SettingField::pathToWhite, &configuration.colorMode.pathToWhitePercent},
+        {SettingField::colorHandlingAmount, &configuration.colorHandling.amountPercent},
+        {SettingField::pathToWhite, &configuration.colorHandling.pathToWhitePercent},
     };
     const auto found = std::ranges::find(targets, key, &Target::key);
     return found == std::end(targets) ? nullptr : found->value;
@@ -1513,7 +1514,7 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::localToneMappingShadowThreshold, {0.0, kMaximumLocalToneMappingThresholdEv}},
     {SettingField::localToneMappingHighlightThreshold, {0.0, kMaximumLocalToneMappingThresholdEv}},
     {SettingField::localToneMappingRegionalContrast, {0.0, 100.0}},
-    {SettingField::colorModeAmount, {0.0, 100.0}},
+    {SettingField::colorHandlingAmount, {0.0, 100.0}},
     {SettingField::pathToWhite, {0.0, 100.0}},
 };
 
@@ -1779,10 +1780,10 @@ constexpr std::array<std::string_view, kBasecurveLookCount> kBasecurveLookIds{"N
 constexpr std::array<std::string_view, kDcfLookCount> kDcfLookIds{"Neutral", "NaturalLook", "Portrait", "Vibrant",
     "Nature", "BlueSky", "SoftWarm", "Soft", "DeepCool", "AuthenticCinema", "BrightAtmosphere", "Monochrome"};
 static_assert(std::ranges::equal(kBasecurveLookIds, kDcfLookIds | std::views::take(kBasecurveLookCount)));
-// Color Mode's tokens, in mode order.
-constexpr std::array<std::string_view, kColorModeCount> kColorModeIds{"ToneMapper", "MaxRGB", "EVILS", "LPM"};
+// Color Handling's method tokens, in method order.
+constexpr std::array<std::string_view, kColorHandlingMethodCount> kColorHandlingMethodIds{"ToneMapper", "MaxRGB", "EVILS", "LPM"};
 
-// A spektrafilm stock, a look or a color mode, by its id, in any case.
+// A spektrafilm stock, a look or a color handling method, by its id, in any case.
 template <typename Stock, std::size_t Count>
 [[nodiscard]] bool ParseStock(
     std::string_view text, const std::array<std::string_view, Count>& ids, Stock& target) noexcept
@@ -1878,7 +1879,7 @@ template <typename Stock, std::size_t Count>
     if (key.field == SettingField::basecurveLook)
         return {.accepted = ParseStock(text, kBasecurveLookIds, BasecurveWorkflowParameters(parameters, key.workflow).look)};
     if (key.field == SettingField::dcfLook) return {.accepted = ParseStock(text, kDcfLookIds, parameters.dcf.look)};
-    if (key.field == SettingField::colorMode) return {.accepted = ParseStock(text, kColorModeIds, profile.colorMode.mode)};
+    if (key.field == SettingField::colorHandlingMethod) return {.accepted = ParseStock(text, kColorHandlingMethodIds, profile.colorHandling.method)};
     if (const auto named = ApplyNamedValue(stored, key, sdr, text)) return *named;
     return {.accepted = ApplyFlag(stored, key, sdr, text)};
 }
@@ -1910,8 +1911,8 @@ template <typename Stock, std::size_t Count>
         return std::string(kBasecurveLookIds[static_cast<std::size_t>(
             BasecurveWorkflowParameters(parameters, key.workflow).look)]);
     if (key.field == SettingField::dcfLook) return std::string(kDcfLookIds[static_cast<std::size_t>(parameters.dcf.look)]);
-    if (key.field == SettingField::colorMode)
-        return std::string(kColorModeIds[static_cast<std::size_t>(profile.colorMode.mode)]);
+    if (key.field == SettingField::colorHandlingMethod)
+        return std::string(kColorHandlingMethodIds[static_cast<std::size_t>(profile.colorHandling.method)]);
     if (const auto named = FormatNamedValue(stored, key, sdr)) return std::string(*named);
     return FormatFlag(stored, key, sdr);
 }

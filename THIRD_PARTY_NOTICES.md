@@ -327,7 +327,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 ## Filament
 
 Dithering's noise adapts `triangleNoise` and the channel offsets of
-`Dither_TriangleNoiseRGB` from `shaders/src/inline_dithering.fs`, and Color Mode's EVILS
+`Dither_TriangleNoiseRGB` from `shaders/src/inline_dithering.fs`, and Color Handling's EVILS
 adapts `luminanceScaling` from `filament/src/details/ColorGrading.cpp`, of Filament
 (<https://github.com/google/filament>) at commits
 `57d1760b7e6ec403304fa27baccdbd26be5f12a8` and
@@ -341,7 +341,7 @@ Licensed under [Apache-2.0](LICENSES/Apache-2.0.txt).
 
 ## AMD FidelityFX LPM
 
-Color Mode's LPM adapts the mapping step of `LpmMap` from `ffx-lpm/ffx_lpm.h`, LUMA
+Color Handling's LPM adapts the mapping step of `LpmMap` from `ffx-lpm/ffx_lpm.h`, LUMA
 PRESERVING MAPPER 1.20200225, of FidelityFX LPM
 (<https://github.com/GPUOpen-Effects/FidelityFX-LPM>) at commit
 `ed6ecd5b8963d2ec24603809b90ecfa00a1c3614`. That file is provided under the MIT license.

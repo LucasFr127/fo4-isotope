@@ -13,15 +13,15 @@
 // {1, 1/2, 1/32}. The ratio is bounded at zero, and the crosstalk divisor above it, since
 // the gray response can reach the peak where LPM's own curve stays below it.
 // See THIRD_PARTY_NOTICES.md for the MIT permission text.
-#ifndef FO4ISOTOPE_COLOR_MODE_LPM_HLSLI
-#define FO4ISOTOPE_COLOR_MODE_LPM_HLSLI
+#ifndef FO4ISOTOPE_COLOR_HANDLING_LPM_HLSLI
+#define FO4ISOTOPE_COLOR_HANDLING_LPM_HLSLI
 
 static const float3 kFo4HdrLpmCrosstalk = float3(1.0f, 1.0f / 2.0f, 1.0f / 32.0f);
 static const float kFo4HdrLpmFloatMinimum = 1.17549435e-38f;
 
 // Keeps the color's ratios at the tone-mapped luma; over-exposure shapes toward white
 // through the crosstalk, warm before blue.
-float3 Fo4HdrColorModeLpm(float3 color, float3 gray, float peak, float3 lumaWeights)
+float3 Fo4HdrColorHandlingLpm(float3 color, float3 gray, float peak, float3 lumaWeights)
 {
     const float grayLuminance = dot(gray, lumaWeights);
     const float luma = saturate(grayLuminance / peak);

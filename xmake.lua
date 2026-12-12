@@ -249,7 +249,7 @@ if has_config("fo4hdr_build_tests") then
         add_files("src/ui/SettingsFields.cpp", "src/ui/ColorPages.cpp", "src/ui/DisplayPages.cpp",
             "src/ui/SigmoidSettings.cpp", "src/ui/FlimSettings.cpp", "src/ui/BasecurveSettings.cpp",
             "src/ui/DcfSettings.cpp", "src/ui/WeatherResponsePage.cpp", "src/ui/LocalToneMappingPage.cpp",
-            "src/ui/ColorModeRows.cpp")
+            "src/ui/ColorHandlingPage.cpp")
         add_files("src/graphics/OperatorLutWorker.cpp")
         add_files("src/graphics/d3d11/ContextQuerySafety.cpp",
             "src/graphics/d3d11/ScopedD3D11ComputeConstantBuffer.cpp")

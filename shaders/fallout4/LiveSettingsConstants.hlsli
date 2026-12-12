@@ -3,7 +3,7 @@
 #define FO4HDR_LIVE_SETTINGS_CONSTANTS_HLSLI
 
 #include "../tonemap/BasecurveConstants.hlsli"
-#include "../tonemap/ColorModeConstants.hlsli"
+#include "../tonemap/ColorHandlingConstants.hlsli"
 #include "../tonemap/DcfConstants.hlsli"
 #include "../tonemap/FlimConstants.hlsli"
 #include "../tonemap/SigmoidConstants.hlsli"
@@ -131,8 +131,8 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     // table.
     Fo4HdrBasecurveConstants Fo4HdrBasecurve;
 
-    // c200: Color Mode, its Amount and MaxRGB's Path to White.
-    Fo4HdrColorModeConstants Fo4HdrColorMode;
+    // c200: Color Handling, its Amount and MaxRGB's Path to White.
+    Fo4HdrColorHandlingConstants Fo4HdrColorHandling;
 }
 
 #endif

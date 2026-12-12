@@ -411,38 +411,42 @@ void AddToneMapperSettings(SettingsPageBuilder& page)
 
 [[nodiscard]] bool SpektrafilmSelected() noexcept { return Draft().productionAlgorithm == spektrafilm; }
 
-// spektrafilm's films and papers by profile id, labelled with their profiles' names.
+// spektrafilm's films and papers by profile id, labelled with their profiles' names: the
+// default first and the others alphabetically.
 constexpr std::array<ChoiceEntry<SpektrafilmFilm>, kSpektrafilmFilmCount> kSpektrafilmFilms{{
+    {SpektrafilmFilm::kodakPortra400, "kodak_portra_400", "Kodak Portra 400"},
     {SpektrafilmFilm::fujifilmC200, "fujifilm_c200", "Fujifilm C200"},
     {SpektrafilmFilm::fujifilmPro400h, "fujifilm_pro_400h", "Fujifilm Pro 400H"},
     {SpektrafilmFilm::fujifilmXtra400, "fujifilm_xtra_400", "Fujifilm X-Tra 400"},
     {SpektrafilmFilm::kodakEktar100, "kodak_ektar_100", "Kodak Ektar 100"},
     {SpektrafilmFilm::kodakGold200, "kodak_gold_200", "Kodak Gold 200"},
-    {SpektrafilmFilm::kodakUltramax400, "kodak_ultramax_400", "Kodak Ultramax 400"},
     {SpektrafilmFilm::kodakPortra160, "kodak_portra_160", "Kodak Portra 160"},
-    {SpektrafilmFilm::kodakPortra400, "kodak_portra_400", "Kodak Portra 400"},
     {SpektrafilmFilm::kodakPortra800, "kodak_portra_800", "Kodak Portra 800"},
     {SpektrafilmFilm::kodakPortra800Push1, "kodak_portra_800_push1", "Kodak Portra 800 (Push 1)"},
     {SpektrafilmFilm::kodakPortra800Push2, "kodak_portra_800_push2", "Kodak Portra 800 (Push 2)"},
+    {SpektrafilmFilm::kodakUltramax400, "kodak_ultramax_400", "Kodak Ultramax 400"},
     {SpektrafilmFilm::kodakVerita200d, "kodak_verita_200d", "Kodak Verita 200D"},
     {SpektrafilmFilm::kodakVision3_50d, "kodak_vision3_50d", "Kodak Vision3 50D"},
     {SpektrafilmFilm::kodakVision3_200t, "kodak_vision3_200t", "Kodak Vision3 200T"},
     {SpektrafilmFilm::kodakVision3_250d, "kodak_vision3_250d", "Kodak Vision3 250D"},
     {SpektrafilmFilm::kodakVision3_500t, "kodak_vision3_500t", "Kodak Vision3 500T"}}};
 constexpr std::array<ChoiceEntry<SpektrafilmPrint>, kSpektrafilmPrintCount> kSpektrafilmPrints{{
-    {SpektrafilmPrint::kodakUltraEndura, "kodak_ultra_endura", "Kodak Professional Ultra Endura"},
-    {SpektrafilmPrint::kodakEnduraPremier, "kodak_endura_premier", "Kodak Professional Endura Premier"},
-    {SpektrafilmPrint::kodakEktacolorEdge, "kodak_ektacolor_edge", "Kodak Ektacolor Edge"},
-    {SpektrafilmPrint::kodakSupraEndura, "kodak_supra_endura", "Kodak Professional Supra Endura"},
     {SpektrafilmPrint::kodakPortraEndura, "kodak_portra_endura", "Kodak Professional Portra Endura"},
     {SpektrafilmPrint::fujifilmCrystalArchiveTypeII, "fujifilm_crystal_archive_typeii",
         "Fujifilm Crystal Archive Type II"},
+    {SpektrafilmPrint::kodakEktacolorEdge, "kodak_ektacolor_edge", "Kodak Ektacolor Edge"},
+    {SpektrafilmPrint::kodakEnduraPremier, "kodak_endura_premier", "Kodak Professional Endura Premier"},
+    {SpektrafilmPrint::kodakSupraEndura, "kodak_supra_endura", "Kodak Professional Supra Endura"},
+    {SpektrafilmPrint::kodakUltraEndura, "kodak_ultra_endura", "Kodak Professional Ultra Endura"},
     {SpektrafilmPrint::kodak2383, "kodak_2383", "Kodak Vision 2383"},
     {SpektrafilmPrint::kodak2393, "kodak_2393", "Kodak Vision Premier 2393"}}};
-static_assert(std::ranges::equal(kSpektrafilmFilms, kSpektrafilmFilmIds,
-    [](const auto& entry, std::string_view id) { return entry.key == id; }));
-static_assert(std::ranges::equal(kSpektrafilmPrints, kSpektrafilmPrintIds,
-    [](const auto& entry, std::string_view id) { return entry.key == id; }));
+// Each stock the INI names, once.
+static_assert(std::ranges::is_permutation(kSpektrafilmFilmIds, kSpektrafilmFilms, {}, {},
+    [](const auto& entry) { return std::string_view{entry.key}; }));
+static_assert(std::ranges::is_permutation(kSpektrafilmPrintIds, kSpektrafilmPrints, {}, {},
+    [](const auto& entry) { return std::string_view{entry.key}; }));
+static_assert(kSpektrafilmFilms[0].value == SpektrafilmParameters{}.film &&
+    kSpektrafilmPrints[0].value == SpektrafilmParameters{}.print);
 
 [[nodiscard]] bool AutoPrint() noexcept
 {
@@ -668,13 +672,18 @@ void AddSpektrafilmSections(SettingsPageBuilder& page)
     }
 }
 
-// SDR lists the game's curve and each qualified operator; HDR has no native curve.
+// SDR lists the game's curve and each qualified operator, alphabetically.
 constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 12> kToneMappers{{
-    {native, "vanilla", "Vanilla"}, {aces2, "aces2", "ACES 2.0"},
-    {agX, "agx", "AgX"}, {gt7, "gt7", "GT7"}, {openDrt, "opendrt", "OpenDRT"},
-    {spektrafilm, "spektrafilm", "spektrafilm"}, {sigmoid, "sigmoid", "Sigmoid"}, {flim, "flim", "flim"},
-    {kinematic, "kinematic", "Kinematic"}, {dynamic, "dynamic", "Dynamic"},
-    {cinematicDrt, "cinematic-drt", "Cinematic DRT"}, {dcf, "3dcf", "3DCF"}}};
+    {dcf, "3dcf", "3DCF"}, {aces2, "aces2", "ACES 2.0"}, {agX, "agx", "AgX"},
+    {cinematicDrt, "cinematic-drt", "Cinematic DRT"}, {dynamic, "dynamic", "Dynamic"}, {flim, "flim", "flim"},
+    {gt7, "gt7", "GT7"}, {kinematic, "kinematic", "Kinematic"}, {openDrt, "opendrt", "OpenDRT"},
+    {sigmoid, "sigmoid", "Sigmoid"}, {spektrafilm, "spektrafilm", "spektrafilm"}, {native, "vanilla", "Vanilla"}}};
+// HDR has no Vanilla curve, so its list leaves Vanilla out.
+constexpr auto kOperators = [] {
+    std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, kToneMappers.size() - 1> operators{};
+    std::ranges::copy_if(kToneMappers, operators.begin(), [](const auto& entry) { return entry.value != native; });
+    return operators;
+}();
 static_assert(IsSelectableSdrToneMapper(aces2) && IsSelectableSdrToneMapper(agX) &&
     IsSelectableSdrToneMapper(gt7) && IsSelectableSdrToneMapper(openDrt) &&
     IsSelectableSdrToneMapper(spektrafilm) && IsSelectableSdrToneMapper(sigmoid) && IsSelectableSdrToneMapper(flim) &&
@@ -838,42 +847,47 @@ void AddUnavailableLook(SettingsPageBuilder& page)
     return text.data();
 }
 
+// A tone mapper's own SDR switch; Vanilla follows the Weather Response page instead.
+void AddSdrWeatherResponse(SettingsPageBuilder& page, const ChoiceEntry<ProductionToneMapperAlgorithm>& entry)
+{
+    std::array<char, 48> id{};
+    std::snprintf(id.data(), id.size(), "sdr-weather-response-%s", entry.key);
+    const auto algorithm = entry.value;
+    page.Toggle({id.data(), "Weather Response (Recommended)",
+        "Keeps Weather Response on while this tone mapper is selected. When off, the Weather "
+        "Response page decides."},
+        [algorithm](HdrSettings& settings) -> bool& {
+            return OperatorWeatherResponse(settings, algorithm);
+        }).isVisible = [algorithm] { return Draft().productionAlgorithm == algorithm; };
+}
+
 void AddToneMapper(SettingsPageBuilder& page)
 {
     const auto sdr = page.Sdr();
     page.Group("tone-mapper", "Tone Mapper", "vector-two");
     page.Notice(PendingOperatorNotice);
     const std::span<const ChoiceEntry<ProductionToneMapperAlgorithm>> entries{kToneMappers};
-    page.Choice<ProductionToneMapperAlgorithm>({"method", "Method", kMethodDescription},
+    auto& method = page.Choice<ProductionToneMapperAlgorithm>({"method", "Method", kMethodDescription},
         [](HdrSettings& settings) -> ProductionToneMapperAlgorithm& {
             return settings.productionAlgorithm;
-        }, sdr ? entries : entries.subspan(1)).resolveDescription =
+        }, sdr ? entries : std::span{kOperators});
+    method.resolveDescription =
         [sdr, dots = IconText(DearModdingUI::FindPhosphorSlugGlyphOrZero("dots-three-outline"))] {
             return std::string{kMethodDescription} + "\n" + dots.data() + "\n" +
                 ToneMapperDescription(Draft().productionAlgorithm, sdr);
         };
+    method.resolveFeedback = ColorHandlingFeedback;
     AddLooks(page);
     AddUnavailableLook(page);
     AddFilmAndPrint(page);
-    AddColorMode(page);
     if (!sdr) return;
-    // Each tone mapper's own switch; Vanilla follows the Weather Response page instead.
-    for (const auto& entry : entries.subspan(1))
-    {
-        std::array<char, 48> id{};
-        std::snprintf(id.data(), id.size(), "sdr-weather-response-%s", entry.key);
-        const auto algorithm = entry.value;
-        page.Toggle({id.data(), "Weather Response (Recommended)",
-            "Keeps Weather Response on while this tone mapper is selected. When off, the Weather "
-            "Response page decides."},
-            [algorithm](HdrSettings& settings) -> bool& {
-                return OperatorWeatherResponse(settings, algorithm);
-            }).isVisible = [algorithm] { return Draft().productionAlgorithm == algorithm; };
-    }
+    // spektrafilm's follows its Grade Share instead.
+    for (const auto& entry : kOperators)
+        if (entry.value != spektrafilm) AddSdrWeatherResponse(page, entry);
 }
 
-// Grade Share ends the Tone Mapper section, after SDR's Weather Response switch. Like
-// Grade Luminance and Grade Color, it changes only constants, so it publishes while dragged.
+// Grade Share follows spektrafilm's Film and Print, before its SDR Weather Response switch.
+// Like Grade Luminance and Grade Color, it changes only constants, so it publishes while dragged.
 void AddGradeShare(SettingsPageBuilder& page)
 {
     page.Number({"spektrafilm-grade-share", "Grade Share",
@@ -954,7 +968,6 @@ void ResetSelectedToneMapper(const HdrSettings& defaults)
     }
     const auto slot = static_cast<std::size_t>(draft.productionAlgorithm);
     draft.sdrOperatorWeatherResponse[slot] = defaults.sdrOperatorWeatherResponse[slot];
-    draft.colorMode = defaults.colorMode;
 }
 
 constexpr std::array<ChoiceEntry<RenderPrecision>, 3> kRenderPrecisions{{
@@ -1035,12 +1048,14 @@ void BuildGlobalToneMappingPage(SettingsPageBuilder& page)
     page.Status(ColorSettingsMessages);
     // Vanilla has no settings of its own, so its Reset all is greyed out.
     page.ResetOnly(
-        "Restores every setting of the selected tone mapper, its looks and color mode included, to "
-        "its default.",
+        "Restores every setting of the selected tone mapper, its looks included, to its default.",
         [defaults = page.Defaults()] { ResetSelectedToneMapper(defaults); },
         [] { return Draft().productionAlgorithm != native; });
     AddToneMapper(page);
     AddGradeShare(page);
+    if (page.Sdr())
+        AddSdrWeatherResponse(page,
+            *std::ranges::find(kOperators, spektrafilm, &ChoiceEntry<ProductionToneMapperAlgorithm>::value));
     AddToneMapperSettings(page);
     AddSigmoidSettings(page);
     AddBasecurveSettings(page);

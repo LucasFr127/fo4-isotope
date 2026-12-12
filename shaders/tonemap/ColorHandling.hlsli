@@ -1,24 +1,24 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
-// Color Mode: tone maps a color's brightness through the operator's response to
+// Color Handling: tone maps a color's brightness through the operator's response to
 // gray and keeps its chromaticity, then blends that with the operator's own result by
 // Amount. MaxRGB follows ITU-R BT.2408-5 Annex 5 and SMPTE ST 2094-40 Annex B.4, with the
 // path to white of T. Lottes, "Advanced Techniques and Optimization of HDR Color
 // Pipelines", GDC 2016; EVILS and LPM keep their upstreams' files and licences.
-#ifndef FO4ISOTOPE_COLOR_MODE_HLSLI
-#define FO4ISOTOPE_COLOR_MODE_HLSLI
+#ifndef FO4ISOTOPE_COLOR_HANDLING_HLSLI
+#define FO4ISOTOPE_COLOR_HANDLING_HLSLI
 
 #include "OperatorLut.hlsli"
-#include "ColorModeConstants.hlsli"
-#include "ColorModeEvils.hlsli"
-#include "ColorModeLpm.hlsli"
+#include "ColorHandlingConstants.hlsli"
+#include "ColorHandlingEvils.hlsli"
+#include "ColorHandlingLpm.hlsli"
 
-static const float3 kFo4HdrColorModeBt2020Luminance = float3(0.2627f, 0.6780f, 0.0593f);
-static const float3 kFo4HdrColorModeBt709Luminance = float3(0.2126f, 0.7152f, 0.0722f);
+static const float3 kFo4HdrColorHandlingBt2020Luminance = float3(0.2627f, 0.6780f, 0.0593f);
+static const float3 kFo4HdrColorHandlingBt709Luminance = float3(0.2126f, 0.7152f, 0.0722f);
 
 // The gray response at the color's largest channel, times the color's ratio to it, which
 // keeps every channel at or under that response. Toward the peak the ratio fades to white
 // by Lottes' crosstalk on the mapped maximum.
-float3 Fo4HdrColorModeMaxRgb(float3 color, float3 gray, float peak, Fo4HdrColorModeConstants constants)
+float3 Fo4HdrColorHandlingMaxRgb(float3 color, float3 gray, float peak, Fo4HdrColorHandlingConstants constants)
 {
     const float maximum = max(color.r, max(color.g, color.b));
     const float3 ratio = saturate(color / maximum);
@@ -31,7 +31,7 @@ float3 Fo4HdrColorModeMaxRgb(float3 color, float3 gray, float peak, Fo4HdrColorM
 // mode. wideGamut marks an HDR result in BT.2020 nits, where the modes keep BT.2020
 // chromaticity; SDR keeps BT.709. Black, non-finite colors, Tone Mapper and a zero Amount
 // take the operator alone, and a gray maps to the operator's own gray.
-float3 Fo4HdrApplyColorMode(
+float3 Fo4HdrApplyColorHandling(
     Texture3D<float4> operatorLut,
     SamplerState operatorSampler,
     float3 sceneLinear,
@@ -41,18 +41,18 @@ float3 Fo4HdrApplyColorMode(
     float displayPeakNits, float2 shaperParameters,
     Fo4HdrSigmoidConstants sigmoid, Fo4HdrFlimConstants flim,
     Fo4HdrBasecurveConstants basecurve, Fo4HdrDcfConstants dcf,
-    Fo4HdrColorModeConstants colorMode, bool wideGamut)
+    Fo4HdrColorHandlingConstants colorHandling, bool wideGamut)
 {
     const float3 color = wideGamut ? Fo4HdrExpandPrimaries(sceneLinear) : sceneLinear;
-    const float3 weights = wideGamut ? kFo4HdrColorModeBt2020Luminance : kFo4HdrColorModeBt709Luminance;
+    const float3 weights = wideGamut ? kFo4HdrColorHandlingBt2020Luminance : kFo4HdrColorHandlingBt709Luminance;
     const float maximum = max(color.r, max(color.g, color.b));
     const float luminance = dot(color, weights);
-    const bool selected = colorMode.mode >= 1u && colorMode.mode <= 3u && colorMode.amount > 0.0f;
+    const bool selected = colorHandling.method >= 1u && colorHandling.method <= 3u && colorHandling.amount > 0.0f;
     const bool usable = selected && isfinite(maximum) && maximum > 0.0f && luminance > 0.0f;
-    const float3 level = (colorMode.mode == 1u ? maximum : luminance).xxx;
+    const float3 level = (colorHandling.method == 1u ? maximum : luminance).xxx;
     // Evaluation 0 maps the color itself, 1 the gray at its level. One call site in a loop:
     // FXC's optimizer does not converge on two inlined copies of the per-pixel operators.
-    const uint first = usable && colorMode.amount >= 1.0f ? 1u : 0u;
+    const uint first = usable && colorHandling.amount >= 1.0f ? 1u : 0u;
     const uint last = usable ? 2u : 1u;
     float3 result = 0.0f;
     float3 gray = 0.0f;
@@ -67,13 +67,13 @@ float3 Fo4HdrApplyColorMode(
     [branch] if (usable)
     {
         float3 mapped;
-        [branch] if (colorMode.mode == 1u)
-            mapped = Fo4HdrColorModeMaxRgb(color, gray, displayPeakNits, colorMode);
-        else if (colorMode.mode == 2u)
-            mapped = Fo4HdrColorModeEvils(color, gray, displayPeakNits, weights);
+        [branch] if (colorHandling.method == 1u)
+            mapped = Fo4HdrColorHandlingMaxRgb(color, gray, displayPeakNits, colorHandling);
+        else if (colorHandling.method == 2u)
+            mapped = Fo4HdrColorHandlingEvils(color, gray, displayPeakNits, weights);
         else
-            mapped = Fo4HdrColorModeLpm(color, gray, displayPeakNits, weights);
-        result = colorMode.amount < 1.0f ? lerp(result, mapped, colorMode.amount) : mapped;
+            mapped = Fo4HdrColorHandlingLpm(color, gray, displayPeakNits, weights);
+        result = colorHandling.amount < 1.0f ? lerp(result, mapped, colorHandling.amount) : mapped;
     }
     return result;
 }
