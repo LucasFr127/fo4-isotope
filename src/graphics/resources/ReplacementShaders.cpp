@@ -334,6 +334,7 @@ void ResetColorLanes(OperatorConstants& constants) noexcept
         static_cast<float>(kSceneReferenceWhiteNits);
     bypass.sceneExposureMultiplier = 1.0F;
     bypass.bloomStrength = 1.0F;
+    bypass.distanceBlurChange = 0.0F;
     bypass.vanillaColorGradingStrength = 1.0F;
     bypass.contrastSlope = 1.0F;
     bypass.highlightsEv = 0.0F;
