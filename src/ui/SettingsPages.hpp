@@ -312,10 +312,9 @@ void AddBasecurveLooks(SettingsPageBuilder& page);
 void AddBasecurveSettings(SettingsPageBuilder& page);
 void AddBasecurveSections(SettingsPageBuilder& page);
 void FollowBasecurveWorkflowSwitch(dmui::SettingDescriptor& method);
-// 3DCF's Look row, its rows in the tone mapper's settings group, then its sections
+// 3DCF's Look row, then its Tone, Colors and Advanced sections, upstream's tabs
 // (DcfSettings.cpp).
 void AddDcfLook(SettingsPageBuilder& page);
-void AddDcfSettings(SettingsPageBuilder& page);
 void AddDcfSections(SettingsPageBuilder& page);
 void BuildLocalToneMappingPage(SettingsPageBuilder& page);
 void BuildLuminancePage(SettingsPageBuilder& page);

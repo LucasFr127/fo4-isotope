@@ -128,6 +128,7 @@ void TestBasecurveRows()
         TestPage page(BuildGlobalToneMappingPage, sdr);
         CheckMethodOptions(page);
         FO4HDR_CHECK(page.RowIds("base-curve-gamut").empty());
+        FO4HDR_CHECK(!page.Group("base-curve-gamut").expanded);
         for (const auto algorithm : {kinematic, dynamic, cinematicDrt}) CheckWorkflowRows(page, algorithm, sdr);
         CheckWorkflowDescriptions(page);
     }
@@ -166,36 +167,39 @@ void TestBasecurveWorkflowSwitch()
     for (const bool sdr : {false, true}) CheckWorkflowSwitch(sdr);
 }
 
-// 3DCF's Look, settings group and Curve, Color and Gamut sections, every slider free;
-// Look Intensity shows for a look other than Neutral, as upstream's, and is greyed at
-// Monochrome, which has no look to blend.
+// 3DCF's Look, then its Tone, Colors and Advanced sections, upstream's tabs, the first two
+// open and Advanced collapsed, every slider free; the tone mapper's settings group holds
+// none of its rows. Look Intensity shows for a look other than Neutral, as upstream's,
+// and is greyed at Monochrome, which has no look to blend.
 void CheckDcfRows(bool sdr)
 {
     TestPage page(BuildGlobalToneMappingPage, sdr);
-    for (const auto* group : {"3dcf-curve", "3dcf-color", "3dcf-gamut"}) FO4HDR_CHECK(page.RowIds(group).empty());
+    for (const auto* group : {"3dcf-tone", "3dcf-colors", "3dcf-advanced"}) FO4HDR_CHECK(page.RowIds(group).empty());
     page.draft.productionAlgorithm = dcf;
     FO4HDR_CHECK(page.RowIds("base-curve-gamut").empty());
+    FO4HDR_CHECK(page.RowIds("tone-mapper-settings").empty());
     FO4HDR_CHECK(LookCount(page, "3dcf-look") == kDcfLookCount);
     auto& look = page.draft.toneMapperParameters.dcf.look;
-    const auto withoutLookIntensity = Prefixed("3dcf-", {"contrast", "curve-peak", "highlight-roll-off"});
+    auto colors = Prefixed("3dcf-",
+        {"vibrance", "chromatic-boost", "highlight-hue-rotation", "highlight-roll-off", "desaturation-threshold"});
     look = DcfLook::neutral;
-    FO4HDR_CHECK(page.RowIds("tone-mapper-settings") == withoutLookIntensity);
+    FO4HDR_CHECK(page.RowIds("3dcf-colors") == colors);
+    colors.insert(colors.begin(), "3dcf-look-intensity");
     for (const auto shown : {DcfLook::monochrome, DcfLook::soft})
     {
         look = shown;
-        FO4HDR_CHECK(page.RowIds("tone-mapper-settings").front() == "3dcf-look-intensity");
+        FO4HDR_CHECK(page.RowIds("3dcf-colors") == colors);
         FO4HDR_CHECK(page.Enabled("3dcf-look-intensity") == (shown != DcfLook::monochrome));
     }
     const std::array sections{
-        std::pair{"tone-mapper-settings",
-            Prefixed("3dcf-", {"look-intensity", "contrast", "curve-peak", "highlight-roll-off"})},
-        std::pair{"3dcf-curve", Prefixed("3dcf-", {"toe-power", "shoulder-power", "contrast-pivot", "gamma"})},
-        std::pair{"3dcf-color",
-            Prefixed("3dcf-", {"desaturation-threshold", "highlight-hue-rotation", "chromatic-boost", "vibrance"})},
-        std::pair{"3dcf-gamut", Prefixed("3dcf-", {"gamut-knee", "gamut-steepness"})}};
+        std::pair{"3dcf-tone",
+            Prefixed("3dcf-", {"curve-peak", "contrast", "contrast-pivot", "shoulder-power", "toe-power", "gamma"})},
+        std::pair{"3dcf-colors", colors},
+        std::pair{"3dcf-advanced", Prefixed("3dcf-", {"gamut-knee", "gamut-steepness"})}};
     for (const auto& [group, rows] : sections)
     {
         FO4HDR_CHECK(page.RowIds(group) == rows);
+        FO4HDR_CHECK(page.Group(group).expanded == (std::string_view(group) != "3dcf-advanced"));
         CheckFreeRows(page, rows);
     }
 }
