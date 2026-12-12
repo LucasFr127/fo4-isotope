@@ -319,8 +319,7 @@ constexpr SettingKey kSettingKeys[]{
         "# Tone Mapper: 3DCF, ACES2, AgX, CinematicDRT, Dynamic, flim, GT7, Kinematic, OpenDRT,\n"
         "# Sigmoid or spektrafilm.",
         "# The Sdr sections apply when HDR is off or unavailable. They take the keys and\n"
-        "# ranges of the matching sections above except where noted; these defaults\n"
-        "# reproduce the game's own SDR image.\n"
+        "# ranges of the matching sections above except where noted.\n"
         "# Tone Mapper: 3DCF, ACES2, AgX, CinematicDRT, Dynamic, flim, GT7, Kinematic, OpenDRT,\n"
         "# Sigmoid or spektrafilm replace the game's curve; Vanilla keeps it."},
     {"ACES2", "LookIntensity", SettingField::acesLookIntensity, SettingProfile::shared,

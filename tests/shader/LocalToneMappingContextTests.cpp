@@ -119,6 +119,13 @@ constexpr std::array<Float4, kWidth> kDrawScene{{
 constexpr CpuSettings kDrawSettings{
     kMaximumLocalToneMappingShadowExposureEv, kMaximumLocalToneMappingHighlightExposureEv};
 
+// The renderer's settings for the model's, field for field, so no product default differs.
+[[nodiscard]] fo4hdr::LocalToneMappingSettings DrawStageSettings()
+{
+    return {true, kDrawSettings.shadowExposureEv, kDrawSettings.highlightExposureEv, kDrawSettings.middleGrayEv,
+        kDrawSettings.shadowThresholdEv, kDrawSettings.highlightThresholdEv, kDrawSettings.regionalContrastPercent};
+}
+
 // A production tone map in a hooked context, with the game's inputs bound, and a
 // sentinel in every slot the stage borrows.
 struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
@@ -138,7 +145,7 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
         g_presentation.colorDomainGeneration = g_evidence.resourceGeneration.load();
         PublishActiveDisplay(nullptr, 1);
         g_observedPresentThread = GetCurrentThreadId();
-        g_activeSettings.localToneMapping = {true, kDrawSettings.shadowExposureEv, kDrawSettings.highlightExposureEv};
+        g_activeSettings.localToneMapping = DrawStageSettings();
         auto& gpu = *device.device.Get();
         nativeConstants = CreateConstantBuffer(gpu, OperatorConstants{});
         computeConstants = CreateConstantBuffer(gpu, ImageSpaceValues(SceneGame(1.0F)));
@@ -499,7 +506,9 @@ void VerifyLocalToneMappingSdrDraw(Device& device)
 {
     LocalToneMappingDrawFixture fixture(device);
     SetSdrModeActive(true);
-    g_activeSettings.localToneMapping = {true, kDrawSettings.shadowExposureEv, kDrawSettings.highlightExposureEv};
+    g_activeSettings.localToneMapping = DrawStageSettings();
+    // The game's own SDR curve, which needs no operator table.
+    g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
     FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
     fixture.Commit();
     fixture.BindToneMap();

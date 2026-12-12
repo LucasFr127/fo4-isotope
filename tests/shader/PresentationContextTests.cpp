@@ -911,6 +911,9 @@ struct SdrReplacementFixture : SharedPresentationContextFixture
     {
         BindHud();
         g_activeSettings = DefaultSdrSettings();
+        // The game's own SDR image, which needs no operator table.
+        g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+        g_activeSettings.localToneMapping.enabled = false;
         g_sdrModeActive = true;
         FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
     }

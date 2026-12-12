@@ -17,7 +17,7 @@ inline constexpr double kMaximumLocalToneMappingThresholdEv{4.0};
 // has no overall strength.
 struct LocalToneMappingSettings
 {
-    bool enabled{};
+    bool enabled{true};
     double shadowExposureEv{1.3};
     double highlightExposureEv{1.3};
     // The scene level the stage leaves as it is, in stops from 0.18, as Unreal's Local
@@ -27,11 +27,12 @@ struct LocalToneMappingSettings
     // highlight exposure opens for it, as Unreal's Local Exposure Shadow and Highlight
     // Threshold: a frame whose regions all sit nearer keeps its tone.
     double shadowThresholdEv{1.0};
-    double highlightThresholdEv{1.25};
+    // HDR's; SDR's is 1.75 (DefaultSdrSettings).
+    double highlightThresholdEv{3.0};
     // How deep the exposures blend, and so how much contrast areas tens to hundreds of
     // pixels wide keep against their surroundings: 0 blends one level below the base, 100
     // three, with RTX Remix's local contrast boost growing alongside.
-    double regionalContrastPercent{};
+    double regionalContrastPercent{100.0};
     bool operator==(const LocalToneMappingSettings&) const = default;
 };
 

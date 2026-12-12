@@ -11,17 +11,20 @@
 
 namespace fo4hdr::tests {
 
-// Local Tone Mapping loads from [LocalToneMapping] and [SdrLocalToneMapping] apart, off by
-// default at 1.3 EV, 1.3 EV, a Middle Gray offset of 0, Shadow and Highlight Threshold of 1
-// and 1.25 EV and Regional Contrast 0% in both profiles, with no Strength. A value out of
-// range is clamped, validation refuses one, and in SDR an active stage keeps Isotope's
-// tone-map program.
+// Local Tone Mapping loads from [LocalToneMapping] and [SdrLocalToneMapping] apart, on by
+// default at 1.3 EV, 1.3 EV, a Middle Gray offset of 0, a Shadow Threshold of 1 EV and
+// Regional Contrast 100% in both profiles, a Highlight Threshold of 3 EV in HDR and 1.75 EV
+// in SDR, with no Strength. A value out of range is clamped, validation refuses one, and in
+// SDR an active stage keeps Isotope's tone-map program.
 void TestLocalToneMappingConfiguration()
 {
     using enum ConfigurationRepairKind;
     const LocalToneMappingSettings defaults{};
-    FO4HDR_CHECK(HdrSettings{}.localToneMapping == defaults && DefaultSdrSettings().localToneMapping == defaults);
-    FO4HDR_CHECK(defaults == (LocalToneMappingSettings{false, 1.3, 1.3, 0.0, 1.0, 1.25, 0.0}));
+    FO4HDR_CHECK(HdrSettings{}.localToneMapping == defaults);
+    FO4HDR_CHECK(defaults == (LocalToneMappingSettings{true, 1.3, 1.3, 0.0, 1.0, 3.0, 100.0}));
+    auto sdrDefaults = defaults;
+    sdrDefaults.highlightThresholdEv = 1.75;
+    FO4HDR_CHECK(DefaultSdrSettings().localToneMapping == sdrDefaults);
 
     const auto parsed = ParseWith("[LocalToneMapping]\nEnabled=1\nShadowExposure=3\nHighlightExposure=1.5\n"
         "MiddleGrayOffsetEV=-0.5\nShadowThreshold=0.5\nHighlightThreshold=2\nRegionalContrast=40\n"
@@ -30,7 +33,7 @@ void TestLocalToneMappingConfiguration()
     const auto& hdr = parsed.value.localToneMapping;
     FO4HDR_CHECK(hdr == (LocalToneMappingSettings{true, 3.0, 1.5, -0.5, 0.5, 2.0, 40.0}));
     const auto& sdr = parsed.value.sdrSettings.localToneMapping;
-    FO4HDR_CHECK(sdr == (LocalToneMappingSettings{false, 0.0, 1.3, kMaximumLocalToneMappingMiddleGrayEv, 1.0,
+    FO4HDR_CHECK(sdr == (LocalToneMappingSettings{true, 0.0, 1.3, kMaximumLocalToneMappingMiddleGrayEv, 1.0,
         kMaximumLocalToneMappingThresholdEv, 0.0}));
     FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "LocalToneMapping"), "MiddleGrayOffsetEV=-0.5"));
     FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "LocalToneMapping"), "RegionalContrast=40"));
@@ -45,7 +48,7 @@ void TestLocalToneMappingConfiguration()
         .highlightExposureEv == kMaximumLocalToneMappingHighlightExposureEv);
 
     // The switch alone turns the stage on.
-    FO4HDR_CHECK(LocalToneMappingActive({true, 0.0, 0.0}) && !LocalToneMappingActive(defaults));
+    FO4HDR_CHECK(LocalToneMappingActive({true, 0.0, 0.0}) && !LocalToneMappingActive({false}));
 
     // Each field's own limits are valid and just past them is not.
     using Field = double LocalToneMappingSettings::*;
@@ -74,6 +77,7 @@ void TestLocalToneMappingConfiguration()
 
     auto neutral = DefaultSdrSettings();
     neutral.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+    neutral.localToneMapping.enabled = false;
     FO4HDR_CHECK(SdrSceneControlsNeutral(neutral));
     neutral.localToneMapping.enabled = true;
     FO4HDR_CHECK(!SdrSceneControlsNeutral(neutral));

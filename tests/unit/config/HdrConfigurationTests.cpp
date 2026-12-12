@@ -47,18 +47,25 @@ void ReplaceInSection(
 }
 
 // The default INI with the values the released INIs saved, which an upgrade
-// keeps: AgX's defaults until 2026-11-22, and SDR ACES 2.0's and GT7's, HDR Bloom
-// Strength and the SDR Fallback Grade until 2026-11-23.
+// keeps: AgX's defaults until 2026-11-22, SDR ACES 2.0's and GT7's, HDR Bloom
+// Strength and the SDR Fallback Grade until 2026-11-23, and SDR's Vanilla, the HDR
+// Fallback Grade and SDR's Response Amounts until 2026-12-12.
 [[nodiscard]] std::string WithReleasedValues(std::string text)
 {
     ReplaceInSection(text, "[Effects]", "BloomStrength=100", "BloomStrength=50");
     for (const auto* key : {"FallbackGradeLuminance=", "FallbackGradeColor="})
+    {
+        ReplaceInSection(text, "[Effects]", std::string(key) + "87", std::string(key) + "67");
         ReplaceInSection(text, "[SdrEffects]", std::string(key) + "87", std::string(key) + "100");
+    }
     ReplaceInSection(text, "[AgX]", "Contrast=2.4", "Contrast=2.7");
+    ReplaceInSection(text, "[SdrGlobalToneMapping]", "Algorithm=GT7", "Algorithm=Vanilla");
     ReplaceInSection(text, "[SdrACES2]", "LookIntensity=0.45", "LookIntensity=0.44");
     ReplaceInSection(text, "[SdrAgX]", "MiddleGrayOffsetEV=0", "MiddleGrayOffsetEV=-0.39");
     ReplaceInSection(text, "[SdrAgX]", "Contrast=2.4", "Contrast=2.7");
-    ReplaceInSection(text, "[SdrGT7]", "ShoulderStart=0.292", "ShoulderStart=0.28");
+    ReplaceInSection(text, "[SdrGT7]", "ShoulderStart=0.444", "ShoulderStart=0.28");
+    ReplaceInSection(text, "[SdrWeatherLutResponse]", "LuminanceGain=0.6", "LuminanceGain=1");
+    ReplaceInSection(text, "[SdrWeatherLutResponse]", "ColorGain=0.75", "ColorGain=1");
     return text;
 }
 
@@ -108,8 +115,8 @@ void TestExpectedDefaultConfiguration()
     FO4HDR_CHECK(!IsPerHueEffective(reparsed.value.perHue));
     FO4HDR_CHECK(reparsed.value.vanillaColorGradingLuminancePercent == 100.0);
     FO4HDR_CHECK(reparsed.value.vanillaColorGradingColorPercent == 100.0);
-    FO4HDR_CHECK(reparsed.value.fallbackGradeLuminancePercent == 67.0);
-    FO4HDR_CHECK(reparsed.value.fallbackGradeColorPercent == 67.0);
+    FO4HDR_CHECK(reparsed.value.fallbackGradeLuminancePercent == 87.0);
+    FO4HDR_CHECK(reparsed.value.fallbackGradeColorPercent == 87.0);
     FO4HDR_CHECK(reparsed.value.bloomStrengthPercent == 100.0);
     FO4HDR_CHECK(reparsed.value.interfaceSettings.hdrEnabled);
     FO4HDR_CHECK(!reparsed.value.hostedPresentation);
@@ -218,7 +225,7 @@ void CheckSdrOnlySwitches()
 
 void TestSdrProfileConfiguration()
 {
-    // A file without SDR keys requests SDR mode with the vanilla-neutral profile.
+    // A file without SDR keys requests SDR mode with the default SDR profile.
     const auto minimal = ParsePluginConfiguration(MinimalProductionConfiguration());
     FO4HDR_CHECK(minimal.valid && minimal.value.sdrEnabled);
     FO4HDR_CHECK(minimal.value.sdrSettings == DefaultSdrSettings());
@@ -237,6 +244,7 @@ void TestSdrProfileConfiguration()
     FO4HDR_CHECK(parsed.valid);
     FO4HDR_CHECK(!parsed.value.sdrEnabled);
     auto expected = DefaultSdrSettings();
+    expected.productionAlgorithm = ProductionToneMapperAlgorithm::native;
     expected.toneMapperParameters.agxContrast = 2.5;
     expected.exposureEv = 0.5;
     expected.saturationPercent = 120.0;
@@ -411,8 +419,8 @@ void TestMinimalConfiguration()
     FO4HDR_CHECK(parsed.value.tint == 0.0);
     FO4HDR_CHECK(parsed.value.vanillaColorGradingLuminancePercent == 100.0);
     FO4HDR_CHECK(parsed.value.vanillaColorGradingColorPercent == 100.0);
-    FO4HDR_CHECK(parsed.value.fallbackGradeLuminancePercent == 67.0);
-    FO4HDR_CHECK(parsed.value.fallbackGradeColorPercent == 67.0);
+    FO4HDR_CHECK(parsed.value.fallbackGradeLuminancePercent == 87.0);
+    FO4HDR_CHECK(parsed.value.fallbackGradeColorPercent == 87.0);
     FO4HDR_CHECK(parsed.value.bloomStrengthPercent == 100.0);
     // Each schema key the file lacks is added with its default.
     const auto present = static_cast<std::uint32_t>(
@@ -548,7 +556,7 @@ void TestFormerFallbackGradeNames()
         const auto text = std::string("[Effects]\n") + both;
         const auto parsed = ParseWith(text);
         FO4HDR_CHECK(parsed.value.fallbackGradeLuminancePercent +
-            parsed.value.fallbackGradeColorPercent == 40.0 + 67.0);
+            parsed.value.fallbackGradeColorPercent == 40.0 + 87.0);
         FO4HDR_CHECK(ExtraRepairs(text, dropped) == 1);
     }
 }

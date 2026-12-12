@@ -82,9 +82,9 @@ void CheckRewrittenRoundTrip(const HdrSettings& settings, const HdrInterfaceSett
     FO4HDR_CHECK(resetParametersReloaded.value.toneMapperParameters ==
         ToneMapperParameters{});
     FO4HDR_CHECK(
-        resetParametersReloaded.value.fallbackGradeLuminancePercent == 67.0);
+        resetParametersReloaded.value.fallbackGradeLuminancePercent == 87.0);
     FO4HDR_CHECK(
-        resetParametersReloaded.value.fallbackGradeColorPercent == 67.0);
+        resetParametersReloaded.value.fallbackGradeColorPercent == 87.0);
     FO4HDR_CHECK(resetParametersReloaded.value.bloomStrengthPercent == 100.0);
 }
 
@@ -288,7 +288,7 @@ void CheckSdrProfileRewrite()
     const HdrSettingsProfiles profiles{.hdr = HdrSettings{}, .sdr = sdr};
     // Every SDR section is written under its own name, without HDR-only keys.
     const auto saved = RewriteHdrSettingsIni(MinimalProductionConfiguration(), profiles, {});
-    FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrGlobalToneMapping"), "Algorithm=Vanilla"));
+    FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrGlobalToneMapping"), "Algorithm=GT7"));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgX"), "Contrast=2.5"));
     FO4HDR_CHECK(!IniSection(saved, "SdrAgX").contains("\r\nShoulderPower="));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgX"), "Look=Punchy"));

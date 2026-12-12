@@ -48,7 +48,7 @@ void TestDefaultSettingsValues()
     FO4HDR_CHECK(defaults.toneMapperParameters.agxHdrShoulderPower == 2.0);
     FO4HDR_CHECK(defaults.toneMapperParameters.gt7ToeStrength == 1.28);
     FO4HDR_CHECK(defaults.toneMapperParameters.gt7ShoulderStart == 0.444);
-    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.gt7ShoulderStart == 0.292);
+    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.gt7ShoulderStart == 0.444);
     FO4HDR_CHECK(defaults.toneMapperParameters.gt7ColorBlend == 0.6);
     // OpenDRT's Standard look, in HDR and SDR.
     FO4HDR_CHECK(defaults.toneMapperParameters.openDrtMiddleGrayNits == 16.5);
@@ -60,8 +60,8 @@ void TestDefaultSettingsValues()
         FO4HDR_CHECK(parameters.openDrtShadowToe == 0.003);
         FO4HDR_CHECK(parameters.openDrtHdrPurity == 0.5);
     }
-    FO4HDR_CHECK(defaults.fallbackGradeLuminancePercent == 67.0);
-    FO4HDR_CHECK(defaults.fallbackGradeColorPercent == 67.0);
+    FO4HDR_CHECK(defaults.fallbackGradeLuminancePercent == 87.0);
+    FO4HDR_CHECK(defaults.fallbackGradeColorPercent == 87.0);
     FO4HDR_CHECK(defaults.bloomStrengthPercent == 100.0);
 }
 
@@ -153,11 +153,34 @@ void CheckSdrEditsWithoutEffect(const HdrSettings& sdr)
     }
 }
 
+// The SDR defaults: GT7 with its own Weather Response, Local Tone Mapping on with a lower
+// Highlight Threshold than HDR's, and SDR's Response Amounts.
+void CheckSdrDefaults(const HdrSettings& sdr)
+{
+    FO4HDR_CHECK(sdr.productionAlgorithm == ProductionToneMapperAlgorithm::gt7);
+    FO4HDR_CHECK(ValidateProfileSettings(sdr, true) == HdrSettingsValidationError::none);
+    FO4HDR_CHECK(sdr.bloomStrengthPercent == 100.0);
+    FO4HDR_CHECK(sdr.fallbackGradeLuminancePercent == 87.0);
+    FO4HDR_CHECK(sdr.fallbackGradeColorPercent == 87.0);
+    FO4HDR_CHECK(!sdr.weatherGradeResponse.enabled && EffectiveWeatherGradeResponse(sdr).enabled);
+    FO4HDR_CHECK(sdr.weatherGradeResponse.luminance.gain == 0.60 && sdr.weatherGradeResponse.color.gain == 0.75);
+    FO4HDR_CHECK(sdr.localToneMapping.enabled && sdr.localToneMapping.highlightThresholdEv == 1.75);
+    FO4HDR_CHECK(sdr.localToneMapping.regionalContrastPercent == 100.0);
+    const HdrSettings hdr{};
+    FO4HDR_CHECK(hdr.localToneMapping.enabled && hdr.localToneMapping.highlightThresholdEv == 3.0);
+    FO4HDR_CHECK(hdr.localToneMapping.regionalContrastPercent == 100.0);
+    FO4HDR_CHECK(hdr.weatherGradeResponse.luminance.gain == 1.0 && hdr.weatherGradeResponse.color.gain == 1.0);
+    FO4HDR_CHECK(!SdrSceneControlsNeutral(sdr));
+}
+
 void TestSdrProfileDefaults()
 {
-    const auto sdr = DefaultSdrSettings();
-    FO4HDR_CHECK(sdr.productionAlgorithm == ProductionToneMapperAlgorithm::native);
-    FO4HDR_CHECK(ValidateProfileSettings(sdr, true) == HdrSettingsValidationError::none);
+    const auto defaults = DefaultSdrSettings();
+    CheckSdrDefaults(defaults);
+    // The game's own image: Vanilla without Local Tone Mapping.
+    auto sdr = defaults;
+    sdr.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+    sdr.localToneMapping.enabled = false;
     // The Vanilla curve belongs to the SDR profile; operators join it once selectable.
     FO4HDR_CHECK(ValidateHdrSettings(sdr) == HdrSettingsValidationError::unsupportedAlgorithm);
     for (const auto algorithm : kSdrOperators)
@@ -174,15 +197,11 @@ void TestSdrProfileDefaults()
     auto brighter = sdr;
     brighter.exposureEv = 1.0;
     FO4HDR_CHECK(DeriveHdrSettingsMath(brighter).sceneExposureMultiplier == 2.0);
-    FO4HDR_CHECK(sdr.bloomStrengthPercent == 100.0);
-    FO4HDR_CHECK(sdr.fallbackGradeLuminancePercent == 87.0);
-    FO4HDR_CHECK(sdr.fallbackGradeColorPercent == 87.0);
-    FO4HDR_CHECK(!sdr.weatherGradeResponse.enabled);
     FO4HDR_CHECK(SdrSceneControlsNeutral(sdr) && SdrGradeControlsNeutral(sdr));
     // The HDR defaults change the vanilla image, so SDR keeps its own profile.
     FO4HDR_CHECK(!SdrSceneControlsNeutral(HdrSettings{}));
     FO4HDR_CHECK(!SdrGradeControlsNeutral(HdrSettings{}));
-    FO4HDR_CHECK(HdrSettingsProfiles{}.sdr == sdr);
+    FO4HDR_CHECK(HdrSettingsProfiles{}.sdr == defaults);
 
     using Edit = void (*)(HdrSettings&);
     const auto sceneOnly = [&sdr](Edit edit) {
@@ -517,8 +536,8 @@ void TestDefaultSettingsMath()
     FO4HDR_CHECK(derived.vanillaColorGradingBlend == 1.0);
     FO4HDR_CHECK(derived.gradeLuminanceRemoval == 0.0);
     FO4HDR_CHECK(derived.gradeColorRemoval == 0.0);
-    FO4HDR_CHECK(test::Approx(derived.fallbackGradeLuminanceRemoval, 0.33, 1.0e-15));
-    FO4HDR_CHECK(test::Approx(derived.fallbackGradeColorRemoval, 0.33, 1.0e-15));
+    FO4HDR_CHECK(test::Approx(derived.fallbackGradeLuminanceRemoval, 0.13, 1.0e-15));
+    FO4HDR_CHECK(test::Approx(derived.fallbackGradeColorRemoval, 0.13, 1.0e-15));
     FO4HDR_CHECK(derived.bloomMultiplier == 1.0);
     constexpr std::array<double, 9> identity{
         1.0, 0.0, 0.0,

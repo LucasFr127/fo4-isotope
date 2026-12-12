@@ -808,10 +808,10 @@ void TestToneMapperSectionReset()
     FO4HDR_CHECK(parameters.spektrafilm.film == defaults.toneMapperParameters.spektrafilm.film);
 
     TestPage sdr(BuildGlobalToneMappingPage, true);
-    sdr.draft.productionAlgorithm = gt7;
-    OperatorWeatherResponse(sdr.draft, gt7) = false;
+    sdr.draft.productionAlgorithm = agX;
+    OperatorWeatherResponse(sdr.draft, agX) = false;
     sdr.PressReset("tone-mapper");
-    FO4HDR_CHECK(sdr.draft.productionAlgorithm == native && OperatorWeatherResponse(sdr.draft, gt7));
+    FO4HDR_CHECK(sdr.draft.productionAlgorithm == gt7 && OperatorWeatherResponse(sdr.draft, agX));
 }
 
 // Reset all reaches the rows a switch disables: Per Hue's and Weather Response's

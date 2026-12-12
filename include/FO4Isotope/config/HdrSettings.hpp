@@ -695,7 +695,6 @@ constexpr void CopySelectedFlimParameters(
 // OpenDRT's bring it near ACES 2.0's SDR defaults.
 inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
     .acesLookIntensity = 0.45,
-    .gt7ShoulderStart = 0.292,
     .agxLooks = kDefaultSdrAgxLooks,
     .openDrtMiddleGrayNits = 10.3,
     .openDrtContrast = 2.0,
@@ -813,8 +812,8 @@ struct HdrSettings
     ColorGradingCurve colorGradingCurve{ColorGradingCurve::gamma22};
     double vanillaColorGradingLuminancePercent{100.0};
     double vanillaColorGradingColorPercent{100.0};
-    double fallbackGradeLuminancePercent{67.0};
-    double fallbackGradeColorPercent{67.0};
+    double fallbackGradeLuminancePercent{87.0};
+    double fallbackGradeColorPercent{87.0};
     WeatherGradeResponseSettings weatherGradeResponse{};
     double bloomStrengthPercent{100.0};
     // SDR profile only; the HDR profile keeps them off. Each operator's own switch,

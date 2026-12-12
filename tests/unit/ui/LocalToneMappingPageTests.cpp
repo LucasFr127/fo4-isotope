@@ -49,13 +49,17 @@ void TestLocalToneMappingPage()
             FO4HDR_CHECK(slider != nullptr && !slider->quantization.has_value());
             FO4HDR_CHECK(page.Row(id).description.contains("Peak Brightness") == (!sdr && id == kSliders[2]));
         }
+        // The page opens at its profile's defaults, where the stage is on.
+        const auto defaults = page.draft.localToneMapping;
+        FO4HDR_CHECK(defaults.enabled);
+        page.draft.localToneMapping.enabled = false;
         FO4HDR_CHECK(std::ranges::none_of(kSliders, [&](auto id) { return page.Enabled(id) || page.Noted(id); }));
         page.view.localToneMappingStatus = {"Paused.", StatusSeverity::warning};
         FO4HDR_CHECK(SwitchNote(page).empty());
 
         page.draft.localToneMapping = {false, 3.0, 3.5, -1.5, 2.0, 0.5, 60.0};
         page.ResetAll();
-        FO4HDR_CHECK(page.draft.localToneMapping == LocalToneMappingSettings{});
+        FO4HDR_CHECK(page.draft.localToneMapping == defaults);
 
         page.draft.localToneMapping.enabled = true;
         FO4HDR_CHECK(std::ranges::all_of(kSliders, [&](auto id) { return page.Enabled(id); }));

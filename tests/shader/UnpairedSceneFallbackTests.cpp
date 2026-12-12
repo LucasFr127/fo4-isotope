@@ -383,6 +383,9 @@ void CheckExclusions(Device& device)
     {
         UnpairedSceneFixture fixture(device);
         g_activeSettings = DefaultSdrSettings();
+        // The game's own SDR image, which needs no operator table.
+        g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+        g_activeSettings.localToneMapping.enabled = false;
         g_activeSettings.vanillaColorGradingLuminancePercent = 50.0;
         g_sdrModeActive = true;
         FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));

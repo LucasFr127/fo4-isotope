@@ -347,6 +347,7 @@ void TestDitheringStatus()
     sdr.sdrMode = true;
     sdr.activeSettings = DefaultSdrSettings();
     sdr.activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+    sdr.activeSettings.localToneMapping.enabled = false;
     sdr.activeSettings.weatherGradeResponse.enabled = false;
     FO4HDR_CHECK(SdrSceneControlsNeutral(sdr.activeSettings) && SdrGradeControlsNeutral(sdr.activeSettings));
     FO4HDR_CHECK(Says(DitheringStatus(true, sdr), StatusSeverity::info, "SDR color controls"));
