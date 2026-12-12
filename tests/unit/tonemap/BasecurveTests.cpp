@@ -167,9 +167,30 @@ void TestLevels()
 {
     constexpr std::array levels{
         Levels{Algorithm::kinematic, 0.1824, {19.31, 19.51, 19.62}, {400.0, 1000.0, 2000.0}},
-        Levels{Algorithm::dynamic, 0.1799, {24.13, 24.68, 24.99}, {400.0, 1000.0, 2000.0}},
+        Levels{Algorithm::dynamic, 0.1802, {24.13, 24.68, 24.99}, {400.0, 1000.0, 2000.0}},
         Levels{Algorithm::cinematicDrt, 0.2251, {22.51, 22.51, 22.51}, {400.0, 1000.0, 1600.0}}};
     for (const auto& level : levels) CheckLevels(level);
+}
+
+// Dynamic's SDR shadows keep their gradation down to black: Hill's fit alone made every
+// neutral from 6.34 stops under middle gray black, and with its value at 0 taken to 0 they
+// rise from black and stay within 0.1 stops of Kinematic's, whose fit has no such offset.
+void TestDynamicShadows()
+{
+    const auto dynamic = CreateSdrBasecurveTransform(Algorithm::dynamic);
+    const auto kinematic = CreateSdrBasecurveTransform(Algorithm::kinematic);
+    FO4HDR_CHECK(dynamic != nullptr && kinematic != nullptr);
+    if (dynamic == nullptr || kinematic == nullptr) return;
+    FO4HDR_CHECK(Neutral(*dynamic, 0.0) == 0.0);
+    double previous{};
+    for (double stops = -16.0; stops <= -2.0; stops += 1.0 / 16.0)
+    {
+        const double scene = kMiddleGray * std::exp2(stops);
+        const double luminance = Neutral(*dynamic, scene);
+        FO4HDR_CHECK(luminance > previous);
+        FO4HDR_CHECK(std::abs(std::log2(luminance / Neutral(*kinematic, scene))) <= 0.1);
+        previous = luminance;
+    }
 }
 
 // Every channel finite and within [0, ceiling].
@@ -464,6 +485,7 @@ void RunBasecurveTests()
     TestOracleVectors();
     TestToneScale();
     TestLevels();
+    TestDynamicShadows();
     TestRamps();
     TestInputs();
     TestClip();

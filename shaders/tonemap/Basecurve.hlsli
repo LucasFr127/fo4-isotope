@@ -14,6 +14,7 @@
 // its purity boost, as upstream applies them in each workflow.
 // Modified by FO4Isotope on 2026-12-13: Kinematic and Dynamic end before upstream's final
 // clip; OperatorLut.hlsli fits them with Ottosson's projection toward the cusp instead.
+// Dynamic's fit takes Hill's value at 0 to 0, so its deepest shadows do not clip to black.
 // The CommonLib exceptions do not apply to this file.
 #ifndef FO4ISOTOPE_BASECURVE_HLSLI
 #define FO4ISOTOPE_BASECURVE_HLSLI
@@ -149,10 +150,25 @@ float3 Fo4HdrBasecurveOklabToRgb(float3 lab)
     return mul(toRgb, lms * lms * lms);
 }
 
+// ACES_RRT_ODT_tonemap before its clamp: Stephen Hill's fit (BakingLab).
+float Fo4HdrBasecurveHillRatio(float x)
+{
+    return (x * (x + 0.0245786f) - 0.000090537f) / (x * (0.983729f * x + 0.4329510f) + 0.238081f);
+}
+
 // ACES_RRT_ODT_tonemap: Stephen Hill's fit (BakingLab).
 float Fo4HdrBasecurveHillFit(float x)
 {
-    return saturate((x * (x + 0.0245786f) - 0.000090537f) / (x * (0.983729f * x + 0.4329510f) + 0.238081f));
+    return saturate(Fo4HdrBasecurveHillRatio(x));
+}
+
+// Dynamic's fit: Hill's, shifted so its value at 0 becomes 0 and rescaled so white stays 1.
+// The fit goes negative under an input of 0.00325, where ACES 1.0's SDR output has subtracted
+// its display black, and the clamp alone would make every shadow there black.
+float Fo4HdrBasecurveDynamicFit(float x)
+{
+    const float black = Fo4HdrBasecurveHillRatio(0.0f);
+    return saturate((Fo4HdrBasecurveHillRatio(x) - black) / (1.0f - black));
 }
 
 // _aces_tone_map: Narkowicz's 2016 fit.
@@ -279,7 +295,7 @@ float3 Fo4HdrEvaluateFitWorkflow(float3 rgb, Fo4HdrBasecurveConstants basecurve)
     const float k = 1.0f + 0.6f * jz * jz;
     const float4 curve = basecurve.toneScale[0];
     const float fitInput = xyz.y / k * curve.y;
-    const float sdr = (curve.w > 0.0f ? Fo4HdrBasecurveHillFit(fitInput) : Fo4HdrBasecurveNarkowiczFit(fitInput)) * k;
+    const float sdr = (curve.w > 0.0f ? Fo4HdrBasecurveDynamicFit(fitInput) : Fo4HdrBasecurveNarkowiczFit(fitInput)) * k;
     float luminance = sdr;
     float maskScale = 1.0f;
     [branch]

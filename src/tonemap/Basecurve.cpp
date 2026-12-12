@@ -19,7 +19,8 @@
 // takes Saturation Boost and the gamut compression without its purity boost, as upstream's
 // module does. Modified by FO4Isotope on 2026-12-13: Kinematic and Dynamic end with
 // Ottosson's projection toward the cusp (OklabGamutClip.cpp) in place of upstream's final
-// clip. The CommonLib exceptions do not apply to this file.
+// clip, and Dynamic's fit takes Hill's value at 0 to 0, so its deepest shadows no longer clip
+// to black. The CommonLib exceptions do not apply to this file.
 
 #include "FO4Isotope/tonemap/Basecurve.hpp"
 
@@ -202,10 +203,25 @@ constexpr Matrix3 kBt709ToBt2020{{{0.627403895934699, 0.329283038377884, 0.04331
     return std::clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0);
 }
 
+// ACES_RRT_ODT_tonemap before its clamp: Stephen Hill's fit (BakingLab).
+[[nodiscard]] double HillRatio(double x) noexcept
+{
+    return (x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.4329510) + 0.238081);
+}
+
 // ACES_RRT_ODT_tonemap: Stephen Hill's fit (BakingLab).
 [[nodiscard]] double HillFit(double x) noexcept
 {
-    return std::clamp((x * (x + 0.0245786) - 0.000090537) / (x * (0.983729 * x + 0.4329510) + 0.238081), 0.0, 1.0);
+    return std::clamp(HillRatio(x), 0.0, 1.0);
+}
+
+// Dynamic's fit: Hill's, shifted so its value at 0 becomes 0 and rescaled so white stays 1.
+// The fit goes negative under an input of 0.00325, where ACES 1.0's SDR output has subtracted
+// its display black, and the clamp alone would make every shadow there black.
+[[nodiscard]] double DynamicFit(double x) noexcept
+{
+    const double black = HillRatio(0.0);
+    return std::clamp((HillRatio(x) - black) / (1.0 - black), 0.0, 1.0);
 }
 
 // The fits' input over the curve's: EXPOSURE_BOOST_EV for both, ACES_EXPOSURE_ADJUST for
@@ -464,7 +480,7 @@ struct LuminanceCurve
     const double scaled = xyz[1] / k;
     const bool narkowicz = workflow == Workflow::kinematic;
     const double fitInput = scaled * kExposureBoost * (narkowicz ? 1.0 : kAcesExposureAdjust);
-    const double sdr = (narkowicz ? NarkowiczFit(fitInput) : HillFit(fitInput)) * k;
+    const double sdr = (narkowicz ? NarkowiczFit(fitInput) : DynamicFit(fitInput)) * k;
     if (toneScale == nullptr) return {sdr, 1.0};
     const double aces = narkowicz ? fitInput / kNarkowiczAcesScale : fitInput;
     const double hdr = aces1::ToneScale(aces, *toneScale) / kSdrWhiteNits * k;

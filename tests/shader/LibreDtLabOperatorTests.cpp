@@ -173,6 +173,11 @@ void SetGamut(BasecurveParameters& parameters, const std::array<double, 3>& thre
     // RGB, so saturated colors near the final clip round to about 4e-3 of a channel.
     cases[6].relative = 4e-3;
     cases[6].absolute = 4e-4;
+    // Highlight Gain +75% and Saturation Balance -75% push the bright yellow swatch far outside
+    // BT.709, where Ottosson's projection turns that rounding into up to 1e-3 of white in its
+    // smallest channel, in Kinematic as in Dynamic; upstream's own float build differs from
+    // its double build by up to 2e-3 of white there.
+    cases[3].absolute = 2e-3;
     return cases;
 }
 
