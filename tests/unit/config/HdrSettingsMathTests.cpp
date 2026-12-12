@@ -38,7 +38,7 @@ void TestDefaultSettingsValues()
     FO4HDR_CHECK(defaults.toneMapperParameters == ToneMapperParameters{});
     FO4HDR_CHECK(defaults.toneMapperParameters.acesLookIntensity == 1.0);
     FO4HDR_CHECK(defaults.toneMapperParameters.acesShadowLift == 0.7);
-    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.acesLookIntensity == 0.45);
+    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.acesLookIntensity == 1.0);
     FO4HDR_CHECK(kDefaultSdrToneMapperParameters.acesShadowLift == 0.7);
     FO4HDR_CHECK(defaults.toneMapperParameters.agxMiddleGrayEv == 0.0);
     FO4HDR_CHECK(kDefaultSdrToneMapperParameters.agxMiddleGrayEv == 0.0);

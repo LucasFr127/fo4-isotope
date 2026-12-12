@@ -699,9 +699,9 @@ constexpr void CopySelectedFlimParameters(
 }
 
 // SDR operator defaults, tuned in game separately from the HDR defaults;
-// OpenDRT's bring it near ACES 2.0's SDR defaults.
+// OpenDRT's bring it near ACES 2.0 at Look Intensity 0.45, its SDR default
+// until 2026-12-13.
 inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
-    .acesLookIntensity = 0.45,
     .agxLooks = kDefaultSdrAgxLooks,
     .openDrtMiddleGrayNits = 10.3,
     .openDrtContrast = 2.0,

@@ -60,7 +60,7 @@ void ReplaceInSection(
     }
     ReplaceInSection(text, "[AgX]", "Contrast=2.4", "Contrast=2.7");
     ReplaceInSection(text, "[SdrGlobalToneMapping]", "Algorithm=GT7", "Algorithm=Vanilla");
-    ReplaceInSection(text, "[SdrACES2]", "LookIntensity=0.45", "LookIntensity=0.44");
+    ReplaceInSection(text, "[SdrACES2]", "LookIntensity=1", "LookIntensity=0.44");
     ReplaceInSection(text, "[SdrAgX]", "MiddleGrayOffsetEV=0", "MiddleGrayOffsetEV=-0.39");
     ReplaceInSection(text, "[SdrAgX]", "Contrast=2.4", "Contrast=2.7");
     ReplaceInSection(text, "[SdrGT7]", "ShoulderStart=0.444", "ShoulderStart=0.28");

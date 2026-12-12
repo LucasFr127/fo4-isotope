@@ -694,7 +694,7 @@ void TestAces2ShadowCeiling()
     const auto sdr = CreateSdrAces2Transform();
     FO4HDR_CHECK(sdr != nullptr);
     if (!sdr) return;
-    for (const double look : {0.0, 0.45, 1.0})
+    for (const double look : {0.0, 0.5, 1.0})
         CheckShadowsUnderCeiling(*sdr, look, kAces2SdrPeakNits);
 }
 

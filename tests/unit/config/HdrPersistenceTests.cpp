@@ -137,7 +137,7 @@ void CheckRewrittenMigration(const HdrSettings& settings, const HdrInterfaceSett
     for (const auto* former : {"ContrastLookStrength", "ColorResponse", "ShowDeveloperOverlay"})
         FO4HDR_CHECK(!renamed.contains(former));
     FO4HDR_CHECK(HasIniLine(IniSection(renamed, "ACES2"), "LookIntensity=0.35"));
-    FO4HDR_CHECK(HasIniLine(IniSection(renamed, "SdrACES2"), "LookIntensity=0.45"));
+    FO4HDR_CHECK(HasIniLine(IniSection(renamed, "SdrACES2"), "LookIntensity=1"));
     FO4HDR_CHECK(HasIniLine(IniSection(renamed, "AgX"), "Purity=0.55"));
     FO4HDR_CHECK(HasIniLine(IniSection(renamed, "SdrAgX"), "Purity=0.5"));
 
