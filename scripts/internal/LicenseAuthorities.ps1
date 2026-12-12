@@ -215,7 +215,8 @@ function Assert-Fo4HdrPinnedAdaptation {
     }
 }
 
-# Ottosson's gamut clipping, which bounds the image controls' Perceptual saturation.
+# Ottosson's gamut clipping, which bounds the image controls' Perceptual saturation and ends
+# Kinematic, Dynamic and 3DCF.
 function Assert-Fo4HdrOklabGamutClippingAuthority {
     $page = "posts/gamutclipping/index.html"
     $pageSha256 = "94dfab2f7eabd1f11e7c01fe7b3951772b21811f95907415f75158b1f0dcd707"
@@ -528,11 +529,14 @@ $Fo4HdrSourceSpdxPins = @{
         'shaders/fallout4/ToneMapNewBSdr.ps.hlsl'
         'shaders/fallout4/Video.ps.hlsl'
         'shaders/tonemap/ColorHandlingLpm.hlsli'
+        'shaders/tonemap/OklabGamutClip.hlsli'
         'shaders/tonemap/Gt7.hlsli'
         'src/graphics/RenoDxShaderIdentity.hpp'
         'src/graphics/resources/HdrResourcePolicy.hpp'
         'src/output/PerHue.cpp'
         'src/tonemap/Gt7.cpp'
+        'src/tonemap/OklabGamutClip.cpp'
+        'src/tonemap/OklabGamutClip.hpp'
         'tests/support/reference/PerHueSourceOracle.cpp'
         'tests/support/reference/PerHueSourceOracle.hpp'
     )

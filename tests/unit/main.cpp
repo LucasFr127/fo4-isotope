@@ -90,6 +90,7 @@ constexpr Section kSections[]{
     {"flim", fo4hdr::tests::RunFlimTests},
     {"basecurve", fo4hdr::tests::RunBasecurveTests},
     {"3dcf", fo4hdr::tests::RunDcfTests},
+    {"oklab-gamut-clip", fo4hdr::tests::RunOklabGamutClipTests},
     {"performance", fo4hdr::tests::RunPerformanceTests},
     {"hdr-settings", fo4hdr::tests::RunHdrSettingsTests},
     {"native-lut-observation", fo4hdr::tests::RunNativeLutObservationTests},

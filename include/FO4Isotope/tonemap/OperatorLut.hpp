@@ -199,9 +199,9 @@ struct OperatorLutBakeControl
 // luminance with a 5% knee until the brightest channel fits. GT7 clips each
 // BT.2020 channel at white like its official sample, then contracts BT.709
 // chroma toward luminance with the same knee until it fits. Both keep a color's
-// BT.709 luminance below white. Kinematic, Dynamic and Cinematic DRT first take
-// upstream's clip toward luminance on BT.2020, then fit BT.709 as GT7 does. Nonfinite
-// input fails black.
+// BT.709 luminance below white. Cinematic DRT first takes upstream's clip toward
+// luminance on BT.2020, then fits BT.709 as GT7 does; Kinematic and Dynamic, which end
+// fitted into BT.709, clamp as the others do. Nonfinite input fails black.
 [[nodiscard]] LinearRgb ContainSdrOperatorOutput(
     ProductionToneMapperAlgorithm algorithm, LinearRgb relativeBt709) noexcept;
 

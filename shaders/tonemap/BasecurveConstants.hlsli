@@ -16,7 +16,7 @@ struct Fo4HdrBasecurveConstants
     // Highlight Hue/Sat, Highlight Roll-off, Cinematic DRT's HDR gain weight, 0 in SDR,
     // and Kinematic's and Dynamic's Shadow Correction exponent.
     float4 highlights;
-    // Kinematic's and Dynamic's curve: the final clip's ceiling over SDR white, the fit's
+    // Kinematic's and Dynamic's curve: the final step's ceiling over SDR white, the fit's
     // input scale, the tone scale's input over the fit's, 0 while the fit runs (SDR), and 1
     // for Hill's fit; then, while the fitted ACES 1.1 tone scale replaces the fit (HDR), its
     // log10 nits and slope at each of its 11 knots, two knots to a register.

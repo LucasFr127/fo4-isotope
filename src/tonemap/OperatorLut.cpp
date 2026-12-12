@@ -1166,9 +1166,8 @@ LinearRgb ContainSdrOperatorOutput(
     case ProductionToneMapperAlgorithm::gt7:
         return FitSdrLuminance(ConvertBt2020ToBt709(
             ClampToWhite(ConvertBt709ToBt2020(relativeBt709))));
-    // Kinematic, Dynamic and Cinematic DRT keep upstream's clip toward luminance.
-    case ProductionToneMapperAlgorithm::kinematic:
-    case ProductionToneMapperAlgorithm::dynamic:
+    // Cinematic DRT keeps upstream's clip toward luminance; Kinematic and Dynamic arrive
+    // fitted into BT.709 and only clamp.
     case ProductionToneMapperAlgorithm::cinematicDrt:
         return FitSdrLuminance(ConvertBt2020ToBt709(
             ClampToWhite(ClipBasecurveOutput(ConvertBt709ToBt2020(relativeBt709), 1.0))));

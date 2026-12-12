@@ -21,24 +21,31 @@ struct BasecurveTransformDeleter
 using BasecurveTransformHandle = std::unique_ptr<const BasecurveTransform, BasecurveTransformDeleter>;
 
 // A base curve workflow (kinematic, dynamic or cinematicDrt) at its settings, its input
-// 0.7 EV under upstream's. SDR is upstream's picture with white at 100 nits. In HDR,
-// Kinematic and Dynamic run FO4Isotope's fit of the ACES 1.1 Output Transform tone scale
-// at the display peak in place of their fits, and Cinematic DRT multiplies its SDR picture
-// by family A's gain
-// read by scene exposure. Valid peaks are kMinimumDisplayPeakNits-
-// kMaximumDisplayPeakNits; other algorithms and invalid settings fail creation.
+// 0.7 EV under upstream's. SDR is upstream's picture with white at 100 nits, Kinematic's and
+// Dynamic's with Ottosson's final step. In HDR, Kinematic and Dynamic run FO4Isotope's fit of
+// the ACES 1.1 Output Transform tone scale at the display peak in place of their fits, and
+// Cinematic DRT multiplies its SDR picture by family A's gain read by scene exposure. Valid
+// peaks are kMinimumDisplayPeakNits-kMaximumDisplayPeakNits; other algorithms and invalid
+// settings fail creation.
 [[nodiscard]] BasecurveTransformHandle CreateBasecurveTransform(ProductionToneMapperAlgorithm algorithm,
     double displayPeakNits, const ToneMapperParameters& parameters = {}) noexcept;
 [[nodiscard]] BasecurveTransformHandle CreateSdrBasecurveTransform(ProductionToneMapperAlgorithm algorithm,
     const ToneMapperParameters& parameters = kDefaultSdrToneMapperParameters) noexcept;
 
 // The CPU reference for linear Rec.709 scene RGB: absolute display-linear BT.2020 nits,
-// SDR white at 100 nits, after upstream's final clip (at the display peak in HDR) and
-// before the BT.709 containment of SDR output.
+// SDR white at 100 nits, after the final step and before the BT.709 containment of SDR
+// output. Cinematic DRT ends with upstream's final clip; Kinematic and Dynamic end with
+// Ottosson's projection toward the cusp, into BT.2020 at the display peak in HDR and into
+// BT.709 in SDR.
 [[nodiscard]] LinearRgb EvaluateBasecurveNits(const BasecurveTransform& transform, LinearRgb sceneLinear) noexcept;
 
-// Upstream's final clip on BT.2020: a color outside [0, ceiling] moves toward its
-// luminance, itself clamped to that range, until every channel fits.
+// The same input's picture before the final step: relative BT.2020 working values with SDR
+// white at 1, after the look. Upstream's final clip of it is upstream's output.
+[[nodiscard]] LinearRgb EvaluateBasecurvePicture(const BasecurveTransform& transform, LinearRgb sceneLinear) noexcept;
+
+// Upstream's final clip on BT.2020, which Cinematic DRT keeps: a color outside
+// [0, ceiling] moves toward its luminance, itself clamped to that range, until every
+// channel fits.
 [[nodiscard]] LinearRgb ClipBasecurveOutput(LinearRgb bt2020, double ceiling) noexcept;
 
 // Cinematic DRT's HDR gain table: log2 gain over scene stops above 0.18, 256 samples
@@ -61,7 +68,7 @@ struct BasecurveShaderConstants
     // Highlight Hue/Sat, Highlight Roll-off, Cinematic DRT's HDR gain weight, 0 in SDR,
     // and Kinematic's and Dynamic's Shadow Correction exponent.
     std::array<float, 4> highlights{};
-    // Kinematic's and Dynamic's curve: the final clip's ceiling over SDR white, the fit's
+    // Kinematic's and Dynamic's curve: the final step's ceiling over SDR white, the fit's
     // input scale, the tone scale's input over the fit's, 0 while the fit runs (SDR), and 1
     // for Hill's fit; then, while the fitted ACES 1.1 tone scale replaces the fit (HDR), its
     // log10 nits and slope at each of its 11 knots, two knots to a register.

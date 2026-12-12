@@ -5,12 +5,15 @@
 // per-pixel path as src/tonemap/Dcf.cpp ports it, from the constants Dcf.cpp folds, with
 // the spectral boundary Dcf.cpp computes for darktable's D50 white and upstream's reach
 // table. SDR shaders take upstream's sRGB display target.
+// Modified by FO4Isotope on 2026-12-13: Ottosson's projection toward the cusp
+// (OklabGamutClip.hlsli) in place of st_gamut_compress and st_output_gamut_protect.
 // The CommonLib exceptions do not apply to this file.
 #ifndef FO4ISOTOPE_DCF_HLSLI
 #define FO4ISOTOPE_DCF_HLSLI
 
 #include "../output/DisplayMath.hlsli"
 #include "DcfConstants.hlsli"
+#include "OklabGamutClip.hlsli"
 
 // FO4Isotope's input, 0.7 EV under upstream's.
 static const float kFo4HdrDcfInputGain = 0.615572207f;
@@ -356,32 +359,6 @@ float3 Fo4HdrDcfBoostChroma(float3 rgb, float sceneY, float boost)
     return luma + gain * (rgb - luma);
 }
 
-// st_gamut_compress: toward the pixel's own luma until every channel fits [0, 1].
-float3 Fo4HdrDcfCompressToRange(float3 rgb)
-{
-    const float luma = dot(rgb, kFo4HdrDcfLuminance);
-    const float anchor = luma > 1e-4f ? luma : 1.0f;
-    float t = 0.0f;
-    [unroll]
-    for (int channel = 0; channel < 3; ++channel)
-    {
-        const float value = rgb[channel];
-        if (value < 0.0f)
-        {
-            const float denominator = anchor - value;
-            t = max(t, denominator > 1e-6f ? -value / denominator : 1.0f);
-        }
-        else if (value > 1.0f)
-        {
-            const float denominator = value - anchor;
-            t = max(t, denominator > 1e-6f ? (value - 1.0f) / denominator : 1.0f);
-        }
-    }
-    if (t <= 0.0f) return rgb;
-    const float blend = min(t, 1.0f);
-    return (1.0f - blend) * rgb + blend * anchor;
-}
-
 // 3DCF for sanitized linear Rec.709 scene RGB: working Rec.2020 with white at 1, the SDR
 // white or the display peak.
 float3 Fo4HdrEvaluateDcf(float3 scene, Fo4HdrDcfConstants dcf)
@@ -417,10 +394,12 @@ float3 Fo4HdrEvaluateDcf(float3 scene, Fo4HdrDcfConstants dcf)
         display = mul(kFo4HdrDcfXyzToWorking, float3(chroma.x, mapped, chroma.y));
         display = Fo4HdrDcfRollOffHighlights(display, xyz.y, dcf);
         display = Fo4HdrDcfBoostChroma(Fo4HdrDcfVibrance(display, dcf.grade.y), xyz.y, dcf.grade.z);
-        display = Fo4HdrDcfCompressToRange(display);
+        // Ottosson's projection toward the cusp, into the sRGB target or into BT.2020 at the
+        // peak, in place of st_gamut_compress and st_output_gamut_protect.
 #if defined(FO4HDR_SDR_OPERATOR_OUTPUT) && FO4HDR_SDR_OPERATOR_OUTPUT
-        // st_output_gamut_protect for the sRGB target.
-        display = Fo4HdrExpandPrimaries(max(Fo4HdrReducePrimaries(display), 0.0f));
+        display = Fo4HdrExpandPrimaries(Fo4HdrOklabProjectToCusp(Fo4HdrReducePrimaries(display), false));
+#else
+        display = Fo4HdrOklabProjectToCusp(display, true);
 #endif
         display = max(display, 0.0f);
     }

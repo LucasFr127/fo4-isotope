@@ -74,7 +74,8 @@ constexpr double kOracleTolerance{4e-6};
     return parameters;
 }
 
-// One oracle case's vectors: SDR, relative BT.2020 after upstream's final clip.
+// One oracle case's vectors: SDR, relative BT.2020 after upstream's final clip, which the
+// port's picture takes to upstream's output.
 void CheckOracleCase(std::size_t index)
 {
     const auto& source = oracle::kCases[index];
@@ -87,10 +88,11 @@ void CheckOracleCase(std::size_t index)
     for (const auto& vector : oracle::kVectors | std::views::filter(ofCase))
     {
         ++matched;
-        const auto nits = EvaluateBasecurveNits(*transform, {vector.red, vector.green, vector.blue});
-        FO4HDR_CHECK(std::abs(nits.red / 100.0 - vector.outRed) <= kOracleTolerance);
-        FO4HDR_CHECK(std::abs(nits.green / 100.0 - vector.outGreen) <= kOracleTolerance);
-        FO4HDR_CHECK(std::abs(nits.blue / 100.0 - vector.outBlue) <= kOracleTolerance);
+        const auto clipped =
+            ClipBasecurveOutput(EvaluateBasecurvePicture(*transform, {vector.red, vector.green, vector.blue}), 1.0);
+        FO4HDR_CHECK(std::abs(clipped.red - vector.outRed) <= kOracleTolerance);
+        FO4HDR_CHECK(std::abs(clipped.green - vector.outGreen) <= kOracleTolerance);
+        FO4HDR_CHECK(std::abs(clipped.blue - vector.outBlue) <= kOracleTolerance);
     }
     FO4HDR_CHECK(matched > 0);
 }
@@ -196,7 +198,9 @@ void CheckRamp(const BasecurveTransform& transform, double ceiling, double dip)
 
 // One workflow at one Highlight Hue/Sat and Roll-off, in SDR and at every peak.
 // Upstream's own quirk: Cinematic DRT's negative Highlight Hue/Sat dips neutral highlights,
-// by 0.76% at -100%.
+// by 0.76% at -100%. Highlight Hue/Sat at its ends tints neutral highlights in Kinematic and
+// Dynamic, and Ottosson's projection toward the cusp darkens a tinted color over white, by up
+// to 2.2% at -100% in SDR.
 void CheckRampCase(Algorithm algorithm, const std::array<double, 2>& highlights)
 {
     auto parameters = ToneMapperParameters{};
@@ -205,8 +209,10 @@ void CheckRampCase(Algorithm algorithm, const std::array<double, 2>& highlights)
     workflow.highlightRollOffPercent = highlights[1];
     auto sdrParameters = kDefaultSdrToneMapperParameters;
     sdrParameters.baseCurve = workflow;
-    const bool dips = algorithm == Algorithm::cinematicDrt && highlights[0] < 0.0;
-    const double dip = dips ? 0.008 : 1e-6;
+    const bool cinematic = algorithm == Algorithm::cinematicDrt;
+    double dip = 1e-6;
+    if (cinematic && highlights[0] < 0.0) dip = 0.008;
+    if (!cinematic && highlights[0] != 0.0) dip = 0.023;
     const auto sdr = CreateSdrBasecurveTransform(algorithm, sdrParameters);
     FO4HDR_CHECK(sdr != nullptr);
     if (sdr != nullptr) CheckRamp(*sdr, 100.0, dip);
@@ -260,6 +266,49 @@ void TestClip()
     FO4HDR_CHECK(kept.red == 0.9);
     FO4HDR_CHECK(kept.green == 0.5);
     FO4HDR_CHECK(kept.blue == 0.1);
+}
+
+[[nodiscard]] double Purity(const LinearRgb& rgb) noexcept
+{
+    const double maximum = std::max({rgb.red, rgb.green, rgb.blue});
+    return maximum > 0.0 ? (maximum - std::max(std::min({rgb.red, rgb.green, rgb.blue}), 0.0)) / maximum : 0.0;
+}
+
+// The final step at one setting: a picture within range passes, Cinematic DRT keeps upstream's
+// clip, and a bright red light keeps its color in Kinematic and Dynamic, whose SDR upstream's
+// clip and BT.709 fit whiten.
+void CheckFinalStep(Algorithm algorithm)
+{
+    const auto sdr = CreateSdrBasecurveTransform(algorithm);
+    const auto hdr = CreateBasecurveTransform(algorithm, 1000.0);
+    FO4HDR_CHECK(sdr != nullptr && hdr != nullptr);
+    if (sdr == nullptr || hdr == nullptr) return;
+    const LinearRgb dim{0.12, 0.06, 0.03};
+    const LinearRgb red{8.0, 0.32, 0.32};
+    for (const auto* transform : {sdr.get(), hdr.get()})
+    {
+        const auto picture = EvaluateBasecurvePicture(*transform, dim);
+        const auto nits = EvaluateBasecurveNits(*transform, dim);
+        FO4HDR_CHECK(std::abs(nits.red - 100.0 * picture.red) <= 1e-9);
+        FO4HDR_CHECK(std::abs(nits.blue - 100.0 * picture.blue) <= 1e-9);
+    }
+    const auto upstream = ContainSdrOperatorOutput(ProductionToneMapperAlgorithm::cinematicDrt,
+        ConvertBt2020ToBt709(ClipBasecurveOutput(EvaluateBasecurvePicture(*sdr, red), 1.0)));
+    const auto nits = ConvertBt2020ToBt709(EvaluateBasecurveNits(*sdr, red));
+    const auto output = ContainSdrOperatorOutput(algorithm, {nits.red / 100.0, nits.green / 100.0, nits.blue / 100.0});
+    if (algorithm == Algorithm::cinematicDrt)
+    {
+        FO4HDR_CHECK(std::abs(output.red - upstream.red) <= 1e-12);
+        return;
+    }
+    FO4HDR_CHECK(Purity(upstream) <= 0.15);
+    FO4HDR_CHECK(Purity(output) >= 0.6);
+    FO4HDR_CHECK(std::abs(std::max({output.red, output.green, output.blue}) - 1.0) <= 1e-6);
+}
+
+void TestFinalStep()
+{
+    for (const auto algorithm : kWorkflows) CheckFinalStep(algorithm);
 }
 
 [[nodiscard]] bool Near(float actual, double expected) noexcept
@@ -418,6 +467,7 @@ void RunBasecurveTests()
     TestRamps();
     TestInputs();
     TestClip();
+    TestFinalStep();
     TestShaderConstants();
     TestToneScaleLanes();
     TestInvalid();

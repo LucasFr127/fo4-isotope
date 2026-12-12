@@ -17,11 +17,14 @@
 // shaders/tonemap/Basecurve.hlsli. Modified by FO4Isotope on 2026-12-12: the workflows
 // share one set of settings, Kinematic and Dynamic take Highlight Gain, and every workflow
 // takes Saturation Boost and the gamut compression without its purity boost, as upstream's
-// module does. The CommonLib exceptions do not apply to this file.
+// module does. Modified by FO4Isotope on 2026-12-13: Kinematic and Dynamic end with
+// Ottosson's projection toward the cusp (OklabGamutClip.cpp) in place of upstream's final
+// clip. The CommonLib exceptions do not apply to this file.
 
 #include "FO4Isotope/tonemap/Basecurve.hpp"
 
 #include "Aces1Fit.hpp"
+#include "OklabGamutClip.hpp"
 #include "film/FilmModel.hpp"
 
 #include <algorithm>
@@ -638,7 +641,7 @@ public:
         if (!BuildGain(std::exp2(headroomEv))) gain_ = {};
     }
 
-    // Relative to SDR white, after the look and before the final clip.
+    // Relative to SDR white, after the look and before the final step.
     [[nodiscard]] Vec3 Form(const Vec3& scene, bool look) const noexcept
     {
         Vec3 rgb = Multiply(kBt709ToBt2020, Scale(scene, kInputGain));
@@ -650,13 +653,19 @@ public:
     [[nodiscard]] LinearRgb Evaluate(LinearRgb sceneLinear) const noexcept
     {
         const Vec3 scene = SanitizeScene(sceneLinear);
-        const bool expanded = hdr_ && settings_.workflow == Workflow::cinematic;
-        const double ceiling = hdr_ && !expanded ? peak_ / kSdrWhiteNits : 1.0;
-        Vec3 nits = Scale(ClipToCeiling(Form(scene, true), ceiling), kSdrWhiteNits);
-        if (expanded) nits = Scale(nits, std::exp2(GainStops(Dot(scene, kBt709Luminance))));
+        Vec3 nits = Scale(Fit(Form(scene, true)), kSdrWhiteNits);
+        if (hdr_ && settings_.workflow == Workflow::cinematic)
+            nits = Scale(nits, std::exp2(GainStops(Dot(scene, kBt709Luminance))));
         if (hdr_)
             for (auto& channel : nits) channel = std::clamp(channel, 0.0, peak_);
         return {nits[0], nits[1], nits[2]};
+    }
+
+    // The picture before the final step, for scene RGB as Evaluate takes it.
+    [[nodiscard]] LinearRgb Picture(LinearRgb sceneLinear) const noexcept
+    {
+        const Vec3 picture = Form(SanitizeScene(sceneLinear), true);
+        return {picture[0], picture[1], picture[2]};
     }
 
     [[nodiscard]] BasecurveShaderConstants Constants() const noexcept
@@ -686,7 +695,7 @@ public:
     }
 
 private:
-    // Kinematic's and Dynamic's curve: the final clip's ceiling over SDR white, the fit's
+    // Kinematic's and Dynamic's curve: the final step's ceiling over SDR white, the fit's
     // input scale, the tone scale's input over the fit's, 0 while the fit runs, and 1 for
     // Hill's fit; in HDR the fitted ACES 1.1 tone scale's value and slope at each knot, two
     // knots to a register.
@@ -700,6 +709,25 @@ private:
             kExposureBoost * (narkowicz ? 1.0 : kAcesExposureAdjust), toneScale ? acesScale : 0.0,
             narkowicz ? 0.0 : 1.0);
         if (toneScale) SetFittedKnots(toneScale_, std::span(lanes).subspan(1U));
+    }
+
+    // The final step: Cinematic DRT keeps upstream's clip toward luminance at SDR white;
+    // Kinematic and Dynamic take Ottosson's projection toward the cusp, into BT.2020 at the
+    // peak in HDR and into BT.709 in SDR, returned as BT.2020.
+    [[nodiscard]] Vec3 Fit(const Vec3& picture) const noexcept
+    {
+        using oklab::Gamut;
+        if (settings_.workflow == Workflow::cinematic) return ClipToCeiling(picture, 1.0);
+        if (hdr_)
+        {
+            const double ceiling = peak_ / kSdrWhiteNits;
+            return Scale(oklab::ProjectToCusp(Scale(picture, 1.0 / ceiling), Gamut::bt2020), ceiling);
+        }
+        const LinearRgb bt709 = ConvertBt2020ToBt709({picture[0], picture[1], picture[2]});
+        const Vec3 fitted = oklab::ProjectToCusp({bt709.red, bt709.green, bt709.blue}, Gamut::bt709);
+        const LinearRgb bt2020 = ConvertBt709ToBt2020({fitted[0], fitted[1], fitted[2]});
+        // BT.709 within [0, 1] lies within BT.2020's [0, 1]; the clamp only drops rounding.
+        return {std::clamp(bt2020.red, 0.0, 1.0), std::clamp(bt2020.green, 0.0, 1.0), std::clamp(bt2020.blue, 0.0, 1.0)};
     }
 
     // Family A on the SDR picture's neutral ramp, read at each gain sample's exposure.
@@ -774,6 +802,11 @@ BasecurveTransformHandle CreateSdrBasecurveTransform(
 LinearRgb EvaluateBasecurveNits(const BasecurveTransform& transform, LinearRgb sceneLinear) noexcept
 {
     return transform.Evaluate(sceneLinear);
+}
+
+LinearRgb EvaluateBasecurvePicture(const BasecurveTransform& transform, LinearRgb sceneLinear) noexcept
+{
+    return transform.Picture(sceneLinear);
 }
 
 LinearRgb ClipBasecurveOutput(LinearRgb bt2020, double ceiling) noexcept

@@ -41,6 +41,7 @@ void RunSigmoidTests();
 void RunFlimTests();
 void RunBasecurveTests();
 void RunDcfTests();
+void RunOklabGamutClipTests();
 void RunOperatorLutTests();
 void RunSdrOperatorLutTests();
 void RunToneMappingTests();

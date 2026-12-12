@@ -20,7 +20,8 @@ struct DcfTransformDeleter
 using DcfTransformHandle = std::unique_ptr<const DcfTransform, DcfTransformDeleter>;
 
 // 3DCF at its settings, its input 0.7 EV under upstream's. SDR is upstream's picture for
-// an sRGB display target, white at 100 nits. HDR runs its ACES 2 tone scale at twice the
+// an sRGB display target, white at 100 nits, with Ottosson's final step in place of
+// upstream's gamut compression. HDR runs its ACES 2 tone scale at twice the
 // display peak, scaled by Curve Peak, normalized by the peak, so white is the peak.
 // Valid peaks are kMinimumDisplayPeakNits-kMaximumDisplayPeakNits; invalid settings
 // fail creation.
@@ -31,8 +32,14 @@ using DcfTransformHandle = std::unique_ptr<const DcfTransform, DcfTransformDelet
 
 // The CPU reference for linear Rec.709 scene RGB: absolute display-linear BT.2020 nits,
 // SDR white at 100 nits, clamped to the display peak in HDR; SDR output still needs its
-// BT.709 conversion and clamp.
+// BT.709 conversion and clamp. Its final step is Ottosson's projection toward the cusp, into
+// the sRGB target in SDR and into BT.2020 at the peak in HDR.
 [[nodiscard]] LinearRgb EvaluateDcfNits(const DcfTransform& transform, LinearRgb sceneLinear) noexcept;
+
+// The same input's working values before the final step and the look: working Rec.2020 with
+// white at 1, the SDR white or the display peak. Upstream's st_gamut_compress,
+// st_output_gamut_protect and look on it give upstream's output.
+[[nodiscard]] LinearRgb EvaluateDcfPicture(const DcfTransform& transform, LinearRgb sceneLinear) noexcept;
 
 // What the shaders read to evaluate 3DCF per pixel (DcfConstants.hlsli), 8 registers.
 struct DcfShaderConstants

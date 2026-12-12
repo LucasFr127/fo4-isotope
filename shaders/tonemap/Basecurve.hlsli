@@ -12,6 +12,8 @@
 // luminance far above white, which the final clip makes white whatever the fade did.
 // Modified by FO4Isotope on 2026-12-12: Saturation Boost and the gamut compression without
 // its purity boost, as upstream applies them in each workflow.
+// Modified by FO4Isotope on 2026-12-13: Kinematic and Dynamic end before upstream's final
+// clip; OperatorLut.hlsli fits them with Ottosson's projection toward the cusp instead.
 // The CommonLib exceptions do not apply to this file.
 #ifndef FO4ISOTOPE_BASECURVE_HLSLI
 #define FO4ISOTOPE_BASECURVE_HLSLI
@@ -265,8 +267,8 @@ float3 Fo4HdrBasecurveBoostRedAndBlue(float3 rgb, Fo4HdrBasecurveConstants basec
 // Kinematic and Dynamic on the looked working values: Shadow Correction, the fit (or in HDR
 // the fitted ACES 1.1 tone scale) on luminance scaled by Jz's adaptive k, Highlight Roll-off,
 // the JzAzBz stage, whose masks read the SDR rendering, Gamut Compression's distance step
-// and Saturation Boost's red and blue, then upstream's final clip. Relative BT.2020 with SDR
-// white at 1.
+// and Saturation Boost's red and blue. Relative BT.2020 with SDR white at 1, before the final
+// step, which Fo4HdrApplyBasecurveOperator takes.
 float3 Fo4HdrEvaluateFitWorkflow(float3 rgb, Fo4HdrBasecurveConstants basecurve)
 {
     const float exponent = basecurve.highlights.w;
@@ -298,7 +300,7 @@ float3 Fo4HdrEvaluateFitWorkflow(float3 rgb, Fo4HdrBasecurveConstants basecurve)
     if (basecurve.stage.x != 0.0f || basecurve.gamut[0].w > 0.0f || basecurve.highlights.x != 0.0f)
         rgb = Fo4HdrBasecurveJzazbzStage(rgb, basecurve, maskScale, true);
     rgb = Fo4HdrBasecurveCompressDistances(rgb, basecurve);
-    return Fo4HdrBasecurveClip(Fo4HdrBasecurveBoostRedAndBlue(rgb, basecurve, maskScale), curve.x);
+    return Fo4HdrBasecurveBoostRedAndBlue(rgb, basecurve, maskScale);
 }
 
 // Cinematic DRT on the looked working values: relative BT.2020 with white at 1, after

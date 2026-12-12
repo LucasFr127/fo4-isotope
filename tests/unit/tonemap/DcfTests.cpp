@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <limits>
 #include <ranges>
+#include <utility>
 
 namespace fo4hdr::tests {
 namespace {
@@ -67,21 +68,73 @@ constexpr double kOracleTolerance{2e-6};
     return parameters;
 }
 
-// One oracle case's vectors: SDR, working Rec.2020 with white at 1.
+// The share of the way to the anchor that brings one channel into [0, 1].
+[[nodiscard]] double ExcessShare(double channel, double anchor) noexcept
+{
+    if (channel < 0.0) return anchor - channel > 1e-6 ? -channel / (anchor - channel) : 1.0;
+    if (channel > 1.0) return channel - anchor > 1e-6 ? (channel - 1.0) / (channel - anchor) : 1.0;
+    return 0.0;
+}
+
+// st_gamut_compress for the sRGB target: toward the BT.709 luma until every channel fits.
+[[nodiscard]] LinearRgb CompressTowardLuma(const LinearRgb& rgb) noexcept
+{
+    const double luma = 0.2126 * rgb.red + 0.7152 * rgb.green + 0.0722 * rgb.blue;
+    const double anchor = luma > 1e-4 ? luma : 1.0;
+    const double blend = std::min(1.0, std::max({ExcessShare(rgb.red, anchor), ExcessShare(rgb.green, anchor),
+        ExcessShare(rgb.blue, anchor)}));
+    const auto toward = [blend, anchor](double channel) { return (1.0 - blend) * channel + blend * anchor; };
+    return {toward(rgb.red), toward(rgb.green), toward(rgb.blue)};
+}
+
+// st_output_gamut_protect for the sRGB target, then the clamp at 0.
+[[nodiscard]] LinearRgb ProtectOutput(const LinearRgb& rgb) noexcept
+{
+    const auto bt709 = ConvertBt2020ToBt709(rgb);
+    const auto bt2020 =
+        ConvertBt709ToBt2020({std::max(bt709.red, 0.0), std::max(bt709.green, 0.0), std::max(bt709.blue, 0.0)});
+    return {std::max(bt2020.red, 0.0), std::max(bt2020.green, 0.0), std::max(bt2020.blue, 0.0)};
+}
+
+// The color look's rows, clamped at 0, while a look applies.
+[[nodiscard]] LinearRgb ApplyLook(const LinearRgb& rgb, const DcfShaderConstants& constants) noexcept
+{
+    if (!(constants.look[0][3] > 0.5F)) return rgb;
+    const auto row = [&rgb, &constants](std::size_t index) {
+        const auto& look = constants.look[index];
+        return std::max(0.0, look[0] * rgb.red + look[1] * rgb.green + look[2] * rgb.blue);
+    };
+    return {row(0U), row(1U), row(2U)};
+}
+
+// Upstream's ending for the sRGB target, which FO4Isotope replaces with Ottosson's projection
+// toward the cusp: st_gamut_compress toward the BT.709 luma, st_output_gamut_protect, the
+// clamp at 0 and the color look. Monochrome ends before it.
+[[nodiscard]] LinearRgb UpstreamEnding(const LinearRgb& picture, const DcfShaderConstants& constants) noexcept
+{
+    if (constants.output[2] > 0.5F) return picture;
+    return ApplyLook(ProtectOutput(CompressTowardLuma(picture)), constants);
+}
+
+// One oracle case's vectors: SDR, working Rec.2020 with white at 1, which the port's picture
+// reaches through upstream's ending.
 void CheckOracleCase(std::size_t index)
 {
-    const auto transform = CreateSdrDcfTransform(OracleParameters(oracle::kCases[index]));
-    FO4HDR_CHECK(transform != nullptr);
-    if (transform == nullptr) return;
+    const auto parameters = OracleParameters(oracle::kCases[index]);
+    const auto transform = CreateSdrDcfTransform(parameters);
+    const auto constants = ComputeSdrDcfShaderConstants(parameters);
+    FO4HDR_CHECK(transform != nullptr && constants.has_value());
+    if (transform == nullptr || !constants) return;
     const auto ofCase = [index](const oracle::Vector& vector) { return vector.caseIndex == static_cast<int>(index); };
     std::size_t matched{};
     for (const auto& vector : oracle::kVectors | std::views::filter(ofCase))
     {
         ++matched;
-        const auto nits = EvaluateDcfNits(*transform, {vector.red, vector.green, vector.blue});
-        FO4HDR_CHECK(std::abs(nits.red / 100.0 - vector.outRed) <= kOracleTolerance);
-        FO4HDR_CHECK(std::abs(nits.green / 100.0 - vector.outGreen) <= kOracleTolerance);
-        FO4HDR_CHECK(std::abs(nits.blue / 100.0 - vector.outBlue) <= kOracleTolerance);
+        const auto ended =
+            UpstreamEnding(EvaluateDcfPicture(*transform, {vector.red, vector.green, vector.blue}), *constants);
+        FO4HDR_CHECK(std::abs(ended.red - vector.outRed) <= kOracleTolerance);
+        FO4HDR_CHECK(std::abs(ended.green - vector.outGreen) <= kOracleTolerance);
+        FO4HDR_CHECK(std::abs(ended.blue - vector.outBlue) <= kOracleTolerance);
     }
     FO4HDR_CHECK(matched > 0);
 }
@@ -92,14 +145,15 @@ void TestOracleVectors()
     for (std::size_t index = 0; index < oracle::kCases.size(); ++index) CheckOracleCase(index);
 }
 
-// Middle gray and white at one peak.
+// Middle gray and white at one peak. White's tiny tint, which Ottosson's projection takes
+// back under the peak, leaves 1e-6 of it.
 void CheckHdrLevels(std::size_t index, double gray)
 {
     const auto hdr = CreateDcfTransform(kPeaks[index]);
     FO4HDR_CHECK(hdr != nullptr);
     if (hdr == nullptr) return;
     FO4HDR_CHECK(std::abs(Neutral(*hdr, kMiddleGray) - gray) <= 0.01);
-    FO4HDR_CHECK(std::abs(Neutral(*hdr, 65504.0) - kPeaks[index]) <= 1e-9 * kPeaks[index]);
+    FO4HDR_CHECK(std::abs(Neutral(*hdr, 65504.0) - kPeaks[index]) <= 1e-6 * kPeaks[index]);
 }
 
 // Middle gray at -0.7 EV and white at the peak: the tone scale at twice the peak,
@@ -197,6 +251,44 @@ void TestInputs()
     FO4HDR_CHECK(std::max({black.red, black.green, black.blue}) == 0.0);
 }
 
+[[nodiscard]] double Purity(const LinearRgb& rgb) noexcept
+{
+    const double maximum = std::max({rgb.red, rgb.green, rgb.blue});
+    return maximum > 0.0 ? (maximum - std::max(std::min({rgb.red, rgb.green, rgb.blue}), 0.0)) / maximum : 0.0;
+}
+
+// The final step: a picture within range passes in SDR and HDR, and a bright red light keeps
+// its color in SDR, where upstream's ending whitens it.
+void TestFinalStep()
+{
+    const auto sdr = CreateSdrDcfTransform();
+    const auto hdr = CreateDcfTransform(1000.0);
+    const auto constants = ComputeSdrDcfShaderConstants(kDefaultSdrToneMapperParameters);
+    const bool prepared = sdr != nullptr && hdr != nullptr && constants.has_value();
+    FO4HDR_CHECK(prepared);
+    if (!prepared) return;
+    const LinearRgb dim{0.12, 0.06, 0.03};
+    for (const auto& [transform, scale] : {std::pair{sdr.get(), 100.0}, std::pair{hdr.get(), 1000.0}})
+    {
+        const auto picture = EvaluateDcfPicture(*transform, dim);
+        const auto nits = EvaluateDcfNits(*transform, dim);
+        FO4HDR_CHECK(std::abs(nits.red - scale * picture.red) <= 1e-9);
+        FO4HDR_CHECK(std::abs(nits.blue - scale * picture.blue) <= 1e-9);
+    }
+    // SDR output saturates BT.709 at white, as the shader does.
+    const auto displayed = [](const LinearRgb& bt2020, double white) {
+        const auto bt709 = ConvertBt2020ToBt709(bt2020);
+        return LinearRgb{std::clamp(bt709.red / white, 0.0, 1.0), std::clamp(bt709.green / white, 0.0, 1.0),
+            std::clamp(bt709.blue / white, 0.0, 1.0)};
+    };
+    const LinearRgb red{8.0, 0.32, 0.32};
+    const auto upstream = displayed(UpstreamEnding(EvaluateDcfPicture(*sdr, red), *constants), 1.0);
+    const auto output = displayed(EvaluateDcfNits(*sdr, red), 100.0);
+    FO4HDR_CHECK(Purity(upstream) <= 0.3);
+    FO4HDR_CHECK(Purity(output) >= 0.6);
+    FO4HDR_CHECK(std::abs(std::max({output.red, output.green, output.blue}) - 1.0) <= 1e-6);
+}
+
 [[nodiscard]] bool Near(float actual, double expected) noexcept
 {
     return std::abs(actual - expected) <= 1e-6 * std::max(1.0, std::abs(expected));
@@ -278,6 +370,7 @@ void RunDcfTests()
     TestLevels();
     TestRamps();
     TestInputs();
+    TestFinalStep();
     TestShaderConstants();
     TestInvalid();
 }

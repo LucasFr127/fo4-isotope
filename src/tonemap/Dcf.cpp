@@ -10,10 +10,13 @@
 // the display target to sRGB. HDR is FO4Isotope's: the ACES 2 tone scale at
 // twice the display peak, normalized by the peak, every later step in those units. The
 // shaders evaluate the same constants through shaders/tonemap/Dcf.hlsli. libre-dt-lab is
-// GPL-3.0-or-later and used here as GPL-3.0-only. The CommonLib exceptions do not apply
-// to this file.
+// GPL-3.0-or-later and used here as GPL-3.0-only. Modified by FO4Isotope on 2026-12-13:
+// Ottosson's projection toward the cusp (OklabGamutClip.cpp) in place of st_gamut_compress
+// and st_output_gamut_protect. The CommonLib exceptions do not apply to this file.
 
 #include "FO4Isotope/tonemap/Dcf.hpp"
+
+#include "OklabGamutClip.hpp"
 
 #include <algorithm>
 #include <array>
@@ -458,19 +461,6 @@ struct Desaturation
     return xyz[1] > 0.0 && sum > 0.0;
 }
 
-// The share of the way to the anchor that brings one channel into [0, 1].
-[[nodiscard]] double ExcessShare(double channel, double anchor) noexcept
-{
-    if (channel < 0.0)
-    {
-        const double denominator = anchor - channel;
-        return denominator > 1e-6 ? -channel / denominator : 1.0;
-    }
-    if (!(channel > 1.0)) return 0.0;
-    const double denominator = channel - anchor;
-    return denominator > 1e-6 ? (channel - 1.0) / denominator : 1.0;
-}
-
 // The hue of display RGB in degrees, by its largest channel; 0 without chroma.
 [[nodiscard]] double HueDegrees(const Vec3& rgb) noexcept
 {
@@ -514,11 +504,16 @@ public:
         boundary_ = ComputeSpectralBoundary(white_);
     }
 
+    // The working values before the final step and the look, white at 1.
+    [[nodiscard]] LinearRgb EvaluatePicture(LinearRgb sceneLinear) const noexcept
+    {
+        const Vec3 picture = Picture(Working(sceneLinear));
+        return {picture[0], picture[1], picture[2]};
+    }
+
     [[nodiscard]] LinearRgb Evaluate(LinearRgb sceneLinear) const noexcept
     {
-        Vec3 scene{sceneLinear.red, sceneLinear.green, sceneLinear.blue};
-        for (auto& channel : scene) channel = channel > 0.0 ? std::min(channel, kMaximumSceneValue) * kInputGain : 0.0;
-        const Vec3 rgb = Look(Pipeline(PreRollOff(Multiply(kBt709ToBt2020, scene))));
+        const Vec3 rgb = Look(Pipeline(Working(sceneLinear)));
         // SDR's white is 100 nits and HDR's the display peak.
         const double scale = settings_.normalizer;
         Vec3 nits{rgb[0] * scale, rgb[1] * scale, rgb[2] * scale};
@@ -549,6 +544,14 @@ public:
     }
 
 private:
+    // The scene's working values at FO4Isotope's input gain, after process()'s safety net.
+    [[nodiscard]] Vec3 Working(LinearRgb sceneLinear) const noexcept
+    {
+        Vec3 scene{sceneLinear.red, sceneLinear.green, sceneLinear.blue};
+        for (auto& channel : scene) channel = channel > 0.0 ? std::min(channel, kMaximumSceneValue) * kInputGain : 0.0;
+        return PreRollOff(Multiply(kBt709ToBt2020, scene));
+    }
+
     // process()'s safety net: a roll-off toward the brightest channel above the threshold.
     [[nodiscard]] Vec3 PreRollOff(Vec3 rgb) const noexcept
     {
@@ -736,32 +739,18 @@ private:
         return rgb;
     }
 
-    // st_gamut_compress: toward the pixel's own luma until every channel fits [0, 1].
-    [[nodiscard]] Vec3 CompressToRange(Vec3 rgb) const noexcept
+    // FO4Isotope's final step in place of st_gamut_compress and st_output_gamut_protect
+    //: Ottosson's projection toward the cusp, into the sRGB target in SDR and into
+    // BT.2020 at the peak in HDR.
+    [[nodiscard]] Vec3 Fit(const Vec3& rgb) const noexcept
     {
-        const double luma = Dot(rgb, Luminance());
-        const double anchor = luma > 1e-4 ? luma : 1.0;
-        double t = 0.0;
-        for (const double channel : rgb) t = std::max(t, ExcessShare(channel, anchor));
-        if (t <= 0.0) return rgb;
-        const double blend = std::min(t, 1.0);
-        for (auto& channel : rgb) channel = (1.0 - blend) * channel + blend * anchor;
-        return rgb;
+        if (!settings_.sdr) return oklab::ProjectToCusp(rgb, oklab::Gamut::bt2020);
+        return Multiply(kSrgbToWorking, oklab::ProjectToCusp(Multiply(kWorkingToSrgb, rgb), oklab::Gamut::bt709));
     }
 
-    // st_output_gamut_protect for the sRGB target: negative sRGB channels clipped.
-    [[nodiscard]] Vec3 ProtectOutput(const Vec3& rgb) const noexcept
-    {
-        if (!settings_.sdr) return rgb;
-        Vec3 srgb = Multiply(kWorkingToSrgb, rgb);
-        for (auto& channel : srgb) channel = std::max(channel, 0.0);
-        return Multiply(kSrgbToWorking, srgb);
-    }
-
-    // dt_st_pipeline_eval: the mapped Y with the scene's chromaticity ratios, the
-    // highlight hue rotation and spectral gamut in CIE xz, then display RGB, roll-off,
-    // vibrance, chromatic boost and gamut compression.
-    [[nodiscard]] Vec3 Pipeline(const Vec3& rgb) const noexcept
+    // dt_st_pipeline_eval up to its gamut compression; the monochrome look's grey replaces
+    // the color path.
+    [[nodiscard]] Vec3 Picture(const Vec3& rgb) const noexcept
     {
         const Vec3 xyz = Multiply(kWorkingToXyz, rgb);
         if (!(xyz[1] > 1e-10) || !std::isfinite(xyz[1])) return {};
@@ -772,9 +761,15 @@ private:
         if (!settings_.monochrome) RotateHighlights(mappedXyz);
         CompressGamut(mappedXyz);
         if (settings_.monochrome) return Monochrome(mappedXyz, xyz[1]);
-        Vec3 display = Multiply(kXyzToWorking, mappedXyz);
-        display = BoostChroma(Vibrance(RollOffHighlights(display, xyz[1])), xyz[1]);
-        display = ProtectOutput(CompressToRange(display));
+        const Vec3 display = Multiply(kXyzToWorking, mappedXyz);
+        return BoostChroma(Vibrance(RollOffHighlights(display, xyz[1])), xyz[1]);
+    }
+
+    // dt_st_pipeline_eval with the final step.
+    [[nodiscard]] Vec3 Pipeline(const Vec3& rgb) const noexcept
+    {
+        if (settings_.monochrome) return Picture(rgb);
+        Vec3 display = Fit(Picture(rgb));
         for (auto& channel : display) channel = std::isfinite(channel) ? std::max(channel, 0.0) : 0.0;
         return display;
     }
@@ -820,6 +815,11 @@ DcfTransformHandle CreateSdrDcfTransform(const ToneMapperParameters& parameters)
 LinearRgb EvaluateDcfNits(const DcfTransform& transform, LinearRgb sceneLinear) noexcept
 {
     return transform.Evaluate(sceneLinear);
+}
+
+LinearRgb EvaluateDcfPicture(const DcfTransform& transform, LinearRgb sceneLinear) noexcept
+{
+    return transform.EvaluatePicture(sceneLinear);
 }
 
 std::optional<DcfShaderConstants> ComputeDcfShaderConstants(
