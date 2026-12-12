@@ -9,19 +9,19 @@
 // the output primaries, without LPM's own tone curve, soft gamut fall-off, saturation
 // powers or conversions. The target luma is the luminance of the operator's response to
 // gray at the color's luminance, in units of the display peak, and the result returns to
-// the peak and to that response's neutral tint. The crosstalk is LPM's setup example
-// {1, 1/2, 1/32}. The ratio is bounded at zero, and the crosstalk divisor above it, since
-// the gray response can reach the peak where LPM's own curve stays below it.
+// the peak and to that response's neutral tint. The crosstalk comes from the settings, LPM's
+// setup example {1, 1/2, 1/32} by default. The ratio is bounded at zero, and the crosstalk
+// divisor above it, since the gray response can reach the peak where LPM's own curve stays
+// below it.
 // See THIRD_PARTY_NOTICES.md for the MIT permission text.
 #ifndef FO4ISOTOPE_COLOR_HANDLING_LPM_HLSLI
 #define FO4ISOTOPE_COLOR_HANDLING_LPM_HLSLI
 
-static const float3 kFo4HdrLpmCrosstalk = float3(1.0f, 1.0f / 2.0f, 1.0f / 32.0f);
 static const float kFo4HdrLpmFloatMinimum = 1.17549435e-38f;
 
 // Keeps the color's ratios at the tone-mapped luma; over-exposure shapes toward white
-// through the crosstalk, warm before blue.
-float3 Fo4HdrColorHandlingLpm(float3 color, float3 gray, float peak, float3 lumaWeights)
+// through the crosstalk, whose scale the walk divides out.
+float3 Fo4HdrColorHandlingLpm(float3 color, float3 gray, float peak, float3 lumaWeights, float3 crosstalk)
 {
     const float grayLuminance = dot(gray, lumaWeights);
     const float luma = saturate(grayLuminance / peak);
@@ -32,7 +32,7 @@ float3 Fo4HdrColorHandlingLpm(float3 color, float3 gray, float peak, float3 luma
     const float ratioScale = saturate(luma / dot(ratio, lumaWeights));
     float3 mapped = saturate(ratio * ratioScale);
     // Capability per channel to increase value, with the crosstalk factor.
-    const float3 cap = kFo4HdrLpmCrosstalk - kFo4HdrLpmCrosstalk * mapped;
+    const float3 cap = crosstalk - crosstalk * mapped;
     // Luma to add to the channels that did not clip, keeping the over-exposure ratios.
     float lumaAdd = saturate(luma - dot(mapped, lumaWeights));
     const float t = lumaAdd / max(dot(cap, lumaWeights), kFo4HdrLpmFloatMinimum);

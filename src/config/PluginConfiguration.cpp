@@ -256,7 +256,11 @@ enum class SettingField : std::size_t
     dithering,
     colorHandlingMethod,
     colorHandlingAmount,
-    pathToWhite
+    pathToWhite,
+    crossSaturation,
+    crosstalkRed,
+    crosstalkGreen,
+    crosstalkBlue
 };
 
 // Which sections hold a key: a switch or HDR-only section, both an HDR
@@ -746,13 +750,22 @@ constexpr SettingKey kSettingKeys[]{
 #undef FO4HDR_DCF_NUMBER
     {"3DCF", "AutomaticWeatherResponse", SettingField::dcfWeatherResponse, SettingProfile::sdr},
     {"ColorHandling", "Method", SettingField::colorHandlingMethod, SettingProfile::shared,
-        "# Color Handling: ToneMapper keeps the tone mapper's own color; MaxRGB, EVILS or LPM\n"
+        "# Color Handling: ToneMapper keeps the tone mapper's own color; EVILS, LPM or MaxRGB\n"
         "# tone map each color's brightness and keep its hue. SDR's Vanilla keeps its own."},
     {"ColorHandling", "Amount", SettingField::colorHandlingAmount, SettingProfile::shared,
-        "# Amount: 0 to 100 percent, how much the method replaces the tone mapper's color."},
+        "# Amount: 0 to 100 percent, the strength of the method; 0 keeps the tone mapper's color."},
     {"ColorHandling", "PathToWhite", SettingField::pathToWhite, SettingProfile::shared,
-        "# Path to White, MaxRGB only: 0 to 100 percent, how early very bright colors fade to\n"
-        "# white; 0 never fades."},
+        "# Path to White, MaxRGB only: 0 to 100 percent, how early bright colors fade to white;\n"
+        "# 0 never fades them."},
+    {"ColorHandling", "CrossSaturation", SettingField::crossSaturation, SettingProfile::shared,
+        "# Cross Saturation, MaxRGB only: 1 to 32, saturation kept on the path to white by\n"
+        "# raising each color's brighter channels first; 1 fades straight to white."},
+    {"ColorHandling", "CrosstalkRed", SettingField::crosstalkRed, SettingProfile::shared,
+        "# Crosstalk, LPM only: CrosstalkRed, CrosstalkGreen and CrosstalkBlue, 0.0078125 to 1,\n"
+        "# each channel's share of the white added to too-bright colors. Only their ratios\n"
+        "# matter; equal values fade straight to white, as EVILS does."},
+    {"ColorHandling", "CrosstalkGreen", SettingField::crosstalkGreen, SettingProfile::shared},
+    {"ColorHandling", "CrosstalkBlue", SettingField::crosstalkBlue, SettingProfile::shared},
     {"LocalToneMapping", "Enabled", SettingField::localToneMappingEnabled, SettingProfile::shared,
         "# Local Tone Mapping: 0 or 1, exposure fusion before the tone mapper. ShadowExposure and\n"
         "# HighlightExposure: 0 to 4 EV; MiddleGrayOffsetEV: -2 to 2 EV; ShadowThreshold and\n"
@@ -1215,6 +1228,17 @@ constexpr EffectsField kEffectsFields[]{
     {SettingField::distanceBlurStrength, &HdrSettings::distanceBlurStrengthPercent},
 };
 
+// Color Handling's sliders.
+struct ColorHandlingField { SettingField key; double ColorHandlingSettings::* value; };
+constexpr ColorHandlingField kColorHandlingFields[]{
+    {SettingField::colorHandlingAmount, &ColorHandlingSettings::amountPercent},
+    {SettingField::pathToWhite, &ColorHandlingSettings::pathToWhitePercent},
+    {SettingField::crossSaturation, &ColorHandlingSettings::crossSaturation},
+    {SettingField::crosstalkRed, &ColorHandlingSettings::crosstalkRed},
+    {SettingField::crosstalkGreen, &ColorHandlingSettings::crosstalkGreen},
+    {SettingField::crosstalkBlue, &ColorHandlingSettings::crosstalkBlue},
+};
+
 // The Colors page's saturations, Color Boost, Density, Split Tone and Color Balance,
 // Local Tone Mapping's and Color Handling's sliders, and the [Effects] section's.
 [[nodiscard]] double* ColorNumericTarget(HdrSettings& configuration, SettingField key) noexcept
@@ -1222,6 +1246,8 @@ constexpr EffectsField kEffectsFields[]{
     auto& split = configuration.splitTone;
     auto& [red, green, blue] = configuration.colorBalance;
     struct Target { SettingField key; double* value; };
+    const auto handling = std::ranges::find(kColorHandlingFields, key, &ColorHandlingField::key);
+    if (handling != std::end(kColorHandlingFields)) return &(configuration.colorHandling.*handling->value);
     const auto local = std::ranges::find(kLocalToneMappingFields, key, &LocalToneMappingField::key);
     if (local != std::end(kLocalToneMappingFields)) return &(configuration.localToneMapping.*local->value);
     const auto effect = std::ranges::find(kEffectsFields, key, &EffectsField::key);
@@ -1248,8 +1274,6 @@ constexpr EffectsField kEffectsFields[]{
         {SettingField::colorBalanceSlopeRed, &red.slope},
         {SettingField::colorBalanceSlopeGreen, &green.slope},
         {SettingField::colorBalanceSlopeBlue, &blue.slope},
-        {SettingField::colorHandlingAmount, &configuration.colorHandling.amountPercent},
-        {SettingField::pathToWhite, &configuration.colorHandling.pathToWhitePercent},
     };
     const auto found = std::ranges::find(targets, key, &Target::key);
     return found == std::end(targets) ? nullptr : found->value;
@@ -1513,6 +1537,10 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::localToneMappingRegionalContrast, {0.0, 100.0}},
     {SettingField::colorHandlingAmount, {0.0, 100.0}},
     {SettingField::pathToWhite, {0.0, 100.0}},
+    {SettingField::crossSaturation, {kMinimumCrossSaturation, kMaximumCrossSaturation}},
+    {SettingField::crosstalkRed, {kMinimumLpmCrosstalk, 1.0}},
+    {SettingField::crosstalkGreen, {kMinimumLpmCrosstalk, 1.0}},
+    {SettingField::crosstalkBlue, {kMinimumLpmCrosstalk, 1.0}},
 };
 
 [[nodiscard]] constexpr std::array<double, 2> NumericRange(SettingField key) noexcept
@@ -1637,11 +1665,12 @@ bool* BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
     return sdr ? ProfileBooleanTarget(stored.sdrSettings, key.field) : BooleanTarget(stored, key.field);
 }
 
-// Weather weights keep every digit; other numbers keep the menu's 0.001 steps.
+// Weather weights and LPM's crosstalk, whose default 1/32 needs a fifth decimal, keep every
+// digit; other numbers keep the menu's 0.001 steps.
 [[nodiscard]] constexpr bool IsPreciseNumber(SettingField field) noexcept
 {
-    return field >= SettingField::weatherLuminanceBase &&
-        field <= SettingField::weatherColorColorChange;
+    return (field >= SettingField::weatherLuminanceBase && field <= SettingField::weatherColorColorChange) ||
+        (field >= SettingField::crosstalkRed && field <= SettingField::crosstalkBlue);
 }
 
 [[nodiscard]] std::string FormatNumber(double value, bool precise)

@@ -126,13 +126,6 @@ OperatorConstants SiteConstants(ProductionToneMapperAlgorithm algorithm)
     return std::isfinite(actual) && std::abs(actual - expected) <= 1.0e-3 + relative * std::abs(expected);
 }
 
-struct MethodCase
-{
-    ColorHandlingMethod method;
-    float amount;
-    float pathToWhitePercent;
-};
-
 // The operator's response to gray at each color's level, read from the same program.
 Row GrayResponse(const GradeSite& site, const OperatorConstants& plain, ColorHandlingMethod method)
 {
@@ -159,15 +152,26 @@ struct PixelCheck
     std::size_t index;
 };
 
+// Lottes' path from a channel's ratio toward white: direct at a Cross Saturation of 1,
+// otherwise through ratio^(1 / Cross Saturation).
+[[nodiscard]] double PathToWhite(double ratio, double white, double crossSaturation)
+{
+    if (crossSaturation <= 1.0) return ratio + (1.0 - ratio) * white;
+    const auto wrapped = std::pow(ratio, 1.0 / crossSaturation);
+    return std::pow(std::clamp(wrapped + (1.0 - wrapped) * white, 0.0, 1.0), crossSaturation);
+}
+
 // MaxRGB keeps one color's ratio to its largest channel on the gray response at that
 // channel, fading toward white by Lottes' crosstalk on the mapped maximum.
-void CheckMaxRgbPixel(const PixelCheck& pixel, const Rgb& result, const Rgb& gray, double white)
+void CheckMaxRgbPixel(const PixelCheck& pixel, const Rgb& result, const Rgb& gray, const ColorHandlingSettings& test)
 {
+    const auto mapped = std::clamp(Maximum(gray) / kPeak, 0.0, 1.0);
+    const auto white =
+        test.pathToWhitePercent <= 0.0 ? 0.0 : std::pow(mapped, PathToWhiteExponent(test.pathToWhitePercent));
     const auto ratio = Ratio(Bt2020(kColors[pixel.index]));
     for (std::size_t channel = 0; channel < 3; ++channel)
     {
-        const auto bounded = std::min(ratio[channel], 1.0);
-        const auto expected = (bounded + (1.0 - bounded) * white) * gray[channel];
+        const auto expected = PathToWhite(std::min(ratio[channel], 1.0), white, test.crossSaturation) * gray[channel];
         const bool matches = Near(result[channel], expected, 2.0e-4);
         if (!matches) std::cerr << pixel.name << " MaxRGB: pixel=" << pixel.index << " channel=" << channel
                                 << " actual=" << result[channel] << " expected=" << expected << '\n';
@@ -175,16 +179,10 @@ void CheckMaxRgbPixel(const PixelCheck& pixel, const Rgb& result, const Rgb& gra
     }
 }
 
-void CheckMaxRgb(const Row& result, const Row& gray, const MethodCase& test, const char* name)
+void CheckMaxRgb(const Row& result, const Row& gray, const ColorHandlingSettings& test, const char* name)
 {
-    const auto crosstalk = PathToWhiteExponent(test.pathToWhitePercent);
     for (std::size_t index = 0; index < kWidth; ++index)
-    {
-        if (!Usable(Bt2020(kColors[index]))) continue;
-        const auto mapped = std::clamp(Maximum(gray[index]) / kPeak, 0.0, 1.0);
-        const auto white = test.pathToWhitePercent <= 0.0F ? 0.0 : std::pow(mapped, crosstalk);
-        CheckMaxRgbPixel({name, index}, result[index], gray[index], white);
-    }
+        if (Usable(Bt2020(kColors[index]))) CheckMaxRgbPixel({name, index}, result[index], gray[index], test);
 }
 
 // EVILS and LPM land one color on the luminance of the gray response at its luminance,
@@ -233,30 +231,63 @@ void VerifyColorHandlingMethods(const GradeSite& site, ProductionToneMapperAlgor
     zero.colorHandlingMethod = 1U;
     zero.colorHandlingAmount = 0.0F;
     FO4HDR_WARP_CHECK(Draw(site, kColors, zero) == own);
-    for (const auto& test : {MethodCase{ColorHandlingMethod::maxRgb, 100.0F, 25.0F},
-             MethodCase{ColorHandlingMethod::maxRgb, 100.0F, 0.0F}, MethodCase{ColorHandlingMethod::maxRgb, 100.0F, 100.0F},
-             MethodCase{ColorHandlingMethod::evils, 100.0F, 25.0F}, MethodCase{ColorHandlingMethod::lpm, 100.0F, 25.0F}})
+    using enum ColorHandlingMethod;
+    // Path to White 25%, 0% and 100% on the direct path, the defaults, and 0% on the indirect one.
+    for (const auto& test : {ColorHandlingSettings{maxRgb, 100.0, 25.0, 1.0}, ColorHandlingSettings{maxRgb, 100.0, 0.0, 1.0},
+             ColorHandlingSettings{maxRgb, 100.0, 100.0, 1.0}, ColorHandlingSettings{maxRgb},
+             ColorHandlingSettings{maxRgb, 100.0, 0.0}, ColorHandlingSettings{evils}, ColorHandlingSettings{lpm}})
     {
         auto constants = plain;
-        SetColorHandlingLanes({test.method, test.amount, test.pathToWhitePercent}, constants);
+        SetColorHandlingLanes(test, constants);
         const auto result = Draw(site, kColors, constants);
         const auto gray = GrayResponse(site, plain, test.method);
-        if (test.method == ColorHandlingMethod::maxRgb) CheckMaxRgb(result, gray, test, name);
+        if (test.method == maxRgb) CheckMaxRgb(result, gray, test, name);
         else CheckLuminanceMethods(result, gray, name);
         CheckBounds(result, own, gray);
         // Half the Amount lands halfway between the operator's own color and the method's.
-        SetColorHandlingLanes({test.method, 50.0, test.pathToWhitePercent}, constants);
-        const auto half = Draw(site, kColors, constants);
+        auto half = test;
+        half.amountPercent = 50.0;
+        SetColorHandlingLanes(half, constants);
+        const auto blended = Draw(site, kColors, constants);
         for (std::size_t index = 0; index < kWidth; ++index)
             for (std::size_t channel = 0; channel < 3; ++channel)
-                FO4HDR_WARP_CHECK(Near(half[index][channel],
+                FO4HDR_WARP_CHECK(Near(blended[index][channel],
                     0.5 * (own[index][channel] + result[index][channel]), 2.0e-4));
     }
-    // LPM's crosstalk turns an over-exposed red toward yellow before it brightens blue.
-    auto lpm = plain;
-    SetColorHandlingLanes({ColorHandlingMethod::lpm, 100.0, 25.0}, lpm);
-    const auto brightRed = Draw(site, kColors, lpm)[1];
-    FO4HDR_WARP_CHECK(brightRed[1] > brightRed[2]);
+}
+
+// The program's result with one Color Handling setting.
+Row DrawWith(const GradeSite& site, const std::array<Float4, kWidth>& colors, const OperatorConstants& plain,
+    const ColorHandlingSettings& colorHandling)
+{
+    auto constants = plain;
+    SetColorHandlingLanes(colorHandling, constants);
+    return Draw(site, colors, constants);
+}
+
+// A red one stop apart across the row, so every operator over-exposes some of it short of
+// the peak, where LPM gives white whatever the crosstalk: its default crosstalk keeps green
+// above blue, and swapping green's and blue's turns some of the reds toward magenta. Only
+// the crosstalk's ratios matter, and equal ones walk straight to white as EVILS does.
+void VerifyLpmCrosstalk(const GradeSite& site, ProductionToneMapperAlgorithm algorithm)
+{
+    using enum ColorHandlingMethod;
+    const auto plain = SiteConstants(algorithm);
+    std::array<Float4, kWidth> reds{};
+    for (std::size_t index = 0; index < kWidth; ++index)
+    {
+        const auto scale = std::ldexp(0.5F, static_cast<int>(index));
+        reds[index] = {scale, 0.05F * scale, 0.0125F * scale, 1.0F};
+    }
+    const auto yellow = DrawWith(site, reds, plain, {lpm});
+    FO4HDR_WARP_CHECK(std::ranges::all_of(yellow, [](const Rgb& color) { return color[1] >= color[2]; }));
+    const auto magenta = DrawWith(site, reds, plain, {lpm, 100.0, 60.0, 16.0, 1.0, 1.0 / 32.0, 0.5});
+    FO4HDR_WARP_CHECK(std::ranges::any_of(magenta, [](const Rgb& color) { return color[2] > 1.05 * color[1]; }));
+    const auto equal = DrawWith(site, kColors, plain, {lpm, 100.0, 60.0, 16.0, 0.5, 0.5, 0.5});
+    const auto straight = DrawWith(site, kColors, plain, {evils});
+    for (std::size_t index = 0; index < kWidth; ++index)
+        for (std::size_t channel = 0; channel < 3; ++channel)
+            FO4HDR_WARP_CHECK(Near(equal[index][channel], straight[index][channel], 2.0e-4));
 }
 
 }  // namespace
@@ -275,8 +306,10 @@ void VerifyColorHandlingSites(Device& device)
         const auto table = CreateOperatorLut(gpu, algorithm, kPeak);
         constexpr std::array names{"ACES2", "AgX", "GT7", "", "OpenDRT", "spektrafilm", "Sigmoid", "flim"};
         const auto* name = names[static_cast<std::size_t>(algorithm)];
-        VerifyColorHandlingMethods({device, vertexShader.Get(), lut.Get(), pointSampler.Get(), lutSampler.Get(),
-            table.srv.Get()}, algorithm, name);
+        const GradeSite lutSite{device, vertexShader.Get(), lut.Get(), pointSampler.Get(), lutSampler.Get(),
+            table.srv.Get()};
+        VerifyColorHandlingMethods(lutSite, algorithm, name);
+        VerifyLpmCrosstalk(lutSite, algorithm);
         VerifyColorHandlingMethods({device, vertexShader.Get(), affine.Get(), pointSampler.Get(), lutSampler.Get(),
             table.srv.Get()}, algorithm, name);
     }

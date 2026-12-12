@@ -22,10 +22,22 @@ enum class ColorHandlingMethod : std::uint8_t
 inline constexpr std::size_t kColorHandlingMethodCount{4};
 
 inline constexpr double kDefaultColorHandlingAmountPercent{100.0};
-inline constexpr double kDefaultPathToWhitePercent{25.0};
+// Lottes' crosstalk 4, as AMD's sample of his tone mapper sets it: 32^(1 - 60 / 100).
+inline constexpr double kDefaultPathToWhitePercent{60.0};
 // Path to White at 0% fades nothing; above it Lottes' crosstalk exponent runs from this
 // at 0% down to 1 at 100%, where a color reaches white as linearly as its maximum.
 inline constexpr double kMaximumPathToWhiteExponent{32.0};
+// Lottes' crossSaturation: 1 is his direct path to white. AMD's sample sets it to 16 times
+// its saturation, which Color Handling keeps at 1.
+inline constexpr double kMinimumCrossSaturation{1.0};
+inline constexpr double kMaximumCrossSaturation{32.0};
+inline constexpr double kDefaultCrossSaturation{16.0};
+// LPM's crosstalk per channel, by default its setup example and AMD's samples' value. It
+// must stay above zero; 1/128 is the lowest its header suggests.
+inline constexpr double kMinimumLpmCrosstalk{1.0 / 128.0};
+inline constexpr double kDefaultLpmCrosstalkRed{1.0};
+inline constexpr double kDefaultLpmCrosstalkGreen{0.5};
+inline constexpr double kDefaultLpmCrosstalkBlue{1.0 / 32.0};
 
 struct ColorHandlingSettings
 {
@@ -34,6 +46,12 @@ struct ColorHandlingSettings
     double amountPercent{kDefaultColorHandlingAmountPercent};
     // MaxRGB only: how early very bright colors fade to white, 0 to 100.
     double pathToWhitePercent{kDefaultPathToWhitePercent};
+    // MaxRGB only: Lottes' crossSaturation, 1 to 32.
+    double crossSaturation{kDefaultCrossSaturation};
+    // LPM only: its crosstalk, 1/128 to 1 per channel; only their ratios matter.
+    double crosstalkRed{kDefaultLpmCrosstalkRed};
+    double crosstalkGreen{kDefaultLpmCrosstalkGreen};
+    double crosstalkBlue{kDefaultLpmCrosstalkBlue};
     bool operator==(const ColorHandlingSettings&) const = default;
 };
 
@@ -51,9 +69,12 @@ struct ColorHandlingSettings
 
 [[nodiscard]] constexpr bool ValidColorHandlingSettings(const ColorHandlingSettings& settings) noexcept
 {
-    const auto percent = [](double value) { return value >= 0.0 && value <= 100.0; };
+    const auto within = [](double value, double minimum, double maximum) { return value >= minimum && value <= maximum; };
+    const auto crosstalk = [&within](double value) { return within(value, kMinimumLpmCrosstalk, 1.0); };
     return static_cast<std::size_t>(settings.method) < kColorHandlingMethodCount &&
-        percent(settings.amountPercent) && percent(settings.pathToWhitePercent);
+        within(settings.amountPercent, 0.0, 100.0) && within(settings.pathToWhitePercent, 0.0, 100.0) &&
+        within(settings.crossSaturation, kMinimumCrossSaturation, kMaximumCrossSaturation) &&
+        crosstalk(settings.crosstalkRed) && crosstalk(settings.crosstalkGreen) && crosstalk(settings.crosstalkBlue);
 }
 
 }  // namespace fo4hdr

@@ -5,13 +5,17 @@
 #include "SettingsTestPage.hpp"
 #include "TestHarness.hpp"
 
+#include <string>
+#include <variant>
+
 namespace fo4hdr::tests {
 namespace {
 
 using enum ColorHandlingMethod;
 
-// One profile's page with GT7: Amount shows once a method replaces the tone mapper's color
-// and Path to White only for MaxRGB, and Reset all restores all three.
+// One profile's page with GT7: Amount shows once a method replaces the tone mapper's color,
+// Path to White and Cross Saturation only for MaxRGB and the crosstalk only for LPM, and
+// Reset all restores every row.
 void CheckColorHandlingRows(bool sdr)
 {
     TestPage page(BuildColorHandlingPage, sdr);
@@ -20,10 +24,34 @@ void CheckColorHandlingRows(bool sdr)
     page.draft.colorHandling.method = evils;
     FO4HDR_CHECK((page.RowIds("master") == Ids{"color-handling-method", "color-handling-amount"}));
     page.draft.colorHandling.method = maxRgb;
-    FO4HDR_CHECK((page.RowIds("master") == Ids{"color-handling-method", "color-handling-amount", "path-to-white"}));
-    page.draft.colorHandling = {lpm, 40.0, 70.0};
+    FO4HDR_CHECK((page.RowIds("master") ==
+        Ids{"color-handling-method", "color-handling-amount", "path-to-white", "cross-saturation"}));
+    page.draft.colorHandling.method = lpm;
+    FO4HDR_CHECK((page.RowIds("master") == Ids{"color-handling-method", "color-handling-amount", "crosstalk-red",
+        "crosstalk-green", "crosstalk-blue"}));
+    page.draft.colorHandling = {lpm, 40.0, 70.0, 2.0, 0.5, 0.25, 1.0};
     page.ResetAll();
     FO4HDR_CHECK(page.draft.colorHandling == ColorHandlingSettings{});
+}
+
+// Method lists Tone Mapper first and the methods alphabetically. Its description adds,
+// below its own and the dots line, a sentence that opens with the selected method's name;
+// MaxRGB's ends at SDR white in SDR, where there is no peak.
+void CheckMethodOptions(bool sdr)
+{
+    TestPage page(BuildColorHandlingPage, sdr);
+    page.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+    const auto& method = page.Row("color-handling-method");
+    const std::string row = "How tone-mapped colors keep their saturation and hue.\n\xEE\x88\x84\n";
+    Ids labels;
+    for (const auto& option : std::get<dmui::ChoiceSettingControl>(method.control).options)
+    {
+        labels.emplace_back(option.label);
+        method.binding.set(option.value);
+        FO4HDR_CHECK(method.resolveDescription().starts_with(row + option.label));
+    }
+    FO4HDR_CHECK((labels == Ids{"Tone Mapper", "EVILS", "LPM", "MaxRGB"}));
+    FO4HDR_CHECK(method.resolveDescription().ends_with(sdr ? "until near SDR white." : "until near the peak."));
 }
 
 // Global Tone Mapping's Method notes a method that replaces the tone mapper's color.
@@ -32,7 +60,7 @@ void CheckMethodNote(bool sdr)
     TestPage global(BuildGlobalToneMappingPage, sdr);
     global.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
     FO4HDR_CHECK(!global.Noted("method"));
-    global.draft.colorHandling = {maxRgb, 40.0, 25.0};
+    global.draft.colorHandling = {maxRgb, 40.0};
     FO4HDR_CHECK(global.Noted("method"));
     const auto note = global.Row("method").resolveFeedback();
     FO4HDR_CHECK(note && note->message == "Color Handling uses MaxRGB at 40%.");
@@ -46,10 +74,12 @@ void CheckMethodNote(bool sdr)
 // leaves Method without a note.
 void TestColorHandlingPage()
 {
-    CheckColorHandlingRows(false);
-    CheckColorHandlingRows(true);
-    CheckMethodNote(false);
-    CheckMethodNote(true);
+    for (const bool sdr : {false, true})
+    {
+        CheckColorHandlingRows(sdr);
+        CheckMethodOptions(sdr);
+        CheckMethodNote(sdr);
+    }
     {
         TestPage vanilla(BuildColorHandlingPage, true);
         vanilla.draft.productionAlgorithm = ProductionToneMapperAlgorithm::native;

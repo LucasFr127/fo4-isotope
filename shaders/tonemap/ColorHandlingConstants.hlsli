@@ -2,7 +2,7 @@
 #ifndef FO4ISOTOPE_COLOR_HANDLING_CONSTANTS_HLSLI
 #define FO4ISOTOPE_COLOR_HANDLING_CONSTANTS_HLSLI
 
-// Color Handling's lanes as the CPU fills them (SetColorHandlingLanes), one register.
+// Color Handling's lanes as the CPU fills them (SetColorHandlingLanes), two registers.
 struct Fo4HdrColorHandlingConstants
 {
     // 0 keeps the tone mapper's own color; 1 MaxRGB, 2 EVILS, 3 LPM.
@@ -12,6 +12,10 @@ struct Fo4HdrColorHandlingConstants
     // MaxRGB's Path to White: Lottes' crosstalk exponent, and 1 while it fades nothing.
     float crosstalk;
     uint pathToWhiteOff;
+    // MaxRGB's Cross Saturation, 1 for Lottes' direct path to white.
+    float crossSaturation;
+    // LPM's crosstalk per channel; only their ratios matter.
+    float3 lpmCrosstalk;
 };
 
 #endif

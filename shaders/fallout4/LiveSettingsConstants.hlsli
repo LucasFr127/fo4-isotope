@@ -131,10 +131,11 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     // table.
     Fo4HdrBasecurveConstants Fo4HdrBasecurve;
 
-    // c203: Color Handling, its Amount and MaxRGB's Path to White.
+    // c203-c204: Color Handling, its Amount, MaxRGB's Path to White and Cross Saturation, and
+    // LPM's crosstalk.
     Fo4HdrColorHandlingConstants Fo4HdrColorHandling;
 
-    // c204: Distance Blur Strength less 100%, as a fraction; 0 keeps the game's blend.
+    // c205: Distance Blur Strength less 100%, as a fraction; 0 keeps the game's blend.
     float Fo4HdrDistanceBlurChange;
     float3 Fo4HdrDistanceBlurReserved;
 }

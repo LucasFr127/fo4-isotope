@@ -226,8 +226,8 @@ void MeasureOperators(Device& device)
                                 GradeArm{CreateConstantBuffer(gpu, ModeConstants(TestedToneMapper::flim))}}));
 }
 
-// MaxRGB against Tone Mapper with GT7's table: at 100% the grade maps only the gray, at 50%
-// the color as well.
+// MaxRGB at its defaults, on the indirect path, against Tone Mapper with GT7's table: at
+// 100% the grade maps only the gray, at 50% the color as well.
 void MeasureColorHandling(Device& device, ID3D11ShaderResourceView* gt7Table)
 {
     auto& gpu = *device.device.Get();
@@ -237,7 +237,8 @@ void MeasureColorHandling(Device& device, ID3D11ShaderResourceView* gt7Table)
         auto settings = DefaultGradeConstants();
         settings.colorHandlingMethod = 1U;
         settings.colorHandlingAmount = amount;
-        settings.colorHandlingCrosstalk = static_cast<float>(fo4hdr::PathToWhiteExponent(25.0));
+        settings.colorHandlingCrosstalk = static_cast<float>(fo4hdr::PathToWhiteExponent(fo4hdr::kDefaultPathToWhitePercent));
+        settings.colorHandlingCrossSaturation = static_cast<float>(fo4hdr::kDefaultCrossSaturation);
         const auto arms = MeasureArms(device,
             {GradeArm{toneMapper, gt7Table}, GradeArm{CreateConstantBuffer(gpu, settings), gt7Table}});
         const auto& [plain, mapped] = arms;

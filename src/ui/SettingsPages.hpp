@@ -295,7 +295,8 @@ void BuildOutputPage(SettingsPageBuilder& page);
 void BuildCompatibilityPage(SettingsPageBuilder& page);
 void BuildPrecisionPage(SettingsPageBuilder& page);
 void BuildGlobalToneMappingPage(SettingsPageBuilder& page);
-// The Color Handling page's Method, Amount and Path to White (ColorHandlingPage.cpp).
+// The Color Handling page's Method, Amount, MaxRGB's Path to White and Cross Saturation,
+// and LPM's crosstalk (ColorHandlingPage.cpp).
 void BuildColorHandlingPage(SettingsPageBuilder& page);
 // The note under Global Tone Mapping's Method while Color Handling replaces the tone
 // mapper's own color.

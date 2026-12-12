@@ -114,14 +114,18 @@ struct alignas(16) OperatorConstants
     float colorHandlingAmount{1.0F};
     float colorHandlingCrosstalk{1.0F};
     std::uint32_t colorHandlingPathToWhiteOff{};
-    // c204: Distance Blur Strength less 100%, as a fraction, which the distance-blur
+    // c204: MaxRGB's Cross Saturation, 1 for Lottes' direct path, and LPM's crosstalk.
+    float colorHandlingCrossSaturation{1.0F};
+    std::array<float, 3> colorHandlingLpmCrosstalk{1.0F, 0.5F, 1.0F / 32.0F};
+    // c205: Distance Blur Strength less 100%, as a fraction, which the distance-blur
     // replacement scales its blend by; 0, as in a zero buffer, keeps the game's own.
     float distanceBlurChange{};
     std::array<float, 3> distanceBlurReserved{};
 };
-static_assert(sizeof(OperatorConstants) == 3280);
+static_assert(sizeof(OperatorConstants) == 3296);
 static_assert(offsetof(OperatorConstants, colorHandlingMethod) == 3248);
-static_assert(offsetof(OperatorConstants, distanceBlurChange) == 3264);
+static_assert(offsetof(OperatorConstants, colorHandlingCrossSaturation) == 3264);
+static_assert(offsetof(OperatorConstants, distanceBlurChange) == 3280);
 static_assert(offsetof(OperatorConstants, bloomStrength) == 32);
 static_assert(offsetof(OperatorConstants, shadowsEv) == 48);
 static_assert(offsetof(OperatorConstants, blacksStrength) == 60);
@@ -247,6 +251,9 @@ inline void SetColorHandlingLanes(const ColorHandlingSettings& colorHandling, Op
     settings.colorHandlingAmount = static_cast<float>(colorHandling.amountPercent / 100.0);
     settings.colorHandlingCrosstalk = static_cast<float>(PathToWhiteExponent(colorHandling.pathToWhitePercent));
     settings.colorHandlingPathToWhiteOff = colorHandling.pathToWhitePercent <= 0.0 ? 1U : 0U;
+    settings.colorHandlingCrossSaturation = static_cast<float>(colorHandling.crossSaturation);
+    settings.colorHandlingLpmCrosstalk = {static_cast<float>(colorHandling.crosstalkRed),
+        static_cast<float>(colorHandling.crosstalkGreen), static_cast<float>(colorHandling.crosstalkBlue)};
 }
 
 } // namespace fo4hdr

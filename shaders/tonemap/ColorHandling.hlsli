@@ -2,8 +2,8 @@
 // Color Handling: tone maps a color's brightness through the operator's response to
 // gray and keeps its chromaticity, then blends that with the operator's own result by
 // Amount. MaxRGB follows ITU-R BT.2408-5 Annex 5 and SMPTE ST 2094-40 Annex B.4, with the
-// path to white of T. Lottes, "Advanced Techniques and Optimization of HDR Color
-// Pipelines", GDC 2016; EVILS and LPM keep their upstreams' files and licences.
+// direct and indirect paths to white of T. Lottes, "Advanced Techniques and Optimization of
+// HDR Color Pipelines", GDC 2016; EVILS and LPM keep their upstreams' files and licences.
 #ifndef FO4ISOTOPE_COLOR_HANDLING_HLSLI
 #define FO4ISOTOPE_COLOR_HANDLING_HLSLI
 
@@ -17,14 +17,19 @@ static const float3 kFo4HdrColorHandlingBt709Luminance = float3(0.2126f, 0.7152f
 
 // The gray response at the color's largest channel, times the color's ratio to it, which
 // keeps every channel at or under that response. Toward the peak the ratio fades to white
-// by Lottes' crosstalk on the mapped maximum.
+// by Lottes' crosstalk on the mapped maximum; above a Cross Saturation of 1 the fade runs on
+// ratio^(1 / Cross Saturation), his indirect path, so brighter channels reach white first.
 float3 Fo4HdrColorHandlingMaxRgb(float3 color, float3 gray, float peak, Fo4HdrColorHandlingConstants constants)
 {
     const float maximum = max(color.r, max(color.g, color.b));
     const float3 ratio = saturate(color / maximum);
     const float mapped = saturate(max(gray.r, max(gray.g, gray.b)) / peak);
     const float white = constants.pathToWhiteOff != 0u ? 0.0f : pow(mapped, constants.crosstalk);
-    return lerp(ratio, 1.0f, white) * gray;
+    const float crossSaturation = constants.crossSaturation;
+    float3 faded = lerp(ratio, 1.0f, white);
+    [branch] if (crossSaturation > 1.0f)
+        faded = pow(saturate(lerp(pow(ratio, 1.0f / crossSaturation), 1.0f, white)), crossSaturation);
+    return faded * gray;
 }
 
 // The operator's result for scene-linear BT.709, in its own units, with the selected color
@@ -72,7 +77,7 @@ float3 Fo4HdrApplyColorHandling(
         else if (colorHandling.method == 2u)
             mapped = Fo4HdrColorHandlingEvils(color, gray, displayPeakNits, weights);
         else
-            mapped = Fo4HdrColorHandlingLpm(color, gray, displayPeakNits, weights);
+            mapped = Fo4HdrColorHandlingLpm(color, gray, displayPeakNits, weights, colorHandling.lpmCrosstalk);
         result = colorHandling.amount < 1.0f ? lerp(result, mapped, colorHandling.amount) : mapped;
     }
     return result;
