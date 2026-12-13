@@ -48,19 +48,6 @@ constexpr SliderRange kWeightRange{
     kMinimumFlimLuminanceWeight, kMaximumFlimLuminanceWeight, "%.2f", 1.0, Publish::whileDragging};
 constexpr auto kFilterStrength = "Strength of the filter. 0% removes it.";
 
-// The rows of the tone mapper's own settings group.
-constexpr std::array<FlimControl, 3> kSettingsControls{{
-    {"contrast", "Curve Contrast", "Slope of the curve around middle gray.",
-        [](FlimParameters& p) noexcept -> double& { return p.curveContrast; },
-        {kMinimumFlimCurveContrast, kMaximumFlimCurveContrast, "%+.2f", 1.0, Publish::whileDragging}},
-    {"target-black", "Target Black", "Brightness of black, as a share of white.",
-        [](FlimParameters& p) noexcept -> double& { return p.targetBlack; },
-        {0.0, kMaximumFlimTargetBlack, "%.4f%%", 0.01, Publish::whileDragging}},
-    {"midtone-saturation", "Midtone Saturation", "Color intensity of mid-tones. 100% leaves them unchanged.",
-        [](FlimParameters& p) noexcept -> double& { return p.midtoneSaturationPercent; },
-        {0.0, kMaximumFlimMidtoneSaturationPercent, "%.0f%%", 1.0, Publish::whileDragging}},
-}};
-
 constexpr std::array<FlimControl, 5> kPreFormationControls{{
     {"pre-exposure", "Exposure", "Exposure of the scene before the filter and the film.",
         [](FlimParameters& p) noexcept -> double& { return p.preExposureEv; }, kPreExposureRange},
@@ -135,7 +122,11 @@ constexpr std::array<FlimControl, 5> kPrintControls{{
         [](FlimParameters& p) noexcept -> double& { return p.printBacklight[2]; }, kBacklightRange},
 }};
 
-constexpr std::array<FlimControl, 6> kCurveControls{{
+// Our Curve Contrast first, then upstream's curve keys.
+constexpr std::array<FlimControl, 7> kCurveControls{{
+    {"contrast", "Curve Contrast", "Slope of the curve around middle gray.",
+        [](FlimParameters& p) noexcept -> double& { return p.curveContrast; },
+        {kMinimumFlimCurveContrast, kMaximumFlimCurveContrast, "%+.2f", 1.0, Publish::whileDragging}},
     {"toe-x", "Toe X", "Input position where the curve's toe ends. Higher values brighten the print.",
         [](FlimParameters& p) noexcept -> double& { return p.toeX; },
         {kMinimumFlimToeX, kMaximumFlimToeX, "%.3f", 1.0, Publish::whileDragging}},
@@ -158,7 +149,14 @@ constexpr std::array<FlimControl, 6> kCurveControls{{
         {kMinimumFlimLog2Maximum, kMaximumFlimLog2Maximum, "%+.1f EV", 1.0, Publish::whileDragging}},
 }};
 
-constexpr std::array<FlimControl, 7> kPostFormationControls{{
+// Upstream's black point and midtone saturation first, then the rest of its post-formation keys.
+constexpr std::array<FlimControl, 9> kPostFormationControls{{
+    {"target-black", "Target Black", "Brightness of black, as a share of white.",
+        [](FlimParameters& p) noexcept -> double& { return p.targetBlack; },
+        {0.0, kMaximumFlimTargetBlack, "%.4f%%", 0.01, Publish::whileDragging}},
+    {"midtone-saturation", "Midtone Saturation", "Color intensity of mid-tones. 100% leaves them unchanged.",
+        [](FlimParameters& p) noexcept -> double& { return p.midtoneSaturationPercent; },
+        {0.0, kMaximumFlimMidtoneSaturationPercent, "%.0f%%", 1.0, Publish::whileDragging}},
     {"post-filter-red", "Filter R",
         "Red transmission of the filter over the print. Lower values tint the whole picture cyan.",
         [](FlimParameters& p) noexcept -> double& { return p.postFormationFilter[0]; }, kFilterRange},
@@ -196,8 +194,8 @@ constexpr std::array<FlimSection, 6> kFlimSections{{
     {"flim-extended-gamut", "Extended Gamut", "triangle", false, kExtendedGamutControls},
     {"flim-film", "Film", "film-strip", true, kFilmControls},
     {"flim-print", "Print", "cards", true, kPrintControls},
-    {"flim-curve", "Curve", "bezier-curve", false, kCurveControls},
-    {"flim-post-formation", "Post-Formation", "funnel-simple", false, kPostFormationControls}}};
+    {"flim-curve", "Curve", "bezier-curve", true, kCurveControls},
+    {"flim-post-formation", "Post-Formation", "funnel-simple", true, kPostFormationControls}}};
 
 // Standard's ids keep the plain "flim-" prefix; the other looks add their key.
 [[nodiscard]] std::array<char, 64> RowId(const ChoiceEntry<FlimLook>& entry, const char* suffix) noexcept
@@ -243,17 +241,6 @@ void AddHeadroomRows(SettingsPageBuilder& page, const ChoiceEntry<FlimLook>& ent
     };
 }
 
-// The rows in the tone mapper's own settings group, every look's.
-void AddSettingsRows(SettingsPageBuilder& page)
-{
-    const auto sdr = page.Sdr();
-    for (const auto& entry : kFlimLooks)
-    {
-        for (const auto& control : kSettingsControls) AddRow(page, entry, control);
-        if (!sdr) AddHeadroomRows(page, entry);
-    }
-}
-
 void AddSection(SettingsPageBuilder& page, const FlimSection& section)
 {
     page.Group(section.group, section.label, section.icon, section.expanded);
@@ -263,9 +250,11 @@ void AddSection(SettingsPageBuilder& page, const FlimSection& section)
 
 }  // namespace
 
+// The settings group holds only every look's HDR Headroom rows, HDR only; the sections the rest.
 void AddFlimSettings(SettingsPageBuilder& page)
 {
-    AddSettingsRows(page);
+    if (!page.Sdr())
+        for (const auto& entry : kFlimLooks) AddHeadroomRows(page, entry);
     for (const auto& section : kFlimSections) AddSection(page, section);
 }
 

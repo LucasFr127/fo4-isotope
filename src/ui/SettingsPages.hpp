@@ -308,17 +308,18 @@ void BuildColorProcessingPage(SettingsPageBuilder& page);
 [[nodiscard]] std::optional<dmui::FieldFeedback> ColorProcessingFeedback();
 // The Global Tone Mapping page's sigmoid rows for each look (SigmoidSettings.cpp).
 void AddSigmoidSettings(SettingsPageBuilder& page);
-// flim's rows in the tone mapper's settings group, then its sections, for each look
-// (FlimSettings.cpp).
+// flim's HDR Headroom rows in the tone mapper's settings group, which reads HDR, then its
+// sections, for each look (FlimSettings.cpp).
 void AddFlimSettings(SettingsPageBuilder& page);
 // Bouhon BaseCurve's one Method entry, under key; its Workflow, Look and Look Intensity rows
-// in the Look group, its other rows in the tone mapper's settings group, then its Gamut
-// section, which its workflows share, ending with Kinematic's and Dynamic's Preserve Color;
-// Workflow's switch between them follows upstream's rules (BasecurveSettings.cpp).
+// in the Look group, Cinematic DRT's HDR Headroom rows in the tone mapper's settings group,
+// which reads HDR, then its Tone, Colors and Gamut sections, which its workflows share, Gamut
+// ending with Kinematic's and Dynamic's Preserve Color; Workflow's switch between them follows
+// upstream's rules (BasecurveSettings.cpp).
 void GroupBasecurveWorkflows(dmui::SettingDescriptor& method, std::string key);
 void AddBasecurveWorkflow(SettingsPageBuilder& page);
 void AddBasecurveLooks(SettingsPageBuilder& page);
-void AddBasecurveSettings(SettingsPageBuilder& page);
+void AddBasecurveHeadroom(SettingsPageBuilder& page);
 void AddBasecurveSections(SettingsPageBuilder& page);
 // 3DCF's Look and Look Intensity rows, then its Tone, Colors and Advanced sections, upstream's
 // tabs, Advanced ending with Preserve Color (DcfSettings.cpp).

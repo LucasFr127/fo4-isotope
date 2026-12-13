@@ -373,9 +373,15 @@ template <class Option, std::size_t Count>
     case agX: return ChoiceLabel(kAgxLooks, parameters.agxLook);
     case openDrt: return ChoiceLabel(kOpenDrtLooks, parameters.openDrtLook);
     case sigmoid: return ChoiceLabel(kSigmoidLooks, parameters.sigmoidLook);
-    case flim: return ChoiceLabel(kFlimLooks, parameters.flimLook);
     default: return nullptr;
     }
+}
+
+// The tone mappers whose own sections hold their settings, which leave the settings group
+// only their HDR headroom.
+[[nodiscard]] bool HeadroomOnly(ProductionToneMapperAlgorithm algorithm) noexcept
+{
+    return algorithm == spektrafilm || algorithm == flim || IsBasecurveWorkflow(algorithm);
 }
 
 // The selected tone mapper's name without its look; Bouhon BaseCurve's three workflows
@@ -386,14 +392,13 @@ template <class Option, std::size_t Count>
 }
 
 // The group names the selected tone mapper and its look, Standard included, such as
-// "AgX (Punchy) Settings" or "ACES 2.0 (Contrast) Settings"; spektrafilm's holds only its
-// HDR headroom, so it reads "HDR" with the HDR glyph, and Bouhon BaseCurve's three
-// workflows share "Bouhon BaseCurve Settings".
+// "AgX (Punchy) Settings" or "ACES 2.0 (Contrast) Settings"; spektrafilm's, flim's and
+// Bouhon BaseCurve's hold only their HDR headroom, so they read "HDR" with the HDR glyph.
 void LabelToneMapperSettings(dmui::SettingsPage& page, char32_t settingsGlyph, char32_t hdrGlyph)
 {
     const auto& draft = Draft();
     std::array<char, 64> label{};
-    const auto hdr = draft.productionAlgorithm == spektrafilm;
+    const auto hdr = HeadroomOnly(draft.productionAlgorithm);
     const auto* name = ToneMapperName(draft.productionAlgorithm);
     if (hdr)
         std::snprintf(label.data(), label.size(), "HDR");
@@ -1144,7 +1149,7 @@ void BuildGlobalToneMappingPage(SettingsPageBuilder& page)
     AddToneMapperLook(page);
     AddToneMapperSettings(page);
     AddSigmoidSettings(page);
-    AddBasecurveSettings(page);
+    AddBasecurveHeadroom(page);
     AddSpektrafilmHeadroom(page);
     AddFlimSettings(page);
     AddSpektrafilmSections(page);

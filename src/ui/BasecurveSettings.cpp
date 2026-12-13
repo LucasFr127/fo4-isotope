@@ -6,6 +6,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -62,8 +63,9 @@ constexpr BasecurveControl kLookIntensity{"look-intensity", "Look Intensity",
     "Strength of the look. 0% removes it.", nullptr, &BasecurveParameters::lookIntensityPercent,
     {0.0, 100.0, "%.0f%%"}, Shown::all};
 
-// In upstream's order after the look.
-constexpr std::array<BasecurveControl, 7> kControls{{
+// Upstream lists its controls after the look on one page; the Tone and Colors sections split
+// them as 3DCF's tabs split its own, in upstream's order.
+constexpr std::array<BasecurveControl, 3> kToneControls{{
     {"highlight-gain", "Highlight Gain", "Brightness of the image before the curve. 0% leaves it unchanged.",
         "Brightness of the image before the curve. 0% keeps Cinematic DRT's own.",
         &BasecurveParameters::highlightGainPercent,
@@ -79,6 +81,9 @@ constexpr std::array<BasecurveControl, 7> kControls{{
         "Cinematic DRT's own.",
         nullptr, &BasecurveParameters::contrastPercent,
         {-kMaximumBasecurveContrastPercent, kMaximumBasecurveContrastPercent, "%+.0f%%"}, Shown::cinematic},
+}};
+
+constexpr std::array<BasecurveControl, 4> kColorsControls{{
     {"saturation-boost", "Saturation Boost",
         "Raises or lowers color saturation, with an extra push on the red and blue channels. 0% leaves it "
         "unchanged.",
@@ -128,6 +133,22 @@ constexpr std::array<BasecurveControl, 7> kGamutControls{{
         "How strongly colors low in blue (toward yellow) are compressed. Higher values compress more.", nullptr,
         &BasecurveParameters::yellowLimitPercent, kGamutRange, Shown::all},
 }};
+
+// A group of the base curve's rows.
+struct BasecurveSection
+{
+    const char* group;
+    const char* label;
+    const char* icon;
+    bool expanded;
+    std::span<const BasecurveControl> controls;
+};
+
+// Tone and Colors as 3DCF's tabs, then upstream's gamut and options section.
+constexpr std::array<BasecurveSection, 3> kSections{{
+    {"base-curve-tone", "Tone", "bezier-curve", true, kToneControls},
+    {"base-curve-colors", "Colors", "palette", true, kColorsControls},
+    {"base-curve-gamut", "Gamut", "triangle", false, kGamutControls}}};
 
 [[nodiscard]] std::string RowId(const char* suffix)
 {
@@ -221,17 +242,19 @@ void AddBasecurveLooks(SettingsPageBuilder& page)
     AddRow(page, kLookIntensity).isEnabled = [] { return BaseCurve(Draft()).look != BasecurveLook::neutral; };
 }
 
-void AddBasecurveSettings(SettingsPageBuilder& page)
+void AddBasecurveHeadroom(SettingsPageBuilder& page)
 {
-    for (const auto& control : kControls) AddRow(page, control);
     if (!page.Sdr()) AddHeadroomRows(page);
 }
 
 void AddBasecurveSections(SettingsPageBuilder& page)
 {
-    page.Group("base-curve-gamut", "Gamut", "triangle", false);
-    for (const auto& control : kGamutControls) AddRow(page, control);
-    // Kinematic's and Dynamic's final step; Cinematic DRT keeps upstream's clip.
+    for (const auto& section : kSections)
+    {
+        page.Group(section.group, section.label, section.icon, section.expanded);
+        for (const auto& control : section.controls) AddRow(page, control);
+    }
+    // Kinematic's and Dynamic's final step ends Gamut; Cinematic DRT keeps upstream's clip.
     page.Toggle({"base-curve-preserve-color", "Preserve Color", kPreserveColorDescription},
         [](HdrSettings& settings) -> bool& { return BaseCurve(settings).preserveColor; })
         .isVisible = [] { return Shows(Shown::fits); };

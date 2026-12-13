@@ -75,10 +75,9 @@ void TestWeatherResponseStructure()
 }
 
 // The operator group reads "<Method> (<Look>) Settings" for a tone mapper with looks,
-// Standard included, and ACES 2.0's contrast look, "<Method> Settings" for the others,
-// "HDR" for spektrafilm, whose group holds only its HDR headroom, and "Bouhon BaseCurve
-// Settings" for the three workflows that share them. The Look group reads "<Method> Look",
-// without the look.
+// Standard included, and ACES 2.0's contrast look, "<Method> Settings" for the others, and
+// "HDR" for spektrafilm, flim and Bouhon BaseCurve's three workflows, whose groups hold only
+// their HDR headroom. The Look group reads "<Method> Look", without the look.
 void TestOperatorGroupLabel()
 {
     TestPage toneMapping(BuildGlobalToneMappingPage);
@@ -99,10 +98,10 @@ void TestOperatorGroupLabel()
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::standard) == "OpenDRT (Standard) Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::spektrafilm, AgxLook::standard) == "HDR");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::sigmoid, AgxLook::standard) == "Sigmoid (Standard) Settings");
-    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::flim, AgxLook::standard) == "flim (Standard) Settings");
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::flim, AgxLook::standard) == "HDR");
     for (const auto algorithm : {ProductionToneMapperAlgorithm::kinematic, ProductionToneMapperAlgorithm::dynamic,
              ProductionToneMapperAlgorithm::cinematicDrt})
-        FO4HDR_CHECK(label(algorithm, AgxLook::standard) == "Bouhon BaseCurve Settings" &&
+        FO4HDR_CHECK(label(algorithm, AgxLook::standard) == "HDR" &&
             label(algorithm, AgxLook::standard, "tone-mapper-look") == "Bouhon BaseCurve Look");
     toneMapping.draft.toneMapperParameters.openDrtLook = OpenDrtLook::umbra;
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::punchy) ==
@@ -500,10 +499,11 @@ const std::array<FlimSection, 6> kFlimSections{{
             "blue-rotation", "red-multiplier", "green-multiplier", "blue-multiplier"}},
     {"flim-film", true, {"film-exposure", "film-density"}},
     {"flim-print", true, {"print-exposure", "print-density", "backlight-red", "backlight-green", "backlight-blue"}},
-    {"flim-curve", false, {"toe-x", "toe-y", "shoulder-x", "shoulder-y", "log2-minimum", "log2-maximum"}},
-    {"flim-post-formation", false,
-        {"post-filter-red", "post-filter-green", "post-filter-blue", "post-filter-strength",
-            "luminance-weight-red", "luminance-weight-green", "luminance-weight-blue"}}}};
+    {"flim-curve", true,
+        {"contrast", "toe-x", "toe-y", "shoulder-x", "shoulder-y", "log2-minimum", "log2-maximum"}},
+    {"flim-post-formation", true,
+        {"target-black", "midtone-saturation", "post-filter-red", "post-filter-green", "post-filter-blue",
+            "post-filter-strength", "luminance-weight-red", "luminance-weight-green", "luminance-weight-blue"}}}};
 
 [[nodiscard]] Ids PrefixedIds(std::string_view prefix, const std::vector<std::string_view>& suffixes)
 {
@@ -512,14 +512,18 @@ const std::array<FlimSection, 6> kFlimSections{{
     return ids;
 }
 
-// The settings group's rows, HDR Headroom's in HDR only; its slider steps by 0.1 and,
-// with Auto HDR Headroom on by default, is greyed and shows the display's headroom.
+// The settings group, which reads HDR, holds only the HDR Headroom rows, in HDR only; its
+// slider steps by 0.1 and, with Auto HDR Headroom on by default, is greyed and shows the
+// display's headroom.
 void CheckFlimSettingsGroup(TestPage& toneMapping, bool sdr)
 {
-    std::vector<std::string_view> suffixes{"contrast", "target-black", "midtone-saturation"};
-    if (!sdr) suffixes.insert(suffixes.end(), {"hdr-headroom-auto", "hdr-headroom"});
-    FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings") == PrefixedIds("flim-", suffixes));
-    if (sdr) return;
+    const auto rows = toneMapping.RowIds("tone-mapper-settings");
+    if (sdr)
+    {
+        FO4HDR_CHECK(rows.empty());
+        return;
+    }
+    FO4HDR_CHECK((rows == Ids{"flim-hdr-headroom-auto", "flim-hdr-headroom"}));
     const auto shown = [&toneMapping] {
         return std::get<double>(toneMapping.Row("flim-hdr-headroom").binding.get());
     };
@@ -531,9 +535,9 @@ void CheckFlimSettingsGroup(TestPage& toneMapping, bool sdr)
     FO4HDR_CHECK(slider.quantization.has_value() && slider.quantization->interval == 0.1);
 }
 
-// Both profiles list flim and its three looks. While flim is selected its settings
-// group and six sections show the selected look's rows, Film and Print expanded,
-// every slider free; the group names the look.
+// Both profiles list flim and its three looks. While flim is selected its HDR group and
+// six sections show the selected look's rows, Pre-Formation and Extended Gamut collapsed,
+// every slider free.
 void TestFlimRows()
 {
     using enum ProductionToneMapperAlgorithm;
@@ -558,7 +562,7 @@ void TestFlimRows()
         FO4HDR_CHECK(toneMapping.RowIds("flim-print") == PrefixedIds("flim-silver-", kFlimSections[3].suffixes));
         auto& page = toneMapping.built.page;
         page.prepareView(page);
-        FO4HDR_CHECK(toneMapping.Group("tone-mapper-settings").label == "flim (Silver) Settings");
+        FO4HDR_CHECK(toneMapping.Group("tone-mapper-settings").label == "HDR");
         if (sdr) continue;
         // Each look keeps its own Auto HDR Headroom: Standard's is off, Silver's
         // greys its row.

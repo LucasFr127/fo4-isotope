@@ -44,15 +44,17 @@ void CheckFreeRows(const TestPage& page, const Ids& ids)
     return std::get<dmui::ChoiceSettingControl>(page.Row(id).control).options.size();
 }
 
-// The base curve's shared rows as Kinematic and Dynamic show them, and Cinematic DRT with
-// its HDR Headroom pair in HDR, at Neutral, which has no Look Intensity.
-[[nodiscard]] Ids BasecurveRows(bool cinematic, bool sdr)
+// The base curve's Tone section as Kinematic and Dynamic show it, or as Cinematic DRT does.
+[[nodiscard]] Ids BasecurveToneRows(bool cinematic)
 {
-    auto rows = Prefixed("base-curve-", {"highlight-gain", cinematic ? "contrast" : "shadow-correction",
-        "saturation-boost", "saturation-balance", "highlight-hue-sat", "highlight-roll-off"});
-    if (!cinematic || sdr) return rows;
-    for (const auto& id : Prefixed("base-curve-", {"hdr-headroom-auto", "hdr-headroom"})) rows.push_back(id);
-    return rows;
+    return Prefixed("base-curve-", {"highlight-gain", cinematic ? "contrast" : "shadow-correction"});
+}
+
+// The settings group's rows, which it labels HDR: Cinematic DRT's HDR Headroom pair, in HDR.
+[[nodiscard]] Ids BasecurveHdrRows(bool cinematic, bool sdr)
+{
+    if (!cinematic || sdr) return {};
+    return Prefixed("base-curve-", {"hdr-headroom-auto", "hdr-headroom"});
 }
 
 // The base curve's Gamut section, upstream's without its purity boost, which all three
@@ -85,28 +87,36 @@ void CheckMethodOptions(const TestPage& page)
 
 // While a base curve workflow is selected, Method shows Bouhon BaseCurve, and the Look group
 // shows Workflow, with the workflow, the shared Look and its Look Intensity, upstream's look
-// opacity, greyed at Neutral, whose matrix is the identity; the shared settings and Gamut
-// rows show too.
+// opacity, greyed at Neutral, whose matrix is the identity. The shared rows follow in the
+// Tone, Colors and Gamut sections, Gamut collapsed, and the settings group holds only Cinematic
+// DRT's HDR Headroom pair.
 void CheckWorkflowRows(TestPage& page, ProductionToneMapperAlgorithm algorithm, bool sdr)
 {
+    const auto cinematic = algorithm == cinematicDrt;
     page.draft.productionAlgorithm = algorithm;
     page.draft.toneMapperParameters.baseCurve.workflow = BasecurveWorkflowOf(algorithm);
     FO4HDR_CHECK(std::get<std::string>(page.Row("method").binding.get()) == "bouhon-basecurve");
     const Ids lookRows{"base-curve-workflow", "base-curve-look", "base-curve-look-intensity"};
     FO4HDR_CHECK(page.RowIds("tone-mapper-look") == lookRows && !page.Enabled("base-curve-look-intensity"));
-    const auto rows = BasecurveRows(algorithm == cinematicDrt, sdr);
-    FO4HDR_CHECK(page.RowIds("tone-mapper-settings") == rows);
-    const auto gamut = BasecurveGamutRows(algorithm == cinematicDrt);
-    FO4HDR_CHECK(page.RowIds("base-curve-gamut") == gamut);
-    CheckFreeRows(page, gamut);
+    FO4HDR_CHECK(page.RowIds("tone-mapper-settings") == BasecurveHdrRows(cinematic, sdr));
+    const std::array sections{std::pair{"base-curve-tone", BasecurveToneRows(cinematic)},
+        std::pair{"base-curve-colors", Prefixed("base-curve-",
+            {"saturation-boost", "saturation-balance", "highlight-hue-sat", "highlight-roll-off"})},
+        std::pair{"base-curve-gamut", BasecurveGamutRows(cinematic)}};
+    for (const auto& [group, rows] : sections)
+    {
+        FO4HDR_CHECK(page.RowIds(group) == rows);
+        FO4HDR_CHECK(page.Group(group).expanded == (std::string_view(group) != "base-curve-gamut"));
+        CheckFreeRows(page, rows);
+    }
     auto& look = page.draft.toneMapperParameters.baseCurve.look;
     look = BasecurveLook::soft;
-    FO4HDR_CHECK(page.RowIds("tone-mapper-look") == lookRows && page.RowIds("tone-mapper-settings") == rows);
+    FO4HDR_CHECK(page.RowIds("tone-mapper-look") == lookRows);
     FO4HDR_CHECK(page.Enabled("base-curve-look-intensity"));
     look = BasecurveLook::neutral;
     FO4HDR_CHECK(LookCount(page, "base-curve-look") == kBasecurveLookCount);
-    CheckFreeRows(page, rows);
     CheckFreeRows(page, lookRows);
+    CheckFreeRows(page, BasecurveHdrRows(cinematic, sdr));
 }
 
 // Highlight Gain's, Saturation Boost's, Highlight Hue/Sat's and Highlight Roll-off's
