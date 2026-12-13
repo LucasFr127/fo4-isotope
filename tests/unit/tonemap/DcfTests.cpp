@@ -14,7 +14,6 @@
 #include <cstddef>
 #include <limits>
 #include <ranges>
-#include <utility>
 
 namespace fo4hdr::tests {
 namespace {
@@ -65,76 +64,26 @@ constexpr double kOracleTolerance{2e-6};
     dcf.vibrancePercent = Percent(source.vibrance, -100.0);
     dcf.gamutKneePercent = Percent(source.gamutKnee);
     dcf.gamutSteepnessPercent = Percent(source.gamutSteepness);
+    // Upstream's st_gamut_compress and st_output_gamut_protect.
+    dcf.preserveColor = false;
     return parameters;
 }
 
-// The share of the way to the anchor that brings one channel into [0, 1].
-[[nodiscard]] double ExcessShare(double channel, double anchor) noexcept
-{
-    if (channel < 0.0) return anchor - channel > 1e-6 ? -channel / (anchor - channel) : 1.0;
-    if (channel > 1.0) return channel - anchor > 1e-6 ? (channel - 1.0) / (channel - anchor) : 1.0;
-    return 0.0;
-}
-
-// st_gamut_compress for the sRGB target: toward the BT.709 luma until every channel fits.
-[[nodiscard]] LinearRgb CompressTowardLuma(const LinearRgb& rgb) noexcept
-{
-    const double luma = 0.2126 * rgb.red + 0.7152 * rgb.green + 0.0722 * rgb.blue;
-    const double anchor = luma > 1e-4 ? luma : 1.0;
-    const double blend = std::min(1.0, std::max({ExcessShare(rgb.red, anchor), ExcessShare(rgb.green, anchor),
-        ExcessShare(rgb.blue, anchor)}));
-    const auto toward = [blend, anchor](double channel) { return (1.0 - blend) * channel + blend * anchor; };
-    return {toward(rgb.red), toward(rgb.green), toward(rgb.blue)};
-}
-
-// st_output_gamut_protect for the sRGB target, then the clamp at 0.
-[[nodiscard]] LinearRgb ProtectOutput(const LinearRgb& rgb) noexcept
-{
-    const auto bt709 = ConvertBt2020ToBt709(rgb);
-    const auto bt2020 =
-        ConvertBt709ToBt2020({std::max(bt709.red, 0.0), std::max(bt709.green, 0.0), std::max(bt709.blue, 0.0)});
-    return {std::max(bt2020.red, 0.0), std::max(bt2020.green, 0.0), std::max(bt2020.blue, 0.0)};
-}
-
-// The color look's rows, clamped at 0, while a look applies.
-[[nodiscard]] LinearRgb ApplyLook(const LinearRgb& rgb, const DcfShaderConstants& constants) noexcept
-{
-    if (!(constants.look[0][3] > 0.5F)) return rgb;
-    const auto row = [&rgb, &constants](std::size_t index) {
-        const auto& look = constants.look[index];
-        return std::max(0.0, look[0] * rgb.red + look[1] * rgb.green + look[2] * rgb.blue);
-    };
-    return {row(0U), row(1U), row(2U)};
-}
-
-// Upstream's ending for the sRGB target, which FO4Isotope replaces with Ottosson's projection
-// toward the cusp: st_gamut_compress toward the BT.709 luma, st_output_gamut_protect, the
-// clamp at 0 and the color look. Monochrome ends before it.
-[[nodiscard]] LinearRgb UpstreamEnding(const LinearRgb& picture, const DcfShaderConstants& constants) noexcept
-{
-    if (constants.output[2] > 0.5F) return picture;
-    return ApplyLook(ProtectOutput(CompressTowardLuma(picture)), constants);
-}
-
-// One oracle case's vectors: SDR, working Rec.2020 with white at 1, which the port's picture
-// reaches through upstream's ending.
+// One oracle case's vectors: SDR, working Rec.2020 with white at 1.
 void CheckOracleCase(std::size_t index)
 {
-    const auto parameters = OracleParameters(oracle::kCases[index]);
-    const auto transform = CreateSdrDcfTransform(parameters);
-    const auto constants = ComputeSdrDcfShaderConstants(parameters);
-    FO4HDR_CHECK(transform != nullptr && constants.has_value());
-    if (transform == nullptr || !constants) return;
+    const auto transform = CreateSdrDcfTransform(OracleParameters(oracle::kCases[index]));
+    FO4HDR_CHECK(transform != nullptr);
+    if (transform == nullptr) return;
     const auto ofCase = [index](const oracle::Vector& vector) { return vector.caseIndex == static_cast<int>(index); };
     std::size_t matched{};
     for (const auto& vector : oracle::kVectors | std::views::filter(ofCase))
     {
         ++matched;
-        const auto ended =
-            UpstreamEnding(EvaluateDcfPicture(*transform, {vector.red, vector.green, vector.blue}), *constants);
-        FO4HDR_CHECK(std::abs(ended.red - vector.outRed) <= kOracleTolerance);
-        FO4HDR_CHECK(std::abs(ended.green - vector.outGreen) <= kOracleTolerance);
-        FO4HDR_CHECK(std::abs(ended.blue - vector.outBlue) <= kOracleTolerance);
+        const auto nits = EvaluateDcfNits(*transform, {vector.red, vector.green, vector.blue});
+        FO4HDR_CHECK(std::abs(nits.red / 100.0 - vector.outRed) <= kOracleTolerance);
+        FO4HDR_CHECK(std::abs(nits.green / 100.0 - vector.outGreen) <= kOracleTolerance);
+        FO4HDR_CHECK(std::abs(nits.blue / 100.0 - vector.outBlue) <= kOracleTolerance);
     }
     FO4HDR_CHECK(matched > 0);
 }
@@ -257,33 +206,61 @@ void TestInputs()
     return maximum > 0.0 ? (maximum - std::max(std::min({rgb.red, rgb.green, rgb.blue}), 0.0)) / maximum : 0.0;
 }
 
-// The final step: a picture within range passes in SDR and HDR, and a bright red light keeps
-// its color in SDR, where upstream's ending whitens it.
+// 3DCF at its defaults with Preserve Color on (kept) and off (clipped).
+struct Endings
+{
+    DcfTransformHandle kept;
+    DcfTransformHandle clipped;
+};
+
+// In SDR (peak 0) or at an HDR peak.
+[[nodiscard]] Endings MakeEndings(double peak)
+{
+    auto parameters = peak == 0.0 ? kDefaultSdrToneMapperParameters : ToneMapperParameters{};
+    const auto make = [&](bool preserveColor) {
+        parameters.dcf.preserveColor = preserveColor;
+        return peak == 0.0 ? CreateSdrDcfTransform(parameters) : CreateDcfTransform(peak, parameters);
+    };
+    return {make(true), make(false)};
+}
+
+// SDR output as the shader saturates it: BT.709 with white at 1.
+[[nodiscard]] LinearRgb SdrOutput(const DcfTransform& transform, const LinearRgb& scene)
+{
+    const auto bt709 = ConvertBt2020ToBt709(EvaluateDcfNits(transform, scene));
+    return {std::clamp(bt709.red / 100.0, 0.0, 1.0), std::clamp(bt709.green / 100.0, 0.0, 1.0),
+        std::clamp(bt709.blue / 100.0, 0.0, 1.0)};
+}
+
+// A dim color within range passes either final step, in SDR and HDR.
+void CheckInRangeEndings()
+{
+    const LinearRgb dim{0.12, 0.06, 0.03};
+    for (const double peak : {0.0, 1000.0})
+    {
+        const auto [kept, clipped] = MakeEndings(peak);
+        const bool prepared = kept != nullptr && clipped != nullptr;
+        FO4HDR_CHECK(prepared);
+        if (!prepared) continue;
+        const auto ours = EvaluateDcfNits(*kept, dim);
+        const auto theirs = EvaluateDcfNits(*clipped, dim);
+        FO4HDR_CHECK(std::abs(ours.red - theirs.red) <= 1e-9);
+        FO4HDR_CHECK(std::abs(ours.blue - theirs.blue) <= 1e-9);
+    }
+}
+
+// The final step: a picture within range passes either ending, and with Preserve Color a
+// bright red light keeps its color in SDR, where upstream's ending whitens it.
 void TestFinalStep()
 {
-    const auto sdr = CreateSdrDcfTransform();
-    const auto hdr = CreateDcfTransform(1000.0);
-    const auto constants = ComputeSdrDcfShaderConstants(kDefaultSdrToneMapperParameters);
-    const bool prepared = sdr != nullptr && hdr != nullptr && constants.has_value();
+    CheckInRangeEndings();
+    const auto [kept, clipped] = MakeEndings(0.0);
+    const bool prepared = kept != nullptr && clipped != nullptr;
     FO4HDR_CHECK(prepared);
     if (!prepared) return;
-    const LinearRgb dim{0.12, 0.06, 0.03};
-    for (const auto& [transform, scale] : {std::pair{sdr.get(), 100.0}, std::pair{hdr.get(), 1000.0}})
-    {
-        const auto picture = EvaluateDcfPicture(*transform, dim);
-        const auto nits = EvaluateDcfNits(*transform, dim);
-        FO4HDR_CHECK(std::abs(nits.red - scale * picture.red) <= 1e-9);
-        FO4HDR_CHECK(std::abs(nits.blue - scale * picture.blue) <= 1e-9);
-    }
-    // SDR output saturates BT.709 at white, as the shader does.
-    const auto displayed = [](const LinearRgb& bt2020, double white) {
-        const auto bt709 = ConvertBt2020ToBt709(bt2020);
-        return LinearRgb{std::clamp(bt709.red / white, 0.0, 1.0), std::clamp(bt709.green / white, 0.0, 1.0),
-            std::clamp(bt709.blue / white, 0.0, 1.0)};
-    };
     const LinearRgb red{8.0, 0.32, 0.32};
-    const auto upstream = displayed(UpstreamEnding(EvaluateDcfPicture(*sdr, red), *constants), 1.0);
-    const auto output = displayed(EvaluateDcfNits(*sdr, red), 100.0);
+    const auto upstream = SdrOutput(*clipped, red);
+    const auto output = SdrOutput(*kept, red);
     FO4HDR_CHECK(Purity(upstream) <= 0.3);
     FO4HDR_CHECK(Purity(output) >= 0.6);
     FO4HDR_CHECK(std::abs(std::max({output.red, output.green, output.blue}) - 1.0) <= 1e-6);
@@ -301,11 +278,11 @@ void CheckLanes(const std::array<float, 4>& lanes, const std::array<double, 4>& 
 }
 
 // SDR normalizes by its 100-nit white, HDR by the peak with its tone scale at twice the
-// peak; the curve, grade and roll-off at upstream's defaults, and no look.
+// peak; Preserve Color on; the curve, grade and roll-off at upstream's defaults, and no look.
 void CheckDefaultLanes(const DcfShaderConstants& sdr, const DcfShaderConstants& hdr)
 {
-    CheckLanes(sdr.output, {1.0, 1.0, 0.0, 0.0});
-    CheckLanes(hdr.output, {0.1, 1000.0, 0.0, 0.0});
+    CheckLanes(sdr.output, {1.0, 1.0, 0.0, 1.0});
+    CheckLanes(hdr.output, {0.1, 1000.0, 0.0, 1.0});
     FO4HDR_CHECK(sdr.toneScale[2] == 1.15F);
     FO4HDR_CHECK(sdr.toneScale[3] == 0.04F);
     FO4HDR_CHECK(hdr.toneScale[1] > sdr.toneScale[1]);
@@ -345,6 +322,11 @@ void TestShaderConstants()
     FO4HDR_CHECK(computed);
     if (computed) CheckDefaultLanes(*sdr, *hdr);
     CheckLookLanes();
+    auto clipped = ToneMapperParameters{};
+    clipped.dcf.preserveColor = false;
+    const auto upstream = ComputeDcfShaderConstants(1000.0, clipped);
+    FO4HDR_CHECK(upstream.has_value());
+    if (upstream) FO4HDR_CHECK(upstream->output[3] == 0.0F);
 }
 
 void TestInvalid()

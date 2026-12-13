@@ -11,8 +11,9 @@
 // twice the display peak, normalized by the peak, every later step in those units. The
 // shaders evaluate the same constants through shaders/tonemap/Dcf.hlsli. libre-dt-lab is
 // GPL-3.0-or-later and used here as GPL-3.0-only. Modified by FO4Isotope on 2026-12-13:
-// Ottosson's projection toward the cusp (OklabGamutClip.cpp) in place of st_gamut_compress
-// and st_output_gamut_protect. The CommonLib exceptions do not apply to this file.
+// while Preserve Color is on, Ottosson's projection toward the cusp (OklabGamutClip.cpp) in
+// place of st_gamut_compress and st_output_gamut_protect, which run while it is off. The
+// CommonLib exceptions do not apply to this file.
 
 #include "FO4Isotope/tonemap/Dcf.hpp"
 
@@ -249,6 +250,7 @@ struct Settings
     bool look{};
     Matrix3 lookMatrix{};
     bool sdr{};
+    bool preserveColor{};
     // Contrast and both powers at 1, where the S-curve is the identity.
     bool identityCurve{};
 };
@@ -307,6 +309,7 @@ void ResolveLook(const DcfParameters& parameters, Settings& settings) noexcept
     settings.threshold = std::max(parameters.desaturationThresholdPercent * kPercent, 0.0);
     settings.knee = std::max(parameters.gamutKneePercent * kPercent, 0.0);
     settings.steepness = std::max(parameters.gamutSteepnessPercent * kPercent, 1e-6);
+    settings.preserveColor = parameters.preserveColor;
     ResolveLook(parameters, settings);
     return settings;
 }
@@ -461,6 +464,19 @@ struct Desaturation
     return xyz[1] > 0.0 && sum > 0.0;
 }
 
+// The share of the way to the anchor that brings one channel into [0, 1].
+[[nodiscard]] double ExcessShare(double channel, double anchor) noexcept
+{
+    if (channel < 0.0)
+    {
+        const double denominator = anchor - channel;
+        return denominator > 1e-6 ? -channel / denominator : 1.0;
+    }
+    if (!(channel > 1.0)) return 0.0;
+    const double denominator = channel - anchor;
+    return denominator > 1e-6 ? (channel - 1.0) / denominator : 1.0;
+}
+
 // The hue of display RGB in degrees, by its largest channel; 0 without chroma.
 [[nodiscard]] double HueDegrees(const Vec3& rgb) noexcept
 {
@@ -504,13 +520,6 @@ public:
         boundary_ = ComputeSpectralBoundary(white_);
     }
 
-    // The working values before the final step and the look, white at 1.
-    [[nodiscard]] LinearRgb EvaluatePicture(LinearRgb sceneLinear) const noexcept
-    {
-        const Vec3 picture = Picture(Working(sceneLinear));
-        return {picture[0], picture[1], picture[2]};
-    }
-
     [[nodiscard]] LinearRgb Evaluate(LinearRgb sceneLinear) const noexcept
     {
         const Vec3 rgb = Look(Pipeline(Working(sceneLinear)));
@@ -528,7 +537,8 @@ public:
         const auto& [s2, m2, g, t1] = settings_.toneScale;
         constants.toneScale = Lane({s2, m2, g, t1});
         constants.output = Lane({kNormalizedWhiteNits / settings_.normalizer,
-            settings_.sdr ? 1.0 : settings_.normalizer, settings_.monochrome ? 1.0 : 0.0, 0.0});
+            settings_.sdr ? 1.0 : settings_.normalizer, settings_.monochrome ? 1.0 : 0.0,
+            settings_.preserveColor ? 1.0 : 0.0});
         constants.curve = Lane({settings_.contrast, settings_.pivot, settings_.toePower, settings_.shoulderPower});
         constants.grade =
             Lane({settings_.gammaPower, settings_.vibrance, settings_.chromaticBoost, settings_.rotation});
@@ -739,11 +749,34 @@ private:
         return rgb;
     }
 
-    // FO4Isotope's final step in place of st_gamut_compress and st_output_gamut_protect
-    //: Ottosson's projection toward the cusp, into the sRGB target in SDR and into
-    // BT.2020 at the peak in HDR.
+    // st_gamut_compress: toward the pixel's own luma until every channel fits [0, 1].
+    [[nodiscard]] Vec3 CompressToRange(Vec3 rgb) const noexcept
+    {
+        const double luma = Dot(rgb, Luminance());
+        const double anchor = luma > 1e-4 ? luma : 1.0;
+        double t = 0.0;
+        for (const double channel : rgb) t = std::max(t, ExcessShare(channel, anchor));
+        if (t <= 0.0) return rgb;
+        const double blend = std::min(t, 1.0);
+        for (auto& channel : rgb) channel = (1.0 - blend) * channel + blend * anchor;
+        return rgb;
+    }
+
+    // st_output_gamut_protect for the sRGB target: negative sRGB channels clipped.
+    [[nodiscard]] Vec3 ProtectOutput(const Vec3& rgb) const noexcept
+    {
+        if (!settings_.sdr) return rgb;
+        Vec3 srgb = Multiply(kWorkingToSrgb, rgb);
+        for (auto& channel : srgb) channel = std::max(channel, 0.0);
+        return Multiply(kSrgbToWorking, srgb);
+    }
+
+    // The final step: upstream's st_gamut_compress and st_output_gamut_protect, or with
+    // Preserve Color FO4Isotope's Ottosson projection toward the cusp, into the sRGB target in
+    // SDR and into BT.2020 at the peak in HDR.
     [[nodiscard]] Vec3 Fit(const Vec3& rgb) const noexcept
     {
+        if (!settings_.preserveColor) return ProtectOutput(CompressToRange(rgb));
         if (!settings_.sdr) return oklab::ProjectToCusp(rgb, oklab::Gamut::bt2020);
         return Multiply(kSrgbToWorking, oklab::ProjectToCusp(Multiply(kWorkingToSrgb, rgb), oklab::Gamut::bt709));
     }
@@ -815,11 +848,6 @@ DcfTransformHandle CreateSdrDcfTransform(const ToneMapperParameters& parameters)
 LinearRgb EvaluateDcfNits(const DcfTransform& transform, LinearRgb sceneLinear) noexcept
 {
     return transform.Evaluate(sceneLinear);
-}
-
-LinearRgb EvaluateDcfPicture(const DcfTransform& transform, LinearRgb sceneLinear) noexcept
-{
-    return transform.EvaluatePicture(sceneLinear);
 }
 
 std::optional<DcfShaderConstants> ComputeDcfShaderConstants(

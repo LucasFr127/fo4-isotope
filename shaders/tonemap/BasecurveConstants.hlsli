@@ -24,7 +24,8 @@ struct Fo4HdrBasecurveConstants
     // Cinematic DRT's HDR gain in stops over scene stops 0 to 16 above 0.18, 256 samples,
     // four to a register.
     float4 gain[64];
-    // Saturation Boost; the other lanes are free.
+    // Saturation Boost, then 1 while Preserve Color ends Kinematic or Dynamic with Ottosson's
+    // projection, else 0; the other lanes are free.
     float4 saturation;
     // Gamut Compression's distance thresholds for red, green and blue and its strength,
     // then its curve's scales for the same channels.

@@ -52,8 +52,9 @@ inline constexpr double kMaximumBasecurveGamutPercent{100.0};
 inline constexpr double kMinimumBasecurveHdrHeadroomEv{0.5};
 inline constexpr double kMaximumBasecurveHdrHeadroomEv{4.0};
 
-// The base curve's settings at upstream's scene-referred defaults. Shadow Correction acts
-// in Kinematic and Dynamic; Contrast and the HDR headroom in Cinematic DRT.
+// The base curve's settings at upstream's scene-referred defaults, with FO4Isotope's Preserve
+// Color on. Shadow Correction and Preserve Color act in Kinematic and Dynamic; Contrast and
+// the HDR headroom in Cinematic DRT.
 struct BasecurveParameters
 {
     // The selected workflow while the base curve is the tone mapper, and the one Method
@@ -78,6 +79,9 @@ struct BasecurveParameters
     double cyanLimitPercent{20.0};
     double magentaLimitPercent{30.0};
     double yellowLimitPercent{20.0};
+    // Preserve Color, Kinematic's and Dynamic's final step: Ottosson's projection toward the
+    // cusp while on, upstream's clip toward luminance while off.
+    bool preserveColor{true};
     // The HDR expansion's headroom, HDR only: the display's own while hdrHeadroomAuto
     // is on, else hdrHeadroomEv.
     bool hdrHeadroomAuto{true};

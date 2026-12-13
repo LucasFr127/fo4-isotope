@@ -71,11 +71,12 @@ constexpr double kOracleTolerance{4e-6};
     workflow.cyanLimitPercent = Percent(source.gamutLimit[0]);
     workflow.magentaLimitPercent = Percent(source.gamutLimit[1]);
     workflow.yellowLimitPercent = Percent(source.gamutLimit[2]);
+    // Upstream's final clip.
+    workflow.preserveColor = false;
     return parameters;
 }
 
-// One oracle case's vectors: SDR, relative BT.2020 after upstream's final clip, which the
-// port's picture takes to upstream's output.
+// One oracle case's vectors: SDR, relative BT.2020 after upstream's final clip.
 void CheckOracleCase(std::size_t index)
 {
     const auto& source = oracle::kCases[index];
@@ -88,11 +89,10 @@ void CheckOracleCase(std::size_t index)
     for (const auto& vector : oracle::kVectors | std::views::filter(ofCase))
     {
         ++matched;
-        const auto clipped =
-            ClipBasecurveOutput(EvaluateBasecurvePicture(*transform, {vector.red, vector.green, vector.blue}), 1.0);
-        FO4HDR_CHECK(std::abs(clipped.red - vector.outRed) <= kOracleTolerance);
-        FO4HDR_CHECK(std::abs(clipped.green - vector.outGreen) <= kOracleTolerance);
-        FO4HDR_CHECK(std::abs(clipped.blue - vector.outBlue) <= kOracleTolerance);
+        const auto nits = EvaluateBasecurveNits(*transform, {vector.red, vector.green, vector.blue});
+        FO4HDR_CHECK(std::abs(nits.red / 100.0 - vector.outRed) <= kOracleTolerance);
+        FO4HDR_CHECK(std::abs(nits.green / 100.0 - vector.outGreen) <= kOracleTolerance);
+        FO4HDR_CHECK(std::abs(nits.blue / 100.0 - vector.outBlue) <= kOracleTolerance);
     }
     FO4HDR_CHECK(matched > 0);
 }
@@ -295,31 +295,66 @@ void TestClip()
     return maximum > 0.0 ? (maximum - std::max(std::min({rgb.red, rgb.green, rgb.blue}), 0.0)) / maximum : 0.0;
 }
 
-// The final step at one setting: a picture within range passes, Cinematic DRT keeps upstream's
-// clip, and a bright red light keeps its color in Kinematic and Dynamic, whose SDR upstream's
-// clip and BT.709 fit whiten.
+// A workflow at its defaults with Preserve Color on (kept) and off (clipped).
+struct Endings
+{
+    BasecurveTransformHandle kept;
+    BasecurveTransformHandle clipped;
+};
+
+// In SDR (peak 0) or at an HDR peak.
+[[nodiscard]] Endings MakeEndings(Algorithm algorithm, double peak)
+{
+    auto parameters = peak == 0.0 ? kDefaultSdrToneMapperParameters : ToneMapperParameters{};
+    const auto make = [&](bool preserveColor) {
+        parameters.baseCurve.preserveColor = preserveColor;
+        return peak == 0.0 ? CreateSdrBasecurveTransform(algorithm, parameters) :
+                             CreateBasecurveTransform(algorithm, peak, parameters);
+    };
+    return {make(true), make(false)};
+}
+
+// SDR output as the shader contains it: BT.709 with white at 1.
+[[nodiscard]] LinearRgb SdrOutput(Algorithm containment, const BasecurveTransform& transform, const LinearRgb& scene)
+{
+    const auto nits = ConvertBt2020ToBt709(EvaluateBasecurveNits(transform, scene));
+    return ContainSdrOperatorOutput(containment, {nits.red / 100.0, nits.green / 100.0, nits.blue / 100.0});
+}
+
+// A dim color within range passes either final step, in SDR and HDR.
+void CheckInRangeEndings(Algorithm algorithm)
+{
+    const LinearRgb dim{0.12, 0.06, 0.03};
+    for (const double peak : {0.0, 1000.0})
+    {
+        const auto [kept, clipped] = MakeEndings(algorithm, peak);
+        const bool prepared = kept != nullptr && clipped != nullptr;
+        FO4HDR_CHECK(prepared);
+        if (!prepared) continue;
+        const auto ours = EvaluateBasecurveNits(*kept, dim);
+        const auto theirs = EvaluateBasecurveNits(*clipped, dim);
+        FO4HDR_CHECK(std::abs(ours.red - theirs.red) <= 1e-9);
+        FO4HDR_CHECK(std::abs(ours.blue - theirs.blue) <= 1e-9);
+    }
+}
+
+// The final step at one setting: a picture within range passes either ending, Cinematic DRT
+// keeps upstream's clip whatever Preserve Color holds, and with it a bright red light keeps
+// its color in Kinematic and Dynamic, whose SDR upstream's clip and BT.709 fit whiten.
 void CheckFinalStep(Algorithm algorithm)
 {
-    const auto sdr = CreateSdrBasecurveTransform(algorithm);
-    const auto hdr = CreateBasecurveTransform(algorithm, 1000.0);
-    FO4HDR_CHECK(sdr != nullptr && hdr != nullptr);
-    if (sdr == nullptr || hdr == nullptr) return;
-    const LinearRgb dim{0.12, 0.06, 0.03};
+    CheckInRangeEndings(algorithm);
+    const auto [kept, clipped] = MakeEndings(algorithm, 0.0);
+    const bool prepared = kept != nullptr && clipped != nullptr;
+    FO4HDR_CHECK(prepared);
+    if (!prepared) return;
     const LinearRgb red{8.0, 0.32, 0.32};
-    for (const auto* transform : {sdr.get(), hdr.get()})
-    {
-        const auto picture = EvaluateBasecurvePicture(*transform, dim);
-        const auto nits = EvaluateBasecurveNits(*transform, dim);
-        FO4HDR_CHECK(std::abs(nits.red - 100.0 * picture.red) <= 1e-9);
-        FO4HDR_CHECK(std::abs(nits.blue - 100.0 * picture.blue) <= 1e-9);
-    }
-    const auto upstream = ContainSdrOperatorOutput(ProductionToneMapperAlgorithm::cinematicDrt,
-        ConvertBt2020ToBt709(ClipBasecurveOutput(EvaluateBasecurvePicture(*sdr, red), 1.0)));
-    const auto nits = ConvertBt2020ToBt709(EvaluateBasecurveNits(*sdr, red));
-    const auto output = ContainSdrOperatorOutput(algorithm, {nits.red / 100.0, nits.green / 100.0, nits.blue / 100.0});
+    const auto output = SdrOutput(algorithm, *kept, red);
+    // Without Preserve Color, Kinematic and Dynamic end as Cinematic DRT does.
+    const auto upstream = SdrOutput(Algorithm::cinematicDrt, *clipped, red);
     if (algorithm == Algorithm::cinematicDrt)
     {
-        FO4HDR_CHECK(std::abs(output.red - upstream.red) <= 1e-12);
+        FO4HDR_CHECK(output.red == upstream.red && output.green == upstream.green && output.blue == upstream.blue);
         return;
     }
     FO4HDR_CHECK(Purity(upstream) <= 0.15);
@@ -396,6 +431,10 @@ void CheckEditedLanes()
     });
     FO4HDR_CHECK(wide.has_value());
     if (wide) FO4HDR_CHECK(Near(wide->highlights[2], std::log2(kMinimumDisplayPeakNits / 100.0) / 4.0));
+    const auto clipped = EditedConstants(
+        Algorithm::kinematic, 1000.0, [](BasecurveParameters& workflow) { workflow.preserveColor = false; });
+    FO4HDR_CHECK(clipped.has_value());
+    if (clipped) FO4HDR_CHECK(clipped->saturation[1] == 0.0F);
 }
 
 // The lanes at the defaults and at edited settings.
@@ -411,6 +450,9 @@ void TestShaderConstants()
     CheckLookRows(*cinematic);
     CheckWorkflowLanes(*kinematic, *cinematic);
     FO4HDR_CHECK(sdr->highlights[2] == 0.0F);
+    // Preserve Color, on by default, ends Kinematic; Cinematic DRT keeps upstream's clip.
+    FO4HDR_CHECK(kinematic->saturation[1] == 1.0F);
+    FO4HDR_CHECK(cinematic->saturation[1] == 0.0F);
     CheckEditedLanes();
 }
 

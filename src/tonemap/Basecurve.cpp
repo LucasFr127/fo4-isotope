@@ -17,10 +17,11 @@
 // shaders/tonemap/Basecurve.hlsli. Modified by FO4Isotope on 2026-12-12: the workflows
 // share one set of settings, Kinematic and Dynamic take Highlight Gain, and every workflow
 // takes Saturation Boost and the gamut compression without its purity boost, as upstream's
-// module does. Modified by FO4Isotope on 2026-12-13: Kinematic and Dynamic end with
-// Ottosson's projection toward the cusp (OklabGamutClip.cpp) in place of upstream's final
-// clip, and Dynamic's fit takes Hill's value at 0 to 0, so its deepest shadows no longer clip
-// to black. The CommonLib exceptions do not apply to this file.
+// module does. Modified by FO4Isotope on 2026-12-13: while Preserve Color is on, Kinematic
+// and Dynamic end with Ottosson's projection toward the cusp (OklabGamutClip.cpp) in place of
+// upstream's final clip, which they keep while it is off, and Dynamic's fit takes Hill's
+// value at 0 to 0, so its deepest shadows no longer clip to black. The CommonLib exceptions
+// do not apply to this file.
 
 #include "FO4Isotope/tonemap/Basecurve.hpp"
 
@@ -252,6 +253,8 @@ struct Settings
     double gamutCompression{};
     Vec3 gamutThreshold{};
     Vec3 gamutScale{};
+    // Kinematic's and Dynamic's Preserve Color; Cinematic DRT keeps upstream's clip.
+    bool preserveColor{};
 };
 
 // Gamut Compression as upstream folds it: each channel's distance threshold 1 - t, and the
@@ -295,6 +298,7 @@ void ResolveGamut(const BasecurveParameters& parameters, Settings& settings) noe
     settings.contrast = 1.0 + parameters.contrastPercent * kPercent / 4.0;
     settings.gainOffset = highlightGain + 1.189;
     settings.gatePower = 0.5 * (1.0 - settings.highlightHueSat);
+    settings.preserveColor = parameters.preserveColor && workflow != Workflow::cinematic;
     ResolveGamut(parameters, settings);
     return settings;
 }
@@ -677,13 +681,6 @@ public:
         return {nits[0], nits[1], nits[2]};
     }
 
-    // The picture before the final step, for scene RGB as Evaluate takes it.
-    [[nodiscard]] LinearRgb Picture(LinearRgb sceneLinear) const noexcept
-    {
-        const Vec3 picture = Form(SanitizeScene(sceneLinear), true);
-        return {picture[0], picture[1], picture[2]};
-    }
-
     [[nodiscard]] BasecurveShaderConstants Constants() const noexcept
     {
         BasecurveShaderConstants constants;
@@ -702,7 +699,7 @@ public:
         SetToneScaleLanes(constants);
         for (std::size_t index = 0; index < kGainSamples; ++index)
             constants.gain[index / 4U][index % 4U] = static_cast<float>(gain_[index]);
-        constants.saturation = Lane(settings_.saturationBoost, 0.0, 0.0, 0.0);
+        constants.saturation = Lane(settings_.saturationBoost, settings_.preserveColor ? 1.0 : 0.0, 0.0, 0.0);
         const auto& threshold = settings_.gamutThreshold;
         const auto& scale = settings_.gamutScale;
         constants.gamut = {Lane(threshold[0], threshold[1], threshold[2], settings_.gamutCompression),
@@ -727,18 +724,16 @@ private:
         if (toneScale) SetFittedKnots(toneScale_, std::span(lanes).subspan(1U));
     }
 
-    // The final step: Cinematic DRT keeps upstream's clip toward luminance at SDR white;
-    // Kinematic and Dynamic take Ottosson's projection toward the cusp, into BT.2020 at the
-    // peak in HDR and into BT.709 in SDR, returned as BT.2020.
+    // The final step: upstream's clip toward luminance, or with Kinematic's and Dynamic's
+    // Preserve Color Ottosson's projection toward the cusp, into BT.2020 in HDR and into
+    // BT.709 in SDR, returned as BT.2020. Kinematic and Dynamic end at the peak in
+    // HDR; Cinematic DRT ends at SDR white, which its gain then expands.
     [[nodiscard]] Vec3 Fit(const Vec3& picture) const noexcept
     {
         using oklab::Gamut;
-        if (settings_.workflow == Workflow::cinematic) return ClipToCeiling(picture, 1.0);
-        if (hdr_)
-        {
-            const double ceiling = peak_ / kSdrWhiteNits;
-            return Scale(oklab::ProjectToCusp(Scale(picture, 1.0 / ceiling), Gamut::bt2020), ceiling);
-        }
+        const double ceiling = hdr_ && settings_.workflow != Workflow::cinematic ? peak_ / kSdrWhiteNits : 1.0;
+        if (!settings_.preserveColor) return ClipToCeiling(picture, ceiling);
+        if (hdr_) return Scale(oklab::ProjectToCusp(Scale(picture, 1.0 / ceiling), Gamut::bt2020), ceiling);
         const LinearRgb bt709 = ConvertBt2020ToBt709({picture[0], picture[1], picture[2]});
         const Vec3 fitted = oklab::ProjectToCusp({bt709.red, bt709.green, bt709.blue}, Gamut::bt709);
         const LinearRgb bt2020 = ConvertBt709ToBt2020({fitted[0], fitted[1], fitted[2]});
@@ -818,11 +813,6 @@ BasecurveTransformHandle CreateSdrBasecurveTransform(
 LinearRgb EvaluateBasecurveNits(const BasecurveTransform& transform, LinearRgb sceneLinear) noexcept
 {
     return transform.Evaluate(sceneLinear);
-}
-
-LinearRgb EvaluateBasecurvePicture(const BasecurveTransform& transform, LinearRgb sceneLinear) noexcept
-{
-    return transform.Picture(sceneLinear);
 }
 
 LinearRgb ClipBasecurveOutput(LinearRgb bt2020, double ceiling) noexcept

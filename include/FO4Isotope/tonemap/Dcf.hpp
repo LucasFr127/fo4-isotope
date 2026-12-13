@@ -32,14 +32,10 @@ using DcfTransformHandle = std::unique_ptr<const DcfTransform, DcfTransformDelet
 
 // The CPU reference for linear Rec.709 scene RGB: absolute display-linear BT.2020 nits,
 // SDR white at 100 nits, clamped to the display peak in HDR; SDR output still needs its
-// BT.709 conversion and clamp. Its final step is Ottosson's projection toward the cusp, into
-// the sRGB target in SDR and into BT.2020 at the peak in HDR.
+// BT.709 conversion and clamp. Its final step is upstream's st_gamut_compress and
+// st_output_gamut_protect, or while Preserve Color is on Ottosson's projection toward the
+// cusp, into the sRGB target in SDR and into BT.2020 at the peak in HDR.
 [[nodiscard]] LinearRgb EvaluateDcfNits(const DcfTransform& transform, LinearRgb sceneLinear) noexcept;
-
-// The same input's working values before the final step and the look: working Rec.2020 with
-// white at 1, the SDR white or the display peak. Upstream's st_gamut_compress,
-// st_output_gamut_protect and look on it give upstream's output.
-[[nodiscard]] LinearRgb EvaluateDcfPicture(const DcfTransform& transform, LinearRgb sceneLinear) noexcept;
 
 // What the shaders read to evaluate 3DCF per pixel (DcfConstants.hlsli), 8 registers.
 struct DcfShaderConstants
@@ -47,7 +43,7 @@ struct DcfShaderConstants
     // The tone scale's s2, m2, g and t1.
     std::array<float, 4> toneScale{};
     // 100 nits over the normalizing luminance, the output scale, 1 for the monochrome
-    // look; w is padding.
+    // look, and 1 while Preserve Color ends with Ottosson's projection, else 0.
     std::array<float, 4> output{};
     // The S-curve's contrast and pivot, the toe and shoulder powers.
     std::array<float, 4> curve{};

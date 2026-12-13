@@ -249,10 +249,12 @@ enum class SettingField : std::size_t
     basecurveWorkflow,
     basecurveLook,
     basecurveNumber,
+    basecurvePreserveColor,
     basecurveHdrHeadroomAuto,
     basecurveWeatherResponse,
     dcfLook,
     dcfNumber,
+    dcfPreserveColor,
     dcfWeatherResponse,
     dithering,
     colorHandlingMethod,
@@ -715,6 +717,9 @@ constexpr SettingKey kSettingKeys[]{
     FO4HDR_BASECURVE_NUMBER("CyanLimit", cyanLimitPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
     FO4HDR_BASECURVE_NUMBER("MagentaLimit", magentaLimitPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
     FO4HDR_BASECURVE_NUMBER("YellowLimit", yellowLimitPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
+    {"BouhonBaseCurve", "PreserveColor", SettingField::basecurvePreserveColor, SettingProfile::shared,
+        "# PreserveColor, Kinematic and Dynamic: 0 or 1; 1 keeps the hue of colors past the display's\n"
+        "# range and darkens them, 0 moves them toward gray of the same brightness."},
     {"BouhonBaseCurve", "HdrHeadroomAuto", SettingField::basecurveHdrHeadroomAuto, SettingProfile::hdr,
         "# HdrHeadroomAuto, HDR only, Cinematic DRT: 1 sets the headroom from Peak Brightness;\n"
         "# HdrHeadroomEV: 0.5 to 4 stops over its 100-nit SDR white."},
@@ -750,6 +755,8 @@ constexpr SettingKey kSettingKeys[]{
     FO4HDR_DCF_NUMBER("GamutKnee", gamutKneePercent, 0.0, 100.0),
     FO4HDR_DCF_NUMBER("GamutSteepness", gamutSteepnessPercent, 0.0, 100.0),
 #undef FO4HDR_DCF_NUMBER
+    {"3DCF", "PreserveColor", SettingField::dcfPreserveColor, SettingProfile::shared,
+        "# PreserveColor: 0 or 1, as [BouhonBaseCurve]'s."},
     {"3DCF", "AutomaticWeatherResponse", SettingField::dcfWeatherResponse, SettingProfile::sdr},
     {"ColorHandling", "Method", SettingField::colorHandlingMethod, SettingProfile::shared,
         "# Color Handling: ToneMapper keeps the tone mapper's own color; EVILS, LPM or MaxRGB\n"
@@ -1586,6 +1593,10 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
         {SettingField::sigmoidWeatherResponse, &OperatorWeatherResponse(profile, sigmoid)},
         {SettingField::flimWeatherResponse, &OperatorWeatherResponse(profile, flim)},
         {SettingField::dcfWeatherResponse, &OperatorWeatherResponse(profile, dcf)},
+        {SettingField::basecurveWeatherResponse, &OperatorWeatherResponse(profile, kinematic)},
+        {SettingField::basecurveHdrHeadroomAuto, &profile.toneMapperParameters.baseCurve.hdrHeadroomAuto},
+        {SettingField::basecurvePreserveColor, &profile.toneMapperParameters.baseCurve.preserveColor},
+        {SettingField::dcfPreserveColor, &profile.toneMapperParameters.dcf.preserveColor},
         {SettingField::flimHdrHeadroomAuto, &profile.toneMapperParameters.flim.hdrHeadroomAuto},
         {SettingField::spektrafilmCouplersEnabled, &film.couplersEnabled},
         {SettingField::spektrafilmPrintAutoCompensation, &film.printAutoCompensation},
@@ -1660,10 +1671,6 @@ bool* BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
 [[nodiscard]] bool* KeyFlag(PluginConfiguration& stored, const SettingKey& key, bool sdr) noexcept
 {
     if (key.flimLook != FlimLook::standard) return &FlimLookSettings(stored, key, sdr).hdrHeadroomAuto;
-    if (key.field == SettingField::basecurveWeatherResponse)
-        return &OperatorWeatherResponse(Profile(stored, sdr), ProductionToneMapperAlgorithm::kinematic);
-    if (key.field == SettingField::basecurveHdrHeadroomAuto)
-        return &Profile(stored, sdr).toneMapperParameters.baseCurve.hdrHeadroomAuto;
     return sdr ? ProfileBooleanTarget(stored.sdrSettings, key.field) : BooleanTarget(stored, key.field);
 }
 

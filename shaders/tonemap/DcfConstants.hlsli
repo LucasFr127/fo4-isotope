@@ -8,8 +8,8 @@ struct Fo4HdrDcfConstants
 {
     // The tone scale's s2, m2, g and t1.
     float4 toneScale;
-    // 100 nits over the normalizing luminance, the output scale and 1 for the monochrome
-    // look.
+    // 100 nits over the normalizing luminance, the output scale, 1 for the monochrome
+    // look, and 1 while Preserve Color ends with Ottosson's projection, else 0.
     float4 output;
     // The S-curve's contrast and pivot, the toe and shoulder powers.
     float4 curve;

@@ -229,6 +229,10 @@ void AddBasecurveSections(SettingsPageBuilder& page)
 {
     page.Group("base-curve-gamut", "Gamut", "triangle", false);
     for (const auto& control : kGamutControls) AddRow(page, control);
+    // Kinematic's and Dynamic's final step; Cinematic DRT keeps upstream's clip.
+    page.Toggle({"base-curve-preserve-color", "Preserve Color", kPreserveColorDescription},
+        [](HdrSettings& settings) -> bool& { return BaseCurve(settings).preserveColor; })
+        .isVisible = [] { return Shows(Shown::fits); };
 }
 
 void GroupBasecurveWorkflows(dmui::SettingDescriptor& method, std::string key)

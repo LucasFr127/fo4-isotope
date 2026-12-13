@@ -201,7 +201,8 @@ struct OperatorLutBakeControl
 // chroma toward luminance with the same knee until it fits. Both keep a color's
 // BT.709 luminance below white. Cinematic DRT first takes upstream's clip toward
 // luminance on BT.2020, then fits BT.709 as GT7 does; Kinematic and Dynamic, which end
-// fitted into BT.709, clamp as the others do. Nonfinite input fails black.
+// fitted into BT.709 while Preserve Color is on, clamp as the others do, and while it is off
+// end as Cinematic DRT does, whose containment then applies. Nonfinite input fails black.
 [[nodiscard]] LinearRgb ContainSdrOperatorOutput(
     ProductionToneMapperAlgorithm algorithm, LinearRgb relativeBt709) noexcept;
 

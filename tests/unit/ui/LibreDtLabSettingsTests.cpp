@@ -56,11 +56,13 @@ void CheckFreeRows(const TestPage& page, const Ids& ids)
 }
 
 // The base curve's Gamut section, upstream's without its purity boost, which all three
-// workflows show.
-[[nodiscard]] Ids BasecurveGamutRows()
+// workflows show, then Kinematic's and Dynamic's Preserve Color.
+[[nodiscard]] Ids BasecurveGamutRows(bool cinematic)
 {
-    return Prefixed("base-curve-", {"gamut-compression", "cyan-threshold", "magenta-threshold", "yellow-threshold",
-        "cyan-limit", "magenta-limit", "yellow-limit"});
+    auto rows = Prefixed("base-curve-", {"gamut-compression", "cyan-threshold", "magenta-threshold",
+        "yellow-threshold", "cyan-limit", "magenta-limit", "yellow-limit"});
+    if (!cinematic) rows.emplace_back("base-curve-preserve-color");
+    return rows;
 }
 
 // Whether a group shows a row.
@@ -92,8 +94,9 @@ void CheckWorkflowRows(TestPage& page, ProductionToneMapperAlgorithm algorithm, 
     FO4HDR_CHECK(ShowsRow(page, "master", "base-curve-workflow"));
     auto rows = BasecurveRows(algorithm == cinematicDrt, sdr);
     FO4HDR_CHECK(page.RowIds("tone-mapper-settings") == rows);
-    FO4HDR_CHECK(page.RowIds("base-curve-gamut") == BasecurveGamutRows());
-    CheckFreeRows(page, BasecurveGamutRows());
+    const auto gamut = BasecurveGamutRows(algorithm == cinematicDrt);
+    FO4HDR_CHECK(page.RowIds("base-curve-gamut") == gamut);
+    CheckFreeRows(page, gamut);
     auto& look = page.draft.toneMapperParameters.baseCurve.look;
     look = BasecurveLook::soft;
     rows.insert(rows.begin(), "base-curve-look-intensity");
@@ -192,9 +195,9 @@ void TestBasecurveWorkflowSwitch()
 }
 
 // 3DCF's Look, then its Tone, Colors and Advanced sections, upstream's tabs, the first two
-// open and Advanced collapsed, every slider free; the tone mapper's settings group holds
-// none of its rows. Look Intensity shows for a look other than Neutral, as upstream's,
-// and is greyed at Monochrome, which has no look to blend.
+// open and Advanced collapsed, ending with Preserve Color, every slider free; the tone
+// mapper's settings group holds none of its rows. Look Intensity shows for a look other than
+// Neutral, as upstream's, and is greyed at Monochrome, which has no look to blend.
 void CheckDcfRows(bool sdr)
 {
     TestPage page(BuildGlobalToneMappingPage, sdr);
@@ -219,7 +222,7 @@ void CheckDcfRows(bool sdr)
         std::pair{"3dcf-tone",
             Prefixed("3dcf-", {"curve-peak", "contrast", "contrast-pivot", "shoulder-power", "toe-power", "gamma"})},
         std::pair{"3dcf-colors", colors},
-        std::pair{"3dcf-advanced", Prefixed("3dcf-", {"gamut-knee", "gamut-steepness"})}};
+        std::pair{"3dcf-advanced", Prefixed("3dcf-", {"gamut-knee", "gamut-steepness", "preserve-color"})}};
     for (const auto& [group, rows] : sections)
     {
         FO4HDR_CHECK(page.RowIds(group) == rows);
@@ -248,6 +251,7 @@ void CheckResetAll(bool sdr)
     parameters.baseCurve.shadowCorrectionPercent = 10.0;
     parameters.baseCurve.gamutCompressionPercent = 50.0;
     parameters.baseCurve.magentaLimitPercent = 60.0;
+    parameters.baseCurve.preserveColor = false;
     parameters.dcf.contrastPercent = 30.0;
     OperatorWeatherResponse(page.draft, dynamic) = !sdr;
     FO4HDR_CHECK(OperatorWeatherResponse(page.draft, kinematic) == !sdr);
@@ -259,6 +263,7 @@ void CheckResetAll(bool sdr)
     FO4HDR_CHECK(OperatorWeatherResponse(page.draft, cinematicDrt) == OperatorWeatherResponse(defaults, kinematic));
     page.draft.productionAlgorithm = dcf;
     parameters.baseCurve.highlightRollOffPercent = 40.0;
+    parameters.dcf.preserveColor = false;
     page.ResetAll();
     FO4HDR_CHECK(parameters.dcf == defaults.toneMapperParameters.dcf);
     FO4HDR_CHECK(parameters.baseCurve.highlightRollOffPercent == 40.0);

@@ -39,7 +39,8 @@ inline constexpr double kMaximumDcfContrastPivotPercent{49.0};
 inline constexpr double kMaximumDcfVibrancePercent{100.0};
 inline constexpr double kMaximumDcfSignedPercent{100.0};
 
-// 3DCF's settings at upstream's scene-referred default preset.
+// 3DCF's settings at upstream's scene-referred default preset, with FO4Isotope's Preserve
+// Color on.
 struct DcfParameters
 {
     DcfLook look{DcfLook::neutral};
@@ -57,6 +58,9 @@ struct DcfParameters
     double vibrancePercent{};
     double gamutKneePercent{20.0};
     double gamutSteepnessPercent{50.0};
+    // Preserve Color, the final step: Ottosson's projection toward the cusp while on,
+    // upstream's st_gamut_compress and st_output_gamut_protect while off.
+    bool preserveColor{true};
     bool operator==(const DcfParameters&) const = default;
 };
 

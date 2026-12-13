@@ -142,6 +142,10 @@ void AddDcfSections(SettingsPageBuilder& page)
         page.Group(section.group, section.label, section.icon, section.expanded);
         for (const auto& control : section.controls) AddRow(page, control);
     }
+    // The final step ends Advanced, upstream's gamut section.
+    page.Toggle({"3dcf-preserve-color", "Preserve Color", kPreserveColorDescription},
+        [](HdrSettings& settings) -> bool& { return settings.toneMapperParameters.dcf.preserveColor; })
+        .isVisible = DcfSelected;
 }
 
 }  // namespace fo4hdr

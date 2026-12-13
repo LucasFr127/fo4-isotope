@@ -12,8 +12,9 @@
 // luminance far above white, which the final clip makes white whatever the fade did.
 // Modified by FO4Isotope on 2026-12-12: Saturation Boost and the gamut compression without
 // its purity boost, as upstream applies them in each workflow.
-// Modified by FO4Isotope on 2026-12-13: Kinematic and Dynamic end before upstream's final
-// clip; OperatorLut.hlsli fits them with Ottosson's projection toward the cusp instead.
+// Modified by FO4Isotope on 2026-12-13: while Preserve Color is on, Kinematic and Dynamic end
+// before upstream's final clip, and OperatorLut.hlsli fits them with Ottosson's projection
+// toward the cusp instead.
 // Dynamic's fit takes Hill's value at 0 to 0, so its deepest shadows do not clip to black.
 // The CommonLib exceptions do not apply to this file.
 #ifndef FO4ISOTOPE_BASECURVE_HLSLI
@@ -280,11 +281,9 @@ float3 Fo4HdrBasecurveBoostRedAndBlue(float3 rgb, Fo4HdrBasecurveConstants basec
     return rgb;
 }
 
-// Kinematic and Dynamic on the looked working values: Shadow Correction, the fit (or in HDR
-// the fitted ACES 1.1 tone scale) on luminance scaled by Jz's adaptive k, Highlight Roll-off,
-// the JzAzBz stage, whose masks read the SDR rendering, Gamut Compression's distance step
-// and Saturation Boost's red and blue. Relative BT.2020 with SDR white at 1, before the final
-// step, which Fo4HdrApplyBasecurveOperator takes.
+// Kinematic and Dynamic on the looked working values: relative BT.2020 with SDR white at 1.
+// With Preserve Color it ends before the final clip, which Fo4HdrApplyBasecurveOperator
+// then takes. The JzAzBz masks read the SDR rendering.
 float3 Fo4HdrEvaluateFitWorkflow(float3 rgb, Fo4HdrBasecurveConstants basecurve)
 {
     const float exponent = basecurve.highlights.w;
@@ -316,7 +315,8 @@ float3 Fo4HdrEvaluateFitWorkflow(float3 rgb, Fo4HdrBasecurveConstants basecurve)
     if (basecurve.stage.x != 0.0f || basecurve.gamut[0].w > 0.0f || basecurve.highlights.x != 0.0f)
         rgb = Fo4HdrBasecurveJzazbzStage(rgb, basecurve, maskScale, true);
     rgb = Fo4HdrBasecurveCompressDistances(rgb, basecurve);
-    return Fo4HdrBasecurveBoostRedAndBlue(rgb, basecurve, maskScale);
+    rgb = Fo4HdrBasecurveBoostRedAndBlue(rgb, basecurve, maskScale);
+    return basecurve.saturation.y > 0.5f ? rgb : Fo4HdrBasecurveClip(rgb, curve.x);
 }
 
 // Cinematic DRT on the looked working values: relative BT.2020 with white at 1, after

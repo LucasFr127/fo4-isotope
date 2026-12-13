@@ -269,8 +269,9 @@ float3 Fo4HdrApplyFlimOperator(float3 sceneLinear, float displayPeakNits, Fo4Hdr
 // Kinematic (mode 8), Dynamic (mode 9) and Cinematic DRT (mode 10) per pixel: absolute
 // BT.2020 nits with SDR white at 100 nits, Cinematic DRT's SDR picture times its gain by
 // scene exposure, or in SDR relative BT.709 with white at 1. Cinematic DRT keeps upstream's
-// final clip, fitted to BT.709 in SDR as GT7's output is; Kinematic and Dynamic end with
-// Ottosson's projection toward the cusp, into BT.2020 at the peak or into BT.709.
+// final clip, fitted to BT.709 in SDR as GT7's output is, and so do Kinematic and Dynamic
+// without Preserve Color; with it they end with Ottosson's projection toward the cusp, into
+// BT.2020 at the peak or into BT.709.
 float3 Fo4HdrApplyBasecurveOperator(float3 sceneLinear, uint productionMode, float displayPeakNits,
     Fo4HdrBasecurveConstants basecurve)
 {
@@ -278,6 +279,8 @@ float3 Fo4HdrApplyBasecurveOperator(float3 sceneLinear, uint productionMode, flo
         Fo4HdrSanitizeOperatorInput(sceneLinear.g), Fo4HdrSanitizeOperatorInput(sceneLinear.b));
     const float3 looked = Fo4HdrBasecurveLook(sanitized, basecurve);
     const bool cinematic = productionMode == 10u;
+    // 0 in Cinematic DRT, which keeps upstream's clip.
+    const bool preserveColor = basecurve.saturation.y > 0.5f;
     float3 picture;
     [branch]
     if (cinematic)
@@ -286,16 +289,16 @@ float3 Fo4HdrApplyBasecurveOperator(float3 sceneLinear, uint productionMode, flo
         picture = Fo4HdrEvaluateFitWorkflow(looked, basecurve);
 #if FO4HDR_SDR_OPERATOR_OUTPUT
     [branch]
-    if (cinematic)
-        picture = Fo4HdrSdrGt7Containment(Fo4HdrReducePrimaries(picture));
-    else
+    if (preserveColor)
         picture = saturate(Fo4HdrOklabProjectToCusp(Fo4HdrReducePrimaries(picture), false));
+    else
+        picture = Fo4HdrSdrGt7Containment(Fo4HdrReducePrimaries(picture));
     return picture;
 #else
     // The final step's ceiling: the peak over SDR white.
     const float ceiling = basecurve.toneScale[0].x;
     [branch]
-    if (!cinematic) picture = Fo4HdrOklabProjectToCusp(picture / ceiling, true) * ceiling;
+    if (preserveColor) picture = Fo4HdrOklabProjectToCusp(picture / ceiling, true) * ceiling;
     const float gainStops = cinematic ? Fo4HdrCinematicGainStops(sanitized, basecurve) : 0.0f;
     return clamp(picture * (100.0f * exp2(gainStops)), 0.0f, displayPeakNits);
 #endif

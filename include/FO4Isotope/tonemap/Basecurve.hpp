@@ -22,7 +22,8 @@ using BasecurveTransformHandle = std::unique_ptr<const BasecurveTransform, Basec
 
 // A base curve workflow (kinematic, dynamic or cinematicDrt) at its settings, its input
 // 0.7 EV under upstream's. SDR is upstream's picture with white at 100 nits, Kinematic's and
-// Dynamic's with Ottosson's final step. In HDR, Kinematic and Dynamic run FO4Isotope's fit of
+// Dynamic's with Ottosson's final step while Preserve Color is on. In HDR, Kinematic and
+// Dynamic run FO4Isotope's fit of
 // the ACES 1.1 Output Transform tone scale at the display peak in place of their fits, and
 // Cinematic DRT multiplies its SDR picture by family A's gain read by scene exposure. Valid
 // peaks are kMinimumDisplayPeakNits-kMaximumDisplayPeakNits; other algorithms and invalid
@@ -34,14 +35,10 @@ using BasecurveTransformHandle = std::unique_ptr<const BasecurveTransform, Basec
 
 // The CPU reference for linear Rec.709 scene RGB: absolute display-linear BT.2020 nits,
 // SDR white at 100 nits, after the final step and before the BT.709 containment of SDR
-// output. Cinematic DRT ends with upstream's final clip; Kinematic and Dynamic end with
-// Ottosson's projection toward the cusp, into BT.2020 at the display peak in HDR and into
-// BT.709 in SDR.
+// output. Cinematic DRT ends with upstream's final clip, and so do Kinematic and Dynamic
+// while Preserve Color is off; while it is on they end with Ottosson's projection toward the
+// cusp, into BT.2020 at the display peak in HDR and into BT.709 in SDR.
 [[nodiscard]] LinearRgb EvaluateBasecurveNits(const BasecurveTransform& transform, LinearRgb sceneLinear) noexcept;
-
-// The same input's picture before the final step: relative BT.2020 working values with SDR
-// white at 1, after the look. Upstream's final clip of it is upstream's output.
-[[nodiscard]] LinearRgb EvaluateBasecurvePicture(const BasecurveTransform& transform, LinearRgb sceneLinear) noexcept;
 
 // Upstream's final clip on BT.2020, which Cinematic DRT keeps: a color outside
 // [0, ceiling] moves toward its luminance, itself clamped to that range, until every
@@ -75,7 +72,8 @@ struct BasecurveShaderConstants
     std::array<std::array<float, 4>, 7> toneScale{};
     // Cinematic DRT's HDR gain in stops.
     std::array<std::array<float, 4>, kBasecurveGainRegisters> gain{};
-    // Saturation Boost; the other lanes are free.
+    // Saturation Boost, then 1 while Preserve Color ends Kinematic or Dynamic with Ottosson's
+    // projection, else 0; the other lanes are free.
     std::array<float, 4> saturation{};
     // Gamut Compression's distance thresholds for red, green and blue and its strength,
     // then its curve's scales for the same channels.

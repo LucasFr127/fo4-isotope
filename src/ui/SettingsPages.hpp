@@ -291,6 +291,11 @@ inline constexpr std::array<ChoiceEntry<DcfLook>, kDcfLookCount> kDcfLooks{{
     {DcfLook::softWarm, "soft-warm", "Soft Warm"},
     {DcfLook::vibrant, "vibrant", "Vibrant"}}};
 
+// Preserve Color, the final step Kinematic, Dynamic and 3DCF share.
+inline constexpr auto kPreserveColorDescription =
+    "Keeps the hue of colors past the display's range and darkens them, so bright saturated lights keep their "
+    "color. Off moves them toward gray of the same brightness, which turns the brightest white.";
+
 void BuildOutputPage(SettingsPageBuilder& page);
 void BuildCompatibilityPage(SettingsPageBuilder& page);
 void BuildPrecisionPage(SettingsPageBuilder& page);
@@ -308,15 +313,15 @@ void AddSigmoidSettings(SettingsPageBuilder& page);
 void AddFlimSettings(SettingsPageBuilder& page);
 // Bouhon BaseCurve's one Method entry, under key; its Workflow and Look rows in the Master
 // group, its rows in the tone mapper's settings group, then its Gamut section, which its
-// workflows share; Workflow's switch between them follows upstream's rules
-// (BasecurveSettings.cpp).
+// workflows share, ending with Kinematic's and Dynamic's Preserve Color; Workflow's switch
+// between them follows upstream's rules (BasecurveSettings.cpp).
 void GroupBasecurveWorkflows(dmui::SettingDescriptor& method, std::string key);
 void AddBasecurveWorkflow(SettingsPageBuilder& page);
 void AddBasecurveLooks(SettingsPageBuilder& page);
 void AddBasecurveSettings(SettingsPageBuilder& page);
 void AddBasecurveSections(SettingsPageBuilder& page);
-// 3DCF's Look row, then its Tone, Colors and Advanced sections, upstream's tabs
-// (DcfSettings.cpp).
+// 3DCF's Look row, then its Tone, Colors and Advanced sections, upstream's tabs, Advanced
+// ending with Preserve Color (DcfSettings.cpp).
 void AddDcfLook(SettingsPageBuilder& page);
 void AddDcfSections(SettingsPageBuilder& page);
 void BuildLocalToneMappingPage(SettingsPageBuilder& page);

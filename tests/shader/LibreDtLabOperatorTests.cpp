@@ -142,13 +142,16 @@ void SetGamut(BasecurveParameters& parameters, const std::array<double, 3>& thre
     parameters.yellowLimitPercent = limits[2];
 }
 
-// Kinematic's or Dynamic's look and the base curve settings' ends.
-[[nodiscard]] std::array<OperatorCase, 9> FitCases() noexcept
+// Kinematic's or Dynamic's look, the base curve settings' ends, and upstream's final clip
+// without Preserve Color.
+[[nodiscard]] std::array<OperatorCase, 10> FitCases() noexcept
 {
-    std::array<OperatorCase, 9> cases{{{"defaults", {}}, {"look blue sky", {}}, {"shadows lifted", {}},
+    std::array<OperatorCase, 10> cases{{{"defaults", {}}, {"look blue sky", {}}, {"shadows lifted", {}},
         {"shadows deepened", {}}, {"hue/sat high", {}}, {"hue/sat low", {}}, {"roll-off", {}},
-        {"gamut per channel", {}}, {"gamut ends", {}}}};
+        {"gamut per channel", {}}, {"gamut ends", {}}, {"upstream clip", {}}}};
     auto workflow = [&cases](std::size_t index) -> BasecurveParameters& { return cases[index].parameters.baseCurve; };
+    workflow(9).preserveColor = false;
+    workflow(9).highlightGainPercent = kMaximumBasecurveHighlightGainPercent;
     workflow(1).look = BasecurveLook::blueSky;
     workflow(1).lookIntensityPercent = 60.0;
     workflow(1).saturationBoostPercent = -kMaximumBasecurveSaturationBoostPercent;
@@ -212,12 +215,13 @@ void SetGamut(BasecurveParameters& parameters, const std::array<double, 3>& thre
     return cases;
 }
 
-// 3DCF's looks, monochrome included, and its settings' ends.
-[[nodiscard]] std::array<OperatorCase, 10> DcfCases() noexcept
+// 3DCF's looks, monochrome included, its settings' ends, and upstream's ending without
+// Preserve Color.
+[[nodiscard]] std::array<OperatorCase, 11> DcfCases() noexcept
 {
-    std::array<OperatorCase, 10> cases{{{"defaults", {}}, {"look vibrant", {}}, {"monochrome", {}},
+    std::array<OperatorCase, 11> cases{{{"defaults", {}}, {"look vibrant", {}}, {"monochrome", {}},
         {"contrast ends", {}}, {"curve peak", {}}, {"curve shape", {}}, {"rotation", {}}, {"color", {}},
-        {"gamut", {}}, {"roll-off", {}}}};
+        {"gamut", {}}, {"roll-off", {}}, {"upstream ending", {}}}};
     auto dcf = [&cases](std::size_t index) -> DcfParameters& { return cases[index].parameters.dcf; };
     dcf(1).look = DcfLook::vibrant;
     dcf(1).lookIntensityPercent = 70.0;
@@ -239,6 +243,9 @@ void SetGamut(BasecurveParameters& parameters, const std::array<double, 3>& thre
     dcf(8).vibrancePercent = -kMaximumDcfVibrancePercent;
     dcf(9).highlightRollOffPercent = 100.0;
     dcf(9).desaturationThresholdPercent = 0.0;
+    dcf(10).preserveColor = false;
+    dcf(10).chromaticBoostPercent = 100.0;
+    dcf(10).vibrancePercent = kMaximumDcfVibrancePercent;
     return cases;
 }
 
@@ -289,6 +296,14 @@ double CheckSample(const Float4& actual, const LinearRgb& expected, const Sample
     return ContainSdrOperatorOutput(algorithm, relative);
 }
 
+// The containment a workflow's output takes: without Preserve Color, Kinematic and Dynamic
+// end as Cinematic DRT does.
+[[nodiscard]] ProductionToneMapperAlgorithm Containment(
+    ProductionToneMapperAlgorithm algorithm, const OperatorCase& test) noexcept
+{
+    return test.parameters.baseCurve.preserveColor ? algorithm : ProductionToneMapperAlgorithm::cinematicDrt;
+}
+
 class OperatorFixture
 {
 public:
@@ -318,7 +333,7 @@ public:
         BatchConstants batch{kBatch, kBatch, mode, 0.0F, 0.0F, sdr ? 1.0F : static_cast<float>(peak), {}};
         batch.basecurve = *constants;
         return Compare(batch, {test.label, peak, 0U, test.relative, test.absolute}, [&](const LinearRgb& scene) {
-            return Contain(algorithm, EvaluateBasecurveNits(*transform, scene), peak);
+            return Contain(Containment(algorithm, test), EvaluateBasecurveNits(*transform, scene), peak);
         });
     }
 
