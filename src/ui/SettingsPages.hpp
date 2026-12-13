@@ -91,7 +91,8 @@ struct GroupNotice
 
 // One page as its builder made it: the part the host draws, how Revert restores
 // it, an editable view the page draws itself after the host's rows, its groups'
-// notices, and when its Reset all takes a press; always while empty.
+// notices, when its Reset all takes a press, always while empty, and the groups
+// it draws on the previous group's panel.
 struct BuiltSettingsPage
 {
     dmui::SettingsPage page;
@@ -99,10 +100,13 @@ struct BuiltSettingsPage
     std::function<void()> drawAfter;
     std::vector<GroupNotice> notices;
     std::function<bool()> resetEnabled;
+    std::vector<std::string> joinedGroups;
 };
 
 // The notice a page's group shows now; empty while it has none.
 [[nodiscard]] std::string GroupNoticeText(const BuiltSettingsPage& built, std::string_view group);
+// How many groups from first share first's panel: first and each group joined after it.
+[[nodiscard]] std::size_t PanelGroupCount(const BuiltSettingsPage& built, std::size_t first);
 
 // Builds one profile's declarative page. The menu then draws its Reset all and
 // Revert with the host's buttons, and the host each row's Reset.
@@ -129,6 +133,8 @@ public:
 
     // Starts a group; the rows added next belong to it.
     void Group(const char* id, const char* label, const char* icon, bool expanded = true);
+    // Draws the current group on the previous group's panel, under its own heading.
+    void JoinPreviousPanel();
     // A Status group with the page's messages and the shared problems.
     void Status(std::function<StatusList()> messages = {});
     // A returned row stays valid until the next row is added.

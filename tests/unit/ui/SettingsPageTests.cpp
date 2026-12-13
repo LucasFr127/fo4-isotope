@@ -144,6 +144,14 @@ void TestLookGroups()
     FO4HDR_CHECK(std::ranges::find(settings, "agx-punchy-shadow-lift") != settings.end());
     FO4HDR_CHECK(std::ranges::none_of(settings,
         [](const std::string& id) { return id.ends_with("look-intensity"); }));
+    // The Look group shares Master's panel under its own heading; the settings group has its own.
+    const auto& groups = toneMapping.built.page.groups;
+    const auto index = [&groups](std::string_view id) {
+        return static_cast<std::size_t>(std::ranges::find(groups, id, &dmui::SettingGroup::id) - groups.begin());
+    };
+    FO4HDR_CHECK(index("tone-mapper-look") == index("master") + 1);
+    FO4HDR_CHECK(PanelGroupCount(toneMapping.built, index("master")) == 2U);
+    FO4HDR_CHECK(PanelGroupCount(toneMapping.built, index("tone-mapper-settings")) == 1U);
 }
 
 // Method's description adds, below its own and a line with the host's

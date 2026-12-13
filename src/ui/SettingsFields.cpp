@@ -287,6 +287,17 @@ std::string GroupNoticeText(const BuiltSettingsPage& built, std::string_view gro
     return found == built.notices.end() ? std::string{} : found->text();
 }
 
+std::size_t PanelGroupCount(const BuiltSettingsPage& built, std::size_t first)
+{
+    const auto& groups = built.page.groups;
+    const auto joined = [&built](const dmui::SettingGroup& group) {
+        return std::ranges::find(built.joinedGroups, group.id) != built.joinedGroups.end();
+    };
+    auto end = first + 1;
+    while (end < groups.size() && joined(groups[end])) ++end;
+    return end - first;
+}
+
 void SettingsPageBuilder::Group(const char* id, const char* label, const char* icon, bool expanded)
 {
     dmui::SettingGroup group{.id = id, .label = label, .expanded = expanded};
@@ -294,6 +305,11 @@ void SettingsPageBuilder::Group(const char* id, const char* label, const char* i
     if (g_frame.client != nullptr)
         group.glyph = g_frame.client->ResolveIconGlyph(label, icon).value_or(0);
     page_.groups.push_back(std::move(group));
+}
+
+void SettingsPageBuilder::JoinPreviousPanel()
+{
+    built_.joinedGroups.push_back(CurrentGroup().id);
 }
 
 void SettingsPageBuilder::Status(std::function<StatusList()> messages)

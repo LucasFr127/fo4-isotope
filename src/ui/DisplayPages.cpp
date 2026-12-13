@@ -926,11 +926,12 @@ void AddGradeShare(SettingsPageBuilder& page)
         .isVisible = SpektrafilmSelected;
 }
 
-// The Look group, after Master; each draw names it after the selected tone mapper. Bouhon
-// BaseCurve's Workflow opens it.
+// The Look group, on Master's panel under its own heading; each draw names it after the
+// selected tone mapper. Bouhon BaseCurve's Workflow opens it.
 void AddToneMapperLook(SettingsPageBuilder& page)
 {
     page.Group("tone-mapper-look", "Look", "magic-wand");
+    page.JoinPreviousPanel();
     AddBasecurveWorkflow(page);
     AddLooks(page);
     AddStandardLookIntensity(page);

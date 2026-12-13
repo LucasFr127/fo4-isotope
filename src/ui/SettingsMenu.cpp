@@ -11,6 +11,7 @@
 #include <cstdio>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <variant>
@@ -113,25 +114,43 @@ namespace declarative = dmui::setting_detail;
     return table.End();
 }
 
-// One group on a host panel, the surface DMUI pages frame their sections with,
-// with its category heading and Reset. The host spaces stacked panels, so
-// unlike its own group draw this ends without a section gap. shortcut: repeats
-// the API's declarative group draw around a panel; drop it once declarative
-// groups can be framed.
-[[nodiscard]] bool DrawFramedGroup(dmui::Client& client, dmui::SettingGroup& group,
-    const dmui::SettingFilter& filter, std::string_view notice)
+[[nodiscard]] bool HasShownRows(const dmui::SettingGroup& group, const dmui::SettingFilter& filter)
 {
-    const auto rows = declarative::MatchingRows(group, filter);
+    return !declarative::MatchingRows(group, filter).empty();
+}
+
+// A group on the panel being drawn, with its category heading and Reset, after a section
+// gap when it follows another group there; a group with no shown row draws nothing.
+[[nodiscard]] bool DrawGroupContent(dmui::Client& client, const BuiltSettingsPage& built,
+    dmui::SettingGroup& group, bool gap)
+{
+    const auto rows = declarative::MatchingRows(group, built.page.filter);
     if (rows.empty()) return true;
-    const dmui::ui::PanelScope panel{group.id.c_str()};
-    if (!panel) return true;
+    if (gap && !declarative::SectionSpacing(client)) return false;
     if (!DrawCategoryHeading({group.id.c_str(), group.label.c_str(), group.glyph}, group.expanded,
             declarative::MatchingContentCount(rows)))
         return false;
     if (!group.expanded) return true;
-    if (HasCategoryReset(group) && DrawCategoryReset(CategoryModified(group), notice))
-        ResetCategory(group);
+    const auto notice = GroupNoticeText(built, group.id);
+    if (HasCategoryReset(group) && DrawCategoryReset(CategoryModified(group), notice)) ResetCategory(group);
     return DrawGroupTable(client, group.id, rows);
+}
+
+// Groups on one host panel, the surface DMUI pages frame their sections with, none while
+// no group shows a row. The host spaces stacked panels, so unlike its own group draw this
+// ends without a section gap. shortcut: repeats the API's declarative group draw around a
+// panel; drop it once declarative groups can be framed.
+[[nodiscard]] bool DrawFramedGroups(dmui::Client& client, const BuiltSettingsPage& built,
+    std::span<dmui::SettingGroup> groups)
+{
+    const auto first = std::ranges::find_if(groups,
+        [&built](const dmui::SettingGroup& group) { return HasShownRows(group, built.page.filter); });
+    if (first == groups.end()) return true;
+    const dmui::ui::PanelScope panel{first->id.c_str()};
+    if (!panel) return true;
+    for (auto group = first; group != groups.end(); ++group)
+        if (!DrawGroupContent(client, built, *group, group != first)) return false;
+    return true;
 }
 
 struct PageAction
@@ -244,15 +263,20 @@ struct PageActionRow
     return true;
 }
 
-// dmui::SettingsPage::Draw with each group framed.
+// dmui::SettingsPage::Draw with each group framed, a joined group on its predecessor's panel.
 void DrawFramedPage(dmui::Client& client, BuiltSettingsPage& built)
 {
     auto& page = built.page;
     if (page.prepare) page.prepare();
     if (page.prepareView) page.prepareView(page);
     if (!DrawPageActions(client, built) || !declarative::DrawPageNotes(client, page)) return;
-    for (auto& group : page.groups)
-        if (!DrawFramedGroup(client, group, page.filter, GroupNoticeText(built, group.id))) return;
+    const std::span groups{page.groups};
+    for (std::size_t first = 0; first < groups.size();)
+    {
+        const auto count = PanelGroupCount(built, first);
+        if (!DrawFramedGroups(client, built, groups.subspan(first, count))) return;
+        first += count;
+    }
 }
 
 // A page is built for the profile the renderer draws and rebuilt when that changes.
