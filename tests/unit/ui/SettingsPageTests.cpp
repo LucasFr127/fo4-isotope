@@ -74,10 +74,11 @@ void TestWeatherResponseStructure()
     FO4HDR_CHECK((weather.RowIds("master") == Ids{"weather-enabled", "current-scene"}));
 }
 
-// The operator group reads "<Method> Settings", with the look when it is not
-// Standard, "HDR" for spektrafilm, whose group holds only its HDR headroom, and "Bouhon
-// BaseCurve Settings" for the three workflows that share them. The Look group reads
-// "<Method> Look", without the look.
+// The operator group reads "<Method> (<Look>) Settings" for a tone mapper with looks,
+// Standard included, and ACES 2.0's contrast look, "<Method> Settings" for the others,
+// "HDR" for spektrafilm, whose group holds only its HDR headroom, and "Bouhon BaseCurve
+// Settings" for the three workflows that share them. The Look group reads "<Method> Look",
+// without the look.
 void TestOperatorGroupLabel()
 {
     TestPage toneMapping(BuildGlobalToneMappingPage);
@@ -91,13 +92,14 @@ void TestOperatorGroupLabel()
     };
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::punchy) ==
         "AgX (Punchy) Settings");
-    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::standard) == "AgX Settings");
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::standard) == "AgX (Standard) Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::aces2, AgxLook::punchy) ==
-        "ACES 2.0 Settings");
+        "ACES 2.0 (Contrast) Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::gt7, AgxLook::standard) == "GT7 Settings");
-    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::standard) == "OpenDRT Settings");
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::standard) == "OpenDRT (Standard) Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::spektrafilm, AgxLook::standard) == "HDR");
-    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::sigmoid, AgxLook::standard) == "Sigmoid Settings");
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::sigmoid, AgxLook::standard) == "Sigmoid (Standard) Settings");
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::flim, AgxLook::standard) == "flim (Standard) Settings");
     for (const auto algorithm : {ProductionToneMapperAlgorithm::kinematic, ProductionToneMapperAlgorithm::dynamic,
              ProductionToneMapperAlgorithm::cinematicDrt})
         FO4HDR_CHECK(label(algorithm, AgxLook::standard) == "Bouhon BaseCurve Settings" &&
@@ -105,7 +107,7 @@ void TestOperatorGroupLabel()
     toneMapping.draft.toneMapperParameters.openDrtLook = OpenDrtLook::umbra;
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::punchy) ==
         "OpenDRT (Umbra) Settings");
-    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::standard) == "AgX Settings");
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::standard) == "AgX (Standard) Settings");
     toneMapping.draft.toneMapperParameters.sigmoidLook = SigmoidLook::smooth;
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::sigmoid, AgxLook::standard) == "Sigmoid (Smooth) Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::punchy, "tone-mapper-look") == "AgX Look");
@@ -116,10 +118,10 @@ void TestOperatorGroupLabel()
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::dcf, AgxLook::standard, "tone-mapper-look") == "3DCF Look");
 }
 
-// The Look group holds the selected tone mapper's Look and, while its look blends, Look
-// Intensity: ACES 2.0's only look, Contrast, greyed out, and AgX's Punchy with its own,
-// which the settings group no longer holds. GT7 and Vanilla have no look, so the group
-// shows no row and hides.
+// The Look group holds the selected tone mapper's Look and Look Intensity: ACES 2.0's only
+// look, Contrast, greyed out, and AgX's Punchy with its own, which the settings group does
+// not hold. AgX's Standard, which has no look to blend, shows a greyed-out 100%. GT7
+// and Vanilla have no look, so the group shows no row and hides.
 void TestLookGroups()
 {
     using enum ProductionToneMapperAlgorithm;
@@ -134,7 +136,9 @@ void TestLookGroups()
     FO4HDR_CHECK(std::get<std::string>(only.binding.get()) == "contrast" && options.size() == 1U &&
         options.front().label == "Contrast" && !toneMapping.Enabled("look-unavailable"));
     FO4HDR_CHECK(rows(gt7).empty() && rows(native).empty());
-    FO4HDR_CHECK((rows(agX) == Ids{"look"}));
+    FO4HDR_CHECK((rows(agX) == Ids{"look", "look-intensity-standard"}));
+    FO4HDR_CHECK(!toneMapping.Enabled("look-intensity-standard"));
+    FO4HDR_CHECK(std::get<double>(toneMapping.Row("look-intensity-standard").binding.get()) == 100.0);
     toneMapping.draft.toneMapperParameters.agxLook = AgxLook::punchy;
     FO4HDR_CHECK((rows(agX) == Ids{"look", "agx-punchy-look-intensity"}));
     const auto settings = toneMapping.RowIds("tone-mapper-settings");
@@ -227,12 +231,12 @@ void TestPendingOperatorNotice()
 }
 
 // spektrafilm's Look group holds Film, then Auto Print, on by default and with no note,
-// then Print. Print is enabled while Auto Print is off; greyed, it shows the film's
-// recommended paper, though its own choice stays.
+// then Print and Grade Share. Print is enabled while Auto Print is off; greyed, it shows
+// the film's recommended paper, though its own choice stays.
 void CheckAutoPrint(TestPage& toneMapping)
 {
     FO4HDR_CHECK((toneMapping.RowIds("tone-mapper-look") ==
-        Ids{"spektrafilm-film", "spektrafilm-print-auto", "spektrafilm-print"}));
+        Ids{"spektrafilm-film", "spektrafilm-print-auto", "spektrafilm-print", "spektrafilm-grade-share"}));
     auto& parameters = toneMapping.draft.toneMapperParameters.spektrafilm;
     const auto saved = parameters;
     const auto shown = [&toneMapping] {
@@ -394,8 +398,8 @@ void TestCategoryResets()
 }
 
 // Both profiles list OpenDRT, and its rows show only while it is selected; SDR
-// has no Purity row. Its Look group adds, for a look other than Standard, that
-// look's Look Intensity, and each look shows its own copy of the settings rows.
+// has no Purity row. Its Look group adds each look's own Look Intensity, Standard's
+// greyed out, and each look shows its own copy of the settings rows.
 void TestOpenDrtRows()
 {
     for (const bool sdr : {false, true})
@@ -413,8 +417,9 @@ void TestOpenDrtRows()
         Ids expected{"opendrt-middle-gray", "opendrt-contrast", "opendrt-toe"};
         if (!sdr) expected.push_back("opendrt-purity");
         FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings") == expected);
-        FO4HDR_CHECK((toneMapping.RowIds("tone-mapper-look") == Ids{"opendrt-look"}));
+        FO4HDR_CHECK((toneMapping.RowIds("tone-mapper-look") == Ids{"opendrt-look", "look-intensity-standard"}));
         FO4HDR_CHECK(toneMapping.Enabled("opendrt-look") == IsSelectableOpenDrtLook(OpenDrtLook::arriba, sdr));
+        FO4HDR_CHECK(!toneMapping.Enabled("look-intensity-standard"));
         toneMapping.draft.toneMapperParameters.openDrtLook = OpenDrtLook::umbra;
         FO4HDR_CHECK((toneMapping.RowIds("tone-mapper-look") ==
             Ids{"opendrt-look", "opendrt-umbra-look-intensity"}));
@@ -888,21 +893,23 @@ void TestResetAllReachesSwitchedRows()
         sdrDefaults.weatherGradeResponse.enabled);
 }
 
-// Grade Share follows Method while spektrafilm is selected, before SDR's Weather Response
-// switch, which ends the Master section: a free slider from 0% to 100%, 50% by default,
-// enabled with the response off too, and restored by Reset all.
+// Grade Share ends spektrafilm's Look group, while Master keeps Method and SDR's Weather
+// Response switch: a free slider from 0% to 100%, 50% by default, enabled with the response
+// off too, and restored by Reset all.
 void TestGradeShareRow()
 {
     for (const bool sdr : {false, true})
     {
         TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         auto& draft = toneMapping.draft;
-        const auto hidden = toneMapping.RowIds("master");
+        const auto hidden = toneMapping.RowIds("tone-mapper-look");
         FO4HDR_CHECK(std::ranges::find(hidden, "spektrafilm-grade-share") == hidden.end());
         draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
-        Ids rows{"method", "spektrafilm-grade-share"};
-        if (sdr) rows.emplace_back("sdr-weather-response-spektrafilm");
-        FO4HDR_CHECK(toneMapping.RowIds("master") == rows);
+        FO4HDR_CHECK((toneMapping.RowIds("tone-mapper-look") ==
+            Ids{"spektrafilm-film", "spektrafilm-print-auto", "spektrafilm-print", "spektrafilm-grade-share"}));
+        Ids master{"method"};
+        if (sdr) master.emplace_back("sdr-weather-response-spektrafilm");
+        FO4HDR_CHECK(toneMapping.RowIds("master") == master);
         const auto& slider =
             std::get<dmui::DoubleSettingControl>(toneMapping.Row("spektrafilm-grade-share").control);
         FO4HDR_CHECK(slider.range && slider.range->minimum == 0.0 && slider.range->maximum == 100.0);

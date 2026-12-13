@@ -6,6 +6,7 @@
 #include "TestHarness.hpp"
 
 #include <string>
+#include <string_view>
 #include <variant>
 
 namespace fo4hdr::tests {
@@ -13,22 +14,27 @@ namespace {
 
 using enum ColorHandlingMethod;
 
-// One profile's page with GT7: Amount shows once a method replaces the tone mapper's color,
-// Path to White and Cross Saturation only for MaxRGB and the crosstalk only for LPM, and
-// Reset all restores every row.
+// One profile's page with GT7: Master holds Method, and the method's own group, named after
+// it, holds Amount once a method replaces the tone mapper's color, Path to White and Cross
+// Saturation only for MaxRGB and the crosstalk only for LPM; Reset all restores every row.
 void CheckColorHandlingRows(bool sdr)
 {
     TestPage page(BuildColorHandlingPage, sdr);
     page.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
-    FO4HDR_CHECK((page.RowIds("master") == Ids{"color-handling-method"}) && page.RowIds("status").empty());
-    page.draft.colorHandling.method = evils;
-    FO4HDR_CHECK((page.RowIds("master") == Ids{"color-handling-method", "color-handling-amount"}));
-    page.draft.colorHandling.method = maxRgb;
-    FO4HDR_CHECK((page.RowIds("master") ==
-        Ids{"color-handling-method", "color-handling-amount", "path-to-white", "cross-saturation"}));
-    page.draft.colorHandling.method = lpm;
-    FO4HDR_CHECK((page.RowIds("master") == Ids{"color-handling-method", "color-handling-amount", "crosstalk-red",
-        "crosstalk-green", "crosstalk-blue"}));
+    const auto settings = [&page](ColorHandlingMethod method, std::string_view label) {
+        page.draft.colorHandling.method = method;
+        auto& view = page.built.page;
+        view.prepareView(view);
+        FO4HDR_CHECK((page.RowIds("master") == Ids{"color-handling-method"}));
+        FO4HDR_CHECK(page.Group("method-settings").label == label);
+        return page.RowIds("method-settings");
+    };
+    FO4HDR_CHECK(settings(toneMapper, "Tone Mapper Settings").empty() && page.RowIds("status").empty());
+    FO4HDR_CHECK((settings(evils, "EVILS Settings") == Ids{"color-handling-amount"}));
+    FO4HDR_CHECK((settings(maxRgb, "MaxRGB Settings") ==
+        Ids{"color-handling-amount", "path-to-white", "cross-saturation"}));
+    FO4HDR_CHECK((settings(lpm, "LPM Settings") ==
+        Ids{"color-handling-amount", "crosstalk-red", "crosstalk-green", "crosstalk-blue"}));
     page.draft.colorHandling = {lpm, 40.0, 70.0, 2.0, 0.5, 0.25, 1.0};
     page.ResetAll();
     FO4HDR_CHECK(page.draft.colorHandling == ColorHandlingSettings{});
@@ -84,7 +90,8 @@ void TestColorHandlingPage()
         TestPage vanilla(BuildColorHandlingPage, true);
         vanilla.draft.productionAlgorithm = ProductionToneMapperAlgorithm::native;
         vanilla.draft.colorHandling.method = maxRgb;
-        FO4HDR_CHECK(vanilla.RowIds("master").empty() && (vanilla.RowIds("status") == Ids{"status-messages"}));
+        FO4HDR_CHECK(vanilla.RowIds("master").empty() && vanilla.RowIds("method-settings").empty() &&
+            (vanilla.RowIds("status") == Ids{"status-messages"}));
     }
     TestPage global(BuildGlobalToneMappingPage, true);
     global.draft.productionAlgorithm = ProductionToneMapperAlgorithm::native;

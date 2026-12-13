@@ -15,12 +15,6 @@ namespace {
     return Draft().productionAlgorithm == ProductionToneMapperAlgorithm::dcf;
 }
 
-// A look other than Neutral, for which upstream shows look opacity.
-[[nodiscard]] bool DcfLookSelected() noexcept
-{
-    return DcfSelected() && Draft().toneMapperParameters.dcf.look != DcfLook::neutral;
-}
-
 // A color look: not Neutral, and not Monochrome, which has no opacity.
 [[nodiscard]] bool DcfColorLookSelected() noexcept
 {
@@ -116,17 +110,16 @@ constexpr std::array<DcfSection, 3> kDcfSections{{
     {"3dcf-colors", "Colors", "palette", true, kColorsControls},
     {"3dcf-advanced", "Advanced", "triangle", false, kAdvancedControls}}};
 
-// A row shown while 3DCF is selected; Look Intensity only for a look other than Neutral,
-// as upstream's look opacity, and greyed at Monochrome rather than hidden.
+// A row shown while 3DCF is selected; Look Intensity, upstream's look opacity, greyed at
+// Neutral and Monochrome, which have no look to blend.
 void AddRow(SettingsPageBuilder& page, const DcfControl& control)
 {
     auto& row = page.Number({control.id, control.label, control.description}, control.range,
         [value = control.value](HdrSettings& settings) -> double& {
             return settings.toneMapperParameters.dcf.*value;
         });
-    const bool lookIntensity = control.value == &DcfParameters::lookIntensityPercent;
-    row.isVisible = lookIntensity ? DcfLookSelected : DcfSelected;
-    if (lookIntensity) row.isEnabled = DcfColorLookSelected;
+    row.isVisible = DcfSelected;
+    if (control.value == &DcfParameters::lookIntensityPercent) row.isEnabled = DcfColorLookSelected;
 }
 
 }  // namespace

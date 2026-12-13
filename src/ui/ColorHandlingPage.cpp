@@ -126,6 +126,15 @@ void AddLpmRows(SettingsPageBuilder& page)
             .isVisible = [] { return Selected(ColorHandlingMethod::lpm); };
 }
 
+// The method's own group, such as "MaxRGB Settings"; Tone Mapper shows no row in it, so it hides.
+void LabelMethodSettings(dmui::SettingsPage& page)
+{
+    std::array<char, 64> label{};
+    std::snprintf(label.data(), label.size(), "%s Settings", Method(Draft().colorHandling.method).choice.label);
+    for (auto& group : page.groups)
+        if (group.id == "method-settings" && group.label != label.data()) group.label = label.data();
+}
+
 }  // namespace
 
 std::optional<dmui::FieldFeedback> ColorHandlingFeedback()
@@ -152,6 +161,8 @@ void BuildColorHandlingPage(SettingsPageBuilder& page)
             const auto* description = sdr && selected.sdrDescription ? selected.sdrDescription : selected.description;
             return std::string{kMethodDescription} + "\n" + dots.data() + "\n" + description;
         };
+    page.Group("method-settings", "Settings", "sliders-horizontal");
+    page.BeforeEachDraw(LabelMethodSettings);
     page.Number({"color-handling-amount", "Amount", "Strength of the method. 0% keeps the tone mapper's own color."},
         Percent(), [](HdrSettings& settings) -> double& { return settings.colorHandling.amountPercent; })
         .isVisible = MethodSelected;

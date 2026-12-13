@@ -83,25 +83,26 @@ void CheckMethodOptions(const TestPage& page)
     for (const auto* workflow : {"kinematic", "dynamic", "cinematic-drt"}) FO4HDR_CHECK(!offers(workflow));
 }
 
-// While a base curve workflow is selected, Method shows Bouhon BaseCurve, Workflow shows
-// the workflow, and the shared Look, settings and Gamut rows show; the Look group adds Look
-// Intensity while a look other than Neutral is selected, as upstream's look opacity.
+// While a base curve workflow is selected, Method shows Bouhon BaseCurve, and the Look group
+// shows Workflow, with the workflow, the shared Look and its Look Intensity, upstream's look
+// opacity, greyed at Neutral, whose matrix is the identity; the shared settings and Gamut
+// rows show too.
 void CheckWorkflowRows(TestPage& page, ProductionToneMapperAlgorithm algorithm, bool sdr)
 {
     page.draft.productionAlgorithm = algorithm;
     page.draft.toneMapperParameters.baseCurve.workflow = BasecurveWorkflowOf(algorithm);
     FO4HDR_CHECK(std::get<std::string>(page.Row("method").binding.get()) == "bouhon-basecurve");
-    FO4HDR_CHECK(ShowsRow(page, "master", "base-curve-workflow"));
+    const Ids lookRows{"base-curve-workflow", "base-curve-look", "base-curve-look-intensity"};
+    FO4HDR_CHECK(page.RowIds("tone-mapper-look") == lookRows && !page.Enabled("base-curve-look-intensity"));
     const auto rows = BasecurveRows(algorithm == cinematicDrt, sdr);
     FO4HDR_CHECK(page.RowIds("tone-mapper-settings") == rows);
     const auto gamut = BasecurveGamutRows(algorithm == cinematicDrt);
     FO4HDR_CHECK(page.RowIds("base-curve-gamut") == gamut);
     CheckFreeRows(page, gamut);
-    FO4HDR_CHECK((page.RowIds("tone-mapper-look") == Ids{"base-curve-look"}));
     auto& look = page.draft.toneMapperParameters.baseCurve.look;
     look = BasecurveLook::soft;
-    const Ids lookRows{"base-curve-look", "base-curve-look-intensity"};
     FO4HDR_CHECK(page.RowIds("tone-mapper-look") == lookRows && page.RowIds("tone-mapper-settings") == rows);
+    FO4HDR_CHECK(page.Enabled("base-curve-look-intensity"));
     look = BasecurveLook::neutral;
     FO4HDR_CHECK(LookCount(page, "base-curve-look") == kBasecurveLookCount);
     CheckFreeRows(page, rows);
@@ -145,7 +146,7 @@ void TestBasecurveRows()
     {
         TestPage page(BuildGlobalToneMappingPage, sdr);
         CheckMethodOptions(page);
-        FO4HDR_CHECK(!ShowsRow(page, "master", "base-curve-workflow"));
+        FO4HDR_CHECK(!ShowsRow(page, "tone-mapper-look", "base-curve-workflow"));
         FO4HDR_CHECK(page.RowIds("base-curve-gamut").empty());
         FO4HDR_CHECK(!page.Group("base-curve-gamut").expanded);
         for (const auto algorithm : {kinematic, dynamic, cinematicDrt}) CheckWorkflowRows(page, algorithm, sdr);
@@ -198,8 +199,8 @@ void TestBasecurveWorkflowSwitch()
 
 // 3DCF's Look group, then its Tone, Colors and Advanced sections, upstream's tabs, the first
 // two open and Advanced collapsed, ending with Preserve Color, every slider free; the tone
-// mapper's settings group holds none of its rows. The Look group adds Look Intensity for a
-// look other than Neutral, as upstream's, greyed at Monochrome, which has no look to blend.
+// mapper's settings group holds none of its rows. The Look group's Look Intensity, upstream's
+// look opacity, is greyed at Neutral and Monochrome, which have no look to blend.
 void CheckDcfRows(bool sdr)
 {
     TestPage page(BuildGlobalToneMappingPage, sdr);
@@ -211,14 +212,12 @@ void CheckDcfRows(bool sdr)
     auto& look = page.draft.toneMapperParameters.dcf.look;
     const auto colors = Prefixed("3dcf-",
         {"vibrance", "chromatic-boost", "highlight-hue-rotation", "highlight-roll-off", "desaturation-threshold"});
-    look = DcfLook::neutral;
-    FO4HDR_CHECK((page.RowIds("tone-mapper-look") == Ids{"3dcf-look"}));
     const Ids lookRows{"3dcf-look", "3dcf-look-intensity"};
-    for (const auto shown : {DcfLook::monochrome, DcfLook::soft})
+    for (const auto shown : {DcfLook::neutral, DcfLook::monochrome, DcfLook::soft})
     {
         look = shown;
         FO4HDR_CHECK(page.RowIds("tone-mapper-look") == lookRows);
-        FO4HDR_CHECK(page.Enabled("3dcf-look-intensity") == (shown != DcfLook::monochrome));
+        FO4HDR_CHECK(page.Enabled("3dcf-look-intensity") == (shown == DcfLook::soft));
     }
     CheckFreeRows(page, lookRows);
     const std::array sections{

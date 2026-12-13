@@ -276,42 +276,6 @@ void AddAgxSettings(SettingsPageBuilder& page)
     }
 }
 
-// The group names the selected tone mapper and look, such as "AgX (Punchy) Settings";
-// spektrafilm's holds only its HDR headroom, so it reads "HDR" with the HDR glyph,
-// and Bouhon BaseCurve's three workflows share "Bouhon BaseCurve Settings".
-void LabelToneMapperSettings(dmui::SettingsPage& page, char32_t settingsGlyph, char32_t hdrGlyph)
-{
-    const auto& draft = Draft();
-    std::array<char, 64> label{};
-    const auto& parameters = draft.toneMapperParameters;
-    const auto hdr = draft.productionAlgorithm == spektrafilm;
-    if (hdr)
-        std::snprintf(label.data(), label.size(), "HDR");
-    else if (IsBasecurveWorkflow(draft.productionAlgorithm))
-        std::snprintf(label.data(), label.size(), "Bouhon BaseCurve Settings");
-    else
-        std::snprintf(label.data(), label.size(), "%s Settings",
-            SettingsOperatorDisplayName(draft.productionAlgorithm, parameters));
-    for (auto& group : page.groups)
-    {
-        if (group.id != "tone-mapper-settings") continue;
-        if (group.label != label.data()) group.label = label.data();
-        group.glyph = hdr ? hdrGlyph : settingsGlyph;
-    }
-}
-
-// The Look group names the selected tone mapper without its look, such as "AgX Look";
-// Bouhon BaseCurve's three workflows share "Bouhon BaseCurve Look".
-void LabelToneMapperLook(dmui::SettingsPage& page)
-{
-    const auto algorithm = Draft().productionAlgorithm;
-    std::array<char, 64> label{};
-    std::snprintf(label.data(), label.size(), "%s Look",
-        IsBasecurveWorkflow(algorithm) ? "Bouhon BaseCurve" : SettingsOperatorDisplayName(algorithm));
-    for (auto& group : page.groups)
-        if (group.id == "tone-mapper-look" && group.label != label.data()) group.label = label.data();
-}
-
 // Every OpenDRT look, Standard first and the others alphabetically; the menu
 // offers those its gate admits.
 constexpr std::array<ChoiceEntry<OpenDrtLook>, kOpenDrtLookCount> kOpenDrtLooks{{
@@ -388,6 +352,70 @@ void AddOpenDrtSettings(SettingsPageBuilder& page)
         if (sdr && control.look == &OpenDrtLookParameters::hdrPurity) continue;
         AddOpenDrtControlRows(page, control);
     }
+}
+
+// An entry's label; the first entry's for a value outside them.
+template <class Option, std::size_t Count>
+[[nodiscard]] const char* ChoiceLabel(const std::array<ChoiceEntry<Option>, Count>& entries, Option value) noexcept
+{
+    const auto found = std::ranges::find(entries, value, &ChoiceEntry<Option>::value);
+    return found == entries.end() ? entries.front().label : found->label;
+}
+
+// The selected look of a tone mapper whose looks keep their own settings, and ACES 2.0's
+// contrast look; null for the others.
+[[nodiscard]] const char* LookName(const HdrSettings& draft) noexcept
+{
+    const auto& parameters = draft.toneMapperParameters;
+    switch (draft.productionAlgorithm)
+    {
+    case aces2: return "Contrast";
+    case agX: return ChoiceLabel(kAgxLooks, parameters.agxLook);
+    case openDrt: return ChoiceLabel(kOpenDrtLooks, parameters.openDrtLook);
+    case sigmoid: return ChoiceLabel(kSigmoidLooks, parameters.sigmoidLook);
+    case flim: return ChoiceLabel(kFlimLooks, parameters.flimLook);
+    default: return nullptr;
+    }
+}
+
+// The selected tone mapper's name without its look; Bouhon BaseCurve's three workflows
+// share theirs.
+[[nodiscard]] const char* ToneMapperName(ProductionToneMapperAlgorithm algorithm) noexcept
+{
+    return IsBasecurveWorkflow(algorithm) ? "Bouhon BaseCurve" : SettingsOperatorDisplayName(algorithm);
+}
+
+// The group names the selected tone mapper and its look, Standard included, such as
+// "AgX (Punchy) Settings" or "ACES 2.0 (Contrast) Settings"; spektrafilm's holds only its
+// HDR headroom, so it reads "HDR" with the HDR glyph, and Bouhon BaseCurve's three
+// workflows share "Bouhon BaseCurve Settings".
+void LabelToneMapperSettings(dmui::SettingsPage& page, char32_t settingsGlyph, char32_t hdrGlyph)
+{
+    const auto& draft = Draft();
+    std::array<char, 64> label{};
+    const auto hdr = draft.productionAlgorithm == spektrafilm;
+    const auto* name = ToneMapperName(draft.productionAlgorithm);
+    if (hdr)
+        std::snprintf(label.data(), label.size(), "HDR");
+    else if (const auto* look = LookName(draft))
+        std::snprintf(label.data(), label.size(), "%s (%s) Settings", name, look);
+    else
+        std::snprintf(label.data(), label.size(), "%s Settings", name);
+    for (auto& group : page.groups)
+    {
+        if (group.id != "tone-mapper-settings") continue;
+        if (group.label != label.data()) group.label = label.data();
+        group.glyph = hdr ? hdrGlyph : settingsGlyph;
+    }
+}
+
+// The Look group names the selected tone mapper without its look, such as "AgX Look".
+void LabelToneMapperLook(dmui::SettingsPage& page)
+{
+    std::array<char, 64> label{};
+    std::snprintf(label.data(), label.size(), "%s Look", ToneMapperName(Draft().productionAlgorithm));
+    for (auto& group : page.groups)
+        if (group.id == "tone-mapper-look" && group.label != label.data()) group.label = label.data();
 }
 
 // SDR keeps Middle Gray at or below neutral, has no HDR shoulder and lets
@@ -824,6 +852,19 @@ void AddLooks(SettingsPageBuilder& page)
     AddDcfLook(page);
 }
 
+// A greyed-out row with a fixed value, nothing to reset and nothing to revert.
+void AddFixedRow(SettingsPageBuilder& page, dmui::SettingDescriptor setting, bool (*visible)() noexcept)
+{
+    setting.isVisible = visible;
+    setting.isEnabled = [] { return false; };
+    setting.isModified = [] { return false; };
+    setting.isDirty = [] { return false; };
+    setting.showReset = false;
+    (void)page.Custom(std::move(setting), [] {});
+}
+
+[[nodiscard]] bool AcesSelected() noexcept { return Draft().productionAlgorithm == aces2; }
+
 // ACES 2.0 has one look, its contrast look: a greyed-out Look row shows it, then Look
 // Intensity. GT7 and Vanilla have no look, so their Look group shows no row and hides.
 void AddAcesLook(SettingsPageBuilder& page)
@@ -835,25 +876,62 @@ void AddAcesLook(SettingsPageBuilder& page)
         .defaultValue = std::string{"contrast"}};
     setting.binding = dmui::BindSetting([] { return std::string{"contrast"}; },
         [](std::string) { return std::string{"contrast"}; });
-    setting.isVisible = [] { return Draft().productionAlgorithm == aces2; };
-    setting.isEnabled = [] { return false; };
-    setting.isModified = [] { return false; };
-    setting.isDirty = [] { return false; };
-    setting.showReset = false;
-    (void)page.Custom(std::move(setting), [] {});
+    AddFixedRow(page, std::move(setting), AcesSelected);
     AddOperatorControl(page, aces2, {{"aces-look-intensity", "Look Intensity",
         "Strength of the ACES 2.0 contrast look. 0% removes it."},
         &ToneMapperParameters::acesLookIntensity,
         {kMinimumAcesLookIntensity, kMaximumAcesLookIntensity, "%.0f%%", 100.0}});
 }
 
-// The Look group, after Master; each draw names it after the selected tone mapper.
+// AgX's or OpenDRT's Standard, which has no look to blend.
+[[nodiscard]] bool StandardLookSelected() noexcept
+{
+    const auto& draft = Draft();
+    switch (draft.productionAlgorithm)
+    {
+    case agX: return draft.toneMapperParameters.agxLook == AgxLook::standard;
+    case openDrt: return draft.toneMapperParameters.openDrtLook == OpenDrtLook::standard;
+    default: return false;
+    }
+}
+
+// Standard keeps no Look Intensity, having no look to blend: its row is greyed out at 100%,
+// the other looks' default.
+void AddStandardLookIntensity(SettingsPageBuilder& page)
+{
+    dmui::SettingDescriptor setting{.id = "look-intensity-standard", .label = "Look Intensity",
+        .description = "Strength of the look. 0% removes it.",
+        .control = dmui::DoubleSettingControl{.range = dmui::NumericSettingRange<double>{0.0, 100.0},
+            .format = "%.0f%%"},
+        .defaultValue = 100.0};
+    setting.binding = dmui::BindSetting([] { return 100.0; }, [](double) { return 100.0; });
+    AddFixedRow(page, std::move(setting), StandardLookSelected);
+}
+
+// Grade Share ends spektrafilm's Look group, after Film and Print. Like Grade Luminance and
+// Grade Color, it changes only constants, so it publishes while dragged.
+void AddGradeShare(SettingsPageBuilder& page)
+{
+    page.Number({"spektrafilm-grade-share", "Grade Share",
+        "The share of Grade Luminance and Grade Color kept while spektrafilm is selected. "
+        "100% keeps them in full."},
+        {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent, "%.0f%%", 1.0,
+            Publish::whileDragging},
+        [](HdrSettings& settings) -> double& { return settings.spektrafilmGradeSharePercent; })
+        .isVisible = SpektrafilmSelected;
+}
+
+// The Look group, after Master; each draw names it after the selected tone mapper. Bouhon
+// BaseCurve's Workflow opens it.
 void AddToneMapperLook(SettingsPageBuilder& page)
 {
     page.Group("tone-mapper-look", "Look", "magic-wand");
+    AddBasecurveWorkflow(page);
     AddLooks(page);
+    AddStandardLookIntensity(page);
     AddAcesLook(page);
     AddFilmAndPrint(page);
+    AddGradeShare(page);
 }
 
 // The table being prepared, which the Master group names beside its Reset.
@@ -904,24 +982,8 @@ void AddToneMapper(SettingsPageBuilder& page)
         };
     method.resolveFeedback = ColorHandlingFeedback;
     GroupBasecurveWorkflows(method, ChoiceKey<ProductionToneMapperAlgorithm>(kOperators, cinematicDrt));
-    AddBasecurveWorkflow(page);
     if (!sdr) return;
-    // spektrafilm's follows its Grade Share instead.
-    for (const auto& entry : kOperators)
-        if (entry.value != spektrafilm) AddSdrWeatherResponse(page, entry);
-}
-
-// Grade Share follows Method while spektrafilm is selected, before its SDR Weather Response switch.
-// Like Grade Luminance and Grade Color, it changes only constants, so it publishes while dragged.
-void AddGradeShare(SettingsPageBuilder& page)
-{
-    page.Number({"spektrafilm-grade-share", "Grade Share",
-        "The share of Grade Luminance and Grade Color kept while spektrafilm is selected. "
-        "100% keeps them in full."},
-        {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent, "%.0f%%", 1.0,
-            Publish::whileDragging},
-        [](HdrSettings& settings) -> double& { return settings.spektrafilmGradeSharePercent; })
-        .isVisible = SpektrafilmSelected;
+    for (const auto& entry : kOperators) AddSdrWeatherResponse(page, entry);
 }
 
 // The settings of every look of AgX, OpenDRT, sigmoid or flim, or of a libre-dt-lab tone
@@ -1079,10 +1141,6 @@ void BuildGlobalToneMappingPage(SettingsPageBuilder& page)
         [defaults = page.Defaults()] { ResetSelectedToneMapper(defaults); },
         [] { return Draft().productionAlgorithm != native; });
     AddToneMapper(page);
-    AddGradeShare(page);
-    if (page.Sdr())
-        AddSdrWeatherResponse(page,
-            *std::ranges::find(kOperators, spektrafilm, &ChoiceEntry<ProductionToneMapperAlgorithm>::value));
     AddToneMapperLook(page);
     AddToneMapperSettings(page);
     AddSigmoidSettings(page);

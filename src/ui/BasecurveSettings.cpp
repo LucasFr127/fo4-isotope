@@ -134,24 +134,21 @@ constexpr std::array<BasecurveControl, 7> kGamutControls{{
     return std::string("base-curve-").append(suffix);
 }
 
-// A shared row, shown while a workflow that reads it is selected; Look Intensity, as
-// upstream's look opacity, only while a look other than Neutral is.
-void AddRow(SettingsPageBuilder& page, const BasecurveControl& control)
+// A shared row, shown while a workflow that reads it is selected.
+dmui::SettingDescriptor& AddRow(SettingsPageBuilder& page, const BasecurveControl& control)
 {
     auto range = control.range;
     range.publish = Publish::whileDragging;
     const auto id = RowId(control.suffix);
     auto& row = page.Number({id.c_str(), control.label, control.description}, range,
         [value = control.value](HdrSettings& settings) -> double& { return BaseCurve(settings).*value; });
-    const bool lookStrength = control.value == &BasecurveParameters::lookIntensityPercent;
-    row.isVisible = [shown = control.shown, lookStrength] {
-        return Shows(shown) && (!lookStrength || BaseCurve(Draft()).look != BasecurveLook::neutral);
-    };
-    if (control.cinematicDescription == nullptr) return;
+    row.isVisible = [shown = control.shown] { return Shows(shown); };
+    if (control.cinematicDescription == nullptr) return row;
     row.resolveDescription = [control] {
         return std::string(Draft().productionAlgorithm == cinematicDrt ? control.cinematicDescription :
                                                                          control.description);
     };
+    return row;
 }
 
 // HDR Headroom for Cinematic DRT's gain, HDR only, as flim's: it follows Peak Brightness
@@ -220,7 +217,8 @@ void AddBasecurveLooks(SettingsPageBuilder& page)
     page.Choice<BasecurveLook>({"base-curve-look", "Look", "Color look applied to the scene's colors before the curve."},
         [](HdrSettings& settings) -> BasecurveLook& { return BaseCurve(settings).look; }, kBasecurveLooks)
         .isVisible = [] { return Shows(Shown::all); };
-    AddRow(page, kLookIntensity);
+    // Greyed at Neutral, whose matrix is the identity, where upstream hides it.
+    AddRow(page, kLookIntensity).isEnabled = [] { return BaseCurve(Draft()).look != BasecurveLook::neutral; };
 }
 
 void AddBasecurveSettings(SettingsPageBuilder& page)
