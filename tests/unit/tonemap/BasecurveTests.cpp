@@ -362,9 +362,28 @@ void CheckFinalStep(Algorithm algorithm)
     FO4HDR_CHECK(std::abs(std::max({output.red, output.green, output.blue}) - 1.0) <= 1e-6);
 }
 
+// In HDR at 400 nits a red far over the peak: upstream's clip, at the peak rather than at SDR
+// white, turns it white at the peak, and Preserve Color keeps its color there.
+void CheckHdrEndings(Algorithm algorithm)
+{
+    const auto [kept, clipped] = MakeEndings(algorithm, kMinimumDisplayPeakNits);
+    const bool prepared = kept != nullptr && clipped != nullptr;
+    FO4HDR_CHECK(prepared);
+    if (!prepared) return;
+    const LinearRgb red{64.0, 2.56, 2.56};
+    for (const auto* transform : {kept.get(), clipped.get()})
+    {
+        const auto nits = EvaluateBasecurveNits(*transform, red);
+        FO4HDR_CHECK(std::abs(std::max({nits.red, nits.green, nits.blue}) - kMinimumDisplayPeakNits) <= 1e-6 * kMinimumDisplayPeakNits);
+    }
+    FO4HDR_CHECK(Purity(EvaluateBasecurveNits(*kept, red)) >= 0.5);
+    FO4HDR_CHECK(Purity(EvaluateBasecurveNits(*clipped, red)) <= 0.1);
+}
+
 void TestFinalStep()
 {
     for (const auto algorithm : kWorkflows) CheckFinalStep(algorithm);
+    for (const auto algorithm : {Algorithm::kinematic, Algorithm::dynamic}) CheckHdrEndings(algorithm);
 }
 
 [[nodiscard]] bool Near(float actual, double expected) noexcept

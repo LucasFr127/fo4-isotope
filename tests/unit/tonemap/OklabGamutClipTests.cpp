@@ -63,8 +63,9 @@ constexpr double kFoldDegrees{1.0};
 }
 
 // The reference projection: the cusp at the first saturation, at lightness 1, where a
-// channel goes negative, found by a scan and bisection, and the gamut's edge along the line
-// toward the cusp's lightness by bisection.
+// channel goes negative, found by a scan and bisection, and the gamut's edge by bisection
+// along the line toward the cusp's lightness from above it, or at the color's own lightness
+// from below.
 [[nodiscard]] Rgb ReferenceProjection(const Rgb& rgb, Gamut gamut) noexcept
 {
     const Rgb lab = ToOklab(rgb, gamut);
@@ -84,9 +85,9 @@ constexpr double kFoldDegrees{1.0};
         const double middle = 0.5 * (low + high);
         (std::ranges::min(atSaturation(middle)) >= 0.0 ? low : high) = middle;
     }
-    const double cuspLightness = std::cbrt(1.0 / std::ranges::max(atSaturation(low)));
+    const double target = std::clamp(lab[0], 0.0, std::cbrt(1.0 / std::ranges::max(atSaturation(low))));
     const auto atT = [&](double t) {
-        return FromOklab({cuspLightness + t * (lab[0] - cuspLightness), t * chroma * a, t * chroma * b}, gamut);
+        return FromOklab({target + t * (lab[0] - target), t * chroma * a, t * chroma * b}, gamut);
     };
     double inside = 0.0;
     double outside = 1.0;
@@ -143,6 +144,15 @@ void TestNeutrals()
     return hueOff < kFoldDegrees || std::hypot(lab[1], lab[2]) < 1e-3;
 }
 
+// The step never brightens a color or moves it outward: lightness and chroma only fall, within
+// the 1e-6 the post's ten-digit matrices leave on a round trip.
+void CheckNeverOutward(const Rgb& lab, const Rgb& fitted, Gamut gamut)
+{
+    const Rgb after = ToOklab(fitted, gamut);
+    FO4HDR_CHECK(after[0] <= std::max(lab[0], 0.0) + 1e-6);
+    FO4HDR_CHECK(std::hypot(after[1], after[2]) <= std::hypot(lab[1], lab[2]) * (1.0 + 1e-6));
+}
+
 // Checks one out-of-range color and returns whether the reference judged it.
 [[nodiscard]] bool CheckOutOfRange(const Rgb& rgb, Gamut gamut)
 {
@@ -150,6 +160,7 @@ void TestNeutrals()
     const bool finite = std::ranges::all_of(fitted, [](double channel) { return std::isfinite(channel); });
     FO4HDR_CHECK(finite && InRange(fitted, 0.05));
     const Rgb lab = ToOklab(rgb, gamut);
+    CheckNeverOutward(lab, fitted, gamut);
     if (OutsideReference(lab, gamut)) return false;
     const Rgb reference = ReferenceProjection(rgb, gamut);
     for (std::size_t channel = 0; channel < 3U; ++channel)
@@ -162,7 +173,8 @@ void TestNeutrals()
 }
 
 // Out-of-range colors land on the gamut's edge at their own hue, where the reference puts
-// them; within a degree of a blue primary's hue they stay finite and near the gamut.
+// them, never brighter or more chromatic; within a degree of a blue primary's hue they stay
+// finite and near the gamut.
 void TestReference()
 {
     for (const Gamut gamut : kGamuts)
@@ -189,6 +201,34 @@ void TestBrightSaturatedLight()
     FO4HDR_CHECK(0.2126 * fitted[0] + 0.7152 * fitted[1] + 0.0722 * fitted[2] <= 0.5);
 }
 
+// Dark colors outside BT.709 keep their lightness and lose chroma, where a pull toward the
+// cusp's lightness would have brightened them up to tenfold.
+void TestDarkColorsKeepLightness()
+{
+    for (const Rgb rgb : {Rgb{0.02, -0.002, -0.002}, Rgb{-0.005, 0.03, -0.005}, Rgb{-0.002, -0.002, 0.07}})
+    {
+        const Rgb fitted = oklab::ProjectToCusp(rgb, Gamut::bt709);
+        const Rgb lab = ToOklab(rgb, Gamut::bt709);
+        const Rgb after = ToOklab(fitted, Gamut::bt709);
+        FO4HDR_CHECK(std::abs(after[0] - lab[0]) <= 1e-6);
+        FO4HDR_CHECK(std::hypot(after[1], after[2]) < std::hypot(lab[1], lab[2]));
+        FO4HDR_CHECK(InRange(fitted, 1e-6));
+    }
+}
+
+// Where the gamut folds at BT.709's blue primary, a blue just outside it, as Kinematic's
+// picture of pure blue is, or with a little green, keeps its lightness instead of jumping by
+// half a stop either way.
+void TestBlueFold()
+{
+    for (const Rgb rgb : {Rgb{-1e-7, -1e-7, 0.008171}, Rgb{-1e-7, 0.000016, 0.008197}, Rgb{-1e-7, 0.000168, 0.008431}})
+    {
+        const Rgb fitted = oklab::ProjectToCusp(rgb, Gamut::bt709);
+        FO4HDR_CHECK(std::abs(ToOklab(fitted, Gamut::bt709)[0] - ToOklab(rgb, Gamut::bt709)[0]) <= 1e-6);
+        FO4HDR_CHECK(InRange(fitted, 1e-4));
+    }
+}
+
 }  // namespace
 
 void RunOklabGamutClipTests()
@@ -197,6 +237,8 @@ void RunOklabGamutClipTests()
     TestNeutrals();
     TestReference();
     TestBrightSaturatedLight();
+    TestDarkColorsKeepLightness();
+    TestBlueFold();
 }
 
 }  // namespace fo4hdr::tests

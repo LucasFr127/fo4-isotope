@@ -33,8 +33,8 @@ using DcfTransformHandle = std::unique_ptr<const DcfTransform, DcfTransformDelet
 // The CPU reference for linear Rec.709 scene RGB: absolute display-linear BT.2020 nits,
 // SDR white at 100 nits, clamped to the display peak in HDR; SDR output still needs its
 // BT.709 conversion and clamp. Its final step is upstream's st_gamut_compress and
-// st_output_gamut_protect, or while Preserve Color is on Ottosson's projection toward the
-// cusp, into the sRGB target in SDR and into BT.2020 at the peak in HDR.
+// st_output_gamut_protect, or while Preserve Color is on Ottosson's gamut clip, into the sRGB
+// target in SDR and into BT.2020 at the peak in HDR.
 [[nodiscard]] LinearRgb EvaluateDcfNits(const DcfTransform& transform, LinearRgb sceneLinear) noexcept;
 
 // What the shaders read to evaluate 3DCF per pixel (DcfConstants.hlsli), 8 registers.

@@ -11,7 +11,7 @@
 // twice the display peak, normalized by the peak, every later step in those units. The
 // shaders evaluate the same constants through shaders/tonemap/Dcf.hlsli. libre-dt-lab is
 // GPL-3.0-or-later and used here as GPL-3.0-only. Modified by FO4Isotope on 2026-12-13:
-// while Preserve Color is on, Ottosson's projection toward the cusp (OklabGamutClip.cpp) in
+// while Preserve Color is on, Ottosson's gamut clip (OklabGamutClip.cpp) in
 // place of st_gamut_compress and st_output_gamut_protect, which run while it is off. The
 // CommonLib exceptions do not apply to this file.
 
@@ -772,7 +772,7 @@ private:
     }
 
     // The final step: upstream's st_gamut_compress and st_output_gamut_protect, or with
-    // Preserve Color FO4Isotope's Ottosson projection toward the cusp, into the sRGB target in
+    // Preserve Color Ottosson's gamut clip, into the sRGB target in
     // SDR and into BT.2020 at the peak in HDR.
     [[nodiscard]] Vec3 Fit(const Vec3& rgb) const noexcept
     {

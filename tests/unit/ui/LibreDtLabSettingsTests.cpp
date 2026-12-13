@@ -269,9 +269,33 @@ void CheckResetAll(bool sdr)
     FO4HDR_CHECK(parameters.baseCurve.highlightRollOffPercent == 40.0);
 }
 
+// Each section's Reset restores Preserve Color with its other rows: Bouhon BaseCurve's Gamut
+// section for Kinematic and Dynamic, and 3DCF's Advanced section.
+void CheckPreserveColorResets(bool sdr)
+{
+    TestPage page(BuildGlobalToneMappingPage, sdr);
+    auto& parameters = page.draft.toneMapperParameters;
+    for (const auto algorithm : {kinematic, dynamic})
+    {
+        page.draft.productionAlgorithm = algorithm;
+        parameters.baseCurve.workflow = BasecurveWorkflowOf(algorithm);
+        parameters.baseCurve.preserveColor = false;
+        page.PressReset("base-curve-gamut");
+        FO4HDR_CHECK(parameters.baseCurve.preserveColor);
+    }
+    page.draft.productionAlgorithm = dcf;
+    parameters.dcf.preserveColor = false;
+    page.PressReset("3dcf-advanced");
+    FO4HDR_CHECK(parameters.dcf.preserveColor);
+}
+
 void TestLibreDtLabResetAll()
 {
-    for (const bool sdr : {false, true}) CheckResetAll(sdr);
+    for (const bool sdr : {false, true})
+    {
+        CheckResetAll(sdr);
+        CheckPreserveColorResets(sdr);
+    }
 }
 
 }  // namespace

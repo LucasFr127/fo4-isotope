@@ -18,7 +18,7 @@
 // share one set of settings, Kinematic and Dynamic take Highlight Gain, and every workflow
 // takes Saturation Boost and the gamut compression without its purity boost, as upstream's
 // module does. Modified by FO4Isotope on 2026-12-13: while Preserve Color is on, Kinematic
-// and Dynamic end with Ottosson's projection toward the cusp (OklabGamutClip.cpp) in place of
+// and Dynamic end with Ottosson's gamut clip (OklabGamutClip.cpp) in place of
 // upstream's final clip, which they keep while it is off, and Dynamic's fit takes Hill's
 // value at 0 to 0, so its deepest shadows no longer clip to black. The CommonLib exceptions
 // do not apply to this file.
@@ -725,7 +725,7 @@ private:
     }
 
     // The final step: upstream's clip toward luminance, or with Kinematic's and Dynamic's
-    // Preserve Color Ottosson's projection toward the cusp, into BT.2020 in HDR and into
+    // Preserve Color Ottosson's gamut clip, into BT.2020 in HDR and into
     // BT.709 in SDR, returned as BT.2020. Kinematic and Dynamic end at the peak in
     // HDR; Cinematic DRT ends at SDR white, which its gain then expands.
     [[nodiscard]] Vec3 Fit(const Vec3& picture) const noexcept
@@ -737,7 +737,8 @@ private:
         const LinearRgb bt709 = ConvertBt2020ToBt709({picture[0], picture[1], picture[2]});
         const Vec3 fitted = oklab::ProjectToCusp({bt709.red, bt709.green, bt709.blue}, Gamut::bt709);
         const LinearRgb bt2020 = ConvertBt709ToBt2020({fitted[0], fitted[1], fitted[2]});
-        // BT.709 within [0, 1] lies within BT.2020's [0, 1]; the clamp only drops rounding.
+        // BT.709 within [0, 1] lies within BT.2020's [0, 1]; the clamp drops rounding and the
+        // small excess the step can leave near the blue primary, where the gamut folds.
         return {std::clamp(bt2020.red, 0.0, 1.0), std::clamp(bt2020.green, 0.0, 1.0), std::clamp(bt2020.blue, 0.0, 1.0)};
     }
 

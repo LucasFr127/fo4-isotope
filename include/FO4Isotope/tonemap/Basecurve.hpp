@@ -36,8 +36,8 @@ using BasecurveTransformHandle = std::unique_ptr<const BasecurveTransform, Basec
 // The CPU reference for linear Rec.709 scene RGB: absolute display-linear BT.2020 nits,
 // SDR white at 100 nits, after the final step and before the BT.709 containment of SDR
 // output. Cinematic DRT ends with upstream's final clip, and so do Kinematic and Dynamic
-// while Preserve Color is off; while it is on they end with Ottosson's projection toward the
-// cusp, into BT.2020 at the display peak in HDR and into BT.709 in SDR.
+// while Preserve Color is off; while it is on they end with Ottosson's gamut clip, into
+// BT.2020 at the display peak in HDR and into BT.709 in SDR.
 [[nodiscard]] LinearRgb EvaluateBasecurveNits(const BasecurveTransform& transform, LinearRgb sceneLinear) noexcept;
 
 // Upstream's final clip on BT.2020, which Cinematic DRT keeps: a color outside

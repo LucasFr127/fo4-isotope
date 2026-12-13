@@ -249,11 +249,29 @@ void CheckInRangeEndings()
     }
 }
 
+// In HDR at 400 nits a red far over the peak: upstream's ending nearly whitens it within the
+// peak, and Preserve Color keeps its color at the peak.
+void CheckHdrEndings()
+{
+    const auto [kept, clipped] = MakeEndings(kMinimumDisplayPeakNits);
+    const bool prepared = kept != nullptr && clipped != nullptr;
+    FO4HDR_CHECK(prepared);
+    if (!prepared) return;
+    const LinearRgb red{64.0, 2.56, 2.56};
+    const auto ours = EvaluateDcfNits(*kept, red);
+    const auto theirs = EvaluateDcfNits(*clipped, red);
+    FO4HDR_CHECK(std::abs(std::max({ours.red, ours.green, ours.blue}) - kMinimumDisplayPeakNits) <= 1e-6 * kMinimumDisplayPeakNits);
+    FO4HDR_CHECK(std::max({theirs.red, theirs.green, theirs.blue}) <= kMinimumDisplayPeakNits * (1.0 + 1e-9));
+    FO4HDR_CHECK(Purity(ours) >= 0.5);
+    FO4HDR_CHECK(Purity(theirs) <= 0.2);
+}
+
 // The final step: a picture within range passes either ending, and with Preserve Color a
-// bright red light keeps its color in SDR, where upstream's ending whitens it.
+// bright red light keeps its color in SDR, where upstream's ending whitens it, and in HDR.
 void TestFinalStep()
 {
     CheckInRangeEndings();
+    CheckHdrEndings();
     const auto [kept, clipped] = MakeEndings(0.0);
     const bool prepared = kept != nullptr && clipped != nullptr;
     FO4HDR_CHECK(prepared);

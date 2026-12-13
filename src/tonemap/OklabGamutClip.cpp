@@ -2,7 +2,7 @@
 // Copyright (c) 2021 Björn Ottosson
 // Upstream: bottosson/bottosson.github.io@7561fbab5c8b982020ed212aebb0b8620c44b228/posts/gamutclipping/index.html
 // linear_srgb_to_oklab(), oklab_to_linear_srgb(), compute_max_saturation(), find_cusp(),
-// find_gamut_intersection() and gamut_clip_project_to_L_cusp().
+// find_gamut_intersection(), gamut_clip_preserve_chroma() and gamut_clip_project_to_L_cusp().
 // Modified by FO4Isotope on 2026-12-13: in double, for linear BT.709 and BT.2020 with white at
 // 1. BT.709 keeps the post's coefficients and takes two Halley steps toward the maximum
 // saturation, as the post suggests for blue hues. BT.2020, whose constants the post leaves to
@@ -10,7 +10,10 @@
 // which BT.2020's gamut contains, and takes four Halley steps on the channel that reaches zero
 // between its primaries' hues. The intersection takes two Halley steps and skips a step no
 // channel takes. Colors within [0, 1], edges included, pass unchanged, and one with under
-// 1e-5 of Oklab chroma, whose hue has no direction, clamps to [0, 1].
+// 1e-5 of Oklab chroma, whose hue has no direction, clamps to [0, 1]. A color darker than its
+// hue's cusp keeps its lightness, as gamut_clip_preserve_chroma() does, so the projection
+// toward the cusp's lightness only darkens, and the step is capped so it never moves a color
+// outward, which the folds near the blue primaries can otherwise produce.
 // shaders/tonemap/OklabGamutClip.hlsli runs the same steps in float.
 // See THIRD_PARTY_NOTICES.md for the MIT permission text.
 #include "OklabGamutClip.hpp"
@@ -250,8 +253,11 @@ std::array<double, 3> ProjectToCusp(const std::array<double, 3>& rgb, Gamut gamu
         return {std::clamp(rgb[0], 0.0, 1.0), std::clamp(rgb[1], 0.0, 1.0), std::clamp(rgb[2], 0.0, 1.0)};
     const Vec2 hue{lab[1] / chroma, lab[2] / chroma};
     const Cusp cusp = FindCusp(hue, gamut);
-    const double t = FindIntersection(hue, {cusp.lightness, lab[0], chroma}, cusp, gamut);
-    return FromOklab({cusp.lightness + t * (lab[0] - cusp.lightness), t * chroma * hue[0], t * chroma * hue[1]}, gamut);
+    const double l0 = std::clamp(lab[0], 0.0, cusp.lightness);
+    // At most 1: in the fold the estimate can place the edge beyond the color, and the step
+    // would then push it further out.
+    const double t = std::min(FindIntersection(hue, {l0, lab[0], chroma}, cusp, gamut), 1.0);
+    return FromOklab({l0 + t * (lab[0] - l0), t * chroma * hue[0], t * chroma * hue[1]}, gamut);
 }
 
 }  // namespace fo4hdr::oklab

@@ -2,12 +2,14 @@
 // Copyright (c) 2021 Björn Ottosson
 // Upstream: bottosson/bottosson.github.io@7561fbab5c8b982020ed212aebb0b8620c44b228/posts/gamutclipping/index.html
 // linear_srgb_to_oklab(), oklab_to_linear_srgb(), compute_max_saturation(), find_cusp(),
-// find_gamut_intersection() and gamut_clip_project_to_L_cusp().
+// find_gamut_intersection(), gamut_clip_preserve_chroma() and gamut_clip_project_to_L_cusp().
 // Modified by FO4Isotope on 2026-12-13: ported to HLSL for linear BT.709 and BT.2020 with white
 // at 1, in the steps src/tonemap/OklabGamutClip.cpp takes in double: BT.709 with the post's
 // coefficients and two Halley steps, BT.2020 from that estimate with four Halley steps on the
 // channel its primaries' hues select, two Halley steps at the intersection, colors within
-// [0, 1] unchanged and colors under 1e-5 of Oklab chroma clamped.
+// [0, 1] unchanged and colors under 1e-5 of Oklab chroma clamped. A color darker than its
+// hue's cusp keeps its lightness, as gamut_clip_preserve_chroma() does, a brighter one moves
+// toward the cusp's lightness, and the step never moves a color outward.
 // See THIRD_PARTY_NOTICES.md for the MIT permission text.
 #ifndef FO4ISOTOPE_OKLAB_GAMUT_CLIP_HLSLI
 #define FO4ISOTOPE_OKLAB_GAMUT_CLIP_HLSLI
@@ -167,11 +169,11 @@ float Fo4HdrOklabGamutIntersection(float2 hue, float3 segment, float2 cusp, bool
     return t;
 }
 
-// gamut_clip_project_to_L_cusp(): a color within [0, 1], edges included, stays; any other
-// moves at constant Oklab hue toward its hue's cusp lightness until it reaches the gamut's
-// edge, so a bright saturated color darkens instead of turning white. Within about half a
-// degree of a blue primary's hue the cusp can be off, as the post notes for blue hues, and the
-// result slightly outside the gamut.
+// A color within [0, 1], edges included, stays; any other moves at constant Oklab hue to the
+// gamut's edge: toward its hue's cusp lightness from above it, gamut_clip_project_to_L_cusp(),
+// so a bright saturated color darkens instead of turning white, and at its own lightness from
+// below it, gamut_clip_preserve_chroma(), so a dark one keeps its brightness. Near a blue
+// primary's hue, where the gamut folds, the result can sit slightly outside the gamut.
 float3 Fo4HdrOklabProjectToCusp(float3 rgb, bool bt2020)
 {
     float3 result = rgb;
@@ -186,8 +188,11 @@ float3 Fo4HdrOklabProjectToCusp(float3 rgb, bool bt2020)
         {
             const float2 hue = lab.yz / chroma;
             const float2 cusp = Fo4HdrOklabCusp(hue, bt2020);
-            const float t = Fo4HdrOklabGamutIntersection(hue, float3(cusp.x, lab.x, chroma), cusp, bt2020);
-            result = Fo4HdrOklabToLinear(float3(lerp(cusp.x, lab.x, t), t * chroma * hue), bt2020);
+            const float l0 = clamp(lab.x, 0.0f, cusp.x);
+            // At most 1: in the fold the estimate can place the edge beyond the color, and the
+            // step would then push it further out.
+            const float t = min(Fo4HdrOklabGamutIntersection(hue, float3(l0, lab.x, chroma), cusp, bt2020), 1.0f);
+            result = Fo4HdrOklabToLinear(float3(lerp(l0, lab.x, t), t * chroma * hue), bt2020);
         }
     }
     return result;

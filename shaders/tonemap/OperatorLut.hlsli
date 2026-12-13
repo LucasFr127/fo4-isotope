@@ -270,8 +270,8 @@ float3 Fo4HdrApplyFlimOperator(float3 sceneLinear, float displayPeakNits, Fo4Hdr
 // BT.2020 nits with SDR white at 100 nits, Cinematic DRT's SDR picture times its gain by
 // scene exposure, or in SDR relative BT.709 with white at 1. Cinematic DRT keeps upstream's
 // final clip, fitted to BT.709 in SDR as GT7's output is, and so do Kinematic and Dynamic
-// without Preserve Color; with it they end with Ottosson's projection toward the cusp, into
-// BT.2020 at the peak or into BT.709.
+// without Preserve Color; with it they end with Ottosson's gamut clip (OklabGamutClip.hlsli),
+// into BT.2020 at the peak or into BT.709.
 float3 Fo4HdrApplyBasecurveOperator(float3 sceneLinear, uint productionMode, float displayPeakNits,
     Fo4HdrBasecurveConstants basecurve)
 {

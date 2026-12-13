@@ -292,7 +292,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 Perceptual saturation's BT.709 bound adapts `compute_max_saturation()` and
 `gamut_clip_preserve_chroma()`, and Kinematic's, Dynamic's and 3DCF's Preserve Color
 `linear_srgb_to_oklab()`, `oklab_to_linear_srgb()`, `compute_max_saturation()`,
-`find_cusp()`, `find_gamut_intersection()` and `gamut_clip_project_to_L_cusp()`, from
+`find_cusp()`, `find_gamut_intersection()`, `gamut_clip_preserve_chroma()` and
+`gamut_clip_project_to_L_cusp()`, from
 Björn Ottosson's "sRGB gamut clipping",
 `posts/gamutclipping/index.html` of <https://github.com/bottosson/bottosson.github.io>
 at commit `7561fbab5c8b982020ed212aebb0b8620c44b228`, whose source code is provided

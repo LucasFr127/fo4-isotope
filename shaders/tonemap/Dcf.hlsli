@@ -387,7 +387,7 @@ float3 Fo4HdrDcfCompressToRange(float3 rgb)
 }
 
 // The final step: upstream's st_gamut_compress and, for the sRGB target,
-// st_output_gamut_protect, or with Preserve Color Ottosson's projection toward the cusp,
+// st_output_gamut_protect, or with Preserve Color Ottosson's gamut clip (OklabGamutClip.hlsli),
 // into the sRGB target or into BT.2020 at the peak.
 float3 Fo4HdrDcfFit(float3 display, Fo4HdrDcfConstants dcf)
 {

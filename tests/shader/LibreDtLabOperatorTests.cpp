@@ -424,6 +424,63 @@ void VerifyCases(Device& device, ProductionToneMapperAlgorithm algorithm, const 
     std::cout << name << " operator: " << samples << " samples, largest error " << worst << " of the bound\n";
 }
 
+// The CPU reference for every input at one peak, SDR at 0.
+[[nodiscard]] std::array<LinearRgb, kInputs> References(
+    ProductionToneMapperAlgorithm algorithm, const ToneMapperParameters& parameters, double peak)
+{
+    std::array<LinearRgb, kInputs> outputs{};
+    const auto inputs = Inputs();
+    const auto scene = [&inputs](std::size_t index) {
+        return LinearRgb{inputs[index].red, inputs[index].green, inputs[index].blue};
+    };
+    if (algorithm == ProductionToneMapperAlgorithm::dcf)
+    {
+        const auto dcf = peak == 0.0 ? CreateSdrDcfTransform(parameters) : CreateDcfTransform(peak, parameters);
+        for (std::size_t index = 0; dcf != nullptr && index < kInputs; ++index)
+            outputs[index] = EvaluateDcfNits(*dcf, scene(index));
+        return outputs;
+    }
+    const auto basecurve = peak == 0.0 ? CreateSdrBasecurveTransform(algorithm, parameters) :
+        CreateBasecurveTransform(algorithm, peak, parameters);
+    for (std::size_t index = 0; basecurve != nullptr && index < kInputs; ++index)
+        outputs[index] = EvaluateBasecurveNits(*basecurve, scene(index));
+    return outputs;
+}
+
+// How many inputs Preserve Color moves by more than 1e-3 of white at one peak: a case with it
+// off reaches upstream's ending only through these.
+[[nodiscard]] std::size_t EndingChanges(ProductionToneMapperAlgorithm algorithm, const ToneMapperParameters& off,
+    double peak)
+{
+    auto on = off;
+    on.baseCurve.preserveColor = true;
+    on.dcf.preserveColor = true;
+    const auto a = References(algorithm, off, peak);
+    const auto b = References(algorithm, on, peak);
+    const double white = peak == 0.0 ? 100.0 : peak;
+    std::size_t changed{};
+    for (std::size_t index = 0; index < kInputs; ++index)
+    {
+        const double difference = std::max({std::abs(a[index].red - b[index].red),
+            std::abs(a[index].green - b[index].green), std::abs(a[index].blue - b[index].blue)});
+        if (difference > 1e-3 * white) ++changed;
+    }
+    return changed;
+}
+
+// The case with Preserve Color off clips: in SDR and at every peak some of its inputs leave
+// the range, 61 to 80 in SDR and 2 at 2000 nits, so the shader's comparison covers upstream's
+// ending there.
+void CheckOffCaseClips(ProductionToneMapperAlgorithm algorithm, const OperatorCase& test, std::string_view name)
+{
+    for (const double peak : kPeaks)
+    {
+        const std::size_t changed = EndingChanges(algorithm, test.parameters, peak);
+        std::cout << name << " " << test.label << " peak=" << peak << ": " << changed << " inputs reach the ending\n";
+        FO4HDR_WARP_CHECK(changed > 0U);
+    }
+}
+
 }  // namespace
 
 void VerifyLibreDtLabOperators(Device& device)
@@ -433,6 +490,9 @@ void VerifyLibreDtLabOperators(Device& device)
     VerifyCases(device, dynamic, FitCases(), "Dynamic");
     VerifyCases(device, cinematicDrt, CinematicCases(), "Cinematic DRT");
     VerifyCases(device, dcf, DcfCases(), "3DCF");
+    CheckOffCaseClips(kinematic, FitCases()[9], "Kinematic");
+    CheckOffCaseClips(dynamic, FitCases()[9], "Dynamic");
+    CheckOffCaseClips(dcf, DcfCases()[10], "3DCF");
 }
 
 }  // namespace fo4hdr::tests::gpu
