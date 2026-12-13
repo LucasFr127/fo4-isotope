@@ -115,9 +115,10 @@ constexpr std::array<Float4, kWidth> kDrawScene{{
 }};
 // Both exposures may reach their furthest, so the full reach of a frame not yet measured and
 // the reach measured from this scene give different gains. The brightest region measures a
-// highlight reach under the cap.
-constexpr CpuSettings kDrawSettings{
-    kMaximumLocalToneMappingShadowExposureEv, kMaximumLocalToneMappingHighlightExposureEv};
+// highlight reach under the cap. The shipped Regional Contrast runs the renderer's whole pyramid.
+constexpr CpuSettings kDrawSettings{.shadowExposureEv = kMaximumLocalToneMappingShadowExposureEv,
+    .highlightExposureEv = kMaximumLocalToneMappingHighlightExposureEv,
+    .regionalContrastPercent = fo4hdr::LocalToneMappingSettings{}.regionalContrastPercent};
 
 // The renderer's settings for the model's, field for field, so no product default differs.
 [[nodiscard]] fo4hdr::LocalToneMappingSettings DrawStageSettings()
