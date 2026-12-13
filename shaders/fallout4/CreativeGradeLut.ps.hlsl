@@ -101,8 +101,9 @@ float4 Fo4HdrGradeAndMapScene(float2 texcoord)
         hdrLinear, result, luminanceRemoval, colorRemoval);
     result = Fo4HdrApplyImageControls(result);
     result = Fo4HdrApplyPerHue(result);
-    // Modes 1..7 are ACES2, AgX, GT7, OpenDRT, spektrafilm, sigmoid and flim. The
-    // first five share the t7/s7 LUT seam; sigmoid and flim run per pixel.
+    // Modes 1..11 are ACES2, AgX, GT7, OpenDRT, spektrafilm, sigmoid, flim, Bouhon
+    // BaseCurve's three workflows and 3DCF. The first five share the t7/s7 LUT seam;
+    // the rest run per pixel.
     if (Fo4HdrProductionMode >= 1u && Fo4HdrProductionMode <= 11u)
     {
         const float3 absoluteBt2020Nits = Fo4HdrApplyColorHandling(

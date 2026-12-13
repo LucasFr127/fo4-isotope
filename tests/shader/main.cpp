@@ -319,7 +319,8 @@ struct ShippingShaderRun
             return 0;
         }
         std::cout << "shipping HDR10, ACES 2.0, "
-                     "AgX, GT7, OpenDRT, spektrafilm, Sigmoid, flim, CreativeGradeLut, UI, Video, FXAA, "
+                     "AgX, GT7, OpenDRT, spektrafilm, Sigmoid, flim, Bouhon BaseCurve, 3DCF, "
+                     "CreativeGradeLut, UI, Video, FXAA, "
                      "and both temporal variants passed on "
                   << AdapterName() << '\n';
         return 0;
