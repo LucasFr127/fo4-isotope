@@ -58,8 +58,8 @@ struct DcfParameters
     double vibrancePercent{};
     double gamutKneePercent{20.0};
     double gamutSteepnessPercent{50.0};
-    // Preserve Color, the final step: Ottosson's projection toward the cusp while on,
-    // upstream's st_gamut_compress and st_output_gamut_protect while off.
+    // Preserve Color, the final step: Ottosson's gamut clip while on, upstream's
+    // st_gamut_compress and st_output_gamut_protect while off.
     bool preserveColor{true};
     bool operator==(const DcfParameters&) const = default;
 };

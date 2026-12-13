@@ -25,7 +25,8 @@ enum class Gamut : std::uint8_t
 // instead of turning white, and from below at its own lightness (gamut_clip_preserve_chroma),
 // so a dark one keeps its brightness. A near-neutral color, under 1e-5 of Oklab chroma,
 // clamps. The step never moves a color outward. Within about half a degree of a blue
-// primary's hue the gamut folds, so the result can sit slightly outside the gamut there.
+// primary's hue the gamut folds, so the result can sit slightly outside the gamut there and
+// step by about 0.12 EV as the hue crosses the primary's.
 [[nodiscard]] std::array<double, 3> ProjectToCusp(const std::array<double, 3>& rgb, Gamut gamut) noexcept;
 
 }  // namespace fo4hdr::oklab

@@ -13,8 +13,8 @@
 // Modified by FO4Isotope on 2026-12-12: Saturation Boost and the gamut compression without
 // its purity boost, as upstream applies them in each workflow.
 // Modified by FO4Isotope on 2026-12-13: while Preserve Color is on, Kinematic and Dynamic end
-// before upstream's final clip, and OperatorLut.hlsli fits them with Ottosson's projection
-// toward the cusp instead.
+// before upstream's final clip, and OperatorLut.hlsli fits them with Ottosson's gamut clip
+// (OklabGamutClip.hlsli) instead.
 // Dynamic's fit takes Hill's value at 0 to 0, so its deepest shadows do not clip to black.
 // The CommonLib exceptions do not apply to this file.
 #ifndef FO4ISOTOPE_BASECURVE_HLSLI

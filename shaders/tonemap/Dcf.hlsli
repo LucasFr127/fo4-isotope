@@ -5,8 +5,8 @@
 // per-pixel path as src/tonemap/Dcf.cpp ports it, from the constants Dcf.cpp folds, with
 // the spectral boundary Dcf.cpp computes for darktable's D50 white and upstream's reach
 // table. SDR shaders take upstream's sRGB display target.
-// Modified by FO4Isotope on 2026-12-13: while Preserve Color is on, Ottosson's projection
-// toward the cusp (OklabGamutClip.hlsli) in place of st_gamut_compress and
+// Modified by FO4Isotope on 2026-12-13: while Preserve Color is on, Ottosson's gamut clip
+// (OklabGamutClip.hlsli) in place of st_gamut_compress and
 // st_output_gamut_protect, which run while it is off.
 // The CommonLib exceptions do not apply to this file.
 #ifndef FO4ISOTOPE_DCF_HLSLI
