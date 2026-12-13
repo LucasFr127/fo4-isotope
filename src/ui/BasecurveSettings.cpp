@@ -139,16 +139,15 @@ struct BasecurveSection
 {
     const char* group;
     const char* label;
-    const char* icon;
     bool expanded;
     std::span<const BasecurveControl> controls;
 };
 
 // Tone and Colors as 3DCF's tabs, then upstream's gamut and options section.
 constexpr std::array<BasecurveSection, 3> kSections{{
-    {"base-curve-tone", "Tone", "circle", true, kToneControls},
-    {"base-curve-colors", "Colors", "drop-simple", true, kColorsControls},
-    {"base-curve-gamut", "Gamut", "triangle", false, kGamutControls}}};
+    {"base-curve-tone", "Tone", true, kToneControls},
+    {"base-curve-colors", "Colors", true, kColorsControls},
+    {"base-curve-gamut", "Gamut", false, kGamutControls}}};
 
 [[nodiscard]] std::string RowId(const char* suffix)
 {
@@ -251,7 +250,7 @@ void AddBasecurveSections(SettingsPageBuilder& page)
 {
     for (const auto& section : kSections)
     {
-        page.Group(section.group, section.label, section.icon, section.expanded);
+        page.Subsection(section.group, section.label, section.expanded);
         for (const auto& control : section.controls) AddRow(page, control);
     }
     // Kinematic's and Dynamic's final step ends Gamut; Cinematic DRT keeps upstream's clip.

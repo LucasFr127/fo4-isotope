@@ -373,15 +373,9 @@ template <class Option, std::size_t Count>
     case agX: return ChoiceLabel(kAgxLooks, parameters.agxLook);
     case openDrt: return ChoiceLabel(kOpenDrtLooks, parameters.openDrtLook);
     case sigmoid: return ChoiceLabel(kSigmoidLooks, parameters.sigmoidLook);
+    case flim: return ChoiceLabel(kFlimLooks, parameters.flimLook);
     default: return nullptr;
     }
-}
-
-// The tone mappers whose own sections hold their settings, which leave the settings group
-// only their HDR headroom.
-[[nodiscard]] bool HeadroomOnly(ProductionToneMapperAlgorithm algorithm) noexcept
-{
-    return algorithm == spektrafilm || algorithm == flim || IsBasecurveWorkflow(algorithm);
 }
 
 // The selected tone mapper's name without its look; Bouhon BaseCurve's three workflows
@@ -391,27 +385,20 @@ template <class Option, std::size_t Count>
     return IsBasecurveWorkflow(algorithm) ? "Bouhon BaseCurve" : SettingsOperatorDisplayName(algorithm);
 }
 
-// The group names the selected tone mapper and its look, Standard included, such as
-// "AgX (Punchy) Settings" or "ACES 2.0 (Contrast) Settings"; spektrafilm's, flim's and
-// Bouhon BaseCurve's hold only their HDR headroom, so they read "HDR" with the HDR glyph.
-void LabelToneMapperSettings(dmui::SettingsPage& page, char32_t settingsGlyph, char32_t hdrGlyph)
+// The settings panel names the selected tone mapper and its look, Standard included, such
+// as "AgX (Punchy) Settings" or "ACES 2.0 (Contrast) Settings"; a tone mapper whose looks
+// share one set, such as 3DCF, gets its name alone.
+void LabelToneMapperSettings(dmui::SettingsPage& page)
 {
     const auto& draft = Draft();
     std::array<char, 64> label{};
-    const auto hdr = HeadroomOnly(draft.productionAlgorithm);
     const auto* name = ToneMapperName(draft.productionAlgorithm);
-    if (hdr)
-        std::snprintf(label.data(), label.size(), "HDR");
-    else if (const auto* look = LookName(draft))
+    if (const auto* look = LookName(draft))
         std::snprintf(label.data(), label.size(), "%s (%s) Settings", name, look);
     else
         std::snprintf(label.data(), label.size(), "%s Settings", name);
     for (auto& group : page.groups)
-    {
-        if (group.id != "tone-mapper-settings") continue;
-        if (group.label != label.data()) group.label = label.data();
-        group.glyph = hdr ? hdrGlyph : settingsGlyph;
-    }
+        if (group.id == "tone-mapper-settings" && group.label != label.data()) group.label = label.data();
 }
 
 // The Look group names the selected tone mapper without its look, such as "AgX Look".
@@ -429,13 +416,10 @@ void AddToneMapperSettings(SettingsPageBuilder& page)
 {
     const auto sdr = page.Sdr();
     page.Group("tone-mapper-settings", "Settings", "sliders-horizontal");
-    auto& client = *CurrentSettingsFrame().client;
-    page.BeforeEachDraw(
-        [settings = client.ResolveIconGlyph("Settings", "sliders-horizontal").value_or(0),
-            hdr = client.ResolveIconGlyph("HDR", "boules").value_or(0)](dmui::SettingsPage& view) {
-            LabelToneMapperLook(view);
-            LabelToneMapperSettings(view, settings, hdr);
-        });
+    page.BeforeEachDraw([](dmui::SettingsPage& view) {
+        LabelToneMapperLook(view);
+        LabelToneMapperSettings(view);
+    });
     AddOperatorControl(page, aces2, {{"aces-shadow-lift", "Shadow Lift",
         "Brightens shadows below middle gray. 0% keeps ACES 2.0's own shadows."},
         &ToneMapperParameters::acesShadowLift,
@@ -653,17 +637,16 @@ struct SpektrafilmSection
 {
     const char* group;
     const char* label;
-    const char* icon;
     bool expanded;
     std::span<const SpektrafilmRow> rows;
 };
 
 constexpr std::array<SpektrafilmSection, 5> kSpektrafilmSections{{
-    {"film", "Film", "film-strip", true, kFilmRows},
-    {"couplers", "Couplers", "intersect-square", true, kCouplerRows},
-    {"print", "Print", "cards", true, kPrintRows},
-    {"print-chemistry", "Advanced Print Chemistry", "test-tube", false, kChemistryRows},
-    {"scanner", "Scanner", "scan", true, kScannerRows}}};
+    {"film", "Film", true, kFilmRows},
+    {"couplers", "Couplers", true, kCouplerRows},
+    {"print", "Print", true, kPrintRows},
+    {"print-chemistry", "Advanced Print Chemistry", false, kChemistryRows},
+    {"scanner", "Scanner", true, kScannerRows}}};
 
 // A greyed row still resets: a section's Reset and Reset all restore it too.
 void AddSpektrafilmRow(SettingsPageBuilder& page, const SpektrafilmRow& row)
@@ -717,7 +700,7 @@ void AddSpektrafilmSections(SettingsPageBuilder& page)
 {
     for (const auto& section : kSpektrafilmSections)
     {
-        page.Group(section.group, section.label, section.icon, section.expanded);
+        page.Subsection(section.group, section.label, section.expanded);
         for (const auto& row : section.rows) AddSpektrafilmRow(page, row);
     }
 }
@@ -926,12 +909,11 @@ void AddGradeShare(SettingsPageBuilder& page)
         .isVisible = SpektrafilmSelected;
 }
 
-// The Look group, on Master's panel under its own heading; each draw names it after the
-// selected tone mapper. Bouhon BaseCurve's Workflow opens it.
+// The Look group, a subsection on Master's panel; each draw names it after the selected tone
+// mapper. Bouhon BaseCurve's Workflow opens it.
 void AddToneMapperLook(SettingsPageBuilder& page)
 {
-    page.Group("tone-mapper-look", "Look", "magic-wand");
-    page.JoinPreviousPanel();
+    page.Subsection("tone-mapper-look", "Look");
     AddBasecurveWorkflow(page);
     AddLooks(page);
     AddStandardLookIntensity(page);

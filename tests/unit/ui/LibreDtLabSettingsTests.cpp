@@ -50,7 +50,7 @@ void CheckFreeRows(const TestPage& page, const Ids& ids)
     return Prefixed("base-curve-", {"highlight-gain", cinematic ? "contrast" : "shadow-correction"});
 }
 
-// The settings group's rows, which it labels HDR: Cinematic DRT's HDR Headroom pair, in HDR.
+// The settings group's own rows: Cinematic DRT's HDR Headroom pair, in HDR.
 [[nodiscard]] Ids BasecurveHdrRows(bool cinematic, bool sdr)
 {
     if (!cinematic || sdr) return {};
@@ -282,7 +282,8 @@ void CheckResetAll(bool sdr)
 }
 
 // Each section's Reset restores Preserve Color with its other rows: Bouhon BaseCurve's Gamut
-// section for Kinematic and Dynamic, and 3DCF's Gamut section.
+// section for Kinematic and Dynamic, and 3DCF's Gamut section. The settings panel's Reset
+// restores every subsection of the selected tone mapper and leaves the others' hidden rows.
 void CheckPreserveColorResets(bool sdr)
 {
     TestPage page(BuildGlobalToneMappingPage, sdr);
@@ -299,6 +300,12 @@ void CheckPreserveColorResets(bool sdr)
     parameters.dcf.preserveColor = false;
     page.PressReset("3dcf-gamut");
     FO4HDR_CHECK(parameters.dcf.preserveColor);
+    parameters.dcf.contrastPercent = 30.0;
+    parameters.dcf.vibrancePercent = 20.0;
+    parameters.baseCurve.highlightGainPercent = 10.0;
+    page.PressPanelReset("tone-mapper-settings");
+    FO4HDR_CHECK(parameters.dcf == (sdr ? DefaultSdrSettings() : HdrSettings{}).toneMapperParameters.dcf);
+    FO4HDR_CHECK(parameters.baseCurve.highlightGainPercent == 10.0);
 }
 
 void TestLibreDtLabResetAll()

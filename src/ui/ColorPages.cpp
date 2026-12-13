@@ -444,7 +444,7 @@ void DrawSettingsTable(const SettingsTable<Row, Rows, Columns>& table,
         !view.expanded)
         return;
     // Like the other categories' Reset, it also restores a disabled table.
-    auto changed = DrawCategoryReset(rows != defaults);
+    auto changed = DrawCategoryReset(table.section, rows != defaults);
     if (changed) rows = defaults;
     (void)dmui::DrawStyledText(client, table.note,
         {.tone = dmui::TextTone::kMuted, .wrapped = true});

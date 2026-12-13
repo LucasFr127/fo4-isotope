@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <iterator>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -160,16 +161,19 @@ bool DrawCategoryHeading(const CategoryTitle& title, bool& expanded, std::size_t
 
 // The host's settings table puts each row's Reset at its right, inside the
 // table's outer cell padding, and each row's label as far in at its left.
-bool DrawCategoryReset(bool enabled, std::string_view notice) noexcept
+bool DrawCategoryReset(const char* key, bool enabled, std::string_view notice) noexcept
 {
     namespace ui = dmui::ui;
     const auto style = g_frame.client->GetStyleMetrics();
     if (!style) return false;
     const auto start = ui::GetCursorScreenPos();
     const auto right = start.x + ui::GetContentRegionAvail().x - style->cellPadding.x;
+    // Every Reset button's id is "##reset"; the key keeps those on one panel apart.
+    ui::PushID(key);
     const auto pressed = DrawResetButton({right - ResetButtonWidth(), start.y}, enabled,
         enabled ? "Restores this section's settings to their defaults." :
                   "This section already uses its defaults.");
+    ui::PopID();
     if (!notice.empty())
     {
         // Centered on the button's line, as the host centers a row's label, and
@@ -199,10 +203,25 @@ bool CategoryModified(const dmui::SettingGroup& group)
 
 void ResetCategory(const dmui::SettingGroup& group)
 {
+    ResetCategory(std::span{&group, 1});
+}
+
+bool HasCategoryReset(std::span<const dmui::SettingGroup> groups)
+{
+    return std::ranges::any_of(groups, [](const dmui::SettingGroup& group) { return HasCategoryReset(group); });
+}
+
+bool CategoryModified(std::span<const dmui::SettingGroup> groups)
+{
+    return std::ranges::any_of(groups, [](const dmui::SettingGroup& group) { return CategoryModified(group); });
+}
+
+void ResetCategory(std::span<const dmui::SettingGroup> groups)
+{
     // The rows shown at the press: resetting one can hide the rows after it, as
     // Method's reset hides the selected tone mapper's Look.
     std::vector<dmui::SettingDescriptor> rows;
-    std::ranges::copy_if(group.settings, std::back_inserter(rows), HasRowReset);
+    for (const auto& group : groups) std::ranges::copy_if(group.settings, std::back_inserter(rows), HasRowReset);
     for (auto& row : rows)
     {
         // The host's reset skips disabled rows; Reset all restores them too. It
@@ -307,9 +326,10 @@ void SettingsPageBuilder::Group(const char* id, const char* label, const char* i
     page_.groups.push_back(std::move(group));
 }
 
-void SettingsPageBuilder::JoinPreviousPanel()
+void SettingsPageBuilder::Subsection(const char* id, const char* label, bool expanded)
 {
-    built_.joinedGroups.push_back(CurrentGroup().id);
+    Group(id, label, "dot-outline", expanded);
+    built_.joinedGroups.push_back(id);
 }
 
 void SettingsPageBuilder::Status(std::function<StatusList()> messages)

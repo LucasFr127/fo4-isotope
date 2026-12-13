@@ -92,7 +92,7 @@ struct GroupNotice
 // One page as its builder made it: the part the host draws, how Revert restores
 // it, an editable view the page draws itself after the host's rows, its groups'
 // notices, when its Reset all takes a press, always while empty, and the groups
-// it draws on the previous group's panel.
+// it draws as subsections on the previous group's panel.
 struct BuiltSettingsPage
 {
     dmui::SettingsPage page;
@@ -105,7 +105,7 @@ struct BuiltSettingsPage
 
 // The notice a page's group shows now; empty while it has none.
 [[nodiscard]] std::string GroupNoticeText(const BuiltSettingsPage& built, std::string_view group);
-// How many groups from first share first's panel: first and each group joined after it.
+// How many groups from first share first's panel: first and each subsection after it.
 [[nodiscard]] std::size_t PanelGroupCount(const BuiltSettingsPage& built, std::size_t first);
 
 // Builds one profile's declarative page. The menu then draws its Reset all and
@@ -133,8 +133,9 @@ public:
 
     // Starts a group; the rows added next belong to it.
     void Group(const char* id, const char* label, const char* icon, bool expanded = true);
-    // Draws the current group on the previous group's panel, under its own heading.
-    void JoinPreviousPanel();
+    // Starts a group on the previous group's panel, under a heading marked with a small dot
+    // in place of an icon; that panel's heading folds, counts and resets it too.
+    void Subsection(const char* id, const char* label, bool expanded = true);
     // A Status group with the page's messages and the shared problems.
     void Status(std::function<StatusList()> messages = {});
     // A returned row stays valid until the next row is added.
@@ -194,14 +195,20 @@ struct CategoryTitle
     std::size_t count) noexcept;
 // A category's Reset, on its own line under the heading at the x the host's
 // settings table gives each row's Reset, with any notice at the line's left in
-// the host's Info color; true when pressed.
-[[nodiscard]] bool DrawCategoryReset(bool enabled, std::string_view notice = {}) noexcept;
+// the host's Info color; true when pressed. key is the category's own, as a panel can
+// hold several categories.
+[[nodiscard]] bool DrawCategoryReset(const char* key, bool enabled,
+    std::string_view notice = {}) noexcept;
 
 // A category's Reset restores every shown row that has its own Reset, rows
 // another row disables included, as Reset all restores them.
 [[nodiscard]] bool HasCategoryReset(const dmui::SettingGroup& group);
 [[nodiscard]] bool CategoryModified(const dmui::SettingGroup& group);
 void ResetCategory(const dmui::SettingGroup& group);
+// A panel heading's Reset: the same over every group on the panel.
+[[nodiscard]] bool HasCategoryReset(std::span<const dmui::SettingGroup> groups);
+[[nodiscard]] bool CategoryModified(std::span<const dmui::SettingGroup> groups);
+void ResetCategory(std::span<const dmui::SettingGroup> groups);
 
 // Commits once an edit completes, the slider's release or a click.
 void PublishOnRelease(const dmui::SettingEditEvent& edit);
@@ -314,21 +321,21 @@ void BuildColorProcessingPage(SettingsPageBuilder& page);
 [[nodiscard]] std::optional<dmui::FieldFeedback> ColorProcessingFeedback();
 // The Global Tone Mapping page's sigmoid rows for each look (SigmoidSettings.cpp).
 void AddSigmoidSettings(SettingsPageBuilder& page);
-// flim's HDR Headroom rows in the tone mapper's settings group, which reads HDR, then its
-// sections, for each look (FlimSettings.cpp).
+// flim's HDR Headroom rows in the tone mapper's settings group, then its sections as
+// subsections on that group's panel, for each look (FlimSettings.cpp).
 void AddFlimSettings(SettingsPageBuilder& page);
 // Bouhon BaseCurve's one Method entry, under key; its Workflow, Look and Look Intensity rows
 // in the Look group, Cinematic DRT's HDR Headroom rows in the tone mapper's settings group,
-// which reads HDR, then its Tone, Colors and Gamut sections, which its workflows share, Gamut
-// ending with Kinematic's and Dynamic's Preserve Color; Workflow's switch between them follows
+// then its Tone, Colors and Gamut subsections, which its workflows share, Gamut ending with
+// Kinematic's and Dynamic's Preserve Color; Workflow's switch between them follows
 // upstream's rules (BasecurveSettings.cpp).
 void GroupBasecurveWorkflows(dmui::SettingDescriptor& method, std::string key);
 void AddBasecurveWorkflow(SettingsPageBuilder& page);
 void AddBasecurveLooks(SettingsPageBuilder& page);
 void AddBasecurveHeadroom(SettingsPageBuilder& page);
 void AddBasecurveSections(SettingsPageBuilder& page);
-// 3DCF's Look and Look Intensity rows, then its Tone, Colors and Gamut sections, upstream's
-// tabs, Gamut ending with Preserve Color (DcfSettings.cpp).
+// 3DCF's Look and Look Intensity rows, then its Tone, Colors and Gamut subsections on the
+// settings panel, upstream's tabs, Gamut ending with Preserve Color (DcfSettings.cpp).
 void AddDcfLook(SettingsPageBuilder& page);
 void AddDcfSections(SettingsPageBuilder& page);
 void BuildLocalToneMappingPage(SettingsPageBuilder& page);

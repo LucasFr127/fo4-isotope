@@ -5,7 +5,9 @@
 #include "SettingsPages.hpp"
 
 #include <algorithm>
+#include <cstddef>
 #include <initializer_list>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -123,6 +125,16 @@ public:
     {
         Activate();
         ResetCategory(Group(groupId));
+    }
+
+    // The Reset of the panel a group heads, over every group on that panel, as the menu runs it.
+    void PressPanelReset(std::string_view groupId)
+    {
+        Activate();
+        const std::span groups{built.page.groups};
+        const auto first = static_cast<std::size_t>(std::ranges::find(groups, groupId, &dmui::SettingGroup::id) -
+            groups.begin());
+        ResetCategory(groups.subspan(first, PanelGroupCount(built, first)));
     }
 
     HdrSettings draft;

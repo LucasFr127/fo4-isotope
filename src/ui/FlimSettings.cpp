@@ -184,18 +184,17 @@ struct FlimSection
 {
     const char* group;
     const char* label;
-    const char* icon;
     bool expanded;
     std::span<const FlimControl> controls;
 };
 
 constexpr std::array<FlimSection, 6> kFlimSections{{
-    {"flim-pre-formation", "Pre-Formation", "stack-simple", false, kPreFormationControls},
-    {"flim-extended-gamut", "Extended Gamut", "triangle", false, kExtendedGamutControls},
-    {"flim-film", "Film", "film-strip", true, kFilmControls},
-    {"flim-print", "Print", "cards", true, kPrintControls},
-    {"flim-curve", "Curve", "circle", true, kCurveControls},
-    {"flim-post-formation", "Post-Formation", "stack", true, kPostFormationControls}}};
+    {"flim-pre-formation", "Pre-Formation", false, kPreFormationControls},
+    {"flim-extended-gamut", "Extended Gamut", false, kExtendedGamutControls},
+    {"flim-film", "Film", true, kFilmControls},
+    {"flim-print", "Print", true, kPrintControls},
+    {"flim-curve", "Curve", true, kCurveControls},
+    {"flim-post-formation", "Post-Formation", true, kPostFormationControls}}};
 
 // Standard's ids keep the plain "flim-" prefix; the other looks add their key.
 [[nodiscard]] std::array<char, 64> RowId(const ChoiceEntry<FlimLook>& entry, const char* suffix) noexcept
@@ -243,7 +242,7 @@ void AddHeadroomRows(SettingsPageBuilder& page, const ChoiceEntry<FlimLook>& ent
 
 void AddSection(SettingsPageBuilder& page, const FlimSection& section)
 {
-    page.Group(section.group, section.label, section.icon, section.expanded);
+    page.Subsection(section.group, section.label, section.expanded);
     for (const auto& entry : kFlimLooks)
         for (const auto& control : section.controls) AddRow(page, entry, control);
 }

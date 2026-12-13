@@ -74,10 +74,10 @@ void TestWeatherResponseStructure()
     FO4HDR_CHECK((weather.RowIds("master") == Ids{"weather-enabled", "current-scene"}));
 }
 
-// The operator group reads "<Method> (<Look>) Settings" for a tone mapper with looks,
-// Standard included, and ACES 2.0's contrast look, "<Method> Settings" for the others, and
-// "HDR" for spektrafilm, flim and Bouhon BaseCurve's three workflows, whose groups hold only
-// their HDR headroom. The Look group reads "<Method> Look", without the look.
+// The settings panel reads "<Method> (<Look>) Settings" for a tone mapper whose looks keep
+// their own settings, Standard included, and ACES 2.0's contrast look, and "<Method> Settings"
+// for the others, Bouhon BaseCurve's three workflows sharing its name. The Look group reads
+// "<Method> Look", without the look.
 void TestOperatorGroupLabel()
 {
     TestPage toneMapping(BuildGlobalToneMappingPage);
@@ -96,12 +96,12 @@ void TestOperatorGroupLabel()
         "ACES 2.0 (Contrast) Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::gt7, AgxLook::standard) == "GT7 Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::standard) == "OpenDRT (Standard) Settings");
-    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::spektrafilm, AgxLook::standard) == "HDR");
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::spektrafilm, AgxLook::standard) == "spektrafilm Settings");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::sigmoid, AgxLook::standard) == "Sigmoid (Standard) Settings");
-    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::flim, AgxLook::standard) == "HDR");
+    FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::flim, AgxLook::standard) == "flim (Standard) Settings");
     for (const auto algorithm : {ProductionToneMapperAlgorithm::kinematic, ProductionToneMapperAlgorithm::dynamic,
              ProductionToneMapperAlgorithm::cinematicDrt})
-        FO4HDR_CHECK(label(algorithm, AgxLook::standard) == "HDR" &&
+        FO4HDR_CHECK(label(algorithm, AgxLook::standard) == "Bouhon BaseCurve Settings" &&
             label(algorithm, AgxLook::standard, "tone-mapper-look") == "Bouhon BaseCurve Look");
     toneMapping.draft.toneMapperParameters.openDrtLook = OpenDrtLook::umbra;
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::punchy) ==
@@ -144,14 +144,17 @@ void TestLookGroups()
     FO4HDR_CHECK(std::ranges::find(settings, "agx-punchy-shadow-lift") != settings.end());
     FO4HDR_CHECK(std::ranges::none_of(settings,
         [](const std::string& id) { return id.ends_with("look-intensity"); }));
-    // The Look group shares Master's panel under its own heading; the settings group has its own.
+    // The Look group is a subsection on Master's panel, and every tone mapper's sections are
+    // subsections on the settings group's, which closes the page.
     const auto& groups = toneMapping.built.page.groups;
     const auto index = [&groups](std::string_view id) {
         return static_cast<std::size_t>(std::ranges::find(groups, id, &dmui::SettingGroup::id) - groups.begin());
     };
     FO4HDR_CHECK(index("tone-mapper-look") == index("master") + 1);
+    FO4HDR_CHECK(index("tone-mapper-settings") == index("master") + 2);
     FO4HDR_CHECK(PanelGroupCount(toneMapping.built, index("master")) == 2U);
-    FO4HDR_CHECK(PanelGroupCount(toneMapping.built, index("tone-mapper-settings")) == 1U);
+    FO4HDR_CHECK(PanelGroupCount(toneMapping.built, index("tone-mapper-settings")) ==
+        groups.size() - index("tone-mapper-settings"));
 }
 
 // Method's description adds, below its own and a line with the host's
@@ -520,7 +523,7 @@ const std::array<FlimSection, 6> kFlimSections{{
     return ids;
 }
 
-// The settings group, which reads HDR, holds only the HDR Headroom rows, in HDR only; its
+// The settings group holds only the HDR Headroom rows, in HDR only; its
 // slider steps by 0.1 and, with Auto HDR Headroom on by default, is greyed and shows the
 // display's headroom.
 void CheckFlimSettingsGroup(TestPage& toneMapping, bool sdr)
@@ -543,7 +546,7 @@ void CheckFlimSettingsGroup(TestPage& toneMapping, bool sdr)
     FO4HDR_CHECK(slider.quantization.has_value() && slider.quantization->interval == 0.1);
 }
 
-// Both profiles list flim and its three looks. While flim is selected its HDR group and
+// Both profiles list flim and its three looks. While flim is selected its settings group and
 // six sections show the selected look's rows, Pre-Formation and Extended Gamut collapsed,
 // every slider free.
 void TestFlimRows()
@@ -570,7 +573,7 @@ void TestFlimRows()
         FO4HDR_CHECK(toneMapping.RowIds("flim-print") == PrefixedIds("flim-silver-", kFlimSections[3].suffixes));
         auto& page = toneMapping.built.page;
         page.prepareView(page);
-        FO4HDR_CHECK(toneMapping.Group("tone-mapper-settings").label == "HDR");
+        FO4HDR_CHECK(toneMapping.Group("tone-mapper-settings").label == "flim (Silver) Settings");
         if (sdr) continue;
         // Each look keeps its own Auto HDR Headroom: Standard's is off, Silver's
         // greys its row.
@@ -834,9 +837,9 @@ void TestSigmoidResetAll()
     }
 }
 
-// Global Tone Mapping's Look section Reset restores the selected tone mapper's look, its Look
-// Intensity and spektrafilm's Film. The Master section Reset leaves the look and restores
-// every row it showed at the press, also those its Method reset hides: in SDR, the
+// Global Tone Mapping's Look subsection Reset restores the selected tone mapper's look, its
+// Look Intensity and spektrafilm's Film. Master's panel Reset restores every row its panel
+// showed at the press, the look included, also those its Method reset hides: in SDR, the
 // selected tone mapper's Weather Response.
 void TestToneMappingSectionResets()
 {
@@ -852,9 +855,9 @@ void TestToneMappingSectionResets()
     FO4HDR_CHECK(parameters.agxLook == AgxLook::standard &&
         parameters.agxLooks[punchy].lookIntensity == defaults.toneMapperParameters.agxLooks[punchy].lookIntensity);
     parameters.agxLook = AgxLook::punchy;
-    hdr.PressReset("master");
+    hdr.PressPanelReset("master");
     FO4HDR_CHECK(hdr.draft.productionAlgorithm == defaults.productionAlgorithm);
-    FO4HDR_CHECK(parameters.agxLook == AgxLook::punchy);
+    FO4HDR_CHECK(parameters.agxLook == AgxLook::standard);
     hdr.draft.productionAlgorithm = spektrafilm;
     parameters.spektrafilm.film = SpektrafilmFilm::kodakVision3_500t;
     hdr.PressReset("tone-mapper-look");
@@ -863,7 +866,7 @@ void TestToneMappingSectionResets()
     TestPage sdr(BuildGlobalToneMappingPage, true);
     sdr.draft.productionAlgorithm = agX;
     OperatorWeatherResponse(sdr.draft, agX) = false;
-    sdr.PressReset("master");
+    sdr.PressPanelReset("master");
     FO4HDR_CHECK(sdr.draft.productionAlgorithm == gt7 && OperatorWeatherResponse(sdr.draft, agX));
 }
 

@@ -100,15 +100,14 @@ struct DcfSection
 {
     const char* group;
     const char* label;
-    const char* icon;
     bool expanded;
     std::span<const DcfControl> controls;
 };
 
 constexpr std::array<DcfSection, 3> kDcfSections{{
-    {"3dcf-tone", "Tone", "circle", true, kToneControls},
-    {"3dcf-colors", "Colors", "drop-simple", true, kColorsControls},
-    {"3dcf-gamut", "Gamut", "triangle", false, kGamutControls}}};
+    {"3dcf-tone", "Tone", true, kToneControls},
+    {"3dcf-colors", "Colors", true, kColorsControls},
+    {"3dcf-gamut", "Gamut", false, kGamutControls}}};
 
 // A row shown while 3DCF is selected; Look Intensity, upstream's look opacity, greyed at
 // Neutral and Monochrome, which have no look to blend.
@@ -136,7 +135,7 @@ void AddDcfSections(SettingsPageBuilder& page)
 {
     for (const auto& section : kDcfSections)
     {
-        page.Group(section.group, section.label, section.icon, section.expanded);
+        page.Subsection(section.group, section.label, section.expanded);
         for (const auto& control : section.controls) AddRow(page, control);
     }
     // The final step ends Gamut, upstream's gamut section.
