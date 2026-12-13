@@ -195,6 +195,13 @@ bool CachedDisplayMatches(HMONITOR monitor, bool factoryCurrent) noexcept
         g_displayCapabilities.known;
 }
 
+// Another monitor's capabilities never stand in for the window's, not even until a retry;
+// a window on no monitor keeps them like any other failed read.
+void DropOtherMonitorCapabilities(HMONITOR monitor) noexcept
+{
+    if (monitor != nullptr && monitor != g_displayDiscoveryMonitor) g_displayCapabilities = {};
+}
+
 bool RefreshDisplayFactory(bool factoryCurrent) noexcept
 {
     if (factoryCurrent) return true;
@@ -220,6 +227,7 @@ bool RefreshDisplayFactory(bool factoryCurrent) noexcept
     const auto monitor = window ? MonitorFromWindow(window, MONITOR_DEFAULTTONULL) : nullptr;
     const bool factoryCurrent = g_displayFactory && g_displayFactory->IsCurrent();
     if (CachedDisplayMatches(monitor, factoryCurrent)) return true;
+    DropOtherMonitorCapabilities(monitor);
     const auto now = GetTickCount64();
     if (now < g_displayRetryAfter) return g_displayCapabilities.known;
     const bool retry = g_displayRetryAfter != 0;
