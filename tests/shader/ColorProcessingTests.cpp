@@ -71,7 +71,7 @@ Row Draw(const GradeSite& site, const std::array<Float4, kWidth>& colors, const 
         samplers.data(), 8, &view, 1});
     context.CopyResource(output.staging.Get(), output.texture.Get());
     D3D11_MAPPED_SUBRESOURCE mapped{};
-    CheckHresult(context.Map(output.staging.Get(), 0, D3D11_MAP_READ, 0, &mapped), "Map color handling output");
+    CheckHresult(context.Map(output.staging.Get(), 0, D3D11_MAP_READ, 0, &mapped), "Map color processing output");
     const auto* values = static_cast<const Float4*>(mapped.pData);
     Row row{};
     for (std::size_t index = 0; index < kWidth; ++index)
@@ -81,7 +81,7 @@ Row Draw(const GradeSite& site, const std::array<Float4, kWidth>& colors, const 
     return row;
 }
 
-// HDR b13 for one operator at the test peak: no grade, neutral controls, Color Handling off.
+// HDR b13 for one operator at the test peak: no grade, neutral controls, Color Processing off.
 OperatorConstants SiteConstants(ProductionToneMapperAlgorithm algorithm)
 {
     using enum ProductionToneMapperAlgorithm;
@@ -118,7 +118,7 @@ OperatorConstants SiteConstants(ProductionToneMapperAlgorithm algorithm)
 
 [[nodiscard]] double Maximum(const Rgb& color) { return std::max({color[0], color[1], color[2]}); }
 
-// The colors Color Handling maps: a positive largest channel and luminance.
+// The colors Color Processing maps: a positive largest channel and luminance.
 [[nodiscard]] bool Usable(const Rgb& color) { return Maximum(color) > 0.0 && Luminance(color) > 0.0; }
 
 [[nodiscard]] bool Near(double actual, double expected, double relative)
@@ -127,13 +127,13 @@ OperatorConstants SiteConstants(ProductionToneMapperAlgorithm algorithm)
 }
 
 // The operator's response to gray at each color's level, read from the same program.
-Row GrayResponse(const GradeSite& site, const OperatorConstants& plain, ColorHandlingMethod method)
+Row GrayResponse(const GradeSite& site, const OperatorConstants& plain, ColorProcessingMethod method)
 {
     std::array<Float4, kWidth> grays{};
     for (std::size_t index = 0; index < kWidth; ++index)
     {
         const auto color = Bt2020(kColors[index]);
-        const auto level = static_cast<float>(method == ColorHandlingMethod::maxRgb ? Maximum(color) : Luminance(color));
+        const auto level = static_cast<float>(method == ColorProcessingMethod::maxRgb ? Maximum(color) : Luminance(color));
         grays[index] = {level, level, level, 1.0F};
     }
     return Draw(site, grays, plain);
@@ -163,7 +163,7 @@ struct PixelCheck
 
 // MaxRGB keeps one color's ratio to its largest channel on the gray response at that
 // channel, fading toward white by Lottes' crosstalk on the mapped maximum.
-void CheckMaxRgbPixel(const PixelCheck& pixel, const Rgb& result, const Rgb& gray, const ColorHandlingSettings& test)
+void CheckMaxRgbPixel(const PixelCheck& pixel, const Rgb& result, const Rgb& gray, const ColorProcessingSettings& test)
 {
     const auto mapped = std::clamp(Maximum(gray) / kPeak, 0.0, 1.0);
     const auto white =
@@ -179,7 +179,7 @@ void CheckMaxRgbPixel(const PixelCheck& pixel, const Rgb& result, const Rgb& gra
     }
 }
 
-void CheckMaxRgb(const Row& result, const Row& gray, const ColorHandlingSettings& test, const char* name)
+void CheckMaxRgb(const Row& result, const Row& gray, const ColorProcessingSettings& test, const char* name)
 {
     for (std::size_t index = 0; index < kWidth; ++index)
         if (Usable(Bt2020(kColors[index]))) CheckMaxRgbPixel({name, index}, result[index], gray[index], test);
@@ -222,23 +222,23 @@ void CheckBounds(const Row& result, const Row& own, const Row& gray)
         }
 }
 
-void VerifyColorHandlingMethods(const GradeSite& site, ProductionToneMapperAlgorithm algorithm, const char* name)
+void VerifyColorProcessingMethods(const GradeSite& site, ProductionToneMapperAlgorithm algorithm, const char* name)
 {
     const auto plain = SiteConstants(algorithm);
     const auto own = Draw(site, kColors, plain);
     // A selected method at zero Amount, which the lanes never send, still leaves the operator alone.
     auto zero = plain;
-    zero.colorHandlingMethod = 1U;
-    zero.colorHandlingAmount = 0.0F;
+    zero.colorProcessingMethod = 1U;
+    zero.colorProcessingAmount = 0.0F;
     FO4HDR_WARP_CHECK(Draw(site, kColors, zero) == own);
-    using enum ColorHandlingMethod;
+    using enum ColorProcessingMethod;
     // Path to White 25%, 0% and 100% on the direct path, the defaults, and 0% on the indirect one.
-    for (const auto& test : {ColorHandlingSettings{maxRgb, 100.0, 25.0, 1.0}, ColorHandlingSettings{maxRgb, 100.0, 0.0, 1.0},
-             ColorHandlingSettings{maxRgb, 100.0, 100.0, 1.0}, ColorHandlingSettings{maxRgb},
-             ColorHandlingSettings{maxRgb, 100.0, 0.0}, ColorHandlingSettings{evils}, ColorHandlingSettings{lpm}})
+    for (const auto& test : {ColorProcessingSettings{maxRgb, 100.0, 25.0, 1.0}, ColorProcessingSettings{maxRgb, 100.0, 0.0, 1.0},
+             ColorProcessingSettings{maxRgb, 100.0, 100.0, 1.0}, ColorProcessingSettings{maxRgb},
+             ColorProcessingSettings{maxRgb, 100.0, 0.0}, ColorProcessingSettings{evils}, ColorProcessingSettings{lpm}})
     {
         auto constants = plain;
-        SetColorHandlingLanes(test, constants);
+        SetColorProcessingLanes(test, constants);
         const auto result = Draw(site, kColors, constants);
         const auto gray = GrayResponse(site, plain, test.method);
         if (test.method == maxRgb) CheckMaxRgb(result, gray, test, name);
@@ -247,7 +247,7 @@ void VerifyColorHandlingMethods(const GradeSite& site, ProductionToneMapperAlgor
         // Half the Amount lands halfway between the operator's own color and the method's.
         auto half = test;
         half.amountPercent = 50.0;
-        SetColorHandlingLanes(half, constants);
+        SetColorProcessingLanes(half, constants);
         const auto blended = Draw(site, kColors, constants);
         for (std::size_t index = 0; index < kWidth; ++index)
             for (std::size_t channel = 0; channel < 3; ++channel)
@@ -256,12 +256,12 @@ void VerifyColorHandlingMethods(const GradeSite& site, ProductionToneMapperAlgor
     }
 }
 
-// The program's result with one Color Handling setting.
+// The program's result with one Color Processing setting.
 Row DrawWith(const GradeSite& site, const std::array<Float4, kWidth>& colors, const OperatorConstants& plain,
-    const ColorHandlingSettings& colorHandling)
+    const ColorProcessingSettings& colorProcessing)
 {
     auto constants = plain;
-    SetColorHandlingLanes(colorHandling, constants);
+    SetColorProcessingLanes(colorProcessing, constants);
     return Draw(site, colors, constants);
 }
 
@@ -271,7 +271,7 @@ Row DrawWith(const GradeSite& site, const std::array<Float4, kWidth>& colors, co
 // the crosstalk's ratios matter, and equal ones walk straight to white as EVILS does.
 void VerifyLpmCrosstalk(const GradeSite& site, ProductionToneMapperAlgorithm algorithm)
 {
-    using enum ColorHandlingMethod;
+    using enum ColorProcessingMethod;
     const auto plain = SiteConstants(algorithm);
     std::array<Float4, kWidth> reds{};
     for (std::size_t index = 0; index < kWidth; ++index)
@@ -292,7 +292,7 @@ void VerifyLpmCrosstalk(const GradeSite& site, ProductionToneMapperAlgorithm alg
 
 }  // namespace
 
-void VerifyColorHandlingSites(Device& device)
+void VerifyColorProcessingSites(Device& device)
 {
     auto& gpu = *device.device.Get();
     const auto vertexShader = CreateVertexShader(gpu, generated::test::kFullscreenVs);
@@ -308,9 +308,9 @@ void VerifyColorHandlingSites(Device& device)
         const auto* name = names[static_cast<std::size_t>(algorithm)];
         const GradeSite lutSite{device, vertexShader.Get(), lut.Get(), pointSampler.Get(), lutSampler.Get(),
             table.srv.Get()};
-        VerifyColorHandlingMethods(lutSite, algorithm, name);
+        VerifyColorProcessingMethods(lutSite, algorithm, name);
         VerifyLpmCrosstalk(lutSite, algorithm);
-        VerifyColorHandlingMethods({device, vertexShader.Get(), affine.Get(), pointSampler.Get(), lutSampler.Get(),
+        VerifyColorProcessingMethods({device, vertexShader.Get(), affine.Get(), pointSampler.Get(), lutSampler.Get(),
             table.srv.Get()}, algorithm, name);
     }
     CheckDebugMessages(device);

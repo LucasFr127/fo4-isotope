@@ -108,23 +108,23 @@ struct alignas(16) OperatorConstants
     // The base curve workflows' per-pixel constants, with Kinematic's and Dynamic's HDR
     // tone scale and Cinematic DRT's HDR gain table, while one is the operator.
     BasecurveShaderConstants basecurve{};
-    // c203: Color Handling's method, Amount 0 to 1, Path to White's crosstalk exponent, and
+    // c203: Color Processing's method, Amount 0 to 1, Path to White's crosstalk exponent, and
     // 1 while Path to White is at 0%, where it fades nothing.
-    std::uint32_t colorHandlingMethod{};
-    float colorHandlingAmount{1.0F};
-    float colorHandlingCrosstalk{1.0F};
-    std::uint32_t colorHandlingPathToWhiteOff{};
+    std::uint32_t colorProcessingMethod{};
+    float colorProcessingAmount{1.0F};
+    float colorProcessingCrosstalk{1.0F};
+    std::uint32_t colorProcessingPathToWhiteOff{};
     // c204: MaxRGB's Cross Saturation, 1 for Lottes' direct path, and LPM's crosstalk.
-    float colorHandlingCrossSaturation{1.0F};
-    std::array<float, 3> colorHandlingLpmCrosstalk{1.0F, 0.5F, 1.0F / 32.0F};
+    float colorProcessingCrossSaturation{1.0F};
+    std::array<float, 3> colorProcessingLpmCrosstalk{1.0F, 0.5F, 1.0F / 32.0F};
     // c205: Distance Blur Strength less 100%, as a fraction, which the distance-blur
     // replacement scales its blend by; 0, as in a zero buffer, keeps the game's own.
     float distanceBlurChange{};
     std::array<float, 3> distanceBlurReserved{};
 };
 static_assert(sizeof(OperatorConstants) == 3296);
-static_assert(offsetof(OperatorConstants, colorHandlingMethod) == 3248);
-static_assert(offsetof(OperatorConstants, colorHandlingCrossSaturation) == 3264);
+static_assert(offsetof(OperatorConstants, colorProcessingMethod) == 3248);
+static_assert(offsetof(OperatorConstants, colorProcessingCrossSaturation) == 3264);
 static_assert(offsetof(OperatorConstants, distanceBlurChange) == 3280);
 static_assert(offsetof(OperatorConstants, bloomStrength) == 32);
 static_assert(offsetof(OperatorConstants, shadowsEv) == 48);
@@ -243,17 +243,17 @@ static_assert(static_cast<std::uint32_t>(ColorGradingCurve::srgb) == 1U);
         ApplyBasecurveLanes(values, sdr, settings) && ApplyDcfLanes(values, sdr, settings);
 }
 
-// Color Handling's lanes; with Tone Mapper or a zero Amount the shaders skip it.
-inline void SetColorHandlingLanes(const ColorHandlingSettings& colorHandling, OperatorConstants& settings) noexcept
+// Color Processing's lanes; with Tone Mapper or a zero Amount the shaders skip it.
+inline void SetColorProcessingLanes(const ColorProcessingSettings& colorProcessing, OperatorConstants& settings) noexcept
 {
-    settings.colorHandlingMethod = static_cast<std::uint32_t>(
-        ColorHandlingActive(colorHandling) ? colorHandling.method : ColorHandlingMethod::toneMapper);
-    settings.colorHandlingAmount = static_cast<float>(colorHandling.amountPercent / 100.0);
-    settings.colorHandlingCrosstalk = static_cast<float>(PathToWhiteExponent(colorHandling.pathToWhitePercent));
-    settings.colorHandlingPathToWhiteOff = colorHandling.pathToWhitePercent <= 0.0 ? 1U : 0U;
-    settings.colorHandlingCrossSaturation = static_cast<float>(colorHandling.crossSaturation);
-    settings.colorHandlingLpmCrosstalk = {static_cast<float>(colorHandling.crosstalkRed),
-        static_cast<float>(colorHandling.crosstalkGreen), static_cast<float>(colorHandling.crosstalkBlue)};
+    settings.colorProcessingMethod = static_cast<std::uint32_t>(
+        ColorProcessingActive(colorProcessing) ? colorProcessing.method : ColorProcessingMethod::toneMapper);
+    settings.colorProcessingAmount = static_cast<float>(colorProcessing.amountPercent / 100.0);
+    settings.colorProcessingCrosstalk = static_cast<float>(PathToWhiteExponent(colorProcessing.pathToWhitePercent));
+    settings.colorProcessingPathToWhiteOff = colorProcessing.pathToWhitePercent <= 0.0 ? 1U : 0U;
+    settings.colorProcessingCrossSaturation = static_cast<float>(colorProcessing.crossSaturation);
+    settings.colorProcessingLpmCrosstalk = {static_cast<float>(colorProcessing.crosstalkRed),
+        static_cast<float>(colorProcessing.crosstalkGreen), static_cast<float>(colorProcessing.crosstalkBlue)};
 }
 
 } // namespace fo4hdr

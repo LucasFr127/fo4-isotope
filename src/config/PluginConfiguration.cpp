@@ -257,8 +257,8 @@ enum class SettingField : std::size_t
     dcfPreserveColor,
     dcfWeatherResponse,
     dithering,
-    colorHandlingMethod,
-    colorHandlingAmount,
+    colorProcessingMethod,
+    colorProcessingAmount,
     pathToWhite,
     crossSaturation,
     crosstalkRed,
@@ -758,23 +758,23 @@ constexpr SettingKey kSettingKeys[]{
     {"3DCF", "PreserveColor", SettingField::dcfPreserveColor, SettingProfile::shared,
         "# PreserveColor: 0 or 1, as [BouhonBaseCurve]'s."},
     {"3DCF", "AutomaticWeatherResponse", SettingField::dcfWeatherResponse, SettingProfile::sdr},
-    {"ColorHandling", "Method", SettingField::colorHandlingMethod, SettingProfile::shared,
-        "# Color Handling: ToneMapper keeps the tone mapper's own color; EVILS, LPM or MaxRGB\n"
+    {"ColorProcessing", "Method", SettingField::colorProcessingMethod, SettingProfile::shared,
+        "# Color Processing: ToneMapper keeps the tone mapper's own color; EVILS, LPM or MaxRGB\n"
         "# tone map each color's brightness and keep its hue. SDR's Vanilla keeps its own."},
-    {"ColorHandling", "Amount", SettingField::colorHandlingAmount, SettingProfile::shared,
+    {"ColorProcessing", "Amount", SettingField::colorProcessingAmount, SettingProfile::shared,
         "# Amount: 0 to 100 percent, the strength of the method; 0 keeps the tone mapper's color."},
-    {"ColorHandling", "PathToWhite", SettingField::pathToWhite, SettingProfile::shared,
+    {"ColorProcessing", "PathToWhite", SettingField::pathToWhite, SettingProfile::shared,
         "# Path to White, MaxRGB only: 0 to 100 percent, how early bright colors fade to white;\n"
         "# 0 never fades them."},
-    {"ColorHandling", "CrossSaturation", SettingField::crossSaturation, SettingProfile::shared,
+    {"ColorProcessing", "CrossSaturation", SettingField::crossSaturation, SettingProfile::shared,
         "# Cross Saturation, MaxRGB only: 1 to 32, saturation kept on the path to white by\n"
         "# raising each color's brighter channels first; 1 fades straight to white."},
-    {"ColorHandling", "CrosstalkRed", SettingField::crosstalkRed, SettingProfile::shared,
+    {"ColorProcessing", "CrosstalkRed", SettingField::crosstalkRed, SettingProfile::shared,
         "# Crosstalk, LPM only: CrosstalkRed, CrosstalkGreen and CrosstalkBlue, 0.0078125 to 1,\n"
         "# each channel's share of the white added to too-bright colors. Only their ratios\n"
         "# matter; equal values fade straight to white, as EVILS does."},
-    {"ColorHandling", "CrosstalkGreen", SettingField::crosstalkGreen, SettingProfile::shared},
-    {"ColorHandling", "CrosstalkBlue", SettingField::crosstalkBlue, SettingProfile::shared},
+    {"ColorProcessing", "CrosstalkGreen", SettingField::crosstalkGreen, SettingProfile::shared},
+    {"ColorProcessing", "CrosstalkBlue", SettingField::crosstalkBlue, SettingProfile::shared},
     {"LocalToneMapping", "Enabled", SettingField::localToneMappingEnabled, SettingProfile::shared,
         "# Local Tone Mapping: 0 or 1, exposure fusion before the tone mapper. ShadowExposure and\n"
         "# HighlightExposure: 0 to 4 EV; MiddleGrayOffsetEV: -2 to 2 EV; ShadowThreshold and\n"
@@ -997,7 +997,7 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrFlimSilver", "flimSilver"},
     SdrProfileSection{"SdrBouhonBaseCurve", "BouhonBaseCurve"},
     SdrProfileSection{"Sdr3DCF", "3DCF"},
-    SdrProfileSection{"SdrColorHandling", "ColorHandling"},
+    SdrProfileSection{"SdrColorProcessing", "ColorProcessing"},
     SdrProfileSection{"SdrLocalToneMapping", "LocalToneMapping"},
     SdrProfileSection{"SdrImage", "Image"},
     SdrProfileSection{"SdrPerHue", "PerHue"},
@@ -1237,26 +1237,25 @@ constexpr EffectsField kEffectsFields[]{
     {SettingField::distanceBlurStrength, &HdrSettings::distanceBlurStrengthPercent},
 };
 
-// Color Handling's sliders.
-struct ColorHandlingField { SettingField key; double ColorHandlingSettings::* value; };
-constexpr ColorHandlingField kColorHandlingFields[]{
-    {SettingField::colorHandlingAmount, &ColorHandlingSettings::amountPercent},
-    {SettingField::pathToWhite, &ColorHandlingSettings::pathToWhitePercent},
-    {SettingField::crossSaturation, &ColorHandlingSettings::crossSaturation},
-    {SettingField::crosstalkRed, &ColorHandlingSettings::crosstalkRed},
-    {SettingField::crosstalkGreen, &ColorHandlingSettings::crosstalkGreen},
-    {SettingField::crosstalkBlue, &ColorHandlingSettings::crosstalkBlue},
+struct ColorProcessingField { SettingField key; double ColorProcessingSettings::* value; };
+constexpr ColorProcessingField kColorProcessingFields[]{
+    {SettingField::colorProcessingAmount, &ColorProcessingSettings::amountPercent},
+    {SettingField::pathToWhite, &ColorProcessingSettings::pathToWhitePercent},
+    {SettingField::crossSaturation, &ColorProcessingSettings::crossSaturation},
+    {SettingField::crosstalkRed, &ColorProcessingSettings::crosstalkRed},
+    {SettingField::crosstalkGreen, &ColorProcessingSettings::crosstalkGreen},
+    {SettingField::crosstalkBlue, &ColorProcessingSettings::crosstalkBlue},
 };
 
 // The Colors page's saturations, Color Boost, Density, Split Tone and Color Balance,
-// Local Tone Mapping's and Color Handling's sliders, and the [Effects] section's.
+// Local Tone Mapping's and Color Processing's sliders, and the [Effects] section's.
 [[nodiscard]] double* ColorNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
     auto& split = configuration.splitTone;
     auto& [red, green, blue] = configuration.colorBalance;
     struct Target { SettingField key; double* value; };
-    const auto handling = std::ranges::find(kColorHandlingFields, key, &ColorHandlingField::key);
-    if (handling != std::end(kColorHandlingFields)) return &(configuration.colorHandling.*handling->value);
+    const auto handling = std::ranges::find(kColorProcessingFields, key, &ColorProcessingField::key);
+    if (handling != std::end(kColorProcessingFields)) return &(configuration.colorProcessing.*handling->value);
     const auto local = std::ranges::find(kLocalToneMappingFields, key, &LocalToneMappingField::key);
     if (local != std::end(kLocalToneMappingFields)) return &(configuration.localToneMapping.*local->value);
     const auto effect = std::ranges::find(kEffectsFields, key, &EffectsField::key);
@@ -1544,7 +1543,7 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::localToneMappingShadowThreshold, {0.0, kMaximumLocalToneMappingThresholdEv}},
     {SettingField::localToneMappingHighlightThreshold, {0.0, kMaximumLocalToneMappingThresholdEv}},
     {SettingField::localToneMappingRegionalContrast, {0.0, 100.0}},
-    {SettingField::colorHandlingAmount, {0.0, 100.0}},
+    {SettingField::colorProcessingAmount, {0.0, 100.0}},
     {SettingField::pathToWhite, {0.0, 100.0}},
     {SettingField::crossSaturation, {kMinimumCrossSaturation, kMaximumCrossSaturation}},
     {SettingField::crosstalkRed, {kMinimumLpmCrosstalk, 1.0}},
@@ -1811,10 +1810,10 @@ struct AppliedValue
 
 // 3DCF's looks start with the base curve's, under the same tokens.
 static_assert(std::ranges::equal(kBasecurveLookIds, kDcfLookIds | std::views::take(kBasecurveLookCount)));
-// Color Handling's method tokens, in method order.
-constexpr std::array<std::string_view, kColorHandlingMethodCount> kColorHandlingMethodIds{"ToneMapper", "MaxRGB", "EVILS", "LPM"};
+// Color Processing's method tokens, in method order.
+constexpr std::array<std::string_view, kColorProcessingMethodCount> kColorProcessingMethodIds{"ToneMapper", "MaxRGB", "EVILS", "LPM"};
 
-// A spektrafilm stock, a look or a color handling method, by its id, in any case.
+// A spektrafilm stock, a look or a color processing method, by its id, in any case.
 template <typename Stock, std::size_t Count>
 [[nodiscard]] bool ParseStock(
     std::string_view text, const std::array<std::string_view, Count>& ids, Stock& target) noexcept
@@ -1912,7 +1911,7 @@ template <typename Stock, std::size_t Count>
     if (key.field == SettingField::basecurveLook)
         return {.accepted = ParseStock(text, kBasecurveLookIds, parameters.baseCurve.look)};
     if (key.field == SettingField::dcfLook) return {.accepted = ParseStock(text, kDcfLookIds, parameters.dcf.look)};
-    if (key.field == SettingField::colorHandlingMethod) return {.accepted = ParseStock(text, kColorHandlingMethodIds, profile.colorHandling.method)};
+    if (key.field == SettingField::colorProcessingMethod) return {.accepted = ParseStock(text, kColorProcessingMethodIds, profile.colorProcessing.method)};
     if (const auto named = ApplyNamedValue(stored, key, sdr, text)) return *named;
     return {.accepted = ApplyFlag(stored, key, sdr, text)};
 }
@@ -1945,8 +1944,8 @@ template <typename Stock, std::size_t Count>
     if (key.field == SettingField::basecurveLook)
         return std::string(kBasecurveLookIds[static_cast<std::size_t>(parameters.baseCurve.look)]);
     if (key.field == SettingField::dcfLook) return std::string(kDcfLookIds[static_cast<std::size_t>(parameters.dcf.look)]);
-    if (key.field == SettingField::colorHandlingMethod)
-        return std::string(kColorHandlingMethodIds[static_cast<std::size_t>(profile.colorHandling.method)]);
+    if (key.field == SettingField::colorProcessingMethod)
+        return std::string(kColorProcessingMethodIds[static_cast<std::size_t>(profile.colorProcessing.method)]);
     if (const auto named = FormatNamedValue(stored, key, sdr)) return std::string(*named);
     return FormatFlag(stored, key, sdr);
 }

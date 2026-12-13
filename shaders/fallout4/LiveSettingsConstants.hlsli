@@ -3,7 +3,7 @@
 #define FO4HDR_LIVE_SETTINGS_CONSTANTS_HLSLI
 
 #include "../tonemap/BasecurveConstants.hlsli"
-#include "../tonemap/ColorHandlingConstants.hlsli"
+#include "../tonemap/ColorProcessingConstants.hlsli"
 #include "../tonemap/DcfConstants.hlsli"
 #include "../tonemap/FlimConstants.hlsli"
 #include "../tonemap/SigmoidConstants.hlsli"
@@ -131,9 +131,9 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     // table.
     Fo4HdrBasecurveConstants Fo4HdrBasecurve;
 
-    // c203-c204: Color Handling, its Amount, MaxRGB's Path to White and Cross Saturation, and
+    // c203-c204: Color Processing, its Amount, MaxRGB's Path to White and Cross Saturation, and
     // LPM's crosstalk.
-    Fo4HdrColorHandlingConstants Fo4HdrColorHandling;
+    Fo4HdrColorProcessingConstants Fo4HdrColorProcessing;
 
     // c205: Distance Blur Strength less 100%, as a fraction; 0 keeps the game's blend.
     float Fo4HdrDistanceBlurChange;

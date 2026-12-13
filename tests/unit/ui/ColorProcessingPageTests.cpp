@@ -12,32 +12,32 @@
 namespace fo4hdr::tests {
 namespace {
 
-using enum ColorHandlingMethod;
+using enum ColorProcessingMethod;
 
 // One profile's page with GT7: Master holds Method, and the method's own group, named after
 // it, holds Amount once a method replaces the tone mapper's color, Path to White and Cross
 // Saturation only for MaxRGB and the crosstalk only for LPM; Reset all restores every row.
-void CheckColorHandlingRows(bool sdr)
+void CheckColorProcessingRows(bool sdr)
 {
-    TestPage page(BuildColorHandlingPage, sdr);
+    TestPage page(BuildColorProcessingPage, sdr);
     page.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
-    const auto settings = [&page](ColorHandlingMethod method, std::string_view label) {
-        page.draft.colorHandling.method = method;
+    const auto settings = [&page](ColorProcessingMethod method, std::string_view label) {
+        page.draft.colorProcessing.method = method;
         auto& view = page.built.page;
         view.prepareView(view);
-        FO4HDR_CHECK((page.RowIds("master") == Ids{"color-handling-method"}));
+        FO4HDR_CHECK((page.RowIds("master") == Ids{"color-processing-method"}));
         FO4HDR_CHECK(page.Group("method-settings").label == label);
         return page.RowIds("method-settings");
     };
     FO4HDR_CHECK(settings(toneMapper, "Tone Mapper Settings").empty() && page.RowIds("status").empty());
-    FO4HDR_CHECK((settings(evils, "EVILS Settings") == Ids{"color-handling-amount"}));
+    FO4HDR_CHECK((settings(evils, "EVILS Settings") == Ids{"color-processing-amount"}));
     FO4HDR_CHECK((settings(maxRgb, "MaxRGB Settings") ==
-        Ids{"color-handling-amount", "path-to-white", "cross-saturation"}));
+        Ids{"color-processing-amount", "path-to-white", "cross-saturation"}));
     FO4HDR_CHECK((settings(lpm, "LPM Settings") ==
-        Ids{"color-handling-amount", "crosstalk-red", "crosstalk-green", "crosstalk-blue"}));
-    page.draft.colorHandling = {lpm, 40.0, 70.0, 2.0, 0.5, 0.25, 1.0};
+        Ids{"color-processing-amount", "crosstalk-red", "crosstalk-green", "crosstalk-blue"}));
+    page.draft.colorProcessing = {lpm, 40.0, 70.0, 2.0, 0.5, 0.25, 1.0};
     page.ResetAll();
-    FO4HDR_CHECK(page.draft.colorHandling == ColorHandlingSettings{});
+    FO4HDR_CHECK(page.draft.colorProcessing == ColorProcessingSettings{});
 }
 
 // Method lists Tone Mapper first and the methods alphabetically. Its description adds,
@@ -45,9 +45,9 @@ void CheckColorHandlingRows(bool sdr)
 // MaxRGB's ends at SDR white in SDR, where there is no peak.
 void CheckMethodOptions(bool sdr)
 {
-    TestPage page(BuildColorHandlingPage, sdr);
+    TestPage page(BuildColorProcessingPage, sdr);
     page.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
-    const auto& method = page.Row("color-handling-method");
+    const auto& method = page.Row("color-processing-method");
     const std::string row = "How tone-mapped colors keep their saturation and hue.\n\xEE\x88\x84\n";
     Ids labels;
     for (const auto& option : std::get<dmui::ChoiceSettingControl>(method.control).options)
@@ -66,36 +66,36 @@ void CheckMethodNote(bool sdr)
     TestPage global(BuildGlobalToneMappingPage, sdr);
     global.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
     FO4HDR_CHECK(!global.Noted("method"));
-    global.draft.colorHandling = {maxRgb, 40.0};
+    global.draft.colorProcessing = {maxRgb, 40.0};
     FO4HDR_CHECK(global.Noted("method"));
     const auto note = global.Row("method").resolveFeedback();
-    FO4HDR_CHECK(note && note->message == "Color Handling uses MaxRGB at 40%.");
-    global.draft.colorHandling.amountPercent = 0.0;
+    FO4HDR_CHECK(note && note->message == "Color Processing uses MaxRGB at 40%.");
+    global.draft.colorProcessing.amountPercent = 0.0;
     FO4HDR_CHECK(!global.Noted("method"));
 }
 
 }  // namespace
 
-// Color Handling's page in both profiles; SDR's Vanilla hides its rows, says why, and
+// Color Processing's page in both profiles; SDR's Vanilla hides its rows, says why, and
 // leaves Method without a note.
-void TestColorHandlingPage()
+void TestColorProcessingPage()
 {
     for (const bool sdr : {false, true})
     {
-        CheckColorHandlingRows(sdr);
+        CheckColorProcessingRows(sdr);
         CheckMethodOptions(sdr);
         CheckMethodNote(sdr);
     }
     {
-        TestPage vanilla(BuildColorHandlingPage, true);
+        TestPage vanilla(BuildColorProcessingPage, true);
         vanilla.draft.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-        vanilla.draft.colorHandling.method = maxRgb;
+        vanilla.draft.colorProcessing.method = maxRgb;
         FO4HDR_CHECK(vanilla.RowIds("master").empty() && vanilla.RowIds("method-settings").empty() &&
             (vanilla.RowIds("status") == Ids{"status-messages"}));
     }
     TestPage global(BuildGlobalToneMappingPage, true);
     global.draft.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-    global.draft.colorHandling.method = maxRgb;
+    global.draft.colorProcessing.method = maxRgb;
     FO4HDR_CHECK(!global.Noted("method"));
 }
 

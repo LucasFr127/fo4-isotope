@@ -268,21 +268,21 @@ struct ToneMapConstants
     fo4hdr::DcfShaderConstants dcf{};
     // The base curve workflows' (modes 8-10).
     fo4hdr::BasecurveShaderConstants basecurve{};
-    // Color Handling's method, its Amount, Path to White's exponent and its off switch (c203).
-    std::uint32_t colorHandlingMethod{};
-    float colorHandlingAmount{1.0F};
-    float colorHandlingCrosstalk{1.0F};
-    std::uint32_t colorHandlingPathToWhiteOff{};
+    // Color Processing's method, its Amount, Path to White's exponent and its off switch (c203).
+    std::uint32_t colorProcessingMethod{};
+    float colorProcessingAmount{1.0F};
+    float colorProcessingCrosstalk{1.0F};
+    std::uint32_t colorProcessingPathToWhiteOff{};
     // MaxRGB's Cross Saturation and LPM's crosstalk (c204).
-    float colorHandlingCrossSaturation{1.0F};
-    std::array<float, 3> colorHandlingLpmCrosstalk{1.0F, 0.5F, 1.0F / 32.0F};
+    float colorProcessingCrossSaturation{1.0F};
+    std::array<float, 3> colorProcessingLpmCrosstalk{1.0F, 0.5F, 1.0F / 32.0F};
     // Distance Blur Strength less 100%, as a fraction (c205).
     float distanceBlurChange{};
     std::array<float, 3> distanceBlurReserved{};
 };
 static_assert(sizeof(ToneMapConstants) == 3296);
-static_assert(offsetof(ToneMapConstants, colorHandlingMethod) == 3248);
-static_assert(offsetof(ToneMapConstants, colorHandlingCrossSaturation) == 3264);
+static_assert(offsetof(ToneMapConstants, colorProcessingMethod) == 3248);
+static_assert(offsetof(ToneMapConstants, colorProcessingCrossSaturation) == 3264);
 static_assert(offsetof(ToneMapConstants, distanceBlurChange) == 3280);
 static_assert(offsetof(ToneMapConstants, dcf) == 1856);
 static_assert(offsetof(ToneMapConstants, basecurve) == 1984);

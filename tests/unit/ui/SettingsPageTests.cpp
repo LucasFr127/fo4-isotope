@@ -734,7 +734,7 @@ void TestToneMappingResetAll()
     TestPage hdr(BuildGlobalToneMappingPage);
     auto& parameters = hdr.draft.toneMapperParameters;
     hdr.draft.productionAlgorithm = ProductionToneMapperAlgorithm::agX;
-    hdr.draft.colorHandling.method = ColorHandlingMethod::maxRgb;
+    hdr.draft.colorProcessing.method = ColorProcessingMethod::maxRgb;
     parameters.agxLook = AgxLook::punchy;
     parameters.agxContrast = 2.6;
     parameters.agxLooks[AgxLookSlot(AgxLook::punchy)].contrast = 2.3;
@@ -743,7 +743,7 @@ void TestToneMappingResetAll()
     FO4HDR_CHECK(hdr.ResetAllEnabled());
     hdr.ResetAll();
     FO4HDR_CHECK(hdr.draft.productionAlgorithm == ProductionToneMapperAlgorithm::agX);
-    FO4HDR_CHECK(hdr.draft.colorHandling.method == ColorHandlingMethod::maxRgb);
+    FO4HDR_CHECK(hdr.draft.colorProcessing.method == ColorProcessingMethod::maxRgb);
     FO4HDR_CHECK(parameters.agxLook == AgxLook::standard);
     FO4HDR_CHECK(parameters.agxContrast == defaults.toneMapperParameters.agxContrast);
     FO4HDR_CHECK((parameters.agxLooks == defaults.toneMapperParameters.agxLooks));

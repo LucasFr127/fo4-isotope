@@ -721,7 +721,7 @@ HdrSettingsValidationError ValidateToneMappers(
     };
     if (!std::ranges::all_of(algorithms, validParameters))
         return HdrSettingsValidationError::toneMapperParametersOutOfRange;
-    if (!ValidColorHandlingSettings(settings.colorHandling)) return HdrSettingsValidationError::colorHandlingOutOfRange;
+    if (!ValidColorProcessingSettings(settings.colorProcessing)) return HdrSettingsValidationError::colorProcessingOutOfRange;
     return ValidateColorGrading(settings);
 }
 

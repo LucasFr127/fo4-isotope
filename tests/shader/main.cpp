@@ -39,7 +39,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "direct-presentation",
     "output-dither",
     "store-dither",
-    "color-handling",
+    "color-processing",
     "game-depth-of-field",
     "scoped-pixel-binding-restoration",
     "shipping-pixel-shaders",
@@ -168,7 +168,7 @@ struct ShippingShaderRun
         RunSection(options.filter, "shared-ui-composition", [&] { VerifySharedUiComposition(device); });
         RunSection(options.filter, "output-dither", [&] { VerifyOutputDither(device); });
         RunSection(options.filter, "store-dither", [&] { VerifyStoreDither(device); });
-        RunSection(options.filter, "color-handling", [&] { VerifyColorHandlingSites(device); });
+        RunSection(options.filter, "color-processing", [&] { VerifyColorProcessingSites(device); });
         RunSection(options.filter, "game-depth-of-field", [&] { VerifyGameDepthOfField(device); });
         RunSection(options.filter, "presentation-state", [&] {
             VerifyPresentationState(device);

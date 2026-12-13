@@ -300,12 +300,12 @@ void BuildOutputPage(SettingsPageBuilder& page);
 void BuildCompatibilityPage(SettingsPageBuilder& page);
 void BuildPrecisionPage(SettingsPageBuilder& page);
 void BuildGlobalToneMappingPage(SettingsPageBuilder& page);
-// The Color Handling page's Method, Amount, MaxRGB's Path to White and Cross Saturation,
-// and LPM's crosstalk (ColorHandlingPage.cpp).
-void BuildColorHandlingPage(SettingsPageBuilder& page);
-// The note under Global Tone Mapping's Method while Color Handling replaces the tone
+// The Color Processing page's Method, Amount, MaxRGB's Path to White and Cross Saturation,
+// and LPM's crosstalk (ColorProcessingPage.cpp).
+void BuildColorProcessingPage(SettingsPageBuilder& page);
+// The note under Global Tone Mapping's Method while Color Processing replaces the tone
 // mapper's own color.
-[[nodiscard]] std::optional<dmui::FieldFeedback> ColorHandlingFeedback();
+[[nodiscard]] std::optional<dmui::FieldFeedback> ColorProcessingFeedback();
 // The Global Tone Mapping page's sigmoid rows for each look (SigmoidSettings.cpp).
 void AddSigmoidSettings(SettingsPageBuilder& page);
 // flim's rows in the tone mapper's settings group, then its sections, for each look

@@ -14,14 +14,14 @@
 // divisor above it, since the gray response can reach the peak where LPM's own curve stays
 // below it.
 // See THIRD_PARTY_NOTICES.md for the MIT permission text.
-#ifndef FO4ISOTOPE_COLOR_HANDLING_LPM_HLSLI
-#define FO4ISOTOPE_COLOR_HANDLING_LPM_HLSLI
+#ifndef FO4ISOTOPE_COLOR_PROCESSING_LPM_HLSLI
+#define FO4ISOTOPE_COLOR_PROCESSING_LPM_HLSLI
 
 static const float kFo4HdrLpmFloatMinimum = 1.17549435e-38f;
 
 // Keeps the color's ratios at the tone-mapped luma; over-exposure shapes toward white
 // through the crosstalk, whose scale the walk divides out.
-float3 Fo4HdrColorHandlingLpm(float3 color, float3 gray, float peak, float3 lumaWeights, float3 crosstalk)
+float3 Fo4HdrColorProcessingLpm(float3 color, float3 gray, float peak, float3 lumaWeights, float3 crosstalk)
 {
     const float grayLuminance = dot(gray, lumaWeights);
     const float luma = saturate(grayLuminance / peak);

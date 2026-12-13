@@ -9,15 +9,15 @@
 // Modified by FO4Isotope: ported from C++ to HLSL. The tone mapper's luminance is the
 // luminance of the operator's response to gray at the color's luminance, in units of the
 // display peak, and the result returns to the peak and to that response's neutral tint.
-#ifndef FO4ISOTOPE_COLOR_HANDLING_EVILS_HLSLI
-#define FO4ISOTOPE_COLOR_HANDLING_EVILS_HLSLI
+#ifndef FO4ISOTOPE_COLOR_PROCESSING_EVILS_HLSLI
+#define FO4ISOTOPE_COLOR_PROCESSING_EVILS_HLSLI
 
 // FLT_MIN, which the upstream divisions are bounded by.
 static const float kFo4HdrEvilsFloatMinimum = 1.17549435e-38f;
 
 // Keeps the color's chromaticity at the tone-mapped luminance; what the color cannot carry
 // at full saturation goes to the channels' reserves, toward white.
-float3 Fo4HdrColorHandlingEvils(float3 color, float3 gray, float peak, float3 luminanceWeights)
+float3 Fo4HdrColorProcessingEvils(float3 color, float3 gray, float peak, float3 luminanceWeights)
 {
     const float grayLuminance = dot(gray, luminanceWeights);
     const float luminanceOut = saturate(grayLuminance / peak);

@@ -136,7 +136,7 @@ void TestExpectedDefaultConfiguration()
              "ContrastLookStrength", "VanillaGradeLuminanceStrength", "VanillaGradeColorStrength",
              "[Interface]", "SelectiveColor", "ToneMapper]", "[Performance]"})
         FO4HDR_CHECK(!expected.contains(former));
-    // Per Hue's former Amount is its Strength; Color Handling's Amount is its own.
+    // Per Hue's former Amount is its Strength; Color Processing's Amount is its own.
     for (const auto* section : {"PerHue", "SdrPerHue"})
         FO4HDR_CHECK(!IniSection(expected, section).contains("Amount="));
 }
@@ -156,7 +156,7 @@ void TestReleasedConfigurationUpgrade()
     // 13 keys and its four looks' 12 each in both profiles, flim's 40 keys in
     // HDR and 38 in SDR and its two looks' 39 and 37, libre-dt-lab's tone
     // mappers' 36 keys in each profile, Local Tone Mapping's 7 keys in both
-    // profiles, [Precision] Dithering, Color Handling's 7 keys in both profiles and
+    // profiles, [Precision] Dithering, Color Processing's 7 keys in both profiles and
     // Distance Blur Strength in both profiles.
     // Every released INI also has ContrastLookStrength and ColorResponse, now
     // LookIntensity and Purity, Selective Color's 23 keys, now Per Hue's, and

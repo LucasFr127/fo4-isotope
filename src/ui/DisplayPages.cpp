@@ -980,7 +980,7 @@ void AddToneMapper(SettingsPageBuilder& page)
             return std::string{kMethodDescription} + "\n" + dots.data() + "\n" +
                 ToneMapperDescription(Draft().productionAlgorithm, sdr);
         };
-    method.resolveFeedback = ColorHandlingFeedback;
+    method.resolveFeedback = ColorProcessingFeedback;
     GroupBasecurveWorkflows(method, ChoiceKey<ProductionToneMapperAlgorithm>(kOperators, cinematicDrt));
     if (!sdr) return;
     for (const auto& entry : kOperators) AddSdrWeatherResponse(page, entry);

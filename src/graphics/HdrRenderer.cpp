@@ -455,7 +455,7 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
     };
     SetPerHueLanes(perHue, math, settings);
     SetColorLanes(math, settings);
-    SetColorHandlingLanes(values.colorHandling, settings);
+    SetColorProcessingLanes(values.colorProcessing, settings);
     settings.distanceBlurChange = static_cast<float>(math.distanceBlurChange);
     // SDR replacements read the scene, grade and operator lanes; the native
     // curve keeps mode 0 and needs no operator LUT.

@@ -7,7 +7,7 @@
 // src/shaders/tonemap.hlsl. Modification: retain Fallout 4's four weighted LUT
 // look through a project-owned RGB Ratio HDR extension read with a selectable
 // gamma-2.2 or sRGB grading curve, and insert the selected
-// production operator, through its Color Handling, exactly once before TAA. Apply a project-authored
+// production operator, through its Color Processing, exactly once before TAA. Apply a project-authored
 // grade-strength blend and BT.709 image controls
 // before that operator. ACES 2.0, AgX, GT7, OpenDRT and spektrafilm use a device-scoped
 // immutable FP16 operator LUT generated outside the hot path; sigmoid and flim
@@ -20,7 +20,7 @@
 // Direct Academy ACES 2.0 remains an internal component of the adapted ACES 2.0
 // source response and is not a selectable operator.
 
-#include "../tonemap/ColorHandling.hlsli"
+#include "../tonemap/ColorProcessing.hlsli"
 #include "../output/DisplayMath.hlsli"
 #include "../output/Dithering.hlsli"
 #include "LiveSettingsConstants.hlsli"
@@ -106,13 +106,13 @@ float4 Fo4HdrGradeAndMapScene(float2 texcoord)
     // the rest run per pixel.
     if (Fo4HdrProductionMode >= 1u && Fo4HdrProductionMode <= 11u)
     {
-        const float3 absoluteBt2020Nits = Fo4HdrApplyColorHandling(
+        const float3 absoluteBt2020Nits = Fo4HdrApplyColorProcessing(
             OperatorLut, OperatorLutSampler, result,
             Fo4HdrProductionMode,
             Fo4HdrOperatorShaperAngleGain,
             Fo4HdrOperatorShaperBias, Fo4HdrDisplayPeakNits,
             Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid, Fo4HdrFlim, Fo4HdrBasecurve, Fo4HdrDcf,
-            Fo4HdrColorHandling, true);
+            Fo4HdrColorProcessing, true);
         // Match RenoDX's UI-relative intermediate. The temporal replacements
         // locally undo this scale before using their fixed scene-white history.
         result = absoluteBt2020Nits / Fo4HdrUiTransportWhiteNits;

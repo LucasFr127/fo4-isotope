@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
-// Color Handling's settings, in the menu's units.
+// Color Processing's settings, in the menu's units.
 #pragma once
 
 #include <cmath>
@@ -12,23 +12,23 @@ namespace fo4hdr {
 // handling; the others tone map a color's brightness through the operator's response to
 // gray and keep its chromaticity: MaxRGB by its largest channel (ITU-R BT.2408), EVILS
 // (Sobotka) and LPM (AMD) by its luminance.
-enum class ColorHandlingMethod : std::uint8_t
+enum class ColorProcessingMethod : std::uint8_t
 {
     toneMapper,
     maxRgb,
     evils,
     lpm
 };
-inline constexpr std::size_t kColorHandlingMethodCount{4};
+inline constexpr std::size_t kColorProcessingMethodCount{4};
 
-inline constexpr double kDefaultColorHandlingAmountPercent{100.0};
+inline constexpr double kDefaultColorProcessingAmountPercent{100.0};
 // Lottes' crosstalk 4, as AMD's sample of his tone mapper sets it: 32^(1 - 60 / 100).
 inline constexpr double kDefaultPathToWhitePercent{60.0};
 // Path to White at 0% fades nothing; above it Lottes' crosstalk exponent runs from this
 // at 0% down to 1 at 100%, where a color reaches white as linearly as its maximum.
 inline constexpr double kMaximumPathToWhiteExponent{32.0};
 // Lottes' crossSaturation: 1 is his direct path to white. AMD's sample sets it to 16 times
-// its saturation, which Color Handling keeps at 1.
+// its saturation, which Color Processing keeps at 1.
 inline constexpr double kMinimumCrossSaturation{1.0};
 inline constexpr double kMaximumCrossSaturation{32.0};
 inline constexpr double kDefaultCrossSaturation{16.0};
@@ -39,11 +39,11 @@ inline constexpr double kDefaultLpmCrosstalkRed{1.0};
 inline constexpr double kDefaultLpmCrosstalkGreen{0.5};
 inline constexpr double kDefaultLpmCrosstalkBlue{1.0 / 32.0};
 
-struct ColorHandlingSettings
+struct ColorProcessingSettings
 {
-    ColorHandlingMethod method{ColorHandlingMethod::toneMapper};
+    ColorProcessingMethod method{ColorProcessingMethod::toneMapper};
     // How much the method replaces the operator's own color, 0 to 100.
-    double amountPercent{kDefaultColorHandlingAmountPercent};
+    double amountPercent{kDefaultColorProcessingAmountPercent};
     // MaxRGB only: how early very bright colors fade to white, 0 to 100.
     double pathToWhitePercent{kDefaultPathToWhitePercent};
     // MaxRGB only: Lottes' crossSaturation, 1 to 32.
@@ -52,13 +52,13 @@ struct ColorHandlingSettings
     double crosstalkRed{kDefaultLpmCrosstalkRed};
     double crosstalkGreen{kDefaultLpmCrosstalkGreen};
     double crosstalkBlue{kDefaultLpmCrosstalkBlue};
-    bool operator==(const ColorHandlingSettings&) const = default;
+    bool operator==(const ColorProcessingSettings&) const = default;
 };
 
 // The method changes the image only while it is selected and replaces some of the color.
-[[nodiscard]] constexpr bool ColorHandlingActive(const ColorHandlingSettings& settings) noexcept
+[[nodiscard]] constexpr bool ColorProcessingActive(const ColorProcessingSettings& settings) noexcept
 {
-    return settings.method != ColorHandlingMethod::toneMapper && settings.amountPercent > 0.0;
+    return settings.method != ColorProcessingMethod::toneMapper && settings.amountPercent > 0.0;
 }
 
 // Lottes' crosstalk exponent, 32^(1 - percent / 100); 0% fades nothing on its own.
@@ -67,11 +67,11 @@ struct ColorHandlingSettings
     return std::pow(kMaximumPathToWhiteExponent, 1.0 - percent / 100.0);
 }
 
-[[nodiscard]] constexpr bool ValidColorHandlingSettings(const ColorHandlingSettings& settings) noexcept
+[[nodiscard]] constexpr bool ValidColorProcessingSettings(const ColorProcessingSettings& settings) noexcept
 {
     const auto within = [](double value, double minimum, double maximum) { return value >= minimum && value <= maximum; };
     const auto crosstalk = [&within](double value) { return within(value, kMinimumLpmCrosstalk, 1.0); };
-    return static_cast<std::size_t>(settings.method) < kColorHandlingMethodCount &&
+    return static_cast<std::size_t>(settings.method) < kColorProcessingMethodCount &&
         within(settings.amountPercent, 0.0, 100.0) && within(settings.pathToWhitePercent, 0.0, 100.0) &&
         within(settings.crossSaturation, kMinimumCrossSaturation, kMaximumCrossSaturation) &&
         crosstalk(settings.crosstalkRed) && crosstalk(settings.crosstalkGreen) && crosstalk(settings.crosstalkBlue);
