@@ -321,8 +321,8 @@ void AddBasecurveWorkflow(SettingsPageBuilder& page);
 void AddBasecurveLooks(SettingsPageBuilder& page);
 void AddBasecurveHeadroom(SettingsPageBuilder& page);
 void AddBasecurveSections(SettingsPageBuilder& page);
-// 3DCF's Look and Look Intensity rows, then its Tone, Colors and Advanced sections, upstream's
-// tabs, Advanced ending with Preserve Color (DcfSettings.cpp).
+// 3DCF's Look and Look Intensity rows, then its Tone, Colors and Gamut sections, upstream's
+// tabs, Gamut ending with Preserve Color (DcfSettings.cpp).
 void AddDcfLook(SettingsPageBuilder& page);
 void AddDcfSections(SettingsPageBuilder& page);
 void BuildLocalToneMappingPage(SettingsPageBuilder& page);

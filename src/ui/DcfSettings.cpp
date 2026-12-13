@@ -86,8 +86,8 @@ constexpr std::array<DcfControl, 5> kColorsControls{{
         &DcfParameters::desaturationThresholdPercent, Percent(0.0, 100.0)},
 }};
 
-// Upstream's advanced tab: its gamut section.
-constexpr std::array<DcfControl, 2> kAdvancedControls{{
+// Upstream's advanced tab's gamut section.
+constexpr std::array<DcfControl, 2> kGamutControls{{
     {"3dcf-gamut-knee", "Gamut Knee", "Saturation where the gamut roll-off starts. Lower values start it sooner.",
         &DcfParameters::gamutKneePercent, Percent(0.0, 100.0)},
     {"3dcf-gamut-steepness", "Gamut Steepness",
@@ -106,9 +106,9 @@ struct DcfSection
 };
 
 constexpr std::array<DcfSection, 3> kDcfSections{{
-    {"3dcf-tone", "Tone", "bezier-curve", true, kToneControls},
-    {"3dcf-colors", "Colors", "palette", true, kColorsControls},
-    {"3dcf-advanced", "Advanced", "triangle", false, kAdvancedControls}}};
+    {"3dcf-tone", "Tone", "circle", true, kToneControls},
+    {"3dcf-colors", "Colors", "drop-simple", true, kColorsControls},
+    {"3dcf-gamut", "Gamut", "triangle", false, kGamutControls}}};
 
 // A row shown while 3DCF is selected; Look Intensity, upstream's look opacity, greyed at
 // Neutral and Monochrome, which have no look to blend.
@@ -139,7 +139,7 @@ void AddDcfSections(SettingsPageBuilder& page)
         page.Group(section.group, section.label, section.icon, section.expanded);
         for (const auto& control : section.controls) AddRow(page, control);
     }
-    // The final step ends Advanced, upstream's gamut section.
+    // The final step ends Gamut, upstream's gamut section.
     page.Toggle({"3dcf-preserve-color", "Preserve Color", kPreserveColorDescription},
         [](HdrSettings& settings) -> bool& { return settings.toneMapperParameters.dcf.preserveColor; })
         .isVisible = DcfSelected;

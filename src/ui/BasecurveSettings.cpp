@@ -146,8 +146,8 @@ struct BasecurveSection
 
 // Tone and Colors as 3DCF's tabs, then upstream's gamut and options section.
 constexpr std::array<BasecurveSection, 3> kSections{{
-    {"base-curve-tone", "Tone", "bezier-curve", true, kToneControls},
-    {"base-curve-colors", "Colors", "palette", true, kColorsControls},
+    {"base-curve-tone", "Tone", "circle", true, kToneControls},
+    {"base-curve-colors", "Colors", "drop-simple", true, kColorsControls},
     {"base-curve-gamut", "Gamut", "triangle", false, kGamutControls}}};
 
 [[nodiscard]] std::string RowId(const char* suffix)

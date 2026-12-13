@@ -207,14 +207,14 @@ void TestBasecurveWorkflowSwitch()
     for (const bool sdr : {false, true}) CheckWorkflowSwitch(sdr);
 }
 
-// 3DCF's Look group, then its Tone, Colors and Advanced sections, upstream's tabs, the first
-// two open and Advanced collapsed, ending with Preserve Color, every slider free; the tone
+// 3DCF's Look group, then its Tone, Colors and Gamut sections, upstream's tabs, the first
+// two open and Gamut collapsed, ending with Preserve Color, every slider free; the tone
 // mapper's settings group holds none of its rows. The Look group's Look Intensity, upstream's
 // look opacity, is greyed at Neutral and Monochrome, which have no look to blend.
 void CheckDcfRows(bool sdr)
 {
     TestPage page(BuildGlobalToneMappingPage, sdr);
-    for (const auto* group : {"3dcf-tone", "3dcf-colors", "3dcf-advanced"}) FO4HDR_CHECK(page.RowIds(group).empty());
+    for (const auto* group : {"3dcf-tone", "3dcf-colors", "3dcf-gamut"}) FO4HDR_CHECK(page.RowIds(group).empty());
     page.draft.productionAlgorithm = dcf;
     FO4HDR_CHECK(page.RowIds("base-curve-gamut").empty());
     FO4HDR_CHECK(page.RowIds("tone-mapper-settings").empty());
@@ -234,11 +234,11 @@ void CheckDcfRows(bool sdr)
         std::pair{"3dcf-tone",
             Prefixed("3dcf-", {"curve-peak", "contrast", "contrast-pivot", "shoulder-power", "toe-power", "gamma"})},
         std::pair{"3dcf-colors", colors},
-        std::pair{"3dcf-advanced", Prefixed("3dcf-", {"gamut-knee", "gamut-steepness", "preserve-color"})}};
+        std::pair{"3dcf-gamut", Prefixed("3dcf-", {"gamut-knee", "gamut-steepness", "preserve-color"})}};
     for (const auto& [group, rows] : sections)
     {
         FO4HDR_CHECK(page.RowIds(group) == rows);
-        FO4HDR_CHECK(page.Group(group).expanded == (std::string_view(group) != "3dcf-advanced"));
+        FO4HDR_CHECK(page.Group(group).expanded == (std::string_view(group) != "3dcf-gamut"));
         CheckFreeRows(page, rows);
     }
 }
@@ -282,7 +282,7 @@ void CheckResetAll(bool sdr)
 }
 
 // Each section's Reset restores Preserve Color with its other rows: Bouhon BaseCurve's Gamut
-// section for Kinematic and Dynamic, and 3DCF's Advanced section.
+// section for Kinematic and Dynamic, and 3DCF's Gamut section.
 void CheckPreserveColorResets(bool sdr)
 {
     TestPage page(BuildGlobalToneMappingPage, sdr);
@@ -297,7 +297,7 @@ void CheckPreserveColorResets(bool sdr)
     }
     page.draft.productionAlgorithm = dcf;
     parameters.dcf.preserveColor = false;
-    page.PressReset("3dcf-advanced");
+    page.PressReset("3dcf-gamut");
     FO4HDR_CHECK(parameters.dcf.preserveColor);
 }
 

@@ -190,12 +190,12 @@ struct FlimSection
 };
 
 constexpr std::array<FlimSection, 6> kFlimSections{{
-    {"flim-pre-formation", "Pre-Formation", "funnel", false, kPreFormationControls},
+    {"flim-pre-formation", "Pre-Formation", "stack-simple", false, kPreFormationControls},
     {"flim-extended-gamut", "Extended Gamut", "triangle", false, kExtendedGamutControls},
     {"flim-film", "Film", "film-strip", true, kFilmControls},
     {"flim-print", "Print", "cards", true, kPrintControls},
-    {"flim-curve", "Curve", "bezier-curve", true, kCurveControls},
-    {"flim-post-formation", "Post-Formation", "funnel-simple", true, kPostFormationControls}}};
+    {"flim-curve", "Curve", "circle", true, kCurveControls},
+    {"flim-post-formation", "Post-Formation", "stack", true, kPostFormationControls}}};
 
 // Standard's ids keep the plain "flim-" prefix; the other looks add their key.
 [[nodiscard]] std::array<char, 64> RowId(const ChoiceEntry<FlimLook>& entry, const char* suffix) noexcept

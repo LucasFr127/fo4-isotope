@@ -533,7 +533,7 @@ void BuildEffectsPage(SettingsPageBuilder& page)
     page.Status(ColorSettingsMessages);
     page.Group("bloom", "Bloom", "sparkle");
     AddImageControls(page, kBloomControls);
-    page.Group("distance-blur", "Distance Blur", "aperture");
+    page.Group("distance-blur", "Distance Blur", "mountains");
     auto& distanceBlur = AddImageControl(page, kDistanceBlurControl);
     // Hosted Presentation leaves the game's distance blur to its own shader.
     distanceBlur.isEnabled = [] { return !CurrentSettingsFrame().view->hostedHdr; };
