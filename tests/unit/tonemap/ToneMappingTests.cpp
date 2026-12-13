@@ -465,7 +465,7 @@ void CheckAlgorithmName(std::string_view algorithm, ProductionToneMapperAlgorith
     FO4HDR_CHECK(parsed.value.productionAlgorithm == expected);
 }
 
-// Bouhon Base Curve's one Algorithm name runs the workflow its Workflow key holds, Cinematic
+// Bouhon BaseCurve's one Algorithm name runs the workflow its Workflow key holds, Cinematic
 // DRT without one, and saves the name back with that workflow, in either section order.
 void CheckBouhonBaseCurveWorkflow()
 {
@@ -610,7 +610,7 @@ void TestProductionConfiguration()
 
     CheckBouhonBaseCurveWorkflow();
 
-    // Bouhon Base Curve's workflows are no Algorithm names of their own.
+    // Bouhon BaseCurve's workflows are no Algorithm names of their own.
     for (const auto retiredOrUnknown : {
              "ACES2LMT", "ACES1", "ACESFitted", "AgXPunchy", "ACES",
              "ACES 2", "ACES 2.0", "ACES 2 LMT", "ACES2-LMT", "ACESLMT", "aces2lmt", "Kinematic",

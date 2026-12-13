@@ -36,7 +36,7 @@ const Ids kLibreDtLabLooks{"Neutral", "Authentic Cinema", "Blue Sky", "Bright At
 // others alphabetically; Method has Vanilla in SDR only.
 void TestChoiceOrder()
 {
-    Ids methods{"GT7", "3DCF", "ACES 2.0", "AgX", "Bouhon Base Curve", "flim", "OpenDRT", "Sigmoid", "spektrafilm"};
+    Ids methods{"GT7", "3DCF", "ACES 2.0", "AgX", "Bouhon BaseCurve", "flim", "OpenDRT", "Sigmoid", "spektrafilm"};
     {
         TestPage hdr(BuildGlobalToneMappingPage);
         FO4HDR_CHECK(Labels(hdr, "method") == methods);

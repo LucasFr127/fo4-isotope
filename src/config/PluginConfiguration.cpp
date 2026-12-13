@@ -1802,7 +1802,7 @@ struct AppliedValue
     return flag != nullptr && *flag ? "1" : "0";
 }
 
-// The INI's tokens for Bouhon Base Curve's workflows, in workflow order.
+// The INI's tokens for Bouhon BaseCurve's workflows, in workflow order.
 constexpr std::array<std::string_view, kBasecurveWorkflowCount> kBasecurveWorkflowIds{
     "CinematicDRT", "Dynamic", "Kinematic"};
 // The INI's tokens for the base curve's and 3DCF's looks, in look order.
@@ -2261,7 +2261,7 @@ bool ApplyWindowsHdrToGeneratedFile(
 std::string_view ToString(
     ProductionToneMapperAlgorithm algorithm) noexcept
 {
-    // The INI's tokens, in enumeration order; Bouhon Base Curve's three workflows share one,
+    // The INI's tokens, in enumeration order; Bouhon BaseCurve's three workflows share one,
     // and its Workflow key selects among them.
     constexpr std::array<std::string_view, kProductionToneMapperAlgorithmCount> names{"ACES2", "AgX", "GT7",
         "Vanilla", "OpenDRT", "spektrafilm", "Sigmoid", "flim", "BouhonBaseCurve", "BouhonBaseCurve",

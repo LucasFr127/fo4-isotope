@@ -194,7 +194,7 @@ constexpr std::array<ChoiceEntry<BasecurveWorkflow>, kBasecurveWorkflowCount> kB
     {BasecurveWorkflow::dynamic, "dynamic", "Dynamic"},
     {BasecurveWorkflow::kinematic, "kinematic", "Kinematic"}}};
 
-constexpr auto kWorkflowDescription = "How Bouhon Base Curve fits scene colors and highlights to the display.";
+constexpr auto kWorkflowDescription = "How Bouhon BaseCurve fits scene colors and highlights to the display.";
 
 // Each workflow's sentence below the row's own, in workflow order.
 constexpr std::array<const char*, kBasecurveWorkflowCount> kWorkflowDescriptions{
@@ -204,7 +204,7 @@ constexpr std::array<const char*, kBasecurveWorkflowCount> kWorkflowDescriptions
     "Kinematic tone maps luminance with Krzysztof Narkowicz's fit of ACES 1, so bright colors keep their "
     "saturation."};
 
-// The tone mapper Method shows: any workflow shows as Bouhon Base Curve's one entry.
+// The tone mapper Method shows: any workflow shows as Bouhon BaseCurve's one entry.
 [[nodiscard]] ProductionToneMapperAlgorithm MethodChoice(ProductionToneMapperAlgorithm algorithm) noexcept
 {
     return IsBasecurveWorkflow(algorithm) ? cinematicDrt : algorithm;
@@ -236,7 +236,7 @@ void GroupBasecurveWorkflows(dmui::SettingDescriptor& method, std::string key)
     method.binding.get = [get = std::move(method.binding.get), key = std::move(key)]() -> dmui::SettingValue {
         return IsBasecurveWorkflow(Draft().productionAlgorithm) ? dmui::SettingValue{key} : get();
     };
-    // Choosing Bouhon Base Curve runs the workflow its Workflow setting holds.
+    // Choosing Bouhon BaseCurve runs the workflow its Workflow setting holds.
     method.binding.set = [set = std::move(method.binding.set)](dmui::SettingValue value) {
         auto applied = set(std::move(value));
         FollowBasecurveWorkflow(Draft());

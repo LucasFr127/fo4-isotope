@@ -42,7 +42,7 @@ enum class ProductionToneMapperAlgorithm : std::uint8_t
     sigmoid,
     // Hadi Farid's flim, in the look its settings select.
     flim,
-    // Bouhon Base Curve, libre-dt-lab's base curve, in the workflow its Workflow setting
+    // Bouhon BaseCurve, libre-dt-lab's base curve, in the workflow its Workflow setting
     // selects: Narkowicz's and Hill's ACES 1 fits, then Cinematic DRT.
     kinematic,
     dynamic,

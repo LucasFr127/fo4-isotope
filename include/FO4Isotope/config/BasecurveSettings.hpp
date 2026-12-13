@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
-// The settings of Bouhon Base Curve, libre-dt-lab's base curve, which its
+// The settings of Bouhon BaseCurve, libre-dt-lab's base curve, which its
 // workflows Cinematic DRT, Dynamic and Kinematic share as upstream's module does, in the
 // units the menu shows.
 #pragma once
