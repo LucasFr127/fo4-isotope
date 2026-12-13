@@ -66,10 +66,13 @@ constexpr std::array<DcfControl, 6> kToneControls{{
         &DcfParameters::gammaPercent, Percent(-kMaximumDcfSignedPercent, kMaximumDcfSignedPercent, "%+.0f%%")},
 }};
 
-// Upstream's colors tab after its look, without the X/Z chroma contrast and green filter.
-constexpr std::array<DcfControl, 6> kColorsControls{{
-    {"3dcf-look-intensity", "Look Intensity", "Strength of the look. 0% removes it.",
-        &DcfParameters::lookIntensityPercent, Percent(0.0, 100.0)},
+// The Look group's row, under Look: upstream's look opacity.
+constexpr DcfControl kLookIntensity{"3dcf-look-intensity", "Look Intensity",
+    "Strength of the look. 0% removes it.", &DcfParameters::lookIntensityPercent, Percent(0.0, 100.0)};
+
+// Upstream's colors tab after its look and look opacity, without the X/Z chroma contrast and
+// green filter.
+constexpr std::array<DcfControl, 5> kColorsControls{{
     {"3dcf-vibrance", "Vibrance",
         "Saturation of muted colors; raising it spares saturated ones. 0% leaves them unchanged.",
         &DcfParameters::vibrancePercent,
@@ -133,6 +136,7 @@ void AddDcfLook(SettingsPageBuilder& page)
     page.Choice<DcfLook>({"3dcf-look", "Look", "Color look applied to the finished picture."},
         [](HdrSettings& settings) -> DcfLook& { return settings.toneMapperParameters.dcf.look; }, kDcfLooks)
         .isVisible = DcfSelected;
+    AddRow(page, kLookIntensity);
 }
 
 void AddDcfSections(SettingsPageBuilder& page)

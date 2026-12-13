@@ -57,10 +57,13 @@ constexpr auto kHighlightHueSatCinematic =
     "How much color highlights keep: positive values keep more and negative values fade it sooner, both "
     "also turning their hue slightly. 0% leaves them unchanged.";
 
-// In upstream's order, the look first.
-constexpr std::array<BasecurveControl, 8> kControls{{
-    {"look-intensity", "Look Intensity", "Strength of the look. 0% removes it.", nullptr,
-        &BasecurveParameters::lookIntensityPercent, {0.0, 100.0, "%.0f%%"}, Shown::all},
+// The Look group's row, under Look: upstream's look opacity.
+constexpr BasecurveControl kLookIntensity{"look-intensity", "Look Intensity",
+    "Strength of the look. 0% removes it.", nullptr, &BasecurveParameters::lookIntensityPercent,
+    {0.0, 100.0, "%.0f%%"}, Shown::all};
+
+// In upstream's order after the look.
+constexpr std::array<BasecurveControl, 7> kControls{{
     {"highlight-gain", "Highlight Gain", "Brightness of the image before the curve. 0% leaves it unchanged.",
         "Brightness of the image before the curve. 0% keeps Cinematic DRT's own.",
         &BasecurveParameters::highlightGainPercent,
@@ -217,6 +220,7 @@ void AddBasecurveLooks(SettingsPageBuilder& page)
     page.Choice<BasecurveLook>({"base-curve-look", "Look", "Color look applied to the scene's colors before the curve."},
         [](HdrSettings& settings) -> BasecurveLook& { return BaseCurve(settings).look; }, kBasecurveLooks)
         .isVisible = [] { return Shows(Shown::all); };
+    AddRow(page, kLookIntensity);
 }
 
 void AddBasecurveSettings(SettingsPageBuilder& page)

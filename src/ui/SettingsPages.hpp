@@ -311,17 +311,18 @@ void AddSigmoidSettings(SettingsPageBuilder& page);
 // flim's rows in the tone mapper's settings group, then its sections, for each look
 // (FlimSettings.cpp).
 void AddFlimSettings(SettingsPageBuilder& page);
-// Bouhon BaseCurve's one Method entry, under key; its Workflow and Look rows in the Master
-// group, its rows in the tone mapper's settings group, then its Gamut section, which its
-// workflows share, ending with Kinematic's and Dynamic's Preserve Color; Workflow's switch
-// between them follows upstream's rules (BasecurveSettings.cpp).
+// Bouhon BaseCurve's one Method entry, under key; its Workflow row in the Master group, its
+// Look and Look Intensity in the Look group, its other rows in the tone mapper's settings
+// group, then its Gamut section, which its workflows share, ending with Kinematic's and
+// Dynamic's Preserve Color; Workflow's switch between them follows upstream's rules
+// (BasecurveSettings.cpp).
 void GroupBasecurveWorkflows(dmui::SettingDescriptor& method, std::string key);
 void AddBasecurveWorkflow(SettingsPageBuilder& page);
 void AddBasecurveLooks(SettingsPageBuilder& page);
 void AddBasecurveSettings(SettingsPageBuilder& page);
 void AddBasecurveSections(SettingsPageBuilder& page);
-// 3DCF's Look row, then its Tone, Colors and Advanced sections, upstream's tabs, Advanced
-// ending with Preserve Color (DcfSettings.cpp).
+// 3DCF's Look and Look Intensity rows, then its Tone, Colors and Advanced sections, upstream's
+// tabs, Advanced ending with Preserve Color (DcfSettings.cpp).
 void AddDcfLook(SettingsPageBuilder& page);
 void AddDcfSections(SettingsPageBuilder& page);
 void BuildLocalToneMappingPage(SettingsPageBuilder& page);

@@ -238,13 +238,15 @@ void AddAgxControlRows(SettingsPageBuilder& page, const AgxControl& control)
     for (const auto& entry : std::span{kAgxLooks}.subspan(1)) AddAgxLookControl(page, entry, control);
 }
 
+// The Look group's row, under Look.
+constexpr AgxControl kAgxLookIntensity{"look-intensity", "Look Intensity",
+    "Strength of the look. 0% removes it.", nullptr, &AgxLookParameters::lookIntensity,
+    {kMinimumAgxLookIntensity, kMaximumAgxLookIntensity, "%.0f%%", 100.0}};
+
 void AddAgxSettings(SettingsPageBuilder& page)
 {
     const auto sdr = page.Sdr();
     const std::array controls{
-        AgxControl{"look-intensity", "Look Intensity", "Strength of the look. 0% removes it.",
-            nullptr, &AgxLookParameters::lookIntensity,
-            {kMinimumAgxLookIntensity, kMaximumAgxLookIntensity, "%.0f%%", 100.0}},
         AgxControl{"shadow-lift", "Shadow Lift",
             "Brightens shadows below middle gray. 0% keeps the look's own shadows.",
             nullptr, &AgxLookParameters::shadowLift,
@@ -298,6 +300,18 @@ void LabelToneMapperSettings(dmui::SettingsPage& page, char32_t settingsGlyph, c
     }
 }
 
+// The Look group names the selected tone mapper without its look, such as "AgX Look";
+// Bouhon BaseCurve's three workflows share "Bouhon BaseCurve Look".
+void LabelToneMapperLook(dmui::SettingsPage& page)
+{
+    const auto algorithm = Draft().productionAlgorithm;
+    std::array<char, 64> label{};
+    std::snprintf(label.data(), label.size(), "%s Look",
+        IsBasecurveWorkflow(algorithm) ? "Bouhon BaseCurve" : SettingsOperatorDisplayName(algorithm));
+    for (auto& group : page.groups)
+        if (group.id == "tone-mapper-look" && group.label != label.data()) group.label = label.data();
+}
+
 // Every OpenDRT look, Standard first and the others alphabetically; the menu
 // offers those its gate admits.
 constexpr std::array<ChoiceEntry<OpenDrtLook>, kOpenDrtLookCount> kOpenDrtLooks{{
@@ -342,17 +356,19 @@ void AddOpenDrtControlRows(SettingsPageBuilder& page, const OpenDrtControl& cont
     }
 }
 
+// The Look group's row, under Look. Each look's own rows default away from Standard's, so 0%
+// is not Standard.
+constexpr OpenDrtControl kOpenDrtLookIntensity{"look-intensity", "Look Intensity",
+    "Strength of the look. 0% removes it, but the rows below still apply.", nullptr,
+    &OpenDrtLookParameters::lookIntensity,
+    {kMinimumOpenDrtLookIntensity, kMaximumOpenDrtLookIntensity, "%.0f%%", 100.0}};
+
 // OpenDRT's Middle Gray is set for a 100-nit peak, and HDR raises it with the
 // peak; Purity has no effect at the SDR white, so SDR has no Purity row.
 void AddOpenDrtSettings(SettingsPageBuilder& page)
 {
     const auto sdr = page.Sdr();
     const std::array controls{
-        // Each look's own rows default away from Standard's, so 0% is not Standard.
-        OpenDrtControl{"look-intensity", "Look Intensity",
-            "Strength of the look. 0% removes it, but the rows below still apply.",
-            nullptr, &OpenDrtLookParameters::lookIntensity,
-            {kMinimumOpenDrtLookIntensity, kMaximumOpenDrtLookIntensity, "%.0f%%", 100.0}},
         OpenDrtControl{"middle-gray", "Middle Gray", sdr ?
             "Middle-gray brightness; SDR white stays fixed." :
             "Middle-gray brightness at a 100-nit peak; higher peaks raise it.",
@@ -383,12 +399,10 @@ void AddToneMapperSettings(SettingsPageBuilder& page)
     auto& client = *CurrentSettingsFrame().client;
     page.BeforeEachDraw(
         [settings = client.ResolveIconGlyph("Settings", "sliders-horizontal").value_or(0),
-            hdr = client.ResolveIconGlyph("HDR", "boules").value_or(0)](
-            dmui::SettingsPage& view) { LabelToneMapperSettings(view, settings, hdr); });
-    AddOperatorControl(page, aces2, {{"aces-look-intensity", "Look Intensity",
-        "Strength of the ACES 2.0 contrast look. 0% removes it."},
-        &ToneMapperParameters::acesLookIntensity,
-        {kMinimumAcesLookIntensity, kMaximumAcesLookIntensity, "%.0f%%", 100.0}});
+            hdr = client.ResolveIconGlyph("HDR", "boules").value_or(0)](dmui::SettingsPage& view) {
+            LabelToneMapperLook(view);
+            LabelToneMapperSettings(view, settings, hdr);
+        });
     AddOperatorControl(page, aces2, {{"aces-shadow-lift", "Shadow Lift",
         "Brightens shadows below middle gray. 0% keeps ACES 2.0's own shadows."},
         &ToneMapperParameters::acesShadowLift,
@@ -464,8 +478,8 @@ static_assert(kSpektrafilmFilms[0].value == SpektrafilmParameters{}.film &&
     return ChoiceKey<SpektrafilmPrint>(kSpektrafilmPrints, print);
 }
 
-// Film, Auto Print and Print take the place of the unavailable Look row. Print
-// is enabled while Auto Print is off; greyed, it shows Auto Print's paper.
+// spektrafilm's Look group holds Film, Auto Print and Print instead of a Look row.
+// Print is enabled while Auto Print is off; greyed, it shows Auto Print's paper.
 void AddFilmAndPrint(SettingsPageBuilder& page)
 {
     page.Choice<SpektrafilmFilm>({"spektrafilm-film", "Film", "The negative film stock."},
@@ -785,17 +799,19 @@ void ShowLookFor(dmui::SettingDescriptor& look, ProductionToneMapperAlgorithm al
     look.isEnabled = [count] { return count > 1; };
 }
 
-// AgX's, OpenDRT's, sigmoid's and flim's Look rows.
+// Each tone mapper's Look row, followed by Look Intensity where its looks blend.
 void AddLooks(SettingsPageBuilder& page)
 {
     const auto& agx = page.Sdr() ? kSdrAgxLooks : kHdrAgxLooks;
     ShowLookFor(page.Choice<AgxLook>({"look", "Look", kLookDescription},
         [](HdrSettings& settings) -> AgxLook& { return settings.toneMapperParameters.agxLook; },
         agx.Offered()), agX, agx.count);
+    AddAgxControlRows(page, kAgxLookIntensity);
     const auto& looks = page.Sdr() ? kSdrOpenDrtLooks : kHdrOpenDrtLooks;
     ShowLookFor(page.Choice<OpenDrtLook>({"opendrt-look", "Look", kLookDescription},
         [](HdrSettings& settings) -> OpenDrtLook& { return settings.toneMapperParameters.openDrtLook; },
         looks.Offered()), openDrt, looks.count);
+    AddOpenDrtControlRows(page, kOpenDrtLookIntensity);
     const auto& sigmoidLooks = page.Sdr() ? kSdrSigmoidLooks : kHdrSigmoidLooks;
     ShowLookFor(page.Choice<SigmoidLook>({"sigmoid-look", "Look", kLookDescription},
         [](HdrSettings& settings) -> SigmoidLook& { return settings.toneMapperParameters.sigmoidLook; },
@@ -808,32 +824,36 @@ void AddLooks(SettingsPageBuilder& page)
     AddDcfLook(page);
 }
 
-// The one look of a method without others: ACES 2.0's contrast look, else Standard.
-[[nodiscard]] std::string OnlyLook()
-{
-    return Draft().productionAlgorithm == aces2 ? "contrast" : "standard";
-}
-
-// The methods without looks have only their own: a greyed-out row in its place,
-// except spektrafilm, whose Film and Print take it.
-void AddUnavailableLook(SettingsPageBuilder& page)
+// ACES 2.0 has one look, its contrast look: a greyed-out Look row shows it, then Look
+// Intensity. GT7 and Vanilla have no look, so their Look group shows no row and hides.
+void AddAcesLook(SettingsPageBuilder& page)
 {
     dmui::ChoiceSettingControl control;
-    control.options = {{"standard", "Standard"}, {"contrast", "Contrast"}};
+    control.options = {{"contrast", "Contrast"}};
     dmui::SettingDescriptor setting{.id = "look-unavailable", .label = "Look",
         .description = kLookDescription, .control = std::move(control),
-        .defaultValue = std::string{"standard"}};
-    setting.binding = dmui::BindSetting(OnlyLook, [](std::string) { return OnlyLook(); });
-    setting.isVisible = [] {
-        const auto algorithm = Draft().productionAlgorithm;
-        return algorithm != agX && algorithm != openDrt && algorithm != spektrafilm && algorithm != sigmoid &&
-            algorithm != flim && !IsBasecurveWorkflow(algorithm) && algorithm != dcf;
-    };
+        .defaultValue = std::string{"contrast"}};
+    setting.binding = dmui::BindSetting([] { return std::string{"contrast"}; },
+        [](std::string) { return std::string{"contrast"}; });
+    setting.isVisible = [] { return Draft().productionAlgorithm == aces2; };
     setting.isEnabled = [] { return false; };
     setting.isModified = [] { return false; };
     setting.isDirty = [] { return false; };
     setting.showReset = false;
     (void)page.Custom(std::move(setting), [] {});
+    AddOperatorControl(page, aces2, {{"aces-look-intensity", "Look Intensity",
+        "Strength of the ACES 2.0 contrast look. 0% removes it."},
+        &ToneMapperParameters::acesLookIntensity,
+        {kMinimumAcesLookIntensity, kMaximumAcesLookIntensity, "%.0f%%", 100.0}});
+}
+
+// The Look group, after Master; each draw names it after the selected tone mapper.
+void AddToneMapperLook(SettingsPageBuilder& page)
+{
+    page.Group("tone-mapper-look", "Look", "magic-wand");
+    AddLooks(page);
+    AddAcesLook(page);
+    AddFilmAndPrint(page);
 }
 
 // The table being prepared, which the Master group names beside its Reset.
@@ -885,16 +905,13 @@ void AddToneMapper(SettingsPageBuilder& page)
     method.resolveFeedback = ColorHandlingFeedback;
     GroupBasecurveWorkflows(method, ChoiceKey<ProductionToneMapperAlgorithm>(kOperators, cinematicDrt));
     AddBasecurveWorkflow(page);
-    AddLooks(page);
-    AddUnavailableLook(page);
-    AddFilmAndPrint(page);
     if (!sdr) return;
     // spektrafilm's follows its Grade Share instead.
     for (const auto& entry : kOperators)
         if (entry.value != spektrafilm) AddSdrWeatherResponse(page, entry);
 }
 
-// Grade Share follows spektrafilm's Film and Print, before its SDR Weather Response switch.
+// Grade Share follows Method while spektrafilm is selected, before its SDR Weather Response switch.
 // Like Grade Luminance and Grade Color, it changes only constants, so it publishes while dragged.
 void AddGradeShare(SettingsPageBuilder& page)
 {
@@ -1066,6 +1083,7 @@ void BuildGlobalToneMappingPage(SettingsPageBuilder& page)
     if (page.Sdr())
         AddSdrWeatherResponse(page,
             *std::ranges::find(kOperators, spektrafilm, &ChoiceEntry<ProductionToneMapperAlgorithm>::value));
+    AddToneMapperLook(page);
     AddToneMapperSettings(page);
     AddSigmoidSettings(page);
     AddBasecurveSettings(page);
