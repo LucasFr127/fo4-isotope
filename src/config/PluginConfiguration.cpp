@@ -258,7 +258,9 @@ enum class SettingField : std::size_t
     dcfWeatherResponse,
     dithering,
     colorProcessingMethod,
-    colorProcessingAmount,
+    evilsAmount,
+    lpmAmount,
+    maxRgbAmount,
     pathToWhite,
     crossSaturation,
     crosstalkRed,
@@ -761,20 +763,24 @@ constexpr SettingKey kSettingKeys[]{
     {"ColorProcessing", "Method", SettingField::colorProcessingMethod, SettingProfile::shared,
         "# Color Processing: ToneMapper keeps the tone mapper's own color; EVILS, LPM or MaxRGB\n"
         "# tone map each color's brightness and keep its hue. SDR's Vanilla keeps its own."},
-    {"ColorProcessing", "Amount", SettingField::colorProcessingAmount, SettingProfile::shared,
+    {"ColorProcessingEVILS", "Amount", SettingField::evilsAmount, SettingProfile::shared,
         "# Amount: 0 to 100 percent, the strength of the method; 0 keeps the tone mapper's color."},
-    {"ColorProcessing", "PathToWhite", SettingField::pathToWhite, SettingProfile::shared,
-        "# Path to White, MaxRGB only: 0 to 100 percent, how early bright colors fade to white;\n"
-        "# 0 never fades them."},
-    {"ColorProcessing", "CrossSaturation", SettingField::crossSaturation, SettingProfile::shared,
-        "# Cross Saturation, MaxRGB only: 1 to 32, saturation kept on the path to white by\n"
-        "# raising each color's brighter channels first; 1 fades straight to white."},
-    {"ColorProcessing", "CrosstalkRed", SettingField::crosstalkRed, SettingProfile::shared,
-        "# Crosstalk, LPM only: CrosstalkRed, CrosstalkGreen and CrosstalkBlue, 0.0078125 to 1,\n"
-        "# each channel's share of the white added to too-bright colors. Only their ratios\n"
-        "# matter; equal values fade straight to white, as EVILS does."},
-    {"ColorProcessing", "CrosstalkGreen", SettingField::crosstalkGreen, SettingProfile::shared},
-    {"ColorProcessing", "CrosstalkBlue", SettingField::crosstalkBlue, SettingProfile::shared},
+    {"ColorProcessingLPM", "Amount", SettingField::lpmAmount, SettingProfile::shared,
+        "# Amount: as [ColorProcessingEVILS]'s."},
+    {"ColorProcessingLPM", "CrosstalkRed", SettingField::crosstalkRed, SettingProfile::shared,
+        "# Crosstalk: CrosstalkRed, CrosstalkGreen and CrosstalkBlue, 0.0078125 to 1, each\n"
+        "# channel's share of the white added to too-bright colors. Only their ratios matter;\n"
+        "# equal values fade straight to white, as EVILS does."},
+    {"ColorProcessingLPM", "CrosstalkGreen", SettingField::crosstalkGreen, SettingProfile::shared},
+    {"ColorProcessingLPM", "CrosstalkBlue", SettingField::crosstalkBlue, SettingProfile::shared},
+    {"ColorProcessingMaxRGB", "Amount", SettingField::maxRgbAmount, SettingProfile::shared,
+        "# Amount: as [ColorProcessingEVILS]'s."},
+    {"ColorProcessingMaxRGB", "PathToWhite", SettingField::pathToWhite, SettingProfile::shared,
+        "# Path to White: 0 to 100 percent, how early bright colors fade to white; 0 never\n"
+        "# fades them."},
+    {"ColorProcessingMaxRGB", "CrossSaturation", SettingField::crossSaturation, SettingProfile::shared,
+        "# Cross Saturation: 1 to 32, saturation kept on the path to white by raising each\n"
+        "# color's brighter channels first; 1 fades straight to white."},
     {"LocalToneMapping", "Enabled", SettingField::localToneMappingEnabled, SettingProfile::shared,
         "# Local Tone Mapping: 0 or 1, exposure fusion before the tone mapper. ShadowExposure and\n"
         "# HighlightExposure: 0 to 4 EV; MiddleGrayOffsetEV: -2 to 2 EV; ShadowThreshold and\n"
@@ -998,6 +1004,9 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrBouhonBaseCurve", "BouhonBaseCurve"},
     SdrProfileSection{"Sdr3DCF", "3DCF"},
     SdrProfileSection{"SdrColorProcessing", "ColorProcessing"},
+    SdrProfileSection{"SdrColorProcessingEVILS", "ColorProcessingEVILS"},
+    SdrProfileSection{"SdrColorProcessingLPM", "ColorProcessingLPM"},
+    SdrProfileSection{"SdrColorProcessingMaxRGB", "ColorProcessingMaxRGB"},
     SdrProfileSection{"SdrLocalToneMapping", "LocalToneMapping"},
     SdrProfileSection{"SdrImage", "Image"},
     SdrProfileSection{"SdrPerHue", "PerHue"},
@@ -1239,7 +1248,9 @@ constexpr EffectsField kEffectsFields[]{
 
 struct ColorProcessingField { SettingField key; double ColorProcessingSettings::* value; };
 constexpr ColorProcessingField kColorProcessingFields[]{
-    {SettingField::colorProcessingAmount, &ColorProcessingSettings::amountPercent},
+    {SettingField::evilsAmount, &ColorProcessingSettings::evilsAmountPercent},
+    {SettingField::lpmAmount, &ColorProcessingSettings::lpmAmountPercent},
+    {SettingField::maxRgbAmount, &ColorProcessingSettings::maxRgbAmountPercent},
     {SettingField::pathToWhite, &ColorProcessingSettings::pathToWhitePercent},
     {SettingField::crossSaturation, &ColorProcessingSettings::crossSaturation},
     {SettingField::crosstalkRed, &ColorProcessingSettings::crosstalkRed},
@@ -1543,7 +1554,9 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::localToneMappingShadowThreshold, {0.0, kMaximumLocalToneMappingThresholdEv}},
     {SettingField::localToneMappingHighlightThreshold, {0.0, kMaximumLocalToneMappingThresholdEv}},
     {SettingField::localToneMappingRegionalContrast, {0.0, 100.0}},
-    {SettingField::colorProcessingAmount, {0.0, 100.0}},
+    {SettingField::evilsAmount, {0.0, 100.0}},
+    {SettingField::lpmAmount, {0.0, 100.0}},
+    {SettingField::maxRgbAmount, {0.0, 100.0}},
     {SettingField::pathToWhite, {0.0, 100.0}},
     {SettingField::crossSaturation, {kMinimumCrossSaturation, kMaximumCrossSaturation}},
     {SettingField::crosstalkRed, {kMinimumLpmCrosstalk, 1.0}},

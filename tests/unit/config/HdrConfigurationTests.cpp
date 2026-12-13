@@ -136,7 +136,7 @@ void TestExpectedDefaultConfiguration()
              "ContrastLookStrength", "VanillaGradeLuminanceStrength", "VanillaGradeColorStrength",
              "[Interface]", "SelectiveColor", "ToneMapper]", "[Performance]"})
         FO4HDR_CHECK(!expected.contains(former));
-    // Per Hue's former Amount is its Strength; Color Processing's Amount is its own.
+    // Per Hue's former Amount is its Strength; other sections keep Amount keys of their own.
     for (const auto* section : {"PerHue", "SdrPerHue"})
         FO4HDR_CHECK(!IniSection(expected, section).contains("Amount="));
 }
@@ -156,7 +156,7 @@ void TestReleasedConfigurationUpgrade()
     // 13 keys and its four looks' 12 each in both profiles, flim's 40 keys in
     // HDR and 38 in SDR and its two looks' 39 and 37, libre-dt-lab's tone
     // mappers' 36 keys in each profile, Local Tone Mapping's 7 keys in both
-    // profiles, [Precision] Dithering, Color Processing's 7 keys in both profiles and
+    // profiles, [Precision] Dithering, Color Processing's 9 keys in both profiles and
     // Distance Blur Strength in both profiles.
     // Every released INI also has ContrastLookStrength and ColorResponse, now
     // LookIntensity and Purity, Selective Color's 23 keys, now Per Hue's, and
@@ -167,7 +167,7 @@ void TestReleasedConfigurationUpgrade()
     auto upgradeRepairs = RepairCounts{};
     upgradeRepairs[static_cast<std::size_t>(added)] =
         2 + 2 + 2 + 11 + 8 + 44 + 6 + 7 + 2 + 6 * 9 + 2 * 27 + 2 + 2 * 13 + 2 * 4 * 12 + 40 + 38 + 2 * (39 + 37) +
-        2 * 36 + 2 * 7 + 1 + 2 * 7 + 2;
+        2 * 36 + 2 * 7 + 1 + 2 * 9 + 2;
     upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4 + 7 + 2;
     // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
     const auto previous =

@@ -2,6 +2,8 @@
 // Color Processing's settings, in the menu's units.
 #pragma once
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -42,8 +44,10 @@ inline constexpr double kDefaultLpmCrosstalkBlue{1.0 / 32.0};
 struct ColorProcessingSettings
 {
     ColorProcessingMethod method{ColorProcessingMethod::toneMapper};
-    // How much the method replaces the operator's own color, 0 to 100.
-    double amountPercent{kDefaultColorProcessingAmountPercent};
+    // Each method's own Amount: how much it replaces the operator's own color, 0 to 100.
+    double evilsAmountPercent{kDefaultColorProcessingAmountPercent};
+    double lpmAmountPercent{kDefaultColorProcessingAmountPercent};
+    double maxRgbAmountPercent{kDefaultColorProcessingAmountPercent};
     // MaxRGB only: how early very bright colors fade to white, 0 to 100.
     double pathToWhitePercent{kDefaultPathToWhitePercent};
     // MaxRGB only: Lottes' crossSaturation, 1 to 32.
@@ -55,10 +59,30 @@ struct ColorProcessingSettings
     bool operator==(const ColorProcessingSettings&) const = default;
 };
 
+// A method's own Amount; Tone Mapper has none.
+[[nodiscard]] constexpr double ColorProcessingSettings::* ColorProcessingAmountField(
+    ColorProcessingMethod method) noexcept
+{
+    switch (method)
+    {
+    case ColorProcessingMethod::evils: return &ColorProcessingSettings::evilsAmountPercent;
+    case ColorProcessingMethod::lpm: return &ColorProcessingSettings::lpmAmountPercent;
+    case ColorProcessingMethod::maxRgb: return &ColorProcessingSettings::maxRgbAmountPercent;
+    default: return nullptr;
+    }
+}
+
+// The selected method's Amount; 0 for Tone Mapper.
+[[nodiscard]] constexpr double ColorProcessingAmountPercent(const ColorProcessingSettings& settings) noexcept
+{
+    const auto field = ColorProcessingAmountField(settings.method);
+    return field == nullptr ? 0.0 : settings.*field;
+}
+
 // The method changes the image only while it is selected and replaces some of the color.
 [[nodiscard]] constexpr bool ColorProcessingActive(const ColorProcessingSettings& settings) noexcept
 {
-    return settings.method != ColorProcessingMethod::toneMapper && settings.amountPercent > 0.0;
+    return ColorProcessingAmountPercent(settings) > 0.0;
 }
 
 // Lottes' crosstalk exponent, 32^(1 - percent / 100); 0% fades nothing on its own.
@@ -70,11 +94,15 @@ struct ColorProcessingSettings
 [[nodiscard]] constexpr bool ValidColorProcessingSettings(const ColorProcessingSettings& settings) noexcept
 {
     const auto within = [](double value, double minimum, double maximum) { return value >= minimum && value <= maximum; };
+    const auto percent = [&within](double value) { return within(value, 0.0, 100.0); };
     const auto crosstalk = [&within](double value) { return within(value, kMinimumLpmCrosstalk, 1.0); };
+    const std::array percents{settings.evilsAmountPercent, settings.lpmAmountPercent, settings.maxRgbAmountPercent,
+        settings.pathToWhitePercent};
+    const std::array crosstalks{settings.crosstalkRed, settings.crosstalkGreen, settings.crosstalkBlue};
     return static_cast<std::size_t>(settings.method) < kColorProcessingMethodCount &&
-        within(settings.amountPercent, 0.0, 100.0) && within(settings.pathToWhitePercent, 0.0, 100.0) &&
+        std::ranges::all_of(percents, percent) &&
         within(settings.crossSaturation, kMinimumCrossSaturation, kMaximumCrossSaturation) &&
-        crosstalk(settings.crosstalkRed) && crosstalk(settings.crosstalkGreen) && crosstalk(settings.crosstalkBlue);
+        std::ranges::all_of(crosstalks, crosstalk);
 }
 
 }  // namespace fo4hdr

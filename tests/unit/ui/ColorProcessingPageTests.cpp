@@ -15,8 +15,9 @@ namespace {
 using enum ColorProcessingMethod;
 
 // One profile's page with GT7: Master holds Method, and the method's own group, named after
-// it, holds Amount once a method replaces the tone mapper's color, Path to White and Cross
-// Saturation only for MaxRGB and the crosstalk only for LPM; Reset all restores every row.
+// it, holds that method's own Amount once a method replaces the tone mapper's color, Path to
+// White and Cross Saturation only for MaxRGB and the crosstalk only for LPM; Reset all
+// restores every row, the other methods' hidden Amounts included.
 void CheckColorProcessingRows(bool sdr)
 {
     TestPage page(BuildColorProcessingPage, sdr);
@@ -30,12 +31,11 @@ void CheckColorProcessingRows(bool sdr)
         return page.RowIds("method-settings");
     };
     FO4HDR_CHECK(settings(toneMapper, "Tone Mapper Settings").empty() && page.RowIds("status").empty());
-    FO4HDR_CHECK((settings(evils, "EVILS Settings") == Ids{"color-processing-amount"}));
-    FO4HDR_CHECK((settings(maxRgb, "MaxRGB Settings") ==
-        Ids{"color-processing-amount", "path-to-white", "cross-saturation"}));
+    FO4HDR_CHECK((settings(evils, "EVILS Settings") == Ids{"evils-amount"}));
+    FO4HDR_CHECK((settings(maxRgb, "MaxRGB Settings") == Ids{"maxrgb-amount", "path-to-white", "cross-saturation"}));
     FO4HDR_CHECK((settings(lpm, "LPM Settings") ==
-        Ids{"color-processing-amount", "crosstalk-red", "crosstalk-green", "crosstalk-blue"}));
-    page.draft.colorProcessing = {lpm, 40.0, 70.0, 2.0, 0.5, 0.25, 1.0};
+        Ids{"lpm-amount", "crosstalk-red", "crosstalk-green", "crosstalk-blue"}));
+    page.draft.colorProcessing = {lpm, 10.0, 40.0, 20.0, 70.0, 2.0, 0.5, 0.25, 1.0};
     page.ResetAll();
     FO4HDR_CHECK(page.draft.colorProcessing == ColorProcessingSettings{});
 }
@@ -60,17 +60,18 @@ void CheckMethodOptions(bool sdr)
     FO4HDR_CHECK(method.resolveDescription().ends_with(sdr ? "until near SDR white." : "until near the peak."));
 }
 
-// Global Tone Mapping's Method notes a method that replaces the tone mapper's color.
+// Global Tone Mapping's Method notes a method that replaces the tone mapper's color, at its
+// own Amount.
 void CheckMethodNote(bool sdr)
 {
     TestPage global(BuildGlobalToneMappingPage, sdr);
     global.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
     FO4HDR_CHECK(!global.Noted("method"));
-    global.draft.colorProcessing = {maxRgb, 40.0};
+    global.draft.colorProcessing = {.method = maxRgb, .evilsAmountPercent = 0.0, .maxRgbAmountPercent = 40.0};
     FO4HDR_CHECK(global.Noted("method"));
     const auto note = global.Row("method").resolveFeedback();
     FO4HDR_CHECK(note && note->message == "Color Processing uses MaxRGB at 40%.");
-    global.draft.colorProcessing.amountPercent = 0.0;
+    global.draft.colorProcessing.maxRgbAmountPercent = 0.0;
     FO4HDR_CHECK(!global.Noted("method"));
 }
 

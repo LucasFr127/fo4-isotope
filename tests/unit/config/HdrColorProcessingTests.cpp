@@ -13,16 +13,20 @@
 namespace fo4hdr::tests {
 namespace {
 
-// Validation refuses each field out of its range in both profiles.
+// Validation refuses each field out of its range in both profiles, an unselected method's
+// Amount included.
 void CheckColorProcessingValidation()
 {
     using enum ColorProcessingMethod;
     const auto unknown = static_cast<ColorProcessingMethod>(kColorProcessingMethodCount);
-    const std::array invalid{ColorProcessingSettings{unknown}, ColorProcessingSettings{lpm, 100.5},
-        ColorProcessingSettings{maxRgb, 50.0, -0.5}, ColorProcessingSettings{evils, std::nan("")},
-        ColorProcessingSettings{maxRgb, 100.0, 60.0, 0.5}, ColorProcessingSettings{maxRgb, 100.0, 60.0, 33.0},
-        ColorProcessingSettings{lpm, 100.0, 60.0, 16.0, 0.0}, ColorProcessingSettings{lpm, 100.0, 60.0, 16.0, 1.0, 1.5},
-        ColorProcessingSettings{lpm, 100.0, 60.0, 16.0, 1.0, 0.5, std::nan("")}};
+    const std::array invalid{ColorProcessingSettings{unknown}, ColorProcessingSettings{.method = lpm, .lpmAmountPercent = 100.5},
+        ColorProcessingSettings{.method = evils, .evilsAmountPercent = std::nan("")},
+        ColorProcessingSettings{.method = evils, .maxRgbAmountPercent = -0.5},
+        ColorProcessingSettings{.method = maxRgb, .pathToWhitePercent = -0.5},
+        ColorProcessingSettings{.method = maxRgb, .crossSaturation = 0.5},
+        ColorProcessingSettings{.method = maxRgb, .crossSaturation = 33.0},
+        ColorProcessingSettings{.method = lpm, .crosstalkRed = 0.0}, ColorProcessingSettings{.method = lpm, .crosstalkGreen = 1.5},
+        ColorProcessingSettings{.method = lpm, .crosstalkBlue = std::nan("")}};
     for (const auto& settings : invalid)
     {
         HdrSettings hdr{};
@@ -34,62 +38,75 @@ void CheckColorProcessingValidation()
     }
 }
 
-// The lanes carry the method only while it replaces some color, with Path to White's
-// exponent from 32 at 0%, which fades nothing, to 1 at 100%, Cross Saturation and LPM's
-// crosstalk.
+// The lanes carry the method only while its own Amount replaces some color, with that
+// Amount, Path to White's exponent from 32 at 0%, which fades nothing, to 1 at 100%, Cross
+// Saturation and LPM's crosstalk.
 void CheckColorProcessingLanes()
 {
     using enum ColorProcessingMethod;
     FO4HDR_CHECK(PathToWhiteExponent(0.0) == 32.0 && PathToWhiteExponent(100.0) == 1.0);
     FO4HDR_CHECK(std::abs(PathToWhiteExponent(kDefaultPathToWhitePercent) - 4.0) < 1.0e-12);
-    FO4HDR_CHECK(!ColorProcessingActive(ColorProcessingSettings{}) && !ColorProcessingActive({evils, 0.0}));
+    FO4HDR_CHECK(!ColorProcessingActive(ColorProcessingSettings{}) &&
+        !ColorProcessingActive({.method = evils, .evilsAmountPercent = 0.0}));
+    FO4HDR_CHECK(ColorProcessingActive({.method = evils, .lpmAmountPercent = 0.0}));
     OperatorConstants lanes{};
-    SetColorProcessingLanes({maxRgb, 60.0, 0.0, 4.0}, lanes);
+    SetColorProcessingLanes({.method = maxRgb, .evilsAmountPercent = 20.0, .maxRgbAmountPercent = 60.0,
+        .pathToWhitePercent = 0.0, .crossSaturation = 4.0}, lanes);
     FO4HDR_CHECK(lanes.colorProcessingMethod == 1U && lanes.colorProcessingAmount == 0.6F);
     FO4HDR_CHECK(lanes.colorProcessingCrosstalk == 32.0F && lanes.colorProcessingPathToWhiteOff == 1U);
     FO4HDR_CHECK(lanes.colorProcessingCrossSaturation == 4.0F);
-    SetColorProcessingLanes({lpm, 100.0, 100.0, 16.0, 0.5, 1.0, 0.25}, lanes);
+    SetColorProcessingLanes({.method = lpm, .pathToWhitePercent = 100.0, .crosstalkRed = 0.5, .crosstalkGreen = 1.0,
+        .crosstalkBlue = 0.25}, lanes);
     FO4HDR_CHECK(lanes.colorProcessingMethod == 3U && lanes.colorProcessingCrosstalk == 1.0F);
     FO4HDR_CHECK(lanes.colorProcessingPathToWhiteOff == 0U);
     FO4HDR_CHECK((lanes.colorProcessingLpmCrosstalk == std::array{0.5F, 1.0F, 0.25F}));
-    SetColorProcessingLanes({evils, 0.0}, lanes);
+    SetColorProcessingLanes({.method = evils, .evilsAmountPercent = 0.0}, lanes);
     FO4HDR_CHECK(lanes.colorProcessingMethod == 0U);
 }
 
 }  // namespace
 
-// Color Processing loads from [ColorProcessing] and [SdrColorProcessing] apart: Tone Mapper,
-// Amount 100%, Path to White 60%, Cross Saturation 16 and LPM's crosstalk {1, 1/2, 1/32} by
-// default, its tokens in any case, out-of-range values clamped, the crosstalk saved with
-// every digit and an unknown method repaired. Validation refuses what the file never holds,
-// and the b13 lanes carry the method only while it replaces some color.
+// Color Processing loads from [ColorProcessing], with Method, and a section per method,
+// such as [ColorProcessingMaxRGB], and from their Sdr twins apart: Tone Mapper, each
+// method's Amount 100%, Path to White 60%, Cross Saturation 16 and LPM's crosstalk
+// {1, 1/2, 1/32} by default, its keys and tokens in any case, out-of-range values clamped,
+// the crosstalk saved with every digit and an unknown method repaired. Validation refuses
+// what the file never holds, and the b13 lanes carry the method only while it replaces some
+// color.
 void TestColorProcessingConfiguration()
 {
     using enum ConfigurationRepairKind;
     const ColorProcessingSettings defaults{};
     FO4HDR_CHECK(HdrSettings{}.colorProcessing == defaults && DefaultSdrSettings().colorProcessing == defaults);
-    FO4HDR_CHECK(defaults == (ColorProcessingSettings{ColorProcessingMethod::toneMapper, 100.0, 60.0, 16.0, 1.0, 0.5,
-        1.0 / 32.0}));
+    FO4HDR_CHECK(defaults == (ColorProcessingSettings{ColorProcessingMethod::toneMapper, 100.0, 100.0, 100.0, 60.0,
+        16.0, 1.0, 0.5, 1.0 / 32.0}));
 
-    const auto parsed = ParseWith("[ColorProcessing]\nMethod=maxrgb\nAmount=60\nPathToWhite=0\nCrossSaturation=4\n"
-        "CrosstalkRed=0.5\nCrosstalkGreen=1\nCrosstalkBlue=0.0078125\n"
-        "[SdrColorProcessing]\nMethod=LPM\nAmount=150\nPathToWhite=-5\nCrossSaturation=0.5\nCrosstalkBlue=0\n");
+    const auto parsed = ParseWith("[ColorProcessing]\nMethod=maxrgb\n[ColorProcessingEVILS]\namount=30\n"
+        "[ColorProcessingMaxRGB]\nAmount=60\nPathToWhite=0\nCrossSaturation=4\n"
+        "[ColorProcessingLPM]\nCrosstalkRed=0.5\nCrosstalkGreen=1\nCrosstalkBlue=0.0078125\n"
+        "[SdrColorProcessing]\nMethod=LPM\n[SdrColorProcessingLPM]\nAmount=150\nCrosstalkBlue=0\n"
+        "[SdrColorProcessingMaxRGB]\nPathToWhite=-5\nCrossSaturation=0.5\n");
     FO4HDR_CHECK(parsed.value.colorProcessing ==
-        (ColorProcessingSettings{ColorProcessingMethod::maxRgb, 60.0, 0.0, 4.0, 0.5, 1.0, 1.0 / 128.0}));
+        (ColorProcessingSettings{.method = ColorProcessingMethod::maxRgb, .evilsAmountPercent = 30.0,
+            .maxRgbAmountPercent = 60.0, .pathToWhitePercent = 0.0, .crossSaturation = 4.0, .crosstalkRed = 0.5,
+            .crosstalkGreen = 1.0, .crosstalkBlue = 1.0 / 128.0}));
     FO4HDR_CHECK(parsed.value.sdrSettings.colorProcessing ==
-        (ColorProcessingSettings{ColorProcessingMethod::lpm, 100.0, 0.0, 1.0, 1.0, 0.5, 1.0 / 128.0}));
-    const auto hdrSection = IniSection(parsed.text, "ColorProcessing");
-    FO4HDR_CHECK(HasIniLine(hdrSection, "Method=MaxRGB") && HasIniLine(hdrSection, "Amount=60"));
-    FO4HDR_CHECK(HasIniLine(hdrSection, "CrossSaturation=4") && HasIniLine(hdrSection, "CrosstalkBlue=0.0078125"));
-    const auto sdrSection = IniSection(parsed.text, "SdrColorProcessing");
-    FO4HDR_CHECK(HasIniLine(sdrSection, "Method=LPM") && HasIniLine(sdrSection, "CrosstalkBlue=0.0078125"));
-    FO4HDR_CHECK(ExtraRepairs("[ColorProcessing]\nAmount=150\n", clamped) == 1);
-    FO4HDR_CHECK(ExtraRepairs("[ColorProcessing]\nCrosstalkGreen=2\n", clamped) == 1);
+        (ColorProcessingSettings{.method = ColorProcessingMethod::lpm, .pathToWhitePercent = 0.0,
+            .crossSaturation = 1.0, .crosstalkBlue = 1.0 / 128.0}));
+    FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "ColorProcessing"), "Method=MaxRGB"));
+    FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "ColorProcessingEVILS"), "Amount=30"));
+    const auto maxRgbSection = IniSection(parsed.text, "ColorProcessingMaxRGB");
+    FO4HDR_CHECK(HasIniLine(maxRgbSection, "Amount=60") && HasIniLine(maxRgbSection, "CrossSaturation=4"));
+    FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "ColorProcessingLPM"), "CrosstalkBlue=0.0078125"));
+    FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "SdrColorProcessing"), "Method=LPM"));
+    FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "SdrColorProcessingLPM"), "CrosstalkBlue=0.0078125"));
+    FO4HDR_CHECK(ExtraRepairs("[ColorProcessingLPM]\nAmount=150\n", clamped) == 1);
+    FO4HDR_CHECK(ExtraRepairs("[ColorProcessingLPM]\nCrosstalkGreen=2\n", clamped) == 1);
     const auto unknown = ParseWith("[ColorProcessing]\nMethod=Hue\n");
     FO4HDR_CHECK(unknown.value.colorProcessing.method == ColorProcessingMethod::toneMapper);
     FO4HDR_CHECK(ExtraRepairs("[ColorProcessing]\nMethod=Hue\n", defaulted) == 1);
     FO4HDR_CHECK(ParseWith("[ColorProcessing]\nMethod=evils\n").value.colorProcessing.method == ColorProcessingMethod::evils);
-    FO4HDR_CHECK(HasIniLine(IniSection(ParseWith("").text, "ColorProcessing"), "CrosstalkBlue=0.03125"));
+    FO4HDR_CHECK(HasIniLine(IniSection(ParseWith("").text, "ColorProcessingLPM"), "CrosstalkBlue=0.03125"));
 
     CheckColorProcessingValidation();
     CheckColorProcessingLanes();

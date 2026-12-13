@@ -57,11 +57,6 @@ constexpr auto kMethodChoices = [] {
     return Draft().productionAlgorithm != ProductionToneMapperAlgorithm::native;
 }
 
-[[nodiscard]] bool MethodSelected() noexcept
-{
-    return OperatorSelected() && Draft().colorProcessing.method != ColorProcessingMethod::toneMapper;
-}
-
 [[nodiscard]] bool Selected(ColorProcessingMethod method) noexcept
 {
     return OperatorSelected() && Draft().colorProcessing.method == method;
@@ -93,6 +88,17 @@ constexpr std::array<CrosstalkRow, 3> kCrosstalkRows{{
          "greens turn yellow on the way to white."},
         &ColorProcessingSettings::crosstalkBlue}}};
 
+struct AmountRow
+{
+    ColorProcessingMethod method;
+    const char* id;
+};
+
+constexpr std::array<AmountRow, 3> kAmountRows{{
+    {ColorProcessingMethod::evils, "evils-amount"},
+    {ColorProcessingMethod::lpm, "lpm-amount"},
+    {ColorProcessingMethod::maxRgb, "maxrgb-amount"}}};
+
 [[nodiscard]] StatusList ColorProcessingMessages() noexcept
 {
     auto messages = ColorSettingsMessages();
@@ -100,6 +106,17 @@ constexpr std::array<CrosstalkRow, 3> kCrosstalkRows{{
         messages.back() = {"Color Processing has no effect while Global Tone Mapping's Method is Vanilla.",
             StatusSeverity::info};
     return messages;
+}
+
+// Each method's own Amount, shown while it is selected.
+void AddAmountRows(SettingsPageBuilder& page)
+{
+    for (const auto& row : kAmountRows)
+        page.Number({row.id, "Amount", "Strength of the method. 0% keeps the tone mapper's own color."}, Percent(),
+            [field = ColorProcessingAmountField(row.method)](HdrSettings& settings) -> double& {
+                return settings.colorProcessing.*field;
+            })
+            .isVisible = [method = row.method] { return Selected(method); };
 }
 
 // MaxRGB's Path to White and Cross Saturation.
@@ -143,7 +160,7 @@ std::optional<dmui::FieldFeedback> ColorProcessingFeedback()
     if (!OperatorSelected() || !ColorProcessingActive(processing)) return std::nullopt;
     std::array<char, 64> text{};
     std::snprintf(text.data(), text.size(), "Color Processing uses %s at %.0f%%.", Method(processing.method).choice.label,
-        processing.amountPercent);
+        ColorProcessingAmountPercent(processing));
     return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo, text.data()};
 }
 
@@ -163,9 +180,7 @@ void BuildColorProcessingPage(SettingsPageBuilder& page)
         };
     page.Group("method-settings", "Settings", "sliders-horizontal");
     page.BeforeEachDraw(LabelMethodSettings);
-    page.Number({"color-processing-amount", "Amount", "Strength of the method. 0% keeps the tone mapper's own color."},
-        Percent(), [](HdrSettings& settings) -> double& { return settings.colorProcessing.amountPercent; })
-        .isVisible = MethodSelected;
+    AddAmountRows(page);
     AddMaxRgbRows(page);
     AddLpmRows(page);
 }

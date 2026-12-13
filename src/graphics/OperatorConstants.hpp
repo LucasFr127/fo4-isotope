@@ -248,7 +248,7 @@ inline void SetColorProcessingLanes(const ColorProcessingSettings& colorProcessi
 {
     settings.colorProcessingMethod = static_cast<std::uint32_t>(
         ColorProcessingActive(colorProcessing) ? colorProcessing.method : ColorProcessingMethod::toneMapper);
-    settings.colorProcessingAmount = static_cast<float>(colorProcessing.amountPercent / 100.0);
+    settings.colorProcessingAmount = static_cast<float>(ColorProcessingAmountPercent(colorProcessing) / 100.0);
     settings.colorProcessingCrosstalk = static_cast<float>(PathToWhiteExponent(colorProcessing.pathToWhitePercent));
     settings.colorProcessingPathToWhiteOff = colorProcessing.pathToWhitePercent <= 0.0 ? 1U : 0U;
     settings.colorProcessingCrossSaturation = static_cast<float>(colorProcessing.crossSaturation);

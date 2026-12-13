@@ -233,9 +233,11 @@ void VerifyColorProcessingMethods(const GradeSite& site, ProductionToneMapperAlg
     FO4HDR_WARP_CHECK(Draw(site, kColors, zero) == own);
     using enum ColorProcessingMethod;
     // Path to White 25%, 0% and 100% on the direct path, the defaults, and 0% on the indirect one.
-    for (const auto& test : {ColorProcessingSettings{maxRgb, 100.0, 25.0, 1.0}, ColorProcessingSettings{maxRgb, 100.0, 0.0, 1.0},
-             ColorProcessingSettings{maxRgb, 100.0, 100.0, 1.0}, ColorProcessingSettings{maxRgb},
-             ColorProcessingSettings{maxRgb, 100.0, 0.0}, ColorProcessingSettings{evils}, ColorProcessingSettings{lpm}})
+    for (const auto& test : {ColorProcessingSettings{.method = maxRgb, .pathToWhitePercent = 25.0, .crossSaturation = 1.0},
+             ColorProcessingSettings{.method = maxRgb, .pathToWhitePercent = 0.0, .crossSaturation = 1.0},
+             ColorProcessingSettings{.method = maxRgb, .pathToWhitePercent = 100.0, .crossSaturation = 1.0},
+             ColorProcessingSettings{maxRgb}, ColorProcessingSettings{.method = maxRgb, .pathToWhitePercent = 0.0},
+             ColorProcessingSettings{evils}, ColorProcessingSettings{lpm}})
     {
         auto constants = plain;
         SetColorProcessingLanes(test, constants);
@@ -246,7 +248,7 @@ void VerifyColorProcessingMethods(const GradeSite& site, ProductionToneMapperAlg
         CheckBounds(result, own, gray);
         // Half the Amount lands halfway between the operator's own color and the method's.
         auto half = test;
-        half.amountPercent = 50.0;
+        half.*ColorProcessingAmountField(test.method) = 50.0;
         SetColorProcessingLanes(half, constants);
         const auto blended = Draw(site, kColors, constants);
         for (std::size_t index = 0; index < kWidth; ++index)
@@ -281,9 +283,11 @@ void VerifyLpmCrosstalk(const GradeSite& site, ProductionToneMapperAlgorithm alg
     }
     const auto yellow = DrawWith(site, reds, plain, {lpm});
     FO4HDR_WARP_CHECK(std::ranges::all_of(yellow, [](const Rgb& color) { return color[1] >= color[2]; }));
-    const auto magenta = DrawWith(site, reds, plain, {lpm, 100.0, 60.0, 16.0, 1.0, 1.0 / 32.0, 0.5});
+    const auto magenta = DrawWith(site, reds, plain,
+        {.method = lpm, .crosstalkRed = 1.0, .crosstalkGreen = 1.0 / 32.0, .crosstalkBlue = 0.5});
     FO4HDR_WARP_CHECK(std::ranges::any_of(magenta, [](const Rgb& color) { return color[2] > 1.05 * color[1]; }));
-    const auto equal = DrawWith(site, kColors, plain, {lpm, 100.0, 60.0, 16.0, 0.5, 0.5, 0.5});
+    const auto equal = DrawWith(site, kColors, plain,
+        {.method = lpm, .crosstalkRed = 0.5, .crosstalkGreen = 0.5, .crosstalkBlue = 0.5});
     const auto straight = DrawWith(site, kColors, plain, {evils});
     for (std::size_t index = 0; index < kWidth; ++index)
         for (std::size_t channel = 0; channel < 3; ++channel)
