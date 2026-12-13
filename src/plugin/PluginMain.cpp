@@ -508,9 +508,10 @@ void ApplyWindowsHdr(fo4hdr::PluginConfigurationResult& configuration, bool dxgi
     }
     REX::INFO(
         "diagnostics_configuration valid={} error={} "
-        "developer_mode={} trace_render_pipeline={} measure_performance={} shared_ui={} reference={} "
+        "developer_mode={} trace_render_pipeline={} measure_performance={} reference={} "
         "forced_failure={} enabled={} sdr_enabled={} hosted_presentation={} "
         "production_requested={} algorithm={} agx_look={} opendrt_look={} sigmoid_look={} flim_look={} "
+        "basecurve_workflow={} basecurve_look={} dcf_look={} "
         "display_peak_nits={} "
         "ui_paper_white_nits={} "
         "exposure_ev={} exposure_multiplier={}",
@@ -519,7 +520,6 @@ void ApplyWindowsHdr(fo4hdr::PluginConfigurationResult& configuration, bool dxgi
         diagnosticsConfiguration.value.developerMode,
         diagnosticsConfiguration.value.traceRenderPipeline,
         diagnosticsConfiguration.value.measurePerformance,
-        diagnosticsConfiguration.value.productionRequested,
         diagnosticsConfiguration.value.developerHdr10Reference,
         diagnosticsConfiguration.value.forceHdrSwapChainFailure,
         diagnosticsConfiguration.value.enabled,
@@ -531,6 +531,12 @@ void ApplyWindowsHdr(fo4hdr::PluginConfigurationResult& configuration, bool dxgi
         fo4hdr::ToString(diagnosticsConfiguration.value.toneMapperParameters.openDrtLook),
         fo4hdr::ToString(diagnosticsConfiguration.value.toneMapperParameters.sigmoidLook),
         fo4hdr::ToString(diagnosticsConfiguration.value.toneMapperParameters.flimLook),
+        fo4hdr::kBasecurveWorkflowIds[static_cast<std::size_t>(
+            diagnosticsConfiguration.value.toneMapperParameters.baseCurve.workflow)],
+        fo4hdr::kBasecurveLookIds[static_cast<std::size_t>(
+            diagnosticsConfiguration.value.toneMapperParameters.baseCurve.look)],
+        fo4hdr::kDcfLookIds[static_cast<std::size_t>(
+            diagnosticsConfiguration.value.toneMapperParameters.dcf.look)],
         diagnosticsConfiguration.value.displayPeakNits,
         diagnosticsConfiguration.value.uiPaperWhiteNits,
         diagnosticsConfiguration.value.exposureEv,

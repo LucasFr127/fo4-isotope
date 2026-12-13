@@ -1809,14 +1809,7 @@ struct AppliedValue
     return flag != nullptr && *flag ? "1" : "0";
 }
 
-// The INI's tokens for Bouhon BaseCurve's workflows, in workflow order.
-constexpr std::array<std::string_view, kBasecurveWorkflowCount> kBasecurveWorkflowIds{
-    "CinematicDRT", "Dynamic", "Kinematic"};
-// The INI's tokens for the base curve's and 3DCF's looks, in look order.
-constexpr std::array<std::string_view, kBasecurveLookCount> kBasecurveLookIds{"Neutral", "NaturalLook", "Portrait",
-    "Vibrant", "Nature", "BlueSky", "SoftWarm", "Soft", "DeepCool", "AuthenticCinema", "BrightAtmosphere"};
-constexpr std::array<std::string_view, kDcfLookCount> kDcfLookIds{"Neutral", "NaturalLook", "Portrait", "Vibrant",
-    "Nature", "BlueSky", "SoftWarm", "Soft", "DeepCool", "AuthenticCinema", "BrightAtmosphere", "Monochrome"};
+// 3DCF's looks start with the base curve's, under the same tokens.
 static_assert(std::ranges::equal(kBasecurveLookIds, kDcfLookIds | std::views::take(kBasecurveLookCount)));
 // Color Handling's method tokens, in method order.
 constexpr std::array<std::string_view, kColorHandlingMethodCount> kColorHandlingMethodIds{"ToneMapper", "MaxRGB", "EVILS", "LPM"};

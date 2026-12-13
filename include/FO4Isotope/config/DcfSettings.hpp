@@ -3,8 +3,10 @@
 // the menu shows: upstream's own percentages of its parameters.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace fo4hdr {
 
@@ -25,6 +27,10 @@ enum class DcfLook : std::uint8_t
     monochrome
 };
 inline constexpr std::size_t kDcfLookCount{12};
+// The INI's tokens for the looks, in the enum's order.
+inline constexpr std::array<std::string_view, kDcfLookCount> kDcfLookIds{"Neutral", "NaturalLook",
+    "Portrait", "Vibrant", "Nature", "BlueSky", "SoftWarm", "Soft", "DeepCool", "AuthenticCinema",
+    "BrightAtmosphere", "Monochrome"};
 
 // Upstream's ranges in its menu's units. Contrast shows the S-curve's exponent c as
 // 50c - 112.5%, Contrast Pivot its pivot p as 100p - 50%, the toe and shoulder powers and

@@ -4,8 +4,10 @@
 // units the menu shows.
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace fo4hdr {
 
@@ -18,6 +20,9 @@ enum class BasecurveWorkflow : std::uint8_t
     kinematic
 };
 inline constexpr std::size_t kBasecurveWorkflowCount{3};
+// The INI's tokens for the workflows, in the enum's order.
+inline constexpr std::array<std::string_view, kBasecurveWorkflowCount> kBasecurveWorkflowIds{
+    "CinematicDRT", "Dynamic", "Kinematic"};
 
 // basecurve.c's color looks, in upstream's order; Neutral is the identity.
 enum class BasecurveLook : std::uint8_t
@@ -35,6 +40,10 @@ enum class BasecurveLook : std::uint8_t
     brightAtmosphere
 };
 inline constexpr std::size_t kBasecurveLookCount{11};
+// The INI's tokens for the looks, in the enum's order.
+inline constexpr std::array<std::string_view, kBasecurveLookCount> kBasecurveLookIds{"Neutral",
+    "NaturalLook", "Portrait", "Vibrant", "Nature", "BlueSky", "SoftWarm", "Soft", "DeepCool",
+    "AuthenticCinema", "BrightAtmosphere"};
 
 // Upstream's slider ranges, in the percentages it shows. Highlight Gain and Shadow
 // Correction show their value v as (v - 1) x 100%, so 0% is upstream's 1; its sliders stop
