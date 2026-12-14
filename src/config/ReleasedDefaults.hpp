@@ -2,6 +2,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <string_view>
 
 namespace fo4hdr {
@@ -41,6 +42,13 @@ inline constexpr ReleasedDefault kReleasedDefaults[]{
     return std::ranges::any_of(kReleasedDefaults, [&](const ReleasedDefault& entry) {
         return entry.section == section && entry.key == key && entry.text == text;
     });
+}
+
+// The sections where a changed setting keeps a section's released defaults: its own, and for
+// SDR's tone mapper also SDR GT7's, so SDR never moves to GT7 with GT7's old settings.
+[[nodiscard]] constexpr std::array<std::string_view, 2> ReleasedDefaultsHeldBy(std::string_view section) noexcept
+{
+    return {section, section == "SdrGlobalToneMapping" ? std::string_view{"SdrGT7"} : section};
 }
 
 }  // namespace fo4hdr

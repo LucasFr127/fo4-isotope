@@ -1770,10 +1770,10 @@ public:
             if (key.profile != SettingProfile::sdr) ResolveKey(stored, key, false);
             if (HasSdrTwin(key.profile)) ResolveKey(stored, key, true);
         }
+        if (keysAtDefault_ >= kFullFileKeysAtDefault) UpdateReleasedDefaults(stored);
         KeepMaximumsAboveMinimums(stored, false);
         KeepMaximumsAboveMinimums(stored, true);
         KeepWhiteLevelsAtPeak(stored);
-        if (keysAtDefault_ >= kFullFileKeysAtDefault) UpdateReleasedDefaults(stored);
         for (const bool sdr : {false, true}) FollowBasecurveWorkflow(Profile(stored, sdr));
         RecordDroppedEntries();
     }
@@ -1839,14 +1839,15 @@ private:
     }
 
     // A file written in full also holds the defaults of the release that wrote it. Those a later
-    // release changed take today's, except in a section where a key holds neither default: a
-    // changed setting keeps the values it was set beside.
+    // release changed take today's, except where a section that holds them back has a key at
+    // neither default: a changed setting keeps the values it was set beside.
     void UpdateReleasedDefaults(PluginConfiguration& stored)
     {
         for (const auto& [key, sdr, text] : releasedValues_)
         {
             const auto section = SectionOf(*key, sdr);
-            if (std::ranges::find(changedSections_, section) != changedSections_.end()) continue;
+            const auto holders = ReleasedDefaultsHeldBy(section);
+            if (std::ranges::find_first_of(changedSections_, holders) != changedSections_.end()) continue;
             (void)ApplySetting(stored, *key, sdr, FormatSetting(defaults_, *key, sdr));
             Record(ConfigurationRepairKind::updated, section, key->name, text);
         }

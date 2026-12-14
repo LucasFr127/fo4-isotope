@@ -62,16 +62,26 @@ void CheckReleasedFiles()
 // beside it; a repeated key's last value wins, so the appended text changes the file.
 void CheckChangedReleasedFiles()
 {
+    // A changed SDR GT7 Shoulder Start also keeps SDR's Vanilla.
     const auto changed = ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.3.2.ini") +
         "[Output]\r\nDisplayPeakNits=1400\r\n[ToneMapper]\r\nAlgorithm=AgX\r\n[SdrGT7]\r\nShoulderStart=0.3\r\n");
-    FO4HDR_CHECK(changed.repairs.counts == Repairs(kRenamedIn132, kUpdatedIn13x - 1));
+    FO4HDR_CHECK(changed.repairs.counts == Repairs(kRenamedIn132, kUpdatedIn13x - 2));
     FO4HDR_CHECK(changed.value.displayPeakNits == 1400.0);
     FO4HDR_CHECK(changed.value.productionAlgorithm == ProductionToneMapperAlgorithm::agX);
     FO4HDR_CHECK(changed.value.sdrSettings.toneMapperParameters.gt7ShoulderStart == 0.3);
     FO4HDR_CHECK(HasIniLine(IniSection(changed.text, "Output"), "DisplayPeakNits=1400"));
     FO4HDR_CHECK(HasIniLine(IniSection(changed.text, "GlobalToneMapping"), "Algorithm=AgX"));
+    FO4HDR_CHECK(HasIniLine(IniSection(changed.text, "SdrGlobalToneMapping"), "Algorithm=Vanilla"));
     FO4HDR_CHECK(HasIniLine(IniSection(changed.text, "SdrGT7"), "ShoulderStart=0.3"));
-    FO4HDR_CHECK(std::ranges::count(changed.text, '=') == 3);
+    FO4HDR_CHECK(std::ranges::count(changed.text, '=') == 4);
+
+    // 1.3.x's one SDR Weather Response switch, now each SDR tone mapper's own, holds their old
+    // settings; SDR then keeps Vanilla too rather than run GT7 with GT7's old Shoulder Start.
+    const auto switched = ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.3.2.ini") +
+        "[SdrToneMapper]\r\nAutomaticWeatherResponse=0\r\n");
+    FO4HDR_CHECK(switched.repairs.counts == Repairs(kRenamedIn132, kUpdatedIn13x - 5));
+    FO4HDR_CHECK(switched.value.sdrSettings.productionAlgorithm == ProductionToneMapperAlgorithm::native);
+    FO4HDR_CHECK(switched.value.sdrSettings.toneMapperParameters.gt7ShoulderStart == 0.28);
 
     // Contrast set beside SDR OpenDRT's old Middle Gray and Shadow Toe keeps both.
     const auto tuned =
