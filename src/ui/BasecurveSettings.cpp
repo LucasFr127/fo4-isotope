@@ -408,30 +408,18 @@ void AddPointActions(SettingsPageBuilder& page)
     };
 }
 
-// The graph's axes in stops from middle gray, the curve's input across and its output up:
-// 8 under to 4 over, which holds white, 3.2 over.
-constexpr double kGraphLowStops{-8.0};
-constexpr double kGraphHighStops{4.0};
 constexpr std::size_t kGraphSamples{96};
 
-[[nodiscard]] double GraphStops(double percent) noexcept
-{
-    const double stops = std::log2(std::max(percent, 1e-12) / kMiddleGrayInputPercent);
-    return std::clamp(stops, kGraphLowStops, kGraphHighStops);
-}
-
-// The graph's box on screen.
+// The graph's box on screen: the curve's input across and its output up, 0% to 100%.
 struct GraphBox
 {
     dmui::ui::Vec2 origin;
     dmui::ui::Vec2 size;
 
-    [[nodiscard]] dmui::ui::Vec2 At(double inputStops, double outputStops) const noexcept
+    [[nodiscard]] dmui::ui::Vec2 At(double inputPercent, double outputPercent) const noexcept
     {
-        const auto share = [](double stops) {
-            return static_cast<float>((stops - kGraphLowStops) / (kGraphHighStops - kGraphLowStops));
-        };
-        return {origin.x + share(inputStops) * size.x, origin.y + (1.0F - share(outputStops)) * size.y};
+        const auto share = [](double percent) { return static_cast<float>(std::clamp(percent, 0.0, 100.0) / 100.0); };
+        return {origin.x + share(inputPercent) * size.x, origin.y + (1.0F - share(outputPercent)) * size.y};
     }
 };
 
@@ -440,16 +428,14 @@ void DrawCurveLine(const GraphBox& box, const BasecurveSpline& spline)
     std::array<dmui::ui::Vec2, kGraphSamples> line{};
     for (std::size_t sample = 0; sample < kGraphSamples; ++sample)
     {
-        const double stops = kGraphLowStops +
-            (kGraphHighStops - kGraphLowStops) * static_cast<double>(sample) / static_cast<double>(kGraphSamples - 1U);
-        const double input = kMiddleGrayInputPercent * std::exp2(stops);
-        line[sample] = box.At(stops, GraphStops(100.0 * EvaluateBasecurveSpline(spline, input / 100.0)));
+        const double input = static_cast<double>(sample) / static_cast<double>(kGraphSamples - 1U);
+        line[sample] = box.At(100.0 * input, 100.0 * EvaluateBasecurveSpline(spline, input));
     }
     dmui::ui::WindowDrawList().AddPolyline(line, dmui::ui::GetColorU32(&DMUI_ThemeColors::accent, 1.0F), false, 2.0F);
 }
 
-// The curve read-only on log scales, as upstream's graph can show it: the straight line, the
-// curve and its points, the selected one in the accent color.
+// The curve read-only on linear axes, upstream's default view: the straight line, the curve
+// and its points, the selected one in the accent color.
 void DrawCurveGraph()
 {
     namespace ui = dmui::ui;
@@ -462,7 +448,7 @@ void DrawCurveGraph()
     const auto list = ui::WindowDrawList();
     const auto muted = ui::GetColorU32(&DMUI_ThemeColors::muted, 0.6F);
     list.AddRect(box.origin, {box.origin.x + box.size.x, box.origin.y + box.size.y}, muted);
-    list.AddLine(box.At(kGraphLowStops, kGraphLowStops), box.At(kGraphHighStops, kGraphHighStops), muted);
+    list.AddLine(box.At(0.0, 0.0), box.At(100.0, 100.0), muted);
     DrawCurveLine(box, *spline);
     const auto selected = SelectedPoint(curve);
     const float radius = ui::GetFontSize() * 0.22F;
@@ -470,7 +456,7 @@ void DrawCurveGraph()
     {
         const auto& value = curve.curvePoints[point];
         const auto color = point == selected ? ui::GetColorU32(&DMUI_ThemeColors::accent, 1.0F) : muted;
-        list.AddCircleFilled(box.At(GraphStops(value.inputPercent), GraphStops(value.outputPercent)), radius, color);
+        list.AddCircleFilled(box.At(value.inputPercent, value.outputPercent), radius, color);
     }
 }
 
