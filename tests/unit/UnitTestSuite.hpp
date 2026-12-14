@@ -53,6 +53,7 @@ void TestWeatherGradeConfiguration();
 void TestWeatherGradeResponse();
 void TestConfigurationValues();
 void TestConfigurationRepairs();
+void TestReleasedConfigurations();
 void TestSettingsPersistenceRewrite();
 void TestSettingsPersistenceSave();
 void TestOperatorLutDeviceReplacementTransitions();

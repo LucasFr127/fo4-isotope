@@ -92,7 +92,7 @@ struct KeyValue
     const auto rendered = [&](std::string_view replacement) {
         auto changed = text;
         changed.replace(key.begin, value.size(), replacement);
-        return ParsePluginConfiguration(changed).text;
+        return RenderPluginConfiguration(ParsePluginConfiguration(changed).stored, true);
     };
     if (IsPointList(value)) return rendered("0:0, 100:100");
     auto result = rendered(value == "0" ? "1" : "0");
@@ -116,7 +116,7 @@ struct KeyValue
 // to values the settings accept, so no key falls back to a range wider than its own.
 void TestSettingKeysOwnTheirValues()
 {
-    const auto text = ParsePluginConfiguration("").text;
+    const auto text = EveryDefaultKey();
     const auto values = KeyValues(text);
     FO4HDR_CHECK(values.size() > 100);
     for (const auto& key : values)
@@ -142,17 +142,17 @@ void TestSettingKeysOwnTheirValues()
 void TestRenamedSectionsLoad()
 {
     constexpr std::string_view released = "[General]\nHdrEnabled=1\n"
-        "[ToneMapper]\nAlgorithm=AgX\n[SdrToneMapper]\nAlgorithm=GT7\n[Performance]\nRenderPrecision=Low\n";
+        "[ToneMapper]\nAlgorithm=AgX\n[SdrToneMapper]\nAlgorithm=ACES2\n[Performance]\nRenderPrecision=Low\n";
     const auto parsed = ParsePluginConfiguration(released);
     FO4HDR_CHECK(parsed.valid);
     FO4HDR_CHECK(parsed.value.productionAlgorithm == ProductionToneMapperAlgorithm::agX);
-    FO4HDR_CHECK(parsed.value.sdrSettings.productionAlgorithm == ProductionToneMapperAlgorithm::gt7);
+    FO4HDR_CHECK(parsed.value.sdrSettings.productionAlgorithm == ProductionToneMapperAlgorithm::aces2);
     FO4HDR_CHECK(parsed.value.renderPrecision == RenderPrecision::low);
     const auto current = ParsePluginConfiguration(parsed.text);
     FO4HDR_CHECK(RepairCount(parsed, ConfigurationRepairKind::renamed) ==
         RepairCount(current, ConfigurationRepairKind::renamed) + 3);
     FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "GlobalToneMapping"), "Algorithm=AgX"));
-    FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "SdrGlobalToneMapping"), "Algorithm=GT7"));
+    FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "SdrGlobalToneMapping"), "Algorithm=ACES2"));
     FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "Precision"), "RenderPrecision=Low"));
     for (const auto* former : {"[ToneMapper]", "[SdrToneMapper]", "[Performance]"})
         FO4HDR_CHECK(!parsed.text.contains(former));

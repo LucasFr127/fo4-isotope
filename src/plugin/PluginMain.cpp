@@ -461,14 +461,16 @@ void WriteNormalizedSettings(const std::filesystem::path& settingsPath,
 {
     const auto file = configuration.fileMissing ? "generated" :
         configuration.rewriteNeeded ? "normalized" : "unchanged";
+    // The backup keeps the values that this launch's updated defaults replace.
+    if (!configuration.previousText.empty())
+        REX::INFO("configuration backup_written={}",
+            fo4hdr::WriteSettingsBackup(settingsPath, configuration.previousText));
     if (configuration.rewriteNeeded &&
         !fo4hdr::WriteSettingsFile(settingsPath, configuration.text))
         REX::WARN("configuration file={} written=false", file);
     const auto& counts = configuration.repairs.counts;
-    REX::INFO("configuration file={} added={} renamed={} defaulted={} clamped={} dropped={}",
+    REX::INFO("configuration file={} renamed={} defaulted={} clamped={} dropped={} updated={}",
         file, counts[0], counts[1], counts[2], counts[3], counts[4]);
-    // A generated file adds every key; there is nothing to list.
-    if (configuration.fileMissing) return;
     for (const auto& repair : configuration.repairs.entries)
         REX::INFO("configuration repair={} key=[{}]{} text={}",
             fo4hdr::ToString(repair.kind), repair.section, repair.key, repair.text);

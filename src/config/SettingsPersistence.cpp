@@ -105,9 +105,10 @@ void LockPersistenceWorker() noexcept
     return durable;
 }
 
+// Without MOVEFILE_REPLACE_EXISTING in moveFlags, an existing file stays and the write fails.
 [[nodiscard]] bool ReplacePersistenceFile(
     const std::filesystem::path& path,
-    std::string_view contents) noexcept
+    std::string_view contents, DWORD moveFlags = MOVEFILE_REPLACE_EXISTING) noexcept
 {
     try
     {
@@ -118,8 +119,7 @@ void LockPersistenceWorker() noexcept
             (void)DeleteFileW(temporary.c_str());
             return false;
         }
-        if (!MoveFileExW(temporary.c_str(), path.c_str(),
-                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
+        if (!MoveFileExW(temporary.c_str(), path.c_str(), moveFlags | MOVEFILE_WRITE_THROUGH))
         {
             (void)DeleteFileW(temporary.c_str());
             return false;
@@ -258,6 +258,22 @@ bool WriteSettingsFile(
     {
         return ReplacePersistenceFile(
             ResolveBackingPath(std::filesystem::absolute(iniPath)), text);
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
+bool WriteSettingsBackup(
+    const std::filesystem::path& iniPath, std::string_view text) noexcept
+{
+    try
+    {
+        auto backup = ResolveBackingPath(std::filesystem::absolute(iniPath));
+        backup += L".bak";
+        // A backup already there holds older values, or is the user's own.
+        return ReplacePersistenceFile(backup, text, 0);
     }
     catch (...)
     {

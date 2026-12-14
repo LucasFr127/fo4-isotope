@@ -96,7 +96,7 @@ void TestSigmoidLookConfiguration()
     FO4HDR_CHECK(ExtraRepairs("[SdrSigmoidReinhard]\nRedAttenuation=60\n", clamped) == 1);
     FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "Sigmoid"), "Look=Smooth"));
     FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "SigmoidSmooth"), "Contrast=2"));
-    FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "SigmoidSmooth"), "BlueAttenuation=15"));
+    FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "SigmoidSmooth"), "BlueRotation=-5"));
     FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "SdrSigmoidReinhard"), "ColorProcessing=PerChannel"));
     // The rewritten file reads back to the same looks.
     const auto reread = ParsePluginConfiguration(edited.text);

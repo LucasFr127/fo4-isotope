@@ -32,6 +32,7 @@ void RunHdrSettingsTests()
     TestChoiceOrder();
     TestConfigurationValues();
     TestConfigurationRepairs();
+    TestReleasedConfigurations();
     TestSettingsPersistenceRewrite();
     TestSettingsPersistenceSave();
     TestOperatorLutDeviceReplacementTransitions();

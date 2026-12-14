@@ -9,10 +9,8 @@
 #include "TestHarness.hpp"
 #include <Windows.h>
 #include <algorithm>
-#include <cstdint>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <string>
 #include <string_view>
 
@@ -22,12 +20,6 @@ namespace {
 using enum ConfigurationRepairKind;
 using RepairCounts = decltype(ConfigurationRepairs{}.counts);
 
-[[nodiscard]] std::string ReadText(const std::filesystem::path& path)
-{
-    std::ifstream input(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(input), {}};
-}
-
 // Replaces the first occurrence; a missing pattern fails the check.
 void Replace(std::string& text, std::string_view from, std::string_view to)
 {
@@ -36,57 +28,29 @@ void Replace(std::string& text, std::string_view from, std::string_view to)
     if (position != std::string::npos) text.replace(position, from.size(), to);
 }
 
-// Replaces the first occurrence after a section header.
-void ReplaceInSection(
-    std::string& text, std::string_view section, std::string_view from, std::string_view to)
-{
-    const auto start = text.find(section);
-    const auto position = start == std::string::npos ? start : text.find(from, start);
-    FO4HDR_CHECK(position != std::string::npos);
-    if (position != std::string::npos) text.replace(position, from.size(), to);
-}
-
-// The default INI with the values the released INIs saved, which an upgrade
-// keeps: AgX's defaults until 2026-11-22, SDR ACES 2.0's and GT7's, HDR Bloom
-// Strength and the SDR Fallback Grade until 2026-11-23, and SDR's Vanilla, the HDR
-// Fallback Grade and SDR's Response Amounts until 2026-12-12.
-[[nodiscard]] std::string WithReleasedValues(std::string text)
-{
-    ReplaceInSection(text, "[Effects]", "BloomStrength=100", "BloomStrength=50");
-    for (const auto* key : {"FallbackGradeLuminance=", "FallbackGradeColor="})
-    {
-        ReplaceInSection(text, "[Effects]", std::string(key) + "87", std::string(key) + "67");
-        ReplaceInSection(text, "[SdrEffects]", std::string(key) + "87", std::string(key) + "100");
-    }
-    ReplaceInSection(text, "[AgX]", "Contrast=2.4", "Contrast=2.7");
-    ReplaceInSection(text, "[SdrGlobalToneMapping]", "Algorithm=GT7", "Algorithm=Vanilla");
-    ReplaceInSection(text, "[SdrACES2]", "LookIntensity=1", "LookIntensity=0.44");
-    ReplaceInSection(text, "[SdrAgX]", "MiddleGrayOffsetEV=0", "MiddleGrayOffsetEV=-0.39");
-    ReplaceInSection(text, "[SdrAgX]", "Contrast=2.4", "Contrast=2.7");
-    ReplaceInSection(text, "[SdrGT7]", "ShoulderStart=0.444", "ShoulderStart=0.28");
-    ReplaceInSection(text, "[SdrWeatherLutResponse]", "LuminanceGain=0.6", "LuminanceGain=1");
-    ReplaceInSection(text, "[SdrWeatherLutResponse]", "ColorGain=0.75", "ColorGain=1");
-    return text;
-}
-
 }  // namespace
 
-// The INI the plugin writes when none exists is the expected default, byte for byte.
+// The INI the plugin writes when none exists holds no keys, since every key is at its
+// default. config/FO4Isotope.ini lists every key at its default, byte for byte.
 void TestExpectedDefaultConfiguration()
 {
-    const auto expected = ReadText("config/FO4Isotope.ini");
     const auto generated = ParsePluginConfiguration("");
-    FO4HDR_CHECK(generated.valid && generated.rewriteNeeded);
-    if (generated.text != expected)
+    FO4HDR_CHECK(generated.valid && generated.text.empty());
+    FO4HDR_CHECK(!generated.rewriteNeeded);
+    const auto expected = ReadText("config/FO4Isotope.ini");
+    const auto listing = EveryDefaultKey();
+    if (listing != expected)
     {
         // Review this render, then copy it over the expected file; never edit that by hand.
         std::filesystem::create_directories("build/expected-config");
-        std::ofstream("build/expected-config/FO4Isotope.ini", std::ios::binary) << generated.text;
+        std::ofstream("build/expected-config/FO4Isotope.ini", std::ios::binary) << listing;
     }
-    FO4HDR_CHECK(generated.text == expected);
-    FO4HDR_CHECK(expected.starts_with("# Isotope settings."));
+    FO4HDR_CHECK(listing == expected);
+    FO4HDR_CHECK(expected.starts_with("[General]\r\nHdrEnabled=1\r\n"));
+    FO4HDR_CHECK(!expected.contains('#'));
     const auto reparsed = ParsePluginConfiguration(expected);
-    FO4HDR_CHECK(reparsed.valid && !reparsed.rewriteNeeded);
+    FO4HDR_CHECK(reparsed.valid && reparsed.text.empty());
+    FO4HDR_CHECK(reparsed.rewriteNeeded);
     FO4HDR_CHECK(reparsed.repairs.counts == RepairCounts{});
     FO4HDR_CHECK(reparsed.stored == generated.stored);
     FO4HDR_CHECK(reparsed.value.enabled && reparsed.value.productionRequested);
@@ -139,63 +103,6 @@ void TestExpectedDefaultConfiguration()
     // Per Hue's former Amount is its Strength; other sections keep Amount keys of their own.
     for (const auto* section : {"PerHue", "SdrPerHue"})
         FO4HDR_CHECK(!IniSection(expected, section).contains("Amount="));
-}
-
-// The INIs that 1.3.0 to 1.3.2 shipped upgrade to the expected default, keeping their values.
-void TestReleasedConfigurationUpgrade()
-{
-    // [General] HostedPresentation, [Precision] RenderPrecision, the AgX Punchy look,
-    // ACES 2.0's Shadow Lift, the four contrast keys, the Colors page's 22 keys,
-    // Per Hue's three Selection keys and OpenDRT came after 1.3.2, so every
-    // released INI adds them: Look and ShadowLift in both profiles and Punchy's
-    // section, its SDR twin without ShoulderPower, the contrast, Colors and
-    // Selection keys in both profiles, and OpenDRT's section with its SDR twin
-    // without Purity, its Look in both profiles and its six looks' sections with
-    // their Look Intensity, each with its SDR twin without Purity, spektrafilm's
-    // 27 keys in both profiles and its two HDR Headroom keys in HDR, Sigmoid's
-    // 13 keys and its four looks' 12 each in both profiles, flim's 40 keys in
-    // HDR and 38 in SDR and its two looks' 39 and 37, libre-dt-lab's tone
-    // mappers' 37 keys in each profile, Local Tone Mapping's 7 keys in both
-    // profiles, [Precision] Dithering, Color Processing's 9 keys in both profiles and
-    // Distance Blur Strength in both profiles.
-    // Every released INI also has ContrastLookStrength and ColorResponse, now
-    // LookIntensity and Purity, Selective Color's 23 keys, now Per Hue's, and
-    // VanillaColorGradingStrength, now both Grade keys, in both profiles, and
-    // [SdrToneMapper] AutomaticWeatherResponse, now each of the first seven SDR tone
-    // mappers' own, and both Algorithm keys, now under [GlobalToneMapping] and
-    // [SdrGlobalToneMapping].
-    auto upgradeRepairs = RepairCounts{};
-    upgradeRepairs[static_cast<std::size_t>(added)] =
-        2 + 2 + 2 + 11 + 8 + 44 + 6 + 7 + 2 + 6 * 9 + 2 * 27 + 2 + 2 * 13 + 2 * 4 * 12 + 40 + 38 + 2 * (39 + 37) +
-        2 * 37 + 2 * 7 + 1 + 2 * 9 + 2;
-    upgradeRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4 + 7 + 2;
-    // 1.3.0 and 1.3.1 shipped the former Fallback Grade names in both profiles.
-    const auto previous =
-        ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.3.1.ini"));
-    auto previousRepairs = upgradeRepairs;
-    previousRepairs[static_cast<std::size_t>(renamed)] = 4 + 46 + 4 + 7 + 2 + 4;
-    FO4HDR_CHECK(previous.valid && previous.rewriteNeeded);
-    FO4HDR_CHECK(previous.repairs.counts == previousRepairs);
-    FO4HDR_CHECK(previous.text == WithReleasedValues(ReadText("config/FO4Isotope.ini")));
-
-    const auto released = ReadText("tests/unit/config/FO4Isotope-1.3.2.ini");
-    const auto upgraded = ParsePluginConfiguration(released);
-    FO4HDR_CHECK(upgraded.valid && upgraded.rewriteNeeded);
-    FO4HDR_CHECK(upgraded.repairs.counts == upgradeRepairs);
-    FO4HDR_CHECK(upgraded.text == WithReleasedValues(ReadText("config/FO4Isotope.ini")));
-
-    auto changed = released;
-    Replace(changed, "DisplayPeakNits=1000", "DisplayPeakNits=1400");
-    Replace(changed, "Algorithm=GT7", "Algorithm=AgX");
-    Replace(changed, "ShoulderStart=0.28", "ShoulderStart=0.3");
-    const auto upgradedChanged = ParsePluginConfiguration(changed);
-    FO4HDR_CHECK(upgradedChanged.valid);
-    FO4HDR_CHECK(upgradedChanged.repairs.counts == upgradeRepairs);
-    FO4HDR_CHECK(upgradedChanged.value.displayPeakNits == 1400.0);
-    FO4HDR_CHECK(upgradedChanged.value.productionAlgorithm == ProductionToneMapperAlgorithm::agX);
-    FO4HDR_CHECK(upgradedChanged.value.sdrSettings.toneMapperParameters.gt7ShoulderStart == 0.3);
-    FO4HDR_CHECK(HasIniLine(upgradedChanged.text, "DisplayPeakNits=1400"));
-    FO4HDR_CHECK(HasIniLine(upgradedChanged.text, "Algorithm=AgX"));
 }
 
 // Each tone mapper's SDR-only switch parses in its SDR section; the HDR section
@@ -393,7 +300,9 @@ void TestGradingCurveRoundTrip(const PluginConfigurationResult& parsed)
         settings.colorGradingCurve = curve;
         const auto saved = RewriteHdrSettingsIni(
             MinimalProductionConfiguration(), {settings}, {});
-        FO4HDR_CHECK(HasIniLine(saved, "ColorGradingCurve=" + std::string(ToString(curve))));
+        // Gamma22, the default, is not written.
+        FO4HDR_CHECK(HasIniLine(saved, "ColorGradingCurve=sRGB") == (curve == ColorGradingCurve::srgb));
+        FO4HDR_CHECK(!saved.contains("ColorGradingCurve=Gamma22"));
         const auto loaded = ParsePluginConfiguration(saved);
         FO4HDR_CHECK(loaded.valid);
         FO4HDR_CHECK(loaded.value.colorGradingCurve == curve);
@@ -425,12 +334,9 @@ void TestMinimalConfiguration()
     FO4HDR_CHECK(parsed.value.fallbackGradeLuminancePercent == 87.0);
     FO4HDR_CHECK(parsed.value.fallbackGradeColorPercent == 87.0);
     FO4HDR_CHECK(parsed.value.bloomStrengthPercent == 100.0);
-    // Each schema key the file lacks is added with its default.
-    const auto present = static_cast<std::uint32_t>(
-        std::ranges::count(MinimalProductionConfiguration(), '='));
-    FO4HDR_CHECK(RepairCount(parsed, added) + present ==
-        RepairCount(ParsePluginConfiguration(""), added));
-    FO4HDR_CHECK(RepairCount(parsed, defaulted) == 0);
+    // Keys the file lacks take their defaults, and only the changed key is written back.
+    FO4HDR_CHECK(parsed.repairs.counts == RepairCounts{});
+    FO4HDR_CHECK(parsed.text == "[GlobalToneMapping]\r\nAlgorithm=ACES2\r\n");
 }
 
 // DeveloperMode and the Debug keys default to off when absent.
@@ -800,17 +706,17 @@ void TestExtendedConfiguration()
 }
 
 // Layout, case and spelling differences do not change the settings; the render
-// puts every key back in its canonical form.
+// puts every changed key back in its canonical form.
 void TestConfigurationNormalization()
 {
-    const auto canonical = ParsePluginConfiguration("").text;
+    const auto canonical = EveryDefaultKey();
     auto lineFeeds = canonical;
     for (auto position = lineFeeds.find("\r\n"); position != std::string::npos;
          position = lineFeeds.find("\r\n", position))
         lineFeeds.erase(position, 1);
     const auto fromLineFeeds = ParsePluginConfiguration("\xEF\xBB\xBF" + lineFeeds);
     FO4HDR_CHECK(fromLineFeeds.valid && fromLineFeeds.rewriteNeeded);
-    FO4HDR_CHECK(fromLineFeeds.text == canonical);
+    FO4HDR_CHECK(fromLineFeeds.text.empty());
     FO4HDR_CHECK(fromLineFeeds.repairs.counts == RepairCounts{});
     const auto lower = ParsePluginConfiguration(
         "[output]\r\ndisplaypeaknits=1400\r\n[TONEMAPPER]\r\nalgorithm=agx\r\n");
@@ -823,7 +729,7 @@ void TestConfigurationNormalization()
     auto edited = "Stray=1\r\n# my note\r\n" + canonical;
     Replace(edited, "[Output]\r\n", "[Output]\r\nThirdParty=kept\r\n");
     const auto cleaned = ParsePluginConfiguration(edited);
-    FO4HDR_CHECK(cleaned.text == canonical);
+    FO4HDR_CHECK(cleaned.text.empty());
     FO4HDR_CHECK(RepairCount(cleaned, dropped) == 2);
     FO4HDR_CHECK(cleaned.repairs.entries.size() == 2);
     FO4HDR_CHECK(!cleaned.repairs.entries.empty() && cleaned.repairs.entries[0].key == "Stray");
@@ -854,7 +760,7 @@ void TestConfigurationNormalization()
     Replace(diagnostics, "TraceRenderPipeline=0", "TraceRenderPipeline=1");
     const auto inert = ParsePluginConfiguration(diagnostics);
     FO4HDR_CHECK(!inert.value.traceRenderPipeline && inert.stored.traceRenderPipeline);
-    FO4HDR_CHECK(!inert.rewriteNeeded);
+    FO4HDR_CHECK(inert.text == "[Debug]\r\nTraceRenderPipeline=1\r\n");
     Replace(diagnostics, "DeveloperMode=0", "DeveloperMode=1");
     FO4HDR_CHECK(ParsePluginConfiguration(diagnostics).value.traceRenderPipeline);
 
@@ -876,9 +782,17 @@ void TestConfigurationFiles()
     const auto missing = LoadPluginConfiguration(path);
     FO4HDR_CHECK(missing.valid && missing.fileMissing && missing.rewriteNeeded);
     FO4HDR_CHECK(WriteSettingsFile(path, missing.text));
+    FO4HDR_CHECK(std::filesystem::exists(path));
     FO4HDR_CHECK(ReadText(path) == missing.text);
     const auto existing = LoadPluginConfiguration(path);
     FO4HDR_CHECK(existing.valid && !existing.fileMissing && !existing.rewriteNeeded);
+
+    // The backup is written beside the INI once; a later one keeps the first.
+    auto backup = path;
+    backup += ".bak";
+    FO4HDR_CHECK(WriteSettingsBackup(path, "[AgX]\r\nContrast=2.7\r\n"));
+    FO4HDR_CHECK(!WriteSettingsBackup(path, "[AgX]\r\nContrast=2.8\r\n"));
+    FO4HDR_CHECK(ReadText(backup) == "[AgX]\r\nContrast=2.7\r\n");
 
     const auto locked = CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr,
         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -901,7 +815,6 @@ void TestConfigurationFiles()
 void TestConfigurationValues()
 {
     TestExpectedDefaultConfiguration();
-    TestReleasedConfigurationUpgrade();
     TestSdrProfileConfiguration();
     TestSdrProfileRanges();
     TestSdrProfileAlgorithms();
@@ -931,7 +844,7 @@ void TestConfigurationCurveRepairs()
     {
         const auto parsed = ParseWith(std::string("\n[Image]\nColorGradingCurve=") + token + "\n");
         FO4HDR_CHECK(parsed.valid && parsed.value.colorGradingCurve == curve);
-        FO4HDR_CHECK(HasIniLine(parsed.text, "ColorGradingCurve=" + std::string(ToString(curve))));
+        FO4HDR_CHECK(HasIniLine(parsed.text, "ColorGradingCurve=sRGB") == (curve == ColorGradingCurve::srgb));
     }
     for (const auto token : {"Gamma 2.2", "2.2", ""})
     {
@@ -957,7 +870,9 @@ void TestConfigurationRenderPrecisionRepairs()
         FO4HDR_CHECK(parsed.valid && parsed.value.renderPrecision == precision);
         FO4HDR_CHECK(parsed.value.interfaceSettings.renderPrecision == precision);
         FO4HDR_CHECK(parsed.value.enabled && parsed.value.productionRequested);
-        FO4HDR_CHECK(HasIniLine(parsed.text, "RenderPrecision=" + std::string(ToString(precision))));
+        // High, the default, is not written.
+        FO4HDR_CHECK(HasIniLine(parsed.text, "RenderPrecision=" + std::string(ToString(precision))) ==
+            (precision != RenderPrecision::high));
     }
     // The unreleased former values have no alias either.
     for (const auto token : {"Lowest", "1", "", "Full", "VanillaLighting", "Vanilla"})
@@ -1110,8 +1025,7 @@ void TestFallbackConfiguration()
 // Each listed repair names its kind, section and key, and keeps the entry's old text.
 void TestConfigurationRepairEntries()
 {
-    auto text = ParsePluginConfiguration("").text;
-    Replace(text, "UiPaperWhiteNits=203\r\n", "");
+    auto text = EveryDefaultKey();
     Replace(text, "Purity=0.5", "HdrColorResponse=0.55");
     Replace(text, "ColorGradingCurve=Gamma22", "ColorGradingCurve=Linear");
     Replace(text, "DisplayPeakNits=1000", "DisplayPeakNits=5000");
@@ -1124,8 +1038,7 @@ void TestConfigurationRepairEntries()
                 entry.text == old;
         });
     };
-    FO4HDR_CHECK(parsed.repairs.entries.size() == 5);
-    FO4HDR_CHECK(listed(added, "Output", "UiPaperWhiteNits", ""));
+    FO4HDR_CHECK(parsed.repairs.entries.size() == 4);
     FO4HDR_CHECK(listed(renamed, "AgX", "Purity", "0.55"));
     FO4HDR_CHECK(listed(defaulted, "Image", "ColorGradingCurve", "Linear"));
     FO4HDR_CHECK(listed(clamped, "Output", "DisplayPeakNits", "5000"));
@@ -1135,7 +1048,7 @@ void TestConfigurationRepairEntries()
 // Menu & HUD White and Video White above the peak come down to it.
 void TestConfigurationWhiteLevelsAtPeak()
 {
-    auto text = ParsePluginConfiguration("").text;
+    auto text = EveryDefaultKey();
     Replace(text, "DisplayPeakNits=1000", "DisplayPeakNits=400");
     Replace(text, "UiPaperWhiteNits=203", "UiPaperWhiteNits=500");
     Replace(text, "VideoWhiteNits=203", "VideoWhiteNits=450");

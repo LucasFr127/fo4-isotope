@@ -18,11 +18,11 @@
 
 namespace fo4hdr::tests {
 
-// A save renders the canonical file: foreign keys and comments are gone.
+// A save renders the canonical file: foreign keys, comments and a UTF-8 signature are gone.
 void CheckRewrittenOutput(const std::string& rewritten, const std::string& bomRewritten)
 {
-    FO4HDR_CHECK(bomRewritten.starts_with("# Isotope settings."));
-    FO4HDR_CHECK(rewritten.starts_with("# Isotope settings."));
+    FO4HDR_CHECK(!bomRewritten.starts_with("\xEF\xBB\xBF") && !bomRewritten.contains('#'));
+    FO4HDR_CHECK(!rewritten.contains('#'));
     for (const auto* dropped : {"keep this comment", "Unknown", "ThirdPartyEffect", "ThirdPartyNumber"})
         FO4HDR_CHECK(!rewritten.contains(dropped));
     FO4HDR_CHECK(HasIniLine(rewritten, "DisplayPeakNits=430"));
@@ -91,9 +91,10 @@ void CheckRewrittenRoundTrip(const HdrSettings& settings, const HdrInterfaceSett
 void CheckRewrittenEffects(const std::string& rewritten)
 {
     const auto effects = IniSection(rewritten, "Effects");
-    for (const auto* line : {"VanillaColorGradingLuminance=100", "VanillaColorGradingColor=100",
-             "FallbackGradeLuminance=65", "FallbackGradeColor=35", "BloomStrength=75"})
+    for (const auto* line : {"FallbackGradeLuminance=65", "FallbackGradeColor=35", "BloomStrength=75"})
         FO4HDR_CHECK(HasIniLine(effects, line));
+    // Grade Luminance and Grade Color keep their defaults, so they are not written.
+    FO4HDR_CHECK(!effects.contains("VanillaColorGrading"));
 }
 
 // A save drops the released settings-window keys with their section and comments.
@@ -105,7 +106,7 @@ void CheckRewrittenRetiredInterface(const HdrSettings& settings, const HdrInterf
         "[Debug]\nTraceRenderPipeline=0\n";
     const auto saved = RewriteHdrSettingsIni(released, {settings}, interfaceSettings);
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "Effects"), "BloomStrength=75"));
-    FO4HDR_CHECK(HasIniLine(IniSection(saved, "Debug"), "TraceRenderPipeline=0"));
+    FO4HDR_CHECK(!saved.contains("[Debug]"));
     FO4HDR_CHECK(!saved.contains("[Interface]"));
     FO4HDR_CHECK(!saved.contains("Shortcut comment"));
     for (const auto* key : {"ToggleKey", "Scale", "WindowWidth", "WindowHeight", "WindowX", "WindowY"})
@@ -137,9 +138,9 @@ void CheckRewrittenMigration(const HdrSettings& settings, const HdrInterfaceSett
     for (const auto* former : {"ContrastLookStrength", "ColorResponse", "ShowDeveloperOverlay"})
         FO4HDR_CHECK(!renamed.contains(former));
     FO4HDR_CHECK(HasIniLine(IniSection(renamed, "ACES2"), "LookIntensity=0.35"));
-    FO4HDR_CHECK(HasIniLine(IniSection(renamed, "SdrACES2"), "LookIntensity=1"));
     FO4HDR_CHECK(HasIniLine(IniSection(renamed, "AgX"), "Purity=0.55"));
-    FO4HDR_CHECK(HasIniLine(IniSection(renamed, "SdrAgX"), "Purity=0.5"));
+    // The SDR profile keeps its defaults, so its sections are not written.
+    FO4HDR_CHECK(!renamed.contains("[SdrACES2]") && !renamed.contains("[SdrAgX]"));
 
     // A save renames the former Fallback Grade keys in both profiles.
     constexpr std::string_view formerGrade =
@@ -151,9 +152,7 @@ void CheckRewrittenMigration(const HdrSettings& settings, const HdrInterfaceSett
     const auto effects = IniSection(regraded, "Effects");
     FO4HDR_CHECK(HasIniLine(effects, "FallbackGradeLuminance=65"));
     FO4HDR_CHECK(HasIniLine(effects, "FallbackGradeColor=35"));
-    const auto sdrEffects = IniSection(regraded, "SdrEffects");
-    FO4HDR_CHECK(HasIniLine(sdrEffects, "FallbackGradeLuminance=87"));
-    FO4HDR_CHECK(HasIniLine(sdrEffects, "FallbackGradeColor=87"));
+    FO4HDR_CHECK(!regraded.contains("[SdrEffects]"));
 
     // Former method names still load, and a save writes the current names.
     for (const auto& [former, method, current] : {
@@ -167,7 +166,9 @@ void CheckRewrittenMigration(const HdrSettings& settings, const HdrInterfaceSett
         FO4HDR_CHECK(loaded.value.colorGradingMethod == method);
         const HdrSettings loadedSettings = loaded.value;
         const auto saved = RewriteHdrSettingsIni(text, {loadedSettings}, interfaceSettings);
-        FO4HDR_CHECK(HasIniLine(saved, std::string("ColorGradingMethod=") + current));
+        // RgbRatio, the default, is not written.
+        FO4HDR_CHECK(HasIniLine(saved, std::string("ColorGradingMethod=") + current) ==
+            (method != ColorGradingMethod::rgbRatio));
         FO4HDR_CHECK(!saved.contains(former));
     }
 
@@ -205,8 +206,7 @@ void CheckRewrittenHdrRequest(const HdrSettings& settings,
     FO4HDR_CHECK(hostedReloaded.valid && hostedReloaded.value.hostedPresentation);
     FO4HDR_CHECK(hostedReloaded.value.interfaceSettings == hosted);
     hosted.hostedPresentation = false;
-    FO4HDR_CHECK(HasIniLine(IniSection(RewriteHdrSettingsIni(hostedText, {settings}, hosted),
-        "General"), "HostedPresentation=0"));
+    FO4HDR_CHECK(!RewriteHdrSettingsIni(hostedText, {settings}, hosted).contains("HostedPresentation"));
 
     for (const auto [precision, line] : {
              std::pair{RenderPrecision::medium, "RenderPrecision=Medium"},
@@ -246,24 +246,18 @@ void CheckGeneratedHdrRequest()
         ("FO4Isotope-absent-" + std::to_string(GetCurrentProcessId()) + "-" +
          std::to_string(GetTickCount64()) + ".ini");
     auto generated = LoadPluginConfiguration(absent);
-    FO4HDR_CHECK(generated.valid && generated.fileMissing);
-    const auto defaults = generated.text;
+    FO4HDR_CHECK(generated.valid && generated.fileMissing && generated.text.empty());
     FO4HDR_CHECK(!ApplyWindowsHdrToGeneratedFile(generated, false));
-    FO4HDR_CHECK(generated.text == defaults && generated.value.productionRequested);
+    FO4HDR_CHECK(generated.text.empty() && generated.value.productionRequested);
 
     FO4HDR_CHECK(ApplyWindowsHdrToGeneratedFile(generated, true));
-    constexpr std::string_view requested{"HdrEnabled=1"};
-    auto expected = defaults;
-    const auto request = expected.find(requested);
-    FO4HDR_CHECK(request != std::string::npos);
-    if (request != std::string::npos) expected.replace(request, requested.size(), "HdrEnabled=0");
-    FO4HDR_CHECK(generated.text == expected);
+    FO4HDR_CHECK(generated.text == "[General]\r\nHdrEnabled=0\r\n");
     FO4HDR_CHECK(!generated.stored.enabled && !generated.value.productionRequested);
     FO4HDR_CHECK(!generated.value.interfaceSettings.hdrEnabled && generated.value.sdrEnabled);
 
-    auto existing = ParsePluginConfiguration(defaults);
+    auto existing = ParsePluginConfiguration("");
     FO4HDR_CHECK(!ApplyWindowsHdrToGeneratedFile(existing, true));
-    FO4HDR_CHECK(existing.valid && existing.stored.enabled && existing.text == defaults);
+    FO4HDR_CHECK(existing.valid && existing.stored.enabled && existing.text.empty());
 }
 
 void CheckSdrProfileRewrite()
@@ -281,26 +275,31 @@ void CheckSdrProfileRewrite()
     sdr.splitTone.preserveLuminance = true;
     sdr.weatherGradeResponse.enabled = true;
     sdr.toneMapperParameters.agxContrast = 2.5;
+    sdr.toneMapperParameters.gt7ToeStrength = 1.3;
     sdr.toneMapperParameters.gt7ShoulderStart = kMinimumSdrGt7ShoulderStart;
     sdr.toneMapperParameters.agxLook = AgxLook::punchy;
     sdr.toneMapperParameters.agxLooks[AgxLookSlot(AgxLook::punchy)].contrast = 2.3;
     sdr.toneMapperParameters.agxLooks[AgxLookSlot(AgxLook::punchy)].lookIntensity = 0.5;
+    sdr.productionAlgorithm = ProductionToneMapperAlgorithm::agX;
+    using enum ProductionToneMapperAlgorithm;
+    for (const auto algorithm : {aces2, agX, gt7, openDrt, spektrafilm, sigmoid, flim, kinematic, dcf})
+        OperatorWeatherResponse(sdr, algorithm) = false;
     const HdrSettingsProfiles profiles{.hdr = HdrSettings{}, .sdr = sdr};
     // Every SDR section is written under its own name, without HDR-only keys.
     const auto saved = RewriteHdrSettingsIni(MinimalProductionConfiguration(), profiles, {});
-    FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrGlobalToneMapping"), "Algorithm=GT7"));
+    FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrGlobalToneMapping"), "Algorithm=AgX"));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgX"), "Contrast=2.5"));
     FO4HDR_CHECK(!IniSection(saved, "SdrAgX").contains("\r\nShoulderPower="));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgX"), "Look=Punchy"));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgXPunchy"), "Contrast=2.3"));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgXPunchy"), "LookIntensity=0.5"));
     FO4HDR_CHECK(!IniSection(saved, "SdrAgXPunchy").contains("\r\nShoulderPower="));
-    FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrGT7"), "ToeStrength=1.28"));
+    FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrGT7"), "ToeStrength=1.3"));
     // Each SDR tone mapper's own switch is written only to its SDR section.
     for (const auto* section :
          {"SdrACES2", "SdrAgX", "SdrGT7", "SdrOpenDRT", "SdrSpektrafilm", "SdrSigmoid", "SdrFlim",
              "SdrBouhonBaseCurve", "Sdr3DCF"})
-        FO4HDR_CHECK(HasIniLine(IniSection(saved, section), "AutomaticWeatherResponse=1"));
+        FO4HDR_CHECK(HasIniLine(IniSection(saved, section), "AutomaticWeatherResponse=0"));
     for (const auto* section : {"SdrGlobalToneMapping", "ACES2", "AgX", "GT7", "OpenDRT", "spektrafilm", "Sigmoid", "flim",
              "BouhonBaseCurve", "3DCF"})
         FO4HDR_CHECK(!IniSection(saved, section).contains("AutomaticWeatherResponse="));

@@ -106,7 +106,7 @@ void TestColorProcessingConfiguration()
     FO4HDR_CHECK(unknown.value.colorProcessing.method == ColorProcessingMethod::toneMapper);
     FO4HDR_CHECK(ExtraRepairs("[ColorProcessing]\nMethod=Hue\n", defaulted) == 1);
     FO4HDR_CHECK(ParseWith("[ColorProcessing]\nMethod=evils\n").value.colorProcessing.method == ColorProcessingMethod::evils);
-    FO4HDR_CHECK(HasIniLine(IniSection(ParseWith("").text, "ColorProcessingLPM"), "CrosstalkBlue=0.03125"));
+    FO4HDR_CHECK(HasIniLine(IniSection(EveryDefaultKey(), "ColorProcessingLPM"), "CrosstalkBlue=0.03125"));
 
     CheckColorProcessingValidation();
     CheckColorProcessingLanes();

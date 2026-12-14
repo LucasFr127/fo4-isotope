@@ -69,7 +69,7 @@ void TestFlimLookConfiguration()
     FO4HDR_CHECK(ExtraRepairs("[SdrFlimNostalgia]\nBlueRotation=40\n", clamped) == 1);
     FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "flim"), "Look=Silver"));
     FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "flimSilver"), "HdrHeadroomAuto=0"));
-    FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "flimSilver"), "PostFormationFilterBlue=0"));
+    FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "flimSilver"), "PrintDensity=33"));
     FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "SdrFlimNostalgia"), "TargetBlack=20"));
     // The rewritten file reads back to the same looks.
     const auto reread = ParsePluginConfiguration(edited.text);

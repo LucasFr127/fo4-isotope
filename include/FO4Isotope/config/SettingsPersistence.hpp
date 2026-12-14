@@ -55,6 +55,10 @@ private:
 // Replaces the INI behind iniPath with text through a sibling temporary file.
 [[nodiscard]] bool WriteSettingsFile(
     const std::filesystem::path& iniPath, std::string_view text) noexcept;
+// Writes text beside the INI behind iniPath, under its name with .bak appended, unless
+// that file exists.
+[[nodiscard]] bool WriteSettingsBackup(
+    const std::filesystem::path& iniPath, std::string_view text) noexcept;
 [[nodiscard]] bool InitializeSettingsPersistence(
     const std::filesystem::path& iniPath) noexcept;
 struct SettingsSaveRequest

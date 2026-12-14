@@ -3,6 +3,7 @@
 #include "FO4Isotope/config/PluginConfiguration.hpp"
 #include "ConfigurationText.hpp"
 #include "FO4Isotope/config/HdrSettings.hpp"
+#include "ReleasedDefaults.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 
 #pragma warning(push, 0)
@@ -286,8 +287,6 @@ struct SettingKey
     std::string_view name;
     SettingField field;
     SettingProfile profile;
-    const char* comment{};
-    const char* sdrComment{};
     // Names that shipped in a release, newest first; a launch rewrites them as name.
     std::array<std::string_view, 2> formerNames{};
     // In an OpenDRT look's section, the look whose own copy of the field it holds.
@@ -308,191 +307,122 @@ struct SettingKey
 // The file's keys in order. The Sdr twins follow the HDR sections,
 // and [Debug] ends the file.
 constexpr SettingKey kSettingKeys[]{
-    {"General", "HdrEnabled", SettingField::enabled, SettingProfile::global,
-        "# Enable HDR: needs an HDR10 display with Windows HDR on; applies at game start."},
-    {"General", "SdrEnabled", SettingField::sdrEnabled, SettingProfile::global,
-        "# SDR color controls (the Sdr sections) when HDR is off or unavailable; they\n"
-        "# have no effect under ENB or while Community Shaders presents HDR."},
-    {"General", "HostedPresentation", SettingField::hostedPresentation, SettingProfile::global,
-        "# Hosted Presentation: makes Community Shaders the host, for compatibility with\n"
-        "# its display features. Isotope keeps its tone mapping and color settings. For\n"
-        "# HDR, also turn on HDR in Community Shaders. Applies at game start."},
-    {"General", "DeveloperMode", SettingField::developerMode, SettingProfile::global,
-        "# Required by the [Debug] keys; adds the Diagnostics menu and detailed logging."},
-    {"Output", "DisplayPeakNits", SettingField::displayPeakNits, SettingProfile::hdr,
-        "# Peak Brightness: 400 to 2000 nits."},
-    {"Output", "UiPaperWhiteNits", SettingField::uiPaperWhiteNits, SettingProfile::hdr,
-        "# Menu & HUD White: 80 to 500 nits, at most Peak Brightness."},
-    {"Output", "VideoWhiteNits", SettingField::videoWhiteNits, SettingProfile::hdr,
-        "# Video White: 80 to 500 nits, at most Peak Brightness."},
-    {"GlobalToneMapping", "Algorithm", SettingField::algorithm, SettingProfile::shared,
-        "# Tone Mapper: 3DCF, ACES2, AgX, BouhonBaseCurve, flim, GT7, OpenDRT, Sigmoid or\n"
-        "# spektrafilm.",
-        "# The Sdr sections apply when HDR is off or unavailable. They take the keys and\n"
-        "# ranges of the matching sections above except where noted.\n"
-        "# Tone Mapper: 3DCF, ACES2, AgX, BouhonBaseCurve, flim, GT7, OpenDRT, Sigmoid or\n"
-        "# spektrafilm replace the game's curve; Vanilla keeps it."},
+    {"General", "HdrEnabled", SettingField::enabled, SettingProfile::global},
+    {"General", "SdrEnabled", SettingField::sdrEnabled, SettingProfile::global},
+    {"General", "HostedPresentation", SettingField::hostedPresentation, SettingProfile::global},
+    {"General", "DeveloperMode", SettingField::developerMode, SettingProfile::global},
+    {"Output", "DisplayPeakNits", SettingField::displayPeakNits, SettingProfile::hdr},
+    {"Output", "UiPaperWhiteNits", SettingField::uiPaperWhiteNits, SettingProfile::hdr},
+    {"Output", "VideoWhiteNits", SettingField::videoWhiteNits, SettingProfile::hdr},
+    {"GlobalToneMapping", "Algorithm", SettingField::algorithm, SettingProfile::shared},
     {"ACES2", "LookIntensity", SettingField::acesLookIntensity, SettingProfile::shared,
-        "# Look Intensity: 0 to 1; 0 removes ACES 2.0's contrast look.", nullptr,
         {"ContrastLookStrength"}},
-    {"ACES2", "ShadowLift", SettingField::acesShadowLift, SettingProfile::shared,
-        "# Shadow Lift: 0 to 1; 0 keeps ACES 2.0's own shadows."},
+    {"ACES2", "ShadowLift", SettingField::acesShadowLift, SettingProfile::shared},
     {"ACES2", "AutomaticWeatherResponse", SettingField::aces2WeatherResponse, SettingProfile::sdr,
-        nullptr,
-        "# Weather Response (Recommended), in each tone mapper's section: 1 turns it on\n"
-        "# while that tone mapper is selected, whatever [SdrWeatherLutResponse] Enabled\n"
-        "# says; Vanilla follows that setting.",
         {}, {}, "SdrToneMapper"},
-    {"AgX", "MiddleGrayOffsetEV", SettingField::agxMiddleGrayEv, SettingProfile::shared,
-        "# Middle Gray: -0.5 to 0.5 EV.",
-        "# Middle Gray: -0.5 to 0 EV; AgX can only lower middle gray in SDR.\n"
-        "# No ShoulderPower: it has no effect at the SDR white."},
-    {"AgX", "Contrast", SettingField::agxContrast, SettingProfile::shared,
-        "# Curve Contrast: 2.2 to 3.0."},
+    {"AgX", "MiddleGrayOffsetEV", SettingField::agxMiddleGrayEv, SettingProfile::shared},
+    {"AgX", "Contrast", SettingField::agxContrast, SettingProfile::shared},
     {"AgX", "Purity", SettingField::agxHdrPurity, SettingProfile::shared,
-        "# Purity: 0 to 1.", nullptr, {"ColorResponse", "HdrColorResponse"}},
-    {"AgX", "ShoulderPower", SettingField::agxHdrShoulderPower, SettingProfile::hdr,
-        "# Highlight Shoulder, HDR only: 1.75 to 2.25."},
-    {"AgX", "Look", SettingField::agxLook, SettingProfile::shared,
-        "# Look: Standard or Punchy. Each look keeps its own settings in its section\n"
-        "# below; the keys above are Standard's."},
-    {"AgX", "AutomaticWeatherResponse", SettingField::agxWeatherResponse, SettingProfile::sdr,
-        nullptr, nullptr, {}, {}, "SdrToneMapper"},
-    {"AgXPunchy", "LookIntensity", SettingField::punchyLookIntensity, SettingProfile::shared,
-        "# Punchy: Blender's AgX Punchy. Look Intensity: 0 to 1.",
-        "# Punchy: Blender's AgX Punchy."},
-    {"AgXPunchy", "ShadowLift", SettingField::punchyShadowLift, SettingProfile::shared,
-        "# Shadow Lift: 0 to 1; 0 keeps the look's shadows."},
-    {"AgXPunchy", "MiddleGrayOffsetEV", SettingField::punchyMiddleGrayEv, SettingProfile::shared,
-        "# Middle Gray: -0.5 to 0.5 EV.",
-        "# Middle Gray: -0.5 to 0 EV."},
-    {"AgXPunchy", "Contrast", SettingField::punchyContrast, SettingProfile::shared,
-        "# Curve Contrast: 2.2 to 3.0."},
-    {"AgXPunchy", "Purity", SettingField::punchyHdrPurity, SettingProfile::shared,
-        "# Purity: 0 to 1."},
-    {"AgXPunchy", "ShoulderPower", SettingField::punchyHdrShoulderPower, SettingProfile::hdr,
-        "# Highlight Shoulder, HDR only: 1.75 to 2.25."},
-    {"GT7", "ToeStrength", SettingField::gt7ToeStrength, SettingProfile::shared,
-        "# Shadow Toe: 1.0 to 1.5."},
-    {"GT7", "ShoulderStart", SettingField::gt7ShoulderStart, SettingProfile::shared,
-        "# Shoulder Start: 0.35 to 0.60.",
-        "# Shoulder Start: 0.216 to 0.60; 0.216 starts the shoulder where the toe ends."},
-    {"GT7", "ColorBlend", SettingField::gt7ColorBlend, SettingProfile::shared,
-        "# Color Blend: 0 to 1."},
-    {"GT7", "AutomaticWeatherResponse", SettingField::gt7WeatherResponse, SettingProfile::sdr,
-        nullptr, nullptr, {}, {}, "SdrToneMapper"},
-    {"OpenDRT", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
-        "# Middle Gray: 3 to 25 nits at a 100-nit peak; higher peaks raise it.",
-        "# No Purity: it has no effect at the SDR white."},
-    {"OpenDRT", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
-        "# Curve Contrast: 1.0 to 2.0."},
-    {"OpenDRT", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
-        "# Shadow Toe: 0 to 0.1."},
-    {"OpenDRT", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
-        "# Purity, HDR only: 0 to 1."},
-    {"OpenDRT", "Look", SettingField::openDrtLook, SettingProfile::shared,
-        "# Look: Standard, Aery, Arriba, Colorful, Dystopic, Sylvan or Umbra. Each look\n"
-        "# keeps its own settings, with these keys and ranges, in its section below;\n"
-        "# the keys above are Standard's."},
+        {"ColorResponse", "HdrColorResponse"}},
+    {"AgX", "ShoulderPower", SettingField::agxHdrShoulderPower, SettingProfile::hdr},
+    {"AgX", "Look", SettingField::agxLook, SettingProfile::shared},
+    {"AgX", "AutomaticWeatherResponse", SettingField::agxWeatherResponse, SettingProfile::sdr, {},
+        {}, "SdrToneMapper"},
+    {"AgXPunchy", "LookIntensity", SettingField::punchyLookIntensity, SettingProfile::shared},
+    {"AgXPunchy", "ShadowLift", SettingField::punchyShadowLift, SettingProfile::shared},
+    {"AgXPunchy", "MiddleGrayOffsetEV", SettingField::punchyMiddleGrayEv, SettingProfile::shared},
+    {"AgXPunchy", "Contrast", SettingField::punchyContrast, SettingProfile::shared},
+    {"AgXPunchy", "Purity", SettingField::punchyHdrPurity, SettingProfile::shared},
+    {"AgXPunchy", "ShoulderPower", SettingField::punchyHdrShoulderPower, SettingProfile::hdr},
+    {"GT7", "ToeStrength", SettingField::gt7ToeStrength, SettingProfile::shared},
+    {"GT7", "ShoulderStart", SettingField::gt7ShoulderStart, SettingProfile::shared},
+    {"GT7", "ColorBlend", SettingField::gt7ColorBlend, SettingProfile::shared},
+    {"GT7", "AutomaticWeatherResponse", SettingField::gt7WeatherResponse, SettingProfile::sdr, {},
+        {}, "SdrToneMapper"},
+    {"OpenDRT", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared},
+    {"OpenDRT", "Contrast", SettingField::openDrtContrast, SettingProfile::shared},
+    {"OpenDRT", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared},
+    {"OpenDRT", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr},
+    {"OpenDRT", "Look", SettingField::openDrtLook, SettingProfile::shared},
     {"OpenDRT", "AutomaticWeatherResponse", SettingField::openDrtWeatherResponse,
-        SettingProfile::sdr, nullptr, nullptr, {}, {}, "SdrToneMapper"},
-    {"OpenDRTAery", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
-        "# Aery: OpenDRT's Aery look. Look Intensity: 0 to 1.",
-        "# Aery: OpenDRT's Aery look.", {}, OpenDrtLook::aery},
+        SettingProfile::sdr, {}, {}, "SdrToneMapper"},
+    {"OpenDRTAery", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared, {},
+        OpenDrtLook::aery},
     {"OpenDRTAery", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::aery},
-    {"OpenDRTAery", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::aery},
-    {"OpenDRTAery", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::aery},
-    {"OpenDRTAery", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
-        nullptr, nullptr, {}, OpenDrtLook::aery},
+        {}, OpenDrtLook::aery},
+    {"OpenDRTAery", "Contrast", SettingField::openDrtContrast, SettingProfile::shared, {},
+        OpenDrtLook::aery},
+    {"OpenDRTAery", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared, {},
+        OpenDrtLook::aery},
+    {"OpenDRTAery", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr, {},
+        OpenDrtLook::aery},
     {"OpenDRTArriba", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
-        "# Arriba: OpenDRT's Arriba look. Look Intensity: 0 to 1.",
-        "# Arriba: OpenDRT's Arriba look.", {}, OpenDrtLook::arriba},
+        {}, OpenDrtLook::arriba},
     {"OpenDRTArriba", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::arriba},
-    {"OpenDRTArriba", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::arriba},
-    {"OpenDRTArriba", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::arriba},
-    {"OpenDRTArriba", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
-        nullptr, nullptr, {}, OpenDrtLook::arriba},
+        {}, OpenDrtLook::arriba},
+    {"OpenDRTArriba", "Contrast", SettingField::openDrtContrast, SettingProfile::shared, {},
+        OpenDrtLook::arriba},
+    {"OpenDRTArriba", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared, {},
+        OpenDrtLook::arriba},
+    {"OpenDRTArriba", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr, {},
+        OpenDrtLook::arriba},
     {"OpenDRTColorful", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
-        "# Colorful: OpenDRT's Colorful look. Look Intensity: 0 to 1.",
-        "# Colorful: OpenDRT's Colorful look.", {}, OpenDrtLook::colorful},
-    {"OpenDRTColorful", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::colorful},
-    {"OpenDRTColorful", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::colorful},
-    {"OpenDRTColorful", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::colorful},
-    {"OpenDRTColorful", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
-        nullptr, nullptr, {}, OpenDrtLook::colorful},
+        {}, OpenDrtLook::colorful},
+    {"OpenDRTColorful", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits,
+        SettingProfile::shared, {}, OpenDrtLook::colorful},
+    {"OpenDRTColorful", "Contrast", SettingField::openDrtContrast, SettingProfile::shared, {},
+        OpenDrtLook::colorful},
+    {"OpenDRTColorful", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared, {},
+        OpenDrtLook::colorful},
+    {"OpenDRTColorful", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr, {},
+        OpenDrtLook::colorful},
     {"OpenDRTDystopic", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
-        "# Dystopic: OpenDRT's Dystopic look. Look Intensity: 0 to 1.",
-        "# Dystopic: OpenDRT's Dystopic look.", {}, OpenDrtLook::dystopic},
-    {"OpenDRTDystopic", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::dystopic},
-    {"OpenDRTDystopic", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::dystopic},
-    {"OpenDRTDystopic", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::dystopic},
-    {"OpenDRTDystopic", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
-        nullptr, nullptr, {}, OpenDrtLook::dystopic},
+        {}, OpenDrtLook::dystopic},
+    {"OpenDRTDystopic", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits,
+        SettingProfile::shared, {}, OpenDrtLook::dystopic},
+    {"OpenDRTDystopic", "Contrast", SettingField::openDrtContrast, SettingProfile::shared, {},
+        OpenDrtLook::dystopic},
+    {"OpenDRTDystopic", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared, {},
+        OpenDrtLook::dystopic},
+    {"OpenDRTDystopic", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr, {},
+        OpenDrtLook::dystopic},
     {"OpenDRTSylvan", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
-        "# Sylvan: OpenDRT's Sylvan look. Look Intensity: 0 to 1.",
-        "# Sylvan: OpenDRT's Sylvan look.", {}, OpenDrtLook::sylvan},
+        {}, OpenDrtLook::sylvan},
     {"OpenDRTSylvan", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::sylvan},
-    {"OpenDRTSylvan", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::sylvan},
-    {"OpenDRTSylvan", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::sylvan},
-    {"OpenDRTSylvan", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
-        nullptr, nullptr, {}, OpenDrtLook::sylvan},
+        {}, OpenDrtLook::sylvan},
+    {"OpenDRTSylvan", "Contrast", SettingField::openDrtContrast, SettingProfile::shared, {},
+        OpenDrtLook::sylvan},
+    {"OpenDRTSylvan", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared, {},
+        OpenDrtLook::sylvan},
+    {"OpenDRTSylvan", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr, {},
+        OpenDrtLook::sylvan},
     {"OpenDRTUmbra", "LookIntensity", SettingField::openDrtLookIntensity, SettingProfile::shared,
-        "# Umbra: OpenDRT's Umbra look. Look Intensity: 0 to 1.",
-        "# Umbra: OpenDRT's Umbra look.", {}, OpenDrtLook::umbra},
+        {}, OpenDrtLook::umbra},
     {"OpenDRTUmbra", "MiddleGrayNits", SettingField::openDrtMiddleGrayNits, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::umbra},
-    {"OpenDRTUmbra", "Contrast", SettingField::openDrtContrast, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::umbra},
-    {"OpenDRTUmbra", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared,
-        nullptr, nullptr, {}, OpenDrtLook::umbra},
-    {"OpenDRTUmbra", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr,
-        nullptr, nullptr, {}, OpenDrtLook::umbra},
-    {"spektrafilm", "Film", SettingField::spektrafilmFilm, SettingProfile::shared,
-        "# Film, by its spektrafilm profile: fujifilm_c200, fujifilm_pro_400h,\n"
-        "# fujifilm_xtra_400, kodak_ektar_100, kodak_gold_200, kodak_ultramax_400,\n"
-        "# kodak_portra_160, kodak_portra_400, kodak_portra_800, kodak_portra_800_push1,\n"
-        "# kodak_portra_800_push2, kodak_verita_200d, kodak_vision3_50d,\n"
-        "# kodak_vision3_200t, kodak_vision3_250d or kodak_vision3_500t."},
-    {"spektrafilm", "PrintAuto", SettingField::spektrafilmPrintAuto, SettingProfile::shared,
-        "# Print: PrintAuto 0 or 1, the film's recommended paper when 1; Print, used when\n"
-        "# PrintAuto is 0, by its spektrafilm profile: kodak_ultra_endura,\n"
-        "# kodak_endura_premier, kodak_ektacolor_edge, kodak_supra_endura,\n"
-        "# kodak_portra_endura, fujifilm_crystal_archive_typeii, kodak_2383 or kodak_2393."},
+        {}, OpenDrtLook::umbra},
+    {"OpenDRTUmbra", "Contrast", SettingField::openDrtContrast, SettingProfile::shared, {},
+        OpenDrtLook::umbra},
+    {"OpenDRTUmbra", "ShadowToe", SettingField::openDrtShadowToe, SettingProfile::shared, {},
+        OpenDrtLook::umbra},
+    {"OpenDRTUmbra", "Purity", SettingField::openDrtHdrPurity, SettingProfile::hdr, {},
+        OpenDrtLook::umbra},
+    {"spektrafilm", "Film", SettingField::spektrafilmFilm, SettingProfile::shared},
+    {"spektrafilm", "PrintAuto", SettingField::spektrafilmPrintAuto, SettingProfile::shared},
     {"spektrafilm", "Print", SettingField::spektrafilmPrint, SettingProfile::shared},
-    {"spektrafilm", "HdrHeadroomAuto", SettingField::spektrafilmHdrHeadroomAuto, SettingProfile::hdr,
-        "# HDR Headroom, HDR only: HdrHeadroomAuto 0 or 1, from Peak Brightness when 1;\n"
-        "# HdrHeadroomEV 0.5 to 4 EV, used when HdrHeadroomAuto is 0."},
+    {"spektrafilm", "HdrHeadroomAuto", SettingField::spektrafilmHdrHeadroomAuto,
+        SettingProfile::hdr},
     {"spektrafilm", "HdrHeadroomEV", SettingField::spektrafilmHdrHeadroomEv, SettingProfile::hdr},
-    {"spektrafilm", "FilmExposureEV", SettingField::spektrafilmFilmExposureEv, SettingProfile::shared,
-        "# Film Exposure: -4 to 4 EV."},
-    {"spektrafilm", "CouplersEnabled", SettingField::spektrafilmCouplersEnabled, SettingProfile::shared,
-        "# Couplers: CouplersEnabled 0 or 1; CouplersAmount 0 to 1.25; SameLayerInhibition\n"
-        "# 0 to 2; InterLayerInhibition 0 to 1.5."},
+    {"spektrafilm", "FilmExposureEV", SettingField::spektrafilmFilmExposureEv,
+        SettingProfile::shared},
+    {"spektrafilm", "CouplersEnabled", SettingField::spektrafilmCouplersEnabled,
+        SettingProfile::shared},
     {"spektrafilm", "CouplersAmount", SettingField::spektrafilmCouplersAmount, SettingProfile::shared},
     {"spektrafilm", "SameLayerInhibition", SettingField::spektrafilmSameLayerInhibition,
         SettingProfile::shared},
     {"spektrafilm", "InterLayerInhibition", SettingField::spektrafilmInterLayerInhibition,
         SettingProfile::shared},
     {"spektrafilm", "PrintAutoCompensation", SettingField::spektrafilmPrintAutoCompensation,
-        SettingProfile::shared,
-        "# Print: PrintAutoCompensation 0 or 1; PrintExposure 0.5 to 1.8; PrintYFilterCC and\n"
-        "# PrintMFilterCC -40 to 40; PreflashExposure 0 to 0.05; PreflashYFilterCC and\n"
-        "# PreflashMFilterCC -20 to 20."},
+        SettingProfile::shared},
     {"spektrafilm", "PrintExposure", SettingField::spektrafilmPrintExposure, SettingProfile::shared},
     {"spektrafilm", "PrintYFilterCC", SettingField::spektrafilmPrintYFilterCc, SettingProfile::shared},
     {"spektrafilm", "PrintMFilterCC", SettingField::spektrafilmPrintMFilterCc, SettingProfile::shared},
@@ -502,9 +432,7 @@ constexpr SettingKey kSettingKeys[]{
         SettingProfile::shared},
     {"spektrafilm", "PreflashMFilterCC", SettingField::spektrafilmPreflashMFilterCc,
         SettingProfile::shared},
-    {"spektrafilm", "GammaFactor", SettingField::spektrafilmGammaFactor, SettingProfile::shared,
-        "# Advanced Print Chemistry: GammaFactor and GammaFactorSlow 0.5 to 1.25; GammaFactorFast,\n"
-        "# GammaFactorRed, GammaFactorGreen and GammaFactorBlue 0.5 to 2; DeveloperExhaustion 0 to 1."},
+    {"spektrafilm", "GammaFactor", SettingField::spektrafilmGammaFactor, SettingProfile::shared},
     {"spektrafilm", "GammaFactorFast", SettingField::spektrafilmGammaFactorFast, SettingProfile::shared},
     {"spektrafilm", "GammaFactorSlow", SettingField::spektrafilmGammaFactorSlow, SettingProfile::shared},
     {"spektrafilm", "GammaFactorRed", SettingField::spektrafilmGammaFactorRed, SettingProfile::shared},
@@ -513,85 +441,61 @@ constexpr SettingKey kSettingKeys[]{
     {"spektrafilm", "GammaFactorBlue", SettingField::spektrafilmGammaFactorBlue, SettingProfile::shared},
     {"spektrafilm", "DeveloperExhaustion", SettingField::spektrafilmDeveloperExhaustion,
         SettingProfile::shared},
-    {"spektrafilm", "WhiteCorrection", SettingField::spektrafilmWhiteCorrection, SettingProfile::shared,
-        "# Scanner: WhiteCorrection and BlackCorrection 0 or 1; WhiteLevel 0.9 to 0.995;\n"
-        "# BlackLevel 0 to 0.05."},
+    {"spektrafilm", "WhiteCorrection", SettingField::spektrafilmWhiteCorrection,
+        SettingProfile::shared},
     {"spektrafilm", "WhiteLevel", SettingField::spektrafilmWhiteLevel, SettingProfile::shared},
     {"spektrafilm", "BlackCorrection", SettingField::spektrafilmBlackCorrection, SettingProfile::shared},
     {"spektrafilm", "BlackLevel", SettingField::spektrafilmBlackLevel, SettingProfile::shared},
     {"spektrafilm", "AutomaticWeatherResponse", SettingField::spektrafilmWeatherResponse,
-        SettingProfile::sdr, nullptr, nullptr, {}, {}, "SdrToneMapper"},
-    {"spektrafilm", "GradeShare", SettingField::spektrafilmGradeShare, SettingProfile::shared,
-        "# Grade Share: 0 to 100 percent of [Effects] VanillaColorGradingLuminance and\n"
-        "# VanillaColorGradingColor kept while spektrafilm is selected."},
-    {"Sigmoid", "ColorProcessing", SettingField::sigmoidColorProcessing, SettingProfile::shared,
-        "# Color Processing: PerChannel or RgbRatio."},
-    {"Sigmoid", "Contrast", SettingField::sigmoidContrast, SettingProfile::shared,
-        "# Contrast: 0.7 to 3; Skew: -1 to 1; PreserveHue: 0 to 100 percent, PerChannel only;\n"
-        "# TargetBlack: 0 to 100 hundredths of a percent of white."},
+        SettingProfile::sdr, {}, {}, "SdrToneMapper"},
+    {"spektrafilm", "GradeShare", SettingField::spektrafilmGradeShare, SettingProfile::shared},
+    {"Sigmoid", "ColorProcessing", SettingField::sigmoidColorProcessing, SettingProfile::shared},
+    {"Sigmoid", "Contrast", SettingField::sigmoidContrast, SettingProfile::shared},
     {"Sigmoid", "Skew", SettingField::sigmoidSkew, SettingProfile::shared},
     {"Sigmoid", "PreserveHue", SettingField::sigmoidPreserveHue, SettingProfile::shared},
     {"Sigmoid", "TargetBlack", SettingField::sigmoidTargetBlack, SettingProfile::shared},
-    {"Sigmoid", "RedAttenuation", SettingField::sigmoidRedAttenuation, SettingProfile::shared,
-        "# PerChannel only: RedAttenuation, GreenAttenuation and BlueAttenuation 0 to 50 percent;\n"
-        "# RedRotation, GreenRotation and BlueRotation -22.918 to 22.918 degrees;\n"
-        "# RecoverPurity 0 to 100 percent."},
+    {"Sigmoid", "RedAttenuation", SettingField::sigmoidRedAttenuation, SettingProfile::shared},
     {"Sigmoid", "GreenAttenuation", SettingField::sigmoidGreenAttenuation, SettingProfile::shared},
     {"Sigmoid", "BlueAttenuation", SettingField::sigmoidBlueAttenuation, SettingProfile::shared},
     {"Sigmoid", "RedRotation", SettingField::sigmoidRedRotation, SettingProfile::shared},
     {"Sigmoid", "GreenRotation", SettingField::sigmoidGreenRotation, SettingProfile::shared},
     {"Sigmoid", "BlueRotation", SettingField::sigmoidBlueRotation, SettingProfile::shared},
     {"Sigmoid", "RecoverPurity", SettingField::sigmoidRecoverPurity, SettingProfile::shared},
-    {"Sigmoid", "Look", SettingField::sigmoidLook, SettingProfile::shared,
-        "# Look: Standard, Aces100NitLike, NeutralGray, Reinhard or Smooth. Each look keeps its\n"
-        "# own settings, with these keys and ranges, in its section below; the keys above are\n"
-        "# Standard's."},
-    {"Sigmoid", "AutomaticWeatherResponse", SettingField::sigmoidWeatherResponse, SettingProfile::sdr,
-        nullptr, nullptr, {}, {}, "SdrToneMapper"},
-#define FO4HDR_SIGMOID_LOOK_KEY(section, look, name, field, heading) \
-    {section, name, SettingField::field, SettingProfile::shared, heading, heading, {}, {}, {}, look}
-#define FO4HDR_SIGMOID_LOOK_KEYS(section, look, heading) \
-    FO4HDR_SIGMOID_LOOK_KEY(section, look, "ColorProcessing", sigmoidColorProcessing, heading), \
-    FO4HDR_SIGMOID_LOOK_KEY(section, look, "Contrast", sigmoidContrast, nullptr), \
-    FO4HDR_SIGMOID_LOOK_KEY(section, look, "Skew", sigmoidSkew, nullptr), \
-    FO4HDR_SIGMOID_LOOK_KEY(section, look, "PreserveHue", sigmoidPreserveHue, nullptr), \
-    FO4HDR_SIGMOID_LOOK_KEY(section, look, "TargetBlack", sigmoidTargetBlack, nullptr), \
-    FO4HDR_SIGMOID_LOOK_KEY(section, look, "RedAttenuation", sigmoidRedAttenuation, nullptr), \
-    FO4HDR_SIGMOID_LOOK_KEY(section, look, "GreenAttenuation", sigmoidGreenAttenuation, nullptr), \
-    FO4HDR_SIGMOID_LOOK_KEY(section, look, "BlueAttenuation", sigmoidBlueAttenuation, nullptr), \
-    FO4HDR_SIGMOID_LOOK_KEY(section, look, "RedRotation", sigmoidRedRotation, nullptr), \
-    FO4HDR_SIGMOID_LOOK_KEY(section, look, "GreenRotation", sigmoidGreenRotation, nullptr), \
-    FO4HDR_SIGMOID_LOOK_KEY(section, look, "BlueRotation", sigmoidBlueRotation, nullptr), \
-    FO4HDR_SIGMOID_LOOK_KEY(section, look, "RecoverPurity", sigmoidRecoverPurity, nullptr)
-    FO4HDR_SIGMOID_LOOK_KEYS("SigmoidAces100NitLike", SigmoidLook::aces100NitLike,
-        "# Aces100NitLike: sigmoid's ACES 100-nit Like look."),
-    FO4HDR_SIGMOID_LOOK_KEYS("SigmoidNeutralGray", SigmoidLook::neutralGray,
-        "# NeutralGray: sigmoid's Neutral Gray look."),
-    FO4HDR_SIGMOID_LOOK_KEYS("SigmoidReinhard", SigmoidLook::reinhard, "# Reinhard: sigmoid's Reinhard look."),
-    FO4HDR_SIGMOID_LOOK_KEYS("SigmoidSmooth", SigmoidLook::smooth, "# Smooth: sigmoid's Smooth look."),
+    {"Sigmoid", "Look", SettingField::sigmoidLook, SettingProfile::shared},
+    {"Sigmoid", "AutomaticWeatherResponse", SettingField::sigmoidWeatherResponse,
+        SettingProfile::sdr, {}, {}, "SdrToneMapper"},
+#define FO4HDR_SIGMOID_LOOK_KEY(section, look, name, field) \
+    {section, name, SettingField::field, SettingProfile::shared, {}, {}, {}, look}
+#define FO4HDR_SIGMOID_LOOK_KEYS(section, look) \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "ColorProcessing", sigmoidColorProcessing), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "Contrast", sigmoidContrast), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "Skew", sigmoidSkew), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "PreserveHue", sigmoidPreserveHue), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "TargetBlack", sigmoidTargetBlack), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "RedAttenuation", sigmoidRedAttenuation), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "GreenAttenuation", sigmoidGreenAttenuation), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "BlueAttenuation", sigmoidBlueAttenuation), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "RedRotation", sigmoidRedRotation), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "GreenRotation", sigmoidGreenRotation), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "BlueRotation", sigmoidBlueRotation), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "RecoverPurity", sigmoidRecoverPurity)
+    FO4HDR_SIGMOID_LOOK_KEYS("SigmoidAces100NitLike", SigmoidLook::aces100NitLike),
+    FO4HDR_SIGMOID_LOOK_KEYS("SigmoidNeutralGray", SigmoidLook::neutralGray),
+    FO4HDR_SIGMOID_LOOK_KEYS("SigmoidReinhard", SigmoidLook::reinhard),
+    FO4HDR_SIGMOID_LOOK_KEYS("SigmoidSmooth", SigmoidLook::smooth),
 #undef FO4HDR_SIGMOID_LOOK_KEYS
 #undef FO4HDR_SIGMOID_LOOK_KEY
-    {"flim", "Contrast", SettingField::flimContrast, SettingProfile::shared,
-        "# Contrast: -1.5 to 1 stops on the print's exposure, with the scene re-timed to keep\n"
-        "# middle gray; TargetBlack: 0 to 100 hundredths of a percent of white over the print's\n"
-        "# own black; MidtoneSaturation: 0 to 200 percent."},
+    {"flim", "Contrast", SettingField::flimContrast, SettingProfile::shared},
     {"flim", "TargetBlack", SettingField::flimTargetBlack, SettingProfile::shared},
     {"flim", "MidtoneSaturation", SettingField::flimMidtoneSaturation, SettingProfile::shared},
-    {"flim", "HdrHeadroomAuto", SettingField::flimHdrHeadroomAuto, SettingProfile::hdr,
-        "# HDR Headroom, HDR only: HdrHeadroomAuto 0 or 1, from Peak Brightness when 1;\n"
-        "# HdrHeadroomEV 0.5 to 4 EV, used when HdrHeadroomAuto is 0."},
+    {"flim", "HdrHeadroomAuto", SettingField::flimHdrHeadroomAuto, SettingProfile::hdr},
     {"flim", "HdrHeadroomEV", SettingField::flimHdrHeadroomEv, SettingProfile::hdr},
-    {"flim", "PreExposureEV", SettingField::flimPreExposureEv, SettingProfile::shared,
-        "# Pre-Formation: PreExposureEV 0 to 8 EV; PreFormationFilterRed, PreFormationFilterGreen\n"
-        "# and PreFormationFilterBlue 0 to 1; PreFormationFilterStrength 0 to 100 percent."},
+    {"flim", "PreExposureEV", SettingField::flimPreExposureEv, SettingProfile::shared},
     {"flim", "PreFormationFilterRed", SettingField::flimPreFormationFilterRed, SettingProfile::shared},
     {"flim", "PreFormationFilterGreen", SettingField::flimPreFormationFilterGreen, SettingProfile::shared},
     {"flim", "PreFormationFilterBlue", SettingField::flimPreFormationFilterBlue, SettingProfile::shared},
     {"flim", "PreFormationFilterStrength", SettingField::flimPreFormationFilterStrength, SettingProfile::shared},
-    {"flim", "RedAttenuation", SettingField::flimRedAttenuation, SettingProfile::shared,
-        "# Extended Gamut: RedAttenuation, GreenAttenuation and BlueAttenuation 0 to 50 percent;\n"
-        "# RedRotation, GreenRotation and BlueRotation -22.918 to 22.918 degrees; RedMultiplier,\n"
-        "# GreenMultiplier and BlueMultiplier 0.8 to 1.25."},
+    {"flim", "RedAttenuation", SettingField::flimRedAttenuation, SettingProfile::shared},
     {"flim", "GreenAttenuation", SettingField::flimGreenAttenuation, SettingProfile::shared},
     {"flim", "BlueAttenuation", SettingField::flimBlueAttenuation, SettingProfile::shared},
     {"flim", "RedRotation", SettingField::flimRedRotation, SettingProfile::shared},
@@ -600,104 +504,84 @@ constexpr SettingKey kSettingKeys[]{
     {"flim", "RedMultiplier", SettingField::flimRedMultiplier, SettingProfile::shared},
     {"flim", "GreenMultiplier", SettingField::flimGreenMultiplier, SettingProfile::shared},
     {"flim", "BlueMultiplier", SettingField::flimBlueMultiplier, SettingProfile::shared},
-    {"flim", "FilmExposureEV", SettingField::flimFilmExposureEv, SettingProfile::shared,
-        "# Film: FilmExposureEV 2 to 9 EV; FilmDensity 2 to 10. Print: PrintExposureEV 3 to 9 EV;\n"
-        "# PrintDensity 10 to 50; PrintBacklightRed, PrintBacklightGreen and PrintBacklightBlue\n"
-        "# 0.8 to 1.25."},
+    {"flim", "FilmExposureEV", SettingField::flimFilmExposureEv, SettingProfile::shared},
     {"flim", "FilmDensity", SettingField::flimFilmDensity, SettingProfile::shared},
     {"flim", "PrintExposureEV", SettingField::flimPrintExposureEv, SettingProfile::shared},
     {"flim", "PrintDensity", SettingField::flimPrintDensity, SettingProfile::shared},
     {"flim", "PrintBacklightRed", SettingField::flimPrintBacklightRed, SettingProfile::shared},
     {"flim", "PrintBacklightGreen", SettingField::flimPrintBacklightGreen, SettingProfile::shared},
     {"flim", "PrintBacklightBlue", SettingField::flimPrintBacklightBlue, SettingProfile::shared},
-    {"flim", "ToeX", SettingField::flimToeX, SettingProfile::shared,
-        "# Curve: ToeX 0.38 to 0.48; ToeY 0.2 to 0.34; ShoulderX 0.55 to 0.65; ShoulderY 0.7 to\n"
-        "# 0.85; Log2Minimum -14 to -6 EV; Log2Maximum 18 to 26 EV."},
+    {"flim", "ToeX", SettingField::flimToeX, SettingProfile::shared},
     {"flim", "ToeY", SettingField::flimToeY, SettingProfile::shared},
     {"flim", "ShoulderX", SettingField::flimShoulderX, SettingProfile::shared},
     {"flim", "ShoulderY", SettingField::flimShoulderY, SettingProfile::shared},
     {"flim", "Log2Minimum", SettingField::flimLog2Minimum, SettingProfile::shared},
     {"flim", "Log2Maximum", SettingField::flimLog2Maximum, SettingProfile::shared},
-    {"flim", "PostFormationFilterRed", SettingField::flimPostFormationFilterRed, SettingProfile::shared,
-        "# Post-Formation: PostFormationFilterRed, PostFormationFilterGreen and\n"
-        "# PostFormationFilterBlue 0 to 1; PostFormationFilterStrength 0 to 100 percent;\n"
-        "# LuminanceWeightRed, LuminanceWeightGreen and LuminanceWeightBlue 0.05 to 1."},
+    {"flim", "PostFormationFilterRed", SettingField::flimPostFormationFilterRed,
+        SettingProfile::shared},
     {"flim", "PostFormationFilterGreen", SettingField::flimPostFormationFilterGreen, SettingProfile::shared},
     {"flim", "PostFormationFilterBlue", SettingField::flimPostFormationFilterBlue, SettingProfile::shared},
     {"flim", "PostFormationFilterStrength", SettingField::flimPostFormationFilterStrength, SettingProfile::shared},
     {"flim", "LuminanceWeightRed", SettingField::flimLuminanceWeightRed, SettingProfile::shared},
     {"flim", "LuminanceWeightGreen", SettingField::flimLuminanceWeightGreen, SettingProfile::shared},
     {"flim", "LuminanceWeightBlue", SettingField::flimLuminanceWeightBlue, SettingProfile::shared},
-    {"flim", "Look", SettingField::flimLook, SettingProfile::shared,
-        "# Look: Standard, Nostalgia or Silver. Each look keeps its own settings, with these keys\n"
-        "# and ranges, in its section below; the keys above are Standard's."},
-    {"flim", "AutomaticWeatherResponse", SettingField::flimWeatherResponse, SettingProfile::sdr,
-        nullptr, nullptr, {}, {}, "SdrToneMapper"},
-#define FO4HDR_FLIM_LOOK_KEY(section, look, name, field, profile, heading) \
-    {section, name, SettingField::field, SettingProfile::profile, heading, heading, {}, {}, {}, {}, look}
-#define FO4HDR_FLIM_LOOK_KEYS(section, look, heading) \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "Contrast", flimContrast, shared, heading), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "TargetBlack", flimTargetBlack, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "MidtoneSaturation", flimMidtoneSaturation, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "HdrHeadroomAuto", flimHdrHeadroomAuto, hdr, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "HdrHeadroomEV", flimHdrHeadroomEv, hdr, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "PreExposureEV", flimPreExposureEv, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "PreFormationFilterRed", flimPreFormationFilterRed, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "PreFormationFilterGreen", flimPreFormationFilterGreen, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "PreFormationFilterBlue", flimPreFormationFilterBlue, shared, nullptr), \
+    {"flim", "Look", SettingField::flimLook, SettingProfile::shared},
+    {"flim", "AutomaticWeatherResponse", SettingField::flimWeatherResponse, SettingProfile::sdr, {},
+        {}, "SdrToneMapper"},
+#define FO4HDR_FLIM_LOOK_KEY(section, look, name, field, profile) \
+    {section, name, SettingField::field, SettingProfile::profile, {}, {}, {}, {}, look}
+#define FO4HDR_FLIM_LOOK_KEYS(section, look) \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "Contrast", flimContrast, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "TargetBlack", flimTargetBlack, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "MidtoneSaturation", flimMidtoneSaturation, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "HdrHeadroomAuto", flimHdrHeadroomAuto, hdr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "HdrHeadroomEV", flimHdrHeadroomEv, hdr), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PreExposureEV", flimPreExposureEv, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PreFormationFilterRed", flimPreFormationFilterRed, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PreFormationFilterGreen", flimPreFormationFilterGreen, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PreFormationFilterBlue", flimPreFormationFilterBlue, shared), \
     FO4HDR_FLIM_LOOK_KEY( \
-        section, look, "PreFormationFilterStrength", flimPreFormationFilterStrength, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "RedAttenuation", flimRedAttenuation, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "GreenAttenuation", flimGreenAttenuation, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "BlueAttenuation", flimBlueAttenuation, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "RedRotation", flimRedRotation, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "GreenRotation", flimGreenRotation, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "BlueRotation", flimBlueRotation, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "RedMultiplier", flimRedMultiplier, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "GreenMultiplier", flimGreenMultiplier, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "BlueMultiplier", flimBlueMultiplier, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "FilmExposureEV", flimFilmExposureEv, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "FilmDensity", flimFilmDensity, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "PrintExposureEV", flimPrintExposureEv, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "PrintDensity", flimPrintDensity, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "PrintBacklightRed", flimPrintBacklightRed, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "PrintBacklightGreen", flimPrintBacklightGreen, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "PrintBacklightBlue", flimPrintBacklightBlue, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "ToeX", flimToeX, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "ToeY", flimToeY, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "ShoulderX", flimShoulderX, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "ShoulderY", flimShoulderY, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "Log2Minimum", flimLog2Minimum, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "Log2Maximum", flimLog2Maximum, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "PostFormationFilterRed", flimPostFormationFilterRed, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "PostFormationFilterGreen", flimPostFormationFilterGreen, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "PostFormationFilterBlue", flimPostFormationFilterBlue, shared, nullptr), \
+        section, look, "PreFormationFilterStrength", flimPreFormationFilterStrength, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "RedAttenuation", flimRedAttenuation, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "GreenAttenuation", flimGreenAttenuation, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "BlueAttenuation", flimBlueAttenuation, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "RedRotation", flimRedRotation, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "GreenRotation", flimGreenRotation, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "BlueRotation", flimBlueRotation, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "RedMultiplier", flimRedMultiplier, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "GreenMultiplier", flimGreenMultiplier, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "BlueMultiplier", flimBlueMultiplier, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "FilmExposureEV", flimFilmExposureEv, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "FilmDensity", flimFilmDensity, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PrintExposureEV", flimPrintExposureEv, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PrintDensity", flimPrintDensity, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PrintBacklightRed", flimPrintBacklightRed, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PrintBacklightGreen", flimPrintBacklightGreen, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PrintBacklightBlue", flimPrintBacklightBlue, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "ToeX", flimToeX, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "ToeY", flimToeY, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "ShoulderX", flimShoulderX, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "ShoulderY", flimShoulderY, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "Log2Minimum", flimLog2Minimum, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "Log2Maximum", flimLog2Maximum, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PostFormationFilterRed", flimPostFormationFilterRed, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PostFormationFilterGreen", flimPostFormationFilterGreen, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "PostFormationFilterBlue", flimPostFormationFilterBlue, shared), \
     FO4HDR_FLIM_LOOK_KEY( \
-        section, look, "PostFormationFilterStrength", flimPostFormationFilterStrength, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "LuminanceWeightRed", flimLuminanceWeightRed, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "LuminanceWeightGreen", flimLuminanceWeightGreen, shared, nullptr), \
-    FO4HDR_FLIM_LOOK_KEY(section, look, "LuminanceWeightBlue", flimLuminanceWeightBlue, shared, nullptr)
-    FO4HDR_FLIM_LOOK_KEYS("flimNostalgia", FlimLook::nostalgia, "# Nostalgia: flim's Nostalgia look."),
-    FO4HDR_FLIM_LOOK_KEYS("flimSilver", FlimLook::silver, "# Silver: flim's Silver look."),
+        section, look, "PostFormationFilterStrength", flimPostFormationFilterStrength, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "LuminanceWeightRed", flimLuminanceWeightRed, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "LuminanceWeightGreen", flimLuminanceWeightGreen, shared), \
+    FO4HDR_FLIM_LOOK_KEY(section, look, "LuminanceWeightBlue", flimLuminanceWeightBlue, shared)
+    FO4HDR_FLIM_LOOK_KEYS("flimNostalgia", FlimLook::nostalgia),
+    FO4HDR_FLIM_LOOK_KEYS("flimSilver", FlimLook::silver),
 #undef FO4HDR_FLIM_LOOK_KEYS
 #undef FO4HDR_FLIM_LOOK_KEY
 #define FO4HDR_BASECURVE_NUMBER(name, member, profile, minimum, maximum) \
-    {"BouhonBaseCurve", name, SettingField::basecurveNumber, SettingProfile::profile, nullptr, nullptr, {}, {}, {}, {}, \
-        {}, &BasecurveParameters::member, {}, {minimum, maximum}}
-    {"BouhonBaseCurve", "Workflow", SettingField::basecurveWorkflow, SettingProfile::shared,
-        "# BouhonBaseCurve: Christian Bouhon's base curve from libre-dt-lab, whose settings its\n"
-        "# workflows share. Workflow: CinematicDRT, Dynamic or Kinematic; Kinematic and Dynamic fit\n"
-        "# ACES 1 (Narkowicz's and Hill's fits) and in HDR run the ACES 1.1 tone scale."},
-    {"BouhonBaseCurve", "CurvePoints", SettingField::basecurveCurve, SettingProfile::shared,
-        "# CurvePoints: the curve before the look, 2 to 8 Input:Output pairs in percent from black\n"
-        "# to white, inputs rising from 0 to 100 at least 0.01 apart; 0:0, 50:50, 100:100 is a\n"
-        "# straight line."},
-    {"BouhonBaseCurve", "Look", SettingField::basecurveLook, SettingProfile::shared,
-        "# Look: Neutral, NaturalLook, Portrait, Vibrant, Nature, BlueSky, SoftWarm, Soft,\n"
-        "# DeepCool, AuthenticCinema or BrightAtmosphere. LookIntensity and HighlightRollOff: 0 to\n"
-        "# 100 percent; HighlightGain, ShadowCorrection and SaturationBalance: -75 to 75 percent;\n"
-        "# Contrast, SaturationBoost and HighlightHueSat: -100 to 100 percent. ShadowCorrection\n"
-        "# acts in Kinematic and Dynamic, Contrast in Cinematic DRT."},
+    {"BouhonBaseCurve", name, SettingField::basecurveNumber, SettingProfile::profile, {}, {}, {}, {}, {}, \
+        &BasecurveParameters::member, {}, {minimum, maximum}}
+    {"BouhonBaseCurve", "Workflow", SettingField::basecurveWorkflow, SettingProfile::shared},
+    {"BouhonBaseCurve", "CurvePoints", SettingField::basecurveCurve, SettingProfile::shared},
+    {"BouhonBaseCurve", "Look", SettingField::basecurveLook, SettingProfile::shared},
     FO4HDR_BASECURVE_NUMBER("LookIntensity", lookIntensityPercent, shared, 0.0, 100.0),
     FO4HDR_BASECURVE_NUMBER("HighlightGain", highlightGainPercent, shared, -kMaximumBasecurveHighlightGainPercent,
         kMaximumBasecurveHighlightGainPercent),
@@ -714,10 +598,7 @@ constexpr SettingKey kSettingKeys[]{
     FO4HDR_BASECURVE_NUMBER("HighlightRollOff", highlightRollOffPercent, shared, 0.0,
         kMaximumBasecurveHighlightRollOffPercent),
     {"BouhonBaseCurve", "GamutCompression", SettingField::basecurveNumber, SettingProfile::shared,
-        "# GamutCompression, CyanThreshold, MagentaThreshold, YellowThreshold, CyanLimit,\n"
-        "# MagentaLimit and YellowLimit: 0 to 100 percent; the thresholds and limits act on colors\n"
-        "# low in red (cyan), green (magenta) and blue (yellow).",
-        nullptr, {}, {}, {}, {}, {}, &BasecurveParameters::gamutCompressionPercent, {},
+        {}, {}, {}, {}, {}, &BasecurveParameters::gamutCompressionPercent, {},
         {0.0, kMaximumBasecurveGamutPercent}},
     FO4HDR_BASECURVE_NUMBER("CyanThreshold", cyanThresholdPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
     FO4HDR_BASECURVE_NUMBER("MagentaThreshold", magentaThresholdPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
@@ -725,26 +606,18 @@ constexpr SettingKey kSettingKeys[]{
     FO4HDR_BASECURVE_NUMBER("CyanLimit", cyanLimitPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
     FO4HDR_BASECURVE_NUMBER("MagentaLimit", magentaLimitPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
     FO4HDR_BASECURVE_NUMBER("YellowLimit", yellowLimitPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
-    {"BouhonBaseCurve", "PreserveColor", SettingField::basecurvePreserveColor, SettingProfile::shared,
-        "# PreserveColor, Kinematic and Dynamic: 0 or 1; 1 keeps the hue of colors past the display's\n"
-        "# range and darkens them, 0 moves them toward gray of the same brightness."},
-    {"BouhonBaseCurve", "HdrHeadroomAuto", SettingField::basecurveHdrHeadroomAuto, SettingProfile::hdr,
-        "# HdrHeadroomAuto, HDR only, Cinematic DRT: 1 sets the headroom from Peak Brightness;\n"
-        "# HdrHeadroomEV: 0.5 to 4 stops over its 100-nit SDR white."},
+    {"BouhonBaseCurve", "PreserveColor", SettingField::basecurvePreserveColor,
+        SettingProfile::shared},
+    {"BouhonBaseCurve", "HdrHeadroomAuto", SettingField::basecurveHdrHeadroomAuto,
+        SettingProfile::hdr},
     FO4HDR_BASECURVE_NUMBER("HdrHeadroomEV", hdrHeadroomEv, hdr, kMinimumBasecurveHdrHeadroomEv,
         kMaximumBasecurveHdrHeadroomEv),
     {"BouhonBaseCurve", "AutomaticWeatherResponse", SettingField::basecurveWeatherResponse, SettingProfile::sdr},
 #undef FO4HDR_BASECURVE_NUMBER
 #define FO4HDR_DCF_NUMBER(name, member, minimum, maximum) \
-    {"3DCF", name, SettingField::dcfNumber, SettingProfile::shared, nullptr, nullptr, {}, {}, {}, {}, {}, {}, \
+    {"3DCF", name, SettingField::dcfNumber, SettingProfile::shared, {}, {}, {}, {}, {}, {}, \
         &DcfParameters::member, {minimum, maximum}}
-    {"3DCF", "Look", SettingField::dcfLook, SettingProfile::shared,
-        "# 3DCF: libre-dt-lab's 3D Colorimetric Film; SDR takes its sRGB display target.\n"
-        "# Look: as [BouhonBaseCurve]'s, or Monochrome. LookIntensity, HighlightRollOff,\n"
-        "# DesaturationThreshold, ChromaticBoost, GamutKnee and GamutSteepness: 0 to 100 percent;\n"
-        "# Contrast, HighlightHueRotation, Gamma and Vibrance: -100 to 100 percent; CurvePeak:\n"
-        "# -50 to 100 percent; ToePower and ShoulderPower: -75 to 200 percent; ContrastPivot:\n"
-        "# -49 to 49 percent."},
+    {"3DCF", "Look", SettingField::dcfLook, SettingProfile::shared},
     FO4HDR_DCF_NUMBER("LookIntensity", lookIntensityPercent, 0.0, 100.0),
     FO4HDR_DCF_NUMBER("Contrast", contrastPercent, -kMaximumDcfContrastPercent, kMaximumDcfContrastPercent),
     FO4HDR_DCF_NUMBER("CurvePeak", curvePeakPercent, kMinimumDcfCurvePeakPercent, kMaximumDcfCurvePeakPercent),
@@ -763,60 +636,31 @@ constexpr SettingKey kSettingKeys[]{
     FO4HDR_DCF_NUMBER("GamutKnee", gamutKneePercent, 0.0, 100.0),
     FO4HDR_DCF_NUMBER("GamutSteepness", gamutSteepnessPercent, 0.0, 100.0),
 #undef FO4HDR_DCF_NUMBER
-    {"3DCF", "PreserveColor", SettingField::dcfPreserveColor, SettingProfile::shared,
-        "# PreserveColor: 0 or 1, as [BouhonBaseCurve]'s."},
+    {"3DCF", "PreserveColor", SettingField::dcfPreserveColor, SettingProfile::shared},
     {"3DCF", "AutomaticWeatherResponse", SettingField::dcfWeatherResponse, SettingProfile::sdr},
-    {"ColorProcessing", "Method", SettingField::colorProcessingMethod, SettingProfile::shared,
-        "# Color Processing: ToneMapper keeps the tone mapper's own color; EVILS, LPM or MaxRGB\n"
-        "# tone map each color's brightness and keep its hue. SDR's Vanilla keeps its own."},
-    {"ColorProcessingEVILS", "Amount", SettingField::evilsAmount, SettingProfile::shared,
-        "# Amount: 0 to 100 percent, the strength of the method; 0 keeps the tone mapper's color."},
-    {"ColorProcessingLPM", "Amount", SettingField::lpmAmount, SettingProfile::shared,
-        "# Amount: as [ColorProcessingEVILS]'s."},
-    {"ColorProcessingLPM", "CrosstalkRed", SettingField::crosstalkRed, SettingProfile::shared,
-        "# Crosstalk: CrosstalkRed, CrosstalkGreen and CrosstalkBlue, 0.0078125 to 1, each\n"
-        "# channel's share of the white added to too-bright colors. Only their ratios matter;\n"
-        "# equal values fade straight to white, as EVILS does."},
+    {"ColorProcessing", "Method", SettingField::colorProcessingMethod, SettingProfile::shared},
+    {"ColorProcessingEVILS", "Amount", SettingField::evilsAmount, SettingProfile::shared},
+    {"ColorProcessingLPM", "Amount", SettingField::lpmAmount, SettingProfile::shared},
+    {"ColorProcessingLPM", "CrosstalkRed", SettingField::crosstalkRed, SettingProfile::shared},
     {"ColorProcessingLPM", "CrosstalkGreen", SettingField::crosstalkGreen, SettingProfile::shared},
     {"ColorProcessingLPM", "CrosstalkBlue", SettingField::crosstalkBlue, SettingProfile::shared},
-    {"ColorProcessingMaxRGB", "Amount", SettingField::maxRgbAmount, SettingProfile::shared,
-        "# Amount: as [ColorProcessingEVILS]'s."},
-    {"ColorProcessingMaxRGB", "PathToWhite", SettingField::pathToWhite, SettingProfile::shared,
-        "# Path to White: 0 to 100 percent, how early bright colors fade to white; 0 never\n"
-        "# fades them."},
-    {"ColorProcessingMaxRGB", "CrossSaturation", SettingField::crossSaturation, SettingProfile::shared,
-        "# Cross Saturation: 1 to 32, saturation kept on the path to white by raising each\n"
-        "# color's brighter channels first; 1 fades straight to white."},
-    {"LocalToneMapping", "Enabled", SettingField::localToneMappingEnabled, SettingProfile::shared,
-        "# Local Tone Mapping: 0 or 1, exposure fusion before the tone mapper. ShadowExposure and\n"
-        "# HighlightExposure: 0 to 4 EV; MiddleGrayOffsetEV: -2 to 2 EV; ShadowThreshold and\n"
-        "# HighlightThreshold: 0 to 4 EV; RegionalContrast: 0 to 100 percent."},
+    {"ColorProcessingMaxRGB", "Amount", SettingField::maxRgbAmount, SettingProfile::shared},
+    {"ColorProcessingMaxRGB", "PathToWhite", SettingField::pathToWhite, SettingProfile::shared},
+    {"ColorProcessingMaxRGB", "CrossSaturation", SettingField::crossSaturation,
+        SettingProfile::shared},
+    {"LocalToneMapping", "Enabled", SettingField::localToneMappingEnabled, SettingProfile::shared},
     {"LocalToneMapping", "ShadowExposure", SettingField::localToneMappingShadowExposure, SettingProfile::shared},
     {"LocalToneMapping", "HighlightExposure", SettingField::localToneMappingHighlightExposure, SettingProfile::shared},
     {"LocalToneMapping", "MiddleGrayOffsetEV", SettingField::localToneMappingMiddleGray, SettingProfile::shared},
     {"LocalToneMapping", "ShadowThreshold", SettingField::localToneMappingShadowThreshold, SettingProfile::shared},
     {"LocalToneMapping", "HighlightThreshold", SettingField::localToneMappingHighlightThreshold, SettingProfile::shared},
     {"LocalToneMapping", "RegionalContrast", SettingField::localToneMappingRegionalContrast, SettingProfile::shared},
-    {"Precision", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global,
-        "# Render Precision, HDR only: High, Medium or Low; applies at game start. Medium keeps\n"
-        "# the two lighting buffers and Low every scene target at the game's own 11-bit instead\n"
-        "# of 16-bit: half the memory per target, with possible banding in smooth gradients.\n"
-        "# Hosted Presentation keeps the game's own precision."},
-    {"Precision", "Dithering", SettingField::dithering, SettingProfile::global,
-        "# Dithering: faint static noise that hides banding in smooth gradients. In HDR it\n"
-        "# dithers the HDR10 output; with Render Precision Low, Hosted Presentation or SDR\n"
-        "# mode it also dithers the lower-precision buffers Isotope writes. Applies at once."},
-    {"Image", "ColorGradingMethod", SettingField::colorGradingMethod, SettingProfile::hdr,
-        "# Grading Method, HDR only: RgbRatio or Affine."},
-    {"Image", "ColorGradingCurve", SettingField::colorGradingCurve, SettingProfile::hdr,
-        "# Grading Curve, HDR only: Gamma22 or sRGB. Gamma22 keeps the look's\n"
-        "# deeper shadows; sRGB lifts graded shadows."},
-    {"Image", "ExposureEV", SettingField::exposureEv, SettingProfile::shared,
-        "# Exposure: -4 to 4 EV.",
-        "# No ColorGradingMethod or ColorGradingCurve: they apply only to HDR."},
-    {"Image", "Contrast", SettingField::contrast, SettingProfile::shared,
-        "# -100 to 100, except ContrastPreserveColor: 0 or 1, ContrastMidpointEV: -3 to 3 EV,\n"
-        "# and Saturation, HighlightSaturation and ShadowSaturation: 0 to 200 percent."},
+    {"Precision", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global},
+    {"Precision", "Dithering", SettingField::dithering, SettingProfile::global},
+    {"Image", "ColorGradingMethod", SettingField::colorGradingMethod, SettingProfile::hdr},
+    {"Image", "ColorGradingCurve", SettingField::colorGradingCurve, SettingProfile::hdr},
+    {"Image", "ExposureEV", SettingField::exposureEv, SettingProfile::shared},
+    {"Image", "Contrast", SettingField::contrast, SettingProfile::shared},
     {"Image", "ContrastPreserveColor", SettingField::contrastPreserveColor, SettingProfile::shared},
     {"Image", "ShadowContrast", SettingField::shadowContrast, SettingProfile::shared},
     {"Image", "HighlightContrast", SettingField::highlightContrast, SettingProfile::shared},
@@ -829,18 +673,13 @@ constexpr SettingKey kSettingKeys[]{
     {"Image", "ShadowSaturation", SettingField::shadowSaturation, SettingProfile::shared},
     {"Image", "Temperature", SettingField::temperature, SettingProfile::shared},
     {"Image", "Tint", SettingField::tint, SettingProfile::shared},
-    {"Image", "SaturationMethod", SettingField::saturationMethod, SettingProfile::shared,
-        "# SaturationMethod: Luminance or Perceptual. ColorBoost and Density: 0 to 100\n"
-        "# percent; DensityRange: -100 (darks) to 100 (brights);\n"
-        "# DensityPreserveLuminance: 0 or 1."},
+    {"Image", "SaturationMethod", SettingField::saturationMethod, SettingProfile::shared},
     {"Image", "ColorBoost", SettingField::colorBoost, SettingProfile::shared},
     {"Image", "Density", SettingField::density, SettingProfile::shared},
     {"Image", "DensityRange", SettingField::densityRange, SettingProfile::shared},
     {"Image", "DensityPreserveLuminance", SettingField::densityPreserveLuminance,
         SettingProfile::shared},
-    {"Image", "SplitToneShadowHue", SettingField::splitToneShadowHue, SettingProfile::shared,
-        "# Split Tone hues: 0 to 360 degrees; strengths and Smoothness: 0 to 100 percent;\n"
-        "# Balance: -100 to 100; PreserveLuminance: 0 or 1."},
+    {"Image", "SplitToneShadowHue", SettingField::splitToneShadowHue, SettingProfile::shared},
     {"Image", "SplitToneShadowStrength", SettingField::splitToneShadowStrength,
         SettingProfile::shared},
     {"Image", "SplitToneHighlightHue", SettingField::splitToneHighlightHue,
@@ -851,8 +690,7 @@ constexpr SettingKey kSettingKeys[]{
     {"Image", "SplitToneSmoothness", SettingField::splitToneSmoothness, SettingProfile::shared},
     {"Image", "SplitTonePreserveLuminance", SettingField::splitTonePreserveLuminance,
         SettingProfile::shared},
-    {"Image", "OffsetRed", SettingField::colorBalanceOffsetRed, SettingProfile::shared,
-        "# Color Balance per channel: Offset -0.02 to 0.02; Power and Slope 0.5 to 2."},
+    {"Image", "OffsetRed", SettingField::colorBalanceOffsetRed, SettingProfile::shared},
     {"Image", "OffsetGreen", SettingField::colorBalanceOffsetGreen, SettingProfile::shared},
     {"Image", "OffsetBlue", SettingField::colorBalanceOffsetBlue, SettingProfile::shared},
     {"Image", "PowerRed", SettingField::colorBalancePowerRed, SettingProfile::shared},
@@ -861,13 +699,8 @@ constexpr SettingKey kSettingKeys[]{
     {"Image", "SlopeRed", SettingField::colorBalanceSlopeRed, SettingProfile::shared},
     {"Image", "SlopeGreen", SettingField::colorBalanceSlopeGreen, SettingProfile::shared},
     {"Image", "SlopeBlue", SettingField::colorBalanceSlopeBlue, SettingProfile::shared},
-    {"PerHue", "Enabled", SettingField::perHueEnabled, SettingProfile::shared,
-        "# Strength: 0 to 100 percent. HueRange: 0 (narrow) to 100 (wide) percent;\n"
-        "# SaturationMask: -100 (dull) to 100 (saturated); ValueMask: -100 (darks) to\n"
-        "# 100 (brights). Per color, Hue: -10 to 10 degrees; Saturation: 50 to 150\n"
-        "# percent; Brightness: -100 to 100."},
-    {"PerHue", "Strength", SettingField::perHueStrength, SettingProfile::shared, nullptr, nullptr,
-        "Amount"},
+    {"PerHue", "Enabled", SettingField::perHueEnabled, SettingProfile::shared},
+    {"PerHue", "Strength", SettingField::perHueStrength, SettingProfile::shared, "Amount"},
     {"PerHue", "HueRange", SettingField::perHueHueRange, SettingProfile::shared},
     {"PerHue", "SaturationMask", SettingField::perHueSaturationMask, SettingProfile::shared},
     {"PerHue", "ValueMask", SettingField::perHueValueMask, SettingProfile::shared},
@@ -905,30 +738,16 @@ constexpr SettingKey kSettingKeys[]{
     {"PerHue", "MagentaBrightness", SettingField::perHueMagentaBrightness,
         SettingProfile::shared},
     {"Effects", "VanillaColorGradingLuminance", SettingField::vanillaColorGradingLuminance,
-        SettingProfile::shared,
-        "# 0 to 100 percent. The menu shows VanillaColorGradingLuminance and\n"
-        "# VanillaColorGradingColor as Grade Luminance and Grade Color. The Fallback\n"
-        "# Grade keys apply only while Weather Response is on, to the scenes it does not\n"
-        "# cover, as a share of those two.",
-        nullptr, "VanillaColorGradingStrength"},
+        SettingProfile::shared, "VanillaColorGradingStrength"},
     {"Effects", "VanillaColorGradingColor", SettingField::vanillaColorGradingColor,
-        SettingProfile::shared, nullptr, nullptr, "VanillaColorGradingStrength"},
+        SettingProfile::shared, "VanillaColorGradingStrength"},
     {"Effects", "FallbackGradeLuminance", SettingField::fallbackGradeLuminance,
-        SettingProfile::shared, nullptr, nullptr, "VanillaGradeLuminanceStrength"},
-    {"Effects", "FallbackGradeColor", SettingField::fallbackGradeColor,
-        SettingProfile::shared, nullptr, nullptr, "VanillaGradeColorStrength"},
+        SettingProfile::shared, "VanillaGradeLuminanceStrength"},
+    {"Effects", "FallbackGradeColor", SettingField::fallbackGradeColor, SettingProfile::shared,
+        "VanillaGradeColorStrength"},
     {"Effects", "BloomStrength", SettingField::bloomStrength, SettingProfile::shared},
-    {"Effects", "DistanceBlurStrength", SettingField::distanceBlurStrength, SettingProfile::shared,
-        "# Distance Blur Strength: 0 to 100 percent of the game's distance blur, also behind the\n"
-        "# Pip-Boy; 0 removes it."},
-    {"WeatherLutResponse", "Enabled", SettingField::weatherEnabled, SettingProfile::shared,
-        "# Weather Response: one automatic, fixed response per weather ImageSpace.\n"
-        "# While Weather Response is off, only VanillaColorGradingLuminance and\n"
-        "# VanillaColorGradingColor set how much grading applies.\n"
-        "# Base, Minimum and Maximum: 0 to 100 percent, Minimum not above Maximum.\n"
-        "# Gain: 0 to 2. Intercept and the four weights: -1000 to 1000.\n"
-        "# The menu shows Base as Baseline, Gain as Response Amount, Minimum and Maximum\n"
-        "# as Minimum and Maximum Retention, and ColorChange as Sunlight Color Change."},
+    {"Effects", "DistanceBlurStrength", SettingField::distanceBlurStrength, SettingProfile::shared},
+    {"WeatherLutResponse", "Enabled", SettingField::weatherEnabled, SettingProfile::shared},
     {"WeatherLutResponse", "LuminanceBase", SettingField::weatherLuminanceBase,
         SettingProfile::shared},
     {"WeatherLutResponse", "LuminanceGain", SettingField::weatherLuminanceGain,
@@ -962,26 +781,13 @@ constexpr SettingKey kSettingKeys[]{
         SettingProfile::shared},
     {"WeatherLutResponse", "ColorColorChange", SettingField::weatherColorColorChange,
         SettingProfile::shared},
-    {"Debug", "TraceRenderPipeline", SettingField::traceRenderPipeline, SettingProfile::global,
-        "# Developer diagnostics; each has an effect only with DeveloperMode=1.\n"
-        "# Logs a draw and Present trace: Ctrl+Shift+F11 captures eight frames; with HDR\n"
-        "# on, Ctrl+Alt+Shift+F11 captures up to the first black frame."},
-    {"Debug", "MeasurePerformance", SettingField::measurePerformance, SettingProfile::global,
-        "# Logs CPU and GPU frame times after a save; runs only at exactly 2560x1440."},
+    {"Debug", "TraceRenderPipeline", SettingField::traceRenderPipeline, SettingProfile::global},
+    {"Debug", "MeasurePerformance", SettingField::measurePerformance, SettingProfile::global},
     {"Debug", "DeveloperHdr10Reference", SettingField::developerHdr10Reference,
-        SettingProfile::global,
-        "# Replaces the tone mapper with a fixed reference: scene 1.0 maps to 203 nits."},
+        SettingProfile::global},
     {"Debug", "ForceHdrSwapChainFailure", SettingField::forceHdrSwapChainFailure,
-        SettingProfile::global,
-        "# Fails HDR swap-chain creation once to test the fallback to the original one."},
+        SettingProfile::global},
 };
-
-// The file comment, written before [General].
-constexpr const char* kFileComment =
-    "# Isotope settings. Isotope rewrites this file each time the game starts:\n"
-    "# it adds new settings, corrects invalid values, and removes unknown\n"
-    "# settings and added comments. Corrections are listed in FO4Isotope.log.\n"
-    "# Edit this file only while the game is closed.";
 
 // SDR profile sections reuse their HDR section's key names.
 struct SdrProfileSection { std::string_view sdr; std::string_view base; };
@@ -1934,6 +1740,20 @@ template <typename Stock, std::size_t Count>
     return FormatFlag(stored, key, sdr);
 }
 
+// Missing or invalid keys keep these: production HDR and SDR mode requested, diagnostics off.
+[[nodiscard]] PluginConfiguration StoredDefaults() noexcept
+{
+    PluginConfiguration stored{};
+    static_cast<HdrSettings&>(stored) = HdrSettings{};
+    stored.enabled = true;
+    stored.sdrEnabled = true;
+    return stored;
+}
+
+// The render leaves out every key at its default, while each release wrote all of them, so a
+// file with this many keys at today's defaults was written in full by an earlier release.
+constexpr std::size_t kFullFileKeysAtDefault{32};
+
 // Resolves every schema key from a loaded INI and records each repair.
 class ConfigurationResolver
 {
@@ -1953,6 +1773,7 @@ public:
         KeepMaximumsAboveMinimums(stored, false);
         KeepMaximumsAboveMinimums(stored, true);
         KeepWhiteLevelsAtPeak(stored);
+        if (keysAtDefault_ >= kFullFileKeysAtDefault) UpdateReleasedDefaults(stored);
         for (const bool sdr : {false, true}) FollowBasecurveWorkflow(Profile(stored, sdr));
         RecordDroppedEntries();
     }
@@ -2000,7 +1821,7 @@ private:
     {
         const auto section = SectionOf(key, sdr);
         const auto found = Find(section, key);
-        if (found.text == nullptr) return Record(ConfigurationRepairKind::added, section, key.name, {});
+        if (found.text == nullptr) return;
         consumed_.emplace_back(found.section, found.name);
         const auto applied = ApplySetting(stored, key, sdr, found.text);
         if (!applied.accepted)
@@ -2008,6 +1829,27 @@ private:
         if (found.Former(section, key) || applied.formerName)
             Record(ConfigurationRepairKind::renamed, section, key.name, found.text);
         if (applied.clamped) Record(ConfigurationRepairKind::clamped, section, key.name, found.text);
+        auto text = FormatSetting(stored, key, sdr);
+        if (text == FormatSetting(defaults_, key, sdr))
+            ++keysAtDefault_;
+        else if (IsReleasedDefault(section, key.name, text))
+            releasedValues_.push_back({&key, sdr, std::move(text)});
+        else
+            changedSections_.push_back(section);
+    }
+
+    // A file written in full also holds the defaults of the release that wrote it. Those a later
+    // release changed take today's, except in a section where a key holds neither default: a
+    // changed setting keeps the values it was set beside.
+    void UpdateReleasedDefaults(PluginConfiguration& stored)
+    {
+        for (const auto& [key, sdr, text] : releasedValues_)
+        {
+            const auto section = SectionOf(*key, sdr);
+            if (std::ranges::find(changedSections_, section) != changedSections_.end()) continue;
+            (void)ApplySetting(stored, *key, sdr, FormatSetting(defaults_, *key, sdr));
+            Record(ConfigurationRepairKind::updated, section, key->name, text);
+        }
     }
 
     // A channel's Minimum must not exceed its Maximum.
@@ -2078,17 +1920,14 @@ private:
     const CSimpleIniA& ini_;
     ConfigurationRepairs& repairs_;
     std::vector<std::pair<std::string_view, std::string_view>> consumed_;
+    PluginConfiguration defaults_{StoredDefaults()};
+    std::size_t keysAtDefault_{};
+    // A key holding a default an earlier release wrote, with its text.
+    struct ReleasedValue { const SettingKey* key; bool sdr; std::string text; };
+    std::vector<ReleasedValue> releasedValues_;
+    // Sections with a key at neither today's default nor a released one.
+    std::vector<std::string_view> changedSections_;
 };
-
-// Missing or invalid keys keep these: production HDR and SDR mode requested, diagnostics off.
-[[nodiscard]] PluginConfiguration StoredDefaults() noexcept
-{
-    PluginConfiguration stored{};
-    static_cast<HdrSettings&>(stored) = HdrSettings{};
-    stored.enabled = true;
-    stored.sdrEnabled = true;
-    return stored;
-}
 
 // Diagnostics need DeveloperMode, and the forced failure needs an HDR request.
 [[nodiscard]] PluginConfiguration EffectiveConfiguration(PluginConfiguration configuration) noexcept
@@ -2121,16 +1960,18 @@ void Require(SI_Error result)
     if (result < 0) throw std::runtime_error("SimpleIni could not build the INI.");
 }
 
-// Adds the keys of one pass in table order, each with its comment.
-void AddKeys(CSimpleIniA& ini, PluginConfiguration& values, RenderPass pass)
+// Adds the keys of one pass in table order, leaving out those that match defaults; without
+// defaults it adds every key.
+void AddKeys(
+    CSimpleIniA& ini, PluginConfiguration& values, PluginConfiguration* defaults, RenderPass pass)
 {
     const auto sdr = pass == RenderPass::sdr;
     for (const auto& key : kSettingKeys)
     {
         if (!InRenderPass(key, pass)) continue;
         const auto text = FormatSetting(values, key, sdr);
-        Require(ini.SetValue(SectionOf(key, sdr).data(), key.name.data(), text.c_str(),
-            sdr ? key.sdrComment : key.comment));
+        if (defaults == nullptr || text != FormatSetting(*defaults, key, sdr))
+            Require(ini.SetValue(SectionOf(key, sdr).data(), key.name.data(), text.c_str()));
     }
 }
 
@@ -2145,17 +1986,15 @@ PluginConfiguration FallbackPluginConfiguration() noexcept
     return fallback;
 }
 
-std::string RenderPluginConfiguration(const PluginConfiguration& stored)
+std::string RenderPluginConfiguration(const PluginConfiguration& stored, bool everyKey)
 {
     auto values = stored;  // the field accessors return mutable references
+    auto defaults = StoredDefaults();
     CSimpleIniA ini;
     ini.SetUnicode(true);
     ini.SetSpaces(false);
-    // SimpleIni takes its file comment only from loaded text.
-    const std::string_view fileComment{kFileComment};
-    Require(ini.LoadData(fileComment.data(), fileComment.size()));
     for (const auto pass : {RenderPass::hdr, RenderPass::sdr, RenderPass::debug})
-        AddKeys(ini, values, pass);
+        AddKeys(ini, values, everyKey ? nullptr : &defaults, pass);
     std::string text;
     Require(ini.Save(text, false));
     return text;
@@ -2174,6 +2013,8 @@ PluginConfigurationResult ParsePluginConfiguration(std::string_view text) noexce
         result.value = EffectiveConfiguration(result.stored);
         result.text = RenderPluginConfiguration(result.stored);
         result.rewriteNeeded = text != result.text;
+        if (result.repairs.counts[static_cast<std::size_t>(ConfigurationRepairKind::updated)] != 0)
+            result.previousText = text;
         result.error = PluginConfigurationError::none;
         result.valid = true;
         return result;
@@ -2364,11 +2205,11 @@ std::string_view ToString(ConfigurationRepairKind kind) noexcept
 {
     switch (kind)
     {
-    case ConfigurationRepairKind::added: return "added";
     case ConfigurationRepairKind::renamed: return "renamed";
     case ConfigurationRepairKind::defaulted: return "defaulted";
     case ConfigurationRepairKind::clamped: return "clamped";
     case ConfigurationRepairKind::dropped: return "dropped";
+    case ConfigurationRepairKind::updated: return "updated";
     }
     return "unknown";
 }

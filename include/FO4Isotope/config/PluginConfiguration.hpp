@@ -60,15 +60,15 @@ enum class PluginConfigurationError
     fileUnavailable
 };
 
-// How the load pass changed one INI entry. An added key was absent
-// and takes its default; a defaulted key had text that does not parse.
+// How the load pass changed one INI entry. A defaulted key had text that does not
+// parse; an updated one held a default an earlier release wrote and takes today's.
 enum class ConfigurationRepairKind : std::uint8_t
 {
-    added,
     renamed,
     defaulted,
     clamped,
-    dropped
+    dropped,
+    updated
 };
 
 struct ConfigurationRepair
@@ -76,7 +76,7 @@ struct ConfigurationRepair
     ConfigurationRepairKind kind{};
     std::string section;
     std::string key;
-    // The entry's text before the repair; empty for an added key.
+    // The entry's text before the repair.
     std::string text;
 };
 
@@ -100,6 +100,9 @@ struct PluginConfigurationResult
     bool valid{};
     // The canonical INI text of stored.
     std::string text;
+    // The text that was read, when the load updated defaults an earlier release wrote;
+    // otherwise empty.
+    std::string previousText;
     ConfigurationRepairs repairs;
     bool fileMissing{};
     // The file is missing or its bytes differ from text.
@@ -107,7 +110,8 @@ struct PluginConfigurationResult
 };
 
 // Resolves every key from INI text: unknown entries are dropped, former names
-// renamed, invalid values defaulted and out-of-range numbers clamped.
+// renamed, invalid values defaulted and out-of-range numbers clamped. In a file an
+// earlier release wrote in full, defaults it wrote that have changed since are updated.
 [[nodiscard]] PluginConfigurationResult
 ParsePluginConfiguration(std::string_view text) noexcept;
 // A missing file reads as empty; an unreadable one returns an invalid result.
@@ -122,10 +126,10 @@ void IgnoreHostedPresentation(PluginConfigurationResult& configuration) noexcept
 // turned off; a failed render keeps the default.
 bool ApplyWindowsHdrToGeneratedFile(
     PluginConfigurationResult& configuration, bool windowsHdrOff) noexcept;
-// The canonical INI text, comments included, for stored values; throws on
-// allocation failure.
+// The canonical INI text for stored values: the keys whose values differ from their
+// defaults, or every key with everyKey; throws on allocation failure.
 [[nodiscard]] std::string RenderPluginConfiguration(
-    const PluginConfiguration& stored);
+    const PluginConfiguration& stored, bool everyKey = false);
 [[nodiscard]] std::string_view ToString(
     ProductionToneMapperAlgorithm algorithm) noexcept;
 [[nodiscard]] std::string_view ToString(

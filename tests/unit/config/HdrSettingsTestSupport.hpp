@@ -5,10 +5,26 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
 
 namespace fo4hdr::tests {
+
+// A file's bytes; empty when it cannot be read.
+[[nodiscard]] inline std::string ReadText(const std::filesystem::path& path)
+{
+    std::ifstream input(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(input), {}};
+}
+
+// Every key at its default, as config/FO4Isotope.ini lists them.
+[[nodiscard]] inline std::string EveryDefaultKey()
+{
+    return RenderPluginConfiguration(ParsePluginConfiguration("").stored, true);
+}
 
 // One rendered section, from its header through the line before the next one.
 [[nodiscard]] inline std::string IniSection(const std::string& text, std::string_view header)
