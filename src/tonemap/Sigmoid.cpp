@@ -554,7 +554,7 @@ struct ValueOrder
     SigmoidShaderConstants constants{
         .curve0 = {curve.whiteTarget, curve.blackTarget, curve.paperExposure, curve.filmFog},
         .curve1 = {curve.filmPower, curve.paperPower, HuePreservation(parameters),
-            parameters.colorProcessing == SigmoidColorProcessing::rgbRatio ? 1.0F : 0.0F}};
+            parameters.channelMode == SigmoidChannelMode::rgbRatio ? 1.0F : 0.0F}};
     for (std::size_t row = 0; row < 3; ++row)
     {
         constants.baseToRendering[row] = Row(primaries->baseToRendering, row);
@@ -570,7 +570,7 @@ class SigmoidTransform
 public:
     // Creation has validated the settings. A headroom of 1 is upstream's SDR output.
     SigmoidTransform(const SigmoidParameters& parameters, float headroom, const AdjustedPrimaries& primaries) noexcept :
-        rgbRatio_(parameters.colorProcessing == SigmoidColorProcessing::rgbRatio),
+        rgbRatio_(parameters.channelMode == SigmoidChannelMode::rgbRatio),
         huePreservation_(HuePreservation(parameters)), curve_(Fit(parameters, headroom)), primaries_(primaries)
     {}
 

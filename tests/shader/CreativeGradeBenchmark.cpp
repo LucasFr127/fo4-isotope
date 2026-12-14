@@ -175,7 +175,7 @@ struct GradeArm
 [[nodiscard]] ComPtr<ID3D11Buffer> SigmoidRgbRatioConstants(ID3D11Device& device)
 {
     ToneMapperParameters parameters{};
-    parameters.sigmoid.colorProcessing = SigmoidColorProcessing::rgbRatio;
+    parameters.sigmoid.channelMode = SigmoidChannelMode::rgbRatio;
     const auto sigmoid = ComputeSigmoidShaderConstants(kBenchmarkPeak, parameters);
     if (!sigmoid) throw std::runtime_error("Sigmoid benchmark settings were rejected");
     auto settings = ModeConstants(TestedToneMapper::sigmoid);

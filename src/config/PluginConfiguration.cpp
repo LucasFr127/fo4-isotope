@@ -193,7 +193,7 @@ enum class SettingField : std::size_t
     spektrafilmBlackCorrection,
     spektrafilmBlackLevel,
     spektrafilmGradeShare,
-    sigmoidColorProcessing,
+    sigmoidChannelMode,
     sigmoidContrast,
     sigmoidSkew,
     sigmoidPreserveHue,
@@ -449,7 +449,7 @@ constexpr SettingKey kSettingKeys[]{
     {"spektrafilm", "AutomaticWeatherResponse", SettingField::spektrafilmWeatherResponse,
         SettingProfile::sdr, {}, {}, "SdrToneMapper"},
     {"spektrafilm", "GradeShare", SettingField::spektrafilmGradeShare, SettingProfile::shared},
-    {"Sigmoid", "ColorProcessing", SettingField::sigmoidColorProcessing, SettingProfile::shared},
+    {"Sigmoid", "ChannelMode", SettingField::sigmoidChannelMode, SettingProfile::shared},
     {"Sigmoid", "Contrast", SettingField::sigmoidContrast, SettingProfile::shared},
     {"Sigmoid", "Skew", SettingField::sigmoidSkew, SettingProfile::shared},
     {"Sigmoid", "PreserveHue", SettingField::sigmoidPreserveHue, SettingProfile::shared},
@@ -467,7 +467,7 @@ constexpr SettingKey kSettingKeys[]{
 #define FO4HDR_SIGMOID_LOOK_KEY(section, look, name, field) \
     {section, name, SettingField::field, SettingProfile::shared, {}, {}, {}, look}
 #define FO4HDR_SIGMOID_LOOK_KEYS(section, look) \
-    FO4HDR_SIGMOID_LOOK_KEY(section, look, "ColorProcessing", sigmoidColorProcessing), \
+    FO4HDR_SIGMOID_LOOK_KEY(section, look, "ChannelMode", sigmoidChannelMode), \
     FO4HDR_SIGMOID_LOOK_KEY(section, look, "Contrast", sigmoidContrast), \
     FO4HDR_SIGMOID_LOOK_KEY(section, look, "Skew", sigmoidSkew), \
     FO4HDR_SIGMOID_LOOK_KEY(section, look, "PreserveHue", sigmoidPreserveHue), \
@@ -1613,7 +1613,7 @@ template <typename Stock, std::size_t Count>
     return true;
 }
 
-// A tone mapper's look or color processing, or spektrafilm's film or print by
+// A tone mapper's look or sigmoid's Channel Mode, or spektrafilm's film or print by
 // profile id; nullopt for any other setting. A look the menu doesn't offer yet
 // reads as invalid, so the file falls back to Standard.
 [[nodiscard]] std::optional<bool> ApplyLookName(
@@ -1635,9 +1635,9 @@ template <typename Stock, std::size_t Count>
             [sdr](FlimLook look) noexcept { return IsSelectableFlimLook(look, sdr); });
     if (field == SettingField::spektrafilmFilm) return ParseStock(text, kSpektrafilmFilmIds, film.film);
     if (field == SettingField::spektrafilmPrint) return ParseStock(text, kSpektrafilmPrintIds, film.print);
-    if (field == SettingField::sigmoidColorProcessing)
-        return ParseChoice<SigmoidColorProcessing, kSigmoidColorProcessingCount>(
-            text, SigmoidLookParameters(parameters, key.sigmoidLook).colorProcessing);
+    if (field == SettingField::sigmoidChannelMode)
+        return ParseChoice<SigmoidChannelMode, kSigmoidChannelModeCount>(
+            text, SigmoidLookParameters(parameters, key.sigmoidLook).channelMode);
     return std::nullopt;
 }
 
@@ -1652,8 +1652,8 @@ template <typename Stock, std::size_t Count>
     if (field == SettingField::flimLook) return ToString(parameters.flimLook);
     if (field == SettingField::spektrafilmFilm) return kSpektrafilmFilmIds[static_cast<std::size_t>(film.film)];
     if (field == SettingField::spektrafilmPrint) return kSpektrafilmPrintIds[static_cast<std::size_t>(film.print)];
-    if (field == SettingField::sigmoidColorProcessing)
-        return ToString(SigmoidLookParameters(parameters, key.sigmoidLook).colorProcessing);
+    if (field == SettingField::sigmoidChannelMode)
+        return ToString(SigmoidLookParameters(parameters, key.sigmoidLook).channelMode);
     return std::nullopt;
 }
 
@@ -2180,9 +2180,9 @@ std::string_view ToString(FlimLook look) noexcept
     return "unknown";
 }
 
-std::string_view ToString(SigmoidColorProcessing processing) noexcept
+std::string_view ToString(SigmoidChannelMode mode) noexcept
 {
-    return processing == SigmoidColorProcessing::rgbRatio ? "RgbRatio" : "PerChannel";
+    return mode == SigmoidChannelMode::rgbRatio ? "RgbRatio" : "PerChannel";
 }
 
 std::string_view ToString(RenderPrecision precision) noexcept

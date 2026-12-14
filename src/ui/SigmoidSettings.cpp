@@ -74,10 +74,10 @@ constexpr std::array<SigmoidControl, 11> kSigmoidControls{{
         {0.0, kMaximumSigmoidRecoverPurityPercent, "%.0f%%", 1.0, Publish::whileDragging}, true},
 }};
 
-// sigmoid's Color Processing, Per Channel first.
-constexpr std::array<ChoiceEntry<SigmoidColorProcessing>, kSigmoidColorProcessingCount> kSigmoidColorProcessing{{
-    {SigmoidColorProcessing::perChannel, "per-channel", "Per Channel"},
-    {SigmoidColorProcessing::rgbRatio, "rgb-ratio", "RGB Ratio"}}};
+// sigmoid's Channel Mode, upstream's color processing, Per Channel first.
+constexpr std::array<ChoiceEntry<SigmoidChannelMode>, kSigmoidChannelModeCount> kSigmoidChannelMode{{
+    {SigmoidChannelMode::perChannel, "per-channel", "Per Channel"},
+    {SigmoidChannelMode::rgbRatio, "rgb-ratio", "RGB Ratio"}}};
 
 // One look's rows, shown while sigmoid and that look are selected. Standard's ids
 // keep the plain "sigmoid-" prefix; the others add their look's key.
@@ -97,13 +97,13 @@ void AddLookRows(SettingsPageBuilder& page, const ChoiceEntry<SigmoidLook>& entr
         return draft.productionAlgorithm == ProductionToneMapperAlgorithm::sigmoid &&
             draft.toneMapperParameters.sigmoidLook == look;
     };
-    page.Choice<SigmoidColorProcessing>({rowId("color-processing"), "Color Processing",
-        "Per Channel shapes each color channel, then restores hue; RGB Ratio shapes their mean and "
-        "keeps their ratios."},
-        [look](HdrSettings& settings) -> SigmoidColorProcessing& {
-            return LookSettings(settings, look).colorProcessing;
+    page.Choice<SigmoidChannelMode>({rowId("channel-mode"), "Channel Mode",
+        "How the curve treats each color. Per Channel shapes each channel, then restores hue; RGB Ratio "
+        "shapes their mean and keeps their ratios."},
+        [look](HdrSettings& settings) -> SigmoidChannelMode& {
+            return LookSettings(settings, look).channelMode;
         },
-        kSigmoidColorProcessing).isVisible = visible;
+        kSigmoidChannelMode).isVisible = visible;
     for (const auto& control : kSigmoidControls)
     {
         auto& setting = page.Number({rowId(control.suffix), control.label, control.description}, control.range,
@@ -113,7 +113,7 @@ void AddLookRows(SettingsPageBuilder& page, const ChoiceEntry<SigmoidLook>& entr
         setting.isVisible = visible;
         if (control.perChannelOnly)
             setting.isEnabled = [look] {
-                return LookSettings(Draft(), look).colorProcessing == SigmoidColorProcessing::perChannel;
+                return LookSettings(Draft(), look).channelMode == SigmoidChannelMode::perChannel;
             };
     }
 }

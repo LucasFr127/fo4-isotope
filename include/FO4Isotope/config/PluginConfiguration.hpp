@@ -141,7 +141,7 @@ bool ApplyWindowsHdrToGeneratedFile(
 [[nodiscard]] std::string_view ToString(OpenDrtLook look) noexcept;
 [[nodiscard]] std::string_view ToString(SigmoidLook look) noexcept;
 [[nodiscard]] std::string_view ToString(FlimLook look) noexcept;
-[[nodiscard]] std::string_view ToString(SigmoidColorProcessing processing) noexcept;
+[[nodiscard]] std::string_view ToString(SigmoidChannelMode mode) noexcept;
 [[nodiscard]] std::string_view ToString(
     RenderPrecision precision) noexcept;
 [[nodiscard]] std::string_view ToString(

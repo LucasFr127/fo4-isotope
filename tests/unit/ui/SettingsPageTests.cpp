@@ -452,7 +452,7 @@ void TestSigmoidRows()
     using enum ProductionToneMapperAlgorithm;
     const auto rows = [](std::string_view prefix) {
         Ids ids;
-        for (const std::string_view suffix : {"color-processing", "contrast", "skew", "preserve-hue",
+        for (const std::string_view suffix : {"channel-mode", "contrast", "skew", "preserve-hue",
                  "target-black", "red-attenuation", "green-attenuation", "blue-attenuation", "red-rotation",
                  "green-rotation", "blue-rotation", "recover-purity"})
             ids.push_back(std::string(prefix).append(suffix));
@@ -476,7 +476,7 @@ void TestSigmoidRows()
             FO4HDR_CHECK(toneMapping.Enabled(id) && (slider == nullptr || !slider->quantization.has_value()));
         }
         auto& parameters = toneMapping.draft.toneMapperParameters;
-        parameters.sigmoid.colorProcessing = SigmoidColorProcessing::rgbRatio;
+        parameters.sigmoid.channelMode = SigmoidChannelMode::rgbRatio;
         parameters.sigmoid.contrast = 2.0;
         for (const std::string_view suffix : {"preserve-hue", "red-attenuation", "blue-rotation", "recover-purity"})
         {
@@ -488,9 +488,9 @@ void TestSigmoidRows()
         FO4HDR_CHECK(parameters.sigmoid == SigmoidParameters{});
         parameters.sigmoidLook = SigmoidLook::smooth;
         FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings") == rows("sigmoid-smooth-"));
-        // A look's rows follow its own Color Processing.
+        // A look's rows follow its own Channel Mode.
         FO4HDR_CHECK(toneMapping.Enabled("sigmoid-smooth-red-attenuation"));
-        parameters.sigmoidLooks[smooth].colorProcessing = SigmoidColorProcessing::rgbRatio;
+        parameters.sigmoidLooks[smooth].channelMode = SigmoidChannelMode::rgbRatio;
         FO4HDR_CHECK(!toneMapping.Enabled("sigmoid-smooth-red-attenuation"));
         parameters.sigmoidLooks[smooth].attenuationPercent[2] = 30.0;
         toneMapping.PressReset("tone-mapper-settings");
@@ -824,7 +824,7 @@ void TestSigmoidResetAll()
         TestPage page(BuildGlobalToneMappingPage, sdr);
         auto& parameters = page.draft.toneMapperParameters;
         page.draft.productionAlgorithm = sigmoid;
-        parameters.sigmoid = {SigmoidColorProcessing::rgbRatio, 2.0, -0.5, 50.0, 0.0};
+        parameters.sigmoid = {SigmoidChannelMode::rgbRatio, 2.0, -0.5, 50.0, 0.0};
         parameters.sigmoidLook = SigmoidLook::smooth;
         parameters.sigmoidLooks[SigmoidLookSlot(SigmoidLook::reinhard)].recoverPurityPercent = 40.0;
         parameters.openDrtContrast = 1.2;

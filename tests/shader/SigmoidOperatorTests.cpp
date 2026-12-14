@@ -95,7 +95,7 @@ struct SigmoidCase
     std::array<SigmoidCase, 9> cases{{{"defaults", {}}, {"rgb ratio", {}}, {"curve corner", {}},
         {"steepest highlights", {}}, {"primaries corner", {}}, {"ACES 100-nit Like", {}}, {"Neutral Gray", {}},
         {"Reinhard", {}}, {"Smooth", {}}}};
-    cases[1].parameters.sigmoid.colorProcessing = SigmoidColorProcessing::rgbRatio;
+    cases[1].parameters.sigmoid.channelMode = SigmoidChannelMode::rgbRatio;
     cases[2].parameters.sigmoid = {.contrast = kMaximumSigmoidContrast, .skew = -kMaximumSigmoidSkew,
         .targetBlack = kMaximumSigmoidTargetBlack};
     cases[3].parameters.sigmoid = {.contrast = kMaximumSigmoidContrast, .skew = kMaximumSigmoidSkew};

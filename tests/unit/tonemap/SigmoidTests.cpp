@@ -37,8 +37,8 @@ constexpr double kMiddleGrey{0.1845};
 
 [[nodiscard]] SigmoidParameters OracleSettings(const oracle::Case& source) noexcept
 {
-    return {.colorProcessing =
-                source.rgbRatio ? SigmoidColorProcessing::rgbRatio : SigmoidColorProcessing::perChannel,
+    return {.channelMode =
+                source.rgbRatio ? SigmoidChannelMode::rgbRatio : SigmoidChannelMode::perChannel,
         .contrast = Decimal(source.contrast),
         .skew = Decimal(source.skew),
         .preserveHuePercent = Decimal(source.preserveHuePercent),
@@ -213,7 +213,7 @@ constexpr unsigned kFirstPrimariesCorner{32};
 [[nodiscard]] SigmoidParameters Corner(unsigned corner) noexcept
 {
     if (corner >= kFirstPrimariesCorner) return PrimariesCorner(corner);
-    return {.colorProcessing = corner & 1U ? SigmoidColorProcessing::rgbRatio : SigmoidColorProcessing::perChannel,
+    return {.channelMode = corner & 1U ? SigmoidChannelMode::rgbRatio : SigmoidChannelMode::perChannel,
         .contrast = corner & 2U ? kMaximumSigmoidContrast : kMinimumSigmoidContrast,
         .skew = corner & 4U ? kMaximumSigmoidSkew : -kMaximumSigmoidSkew,
         .preserveHuePercent = corner & 8U ? kMaximumSigmoidPreserveHuePercent : 0.0,
@@ -305,13 +305,13 @@ void TestPerChannelOnly()
 {
     const SigmoidParameters primaries{.attenuationPercent = {20.0, 10.0, 30.0},
         .rotationDegrees = {5.0, -3.0, 8.0}, .recoverPurityPercent = 50.0};
-    for (const auto mode : {SigmoidColorProcessing::perChannel, SigmoidColorProcessing::rgbRatio})
+    for (const auto mode : {SigmoidChannelMode::perChannel, SigmoidChannelMode::rgbRatio})
     {
-        const auto rgbRatio = mode == SigmoidColorProcessing::rgbRatio;
-        const auto kept = CreateAt(1000.0, {.colorProcessing = mode});
-        const auto none = CreateAt(1000.0, {.colorProcessing = mode, .preserveHuePercent = 0.0});
+        const auto rgbRatio = mode == SigmoidChannelMode::rgbRatio;
+        const auto kept = CreateAt(1000.0, {.channelMode = mode});
+        const auto none = CreateAt(1000.0, {.channelMode = mode, .preserveHuePercent = 0.0});
         auto adjusted = primaries;
-        adjusted.colorProcessing = mode;
+        adjusted.channelMode = mode;
         const auto inset = CreateAt(1000.0, adjusted);
         const bool created = kept && none && inset;
         FO4HDR_CHECK(created);
@@ -356,7 +356,7 @@ void TestSettingRanges()
             FO4HDR_CHECK((CreateAt(1000.0, settings) != nullptr) == valid);
             FO4HDR_CHECK((CreateAt(0.0, settings) != nullptr) == valid);
         }
-    const SigmoidParameters unknown{.colorProcessing = static_cast<SigmoidColorProcessing>(2)};
+    const SigmoidParameters unknown{.channelMode = static_cast<SigmoidChannelMode>(2)};
     FO4HDR_CHECK(CreateAt(1000.0, unknown) == nullptr);
     FO4HDR_CHECK(CreateAt(0.0, unknown) == nullptr);
     auto unknownLook = ToneMapperParameters{};

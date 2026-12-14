@@ -442,14 +442,14 @@ struct SpektrafilmParameters
     bool operator==(const SpektrafilmParameters&) const = default;
 };
 
-// darktable sigmoid's color processing: a curve per channel with hue preservation,
-// or one curve on the channel mean with hyperbolic chroma compression.
-enum class SigmoidColorProcessing : std::uint8_t
+// darktable sigmoid's color processing, the menu's Channel Mode: a curve per channel with
+// hue preservation, or one curve on the channel mean with hyperbolic chroma compression.
+enum class SigmoidChannelMode : std::uint8_t
 {
     perChannel,
     rgbRatio
 };
-inline constexpr std::size_t kSigmoidColorProcessingCount{2};
+inline constexpr std::size_t kSigmoidChannelModeCount{2};
 
 // darktable sigmoid's settings, at upstream's defaults. Target Black is in
 // hundredths of a percent of white. The primaries act only per channel: each
@@ -457,7 +457,7 @@ inline constexpr std::size_t kSigmoidColorProcessingCount{2};
 // curve, and the share of the attenuation recovered after it.
 struct SigmoidParameters
 {
-    SigmoidColorProcessing colorProcessing{SigmoidColorProcessing::perChannel};
+    SigmoidChannelMode channelMode{SigmoidChannelMode::perChannel};
     double contrast{1.5};
     double skew{};
     double preserveHuePercent{100.0};
@@ -492,7 +492,7 @@ inline constexpr std::size_t kSigmoidLookCount{5};
 inline constexpr std::array<SigmoidParameters, kSigmoidLookCount - 1> kDefaultSigmoidLooks{{
     {.contrast = 1.6, .skew = -0.2, .preserveHuePercent = 0.0},
     {.contrast = 1.22, .skew = 0.65},
-    {.colorProcessing = SigmoidColorProcessing::rgbRatio, .contrast = 1.0, .preserveHuePercent = 0.0},
+    {.channelMode = SigmoidChannelMode::rgbRatio, .contrast = 1.0, .preserveHuePercent = 0.0},
     {.skew = -0.2, .preserveHuePercent = 0.0, .attenuationPercent = {10.0, 10.0, 15.0},
         .rotationDegrees = {2.0, -1.0, -3.0}}}};
 

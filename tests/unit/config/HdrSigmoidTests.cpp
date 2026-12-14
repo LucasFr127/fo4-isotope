@@ -21,27 +21,27 @@ void TestSigmoidConfiguration()
 {
     using enum ConfigurationRepairKind;
     auto edited = ParseWith(
-        "[Sigmoid]\nColorProcessing=rgbratio\nContrast=2.25\nSkew=-0.4\nPreserveHue=35\nTargetBlack=0.5\n"
+        "[Sigmoid]\nChannelMode=rgbratio\nContrast=2.25\nSkew=-0.4\nPreserveHue=35\nTargetBlack=0.5\n"
         "[SdrGlobalToneMapping]\nAlgorithm=Sigmoid\n"
         "[SdrSigmoid]\nContrast=0.9\nTargetBlack=12.5\nAutomaticWeatherResponse=0\n");
     const auto& hdr = edited.value.toneMapperParameters.sigmoid;
-    FO4HDR_CHECK(hdr.colorProcessing == SigmoidColorProcessing::rgbRatio);
+    FO4HDR_CHECK(hdr.channelMode == SigmoidChannelMode::rgbRatio);
     FO4HDR_CHECK(hdr.contrast == 2.25 && hdr.skew == -0.4);
     FO4HDR_CHECK(hdr.preserveHuePercent == 35.0 && hdr.targetBlack == 0.5);
     const auto& sdr = edited.value.sdrSettings.toneMapperParameters.sigmoid;
     FO4HDR_CHECK(sdr == (SigmoidParameters{.contrast = 0.9, .targetBlack = 12.5}));
     FO4HDR_CHECK(edited.value.sdrSettings.productionAlgorithm == ProductionToneMapperAlgorithm::sigmoid);
     FO4HDR_CHECK(!OperatorWeatherResponse(edited.value.sdrSettings, ProductionToneMapperAlgorithm::sigmoid));
-    FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "Sigmoid"), "ColorProcessing=RgbRatio"));
+    FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "Sigmoid"), "ChannelMode=RgbRatio"));
     FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "SdrSigmoid"), "TargetBlack=12.5"));
-    FO4HDR_CHECK(ExtraRepairs("[Sigmoid]\nColorProcessing=Luminance\n", defaulted) == 1);
+    FO4HDR_CHECK(ExtraRepairs("[Sigmoid]\nChannelMode=Luminance\n", defaulted) == 1);
     FO4HDR_CHECK(ParseWith("[Sigmoid]\nContrast=5\n").value.toneMapperParameters.sigmoid.contrast ==
         kMaximumSigmoidContrast);
     FO4HDR_CHECK(ExtraRepairs("[SdrSigmoid]\nTargetBlack=-1\n", clamped) == 1);
-    const auto sdrOnly = ParseWith("[SdrSigmoid]\nColorProcessing=RgbRatio\n").value;
-    FO4HDR_CHECK(sdrOnly.sdrSettings.toneMapperParameters.sigmoid.colorProcessing ==
-        SigmoidColorProcessing::rgbRatio);
-    FO4HDR_CHECK(sdrOnly.toneMapperParameters.sigmoid.colorProcessing == SigmoidColorProcessing::perChannel);
+    const auto sdrOnly = ParseWith("[SdrSigmoid]\nChannelMode=RgbRatio\n").value;
+    FO4HDR_CHECK(sdrOnly.sdrSettings.toneMapperParameters.sigmoid.channelMode ==
+        SigmoidChannelMode::rgbRatio);
+    FO4HDR_CHECK(sdrOnly.toneMapperParameters.sigmoid.channelMode == SigmoidChannelMode::perChannel);
     const auto bounded = ParseWith("[Sigmoid]\nContrast=0.5\nSkew=-2\nPreserveHue=150\n").value;
     const auto& low = bounded.toneMapperParameters.sigmoid;
     FO4HDR_CHECK(low.contrast == kMinimumSigmoidContrast && low.skew == -kMaximumSigmoidSkew);
@@ -84,20 +84,20 @@ void TestSigmoidLookConfiguration()
     const auto smooth = SigmoidLookSlot(SigmoidLook::smooth);
     const auto reinhard = SigmoidLookSlot(SigmoidLook::reinhard);
     const auto edited = ParseWith("[Sigmoid]\nLook=smooth\n[SigmoidSmooth]\nContrast=2\nBlueRotation=-5\n"
-                                  "[SdrSigmoidReinhard]\nColorProcessing=PerChannel\nRedAttenuation=60\n");
+                                  "[SdrSigmoidReinhard]\nChannelMode=PerChannel\nRedAttenuation=60\n");
     const auto& hdr = edited.value.toneMapperParameters;
     FO4HDR_CHECK(hdr.sigmoidLook == SigmoidLook::smooth && hdr.sigmoid == SigmoidParameters{});
     FO4HDR_CHECK(hdr.sigmoidLooks[smooth].contrast == 2.0 && hdr.sigmoidLooks[smooth].rotationDegrees[2] == -5.0);
     FO4HDR_CHECK(hdr.sigmoidLooks[reinhard] == kDefaultSigmoidLooks[reinhard]);
     const auto& sdr = edited.value.sdrSettings.toneMapperParameters;
     FO4HDR_CHECK(sdr.sigmoidLook == SigmoidLook::standard && sdr.sigmoidLooks[smooth] == kDefaultSigmoidLooks[smooth]);
-    FO4HDR_CHECK(sdr.sigmoidLooks[reinhard].colorProcessing == SigmoidColorProcessing::perChannel);
+    FO4HDR_CHECK(sdr.sigmoidLooks[reinhard].channelMode == SigmoidChannelMode::perChannel);
     FO4HDR_CHECK(sdr.sigmoidLooks[reinhard].attenuationPercent[0] == kMaximumSigmoidAttenuationPercent);
     FO4HDR_CHECK(ExtraRepairs("[SdrSigmoidReinhard]\nRedAttenuation=60\n", clamped) == 1);
     FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "Sigmoid"), "Look=Smooth"));
     FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "SigmoidSmooth"), "Contrast=2"));
     FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "SigmoidSmooth"), "BlueRotation=-5"));
-    FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "SdrSigmoidReinhard"), "ColorProcessing=PerChannel"));
+    FO4HDR_CHECK(HasIniLine(IniSection(edited.text, "SdrSigmoidReinhard"), "ChannelMode=PerChannel"));
     // The rewritten file reads back to the same looks.
     const auto reread = ParsePluginConfiguration(edited.text);
     FO4HDR_CHECK(reread.valid && !reread.rewriteNeeded);

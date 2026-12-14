@@ -464,8 +464,8 @@ bool ValidateSigmoidPrimaries(const SigmoidParameters& parameters) noexcept
 
 bool ValidateSigmoidLook(const SigmoidParameters& parameters) noexcept
 {
-    return (parameters.colorProcessing == SigmoidColorProcessing::perChannel ||
-               parameters.colorProcessing == SigmoidColorProcessing::rgbRatio) &&
+    return (parameters.channelMode == SigmoidChannelMode::perChannel ||
+               parameters.channelMode == SigmoidChannelMode::rgbRatio) &&
         InRange(parameters.contrast, kMinimumSigmoidContrast, kMaximumSigmoidContrast) &&
         WithinMagnitude(parameters.skew, kMaximumSigmoidSkew) &&
         InRange(parameters.preserveHuePercent, 0.0, kMaximumSigmoidPreserveHuePercent) &&
