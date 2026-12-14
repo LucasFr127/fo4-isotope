@@ -158,8 +158,8 @@ void TestLookGroups()
 }
 
 // Method's description adds, below its own and a line with the host's
-// dots-three-outline icon (Phosphor U+E204 in UTF-8), a sentence that opens with
-// the selected tone mapper's name; GT7's ends at SDR white in SDR, where there is no peak.
+// dots-three-outline icon (Phosphor U+E204 in UTF-8), up to 250 characters on the selected
+// tone mapper that never repeat its name; GT7's ends at SDR white in SDR, where there is no peak.
 void TestMethodDescriptions()
 {
     const std::string row = "How scene colors and highlights fit the display.\n\xEE\x88\x84\n";
@@ -170,7 +170,11 @@ void TestMethodDescriptions()
         for (const auto& option : std::get<dmui::ChoiceSettingControl>(method.control).options)
         {
             method.binding.set(option.value);
-            FO4HDR_CHECK(method.resolveDescription().starts_with(row + option.label));
+            const auto description = method.resolveDescription();
+            FO4HDR_CHECK(description.starts_with(row));
+            const auto own = std::string_view{description}.substr(row.size());
+            FO4HDR_CHECK(!own.empty() && own.size() <= 250U);
+            FO4HDR_CHECK(!own.contains(option.label));
         }
         toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
         const auto gt7 = method.resolveDescription();

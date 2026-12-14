@@ -727,42 +727,52 @@ static_assert(IsSelectableSdrToneMapper(aces2) && IsSelectableSdrToneMapper(agX)
 
 constexpr auto kMethodDescription = "How scene colors and highlights fit the display.";
 
-// Method's sentence below its own and a three-dots line: who made the selected tone mapper
-// and, except for Vanilla, one trait it shows at its defaults.
+// Method's sentences below its own and a three-dots line: the selected tone mapper's maker and
+// a selling point from its upstream, then how it works at Isotope's defaults, without its name.
 [[nodiscard]] const char* ToneMapperDescription(
     ProductionToneMapperAlgorithm algorithm, bool sdr) noexcept
 {
-    constexpr auto vanilla = "Vanilla keeps the tone mapping Bethesda shipped with Fallout 4.";
+    constexpr auto vanilla = "The tone mapping Bethesda shipped with Fallout 4.";
     constexpr auto baseCurve =
-        "Bouhon BaseCurve, from Christian Bouhon's libre-dt-lab, extends darktable's base curve and "
-        "by default fades bright colors to white early.";
+        "Christian Bouhon's adaptive engine on darktable's base curve. Cinematic DRT, the default, "
+        "grades a vector norm in Oklab after OpenDRT. Kinematic and Dynamic follow ACES curves "
+        "with a JzAzBz shoulder that spares bright areas.";
     // In enumeration order; GT7's names the white it keeps saturation to.
     constexpr std::array<const char*, kProductionToneMapperAlgorithmCount> descriptions{
-        "ACES 2.0 is the tone mapping of the Academy's color standard for film and TV, "
-        "and keeps each color's hue as it brightens.",
-        "AgX, designed by Troy Sobotka, is Blender's default tone mapping and fades "
-        "bright colors toward white, as a camera does.",
+        "The Academy's color standard for film and TV, designed to keep hues steady as "
+        "brightness changes. A Michaelis-Menten tone scale maps lightness in the JMh color "
+        "appearance model, then chroma and gamut are compressed to fit the display.",
+        "Troy Sobotka's picture formation, Blender's default view transform. A tunable sigmoid "
+        "runs per channel on a log encoding over an inset gamut, so bright saturated colors lose "
+        "purity and fade toward white as they do on camera.",
         nullptr,
         vanilla,
-        "OpenDRT is Jed Smith's open-source tone mapping for DaVinci Resolve and Nuke, "
-        "with natural colors by default.",
-        "spektrafilm by Andrea Volpato simulates the colors of a film negative printed on "
-        "paper, physically based on spectral data from Kodak and Fujifilm datasheets.",
-        "Sigmoid is darktable's default tone mapping, a film-like curve that keeps middle "
-        "gray and rolls highlights off without clipping.",
-        "flim by Hadi Farid, a film emulation made for Blender, develops a negative and prints it, "
-        "so highlights roll off slowly into white.",
+        "Jed Smith's picture formation transform for DaVinci Resolve and Nuke, built for "
+        "creative control. A hyperbolic tone scale sets intensity while RGB ratios carry the "
+        "color, and purity compression eases bright colors toward white.",
+        "Andrea Volpato's spectral film simulation, physically based on Kodak and Fujifilm "
+        "datasheets. Each color becomes a spectrum that exposes a negative with DIR couplers, "
+        "and the negative is printed on paper through enlarger filters and scanned.",
+        "The tone mapper of darktable's default scene-referred workflow. Its log-logistic curve, "
+        "modeled on film and paper, runs per channel with hue preservation, keeps middle gray "
+        "in place and approaches white without clipping.",
+        "Hadi Farid's film emulation transform for Blender and other OCIO apps. In an extended "
+        "gamut, it exposes a virtual negative and prints it, each a dye density curve over log "
+        "exposure, so highlights roll off slowly into white.",
         baseCurve,
         baseCurve,
         baseCurve,
-        "3DCF, Christian Bouhon's 3D Colorimetric Film from libre-dt-lab, tone maps luminance "
-        "with ACES 2.0's tone scale and keeps colors within the spectral locus."};
+        "Christian Bouhon's 3D Colorimetric Film, built on ACES 2.0's Michaelis-Menten tone "
+        "scale with flare compensation. Colors past the film's spectral gamut roll off smoothly "
+        "in CIE chromaticity, keeping their hue, and highlights fade to white."};
     if (algorithm == gt7)
         return sdr ?
-            "GT7, the tone mapping Polyphony Digital made for Gran Turismo 7, keeps the "
-            "saturation of bright colors until near SDR white." :
-            "GT7, the tone mapping Polyphony Digital made for Gran Turismo 7, keeps the "
-            "saturation of bright colors until near the peak.";
+            "Polyphony Digital's tone mapping for Gran Turismo 7. A curve with a linear "
+            "mid-section and a shoulder converging on the peak sets brightness per channel, and "
+            "ICtCp chroma is blended back, so bright colors stay saturated until near SDR white." :
+            "Polyphony Digital's tone mapping for Gran Turismo 7. A curve with a linear "
+            "mid-section and a shoulder converging on the peak sets brightness per channel, and "
+            "ICtCp chroma is blended back, so bright colors stay saturated until near the peak.";
     const auto index = static_cast<std::size_t>(algorithm);
     return index < descriptions.size() ? descriptions[index] : vanilla;
 }
