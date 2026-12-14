@@ -690,7 +690,8 @@ constexpr SettingKey kSettingKeys[]{
         "# ACES 1 (Narkowicz's and Hill's fits) and in HDR run the ACES 1.1 tone scale."},
     {"BouhonBaseCurve", "CurvePoints", SettingField::basecurveCurve, SettingProfile::shared,
         "# CurvePoints: the curve before the look, 2 to 8 Input:Output pairs in percent from black\n"
-        "# to white, inputs rising from 0 to 100; 0:0, 50:50, 100:100 is a straight line."},
+        "# to white, inputs rising from 0 to 100 at least 0.01 apart; 0:0, 50:50, 100:100 is a\n"
+        "# straight line."},
     {"BouhonBaseCurve", "Look", SettingField::basecurveLook, SettingProfile::shared,
         "# Look: Neutral, NaturalLook, Portrait, Vibrant, Nature, BlueSky, SoftWarm, Soft,\n"
         "# DeepCool, AuthenticCinema or BrightAtmosphere. LookIntensity and HighlightRollOff: 0 to\n"

@@ -642,11 +642,12 @@ bool IsValidBasecurveCurve(const BasecurveParameters& parameters) noexcept
     const auto inRange = [](const BasecurvePoint& point) noexcept {
         return InRange(point.inputPercent, 0.0, 100.0) && InRange(point.outputPercent, 0.0, 100.0);
     };
-    const auto notRising = [](const BasecurvePoint& left, const BasecurvePoint& right) noexcept {
-        return !(left.inputPercent < right.inputPercent);
+    // Inputs rise by at least the menu's gap, less a rounding's worth so its own stops pass.
+    const auto tooClose = [](const BasecurvePoint& left, const BasecurvePoint& right) noexcept {
+        return !(right.inputPercent - left.inputPercent >= kMinimumBasecurveInputGapPercent - 1e-9);
     };
     return points.front().inputPercent == 0.0 && points.back().inputPercent == 100.0 &&
-        std::ranges::all_of(points, inRange) && std::ranges::adjacent_find(points, notRising) == points.end();
+        std::ranges::all_of(points, inRange) && std::ranges::adjacent_find(points, tooClose) == points.end();
 }
 
 bool ValidateToneMapperParameters(

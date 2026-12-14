@@ -505,7 +505,7 @@ void CheckBouhonBaseCurvePoints()
     const auto defaulted = static_cast<std::size_t>(ConfigurationRepairKind::defaulted);
     for (const std::string_view invalid : {"0:0, 50:50", "10:0, 100:100", "0:0, 60:50, 40:60, 100:100",
              "0:0, 50:120, 100:100", "0:0; 100:100", "0:0, 50, 100:100", "",
-             "0:0, 10:10, 20:20, 30:30, 40:40, 50:50, 60:60, 70:70, 100:100"})
+             "0:0, 10:10, 20:20, 30:30, 40:40, 50:50, 60:60, 70:70, 100:100", "0:0, 1e-13:50, 100:100"})
     {
         const auto rejected = ParsePluginConfiguration(
             "[BouhonBaseCurve]\nCurvePoints=" + std::string(invalid) + "\n" + ProductionConfiguration());

@@ -29,10 +29,8 @@ namespace fo4hdr {
 namespace {
 
 constexpr double kPercent{0.01};
-// The gap Add Point keeps from each neighbour, upstream's 0.025, and the least gap the menu
-// leaves between inputs, in percent.
+// The gap Add Point keeps from each neighbour, upstream's 0.025, in percent.
 constexpr double kAddGapPercent{2.5};
-constexpr double kInputGapPercent{0.01};
 // A point within this of the straight line, in percent, lies on it.
 constexpr double kStraightTolerancePercent{1e-9};
 // A fall smaller than this, in the curve's units, is rounding.
@@ -280,7 +278,8 @@ BasecurveLimits BasecurveInputLimits(const BasecurveParameters& parameters, std:
     if (point + 1U == count) return {100.0, 100.0};
     const auto& points = parameters.curvePoints;
     return RisingLimits(parameters, point, &BasecurvePoint::inputPercent,
-        {points[point - 1U].inputPercent + kInputGapPercent, points[point + 1U].inputPercent - kInputGapPercent});
+        {points[point - 1U].inputPercent + kMinimumBasecurveInputGapPercent,
+            points[point + 1U].inputPercent - kMinimumBasecurveInputGapPercent});
 }
 
 BasecurveLimits BasecurveOutputLimits(const BasecurveParameters& parameters, std::size_t point) noexcept

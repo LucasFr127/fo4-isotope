@@ -89,7 +89,9 @@ void TestInvalidCurves()
              Curve({{0.0, 0.0}, {99.0, 100.0}}), Curve({{0.0, 0.0}, {50.0, 50.0}, {50.0, 60.0}, {100.0, 100.0}}),
              Curve({{0.0, 0.0}, {60.0, 50.0}, {40.0, 60.0}, {100.0, 100.0}}),
              Curve({{0.0, 0.0}, {50.0, 101.0}, {100.0, 100.0}}),
-             Curve({{0.0, 0.0}, {50.0, std::numeric_limits<double>::quiet_NaN()}, {100.0, 100.0}})})
+             Curve({{0.0, 0.0}, {50.0, std::numeric_limits<double>::quiet_NaN()}, {100.0, 100.0}}),
+             Curve({{0.0, 0.0}, {1e-13, 50.0}, {100.0, 100.0}}),
+             Curve({{0.0, 0.0}, {50.0, 50.0}, {50.005, 60.0}, {100.0, 100.0}})})
     {
         FO4HDR_CHECK(!IsValidBasecurveCurve(invalid));
         FO4HDR_CHECK(!FitBasecurveSpline(invalid).has_value());
@@ -97,6 +99,9 @@ void TestInvalidCurves()
     auto many = BasecurveParameters{};
     many.curvePointCount = kMaximumBasecurvePoints + 1U;
     FO4HDR_CHECK(!IsValidBasecurveCurve(many));
+    // Inputs the menu's gap apart pass, as its own stops leave them; far closer ones leave the
+    // fit too few digits and darken everything past white.
+    FO4HDR_CHECK(IsValidBasecurveCurve(Curve({{0.0, 0.0}, {0.01, 50.0}, {59.99, 60.0}, {60.0, 70.0}, {100.0, 100.0}})));
 }
 
 // The clamp hides a middle point's overshoot, so three points always rise; outputs that fall
@@ -126,6 +131,8 @@ void TestLimits()
     FO4HDR_CHECK(BasecurveCurveRises(atInput));
     atInput.curvePoints[1].inputPercent = input.minimum - 0.5;
     FO4HDR_CHECK(!BasecurveCurveRises(atInput));
+    atInput.curvePoints[1].inputPercent = input.maximum;
+    FO4HDR_CHECK(IsValidBasecurveCurve(atInput) && BasecurveCurveRises(atInput));
     const auto output = BasecurveOutputLimits(line, 1);
     FO4HDR_CHECK(output.minimum == 0.0);
     FO4HDR_CHECK(output.maximum > 53.0 && output.maximum < 54.0);

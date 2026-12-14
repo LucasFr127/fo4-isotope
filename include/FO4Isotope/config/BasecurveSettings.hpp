@@ -63,6 +63,9 @@ inline constexpr double kMaximumBasecurveHdrHeadroomEv{4.0};
 // The most points the curve takes: upstream allows 20 (MAXNODES), but its automatic curve
 // uses 5 in the scene workflows and most of its camera presets 6 or 8.
 inline constexpr std::size_t kMaximumBasecurvePoints{8};
+// The least gap between two points' inputs, in percent: the menu keeps the points this far
+// apart, and far closer ones leave the spline's fit too few digits.
+inline constexpr double kMinimumBasecurveInputGapPercent{0.01};
 
 // A point of the base curve: its input and output in percent of the curve's range.
 struct BasecurvePoint
