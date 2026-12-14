@@ -26,18 +26,22 @@ struct MethodEntry
 // The default first, then the methods in alphabetical order.
 constexpr std::array<MethodEntry, kColorProcessingMethodCount> kMethods{{
     {{ColorProcessingMethod::toneMapper, "tone-mapper", "Tone Mapper"},
-        "Tone Mapper keeps the color processing of the selected tone mapper."},
+        "The selected tone mapper's own color handling, unchanged."},
     {{ColorProcessingMethod::evils, "evils", "EVILS"},
-        "EVILS, Troy Sobotka's method as Google's Filament implements it, keeps each color's "
-        "brightness and fades too-bright colors straight to white."},
+        "Troy Sobotka's Exposure Value Invariant Luminance Scaling, as Google's Filament implements "
+        "it, made to avoid hue skews. It tone maps luminance with each color's channel ratios kept, "
+        "adding the brightness they cannot reach as white."},
     {{ColorProcessingMethod::lpm, "lpm", "LPM"},
-        "LPM, AMD FidelityFX's Luma Preserving Mapper, keeps each color's brightness and turns "
-        "too-bright reds white through orange and yellow."},
+        "AMD FidelityFX's Luma Preserving Mapper, made for HDR and wide-gamut games. It tone maps "
+        "luminance, and crosstalk weights pass what a clipped channel cannot show to the others, so "
+        "too-bright reds whiten through orange and yellow."},
     {{ColorProcessingMethod::maxRgb, "maxrgb", "MaxRGB"},
-        "MaxRGB, the maxRGB method of ITU-R BT.2408, tone maps each color by its largest channel "
-        "and keeps bright colors saturated until near the peak.",
-        "MaxRGB, the maxRGB method of ITU-R BT.2408, tone maps each color by its largest channel "
-        "and keeps bright colors saturated until near SDR white."}}};
+        "The maxRGB method of ITU-R BT.2408, which keeps chromaticity and bright colored lights in "
+        "gamut. It tone maps each color by its largest channel, then Timothy Lottes' crosstalk fades "
+        "the channel ratios to white near the peak, brighter channels first.",
+        "The maxRGB method of ITU-R BT.2408, which keeps chromaticity and bright colored lights in "
+        "gamut. It tone maps each color by its largest channel, then Timothy Lottes' crosstalk fades "
+        "the channel ratios to white near SDR white, brighter channels first."}}};
 
 constexpr auto kMethodChoices = [] {
     std::array<ChoiceEntry<ColorProcessingMethod>, kColorProcessingMethodCount> choices{};

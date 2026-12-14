@@ -224,13 +224,17 @@ constexpr std::array<ChoiceEntry<BasecurveWorkflow>, kBasecurveWorkflowCount> kB
 
 constexpr auto kWorkflowDescription = "How Bouhon BaseCurve fits scene colors and highlights to the display.";
 
-// Each workflow's sentence below the row's own, in workflow order.
+// Each workflow's text below the row's own, in workflow order, under Method's description rule.
 constexpr std::array<const char*, kBasecurveWorkflowCount> kWorkflowDescriptions{
-    "Cinematic DRT shapes lightness in Oklab and fades bright colors to white early.",
-    "Dynamic tone maps luminance with Stephen Hill's fit of ACES 1, a little brighter than Kinematic in "
-    "mid-tones.",
-    "Kinematic tone maps luminance with Krzysztof Narkowicz's fit of ACES 1, so bright colors keep their "
-    "saturation."};
+    "An OpenDRT-inspired color appearance pipeline in Oklab with gamut-safe chroma compression. "
+    "Hill's ACES fit tone maps a vector norm of lightness and chroma, and purity compression fades "
+    "bright saturated colors toward white.",
+    "Stephen Hill's fit of the ACES 1 RRT and ODT from BakingLab, the ACES 1.1 tone scale in HDR, "
+    "applied to luminance. A JzAzBz shoulder that adapts to brightness protects bright areas from "
+    "crushing, and colors past the display keep their hue.",
+    "Krzysztof Narkowicz's fit of the ACES 1 curve, the ACES 1.1 tone scale in HDR, applied to "
+    "luminance. A JzAzBz shoulder that adapts to brightness protects bright areas from crushing, "
+    "and colors past the display keep their hue."};
 
 // The tone mapper Method shows: any workflow shows as Bouhon BaseCurve's one entry.
 [[nodiscard]] ProductionToneMapperAlgorithm MethodChoice(ProductionToneMapperAlgorithm algorithm) noexcept

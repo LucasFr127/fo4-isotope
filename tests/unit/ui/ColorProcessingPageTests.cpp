@@ -41,8 +41,8 @@ void CheckColorProcessingRows(bool sdr)
 }
 
 // Method lists Tone Mapper first and the methods alphabetically. Its description adds,
-// below its own and the dots line, a sentence that opens with the selected method's name;
-// MaxRGB's ends at SDR white in SDR, where there is no peak.
+// below its own and the dots line, up to 250 characters on the selected method that never
+// repeat its name; MaxRGB's names SDR white in SDR, where there is no peak.
 void CheckMethodOptions(bool sdr)
 {
     TestPage page(BuildColorProcessingPage, sdr);
@@ -54,10 +54,14 @@ void CheckMethodOptions(bool sdr)
     {
         labels.emplace_back(option.label);
         method.binding.set(option.value);
-        FO4HDR_CHECK(method.resolveDescription().starts_with(row + option.label));
+        const auto description = method.resolveDescription();
+        FO4HDR_CHECK(description.starts_with(row));
+        const auto own = std::string_view{description}.substr(row.size());
+        FO4HDR_CHECK(!own.empty() && own.size() <= 250U);
+        FO4HDR_CHECK(!own.contains(option.label));
     }
     FO4HDR_CHECK((labels == Ids{"Tone Mapper", "EVILS", "LPM", "MaxRGB"}));
-    FO4HDR_CHECK(method.resolveDescription().ends_with(sdr ? "until near SDR white." : "until near the peak."));
+    FO4HDR_CHECK(method.resolveDescription().contains(sdr ? "near SDR white," : "near the peak,"));
 }
 
 // Global Tone Mapping's Method notes a method that replaces the tone mapper's color, at its
