@@ -92,7 +92,11 @@ struct KeyValue
     const auto rendered = [&](std::string_view replacement) {
         auto changed = text;
         changed.replace(key.begin, value.size(), replacement);
-        return RenderPluginConfiguration(ParsePluginConfiguration(changed).stored, true);
+        const auto parsed = ParsePluginConfiguration(changed);
+        // The listing counts as a file written in full, so a value a release wrote as its
+        // default would move to today's and hide the change.
+        FO4HDR_CHECK(RepairCount(parsed, ConfigurationRepairKind::updated) == 0);
+        return RenderPluginConfiguration(parsed.stored, true);
     };
     if (IsPointList(value)) return rendered("0:0, 100:100");
     auto result = rendered(value == "0" ? "1" : "0");

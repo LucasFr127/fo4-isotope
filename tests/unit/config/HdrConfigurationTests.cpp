@@ -793,6 +793,7 @@ void TestConfigurationFiles()
     FO4HDR_CHECK(WriteSettingsBackup(path, "[AgX]\r\nContrast=2.7\r\n"));
     FO4HDR_CHECK(!WriteSettingsBackup(path, "[AgX]\r\nContrast=2.8\r\n"));
     FO4HDR_CHECK(ReadText(backup) == "[AgX]\r\nContrast=2.7\r\n");
+    FO4HDR_CHECK(!std::filesystem::exists(backup.wstring() + L".tmp"));
 
     const auto locked = CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr,
         OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
