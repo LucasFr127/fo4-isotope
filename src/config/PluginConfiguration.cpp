@@ -1825,7 +1825,11 @@ private:
         consumed_.emplace_back(found.section, found.name);
         const auto applied = ApplySetting(stored, key, sdr, found.text);
         if (!applied.accepted)
+        {
+            // Text that does not parse still shows the setting was changed.
+            changedSections_.push_back(section);
             return Record(ConfigurationRepairKind::defaulted, section, key.name, found.text);
+        }
         if (found.Former(section, key) || applied.formerName)
             Record(ConfigurationRepairKind::renamed, section, key.name, found.text);
         if (applied.clamped) Record(ConfigurationRepairKind::clamped, section, key.name, found.text);
@@ -1926,7 +1930,7 @@ private:
     // A key holding a default an earlier release wrote, with its text.
     struct ReleasedValue { const SettingKey* key; bool sdr; std::string text; };
     std::vector<ReleasedValue> releasedValues_;
-    // Sections with a key at neither today's default nor a released one.
+    // Sections with a key at neither today's default nor a released one, or one that does not parse.
     std::vector<std::string_view> changedSections_;
 };
 

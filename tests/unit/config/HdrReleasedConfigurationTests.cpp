@@ -83,6 +83,14 @@ void CheckChangedReleasedFiles()
     FO4HDR_CHECK(switched.value.sdrSettings.productionAlgorithm == ProductionToneMapperAlgorithm::native);
     FO4HDR_CHECK(switched.value.sdrSettings.toneMapperParameters.gt7ShoulderStart == 0.28);
 
+    // Contrast text that does not parse is a change too: it takes its default, and the
+    // section's old Middle Gray and Shadow Toe stay.
+    const auto mistyped =
+        ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.4.1.ini") + "[SdrOpenDRT]\r\nContrast=1.8x\r\n");
+    FO4HDR_CHECK(RepairCount(mistyped, defaulted) == 1);
+    FO4HDR_CHECK(RepairCount(mistyped, updated) == 28 - 3);
+    FO4HDR_CHECK(mistyped.text == "[SdrOpenDRT]\r\nMiddleGrayNits=10.3\r\nShadowToe=0.003\r\n");
+
     // Contrast set beside SDR OpenDRT's old Middle Gray and Shadow Toe keeps both.
     const auto tuned =
         ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.4.1.ini") + "[SdrOpenDRT]\r\nContrast=1.8\r\n");
