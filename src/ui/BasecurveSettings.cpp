@@ -11,7 +11,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
-#include <initializer_list>
 #include <optional>
 #include <span>
 #include <string>
@@ -432,20 +431,29 @@ dmui::SettingDescriptor& AddPointValueRow(SettingsPageBuilder& page, const Field
 }
 
 // Point's icons: a number for each point the curve can hold, then plus and minus, upstream's
-// Ctrl+click and right-click on its graph. The text stands in for a name the glyph catalog
-// lacks.
+// Ctrl+click and right-click on its graph. They copy Phosphor's Regular number-circle,
+// plus-circle and minus-circle outlines, drawn here as the host's icon font is Fill only.
 struct PointIcon
 {
-    const char* name;
+    const char* id;
+    // The number inside the ring, or "+" or "-" for a sign drawn as lines.
     const char* text;
 };
 
-constexpr std::array<PointIcon, kMaximumBasecurvePoints> kPointIcons{{{"number-circle-one", "1"},
-    {"number-circle-two", "2"}, {"number-circle-three", "3"}, {"number-circle-four", "4"},
-    {"number-circle-five", "5"}, {"number-circle-six", "6"}, {"number-circle-seven", "7"},
-    {"number-circle-eight", "8"}}};
-constexpr PointIcon kAddIcon{"plus-circle", "+"};
-constexpr PointIcon kRemoveIcon{"minus-circle", "-"};
+constexpr std::array<PointIcon, kMaximumBasecurvePoints> kPointIcons{{{"##number-circle-one", "1"},
+    {"##number-circle-two", "2"}, {"##number-circle-three", "3"}, {"##number-circle-four", "4"},
+    {"##number-circle-five", "5"}, {"##number-circle-six", "6"}, {"##number-circle-seven", "7"},
+    {"##number-circle-eight", "8"}}};
+constexpr PointIcon kAddIcon{"##plus-circle", "+"};
+constexpr PointIcon kRemoveIcon{"##minus-circle", "-"};
+
+// Phosphor's 256-unit icon grid as shares of the font size: ring radius, line width and a
+// sign's half length.
+constexpr float kIconRingRadius{96.0F / 256.0F};
+constexpr float kIconStroke{16.0F / 256.0F};
+constexpr float kIconSignHalfLength{40.0F / 256.0F};
+// The number's font size as a share of the text's, about Phosphor's numeral height.
+constexpr float kIconNumberScale{0.8F};
 
 // Whether the curve takes count points, plus's and minus's test.
 [[nodiscard]] bool TakesPointCount(std::size_t count)
@@ -476,13 +484,6 @@ bool SetPointCount(std::size_t count) noexcept
     return true;
 }
 
-// The text an icon button shows: the glyph from the catalog, else the icon's own text.
-[[nodiscard]] std::string IconLabel(const PointIcon& icon)
-{
-    const auto glyph = DearModdingUI::FindPhosphorSlugGlyphOrZero(icon.name);
-    return glyph != 0 ? std::string(IconText(glyph).data()) : std::string(icon.text);
-}
-
 // Lays buttons out left to right and starts a new line where the next would pass the cell's
 // right edge, so a narrow panel wraps them rather than cutting them off. Without the host's
 // metrics it cannot measure, so each button takes a line of its own.
@@ -494,12 +495,16 @@ public:
         padding_(style ? style->framePadding.x : 0.0F), spacing_(style ? style->itemSpacing.x : 0.0F)
     {}
 
-    // A button's width for its icons, as the host sizes a button to its text.
-    [[nodiscard]] float Width(std::initializer_list<PointIcon> icons) const
+    // An icon button's size, as the host sized one around a glyph a font size wide.
+    [[nodiscard]] dmui::ui::Vec2 Button() const noexcept
     {
-        float width = spacing_ * static_cast<float>(icons.size() - 1U);
-        for (const auto& icon : icons) width += dmui::ui::CalcTextSize(IconLabel(icon).c_str()).x + 2.0F * padding_;
-        return width;
+        return {dmui::ui::GetFontSize() + 2.0F * padding_, dmui::ui::GetFrameHeight()};
+    }
+
+    // The width of count icon buttons side by side.
+    [[nodiscard]] float Width(std::size_t count) const noexcept
+    {
+        return static_cast<float>(count) * Button().x + spacing_ * static_cast<float>(count - 1U);
     }
 
     // Before the next width-wide item: on this line where it fits, else on a new one.
@@ -530,20 +535,40 @@ void DrawItemTooltip(const char* text)
     ui::EndTooltip();
 }
 
-// An icon button, greyed while it takes no press, its text in the accent while chosen, with a
-// tooltip when given; true when pressed.
-[[nodiscard]] bool DrawIconButton(const PointIcon& icon, bool enabled, bool chosen, const char* tooltip)
+// Draws icon's outline centred in the box at min: the ring, then the number, or the sign as
+// lines, which sit centred where a text sign would not.
+void DrawIconOutline(const PointIcon& icon, dmui::ui::Vec2 min, dmui::ui::Vec2 size, dmui::ui::Color32 color)
 {
     namespace ui = dmui::ui;
-    const auto label = IconLabel(icon) + "##" + icon.name;
-    bool pressed{};
+    const auto list = ui::WindowDrawList();
+    const float font = ui::GetFontSize();
+    const float stroke = font * kIconStroke;
+    const ui::Vec2 center{min.x + size.x * 0.5F, min.y + size.y * 0.5F};
+    list.AddCircle(center, font * kIconRingRadius, color, 0U, stroke);
+    const std::string_view text{icon.text};
+    if (text == "+" || text == "-")
     {
-        const dmui::DisabledScope disabled{!enabled};
-        if (chosen) ui::PushStyleColor(ui::Color::kText, ui::GetColorU32(&DMUI_ThemeColors::accent, 1.0F));
-        pressed = ui::Button(label.c_str());
-        if (chosen) ui::PopStyleColor();
+        const float half = font * kIconSignHalfLength;
+        list.AddLine({center.x - half, center.y}, {center.x + half, center.y}, color, stroke);
+        if (text == "+") list.AddLine({center.x, center.y - half}, {center.x, center.y + half}, color, stroke);
+        return;
     }
-    if (tooltip != nullptr) DrawItemTooltip(tooltip);
+    const auto box = ui::CalcTextSize(icon.text);
+    const float scale = kIconNumberScale * 0.5F;
+    list.AddText({center.x - box.x * scale, center.y - box.y * scale}, color, text, font * kIconNumberScale);
+}
+
+// An icon button size wide, greyed while it takes no press, its outline in the accent while
+// chosen; true when pressed.
+[[nodiscard]] bool DrawIconButton(const PointIcon& icon, dmui::ui::Vec2 size, bool enabled, bool chosen)
+{
+    namespace ui = dmui::ui;
+    const dmui::DisabledScope disabled{!enabled};
+    const auto min = ui::GetCursorScreenPos();
+    const bool pressed = ui::Button(icon.id, size);
+    // Read inside the scope, so a greyed button's outline takes the host's disabled alpha.
+    const auto color = chosen ? ui::GetColorU32(&DMUI_ThemeColors::accent, 1.0F) : ui::GetColorU32(ui::Color::kText);
+    DrawIconOutline(icon, min, size, color);
     return pressed;
 }
 
@@ -556,22 +581,25 @@ void DrawPointIcons(dmui::Client& client)
     const auto& curve = BaseCurve(Draft());
     const auto selected = SelectedPoint(curve);
     ButtonFlow flow{client.GetStyleMetrics()};
+    const auto size = flow.Button();
     for (std::size_t point = 0; point < kPointIcons.size(); ++point)
     {
-        flow.Next(flow.Width({kPointIcons[point]}));
-        if (DrawIconButton(kPointIcons[point], point < curve.curvePointCount, point == selected, nullptr))
+        flow.Next(flow.Width(1U));
+        if (DrawIconButton(kPointIcons[point], size, point < curve.curvePointCount, point == selected))
             SelectPointIndex(point);
     }
-    flow.Next(flow.Width({kAddIcon, kRemoveIcon}));
-    if (DrawIconButton(kAddIcon, TakesPointCount(curve.curvePointCount + 1U), false,
-            "Adds a point and spaces the points evenly from black to white, each read off the curve, so shapes "
-            "between the even places can change. Unavailable at 8 points or where the curve would then fall."))
-        (void)PressBasecurvePointAdd();
+    flow.Next(flow.Width(2U));
+    const bool add = DrawIconButton(kAddIcon, size, TakesPointCount(curve.curvePointCount + 1U), false);
+    DrawItemTooltip("Adds a point and spaces the points evenly from black to white, each read off the curve, so "
+                    "shapes between the even places can change. Unavailable at 8 points or where the curve would "
+                    "then fall.");
+    if (add) (void)PressBasecurvePointAdd();
     ui::SameLine();
-    if (DrawIconButton(kRemoveIcon, TakesPointCount(curve.curvePointCount - 1U), false,
-            "Removes a point and spaces the rest evenly from black to white, each read off the curve, so shapes "
-            "between the even places can change. Unavailable at 2 points or where the curve would then fall."))
-        (void)PressBasecurvePointRemove();
+    const bool remove = DrawIconButton(kRemoveIcon, size, TakesPointCount(curve.curvePointCount - 1U), false);
+    DrawItemTooltip("Removes a point and spaces the rest evenly from black to white, each read off the curve, so "
+                    "shapes between the even places can change. Unavailable at 2 points or where the curve would "
+                    "then fall.");
+    if (remove) (void)PressBasecurvePointRemove();
 }
 
 // Point's value, greyed with its row while the row takes no edits; whether it takes them.
