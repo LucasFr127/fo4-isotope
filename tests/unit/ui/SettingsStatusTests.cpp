@@ -350,7 +350,7 @@ void TestDitheringStatus()
     sdr.activeSettings.localToneMapping.enabled = false;
     sdr.activeSettings.weatherGradeResponse.enabled = false;
     FO4HDR_CHECK(SdrSceneControlsNeutral(sdr.activeSettings) && SdrGradeControlsNeutral(sdr.activeSettings));
-    FO4HDR_CHECK(Says(DitheringStatus(true, sdr), StatusSeverity::info, "SDR color controls"));
+    FO4HDR_CHECK(Says(DitheringStatus(true, sdr), StatusSeverity::info, "changes the image"));
     sdr.activeSettings.saturationPercent = 110.0;
     FO4HDR_CHECK(DitheringStatus(true, sdr).text == nullptr);
 }

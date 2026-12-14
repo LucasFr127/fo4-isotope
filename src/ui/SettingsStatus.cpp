@@ -335,7 +335,7 @@ StatusMessage DitheringStatus(bool dithering, const SettingsMenuView& view) noex
     if (view.hostedHdr)
         return {"Community Shaders writes the HDR output; Isotope dithers only its own 11-bit "
             "buffers."};
-    if (SdrDrawsVanilla(view)) return {"Acts while the SDR color controls are active."};
+    if (SdrDrawsVanilla(view)) return {"Acts only while Isotope changes the image."};
     return {};
 }
 

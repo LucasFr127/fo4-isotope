@@ -1158,10 +1158,13 @@ void BuildPrecisionPage(SettingsPageBuilder& page)
     page.Status();
     page.Group("bit-depth", "Bit Depth", "gradient");
     AddRenderPrecision(page);
-    AddInterfaceSwitch(page, {{"dithering", "Dithering",
-        "Adds faint static noise to hide banding in smooth gradients. In HDR it dithers the "
-        "HDR10 output; with Render Precision Low, Hosted Presentation or SDR mode it also "
-        "dithers the lower-precision buffers Isotope writes."},
+    // SDR has no HDR10 output, so its text names only the buffers.
+    AddInterfaceSwitch(page, {{"dithering", "Dithering", page.Sdr() ?
+        "Adds faint static noise to hide banding in smooth gradients. It dithers the 11-bit "
+        "and 8-bit buffers Isotope writes." :
+        "Adds faint static noise to hide banding in smooth gradients. It dithers the HDR10 "
+        "output, and with Render Precision Low or Hosted Presentation the 11-bit buffers "
+        "Isotope writes."},
         &HdrInterfaceSettings::dithering, true, &DitheringStatus, true});
 }
 

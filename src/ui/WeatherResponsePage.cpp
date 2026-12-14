@@ -161,7 +161,8 @@ void DrawContributorIdentity(const ImageSpaceIdentity& identity, std::uint32_t c
     }
     DrawUnformatted(name);
     std::array<char, 64> detail{};
-    std::snprintf(detail.data(), detail.size(), "%08X, %u weather slots", identity.formId, contexts);
+    std::snprintf(detail.data(), detail.size(), "%08X, %u weather slot%s", identity.formId, contexts,
+        contexts == 1U ? "" : "s");
     DrawMuted(detail.data());
 }
 

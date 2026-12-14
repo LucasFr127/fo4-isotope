@@ -976,11 +976,14 @@ void TestGradeShareDependents()
 }
 
 // Render Precision and Dithering share one group. Dithering alone applies at once, so
-// its reset asks the renderer to commit; Enable HDR's waits for the next start.
+// its reset asks the renderer to commit; Enable HDR's waits for the next start. SDR has
+// no HDR10 output, so its Dithering text names only the buffers.
 void TestPrecisionPage()
 {
     TestPage precision(BuildPrecisionPage);
     FO4HDR_CHECK((precision.RowIds("bit-depth") == Ids{"render-precision", "dithering"}));
+    FO4HDR_CHECK(precision.Row("dithering").description.contains("HDR10"));
+    FO4HDR_CHECK(!TestPage(BuildPrecisionPage, true).Row("dithering").description.contains("HDR10"));
     FO4HDR_CHECK(precision.Enabled("dithering") && !precision.Noted("dithering"));
     precision.interfaceDraft.dithering = false;
     precision.interfaceDraft.renderPrecision = RenderPrecision::low;
