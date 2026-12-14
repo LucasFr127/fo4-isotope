@@ -448,12 +448,13 @@ constexpr PointIcon kAddIcon{"##plus-circle", "+"};
 constexpr PointIcon kRemoveIcon{"##minus-circle", "-"};
 
 // Phosphor's 256-unit icon grid as shares of the font size: ring radius, line width and a
-// sign's half length.
+// sign's half length, to where its round ends reach, as the host's lines end square.
 constexpr float kIconRingRadius{96.0F / 256.0F};
 constexpr float kIconStroke{16.0F / 256.0F};
-constexpr float kIconSignHalfLength{40.0F / 256.0F};
-// The number's font size as a share of the text's, about Phosphor's numeral height.
-constexpr float kIconNumberScale{0.8F};
+constexpr float kIconSignHalfLength{48.0F / 256.0F};
+// The number's font size as a share of the text's: Jost's digits, 0.49 of a font size tall,
+// then match Phosphor's 0.43 to 0.47.
+constexpr float kIconNumberScale{0.9F};
 
 // Whether the curve takes count points, plus's and minus's test.
 [[nodiscard]] bool TakesPointCount(std::size_t count)
@@ -555,7 +556,9 @@ void DrawIconOutline(const PointIcon& icon, dmui::ui::Vec2 min, dmui::ui::Vec2 s
     }
     const auto box = ui::CalcTextSize(icon.text);
     const float scale = kIconNumberScale * 0.5F;
-    list.AddText({center.x - box.x * scale, center.y - box.y * scale}, color, text, font * kIconNumberScale);
+    // Rounded, as the host cuts a text position down to whole pixels.
+    const ui::Vec2 at{std::round(center.x - box.x * scale), std::round(center.y - box.y * scale)};
+    list.AddText(at, color, text, font * kIconNumberScale);
 }
 
 // An icon button size wide, greyed while it takes no press, its outline in the accent while
