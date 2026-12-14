@@ -332,9 +332,9 @@ void AddFlimSettings(SettingsPageBuilder& page);
 // upstream's rules. Before each draw, while the Curve section is open, Input and Output take
 // the selected point's limits and Reset values. Reset all selects point 2 again, and a page
 // opening or closing ends any slider drag. Point's plus and minus add or remove a point and
-// space the points evenly, keeping the picture; false, changing nothing, where the curve
-// refuses. Point's own Reset goes back to three points and selects point 2
-// (BasecurveSettings.cpp).
+// space the points evenly, each read off the curve; false, changing nothing, where the curve
+// refuses. Point's own Reset goes back to three points and selects point 2, and takes a press
+// while the count or the selection differs (BasecurveSettings.cpp).
 void GroupBasecurveWorkflows(dmui::SettingDescriptor& method, std::string key);
 void AddBasecurveWorkflow(SettingsPageBuilder& page);
 void AddBasecurveLooks(SettingsPageBuilder& page);
@@ -346,6 +346,7 @@ void EndBasecurveCurveDrag() noexcept;
 bool PressBasecurvePointAdd() noexcept;
 bool PressBasecurvePointRemove() noexcept;
 void ResetBasecurvePointCount() noexcept;
+[[nodiscard]] bool BasecurvePointResetEnabled() noexcept;
 // A row Isotope draws itself in the host's row frame, with the host's Reset: Bouhon
 // BaseCurve's Point, as number icons with plus and minus. Nullopt for any other row, which the
 // host draws (BasecurveSettings.cpp).

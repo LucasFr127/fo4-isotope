@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <initializer_list>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -522,6 +523,61 @@ void CheckValueResets(TestPage& page)
     FO4HDR_CHECK(curve.curvePoints[1].inputPercent == 100.0 / 3.0 && !input.isModified());
 }
 
+// A Reset whose place lies past what the curve allows lands at the nearest value that keeps it
+// rising, and greys there: Input stops at 19.99 short of point 3, Output short of a fall.
+void CheckUnreachableResets(TestPage& page)
+{
+    auto& curve = page.draft.toneMapperParameters.baseCurve;
+    auto& view = page.built.page;
+    const auto& input = page.Row("base-curve-point-input");
+    const auto& output = page.Row("base-curve-point-output");
+    curve.curvePoints = {{{0.0, 0.0}, {10.0, 10.0}, {20.0, 20.0}, {100.0, 100.0}}};
+    curve.curvePointCount = 4;
+    (void)page.Row("base-curve-point").binding.set(std::string{"2"});
+    view.prepareView(view);
+    (void)dmui::ResetSettingToDefault(input);
+    FO4HDR_CHECK(std::abs(curve.curvePoints[1].inputPercent - 19.99) <= 1e-9 && !input.isModified());
+    curve.curvePoints = {{{0.0, 0.0}, {20.0, 10.0}, {25.0, 12.0}, {100.0, 100.0}}};
+    view.prepareView(view);
+    (void)dmui::ResetSettingToDefault(output);
+    const double reached = curve.curvePoints[1].outputPercent;
+    FO4HDR_CHECK(reached > 10.0 && reached < 100.0 / 3.0 && !output.isModified());
+}
+
+// Plus and minus keep the selection on its kind of point: white stays white, an inner point
+// stays inner.
+void CheckSelectionKeepsKind(TestPage& page, const BasecurveParameters& straight)
+{
+    auto& curve = page.draft.toneMapperParameters.baseCurve;
+    const auto key = [&page] { return std::get<std::string>(page.Row("base-curve-point").binding.get()); };
+    curve.curvePoints = straight.curvePoints;
+    curve.curvePointCount = straight.curvePointCount;
+    (void)page.Row("base-curve-point").binding.set(std::string{"3"});
+    FO4HDR_CHECK(PressBasecurvePointAdd() && key() == "4");
+    (void)page.Row("base-curve-point").binding.set(std::string{"3"});
+    FO4HDR_CHECK(PressBasecurvePointRemove() && key() == "2");
+    (void)page.Row("base-curve-point").binding.set(std::string{"1"});
+    FO4HDR_CHECK(PressBasecurvePointAdd() && key() == "1");
+}
+
+// Isotope draws the Point row alone, which without a host begins no row, and Point's own Reset
+// takes a press while the count or the selection differs from three points and point 2.
+void CheckOwnRow(TestPage& page, const BasecurveParameters& straight)
+{
+    auto& curve = page.draft.toneMapperParameters.baseCurve;
+    auto& client = *CurrentSettingsFrame().client;
+    FO4HDR_CHECK(!DrawOwnSettingRow(client, {&page.Row("base-curve-point-input"), "Input"}).has_value());
+    FO4HDR_CHECK(DrawOwnSettingRow(client, {&page.Row("base-curve-point"), "Point"}) == std::optional<bool>{false});
+    curve.curvePoints = straight.curvePoints;
+    curve.curvePointCount = straight.curvePointCount;
+    ResetBasecurveCurveSelection();
+    FO4HDR_CHECK(!BasecurvePointResetEnabled());
+    (void)page.Row("base-curve-point").binding.set(std::string{"1"});
+    FO4HDR_CHECK(BasecurvePointResetEnabled());
+    ResetBasecurveCurveSelection();
+    FO4HDR_CHECK(PressBasecurvePointAdd() && BasecurvePointResetEnabled());
+}
+
 // The section's Reset restores the straight line with another point selected too: Input's and
 // Output's Resets, prepared for that point, leave the restored line's point 2 alone.
 void CheckSectionResetKeepsLine(TestPage& page, const BasecurveParameters& straight)
@@ -567,7 +623,10 @@ void TestBasecurveCurve()
         CheckCountRefusals(page);
         CheckCurveSelectionKeepsCurve(page, straight);
         CheckValueResets(page);
+        CheckUnreachableResets(page);
         CheckSectionResetKeepsLine(page, straight);
+        CheckSelectionKeepsKind(page, straight);
+        CheckOwnRow(page, straight);
         CheckResetAllSelection(page);
     }
 }
