@@ -323,8 +323,9 @@ void AddPointRow(SettingsPageBuilder& page)
 {
     const auto straight = page.Defaults().toneMapperParameters.baseCurve;
     dmui::SettingDescriptor setting{.id = kPointRow, .label = "Point",
-        .description = "The curve point that Input and Output move, numbered from black. Plus adds a point and "
-                       "minus removes the selected one. Its Reset selects point 2.",
+        .description = "The curve point that Input and Output move, numbered from black. Plus and minus add and "
+                       "remove a point and space the points evenly. Its Reset goes back to three points and "
+                       "selects point 2.",
         .control = dmui::ChoiceSettingControl{.options = PointOptions()}, .defaultValue = std::string{}};
     setting.binding = dmui::BindSetting(PointKey, [straight](std::string selected) {
         if (selected.empty()) RestoreStraightLine(straight);
@@ -351,14 +352,12 @@ void AddPointRow(SettingsPageBuilder& page)
                                                      BasecurveOutputLimits(curve, point);
 }
 
-// Input's or Output's Reset for a point: Input halfway between its neighbours, where the
-// default curve and plus place points, Output back on the straight line. An end point keeps
-// its input.
+// Input's or Output's Reset for a point: Input at its place, the points evenly spaced from
+// black to white, Output back on the straight line.
 [[nodiscard]] double ResetValue(const BasecurveParameters& curve, std::size_t point, double BasecurvePoint::* member) noexcept
 {
-    const auto& points = curve.curvePoints;
-    if (member == &BasecurvePoint::outputPercent || !IsInnerPoint(curve, point)) return points[point].inputPercent;
-    return 0.5 * (points[point - 1U].inputPercent + points[point + 1U].inputPercent);
+    if (member == &BasecurvePoint::outputPercent) return curve.curvePoints[point].inputPercent;
+    return BasecurvePlacePercent(point, curve.curvePointCount);
 }
 
 // The selected point's input or output, kept within its limits, so the curve keeps rising. Its
@@ -422,12 +421,30 @@ constexpr std::array<PointIcon, kMaximumBasecurvePoints> kPointIcons{{{"number-c
 constexpr PointIcon kAddIcon{"plus-circle", "+"};
 constexpr PointIcon kRemoveIcon{"minus-circle", "-"};
 
-// Whether plus or minus would change the curve now, tried on a copy.
-template <class Change>
-[[nodiscard]] bool CurveTakes(Change change)
+// Whether the curve takes count points, plus's and minus's test.
+[[nodiscard]] bool TakesPointCount(std::size_t count)
 {
-    auto curve = BaseCurve(Draft());
-    return change(curve, SelectedPoint(curve)).has_value();
+    return ResampleBasecurveCurve(BaseCurve(Draft()), count).has_value();
+}
+
+// The curve through count points at their places, keeping the picture, published; false,
+// changing nothing, where the curve refuses.
+bool SetPointCount(std::size_t count) noexcept
+{
+    auto& curve = BaseCurve(Draft());
+    const auto resampled = ResampleBasecurveCurve(curve, count);
+    if (!resampled) return false;
+    CopyCurve(*resampled, curve);
+    g_draggedValue = nullptr;
+    RequestSettingsCommit();
+    return true;
+}
+
+// Whether Point's own Reset would change anything.
+[[nodiscard]] bool PointCountMoved() noexcept
+{
+    const auto& curve = BaseCurve(Draft());
+    return curve.curvePointCount != BasecurveParameters{}.curvePointCount || SelectedPoint(curve) != 1U;
 }
 
 // The text an icon button shows: the host's glyph, else the icon's own text.
@@ -507,14 +524,16 @@ void DrawPointIcons(dmui::Client& client)
         if (DrawIconButton(kPointIcons[point], point < curve.curvePointCount, point == selected, nullptr))
             SelectPointIndex(point);
     }
+    const auto count = curve.curvePointCount;
     flow.Next(flow.Width({kAddIcon, kRemoveIcon}));
-    if (DrawIconButton(kAddIcon, CurveTakes(AddBasecurvePoint), false,
-            "Adds a point on the curve halfway to the next point, or to the previous one from the point at white, "
-            "so the picture stays the same until it moves."))
+    if (DrawIconButton(kAddIcon, TakesPointCount(count + 1U), false,
+            "Adds a point and spaces the points evenly from black to white, keeping the picture, unless the curve "
+            "would then fall."))
         (void)PressBasecurvePointAdd();
     ui::SameLine();
-    if (DrawIconButton(kRemoveIcon, CurveTakes(RemoveBasecurvePoint), false,
-            "Removes the selected point, unless the curve would then fall. The points at black and white stay."))
+    if (DrawIconButton(kRemoveIcon, TakesPointCount(count - 1U), false,
+            "Removes a point and spaces the rest evenly from black to white, keeping the picture as closely as "
+            "fewer points allow, unless the curve would then fall."))
         (void)PressBasecurvePointRemove();
 }
 
@@ -581,7 +600,7 @@ void AddCurveSection(SettingsPageBuilder& page)
     AddPointRow(page);
     auto& input = AddPointValueRow(page, {kInputRow, "Input",
         "Scene level of the selected point, as a share of the curve's range. The points at black and white "
-        "stay at 0% and 100%. Its Reset moves the point halfway between its neighbours."},
+        "stay at 0% and 100%. Its Reset moves the point back to its even place between black and white."},
         &BasecurvePoint::inputPercent);
     input.isEnabled = InnerPointSelected;
     input.resolveFeedback = InputStops;
@@ -643,22 +662,26 @@ void EndBasecurveCurveDrag() noexcept
 
 bool PressBasecurvePointAdd() noexcept
 {
-    auto& curve = BaseCurve(Draft());
-    const auto added = AddBasecurvePoint(curve, SelectedPoint(curve));
-    if (!added) return false;
-    SelectPointIndex(*added);
-    RequestSettingsCommit();
-    return true;
+    return SetPointCount(BaseCurve(Draft()).curvePointCount + 1U);
 }
 
 bool PressBasecurvePointRemove() noexcept
 {
+    return SetPointCount(BaseCurve(Draft()).curvePointCount - 1U);
+}
+
+// Back to upstream's three points, keeping the picture, or to its straight line where three
+// points would make the curve fall, then point 2 selected.
+void ResetBasecurvePointCount() noexcept
+{
+    const BasecurveParameters defaults;
     auto& curve = BaseCurve(Draft());
-    const auto kept = RemoveBasecurvePoint(curve, SelectedPoint(curve));
-    if (!kept) return false;
-    SelectPointIndex(*kept);
-    RequestSettingsCommit();
-    return true;
+    if (curve.curvePointCount != defaults.curvePointCount && !SetPointCount(defaults.curvePointCount))
+    {
+        CopyCurve(defaults, curve);
+        RequestSettingsCommit();
+    }
+    ResetBasecurveCurveSelection();
 }
 
 // Point in the host's row frame, so its label, description and Reset match the other rows.
@@ -671,9 +694,9 @@ std::optional<bool> DrawOwnSettingRow(dmui::Client& client, const dmui::setting_
     if (field.Result() != DMUI_RESULT_OK) return false;
     if (!field.Visible()) return true;
     DrawPointIcons(client);
-    const auto reset = field.End(true, SelectedPoint(BaseCurve(Draft())) != 1U);
+    const auto reset = field.End(true, PointCountMoved());
     if (!reset) return false;
-    if (*reset) ResetBasecurveCurveSelection();
+    if (*reset) ResetBasecurvePointCount();
     return true;
 }
 

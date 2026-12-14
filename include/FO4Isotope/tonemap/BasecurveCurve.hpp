@@ -50,12 +50,15 @@ struct BasecurveLimits
 [[nodiscard]] BasecurveLimits BasecurveInputLimits(const BasecurveParameters& parameters, std::size_t point) noexcept;
 [[nodiscard]] BasecurveLimits BasecurveOutputLimits(const BasecurveParameters& parameters, std::size_t point) noexcept;
 
-// Upstream's point editing without its graph. Add puts a point halfway from point to the next
-// one, or from the one before for the last point, on the curve, so nothing changes; it refuses
-// past kMaximumBasecurvePoints points, and within 2.5% of a neighbour or where the spline leaves
-// 0 to 1, as upstream's does. Remove takes out an inner point unless a rising curve would then
-// fall. Each returns the point to select, or nullopt when it changed nothing.
-[[nodiscard]] std::optional<std::size_t> AddBasecurvePoint(BasecurveParameters& parameters, std::size_t point) noexcept;
-[[nodiscard]] std::optional<std::size_t> RemoveBasecurvePoint(BasecurveParameters& parameters, std::size_t point) noexcept;
+// A point's place in percent with count points evenly spaced from black to white: 0, 50 and
+// 100 for upstream's three, every 100/7 for eight.
+[[nodiscard]] double BasecurvePlacePercent(std::size_t point, std::size_t count) noexcept;
+
+// The curve through count points at their places, each output read off the curve as it is, so
+// the picture changes as little as count points allow. Nullopt for a count outside 2 to
+// kMaximumBasecurvePoints, for points IsValidBasecurveCurve rejects, and where a rising curve
+// would then fall.
+[[nodiscard]] std::optional<BasecurveParameters> ResampleBasecurveCurve(
+    const BasecurveParameters& parameters, std::size_t count) noexcept;
 
 }  // namespace fo4hdr

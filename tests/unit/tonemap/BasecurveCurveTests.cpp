@@ -149,58 +149,43 @@ void TestLimits()
     FO4HDR_CHECK(falling.minimum == 0.0 && falling.maximum == 100.0);
 }
 
-// A point added halfway along the curve changes no value, past 1 included.
-void CheckAddKeepsCurve(const BasecurveParameters& before, std::size_t point, double input)
+// Places space the points evenly from black to white: upstream's three at 0, 50 and 100, eight
+// every 100/7.
+void TestPlaces()
 {
-    auto after = before;
-    const auto added = AddBasecurvePoint(after, point);
-    FO4HDR_CHECK(added.has_value());
-    if (!added) return;
-    FO4HDR_CHECK(after.curvePointCount == before.curvePointCount + 1U);
-    FO4HDR_CHECK(after.curvePoints[*added].inputPercent == input);
-    for (const double value : {0.0, 0.01, 0.1, 0.3, 0.62, 0.75, 0.9, 1.0, 3.0, 64.0})
-        FO4HDR_CHECK(std::abs(At(after, value) - At(before, value)) <= 1e-12 * std::max(1.0, value));
+    FO4HDR_CHECK(BasecurvePlacePercent(0, 3) == 0.0 && BasecurvePlacePercent(1, 3) == 50.0);
+    FO4HDR_CHECK(BasecurvePlacePercent(2, 3) == 100.0 && BasecurvePlacePercent(7, 8) == 100.0);
+    for (std::size_t point = 0; point < kMaximumBasecurvePoints; ++point)
+        FO4HDR_CHECK(std::abs(BasecurvePlacePercent(point, 8) - 100.0 * static_cast<double>(point) / 7.0) <= 1e-12);
 }
 
-// Add takes the gap after the point, or before the last one; it refuses gaps of 5% or less, a
-// ninth point and a spot where the spline leaves 0 to 1. Remove takes inner points only.
-void TestAddAndRemove()
+// Resampling puts each point at its place with its output read off the curve, so the new
+// curve passes through the old one there, and keeps the straight line straight. It refuses a
+// count outside 2 to 8 and a change that would make a rising curve fall: the steep curve
+// overshoots by about 2.6% through four points, and this toe dips by about 2.5% through four.
+void TestResample()
 {
     const auto raised = Curve({{0.0, 0.0}, {50.0, 60.0}, {100.0, 100.0}});
-    CheckAddKeepsCurve(raised, 1, 75.0);
-    CheckAddKeepsCurve(raised, 2, 75.0);
-    CheckAddKeepsCurve(raised, 0, 25.0);
-    auto narrow = Curve({{0.0, 0.0}, {5.0, 5.0}, {100.0, 100.0}});
-    FO4HDR_CHECK(!AddBasecurvePoint(narrow, 0).has_value());
-    auto clipped = Curve({{0.0, 0.0}, {50.0, 95.0}, {100.0, 100.0}});
-    FO4HDR_CHECK(!AddBasecurvePoint(clipped, 1).has_value());
-    auto full = BasecurveParameters{};
-    full.curvePointCount = kMaximumBasecurvePoints;
-    for (std::size_t point = 0; point < kMaximumBasecurvePoints; ++point)
+    for (std::size_t count = 2; count <= kMaximumBasecurvePoints; ++count)
     {
-        const double input = 100.0 * static_cast<double>(point) / static_cast<double>(kMaximumBasecurvePoints - 1U);
-        full.curvePoints[point] = {input, input};
+        const auto resampled = ResampleBasecurveCurve(raised, count);
+        FO4HDR_CHECK(resampled.has_value());
+        if (!resampled) continue;
+        FO4HDR_CHECK(resampled->curvePointCount == count && IsValidBasecurveCurve(*resampled));
+        for (std::size_t point = 0; point < count; ++point)
+        {
+            const auto& value = resampled->curvePoints[point];
+            FO4HDR_CHECK(value.inputPercent == BasecurvePlacePercent(point, count));
+            FO4HDR_CHECK(std::abs(value.outputPercent - 100.0 * At(raised, value.inputPercent / 100.0)) <= 1e-9);
+        }
     }
-    FO4HDR_CHECK(!AddBasecurvePoint(full, 0).has_value());
-    auto removed = raised;
-    FO4HDR_CHECK(!RemoveBasecurvePoint(removed, 0).has_value());
-    FO4HDR_CHECK(!RemoveBasecurvePoint(removed, 2).has_value());
-    FO4HDR_CHECK(RemoveBasecurvePoint(removed, 1) == std::optional<std::size_t>{1});
-    FO4HDR_CHECK(removed == Curve({{0.0, 0.0}, {100.0, 100.0}}));
-}
-
-// Taking 22:38 out of this rising curve refits a spline that falls by about 4.6% between 35%
-// and 55%, so Remove refuses it; a curve that already falls may still lose a point.
-void TestRemoveKeepsRising()
-{
-    const auto rising = Curve({{0.0, 0.0}, {4.0, 6.0}, {6.0, 15.0}, {22.0, 38.0}, {52.0, 66.0}, {100.0, 100.0}});
-    FO4HDR_CHECK(BasecurveCurveRises(rising));
-    auto kept = rising;
-    FO4HDR_CHECK(!RemoveBasecurvePoint(kept, 3).has_value());
-    FO4HDR_CHECK(kept == rising);
-    FO4HDR_CHECK(!BasecurveCurveRises(Curve({{0.0, 0.0}, {4.0, 6.0}, {6.0, 15.0}, {52.0, 66.0}, {100.0, 100.0}})));
-    auto falling = Curve({{0.0, 0.0}, {30.0, 60.0}, {40.0, 20.0}, {100.0, 100.0}});
-    FO4HDR_CHECK(RemoveBasecurvePoint(falling, 1) == std::optional<std::size_t>{1});
+    const auto straight = ResampleBasecurveCurve(BasecurveParameters{}, kMaximumBasecurvePoints);
+    FO4HDR_CHECK(straight.has_value() && IsStraightBasecurveCurve(straight.value_or(BasecurveParameters{})));
+    FO4HDR_CHECK(!ResampleBasecurveCurve(raised, 1).has_value());
+    FO4HDR_CHECK(!ResampleBasecurveCurve(raised, kMaximumBasecurvePoints + 1U).has_value());
+    FO4HDR_CHECK(!ResampleBasecurveCurve(Curve({{0.0, 0.0}, {90.0, 10.0}, {100.0, 100.0}}), 4).has_value());
+    const auto toe = Curve({{0.0, 0.0}, {25.0, 0.0}, {50.0, 5.0}, {75.0, 20.0}, {100.0, 100.0}});
+    FO4HDR_CHECK(BasecurveCurveRises(toe) && !ResampleBasecurveCurve(toe, 4).has_value());
 }
 
 [[nodiscard]] LinearRgb Evaluate(Algorithm algorithm, const BasecurveParameters& baseCurve, LinearRgb scene)
@@ -262,8 +247,8 @@ void RunBasecurveCurveTests()
     TestInvalidCurves();
     TestRising();
     TestLimits();
-    TestAddAndRemove();
-    TestRemoveKeepsRising();
+    TestPlaces();
+    TestResample();
     TestWorkflowsApplyCurve();
     TestCurveLanes();
 }

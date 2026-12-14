@@ -9,8 +9,8 @@
 // curve in its scene workflows: commit_params' cubic spline through the nodes, with
 // spline_cubic_set's natural ends and CurveDataSample's clamp to 0 to 1, and its continuation
 // above 1 by dt_iop_estimate_exp and dt_iop_eval_exp, which apply_legacy_curve applies to each
-// channel, evaluated exactly in place of its 16-bit table; then the graph's node rules
-// (Ctrl+click's add with its 0.025 gap, right-click's delete) for a menu without the graph.
+// channel, evaluated exactly in place of its 16-bit table. The menu's limits and its evenly
+// spaced, resampled points are FO4Isotope's own.
 // libre-dt-lab is GPL-3.0-or-later and used here as GPL-3.0-only. The CommonLib exceptions do
 // not apply to this file.
 
@@ -29,8 +29,6 @@ namespace fo4hdr {
 namespace {
 
 constexpr double kPercent{0.01};
-// The gap an added point keeps from each neighbour, upstream's 0.025, in percent.
-constexpr double kAddGapPercent{2.5};
 // A point within this of the straight line, in percent, lies on it.
 constexpr double kStraightTolerancePercent{1e-9};
 // A fall smaller than this, in the curve's units, is rounding.
@@ -208,20 +206,10 @@ void FitPower(BasecurveSpline& spline) noexcept
     return safe;
 }
 
-// A curve of count points takes one more after point.
-[[nodiscard]] bool HasRoomAfter(std::size_t count, std::size_t point) noexcept
+// A count of points the curve takes, 2 to kMaximumBasecurvePoints.
+[[nodiscard]] bool IsPointCount(std::size_t count) noexcept
 {
-    return count < kMaximumBasecurvePoints && point < count;
-}
-
-[[nodiscard]] bool IsInnerPoint(std::size_t count, std::size_t point) noexcept
-{
-    return point > 0U && point + 1U < count;
-}
-
-[[nodiscard]] bool IsInCurveRange(double percent) noexcept
-{
-    return percent >= 0.0 && percent <= 100.0;
+    return count >= 2U && count <= kMaximumBasecurvePoints;
 }
 
 [[nodiscard]] BasecurveLimits RisingLimits(const BasecurveParameters& parameters, std::size_t point,
@@ -290,42 +278,27 @@ BasecurveLimits BasecurveOutputLimits(const BasecurveParameters& parameters, std
     return RisingLimits(parameters, point, &BasecurvePoint::outputPercent, {0.0, 100.0});
 }
 
-std::optional<std::size_t> AddBasecurvePoint(BasecurveParameters& parameters, std::size_t point) noexcept
+double BasecurvePlacePercent(std::size_t point, std::size_t count) noexcept
 {
-    const auto count = parameters.curvePointCount;
-    const auto spline = FitBasecurveSpline(parameters);
-    if (!spline) return std::nullopt;
-    if (!HasRoomAfter(count, point)) return std::nullopt;
-    // The gap after the point, or before it for the last point.
-    const std::size_t left = point + 1U < count ? point : point - 1U;
-    auto& points = parameters.curvePoints;
-    const double input = 0.5 * (points[left].inputPercent + points[left + 1U].inputPercent);
-    const double output = SplineValue(*spline, input * kPercent) / kPercent;
-    const bool fits = input - points[left].inputPercent > kAddGapPercent && IsInCurveRange(output);
-    if (!fits) return std::nullopt;
-    const auto at = points.begin() + static_cast<std::ptrdiff_t>(left + 1U);
-    std::move_backward(at, points.begin() + static_cast<std::ptrdiff_t>(count),
-        points.begin() + static_cast<std::ptrdiff_t>(count + 1U));
-    *at = {input, output};
-    ++parameters.curvePointCount;
-    return left + 1U;
+    return count > 1U ? 100.0 * static_cast<double>(point) / static_cast<double>(count - 1U) : 0.0;
 }
 
-std::optional<std::size_t> RemoveBasecurvePoint(BasecurveParameters& parameters, std::size_t point) noexcept
+std::optional<BasecurveParameters> ResampleBasecurveCurve(const BasecurveParameters& parameters, std::size_t count) noexcept
 {
-    const auto count = std::min(parameters.curvePointCount, kMaximumBasecurvePoints);
-    if (!IsInnerPoint(count, point)) return std::nullopt;
-    auto removed = parameters;
-    auto& points = removed.curvePoints;
-    std::move(points.begin() + static_cast<std::ptrdiff_t>(point + 1U),
-        points.begin() + static_cast<std::ptrdiff_t>(count), points.begin() + static_cast<std::ptrdiff_t>(point));
-    points[count - 1U] = {};
-    --removed.curvePointCount;
-    // The refitted spline can fall where the old one rose; a rising curve stays rising, as the
-    // menu's limits keep it.
-    if (BasecurveCurveRises(parameters) && !BasecurveCurveRises(removed)) return std::nullopt;
-    parameters = removed;
-    return point;
+    const auto spline = FitBasecurveSpline(parameters);
+    if (!spline || !IsPointCount(count)) return std::nullopt;
+    auto resampled = parameters;
+    resampled.curvePoints = {};
+    resampled.curvePointCount = count;
+    for (std::size_t point = 0; point < count; ++point)
+    {
+        const double input = BasecurvePlacePercent(point, count);
+        resampled.curvePoints[point] = {input, 100.0 * EvaluateBasecurveSpline(*spline, input * kPercent)};
+    }
+    // Another count fits another spline, which can fall where this one rose; a rising curve
+    // stays rising, as the menu's limits keep it.
+    if (BasecurveCurveRises(parameters) && !BasecurveCurveRises(resampled)) return std::nullopt;
+    return resampled;
 }
 
 }  // namespace fo4hdr
