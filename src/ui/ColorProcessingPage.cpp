@@ -13,7 +13,9 @@ namespace {
 
 [[nodiscard]] HdrSettings& Draft() noexcept { return *CurrentSettingsFrame().draft; }
 
-constexpr auto kMethodDescription = "How tone-mapped colors keep their saturation and hue.";
+constexpr auto kMethodDescription =
+    "Color handling used in place of the tone mapper's own. The methods take only brightness from "
+    "the tone mapper's curve and set each color's hue and saturation themselves.";
 
 struct MethodEntry
 {
@@ -162,9 +164,10 @@ std::optional<dmui::FieldFeedback> ColorProcessingFeedback()
 {
     const auto& processing = Draft().colorProcessing;
     if (!OperatorSelected() || !ColorProcessingActive(processing)) return std::nullopt;
-    std::array<char, 64> text{};
-    std::snprintf(text.data(), text.size(), "Color Processing uses %s at %.0f%%.", Method(processing.method).choice.label,
-        ColorProcessingAmountPercent(processing));
+    std::array<char, 128> text{};
+    std::snprintf(text.data(), text.size(),
+        "Color Processing replaces the tone mapper's color handling with %s at %.0f%%.",
+        Method(processing.method).choice.label, ColorProcessingAmountPercent(processing));
     return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo, text.data()};
 }
 

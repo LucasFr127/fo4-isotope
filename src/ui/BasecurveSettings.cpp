@@ -109,8 +109,9 @@ constexpr std::array<BasecurveControl, 4> kColorsControls{{
         &BasecurveParameters::highlightHueSatPercent,
         {-kMaximumBasecurveHighlightHueSatPercent, kMaximumBasecurveHighlightHueSatPercent, "%+.0f%%"}, Shown::all},
     {"highlight-roll-off", "Highlight Roll-off",
-        "Fades the brightest highlights toward gray of the same brightness. 0% turns it off.",
-        "Fades the brightest highlights to white. 0% turns it off.", &BasecurveParameters::highlightRollOffPercent,
+        "Fades the brightest highlights toward gray of the same brightness. 0% removes the roll-off.",
+        "Fades the brightest highlights to white. 0% removes the roll-off.",
+        &BasecurveParameters::highlightRollOffPercent,
         {0.0, kMaximumBasecurveHighlightRollOffPercent, "%.0f%%"}, Shown::all},
 }};
 
@@ -120,7 +121,7 @@ constexpr SliderRange kGamutRange{0.0, kMaximumBasecurveGamutPercent, "%.0f%%"};
 constexpr std::array<BasecurveControl, 7> kGamutControls{{
     {"gamut-compression", "Gamut Compression",
         "Strength of the gamut compression, which lowers saturation, most in saturated and bright colors. 0% "
-        "turns it off.",
+        "removes it.",
         nullptr, &BasecurveParameters::gamutCompressionPercent, kGamutRange, Shown::all},
     {"cyan-threshold", "Cyan Threshold",
         "Where the compression starts on colors low in red (toward cyan). Higher values compress more colors.",

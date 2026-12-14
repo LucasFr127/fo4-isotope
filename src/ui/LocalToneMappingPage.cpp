@@ -78,8 +78,8 @@ void BuildLocalToneMappingPage(SettingsPageBuilder& page)
     page.Status(ColorSettingsMessages);
     page.Group("master", "Master", "faders");
     auto& enabled = page.Toggle({"local-tone-mapping-enabled", "Enabled",
-        "Brightens shadows and darkens highlights, each by its own amount, before the tone mapper. "
-        "It blends a brighter and a darker exposure of the scene, area by area."},
+        "Compresses the scene's dynamic range area by area, before the tone mapper. Dark areas brighten "
+        "and bright ones darken, while detail keeps its local contrast."},
         [](HdrSettings& settings) -> bool& { return settings.localToneMapping.enabled; });
     enabled.resolveFeedback = EnabledFeedback;
     for (const auto& control : Controls(page.Sdr()))

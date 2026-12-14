@@ -48,7 +48,9 @@ void CheckMethodOptions(bool sdr)
     TestPage page(BuildColorProcessingPage, sdr);
     page.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
     const auto& method = page.Row("color-processing-method");
-    const std::string row = "How tone-mapped colors keep their saturation and hue.\n\xEE\x88\x84\n";
+    const std::string row = "Color handling used in place of the tone mapper's own. The methods take only "
+                            "brightness from the tone mapper's curve and set each color's hue and "
+                            "saturation themselves.\n\xEE\x88\x84\n";
     Ids labels;
     for (const auto& option : std::get<dmui::ChoiceSettingControl>(method.control).options)
     {
@@ -74,7 +76,7 @@ void CheckMethodNote(bool sdr)
     global.draft.colorProcessing = {.method = maxRgb, .evilsAmountPercent = 0.0, .maxRgbAmountPercent = 40.0};
     FO4HDR_CHECK(global.Noted("method"));
     const auto note = global.Row("method").resolveFeedback();
-    FO4HDR_CHECK(note && note->message == "Color Processing uses MaxRGB at 40%.");
+    FO4HDR_CHECK(note && note->message == "Color Processing replaces the tone mapper's color handling with MaxRGB at 40%.");
     global.draft.colorProcessing.maxRgbAmountPercent = 0.0;
     FO4HDR_CHECK(!global.Noted("method"));
 }
