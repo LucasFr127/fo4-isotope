@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <initializer_list>
 #include <optional>
 #include <span>
 #include <string>
@@ -429,13 +430,53 @@ template <class Change>
     return change(curve, SelectedPoint(curve)).has_value();
 }
 
+// The text an icon button shows: the host's glyph, else the icon's own text.
+[[nodiscard]] std::string IconLabel(const PointIcon& icon)
+{
+    const auto glyph = DearModdingUI::FindPhosphorSlugGlyphOrZero(icon.name);
+    return glyph != 0 ? std::string(IconText(glyph).data()) : std::string(icon.text);
+}
+
+// Lays buttons out left to right and starts a new line where the next would pass the cell's
+// right edge, so a narrow panel wraps them rather than cutting them off.
+class ButtonFlow
+{
+public:
+    explicit ButtonFlow(const DMUI_StyleMetrics& style) noexcept :
+        right_(dmui::ui::GetCursorScreenPos().x + dmui::ui::GetContentRegionAvail().x),
+        padding_(style.framePadding.x), spacing_(style.itemSpacing.x)
+    {}
+
+    // A button's width for its icons, as the host sizes a button to its text.
+    [[nodiscard]] float Width(std::initializer_list<PointIcon> icons) const
+    {
+        float width = spacing_ * static_cast<float>(icons.size() - 1U);
+        for (const auto& icon : icons) width += dmui::ui::CalcTextSize(IconLabel(icon).c_str()).x + 2.0F * padding_;
+        return width;
+    }
+
+    // Before the next width-wide item: on this line where it fits, else on a new one.
+    void Next(float width) noexcept
+    {
+        if (placed_ && end_ + spacing_ + width <= right_) dmui::ui::SameLine();
+        end_ = dmui::ui::GetCursorScreenPos().x + width;
+        placed_ = true;
+    }
+
+private:
+    float right_;
+    float padding_;
+    float spacing_;
+    float end_{};
+    bool placed_{};
+};
+
 // An icon button, greyed while it takes no press, its text in the accent while chosen, with a
 // tooltip when given; true when pressed.
 [[nodiscard]] bool DrawIconButton(const PointIcon& icon, bool enabled, bool chosen, const char* tooltip)
 {
     namespace ui = dmui::ui;
-    const auto glyph = DearModdingUI::FindPhosphorSlugGlyphOrZero(icon.name);
-    const auto label = (glyph != 0 ? std::string(IconText(glyph).data()) : std::string(icon.text)) + "##" + icon.name;
+    const auto label = IconLabel(icon) + "##" + icon.name;
     ui::BeginDisabled(!enabled);
     if (chosen) ui::PushStyleColor(ui::Color::kText, ui::GetColorU32(&DMUI_ThemeColors::accent, 1.0F));
     const bool pressed = ui::Button(label.c_str());
@@ -452,19 +493,21 @@ template <class Change>
 }
 
 // Point's value: the numbers side by side, greyed past the curve's last point, the selected one
-// in the accent as on the graph, then plus and minus.
-void DrawPointIcons()
+// in the accent as on the graph, then plus and minus, which stay together; a narrow panel
+// wraps them onto more lines.
+void DrawPointIcons(dmui::Client& client)
 {
     namespace ui = dmui::ui;
     const auto& curve = BaseCurve(Draft());
     const auto selected = SelectedPoint(curve);
+    ButtonFlow flow{client.GetStyleMetrics().value_or(DMUI_StyleMetrics{})};
     for (std::size_t point = 0; point < kPointIcons.size(); ++point)
     {
-        if (point > 0U) ui::SameLine();
+        flow.Next(flow.Width({kPointIcons[point]}));
         if (DrawIconButton(kPointIcons[point], point < curve.curvePointCount, point == selected, nullptr))
             SelectPointIndex(point);
     }
-    ui::SameLine();
+    flow.Next(flow.Width({kAddIcon, kRemoveIcon}));
     if (DrawIconButton(kAddIcon, CurveTakes(AddBasecurvePoint), false,
             "Adds a point on the curve halfway to the next point, or to the previous one from the point at white, "
             "so the picture stays the same until it moves."))
@@ -627,7 +670,7 @@ std::optional<bool> DrawOwnSettingRow(dmui::Client& client, const dmui::setting_
     dmui::FieldScope field{client, setting.id.c_str(), row.label.c_str(), description.c_str()};
     if (field.Result() != DMUI_RESULT_OK) return false;
     if (!field.Visible()) return true;
-    DrawPointIcons();
+    DrawPointIcons(client);
     const auto reset = field.End(true, SelectedPoint(BaseCurve(Draft())) != 1U);
     if (!reset) return false;
     if (*reset) ResetBasecurveCurveSelection();
