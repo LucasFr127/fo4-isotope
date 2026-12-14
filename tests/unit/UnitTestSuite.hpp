@@ -40,6 +40,7 @@ void RunOpenDrtTests();
 void RunSigmoidTests();
 void RunFlimTests();
 void RunBasecurveTests();
+void RunBasecurveCurveTests();
 void RunDcfTests();
 void RunOklabGamutClipTests();
 void RunOperatorLutTests();

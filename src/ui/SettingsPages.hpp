@@ -326,14 +326,16 @@ void AddSigmoidSettings(SettingsPageBuilder& page);
 void AddFlimSettings(SettingsPageBuilder& page);
 // Bouhon BaseCurve's one Method entry, under key; its Workflow, Look and Look Intensity rows
 // in the Look group, Cinematic DRT's HDR Headroom rows in the tone mapper's settings group,
-// then its Tone, Colors and Gamut subsections, which its workflows share, Gamut ending with
-// Kinematic's and Dynamic's Preserve Color; Workflow's switch between them follows
-// upstream's rules (BasecurveSettings.cpp).
+// then its Curve, Tone, Colors and Gamut subsections, which its workflows share, Gamut ending
+// with Kinematic's and Dynamic's Preserve Color; Workflow's switch between them follows
+// upstream's rules. Before each draw the Curve section's Point lists the curve's points and
+// Input and Output take the selected point's limits (BasecurveSettings.cpp).
 void GroupBasecurveWorkflows(dmui::SettingDescriptor& method, std::string key);
 void AddBasecurveWorkflow(SettingsPageBuilder& page);
 void AddBasecurveLooks(SettingsPageBuilder& page);
 void AddBasecurveHeadroom(SettingsPageBuilder& page);
 void AddBasecurveSections(SettingsPageBuilder& page);
+void PrepareBasecurveCurve(dmui::SettingsPage& view);
 // 3DCF's Look and Look Intensity rows, then its Tone, Colors and Gamut subsections on the
 // settings panel, upstream's tabs, Gamut ending with Preserve Color (DcfSettings.cpp).
 void AddDcfLook(SettingsPageBuilder& page);

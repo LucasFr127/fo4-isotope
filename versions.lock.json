@@ -260,6 +260,14 @@
       {
         "path": "src/common/colorspaces_inline_conversions.h",
         "sha256": "3b2abd590ac854da3f9735b172e3990e2bbc251bbfa8bcd3780b6fcea84e29dd"
+      },
+      {
+        "path": "src/common/curve_tools.c",
+        "sha256": "61c02e9dd5b887da96661fdb9c5e7dcb591d2c4c7d6f51b8aa336d3507a29e41"
+      },
+      {
+        "path": "src/develop/imageop_math.h",
+        "sha256": "232dca0854e1926ac5bcf679b5b38ce58086d3aefb31e7543cce75edbef6d844"
       }
     ]
   },

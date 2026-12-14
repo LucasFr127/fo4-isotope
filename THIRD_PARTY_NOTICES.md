@@ -76,10 +76,14 @@ libre-dt-lab, Christian Bouhon's Libre DT-lab Edition of darktable,
 `src/iop/basecurve.c`, Copyright (C) 2010-2026 darktable developers, Libre DT-lab
 Edition (C) 2026 Christian Bouhon; its 3D Colorimetric Film module, `src/iop/3dcf.c`,
 Copyright (C) 2026 darktable developers, Libre DT-lab Edition (C) 2026 Christian
-Bouhon; and the JzAzBz conversions of `src/common/colorspaces_inline_conversions.h`,
-Copyright (C) 2017-2023 darktable developers; licensed GPL-3.0-or-later and used as
-GPL-3.0-only, without the CommonLib exceptions. FO4Isotope's modified adaptations in
-`src/tonemap/Basecurve.cpp`, `src/tonemap/Dcf.cpp`, `shaders/tonemap/Basecurve.hlsli`
+Bouhon; the JzAzBz conversions of `src/common/colorspaces_inline_conversions.h`,
+Copyright (C) 2017-2023 darktable developers; the base curve's spline of
+`src/common/curve_tools.c`, Copyright (C) 2011-2022 darktable developers, part of which
+is based on UFRaw's `nikon_curve.c`, Copyright 2004-2008 by Shawn Freeman, Udi Fuchs; and
+the curve's extrapolation in `src/develop/imageop_math.h`, Copyright (C) 2016-2024
+darktable developers; licensed GPL-3.0-or-later and used as GPL-3.0-only, without the
+CommonLib exceptions. FO4Isotope's modified adaptations in `src/tonemap/Basecurve.cpp`,
+`src/tonemap/BasecurveCurve.cpp`, `src/tonemap/Dcf.cpp`, `shaders/tonemap/Basecurve.hlsli`
 and `shaders/tonemap/Dcf.hlsli` carry the same license, and so does the shader
 bytecode compiled from the latter two. FO4Isotope is affiliated with neither
 libre-dt-lab, darktable nor their developers. See

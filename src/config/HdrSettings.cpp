@@ -578,7 +578,7 @@ bool ValidateBasecurveParameters(const ToneMapperParameters& values) noexcept
         Range{&BasecurveParameters::hdrHeadroomEv, kMinimumBasecurveHdrHeadroomEv, kMaximumBasecurveHdrHeadroomEv}};
     const auto& parameters = values.baseCurve;
     return static_cast<std::size_t>(parameters.workflow) < kBasecurveWorkflowCount &&
-        static_cast<std::size_t>(parameters.look) < kBasecurveLookCount &&
+        static_cast<std::size_t>(parameters.look) < kBasecurveLookCount && IsValidBasecurveCurve(parameters) &&
         std::ranges::all_of(ranges, [&parameters](const Range& range) noexcept {
             return InRange(parameters.*range.member, range.minimum, range.maximum);
         });
@@ -632,6 +632,21 @@ double CinematicHdrHeadroomEv(const BasecurveParameters& parameters, double disp
     if (!parameters.hdrHeadroomAuto) return parameters.hdrHeadroomEv;
     return std::clamp(
         std::log2(displayPeakNits / sdrWhiteNits), kMinimumBasecurveHdrHeadroomEv, kMaximumBasecurveHdrHeadroomEv);
+}
+
+bool IsValidBasecurveCurve(const BasecurveParameters& parameters) noexcept
+{
+    const auto count = parameters.curvePointCount;
+    if (count < 2U || count > kMaximumBasecurvePoints) return false;
+    const auto points = std::span(parameters.curvePoints).first(count);
+    const auto inRange = [](const BasecurvePoint& point) noexcept {
+        return InRange(point.inputPercent, 0.0, 100.0) && InRange(point.outputPercent, 0.0, 100.0);
+    };
+    const auto notRising = [](const BasecurvePoint& left, const BasecurvePoint& right) noexcept {
+        return !(left.inputPercent < right.inputPercent);
+    };
+    return points.front().inputPercent == 0.0 && points.back().inputPercent == 100.0 &&
+        std::ranges::all_of(points, inRange) && std::ranges::adjacent_find(points, notRising) == points.end();
 }
 
 bool ValidateToneMapperParameters(

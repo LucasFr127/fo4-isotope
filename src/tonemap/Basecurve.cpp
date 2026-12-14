@@ -20,10 +20,13 @@
 // module does. Modified by FO4Isotope on 2026-12-13: while Preserve Color is on, Kinematic
 // and Dynamic end with Ottosson's gamut clip (OklabGamutClip.cpp) in place of
 // upstream's final clip, which they keep while it is off, and Dynamic's fit takes Hill's
-// value at 0 to 0, so its deepest shadows no longer clip to black. The CommonLib exceptions
-// do not apply to this file.
+// value at 0 to 0, so its deepest shadows no longer clip to black. Modified by FO4Isotope on
+// 2026-12-14: every workflow applies the base curve's own spline to each channel before the
+// look while its points leave the straight line (BasecurveCurve.cpp), as apply_legacy_curve
+// does. The CommonLib exceptions do not apply to this file.
 
 #include "FO4Isotope/tonemap/Basecurve.hpp"
+#include "FO4Isotope/tonemap/BasecurveCurve.hpp"
 
 #include "Aces1Fit.hpp"
 #include "OklabGamutClip.hpp"
@@ -235,6 +238,9 @@ constexpr double kNarkowiczAcesScale{0.6};
 struct Settings
 {
     Workflow workflow{};
+    // The base curve's spline, applied while its points leave the straight line.
+    bool curved{};
+    BasecurveSpline curve{};
     bool look{};
     Matrix3 lookMatrix{};
     // Kinematic's and Dynamic's Highlight Gain, a gain on the looked values; 1 in Cinematic
@@ -278,6 +284,11 @@ void ResolveGamut(const BasecurveParameters& parameters, Settings& settings) noe
 {
     Settings settings;
     settings.workflow = workflow;
+    if (const auto spline = FitBasecurveSpline(parameters))
+    {
+        settings.curved = !IsStraightBasecurveCurve(parameters);
+        settings.curve = *spline;
+    }
     const auto look = static_cast<std::size_t>(parameters.look);
     settings.look = look > 0U;
     const double intensity = parameters.lookIntensityPercent * kPercent;
@@ -661,10 +672,12 @@ public:
         if (!BuildGain(std::exp2(headroomEv))) gain_ = {};
     }
 
-    // Relative to SDR white, after the look and before the final step.
+    // Relative to SDR white, after the curve and the look and before the final step.
     [[nodiscard]] Vec3 Form(const Vec3& scene, bool look) const noexcept
     {
         Vec3 rgb = Multiply(kBt709ToBt2020, Scale(scene, kInputGain));
+        if (settings_.curved)
+            for (auto& channel : rgb) channel = EvaluateBasecurveSpline(settings_.curve, channel);
         if (look) rgb = ApplyLook(settings_, rgb);
         if (settings_.workflow == Workflow::cinematic) return ApplyCinematicWorkflow(settings_, rgb);
         return ApplyFitWorkflow(settings_, hdr_ ? &toneScale_ : nullptr, rgb);
@@ -686,9 +699,12 @@ public:
         BasecurveShaderConstants constants;
         // The lanes take scene Rec.709 to the looked BT.2020 working values, input gain and
         // Kinematic's and Dynamic's Highlight Gain included, which a clamp at 0 lets through;
-        // the first row's w is 1 while a look applies, which also clamps at 0.
-        const Matrix3 look = Multiply(settings_.lookMatrix, kBt709ToBt2020);
-        const double gain = kInputGain * settings_.highlightGain;
+        // the first row's w is 1 while a look applies, which also clamps at 0. While the curve
+        // applies, the shader converts and scales the scene itself and the lanes start from
+        // the curve's output.
+        const bool curved = settings_.curved;
+        const Matrix3 look = curved ? settings_.lookMatrix : Multiply(settings_.lookMatrix, kBt709ToBt2020);
+        const double gain = (curved ? 1.0 : kInputGain) * settings_.highlightGain;
         for (std::size_t row = 0; row < constants.look.size(); ++row)
             constants.look[row] = Lane(look[row][0] * gain, look[row][1] * gain, look[row][2] * gain, 0.0);
         constants.look[0][3] = settings_.look ? 1.0F : 0.0F;
@@ -704,6 +720,7 @@ public:
         const auto& scale = settings_.gamutScale;
         constants.gamut = {Lane(threshold[0], threshold[1], threshold[2], settings_.gamutCompression),
             Lane(scale[0], scale[1], scale[2], 0.0)};
+        SetCurveLanes(constants);
         return constants;
     }
 
@@ -722,6 +739,19 @@ private:
             kExposureBoost * (narkowicz ? 1.0 : kAcesExposureAdjust), toneScale ? acesScale : 0.0,
             narkowicz ? 0.0 : 1.0);
         if (toneScale) SetFittedKnots(toneScale_, std::span(lanes).subspan(1U));
+    }
+
+    // The curve's points, input, output and slope, one to a register, those past the last at
+    // an input of 2, which no value under 1 reaches; then 1 while the curve applies, its
+    // value at 1 and the power that continues it.
+    void SetCurveLanes(BasecurveShaderConstants& constants) const noexcept
+    {
+        const auto& curve = settings_.curve;
+        for (std::size_t point = 0; point < kMaximumBasecurvePoints; ++point)
+            constants.curvePoints[point] = point < curve.count ?
+                Lane(curve.inputs[point], curve.outputs[point], curve.slopes[point], 0.0) :
+                Lane(2.0, 0.0, 0.0, 0.0);
+        constants.curveTail = Lane(settings_.curved ? 1.0 : 0.0, curve.top, curve.power, 0.0);
     }
 
     // The final step: upstream's clip toward luminance, or with Kinematic's and Dynamic's

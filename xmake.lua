@@ -176,6 +176,7 @@ target("fo4hdr-core")
         "src/hooks/HookOwnership.cpp",
         "src/hooks/PeIat.cpp")
     add_files(
+        "src/config/ConfigurationText.cpp",
         "src/config/HdrSettings.cpp",
         "src/config/PluginConfiguration.cpp",
         "src/config/SettingsPersistence.cpp")

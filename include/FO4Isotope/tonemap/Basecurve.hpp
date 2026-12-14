@@ -51,13 +51,13 @@ inline constexpr std::size_t kBasecurveGainRegisters{64};
 inline constexpr double kCinematicGainLowEv{0.0};
 inline constexpr double kCinematicGainHighEv{16.0};
 
-// What the shaders read for a base curve workflow (BasecurveConstants.hlsli), 79
+// What the shaders read for a base curve workflow (BasecurveConstants.hlsli), 88
 // registers.
 struct BasecurveShaderConstants
 {
     // The look's rows, blended by Look Intensity, from linear Rec.709 scene RGB to the
-    // looked BT.2020 working values, the input gain included; the first row's w is 1 while
-    // a look applies.
+    // looked BT.2020 working values, the input gain included, or from the curve's output
+    // while it applies; the first row's w is 1 while a look applies.
     std::array<std::array<float, 4>, 3> look{};
     // Saturation Balance, and Cinematic DRT's Contrast power, Highlight Gain plus
     // upstream's 1.189 and saturation gate power.
@@ -78,6 +78,12 @@ struct BasecurveShaderConstants
     // Gamut Compression's distance thresholds for red, green and blue and its strength,
     // then its curve's scales for the same channels.
     std::array<std::array<float, 4>, 2> gamut{};
+    // The base curve's own curve before the look (BasecurveCurve.hpp): each point's input,
+    // output and slope, one to a register, the registers past the last point at an input of
+    // 2; then 1 while the curve applies, else 0, its value at 1 and the power that continues
+    // it above 1.
+    std::array<std::array<float, 4>, kMaximumBasecurvePoints> curvePoints{};
+    std::array<float, 4> curveTail{};
 
     bool operator==(const BasecurveShaderConstants&) const = default;
 };

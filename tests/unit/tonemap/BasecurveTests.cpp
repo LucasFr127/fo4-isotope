@@ -71,6 +71,10 @@ constexpr double kOracleTolerance{4e-6};
     workflow.cyanLimitPercent = Percent(source.gamutLimit[0]);
     workflow.magentaLimitPercent = Percent(source.gamutLimit[1]);
     workflow.yellowLimitPercent = Percent(source.gamutLimit[2]);
+    workflow.curvePoints = {};
+    workflow.curvePointCount = static_cast<std::size_t>(source.curvePoints);
+    for (std::size_t point = 0; point < workflow.curvePointCount; ++point)
+        workflow.curvePoints[point] = {Percent(source.curveInput[point]), Percent(source.curveOutput[point])};
     // Upstream's final clip.
     workflow.preserveColor = false;
     return parameters;

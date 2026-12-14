@@ -89,6 +89,7 @@ constexpr Section kSections[]{
     {"sigmoid", fo4hdr::tests::RunSigmoidTests},
     {"flim", fo4hdr::tests::RunFlimTests},
     {"basecurve", fo4hdr::tests::RunBasecurveTests},
+    {"basecurve-curve", fo4hdr::tests::RunBasecurveCurveTests},
     {"3dcf", fo4hdr::tests::RunDcfTests},
     {"oklab-gamut-clip", fo4hdr::tests::RunOklabGamutClipTests},
     {"performance", fo4hdr::tests::RunPerformanceTests},

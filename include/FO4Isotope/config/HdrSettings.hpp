@@ -1030,6 +1030,9 @@ struct HdrSettingsMath
 // Cinematic DRT's, over its 100-nit SDR white rather than 203 nits, so Auto puts its
 // white at the peak.
 [[nodiscard]] double CinematicHdrHeadroomEv(const BasecurveParameters& parameters, double displayPeakNits) noexcept;
+// The base curve's points as the port takes them: 2 to 8, inputs strictly rising
+// from 0% to 100%, outputs 0% to 100%.
+[[nodiscard]] bool IsValidBasecurveCurve(const BasecurveParameters& parameters) noexcept;
 
 [[nodiscard]] bool ValidateToneMapperParameters(
     ProductionToneMapperAlgorithm algorithm,

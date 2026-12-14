@@ -485,6 +485,36 @@ void CheckBouhonBaseCurveWorkflow()
     }
 }
 
+// CurvePoints reads Input:Output pairs with or without spaces and saves them back; a list
+// upstream's spline cannot take keeps the straight line.
+void CheckBouhonBaseCurvePoints()
+{
+    const auto parsed =
+        ParsePluginConfiguration("[BouhonBaseCurve]\nCurvePoints=0:0,25:40.5,  100 : 95\n" + ProductionConfiguration());
+    const auto& curve = parsed.value.toneMapperParameters.baseCurve;
+    FO4HDR_CHECK(parsed.valid && curve.curvePointCount == 3U);
+    FO4HDR_CHECK(curve.curvePoints[1] == (BasecurvePoint{25.0, 40.5}));
+    FO4HDR_CHECK(curve.curvePoints[2] == (BasecurvePoint{100.0, 95.0}));
+    FO4HDR_CHECK(RenderPluginConfiguration(parsed.stored).contains("\r\nCurvePoints=0:0, 25:40.5, 100:95\r\n"));
+    // Every digit is saved: the menu stops a point within 1e-10 of where the curve would fall.
+    const auto precise = ParsePluginConfiguration(
+        "[BouhonBaseCurve]\nCurvePoints=0:0, 30:53.43868402854241, 60:60, 100:100\n" + ProductionConfiguration());
+    FO4HDR_CHECK(precise.value.toneMapperParameters.baseCurve.curvePoints[1].outputPercent == 53.43868402854241);
+    FO4HDR_CHECK(RenderPluginConfiguration(precise.stored)
+            .contains("\r\nCurvePoints=0:0, 30:53.43868402854241, 60:60, 100:100\r\n"));
+    const auto defaulted = static_cast<std::size_t>(ConfigurationRepairKind::defaulted);
+    for (const std::string_view invalid : {"0:0, 50:50", "10:0, 100:100", "0:0, 60:50, 40:60, 100:100",
+             "0:0, 50:120, 100:100", "0:0; 100:100", "0:0, 50, 100:100", "",
+             "0:0, 10:10, 20:20, 30:30, 40:40, 50:50, 60:60, 70:70, 100:100"})
+    {
+        const auto rejected = ParsePluginConfiguration(
+            "[BouhonBaseCurve]\nCurvePoints=" + std::string(invalid) + "\n" + ProductionConfiguration());
+        const auto& kept = rejected.value.toneMapperParameters.baseCurve;
+        FO4HDR_CHECK(rejected.valid && kept.curvePoints == BasecurveParameters{}.curvePoints);
+        FO4HDR_CHECK(kept.curvePointCount == 3U && rejected.repairs.counts[defaulted] > 0U);
+    }
+}
+
 [[nodiscard]] double ParsedPeak(std::string_view peak)
 {
     auto text = ProductionConfiguration();
@@ -609,6 +639,7 @@ void TestProductionConfiguration()
     }
 
     CheckBouhonBaseCurveWorkflow();
+    CheckBouhonBaseCurvePoints();
 
     // Bouhon BaseCurve's workflows are no Algorithm names of their own.
     for (const auto retiredOrUnknown : {

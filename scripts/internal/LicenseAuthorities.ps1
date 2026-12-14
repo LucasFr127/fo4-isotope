@@ -371,8 +371,11 @@ $Fo4HdrToneMapperPins = @{
             @{ Path = "src/iop/3dcf.c"
                 Sha256 = "c81c3c48caea4ba3418c8f53fe5c07d997732957cda934317962c1d2da1aae95" },
             @{ Path = "src/common/colorspaces_inline_conversions.h"
-                Sha256 = "3b2abd590ac854da3f9735b172e3990e2bbc251bbfa8bcd3780b6fcea84e29dd" })
+                Sha256 = "3b2abd590ac854da3f9735b172e3990e2bbc251bbfa8bcd3780b6fcea84e29dd" },
+            @{ Path = "src/common/curve_tools.c"; Sha256 = "61c02e9dd5b887da96661fdb9c5e7dcb591d2c4c7d6f51b8aa336d3507a29e41" },
+            @{ Path = "src/develop/imageop_math.h"; Sha256 = "232dca0854e1926ac5bcf679b5b38ce58086d3aefb31e7543cce75edbef6d844" })
         Notices = @("src/iop/basecurve.c", "src/iop/3dcf.c", "src/common/colorspaces_inline_conversions.h",
+            "src/common/curve_tools.c", "src/develop/imageop_math.h", "Shawn Freeman, Udi Fuchs",
             "https://github.com/Christian-Bouhon/libre-dt-lab", "Christian Bouhon", "Copyright (c) 2016 MJP",
             "lib/Lib.Academy.Tonescale.ctl")
     }
@@ -479,6 +482,7 @@ $Fo4HdrSourceSpdxPins = @{
         'shaders/tonemap/Dcf.hlsli'
         'shaders/tonemap/Sigmoid.hlsli'
         'src/tonemap/Basecurve.cpp'
+        'src/tonemap/BasecurveCurve.cpp'
         'src/tonemap/Dcf.cpp'
         'src/tonemap/OpenDrt.cpp'
         'src/tonemap/Sigmoid.cpp'

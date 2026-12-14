@@ -7,6 +7,7 @@
 #include "FO4Isotope/config/HdrSettings.hpp"
 #include "FO4Isotope/config/PluginConfiguration.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
 #include <string_view>
@@ -42,9 +43,21 @@ struct KeyValue
     return values;
 }
 
+[[nodiscard]] std::string_view ValueOf(const std::string& text, const KeyValue& key)
+{
+    return std::string_view(text).substr(key.begin, key.end - key.begin);
+}
+
+// A list of Input:Output points, such as CurvePoints'.
+[[nodiscard]] bool IsPointList(std::string_view value)
+{
+    return value.contains(':');
+}
+
+// A number, not a point list.
 [[nodiscard]] bool IsNumber(std::string_view value)
 {
-    return value.find_first_of("-0123456789") == 0;
+    return value.find_first_of("-0123456789") == 0 && !IsPointList(value);
 }
 
 // The text with every number replaced by replacement.
@@ -69,9 +82,10 @@ struct KeyValue
         ValidateProfileSettings(value.sdrSettings, true) == HdrSettingsValidationError::none;
 }
 
-// The INI rendered after changing a number: 0 and 1 to the other, anything else to 0. A
-// switch shows the change and a number its clamp of it; a number at the end of its range
-// clamps the change back, so it then goes past the other end.
+// The INI rendered after changing a value: a point list to the two-point straight line, 0
+// and 1 to the other, anything else to 0. A switch shows the change and a number its clamp of
+// it; a number at the end of its range clamps the change back, so it then goes past the other
+// end.
 [[nodiscard]] std::string RenderedAfterChange(const std::string& text, const KeyValue& key)
 {
     const std::string value(text, key.begin, key.end - key.begin);
@@ -80,6 +94,7 @@ struct KeyValue
         changed.replace(key.begin, value.size(), replacement);
         return ParsePluginConfiguration(changed).text;
     };
+    if (IsPointList(value)) return rendered("0:0, 100:100");
     auto result = rendered(value == "0" ? "1" : "0");
     if (result != text) return result;
     if (value == "0") return rendered("-1");
@@ -96,8 +111,8 @@ struct KeyValue
 
 }  // namespace
 
-// Every INI line owns its setting. Any switch or number changed moves that line and no
-// other, so each key has a target of its own; numbers pushed far past either end parse
+// Every INI line owns its setting. Any switch, number or point list changed moves that line
+// and no other, so each key has a target of its own; numbers pushed far past either end parse
 // to values the settings accept, so no key falls back to a range wider than its own.
 void TestSettingKeysOwnTheirValues()
 {
@@ -106,9 +121,14 @@ void TestSettingKeysOwnTheirValues()
     FO4HDR_CHECK(values.size() > 100);
     for (const auto& key : values)
     {
-        if (IsNumber(std::string_view(text).substr(key.begin, key.end - key.begin)))
+        const auto value = ValueOf(text, key);
+        if (IsNumber(value) || IsPointList(value))
             test::Check(OnlyLineMoved(text, RenderedAfterChange(text, key), key), key.name, __FILE__, __LINE__);
     }
+    // Among them CurvePoints, in the HDR and SDR profiles.
+    FO4HDR_CHECK(std::ranges::count_if(values, [&text](const KeyValue& key) {
+        return IsPointList(ValueOf(text, key));
+    }) == 2);
     for (const auto* extreme : {"1000000000", "-1000000000"})
     {
         const auto parsed = ParsePluginConfiguration(WithNumbers(text, values, extreme));

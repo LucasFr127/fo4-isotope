@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 #include "FO4Isotope/config/PluginConfiguration.hpp"
+#include "ConfigurationText.hpp"
 #include "FO4Isotope/config/HdrSettings.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 
@@ -247,6 +248,7 @@ enum class SettingField : std::size_t
     flimLook,
     flimWeatherResponse,
     basecurveWorkflow,
+    basecurveCurve,
     basecurveLook,
     basecurveNumber,
     basecurvePreserveColor,
@@ -686,6 +688,9 @@ constexpr SettingKey kSettingKeys[]{
         "# BouhonBaseCurve: Christian Bouhon's base curve from libre-dt-lab, whose settings its\n"
         "# workflows share. Workflow: CinematicDRT, Dynamic or Kinematic; Kinematic and Dynamic fit\n"
         "# ACES 1 (Narkowicz's and Hill's fits) and in HDR run the ACES 1.1 tone scale."},
+    {"BouhonBaseCurve", "CurvePoints", SettingField::basecurveCurve, SettingProfile::shared,
+        "# CurvePoints: the curve before the look, 2 to 8 Input:Output pairs in percent from black\n"
+        "# to white, inputs rising from 0 to 100; 0:0, 50:50, 100:100 is a straight line."},
     {"BouhonBaseCurve", "Look", SettingField::basecurveLook, SettingProfile::shared,
         "# Look: Neutral, NaturalLook, Portrait, Vibrant, Nature, BlueSky, SoftWarm, Soft,\n"
         "# DeepCool, AuthenticCinema or BrightAtmosphere. LookIntensity and HighlightRollOff: 0 to\n"
@@ -1694,43 +1699,6 @@ bool* BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
         (field >= SettingField::crosstalkRed && field <= SettingField::crosstalkBlue);
 }
 
-[[nodiscard]] std::string FormatNumber(double value, bool precise)
-{
-    std::array<char, 64> buffer{};
-    auto* const end = buffer.data() + buffer.size();
-    const auto result = precise ?
-        std::to_chars(buffer.data(), end, value) :
-        std::to_chars(buffer.data(), end, value, std::chars_format::fixed, 3);
-    // Fixed notation overflows only far outside every range. Returning nothing
-    // lets CanonicalNumber keep the value, which the clamp then bounds.
-    if (result.ec != std::errc{}) return {};
-    std::string text(buffer.data(), result.ptr);
-    if (!precise)
-    {
-        while (text.back() == '0') text.pop_back();
-        if (text.back() == '.') text.pop_back();
-    }
-    return text == "-0" ? std::string{"0"} : text;
-}
-
-[[nodiscard]] std::optional<double> ParseNumber(std::string_view text) noexcept
-{
-    // from_chars takes no plus sign; strip one, but not before a minus sign.
-    if (text.starts_with('+') && !text.starts_with("+-")) text.remove_prefix(1);
-    double number{};
-    const auto* const end = text.data() + text.size();
-    const auto result = std::from_chars(text.data(), end, number);
-    if (result.ec != std::errc{} || result.ptr != end || !std::isfinite(number))
-        return std::nullopt;
-    return number;
-}
-
-// The value its saved text reads back as, so the file and the settings agree.
-[[nodiscard]] double CanonicalNumber(double value, bool precise)
-{
-    return precise ? value : ParseNumber(FormatNumber(value, false)).value_or(value);
-}
-
 [[nodiscard]] bool ParseBoolean(std::string_view text, bool& value) noexcept
 {
     constexpr std::array<std::string_view, 4> on{"1", "true", "yes", "on"};
@@ -1921,6 +1889,7 @@ template <typename Stock, std::size_t Count>
     auto& parameters = profile.toneMapperParameters;
     if (key.field == SettingField::basecurveWorkflow)
         return {.accepted = ParseStock(text, kBasecurveWorkflowIds, parameters.baseCurve.workflow)};
+    if (key.field == SettingField::basecurveCurve) return {.accepted = ParseBasecurveCurve(text, parameters.baseCurve)};
     if (key.field == SettingField::basecurveLook)
         return {.accepted = ParseStock(text, kBasecurveLookIds, parameters.baseCurve.look)};
     if (key.field == SettingField::dcfLook) return {.accepted = ParseStock(text, kDcfLookIds, parameters.dcf.look)};
@@ -1954,6 +1923,7 @@ template <typename Stock, std::size_t Count>
     const auto& parameters = profile.toneMapperParameters;
     if (key.field == SettingField::basecurveWorkflow)
         return std::string(kBasecurveWorkflowIds[static_cast<std::size_t>(parameters.baseCurve.workflow)]);
+    if (key.field == SettingField::basecurveCurve) return FormatBasecurveCurve(parameters.baseCurve);
     if (key.field == SettingField::basecurveLook)
         return std::string(kBasecurveLookIds[static_cast<std::size_t>(parameters.baseCurve.look)]);
     if (key.field == SettingField::dcfLook) return std::string(kDcfLookIds[static_cast<std::size_t>(parameters.dcf.look)]);

@@ -11,7 +11,7 @@
 // Slot b13 is absent from the matched Fallout 4 shader family. This buffer
 // starts with a fixed 32-byte operator prefix followed by Image/Effects controls.
 // The native renderer owns validation,
-// publication, and preservation/restoration of this complete 3296-byte buffer.
+// publication, and preservation/restoration of this complete 3440-byte buffer.
 cbuffer Fo4HdrToneMapConstants : register(b13)
 {
     // c0: operator/transport prefix.
@@ -126,16 +126,16 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     // c116-c123: 3DCF's per-pixel constants while it is the operator.
     Fo4HdrDcfConstants Fo4HdrDcf;
 
-    // c124-c202: the base curve workflows' per-pixel constants while one is the
+    // c124-c211: the base curve workflows' per-pixel constants while one is the
     // operator, with Kinematic's and Dynamic's HDR tone scale and Cinematic DRT's HDR gain
     // table.
     Fo4HdrBasecurveConstants Fo4HdrBasecurve;
 
-    // c203-c204: Color Processing, its Amount, MaxRGB's Path to White and Cross Saturation, and
+    // c212-c213: Color Processing, its Amount, MaxRGB's Path to White and Cross Saturation, and
     // LPM's crosstalk.
     Fo4HdrColorProcessingConstants Fo4HdrColorProcessing;
 
-    // c205: Distance Blur Strength less 100%, as a fraction; 0 keeps the game's blend.
+    // c214: Distance Blur Strength less 100%, as a fraction; 0 keeps the game's blend.
     float Fo4HdrDistanceBlurChange;
     float3 Fo4HdrDistanceBlurReserved;
 }

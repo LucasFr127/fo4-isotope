@@ -419,6 +419,7 @@ void AddToneMapperSettings(SettingsPageBuilder& page)
     page.BeforeEachDraw([](dmui::SettingsPage& view) {
         LabelToneMapperLook(view);
         LabelToneMapperSettings(view);
+        PrepareBasecurveCurve(view);
     });
     AddOperatorControl(page, aces2, {{"aces-shadow-lift", "Shadow Lift",
         "Brightens shadows below middle gray. 0% keeps ACES 2.0's own shadows."},

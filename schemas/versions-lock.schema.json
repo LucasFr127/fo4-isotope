@@ -679,14 +679,15 @@
         "licenseSha256": { "$ref": "#/definitions/sha256" },
         "sourceFiles": {
           "type": "array",
-          "minItems": 3,
-          "maxItems": 3,
+          "minItems": 5,
+          "maxItems": 5,
           "items": {
             "type": "object",
             "required": ["path", "sha256"],
             "properties": {
               "path": {
-                "enum": ["src/iop/basecurve.c", "src/iop/3dcf.c", "src/common/colorspaces_inline_conversions.h"]
+                "enum": ["src/iop/basecurve.c", "src/iop/3dcf.c", "src/common/colorspaces_inline_conversions.h",
+                  "src/common/curve_tools.c", "src/develop/imageop_math.h"]
               },
               "sha256": { "$ref": "#/definitions/sha256" }
             },

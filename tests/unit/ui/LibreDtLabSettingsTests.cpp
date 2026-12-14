@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
 #include "../UnitTestSuite.hpp"
+#include "FO4Isotope/tonemap/BasecurveCurve.hpp"
 #include "SettingsPages.hpp"
 #include "SettingsTestPage.hpp"
 #include "TestHarness.hpp"
@@ -9,6 +10,7 @@
 #include <array>
 #include <cmath>
 #include <initializer_list>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -74,6 +76,20 @@ void CheckFreeRows(const TestPage& page, const Ids& ids)
     return std::ranges::find(rows, id) != rows.end();
 }
 
+// The Curve section, folded as upstream hides its node sliders: the graph, Point, Input and
+// Output with free sliders, then Add Point and Remove Point.
+void CheckCurveRows(const TestPage& page)
+{
+    const auto inputs = Prefixed("base-curve-", {"point-input", "point-output"});
+    FO4HDR_CHECK(page.RowIds("base-curve-curve") == Prefixed("base-curve-", {"graph", "point", "point-input",
+        "point-output"}));
+    FO4HDR_CHECK(!page.Group("base-curve-curve").expanded);
+    CheckFreeRows(page, inputs);
+    const auto& actions = page.Group("base-curve-curve").actionRows;
+    FO4HDR_CHECK(actions.size() == 2U && actions[0].id == "base-curve-add-point" &&
+        actions[1].id == "base-curve-remove-point");
+}
+
 // Method lists Bouhon BaseCurve once, for its three workflows, and 3DCF.
 void CheckMethodOptions(const TestPage& page)
 {
@@ -99,6 +115,7 @@ void CheckWorkflowRows(TestPage& page, ProductionToneMapperAlgorithm algorithm, 
     const Ids lookRows{"base-curve-workflow", "base-curve-look", "base-curve-look-intensity"};
     FO4HDR_CHECK(page.RowIds("tone-mapper-look") == lookRows && !page.Enabled("base-curve-look-intensity"));
     FO4HDR_CHECK(page.RowIds("tone-mapper-settings") == BasecurveHdrRows(cinematic, sdr));
+    CheckCurveRows(page);
     const std::array sections{std::pair{"base-curve-tone", BasecurveToneRows(cinematic)},
         std::pair{"base-curve-colors", Prefixed("base-curve-",
             {"saturation-boost", "saturation-balance", "highlight-hue-sat", "highlight-roll-off"})},
@@ -317,6 +334,154 @@ void TestLibreDtLabResetAll()
     }
 }
 
+[[nodiscard]] const dmui::SettingsActionRow& CurveAction(const TestPage& page, std::string_view id)
+{
+    const auto& actions = page.Group("base-curve-curve").actionRows;
+    const auto found = std::ranges::find(actions, id, &dmui::SettingsActionRow::id);
+    if (found == actions.end()) throw std::runtime_error("missing action " + std::string(id));
+    return *found;
+}
+
+[[nodiscard]] std::string Feedback(const TestPage& page, std::string_view id)
+{
+    const auto feedback = page.Row(id).resolveFeedback();
+    return feedback ? feedback->message : std::string{};
+}
+
+// Point selects the point Input and Output move and lists each point; Input greys at the ends
+// and reads its level in stops from middle gray.
+void CheckCurveSelection(TestPage& page)
+{
+    auto& view = page.built.page;
+    const auto& point = page.Row("base-curve-point");
+    (void)point.binding.set(std::string{"2"});
+    view.prepareView(view);
+    FO4HDR_CHECK(std::get<dmui::ChoiceSettingControl>(point.control).options.size() == 3U);
+    FO4HDR_CHECK(page.Enabled("base-curve-point-input"));
+    FO4HDR_CHECK(Feedback(page, "base-curve-point-input") == "2.2 stops above middle gray.");
+    (void)point.binding.set(std::string{"1"});
+    FO4HDR_CHECK(!page.Enabled("base-curve-point-input"));
+    FO4HDR_CHECK(Feedback(page, "base-curve-point-input") == "Black.");
+    FO4HDR_CHECK(!CurveAction(page, "base-curve-remove-point").isEnabled());
+}
+
+// Add Point puts a point halfway on the curve and selects it, Output then stops where the
+// curve would fall, the prepared range ending there, and Remove Point takes the point out.
+void CheckCurveEdits(TestPage& page)
+{
+    auto& curve = page.draft.toneMapperParameters.baseCurve;
+    auto& view = page.built.page;
+    (void)page.Row("base-curve-point").binding.set(std::string{"2"});
+    (void)page.Row("base-curve-point-output").binding.set(60.0);
+    FO4HDR_CHECK(curve.curvePoints[1].outputPercent == 60.0);
+    (void)page.Row("base-curve-point").binding.set(std::string{"1"});
+    CurveAction(page, "base-curve-add-point").activate();
+    FO4HDR_CHECK(curve.curvePointCount == 4U && curve.curvePoints[1].inputPercent == 25.0);
+    FO4HDR_CHECK(std::get<std::string>(page.Row("base-curve-point").binding.get()) == "2");
+    const auto output = std::get<double>(page.Row("base-curve-point-output").binding.set(100.0));
+    FO4HDR_CHECK(output < 100.0 && BasecurveCurveRises(curve));
+    view.prepareView(view);
+    const auto& range = std::get<dmui::DoubleSettingControl>(page.Row("base-curve-point-output").control).range;
+    FO4HDR_CHECK(range.has_value() && range->maximum.has_value() && std::abs(*range->maximum - output) <= 1e-6);
+    FO4HDR_CHECK(CurveAction(page, "base-curve-remove-point").isEnabled());
+    CurveAction(page, "base-curve-remove-point").activate();
+    FO4HDR_CHECK(curve.curvePointCount == 3U && curve.curvePoints[1].inputPercent == 50.0);
+}
+
+// Point's Reset, its own and through the section's and the panel's, restores the straight line.
+// Its own publishes the line itself: the selection stays on point 2, so the host sees its key
+// unchanged and publishes nothing. With another tone mapper the section hides and the panel's
+// Reset leaves the curve, which Revert restores.
+void CheckCurveResets(TestPage& page, const BasecurveParameters& straight)
+{
+    auto& curve = page.draft.toneMapperParameters.baseCurve;
+    const auto bend = [&page] { (void)page.Row("base-curve-point-output").binding.set(70.0); };
+    bend();
+    page.commitRequested = false;
+    FO4HDR_CHECK(dmui::ResetSettingToDefault(page.Row("base-curve-point")) == dmui::SettingValue{std::string{"2"}});
+    FO4HDR_CHECK(curve.curvePoints == straight.curvePoints && page.commitRequested);
+    bend();
+    FO4HDR_CHECK(page.HasReset("base-curve-curve") && page.ResetEnabled("base-curve-curve"));
+    page.PressReset("base-curve-curve");
+    FO4HDR_CHECK(curve.curvePoints == straight.curvePoints && curve.curvePointCount == straight.curvePointCount);
+    FO4HDR_CHECK(std::get<std::string>(page.Row("base-curve-point").binding.get()) == "2");
+    FO4HDR_CHECK(!page.ResetEnabled("base-curve-curve"));
+    bend();
+    page.PressPanelReset("tone-mapper-settings");
+    FO4HDR_CHECK(curve.curvePoints == straight.curvePoints);
+    bend();
+    page.draft.productionAlgorithm = dcf;
+    FO4HDR_CHECK(page.RowIds("base-curve-curve").empty());
+    page.PressPanelReset("tone-mapper-settings");
+    FO4HDR_CHECK(curve.curvePoints[1].outputPercent == 70.0);
+    page.built.page.actions.revert();
+    FO4HDR_CHECK(curve.curvePoints == straight.curvePoints);
+}
+
+[[nodiscard]] double Maximum(const TestPage& page, std::string_view id)
+{
+    const auto& range = std::get<dmui::DoubleSettingControl>(page.Row(id).control).range;
+    return range ? range->maximum.value_or(0.0) : 0.0;
+}
+
+// While a drag moves Output, its range stays as the drag found it, so it can't shift under the
+// pointer; the release brings it up to date.
+void CheckDragHoldsRange(TestPage& page)
+{
+    auto& curve = page.draft.toneMapperParameters.baseCurve;
+    auto& view = page.built.page;
+    curve.curvePoints = {{{0.0, 0.0}, {30.0, 30.0}, {60.0, 60.0}, {100.0, 100.0}}};
+    curve.curvePointCount = 4;
+    (void)page.Row("base-curve-point").binding.set(std::string{"2"});
+    view.prepareView(view);
+    const double found = Maximum(page, "base-curve-point-output");
+    const auto& output = page.Row("base-curve-point-output");
+    output.onEdit({found, true, false});
+    curve.curvePoints[2].outputPercent = 80.0;
+    view.prepareView(view);
+    FO4HDR_CHECK(Maximum(page, "base-curve-point-output") == found);
+    output.onEdit({found, false, true});
+    view.prepareView(view);
+    FO4HDR_CHECK(Maximum(page, "base-curve-point-output") != found);
+}
+
+// Remove Point greys where the curve would then fall: without 22:38 this one dips between 35%
+// and 55%. A curve shortened under the selection, as Revert leaves it, moves the selection to
+// its last point, which stays selected as the curve grows back.
+void CheckCurveSelectionKeepsCurve(TestPage& page, const BasecurveParameters& straight)
+{
+    auto& curve = page.draft.toneMapperParameters.baseCurve;
+    auto& view = page.built.page;
+    curve.curvePoints = {{{0.0, 0.0}, {4.0, 6.0}, {6.0, 15.0}, {22.0, 38.0}, {52.0, 66.0}, {100.0, 100.0}}};
+    curve.curvePointCount = 6;
+    (void)page.Row("base-curve-point").binding.set(std::string{"4"});
+    FO4HDR_CHECK(!CurveAction(page, "base-curve-remove-point").isEnabled());
+    const auto longer = curve;
+    (void)page.Row("base-curve-point").binding.set(std::string{"6"});
+    curve.curvePoints = straight.curvePoints;
+    curve.curvePointCount = straight.curvePointCount;
+    view.prepareView(view);
+    curve = longer;
+    FO4HDR_CHECK(std::get<std::string>(page.Row("base-curve-point").binding.get()) == "3");
+}
+
+void TestBasecurveCurve()
+{
+    for (const bool sdr : {false, true})
+    {
+        TestPage page(BuildGlobalToneMappingPage, sdr);
+        const auto straight = (sdr ? DefaultSdrSettings() : HdrSettings{}).toneMapperParameters.baseCurve;
+        page.draft.productionAlgorithm = kinematic;
+        page.draft.toneMapperParameters.baseCurve.workflow = BasecurveWorkflow::kinematic;
+        CheckCurveSelection(page);
+        CheckCurveEdits(page);
+        CheckCurveResets(page, straight);
+        page.draft.productionAlgorithm = kinematic;
+        CheckDragHoldsRange(page);
+        CheckCurveSelectionKeepsCurve(page, straight);
+    }
+}
+
 }  // namespace
 
 void TestLibreDtLabSettingsPages()
@@ -325,6 +490,7 @@ void TestLibreDtLabSettingsPages()
     TestBasecurveWorkflowSwitch();
     TestDcfRows();
     TestLibreDtLabResetAll();
+    TestBasecurveCurve();
 }
 
 }  // namespace fo4hdr::tests

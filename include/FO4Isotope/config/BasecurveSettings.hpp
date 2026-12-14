@@ -60,6 +60,17 @@ inline constexpr double kMaximumBasecurveHighlightGainPercent{75.0};
 inline constexpr double kMaximumBasecurveGamutPercent{100.0};
 inline constexpr double kMinimumBasecurveHdrHeadroomEv{0.5};
 inline constexpr double kMaximumBasecurveHdrHeadroomEv{4.0};
+// The most points the curve takes: upstream allows 20 (MAXNODES), but its automatic curve
+// uses 5 in the scene workflows and most of its camera presets 6 or 8.
+inline constexpr std::size_t kMaximumBasecurvePoints{8};
+
+// A point of the base curve: its input and output in percent of the curve's range.
+struct BasecurvePoint
+{
+    double inputPercent{};
+    double outputPercent{};
+    bool operator==(const BasecurvePoint&) const = default;
+};
 
 // The base curve's settings at upstream's scene-referred defaults, with FO4Isotope's Preserve
 // Color on. Shadow Correction and Preserve Color act in Kinematic and Dynamic; Contrast and
@@ -69,6 +80,11 @@ struct BasecurveParameters
     // The selected workflow while the base curve is the tone mapper, and the one Method
     // returns to after another tone mapper.
     BasecurveWorkflow workflow{BasecurveWorkflow::cinematicDrt};
+    // The curve before the look, upstream's base curve in its workflows: its points from
+    // black to white, inputs rising from 0% to 100%, at upstream's default straight line
+    // through three points. The entries after the count stay zero.
+    std::array<BasecurvePoint, kMaximumBasecurvePoints> curvePoints{{{0.0, 0.0}, {50.0, 50.0}, {100.0, 100.0}}};
+    std::size_t curvePointCount{3};
     BasecurveLook look{BasecurveLook::neutral};
     double lookIntensityPercent{100.0};
     double saturationBoostPercent{};

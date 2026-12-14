@@ -18,6 +18,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <initializer_list>
 #include <iostream>
 #include <limits>
 #include <numbers>
@@ -46,7 +47,7 @@ struct BatchConstants
     DcfShaderConstants dcf{};
     BasecurveShaderConstants basecurve{};
 };
-static_assert(sizeof(BatchConstants) == 2832);
+static_assert(sizeof(BatchConstants) == 2976);
 // The harness's b13 mirror keeps production's lanes.
 static_assert(offsetof(ToneMapConstants, dcf) == offsetof(OperatorConstants, dcf));
 static_assert(offsetof(ToneMapConstants, basecurve) == offsetof(OperatorConstants, basecurve));
@@ -142,14 +143,32 @@ void SetGamut(BasecurveParameters& parameters, const std::array<double, 3>& thre
     parameters.yellowLimitPercent = limits[2];
 }
 
-// Kinematic's or Dynamic's look, the base curve settings' ends, and upstream's final clip
-// without Preserve Color.
-[[nodiscard]] std::array<OperatorCase, 10> FitCases() noexcept
+// The base curve's own curve through these points, in percent.
+void SetCurve(BasecurveParameters& parameters, std::initializer_list<BasecurvePoint> points) noexcept
 {
-    std::array<OperatorCase, 10> cases{{{"defaults", {}}, {"look blue sky", {}}, {"shadows lifted", {}},
+    parameters.curvePoints = {};
+    parameters.curvePointCount = 0;
+    for (const auto& point : points) parameters.curvePoints[parameters.curvePointCount++] = point;
+}
+
+// A steep curve: its power past 1, about 22, overflows float above 58 without the curve's
+// 65504 ceiling.
+constexpr std::initializer_list<BasecurvePoint> kSteepCurve{{0.0, 0.0}, {90.0, 10.0}, {100.0, 100.0}};
+
+// Kinematic's or Dynamic's look, the base curve settings' ends, upstream's final clip
+// without Preserve Color, and three curves, one through five points under a look and one
+// steep enough to reach its ceiling.
+[[nodiscard]] std::array<OperatorCase, 13> FitCases() noexcept
+{
+    std::array<OperatorCase, 13> cases{{{"defaults", {}}, {"look blue sky", {}}, {"shadows lifted", {}},
         {"shadows deepened", {}}, {"hue/sat high", {}}, {"hue/sat low", {}}, {"roll-off", {}},
-        {"gamut per channel", {}}, {"gamut ends", {}}, {"upstream clip", {}}}};
+        {"gamut per channel", {}}, {"gamut ends", {}}, {"upstream clip", {}}, {"curve raised", {}},
+        {"curve s with look", {}}, {"curve steep", {}}}};
     auto workflow = [&cases](std::size_t index) -> BasecurveParameters& { return cases[index].parameters.baseCurve; };
+    SetCurve(workflow(10), {{0.0, 0.0}, {50.0, 60.0}, {100.0, 100.0}});
+    SetCurve(workflow(11), {{0.0, 0.0}, {5.0, 3.0}, {15.0, 20.0}, {50.0, 70.0}, {100.0, 100.0}});
+    workflow(11).look = BasecurveLook::naturalLook;
+    SetCurve(workflow(12), kSteepCurve);
     workflow(9).preserveColor = false;
     workflow(9).highlightGainPercent = kMaximumBasecurveHighlightGainPercent;
     workflow(1).look = BasecurveLook::blueSky;
@@ -181,16 +200,24 @@ void SetGamut(BasecurveParameters& parameters, const std::array<double, 3>& thre
     // smallest channel, in Kinematic as in Dynamic; upstream's own float build differs from
     // its double build by up to 2e-3 of white there.
     cases[3].absolute = 2e-3;
+    // The S curve under Natural Look does the same to the pure green hue inputs, about 2e-4 of
+    // white in their red channel in Kinematic's SDR, which twice that bounds.
+    cases[11].absolute = 4e-4;
     return cases;
 }
 
-// Cinematic DRT's looks, its settings' ends and a manual headroom past the display's.
-[[nodiscard]] std::array<OperatorCase, 10> CinematicCases() noexcept
+// Cinematic DRT's looks, its settings' ends, a manual headroom past the display's, and three
+// curves, one lifting shadows, one clipping at 1 and one steep enough to reach its ceiling.
+[[nodiscard]] std::array<OperatorCase, 13> CinematicCases() noexcept
 {
-    std::array<OperatorCase, 10> cases{{{"defaults", {}}, {"look soft", {}}, {"contrast high", {}},
+    std::array<OperatorCase, 13> cases{{{"defaults", {}}, {"look soft", {}}, {"contrast high", {}},
         {"contrast low", {}}, {"gain ends", {}}, {"hue/sat high", {}}, {"hue/sat low", {}}, {"roll-off", {}},
-        {"headroom 4 EV", {}}, {"gamut per channel", {}}}};
+        {"headroom 4 EV", {}}, {"gamut per channel", {}}, {"curve shadows", {}}, {"curve clipped", {}},
+        {"curve steep", {}}}};
     auto workflow = [&cases](std::size_t index) -> BasecurveParameters& { return cases[index].parameters.baseCurve; };
+    SetCurve(workflow(10), {{0.0, 0.0}, {1.0, 2.0}, {5.0, 6.0}, {20.0, 20.0}, {100.0, 100.0}});
+    SetCurve(workflow(11), {{0.0, 0.0}, {50.0, 95.0}, {100.0, 100.0}});
+    SetCurve(workflow(12), kSteepCurve);
     workflow(1).look = BasecurveLook::soft;
     workflow(1).lookIntensityPercent = 60.0;
     workflow(2).contrastPercent = kMaximumBasecurveContrastPercent;

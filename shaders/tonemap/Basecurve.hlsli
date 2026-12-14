@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // SPDX-FileCopyrightText: Christian Bouhon
 // SPDX-FileCopyrightText: darktable developers
+// SPDX-FileCopyrightText: Shawn Freeman, Udi Fuchs
 // Upstream: Christian-Bouhon/libre-dt-lab@8da5085f871653571ae31085672624bb909cb83f/src/iop/basecurve.c
 // Upstream: Christian-Bouhon/libre-dt-lab@8da5085f871653571ae31085672624bb909cb83f/src/common/colorspaces_inline_conversions.h
+// Upstream: Christian-Bouhon/libre-dt-lab@8da5085f871653571ae31085672624bb909cb83f/src/common/curve_tools.c
+// Upstream: Christian-Bouhon/libre-dt-lab@8da5085f871653571ae31085672624bb909cb83f/src/develop/imageop_math.h
 // Modified by FO4Isotope on 2026-12-08: an HLSL adaptation, in float and per pixel, of
 // basecurve.c's apply_postprocess for its scene workflows, Kinematic, Dynamic and
 // Cinematic DRT, from the constants src/tonemap/Basecurve.cpp folds, with FO4Isotope's fit
@@ -16,6 +19,9 @@
 // before upstream's final clip, and OperatorLut.hlsli fits them with Ottosson's gamut clip
 // (OklabGamutClip.hlsli) instead.
 // Dynamic's fit takes Hill's value at 0 to 0, so its deepest shadows do not clip to black.
+// Modified by FO4Isotope on 2026-12-14: while its points leave the straight line, the base
+// curve's own spline runs on each channel before the look, as apply_legacy_curve runs it,
+// from the values and slopes src/tonemap/BasecurveCurve.cpp fits.
 // The CommonLib exceptions do not apply to this file.
 #ifndef FO4ISOTOPE_BASECURVE_HLSLI
 #define FO4ISOTOPE_BASECURVE_HLSLI
@@ -56,12 +62,54 @@ float3 Fo4HdrBasecurveClip(float3 rgb, float ceiling)
     return target + max(fraction, 0.0f) * (rgb - target);
 }
 
-// Scene Rec.709 to the looked BT.2020 working values with the input gain; a look clamps at
-// 0 as upstream's does.
+// FO4Isotope's input gain, 0.7 EV under upstream's.
+static const float kFo4HdrBasecurveInputGain = 0.615572207f;
+
+// The base curve's own curve on one channel 0 or above: its spline, clamped to 0 to 1, below
+// 1, and the power that continues it from 1 up, at most 65504, which keeps a steep power from
+// overflowing the float.
+float Fo4HdrBasecurveCurve(float value, Fo4HdrBasecurveConstants basecurve)
+{
+    float result;
+    [branch]
+    if (value >= 1.0f)
+    {
+        const float4 tail = basecurve.curveTail;
+        result = min(tail.y * pow(max(value, 1.0f), tail.z), 65504.0f);
+    }
+    else
+    {
+        // The segment: the points after the first at or below the value. The last point sits
+        // at 1 and the unused registers at 2, so none of them counts.
+        uint segment = 0u;
+        [unroll]
+        for (uint index = 1u; index < 8u; ++index) segment += basecurve.curvePoints[index].x <= value ? 1u : 0u;
+        const float4 start = basecurve.curvePoints[segment];
+        const float4 end = basecurve.curvePoints[segment + 1u];
+        const float width = end.x - start.x;
+        const float t = (value - start.x) / width;
+        const float t2 = t * t;
+        const float t3 = t2 * t;
+        result = saturate(start.y + (3.0f * t2 - 2.0f * t3) * (end.y - start.y) +
+            ((t3 - 2.0f * t2 + t) * start.z + (t3 - t2) * end.z) * width);
+    }
+    return result;
+}
+
+// Scene Rec.709 to the looked BT.2020 working values with the input gain, through the base
+// curve's own curve while it applies; a look clamps at 0 as upstream's does.
 float3 Fo4HdrBasecurveLook(float3 scene, Fo4HdrBasecurveConstants basecurve)
 {
-    const float3 rgb = float3(dot(basecurve.look[0].xyz, scene), dot(basecurve.look[1].xyz, scene),
-        dot(basecurve.look[2].xyz, scene));
+    float3 working = scene;
+    [branch]
+    if (basecurve.curveTail.x > 0.5f)
+    {
+        const float3 converted = Fo4HdrExpandPrimaries(scene) * kFo4HdrBasecurveInputGain;
+        working = float3(Fo4HdrBasecurveCurve(converted.r, basecurve), Fo4HdrBasecurveCurve(converted.g, basecurve),
+            Fo4HdrBasecurveCurve(converted.b, basecurve));
+    }
+    const float3 rgb = float3(dot(basecurve.look[0].xyz, working), dot(basecurve.look[1].xyz, working),
+        dot(basecurve.look[2].xyz, working));
     return basecurve.look[0].w > 0.0f ? max(rgb, 0.0f) : rgb;
 }
 
