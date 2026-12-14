@@ -216,7 +216,9 @@ void FitPower(BasecurveSpline& spline) noexcept
     double BasecurvePoint::* member, BasecurveLimits plain) noexcept
 {
     const double current = parameters.curvePoints[point].*member;
-    if (!(plain.minimum <= current && current <= plain.maximum)) return {current, current};
+    // The plain limits take in the current value, which a neighbour placed one gap away can
+    // leave a rounding outside them.
+    plain = {std::min(plain.minimum, current), std::max(plain.maximum, current)};
     if (!BasecurveCurveRises(parameters)) return plain;
     return {Reach(parameters, point, member, plain.minimum), Reach(parameters, point, member, plain.maximum)};
 }
@@ -293,7 +295,10 @@ std::optional<BasecurveParameters> ResampleBasecurveCurve(const BasecurveParamet
     for (std::size_t point = 0; point < count; ++point)
     {
         const double input = BasecurvePlacePercent(point, count);
-        resampled.curvePoints[point] = {input, 100.0 * EvaluateBasecurveSpline(*spline, input * kPercent)};
+        const double output = 100.0 * EvaluateBasecurveSpline(*spline, input * kPercent);
+        // A point a rounding off the straight line lands on it, so plus and minus bring the
+        // straight line back exactly.
+        resampled.curvePoints[point] = {input, std::abs(output - input) <= kStraightTolerancePercent ? input : output};
     }
     // Another count fits another spline, which can fall where this one rose; a rising curve
     // stays rising, as the menu's limits keep it.

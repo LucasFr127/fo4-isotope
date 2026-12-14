@@ -188,6 +188,29 @@ void TestResample()
     FO4HDR_CHECK(BasecurveCurveRises(toe) && !ResampleBasecurveCurve(toe, 4).has_value());
 }
 
+// Plus five times and minus five times bring the straight line back exactly: points a rounding
+// off it land on it.
+void TestResampleRoundTrip()
+{
+    auto stepped = BasecurveParameters{};
+    std::size_t steps{};
+    for (const std::size_t count : std::initializer_list<std::size_t>{4, 5, 6, 7, 8, 7, 6, 5, 4, 3})
+    {
+        const auto next = ResampleBasecurveCurve(stepped, count);
+        steps += next.has_value() ? 1U : 0U;
+        stepped = next.value_or(stepped);
+    }
+    FO4HDR_CHECK(steps == 10U && stepped == BasecurveParameters{});
+}
+
+// A neighbour one gap away, where 32.01 - 0.01 rounds under 32: the input's limits still take
+// in its value, so it can move down.
+void TestLimitsTakeValue()
+{
+    const auto touching = BasecurveInputLimits(Curve({{0.0, 0.0}, {32.0, 32.0}, {32.01, 32.01}, {100.0, 100.0}}), 1);
+    FO4HDR_CHECK(touching.minimum < 32.0 && touching.maximum == 32.0);
+}
+
 [[nodiscard]] LinearRgb Evaluate(Algorithm algorithm, const BasecurveParameters& baseCurve, LinearRgb scene)
 {
     auto parameters = kDefaultSdrToneMapperParameters;
@@ -247,8 +270,10 @@ void RunBasecurveCurveTests()
     TestInvalidCurves();
     TestRising();
     TestLimits();
+    TestLimitsTakeValue();
     TestPlaces();
     TestResample();
+    TestResampleRoundTrip();
     TestWorkflowsApplyCurve();
     TestCurveLanes();
 }

@@ -41,7 +41,7 @@ struct BasecurveSpline
 
 // The menu's limits for a point's input or output, in percent: an input stays between its
 // neighbours and an end point's at 0% or 100%, and both stop where the curve would start to
-// fall, unless it already falls.
+// fall, unless it already falls. They always take in the current value.
 struct BasecurveLimits
 {
     double minimum{};
@@ -54,10 +54,10 @@ struct BasecurveLimits
 // 100 for upstream's three, every 100/7 for eight.
 [[nodiscard]] double BasecurvePlacePercent(std::size_t point, std::size_t count) noexcept;
 
-// The curve through count points at their places, each output read off the curve as it is, so
-// the picture changes as little as count points allow. Nullopt for a count outside 2 to
-// kMaximumBasecurvePoints, for points IsValidBasecurveCurve rejects, and where a rising curve
-// would then fall.
+// The curve through count points at their places, each output read off the curve as it is;
+// shapes between the places can change, and a point within a rounding of the straight line
+// lands on it. Nullopt for a count outside 2 to kMaximumBasecurvePoints, for points
+// IsValidBasecurveCurve rejects, and where a rising curve would then fall.
 [[nodiscard]] std::optional<BasecurveParameters> ResampleBasecurveCurve(
     const BasecurveParameters& parameters, std::size_t count) noexcept;
 
