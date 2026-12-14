@@ -96,6 +96,16 @@ void CheckChangedReleasedFiles()
         ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.4.1.ini") + "[SdrOpenDRT]\r\nContrast=1.8\r\n");
     FO4HDR_CHECK(tuned.repairs.counts == Repairs(3, 28 - 3));
     FO4HDR_CHECK(tuned.text == "[SdrOpenDRT]\r\nMiddleGrayNits=10.3\r\nContrast=1.8\r\nShadowToe=0.003\r\n");
+
+    // The next launch reads the file the update wrote and finds nothing to change.
+    for (const auto* updatedFile : {&changed, &switched, &mistyped, &tuned})
+    {
+        const auto next = ParsePluginConfiguration(updatedFile->text);
+        FO4HDR_CHECK(next.stored == updatedFile->stored);
+        FO4HDR_CHECK(next.repairs.counts == RepairCounts{});
+        FO4HDR_CHECK(!next.rewriteNeeded);
+        FO4HDR_CHECK(next.previousText.empty());
+    }
 }
 
 // The plugin writes only changed values, so an old default in a file it wrote was chosen
