@@ -49,8 +49,8 @@ void CheckMethodOptions(bool sdr)
     page.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
     const auto& method = page.Row("color-processing-method");
     const std::string row = "Color handling used in place of the tone mapper's own. The methods take only "
-                            "brightness from the tone mapper's curve and set each color's hue and "
-                            "saturation themselves.\n\xEE\x88\x84\n";
+                            "how the tone mapper renders gray and set each color's hue and saturation "
+                            "themselves.\n\xEE\x88\x84\n";
     Ids labels;
     for (const auto& option : std::get<dmui::ChoiceSettingControl>(method.control).options)
     {

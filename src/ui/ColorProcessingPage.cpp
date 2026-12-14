@@ -14,8 +14,8 @@ namespace {
 [[nodiscard]] HdrSettings& Draft() noexcept { return *CurrentSettingsFrame().draft; }
 
 constexpr auto kMethodDescription =
-    "Color handling used in place of the tone mapper's own. The methods take only brightness from "
-    "the tone mapper's curve and set each color's hue and saturation themselves.";
+    "Color handling used in place of the tone mapper's own. The methods take only how the tone "
+    "mapper renders gray and set each color's hue and saturation themselves.";
 
 struct MethodEntry
 {
