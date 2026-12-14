@@ -352,11 +352,10 @@ void AddPointRow(SettingsPageBuilder& page)
                                                      BasecurveOutputLimits(curve, point);
 }
 
-// Input's or Output's Reset for a point: Input at its place, the points evenly spaced from
-// black to white, Output back on the straight line.
-[[nodiscard]] double ResetValue(const BasecurveParameters& curve, std::size_t point, double BasecurvePoint::* member) noexcept
+// Input's and Output's Reset for a point: its default, the same for both, its even place from
+// black to white on the straight line.
+[[nodiscard]] double ResetValue(const BasecurveParameters& curve, std::size_t point) noexcept
 {
-    if (member == &BasecurvePoint::outputPercent) return curve.curvePoints[point].inputPercent;
     return BasecurvePlacePercent(point, curve.curvePointCount);
 }
 
@@ -384,7 +383,7 @@ dmui::SettingDescriptor& AddPointValueRow(SettingsPageBuilder& page, const Field
     setting.isModified = [member] {
         const auto& curve = BaseCurve(Draft());
         const auto point = SelectedPoint(curve);
-        return std::abs(curve.curvePoints[point].*member - ResetValue(curve, point, member)) > 1e-9;
+        return std::abs(curve.curvePoints[point].*member - ResetValue(curve, point)) > 1e-9;
     };
     setting.isVisible = [] { return Shows(Shown::all); };
     setting.onEdit = [member](const dmui::SettingEditEvent& edit) {
@@ -600,13 +599,14 @@ void AddCurveSection(SettingsPageBuilder& page)
     AddPointRow(page);
     auto& input = AddPointValueRow(page, {kInputRow, "Input",
         "Scene level of the selected point, as a share of the curve's range. The points at black and white "
-        "stay at 0% and 100%. Its Reset moves the point back to its even place between black and white."},
+        "stay at 0% and 100%. Its Reset restores the point's default input, its even place from black to "
+        "white."},
         &BasecurvePoint::inputPercent);
     input.isEnabled = InnerPointSelected;
     input.resolveFeedback = InputStops;
     (void)AddPointValueRow(page, {kOutputRow, "Output",
         "Level the curve gives the selected point's input. It stops where the curve would start to fall. Its "
-        "Reset puts the point back on the straight line."},
+        "Reset restores the point's default output, the straight line at its even place."},
         &BasecurvePoint::outputPercent);
 }
 
@@ -621,7 +621,7 @@ void SetRange(dmui::SettingDescriptor& setting, BasecurveLimits limits)
 void PrepareValueRow(dmui::SettingDescriptor& setting, const BasecurveParameters& curve, double BasecurvePoint::* member)
 {
     const auto point = SelectedPoint(curve);
-    setting.defaultValue = ResetValue(curve, point, member);
+    setting.defaultValue = ResetValue(curve, point);
     if (g_draggedValue != member) SetRange(setting, PointLimits(curve, point, member));
 }
 

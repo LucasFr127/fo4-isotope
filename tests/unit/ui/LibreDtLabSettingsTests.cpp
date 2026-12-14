@@ -501,8 +501,8 @@ void CheckCurveSelectionKeepsCurve(TestPage& page, const BasecurveParameters& st
     FO4HDR_CHECK(std::get<std::string>(page.Row("base-curve-point").binding.get()) == "3");
 }
 
-// Output's own Reset puts the selected point back on the straight line, and Input's moves it
-// back to its place, the second of four at a third of the range.
+// Output's and Input's own Resets each restore the selected point's default, whatever the other
+// holds: its place on the straight line, a third of the range for the second of four.
 void CheckValueResets(TestPage& page)
 {
     auto& curve = page.draft.toneMapperParameters.baseCurve;
@@ -515,7 +515,8 @@ void CheckValueResets(TestPage& page)
     const auto& output = page.Row("base-curve-point-output");
     FO4HDR_CHECK(input.isModified() && output.isModified());
     (void)dmui::ResetSettingToDefault(output);
-    FO4HDR_CHECK(curve.curvePoints[1].outputPercent == 40.0 && !output.isModified());
+    FO4HDR_CHECK(curve.curvePoints[1].outputPercent == 100.0 / 3.0 && !output.isModified());
+    FO4HDR_CHECK(curve.curvePoints[1].inputPercent == 40.0);
     view.prepareView(view);
     (void)dmui::ResetSettingToDefault(input);
     FO4HDR_CHECK(curve.curvePoints[1].inputPercent == 100.0 / 3.0 && !input.isModified());
