@@ -158,9 +158,11 @@ void FitPower(BasecurveSpline& spline) noexcept
     if (a == 0.0 && b != 0.0) add(-cubic.c / b);
     if (a != 0.0 && discriminant > 0.0)
     {
-        const double root = std::sqrt(discriminant);
-        add((-b - root) / (2.0 * a));
-        add((-b + root) / (2.0 * a));
+        // The stable form: b and the root add with one sign, so a nearly quadratic segment's
+        // turn keeps its digits rather than cancelling to 0.
+        const double q = -0.5 * (b + std::copysign(std::sqrt(discriminant), b));
+        add(q / a);
+        add(cubic.c / q);
     }
     std::sort(turns.begin() + 1, turns.begin() + static_cast<std::ptrdiff_t>(size));
     turns[size++] = 1.0;
