@@ -354,6 +354,8 @@ void ObservePageActivity(const dmui::PageActivity& activity) noexcept
         g_state.sessionInterfaceSettings = g_state.interfaceDraft;
     }
     g_state.menuActive = activity.kind != dmui::PageActivityKind::kDeactivated;
+    // No slider drag outlasts its page.
+    EndBasecurveCurveDrag();
 }
 
 // Keeps the developer overlay on screen only while the exposure lock is held.

@@ -424,12 +424,25 @@ void CheckCurveResets(TestPage& page, const BasecurveParameters& straight)
     return range ? range->maximum.value_or(0.0) : 0.0;
 }
 
+// Opens or folds the Curve section, as its heading does.
+void SetCurveOpen(TestPage& page, bool open)
+{
+    auto& groups = page.built.page.groups;
+    const auto found = std::ranges::find(groups, std::string_view{"base-curve-curve"}, &dmui::SettingGroup::id);
+    if (found != groups.end()) found->expanded = open;
+}
+
 // While a drag moves Output, its range stays as the drag found it, so it can't shift under the
-// pointer; the release brings it up to date.
+// pointer; the release, or a page opening or closing, which ends any drag, brings it up to
+// date. A folded section keeps its last limits until it opens.
 void CheckDragHoldsRange(TestPage& page)
 {
     auto& curve = page.draft.toneMapperParameters.baseCurve;
     auto& view = page.built.page;
+    const auto bend = [&curve, &view](double output) {
+        curve.curvePoints[2].outputPercent = output;
+        view.prepareView(view);
+    };
     curve.curvePoints = {{{0.0, 0.0}, {30.0, 30.0}, {60.0, 60.0}, {100.0, 100.0}}};
     curve.curvePointCount = 4;
     (void)page.Row("base-curve-point").binding.set(std::string{"2"});
@@ -437,12 +450,19 @@ void CheckDragHoldsRange(TestPage& page)
     const double found = Maximum(page, "base-curve-point-output");
     const auto& output = page.Row("base-curve-point-output");
     output.onEdit({found, true, false});
-    curve.curvePoints[2].outputPercent = 80.0;
-    view.prepareView(view);
+    bend(80.0);
     FO4HDR_CHECK(Maximum(page, "base-curve-point-output") == found);
     output.onEdit({found, false, true});
     view.prepareView(view);
     FO4HDR_CHECK(Maximum(page, "base-curve-point-output") != found);
+    output.onEdit({found, true, false});
+    EndBasecurveCurveDrag();
+    bend(60.0);
+    FO4HDR_CHECK(Maximum(page, "base-curve-point-output") == found);
+    SetCurveOpen(page, false);
+    bend(80.0);
+    FO4HDR_CHECK(Maximum(page, "base-curve-point-output") == found);
+    SetCurveOpen(page, true);
 }
 
 // Remove Point greys where the curve would then fall: without 22:38 this one dips between 35%
@@ -465,6 +485,19 @@ void CheckCurveSelectionKeepsCurve(TestPage& page, const BasecurveParameters& st
     FO4HDR_CHECK(std::get<std::string>(page.Row("base-curve-point").binding.get()) == "3");
 }
 
+// Reset all restores the straight line with the middle point selected, as Point's Reset does.
+void CheckResetAllSelection(TestPage& page)
+{
+    auto& curve = page.draft.toneMapperParameters.baseCurve;
+    curve.curvePoints = {{{0.0, 0.0}, {25.0, 25.0}, {50.0, 50.0}, {75.0, 75.0}, {100.0, 100.0}}};
+    curve.curvePointCount = 5;
+    (void)page.Row("base-curve-point").binding.set(std::string{"4"});
+    page.ResetAll();
+    page.built.page.prepareView(page.built.page);
+    FO4HDR_CHECK(curve.curvePointCount == 3U);
+    FO4HDR_CHECK(std::get<std::string>(page.Row("base-curve-point").binding.get()) == "2");
+}
+
 void TestBasecurveCurve()
 {
     for (const bool sdr : {false, true})
@@ -473,12 +506,14 @@ void TestBasecurveCurve()
         const auto straight = (sdr ? DefaultSdrSettings() : HdrSettings{}).toneMapperParameters.baseCurve;
         page.draft.productionAlgorithm = kinematic;
         page.draft.toneMapperParameters.baseCurve.workflow = BasecurveWorkflow::kinematic;
+        SetCurveOpen(page, true);
         CheckCurveSelection(page);
         CheckCurveEdits(page);
         CheckCurveResets(page, straight);
         page.draft.productionAlgorithm = kinematic;
         CheckDragHoldsRange(page);
         CheckCurveSelectionKeepsCurve(page, straight);
+        CheckResetAllSelection(page);
     }
 }
 

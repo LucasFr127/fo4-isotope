@@ -328,14 +328,18 @@ void AddFlimSettings(SettingsPageBuilder& page);
 // in the Look group, Cinematic DRT's HDR Headroom rows in the tone mapper's settings group,
 // then its Curve, Tone, Colors and Gamut subsections, which its workflows share, Gamut ending
 // with Kinematic's and Dynamic's Preserve Color; Workflow's switch between them follows
-// upstream's rules. Before each draw the Curve section's Point lists the curve's points and
-// Input and Output take the selected point's limits (BasecurveSettings.cpp).
+// upstream's rules. Before each draw the Curve section's Point lists the curve's points and,
+// while the section is open, Input and Output take the selected point's limits. Reset all
+// selects the middle point again, and a page opening or closing ends any slider drag
+// (BasecurveSettings.cpp).
 void GroupBasecurveWorkflows(dmui::SettingDescriptor& method, std::string key);
 void AddBasecurveWorkflow(SettingsPageBuilder& page);
 void AddBasecurveLooks(SettingsPageBuilder& page);
 void AddBasecurveHeadroom(SettingsPageBuilder& page);
 void AddBasecurveSections(SettingsPageBuilder& page);
 void PrepareBasecurveCurve(dmui::SettingsPage& view);
+void ResetBasecurveCurveSelection() noexcept;
+void EndBasecurveCurveDrag() noexcept;
 // 3DCF's Look and Look Intensity rows, then its Tone, Colors and Gamut subsections on the
 // settings panel, upstream's tabs, Gamut ending with Preserve Color (DcfSettings.cpp).
 void AddDcfLook(SettingsPageBuilder& page);

@@ -301,8 +301,7 @@ void SelectPoint(std::string_view key) noexcept
 void RestoreStraightLine(const BasecurveParameters& straight) noexcept
 {
     CopyCurve(straight, BaseCurve(Draft()));
-    g_selectedPoint = 1U;
-    g_draggedValue = nullptr;
+    ResetBasecurveCurveSelection();
     RequestSettingsCommit();
 }
 
@@ -385,7 +384,8 @@ void AddPointActions(SettingsPageBuilder& page)
 {
     const auto shown = [] { return Shows(Shown::all); };
     auto& add = page.Action({"base-curve-add-point", "Add Point",
-        "Adds a point on the curve halfway to the next point, so the picture stays the same until it moves."},
+        "Adds a point on the curve halfway to the next point, or to the previous one from the point at white, "
+        "so the picture stays the same until it moves."},
         "Add", [] {
             auto& curve = BaseCurve(Draft());
             if (const auto added = AddBasecurvePoint(curve, SelectedPoint(curve))) g_selectedPoint = *added;
@@ -500,8 +500,8 @@ void PrepareCurveRow(dmui::SettingDescriptor& setting, const BasecurveParameters
 
 }  // namespace
 
-// shortcut: the limits refit the curve some 80 times each draw while the section shows;
-// cache them by curve and point if the menu's frame time ever shows it.
+// shortcut: the limits refit the curve up to some 170 times each draw while the section is
+// open; cache them by curve and point if the menu's frame time ever shows it.
 void PrepareBasecurveCurve(dmui::SettingsPage& view)
 {
     if (!Shows(Shown::all)) return;
@@ -510,7 +510,21 @@ void PrepareBasecurveCurve(dmui::SettingsPage& view)
     // A profile switch or Revert can shorten the curve; keep the selection on a point it has.
     const auto& curve = BaseCurve(Draft());
     g_selectedPoint = SelectedPoint(curve);
+    // A folded section draws no rows; the first draw after it opens shows the last limits.
+    if (!found->expanded) return;
     for (auto& setting : found->settings) PrepareCurveRow(setting, curve);
+}
+
+void ResetBasecurveCurveSelection() noexcept
+{
+    g_selectedPoint = 1U;
+    g_draggedValue = nullptr;
+}
+
+// The host reports a drag's end only while its row draws, which a closing page stops.
+void EndBasecurveCurveDrag() noexcept
+{
+    g_draggedValue = nullptr;
 }
 
 void AddBasecurveLooks(SettingsPageBuilder& page)

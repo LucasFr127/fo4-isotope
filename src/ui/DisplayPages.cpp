@@ -1042,8 +1042,10 @@ void ResetSelectedToneMapper(const HdrSettings& defaults)
         ResetLooks(draft.productionAlgorithm, parameters, initial);
         break;
     }
-    // Bouhon BaseCurve's Workflow resets with its settings.
+    // Bouhon BaseCurve's Workflow resets with its settings, and its curve's selection with its
+    // curve, as Point's own Reset does.
     FollowBasecurveWorkflow(draft);
+    if (IsBasecurveWorkflow(draft.productionAlgorithm)) ResetBasecurveCurveSelection();
     const auto slot = WeatherResponseSlot(draft.productionAlgorithm);
     draft.sdrOperatorWeatherResponse[slot] = defaults.sdrOperatorWeatherResponse[slot];
 }
