@@ -328,8 +328,7 @@ void AddPointRow(SettingsPageBuilder& page)
     const auto straight = page.Defaults().toneMapperParameters.baseCurve;
     dmui::SettingDescriptor setting{.id = kPointRow, .label = "Point",
         .description = "The curve point that Input and Output move, numbered from black. Plus and minus add and "
-                       "remove a point and space the points evenly. Its Reset goes back to three points and "
-                       "selects point 2.",
+                       "remove a point and space the points evenly.",
         .control = dmui::ChoiceSettingControl{.options = PointOptions()}, .defaultValue = std::string{}};
     setting.binding = dmui::BindSetting(PointKey, [straight](std::string selected) {
         if (selected.empty()) RestoreStraightLine(straight);
@@ -682,14 +681,12 @@ void AddCurveSection(SettingsPageBuilder& page)
     AddPointRow(page);
     auto& input = AddPointValueRow(page, {kInputRow, "Input",
         "Scene level of the selected point, as a share of the curve's range. The points at black and white "
-        "stay at 0% and 100%. Its Reset restores the point's default input, its even place from black to "
-        "white."},
+        "stay at 0% and 100%."},
         &BasecurvePoint::inputPercent);
     input.isEnabled = InnerPointSelected;
     input.resolveFeedback = InputStops;
     (void)AddPointValueRow(page, {kOutputRow, "Output",
-        "Level the curve gives the selected point's input. It stops where the curve would start to fall. Its "
-        "Reset restores the point's default output, the straight line at its even place."},
+        "Level the curve gives the selected point's input. It stops where the curve would start to fall."},
         &BasecurvePoint::outputPercent);
 }
 
