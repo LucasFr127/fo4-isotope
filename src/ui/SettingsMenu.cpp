@@ -96,7 +96,10 @@ namespace declarative = dmui::setting_detail;
 [[nodiscard]] bool DrawGroupRow(dmui::Client& client, const declarative::EvaluatedRow& row)
 {
     if (const auto* setting = std::get_if<declarative::EvaluatedSetting>(&row))
+    {
+        if (const auto drawn = DrawOwnSettingRow(client, *setting)) return *drawn;
         return declarative::DrawSettingRow(client, *setting);
+    }
     if (const auto* action = std::get_if<declarative::EvaluatedAction>(&row))
         return declarative::DrawActionRow(client, *action);
     return true;

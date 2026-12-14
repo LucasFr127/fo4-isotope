@@ -29,7 +29,7 @@ namespace fo4hdr {
 namespace {
 
 constexpr double kPercent{0.01};
-// The gap Add Point keeps from each neighbour, upstream's 0.025, in percent.
+// The gap an added point keeps from each neighbour, upstream's 0.025, in percent.
 constexpr double kAddGapPercent{2.5};
 // A point within this of the straight line, in percent, lies on it.
 constexpr double kStraightTolerancePercent{1e-9};

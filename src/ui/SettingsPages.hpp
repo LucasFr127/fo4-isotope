@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -328,10 +329,11 @@ void AddFlimSettings(SettingsPageBuilder& page);
 // in the Look group, Cinematic DRT's HDR Headroom rows in the tone mapper's settings group,
 // then its Curve, Tone, Colors and Gamut subsections, which its workflows share, Gamut ending
 // with Kinematic's and Dynamic's Preserve Color; Workflow's switch between them follows
-// upstream's rules. Before each draw the Curve section's Point lists the curve's points and,
-// while the section is open, Input and Output take the selected point's limits. Reset all
-// selects the middle point again, and a page opening or closing ends any slider drag
-// (BasecurveSettings.cpp).
+// upstream's rules. Before each draw, while the Curve section is open, Input and Output take
+// the selected point's limits and Reset values. Reset all selects point 2 again, and a page
+// opening or closing ends any slider drag. Point's plus and minus add a point after the
+// selected one, which they then select, or remove it; false, changing nothing, where the curve
+// refuses (BasecurveSettings.cpp).
 void GroupBasecurveWorkflows(dmui::SettingDescriptor& method, std::string key);
 void AddBasecurveWorkflow(SettingsPageBuilder& page);
 void AddBasecurveLooks(SettingsPageBuilder& page);
@@ -340,6 +342,13 @@ void AddBasecurveSections(SettingsPageBuilder& page);
 void PrepareBasecurveCurve(dmui::SettingsPage& view);
 void ResetBasecurveCurveSelection() noexcept;
 void EndBasecurveCurveDrag() noexcept;
+bool PressBasecurvePointAdd() noexcept;
+bool PressBasecurvePointRemove() noexcept;
+// A row Isotope draws itself in the host's row frame, with the host's Reset: Bouhon
+// BaseCurve's Point, as number icons with plus and minus. Nullopt for any other row, which the
+// host draws (BasecurveSettings.cpp).
+[[nodiscard]] std::optional<bool> DrawOwnSettingRow(
+    dmui::Client& client, const dmui::setting_detail::EvaluatedSetting& row);
 // 3DCF's Look and Look Intensity rows, then its Tone, Colors and Gamut subsections on the
 // settings panel, upstream's tabs, Gamut ending with Preserve Color (DcfSettings.cpp).
 void AddDcfLook(SettingsPageBuilder& page);
