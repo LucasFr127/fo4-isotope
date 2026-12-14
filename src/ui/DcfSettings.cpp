@@ -56,7 +56,7 @@ constexpr std::array<DcfControl, 6> kToneControls{{
     {"3dcf-toe-power", "Toe Power", "Shape of the S-curve below its pivot. Higher values deepen shadows.",
         &DcfParameters::toePowerPercent,
         Percent(kMinimumDcfCurvePowerPercent, kMaximumDcfCurvePowerPercent, "%+.0f%%")},
-    {"3dcf-gamma", "Gamma", "Brightness of mid-tones after the curve. Higher values brighten them.",
+    {"3dcf-gamma", "Gamma", "Brightness of midtones after the curve. Higher values brighten them.",
         &DcfParameters::gammaPercent, Percent(-kMaximumDcfSignedPercent, kMaximumDcfSignedPercent, "%+.0f%%")},
 }};
 
@@ -72,7 +72,7 @@ constexpr std::array<DcfControl, 5> kColorsControls{{
         &DcfParameters::vibrancePercent,
         Percent(-kMaximumDcfVibrancePercent, kMaximumDcfVibrancePercent, "%+.0f%%")},
     {"3dcf-chromatic-boost", "Chromatic Boost",
-        "Adds color to mid-tones, a little more to blues than to yellows. 0% removes the boost.",
+        "Adds color to midtones, a little more to blues than to yellows. 0% removes the boost.",
         &DcfParameters::chromaticBoostPercent, Percent(0.0, 100.0)},
     {"3dcf-highlight-hue-rotation", "Highlight Hue Rotation",
         "Turns the hue of bright colors as they near white, positive values toward magenta. 0% leaves them "

@@ -413,7 +413,7 @@ WeatherResponseState WeatherResponseStatus(const WeatherLutResponseView& view) n
             StatusSeverity::error}};
     if (const auto* failure = ObserverFailure(view)) return {"Unavailable", *failure};
     if (view.held)
-        return {"Held", {"The game is changing its LUTs; the last verified response is held."}};
+        return {"Held", {"The game is changing its LUTs, so the last verified response is held."}};
     if (view.validatedSlots == 0)
         return {"Waiting",
             {"Waiting for a recognized vanilla LUT draw. The Fallback Grade settings apply."}};

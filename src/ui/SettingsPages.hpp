@@ -308,7 +308,7 @@ inline constexpr std::array<ChoiceEntry<DcfLook>, kDcfLookCount> kDcfLooks{{
 // Preserve Color, the final step Kinematic, Dynamic and 3DCF share.
 inline constexpr auto kPreserveColorDescription =
     "Keeps the hue of colors past the display's range and darkens them, so bright saturated lights keep their "
-    "color. Off moves them toward gray of the same brightness, which turns the brightest white.";
+    "color. When off, they move toward gray of the same brightness, which turns the brightest white.";
 
 void BuildOutputPage(SettingsPageBuilder& page);
 void BuildCompatibilityPage(SettingsPageBuilder& page);

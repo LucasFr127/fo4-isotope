@@ -149,8 +149,8 @@ void CheckWorkflowDescriptions(TestPage& page)
     FO4HDR_CHECK(description(dynamic, "base-curve-highlight-roll-off").contains("gray"));
     FO4HDR_CHECK(description(cinematicDrt, "base-curve-highlight-roll-off").contains("to white"));
     FO4HDR_CHECK(description(cinematicDrt, "base-curve-highlight-hue-sat").starts_with("How much color"));
-    FO4HDR_CHECK(description(cinematicDrt, "base-curve-saturation-boost").contains("mid-tones and muted colors"));
-    FO4HDR_CHECK(!description(kinematic, "base-curve-saturation-boost").contains("mid-tones"));
+    FO4HDR_CHECK(description(cinematicDrt, "base-curve-saturation-boost").contains("midtones and muted colors"));
+    FO4HDR_CHECK(!description(kinematic, "base-curve-saturation-boost").contains("midtones"));
 }
 
 // Cinematic DRT's HDR Headroom is greyed and shows the display's headroom while Auto HDR

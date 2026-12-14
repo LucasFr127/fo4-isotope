@@ -877,7 +877,7 @@ void AddAcesLook(SettingsPageBuilder& page)
         [](std::string) { return std::string{"contrast"}; });
     AddFixedRow(page, std::move(setting), AcesSelected);
     AddOperatorControl(page, aces2, {{"aces-look-intensity", "Look Intensity",
-        "Strength of the ACES 2.0 contrast look. 0% removes it."},
+        "Strength of the look. 0% removes it."},
         &ToneMapperParameters::acesLookIntensity,
         {kMinimumAcesLookIntensity, kMaximumAcesLookIntensity, "%.0f%%", 100.0}});
 }

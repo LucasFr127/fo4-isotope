@@ -79,7 +79,7 @@ constexpr std::array<BasecurveControl, 3> kToneControls{{
         &BasecurveParameters::highlightGainPercent,
         {-kMaximumBasecurveHighlightGainPercent, kMaximumBasecurveHighlightGainPercent, "%+.0f%%"}, Shown::all},
     {"shadow-correction", "Shadow Correction",
-        "Brightens or darkens shadows and mid-tones with a power on each color before the tone curve. "
+        "Brightens or darkens shadows and midtones with a power on each color before the tone curve. "
         "0% leaves them unchanged.",
         nullptr, &BasecurveParameters::shadowCorrectionPercent,
         {-kMaximumBasecurveShadowCorrectionPercent, kMaximumBasecurveShadowCorrectionPercent, "%+.0f%%"},
@@ -95,7 +95,7 @@ constexpr std::array<BasecurveControl, 4> kColorsControls{{
     {"saturation-boost", "Saturation Boost",
         "Raises or lowers color saturation, with an extra push on the red and blue channels. 0% leaves it "
         "unchanged.",
-        "Raises or lowers the saturation of mid-tones and muted colors, with an extra push on the red and blue "
+        "Raises or lowers the saturation of midtones and muted colors, with an extra push on the red and blue "
         "channels. 0% leaves it unchanged.",
         &BasecurveParameters::saturationBoostPercent,
         {-kMaximumBasecurveSaturationBoostPercent, kMaximumBasecurveSaturationBoostPercent, "%+.0f%%"}, Shown::all},

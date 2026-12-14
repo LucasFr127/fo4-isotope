@@ -38,7 +38,8 @@ constexpr std::array<SigmoidControl, 11> kSigmoidControls{{
         [](SigmoidParameters& p) noexcept -> double& { return p.contrast; },
         {kMinimumSigmoidContrast, kMaximumSigmoidContrast, "%.2f", 1.0, Publish::whileDragging}},
     {"skew", "Skew",
-        "Moves contrast between shadows and highlights: below 0 adds it to the shadows, above 0 to the highlights.",
+        "Moves contrast between shadows and highlights: negative values add it to the shadows, positive values to "
+        "the highlights.",
         [](SigmoidParameters& p) noexcept -> double& { return p.skew; },
         {-kMaximumSigmoidSkew, kMaximumSigmoidSkew, "%.2f", 1.0, Publish::whileDragging}},
     {"preserve-hue", "Preserve Hue", "How much of each color's hue the per-channel curve keeps. Per Channel only.",

@@ -34,7 +34,7 @@ constexpr auto kHdrHighlightExposureText = "Limit on how far highlights darken. 
             &LocalToneMappingSettings::shadowExposureEv,
             {0.0, kMaximumLocalToneMappingShadowExposureEv, "%.1f EV", 1.0, Publish::whileDragging}},
         {{"local-tone-mapping-shadow-threshold", "Shadow Threshold",
-             "How much darker than Middle Gray an area must be before it brightens. Raising it leaves "
+             "How much darker than Middle Gray an area must be before it brightens. Higher values leave "
              "soft shadows as they are."},
             &LocalToneMappingSettings::shadowThresholdEv,
             {0.0, kMaximumLocalToneMappingThresholdEv, "%.2f EV", 1.0, Publish::whileDragging}},
@@ -43,19 +43,19 @@ constexpr auto kHdrHighlightExposureText = "Limit on how far highlights darken. 
             &LocalToneMappingSettings::highlightExposureEv,
             {0.0, kMaximumLocalToneMappingHighlightExposureEv, "%.1f EV", 1.0, Publish::whileDragging}},
         {{"local-tone-mapping-highlight-threshold", "Highlight Threshold",
-             "How much brighter than Middle Gray an area must be before it darkens. Raising it leaves "
+             "How much brighter than Middle Gray an area must be before it darkens. Higher values leave "
              "soft highlights as they are."},
             &LocalToneMappingSettings::highlightThresholdEv,
             {0.0, kMaximumLocalToneMappingThresholdEv, "%.2f EV", 1.0, Publish::whileDragging}},
         {{"local-tone-mapping-middle-gray", "Middle Gray",
              "Brightness that stays as it is. Darker areas brighten and brighter ones darken, so "
-             "raising it brightens the picture."},
+             "higher values brighten the picture."},
             &LocalToneMappingSettings::middleGrayEv,
             {kMinimumLocalToneMappingMiddleGrayEv, kMaximumLocalToneMappingMiddleGrayEv, "%+.1f EV", 1.0,
                 Publish::whileDragging}},
         {{"local-tone-mapping-regional-contrast", "Regional Contrast",
              "How much contrast lamps and other small bright or dark areas keep against their "
-             "surroundings. Higher keeps more and sharpens detail slightly, but darkens the edges "
+             "surroundings. Higher values keep more and sharpen detail slightly, but darken the edges "
              "beside large bright areas such as windows."},
             &LocalToneMappingSettings::regionalContrastPercent, {0.0, 100.0, "%.0f%%", 1.0, Publish::whileDragging}},
     }};

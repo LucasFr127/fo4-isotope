@@ -22,9 +22,9 @@ using Count = unsigned long long;
 
 [[nodiscard]] const char* PersistenceStateName(SettingsPersistenceState state) noexcept
 {
-    constexpr std::array<const char*, 5> names{"unavailable", "idle", "saving", "saved", "failed"};
+    constexpr std::array<const char*, 5> names{"Unavailable", "Idle", "Saving", "Saved", "Failed"};
     const auto index = static_cast<std::size_t>(state);
-    return index < names.size() ? names[index] : "unknown";
+    return index < names.size() ? names[index] : "Unknown";
 }
 
 // A read-only row whose text the page formats each frame.

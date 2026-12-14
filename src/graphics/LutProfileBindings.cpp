@@ -93,16 +93,19 @@ StatusMessage NativeLutObserverMessage() noexcept
     constexpr std::array messages{
         std::pair{NativeLutObserverStatus::ready, StatusMessage{}},
         std::pair{NativeLutObserverStatus::unsupportedRuntime,
-            StatusMessage{"LUT identity observation is unavailable for this runtime.", warning}},
+            StatusMessage{"The vanilla LUT observer does not support this game version. "
+                "The Fallback Grade settings apply.", warning}},
         std::pair{NativeLutObserverStatus::invalidTarget,
-            StatusMessage{"Vanilla LUT boundary could not be validated; the Fallback Grade settings apply.", warning}},
+            StatusMessage{"The vanilla LUT boundary could not be validated. The Fallback Grade settings apply.",
+                warning}},
         std::pair{NativeLutObserverStatus::conflictingHook,
-            StatusMessage{"Vanilla LUT boundary is owned by another hook; the Fallback Grade settings apply.", warning}}};
+            StatusMessage{"Another hook owns the vanilla LUT boundary. The Fallback Grade settings apply.", warning}}};
     const auto status = GetNativeLutObserverStatus();
     const auto found = std::find_if(messages.begin(), messages.end(),
         [status](const auto& entry) { return entry.first == status; });
     return found == messages.end() ?
-        StatusMessage{"Vanilla LUT observer unavailable; the Fallback Grade settings apply.", warning} : found->second;
+        StatusMessage{"The vanilla LUT observer is unavailable. The Fallback Grade settings apply.", warning} :
+        found->second;
 
 }
 
@@ -114,7 +117,7 @@ void PublishImageSpaceStatus(const NativeLutObservation& native) noexcept
         std::pair{ImageSpaceObservationStatus::matched,
             StatusMessage{"ImageSpace contributors matched the vanilla LUT transfer."}},
         std::pair{ImageSpaceObservationStatus::catalogUnavailable,
-            StatusMessage{"ImageSpace record catalog unavailable; the Fallback Grade settings apply.", warning}},
+            StatusMessage{"The ImageSpace record catalog is unavailable. The Fallback Grade settings apply.", warning}},
         std::pair{ImageSpaceObservationStatus::overrideActive,
             StatusMessage{"A vanilla ImageSpace override is active; the Fallback Grade settings apply."}},
         std::pair{ImageSpaceObservationStatus::unqualifiedSource,
@@ -124,7 +127,7 @@ void PublishImageSpaceStatus(const NativeLutObservation& native) noexcept
         std::pair{ImageSpaceObservationStatus::stale,
             StatusMessage{"ImageSpace transfer is stale or changed; the Fallback Grade settings apply."}},
         std::pair{ImageSpaceObservationStatus::unavailable,
-            StatusMessage{"ImageSpace observation unavailable; the Fallback Grade settings apply.", warning}}};
+            StatusMessage{"ImageSpace observation is unavailable. The Fallback Grade settings apply.", warning}}};
     for (const auto& [status, message] : messages)
         if (native.imageSpaceStatus == status) {
             g_lutInspectorImageSpaceStatus = message;
@@ -239,7 +242,7 @@ bool UpdateLutProfileBuffer(ID3D11DeviceContext* context, ID3D11Buffer* buffer,
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
     {
-        g_lutInspectorStatus = {"LUT identities verified; response upload failed. The Fallback Grade settings apply.",
+        g_lutInspectorStatus = {"The weather response could not be uploaded. The Fallback Grade settings apply.",
             StatusSeverity::warning};
         UseFallbackGrade("Response upload failed");
         return false;
@@ -258,7 +261,7 @@ ID3D11Buffer* UploadLutProfileConstants(ID3D11DeviceContext* context, OperatorCo
     auto* buffer = g_replacements.lutProfileConstants.Get();
     if (!buffer)
     {
-        g_lutInspectorStatus = {"LUT identities verified; response buffer unavailable. The Fallback Grade settings apply.",
+        g_lutInspectorStatus = {"The weather response buffer is unavailable. The Fallback Grade settings apply.",
             StatusSeverity::warning};
         UseFallbackGrade("Response buffer is unavailable");
         return fallback;

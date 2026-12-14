@@ -101,15 +101,15 @@ struct SplitToneControl
 };
 
 constexpr std::array kSplitToneControls{
-    SplitToneControl{{"shadow-hue", "Shadow Hue", "The hue of the shadow tint."},
+    SplitToneControl{{"shadow-hue", "Shadow Hue", "Hue of the shadow tint."},
         &SplitToneSettings::shadowHueDegrees, kHueDegrees},
     SplitToneControl{{"shadow-strength", "Shadow Strength",
-        "Tints the shadows. 0% leaves them unchanged."},
+        "Strength of the shadow tint. 0% removes it."},
         &SplitToneSettings::shadowStrengthPercent, kColorPercent},
-    SplitToneControl{{"highlight-hue", "Highlight Hue", "The hue of the highlight tint."},
+    SplitToneControl{{"highlight-hue", "Highlight Hue", "Hue of the highlight tint."},
         &SplitToneSettings::highlightHueDegrees, kHueDegrees},
     SplitToneControl{{"highlight-strength", "Highlight Strength",
-        "Tints the highlights. 0% leaves them unchanged."},
+        "Strength of the highlight tint. 0% removes it."},
         &SplitToneSettings::highlightStrengthPercent, kColorPercent}};
 
 constexpr std::array kBloomControls{
