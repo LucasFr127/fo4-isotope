@@ -34,7 +34,7 @@ constexpr SliderRange kRotationRange{
     -kMaximumSigmoidRotationDegrees, kMaximumSigmoidRotationDegrees, "%+.1f deg", 1.0, Publish::whileDragging};
 
 constexpr std::array<SigmoidControl, 11> kSigmoidControls{{
-    {"contrast", "Contrast", "Slope of the curve around middle gray.",
+    {"contrast", "Curve Contrast", "Slope of the curve around middle gray.",
         [](SigmoidParameters& p) noexcept -> double& { return p.contrast; },
         {kMinimumSigmoidContrast, kMaximumSigmoidContrast, "%.2f", 1.0, Publish::whileDragging}},
     {"skew", "Skew",
