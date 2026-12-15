@@ -76,7 +76,7 @@ void CheckFreeRows(const TestPage& page, const Ids& ids)
     return std::ranges::find(rows, id) != rows.end();
 }
 
-// The Curve section, folded as upstream hides its node sliders: the graph, Point, whose icons
+// The Curve section, open as upstream always shows its graph: the graph, Point, whose icons
 // carry plus and minus in place of Add Point and Remove Point rows, then Input and Output with
 // free sliders and Resets of their own.
 void CheckCurveRows(const TestPage& page)
@@ -84,7 +84,7 @@ void CheckCurveRows(const TestPage& page)
     const auto inputs = Prefixed("base-curve-", {"point-input", "point-output"});
     FO4HDR_CHECK(page.RowIds("base-curve-curve") == Prefixed("base-curve-", {"graph", "point", "point-input",
         "point-output"}));
-    FO4HDR_CHECK(!page.Group("base-curve-curve").expanded);
+    FO4HDR_CHECK(page.Group("base-curve-curve").expanded);
     CheckFreeRows(page, inputs);
     FO4HDR_CHECK(page.Group("base-curve-curve").actionRows.empty());
     for (const auto& id : inputs) FO4HDR_CHECK(page.Row(id).showReset);

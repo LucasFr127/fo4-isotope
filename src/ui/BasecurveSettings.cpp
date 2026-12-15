@@ -644,17 +644,22 @@ void DrawCurveLine(const GraphBox& box, const BasecurveSpline& spline)
     dmui::ui::WindowDrawList().AddPolyline(line, dmui::ui::GetColorU32(&DMUI_ThemeColors::accent, 1.0F), false, 2.0F);
 }
 
-// The curve read-only on linear axes, upstream's default view: the straight line, the curve
-// and its points, the selected one in the accent color.
+// The curve on linear axes, upstream's default view. Square, so the straight line runs at 45
+// degrees; centered on the whole row, whose value area stops short of the Reset column and the
+// two cell paddings before it; small enough that Point, Input and Output stay in view under it.
 void DrawCurveGraph()
 {
     namespace ui = dmui::ui;
     const auto& curve = BaseCurve(Draft());
     const auto spline = FitBasecurveSpline(curve);
-    if (!spline) return;
-    const float width = ui::GetContentRegionAvail().x;
-    const GraphBox box{ui::GetCursorScreenPos(), {width, std::min(width * 0.5F, ui::GetFontSize() * 10.0F)}};
-    ui::Dummy(box.size);
+    const auto style = CurrentSettingsFrame().client->GetStyleMetrics();
+    if (!spline || !style) return;
+    const auto available = ui::GetContentRegionAvail().x;
+    const float margin = ResetButtonWidth() + 2.0F * style->cellPadding.x;
+    const float side = std::max(available - margin, 0.0F) / 3.0F;
+    const auto start = ui::GetCursorScreenPos();
+    const GraphBox box{{start.x + (available + margin - side) * 0.5F, start.y}, {side, side}};
+    ui::Dummy({available, side});
     const auto list = ui::WindowDrawList();
     const auto muted = ui::GetColorU32(&DMUI_ThemeColors::muted, 0.6F);
     list.AddRect(box.origin, {box.origin.x + box.size.x, box.origin.y + box.size.y}, muted);
@@ -670,11 +675,11 @@ void DrawCurveGraph()
     }
 }
 
-// Curve, before Tone: the graph, Point with its plus and minus, Input and Output. Upstream
-// hides its node sliders until asked, so the section starts folded.
+// Curve, before Tone: the graph, Point with its plus and minus, Input and Output. Open at first,
+// as upstream always shows its graph.
 void AddCurveSection(SettingsPageBuilder& page)
 {
-    page.Subsection("base-curve-curve", "Curve", false);
+    page.Subsection("base-curve-curve", "Curve");
     auto& graph = page.Value({"base-curve-graph", "Graph"}, DrawCurveGraph);
     graph.presentation = {dmui::RowPresentation::LabelMode::kHidden, dmui::RowPresentation::Layout::kFullSpan};
     graph.isVisible = [] { return Shows(Shown::all); };
