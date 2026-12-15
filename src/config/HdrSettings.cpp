@@ -957,8 +957,6 @@ HdrSettings DefaultSdrSettings() noexcept
     settings.toneMapperParameters = kDefaultSdrToneMapperParameters;
     settings.localToneMapping.highlightThresholdEv = 1.75;
     settings.weatherGradeResponse.enabled = false;
-    settings.weatherGradeResponse.luminance.gain = 0.60;
-    settings.weatherGradeResponse.color.gain = 0.75;
     settings.bloomStrengthPercent = 100.0;
     settings.sdrOperatorWeatherResponse.fill(true);
     return settings;

@@ -53,10 +53,10 @@ struct WeatherGradeChannel
 struct WeatherGradeResponseSettings
 {
     bool enabled{true};
-    WeatherGradeChannel luminance{100.0, 1.0, 0.0, 100.0,
+    WeatherGradeChannel luminance{100.0, 0.60, 0.0, 100.0,
         105.853889,
         {-21.104094, -82.698734, 80.839967, -66.328886}};
-    WeatherGradeChannel color{100.0, 1.0, 0.0, 100.0,
+    WeatherGradeChannel color{100.0, 0.75, 0.0, 100.0,
         118.057618,
         {-19.199377, -57.753864, 11.932621, -84.208685}};
     bool operator==(const WeatherGradeResponseSettings&) const = default;

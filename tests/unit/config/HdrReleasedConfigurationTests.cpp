@@ -32,10 +32,11 @@ using RepairCounts = decltype(ConfigurationRepairs{}.counts);
 // the first seven SDR tone mappers' own, and both Algorithm keys, now under
 // [GlobalToneMapping] and [SdrGlobalToneMapping].
 constexpr std::uint32_t kRenamedIn132{4 + 46 + 4 + 7 + 2};
-// 1.3.x wrote AgX's Contrast, Bloom Strength and both Fallback Grade keys in HDR, and SDR's
-// Vanilla, ACES 2.0 Look Intensity, AgX Middle Gray and Contrast, GT7 Shoulder Start, both
-// Fallback Grade keys and both Response Amounts; their defaults have changed since.
-constexpr std::uint32_t kUpdatedIn13x{13};
+// 1.3.x wrote AgX's Contrast, Bloom Strength, both Fallback Grade keys and both Response
+// Amounts in HDR, and SDR's Vanilla, ACES 2.0 Look Intensity, AgX Middle Gray and Contrast, GT7
+// Shoulder Start, both Fallback Grade keys and both Response Amounts; their defaults have
+// changed since.
+constexpr std::uint32_t kUpdatedIn13x{15};
 
 // The INIs that 1.3.0 to 1.4.1 wrote hold only defaults, so each upgrades to an empty file;
 // 1.3.0 and 1.3.1 also shipped the former Fallback Grade names in both profiles.
@@ -47,12 +48,12 @@ void CheckReleasedFiles()
     FO4HDR_CHECK(shipped.value.sdrSettings == DefaultSdrSettings());
     FO4HDR_CHECK(ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.3.2.ini")).repairs.counts ==
         Repairs(kRenamedIn132, kUpdatedIn13x));
-    // 1.4.0 and 1.4.1 wrote the same defaults: SDR OpenDRT's 21 fitted values and seven of
+    // 1.4.0 and 1.4.1 wrote the same defaults: SDR OpenDRT's 21 fitted values and nine of
     // those above. They still wrote [ToneMapper], [SdrToneMapper] and [Performance].
     const auto released = ReadText("tests/unit/config/FO4Isotope-1.4.1.ini");
     const auto upgraded = ParsePluginConfiguration(released);
     FO4HDR_CHECK(upgraded.valid && upgraded.text.empty());
-    FO4HDR_CHECK(upgraded.repairs.counts == Repairs(3, 28));
+    FO4HDR_CHECK(upgraded.repairs.counts == Repairs(3, 30));
     FO4HDR_CHECK(upgraded.previousText == released);
     FO4HDR_CHECK(static_cast<const HdrSettings&>(upgraded.value) == HdrSettings{});
     FO4HDR_CHECK(upgraded.value.sdrSettings == DefaultSdrSettings());
@@ -88,13 +89,13 @@ void CheckChangedReleasedFiles()
     const auto mistyped =
         ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.4.1.ini") + "[SdrOpenDRT]\r\nContrast=1.8x\r\n");
     FO4HDR_CHECK(RepairCount(mistyped, defaulted) == 1);
-    FO4HDR_CHECK(RepairCount(mistyped, updated) == 28 - 3);
+    FO4HDR_CHECK(RepairCount(mistyped, updated) == 30 - 3);
     FO4HDR_CHECK(mistyped.text == "[SdrOpenDRT]\r\nMiddleGrayNits=10.3\r\nShadowToe=0.003\r\n");
 
     // Contrast set beside SDR OpenDRT's old Middle Gray and Shadow Toe keeps both.
     const auto tuned =
         ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.4.1.ini") + "[SdrOpenDRT]\r\nContrast=1.8\r\n");
-    FO4HDR_CHECK(tuned.repairs.counts == Repairs(3, 28 - 3));
+    FO4HDR_CHECK(tuned.repairs.counts == Repairs(3, 30 - 3));
     FO4HDR_CHECK(tuned.text == "[SdrOpenDRT]\r\nMiddleGrayNits=10.3\r\nContrast=1.8\r\nShadowToe=0.003\r\n");
 
     // The next launch reads the file the update wrote and finds nothing to change.

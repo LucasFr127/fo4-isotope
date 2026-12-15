@@ -170,6 +170,7 @@ void TestWeatherResponseHold()
 void TestWeatherGradeResponse()
 {
     WeatherGradeResponseSettings settings{};
+    settings.luminance.gain = settings.color.gain = 1.0;
     constexpr ResolvedLutGrade fallback{67.0, 82.0};
     constexpr WeatherGradeFeatures features{0.75, 0.6, 0.35, 0.25};
     const auto result = EvaluateWeatherGradeResponse(settings, features, fallback);

@@ -469,7 +469,7 @@ PersistenceFixture CreatePersistenceFixture()
     settings.fallbackGradeLuminancePercent = 60.0;
     settings.fallbackGradeColorPercent = 30.0;
     settings.weatherGradeResponse.luminance.base = 85.0;
-    settings.weatherGradeResponse.color.gain = 0.75;
+    settings.weatherGradeResponse.color.gain = 0.5;
     settings.toneMapperParameters = {
         .acesLookIntensity = 0.4,
         .agxMiddleGrayEv = 0.25,

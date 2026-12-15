@@ -14,6 +14,7 @@ inline constexpr ReleasedDefault kReleasedDefaults[]{
     {"AgX", "Contrast", "2.7"},
     {"Effects", "FallbackGradeLuminance", "67"}, {"Effects", "FallbackGradeColor", "67"},
     {"Effects", "BloomStrength", "50"},
+    {"WeatherLutResponse", "LuminanceGain", "1"}, {"WeatherLutResponse", "ColorGain", "1"},
     {"SdrGlobalToneMapping", "Algorithm", "Vanilla"},
     {"SdrACES2", "LookIntensity", "0.44"}, {"SdrACES2", "LookIntensity", "0.45"},
     {"SdrAgX", "MiddleGrayOffsetEV", "-0.39"}, {"SdrAgX", "Contrast", "2.7"},
