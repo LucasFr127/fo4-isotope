@@ -695,9 +695,10 @@ void DrawGraphPoints(const GraphBox& box, const BasecurveParameters& curve)
 
 // The curve on linear axes, upstream's default view. Square, so the straight line runs at 45
 // degrees, and sized in lines of text, as the menu's rows are, so a wide panel doesn't enlarge
-// it. Centered on the whole row, whose value area stops short of the Reset column and the two
-// cell paddings before it. The ring's reach above and below keeps an end point's ring off the
-// rows around it.
+// it. Centered on the panel: the host's full-span row starts a cell padding in from the panel's
+// left but runs to its right edge, and its value area stops short of the Reset column and the
+// two cell paddings before it. The ring's reach above and below keeps an end point's ring off
+// the rows around it.
 void DrawCurveGraph()
 {
     namespace ui = dmui::ui;
@@ -710,7 +711,8 @@ void DrawCurveGraph()
     const float side = std::min(ui::GetFontSize() * kGraphSide, std::max(available - margin, 0.0F));
     const float reach = GraphRingReach();
     const auto start = ui::GetCursorScreenPos();
-    const GraphBox box{{start.x + (available + margin - side) * 0.5F, start.y + reach}, {side, side}};
+    const float center = start.x + (available + margin - style->cellPadding.x) * 0.5F;
+    const GraphBox box{{center - side * 0.5F, start.y + reach}, {side, side}};
     ui::Dummy({available, side + 2.0F * reach});
     const auto list = ui::WindowDrawList();
     const auto muted = ui::GetColorU32(&DMUI_ThemeColors::muted, 0.6F);
