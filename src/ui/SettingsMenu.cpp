@@ -48,7 +48,7 @@ std::optional<DMUI_PageHandle> g_exposureOverlay;
 // Callbacks cannot be unregistered, so the client lives for the process.
 dmui::Client& Client() noexcept
 {
-    static dmui::Client client{"fo4isotope", "Isotope", {1, 4}, "atom"};
+    static dmui::Client client{"fo4isotope", "Isotope", {1, 5}, "atom"};
     return client;
 }
 
