@@ -619,6 +619,10 @@ void DrawPointIcons(dmui::Client& client)
 }
 
 constexpr std::size_t kGraphSamples{96};
+// In font sizes.
+constexpr float kGraphSide{10.0F};
+constexpr float kGraphDotRadius{0.22F};
+constexpr float kGraphRingRadius{0.44F};
 
 // The graph's box on screen: the curve's input across and its output up, 0% to 100%.
 struct GraphBox
@@ -644,9 +648,56 @@ void DrawCurveLine(const GraphBox& box, const BasecurveSpline& spline)
     dmui::ui::WindowDrawList().AddPolyline(line, dmui::ui::GetColorU32(&DMUI_ThemeColors::accent, 1.0F), false, 2.0F);
 }
 
+[[nodiscard]] float GraphRingReach() noexcept
+{
+    return dmui::ui::GetFontSize() * (kGraphRingRadius + kIconStroke);
+}
+
+// A point's number goes at the upper left of its dot, which a rising curve leaves clear; held
+// inside the box, the end points' numbers move beside them.
+void DrawPointNumber(const GraphBox& box, std::size_t point, dmui::ui::Vec2 at, dmui::ui::Color32 color)
+{
+    namespace ui = dmui::ui;
+    const char* text = kPointIcons[point].text;
+    const auto measured = ui::CalcTextSize(text);
+    const ui::Vec2 size{measured.x * kIconNumberScale, measured.y * kIconNumberScale};
+    const float gap = GraphRingReach();
+    const float inset = ui::GetFontSize() * kIconStroke;
+    // Not std::clamp: a box narrower than the number gives bounds out of order.
+    const auto inside = [inset](float value, float low, float high) {
+        return std::max(std::min(value, high - inset), low + inset);
+    };
+    const float x = inside(at.x - gap - size.x, box.origin.x, box.origin.x + box.size.x - size.x);
+    const float y = inside(at.y - gap - size.y, box.origin.y, box.origin.y + box.size.y - size.y);
+    // Rounded, as the host cuts a text position down to whole pixels.
+    ui::WindowDrawList().AddText({std::round(x), std::round(y)}, color, text, ui::GetFontSize() * kIconNumberScale);
+}
+
+// The selected point is marked as its icon in the Point row is, so a number there finds its
+// dot here.
+void DrawGraphPoints(const GraphBox& box, const BasecurveParameters& curve)
+{
+    namespace ui = dmui::ui;
+    const auto list = ui::WindowDrawList();
+    const float font = ui::GetFontSize();
+    const auto selected = SelectedPoint(curve);
+    const auto accent = ui::GetColorU32(&DMUI_ThemeColors::accent, 1.0F);
+    for (std::size_t point = 0; point < curve.curvePointCount; ++point)
+    {
+        const auto& value = curve.curvePoints[point];
+        const auto at = box.At(value.inputPercent, value.outputPercent);
+        const bool chosen = point == selected;
+        list.AddCircleFilled(at, font * kGraphDotRadius, chosen ? accent : ui::GetColorU32(&DMUI_ThemeColors::muted, 0.6F));
+        if (chosen) list.AddCircle(at, font * kGraphRingRadius, accent, 0U, font * kIconStroke);
+        DrawPointNumber(box, point, at, chosen ? accent : ui::GetColorU32(&DMUI_ThemeColors::muted, 1.0F));
+    }
+}
+
 // The curve on linear axes, upstream's default view. Square, so the straight line runs at 45
-// degrees; centered on the whole row, whose value area stops short of the Reset column and the
-// two cell paddings before it; small enough that Point, Input and Output stay in view under it.
+// degrees, and sized in lines of text, as the menu's rows are, so a wide panel doesn't enlarge
+// it. Centered on the whole row, whose value area stops short of the Reset column and the two
+// cell paddings before it. The ring's reach above and below keeps an end point's ring off the
+// rows around it.
 void DrawCurveGraph()
 {
     namespace ui = dmui::ui;
@@ -656,23 +707,17 @@ void DrawCurveGraph()
     if (!spline || !style) return;
     const auto available = ui::GetContentRegionAvail().x;
     const float margin = ResetButtonWidth() + 2.0F * style->cellPadding.x;
-    const float side = std::max(available - margin, 0.0F) / 3.0F;
+    const float side = std::min(ui::GetFontSize() * kGraphSide, std::max(available - margin, 0.0F));
+    const float reach = GraphRingReach();
     const auto start = ui::GetCursorScreenPos();
-    const GraphBox box{{start.x + (available + margin - side) * 0.5F, start.y}, {side, side}};
-    ui::Dummy({available, side});
+    const GraphBox box{{start.x + (available + margin - side) * 0.5F, start.y + reach}, {side, side}};
+    ui::Dummy({available, side + 2.0F * reach});
     const auto list = ui::WindowDrawList();
     const auto muted = ui::GetColorU32(&DMUI_ThemeColors::muted, 0.6F);
     list.AddRect(box.origin, {box.origin.x + box.size.x, box.origin.y + box.size.y}, muted);
     list.AddLine(box.At(0.0, 0.0), box.At(100.0, 100.0), muted);
     DrawCurveLine(box, *spline);
-    const auto selected = SelectedPoint(curve);
-    const float radius = ui::GetFontSize() * 0.22F;
-    for (std::size_t point = 0; point < curve.curvePointCount; ++point)
-    {
-        const auto& value = curve.curvePoints[point];
-        const auto color = point == selected ? ui::GetColorU32(&DMUI_ThemeColors::accent, 1.0F) : muted;
-        list.AddCircleFilled(box.At(value.inputPercent, value.outputPercent), radius, color);
-    }
+    DrawGraphPoints(box, curve);
 }
 
 // Curve, before Tone: the graph, Point with its plus and minus, Input and Output. Open at first,
