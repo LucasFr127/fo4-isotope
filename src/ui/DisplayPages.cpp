@@ -1127,9 +1127,9 @@ void BuildCompatibilityPage(SettingsPageBuilder& page)
     page.Status();
     page.Group("community-shaders", "Community Shaders", "plugs-connected");
     AddInterfaceSwitch(page, {{"hosted-presentation", "Hosted Presentation",
-        "Makes Community Shaders the host, for compatibility with its display features. "
-        "Isotope keeps its tone mapping and color settings. For HDR, also turn on HDR in "
-        "Community Shaders. Applies after a restart."},
+        "Lets Community Shaders' Upscaling and Frame Generation run beside Isotope. Isotope "
+        "keeps its tone mapping and color settings. HDR works with this on or off. For HDR "
+        "with this on, also turn on HDR in Community Shaders. Applies after a restart."},
         &HdrInterfaceSettings::hostedPresentation, false, &HostedSwitchStatus});
 }
 
