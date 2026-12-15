@@ -3,7 +3,8 @@
 // Upstream: NVIDIAGameWorks/dxvk-remix@7a96c4d300859651656444a0f3d5650a7076a909/src/dxvk/shaders/rtx/pass/local_tonemap/final_combine.comp.slang, MIT.
 // Modification: the guided upsampling's local linear model is fitted once per base
 // texel, in log2 of the scene luminance, with a larger epsilon that keeps detail; the tone map
-// interpolates (a, b), He's fast guided filter. See THIRD_PARTY_NOTICES.md for the MIT text.
+// interpolates (a, b), He's fast guided filter. Coefficients past a base smaller than them
+// repeat its edge. See THIRD_PARTY_NOTICES.md for the MIT text.
 #include "LocalToneMapping.hlsli"
 
 Texture2D<float4> Fo4HdrLogGain : register(t0);
@@ -17,7 +18,11 @@ void main(uint3 id : SV_DispatchThreadID)
     Fo4HdrCoefficients.GetDimensions(width, height);
     if (id.x >= width || id.y >= height)
         return;
-    const int2 maximum = int2(width, height) - 1;
+    uint baseWidth, baseHeight;
+    Fo4HdrBaseLuminance.GetDimensions(baseWidth, baseHeight);
+    const int2 maximum = int2(baseWidth, baseHeight) - 1;
+    // A texel past the base takes the fit of the base's edge texel.
+    const int2 centre = min(int2(id.xy), maximum);
     float weightSum = 0.0f;
     float meanGuide = 0.0f;
     float meanGain = 0.0f;
@@ -29,7 +34,7 @@ void main(uint3 id : SV_DispatchThreadID)
         [unroll]
         for (int dx = -1; dx <= 1; ++dx)
         {
-            const int3 texel = int3(clamp(int2(id.xy) + int2(dx, dy), 0, maximum), 0);
+            const int3 texel = int3(clamp(centre + int2(dx, dy), 0, maximum), 0);
             const float weight = exp(-0.5f * float(dx * dx + dy * dy) / (0.7f * 0.7f));
             const float guide = log2(max(Fo4HdrBaseLuminance.Load(texel).x, Fo4HdrLocalToneMappingLogFloor));
             const float gain = Fo4HdrLogGain.Load(texel).x;

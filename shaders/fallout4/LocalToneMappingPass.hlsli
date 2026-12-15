@@ -28,6 +28,9 @@ cbuffer Fo4HdrLocalToneMappingConstants : register(b0)
     // part of it, and the exponent on RTX Remix's local contrast boost.
     float Fo4HdrLocalToneMappingRegionalShare;
     float Fo4HdrLocalToneMappingContrastBoost;
+    // The pixels the tone map draws from the scene's top-left corner: the whole scene, or the
+    // render size under dynamic resolution.
+    uint2 Fo4HdrLocalToneMappingRegion;
 }
 
 // The tone map's own constants, bound at b2 as the game's tone map reads them.

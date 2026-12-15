@@ -41,8 +41,8 @@ float GameExposure()
 
 // The guide of the block of pixels at a base texel. Every scene and tag read is issued
 // before any is used, with selects in place of branches: a tag read that waited on its scene
-// read made the pass several times slower on high-latency GPUs. Reads past the scene's edge
-// return zero and are not counted.
+// read made the pass several times slower on high-latency GPUs. Pixels past the drawn
+// region are not counted: under dynamic resolution the scene holds stale pixels there.
 float BlockBase(uint2 texel)
 {
     uint width, height, tagWidth, tagHeight;
@@ -63,7 +63,8 @@ float BlockBase(uint2 texel)
                 uint2(tagWidth, tagHeight) - 1u);
             const float luminance = Fo4HdrLocalToneMappingLuminance(Fo4HdrScene.Load(int3(pixel, 0)).rgb);
             const bool tagged = Fo4HdrLocalToneMappingTagged(Fo4HdrSceneTag.Load(int3(tagPixel, 0)).w);
-            const bool counted = pixel.x < width && pixel.y < height && Fo4HdrLocalToneMappingFinite(luminance);
+            const bool counted =
+                all(pixel < Fo4HdrLocalToneMappingRegion) && Fo4HdrLocalToneMappingFinite(luminance);
             const float value = counted ? max(luminance, 0.0f) : 0.0f;
             const float exposed = counted && !tagged ? 1.0f : 0.0f;
             const float kept = counted && tagged ? 1.0f : 0.0f;

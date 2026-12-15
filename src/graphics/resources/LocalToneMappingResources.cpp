@@ -48,7 +48,7 @@ using Microsoft::WRL::ComPtr;
 [[nodiscard]] bool CreateImages(LocalToneMappingResources& resources) noexcept
 {
     auto* device = resources.device.Get();
-    const auto base = Divided(resources.scene, resources.block);
+    const auto base = Divided(resources.region, resources.block);
     const auto tiles = Divided(base, kLocalToneMappingTileTexels);
     constexpr auto levels = kLocalToneMappingMaximumLevels + 1U;
     resources.exposures.resize(levels);
@@ -69,9 +69,11 @@ using Microsoft::WRL::ComPtr;
     const auto atBase = [&](DXGI_FORMAT format, LocalToneMappingImage& image) {
         return CreateImage(device, base, format, image);
     };
+    // The tone map places a pixel in blocks over the whole scene, so the coefficients cover it.
     return atBase(DXGI_FORMAT_R32_FLOAT, resources.base) &&
         atBase(DXGI_FORMAT_R32_FLOAT, resources.logGain) &&
-        atBase(DXGI_FORMAT_R32G32_FLOAT, resources.coefficients) &&
+        CreateImage(device, Divided(resources.scene, resources.block), DXGI_FORMAT_R32G32_FLOAT,
+            resources.coefficients) &&
         CreateImage(device, {kLocalToneMappingBins, 2U}, DXGI_FORMAT_R32_UINT, resources.statistics) &&
         CreateImage(device, tiles, DXGI_FORMAT_R32_UINT, resources.tiles) &&
         CreateImage(device, {tiles[0], tiles[1] + 1U}, DXGI_FORMAT_R32_FLOAT, resources.brackets);
@@ -131,12 +133,13 @@ void Name(ID3D11DeviceChild* object, const char (&name)[Size]) noexcept
     (void)object->SetPrivateData(WKPDID_D3DDebugObjectName, static_cast<UINT>(Size - 1), name);
 }
 
-[[nodiscard]] bool Create(ID3D11Device* device, LocalToneMappingExtent scene) noexcept
+[[nodiscard]] bool Create(ID3D11Device* device, LocalToneMappingExtent scene, LocalToneMappingExtent region) noexcept
 {
     LocalToneMappingResources candidate;
     candidate.device = device;
     candidate.scene = scene;
-    candidate.block = LocalToneMappingBlock(scene[1]);
+    candidate.region = region;
+    candidate.block = LocalToneMappingBlock(region[1]);
     if (!CreateImages(candidate) || !CreatePipeline(candidate)) return false;
     Name(candidate.base.texture.Get(), "FO4Isotope Local Tone Mapping base");
     Name(candidate.coefficients.texture.Get(), "FO4Isotope Local Tone Mapping coefficients");
@@ -150,6 +153,24 @@ void Name(ID3D11DeviceChild* object, const char (&name)[Size]) noexcept
     const std::array wanted{
         device != nullptr, LocalToneMappingActive(active.localToneMapping), scene[0] != 0U, scene[1] != 0U};
     return AllOf(wanted);
+}
+
+// The region the tone map last drew while it fits the scene, otherwise the whole scene.
+[[nodiscard]] LocalToneMappingExtent WantedRegion(LocalToneMappingExtent scene) noexcept
+{
+    const auto& requested = g_localToneMapping.requested;
+    const std::array fits{requested[0] != 0U, requested[1] != 0U, requested[0] <= scene[0], requested[1] <= scene[1]};
+    return AllOf(fits) ? requested : scene;
+}
+
+[[nodiscard]] bool Refused(LocalToneMappingExtent scene, LocalToneMappingExtent region) noexcept
+{
+    return scene == g_localToneMapping.failed && region == g_localToneMapping.failedRegion;
+}
+
+[[nodiscard]] bool Sized(ID3D11Device* device, LocalToneMappingExtent scene, LocalToneMappingExtent region) noexcept
+{
+    return LocalToneMappingResourcesMatch(device, scene) && g_localToneMapping.region == region;
 }
 } // namespace
 
@@ -180,13 +201,19 @@ void CommitLocalToneMappingAtEndPresent(
         ResetLocalToneMappingResources();
         return;
     }
-    const bool refused = scene == resources.failed;
+    const auto region = WantedRegion(scene);
+    const bool refused = Refused(scene, region);
     if (resources.statusFrame != frame)
         g_localToneMappingStatus = refused ? kLocalToneMappingFailedStatus : kLocalToneMappingWaitingStatus;
-    if (refused || LocalToneMappingResourcesMatch(device, scene)) return;
-    if (Create(device, scene)) return;
-    ResetLocalToneMappingResources();
+    if (refused || Sized(device, scene, region)) return;
+    const bool created = Create(device, scene, region);
+    if (!created) ResetLocalToneMappingResources();
+    // The request outlives the images it sized, so the next commit does not fall back to the
+    // whole scene and trade the images back and forth every frame.
+    g_localToneMapping.requested = region;
+    if (created) return;
     g_localToneMapping.failed = scene;
+    g_localToneMapping.failedRegion = region;
     g_localToneMappingStatus = kLocalToneMappingFailedStatus;
 }
 

@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <span>
 #include <string_view>
 #include <vector>
 
@@ -288,13 +289,14 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
     }
 };
 
-// The model's base of the hooked draw's 8x1 scene.
-[[nodiscard]] LocalToneMappingPlane DrawBase()
+// The model's base of the hooked draw's 8x1 scene, or of the columns a narrower draw covers.
+[[nodiscard]] LocalToneMappingPlane DrawBase(unsigned width = kWidth)
 {
     std::vector<LocalToneMappingInputPixel> pixels;
-    for (const auto& pixel : kDrawScene) pixels.push_back({pixel.red, pixel.green, pixel.blue, 1.0});
+    for (const auto& pixel : std::span(kDrawScene).first(width))
+        pixels.push_back({pixel.red, pixel.green, pixel.blue, 1.0});
     const auto block = static_cast<int>(fo4hdr::LocalToneMappingBlock(kHeight));
-    return LocalToneMappingBase({pixels, {kWidth, kHeight}, block}, GameExposure(1.0F));
+    return LocalToneMappingBase({pixels, {static_cast<int>(width), kHeight}, block}, GameExposure(1.0F));
 }
 
 // The gain a fit (a, b) gives a base texel.
@@ -305,11 +307,11 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
 
 // The gain the model's fit gives each base texel of the hooked draw's scene, at a reach, with
 // the share of each pull-down the active HDR display keeps, or SDR keeps, and at mid grey
-// `midGreyEv` stops from 0.18.
+// `midGreyEv` stops from 0.18, over the draw's first `width` columns.
 [[nodiscard]] std::vector<double> DrawGains(
-    const LocalToneMappingBrackets& reach, bool sdrMode = false, double midGreyEv = 0.0)
+    const LocalToneMappingBrackets& reach, bool sdrMode = false, double midGreyEv = 0.0, unsigned width = kWidth)
 {
-    const auto base = DrawBase();
+    const auto base = DrawBase(width);
     auto settings = kDrawSettings;
     settings.highlightWeight = fo4hdr::LocalToneMappingHighlightWeight(sdrMode, g_activeSettings.displayPeakNits);
     settings.middleGrayEv = midGreyEv;
@@ -321,10 +323,11 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
     return gains;
 }
 
-// The coefficients of the frame's draw against the model's gains for its scene.
-void CheckDrawCoefficients(LocalToneMappingDrawFixture& fixture, const std::vector<double>& expected)
+// The coefficients of the frame's draw against the model's gains for its first `width` columns.
+void CheckDrawCoefficients(
+    LocalToneMappingDrawFixture& fixture, const std::vector<double>& expected, unsigned width = kWidth)
 {
-    const auto base = DrawBase();
+    const auto base = DrawBase(width);
     const Extent size{static_cast<UINT>(base.width), static_cast<UINT>(base.height)};
     const auto fit = ReadTexels<std::array<float, 2>>(
         *fixture.device.context.Get(), g_localToneMapping.coefficients.texture.Get(), size);
@@ -383,8 +386,8 @@ void CheckReachRestart(LocalToneMappingDrawFixture& fixture, double measuredHigh
     FO4HDR_WARP_CHECK(followed.highlight > 0.0F && followed.highlight < measuredHighlight - 1.0e-3);
 }
 
-// A scene of another size, a viewport short of the screen and the developer exposure lock
-// each leave the draw without the stage, with their status.
+// A scene of another size, a viewport away from the screen's top-left corner and the developer
+// exposure lock each leave the draw without the stage, with their status.
 void CheckPausedDraws(LocalToneMappingDrawFixture& fixture, Device& device)
 {
     fixture.NextFrame();
@@ -397,9 +400,10 @@ void CheckPausedDraws(LocalToneMappingDrawFixture& fixture, Device& device)
     D3D11_VIEWPORT screen{};
     UINT viewports = 1;
     device.context->RSGetViewports(&viewports, &screen);
-    auto half = screen;
-    half.Width /= 2.0F;
-    device.context->RSSetViewports(1, &half);
+    auto shifted = screen;
+    shifted.TopLeftX = 1.0F;
+    shifted.Width -= 1.0F;
+    device.context->RSSetViewports(1, &shifted);
     FO4HDR_WARP_CHECK(fixture.DrawUnbound() && StatusIs(kResolution));
     device.context->RSSetViewports(1, &screen);
 
@@ -521,6 +525,57 @@ void VerifyLocalToneMappingSdrDraw(Device& device)
     SetSdrModeActive(false);
 }
 
+// Under dynamic resolution the tone map draws a region from the screen's top-left corner, here
+// its left half. That draw asks Present for images of the region and runs the stage on the next
+// frame from the region's pixels alone, leaving out the brighter ones past it; the
+// coefficients past the region repeat its edge. A full-screen draw then asks for the screen again.
+void VerifyLocalToneMappingReducedRegion(Device& device)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    fixture.Commit();
+    fixture.BindToneMap();
+    fixture.BindSentinels();
+    D3D11_VIEWPORT screen{};
+    UINT viewports = 1;
+    device.context->RSGetViewports(&viewports, &screen);
+    constexpr unsigned kRegion = kWidth / 2;
+    constexpr LocalToneMappingExtent kHalf{kRegion, kHeight};
+    constexpr LocalToneMappingExtent kScreen{kWidth, kHeight};
+    auto half = screen;
+    half.Width = static_cast<float>(kRegion);
+    device.context->RSSetViewports(1, &half);
+    FO4HDR_WARP_CHECK(fixture.DrawUnbound() && g_localToneMapping.requested == kHalf);
+    fixture.CheckSentinels();
+    fixture.Commit();
+    FO4HDR_WARP_CHECK(g_localToneMapping.region == kHalf);
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(fixture.DrawBound() && StatusIs(kActive));
+    fixture.CheckSentinels();
+    const auto region = DrawGains(FullReach(DrawBase(kRegion)), false, 0.0, kRegion);
+    CheckDrawCoefficients(fixture, region, kRegion);
+    // The model's gains over the whole screen differ there, so the brighter pixels stayed out.
+    const auto screenGains = DrawGains(FullReach(DrawBase()));
+    FO4HDR_WARP_CHECK(LargestChange(region, {screenGains.begin(), screenGains.begin() + kRegion}) > 0.1);
+    const auto fit = ReadTexels<std::array<float, 2>>(
+        *device.context.Get(), g_localToneMapping.coefficients.texture.Get(), {kRegion + 1, kHeight});
+    FO4HDR_WARP_CHECK(fit[kRegion] == fit[kRegion - 1]);
+    // Present commits every frame, and the images keep the region the draws keep asking for.
+    for (int frame = 0; frame < 3; ++frame)
+    {
+        fixture.Commit();
+        fixture.NextFrame();
+        FO4HDR_WARP_CHECK(g_localToneMapping.region == kHalf && fixture.DrawBound() && StatusIs(kActive));
+    }
+
+    device.context->RSSetViewports(1, &screen);
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(fixture.DrawUnbound() && g_localToneMapping.requested == kScreen);
+    fixture.Commit();
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(fixture.DrawBound());
+    CheckDrawCoefficients(fixture, screenGains);
+}
+
 // The renderer's passes take mid grey from the game's exposure: twice the measured luminance
 // under twice the ImageSpace's Middle Gray keeps the exposure, and with it the scene's base,
 // but doubles the key the exposure puts it at, so the draw's coefficients match the model at
@@ -585,6 +640,7 @@ void VerifyLocalToneMappingContext(Device& device)
     auto native = CreateNativeContextDevice(device);
     VerifyLocalToneMappingDraw(native);
     VerifyLocalToneMappingSdrDraw(native);
+    VerifyLocalToneMappingReducedRegion(native);
     VerifyLocalToneMappingDrawGameKey(native);
     VerifyLocalToneMappingCreationFailure(native);
 }

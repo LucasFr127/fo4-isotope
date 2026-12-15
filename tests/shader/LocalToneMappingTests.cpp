@@ -341,11 +341,12 @@ struct SceneTextures
     return textures;
 }
 
-[[nodiscard]] ComPtr<ID3D11Buffer> CreatePassConstants(
-    ID3D11Device& device, const CpuSettings& settings, float sceneExposure, float reachBlend = 1.0F)
+// The passes' constants for the synthetic scene, which the tone map draws whole.
+[[nodiscard]] fo4hdr::LocalToneMappingConstants PassConstants(
+    const CpuSettings& settings, float sceneExposure, float reachBlend = 1.0F)
 {
     const auto depth = LocalToneMappingBlendDepth(settings.regionalContrastPercent);
-    const fo4hdr::LocalToneMappingConstants constants{.sceneExposure = sceneExposure,
+    return {.sceneExposure = sceneExposure,
         .highlightExposureEv = static_cast<float>(settings.highlightExposureEv),
         .shadowExposureEv = static_cast<float>(settings.shadowExposureEv),
         .middleGrayScale = static_cast<float>(std::exp2(settings.middleGrayEv)),
@@ -354,8 +355,14 @@ struct SceneTextures
         .shadowThresholdEv = static_cast<float>(settings.shadowThresholdEv),
         .highlightThresholdEv = static_cast<float>(settings.highlightThresholdEv),
         .regionalShare = static_cast<float>(depth.share),
-        .contrastBoost = static_cast<float>(depth.boost)};
-    return CreateConstantBuffer(device, constants);
+        .contrastBoost = static_cast<float>(depth.boost),
+        .region = {kSceneWidth, kSceneHeight}};
+}
+
+[[nodiscard]] ComPtr<ID3D11Buffer> CreatePassConstants(
+    ID3D11Device& device, const CpuSettings& settings, float sceneExposure, float reachBlend = 1.0F)
+{
+    return CreateConstantBuffer(device, PassConstants(settings, sceneExposure, reachBlend));
 }
 
 [[nodiscard]] std::vector<float> ReadPlane(ID3D11DeviceContext& context, const Texture& texture, Extent size)
@@ -1151,7 +1158,9 @@ void BenchmarkLocalToneMapping(Device& device)
     {
         CpuSettings settings;
         settings.regionalContrastPercent = contrast;
-        const auto constants = CreatePassConstants(gpu, settings, 1.0F);
+        auto values = PassConstants(settings, 1.0F);
+        values.region = {kBenchmarkWidth, kBenchmarkHeight};
+        const auto constants = CreateConstantBuffer(gpu, values);
         const FusionInputs inputs{scene.srv.Get(), textures.exposure.srv.Get(), tag.srv.Get(),
             textures.imageSpace.Get(), constants.Get(), contrast};
         PairedGpuTiming timing(device);

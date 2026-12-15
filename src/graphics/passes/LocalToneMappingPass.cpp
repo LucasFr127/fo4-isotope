@@ -103,8 +103,10 @@ constexpr ToneMapProgram kToneMapPrograms[]{
     return description.SampleDesc.Count == 1;
 }
 
-// The draw writes a single-sample target of the screen's size, which its first viewport covers.
-[[nodiscard]] bool DrawCoversScreen(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
+// The draw writes a single-sample target of the screen's size, whose first viewport covers it
+// or, under dynamic resolution, a region from its top-left corner: the region's pixels.
+[[nodiscard]] bool DrawRegion(
+    ID3D11DeviceContext* context, const DrawObservation& record, LocalToneMappingExtent& region) noexcept
 {
     if (record.currentPrimaryRtv == nullptr) return false;
     D3D11_RENDER_TARGET_VIEW_DESC view{};
@@ -122,15 +124,21 @@ constexpr ToneMapProgram kToneMapPrograms[]{
     const auto& viewport = viewports[0];
     const std::array covers{description.SampleDesc.Count == 1U, description.Width == g_presentation.width,
         description.Height == g_presentation.height, count >= 1U, viewport.TopLeftX == 0.0F,
-        viewport.TopLeftY == 0.0F, viewport.Width == static_cast<float>(description.Width),
-        viewport.Height == static_cast<float>(description.Height)};
-    return AllOf(covers);
+        viewport.TopLeftY == 0.0F, viewport.Width >= 1.0F, viewport.Height >= 1.0F,
+        viewport.Width <= static_cast<float>(description.Width),
+        viewport.Height <= static_cast<float>(description.Height)};
+    if (!AllOf(covers)) return false;
+    // A fractional edge still draws the pixel whose centre it passes.
+    region = {static_cast<std::uint32_t>(std::ceil(viewport.Width - 0.5F)),
+        static_cast<std::uint32_t>(std::ceil(viewport.Height - 0.5F))};
+    return true;
 }
 
-// The tone map's own inputs: its scene, the 1x1 measured exposure, the tag mask and the
-// ImageSpace constants' range, as the program reads them.
+// The tone map's own inputs: the pixels it draws, its scene, the 1x1 measured exposure, the
+// tag mask and the ImageSpace constants' range, as the program reads them.
 struct GameInputs
 {
+    LocalToneMappingExtent region{};
     ComPtr<ID3D11ShaderResourceView> scene;
     ComPtr<ID3D11ShaderResourceView> exposure;
     ComPtr<ID3D11ShaderResourceView> tag;
@@ -203,7 +211,8 @@ struct GameInputs
         .shadowThresholdEv = static_cast<float>(settings.shadowThresholdEv),
         .highlightThresholdEv = static_cast<float>(settings.highlightThresholdEv),
         .regionalShare = depth.share,
-        .contrastBoost = depth.boost};
+        .contrastBoost = depth.boost,
+        .region = g_localToneMapping.region};
     auto* buffer = g_localToneMapping.constants.Get();
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) return false;
@@ -283,8 +292,13 @@ void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noex
     Run(context, {resources.gain.Get(),
         {resources.fused[0].srv.Get(), resources.base.srv.Get(), inputs.exposure.Get()},
         {resources.logGain.uav.Get()}, sizes[0]});
+    // Past a region short of the scene, the fit repeats the base's edge one texel further,
+    // where the tone map's filtering of the region's last pixels reaches.
+    D3D11_TEXTURE2D_DESC coefficients{};
+    resources.coefficients.texture->GetDesc(&coefficients);
     Run(context, {resources.fit.Get(), {resources.logGain.srv.Get(), resources.base.srv.Get()},
-        {resources.coefficients.uav.Get()}, sizes[0]});
+        {resources.coefficients.uav.Get()},
+        {std::min(sizes[0][0] + 1U, coefficients.Width), std::min(sizes[0][1] + 1U, coefficients.Height)}});
     D3D11_TEXTURE2D_DESC brackets{};
     resources.brackets.texture->GetDesc(&brackets);
     Run(context, {resources.measure.Get(),
@@ -340,17 +354,17 @@ void SetStatus(const StatusMessage& status) noexcept
     return AllOf(eligible);
 }
 
-// Why this full-screen tone map goes without the stage, or null with its inputs read.
+// Why this tone map goes without the stage, or null with its inputs read.
 [[nodiscard]] const StatusMessage* Paused(ID3D11DeviceContext* context, const DrawObservation& record,
     const ToneMapProgram& program, GameInputs& inputs) noexcept
 {
-    if (!DrawCoversScreen(context, record)) return &kResolutionStatus;
+    if (!DrawRegion(context, record, inputs.region)) return &kResolutionStatus;
     // The lock replaces the exposure the shader applies, so the fusion's guide would not match.
     if (g_developerExposure.state.Active()) return &kLockedStatus;
     return ReadGameInputs(context, program.sceneSlot, inputs) ? nullptr : &kInputsStatus;
 }
 
-// The stage for the frame's first full-screen tone map, when everything it needs holds.
+// The stage for the frame's first eligible tone map, when everything it needs holds.
 [[nodiscard]] bool RunStage(
     ID3D11DeviceContext* context, const DrawObservation& record, const ToneMapProgram& program) noexcept
 {
@@ -361,8 +375,14 @@ void SetStatus(const StatusMessage& status) noexcept
         SetStatus(*paused);
         return false;
     }
-    if (!RunFusion(context, inputs)) return false;
     auto& resources = g_localToneMapping;
+    // Another region waits for Present to size the images to it; the status stays waiting.
+    if (inputs.region != resources.region)
+    {
+        resources.requested = inputs.region;
+        return false;
+    }
+    if (!RunFusion(context, inputs)) return false;
     resources.ranFrame = g_frame;
     resources.ranGeneration = g_evidence.resourceGeneration.load(std::memory_order_acquire);
     SetStatus(kActiveStatus);

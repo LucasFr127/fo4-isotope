@@ -44,7 +44,8 @@ struct LocalToneMappingConstants
     // Regional Contrast's LocalToneMappingBlendDepth share and boost.
     float regionalShare{1.0F};
     float contrastBoost{};
-    std::array<float, 2> reserved{};
+    // The pixels the tone map draws, from the scene's top-left corner.
+    std::array<std::uint32_t, 2> region{};
 };
 static_assert(sizeof(LocalToneMappingConstants) == 48);
 
@@ -55,14 +56,21 @@ static_assert(sizeof(LocalToneMappingConstants) == 48);
 [[nodiscard]] float LocalToneMappingHighlightWeight(bool sdrMode, double displayPeakNits) noexcept;
 
 // Local Tone Mapping's images and shaders. They exist while the committed
-// settings turn the stage on, at the presentation's size. Present creates and releases
-// them, so the first frame after a change draws without the stage.
+// settings turn the stage on, at the presentation's size and the region its tone map
+// draws. Present creates and releases them, so the first frame after a change draws
+// without the stage.
 struct LocalToneMappingResources
 {
     Microsoft::WRL::ComPtr<ID3D11Device> device;
-    // The scene's size; every image derives from it.
+    // The scene's size, over which the coefficients keep one texel per guide block.
     LocalToneMappingExtent scene{};
-    // The side of a guide block in pixels, from LocalToneMappingBlock.
+    // The pixels the tone map draws from the scene's top-left corner: the whole scene, or
+    // the render size under dynamic resolution. The guide and its pyramid derive from it.
+    LocalToneMappingExtent region{};
+    // The region the tone map last drew, which Present sizes the images to; until a draw
+    // asks, the whole scene.
+    LocalToneMappingExtent requested{};
+    // The side of a guide block in pixels, from LocalToneMappingBlock of the region's height.
     std::uint32_t block{};
     // The mean luminance of the exposed scene per guide block.
     LocalToneMappingImage base;
@@ -106,8 +114,9 @@ struct LocalToneMappingResources
     std::uint64_t ranGeneration{};
     // The frame the status line was last set in; Present shows waiting after one without.
     std::uint64_t statusFrame{};
-    // A failed creation waits for a reset or another size.
+    // A failed creation waits for a reset or another size or region.
     LocalToneMappingExtent failed{};
+    LocalToneMappingExtent failedRegion{};
 };
 
 extern LocalToneMappingResources g_localToneMapping;
@@ -165,9 +174,10 @@ inline constexpr std::uint32_t kLocalToneMappingBins = 256;
 inline constexpr std::uint32_t kLocalToneMappingTileTexels = 16;
 
 [[nodiscard]] bool LocalToneMappingResourcesMatch(ID3D11Device*, LocalToneMappingExtent scene) noexcept;
-// At the end of Present: creates everything at the presentation's size while the settings
-// turn the stage on, and releases it all once they do not; a frame without a full-screen
-// tone map shows the status as waiting, or as unavailable while creation stays refused.
+// At the end of Present: creates everything at the presentation's size and the region a
+// tone map requested inside it, or the whole presentation, while the settings turn the stage
+// on, and releases it all once they do not; a frame without an eligible tone map shows the
+// status as waiting, or as unavailable while creation stays refused.
 void CommitLocalToneMappingAtEndPresent(
     ID3D11Device*, const HdrSettings& active, LocalToneMappingExtent scene, std::uint64_t frame) noexcept;
 void SetLocalToneMappingStatus(const StatusMessage& status, std::uint64_t frame) noexcept;
