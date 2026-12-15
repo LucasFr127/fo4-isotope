@@ -454,10 +454,10 @@ void CheckEditedLanes()
     });
     FO4HDR_CHECK(wide.has_value());
     if (wide) FO4HDR_CHECK(Near(wide->highlights[2], std::log2(kMinimumDisplayPeakNits / 100.0) / 4.0));
-    const auto clipped = EditedConstants(
-        Algorithm::kinematic, 1000.0, [](BasecurveParameters& workflow) { workflow.preserveColor = false; });
-    FO4HDR_CHECK(clipped.has_value());
-    if (clipped) FO4HDR_CHECK(clipped->saturation[1] == 0.0F);
+    const auto kept = EditedConstants(
+        Algorithm::kinematic, 1000.0, [](BasecurveParameters& workflow) { workflow.preserveColor = true; });
+    FO4HDR_CHECK(kept.has_value());
+    if (kept) FO4HDR_CHECK(kept->saturation[1] == 1.0F);
 }
 
 // The lanes at the defaults and at edited settings.
@@ -473,8 +473,8 @@ void TestShaderConstants()
     CheckLookRows(*cinematic);
     CheckWorkflowLanes(*kinematic, *cinematic);
     FO4HDR_CHECK(sdr->highlights[2] == 0.0F);
-    // Preserve Color, on by default, ends Kinematic; Cinematic DRT keeps upstream's clip.
-    FO4HDR_CHECK(kinematic->saturation[1] == 1.0F);
+    // Preserve Color, off by default, leaves upstream's clip on Kinematic and Cinematic DRT alike.
+    FO4HDR_CHECK(kinematic->saturation[1] == 0.0F);
     FO4HDR_CHECK(cinematic->saturation[1] == 0.0F);
     CheckEditedLanes();
 }

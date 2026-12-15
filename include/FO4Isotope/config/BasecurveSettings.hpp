@@ -109,7 +109,7 @@ struct BasecurveParameters
     double yellowLimitPercent{20.0};
     // Preserve Color, Kinematic's and Dynamic's final step: Ottosson's gamut clip while on,
     // upstream's clip toward luminance while off.
-    bool preserveColor{true};
+    bool preserveColor{false};
     // The HDR expansion's headroom, HDR only: the display's own while hdrHeadroomAuto
     // is on, else hdrHeadroomEv.
     bool hdrHeadroomAuto{true};

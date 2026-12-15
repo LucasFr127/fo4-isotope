@@ -280,7 +280,7 @@ void CheckResetAll(bool sdr)
     parameters.baseCurve.shadowCorrectionPercent = 10.0;
     parameters.baseCurve.gamutCompressionPercent = 50.0;
     parameters.baseCurve.magentaLimitPercent = 60.0;
-    parameters.baseCurve.preserveColor = false;
+    parameters.baseCurve.preserveColor = true;
     parameters.dcf.contrastPercent = 30.0;
     OperatorWeatherResponse(page.draft, dynamic) = !sdr;
     FO4HDR_CHECK(OperatorWeatherResponse(page.draft, kinematic) == !sdr);
@@ -292,7 +292,7 @@ void CheckResetAll(bool sdr)
     FO4HDR_CHECK(OperatorWeatherResponse(page.draft, cinematicDrt) == OperatorWeatherResponse(defaults, kinematic));
     page.draft.productionAlgorithm = dcf;
     parameters.baseCurve.highlightRollOffPercent = 40.0;
-    parameters.dcf.preserveColor = false;
+    parameters.dcf.preserveColor = true;
     page.ResetAll();
     FO4HDR_CHECK(parameters.dcf == defaults.toneMapperParameters.dcf);
     FO4HDR_CHECK(parameters.baseCurve.highlightRollOffPercent == 40.0);
@@ -309,14 +309,14 @@ void CheckPreserveColorResets(bool sdr)
     {
         page.draft.productionAlgorithm = algorithm;
         parameters.baseCurve.workflow = BasecurveWorkflowOf(algorithm);
-        parameters.baseCurve.preserveColor = false;
+        parameters.baseCurve.preserveColor = true;
         page.PressReset("base-curve-gamut");
-        FO4HDR_CHECK(parameters.baseCurve.preserveColor);
+        FO4HDR_CHECK(!parameters.baseCurve.preserveColor);
     }
     page.draft.productionAlgorithm = dcf;
-    parameters.dcf.preserveColor = false;
+    parameters.dcf.preserveColor = true;
     page.PressReset("3dcf-gamut");
-    FO4HDR_CHECK(parameters.dcf.preserveColor);
+    FO4HDR_CHECK(!parameters.dcf.preserveColor);
     parameters.dcf.contrastPercent = 30.0;
     parameters.dcf.vibrancePercent = 20.0;
     parameters.baseCurve.highlightGainPercent = 10.0;

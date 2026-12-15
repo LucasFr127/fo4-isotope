@@ -66,7 +66,7 @@ struct DcfParameters
     double gamutSteepnessPercent{50.0};
     // Preserve Color, the final step: Ottosson's gamut clip while on, upstream's
     // st_gamut_compress and st_output_gamut_protect while off.
-    bool preserveColor{true};
+    bool preserveColor{false};
     bool operator==(const DcfParameters&) const = default;
 };
 

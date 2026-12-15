@@ -252,8 +252,11 @@ struct SdrToneMapFixture
     {
         const auto bt709 = fo4hdr::ConvertBt2020ToBt709(
             fo4hdr::EvaluateBasecurveNits(*test.basecurve, {exposed[0], exposed[1], exposed[2]}));
+        // Without Preserve Color, off by default, Kinematic and Dynamic end as Cinematic DRT does.
+        const auto containment = fo4hdr::kDefaultSdrToneMapperParameters.baseCurve.preserveColor ?
+            test.basecurveAlgorithm : fo4hdr::ProductionToneMapperAlgorithm::cinematicDrt;
         const auto contained = fo4hdr::ContainSdrOperatorOutput(
-            test.basecurveAlgorithm, {bt709.red / 100.0, bt709.green / 100.0, bt709.blue / 100.0});
+            containment, {bt709.red / 100.0, bt709.green / 100.0, bt709.blue / 100.0});
         return {contained.red, contained.green, contained.blue};
     }
 

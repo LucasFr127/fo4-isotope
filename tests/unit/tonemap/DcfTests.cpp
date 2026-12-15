@@ -296,11 +296,11 @@ void CheckLanes(const std::array<float, 4>& lanes, const std::array<double, 4>& 
 }
 
 // SDR normalizes by its 100-nit white, HDR by the peak with its tone scale at twice the
-// peak; Preserve Color on; the curve, grade and roll-off at upstream's defaults, and no look.
+// peak; Preserve Color off; the curve, grade and roll-off at upstream's defaults, and no look.
 void CheckDefaultLanes(const DcfShaderConstants& sdr, const DcfShaderConstants& hdr)
 {
-    CheckLanes(sdr.output, {1.0, 1.0, 0.0, 1.0});
-    CheckLanes(hdr.output, {0.1, 1000.0, 0.0, 1.0});
+    CheckLanes(sdr.output, {1.0, 1.0, 0.0, 0.0});
+    CheckLanes(hdr.output, {0.1, 1000.0, 0.0, 0.0});
     FO4HDR_CHECK(sdr.toneScale[2] == 1.15F);
     FO4HDR_CHECK(sdr.toneScale[3] == 0.04F);
     FO4HDR_CHECK(hdr.toneScale[1] > sdr.toneScale[1]);
@@ -340,11 +340,11 @@ void TestShaderConstants()
     FO4HDR_CHECK(computed);
     if (computed) CheckDefaultLanes(*sdr, *hdr);
     CheckLookLanes();
-    auto clipped = ToneMapperParameters{};
-    clipped.dcf.preserveColor = false;
-    const auto upstream = ComputeDcfShaderConstants(1000.0, clipped);
-    FO4HDR_CHECK(upstream.has_value());
-    if (upstream) FO4HDR_CHECK(upstream->output[3] == 0.0F);
+    auto kept = ToneMapperParameters{};
+    kept.dcf.preserveColor = true;
+    const auto ottosson = ComputeDcfShaderConstants(1000.0, kept);
+    FO4HDR_CHECK(ottosson.has_value());
+    if (ottosson) FO4HDR_CHECK(ottosson->output[3] == 1.0F);
 }
 
 void TestInvalid()
