@@ -18,9 +18,10 @@ function Assert-Fo4HdrToolchainValue {
         [string]::IsNullOrWhiteSpace($Expected)) {
         throw "$Key is not pinned. Run scripts/pin-toolchain.ps1."
     }
-    # PowerShell and Git run the scripts but shape no build output, so every
-    # policy accepts the updates the lock allows for them.
-    $compatible = $policy -eq "hosted-ci" -or $Key -in @("powerShell", "git")
+    # None of these shape build output: PowerShell and Git run the scripts, and
+    # configure checks the MSVC toolset XMake uses, whatever Visual Studio's installation
+    # version. Every policy accepts the updates the lock allows for them.
+    $compatible = $policy -eq "hosted-ci" -or $Key -in @("powerShell", "git", "visualStudioInstallation")
     $family = $null
     if ($compatible) {
         $family = $Lock.toolchain.hostedCi.servicingFamilies.PSObject.Properties[$Key]
@@ -40,8 +41,9 @@ function Assert-Fo4HdrToolchainValue {
 
 function Assert-Fo4HdrServicingVersion {
     param([string]$Key, [string]$Expected, [string]$Actual, [string]$Family)
-    $version = [version]$Actual
-    $inFamily = $Actual.StartsWith($Family + '.', [StringComparison]::Ordinal)
+    $version = $null
+    $inFamily = ($Actual.StartsWith($Family + '.', [StringComparison]::Ordinal) -and
+        [version]::TryParse($Actual, [ref]$version))
     if (-not $inFamily -or $version -lt [version]$Expected) {
         throw "$Key must be in family $Family, at least $Expected; observed '$Actual'."
     }
@@ -80,6 +82,22 @@ print(import("core.base.json").encode({msvcTools = assert(v.VCToolsVersion), win
     Assert-Fo4HdrToolchainValue -Key "windowsSdk" -Expected $Lock.toolchain.observed.windowsSdk.version `
         -Actual $versions.windowsSdk.TrimEnd('\', '/') -Lock $Lock
     Write-Host "Configured MSVC tools: $($versions.msvcTools); Windows SDK: $($versions.windowsSdk)."
+}
+
+# The developer prompt defaults to the newest installed SDK; shaders still compile with
+# the locked one's fxc, so only that SDK must be installed.
+function Get-Fo4HdrLockedFxcPath {
+    param([string]$SdkVersion)
+    $roots = @(
+        $env:WindowsSdkDir
+        Get-ItemPropertyValue -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots" `
+            -Name KitsRoot10 -ErrorAction SilentlyContinue
+    ) | Where-Object { -not [string]::IsNullOrWhiteSpace($_) }
+    foreach ($root in $roots) {
+        $candidate = Join-Path $root ("bin\{0}\x64\fxc.exe" -f $SdkVersion)
+        if (Test-Path -LiteralPath $candidate -PathType Leaf) { return $candidate }
+    }
+    return $null
 }
 
 function Get-Fo4HdrPowerShellPath {

@@ -66,35 +66,14 @@ function Assert-RequiredShaderTokens {
     }
 }
 
-function Get-LockedFxc {
-    $kitsRoot = Get-ItemPropertyValue `
-        -LiteralPath "HKLM:\SOFTWARE\Microsoft\Windows Kits\Installed Roots" `
-        -Name KitsRoot10 `
-        -ErrorAction SilentlyContinue
-    if (-not [string]::IsNullOrWhiteSpace($kitsRoot)) {
-        $lockedCandidate = Join-Path $kitsRoot (
-            "bin\{0}\x64\fxc.exe" -f $expectedSdk)
-        if (Test-Path -LiteralPath $lockedCandidate -PathType Leaf) {
-            return $lockedCandidate
-        }
-    }
-}
-
 function Get-FxcCandidate {
     $candidate = $null
     if (-not [string]::IsNullOrWhiteSpace($FxcPath)) {
         $candidate = $FxcPath
     } elseif (-not [string]::IsNullOrWhiteSpace($env:FO4HDR_FXC)) {
         $candidate = $env:FO4HDR_FXC
-    } elseif (-not [string]::IsNullOrWhiteSpace($env:WindowsSdkDir) -and
-        -not [string]::IsNullOrWhiteSpace($env:WindowsSDKVersion)) {
-        $sdkVersion = $env:WindowsSDKVersion.TrimEnd(
-            [IO.Path]::DirectorySeparatorChar,
-            [IO.Path]::AltDirectorySeparatorChar)
-        $candidate = Join-Path $env:WindowsSdkDir (
-            "bin\{0}\x64\fxc.exe" -f $sdkVersion)
     } else {
-        $candidate = Get-LockedFxc
+        $candidate = Get-Fo4HdrLockedFxcPath $expectedSdk
     }
 
     return $candidate
@@ -107,9 +86,8 @@ function Resolve-Fo4HdrFxc {
             -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($null -eq $command) {
             throw (
-                "fxc.exe was not found. Enter the approved x64 MSVC " +
-                "developer environment or set FO4HDR_FXC to the approved " +
-                "Windows SDK x64 compiler."
+                "fxc.exe from Windows SDK $expectedSdk was not found. " +
+                "Install that SDK or set FO4HDR_FXC to its x64 compiler."
             )
         }
         $candidate = $command.Source

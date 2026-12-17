@@ -39,10 +39,11 @@ Assert-Fo4HdrToolchainValue @toolchainOptions `
     "msvcTargetArchitecture" `
     $pinned.msvc.targetArchitecture `
     $toolchain.TargetArchitecture
-Assert-Fo4HdrToolchainValue @toolchainOptions `
-    "windowsSdk" `
-    $pinned.windowsSdk.version `
-    $toolchain.WindowsSdkVersion
+$lockedFxc = Get-Fo4HdrLockedFxcPath $pinned.windowsSdk.version
+if (-not $lockedFxc) {
+    throw "Windows SDK $($pinned.windowsSdk.version) is not installed; its x64 fxc.exe was not found."
+}
+Write-Host "Locked Windows SDK compiler: $lockedFxc"
 Assert-Fo4HdrToolchainValue @toolchainOptions `
     "xmake" `
     $pinned.xmake `
