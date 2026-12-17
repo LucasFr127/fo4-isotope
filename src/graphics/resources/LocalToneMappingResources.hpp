@@ -114,7 +114,8 @@ struct LocalToneMappingResources
     std::uint64_t ranGeneration{};
     // The frame the status line was last set in; Present shows waiting after one without.
     std::uint64_t statusFrame{};
-    // A failed creation waits for a reset or another size or region.
+    // A failed creation waits for a reset or another size; without images no draw asks for
+    // another region.
     LocalToneMappingExtent failed{};
     LocalToneMappingExtent failedRegion{};
 };
