@@ -25,7 +25,7 @@ inline constexpr std::uint32_t kGt7OperatorLutEdge{43};
 // SDR tick qualify by the same rules.
 inline constexpr std::uint32_t kSdrAces2OperatorLutEdge{43};
 inline constexpr std::uint32_t kSdrAgxOperatorLutEdge{35};
-inline constexpr std::uint32_t kSdrGt7OperatorLutEdge{41};
+inline constexpr std::uint32_t kSdrGt7OperatorLutEdge{43};
 // OpenDRT by the same rules: its defaults and full ranges qualify at the
 // search's start in HDR and SDR.
 inline constexpr std::uint32_t kOpenDrtOperatorLutEdge{32};

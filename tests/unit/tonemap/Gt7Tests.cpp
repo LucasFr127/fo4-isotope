@@ -132,7 +132,8 @@ void CheckOfficialAdapterParity(
 }
 
 // The LUT keeps the uncontained response; the official per-channel clamp follows.
-void CheckOfficialSdrParity(const Gt7Transform& transform, LinearRgb sceneLinear)
+void CheckSdrParity(const GT7ToneMapping& oracle, const Gt7Transform& transform,
+    LinearRgb sceneLinear)
 {
     const auto sceneRec2020 = ConvertBt709ToBt2020(sceneLinear);
     constexpr float sceneScale =
@@ -142,8 +143,6 @@ void CheckOfficialSdrParity(const Gt7Transform& transform, LinearRgb sceneLinear
         static_cast<float>(sceneRec2020.green) * sceneScale,
         static_cast<float>(sceneRec2020.blue) * sceneScale
     };
-    GT7ToneMapping oracle;
-    oracle.initializeAsSDR();
     std::array<float, 3> expected{};
     oracle.applyToneMapping(officialInput.data(), expected.data());
 
@@ -157,7 +156,7 @@ void CheckOfficialSdrParity(const Gt7Transform& transform, LinearRgb sceneLinear
     {
         const auto distance = FloatDistance(actual[channel], expected[channel]);
         if (distance > 2U)
-            std::cerr << "GT7 official SDR parity: scene={" << sceneLinear.red << ','
+            std::cerr << "GT7 SDR source parity: scene={" << sceneLinear.red << ','
                       << sceneLinear.green << ',' << sceneLinear.blue << "} channel="
                       << channel << " actual=" << actual[channel] << " expected="
                       << expected[channel] << " float_ulp=" << distance << '\n';
@@ -172,15 +171,50 @@ void TestOfficialSdrParity()
     const auto transform = CreateGt7Transform(kGt7SdrPaperWhiteNits);
     FO4HDR_CHECK(transform != nullptr);
     if (!transform) return;
+    GT7ToneMapping oracle;
+    oracle.initializeAsSDR();
     for (const auto& scene : {LinearRgb{}, LinearRgb{0.001, 0.001, 0.001},
              LinearRgb{0.18, 0.18, 0.18}, LinearRgb{1.0, 1.0, 1.0}, LinearRgb{4.0, 4.0, 4.0},
              LinearRgb{64.0, 64.0, 64.0}, LinearRgb{8.0, 0.0, 0.0}, LinearRgb{0.0, 8.0, 0.0},
              LinearRgb{0.0, 0.0, 8.0}, LinearRgb{2.03125, 0.6875, 0.53125},
              LinearRgb{0.0, 0.60791015625, 54.21875}})
-        CheckOfficialSdrParity(*transform, scene);
+        CheckSdrParity(oracle, *transform, scene);
     // Local regression: the sample's ~35.63-nit gray response at its 250-nit white.
     FO4HDR_CHECK(test::Approx(EvaluateGt7LutNits(*transform, {0.18, 0.18, 0.18}).green /
         kGt7SdrPaperWhiteNits, 0.14252, 1.0e-5));
+}
+
+// The SDR configuration is the official algorithm with kGt7SdrShoulderAlpha, so the
+// untouched sample, its curve initialized with that alpha, is the oracle.
+void CheckSdrSourceParity(const ToneMapperParameters& parameters)
+{
+    constexpr std::array levels{
+        0.0, 0x1p-24, 0.001, 0.01, 0.18, 0.538, 1.0, 1.81, 4.0, 64.0, 65504.0};
+    const auto transform = CreateSdrGt7Transform(parameters);
+    FO4HDR_CHECK(transform != nullptr);
+    if (!transform) return;
+
+    GT7ToneMapping oracle;
+    oracle.initializeAsSDR();
+    oracle.curve_.initializeCurve(static_cast<float>(kGt7SdrPaperWhiteNits) / 100.0F,
+        static_cast<float>(kGt7SdrShoulderAlpha), 0.538F,
+        static_cast<float>(parameters.gt7ShoulderStart),
+        static_cast<float>(parameters.gt7ToeStrength));
+    oracle.blendRatio_ = static_cast<float>(parameters.gt7ColorBlend);
+    for (const auto red : levels)
+        for (const auto green : levels)
+            for (const auto blue : levels)
+                CheckSdrParity(oracle, *transform, {red, green, blue});
+}
+
+void TestSdrSourceParity()
+{
+    CheckSdrSourceParity(kDefaultSdrToneMapperParameters);
+    for (const auto toe : {kMinimumGt7ToeStrength, kMaximumGt7ToeStrength})
+        for (const auto shoulder : {kMinimumSdrGt7ShoulderStart, 0.30, kMaximumGt7ShoulderStart})
+            for (const auto blend : {kMinimumGt7ColorBlend, 0.6, kMaximumGt7ColorBlend})
+                CheckSdrSourceParity({.gt7ToeStrength = toe, .gt7ShoulderStart = shoulder,
+                    .gt7ColorBlend = blend});
 }
 
 [[nodiscard]] double SdrNeutral(const Gt7Transform& transform, double scene)
@@ -188,60 +222,24 @@ void TestOfficialSdrParity()
     return EvaluateGt7LutNits(transform, {scene, scene, scene}).green / kGt7SdrPaperWhiteNits;
 }
 
-// The SDR configuration keeps the official response below its shoulder start and
-// extends the shoulder so white lands where the game's own SDR curve reaches it.
-void TestExtendedSdrShoulder(const ToneMapperParameters& parameters)
+void TestSdrConfiguration()
 {
-    const auto transform = CreateSdrGt7Transform(parameters);
-    FO4HDR_CHECK(transform != nullptr);
-    if (!transform) return;
-    // The official ICtCp path works in binary32, which offsets white by about 2e-5.
-    FO4HDR_CHECK(test::Approx(SdrNeutral(*transform, kGt7SdrWhiteScene), 1.0, 1.0e-4));
-    // The shoulder leaves the linear section at unit slope: 203 nits per scene unit.
-    const double start = parameters.gt7ShoulderStart * kGt7SdrPaperWhiteNits /
-        kSceneReferenceWhiteNits;
-    constexpr double step = 1.0e-3;
-    const auto slope = (SdrNeutral(*transform, start + step) -
-        SdrNeutral(*transform, start - step)) * kGt7SdrPaperWhiteNits / (2.0 * step);
-    FO4HDR_CHECK(test::Approx(slope, kSceneReferenceWhiteNits, 0.5));
-    bool rising{true};
-    double previous{};
-    for (double scene = 1.0e-4; scene < 65504.0; scene *= 1.01)
-    {
-        const auto value = SdrNeutral(*transform, scene);
-        rising = rising && value >= previous;
-        previous = value;
-    }
-    FO4HDR_CHECK(rising);
-}
-
-void TestExtendedSdrConfiguration()
-{
-    for (const auto shoulder : {kMinimumSdrGt7ShoulderStart, kMinimumGt7ShoulderStart, 0.444,
-             kMaximumGt7ShoulderStart})
-        TestExtendedSdrShoulder({.gt7ShoulderStart = shoulder});
-    TestExtendedSdrShoulder(kDefaultSdrToneMapperParameters);
     // The SDR minimum is the first saved 0.001 step where the official 0.538 toe has ended.
     constexpr double toeEnd = 0.538 * 100.0 / kGt7SdrPaperWhiteNits;
     FO4HDR_CHECK(kMinimumSdrGt7ShoulderStart >= toeEnd &&
         kMinimumSdrGt7ShoulderStart - 0.001 < toeEnd);
     FO4HDR_CHECK(!CreateSdrGt7Transform({.gt7ShoulderStart = kMinimumSdrGt7ShoulderStart - 0.001}));
     FO4HDR_CHECK(!CreateSdrGt7Transform({.gt7ToeStrength = kMaximumGt7ToeStrength + 0.1}));
-    // The sample's linear section still matches it below the sample's 0.444 shoulder start.
-    if (const auto linear = CreateSdrGt7Transform(ToneMapperParameters{}))
-        for (const auto& scene : {LinearRgb{0.25, 0.1, 0.05}, LinearRgb{0.05, 0.4, 0.2}})
-            CheckOfficialSdrParity(*linear, scene);
-    const auto transform = CreateSdrGt7Transform({.gt7ShoulderStart = kMinimumSdrGt7ShoulderStart});
+
+    const auto transform = CreateSdrGt7Transform();
     FO4HDR_CHECK(transform != nullptr);
     if (!transform) return;
-    // With the sample's toe and a shoulder starting where it ends, the response matches the sample up to there.
-    for (const auto& scene : {LinearRgb{}, LinearRgb{0.001, 0.001, 0.001},
-             LinearRgb{0.18, 0.18, 0.18}, LinearRgb{0.25, 0.1, 0.05}, LinearRgb{0.05, 0.2, 0.1}})
-        CheckOfficialSdrParity(*transform, scene);
-    // Local regression of the toe-end shoulder.
-    for (const auto& [scene, expected] : {std::pair{1.0, 0.5630}, std::pair{1.81, 0.7236},
-             std::pair{2.8, 0.8325}, std::pair{3.84, 0.9081}})
-        FO4HDR_CHECK(test::Approx(SdrNeutral(*transform, scene), expected, 1.0e-3));
+    // Local regression of the default shoulder, which starts at scene 0.547.
+    for (const auto& [scene, expected] : {std::pair{0.18, 0.14252}, std::pair{1.0, 0.71396},
+             std::pair{1.81, 0.91520}, std::pair{3.0, 0.98943}, std::pair{3.6, 0.99882}})
+        FO4HDR_CHECK(test::Approx(SdrNeutral(*transform, scene), expected, 1.0e-4));
+    // The sample's 0.25 reaches white at scene 1.81; the SDR alpha moves that to 3.73.
+    FO4HDR_CHECK(SdrNeutral(*transform, 3.65) < 1.0 && SdrNeutral(*transform, 3.85) > 1.0);
 }
 
 [[nodiscard]] LinearRgb SdrRelative(const Gt7Transform& transform, LinearRgb scene)
@@ -251,52 +249,23 @@ void TestExtendedSdrConfiguration()
         nits.blue / kGt7SdrPaperWhiteNits};
 }
 
-[[nodiscard]] LinearRgb SdrDisplay(const Gt7Transform& transform, LinearRgb scene)
-{
-    return ContainSdrOperatorOutput(ProductionToneMapperAlgorithm::gt7,
-        SdrRelative(transform, scene));
-}
-
-[[nodiscard]] double Saturation(LinearRgb value)
-{
-    const auto maximum = std::max({value.red, value.green, value.blue});
-    return maximum > 0.0 ?
-        (maximum - std::min({value.red, value.green, value.blue})) / maximum : 0.0;
-}
-
 [[nodiscard]] double Bt709Luminance(LinearRgb value)
 {
     return 0.2126 * value.red + 0.7152 * value.green + 0.0722 * value.blue;
 }
 
-// Colors fade as they approach the extended shoulder's white rather than where the
-// official shoulder clips, and the BT.709 luminance fit keeps over-white light bright.
-void TestExtendedSdrColor()
+// Light over BT.709 white keeps nearly all its luminance through the luminance fit;
+// scaling RGB down keeps only 0.73-0.83.
+void TestSdrOverWhiteLuminance()
 {
     const auto transform = CreateSdrGt7Transform();
     FO4HDR_CHECK(transform != nullptr);
     if (!transform) return;
-    FO4HDR_CHECK(Saturation(SdrDisplay(*transform, {3.0, 2.2, 1.6})) > 0.2);
-    FO4HDR_CHECK(Saturation(SdrDisplay(*transform, {40.0, 18.0, 6.0})) < 0.1);
-    // Light over white keeps nearly all its luminance; scaling RGB down keeps only 0.73-0.83.
     constexpr LinearRgb overWhite{0.6, 0.6, 2.4};
-    FO4HDR_CHECK(SdrRelative(*transform, overWhite).blue > 1.0);
-    FO4HDR_CHECK(Bt709Luminance(SdrDisplay(*transform, overWhite)) >
-        0.95 * Bt709Luminance(SdrRelative(*transform, overWhite)));
-    for (const auto& ray : {LinearRgb{1.0, 0.45, 0.15}, LinearRgb{0.25, 0.25, 1.0},
-             LinearRgb{1.0, 0.68, 0.53}})
-    {
-        bool rising{true};
-        double previous{};
-        for (double scale = 0.05; scale < 64.0; scale *= 1.01)
-        {
-            const auto luminance = Bt709Luminance(SdrDisplay(*transform,
-                {ray.red * scale, ray.green * scale, ray.blue * scale}));
-            rising = rising && luminance >= previous - 1.0e-5;
-            previous = luminance;
-        }
-        FO4HDR_CHECK(rising);
-    }
+    const auto relative = SdrRelative(*transform, overWhite);
+    FO4HDR_CHECK(relative.blue > 1.0);
+    FO4HDR_CHECK(Bt709Luminance(ContainSdrOperatorOutput(ProductionToneMapperAlgorithm::gt7,
+        relative)) > 0.95 * Bt709Luminance(relative));
 }
 
 void TestOfficialReferenceVectorsAndPeaks()
@@ -782,8 +751,9 @@ void RunGt7Tests()
 {
     TestOfficialReferenceVectorsAndPeaks();
     TestOfficialSdrParity();
-    TestExtendedSdrConfiguration();
-    TestExtendedSdrColor();
+    TestSdrSourceParity();
+    TestSdrConfiguration();
+    TestSdrOverWhiteLuminance();
     TestBroadOfficialSourceParity();
     TestDisplayAdapterAndGamutBoundaries();
     TestComparisonGamutEmissives();

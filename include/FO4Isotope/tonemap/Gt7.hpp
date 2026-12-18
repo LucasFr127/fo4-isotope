@@ -25,16 +25,14 @@ inline constexpr double kGt7SdrPaperWhiteNits{250.0};
     double displayPeakNits,
     const ToneMapperParameters& parameters = {}) noexcept;
 
-// Scene value where the SDR shoulder reaches the paper white: where the game's
-// own SDR curve reaches white (Uncharted 2 white 11.2 after its x2 exposure bias).
-inline constexpr double kGt7SdrWhiteScene{5.6};
+// The slope at which the SDR shoulder meets the paper white, CustomToneMappingURP's
+// default for the sample's alpha. The sample's 0.25 crosses white at 1.47 times
+// the peak input, scene 1.8, and clips everything above it; at 0.01 the same
+// shoulder settles onto white.
+inline constexpr double kGt7SdrShoulderAlpha{0.01};
 
-// SDR configuration at kGt7SdrPaperWhiteNits. The official toe, linear section
-// and color-volume mapping stay; a project shoulder leaves the linear section at
-// unit slope and reaches the peak at kGt7SdrWhiteScene instead of the official
-// shoulder clipped at 1.47 times the peak, and the chroma fade starts where this
-// shoulder gives the official shoulder's output at the peak input. Parameters
-// follow the SDR ranges, whose default shoulder starts where the toe ends.
+// SDR configuration at kGt7SdrPaperWhiteNits: the official algorithm with
+// kGt7SdrShoulderAlpha. Parameters follow the SDR ranges.
 [[nodiscard]] Gt7TransformHandle CreateSdrGt7Transform(
     const ToneMapperParameters& parameters = kDefaultSdrToneMapperParameters) noexcept;
 

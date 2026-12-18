@@ -7,9 +7,8 @@
 // Rec.2020/100-nit adapter. The native BT.2020 result is the production output;
 // the inverse-BT.709 fit remains a comparison oracle only.
 // LUT baking may defer the final peak clamp until after interpolation.
-// The SDR configuration replaces the shoulder above the linear section with one
-// that reaches the paper white at the game's own SDR white, and re-anchors the
-// chroma fade to that shoulder.
+// The SDR configuration lowers the slope at which the shoulder meets the paper
+// white from the official 0.25 to 0.01.
 // The complete Polyphony Digital MIT permission is in THIRD_PARTY_NOTICES.md.
 
 #include "FO4Isotope/tonemap/Gt7.hpp"
@@ -29,6 +28,8 @@ using FloatRgb = std::array<float, 3>;
 constexpr float kReferenceLuminance = 100.0F;
 constexpr float kMaximumDisplayPeakNits = 10000.0F;
 constexpr double kMaximumSceneValue = 65504.0;
+// The slope at which the official shoulder crosses the peak, where it is clipped.
+constexpr float kOfficialShoulderAlpha = 0.25F;
 
 [[nodiscard]] float SmoothStep(
     float value,
@@ -138,42 +139,22 @@ struct Gt7Curve
     float shoulderA{};
     float shoulderB{};
     float shoulderC{};
-    // Zero keeps the official shoulder; otherwise the SDR shoulder's white,
-    // measured from the shoulder start in units of its output range.
-    float shoulderWhite{};
 
     explicit Gt7Curve(
         float framebufferPeak,
         const ToneMapperParameters& parameters = {},
-        float whiteInput = 0.0F) noexcept
+        float alpha = kOfficialShoulderAlpha) noexcept
         : peakIntensity(framebufferPeak),
           midPoint(0.538F),
           linearSection(static_cast<float>(parameters.gt7ShoulderStart)),
           toeStrength(static_cast<float>(parameters.gt7ToeStrength))
     {
-        constexpr float alpha = 0.25F;
         const float curvature = (linearSection - 1.0F) / (alpha - 1.0F);
         shoulderA = peakIntensity * linearSection +
             peakIntensity * curvature;
         shoulderB = -peakIntensity * curvature *
             std::expf(linearSection / curvature);
         shoulderC = -1.0F / (curvature * peakIntensity);
-        if (whiteInput > 0.0F)
-            shoulderWhite = (whiteInput - ShoulderStart()) / ShoulderRange();
-    }
-
-    [[nodiscard]] float ShoulderStart() const noexcept { return linearSection * peakIntensity; }
-    [[nodiscard]] float ShoulderRange() const noexcept
-    {
-        return (1.0F - linearSection) * peakIntensity;
-    }
-
-    // Extended Reinhard: unit slope at the shoulder start, the peak at its white.
-    [[nodiscard]] float ExtendedShoulder(float value) const noexcept
-    {
-        const float progress = (value - ShoulderStart()) / ShoulderRange();
-        return ShoulderStart() + ShoulderRange() * progress *
-            (1.0F + progress / (shoulderWhite * shoulderWhite)) / (1.0F + progress);
     }
 
     [[nodiscard]] FloatRgb Evaluate(const FloatRgb& input) const noexcept
@@ -194,36 +175,18 @@ struct Gt7Curve
                     std::powf(value / midPoint, toeStrength);
                 result[index] = toeWeight * toe + linearWeight * value;
             }
-            else result[index] = shoulderWhite > 0.0F ? ExtendedShoulder(value) : shoulder;
+            else result[index] = shoulder;
         }
         return result;
     }
 };
 
-// The official fade starts at the peak input, where its shoulder already gives
-// most of the peak. The SDR fade starts where the extended shoulder gives that
-// same output, so colors still fade as they approach white.
-[[nodiscard]] float ExtendedFadeIntensity(
-    const Gt7Curve& official, const Gt7Curve& extended) noexcept
-{
-    const double fraction = (official.Evaluate({official.peakIntensity, 0.0F, 0.0F})[0] -
-        official.ShoulderStart()) / official.ShoulderRange();
-    // Inverse of the extended shoulder at that fraction of its output range.
-    const double white = extended.shoulderWhite;
-    const double progress = 0.5 * white * white * (fraction - 1.0 +
-        std::sqrt((1.0 - fraction) * (1.0 - fraction) + 4.0 * fraction / (white * white)));
-    return static_cast<float>(extended.ShoulderStart() + progress * extended.ShoulderRange());
-}
-
 struct Gt7ColorVolume
 {
     Gt7ColorVolume(Gt7Curve preparedCurve, float colorBlend) noexcept :
-        Gt7ColorVolume(preparedCurve, colorBlend, preparedCurve.peakIntensity)
-    {}
-
-    Gt7ColorVolume(Gt7Curve preparedCurve, float colorBlend, float fadeIntensity) noexcept :
         curve(preparedCurve),
-        targetIntensity(RgbToIctcp({fadeIntensity, fadeIntensity, fadeIntensity})[0]),
+        targetIntensity(RgbToIctcp({preparedCurve.peakIntensity,
+            preparedCurve.peakIntensity, preparedCurve.peakIntensity})[0]),
         blendRatio(colorBlend)
     {}
 
@@ -343,13 +306,12 @@ FloatRgb Gt7ColorVolume::Apply(
 class Gt7Transform
 {
 public:
-    Gt7Transform(double peak, const ToneMapperParameters& parameters) noexcept
+    Gt7Transform(double peak, const ToneMapperParameters& parameters,
+        float alpha = kOfficialShoulderAlpha) noexcept
         : volume{Gt7Curve(static_cast<float>(peak) / kReferenceLuminance,
-              parameters),
+              parameters, alpha),
           static_cast<float>(parameters.gt7ColorBlend)}
     {}
-
-    explicit Gt7Transform(const Gt7ColorVolume& prepared) noexcept : volume(prepared) {}
 
     const Gt7ColorVolume volume;
 };
@@ -371,13 +333,8 @@ Gt7TransformHandle CreateGt7Transform(
 Gt7TransformHandle CreateSdrGt7Transform(const ToneMapperParameters& parameters) noexcept
 {
     if (!ValidateSdrToneMapperParameters(ProductionToneMapperAlgorithm::gt7, parameters)) return {};
-    constexpr float peak = static_cast<float>(kGt7SdrPaperWhiteNits) / kReferenceLuminance;
-    constexpr float white =
-        static_cast<float>(kGt7SdrWhiteScene * kSceneReferenceWhiteNits) / kReferenceLuminance;
-    const Gt7Curve official(peak, parameters);
-    const Gt7Curve extended(peak, parameters, white);
-    return Gt7TransformHandle(new (std::nothrow) Gt7Transform(Gt7ColorVolume{extended,
-        static_cast<float>(parameters.gt7ColorBlend), ExtendedFadeIntensity(official, extended)}));
+    return Gt7TransformHandle(new (std::nothrow) Gt7Transform(
+        kGt7SdrPaperWhiteNits, parameters, static_cast<float>(kGt7SdrShoulderAlpha)));
 }
 
 LinearRgb MapGt7ReferenceRec2020(
