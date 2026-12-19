@@ -27,7 +27,7 @@ Everything works in HDR and SDR unless marked HDR only.
 
 ### Tone Mapping
 
-- **Global Tone Mapping:** GT7, 3DCF, ACES 2.0, AgX, Bouhon BaseCurve
+- **Global Tone Mapping:** GT7, 3DCF, ACES 2.0, AgX, Basecurve
   (Cinematic DRT, Dynamic, Kinematic), flim, OpenDRT, Sigmoid, and spektrafilm,
   each with their own customizable settings. Most tone mappers also include
   Looks, variations which change their image.
@@ -111,7 +111,7 @@ Licensed under **GPL-3.0-or-later with the CommonLibF4
 exceptions**. See the
 [combined license](LICENSES/LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions.txt).
 The files that compile the DearModdingUI API headers, and the OpenDRT, Sigmoid,
-Bouhon BaseCurve, 3DCF, and spektrafilm adaptations, are GPL-3.0-only, without
+Basecurve, 3DCF, and spektrafilm adaptations, are GPL-3.0-only, without
 the CommonLib exceptions. The flim adaptation is AGPL-3.0-only, without the
 CommonLib exceptions.
 The spektrafilm film and paper data carries CC BY-SA 4.0. License texts are
