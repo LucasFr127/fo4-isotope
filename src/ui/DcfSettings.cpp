@@ -33,7 +33,7 @@ struct DcfControl
     SliderRange range;
 };
 
-[[nodiscard]] constexpr SliderRange Percent(double minimum, double maximum, const char* format = "%.0f%%") noexcept
+[[nodiscard]] constexpr SliderRange Percent(double minimum, double maximum, const char* format = "%.1f%%") noexcept
 {
     return {minimum, maximum, format, 1.0, Publish::whileDragging};
 }
@@ -44,20 +44,20 @@ constexpr std::array<DcfControl, 6> kToneControls{{
         "Peak of the curve's own tone scale. Higher values reach white sooner and harden highlights; 0% sets it "
         "to twice white.",
         &DcfParameters::curvePeakPercent,
-        Percent(kMinimumDcfCurvePeakPercent, kMaximumDcfCurvePeakPercent, "%+.0f%%")},
+        Percent(kMinimumDcfCurvePeakPercent, kMaximumDcfCurvePeakPercent, "%+.1f%%")},
     {"3dcf-contrast", "Contrast", "Steepness of the S-curve around its pivot. 0% keeps 3DCF's own.",
-        &DcfParameters::contrastPercent, Percent(-kMaximumDcfContrastPercent, kMaximumDcfContrastPercent, "%+.0f%%")},
+        &DcfParameters::contrastPercent, Percent(-kMaximumDcfContrastPercent, kMaximumDcfContrastPercent, "%+.1f%%")},
     {"3dcf-contrast-pivot", "Contrast Pivot", "Where the S-curve turns. Higher values brighten the image.",
         &DcfParameters::contrastPivotPercent,
-        Percent(-kMaximumDcfContrastPivotPercent, kMaximumDcfContrastPivotPercent, "%+.0f%%")},
+        Percent(-kMaximumDcfContrastPivotPercent, kMaximumDcfContrastPivotPercent, "%+.1f%%")},
     {"3dcf-shoulder-power", "Shoulder Power",
         "Shape of the S-curve above its pivot. Higher values brighten highlights.", &DcfParameters::shoulderPowerPercent,
-        Percent(kMinimumDcfCurvePowerPercent, kMaximumDcfCurvePowerPercent, "%+.0f%%")},
+        Percent(kMinimumDcfCurvePowerPercent, kMaximumDcfCurvePowerPercent, "%+.1f%%")},
     {"3dcf-toe-power", "Toe Power", "Shape of the S-curve below its pivot. Higher values deepen shadows.",
         &DcfParameters::toePowerPercent,
-        Percent(kMinimumDcfCurvePowerPercent, kMaximumDcfCurvePowerPercent, "%+.0f%%")},
+        Percent(kMinimumDcfCurvePowerPercent, kMaximumDcfCurvePowerPercent, "%+.1f%%")},
     {"3dcf-gamma", "Gamma", "Brightness of midtones after the curve. Higher values brighten them.",
-        &DcfParameters::gammaPercent, Percent(-kMaximumDcfSignedPercent, kMaximumDcfSignedPercent, "%+.0f%%")},
+        &DcfParameters::gammaPercent, Percent(-kMaximumDcfSignedPercent, kMaximumDcfSignedPercent, "%+.1f%%")},
 }};
 
 // The Look group's row, under Look: upstream's look opacity.
@@ -70,7 +70,7 @@ constexpr std::array<DcfControl, 5> kColorsControls{{
     {"3dcf-vibrance", "Vibrance",
         "Saturation of muted colors; raising it spares saturated ones. 0% leaves them unchanged.",
         &DcfParameters::vibrancePercent,
-        Percent(-kMaximumDcfVibrancePercent, kMaximumDcfVibrancePercent, "%+.0f%%")},
+        Percent(-kMaximumDcfVibrancePercent, kMaximumDcfVibrancePercent, "%+.1f%%")},
     {"3dcf-chromatic-boost", "Chromatic Boost",
         "Adds color to midtones, a little more to blues than to yellows. 0% removes the boost.",
         &DcfParameters::chromaticBoostPercent, Percent(0.0, 100.0)},
@@ -78,7 +78,7 @@ constexpr std::array<DcfControl, 5> kColorsControls{{
         "Turns the hue of bright colors as they near white, positive values toward magenta. 0% leaves them "
         "unchanged.",
         &DcfParameters::highlightHueRotationPercent,
-        Percent(-kMaximumDcfSignedPercent, kMaximumDcfSignedPercent, "%+.0f%%")},
+        Percent(-kMaximumDcfSignedPercent, kMaximumDcfSignedPercent, "%+.1f%%")},
     {"3dcf-highlight-roll-off", "Highlight Roll-off",
         "How strongly highlights fade to white. 0% removes the roll-off.",
         &DcfParameters::highlightRollOffPercent, Percent(0.0, 100.0)},
