@@ -221,6 +221,9 @@ target("FO4Isotope")
         description =
             "CommonLibF4 HDR output plugin for Fallout 4"
     })
+    -- CommonLib's rule would install as soon as the DLL links, and xmake refuses to install
+    -- while another default target is still building. build.ps1 stages after the whole build.
+    set_values("commonlib.plugin.install", false)
     add_deps("fo4hdr-core", "fo4hdr-renderer")
     add_files("src/plugin/**.cpp")
     add_includedirs("include")
@@ -283,7 +286,8 @@ if has_config("fo4hdr_build_tests") then
 
     target("fo4hdr-header-checks")
         set_kind("static")
-        set_default(true)
+        -- Whether a header compiles alone does not depend on the mode.
+        set_default(is_mode("debug"))
         add_deps("fo4hdr-core", "fo4hdr-shaders", "commonlibf4")
         add_includedirs("include", ".", "src/config", "src/game", "src/graphics", "src/ui",
             "src/runtime", "tests/support",
