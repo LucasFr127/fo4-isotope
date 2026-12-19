@@ -225,17 +225,15 @@ constexpr std::array<ChoiceEntry<BasecurveWorkflow>, kBasecurveWorkflowCount> kB
 
 constexpr auto kWorkflowDescription = "How Basecurve fits scene colors and highlights to the display.";
 
-// Each workflow's text below the row's own, in workflow order, under Method's description rule.
+// Each workflow's text below the row's own, in the enum's order, under Method's description rule.
 constexpr std::array<const char*, kBasecurveWorkflowCount> kWorkflowDescriptions{
-    "An OpenDRT-inspired color appearance pipeline in Oklab with gamut-safe chroma compression. "
-    "Hill's ACES fit tone maps a vector norm of lightness and chroma, and purity compression fades "
-    "bright saturated colors toward white.",
-    "Stephen Hill's fit of the ACES 1 RRT and ODT from BakingLab, the ACES 1.1 tone scale in HDR, "
-    "applied to luminance. A JzAzBz shoulder that adapts to brightness protects bright areas from "
-    "crushing, and colors past the display keep their hue.",
-    "Krzysztof Narkowicz's fit of the ACES 1 curve, the ACES 1.1 tone scale in HDR, applied to "
-    "luminance. A JzAzBz shoulder that adapts to brightness protects bright areas from crushing, "
-    "and colors past the display keep their hue."};
+    "An OpenDRT-inspired color appearance pipeline in Oklab. Hill's ACES fit maps the vector norm "
+    "of lightness and chroma, and bright saturated colors fade toward white.",
+    "Stephen Hill's fit of the ACES 1 RRT and ODT from BakingLab, or in HDR the ACES 1.1 tone "
+    "scale, applied to luminance. A JzAzBz shoulder that adapts to brightness protects bright "
+    "areas from crushing.",
+    "Krzysztof Narkowicz's fit of the ACES 1 curve, or in HDR the ACES 1.1 tone scale, applied to "
+    "luminance. A JzAzBz shoulder that adapts to brightness protects bright areas from crushing."};
 
 // The tone mapper Method shows: any workflow shows as Basecurve's one entry.
 [[nodiscard]] ProductionToneMapperAlgorithm MethodChoice(ProductionToneMapperAlgorithm algorithm) noexcept

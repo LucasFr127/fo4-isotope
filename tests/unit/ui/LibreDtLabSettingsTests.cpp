@@ -153,6 +153,23 @@ void CheckWorkflowDescriptions(TestPage& page)
     FO4HDR_CHECK(!description(kinematic, "base-curve-saturation-boost").contains("midtones"));
 }
 
+// Workflow's description adds, below its own and the dots line, up to 200 characters on the
+// selected workflow that never repeat its name.
+void CheckWorkflowTexts(TestPage& page)
+{
+    const std::string row = "How Basecurve fits scene colors and highlights to the display.\n\xEE\x88\x84\n";
+    const auto& workflow = page.Row("base-curve-workflow");
+    for (const auto& option : std::get<dmui::ChoiceSettingControl>(workflow.control).options)
+    {
+        (void)workflow.binding.set(option.value);
+        const auto description = workflow.resolveDescription();
+        FO4HDR_CHECK(description.starts_with(row));
+        const auto own = std::string_view{description}.substr(row.size());
+        FO4HDR_CHECK(!own.empty() && own.size() <= 200U);
+        FO4HDR_CHECK(!own.contains(option.label));
+    }
+}
+
 // Cinematic DRT's HDR Headroom is greyed and shows the display's headroom while Auto HDR
 // Headroom is on, and its own once it is off.
 void CheckCinematicHeadroom(TestPage& page)
@@ -178,6 +195,7 @@ void TestBasecurveRows()
         FO4HDR_CHECK(!page.Group("base-curve-gamut").expanded);
         for (const auto algorithm : {kinematic, dynamic, cinematicDrt}) CheckWorkflowRows(page, algorithm, sdr);
         CheckWorkflowDescriptions(page);
+        CheckWorkflowTexts(page);
     }
     TestPage hdr(BuildGlobalToneMappingPage);
     CheckCinematicHeadroom(hdr);

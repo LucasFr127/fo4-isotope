@@ -41,7 +41,7 @@ void CheckColorProcessingRows(bool sdr)
 }
 
 // Method lists Tone Mapper first and the methods alphabetically. Its description adds,
-// below its own and the dots line, up to 250 characters on the selected method that never
+// below its own and the dots line, up to 200 characters on the selected method that never
 // repeat its name; MaxRGB's names SDR white in SDR, where there is no peak.
 void CheckMethodOptions(bool sdr)
 {
@@ -59,7 +59,7 @@ void CheckMethodOptions(bool sdr)
         const auto description = method.resolveDescription();
         FO4HDR_CHECK(description.starts_with(row));
         const auto own = std::string_view{description}.substr(row.size());
-        FO4HDR_CHECK(!own.empty() && own.size() <= 250U);
+        FO4HDR_CHECK(!own.empty() && own.size() <= 200U);
         FO4HDR_CHECK(!own.contains(option.label));
     }
     FO4HDR_CHECK((labels == Ids{"Tone Mapper", "EVILS", "LPM", "MaxRGB"}));

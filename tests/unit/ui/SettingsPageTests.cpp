@@ -189,7 +189,7 @@ void TestLookGroups()
 }
 
 // Method's description adds, below its own and a line with the host's
-// dots-three-outline icon (Phosphor U+E204 in UTF-8), up to 250 characters on the selected
+// dots-three-outline icon (Phosphor U+E204 in UTF-8), up to 200 characters on the selected
 // tone mapper that never repeat its name; GT7's ends at SDR white in SDR, where there is no peak.
 void TestMethodDescriptions()
 {
@@ -204,7 +204,7 @@ void TestMethodDescriptions()
             const auto description = method.resolveDescription();
             FO4HDR_CHECK(description.starts_with(row));
             const auto own = std::string_view{description}.substr(row.size());
-            FO4HDR_CHECK(!own.empty() && own.size() <= 250U);
+            FO4HDR_CHECK(!own.empty() && own.size() <= 200U);
             FO4HDR_CHECK(!own.contains(option.label));
         }
         toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
