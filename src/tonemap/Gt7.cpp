@@ -2,13 +2,14 @@
 // Copyright (c) 2025 Polyphony Digital Inc.
 // Upstream: https://blog.selfshadow.com/publications/s2025-shading-course/pdi/supplemental/gt7_tone_mapping.cpp sha256=94df7e7e310b9423ebb5aaaa29416f376ebbae66e0948fb259f8688314b29822
 // FO4Isotope modification: retain the official default ICtCp/HDR algorithm;
-// expose bounded toe, shoulder-start, and color-blend controls only in the
-// production adapter; add finite-input validation and the BT.709/203-nit to
-// Rec.2020/100-nit adapter. The native BT.2020 result is the production output;
-// the inverse-BT.709 fit remains a comparison oracle only.
-// LUT baking may defer the final peak clamp until after interpolation.
-// The SDR configuration lowers the slope at which the shoulder meets the paper
-// white from the official 0.25 to 0.01.
+// expose bounded toe, shoulder-start, shoulder alpha (Shoulder Hardness), mid point
+// (Toe End), color-blend and fade controls only in the production adapter, keeping
+// the mid point at or below the shoulder's start and the fade's end above its start;
+// add finite-input validation, the BT.709/203-nit to Rec.2020/100-nit adapter and the
+// prepared per-pixel shader constants. The native BT.2020 result is the production
+// output; the inverse-BT.709 fit remains a comparison oracle only.
+// The unclamped evaluation leaves the final peak clamp to its caller.
+// The SDR configuration's default shoulder alpha is 0.01, not the official 0.25.
 // The complete Polyphony Digital MIT permission is in THIRD_PARTY_NOTICES.md.
 
 #include "FO4Isotope/tonemap/Gt7.hpp"
@@ -28,8 +29,13 @@ using FloatRgb = std::array<float, 3>;
 constexpr float kReferenceLuminance = 100.0F;
 constexpr float kMaximumDisplayPeakNits = 10000.0F;
 constexpr double kMaximumSceneValue = 65504.0;
-// The slope at which the official shoulder crosses the peak, where it is clipped.
-constexpr float kOfficialShoulderAlpha = 0.25F;
+// Fade End's quiet floor above Fade Start, which keeps the fade's width positive.
+constexpr float kMinimumFadeWidth = 0.01F;
+// The sample's own values, which the official reference keeps whatever the settings'
+// defaults become.
+constexpr ToneMapperParameters kOfficialParameters{.gt7ToeStrength = 1.28,
+    .gt7ShoulderStart = 0.444, .gt7ColorBlend = 0.6, .gt7ShoulderHardness = 0.25,
+    .gt7ToeEnd = 0.538, .gt7FadeStart = 0.98, .gt7FadeEnd = 1.16};
 
 [[nodiscard]] float SmoothStep(
     float value,
@@ -142,13 +148,15 @@ struct Gt7Curve
 
     explicit Gt7Curve(
         float framebufferPeak,
-        const ToneMapperParameters& parameters = {},
-        float alpha = kOfficialShoulderAlpha) noexcept
+        const ToneMapperParameters& parameters) noexcept
         : peakIntensity(framebufferPeak),
-          midPoint(0.538F),
+          // A toe ending past the shoulder's start would leave a step in the curve there.
+          midPoint(std::min(static_cast<float>(parameters.gt7ToeEnd),
+              static_cast<float>(parameters.gt7ShoulderStart) * framebufferPeak)),
           linearSection(static_cast<float>(parameters.gt7ShoulderStart)),
           toeStrength(static_cast<float>(parameters.gt7ToeStrength))
     {
+        const auto alpha = static_cast<float>(parameters.gt7ShoulderHardness);
         const float curvature = (linearSection - 1.0F) / (alpha - 1.0F);
         shoulderA = peakIntensity * linearSection +
             peakIntensity * curvature;
@@ -183,16 +191,20 @@ struct Gt7Curve
 
 struct Gt7ColorVolume
 {
-    Gt7ColorVolume(Gt7Curve preparedCurve, float colorBlend) noexcept :
+    Gt7ColorVolume(Gt7Curve preparedCurve, const ToneMapperParameters& parameters) noexcept :
         curve(preparedCurve),
         targetIntensity(RgbToIctcp({preparedCurve.peakIntensity,
             preparedCurve.peakIntensity, preparedCurve.peakIntensity})[0]),
-        blendRatio(colorBlend)
+        blendRatio(static_cast<float>(parameters.gt7ColorBlend)),
+        fadeStart(static_cast<float>(parameters.gt7FadeStart)),
+        fadeEnd(std::max(static_cast<float>(parameters.gt7FadeEnd), fadeStart + kMinimumFadeWidth))
     {}
 
     Gt7Curve curve;
     float targetIntensity;
     float blendRatio;
+    float fadeStart;
+    float fadeEnd;
 
     [[nodiscard]] FloatRgb Apply(
         const FloatRgb& input, bool containOutput) const noexcept;
@@ -201,9 +213,6 @@ struct Gt7ColorVolume
 FloatRgb Gt7ColorVolume::Apply(
     const FloatRgb& input, bool containOutput) const noexcept
 {
-    constexpr float fadeStart = 0.98F;
-    constexpr float fadeEnd = 1.16F;
-
     const FloatRgb skewed = curve.Evaluate(input);
     if (blendRatio == 0.0F)
     {
@@ -238,8 +247,8 @@ FloatRgb Gt7ColorVolume::Apply(
     const FloatRgb& input, float displayPeakNits) noexcept
 {
     const float framebufferPeak = displayPeakNits / kReferenceLuminance;
-    const Gt7Curve curve(framebufferPeak);
-    return Gt7ColorVolume{curve, 0.6F}.Apply(input, true);
+    const Gt7Curve curve(framebufferPeak, kOfficialParameters);
+    return Gt7ColorVolume{curve, kOfficialParameters}.Apply(input, true);
 }
 
 [[nodiscard]] LinearRgb SanitizeScene(LinearRgb value) noexcept
@@ -301,16 +310,27 @@ FloatRgb Gt7ColorVolume::Apply(
     return {channels[0], channels[1], channels[2]};
 }
 
+// The shader takes the fade as one multiply-add on ICtCp intensity.
+[[nodiscard]] Gt7ShaderConstants PackShaderConstants(const Gt7ColorVolume& volume) noexcept
+{
+    const auto& curve = volume.curve;
+    const float fadeScale = 1.0F / (volume.fadeEnd - volume.fadeStart);
+    return {
+        .curve = {curve.toeStrength, curve.linearSection * curve.peakIntensity, curve.shoulderA,
+            curve.shoulderB},
+        .shoulder = {curve.shoulderC, curve.midPoint, 1.0F / curve.midPoint, curve.peakIntensity},
+        .color = {fadeScale / volume.targetIntensity, -volume.fadeStart * fadeScale,
+            volume.blendRatio, 0.0F}};
+}
+
 }  // namespace
 
 class Gt7Transform
 {
 public:
-    Gt7Transform(double peak, const ToneMapperParameters& parameters,
-        float alpha = kOfficialShoulderAlpha) noexcept
-        : volume{Gt7Curve(static_cast<float>(peak) / kReferenceLuminance,
-              parameters, alpha),
-          static_cast<float>(parameters.gt7ColorBlend)}
+    Gt7Transform(double peak, const ToneMapperParameters& parameters) noexcept
+        : volume{Gt7Curve(static_cast<float>(peak) / kReferenceLuminance, parameters),
+          parameters}
     {}
 
     const Gt7ColorVolume volume;
@@ -333,8 +353,23 @@ Gt7TransformHandle CreateGt7Transform(
 Gt7TransformHandle CreateSdrGt7Transform(const ToneMapperParameters& parameters) noexcept
 {
     if (!ValidateSdrToneMapperParameters(ProductionToneMapperAlgorithm::gt7, parameters)) return {};
-    return Gt7TransformHandle(new (std::nothrow) Gt7Transform(
-        kGt7SdrPaperWhiteNits, parameters, static_cast<float>(kGt7SdrShoulderAlpha)));
+    return Gt7TransformHandle(new (std::nothrow) Gt7Transform(kGt7SdrPaperWhiteNits, parameters));
+}
+
+std::optional<Gt7ShaderConstants> ComputeGt7ShaderConstants(
+    double displayPeakNits, const ToneMapperParameters& parameters) noexcept
+{
+    if (!IsValidPeak(displayPeakNits) || !ValidateToneMapperParameters(
+            ProductionToneMapperAlgorithm::gt7, parameters)) return std::nullopt;
+    return PackShaderConstants(Gt7Transform(displayPeakNits, parameters).volume);
+}
+
+std::optional<Gt7ShaderConstants> ComputeSdrGt7ShaderConstants(
+    const ToneMapperParameters& parameters) noexcept
+{
+    if (!ValidateSdrToneMapperParameters(
+            ProductionToneMapperAlgorithm::gt7, parameters)) return std::nullopt;
+    return PackShaderConstants(Gt7Transform(kGt7SdrPaperWhiteNits, parameters).volume);
 }
 
 LinearRgb MapGt7ReferenceRec2020(
@@ -354,7 +389,7 @@ LinearRgb MapGt7ReferenceRec2020(
     return {result[0], result[1], result[2]};
 }
 
-LinearRgb EvaluateGt7LutNits(
+LinearRgb EvaluateGt7Nits(
     LinearRgb sceneLinear,
     double displayPeakNits,
     const ToneMapperParameters& parameters) noexcept
@@ -364,10 +399,10 @@ LinearRgb EvaluateGt7LutNits(
             ProductionToneMapperAlgorithm::gt7, parameters))
         return {};
 
-    return EvaluateGt7LutNits(Gt7Transform(displayPeakNits, parameters), sceneLinear);
+    return EvaluateGt7Nits(Gt7Transform(displayPeakNits, parameters), sceneLinear);
 }
 
-LinearRgb EvaluateGt7LutNits(
+LinearRgb EvaluateGt7Nits(
     const Gt7Transform& transform, LinearRgb sceneLinear) noexcept
 {
     const auto sanitized = SanitizeScene(sceneLinear);
@@ -386,7 +421,7 @@ LinearRgb MapGt7ToBt2020Nits(
     const ToneMapperParameters& parameters) noexcept
 {
     return ContainBt2020Nits(
-        EvaluateGt7LutNits(sceneLinear, displayPeakNits, parameters),
+        EvaluateGt7Nits(sceneLinear, displayPeakNits, parameters),
         displayPeakNits);
 }
 

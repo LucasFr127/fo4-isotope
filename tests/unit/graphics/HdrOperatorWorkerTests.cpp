@@ -16,7 +16,6 @@ void TestOperatorParameterMatching(const OperatorLutBuildRequest& desired)
     for (const auto algorithm : {
              ProductionToneMapperAlgorithm::aces2,
              ProductionToneMapperAlgorithm::agX,
-             ProductionToneMapperAlgorithm::gt7,
              ProductionToneMapperAlgorithm::openDrt})
     {
         auto parameterDesired = desired;
@@ -34,13 +33,9 @@ void TestOperatorParameterMatching(const OperatorLutBuildRequest& desired)
             selectedMismatch.toneMapperParameters.agxContrast = 3.0;
             inactiveMismatch.toneMapperParameters.acesLookIntensity = 0.5;
             break;
-        case ProductionToneMapperAlgorithm::gt7:
-            selectedMismatch.toneMapperParameters.gt7ToeStrength = 1.5;
-            inactiveMismatch.toneMapperParameters.acesLookIntensity = 0.5;
-            break;
         case ProductionToneMapperAlgorithm::openDrt:
             selectedMismatch.toneMapperParameters.openDrtShadowToe = 0.05;
-            inactiveMismatch.toneMapperParameters.gt7ToeStrength = 1.5;
+            inactiveMismatch.toneMapperParameters.agxContrast = 3.0;
             break;
         }
         FO4HDR_CHECK(ClassifyOperatorLutCompletion(
@@ -74,7 +69,7 @@ void TestOperatorParameterMatching(const OperatorLutBuildRequest& desired)
 void TestOperatorLutDeviceReplacementTransitions()
 {
     const OperatorLutBuildRequest desired{
-        .algorithm = ProductionToneMapperAlgorithm::gt7,
+        .algorithm = ProductionToneMapperAlgorithm::agX,
         .displayPeakNits = 430.0,
         .deviceGeneration = 12,
         .settingsGeneration = 8,
@@ -166,7 +161,7 @@ void TestOperatorLutWorkerAndPreparedCache()
 {
     FO4HDR_CHECK(InitializeOperatorLutWorker());
     OperatorLutBuildRequest request{
-        .algorithm = ProductionToneMapperAlgorithm::gt7,
+        .algorithm = ProductionToneMapperAlgorithm::agX,
         .displayPeakNits = 430.0,
         .deviceGeneration = 1,
         .settingsGeneration = 1,
@@ -210,7 +205,7 @@ void TestOperatorLutWorkerAndPreparedCache()
     FO4HDR_CHECK(prepared->data.rgba16.data() == coefficients);
     request.toneMapperParameters.acesLookIntensity = 0.5;
     FO4HDR_CHECK(PreparedOperatorLutMatches(prepared->data, request));
-    request.toneMapperParameters.gt7ToeStrength = 1.5;
+    request.toneMapperParameters.agxContrast = 3.0;
     FO4HDR_CHECK(!PreparedOperatorLutMatches(prepared->data, request));
     request.toneMapperParameters = {};
     request.displayPeakNits = 450.0;
@@ -221,7 +216,7 @@ void TestSdrOperatorLutRequests()
 {
     // A completion keeps its target: an SDR table never publishes as HDR.
     const OperatorLutBuildRequest hdr{
-        .algorithm = ProductionToneMapperAlgorithm::gt7,
+        .algorithm = ProductionToneMapperAlgorithm::agX,
         .displayPeakNits = 430.0,
         .requestGeneration = 20
     };
@@ -269,10 +264,10 @@ void CheckAutoPrintDraftHeld(HdrSettings draft)
     active.toneMapperParameters.spektrafilm =
         OperatorLutKeyFor(draft, OperatorLutTarget::hdr10).toneMapperParameters.spektrafilm;
     FO4HDR_CHECK(active != draft && SettingsHoldDraft(active, draft));
-    auto gt7Active = active;
-    auto gt7Draft = draft;
-    gt7Active.productionAlgorithm = gt7Draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
-    FO4HDR_CHECK(gt7Active != gt7Draft && SettingsHoldDraft(gt7Active, gt7Draft));
+    auto otherActive = active;
+    auto otherDraft = draft;
+    otherActive.productionAlgorithm = otherDraft.productionAlgorithm = ProductionToneMapperAlgorithm::aces2;
+    FO4HDR_CHECK(otherActive != otherDraft && SettingsHoldDraft(otherActive, otherDraft));
     auto& film = draft.toneMapperParameters.spektrafilm;
     film.film = SpektrafilmFilm::kodakGold200;
     FO4HDR_CHECK(!SettingsHoldDraft(active, draft));
@@ -307,7 +302,7 @@ void TestAutoPrintRequests()
     }
     film.printAuto = true;
     CheckAutoPrintDraftHeld(settings);
-    settings.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+    settings.productionAlgorithm = ProductionToneMapperAlgorithm::aces2;
     FO4HDR_CHECK(OperatorLutParameters(settings).spektrafilm == SpektrafilmParameters{});
 }
 
@@ -450,6 +445,36 @@ void TestLibreDtLabOperatorLanes()
         CheckDcfLanes(sdr);
     }
     CheckRejectedLibreDtLabLanes();
+}
+
+// GT7 runs per pixel: a profile's lanes carry its constants with the upstream values moved,
+// SDR's at its paper white, another operator leaves them at zero, and settings GT7 rejects
+// publish nothing.
+void TestGt7OperatorLanes()
+{
+    for (const bool sdr : {false, true})
+    {
+        auto values = sdr ? DefaultSdrSettings() : HdrSettings{};
+        values.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+        auto& parameters = values.toneMapperParameters;
+        parameters.gt7ShoulderHardness = 0.5;
+        parameters.gt7ToeEnd = 0.3;
+        parameters.gt7FadeStart = 0.8;
+        parameters.gt7FadeEnd = 1.5;
+        OperatorConstants lanes{};
+        const auto expected = sdr ? ComputeSdrGt7ShaderConstants(parameters) :
+            ComputeGt7ShaderConstants(values.displayPeakNits, parameters);
+        FO4HDR_CHECK(ApplyOperatorLanes(values, sdr, lanes) && expected == lanes.gt7);
+    }
+    HdrSettings other{};
+    other.productionAlgorithm = ProductionToneMapperAlgorithm::openDrt;
+    OperatorConstants untouched{};
+    FO4HDR_CHECK(
+        ApplyOperatorLanes(other, false, untouched) && untouched.gt7 == Gt7ShaderConstants{});
+    other.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+    other.toneMapperParameters.gt7ShoulderHardness = kMaximumGt7ShoulderHardness + 0.1;
+    FO4HDR_CHECK(
+        !ApplyOperatorLanes(other, false, untouched) && untouched.gt7 == Gt7ShaderConstants{});
 }
 
 // An AgX look's table publishes only at that look's own edge, not at Standard's.

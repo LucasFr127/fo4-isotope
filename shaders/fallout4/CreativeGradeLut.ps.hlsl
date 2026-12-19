@@ -9,8 +9,8 @@
 // gamma-2.2 or sRGB grading curve, and insert the selected
 // production operator, through its Color Processing, exactly once before TAA. Apply a project-authored
 // grade-strength blend and BT.709 image controls
-// before that operator. ACES 2.0, AgX, GT7, OpenDRT and spektrafilm use a device-scoped
-// immutable FP16 operator LUT generated outside the hot path; sigmoid and flim
+// before that operator. ACES 2.0, AgX, OpenDRT and spektrafilm use a device-scoped
+// immutable FP16 operator LUT generated outside the hot path; GT7 and the others
 // evaluate per pixel from b13 constants. Every operator
 // publishes absolute linear BT.2020 and uses UI-white-relative BT.2020
 // transport so later native backbuffer UI may retain its own
@@ -102,8 +102,8 @@ float4 Fo4HdrGradeAndMapScene(float2 texcoord)
     result = Fo4HdrApplyImageControls(result);
     result = Fo4HdrApplyPerHue(result);
     // Modes 1..11 are ACES2, AgX, GT7, OpenDRT, spektrafilm, sigmoid, flim, Bouhon
-    // BaseCurve's three workflows and 3DCF. The first five share the t7/s7 LUT seam;
-    // the rest run per pixel.
+    // BaseCurve's three workflows and 3DCF. ACES2, AgX, OpenDRT and spektrafilm share the
+    // t7/s7 LUT seam; the rest run per pixel.
     if (Fo4HdrProductionMode >= 1u && Fo4HdrProductionMode <= 11u)
     {
         const float3 absoluteBt2020Nits = Fo4HdrApplyColorProcessing(
@@ -112,7 +112,7 @@ float4 Fo4HdrGradeAndMapScene(float2 texcoord)
             Fo4HdrOperatorShaperAngleGain,
             Fo4HdrOperatorShaperBias, Fo4HdrDisplayPeakNits,
             Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid, Fo4HdrFlim, Fo4HdrBasecurve, Fo4HdrDcf,
-            Fo4HdrColorProcessing, true);
+            Fo4HdrGt7, Fo4HdrColorProcessing, true);
         // Match RenoDX's UI-relative intermediate. The temporal replacements
         // locally undo this scale before using their fixed scene-white history.
         result = absoluteBt2020Nits / Fo4HdrUiTransportWhiteNits;

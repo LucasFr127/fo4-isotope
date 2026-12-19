@@ -45,7 +45,7 @@ float3 Fo4HdrApplyColorProcessing(
     float shaperBias,
     float displayPeakNits, float2 shaperParameters,
     Fo4HdrSigmoidConstants sigmoid, Fo4HdrFlimConstants flim,
-    Fo4HdrBasecurveConstants basecurve, Fo4HdrDcfConstants dcf,
+    Fo4HdrBasecurveConstants basecurve, Fo4HdrDcfConstants dcf, Fo4HdrGt7Constants gt7,
     Fo4HdrColorProcessingConstants colorProcessing, bool wideGamut)
 {
     const float3 color = wideGamut ? Fo4HdrExpandPrimaries(sceneLinear) : sceneLinear;
@@ -65,7 +65,7 @@ float3 Fo4HdrApplyColorProcessing(
     {
         const float3 evaluated = Fo4HdrApplyOperator(operatorLut, operatorSampler,
             evaluation == 0u ? sceneLinear : level, productionMode, shaperAngleGain, shaperBias,
-            displayPeakNits, shaperParameters, sigmoid, flim, basecurve, dcf);
+            displayPeakNits, shaperParameters, sigmoid, flim, basecurve, dcf, gt7);
         if (evaluation == 0u) result = evaluated;
         else gray = evaluated;
     }

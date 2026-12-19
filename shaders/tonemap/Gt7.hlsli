@@ -3,7 +3,11 @@
 // Upstream: https://blog.selfshadow.com/publications/s2025-shading-course/pdi/supplemental/gt7_tone_mapping.cpp sha256=94df7e7e310b9423ebb5aaaa29416f376ebbae66e0948fb259f8688314b29822
 // FO4Isotope modification: translate the official default ICtCp/HDR color
 // volume mapper to SM5 and adapt BT.709 scene units to its Rec.2020 framebuffer
-// convention. The native BT.2020 path is the analytical GPU oracle.
+// convention. The native BT.2020 path is the analytical GPU oracle. Add the
+// production evaluation from CPU-prepared constants with the project's controls.
+// Only the oracle's entry points are precise: FXC carries precise back through
+// everything that feeds a precise value, so the shared helpers stay precise there
+// and the production path compiles without it.
 // The complete Polyphony Digital MIT permission is in THIRD_PARTY_NOTICES.md.
 
 #ifndef FO4HDR_GT7_INCLUDED
@@ -34,17 +38,17 @@ float3 Fo4HdrGt7InverseEotf(float3 framebufferValue)
     const float c1 = 0.8359375f;
     const float c2 = 18.8515625f;
     const float c3 = 18.6875f;
-    precise float3 physical =
+    float3 physical =
         max(framebufferValue, 0.0f) * kFo4HdrGt7ReferenceLuminance;
-    precise float3 normalized = physical / 10000.0f;
-    precise float3 powered = pow(abs(normalized), m1.xxx);
-    precise float3 numerator = c1 + c2 * powered;
-    precise float3 denominator = 1.0f + c3 * powered;
+    float3 normalized = physical / 10000.0f;
+    float3 powered = pow(abs(normalized), m1.xxx);
+    float3 numerator = c1 + c2 * powered;
+    float3 denominator = 1.0f + c3 * powered;
     // The official exp2(m2 * (log2(a) - log2(b))) expression loses
     // significant digits on SM5 transcendental units when a and b are close.
     // Its mathematically identical ratio-power form keeps ICtCp chroma stable.
-    precise float3 ratio = numerator / denominator;
-    precise float3 perceptual = pow(abs(ratio), m2.xxx);
+    float3 ratio = numerator / denominator;
+    float3 perceptual = pow(abs(ratio), m2.xxx);
     return perceptual;
 }
 
@@ -55,29 +59,29 @@ float3 Fo4HdrGt7Eotf(float3 encoded)
     const float c1 = 0.8359375f;
     const float c2 = 18.8515625f;
     const float c3 = 18.6875f;
-    precise float3 powered = pow(saturate(encoded), (1.0f / m2).xxx);
-    precise float3 numerator = max(powered - c1, 0.0f);
-    precise float3 denominator = c2 - c3 * powered;
-    precise float3 luminance = numerator / denominator;
+    float3 powered = pow(saturate(encoded), (1.0f / m2).xxx);
+    float3 numerator = max(powered - c1, 0.0f);
+    float3 denominator = c2 - c3 * powered;
+    float3 luminance = numerator / denominator;
     luminance = pow(abs(luminance), (1.0f / m1).xxx);
     return (luminance * 10000.0f) / kFo4HdrGt7ReferenceLuminance;
 }
 
 float3 Fo4HdrGt7RgbToIctcp(float3 color)
 {
-    precise float3 lms = float3(
+    float3 lms = float3(
         (color.r * 1688.0f + color.g * 2146.0f + color.b * 262.0f) /
             4096.0f,
         (color.r * 683.0f + color.g * 2951.0f + color.b * 462.0f) /
             4096.0f,
         (color.r * 99.0f + color.g * 309.0f + color.b * 3688.0f) /
             4096.0f);
-    precise float3 perceptual = Fo4HdrGt7InverseEotf(lms);
+    float3 perceptual = Fo4HdrGt7InverseEotf(lms);
     // Each chroma row sums to zero. Subtracting the common LMS component
     // before applying the large coefficients avoids catastrophic cancellation.
-    precise float lMinusM = perceptual.x - perceptual.y;
-    precise float sMinusM = perceptual.z - perceptual.y;
-    precise float3 result = float3(
+    float lMinusM = perceptual.x - perceptual.y;
+    float sMinusM = perceptual.z - perceptual.y;
+    float3 result = float3(
         (perceptual.x + perceptual.y) * 0.5f,
         (6610.0f * lMinusM + 7003.0f * sMinusM) / 4096.0f,
         (17933.0f * lMinusM - 543.0f * sMinusM) / 4096.0f);
@@ -86,12 +90,12 @@ float3 Fo4HdrGt7RgbToIctcp(float3 color)
 
 float3 Fo4HdrGt7IctcpToRgb(float3 color)
 {
-    precise float3 perceptual = float3(
+    float3 perceptual = float3(
         color.x + 0.00860904f * color.y + 0.11103f * color.z,
         color.x - 0.00860904f * color.y - 0.11103f * color.z,
         color.x + 0.560031f * color.y - 0.320627f * color.z);
-    precise float3 linearLms = Fo4HdrGt7Eotf(perceptual);
-    precise float3 result = float3(
+    float3 linearLms = Fo4HdrGt7Eotf(perceptual);
+    float3 result = float3(
         3.43661f * linearLms.x - 2.50645f * linearLms.y +
             0.0698454f * linearLms.z,
         -0.79133f * linearLms.x + 1.9836f * linearLms.y -
@@ -169,6 +173,37 @@ float3 Fo4HdrGt7Bt2020AbsoluteNits(
     precise float3 absoluteRec2020 =
         mapped * kFo4HdrGt7ReferenceLuminance;
     return min(max(absoluteRec2020, 0.0f), displayPeakNits.xxx);
+}
+
+// The production curve on a non-negative framebuffer value, from the lanes of
+// Fo4HdrGt7Constants (Gt7Constants.hlsli): curve holds the toe strength, the
+// shoulder's start and the shoulder's A and B; shoulder holds its C, the toe's end
+// (the sample's mid point), its reciprocal and the peak.
+float Fo4HdrGt7PreparedCurve(float value, float4 curve, float4 shoulder)
+{
+    if (value < curve.y)
+    {
+        const float position = saturate(value * shoulder.z);
+        const float linearWeight = position * position * (3.0f - 2.0f * position);
+        const float toe = shoulder.y * pow(abs(value * shoulder.z), curve.x);
+        return (1.0f - linearWeight) * toe + linearWeight * value;
+    }
+    return curve.z + curve.w * exp(value * shoulder.x);
+}
+
+// The production color volume before the peak clip. color holds the fade's gain and
+// offset on ICtCp intensity and the blend ratio.
+float3 Fo4HdrGt7PreparedColorVolume(float3 framebuffer, float4 curve, float4 shoulder, float4 color)
+{
+    const float3 skewed = float3(Fo4HdrGt7PreparedCurve(framebuffer.r, curve, shoulder),
+        Fo4HdrGt7PreparedCurve(framebuffer.g, curve, shoulder),
+        Fo4HdrGt7PreparedCurve(framebuffer.b, curve, shoulder));
+    const float3 original = Fo4HdrGt7RgbToIctcp(framebuffer);
+    const float3 skewedUcs = Fo4HdrGt7RgbToIctcp(skewed);
+    const float fade = saturate(original.x * color.x + color.y);
+    const float chromaScale = 1.0f - fade * fade * (3.0f - 2.0f * fade);
+    const float3 scaled = Fo4HdrGt7IctcpToRgb(float3(skewedUcs.x, original.yz * chromaScale));
+    return (1.0f - color.z) * skewed + color.z * scaled;
 }
 
 #endif

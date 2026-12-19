@@ -208,11 +208,30 @@ inline constexpr double kMinimumGt7ToeStrength{1.0};
 inline constexpr double kMaximumGt7ToeStrength{1.5};
 inline constexpr double kMinimumGt7ShoulderStart{0.35};
 inline constexpr double kMaximumGt7ShoulderStart{0.60};
-// In SDR, GT7's shoulder may start where its toe ends: the toe's 0.538 extent is
-// 21.52% of the 250-nit SDR white, rounded up to the saved 0.001 precision.
+// In SDR, GT7's shoulder may start where its toe ends: the default Toe End's 0.538
+// is 21.52% of the 250-nit SDR white, rounded up to the saved 0.001 precision.
 inline constexpr double kMinimumSdrGt7ShoulderStart{0.216};
 inline constexpr double kMinimumGt7ColorBlend{0.0};
 inline constexpr double kMaximumGt7ColorBlend{1.0};
+// The values GT7's sample fixes: Shoulder Hardness is its alpha and Toe End its
+// mid point. Shoulder Hardness stays below 1, where the shoulder's constants divide by
+// zero; at 0 the shoulder approaches the peak without reaching it. SDR's 0.01 is
+// CustomToneMappingURP 1.3.0's default for that argument: at 250 nits the
+// sample's 0.25 reaches white at scene 1.8 and clips everything above it, while 0.01
+// settles onto white.
+inline constexpr double kMinimumGt7ShoulderHardness{0.0};
+inline constexpr double kMaximumGt7ShoulderHardness{0.9};
+inline constexpr double kDefaultGt7ShoulderHardness{0.25};
+inline constexpr double kDefaultSdrGt7ShoulderHardness{0.01};
+// The toe's end in GT7's 100-nit framebuffer units, where the curve turns linear.
+inline constexpr double kMinimumGt7ToeEnd{0.1};
+inline constexpr double kMaximumGt7ToeEnd{1.0};
+inline constexpr double kDefaultGt7ToeEnd{0.538};
+// Fade Start and End share these limits, as shares of the peak's ICtCp intensity.
+inline constexpr double kMinimumGt7Fade{0.5};
+inline constexpr double kMaximumGt7Fade{2.0};
+inline constexpr double kDefaultGt7FadeStart{0.98};
+inline constexpr double kDefaultGt7FadeEnd{1.16};
 // OpenDRT's Display Grey Luminance, Contrast, Toe and HDR Purity, at upstream's
 // slider ranges.
 inline constexpr double kMinimumOpenDrtMiddleGrayNits{3.0};
@@ -546,6 +565,10 @@ struct ToneMapperParameters
     // libre-dt-lab's base curve, whose settings its three workflows share, and 3DCF.
     BasecurveParameters baseCurve{};
     DcfParameters dcf{};
+    double gt7ShoulderHardness{kDefaultGt7ShoulderHardness};
+    double gt7ToeEnd{kDefaultGt7ToeEnd};
+    double gt7FadeStart{kDefaultGt7FadeStart};
+    double gt7FadeEnd{kDefaultGt7FadeEnd};
     bool operator==(const ToneMapperParameters&) const = default;
 };
 
@@ -706,7 +729,8 @@ inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
     .openDrtContrast = 1.67,
     .openDrtShadowToe = 0.1,
     .openDrtLooks = kDefaultSdrOpenDrtLooks,
-    .dcf = kDefaultSdrDcfParameters};
+    .dcf = kDefaultSdrDcfParameters,
+    .gt7ShoulderHardness = kDefaultSdrGt7ShoulderHardness};
 
 // Copies the selected look of a tone mapper with looks, and only its settings.
 constexpr void CopySelectedLookParameters(ProductionToneMapperAlgorithm algorithm,
@@ -746,6 +770,10 @@ constexpr void CopySelectedLookParameters(ProductionToneMapperAlgorithm algorith
         active.gt7ToeStrength = parameters.gt7ToeStrength;
         active.gt7ShoulderStart = parameters.gt7ShoulderStart;
         active.gt7ColorBlend = parameters.gt7ColorBlend;
+        active.gt7ShoulderHardness = parameters.gt7ShoulderHardness;
+        active.gt7ToeEnd = parameters.gt7ToeEnd;
+        active.gt7FadeStart = parameters.gt7FadeStart;
+        active.gt7FadeEnd = parameters.gt7FadeEnd;
         break;
     case ProductionToneMapperAlgorithm::spektrafilm:
         active.spektrafilm = parameters.spektrafilm;

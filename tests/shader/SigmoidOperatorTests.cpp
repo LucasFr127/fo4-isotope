@@ -9,6 +9,7 @@
 #include "FO4Isotope/TestShaders.generated.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "FO4Isotope/tonemap/Flim.hpp"
+#include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
 
 #include <algorithm>
@@ -40,8 +41,10 @@ struct SigmoidBatchConstants
     FlimShaderConstants flim{};
     DcfShaderConstants dcf{};
     BasecurveShaderConstants basecurve{};
+    Gt7ShaderConstants gt7{};
 };
-static_assert(sizeof(SigmoidBatchConstants) == 2976);
+static_assert(sizeof(SigmoidBatchConstants) == 3024);
+
 // The harness's b13 mirror keeps production's sigmoid lanes.
 static_assert(sizeof(ToneMapConstants) == sizeof(OperatorConstants));
 static_assert(offsetof(ToneMapConstants, sigmoidCurve0) == offsetof(OperatorConstants, sigmoidCurve0));

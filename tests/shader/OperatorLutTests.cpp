@@ -10,7 +10,6 @@
 
 #include "FO4Isotope/tonemap/Aces2.hpp"
 #include "FO4Isotope/tonemap/Agx.hpp"
-#include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 #include "OperatorLutLattice.hpp"
 #include "reference/OperatorLutTestSupport.hpp"
@@ -165,9 +164,8 @@ struct OperatorMeasurements
     const fo4hdr::test::OperatorLutReference *sdrReference{};
     // An HDR case without a retained transform here measures against its table's reference.
     const fo4hdr::test::OperatorLutReference *hdrReference{};
-    // An HDR AgX or GT7 case's transform, retained for its peak and parameters.
+    // An HDR AgX case's transform, retained for its peak and parameters.
     const fo4hdr::AgxTransform *agxTransform{};
-    const fo4hdr::Gt7Transform *gt7Transform{};
     double maximumError{};
     double maximumApproximationError{};
     double broadErrorSum{};
@@ -323,14 +321,10 @@ struct OperatorMeasurements
     }
 
     // The retained transform gives each color what a transform built for it would.
-    fo4hdr::LinearRgb MapAgxOrGt7(const fo4hdr::LinearRgb &scene) const
+    fo4hdr::LinearRgb MapAgx(const fo4hdr::LinearRgb &scene) const
     {
-        if (algorithm == Algorithm::agX)
-            return agxTransform != nullptr ? fo4hdr::MapAgxToBt2020Nits(*agxTransform, scene)
-                                           : fo4hdr::MapAgxToBt2020Nits(scene, peak, parameters);
-        return gt7Transform != nullptr
-                   ? fo4hdr::ContainBt2020Nits(fo4hdr::EvaluateGt7LutNits(*gt7Transform, scene), peak)
-                   : fo4hdr::MapGt7ToBt2020Nits(scene, peak, parameters);
+        return agxTransform != nullptr ? fo4hdr::MapAgxToBt2020Nits(*agxTransform, scene)
+                                       : fo4hdr::MapAgxToBt2020Nits(scene, peak, parameters);
     }
 
     fo4hdr::LinearRgb Reference(const fo4hdr::LinearRgb &scene) const
@@ -342,7 +336,7 @@ struct OperatorMeasurements
         return algorithm == Algorithm::aces2
                    ? fo4hdr::MapAdaptedAces2ToBt2020Nits(*aces, scene, parameters.acesLookIntensity,
                                                          parameters.acesShadowLift)
-                   : MapAgxOrGt7(scene);
+                   : MapAgx(scene);
     }
 
     // The GPU output holds one pixel per corpus color.
@@ -494,8 +488,7 @@ struct OperatorMeasurements
             std::cout << " agx_look=" << static_cast<int>(parameters.agxLook) << " look_intensity=" << agx.lookIntensity
                       << " shadow_lift=" << agx.shadowLift;
         std::cout << " parameters=" << parameters.acesLookIntensity << ',' << agx.middleGrayEv << ',' << agx.contrast
-                  << ',' << agx.hdrPurity << ',' << agx.hdrShoulderPower << ',' << parameters.gt7ToeStrength << ','
-                  << parameters.gt7ShoulderStart << ',' << parameters.gt7ColorBlend
+                  << ',' << agx.hdrPurity << ',' << agx.hdrShoulderPower
                   << " colors=" << corpus.size() << " gpu_total_max_nits=" << maximumError
                   << " cpu_lut_max_nits=" << maximumApproximationError << " broad_mean_nits=" << broadMeanError
                   << " holdout_mean_nits=" << holdoutMeanError
@@ -558,8 +551,8 @@ void CheckQualityVerdictPolicy()
     fo4hdr::ToneMapperParameters parameters{};
     const fo4hdr::Aces2TransformHandle aces;
     fo4hdr::OperatorLutData lut;
-    lut.algorithm = Algorithm::gt7;
-    OperatorMeasurements measurements{dataset, Algorithm::gt7, 1000.0, parameters, aces, lut};
+    lut.algorithm = Algorithm::agX;
+    OperatorMeasurements measurements{dataset, Algorithm::agX, 1000.0, parameters, aces, lut};
     for (const auto region : {fo4hdr::test::OperatorLutQualityRegion::broad,
              fo4hdr::test::OperatorLutQualityRegion::holdout}) {
         measurements.totalQuality.Record(0.0, region);
@@ -569,7 +562,7 @@ void CheckQualityVerdictPolicy()
     measurements.totalQuality.Record(fo4hdr::test::kOperatorLutLimitDeltaEItp - 0.01,
         fo4hdr::test::OperatorLutQualityRegion::other);
     CheckQualityVerdict(measurements.Evaluate().passed, "Defaults within the limit must qualify");
-    parameters.gt7ColorBlend = fo4hdr::kMaximumGt7ColorBlend;
+    parameters.agxContrast = fo4hdr::kMaximumAgxContrast;
     CheckQualityVerdict(QualifiesSweepCase(measurements.Evaluate(), lut),
         "A configured tick within the limit must qualify");
     parameters = {};
@@ -577,7 +570,7 @@ void CheckQualityVerdictPolicy()
         fo4hdr::test::OperatorLutQualityRegion::other);
     CheckQualityVerdict(!measurements.Evaluate().passed,
         "Default GPU total must qualify independently of component errors");
-    parameters.gt7ColorBlend = fo4hdr::kMaximumGt7ColorBlend;
+    parameters.agxContrast = fo4hdr::kMaximumAgxContrast;
     const auto configured = measurements.Evaluate();
     CheckQualityVerdict(configured.passed && !configured.total.MeetsPracticalLimit(lut),
         "Valid configured quality overruns must remain warning-only");
@@ -609,15 +602,14 @@ struct OperatorCase
     std::uint32_t edge{};
 };
 
-// The analytical responses a case is measured against: the retained ACES2, AgX
-// or GT7 transform for HDR cases, or the table's own reference for SDR cases and
+// The analytical responses a case is measured against: the retained ACES2 or AgX
+// transform for HDR cases, or the table's own reference for SDR cases and
 // OpenDRT's and spektrafilm's HDR cases.
 struct CaseOracle
 {
     bool sdr;
     fo4hdr::Aces2TransformHandle aces;
     std::optional<fo4hdr::AgxTransform> agx;
-    fo4hdr::Gt7TransformHandle gt7;
     fo4hdr::test::OperatorLutReference tableReference;
 
     CaseOracle(const OperatorCase &test, const fo4hdr::OperatorLutData &lut)
@@ -626,8 +618,6 @@ struct CaseOracle
                                                      : fo4hdr::Aces2TransformHandle{}),
           agx(!sdr && test.algorithm == Algorithm::agX ? fo4hdr::CreateAgxTransform(test.peak, test.parameters)
                                                        : std::nullopt),
-          gt7(!sdr && test.algorithm == Algorithm::gt7 ? fo4hdr::CreateGt7Transform(test.peak, test.parameters)
-                                                       : fo4hdr::Gt7TransformHandle{}),
           tableReference(lut)
     {
     }
@@ -724,8 +714,7 @@ public:
         const auto &oracle = *work.oracle;
         work.measurements.reset(new OperatorMeasurements{*work.dataset, algorithm, oracle.MeasurementPeak(peak),
                                                          parameters, oracle.aces, work.lut, oracle.SdrReference(),
-                                                         oracle.HdrReference(algorithm), oracle.Agx(),
-                                                         oracle.gt7.get()});
+                                                         oracle.HdrReference(algorithm), oracle.Agx()});
         work.measurements->Measure(work.readback.output);
         work.verdict = work.measurements->Evaluate();
     }
@@ -777,15 +766,6 @@ fo4hdr::ToneMapperParameters AgxCornerParameters(unsigned corner)
     parameters.agxHdrPurity = corner & 4U ? fo4hdr::kMaximumAgxHdrPurity : fo4hdr::kMinimumAgxHdrPurity;
     parameters.agxHdrShoulderPower =
         corner & 8U ? fo4hdr::kMaximumAgxHdrShoulderPower : fo4hdr::kMinimumAgxHdrShoulderPower;
-    return parameters;
-}
-
-fo4hdr::ToneMapperParameters Gt7CornerParameters(unsigned corner)
-{
-    fo4hdr::ToneMapperParameters parameters{};
-    parameters.gt7ToeStrength = corner & 1U ? fo4hdr::kMaximumGt7ToeStrength : fo4hdr::kMinimumGt7ToeStrength;
-    parameters.gt7ShoulderStart = corner & 2U ? fo4hdr::kMaximumGt7ShoulderStart : fo4hdr::kMinimumGt7ShoulderStart;
-    parameters.gt7ColorBlend = corner & 4U ? fo4hdr::kMaximumGt7ColorBlend : fo4hdr::kMinimumGt7ColorBlend;
     return parameters;
 }
 
@@ -865,8 +845,7 @@ void AppendOpenDrtLookCases(std::vector<OperatorCase> &cases, bool benchmark)
 
 // SDR corners check safety and report quality; defaults alone qualify size.
 // SDR AgX Middle Gray tops out at zero, and Shoulder Power has no SDR effect.
-// SDR GT7's shoulder may start lower, where its toe ends. OpenDRT's Purity has
-// no SDR effect either.
+// OpenDRT's Purity has no SDR effect either.
 void AppendSdrCorners(std::vector<OperatorCase> &cases)
 {
     const auto sdrCase = [](Algorithm algorithm, const fo4hdr::ToneMapperParameters &parameters) {
@@ -880,15 +859,11 @@ void AppendSdrCorners(std::vector<OperatorCase> &cases)
         auto agx = AgxCornerParameters(corner);
         agx.agxMiddleGrayEv = std::min(agx.agxMiddleGrayEv, fo4hdr::kMaximumSdrAgxMiddleGrayEv);
         cases.push_back(sdrCase(Algorithm::agX, agx));
-        auto gt7 = Gt7CornerParameters(corner);
-        if ((corner & 2U) == 0U)
-            gt7.gt7ShoulderStart = fo4hdr::kMinimumSdrGt7ShoulderStart;
-        cases.push_back(sdrCase(Algorithm::gt7, gt7));
         cases.push_back(sdrCase(Algorithm::openDrt, OpenDrtCornerParameters(corner)));
     }
 }
 
-// ACES2's, AgX's and GT7's configured corners at the lowest and highest peaks.
+// ACES2's and AgX's configured corners at the lowest and highest peaks.
 void AppendHdrCorners(std::vector<OperatorCase> &cases)
 {
     for (const auto peak : {400.0, 2000.0}) {
@@ -898,8 +873,6 @@ void AppendHdrCorners(std::vector<OperatorCase> &cases)
         }
         for (unsigned corner = 0; corner < 16; ++corner)
             cases.push_back({Algorithm::agX, peak, false, AgxCornerParameters(corner)});
-        for (unsigned corner = 0; corner < 8; ++corner)
-            cases.push_back({Algorithm::gt7, peak, false, Gt7CornerParameters(corner)});
     }
 }
 
@@ -932,7 +905,7 @@ int VerifyOperatorLutSampling(ID3D11Device &device, ID3D11DeviceContext &context
     std::vector<OperatorCase> cases;
     const auto hdrDefaults = fo4hdr::test::OperatorLutQualificationDefaults(fo4hdr::OperatorLutTarget::hdr10);
     const auto sdrDefaults = fo4hdr::test::OperatorLutQualificationDefaults(fo4hdr::OperatorLutTarget::sdr);
-    for (const auto algorithm : {Algorithm::aces2, Algorithm::agX, Algorithm::gt7,
+    for (const auto algorithm : {Algorithm::aces2, Algorithm::agX,
                                  Algorithm::openDrt, Algorithm::spektrafilm}) {
         for (const auto peak : {400.0, 430.0, 1000.0, 2000.0})
             cases.push_back({algorithm, peak, benchmark, hdrDefaults});

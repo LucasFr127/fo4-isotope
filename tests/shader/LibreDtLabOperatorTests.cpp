@@ -10,6 +10,7 @@
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "FO4Isotope/tonemap/Basecurve.hpp"
 #include "FO4Isotope/tonemap/Dcf.hpp"
+#include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 
 #include <algorithm>
@@ -46,8 +47,10 @@ struct BatchConstants
     FlimShaderConstants flim{};
     DcfShaderConstants dcf{};
     BasecurveShaderConstants basecurve{};
+    Gt7ShaderConstants gt7{};
 };
-static_assert(sizeof(BatchConstants) == 2976);
+static_assert(sizeof(BatchConstants) == 3024);
+
 // The harness's b13 mirror keeps production's lanes.
 static_assert(offsetof(ToneMapConstants, dcf) == offsetof(OperatorConstants, dcf));
 static_assert(offsetof(ToneMapConstants, basecurve) == offsetof(OperatorConstants, basecurve));

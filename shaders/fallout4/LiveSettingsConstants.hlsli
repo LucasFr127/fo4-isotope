@@ -6,12 +6,13 @@
 #include "../tonemap/ColorProcessingConstants.hlsli"
 #include "../tonemap/DcfConstants.hlsli"
 #include "../tonemap/FlimConstants.hlsli"
+#include "../tonemap/Gt7Constants.hlsli"
 #include "../tonemap/SigmoidConstants.hlsli"
 
 // Slot b13 is absent from the matched Fallout 4 shader family. This buffer
 // starts with a fixed 32-byte operator prefix followed by Image/Effects controls.
 // The native renderer owns validation,
-// publication, and preservation/restoration of this complete 3440-byte buffer.
+// publication, and preservation/restoration of this complete 3488-byte buffer.
 cbuffer Fo4HdrToneMapConstants : register(b13)
 {
     // c0: operator/transport prefix.
@@ -138,6 +139,9 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     // c214: Distance Blur Strength less 100%, as a fraction; 0 keeps the game's blend.
     float Fo4HdrDistanceBlurChange;
     float3 Fo4HdrDistanceBlurReserved;
+
+    // c215-c217: GT7's per-pixel constants while it is the operator.
+    Fo4HdrGt7Constants Fo4HdrGt7;
 }
 
 #endif

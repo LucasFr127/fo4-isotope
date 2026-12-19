@@ -9,6 +9,7 @@
 #include "FO4Isotope/TestShaders.generated.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "FO4Isotope/tonemap/Flim.hpp"
+#include "FO4Isotope/tonemap/Gt7.hpp"
 
 #include <algorithm>
 #include <array>
@@ -39,8 +40,10 @@ struct FlimBatchConstants
     FlimShaderConstants flim;
     DcfShaderConstants dcf{};
     BasecurveShaderConstants basecurve{};
+    Gt7ShaderConstants gt7{};
 };
-static_assert(sizeof(FlimBatchConstants) == 2976);
+static_assert(sizeof(FlimBatchConstants) == 3024);
+
 // The harness's b13 mirror keeps production's flim lanes.
 static_assert(offsetof(ToneMapConstants, flim) == offsetof(OperatorConstants, flim));
 

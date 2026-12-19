@@ -373,7 +373,12 @@ bool ValidateGt7Parameters(const ToneMapperParameters& parameters,
             InRange(parameters.gt7ShoulderStart,
                 minimumShoulderStart, kMaximumGt7ShoulderStart) &&
             InRange(parameters.gt7ColorBlend,
-                kMinimumGt7ColorBlend, kMaximumGt7ColorBlend);
+                kMinimumGt7ColorBlend, kMaximumGt7ColorBlend) &&
+            InRange(parameters.gt7ShoulderHardness,
+                kMinimumGt7ShoulderHardness, kMaximumGt7ShoulderHardness) &&
+            InRange(parameters.gt7ToeEnd, kMinimumGt7ToeEnd, kMaximumGt7ToeEnd) &&
+            InRange(parameters.gt7FadeStart, kMinimumGt7Fade, kMaximumGt7Fade) &&
+            InRange(parameters.gt7FadeEnd, kMinimumGt7Fade, kMaximumGt7Fade);
 }
 
 bool ValidateOpenDrtLook(const OpenDrtLookParameters& parameters) noexcept

@@ -64,8 +64,7 @@ bool ShaderTestOptions::ParseValue(std::string_view argument, std::span<char*> a
 bool ShaderTestOptions::UnknownOperator() const
 {
     // The names the qualification runs print.
-    constexpr std::array<std::string_view, 5> names{
-        "ACES2", "AgX", "GT7", "OpenDRT", "spektrafilm"};
+    constexpr std::array<std::string_view, 4> names{"ACES2", "AgX", "OpenDRT", "spektrafilm"};
     return !operatorName.empty() && std::ranges::find(names, operatorName) == names.end();
 }
 bool ShaderTestOptions::UnknownFilm() const
@@ -118,7 +117,7 @@ bool ShaderTestOptions::ValidateModes() const
         {debugLayer && Benchmark(), "Benchmarks require the debug layer disabled.\n"},
         {list && filtering, "--list and --filter are mutually exclusive.\n"},
         {SelectionConflicts(), "Selection and benchmark/armor-only modes are mutually exclusive.\n"},
-        {UnknownOperator(), "--operator takes ACES2, AgX, GT7, OpenDRT or spektrafilm.\n"},
+        {UnknownOperator(), "--operator takes ACES2, AgX, OpenDRT or spektrafilm.\n"},
         {!operatorName.empty() && !filtering, "--operator needs --filter.\n"},
         {PairWithoutSpektrafilm(), "--film and --print need --operator spektrafilm.\n"},
         {UnknownFilm(), "--film takes a spektrafilm film id.\n"},

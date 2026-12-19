@@ -83,14 +83,12 @@ constexpr float kBenchmarkPeak = 1000.0F;
     return result;
 }
 
-// GT7 at 1000 nits with the game's grade, as the defaults run the pass.
+// GT7 per pixel at 1000 nits with the game's grade, as the defaults run the pass; the harness
+// fills its lanes.
 [[nodiscard]] ToneMapConstants DefaultGradeConstants()
 {
-    constexpr auto algorithm = fo4hdr::ProductionToneMapperAlgorithm::gt7;
     return {ProductionMode(TestedToneMapper::gt7), kBenchmarkPeak, kReferenceWhiteNits,
-        kReferenceWhiteNits, 1.0F, kReferenceWhiteNits,
-        static_cast<float>(fo4hdr::OperatorLutInputShaperMinimum(algorithm, kBenchmarkPeak)),
-        static_cast<float>(fo4hdr::OperatorLutInputShaperMaximum(algorithm, kBenchmarkPeak))};
+        kReferenceWhiteNits, 1.0F, kReferenceWhiteNits};
 }
 
 // Per Hue with three adjusted colors, the narrowest Hue Range and both masks.
@@ -142,7 +140,7 @@ void AddPerHue(ToneMapConstants& settings)
 }
 
 // One timed arm: its b13 settings and the operator table it binds at t7, none for
-// sigmoid, which reads no table.
+// the per-pixel operators, which read no table.
 struct GradeArm
 {
     ComPtr<ID3D11Buffer> constants;
@@ -226,9 +224,9 @@ void MeasureOperators(Device& device)
                                 GradeArm{CreateConstantBuffer(gpu, ModeConstants(TestedToneMapper::flim))}}));
 }
 
-// MaxRGB at its defaults, on the indirect path, against Tone Mapper with GT7's table: at
+// MaxRGB at its defaults, on the indirect path, against Tone Mapper, both GT7 per pixel: at
 // 100% the grade maps only the gray, at 50% the color as well.
-void MeasureColorProcessing(Device& device, ID3D11ShaderResourceView* gt7Table)
+void MeasureColorProcessing(Device& device)
 {
     auto& gpu = *device.device.Get();
     const auto toneMapper = CreateConstantBuffer(gpu, DefaultGradeConstants());
@@ -240,7 +238,7 @@ void MeasureColorProcessing(Device& device, ID3D11ShaderResourceView* gt7Table)
         settings.colorProcessingCrosstalk = static_cast<float>(fo4hdr::PathToWhiteExponent(fo4hdr::kDefaultPathToWhitePercent));
         settings.colorProcessingCrossSaturation = static_cast<float>(fo4hdr::kDefaultCrossSaturation);
         const auto arms = MeasureArms(device,
-            {GradeArm{toneMapper, gt7Table}, GradeArm{CreateConstantBuffer(gpu, settings), gt7Table}});
+            {GradeArm{toneMapper}, GradeArm{CreateConstantBuffer(gpu, settings)}});
         const auto& [plain, mapped] = arms;
         std::cout << "Color Processing in the creative grade, GT7 at 1000 nits: Tone Mapper GPU p50/p95 ms="
                   << plain[0] << '/' << plain[1] << ", MaxRGB at " << amount * 100.0F << "% p50/p95 ms="
@@ -261,8 +259,6 @@ void BenchmarkCreativeGrade(Device& device)
     const auto target = CreateSizedTexture(gpu, {kBenchmarkWidth, kBenchmarkHeight,
         DXGI_FORMAT_R16G16B16A16_FLOAT, D3D11_BIND_RENDER_TARGET});
     const auto gameLut = GameFormatLut(gpu);
-    const auto operatorLut =
-        CreateOperatorLut(gpu, fo4hdr::ProductionToneMapperAlgorithm::gt7, kBenchmarkPeak);
     const auto lutSampler = CreateClampLinearSampler(gpu);
     const auto sceneSampler = CreateClampPointSampler(gpu);
     const auto vertexShader = CreateVertexShader(gpu, fo4hdr::generated::test::kFullscreenVs);
@@ -273,7 +269,7 @@ void BenchmarkCreativeGrade(Device& device)
     const auto lutConstants = CreateConstantBuffer(gpu, lutValues);
     const std::array<ID3D11ShaderResourceView*, 9> resources{scene.srv.Get(), nullptr, nullptr,
         gameLut.srv.Get(), gameLut.srv.Get(), gameLut.srv.Get(), gameLut.srv.Get(),
-        operatorLut.srv.Get(), nullptr};
+        nullptr, nullptr};
     const std::array<ID3D11SamplerState*, 8> samplers{sceneSampler.Get(), nullptr, nullptr,
         lutSampler.Get(), lutSampler.Get(), lutSampler.Get(), lutSampler.Get(), lutSampler.Get()};
     // The harness's fullscreen draw unbinds after itself, so the pass binds here once.
@@ -290,12 +286,11 @@ void BenchmarkCreativeGrade(Device& device)
     context.PSSetShaderResources(0, static_cast<UINT>(resources.size()), resources.data());
     context.PSSetSamplers(0, static_cast<UINT>(samplers.size()), samplers.data());
     context.OMSetRenderTargets(1, &output, nullptr);
-    ReportGradeTiming(MeasureArms(device, {GradeArm{CreateConstantBuffer(gpu, DefaultGradeConstants()),
-                                               operatorLut.srv.Get()},
-                                              GradeArm{CreateConstantBuffer(gpu, AllControlsConstants()),
-                                                  operatorLut.srv.Get()}}));
+    ReportGradeTiming(MeasureArms(device,
+        {GradeArm{CreateConstantBuffer(gpu, DefaultGradeConstants())},
+            GradeArm{CreateConstantBuffer(gpu, AllControlsConstants())}}));
     MeasureOperators(device);
-    MeasureColorProcessing(device, operatorLut.srv.Get());
+    MeasureColorProcessing(device);
     std::cout << "Shipping CreativeGradeLut, identical synthetic scene and four blended 16^3 RGBA8 "
                  "identity game LUTs; 16 warmups/64 alternating samples. Excludes the rest of the "
                  "frame; no game FPS claim.\n";

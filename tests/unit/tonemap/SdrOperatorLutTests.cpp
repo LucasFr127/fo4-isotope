@@ -18,7 +18,7 @@ namespace fo4hdr::tests {
 namespace {
 
 constexpr std::array kSdrAlgorithms{ProductionToneMapperAlgorithm::aces2,
-    ProductionToneMapperAlgorithm::agX, ProductionToneMapperAlgorithm::gt7};
+    ProductionToneMapperAlgorithm::agX};
 
 [[nodiscard]] bool IsContained(LinearRgb value)
 {
@@ -90,7 +90,8 @@ void CheckLuminanceFit(ProductionToneMapperAlgorithm algorithm, LinearRgb input,
 
 void TestSdrContainment()
 {
-    for (const auto algorithm : kSdrAlgorithms)
+    for (const auto algorithm : {ProductionToneMapperAlgorithm::aces2,
+             ProductionToneMapperAlgorithm::agX, ProductionToneMapperAlgorithm::gt7})
         CheckSdrContainment(algorithm);
     CheckAces2AndAgxContainment();
     // GT7 first clips each BT.2020 channel at white like its official sample.
@@ -119,14 +120,14 @@ void CheckSdrNeutral(const OperatorLutData& lut)
 void TestNeutralDisplayCodes()
 {
     using enum ProductionToneMapperAlgorithm;
-    const auto sdr = BuildSdrOperatorLut(gt7);
+    const auto sdr = BuildSdrOperatorLut(agX);
     FO4HDR_CHECK(sdr.IsValid());
     if (!sdr.IsValid()) return;
     const auto codes = test::OperatorLutDisplayCodes(sdr, {0.0, 0.18, 1.0});
     FO4HDR_CHECK(codes[0] == 0.0 && codes[2] == 255.0);
     FO4HDR_CHECK(test::Approx(codes[1], 255.0 * std::pow(0.18, 1.0 / 2.2), 1.0e-12));
     FO4HDR_CHECK(test::OperatorLutDisplayCodes(sdr, {-0.1, 1.2, 1.0}) == (std::array{0.0, 255.0, 255.0}));
-    const auto hdr = BuildOperatorLut(gt7, 1000.0, {});
+    const auto hdr = BuildOperatorLut(agX, 1000.0, {});
     FO4HDR_CHECK(test::OperatorLutDisplayCodes(hdr, {203.0, 203.0, 203.0})[1] == 1023.0 * EncodeSt2084Pq(203.0));
 
     test::OperatorLutPreparedReference reference;
@@ -144,7 +145,7 @@ void TestNeutralDisplayCodes()
 void TestNeutralBoundsFollowTheResponse()
 {
     using enum ProductionToneMapperAlgorithm;
-    const auto sdr = BuildSdrOperatorLut(gt7);
+    const auto sdr = BuildSdrOperatorLut(agX);
     FO4HDR_CHECK(sdr.IsValid());
     if (!sdr.IsValid()) return;
     // Grays whose response rises to 0.5 and falls back to 0.4.
@@ -222,7 +223,6 @@ void TestSdrShaperWeights()
     };
     constexpr std::array cases{Weights{ProductionToneMapperAlgorithm::aces2, 0.35, 0.25},
         Weights{ProductionToneMapperAlgorithm::agX, 0.9, 0.9},
-        Weights{ProductionToneMapperAlgorithm::gt7, 0.6, 0.6},
         Weights{ProductionToneMapperAlgorithm::openDrt, 0.8, 0.8},
         Weights{ProductionToneMapperAlgorithm::spektrafilm, 0.45, 0.25}};
     for (const auto& [algorithm, sdr, hdr] : cases)
@@ -259,8 +259,8 @@ void TestSdrBuildRequests()
         {.agxContrast = kMaximumAgxContrast + 0.1}).IsValid());
     FO4HDR_CHECK(!BuildSdrOperatorLut(ProductionToneMapperAlgorithm::agX,
         {.agxMiddleGrayEv = 0.1}).IsValid());
-    FO4HDR_CHECK(!BuildSdrOperatorLut(ProductionToneMapperAlgorithm::gt7,
-        {.gt7ShoulderStart = kMinimumSdrGt7ShoulderStart - 0.001}).IsValid());
+    // GT7 runs per pixel, so no table of it builds.
+    FO4HDR_CHECK(!BuildSdrOperatorLut(ProductionToneMapperAlgorithm::gt7).IsValid());
 }
 
 }  // namespace

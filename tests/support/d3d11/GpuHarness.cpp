@@ -2,6 +2,7 @@
 
 #include "GpuHarness.hpp"
 #include "FO4Isotope/config/HdrSettings.hpp"
+#include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
 #include <d3d11sdklayers.h>
@@ -460,12 +461,35 @@ void SetDefaultDcfLanes(ToneMapConstants& constants) noexcept
     if (dcf) constants.dcf = *dcf;
 }
 
+void SetDefaultGt7Lanes(ToneMapConstants& constants) noexcept
+{
+    const auto gt7 = SdrPeakLane(constants) ?
+        fo4hdr::ComputeSdrGt7ShaderConstants(fo4hdr::kDefaultSdrToneMapperParameters) :
+        fo4hdr::ComputeGt7ShaderConstants(
+            constants.displayPeakNits, fo4hdr::ToneMapperParameters{});
+    if (gt7) constants.gt7 = *gt7;
+}
+
+// The per-pixel operators' default lanes, by production mode.
+void SetDefaultPerPixelLanes(ToneMapConstants& constants) noexcept
+{
+    using Setter = void (*)(ToneMapConstants&) noexcept;
+    constexpr std::array<std::pair<std::uint32_t, Setter>, 4> setters{{{3U, SetDefaultGt7Lanes},
+        {6U, SetDefaultSigmoidLanes}, {7U, SetDefaultFlimLanes}, {11U, SetDefaultDcfLanes}}};
+    for (const auto& [mode, setter] : setters)
+        if (constants.productionMode == mode) setter(constants);
+    using enum fo4hdr::ProductionToneMapperAlgorithm;
+    constexpr std::array basecurveOperators{kinematic, dynamic, cinematicDrt};
+    if (constants.productionMode >= 8U && constants.productionMode <= 10U)
+        SetDefaultBasecurveLanes(constants, basecurveOperators[constants.productionMode - 8U]);
+}
+
 }  // namespace
 
 [[nodiscard]] ComPtr<ID3D11Buffer> CreateConstantBuffer(
     ID3D11Device& device, ToneMapConstants constants)
 {
-    // Each table operator's production mode, mode 1 first.
+    // Modes 1-5's operators, mode 1 first; GT7, mode 3, runs per pixel and reads no shaper.
     using enum fo4hdr::ProductionToneMapperAlgorithm;
     constexpr std::array modeOperators{aces2, agX, gt7, openDrt, spektrafilm};
     if (constants.productionMode >= 1U && constants.productionMode <= modeOperators.size())
@@ -476,12 +500,7 @@ void SetDefaultDcfLanes(ToneMapConstants& constants) noexcept
         constants.operatorShaperBias = shaper[1];
         constants.operatorShaperParameters = {shaper[2], shaper[3]};
     }
-    constexpr std::array basecurveOperators{kinematic, dynamic, cinematicDrt};
-    if (constants.productionMode == 6U) SetDefaultSigmoidLanes(constants);
-    if (constants.productionMode == 7U) SetDefaultFlimLanes(constants);
-    if (constants.productionMode >= 8U && constants.productionMode <= 10U)
-        SetDefaultBasecurveLanes(constants, basecurveOperators[constants.productionMode - 8U]);
-    if (constants.productionMode == 11U) SetDefaultDcfLanes(constants);
+    SetDefaultPerPixelLanes(constants);
     return CreateConstantBuffer<ToneMapConstants>(device, constants);
 }
 

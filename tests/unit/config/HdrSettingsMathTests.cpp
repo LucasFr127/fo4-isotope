@@ -50,6 +50,8 @@ void TestDefaultSettingsValues()
     FO4HDR_CHECK(defaults.toneMapperParameters.gt7ShoulderStart == 0.444);
     FO4HDR_CHECK(kDefaultSdrToneMapperParameters.gt7ShoulderStart == 0.444);
     FO4HDR_CHECK(defaults.toneMapperParameters.gt7ColorBlend == 0.6);
+    FO4HDR_CHECK(defaults.toneMapperParameters.gt7ShoulderHardness == 0.25);
+    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.gt7ShoulderHardness == 0.01);
     // OpenDRT's Standard look, in HDR and SDR.
     FO4HDR_CHECK(defaults.toneMapperParameters.openDrtMiddleGrayNits == 16.5);
     FO4HDR_CHECK(defaults.toneMapperParameters.openDrtContrast == 1.75);
@@ -265,7 +267,7 @@ void TestSdrOperatorLimits()
     raisedGray.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
     raisedGray.toneMapperParameters.gt7ShoulderStart = kMinimumGt7ShoulderStart;
     FO4HDR_CHECK(ValidateHdrSettings(raisedGray) == HdrSettingsValidationError::none);
-    // SDR GT7 may start its shoulder where its toe ends, below the HDR minimum.
+    // SDR GT7 may start its shoulder below the HDR minimum, at the default Toe End.
     FO4HDR_CHECK(sdr.toneMapperParameters == kDefaultSdrToneMapperParameters);
     auto toeEndShoulder = sdr;
     toeEndShoulder.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;

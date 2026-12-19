@@ -4,7 +4,6 @@
 #include "reference/OperatorLutTestSupport.hpp"
 #include "FO4Isotope/tonemap/Aces2.hpp"
 #include "FO4Isotope/tonemap/Agx.hpp"
-#include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 #include "OperatorLutLattice.hpp"
@@ -41,8 +40,7 @@ constexpr auto invalidAlgorithm =
     static_cast<ProductionToneMapperAlgorithm>(0xFF);
 constexpr std::array algorithms{
     ProductionToneMapperAlgorithm::aces2,
-    ProductionToneMapperAlgorithm::agX,
-    ProductionToneMapperAlgorithm::gt7};
+    ProductionToneMapperAlgorithm::agX};
 
 void TestInterpolationFixture()
 {
@@ -90,7 +88,7 @@ void TestInterpolationFixture()
             FO4HDR_CHECK(std::isfinite(channel) && channel >= 0.0 &&
                 channel <= interpolationFixture.displayPeakNits);
     }
-    // ACES, like AgX and GT7, takes positive infinity to the input endpoint.
+    // ACES, like AgX, takes positive infinity to the input endpoint.
     interpolationFixture.algorithm = ProductionToneMapperAlgorithm::aces2;
     CheckRgb(SampleOperatorLut(interpolationFixture, {nan, -infinity, infinity}),
         SampleOperatorLut(interpolationFixture, {0.0, 0.0, 65504.0}), 0.0);
@@ -292,8 +290,6 @@ struct LutTestCase
                 MapAdaptedAces2ToBt2020Nits(*aces2, scene) : LinearRgb{};
         if (algorithm == ProductionToneMapperAlgorithm::agX)
             return MapAgxToBt2020Nits(scene, peak, parameters);
-        if (algorithm == ProductionToneMapperAlgorithm::gt7)
-            return MapGt7ToBt2020Nits(scene, peak);
         return {};
     }
 
@@ -541,10 +537,10 @@ void TestExplicitLatticeEdges()
     FO4HDR_CHECK(candidate.edge == 40U && candidate.textureEdge == 42U);
     FO4HDR_CHECK(candidate.rgba16.size() == std::size_t{42U} * 42U * 42U * 4U);
     // An SDR table takes its operator's fixed white, whatever the request says.
-    const auto sdr = BuildOperatorLutAtEdge({.algorithm = gt7, .target = OperatorLutTarget::sdr,
+    const auto sdr = BuildOperatorLutAtEdge({.algorithm = agX, .target = OperatorLutTarget::sdr,
         .displayPeakNits = 1000.0, .parameters = kDefaultSdrToneMapperParameters, .edge = 33U});
     FO4HDR_CHECK(sdr.IsValid() && sdr.edge == 33U);
-    FO4HDR_CHECK(sdr.displayPeakNits == SdrOperatorWhiteNits(gt7));
+    FO4HDR_CHECK(sdr.displayPeakNits == SdrOperatorWhiteNits(agX));
     for (const auto edge : {kMinimumOperatorLutEdge - 1U, kMaximumOperatorLutEdge + 1U})
         FO4HDR_CHECK(BuildOperatorLutAtEdge(
             {.algorithm = agX, .displayPeakNits = 1000.0, .edge = edge}).rgba16.empty());
@@ -571,10 +567,12 @@ void TestPeakCache()
     FO4HDR_CHECK(BuildOperatorLutAtEdge({.algorithm = spektrafilm, .displayPeakNits = 2000.0, .edge = 40U},
         threaded, {.threads = 4U}).rgba16 ==
         BuildOperatorLutAtEdge({.algorithm = spektrafilm, .displayPeakNits = 2000.0, .edge = 40U}).rgba16);
-    FO4HDR_CHECK(BuildOperatorLutAtEdge({.algorithm = gt7, .displayPeakNits = 1000.0}, cache).rgba16 ==
-        BuildOperatorLut(gt7, 1000.0).rgba16);
+    FO4HDR_CHECK(BuildOperatorLutAtEdge({.algorithm = agX, .displayPeakNits = 1000.0}, cache).rgba16 ==
+        BuildOperatorLut(agX, 1000.0).rgba16);
+    // GT7 runs per pixel, so no table of it builds.
+    FO4HDR_CHECK(!BuildOperatorLut(gt7, 1000.0).IsValid());
     OperatorLutPeakCache unprepared;
-    FO4HDR_CHECK(!unprepared.Prepare({.algorithm = gt7, .displayPeakNits = 1000.0}));
+    FO4HDR_CHECK(!unprepared.Prepare({.algorithm = agX, .displayPeakNits = 1000.0}));
     FO4HDR_CHECK(!unprepared.Prepare({.algorithm = spektrafilm, .target = OperatorLutTarget::sdr,
         .parameters = kDefaultSdrToneMapperParameters}));
     std::atomic<std::uint64_t> generation{2};
@@ -655,8 +653,10 @@ void TestAgxLookEdges()
     }
     FO4HDR_CHECK(QualifiedOperatorLutEdge(aces2, OperatorLutTarget::hdr10, AgxLook::punchy) ==
         kAces2OperatorLutEdge);
-    FO4HDR_CHECK(QualifiedOperatorLutEdge(gt7, OperatorLutTarget::sdr, AgxLook::punchy) ==
-        kSdrGt7OperatorLutEdge);
+    FO4HDR_CHECK(QualifiedOperatorLutEdge(aces2, OperatorLutTarget::sdr, AgxLook::punchy) ==
+        kSdrAces2OperatorLutEdge);
+    // GT7 runs per pixel.
+    FO4HDR_CHECK(QualifiedOperatorLutEdge(gt7, OperatorLutTarget::sdr, AgxLook::punchy) == 0U);
     FO4HDR_CHECK(QualifiedOperatorLutEdge(
         agX, OperatorLutTarget::hdr10, static_cast<AgxLook>(kAgxLookCount)) == 0U);
 }
@@ -690,7 +690,7 @@ void TestOperatorLutCancellation()
 void TestBakeThreadsMatchOneThread()
 {
     using enum ProductionToneMapperAlgorithm;
-    for (const auto algorithm : {aces2, agX, gt7, openDrt, spektrafilm})
+    for (const auto algorithm : {aces2, agX, openDrt, spektrafilm})
         for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr})
         {
             const auto request = SmallTable(algorithm, target);
@@ -717,7 +717,7 @@ void TestOperatorLutValueStorage()
     using enum ProductionToneMapperAlgorithm;
     for (const auto target : {OperatorLutTarget::hdr10, OperatorLutTarget::sdr})
     {
-        for (const auto algorithm : {aces2, agX, gt7})
+        for (const auto algorithm : {aces2, agX})
             FO4HDR_CHECK(OperatorLutValueOffset(algorithm, target) == 0.0);
         for (const auto algorithm : {openDrt, spektrafilm})
             FO4HDR_CHECK(OperatorLutValueOffset(algorithm, target) ==

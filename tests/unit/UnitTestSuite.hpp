@@ -65,6 +65,7 @@ void TestGradeShareKeepsTable();
 void TestSigmoidOperatorLanes();
 void TestFlimOperatorLanes();
 void TestLibreDtLabOperatorLanes();
+void TestGt7OperatorLanes();
 void TestPerHueMathAndPersistence();
 void TestSpektrafilmConfiguration();
 void TestSpektrafilmGradeShare();

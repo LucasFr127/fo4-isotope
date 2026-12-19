@@ -10,6 +10,7 @@
 #include <cmath>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 namespace fo4hdr::tests {
@@ -115,6 +116,36 @@ void TestOperatorGroupLabel()
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::spektrafilm, AgxLook::standard, "tone-mapper-look") ==
         "spektrafilm Look");
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::dcf, AgxLook::standard, "tone-mapper-look") == "3DCF Look");
+}
+
+// GT7's settings panel holds its seven rows in this order, Shoulder Hardness names SDR white in
+// SDR, and the panel's Reset restores the four upstream values with the others.
+void CheckGt7Rows(bool sdr)
+{
+    TestPage page(BuildGlobalToneMappingPage, sdr);
+    page.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+    FO4HDR_CHECK((page.RowIds("tone-mapper-settings") == Ids{"gt7-toe", "gt7-toe-end",
+        "gt7-shoulder", "gt7-shoulder-hardness", "gt7-color-blend", "gt7-fade-start",
+        "gt7-fade-end"}));
+    const auto* white = sdr ? "How the shoulder meets SDR white." :
+        "How the shoulder meets the peak.";
+    FO4HDR_CHECK(page.Row("gt7-shoulder-hardness").description.starts_with(white));
+    auto& parameters = page.draft.toneMapperParameters;
+    parameters.gt7ShoulderHardness = 0.5;
+    parameters.gt7ToeEnd = 0.3;
+    parameters.gt7FadeStart = 1.2;
+    parameters.gt7FadeEnd = 1.8;
+    page.PressPanelReset("tone-mapper-settings");
+    const auto defaults = sdr ? kDefaultSdrToneMapperParameters : ToneMapperParameters{};
+    FO4HDR_CHECK(std::tie(parameters.gt7ShoulderHardness, parameters.gt7ToeEnd,
+        parameters.gt7FadeStart, parameters.gt7FadeEnd) == std::tie(defaults.gt7ShoulderHardness,
+        defaults.gt7ToeEnd, defaults.gt7FadeStart, defaults.gt7FadeEnd));
+}
+
+void TestGt7Rows()
+{
+    CheckGt7Rows(false);
+    CheckGt7Rows(true);
 }
 
 // The Look group holds the selected tone mapper's Look and Look Intensity: ACES 2.0's only
@@ -1004,6 +1035,7 @@ void TestSettingsPages()
     TestColorPageStructure();
     TestWeatherResponseStructure();
     TestOperatorGroupLabel();
+    TestGt7Rows();
     TestLookGroups();
     TestMethodDescriptions();
     TestHostedWhiteRows();

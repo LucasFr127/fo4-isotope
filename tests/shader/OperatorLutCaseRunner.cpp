@@ -52,14 +52,15 @@ struct BatchConstants
     float shaperBias;
     float displayPeakNits;
     std::array<float, 2> shaperParameters{};
-    // The per-pixel operators' constants, sigmoid's, flim's, 3DCF's and the base curve
-    // workflows', which no table reads.
+    // The per-pixel operators' constants, sigmoid's, flim's, 3DCF's, the base curve
+    // workflows' and GT7's, which no table reads.
     std::array<float, 32> sigmoid{};
     std::array<float, 320> flim{};
     std::array<float, 32> dcf{};
     std::array<float, 352> basecurve{};
+    std::array<float, 12> gt7{};
 };
-static_assert(sizeof(BatchConstants) == 2976);
+static_assert(sizeof(BatchConstants) == 3024);
 
 struct BatchTextureSpec
 {

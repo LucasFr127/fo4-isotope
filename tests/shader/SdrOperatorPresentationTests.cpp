@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <memory>
+#include <utility>
 
 namespace fo4hdr::tests::gpu {
 namespace {
@@ -40,11 +41,13 @@ struct SdrOperatorFixture : SharedPresentationContextFixture
     std::unique_ptr<OperatorLutBuildResult> savedHdrLut{std::move(RetainedCpuLut(OperatorLutTarget::hdr10))};
     std::unique_ptr<OperatorLutBuildResult> savedSdrLut{std::move(RetainedCpuLut(OperatorLutTarget::sdr))};
 
-    SdrOperatorFixture(Device& source, ProductionToneMapperAlgorithm algorithm) :
+    SdrOperatorFixture(Device& source, ProductionToneMapperAlgorithm algorithm,
+        ProductionToneMapperAlgorithm hdrAlgorithm = ProductionToneMapperAlgorithm::gt7) :
         SharedPresentationContextFixture(source)
     {
         BindHud();
         PluginConfiguration configuration{};
+        configuration.productionAlgorithm = hdrAlgorithm;
         configuration.sdrSettings.productionAlgorithm = algorithm;
         InitializeLiveSettings(configuration);
         SetSdrModeActive(true);
@@ -95,19 +98,19 @@ struct SdrOperatorFixture : SharedPresentationContextFixture
 
 void CheckRetainedOperatorBinding(Device& device)
 {
-    SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::gt7);
+    SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::aces2);
     SdrOperatorFixture::RetainSdrTable();
     FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
-    FO4HDR_WARP_CHECK(g_replacements.configurationKey.mode == 3U && ReplacementSetMatchesConfiguration());
-    // The shaper lanes follow the table's SDR white; GT7's would differ at the profile's peak.
+    FO4HDR_WARP_CHECK(g_replacements.configurationKey.mode == 1U && ReplacementSetMatchesConfiguration());
+    // The shaper lanes follow the table's SDR white; ACES2's would differ at the profile's peak.
     const auto& published = g_replacements.configurationKey;
-    const auto shaper = OperatorLutShaperParameters(ProductionToneMapperAlgorithm::gt7,
-        SdrOperatorWhiteNits(ProductionToneMapperAlgorithm::gt7));
+    const auto shaper = OperatorLutShaperParameters(ProductionToneMapperAlgorithm::aces2,
+        SdrOperatorWhiteNits(ProductionToneMapperAlgorithm::aces2));
     const std::array shaperParameters{shaper[2], shaper[3]};
     FO4HDR_WARP_CHECK(published.operatorShaperAngleGain == shaper[0] &&
         published.operatorShaperBias == shaper[1] &&
         published.operatorShaperParameters == shaperParameters);
-    FO4HDR_WARP_CHECK(OperatorLutShaperParameters(ProductionToneMapperAlgorithm::gt7,
+    FO4HDR_WARP_CHECK(OperatorLutShaperParameters(ProductionToneMapperAlgorithm::aces2,
         g_activeSettings.displayPeakNits) != shaper);
     // The operator replaces the curve even at neutral scene controls.
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapA) == g_replacements.toneMapASdr.Get());
@@ -175,7 +178,7 @@ void CheckProfileSwitchRetiresPendingTable(Device& device)
 // operator publishes that table at once instead of rebuilding it.
 void CheckRetainedTableAfterNativeCurve(Device& device)
 {
-    SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::gt7);
+    SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::aces2);
     SdrOperatorFixture::RetainSdrTable();
     FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
     const auto* retained = RetainedCpuLut(OperatorLutTarget::sdr).get();
@@ -186,7 +189,7 @@ void CheckRetainedTableAfterNativeCurve(Device& device)
     FO4HDR_WARP_CHECK(g_replacements.configurationKey.mode == 0U && !g_replacements.operatorLutSrv);
     fixture.CommitSdrDraft(operatorDraft);
     FO4HDR_WARP_CHECK(!g_lutPending && !g_liveSettingsError);
-    FO4HDR_WARP_CHECK(g_replacements.configurationKey.mode == 3U && ReplacementSetMatchesConfiguration());
+    FO4HDR_WARP_CHECK(g_replacements.configurationKey.mode == 1U && ReplacementSetMatchesConfiguration());
     FO4HDR_WARP_CHECK(RetainedCpuLut(OperatorLutTarget::sdr).get() == retained);
 }
 
@@ -195,7 +198,7 @@ void CheckRetainedTableAfterNativeCurve(Device& device)
 // autosave waits for.
 void CheckRevertLeavingSigmoid(Device& device)
 {
-    SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::gt7);
+    SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::aces2);
     SdrOperatorFixture::RetainSdrTable();
     FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
     const auto reverted = g_activeSettings;
@@ -205,7 +208,7 @@ void CheckRevertLeavingSigmoid(Device& device)
     fixture.CommitSdrDraft(edited);
     FO4HDR_WARP_CHECK(g_replacements.configurationKey.mode == 6U);
     fixture.CommitSdrDraft(reverted);
-    FO4HDR_WARP_CHECK(g_replacements.configurationKey.mode == 3U && ReplacementSetMatchesConfiguration());
+    FO4HDR_WARP_CHECK(g_replacements.configurationKey.mode == 1U && ReplacementSetMatchesConfiguration());
     FO4HDR_WARP_CHECK(!SettingsCommitRequested() && SettingsHoldDraft(g_activeSettings, reverted));
     // Only the Present thread can report that hold to the menu.
     const auto menu = PresentationSettingsMenuRenderer();
@@ -214,16 +217,23 @@ void CheckRevertLeavingSigmoid(Device& device)
     FO4HDR_WARP_CHECK(!menu.draftApplied(reverted));
 }
 
-// flim runs per pixel in mode 7 and queues no table.
-void CheckFlimRunsPerPixel(Device& device)
+// flim (mode 7) and GT7 (mode 3) run per pixel: committed from a table operator, they publish
+// at once and leave no table pending. Modes 1, 2, 4 and 5 still read their tables.
+void CheckPerPixelOperatorsQueueNoTable(Device& device)
 {
-    SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::gt7);
-    SdrOperatorFixture::RetainSdrTable();
-    FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
-    auto edited = g_activeSettings;
-    edited.productionAlgorithm = ProductionToneMapperAlgorithm::flim;
-    fixture.CommitSdrDraft(edited);
-    FO4HDR_WARP_CHECK(g_replacements.configurationKey.mode == 7U && !g_lutPending);
+    for (const auto [algorithm, mode] : {std::pair{ProductionToneMapperAlgorithm::flim, 7U},
+             std::pair{ProductionToneMapperAlgorithm::gt7, 3U}})
+    {
+        SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::aces2);
+        SdrOperatorFixture::RetainSdrTable();
+        FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
+        auto edited = g_activeSettings;
+        edited.productionAlgorithm = algorithm;
+        fixture.CommitSdrDraft(edited);
+        FO4HDR_WARP_CHECK(g_replacements.configurationKey.mode == mode && !g_lutPending);
+        FO4HDR_WARP_CHECK(!RequiresOperatorLut(mode));
+    }
+    for (const auto mode : {1U, 2U, 4U, 5U}) FO4HDR_WARP_CHECK(RequiresOperatorLut(mode));
 }
 
 // A table that publishes while a slider is still dragged leaves the dragged value
@@ -234,14 +244,14 @@ void CheckTablePublishedDuringDrag(Device& device)
     FO4HDR_WARP_CHECK(InitializeOperatorLutWorker());
     FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
     auto committed = g_activeSettings;
-    committed.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+    committed.productionAlgorithm = ProductionToneMapperAlgorithm::aces2;
     fixture.CommitSdrDraft(committed);
     FO4HDR_WARP_CHECK(g_lutPending && g_replacements.configurationKey.mode == 6U);
     auto dragged = committed;
-    dragged.toneMapperParameters.gt7ToeStrength = kMaximumGt7ToeStrength;
+    dragged.toneMapperParameters.acesShadowLift = kMaximumAcesShadowLift;
     SdrOperatorFixture::EditSdrDraft(dragged);
     PublishPendingTable(device);
-    FO4HDR_WARP_CHECK(!g_lutPending && g_replacements.configurationKey.mode == 3U);
+    FO4HDR_WARP_CHECK(!g_lutPending && g_replacements.configurationKey.mode == 1U);
     FO4HDR_WARP_CHECK(!SettingsCommitRequested() && SettingsHoldDraft(g_activeSettings, committed));
 }
 
@@ -287,7 +297,7 @@ void CheckFailedSdrShaderBuild(Device& device)
 // mode keeps them bound under ENB even with an operator selected.
 void CheckEnbKeepsGameShaders(Device& device)
 {
-    SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::gt7);
+    SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::aces2);
     SdrOperatorFixture::RetainSdrTable();
     // ENB first, so the last preparation leaves substitution on for later checks.
     for (const bool enb : {true, false})
@@ -306,7 +316,7 @@ void CheckEnbKeepsGameShaders(Device& device)
 // to the host, and substitutes again once it shows SDR.
 void CheckHostHdrKeepsGameShaders(Device& device)
 {
-    SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::gt7);
+    SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::aces2);
     SdrOperatorFixture::RetainSdrTable();
     FO4HDR_WARP_CHECK(PrepareSdrMode({.requested = true}, device.device.Get()));
     auto* game = fixture.hudShader.Get();
@@ -390,8 +400,8 @@ void CheckHostedSwitchHolds(Device& device, SdrOperatorFixture& fixture)
 void CheckHostedModeFollowsHost(Device& device)
 {
     using enum ProductionToneMapperAlgorithm;
-    // GT7 in the HDR profile and AgX in the SDR one tell the profiles apart.
-    SdrOperatorFixture fixture(device, agX);
+    // ACES2 in the HDR profile and AgX in the SDR one tell the profiles apart.
+    SdrOperatorFixture fixture(device, agX, aces2);
     // A hosted session prepares the HDR profile's table at startup.
     SetSdrModeActive(false);
     auto& hdrTable = RetainedCpuLut(OperatorLutTarget::hdr10);
@@ -410,7 +420,7 @@ void CheckHostedModeFollowsHost(Device& device)
 
     PlayedHost::Show(device, true);
     FO4HDR_WARP_CHECK(g_hostedHdrActive.load() && !g_sdrModeActive.load());
-    FO4HDR_WARP_CHECK(g_activeSettings.productionAlgorithm == gt7);
+    FO4HDR_WARP_CHECK(g_activeSettings.productionAlgorithm == aces2);
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapA) == g_replacements.toneMapA.Get());
     PlayedHost::Show(device, false);
     FO4HDR_WARP_CHECK(!g_hostedHdrActive.load() && g_sdrModeActive.load());
@@ -421,8 +431,8 @@ void CheckHostedModeFollowsHost(Device& device)
     // the switch retired, draws until the profile's own table is built.
     const auto stalePeak = hdrTable->data.displayPeakNits + 500.0;
     hdrTable->request.displayPeakNits = stalePeak;
-    hdrTable->data = BuildOperatorLut(gt7, stalePeak,
-        ActiveToneMapperParameters(gt7, hdrTable->request.toneMapperParameters));
+    hdrTable->data = BuildOperatorLut(aces2, stalePeak,
+        ActiveToneMapperParameters(aces2, hdrTable->request.toneMapperParameters));
     PlayedHost::Show(device, true);
     FO4HDR_WARP_CHECK(g_hostedHdrActive.load() && !g_replacements.sdrSubstitutionDisabled);
     FO4HDR_WARP_CHECK(g_activeSettings.displayPeakNits == stalePeak);
@@ -576,7 +586,7 @@ void VerifySdrOperatorPresentation(Device& device)
     CheckProfileSwitchRetiresPendingTable(device);
     CheckRetainedTableAfterNativeCurve(device);
     CheckRevertLeavingSigmoid(device);
-    CheckFlimRunsPerPixel(device);
+    CheckPerPixelOperatorsQueueNoTable(device);
     CheckTablePublishedDuringDrag(device);
     CheckFailedTableUpload(device);
     CheckFailedSdrShaderBuild(device);

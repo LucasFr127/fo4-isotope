@@ -13,6 +13,8 @@
 #include "Basecurve.hlsli"
 #include "Dcf.hlsli"
 #include "Flim.hlsli"
+#include "Gt7.hlsli"
+#include "Gt7Constants.hlsli"
 #include "OklabGamutClip.hlsli"
 #include "Sigmoid.hlsli"
 
@@ -121,22 +123,17 @@ float Fo4HdrSdrWhiteChromaScale(float center, float3 chroma)
         Fo4HdrGamutScale((1.0f - center) / maximumChroma, 0.05f) : 1.0f;
 }
 
-// Match ContainSdrOperatorOutput for GT7: the official per-channel clip at white
-// in BT.2020, then BT.709 chroma contracted toward luminance with the 5% knee
-// until it fits, keeping luminance below white. These are the CPU matrices.
-float3 Fo4HdrSdrGt7Containment(float3 value)
+// Match ContainSdrOperatorOutput for GT7 from relative BT.2020: the official per-channel
+// clip at white, then BT.709 chroma contracted toward luminance with the 5% knee until
+// it fits, keeping luminance below white. This is the CPU matrix.
+float3 Fo4HdrSdrGt7ContainBt2020(float3 value)
 {
-    const float3x3 toBt2020 = {
-        0.627403895934699f, 0.329283038377884f, 0.043313065687417f,
-        0.069097289358232f, 0.919540395075459f, 0.011362315566309f,
-        0.016391438875150f, 0.088013307877226f, 0.895595253247624f
-    };
     const float3x3 toBt709 = {
         1.6604909457791666f, -0.5876410948776531f, -0.0728498646690886f,
         -0.12455046636659303f, 1.1328998802803918f, -0.008349422033247976f,
         -0.01815076427030725f, -0.10057889487266629f, 1.118729662272663f
     };
-    const float3 clipped = mul(toBt709, saturate(mul(toBt2020, value)));
+    const float3 clipped = mul(toBt709, saturate(value));
     const float luminance = dot(clipped, float3(0.2126f, 0.7152f, 0.0722f));
     if (luminance >= 1.0f) return 1.0f;
     const float center = max(luminance, 0.0f);
@@ -146,6 +143,18 @@ float3 Fo4HdrSdrGt7Containment(float3 value)
         Fo4HdrGamutScale(center / -minimumChroma, 0.05f) : 1.0f;
     const float scale = min(lowerScale, Fo4HdrSdrWhiteChromaScale(center, chroma));
     return saturate(center + scale * chroma);
+}
+
+// The same from relative BT.709, which the base curve workflows end in. This is the CPU
+// matrix.
+float3 Fo4HdrSdrGt7Containment(float3 value)
+{
+    const float3x3 toBt2020 = {
+        0.627403895934699f, 0.329283038377884f, 0.043313065687417f,
+        0.069097289358232f, 0.919540395075459f, 0.011362315566309f,
+        0.016391438875150f, 0.088013307877226f, 0.895595253247624f
+    };
+    return Fo4HdrSdrGt7ContainBt2020(mul(toBt2020, value));
 }
 
 // Match ContainSdrOperatorOutput for AgX: each channel soft-clips at zero, with
@@ -194,13 +203,13 @@ float3 Fo4HdrSampleOperatorLut(
     if (blackEndpoint) return 0.0f.xxx;
     float3 encoded = log2(sceneLinear + kInputOffset);
     const float center = shaperParameters.x;
-    const float width = productionMode == 3u ? 2.5f :
-        (productionMode == 1u ? kFo4HdrAces2ShaperWidth : 3.0f);
+    const float width = productionMode == 1u ? kFo4HdrAces2ShaperWidth : 3.0f;
     const float3 shaped = saturate(atan((encoded - center) / width) *
         shaperAngleGain + encoded * shaperParameters.y + shaperBias);
     float3 mapped = 0.0f;
+    // GT7, mode 3, runs per pixel and reads no table.
     [branch]
-    if (productionMode >= 1u && productionMode <= 5u)
+    if (productionMode >= 1u && productionMode <= 5u && productionMode != 3u)
     {
         // The immutable texture is exactly the padded lattice, so its size is
         // the edge and cannot disagree with the table it holds.
@@ -225,13 +234,31 @@ float3 Fo4HdrSampleOperatorLut(
     // vertices: clipping first creates artificial interpolation knees.
 #if FO4HDR_SDR_OPERATOR_OUTPUT
     // ACES2 and OpenDRT clamp like their Rec.709 presets, spektrafilm like its Rec.709
-    // scan, and GT7 clips like its official sample.
+    // scan.
     if (productionMode == 2u) return Fo4HdrSdrDisplayGamut(mapped);
-    return productionMode == 3u ? Fo4HdrSdrGt7Containment(mapped) : saturate(mapped);
+    return saturate(mapped);
 #else
     if (productionMode == 2u)
         return Fo4HdrAgxDisplayGamut(mapped, displayPeakNits);
     return clamp(mapped, 0.0f, displayPeakNits);
+#endif
+}
+
+// GT7 per pixel: scene BT.709 at 203 nits per unit into its BT.2020
+// framebuffer at 100, then absolute BT.2020 nits clipped at the peak, or in SDR relative
+// to its 250-nit white, contained as its tables were.
+float3 Fo4HdrApplyGt7Operator(float3 sceneLinear, float displayPeakNits, Fo4HdrGt7Constants gt7)
+{
+    const float3 sanitized = float3(Fo4HdrSanitizeOperatorInput(sceneLinear.r),
+        Fo4HdrSanitizeOperatorInput(sceneLinear.g), Fo4HdrSanitizeOperatorInput(sceneLinear.b));
+    const float3 framebuffer = mul(kFo4HdrGt7Bt709ToBt2020, sanitized) *
+        (203.0f / kFo4HdrGt7ReferenceLuminance);
+    const float3 mapped =
+        Fo4HdrGt7PreparedColorVolume(framebuffer, gt7.curve, gt7.shoulder, gt7.color);
+#if FO4HDR_SDR_OPERATOR_OUTPUT
+    return Fo4HdrSdrGt7ContainBt2020(mapped / gt7.shoulder.w);
+#else
+    return clamp(mapped * kFo4HdrGt7ReferenceLuminance, 0.0f, displayPeakNits);
 #endif
 }
 
@@ -318,9 +345,9 @@ float3 Fo4HdrApplyDcfOperator(float3 sceneLinear, float displayPeakNits, Fo4HdrD
 #endif
 }
 
-// The selected production operator for scene-linear BT.709 input: sigmoid (mode 6),
-// flim (mode 7), Kinematic (mode 8), Dynamic (mode 9), Cinematic DRT (mode 10) and 3DCF
-// (mode 11) run per pixel and read no table; modes 1-5 sample theirs.
+// The selected production operator for scene-linear BT.709 input: GT7 (mode 3), sigmoid
+// (mode 6), flim (mode 7), Kinematic (mode 8), Dynamic (mode 9), Cinematic DRT (mode 10)
+// and 3DCF (mode 11) run per pixel and read no table; modes 1, 2, 4 and 5 sample theirs.
 float3 Fo4HdrApplyOperator(
     Texture3D<float4> operatorLut,
     SamplerState operatorSampler,
@@ -330,11 +357,13 @@ float3 Fo4HdrApplyOperator(
     float shaperBias,
     float displayPeakNits, float2 shaperParameters,
     Fo4HdrSigmoidConstants sigmoid, Fo4HdrFlimConstants flim,
-    Fo4HdrBasecurveConstants basecurve, Fo4HdrDcfConstants dcf)
+    Fo4HdrBasecurveConstants basecurve, Fo4HdrDcfConstants dcf, Fo4HdrGt7Constants gt7)
 {
     float3 mapped;
     [branch]
-    if (productionMode == 6u)
+    if (productionMode == 3u)
+        mapped = Fo4HdrApplyGt7Operator(sceneLinear, displayPeakNits, gt7);
+    else if (productionMode == 6u)
         mapped = Fo4HdrApplySigmoidOperator(sceneLinear, displayPeakNits, sigmoid);
     else if (productionMode == 7u)
         mapped = Fo4HdrApplyFlimOperator(sceneLinear, displayPeakNits, flim);

@@ -967,8 +967,8 @@ void TestPairEdges()
     parameters.spektrafilm = {};
     parameters.spektrafilm.film = static_cast<SpektrafilmFilm>(kSpektrafilmFilmCount);
     FO4HDR_CHECK(QualifiedOperatorLutEdge(spektrafilm, OperatorLutTarget::sdr, parameters) == 0U);
-    FO4HDR_CHECK(QualifiedOperatorLutEdge(ProductionToneMapperAlgorithm::gt7, OperatorLutTarget::hdr10, parameters) ==
-        kGt7OperatorLutEdge);
+    FO4HDR_CHECK(QualifiedOperatorLutEdge(ProductionToneMapperAlgorithm::aces2, OperatorLutTarget::hdr10, parameters) ==
+        kAces2OperatorLutEdge);
 }
 
 }  // namespace

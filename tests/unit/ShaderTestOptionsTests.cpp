@@ -186,7 +186,7 @@ gpu::ShaderTestOptions ParseAndValidate(std::vector<std::string>& arguments, std
     return options;
 }
 
-// An operator selection takes a table operator's printed name, so not Sigmoid's,
+// An operator selection takes a table operator's printed name, so not GT7's or Sigmoid's,
 // and needs a section.
 void CheckOperatorSelection()
 {
@@ -198,15 +198,17 @@ void CheckOperatorSelection()
     };
     const std::array cases{
         Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "AgX"}, "AgX", {}},
-        Case{{"shader-tests", "--operator", "GT7", "--filter", "hdr-operator-recommendations"}, "GT7", {}},
+        Case{{"shader-tests", "--operator", "AgX", "--filter", "hdr-operator-recommendations"}, "AgX", {}},
         Case{{"shader-tests", "--operator", "ACES2"}, "ACES2", "--operator needs --filter.\n"},
         Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "OpenDRT"}, "OpenDRT", {}},
         Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "spektrafilm"},
              "spektrafilm", {}},
         Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "Sigmoid"}, "Sigmoid",
-             "--operator takes ACES2, AgX, GT7, OpenDRT or spektrafilm.\n"},
+             "--operator takes ACES2, AgX, OpenDRT or spektrafilm.\n"},
+        Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "GT7"}, "GT7",
+             "--operator takes ACES2, AgX, OpenDRT or spektrafilm.\n"},
         Case{{"shader-tests", "--filter", "operator-lut-edges", "--operator", "agx"}, "agx",
-             "--operator takes ACES2, AgX, GT7, OpenDRT or spektrafilm.\n"}};
+             "--operator takes ACES2, AgX, OpenDRT or spektrafilm.\n"}};
     for (auto test : cases)
         FO4HDR_CHECK(ParseAndValidate(test.arguments, test.error).operatorName == test.name);
 }

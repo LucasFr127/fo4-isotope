@@ -15,6 +15,7 @@
 #include "FO4Isotope/tonemap/Basecurve.hpp"
 #include "FO4Isotope/tonemap/Dcf.hpp"
 #include "FO4Isotope/tonemap/Flim.hpp"
+#include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
 #include <array>
 #include <cstddef>
@@ -279,8 +280,11 @@ struct ToneMapConstants
     // Distance Blur Strength less 100%, as a fraction (c214).
     float distanceBlurChange{};
     std::array<float, 3> distanceBlurReserved{};
+    // GT7's prepared curve and color volume while it is the operator (mode 3, c215-c217).
+    fo4hdr::Gt7ShaderConstants gt7{};
 };
-static_assert(sizeof(ToneMapConstants) == 3440);
+static_assert(sizeof(ToneMapConstants) == 3488);
+static_assert(offsetof(ToneMapConstants, gt7) == 3440);
 static_assert(offsetof(ToneMapConstants, colorProcessingMethod) == 3392);
 static_assert(offsetof(ToneMapConstants, colorProcessingCrossSaturation) == 3408);
 static_assert(offsetof(ToneMapConstants, distanceBlurChange) == 3424);

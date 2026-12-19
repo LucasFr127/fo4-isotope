@@ -25,6 +25,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "agx-look-recommendations",
     "opendrt-look-recommendations",
     "spektrafilm-pair-recommendations",
+    "gt7-operator",
     "sigmoid-operator",
     "flim-operator",
     "libre-dt-lab-operators",
@@ -149,6 +150,7 @@ struct ShippingShaderRun
             g_failures += VerifyOperatorLutSampling(
                 *device.device.Get(), *device.context.Get(), false);
         });
+        RunSection(options.filter, "gt7-operator", [&] { VerifyGt7Operator(device); });
         RunSection(options.filter, "sigmoid-operator", [&] { VerifySigmoidOperator(device); });
         RunSection(options.filter, "flim-operator", [&] { VerifyFlimOperator(device); });
         RunSection(options.filter, "libre-dt-lab-operators", [&] { VerifyLibreDtLabOperators(device); });

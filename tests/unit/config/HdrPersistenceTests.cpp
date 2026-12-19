@@ -38,7 +38,8 @@ void CheckRewrittenOutput(const std::string& rewritten, const std::string& bomRe
              "ShoulderPower=2.05"})
         FO4HDR_CHECK(HasIniLine(agx, line));
     const auto gt7 = IniSection(rewritten, "GT7");
-    for (const auto* line : {"ToeStrength=1.4", "ShoulderStart=0.52", "ColorBlend=0.3"})
+    for (const auto* line : {"ToeStrength=1.4", "ShoulderStart=0.52", "ColorBlend=0.3",
+             "ShoulderHardness=0.3", "ToeEnd=0.6", "FadeStart=0.9", "FadeEnd=1.4"})
         FO4HDR_CHECK(HasIniLine(gt7, line));
     const auto image = IniSection(rewritten, "Image");
     for (const auto* line : {"ExposureEV=0.25", "Contrast=-20", "ContrastPreserveColor=0",
@@ -277,6 +278,7 @@ void CheckSdrProfileRewrite()
     sdr.toneMapperParameters.agxContrast = 2.5;
     sdr.toneMapperParameters.gt7ToeStrength = 1.3;
     sdr.toneMapperParameters.gt7ShoulderStart = kMinimumSdrGt7ShoulderStart;
+    sdr.toneMapperParameters.gt7ShoulderHardness = 0.3;
     sdr.toneMapperParameters.agxLook = AgxLook::punchy;
     sdr.toneMapperParameters.agxLooks[AgxLookSlot(AgxLook::punchy)].contrast = 2.3;
     sdr.toneMapperParameters.agxLooks[AgxLookSlot(AgxLook::punchy)].lookIntensity = 0.5;
@@ -295,6 +297,7 @@ void CheckSdrProfileRewrite()
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrAgXPunchy"), "LookIntensity=0.5"));
     FO4HDR_CHECK(!IniSection(saved, "SdrAgXPunchy").contains("\r\nShoulderPower="));
     FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrGT7"), "ToeStrength=1.3"));
+    FO4HDR_CHECK(HasIniLine(IniSection(saved, "SdrGT7"), "ShoulderHardness=0.3"));
     // Each SDR tone mapper's own switch is written only to its SDR section.
     for (const auto* section :
          {"SdrACES2", "SdrAgX", "SdrGT7", "SdrOpenDRT", "SdrSpektrafilm", "SdrSigmoid", "SdrFlim",
@@ -362,7 +365,11 @@ void TestSettingsPersistenceRewrite()
         .agxLook = AgxLook::punchy,
         .agxLooks = {{{.middleGrayEv = -0.2, .contrast = 2.3, .hdrPurity = 0.45,
             .hdrShoulderPower = 2.1, .lookIntensity = 0.65}}},
-        .acesShadowLift = 0.65};
+        .acesShadowLift = 0.65,
+        .gt7ShoulderHardness = 0.3,
+        .gt7ToeEnd = 0.6,
+        .gt7FadeStart = 0.9,
+        .gt7FadeEnd = 1.4};
     settings.colorGradingMethod = ColorGradingMethod::affine;
     settings.colorGradingCurve = ColorGradingCurve::srgb;
     settings.displayPeakNits = 430.0;

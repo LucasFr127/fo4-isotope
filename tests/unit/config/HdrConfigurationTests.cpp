@@ -203,7 +203,7 @@ void TestSdrProfileRanges()
         kMaximumSdrAgxMiddleGrayEv);
     FO4HDR_CHECK(sdr("[SdrAgX]\nMiddleGrayOffsetEV=-0.5\n").toneMapperParameters.agxMiddleGrayEv ==
         -0.5);
-    // SDR GT7's shoulder may start where its toe ends, below the HDR minimum.
+    // SDR GT7's shoulder may start below the HDR minimum, at the default Toe End.
     FO4HDR_CHECK(sdr("[SdrGT7]\nShoulderStart=0.216\n").toneMapperParameters.gt7ShoulderStart ==
         kMinimumSdrGt7ShoulderStart);
     FO4HDR_CHECK(sdr("[SdrGT7]\nShoulderStart=0.215\n").toneMapperParameters.gt7ShoulderStart ==
@@ -946,7 +946,9 @@ void TestConfigurationOperatorRepairs()
              "[GT7]\nToeStrength=2.01\n",
              "[GT7]\nShoulderStart=0.34\n",
              "[GT7]\nColorBlend=-0.01\n",
-             "[GT7]\nColorBlend=1.01\n"})
+             "[GT7]\nColorBlend=1.01\n", "[GT7]\nShoulderHardness=-0.01\n", "[GT7]\nToeEnd=0.09\n",
+             "[GT7]\nShoulderHardness=0.91\n", "[GT7]\nToeEnd=1.01\n", "[GT7]\nFadeStart=nan\n",
+             "[GT7]\nFadeEnd=2.01\n", "[SdrGT7]\nShoulderHardness=0.91\n"})
     {
         const auto text = std::string("\n") + invalidParameter;
         const auto repaired = ParseWith(text);

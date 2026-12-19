@@ -17,12 +17,13 @@ cbuffer TestBatchConstants : register(b0)
     float ShaperBias;
     float DisplayPeakNits;
     float2 ShaperParameters;
-    // Modes 6 to 11 evaluate sigmoid, flim, Kinematic, Dynamic, Cinematic DRT and 3DCF
-    // from these instead of a table.
+    // GT7 (mode 3) and modes 6 to 11, sigmoid, flim, Kinematic, Dynamic, Cinematic DRT
+    // and 3DCF, evaluate from these instead of a table.
     Fo4HdrSigmoidConstants Sigmoid;
     Fo4HdrFlimConstants Flim;
     Fo4HdrDcfConstants Dcf;
     Fo4HdrBasecurveConstants Basecurve;
+    Fo4HdrGt7Constants Gt7;
 }
 
 [numthreads(64, 1, 1)]
@@ -33,5 +34,6 @@ void main(uint3 thread : SV_DispatchThreadID)
     const float4 input = SceneInputs.Load(int3(thread.xy, 0));
     OperatorOutputs[thread.xy] = float4(Fo4HdrApplyOperator(
         OperatorLut, OperatorSampler, input.rgb, ProductionMode,
-        ShaperAngleGain, ShaperBias, DisplayPeakNits, ShaperParameters, Sigmoid, Flim, Basecurve, Dcf), 1.0f);
+        ShaperAngleGain, ShaperBias, DisplayPeakNits, ShaperParameters, Sigmoid, Flim, Basecurve,
+        Dcf, Gt7), 1.0f);
 }

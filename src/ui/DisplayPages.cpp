@@ -411,7 +411,7 @@ void LabelToneMapperLook(dmui::SettingsPage& page)
 }
 
 // SDR keeps Middle Gray at or below neutral, has no HDR shoulder and lets
-// GT7's shoulder start lower, where its toe ends.
+// GT7's shoulder start lower, at the default Toe End.
 void AddToneMapperSettings(SettingsPageBuilder& page)
 {
     const auto sdr = page.Sdr();
@@ -426,21 +426,46 @@ void AddToneMapperSettings(SettingsPageBuilder& page)
         &ToneMapperParameters::acesShadowLift,
         {kMinimumAcesShadowLift, kMaximumAcesShadowLift, "%.0f%%", 100.0}});
     AddAgxSettings(page);
-    AddOperatorControl(page, gt7, {{"gt7-toe", "Shadow Toe",
+    // GT7 runs per pixel, so its rows publish while dragged.
+    const auto addGt7 = [&page](OperatorControl control) {
+        control.range.publish = Publish::whileDragging;
+        AddOperatorControl(page, gt7, control);
+    };
+    addGt7({{"gt7-toe", "Shadow Toe",
         "Shadow compression. Higher values deepen shadows."},
         &ToneMapperParameters::gt7ToeStrength, {kMinimumGt7ToeStrength, kMaximumGt7ToeStrength, "%.2f"}});
-    AddOperatorControl(page, gt7, {{"gt7-shoulder", "Shoulder Start", sdr ?
+    addGt7({{"gt7-toe-end", "Toe End",
+        "Where shadow compression ends and the curve turns linear."},
+        &ToneMapperParameters::gt7ToeEnd, {kMinimumGt7ToeEnd, kMaximumGt7ToeEnd, "%.3f"}});
+    addGt7({{"gt7-shoulder", "Shoulder Start", sdr ?
         "Where highlight compression starts, as a share of SDR white." :
         "Where highlight compression starts, as a share of the display peak."},
         &ToneMapperParameters::gt7ShoulderStart,
         {sdr ? kMinimumSdrGt7ShoulderStart : kMinimumGt7ShoulderStart, kMaximumGt7ShoulderStart,
             "%.1f%%", 100.0}});
-    AddOperatorControl(page, gt7, {{"gt7-color-blend", "Color Blend", sdr ?
+    addGt7({{"gt7-shoulder-hardness", "Shoulder Hardness", sdr ?
+        "How the shoulder meets SDR white. 0 approaches it without reaching it; higher values "
+        "reach it sooner and flatten the brightest highlights." :
+        "How the shoulder meets the peak. 0 approaches it without reaching it; higher values "
+        "reach it sooner and flatten the brightest highlights."},
+        &ToneMapperParameters::gt7ShoulderHardness,
+        {kMinimumGt7ShoulderHardness, kMaximumGt7ShoulderHardness, "%.2f"}});
+    addGt7({{"gt7-color-blend", "Color Blend",
         "Hue and saturation handling. 0 uses per-channel RGB curves; 1 keeps each color's hue "
-        "and saturation until near SDR white." :
-        "Hue and saturation handling. 0 uses per-channel RGB curves; 1 keeps each color's hue "
-        "and saturation until near the peak."},
+        "and saturation until Fade Start."},
         &ToneMapperParameters::gt7ColorBlend, {kMinimumGt7ColorBlend, kMaximumGt7ColorBlend, "%.2f"}});
+    addGt7({{"gt7-fade-start", "Fade Start", sdr ?
+        "Where bright colors start fading to white, as a share of SDR white's perceptual "
+        "brightness." :
+        "Where bright colors start fading to white, as a share of the peak's perceptual "
+        "brightness."},
+        &ToneMapperParameters::gt7FadeStart, {kMinimumGt7Fade, kMaximumGt7Fade, "%.0f%%", 100.0}});
+    addGt7({{"gt7-fade-end", "Fade End", sdr ?
+        "Where bright colors finish fading to white, as a share of SDR white's perceptual "
+        "brightness." :
+        "Where bright colors finish fading to white, as a share of the peak's perceptual "
+        "brightness."},
+        &ToneMapperParameters::gt7FadeEnd, {kMinimumGt7Fade, kMaximumGt7Fade, "%.0f%%", 100.0}});
     AddOpenDrtSettings(page);
 }
 
@@ -1041,6 +1066,10 @@ void ResetSelectedToneMapper(const HdrSettings& defaults)
         parameters.gt7ToeStrength = initial.gt7ToeStrength;
         parameters.gt7ShoulderStart = initial.gt7ShoulderStart;
         parameters.gt7ColorBlend = initial.gt7ColorBlend;
+        parameters.gt7ShoulderHardness = initial.gt7ShoulderHardness;
+        parameters.gt7ToeEnd = initial.gt7ToeEnd;
+        parameters.gt7FadeStart = initial.gt7FadeStart;
+        parameters.gt7FadeEnd = initial.gt7FadeEnd;
         break;
     case spektrafilm:
         parameters.spektrafilm = initial.spektrafilm;

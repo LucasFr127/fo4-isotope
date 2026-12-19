@@ -513,7 +513,11 @@ struct ImageControlFixture
             const auto aces = mapper == TestedToneMapper::aces2 ? fo4hdr::CreateAces2Transform(1000)
                                                                    : fo4hdr::Aces2TransformHandle{};
             FO4HDR_WARP_CHECK(mapper != TestedToneMapper::aces2 || aces);
-            CheckDirectOperator({mapper, lut, nearBlack, directOperatorShader, directOperatorOutput});
+            // GT7 runs per pixel from lanes this small buffer does not carry; its parity test
+            // covers it directly.
+            if (mapper != TestedToneMapper::gt7)
+                CheckDirectOperator(
+                    {mapper, lut, nearBlack, directOperatorShader, directOperatorOutput});
             for (const auto &corpus : {corpora[0], corpora[1], corpora[2], nearBlack}) {
                 const bool nearBlackCorpus = corpus[1].red < 0;
                 const auto pixels = MakeFp16Pixels(corpus);

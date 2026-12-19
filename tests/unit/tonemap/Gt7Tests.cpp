@@ -36,6 +36,46 @@ constexpr std::array kOfficialParityPeaks{
     return a > b ? a - b : b - a;
 }
 
+// The untouched sample with the project's values, after the adapter's quiet limits: Mid
+// Point at most the shoulder's start and Fade End at least 0.01 above Fade Start.
+void ConfigureOracle(
+    GT7ToneMapping& oracle, float framebufferPeak, const ToneMapperParameters& parameters)
+{
+    const auto shoulderStart = static_cast<float>(parameters.gt7ShoulderStart);
+    oracle.curve_.initializeCurve(framebufferPeak,
+        static_cast<float>(parameters.gt7ShoulderHardness),
+        std::min(static_cast<float>(parameters.gt7ToeEnd), shoulderStart * framebufferPeak),
+        shoulderStart, static_cast<float>(parameters.gt7ToeStrength));
+    oracle.blendRatio_ = static_cast<float>(parameters.gt7ColorBlend);
+    oracle.fadeStart_ = static_cast<float>(parameters.gt7FadeStart);
+    oracle.fadeEnd_ =
+        std::max(static_cast<float>(parameters.gt7FadeEnd), oracle.fadeStart_ + 0.01F);
+}
+
+// Shoulder Hardness, Toe End, Fade Start and Fade End at their limits, one corner each, with
+// the last crossing its fade.
+struct UpstreamCorner
+{
+    double alpha, midPoint, fadeStart, fadeEnd;
+};
+constexpr std::array kUpstreamCorners{
+    UpstreamCorner{kMinimumGt7ShoulderHardness, 0.538, 0.98, 1.16},
+    UpstreamCorner{kMaximumGt7ShoulderHardness, 0.538, 0.98, 1.16},
+    UpstreamCorner{0.25, kMinimumGt7ToeEnd, 0.98, 1.16},
+    UpstreamCorner{0.25, kMaximumGt7ToeEnd, 0.98, 1.16},
+    UpstreamCorner{0.25, 0.538, kMinimumGt7Fade, kMaximumGt7Fade},
+    UpstreamCorner{0.25, 0.538, 1.5, 1.2}};
+
+[[nodiscard]] ToneMapperParameters WithCorner(
+    ToneMapperParameters parameters, const UpstreamCorner& corner) noexcept
+{
+    parameters.gt7ShoulderHardness = corner.alpha;
+    parameters.gt7ToeEnd = corner.midPoint;
+    parameters.gt7FadeStart = corner.fadeStart;
+    parameters.gt7FadeEnd = corner.fadeEnd;
+    return parameters;
+}
+
 void CheckOfficialParity(
     LinearRgb input,
     double displayPeakNits)
@@ -131,7 +171,7 @@ void CheckOfficialAdapterParity(
     }
 }
 
-// The LUT keeps the uncontained response; the official per-channel clamp follows.
+// The evaluation is uncontained; the official per-channel clamp follows.
 void CheckSdrParity(const GT7ToneMapping& oracle, const Gt7Transform& transform,
     LinearRgb sceneLinear)
 {
@@ -146,7 +186,7 @@ void CheckSdrParity(const GT7ToneMapping& oracle, const Gt7Transform& transform,
     std::array<float, 3> expected{};
     oracle.applyToneMapping(officialInput.data(), expected.data());
 
-    const auto nits = EvaluateGt7LutNits(transform, sceneLinear);
+    const auto nits = EvaluateGt7Nits(transform, sceneLinear);
     const std::array<float, 3> actual{
         static_cast<float>(std::min(nits.red / kGt7SdrPaperWhiteNits, 1.0)),
         static_cast<float>(std::min(nits.green / kGt7SdrPaperWhiteNits, 1.0)),
@@ -180,12 +220,12 @@ void TestOfficialSdrParity()
              LinearRgb{0.0, 0.60791015625, 54.21875}})
         CheckSdrParity(oracle, *transform, scene);
     // Local regression: the sample's ~35.63-nit gray response at its 250-nit white.
-    FO4HDR_CHECK(test::Approx(EvaluateGt7LutNits(*transform, {0.18, 0.18, 0.18}).green /
+    FO4HDR_CHECK(test::Approx(EvaluateGt7Nits(*transform, {0.18, 0.18, 0.18}).green /
         kGt7SdrPaperWhiteNits, 0.14252, 1.0e-5));
 }
 
-// The SDR configuration is the official algorithm with kGt7SdrShoulderAlpha, so the
-// untouched sample, its curve initialized with that alpha, is the oracle.
+// The SDR configuration is the official algorithm at its paper white, so the untouched
+// sample, configured with the same values, is the oracle.
 void CheckSdrSourceParity(const ToneMapperParameters& parameters)
 {
     constexpr std::array levels{
@@ -196,11 +236,7 @@ void CheckSdrSourceParity(const ToneMapperParameters& parameters)
 
     GT7ToneMapping oracle;
     oracle.initializeAsSDR();
-    oracle.curve_.initializeCurve(static_cast<float>(kGt7SdrPaperWhiteNits) / 100.0F,
-        static_cast<float>(kGt7SdrShoulderAlpha), 0.538F,
-        static_cast<float>(parameters.gt7ShoulderStart),
-        static_cast<float>(parameters.gt7ToeStrength));
-    oracle.blendRatio_ = static_cast<float>(parameters.gt7ColorBlend);
+    ConfigureOracle(oracle, static_cast<float>(kGt7SdrPaperWhiteNits) / 100.0F, parameters);
     for (const auto red : levels)
         for (const auto green : levels)
             for (const auto blue : levels)
@@ -213,19 +249,27 @@ void TestSdrSourceParity()
     for (const auto toe : {kMinimumGt7ToeStrength, kMaximumGt7ToeStrength})
         for (const auto shoulder : {kMinimumSdrGt7ShoulderStart, 0.30, kMaximumGt7ShoulderStart})
             for (const auto blend : {kMinimumGt7ColorBlend, 0.6, kMaximumGt7ColorBlend})
-                CheckSdrSourceParity({.gt7ToeStrength = toe, .gt7ShoulderStart = shoulder,
-                    .gt7ColorBlend = blend});
+            {
+                auto parameters = kDefaultSdrToneMapperParameters;
+                parameters.gt7ToeStrength = toe;
+                parameters.gt7ShoulderStart = shoulder;
+                parameters.gt7ColorBlend = blend;
+                CheckSdrSourceParity(parameters);
+            }
+    for (const auto& corner : kUpstreamCorners)
+        CheckSdrSourceParity(WithCorner(kDefaultSdrToneMapperParameters, corner));
 }
 
 [[nodiscard]] double SdrNeutral(const Gt7Transform& transform, double scene)
 {
-    return EvaluateGt7LutNits(transform, {scene, scene, scene}).green / kGt7SdrPaperWhiteNits;
+    return EvaluateGt7Nits(transform, {scene, scene, scene}).green / kGt7SdrPaperWhiteNits;
 }
 
 void TestSdrConfiguration()
 {
-    // The SDR minimum is the first saved 0.001 step where the official 0.538 toe has ended.
-    constexpr double toeEnd = 0.538 * 100.0 / kGt7SdrPaperWhiteNits;
+    // The SDR minimum is the first saved 0.001 step whose shoulder starts at or past the
+    // default Toe End.
+    constexpr double toeEnd = kDefaultGt7ToeEnd * 100.0 / kGt7SdrPaperWhiteNits;
     FO4HDR_CHECK(kMinimumSdrGt7ShoulderStart >= toeEnd &&
         kMinimumSdrGt7ShoulderStart - 0.001 < toeEnd);
     FO4HDR_CHECK(!CreateSdrGt7Transform({.gt7ShoulderStart = kMinimumSdrGt7ShoulderStart - 0.001}));
@@ -244,7 +288,7 @@ void TestSdrConfiguration()
 
 [[nodiscard]] LinearRgb SdrRelative(const Gt7Transform& transform, LinearRgb scene)
 {
-    const auto nits = ConvertBt2020ToBt709(EvaluateGt7LutNits(transform, scene));
+    const auto nits = ConvertBt2020ToBt709(EvaluateGt7Nits(transform, scene));
     return {nits.red / kGt7SdrPaperWhiteNits, nits.green / kGt7SdrPaperWhiteNits,
         nits.blue / kGt7SdrPaperWhiteNits};
 }
@@ -631,6 +675,9 @@ void TestParameterCorners()
 
                     CheckParameterCorner(peak, parameters);
                 }
+    for (const auto peak : {400.0, 1000.0, 2000.0})
+        for (const auto& corner : kUpstreamCorners)
+            CheckParameterCorner(peak, WithCorner({}, corner));
 }
 
 void TestInvalidParametersFailBlack()
@@ -668,6 +715,46 @@ void TestInvalidParametersFailBlack()
         parameters.gt7ColorBlend = invalid;
         check(parameters);
     }
+    struct Limits
+    {
+        double ToneMapperParameters::* parameter;
+        double minimum, maximum;
+    };
+    for (const auto [parameter, minimum, maximum] : {
+             Limits{&ToneMapperParameters::gt7ShoulderHardness, kMinimumGt7ShoulderHardness,
+                 kMaximumGt7ShoulderHardness},
+             Limits{&ToneMapperParameters::gt7ToeEnd, kMinimumGt7ToeEnd, kMaximumGt7ToeEnd},
+             Limits{&ToneMapperParameters::gt7FadeStart, kMinimumGt7Fade, kMaximumGt7Fade},
+             Limits{&ToneMapperParameters::gt7FadeEnd, kMinimumGt7Fade, kMaximumGt7Fade}})
+        for (const auto invalid : {nan, infinity, minimum - 0.01, maximum + 0.01})
+        {
+            ToneMapperParameters parameters{};
+            parameters.*parameter = invalid;
+            check(parameters);
+        }
+}
+
+void TestShaderConstants()
+{
+    const auto hdr = ComputeGt7ShaderConstants(1000.0, {});
+    FO4HDR_CHECK(
+        hdr && hdr->curve[0] == 1.28F && hdr->shoulder[3] == 10.0F && hdr->color[2] == 0.6F);
+    FO4HDR_CHECK(!ComputeGt7ShaderConstants(249.0, {}));
+    FO4HDR_CHECK(!ComputeGt7ShaderConstants(1000.0, {.gt7ShoulderHardness = 1.0}));
+    const auto sdr = ComputeSdrGt7ShaderConstants(kDefaultSdrToneMapperParameters);
+    FO4HDR_CHECK(sdr && sdr->shoulder[3] == 2.5F);
+    FO4HDR_CHECK(
+        !ComputeSdrGt7ShaderConstants({.gt7ShoulderStart = kMinimumSdrGt7ShoulderStart - 0.001}));
+
+    // Toe End stops at the shoulder's start and a crossed fade keeps a 0.01 width.
+    auto crossed = kDefaultSdrToneMapperParameters;
+    crossed.gt7ShoulderStart = kMinimumSdrGt7ShoulderStart;
+    crossed.gt7ToeEnd = kMaximumGt7ToeEnd;
+    crossed.gt7FadeStart = 1.5;
+    crossed.gt7FadeEnd = kMinimumGt7Fade;
+    const auto limited = ComputeSdrGt7ShaderConstants(crossed);
+    FO4HDR_CHECK(limited && limited->shoulder[1] == limited->curve[1]);
+    FO4HDR_CHECK(limited && std::abs(limited->color[1] + 150.0F) < 0.01F);
 }
 
 struct ConfiguredParitySample
@@ -679,8 +766,8 @@ struct ConfiguredParitySample
 
     void Check(LinearRgb input) const
     {
-        const auto actual = EvaluateGt7LutNits(prepared, input);
-        const auto direct = EvaluateGt7LutNits(input, peak, parameters);
+        const auto actual = EvaluateGt7Nits(prepared, input);
+        const auto direct = EvaluateGt7Nits(input, peak, parameters);
         FO4HDR_CHECK(actual.red == direct.red &&
             actual.green == direct.green && actual.blue == direct.blue);
 
@@ -712,10 +799,7 @@ void CheckPreparedConfiguredSource(double peak, const ToneMapperParameters& para
 
     GT7ToneMapping oracle;
     oracle.initializeAsHDR(static_cast<float>(peak));
-    oracle.curve_.initializeCurve(static_cast<float>(peak) / 100.0F,
-        0.25F, 0.538F, static_cast<float>(parameters.gt7ShoulderStart),
-        static_cast<float>(parameters.gt7ToeStrength));
-    oracle.blendRatio_ = static_cast<float>(parameters.gt7ColorBlend);
+    ConfigureOracle(oracle, static_cast<float>(peak) / 100.0F, parameters);
     const ConfiguredParitySample parity{peak, parameters, *prepared, oracle};
     for (const auto red : levels)
         for (const auto green : levels)
@@ -741,6 +825,9 @@ void TestPreparedConfiguredSourceParity()
                     parameters.gt7ColorBlend = blend;
                     CheckPreparedConfiguredSource(peak, parameters);
                 }
+    for (const auto peak : {400.0, 1000.0})
+        for (const auto& corner : kUpstreamCorners)
+            CheckPreparedConfiguredSource(peak, WithCorner({}, corner));
     for (const auto peak : {0.0, 249.0, 10001.0,
              std::numeric_limits<double>::quiet_NaN()})
         FO4HDR_CHECK(!CreateGt7Transform(peak));
@@ -761,6 +848,7 @@ void RunGt7Tests()
     TestIndependentMode();
     TestParameterCorners();
     TestInvalidParametersFailBlack();
+    TestShaderConstants();
     TestPreparedConfiguredSourceParity();
 }
 }  // namespace fo4hdr::tests

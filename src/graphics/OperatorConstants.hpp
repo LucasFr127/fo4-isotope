@@ -6,10 +6,12 @@
 #include "FO4Isotope/tonemap/Basecurve.hpp"
 #include "FO4Isotope/tonemap/Dcf.hpp"
 #include "FO4Isotope/tonemap/Flim.hpp"
+#include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace fo4hdr {
 
@@ -121,8 +123,11 @@ struct alignas(16) OperatorConstants
     // replacement scales its blend by; 0, as in a zero buffer, keeps the game's own.
     float distanceBlurChange{};
     std::array<float, 3> distanceBlurReserved{};
+    // c215-c217: GT7's per-pixel constants while it is the operator.
+    Gt7ShaderConstants gt7{};
 };
-static_assert(sizeof(OperatorConstants) == 3440);
+static_assert(sizeof(OperatorConstants) == 3488);
+static_assert(offsetof(OperatorConstants, gt7) == 3440);
 static_assert(offsetof(OperatorConstants, colorProcessingMethod) == 3392);
 static_assert(offsetof(OperatorConstants, colorProcessingCrossSaturation) == 3408);
 static_assert(offsetof(OperatorConstants, distanceBlurChange) == 3424);
@@ -197,17 +202,24 @@ static_assert(static_cast<std::uint32_t>(ColorGradingCurve::srgb) == 1U);
     return true;
 }
 
+// Stores an operator's prepared constants in its lanes; false for settings it rejects.
+template <class Constants>
+[[nodiscard]] bool StoreLanes(const std::optional<Constants>& constants, Constants& lanes) noexcept
+{
+    if (!constants) return false;
+    lanes = *constants;
+    return true;
+}
+
 // flim's lanes for its selected look, at the display peak or, in SDR, without the
 // HDR gain; other operators keep them at their defaults. False for settings flim
 // rejects.
 [[nodiscard]] inline bool ApplyFlimLanes(const HdrSettings& values, bool sdr, OperatorConstants& settings) noexcept
 {
     if (values.productionAlgorithm != ProductionToneMapperAlgorithm::flim) return true;
-    const auto constants = sdr ? ComputeSdrFlimShaderConstants(values.toneMapperParameters) :
-        ComputeFlimShaderConstants(values.displayPeakNits, values.toneMapperParameters);
-    if (!constants) return false;
-    settings.flim = *constants;
-    return true;
+    return StoreLanes(sdr ? ComputeSdrFlimShaderConstants(values.toneMapperParameters) :
+        ComputeFlimShaderConstants(values.displayPeakNits, values.toneMapperParameters),
+        settings.flim);
 }
 
 // A base curve workflow's lanes, at the display peak or for SDR; other operators keep
@@ -217,11 +229,22 @@ static_assert(static_cast<std::uint32_t>(ColorGradingCurve::srgb) == 1U);
 {
     const auto algorithm = values.productionAlgorithm;
     if (!IsBasecurveWorkflow(algorithm)) return true;
-    const auto constants = sdr ? ComputeSdrBasecurveShaderConstants(algorithm, values.toneMapperParameters) :
-        ComputeBasecurveShaderConstants(algorithm, values.displayPeakNits, values.toneMapperParameters);
-    if (!constants) return false;
-    settings.basecurve = *constants;
-    return true;
+    return StoreLanes(sdr ?
+        ComputeSdrBasecurveShaderConstants(algorithm, values.toneMapperParameters) :
+        ComputeBasecurveShaderConstants(
+            algorithm, values.displayPeakNits, values.toneMapperParameters),
+        settings.basecurve);
+}
+
+// GT7's lanes, at the display peak or at its SDR white; other operators keep them at
+// their defaults. False for settings GT7 rejects.
+[[nodiscard]] inline bool ApplyGt7Lanes(
+    const HdrSettings& values, bool sdr, OperatorConstants& settings) noexcept
+{
+    if (values.productionAlgorithm != ProductionToneMapperAlgorithm::gt7) return true;
+    return StoreLanes(sdr ? ComputeSdrGt7ShaderConstants(values.toneMapperParameters) :
+        ComputeGt7ShaderConstants(values.displayPeakNits, values.toneMapperParameters),
+        settings.gt7);
 }
 
 // 3DCF's lanes, at the display peak or for SDR; other operators keep them at their
@@ -229,18 +252,17 @@ static_assert(static_cast<std::uint32_t>(ColorGradingCurve::srgb) == 1U);
 [[nodiscard]] inline bool ApplyDcfLanes(const HdrSettings& values, bool sdr, OperatorConstants& settings) noexcept
 {
     if (values.productionAlgorithm != ProductionToneMapperAlgorithm::dcf) return true;
-    const auto constants = sdr ? ComputeSdrDcfShaderConstants(values.toneMapperParameters) :
-        ComputeDcfShaderConstants(values.displayPeakNits, values.toneMapperParameters);
-    if (!constants) return false;
-    settings.dcf = *constants;
-    return true;
+    return StoreLanes(sdr ? ComputeSdrDcfShaderConstants(values.toneMapperParameters) :
+        ComputeDcfShaderConstants(values.displayPeakNits, values.toneMapperParameters),
+        settings.dcf);
 }
 
 // Every per-pixel operator's lanes.
 [[nodiscard]] inline bool ApplyOperatorLanes(const HdrSettings& values, bool sdr, OperatorConstants& settings) noexcept
 {
     return ApplySigmoidLanes(values, sdr, settings) && ApplyFlimLanes(values, sdr, settings) &&
-        ApplyBasecurveLanes(values, sdr, settings) && ApplyDcfLanes(values, sdr, settings);
+        ApplyBasecurveLanes(values, sdr, settings) && ApplyDcfLanes(values, sdr, settings) &&
+        ApplyGt7Lanes(values, sdr, settings);
 }
 
 // Color Processing's lanes; with Tone Mapper or a zero Amount the shaders skip it.

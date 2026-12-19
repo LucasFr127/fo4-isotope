@@ -481,10 +481,11 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
     return BuildOperatorSettings(g_activeSettings, settings);
 }
 
-// Modes 1-5 read their operator table; modes 6 and up run per pixel.
+// Modes 1, 2, 4 and 5 read their operator table; GT7, mode 3, and modes 6 and up run
+// per pixel.
 [[nodiscard]] bool RequiresOperatorLut(std::uint32_t mode) noexcept
 {
-    return mode >= 1U && mode <= 5U;
+    return mode >= 1U && mode <= 5U && mode != 3U;
 }
 
 
@@ -516,7 +517,8 @@ bool g_sdrProfileSelected{};
 [[nodiscard]] bool NeedsOperatorLut(const HdrSettings& settings) noexcept
 {
     using enum ProductionToneMapperAlgorithm;
-    constexpr std::array untabled{native, sigmoid, flim, kinematic, dynamic, cinematicDrt, dcf};
+    constexpr std::array untabled{
+        native, gt7, sigmoid, flim, kinematic, dynamic, cinematicDrt, dcf};
     return std::ranges::find(untabled, settings.productionAlgorithm) == untabled.end();
 }
 }
@@ -576,6 +578,10 @@ void ApplyOperatorKey(
             parameters.gt7ShoulderStart;
         settings.toneMapperParameters.gt7ColorBlend =
             parameters.gt7ColorBlend;
+        settings.toneMapperParameters.gt7ShoulderHardness = parameters.gt7ShoulderHardness;
+        settings.toneMapperParameters.gt7ToeEnd = parameters.gt7ToeEnd;
+        settings.toneMapperParameters.gt7FadeStart = parameters.gt7FadeStart;
+        settings.toneMapperParameters.gt7FadeEnd = parameters.gt7FadeEnd;
         break;
     case ProductionToneMapperAlgorithm::spektrafilm:
         settings.toneMapperParameters.spektrafilm = parameters.spektrafilm;

@@ -10,6 +10,7 @@
 #include "reference/ShaderReference.hpp"
 #include "FO4Isotope/tonemap/Basecurve.hpp"
 #include "FO4Isotope/tonemap/Dcf.hpp"
+#include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 #include <algorithm>
 #include <array>
@@ -159,14 +160,23 @@ struct SdrToneMapFixture
         // A chain of image controls the settings' lanes carry, in place of the
         // slope, Shadows, Contrast and Blacks model.
         const ImageControlChain* chain{};
-        // Sigmoid, flim, the base curve workflows and 3DCF, which run per pixel from the
-        // settings' lanes instead of a table.
+        // Sigmoid, flim, the base curve workflows, 3DCF and GT7, which run per pixel from
+        // the settings' lanes instead of a table.
         const fo4hdr::SigmoidTransform* sigmoid{};
         const fo4hdr::FlimTransform* flim{};
         const fo4hdr::BasecurveTransform* basecurve{};
         fo4hdr::ProductionToneMapperAlgorithm basecurveAlgorithm{};
         const fo4hdr::DcfTransform* dcf{};
+        const fo4hdr::Gt7Transform* gt7{};
     };
+
+    // GPU filtering of the coefficient table adds subtexel interpolation error, and the base
+    // curve workflows' JzAzBz stage and GT7's ICtCp float rounding.
+    [[nodiscard]] static double Tolerance(const Case& test) noexcept
+    {
+        if (test.gt7 != nullptr) return 1.0e-3;
+        return test.lut != nullptr || test.basecurve != nullptr ? 1.0e-3 : 1.0e-4;
+    }
 
     void Run(const Case& test)
     {
@@ -175,9 +185,7 @@ struct SdrToneMapFixture
         const auto imageSpace = CreateConstantBuffer(*device.device.Get(), cb2);
         const auto settings = CreateConstantBuffer(*device.device.Get(), test.settings);
         auto* depthView = test.bypass ? bypassDepth.srv.Get() : depth.srv.Get();
-        // GPU filtering of the coefficient table adds subtexel interpolation error, and the
-        // base curve workflows' JzAzBz stage float rounding.
-        const double tolerance = test.lut != nullptr || test.basecurve != nullptr ? 1.0e-3 : 1.0e-4;
+        const double tolerance = Tolerance(test);
         for (std::size_t variant = 0; variant < shaders.size(); ++variant)
         {
             const bool newVariant = variant >= 2;
@@ -216,15 +224,23 @@ struct SdrToneMapFixture
             const auto hues = fo4hdr::ApplyPerHue({exposed[0], exposed[1], exposed[2]}, *test.perHue);
             exposed = {hues.red, hues.green, hues.blue};
         }
-        if (test.sigmoid != nullptr) return VanillaFilter(SdrSigmoid(*test.sigmoid, exposed), cb2, finalAffine);
-        if (test.flim != nullptr) return VanillaFilter(SdrFlim(*test.flim, exposed), cb2, finalAffine);
-        if (test.basecurve != nullptr) return VanillaFilter(SdrBasecurve(test, exposed), cb2, finalAffine);
-        if (test.dcf != nullptr) return VanillaFilter(SdrDcf(*test.dcf, exposed), cb2, finalAffine);
-        if (test.lut == nullptr) return VanillaFilter(VanillaToneCurve(exposed, cb2), cb2, finalAffine);
+        return VanillaFilter(Mapped(test, cb2, exposed), cb2, finalAffine);
+    }
+
+    // The curve's or operator's output, before the filter.
+    [[nodiscard]] static NativeGradeRgb Mapped(const Case& test,
+        const ImageSpaceConstantsWithFinalAffine& cb2, const NativeGradeRgb& exposed)
+    {
+        if (test.sigmoid != nullptr) return SdrSigmoid(*test.sigmoid, exposed);
+        if (test.flim != nullptr) return SdrFlim(*test.flim, exposed);
+        if (test.basecurve != nullptr) return SdrBasecurve(test, exposed);
+        if (test.dcf != nullptr) return SdrDcf(*test.dcf, exposed);
+        if (test.gt7 != nullptr) return SdrGt7(*test.gt7, exposed);
+        if (test.lut == nullptr) return VanillaToneCurve(exposed, cb2);
         // The operator takes the exposed value without the curve's exposure bias.
         const auto mapped = fo4hdr::test::SampleOperatorLut(*test.lut,
             {exposed[0], exposed[1], exposed[2]});
-        return VanillaFilter({mapped.red, mapped.green, mapped.blue}, cb2, finalAffine);
+        return {mapped.red, mapped.green, mapped.blue};
     }
 
     // Sigmoid's SDR output: BT.709 at its 203-nit white, clamped as the shader does.
@@ -260,6 +276,19 @@ struct SdrToneMapFixture
         return {contained.red, contained.green, contained.blue};
     }
 
+    // GT7's SDR picture at its paper white, fitted into BT.709 as the shader fits it.
+    [[nodiscard]] static NativeGradeRgb SdrGt7(
+        const fo4hdr::Gt7Transform& gt7, const NativeGradeRgb& exposed)
+    {
+        const auto bt709 = fo4hdr::ConvertBt2020ToBt709(
+            fo4hdr::EvaluateGt7Nits(gt7, {exposed[0], exposed[1], exposed[2]}));
+        constexpr double white = fo4hdr::kGt7SdrPaperWhiteNits;
+        const auto contained = fo4hdr::ContainSdrOperatorOutput(
+            fo4hdr::ProductionToneMapperAlgorithm::gt7,
+            {bt709.red / white, bt709.green / white, bt709.blue / white});
+        return {contained.red, contained.green, contained.blue};
+    }
+
     // 3DCF's SDR picture, BT.709 with white at 1, clamped as the shader does.
     [[nodiscard]] static NativeGradeRgb SdrDcf(const fo4hdr::DcfTransform& dcf, const NativeGradeRgb& exposed)
     {
@@ -288,7 +317,7 @@ struct SdrToneMapFixture
         1.0F, kReferenceWhiteNits, 0.0F, 0.0F};
 }
 
-// b13 selects the table's operator (ACES2 1, AgX 2, GT7 3). The harness derives
+// b13 selects the table's operator (ACES2 1, AgX 2, OpenDRT 4, spektrafilm 5). The harness derives
 // the shaper lanes from the peak lane, which carries the SDR white here.
 [[nodiscard]] ToneMapConstants OperatorSdrConstants(const fo4hdr::OperatorLutData& lut) noexcept
 {
@@ -298,7 +327,6 @@ struct SdrToneMapFixture
     {
     case Algorithm::aces2: constants.productionMode = 1U; break;
     case Algorithm::agX: constants.productionMode = 2U; break;
-    case Algorithm::gt7: constants.productionMode = 3U; break;
     case Algorithm::openDrt: constants.productionMode = 4U; break;
     case Algorithm::spektrafilm: constants.productionMode = 5U; break;
     default: break;
@@ -307,8 +335,8 @@ struct SdrToneMapFixture
     return constants;
 }
 
-// Kinematic, Dynamic, Cinematic DRT (modes 8-10) and 3DCF (mode 11), whose SDR lanes the
-// harness fits while the peak lane carries a white at most 203 nits.
+// Kinematic, Dynamic, Cinematic DRT (modes 8-10), 3DCF (mode 11) and GT7 (mode 3), whose SDR
+// lanes the harness fits while the peak lane carries a white at most 203 nits.
 void VerifySdrLibreDtLabPixels(SdrToneMapFixture& fixture, ToneMapConstants constants)
 {
     using Algorithm = fo4hdr::ProductionToneMapperAlgorithm;
@@ -332,6 +360,12 @@ void VerifySdrLibreDtLabPixels(SdrToneMapFixture& fixture, ToneMapConstants cons
         .dcf = dcf.get()});
     fixture.Run({.label = "operator bypass", .settings = constants, .toeNumerator = 0.02F, .bypass = true,
         .dcf = dcf.get()});
+    const auto gt7 = fo4hdr::CreateSdrGt7Transform();
+    FO4HDR_WARP_CHECK(gt7 != nullptr);
+    if (gt7 == nullptr) return;
+    constants.productionMode = 3U;
+    fixture.Run({.label = "GT7 operator", .settings = constants, .toeNumerator = 0.02F,
+        .bypass = false, .gt7 = gt7.get()});
 }
 
 // Modes 1-5 replace the curve with the operator's SDR table and modes 6-11 with the
@@ -341,7 +375,7 @@ void VerifySdrOperatorPixels(SdrToneMapFixture& fixture, ID3D11Device& d3d)
 {
     using Algorithm = fo4hdr::ProductionToneMapperAlgorithm;
     for (const auto [algorithm, label] : {std::pair{Algorithm::aces2, "ACES2 operator"},
-             std::pair{Algorithm::agX, "AgX operator"}, std::pair{Algorithm::gt7, "GT7 operator"},
+             std::pair{Algorithm::agX, "AgX operator"},
              std::pair{Algorithm::openDrt, "OpenDRT operator"},
              std::pair{Algorithm::spektrafilm, "spektrafilm operator"}})
     {

@@ -15,17 +15,14 @@ namespace fo4hdr {
 // defaults at 400-2000 nits and at every swept tick: broad and held-out p99
 // within 1.05 and p99.9 within 3.05, every sample within 10.05 and gray within
 // 2.05 display codes, searching from 32 per edge up to the size cap, on CPU and
-// WARP. ACES2's defaults qualify from 60 with its full ranges from 64, AgX's
-// from the search's start with its full ranges from 36, and GT7's from 38 with
-// its full ranges from 43.
+// WARP. ACES2's defaults qualify from 60 with its full ranges from 64, and AgX's
+// from the search's start with its full ranges from 36.
 inline constexpr std::uint32_t kAces2OperatorLutEdge{64};
 inline constexpr std::uint32_t kAgxOperatorLutEdge{36};
-inline constexpr std::uint32_t kGt7OperatorLutEdge{43};
 // The smallest SDR edges, searching from 32, at which the defaults and every
 // SDR tick qualify by the same rules.
 inline constexpr std::uint32_t kSdrAces2OperatorLutEdge{43};
 inline constexpr std::uint32_t kSdrAgxOperatorLutEdge{35};
-inline constexpr std::uint32_t kSdrGt7OperatorLutEdge{43};
 // OpenDRT by the same rules: its defaults and full ranges qualify at the
 // search's start in HDR and SDR.
 inline constexpr std::uint32_t kOpenDrtOperatorLutEdge{32};

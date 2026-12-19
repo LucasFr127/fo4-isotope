@@ -147,9 +147,9 @@ float3 Fo4HdrApplyNativeToneCurve(float3 color)
     return (1.0f / white) * curved;
 }
 
-// Mode 0 keeps the game's curve. Modes 1-5 read the selected operator's SDR table and
-// modes 6-11 evaluate sigmoid, flim, Bouhon BaseCurve's three workflows and 3DCF, all
-// taking the same scene value without the curve's exposure bias.
+// Mode 0 keeps the game's curve. Modes 1, 2, 4 and 5 read the selected operator's SDR
+// table, and GT7 and modes 6-11 (sigmoid, flim, Bouhon BaseCurve's three workflows and
+// 3DCF) run per pixel, all taking the same scene value without the curve's exposure bias.
 float3 Fo4HdrApplySdrToneCurve(float3 color)
 {
     float3 curved;
@@ -160,7 +160,7 @@ float3 Fo4HdrApplySdrToneCurve(float3 color)
         curved = Fo4HdrApplyColorProcessing(Fo4HdrOperatorLut, Fo4HdrOperatorSampler, color,
             Fo4HdrProductionMode, Fo4HdrOperatorShaperAngleGain, Fo4HdrOperatorShaperBias,
             1.0f, Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid, Fo4HdrFlim, Fo4HdrBasecurve, Fo4HdrDcf,
-            Fo4HdrColorProcessing, false);
+            Fo4HdrGt7, Fo4HdrColorProcessing, false);
     return curved;
 }
 #endif
