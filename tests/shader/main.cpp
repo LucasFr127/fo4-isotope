@@ -31,9 +31,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "libre-dt-lab-operators",
     "local-tone-mapping",
     "context-query-safety",
-#if !defined(FO4HDR_DISABLE_FRAME_TRACE)
     "frame-trace",
-#endif
     "presentation-proxy",
     "shared-ui-composition",
     "presentation-state",
@@ -158,9 +156,7 @@ struct ShippingShaderRun
         RunQualification(device);
         RunSection(options.filter, "context-query-safety", VerifyContextQuerySafety);
         RunSection(options.filter, "module-exports", VerifyLoadedModuleExports);
-#if !defined(FO4HDR_DISABLE_FRAME_TRACE)
         RunSection(options.filter, "frame-trace", [&] { VerifyFrameTrace(device); });
-#endif
         RunSection(options.filter, "presentation-proxy", [&] {
             VerifyPresentationProxy(device);
             VerifyPresentationSwapChain(device);

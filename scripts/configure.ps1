@@ -4,9 +4,7 @@ param(
     [ValidateSet("debug", "releasedbg")]
     [string]$Mode = "debug",
 
-    [switch]$DisablePch,
-
-    [switch]$DisableFrameTrace
+    [switch]$DisablePch
 )
 
 $ErrorActionPreference = "Stop"
@@ -26,7 +24,6 @@ foreach ($profileRuntime in @("1.10.163", "1.10.984", "1.11.240")) {
 & (Join-Path $PSScriptRoot "generate-film-tables.ps1") -Check
 
 $pchFlag = if ($DisablePch) { "n" } else { "y" }
-$traceFlag = if ($DisableFrameTrace) { "n" } else { "y" }
 $toolset = Get-Fo4HdrMsvcToolset -Lock $lock
 $sdk = [string]$lock.toolchain.observed.windowsSdk.version
 
@@ -41,7 +38,6 @@ try {
         --vs_sdkver=$sdk `
         -m $Mode `
         --fo4hdr_use_pch=$pchFlag `
-        --fo4hdr_frame_trace=$traceFlag `
         --fo4hdr_build_tests=y `
         --commonlib_ini=n `
         --commonlib_json=n `

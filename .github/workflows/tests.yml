@@ -3,6 +3,8 @@ name: Tests
 
 on:
   push:
+    # Leaves out tags, whose commits run on their branch anyway.
+    branches: ['**']
   workflow_dispatch:
 
 permissions:
@@ -13,17 +15,13 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
+  # Only what a clean machine can show: that the pushed files build and pass in the mode that
+  # ships. Debug and the repository checks give the same answer locally, so they stay there.
   tests:
-    name: Windows x64 (${{ matrix.mode }})
+    name: Windows x64
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        mode: [debug, releasedbg]
     env:
-      FO4HDR_RUNTIME: "1.10.163"
-      FO4HDR_BUILD_MODE: ${{ matrix.mode }}
       FO4HDR_TOOLCHAIN_POLICY: hosted-ci
     defaults:
       run:
@@ -61,7 +59,6 @@ jobs:
           "XMAKE_PKG_CACHEDIR=$(Join-Path $env:RUNNER_TEMP 'fo4hdr-xmake/downloads')" >> $env:GITHUB_ENV
 
       - name: Install pinned REUSE
-        if: matrix.mode == 'debug'
         run: |
           $ErrorActionPreference = 'Stop'
           $lock = Get-Content versions.lock.json -Raw | ConvertFrom-Json
@@ -97,8 +94,7 @@ jobs:
               "$($entry.Name)=$($entry.Value)" >> $env:GITHUB_ENV
             }
           }
-          $compiler = (Get-Item (Get-Command cl.exe -CommandType Application).Source).VersionInfo.FileVersion
-          "compiler=$compiler" >> $env:GITHUB_OUTPUT
+          "xmake=$($lock.toolchain.observed.xmake)" >> $env:GITHUB_OUTPUT
           "toolset=$($env:VCToolsVersion.TrimEnd('\', '/'))" >> $env:GITHUB_OUTPUT
           "sdk=$($env:WindowsSDKVersion.TrimEnd('\', '/'))" >> $env:GITHUB_OUTPUT
 
@@ -112,30 +108,14 @@ jobs:
             ${{ env.XMAKE_PKG_INSTALLDIR }}
             ${{ env.XMAKE_PKG_CACHEDIR }}
           key: >-
-            ${{ runner.os }}-x64-xmake-v1-${{ matrix.mode }}-${{ steps.toolchain.outputs.compiler }}-${{ steps.toolchain.outputs.toolset }}-${{ steps.toolchain.outputs.sdk }}-${{ hashFiles('versions.lock.json', 'xmake-requires.lock', 'xmake.lua') }}
+            ${{ runner.os }}-x64-xmake-${{ steps.toolchain.outputs.xmake }}-${{ steps.toolchain.outputs.toolset }}-${{ steps.toolchain.outputs.sdk }}-${{ hashFiles('xmake-requires.lock') }}
 
       - name: Audit public source licenses and REUSE metadata
-        if: matrix.mode == 'debug'
         run: .\scripts\license-audit.ps1 -Scope fast
 
-      - name: Run repository checks
-        if: matrix.mode == 'debug'
-        run: .\scripts\test.ps1 -Runtime $env:FO4HDR_RUNTIME -Scope repository
-
       - name: Build plugin and test executables
-        run: .\scripts\build.ps1 -Mode $env:FO4HDR_BUILD_MODE -DisableFrameTrace
+        run: .\scripts\build.ps1 -Mode releasedbg
 
-      - name: Run shared CPU and OG WARP tests
-        run: >-
-          .\scripts\test.ps1 -Runtime $env:FO4HDR_RUNTIME -Mode $env:FO4HDR_BUILD_MODE
-          -SkipConfigure -Scope compiled -TestTimeoutSeconds 1800 -DisableFrameTrace
-
-      - name: Run NG WARP tests
-        run: >-
-          .\scripts\test.ps1 -Runtime 1.10.984 -Mode $env:FO4HDR_BUILD_MODE
-          -SkipConfigure -Scope compiled -Suite shader -TestTimeoutSeconds 1800 -DisableFrameTrace
-
-      - name: Run AE WARP tests
-        run: >-
-          .\scripts\test.ps1 -Runtime 1.11.240 -Mode $env:FO4HDR_BUILD_MODE
-          -SkipConfigure -Scope compiled -Suite shader -TestTimeoutSeconds 1800 -DisableFrameTrace
+      # Local runs default to OG. NG names the game's shaders as AE does, so one run covers both.
+      - name: Run CPU and AE WARP tests
+        run: .\scripts\test.ps1 -Runtime 1.11.240 -Mode releasedbg -SkipConfigure -Scope compiled

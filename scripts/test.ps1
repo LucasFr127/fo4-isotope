@@ -7,8 +7,6 @@ param(
     [ValidateSet("debug", "releasedbg")]
     [string]$Mode = "debug",
 
-    [switch]$DisableFrameTrace,
-
     [ValidateSet("all", "compiled", "repository")]
     [string]$Scope = "all",
 
@@ -61,7 +59,6 @@ if ($runCompiled) {
             vs_sdkver = '"' + $lock.toolchain.observed.windowsSdk.version + '"'
             mode = '"' + $Mode + '"'
             fo4hdr_build_tests = 'true'
-            fo4hdr_frame_trace = if ($DisableFrameTrace) { 'false' } else { 'true' }
             commonlib_ini = 'false'
             commonlib_json = 'false'
             commonlib_toml = 'false'
@@ -81,9 +78,7 @@ if ($runCompiled) {
         }
         Assert-Fo4HdrConfiguredMsvc -Lock $lock
     } else {
-        & (Join-Path $PSScriptRoot "configure.ps1") `
-            -Mode $Mode `
-            -DisableFrameTrace:$DisableFrameTrace
+        & (Join-Path $PSScriptRoot "configure.ps1") -Mode $Mode
     }
 } elseif ($SkipConfigure) {
     throw "-SkipConfigure is unnecessary with -Scope repository."

@@ -4,9 +4,7 @@ param(
     [ValidateSet("debug", "releasedbg")]
     [string]$Mode = "debug",
 
-    [switch]$DisablePch,
-
-    [switch]$DisableFrameTrace
+    [switch]$DisablePch
 )
 
 $ErrorActionPreference = "Stop"
@@ -14,8 +12,7 @@ $ErrorActionPreference = "Stop"
 
 & (Join-Path $PSScriptRoot "configure.ps1") `
     -Mode $Mode `
-    -DisablePch:$DisablePch `
-    -DisableFrameTrace:$DisableFrameTrace
+    -DisablePch:$DisablePch
 
 $repoRoot = Get-Fo4HdrRepoRoot
 Push-Location $repoRoot
