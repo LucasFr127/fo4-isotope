@@ -13,7 +13,7 @@ namespace fo4hdr::tests {
 
 // Local Tone Mapping loads from [LocalToneMapping] and [SdrLocalToneMapping] apart, on by
 // default at 1.3 EV, 1.3 EV, a Middle Gray offset of 0, a Shadow Threshold of 1 EV and
-// Regional Contrast 100% in both profiles, a Highlight Threshold of 3 EV in HDR and 1.75 EV
+// Regional Contrast 100% in both profiles, a Highlight Threshold of 3 EV in HDR and 1.6 EV
 // in SDR, with no Strength. A value out of range is clamped, validation refuses one, and in
 // SDR an active stage keeps Isotope's tone-map program.
 void TestLocalToneMappingConfiguration()
@@ -23,7 +23,7 @@ void TestLocalToneMappingConfiguration()
     FO4HDR_CHECK(HdrSettings{}.localToneMapping == defaults);
     FO4HDR_CHECK(defaults == (LocalToneMappingSettings{true, 1.3, 1.3, 0.0, 1.0, 3.0, 100.0}));
     auto sdrDefaults = defaults;
-    sdrDefaults.highlightThresholdEv = 1.75;
+    sdrDefaults.highlightThresholdEv = 1.6;
     FO4HDR_CHECK(DefaultSdrSettings().localToneMapping == sdrDefaults);
 
     const auto parsed = ParseWith("[LocalToneMapping]\nEnabled=1\nShadowExposure=3\nHighlightExposure=1.5\n"

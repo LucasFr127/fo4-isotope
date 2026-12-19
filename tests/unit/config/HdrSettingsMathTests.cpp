@@ -165,7 +165,7 @@ void CheckSdrDefaults(const HdrSettings& sdr)
     FO4HDR_CHECK(sdr.fallbackGradeColorPercent == 87.0);
     FO4HDR_CHECK(!sdr.weatherGradeResponse.enabled && EffectiveWeatherGradeResponse(sdr).enabled);
     FO4HDR_CHECK(sdr.weatherGradeResponse.luminance.gain == 0.60 && sdr.weatherGradeResponse.color.gain == 0.75);
-    FO4HDR_CHECK(sdr.localToneMapping.enabled && sdr.localToneMapping.highlightThresholdEv == 1.75);
+    FO4HDR_CHECK(sdr.localToneMapping.enabled && sdr.localToneMapping.highlightThresholdEv == 1.6);
     FO4HDR_CHECK(sdr.localToneMapping.regionalContrastPercent == 100.0);
     const HdrSettings hdr{};
     FO4HDR_CHECK(hdr.localToneMapping.enabled && hdr.localToneMapping.highlightThresholdEv == 3.0);

@@ -955,7 +955,7 @@ HdrSettings DefaultSdrSettings() noexcept
     HdrSettings settings{};
     settings.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
     settings.toneMapperParameters = kDefaultSdrToneMapperParameters;
-    settings.localToneMapping.highlightThresholdEv = 1.75;
+    settings.localToneMapping.highlightThresholdEv = 1.6;
     settings.weatherGradeResponse.enabled = false;
     settings.bloomStrengthPercent = 100.0;
     settings.sdrOperatorWeatherResponse.fill(true);

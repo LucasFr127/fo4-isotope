@@ -27,7 +27,7 @@ struct LocalToneMappingSettings
     // highlight exposure opens for it, as Unreal's Local Exposure Shadow and Highlight
     // Threshold: a frame whose regions all sit nearer keeps its tone.
     double shadowThresholdEv{1.0};
-    // HDR's; SDR's is 1.75 (DefaultSdrSettings).
+    // HDR's; SDR's is 1.6 (DefaultSdrSettings).
     double highlightThresholdEv{3.0};
     // How deep the exposures blend, and so how much contrast areas tens to hundreds of
     // pixels wide keep against their surroundings: 0 blends one level below the base, 100
