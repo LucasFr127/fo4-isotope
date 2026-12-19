@@ -378,11 +378,11 @@ template <class Option, std::size_t Count>
     }
 }
 
-// The selected tone mapper's name without its look; Bouhon BaseCurve's three workflows
+// The selected tone mapper's name without its look; Basecurve's three workflows
 // share theirs.
 [[nodiscard]] const char* ToneMapperName(ProductionToneMapperAlgorithm algorithm) noexcept
 {
-    return IsBasecurveWorkflow(algorithm) ? "Bouhon BaseCurve" : SettingsOperatorDisplayName(algorithm);
+    return IsBasecurveWorkflow(algorithm) ? "Basecurve" : SettingsOperatorDisplayName(algorithm);
 }
 
 // The settings panel names the selected tone mapper and its look, Standard included, such
@@ -732,11 +732,11 @@ void AddSpektrafilmSections(SettingsPageBuilder& page)
 }
 
 // SDR lists the game's curve and each qualified operator: GT7, the default, first and the
-// others alphabetically. Bouhon BaseCurve's one entry stands for its three workflows,
-// which its Workflow row selects, Cinematic DRT by default.
+// others alphabetically. Basecurve's one entry stands for its three workflows,
+// which its Workflow row selects, Dynamic by default.
 constexpr std::array<ChoiceEntry<ProductionToneMapperAlgorithm>, 10> kToneMappers{{
     {gt7, "gt7", "GT7"}, {dcf, "3dcf", "3DCF"}, {aces2, "aces2", "ACES 2.0"}, {agX, "agx", "AgX"},
-    {cinematicDrt, "bouhon-basecurve", "Bouhon BaseCurve"}, {flim, "flim", "flim"}, {openDrt, "opendrt", "OpenDRT"},
+    {cinematicDrt, "basecurve", "Basecurve"}, {flim, "flim", "flim"}, {openDrt, "opendrt", "OpenDRT"},
     {sigmoid, "sigmoid", "Sigmoid"}, {spektrafilm, "spektrafilm", "spektrafilm"}, {native, "vanilla", "Vanilla"}}};
 // HDR has no Vanilla curve, so its list leaves Vanilla out.
 constexpr auto kOperators = [] {
@@ -759,9 +759,9 @@ constexpr auto kMethodDescription = "How scene colors and highlights fit the dis
 {
     constexpr auto vanilla = "The tone mapping Bethesda shipped with Fallout 4.";
     constexpr auto baseCurve =
-        "Christian Bouhon's adaptive engine on darktable's base curve. Cinematic DRT, the default, "
-        "grades a vector norm in Oklab after OpenDRT. Kinematic and Dynamic follow ACES curves "
-        "with a JzAzBz shoulder that spares bright areas.";
+        "Christian Bouhon's adaptive engine on darktable's base curve. Dynamic, the default, and "
+        "Kinematic follow ACES curves with a JzAzBz shoulder that spares bright areas. Cinematic "
+        "DRT grades a vector norm in Oklab after OpenDRT.";
     // In enumeration order; GT7's names the white it keeps saturation to.
     constexpr std::array<const char*, kProductionToneMapperAlgorithmCount> descriptions{
         "The Academy's color standard for film and TV, designed to keep hues steady as "
@@ -946,7 +946,7 @@ void AddGradeShare(SettingsPageBuilder& page)
 }
 
 // The Look group, a subsection on Master's panel; each draw names it after the selected tone
-// mapper. Bouhon BaseCurve's Workflow opens it.
+// mapper. Basecurve's Workflow opens it.
 void AddToneMapperLook(SettingsPageBuilder& page)
 {
     page.Subsection("tone-mapper-look", "Look");
@@ -1081,7 +1081,7 @@ void ResetSelectedToneMapper(const HdrSettings& defaults)
         ResetLooks(draft.productionAlgorithm, parameters, initial);
         break;
     }
-    // Bouhon BaseCurve's Workflow resets with its settings, and its curve's selection with its
+    // Basecurve's Workflow resets with its settings, and its curve's selection with its
     // curve, as Point's own Reset does.
     FollowBasecurveWorkflow(draft);
     if (IsBasecurveWorkflow(draft.productionAlgorithm)) ResetBasecurveCurveSelection();

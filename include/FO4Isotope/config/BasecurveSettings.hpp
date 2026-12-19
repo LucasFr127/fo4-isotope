@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
-// The settings of Bouhon BaseCurve, libre-dt-lab's base curve, which its
+// The settings of Basecurve, libre-dt-lab's base curve, which its
 // workflows Cinematic DRT, Dynamic and Kinematic share as upstream's module does, in the
 // units the menu shows.
 #pragma once
@@ -11,8 +11,7 @@
 
 namespace fo4hdr {
 
-// The workflow the base curve runs, in the menu's order: upstream's default, Cinematic
-// DRT, first, then the others alphabetically.
+// The workflow the base curve runs.
 enum class BasecurveWorkflow : std::uint8_t
 {
     cinematicDrt,
@@ -75,14 +74,14 @@ struct BasecurvePoint
     bool operator==(const BasecurvePoint&) const = default;
 };
 
-// The base curve's settings at upstream's scene-referred defaults, with FO4Isotope's Preserve
-// Color on. Shadow Correction and Preserve Color act in Kinematic and Dynamic; Contrast and
-// the HDR headroom in Cinematic DRT.
+// The base curve's settings at upstream's scene-referred defaults, its default workflow
+// preference set to Dynamic. Shadow Correction and Preserve Color act in Kinematic and
+// Dynamic; Contrast and the HDR headroom in Cinematic DRT.
 struct BasecurveParameters
 {
     // The selected workflow while the base curve is the tone mapper, and the one Method
     // returns to after another tone mapper.
-    BasecurveWorkflow workflow{BasecurveWorkflow::cinematicDrt};
+    BasecurveWorkflow workflow{BasecurveWorkflow::dynamic};
     // The curve before the look, upstream's base curve in its workflows: its points from
     // black to white, inputs rising from 0% to 100%, at upstream's default straight line
     // through three points. The entries after the count stay zero.

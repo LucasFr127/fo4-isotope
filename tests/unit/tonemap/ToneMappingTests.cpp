@@ -465,32 +465,51 @@ void CheckAlgorithmName(std::string_view algorithm, ProductionToneMapperAlgorith
     FO4HDR_CHECK(parsed.value.productionAlgorithm == expected);
 }
 
-// Bouhon BaseCurve's one Algorithm name runs the workflow its Workflow key holds, Cinematic
-// DRT without one, and saves the name back with that workflow, in either section order.
-void CheckBouhonBaseCurveWorkflow()
+// Basecurve's one Algorithm name runs the workflow its Workflow key holds and saves both back.
+void CheckBasecurveWorkflow()
 {
-    for (const auto& [workflow, expected] : {std::pair{"Dynamic", ProductionToneMapperAlgorithm::dynamic},
+    for (const auto& [workflow, expected] : {std::pair{"CinematicDRT", ProductionToneMapperAlgorithm::cinematicDrt},
              std::pair{"kinematic", ProductionToneMapperAlgorithm::kinematic}})
     {
         auto text = ProductionConfiguration();
-        Replace(text, "Algorithm=ACES2", "Algorithm=BouhonBaseCurve");
-        text = "[BouhonBaseCurve]\nWorkflow=" + std::string(workflow) + "\n" + text;
+        Replace(text, "Algorithm=ACES2", "Algorithm=Basecurve");
+        text = "[Basecurve]\nWorkflow=" + std::string(workflow) + "\n" + text;
         const auto parsed = ParsePluginConfiguration(text);
         FO4HDR_CHECK(parsed.valid && parsed.value.productionAlgorithm == expected);
         FO4HDR_CHECK(parsed.value.toneMapperParameters.baseCurve.workflow == BasecurveWorkflowOf(expected));
         const auto saved = RenderPluginConfiguration(parsed.stored);
-        const auto name = expected == ProductionToneMapperAlgorithm::dynamic ? "Dynamic" : "Kinematic";
-        FO4HDR_CHECK(saved.contains("Algorithm=BouhonBaseCurve\r\n"));
+        const auto name = expected == ProductionToneMapperAlgorithm::cinematicDrt ? "CinematicDRT" : "Kinematic";
+        FO4HDR_CHECK(saved.contains("Algorithm=Basecurve\r\n"));
         FO4HDR_CHECK(saved.contains("\r\nWorkflow=" + std::string(name) + "\r\n"));
     }
 }
 
+// 1.5.0 named it BouhonBaseCurve, in each profile's Algorithm and in both sections; a launch
+// reads those names and saves Basecurve's, and a profile without a Workflow key runs Dynamic.
+void CheckFormerBasecurveNames()
+{
+    auto text = ProductionConfiguration();
+    Replace(text, "Algorithm=ACES2", "Algorithm=BouhonBaseCurve");
+    text += "[SdrGlobalToneMapping]\nAlgorithm=BouhonBaseCurve\n[BouhonBaseCurve]\nWorkflow=Kinematic\n"
+            "[SdrBouhonBaseCurve]\nLook=Soft\n";
+    const auto parsed = ParsePluginConfiguration(text);
+    FO4HDR_CHECK(parsed.valid && parsed.value.productionAlgorithm == ProductionToneMapperAlgorithm::kinematic);
+    FO4HDR_CHECK(parsed.value.sdrSettings.productionAlgorithm == ProductionToneMapperAlgorithm::dynamic);
+    FO4HDR_CHECK(parsed.value.sdrSettings.toneMapperParameters.baseCurve.look == BasecurveLook::soft);
+    FO4HDR_CHECK(parsed.repairs.counts[static_cast<std::size_t>(ConfigurationRepairKind::renamed)] == 4U);
+    const auto saved = RenderPluginConfiguration(parsed.stored);
+    for (const auto* expected : {"[GlobalToneMapping]\r\nAlgorithm=Basecurve\r\n", "[Basecurve]\r\nWorkflow=Kinematic\r\n",
+             "[SdrGlobalToneMapping]\r\nAlgorithm=Basecurve\r\n", "[SdrBasecurve]\r\nLook=Soft\r\n"})
+        FO4HDR_CHECK(saved.contains(expected));
+    FO4HDR_CHECK(!saved.contains("Bouhon"));
+}
+
 // CurvePoints reads Input:Output pairs with or without spaces and saves them back; a list
 // upstream's spline cannot take keeps the straight line.
-void CheckBouhonBaseCurvePoints()
+void CheckBasecurvePoints()
 {
     const auto parsed =
-        ParsePluginConfiguration("[BouhonBaseCurve]\nCurvePoints=0:0,25:40.5,  100 : 95\n" + ProductionConfiguration());
+        ParsePluginConfiguration("[Basecurve]\nCurvePoints=0:0,25:40.5,  100 : 95\n" + ProductionConfiguration());
     const auto& curve = parsed.value.toneMapperParameters.baseCurve;
     FO4HDR_CHECK(parsed.valid && curve.curvePointCount == 3U);
     FO4HDR_CHECK(curve.curvePoints[1] == (BasecurvePoint{25.0, 40.5}));
@@ -498,7 +517,7 @@ void CheckBouhonBaseCurvePoints()
     FO4HDR_CHECK(RenderPluginConfiguration(parsed.stored).contains("\r\nCurvePoints=0:0, 25:40.5, 100:95\r\n"));
     // Every digit is saved: the menu stops a point within 1e-10 of where the curve would fall.
     const auto precise = ParsePluginConfiguration(
-        "[BouhonBaseCurve]\nCurvePoints=0:0, 30:53.43868402854241, 60:60, 100:100\n" + ProductionConfiguration());
+        "[Basecurve]\nCurvePoints=0:0, 30:53.43868402854241, 60:60, 100:100\n" + ProductionConfiguration());
     FO4HDR_CHECK(precise.value.toneMapperParameters.baseCurve.curvePoints[1].outputPercent == 53.43868402854241);
     FO4HDR_CHECK(RenderPluginConfiguration(precise.stored)
             .contains("\r\nCurvePoints=0:0, 30:53.43868402854241, 60:60, 100:100\r\n"));
@@ -508,7 +527,7 @@ void CheckBouhonBaseCurvePoints()
              "0:0, 10:10, 20:20, 30:30, 40:40, 50:50, 60:60, 70:70, 100:100", "0:0, 1e-13:50, 100:100"})
     {
         const auto rejected = ParsePluginConfiguration(
-            "[BouhonBaseCurve]\nCurvePoints=" + std::string(invalid) + "\n" + ProductionConfiguration());
+            "[Basecurve]\nCurvePoints=" + std::string(invalid) + "\n" + ProductionConfiguration());
         const auto& kept = rejected.value.toneMapperParameters.baseCurve;
         FO4HDR_CHECK(rejected.valid && kept.curvePoints == BasecurveParameters{}.curvePoints);
         FO4HDR_CHECK(kept.curvePointCount == 3U && rejected.repairs.counts[defaulted] > 0U);
@@ -638,10 +657,11 @@ void TestProductionConfiguration()
             algorithm.first);
     }
 
-    CheckBouhonBaseCurveWorkflow();
-    CheckBouhonBaseCurvePoints();
+    CheckBasecurveWorkflow();
+    CheckFormerBasecurveNames();
+    CheckBasecurvePoints();
 
-    // Bouhon BaseCurve's workflows are no Algorithm names of their own.
+    // Basecurve's workflows are no Algorithm names of their own.
     for (const auto retiredOrUnknown : {
              "ACES2LMT", "ACES1", "ACESFitted", "AgXPunchy", "ACES",
              "ACES 2", "ACES 2.0", "ACES 2 LMT", "ACES2-LMT", "ACESLMT", "aces2lmt", "Kinematic",
@@ -654,7 +674,8 @@ void TestProductionConfiguration()
              std::pair{"Spektrafilm", ProductionToneMapperAlgorithm::spektrafilm},
              std::pair{"sigmoid", ProductionToneMapperAlgorithm::sigmoid},
              std::pair{"FLIM", ProductionToneMapperAlgorithm::flim},
-             std::pair{"bouhonbasecurve", ProductionToneMapperAlgorithm::cinematicDrt},
+             std::pair{"basecurve", ProductionToneMapperAlgorithm::dynamic},
+             std::pair{"bouhonbasecurve", ProductionToneMapperAlgorithm::dynamic},
              std::pair{"3dcf", ProductionToneMapperAlgorithm::dcf}})
         CheckAlgorithmName(name, algorithm);
 

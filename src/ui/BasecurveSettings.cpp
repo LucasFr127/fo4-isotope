@@ -216,14 +216,14 @@ void FollowWorkflowSwitch(ProductionToneMapperAlgorithm previous, HdrSettings& s
     if (left) baseCurve.shadowCorrectionPercent = BasecurveParameters{}.shadowCorrectionPercent;
 }
 
-// Upstream's workflow modes without its display one: its default, Cinematic DRT, first,
-// then the others alphabetically.
+// Upstream's workflow modes without its display one: the default, Dynamic, first, then the
+// others alphabetically.
 constexpr std::array<ChoiceEntry<BasecurveWorkflow>, kBasecurveWorkflowCount> kBasecurveWorkflows{{
-    {BasecurveWorkflow::cinematicDrt, "cinematic-drt", "Cinematic DRT"},
     {BasecurveWorkflow::dynamic, "dynamic", "Dynamic"},
+    {BasecurveWorkflow::cinematicDrt, "cinematic-drt", "Cinematic DRT"},
     {BasecurveWorkflow::kinematic, "kinematic", "Kinematic"}}};
 
-constexpr auto kWorkflowDescription = "How Bouhon BaseCurve fits scene colors and highlights to the display.";
+constexpr auto kWorkflowDescription = "How Basecurve fits scene colors and highlights to the display.";
 
 // Each workflow's text below the row's own, in workflow order, under Method's description rule.
 constexpr std::array<const char*, kBasecurveWorkflowCount> kWorkflowDescriptions{
@@ -237,7 +237,7 @@ constexpr std::array<const char*, kBasecurveWorkflowCount> kWorkflowDescriptions
     "luminance. A JzAzBz shoulder that adapts to brightness protects bright areas from crushing, "
     "and colors past the display keep their hue."};
 
-// The tone mapper Method shows: any workflow shows as Bouhon BaseCurve's one entry.
+// The tone mapper Method shows: any workflow shows as Basecurve's one entry.
 [[nodiscard]] ProductionToneMapperAlgorithm MethodChoice(ProductionToneMapperAlgorithm algorithm) noexcept
 {
     return IsBasecurveWorkflow(algorithm) ? cinematicDrt : algorithm;
@@ -874,7 +874,7 @@ void GroupBasecurveWorkflows(dmui::SettingDescriptor& method, std::string key)
     method.binding.get = [get = std::move(method.binding.get), key = std::move(key)]() -> dmui::SettingValue {
         return IsBasecurveWorkflow(Draft().productionAlgorithm) ? dmui::SettingValue{key} : get();
     };
-    // Choosing Bouhon BaseCurve runs the workflow its Workflow setting holds.
+    // Choosing Basecurve runs the workflow its Workflow setting holds.
     method.binding.set = [set = std::move(method.binding.set)](dmui::SettingValue value) {
         auto applied = set(std::move(value));
         FollowBasecurveWorkflow(Draft());

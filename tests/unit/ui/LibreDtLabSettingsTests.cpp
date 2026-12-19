@@ -90,18 +90,18 @@ void CheckCurveRows(const TestPage& page)
     for (const auto& id : inputs) FO4HDR_CHECK(page.Row(id).showReset);
 }
 
-// Method lists Bouhon BaseCurve once, for its three workflows, and 3DCF.
+// Method lists Basecurve once, for its three workflows, and 3DCF.
 void CheckMethodOptions(const TestPage& page)
 {
     const auto& options = std::get<dmui::ChoiceSettingControl>(page.Row("method").control).options;
     const auto offers = [&options](std::string_view value) {
         return std::ranges::find(options, value, &dmui::ChoiceSettingOption::value) != options.end();
     };
-    FO4HDR_CHECK(offers("bouhon-basecurve") && offers("3dcf"));
+    FO4HDR_CHECK(offers("basecurve") && offers("3dcf"));
     for (const auto* workflow : {"kinematic", "dynamic", "cinematic-drt"}) FO4HDR_CHECK(!offers(workflow));
 }
 
-// While a base curve workflow is selected, Method shows Bouhon BaseCurve, and the Look group
+// While a base curve workflow is selected, Method shows Basecurve, and the Look group
 // shows Workflow, with the workflow, the shared Look and its Look Intensity, upstream's look
 // opacity, greyed at Neutral, whose matrix is the identity. The shared rows follow in the
 // Tone, Colors and Gamut sections, Gamut collapsed, and the settings group holds only Cinematic
@@ -111,7 +111,7 @@ void CheckWorkflowRows(TestPage& page, ProductionToneMapperAlgorithm algorithm, 
     const auto cinematic = algorithm == cinematicDrt;
     page.draft.productionAlgorithm = algorithm;
     page.draft.toneMapperParameters.baseCurve.workflow = BasecurveWorkflowOf(algorithm);
-    FO4HDR_CHECK(std::get<std::string>(page.Row("method").binding.get()) == "bouhon-basecurve");
+    FO4HDR_CHECK(std::get<std::string>(page.Row("method").binding.get()) == "basecurve");
     const Ids lookRows{"base-curve-workflow", "base-curve-look", "base-curve-look-intensity"};
     FO4HDR_CHECK(page.RowIds("tone-mapper-look") == lookRows && !page.Enabled("base-curve-look-intensity"));
     FO4HDR_CHECK(page.RowIds("tone-mapper-settings") == BasecurveHdrRows(cinematic, sdr));
@@ -183,7 +183,7 @@ void TestBasecurveRows()
     CheckCinematicHeadroom(hdr);
 }
 
-// Choosing Bouhon BaseCurve runs its Workflow, Cinematic DRT at first, and Workflow selects
+// Choosing Basecurve runs its Workflow, Dynamic at first, and Workflow selects
 // the workflow under upstream's switching rules: moving into Cinematic DRT from Kinematic
 // or Dynamic turns Highlight Roll-off off, and moving out returns Shadow Correction to its
 // default; between Kinematic and Dynamic every value stays. Leaving for another tone mapper
@@ -196,8 +196,8 @@ void CheckWorkflowSwitch(bool sdr)
     const auto workflow = [&page](const char* key) {
         (void)page.Row("base-curve-workflow").binding.set(std::string{key});
     };
-    method("bouhon-basecurve");
-    FO4HDR_CHECK(page.draft.productionAlgorithm == cinematicDrt);
+    method("basecurve");
+    FO4HDR_CHECK(page.draft.productionAlgorithm == dynamic);
     workflow("kinematic");
     FO4HDR_CHECK(page.draft.productionAlgorithm == kinematic);
     FO4HDR_CHECK(page.Row("base-curve-workflow").resolveDescription().contains("Narkowicz"));
@@ -212,10 +212,10 @@ void CheckWorkflowSwitch(bool sdr)
     workflow("kinematic");
     FO4HDR_CHECK(baseCurve.shadowCorrectionPercent == 0.0 && baseCurve.highlightRollOffPercent == 25.0);
     FO4HDR_CHECK(baseCurve.saturationBalancePercent == -10.0);
-    FO4HDR_CHECK(std::get<std::string>(page.Row("method").binding.get()) == "bouhon-basecurve");
+    FO4HDR_CHECK(std::get<std::string>(page.Row("method").binding.get()) == "basecurve");
     method("gt7");
     baseCurve.highlightRollOffPercent = 40.0;
-    method("bouhon-basecurve");
+    method("basecurve");
     FO4HDR_CHECK(page.draft.productionAlgorithm == kinematic && baseCurve.highlightRollOffPercent == 40.0);
 }
 
@@ -265,7 +265,7 @@ void TestDcfRows()
     for (const bool sdr : {false, true}) CheckDcfRows(sdr);
 }
 
-// Reset all restores only the selected tone mapper: for a workflow, Bouhon BaseCurve's
+// Reset all restores only the selected tone mapper: for a workflow, Basecurve's
 // shared settings, its Workflow included, and, in SDR, its one Weather Response switch,
 // which all three workflows share and show.
 void CheckResetAll(bool sdr)
@@ -273,23 +273,23 @@ void CheckResetAll(bool sdr)
     TestPage page(BuildGlobalToneMappingPage, sdr);
     auto defaults = sdr ? DefaultSdrSettings() : HdrSettings{};
     auto& parameters = page.draft.toneMapperParameters;
-    page.draft.productionAlgorithm = dynamic;
-    parameters.baseCurve.workflow = BasecurveWorkflow::dynamic;
-    FO4HDR_CHECK(ShowsRow(page, "master", "sdr-weather-response-bouhon-basecurve") == sdr);
+    page.draft.productionAlgorithm = cinematicDrt;
+    parameters.baseCurve.workflow = BasecurveWorkflow::cinematicDrt;
+    FO4HDR_CHECK(ShowsRow(page, "master", "sdr-weather-response-basecurve") == sdr);
     parameters.baseCurve.look = BasecurveLook::soft;
     parameters.baseCurve.shadowCorrectionPercent = 10.0;
     parameters.baseCurve.gamutCompressionPercent = 50.0;
     parameters.baseCurve.magentaLimitPercent = 60.0;
     parameters.baseCurve.preserveColor = true;
     parameters.dcf.contrastPercent = 30.0;
-    OperatorWeatherResponse(page.draft, dynamic) = !sdr;
+    OperatorWeatherResponse(page.draft, cinematicDrt) = !sdr;
     FO4HDR_CHECK(OperatorWeatherResponse(page.draft, kinematic) == !sdr);
-    FO4HDR_CHECK(OperatorWeatherResponse(page.draft, cinematicDrt) == !sdr);
+    FO4HDR_CHECK(OperatorWeatherResponse(page.draft, dynamic) == !sdr);
     page.ResetAll();
-    FO4HDR_CHECK(page.draft.productionAlgorithm == cinematicDrt);
+    FO4HDR_CHECK(page.draft.productionAlgorithm == dynamic);
     FO4HDR_CHECK(parameters.baseCurve == defaults.toneMapperParameters.baseCurve);
     FO4HDR_CHECK(parameters.dcf.contrastPercent == 30.0);
-    FO4HDR_CHECK(OperatorWeatherResponse(page.draft, cinematicDrt) == OperatorWeatherResponse(defaults, kinematic));
+    FO4HDR_CHECK(OperatorWeatherResponse(page.draft, dynamic) == OperatorWeatherResponse(defaults, kinematic));
     page.draft.productionAlgorithm = dcf;
     parameters.baseCurve.highlightRollOffPercent = 40.0;
     parameters.dcf.preserveColor = true;
@@ -298,7 +298,7 @@ void CheckResetAll(bool sdr)
     FO4HDR_CHECK(parameters.baseCurve.highlightRollOffPercent == 40.0);
 }
 
-// Each section's Reset restores Preserve Color with its other rows: Bouhon BaseCurve's Gamut
+// Each section's Reset restores Preserve Color with its other rows: Basecurve's Gamut
 // section for Kinematic and Dynamic, and 3DCF's Gamut section. The settings panel's Reset
 // restores every subsection of the selected tone mapper and leaves the others' hidden rows.
 void CheckPreserveColorResets(bool sdr)

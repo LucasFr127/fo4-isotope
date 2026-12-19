@@ -36,7 +36,7 @@ const Ids kLibreDtLabLooks{"Neutral", "Authentic Cinema", "Blue Sky", "Bright At
 // others alphabetically; Method has Vanilla in SDR only.
 void TestChoiceOrder()
 {
-    Ids methods{"GT7", "3DCF", "ACES 2.0", "AgX", "Bouhon BaseCurve", "flim", "OpenDRT", "Sigmoid", "spektrafilm"};
+    Ids methods{"GT7", "3DCF", "ACES 2.0", "AgX", "Basecurve", "flim", "OpenDRT", "Sigmoid", "spektrafilm"};
     {
         TestPage hdr(BuildGlobalToneMappingPage);
         FO4HDR_CHECK(Labels(hdr, "method") == methods);
@@ -47,7 +47,7 @@ void TestChoiceOrder()
             Ids{"Standard", "ACES 100-nit Like", "Neutral Gray", "Reinhard", "Smooth"}));
         FO4HDR_CHECK((Labels(hdr, "flim-look") == Ids{"Standard", "Nostalgia", "Silver"}));
         FO4HDR_CHECK(Labels(hdr, "spektrafilm-film") == kFilms && Labels(hdr, "spektrafilm-print") == kPrints);
-        FO4HDR_CHECK((Labels(hdr, "base-curve-workflow") == Ids{"Cinematic DRT", "Dynamic", "Kinematic"}));
+        FO4HDR_CHECK((Labels(hdr, "base-curve-workflow") == Ids{"Dynamic", "Cinematic DRT", "Kinematic"}));
         FO4HDR_CHECK(Labels(hdr, "base-curve-look") == kLibreDtLabLooks);
         auto dcfLooks = kLibreDtLabLooks;
         dcfLooks.insert(dcfLooks.begin() + 5, "Monochrome");

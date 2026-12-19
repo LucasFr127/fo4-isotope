@@ -98,7 +98,7 @@ void TestExpectedDefaultConfiguration()
     FO4HDR_CHECK(HasIniLine(expected, "ColorGradingMethod=RgbRatio"));
     for (const auto* former : {"Radial", "NativeReference", "ColorResponse",
              "ContrastLookStrength", "VanillaGradeLuminanceStrength", "VanillaGradeColorStrength",
-             "[Interface]", "SelectiveColor", "ToneMapper]", "[Performance]"})
+             "[Interface]", "SelectiveColor", "ToneMapper]", "[Performance]", "BouhonBaseCurve"})
         FO4HDR_CHECK(!expected.contains(former));
     // Per Hue's former Amount is its Strength; other sections keep Amount keys of their own.
     for (const auto* section : {"PerHue", "SdrPerHue"})

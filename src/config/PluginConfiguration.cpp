@@ -585,11 +585,11 @@ constexpr SettingKey kSettingKeys[]{
 #undef FO4HDR_FLIM_LOOK_KEYS
 #undef FO4HDR_FLIM_LOOK_KEY
 #define FO4HDR_BASECURVE_NUMBER(name, member, profile, minimum, maximum) \
-    {"BouhonBaseCurve", name, SettingField::basecurveNumber, SettingProfile::profile, {}, {}, {}, {}, {}, \
+    {"Basecurve", name, SettingField::basecurveNumber, SettingProfile::profile, {}, {}, {}, {}, {}, \
         &BasecurveParameters::member, {}, {minimum, maximum}}
-    {"BouhonBaseCurve", "Workflow", SettingField::basecurveWorkflow, SettingProfile::shared},
-    {"BouhonBaseCurve", "CurvePoints", SettingField::basecurveCurve, SettingProfile::shared},
-    {"BouhonBaseCurve", "Look", SettingField::basecurveLook, SettingProfile::shared},
+    {"Basecurve", "Workflow", SettingField::basecurveWorkflow, SettingProfile::shared},
+    {"Basecurve", "CurvePoints", SettingField::basecurveCurve, SettingProfile::shared},
+    {"Basecurve", "Look", SettingField::basecurveLook, SettingProfile::shared},
     FO4HDR_BASECURVE_NUMBER("LookIntensity", lookIntensityPercent, shared, 0.0, 100.0),
     FO4HDR_BASECURVE_NUMBER("HighlightGain", highlightGainPercent, shared, -kMaximumBasecurveHighlightGainPercent,
         kMaximumBasecurveHighlightGainPercent),
@@ -605,7 +605,7 @@ constexpr SettingKey kSettingKeys[]{
         -kMaximumBasecurveHighlightHueSatPercent, kMaximumBasecurveHighlightHueSatPercent),
     FO4HDR_BASECURVE_NUMBER("HighlightRollOff", highlightRollOffPercent, shared, 0.0,
         kMaximumBasecurveHighlightRollOffPercent),
-    {"BouhonBaseCurve", "GamutCompression", SettingField::basecurveNumber, SettingProfile::shared,
+    {"Basecurve", "GamutCompression", SettingField::basecurveNumber, SettingProfile::shared,
         {}, {}, {}, {}, {}, &BasecurveParameters::gamutCompressionPercent, {},
         {0.0, kMaximumBasecurveGamutPercent}},
     FO4HDR_BASECURVE_NUMBER("CyanThreshold", cyanThresholdPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
@@ -614,13 +614,13 @@ constexpr SettingKey kSettingKeys[]{
     FO4HDR_BASECURVE_NUMBER("CyanLimit", cyanLimitPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
     FO4HDR_BASECURVE_NUMBER("MagentaLimit", magentaLimitPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
     FO4HDR_BASECURVE_NUMBER("YellowLimit", yellowLimitPercent, shared, 0.0, kMaximumBasecurveGamutPercent),
-    {"BouhonBaseCurve", "PreserveColor", SettingField::basecurvePreserveColor,
+    {"Basecurve", "PreserveColor", SettingField::basecurvePreserveColor,
         SettingProfile::shared},
-    {"BouhonBaseCurve", "HdrHeadroomAuto", SettingField::basecurveHdrHeadroomAuto,
+    {"Basecurve", "HdrHeadroomAuto", SettingField::basecurveHdrHeadroomAuto,
         SettingProfile::hdr},
     FO4HDR_BASECURVE_NUMBER("HdrHeadroomEV", hdrHeadroomEv, hdr, kMinimumBasecurveHdrHeadroomEv,
         kMaximumBasecurveHdrHeadroomEv),
-    {"BouhonBaseCurve", "AutomaticWeatherResponse", SettingField::basecurveWeatherResponse, SettingProfile::sdr},
+    {"Basecurve", "AutomaticWeatherResponse", SettingField::basecurveWeatherResponse, SettingProfile::sdr},
 #undef FO4HDR_BASECURVE_NUMBER
 #define FO4HDR_DCF_NUMBER(name, member, minimum, maximum) \
     {"3DCF", name, SettingField::dcfNumber, SettingProfile::shared, {}, {}, {}, {}, {}, {}, \
@@ -821,7 +821,7 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrFlim", "flim"},
     SdrProfileSection{"SdrFlimNostalgia", "flimNostalgia"},
     SdrProfileSection{"SdrFlimSilver", "flimSilver"},
-    SdrProfileSection{"SdrBouhonBaseCurve", "BouhonBaseCurve"},
+    SdrProfileSection{"SdrBasecurve", "Basecurve"},
     SdrProfileSection{"Sdr3DCF", "3DCF"},
     SdrProfileSection{"SdrColorProcessing", "ColorProcessing"},
     SdrProfileSection{"SdrColorProcessingEVILS", "ColorProcessingEVILS"},
@@ -835,9 +835,8 @@ constexpr std::array kSdrProfileSections{
 
 [[nodiscard]] constexpr std::string_view SdrProfileSectionName(std::string_view base) noexcept
 {
-    for (const auto& entry : kSdrProfileSections)
-        if (entry.base == base) return entry.sdr;
-    return {};
+    const auto found = std::ranges::find(kSdrProfileSections, base, &SdrProfileSection::base);
+    return found == std::end(kSdrProfileSections) ? std::string_view{} : found->sdr;
 }
 
 // Sections renamed after a release; a launch still reads the released name.
@@ -847,13 +846,14 @@ constexpr std::array kFormerSections{
     FormerSection{"SdrGlobalToneMapping", "SdrToneMapper"},
     FormerSection{"PerHue", "SelectiveColor"},
     FormerSection{"SdrPerHue", "SdrSelectiveColor"},
-    FormerSection{"Precision", "Performance"}};
+    FormerSection{"Precision", "Performance"},
+    FormerSection{"Basecurve", "BouhonBaseCurve"},
+    FormerSection{"SdrBasecurve", "SdrBouhonBaseCurve"}};
 
 [[nodiscard]] constexpr std::string_view FormerSectionName(std::string_view current) noexcept
 {
-    for (const auto& entry : kFormerSections)
-        if (entry.current == current) return entry.former;
-    return {};
+    const auto found = std::ranges::find(kFormerSections, current, &FormerSection::current);
+    return found == std::end(kFormerSections) ? std::string_view{} : found->former;
 }
 
 [[nodiscard]] constexpr bool HasSdrTwin(SettingProfile profile) noexcept
@@ -1553,11 +1553,14 @@ template <typename Choice, std::size_t Count>
     return ParseOffered<Choice, Count>(text, target, [](Choice) noexcept { return true; });
 }
 
-// The SDR profile adds the vanilla curve. BouhonBaseCurve reads as its first workflow
-// until the resolver applies its Workflow key.
+// The SDR profile adds the vanilla curve. Basecurve reads as its first workflow
+// until the resolver applies its Workflow key; 1.5.0 shipped it as BouhonBaseCurve,
+// which a launch rewrites.
 [[nodiscard]] bool ParseAlgorithm(std::string_view text,
-    ProductionToneMapperAlgorithm& target, bool sdr) noexcept
+    ProductionToneMapperAlgorithm& target, bool sdr, bool& formerName) noexcept
 {
+    formerName = EqualsIgnoreCase(text, "BouhonBaseCurve");
+    if (formerName) text = ToString(ProductionToneMapperAlgorithm::kinematic);
     return ParseOffered<ProductionToneMapperAlgorithm, kProductionToneMapperAlgorithmCount>(text, target,
         [sdr](ProductionToneMapperAlgorithm algorithm) noexcept {
             return sdr ? IsSelectableSdrToneMapper(algorithm) : algorithm != ProductionToneMapperAlgorithm::native;
@@ -1683,7 +1686,7 @@ template <typename Stock, std::size_t Count>
     switch (key.field)
     {
     case SettingField::algorithm:
-        applied.accepted = ParseAlgorithm(text, profile.productionAlgorithm, sdr);
+        applied.accepted = ParseAlgorithm(text, profile.productionAlgorithm, sdr, applied.formerName);
         break;
     case SettingField::colorGradingMethod:
         applied.accepted = ParseGradingMethod(text, profile.colorGradingMethod, applied.formerName);
@@ -2106,11 +2109,11 @@ bool ApplyWindowsHdrToGeneratedFile(
 std::string_view ToString(
     ProductionToneMapperAlgorithm algorithm) noexcept
 {
-    // The INI's tokens, in enumeration order; Bouhon BaseCurve's three workflows share one,
+    // The INI's tokens, in enumeration order; Basecurve's three workflows share one,
     // and its Workflow key selects among them.
     constexpr std::array<std::string_view, kProductionToneMapperAlgorithmCount> names{"ACES2", "AgX", "GT7",
-        "Vanilla", "OpenDRT", "spektrafilm", "Sigmoid", "flim", "BouhonBaseCurve", "BouhonBaseCurve",
-        "BouhonBaseCurve", "3DCF"};
+        "Vanilla", "OpenDRT", "spektrafilm", "Sigmoid", "flim", "Basecurve", "Basecurve",
+        "Basecurve", "3DCF"};
     const auto index = static_cast<std::size_t>(algorithm);
     return index < names.size() ? names[index] : "unknown";
 }

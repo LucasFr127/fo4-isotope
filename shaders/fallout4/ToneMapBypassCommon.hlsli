@@ -148,7 +148,7 @@ float3 Fo4HdrApplyNativeToneCurve(float3 color)
 }
 
 // Mode 0 keeps the game's curve. Modes 1, 2, 4 and 5 read the selected operator's SDR
-// table, and GT7 and modes 6-11 (sigmoid, flim, Bouhon BaseCurve's three workflows and
+// table, and GT7 and modes 6-11 (sigmoid, flim, Basecurve's three workflows and
 // 3DCF) run per pixel, all taking the same scene value without the curve's exposure bias.
 float3 Fo4HdrApplySdrToneCurve(float3 color)
 {

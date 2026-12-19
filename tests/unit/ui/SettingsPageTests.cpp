@@ -77,7 +77,7 @@ void TestWeatherResponseStructure()
 
 // The settings panel reads "<Method> (<Look>) Settings" for a tone mapper whose looks keep
 // their own settings, Standard included, and ACES 2.0's contrast look, and "<Method> Settings"
-// for the others, Bouhon BaseCurve's three workflows sharing its name. The Look group reads
+// for the others, Basecurve's three workflows sharing its name. The Look group reads
 // "<Method> Look", without the look.
 void TestOperatorGroupLabel()
 {
@@ -102,8 +102,8 @@ void TestOperatorGroupLabel()
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::flim, AgxLook::standard) == "flim (Standard) Settings");
     for (const auto algorithm : {ProductionToneMapperAlgorithm::kinematic, ProductionToneMapperAlgorithm::dynamic,
              ProductionToneMapperAlgorithm::cinematicDrt})
-        FO4HDR_CHECK(label(algorithm, AgxLook::standard) == "Bouhon BaseCurve Settings" &&
-            label(algorithm, AgxLook::standard, "tone-mapper-look") == "Bouhon BaseCurve Look");
+        FO4HDR_CHECK(label(algorithm, AgxLook::standard) == "Basecurve Settings" &&
+            label(algorithm, AgxLook::standard, "tone-mapper-look") == "Basecurve Look");
     toneMapping.draft.toneMapperParameters.openDrtLook = OpenDrtLook::umbra;
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::openDrt, AgxLook::punchy) ==
         "OpenDRT (Umbra) Settings");

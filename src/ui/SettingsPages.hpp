@@ -325,7 +325,7 @@ void AddSigmoidSettings(SettingsPageBuilder& page);
 // flim's HDR Headroom rows in the tone mapper's settings group, then its sections as
 // subsections on that group's panel, for each look (FlimSettings.cpp).
 void AddFlimSettings(SettingsPageBuilder& page);
-// Bouhon BaseCurve's one Method entry, under key; its Workflow, Look and Look Intensity rows
+// Basecurve's one Method entry, under key; its Workflow, Look and Look Intensity rows
 // in the Look group, Cinematic DRT's HDR Headroom rows in the tone mapper's settings group,
 // then its Curve, Tone, Colors and Gamut subsections, which its workflows share, Gamut ending
 // with Kinematic's and Dynamic's Preserve Color; Workflow's switch between them follows
@@ -347,8 +347,8 @@ bool PressBasecurvePointAdd() noexcept;
 bool PressBasecurvePointRemove() noexcept;
 void ResetBasecurvePointCount() noexcept;
 [[nodiscard]] bool BasecurvePointResetEnabled() noexcept;
-// A row Isotope draws itself in the host's row frame, with the host's Reset: Bouhon
-// BaseCurve's Point, as number icons with plus and minus. Nullopt for any other row, which the
+// A row Isotope draws itself in the host's row frame, with the host's Reset:
+// Basecurve's Point, as number icons with plus and minus. Nullopt for any other row, which the
 // host draws (BasecurveSettings.cpp).
 [[nodiscard]] std::optional<bool> DrawOwnSettingRow(
     dmui::Client& client, const dmui::setting_detail::EvaluatedSetting& row);
