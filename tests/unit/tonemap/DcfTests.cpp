@@ -111,7 +111,7 @@ void TestLevels()
 {
     const auto sdr = CreateSdrDcfTransform();
     FO4HDR_CHECK(sdr != nullptr);
-    if (sdr != nullptr) FO4HDR_CHECK(std::abs(Neutral(*sdr, kMiddleGray) / 100.0 - 0.1690) <= 1e-4);
+    if (sdr != nullptr) FO4HDR_CHECK(std::abs(Neutral(*sdr, kMiddleGray) / 100.0 - 0.1236) <= 1e-4);
     constexpr std::array gray{22.07, 25.90, 28.81};
     for (std::size_t index = 0; index < kPeaks.size(); ++index) CheckHdrLevels(index, gray[index]);
 }
@@ -157,7 +157,7 @@ void CheckRampCase(const ToneMapperParameters& parameters)
     }
 }
 
-// The defaults and the tone settings' ends.
+// SDR's own defaults, upstream's and the tone settings' ends.
 void TestRamps()
 {
     struct Setting
@@ -176,6 +176,9 @@ void TestRamps()
         Setting{&DcfParameters::gammaPercent, -kMaximumDcfSignedPercent},
         Setting{&DcfParameters::gammaPercent, kMaximumDcfSignedPercent},
         Setting{&DcfParameters::highlightRollOffPercent, 100.0}};
+    const auto sdr = CreateSdrDcfTransform();
+    FO4HDR_CHECK(sdr != nullptr);
+    if (sdr != nullptr) CheckRamp(*sdr, 100.0);
     CheckRampCase(ToneMapperParameters{});
     for (const auto& [field, value] : settings)
     {
@@ -206,7 +209,7 @@ void TestInputs()
     return maximum > 0.0 ? (maximum - std::max(std::min({rgb.red, rgb.green, rgb.blue}), 0.0)) / maximum : 0.0;
 }
 
-// 3DCF at its defaults with Preserve Color on (kept) and off (clipped).
+// 3DCF at upstream's settings with Preserve Color on (kept) and off (clipped).
 struct Endings
 {
     DcfTransformHandle kept;
@@ -217,6 +220,7 @@ struct Endings
 [[nodiscard]] Endings MakeEndings(double peak)
 {
     auto parameters = peak == 0.0 ? kDefaultSdrToneMapperParameters : ToneMapperParameters{};
+    parameters.dcf = DcfParameters{};
     const auto make = [&](bool preserveColor) {
         parameters.dcf.preserveColor = preserveColor;
         return peak == 0.0 ? CreateSdrDcfTransform(parameters) : CreateDcfTransform(peak, parameters);
@@ -296,7 +300,8 @@ void CheckLanes(const std::array<float, 4>& lanes, const std::array<double, 4>& 
 }
 
 // SDR normalizes by its 100-nit white, HDR by the peak with its tone scale at twice the
-// peak; Preserve Color off; the curve, grade and roll-off at upstream's defaults, and no look.
+// peak; Preserve Color off and no look. HDR's curve and grade are upstream's defaults and
+// SDR's its own; the roll-off is upstream's in both.
 void CheckDefaultLanes(const DcfShaderConstants& sdr, const DcfShaderConstants& hdr)
 {
     CheckLanes(sdr.output, {1.0, 1.0, 0.0, 0.0});
@@ -304,9 +309,11 @@ void CheckDefaultLanes(const DcfShaderConstants& sdr, const DcfShaderConstants& 
     FO4HDR_CHECK(sdr.toneScale[2] == 1.15F);
     FO4HDR_CHECK(sdr.toneScale[3] == 0.04F);
     FO4HDR_CHECK(hdr.toneScale[1] > sdr.toneScale[1]);
-    CheckLanes(sdr.curve, {2.25, 0.5, 1.0, 1.0});
-    CheckLanes(sdr.grade, {1.0, 1.0, 0.0, 0.0});
-    CheckLanes(sdr.rollOff, {0.25, 0.5, 0.2, 0.5});
+    CheckLanes(hdr.curve, {2.25, 0.5, 1.0, 1.0});
+    CheckLanes(hdr.grade, {1.0, 1.0, 0.0, 0.0});
+    CheckLanes(sdr.curve, {2.25, 0.53, 0.88, 0.7});
+    CheckLanes(sdr.grade, {std::exp2(0.156), 1.0, 0.0, 0.0});
+    for (const auto& lanes : {sdr, hdr}) CheckLanes(lanes.rollOff, {0.25, 0.5, 0.2, 0.5});
     FO4HDR_CHECK(sdr.look[0][3] == 0.0F);
 }
 

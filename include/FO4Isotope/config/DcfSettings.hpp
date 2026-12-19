@@ -45,8 +45,7 @@ inline constexpr double kMaximumDcfContrastPivotPercent{49.0};
 inline constexpr double kMaximumDcfVibrancePercent{100.0};
 inline constexpr double kMaximumDcfSignedPercent{100.0};
 
-// 3DCF's settings at upstream's scene-referred default preset, with FO4Isotope's Preserve
-// Color on.
+// 3DCF's settings at upstream's scene-referred default preset.
 struct DcfParameters
 {
     DcfLook look{DcfLook::neutral};
@@ -69,5 +68,13 @@ struct DcfParameters
     bool preserveColor{false};
     bool operator==(const DcfParameters&) const = default;
 };
+
+// SDR's defaults, apart from HDR's, which stay upstream's: at upstream's a neutral reaches
+// white 4 stops over middle gray, at these it stays under white 5 stops over it.
+inline constexpr DcfParameters kDefaultSdrDcfParameters{.curvePeakPercent = -50.0,
+    .toePowerPercent = -12.0,
+    .shoulderPowerPercent = -30.0,
+    .contrastPivotPercent = -3.0,
+    .gammaPercent = -15.6};
 
 }  // namespace fo4hdr

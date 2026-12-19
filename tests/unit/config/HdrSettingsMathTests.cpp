@@ -59,6 +59,12 @@ void TestDefaultSettingsValues()
     FO4HDR_CHECK(kDefaultSdrToneMapperParameters.openDrtShadowToe == 0.1);
     for (const auto& parameters : {defaults.toneMapperParameters, kDefaultSdrToneMapperParameters})
         FO4HDR_CHECK(parameters.openDrtHdrPurity == 0.5);
+    // 3DCF: upstream's defaults in HDR, its own tone settings in SDR, Preserve Color off in both.
+    FO4HDR_CHECK(defaults.toneMapperParameters.dcf == DcfParameters{});
+    FO4HDR_CHECK(kDefaultSdrToneMapperParameters.dcf == kDefaultSdrDcfParameters);
+    FO4HDR_CHECK(kDefaultSdrDcfParameters.curvePeakPercent == -50.0);
+    FO4HDR_CHECK(kDefaultSdrDcfParameters.gammaPercent == -15.6);
+    FO4HDR_CHECK(!kDefaultSdrDcfParameters.preserveColor);
     FO4HDR_CHECK(defaults.fallbackGradeLuminancePercent == 87.0);
     FO4HDR_CHECK(defaults.fallbackGradeColorPercent == 87.0);
     FO4HDR_CHECK(defaults.bloomStrengthPercent == 100.0);

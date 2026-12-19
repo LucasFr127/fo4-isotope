@@ -705,7 +705,8 @@ inline constexpr ToneMapperParameters kDefaultSdrToneMapperParameters{
     .openDrtMiddleGrayNits = 13.1,
     .openDrtContrast = 1.67,
     .openDrtShadowToe = 0.1,
-    .openDrtLooks = kDefaultSdrOpenDrtLooks};
+    .openDrtLooks = kDefaultSdrOpenDrtLooks,
+    .dcf = kDefaultSdrDcfParameters};
 
 // Copies the selected look of a tone mapper with looks, and only its settings.
 constexpr void CopySelectedLookParameters(ProductionToneMapperAlgorithm algorithm,
