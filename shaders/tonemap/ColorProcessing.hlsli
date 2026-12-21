@@ -55,20 +55,22 @@ float3 Fo4HdrApplyColorProcessing(
     const bool selected = colorProcessing.method >= 1u && colorProcessing.method <= 3u && colorProcessing.amount > 0.0f;
     const bool usable = selected && isfinite(maximum) && maximum > 0.0f && luminance > 0.0f;
     const float3 level = (colorProcessing.method == 1u ? maximum : luminance).xxx;
-    // Evaluation 0 maps the color itself, 1 the gray at its level. One call site in a loop:
-    // FXC's optimizer does not converge on two inlined copies of the per-pixel operators.
-    const uint first = usable && colorProcessing.amount >= 1.0f ? 1u : 0u;
-    const uint last = usable ? 2u : 1u;
+    const bool mapColor = !usable || colorProcessing.amount < 1.0f;
+    // Keep these calls out of a loop: FXC hoists every operator's constant setup out of one
+    // and keeps it live across the body, which more than doubles the pass's register count
+    // and slows most operators, table ones included.
     float3 result = 0.0f;
     float3 gray = 0.0f;
-    [loop] for (uint evaluation = first; evaluation < last; ++evaluation)
-    {
-        const float3 evaluated = Fo4HdrApplyOperator(operatorLut, operatorSampler,
-            evaluation == 0u ? sceneLinear : level, productionMode, shaperAngleGain, shaperBias,
-            displayPeakNits, shaperParameters, sigmoid, flim, basecurve, dcf, gt7);
-        if (evaluation == 0u) result = evaluated;
-        else gray = evaluated;
-    }
+    [branch] if (mapColor)
+        result = Fo4HdrApplyOperator(operatorLut, operatorSampler, sceneLinear, productionMode,
+            shaperAngleGain, shaperBias, displayPeakNits, shaperParameters, sigmoid, flim,
+            basecurve, dcf, gt7);
+    // The gray keeps a branch of its own: called inside the block below, it makes FXC mark
+    // nearly all of CreativeGradeLutHosted precise.
+    [branch] if (usable)
+        gray = Fo4HdrApplyOperator(operatorLut, operatorSampler, level, productionMode,
+            shaperAngleGain, shaperBias, displayPeakNits, shaperParameters, sigmoid, flim,
+            basecurve, dcf, gt7);
     [branch] if (usable)
     {
         float3 mapped;
