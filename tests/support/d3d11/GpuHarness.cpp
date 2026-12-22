@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 #include "GpuHarness.hpp"
+#include "OperatorConstants.hpp"
 #include "FO4Isotope/config/HdrSettings.hpp"
 #include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
@@ -8,6 +9,7 @@
 #include <d3d11sdklayers.h>
 #include <dxgi1_2.h>
 #include <array>
+#include <bit>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
@@ -501,6 +503,8 @@ void SetDefaultPerPixelLanes(ToneMapConstants& constants) noexcept
         constants.operatorShaperParameters = {shaper[2], shaper[3]};
     }
     SetDefaultPerPixelLanes(constants);
+    constants.imageControlsNeutral =
+        fo4hdr::ImageControlsNeutral(std::bit_cast<fo4hdr::OperatorConstants>(constants)) ? 1U : 0U;
     return CreateConstantBuffer<ToneMapConstants>(device, constants);
 }
 

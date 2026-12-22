@@ -277,9 +277,11 @@ struct ToneMapConstants
     // MaxRGB's Cross Saturation and LPM's crosstalk (c213).
     float colorProcessingCrossSaturation{1.0F};
     std::array<float, 3> colorProcessingLpmCrosstalk{1.0F, 0.5F, 1.0F / 32.0F};
-    // Distance Blur Strength less 100%, as a fraction (c214).
+    // Distance Blur Strength less 100%, as a fraction, and 1 while every image control but
+    // Blacks is neutral, which CreateConstantBuffer fills (c214).
     float distanceBlurChange{};
-    std::array<float, 3> distanceBlurReserved{};
+    std::uint32_t imageControlsNeutral{};
+    std::array<float, 2> distanceBlurReserved{};
     // GT7's prepared curve and color volume while it is the operator (mode 3, c215-c217).
     fo4hdr::Gt7ShaderConstants gt7{};
 };
@@ -288,6 +290,7 @@ static_assert(offsetof(ToneMapConstants, gt7) == 3440);
 static_assert(offsetof(ToneMapConstants, colorProcessingMethod) == 3392);
 static_assert(offsetof(ToneMapConstants, colorProcessingCrossSaturation) == 3408);
 static_assert(offsetof(ToneMapConstants, distanceBlurChange) == 3424);
+static_assert(offsetof(ToneMapConstants, imageControlsNeutral) == 3428);
 static_assert(offsetof(ToneMapConstants, dcf) == 1856);
 static_assert(offsetof(ToneMapConstants, basecurve) == 1984);
 static_assert(offsetof(ToneMapConstants, sigmoidCurve0) == 448);

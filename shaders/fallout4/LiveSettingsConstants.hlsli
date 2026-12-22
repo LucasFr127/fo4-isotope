@@ -136,9 +136,12 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     // LPM's crosstalk.
     Fo4HdrColorProcessingConstants Fo4HdrColorProcessing;
 
-    // c214: Distance Blur Strength less 100%, as a fraction; 0 keeps the game's blend.
+    // c214: Distance Blur Strength less 100%, as a fraction; 0 keeps the game's blend. Then
+    // 1 while every image control but Blacks is neutral, tested once on the CPU
+    // (ImageControlsNeutral in src/graphics/OperatorConstants.hpp).
     float Fo4HdrDistanceBlurChange;
-    float3 Fo4HdrDistanceBlurReserved;
+    uint Fo4HdrImageControlsNeutral;
+    float2 Fo4HdrDistanceBlurReserved;
 
     // c215-c217: GT7's per-pixel constants while it is the operator.
     Fo4HdrGt7Constants Fo4HdrGt7;

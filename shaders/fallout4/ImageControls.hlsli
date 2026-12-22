@@ -405,35 +405,10 @@ float3 Fo4HdrApplySplitTone(float3 color)
     return toned;
 }
 
-// The Saturation method, Density Range, the Split Tone pivot and Smoothness, both
-// Preserve Luminance switches and Preserve Color only shape another control, so they
-// are left out.
-bool Fo4HdrColorControlsAreNeutral()
-{
-    return Fo4HdrColorBoost == 0.0f && Fo4HdrDensityExponent == 1.0f &&
-        Fo4HdrSplitToneIsNeutral() && Fo4HdrColorBalanceIsNeutral();
-}
-
-bool Fo4HdrOtherImageControlsAreNeutral()
-{
-    return Fo4HdrShadowsEv == 0.0f &&
-        Fo4HdrHighlightsEv == 0.0f &&
-        Fo4HdrContrastSlope == 1.0f &&
-        Fo4HdrShadowContrastSlope == 1.0f &&
-        Fo4HdrHighlightContrastSlope == 1.0f &&
-        Fo4HdrSaturation == 1.0f &&
-        Fo4HdrHighlightSaturation == 1.0f &&
-        Fo4HdrShadowSaturationChange == 0.0f &&
-        all(Fo4HdrColorAdaptationRow0 == float4(1.0f, 0.0f, 0.0f, 0.0f)) &&
-        all(Fo4HdrColorAdaptationRow1 == float4(0.0f, 1.0f, 0.0f, 0.0f)) &&
-        all(Fo4HdrColorAdaptationRow2 == float4(0.0f, 0.0f, 1.0f, 0.0f)) &&
-        Fo4HdrColorControlsAreNeutral();
-}
-
 float3 Fo4HdrApplyImageControls(float3 color)
 {
     float3 controlled = color;
-    if (Fo4HdrOtherImageControlsAreNeutral())
+    [branch] if (Fo4HdrImageControlsNeutral != 0u)
     {
         // Keep default bypass and above-knee identity exact. Do not send a
         // Blacks-only edit through unrelated contrast/saturation arithmetic.

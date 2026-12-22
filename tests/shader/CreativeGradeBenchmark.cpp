@@ -169,7 +169,7 @@ struct GradeArm
         kReferenceWhiteNits};
 }
 
-// Sigmoid's RGB Ratio lanes, which the harness does not fill.
+// Sigmoid's RGB Ratio lanes, which the harness would overwrite with its defaults.
 [[nodiscard]] ComPtr<ID3D11Buffer> SigmoidRgbRatioConstants(ID3D11Device& device)
 {
     ToneMapperParameters parameters{};
@@ -178,6 +178,7 @@ struct GradeArm
     if (!sigmoid) throw std::runtime_error("Sigmoid benchmark settings were rejected");
     auto settings = ModeConstants(TestedToneMapper::sigmoid);
     SetSigmoidLanes(settings, *sigmoid);
+    settings.imageControlsNeutral = 1U;
     return CreateConstantBuffer<ToneMapConstants>(device, settings);
 }
 

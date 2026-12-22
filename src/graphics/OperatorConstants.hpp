@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <tuple>
 
 namespace fo4hdr {
 
@@ -122,7 +123,10 @@ struct alignas(16) OperatorConstants
     // c214: Distance Blur Strength less 100%, as a fraction, which the distance-blur
     // replacement scales its blend by; 0, as in a zero buffer, keeps the game's own.
     float distanceBlurChange{};
-    std::array<float, 3> distanceBlurReserved{};
+    // 1 while ImageControlsNeutral holds, so no pixel tests the controls itself; 0, as in a
+    // zero buffer, runs them all.
+    std::uint32_t imageControlsNeutral{};
+    std::array<float, 2> distanceBlurReserved{};
     // c215-c217: GT7's per-pixel constants while it is the operator.
     Gt7ShaderConstants gt7{};
 };
@@ -131,6 +135,7 @@ static_assert(offsetof(OperatorConstants, gt7) == 3440);
 static_assert(offsetof(OperatorConstants, colorProcessingMethod) == 3392);
 static_assert(offsetof(OperatorConstants, colorProcessingCrossSaturation) == 3408);
 static_assert(offsetof(OperatorConstants, distanceBlurChange) == 3424);
+static_assert(offsetof(OperatorConstants, imageControlsNeutral) == 3428);
 static_assert(offsetof(OperatorConstants, bloomStrength) == 32);
 static_assert(offsetof(OperatorConstants, shadowsEv) == 48);
 static_assert(offsetof(OperatorConstants, blacksStrength) == 60);
@@ -184,6 +189,26 @@ static_assert(static_cast<std::uint32_t>(SaturationMethod::perceptual) == 1U);
 // b13 publishes ColorGradingCurve directly; GradeTransfer.hlsli uses these values.
 static_assert(static_cast<std::uint32_t>(ColorGradingCurve::gamma22) == 0U);
 static_assert(static_cast<std::uint32_t>(ColorGradingCurve::srgb) == 1U);
+
+// Whether every image control but Blacks is neutral. The Contrast Midpoint, the Saturation
+// method, Density Range, the Split Tone pivot and Smoothness, both Preserve Luminance
+// switches and Preserve Color only shape another control, so they are left out. Color
+// Balance's slope carries Shadow Saturation in its spare lane.
+[[nodiscard]] inline bool ImageControlsNeutral(const OperatorConstants& settings) noexcept
+{
+    const auto controls = [](const OperatorConstants& values) noexcept {
+        const auto rgb = [](const std::array<float, 4>& lanes) noexcept {
+            return std::array{lanes[0], lanes[1], lanes[2]};
+        };
+        return std::tuple{values.shadowsEv, values.highlightsEv, values.contrastSlope,
+            values.shadowContrastSlope, values.highlightContrastSlope, values.saturationScale,
+            values.highlightSaturationScale, values.colorAdaptationRow0, values.colorAdaptationRow1,
+            values.colorAdaptationRow2, values.colorBoost, values.densityExponent,
+            rgb(values.splitToneShadowGain), rgb(values.splitToneHighlightGain), values.colorBalanceSlope,
+            rgb(values.colorBalanceOffset), rgb(values.colorBalancePower)};
+    };
+    return controls(settings) == controls(OperatorConstants{});
+}
 
 // Sigmoid's lanes for its selected look, at the display peak or, in SDR, at a
 // headroom of 1; other operators keep them at their defaults. False for settings

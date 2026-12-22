@@ -355,6 +355,7 @@ void ResetColorLanes(OperatorConstants& constants) noexcept
     bypass.contrastPivot = 0.18F;
     bypass.shadowContrastSlope = 1.0F;
     bypass.highlightContrastSlope = 1.0F;
+    bypass.imageControlsNeutral = 1U;
     ResetColorLanes(bypass);
     D3D11_SUBRESOURCE_DATA bypassData{&bypass, 0, 0};
     if (FAILED(device->CreateBuffer(&description, &bypassData,

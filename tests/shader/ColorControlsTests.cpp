@@ -873,12 +873,60 @@ void CheckRendererPacking()
         packed.colorBalanceOffset[3] == 0.0F && packed.colorBalancePower[3] == 1.0F);
 }
 
+// Every image control clears the flag that lets a pixel skip them all. Blacks, which a pixel
+// still applies then, and the lanes that only shape another control keep it.
+void CheckImageControlsNeutral()
+{
+    OperatorConstants packed{};
+    FO4HDR_WARP_CHECK(BuildOperatorSettings(HdrSettings{}, packed) && packed.imageControlsNeutral == 1U);
+    FO4HDR_WARP_CHECK(
+        BuildOperatorSettings(ColorManagementSettings(), packed) && packed.imageControlsNeutral == 0U);
+    using Change = void (*)(OperatorConstants&);
+    constexpr std::array<Change, 18> controls{
+        [](OperatorConstants& values) { values.shadowsEv = 0.1F; },
+        [](OperatorConstants& values) { values.highlightsEv = 0.1F; },
+        [](OperatorConstants& values) { values.contrastSlope = 1.1F; },
+        [](OperatorConstants& values) { values.shadowContrastSlope = 1.1F; },
+        [](OperatorConstants& values) { values.highlightContrastSlope = 1.1F; },
+        [](OperatorConstants& values) { values.saturationScale = 1.1F; },
+        [](OperatorConstants& values) { values.highlightSaturationScale = 1.1F; },
+        [](OperatorConstants& values) { values.colorBalanceSlope[3] = 0.1F; },
+        [](OperatorConstants& values) { values.colorAdaptationRow0[1] = 0.1F; },
+        [](OperatorConstants& values) { values.colorAdaptationRow1[1] = 0.9F; },
+        [](OperatorConstants& values) { values.colorAdaptationRow2[0] = 0.1F; },
+        [](OperatorConstants& values) { values.colorBoost = 0.1F; },
+        [](OperatorConstants& values) { values.densityExponent = 1.1F; },
+        [](OperatorConstants& values) { values.splitToneShadowGain[2] = 1.1F; },
+        [](OperatorConstants& values) { values.splitToneHighlightGain[0] = 1.1F; },
+        [](OperatorConstants& values) { values.colorBalanceSlope[1] = 1.1F; },
+        [](OperatorConstants& values) { values.colorBalanceOffset[2] = 0.1F; },
+        [](OperatorConstants& values) { values.colorBalancePower[0] = 1.1F; }};
+    for (const auto change : controls)
+    {
+        OperatorConstants settings{};
+        change(settings);
+        FO4HDR_WARP_CHECK(!ImageControlsNeutral(settings));
+    }
+    OperatorConstants shaping{};
+    shaping.blacksStrength = 0.1F;
+    shaping.contrastPivot = 0.25F;
+    shaping.saturationMethod = 1U;
+    shaping.densityRange = 0.5F;
+    shaping.splitTonePivot = 0.25F;
+    shaping.splitToneShadowGain[3] = 0.5F;
+    shaping.splitToneHighlightGain[3] = 1.0F;
+    shaping.colorBalanceOffset[3] = 1.0F;
+    shaping.colorBalancePower[3] = 1.0F;
+    FO4HDR_WARP_CHECK(ImageControlsNeutral(shaping));
+}
+
 }  // namespace
 
 void VerifyColorControls(Device& device, ID3D11VertexShader* vertexShader,
     ID3D11SamplerState* sceneSampler)
 {
     CheckRendererPacking();
+    CheckImageControlsNeutral();
     auto& gpu = *device.device.Get();
     const auto shader = CreatePixelShader(gpu, fo4hdr::generated::kCreativeGradeLut);
     auto output = CreateTexture(gpu, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_RENDER_TARGET);
