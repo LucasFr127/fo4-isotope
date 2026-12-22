@@ -45,11 +45,13 @@ float3 Fo4HdrDitherFloat11(float3 value, float2 coordinate)
 float3 Fo4HdrDitherStore(float3 value, float2 position, uint target)
 {
     const float2 coordinate = position * (1.0f / 2048.0f) + 0.5f;
-    // One exit: FXC reports an inlined early return as a possibly uninitialized result.
+    // One exit: FXC reports an inlined early return as a possibly uninitialized result. Both
+    // tests branch: without it FXC flattens the second, and every pixel of a target that stays
+    // exact computes the 8-bit noise only to discard it.
     float3 stored = value;
     [branch] if (target == 1u)
         stored = Fo4HdrDitherFloat11(value, coordinate);
-    else if (target == 2u)
+    else [branch] if (target == 2u)
         stored = Fo4HdrDitherUnorm(value, 255.0f, coordinate);
     return stored;
 }
