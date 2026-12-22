@@ -28,6 +28,8 @@ struct SharedUiWriteEvidence
     std::uintptr_t publicResource{};
     std::uint64_t contextGeneration{};
     float white{};
+    // The write stored the shared UI encoding instead of linear light.
+    bool encoded{};
 };
 
 struct SharedUiOutput
@@ -43,6 +45,10 @@ bool DeclareSharedUiNativeSdr(bool assumed) noexcept;
 void ResetSharedUiResources(bool retainContentProvenance = false) noexcept;
 void ResetSharedUiContent() noexcept;
 void SharedUiBoundary(const ArmorUiScopeToken& token, bool entering) noexcept;
+// True when temporal AA may store the presented image already encoded for the UI.
+bool TemporalUiSeedReady() noexcept;
+// Takes that write as the frame's seed, so the first UI scope finds it done.
+void SeedSharedUiFromTemporal(SharedUiWriteEvidence write) noexcept;
 // True while ObserveSharedUiDraw would do nothing for a draw with no replacement or armor scope.
 bool SharedUiDrawIdle() noexcept;
 bool ObserveSharedUiDraw(const DrawObservation& observation) noexcept;

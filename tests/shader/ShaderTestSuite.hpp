@@ -142,6 +142,7 @@ void VerifyNativeSceneInitialization(Device& device);
 void VerifySharedUiContext(Device& device);
 void VerifySdrOperatorPresentation(Device& device);
 void VerifySharedUiFallback(Device& device);
+void VerifyTemporalUiSeed(Device& device);
 void VerifySharedSdrFrame(Device& device);
 void VerifyUiBackdrop(Device& device);
 

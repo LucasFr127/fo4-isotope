@@ -31,11 +31,14 @@ enum class SharedUiRejection : std::uint32_t
 SharedUiComposition g_seed;
 SharedUiContent g_content;
 bool g_seedReady{};
+// Another mod has replaced the scene between temporal AA and the UI. Its pixels may come from
+// the linear scene, so temporal AA stays linear until the resources reset.
+std::atomic<bool> g_sceneReplaced{};
 std::atomic<float> g_startupSdrWhite{};
 std::atomic<std::uint64_t> g_startupSdrRevision{}, g_startupSdrUncertainty{};
 static_assert(std::atomic<float>::is_always_lock_free);
 SharedUiResourceReadiness g_pauseResources;
-std::atomic<std::uint64_t> g_seeds{}, g_presented{}, g_rejected{};
+std::atomic<std::uint64_t> g_seeds{}, g_temporalSeeds{}, g_presented{}, g_rejected{};
 std::atomic<SharedUiRejection> g_rejection{};
 SharedUiRejection g_frameRejection{};
 
@@ -613,7 +616,28 @@ void ResetSharedUiResources(bool retainContentProvenance) noexcept
     ResetSharedUiContent();
     g_seed.Reset();
     g_seedReady = false;
+    g_sceneReplaced.store(false, std::memory_order_release);
     if (!retainContentProvenance) g_startupSdrWhite = 0.0F;
+}
+
+bool TemporalUiSeedReady() noexcept
+{
+    const std::array ready{ApplicationPresentationFacadeActive(),
+        !g_sceneReplaced.load(std::memory_order_acquire),
+        !g_content.seeded, !g_content.rejected,
+        !g_foreignMutation.load(std::memory_order_acquire),
+        GetCurrentThreadId() == g_observedPresentThread.load(std::memory_order_acquire),
+        CurrentIdentity().Valid(), ContextReady(), LinearSceneReady()};
+    return std::ranges::all_of(ready, [](bool value) { return value; });
+}
+
+void SeedSharedUiFromTemporal(SharedUiWriteEvidence write) noexcept
+{
+    const auto identity = CurrentIdentity();
+    (void)g_content.Begin(identity, SharedUiContent::kTemporalScope, write.white);
+    g_content.Close(identity, SharedUiContent::kTemporalScope);
+    PublishEncoded(write, write.white);
+    g_temporalSeeds.fetch_add(1, std::memory_order_relaxed);
 }
 
 void SharedUiBoundary(const ArmorUiScopeToken& token, bool entering) noexcept
@@ -646,7 +670,8 @@ void ObserveForeignMutation(ID3D11Resource* destination, bool publicDestination)
         identity == g_temporalIdentity.load(std::memory_order_acquire);
     if (overlaps)
     {
-        if (!publicDestination) (void)AssumeSharedUiPresentation();
+        if (publicDestination) g_sceneReplaced.store(true, std::memory_order_release);
+        else (void)AssumeSharedUiPresentation();
         g_foreignMutation.store(true, std::memory_order_release);
     }
 }
@@ -672,6 +697,8 @@ void RejectProtectedMutation(ID3D11Resource* destination, bool publicDestination
     const bool seededPublic = publicDestination && g_content.seeded;
     if (!seededPublic && !ProtectedSceneResource(destination)) return;
     if (!publicDestination) (void)AssumeSharedUiPresentation();
+    if (seededPublic && g_content.scope == SharedUiContent::kTemporalScope)
+        g_sceneReplaced.store(true, std::memory_order_release);
     Reject(SharedUiRejection::mutation);
 }
 
@@ -895,8 +922,8 @@ void ReportSharedUi(GraphicsDiagnosticSink sink)
     ReportSharedSdr(sink);
     constexpr std::array names{"none", "native-scope", "scene", "context", "duplicate-seed",
         "seed-failure", "later-scene", "incomplete", "mutation"};
-    sink(std::format("shared-ui seeds={} presented={} rejected={} last_rejection={} pause_blur_ready={}",
-        g_seeds.load(), g_presented.load(), g_rejected.load(),
+    sink(std::format("shared-ui seeds={} temporal={} presented={} rejected={} last_rejection={} pause_blur_ready={}",
+        g_seeds.load(), g_temporalSeeds.load(), g_presented.load(), g_rejected.load(),
         names[static_cast<std::size_t>(g_rejection.load())], SharedUiPauseResourcesReady()));
 }
 

@@ -4,13 +4,16 @@
 // Upstream: clshortfuse/renodx@9ac0ad2f0e4a7a28fcdd0c0ece912b5ac4772e27/src/shaders/draw.hlsl
 // Adapted for FO4Isotope from RenoDX's normalized gamma-domain wrapper around
 // Fallout 4's original temporal filter. Modification: invert/reapply
-// UI-relative linear BT.2020 transport around that peak-relative code, and
-// store the R8 history luma with a 203-nit knee bounded at the same peak.
+// UI-relative linear BT.2020 transport around that peak-relative code, store
+// the R8 history luma with a 203-nit knee bounded at the same peak, and store
+// the filtered color for its target.
 // See THIRD_PARTY_NOTICES.md.
 #ifndef FO4HDR_TEMPORAL_INTERMEDIATE_HLSLI
 #define FO4HDR_TEMPORAL_INTERMEDIATE_HLSLI
 
 #include "LiveSettingsConstants.hlsli"
+#include "../output/Dithering.hlsli"
+#include "../output/SharedUiTransfer.hlsli"
 
 float3 Fo4HdrNormalizeTemporalInput(float3 uiRelativeBt2020)
 {
@@ -61,6 +64,18 @@ float Fo4HdrHistoryToTemporalCode(float history)
     const float slope = peak * (1.0f - compressed);
     return pow(2.0f * compressed / (slope + sqrt(slope * slope + 4.0f * compressed)),
         1.0f / 2.2f);
+}
+
+// Stores the filtered scene. A target of 3 takes the encoding the UI blends in, whose white
+// is the transport's own, so no seed pass has to read and rewrite the presented image.
+float3 Fo4HdrStoreTemporalScene(float3 uiRelativeBt2020, float2 position)
+{
+    float3 stored;
+    [branch] if (Fo4HdrDitherTarget == 3u)
+        stored = Fo4HdrSceneToSharedUi(uiRelativeBt2020, 1.0f, 1.0f);
+    else
+        stored = Fo4HdrDitherStore(uiRelativeBt2020, position, Fo4HdrDitherTarget);
+    return stored;
 }
 
 #endif

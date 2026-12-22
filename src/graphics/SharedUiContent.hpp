@@ -44,6 +44,9 @@ struct SharedUiFrameIdentity
 
 struct SharedUiContent
 {
+    // The scope temporal AA seeds and closes under, before any native scope; no serial reaches it.
+    static constexpr std::uint64_t kTemporalScope = ~std::uint64_t{0};
+
     SharedUiFrameIdentity identity{};
     std::uint64_t revision{};
     std::uint64_t scope{};

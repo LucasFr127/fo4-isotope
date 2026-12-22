@@ -137,7 +137,8 @@ struct CompletedDrawObservation
             g_presentation.presentationProxyDomain =
                 g_scene.currentSceneDomain;
             g_scene.temporalSceneReady = true;
-            PublishSharedUiScene(write);
+            if (write.encoded) SeedSharedUiFromTemporal(write);
+            else PublishSharedUiScene(write);
             g_evidence.temporalProxyDrawCount.fetch_add(
                 1, std::memory_order_relaxed);
             return;
@@ -594,6 +595,10 @@ public:
     {
         return active_ && production_ && lut_;
     }
+    [[nodiscard]] bool EncodesSharedUi() const noexcept
+    {
+        return active_ && production_ && encodesSharedUi_;
+    }
 
 private:
     void BindProductionInputs(const DrawObservation& record, bool toneMap) noexcept
@@ -622,7 +627,22 @@ private:
             OperatorConstantsFor(record) :
             g_replacements.bypassConstants.Get();
         if (production_ && lut_) owned = PrepareLutProfileDraw(context_, record, owned);
+        if (auto* seed = TemporalSeedConstants(record))
+        {
+            encodesSharedUi_ = true;
+            owned = seed;
+        }
         return owned;
+    }
+
+    // Null unless this draw is the scene's temporal AA into the presented image, the last
+    // scene pass before the UI.
+    [[nodiscard]] ID3D11Buffer* TemporalSeedConstants(const DrawObservation& record) const noexcept
+    {
+        if (!production_ || !ClassifyProductionDraw(record.currentPass).temporal) return nullptr;
+        if (!IsPresentationProxyTarget(record.currentSecondaryRtv) || !TemporalUiSeedReady()) return nullptr;
+        return g_replacements.ditheredOperatorConstants[
+            static_cast<std::size_t>(DitherTarget::sharedUi) - 1].Get();
     }
 
     [[nodiscard]] bool ShouldLockExposure(bool toneMap) const noexcept
@@ -658,6 +678,7 @@ private:
     bool active_{};
     bool production_{};
     bool lut_{};
+    bool encodesSharedUi_{};
 };
 
 // Affine was selected, so falling back to RGB Ratio warns.
@@ -1065,6 +1086,7 @@ void ExecuteObservedDraw(
         write = CaptureSharedUiWrite(record.currentPass == RenoDxShaderPass::lut &&
             operatorBindings.UsesProductionOperator(), operatorBindings.UsesProductionSettings() ?
                 g_replacements.configurationKey.uiTransportWhiteNits : 0.0F);
+        write.encoded = operatorBindings.EncodesSharedUi();
         {
             ScopedAffineDraw grading(context, record,
                 operatorBindings.UsesProductionSettings());

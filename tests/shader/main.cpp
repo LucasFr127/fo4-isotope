@@ -172,6 +172,7 @@ struct ShippingShaderRun
             VerifyPresentationState(device);
             VerifyAffineState(device);
             VerifySharedUiFallback(device);
+            VerifyTemporalUiSeed(device);
             VerifyEnginePassScopes(device);
             VerifyUnpairedSceneFallback(device);
             VerifyUiBackdrop(device);
@@ -192,9 +193,7 @@ struct ShippingShaderRun
         RunSection(options.filter, "layer-transfer-reference", [&] {
             VerifyLayerTransferReference(device);
         });
-        RunSection(options.filter, "calibration-patterns", [&] {
-            VerifyCalibrationPatterns(device);
-        });
+        RunSection(options.filter, "calibration-patterns", [&] { VerifyCalibrationPatterns(device); });
         RunSection(options.filter, "ui-relative-temporal-aces2", [&] {
             VerifyUiRelativeTemporalTransport(TestedToneMapper::aces2);
         });

@@ -94,6 +94,19 @@ void TestSharedUiEmptyScopes()
     FO4HDR_CHECK(!content.Ready(kIdentity));
 }
 
+void TestTemporalSeed()
+{
+    SharedUiContent content;
+    FO4HDR_CHECK(content.Begin(kIdentity, SharedUiContent::kTemporalScope, 203.0F));
+    content.Close(kIdentity, SharedUiContent::kTemporalScope);
+    FO4HDR_CHECK(content.Ready(kIdentity) && !content.nativeWritten);
+    FO4HDR_CHECK(!content.Begin(kIdentity, 4, 203.0F));
+    FO4HDR_CHECK(content.Open(kIdentity, 4));
+    content.ObserveNativeWrite(4);
+    content.Close(kIdentity, 4);
+    FO4HDR_CHECK(content.Ready(kIdentity) && content.nativeWritten && content.revision == 1);
+}
+
 void TestSharedUiSequentialScopes()
 {
     SharedUiContent content;
@@ -145,6 +158,7 @@ void RunSharedUiContentTests()
     TestSharedUiFreshContent();
     TestSharedUiIdentityRejection();
     TestSharedUiEmptyScopes();
+    TestTemporalSeed();
     TestSharedUiSequentialScopes();
     TestSharedUiInvalidSeed();
 }

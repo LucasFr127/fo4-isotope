@@ -111,7 +111,8 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
 
     // c27: Per Hue's Polar Smoothness from Hue Range, its Saturation and Value Masks,
     // -1 to 1, and the store the draw's target rounds to: 0 none, 1 R11G11B10_FLOAT,
-    // 2 8-bit UNORM, which Dithering.hlsli sizes its noise for.
+    // 2 8-bit UNORM, which Dithering.hlsli sizes its noise for, and 3 the presented image in
+    // the encoding the UI blends in, which only temporal AA writes.
     float Fo4HdrPerHuePolarSmoothness;
     float Fo4HdrPerHueSaturationMask;
     float Fo4HdrPerHueValueMask;

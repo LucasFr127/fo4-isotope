@@ -23,12 +23,14 @@ inline constexpr unsigned kProductionOperatorConstantSlot = 13;
 inline constexpr unsigned kProductionOperatorLutSlot = 7;
 inline constexpr unsigned kProductionOperatorSamplerSlot = 7;
 
-// The store a draw's color target rounds to: none for FP16 and other formats.
+// The store a draw's color target rounds to: none for FP16 and other formats. sharedUi asks
+// temporal AA for the encoding the UI blends in, which FP16 stores without dithering.
 enum class DitherTarget : std::uint32_t
 {
     none,
     r11g11b10Float,
-    unorm8
+    unorm8,
+    sharedUi
 };
 
 struct alignas(16) OperatorConstants

@@ -753,6 +753,38 @@ struct TemporalScenario : TemporalVariant
         // Below 203 nits the UI-white restore scales the decoded peak up.
         resetSettings.uiTransportWhiteNits = 100.0F;
         CheckPeakBound(DrawTemporal(0U, "dim-ui-white"));
+        CheckSharedUiStore();
+    }
+    static double EncodeSharedUi(double light)
+    {
+        const auto magnitude = std::abs(light);
+        return std::copysign(magnitude <= 0.0031308 ? 12.92 * magnitude :
+            1.055 * std::pow(magnitude, 1.0 / 2.4) - 0.055, light);
+    }
+    // Into the presented image the program stores what the seed pass would make of its
+    // linear store, and the history stays the same.
+    void CheckSharedUiStore()
+    {
+        const auto linear = DrawTemporal(0U, "linear-store");
+        const auto linearMetadata = ReadMetadata("linear-store");
+        resetSettings.ditherTarget = 3U;
+        const auto encoded = DrawTemporal(0U, "shared-ui-store");
+        FO4HDR_WARP_CHECK(ReadMetadata("shared-ui-store") == linearMetadata);
+        // One FP16 step, for each linear input and for the encoded store.
+        constexpr double step = 1.0 / 1024.0;
+        for (std::size_t index = 0; index < kWidth; ++index) {
+            const auto& light = linear[index];
+            const auto bt709 = fo4hdr::ConvertBt2020ToBt709({light.red, light.green, light.blue});
+            const auto inputError = 2.0 * step * std::max({light.red, light.green, light.blue});
+            const std::array expected{bt709.red, bt709.green, bt709.blue};
+            const std::array actual{encoded[index].red, encoded[index].green, encoded[index].blue};
+            for (std::size_t channel = 0; channel < actual.size(); ++channel) {
+                const auto store = step * std::abs(actual[channel]) + 1.0e-6;
+                FO4HDR_WARP_CHECK(actual[channel] >= EncodeSharedUi(expected[channel] - inputError) - store);
+                FO4HDR_WARP_CHECK(actual[channel] <= EncodeSharedUi(expected[channel] + inputError) + store);
+            }
+            FO4HDR_WARP_CHECK(encoded[index].alpha == 1.0F);
+        }
     }
     std::array<Float4, kWidth> DrawTemporal(std::uint32_t reservedValue, std::string_view phase)
     {

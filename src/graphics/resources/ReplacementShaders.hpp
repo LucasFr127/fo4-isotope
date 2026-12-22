@@ -45,9 +45,9 @@ struct ReplacementShaderSet
     bool sdrSubstitutionDisabled{};
     Microsoft::WRL::ComPtr<ID3D11Buffer> bypassConstants;
     Microsoft::WRL::ComPtr<ID3D11Buffer> operatorConstants;
-    // operatorConstants for an R11G11B10_FLOAT and an 8-bit target, in DitherTarget order;
-    // without one such draws stay undithered.
-    std::array<Microsoft::WRL::ComPtr<ID3D11Buffer>, 2> ditheredOperatorConstants;
+    // operatorConstants for each DitherTarget after none, in its order. Without one such
+    // draws stay undithered, and temporal AA leaves the shared UI encoding to the seed pass.
+    std::array<Microsoft::WRL::ComPtr<ID3D11Buffer>, 3> ditheredOperatorConstants;
     Microsoft::WRL::ComPtr<ID3D11Buffer> lutProfileConstants;
     OperatorConstants lutProfileKey{};
     bool lutProfileKeyReady{};

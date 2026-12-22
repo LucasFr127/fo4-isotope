@@ -4,13 +4,13 @@
 // Adapted for FO4Isotope from the pinned TAA 0x8CAC3BD9 shader. Modification:
 // preserve the original Fallout 4 temporal body and bindings while wrapping
 // color in the project HDR intermediate defined by TemporalIntermediate.hlsli,
-// convert the R8 history luma between that code and its stored form, dither
-// the stored color for its target's precision, and read mip 0 by name. The
-// textures have one mip, so that changes no pixel, but with the implicit form
-// a Radeon 780M far more often returns an 8x4-pixel block slightly wrong.
+// convert the R8 history luma between that code and its stored form, store the
+// color dithered for its target's precision or encoded for the UI, and read
+// mip 0 by name. The textures have one mip, so that changes no pixel, but with
+// the implicit form a Radeon 780M far more often returns an 8x4-pixel block
+// slightly wrong.
 // See THIRD_PARTY_NOTICES.md.
 #include "TemporalIntermediate.hlsli"
-#include "../output/Dithering.hlsli"
 
 Texture2D<float4> t0 : register(t0);
 Texture2D<float4> t1 : register(t1);
@@ -250,7 +250,7 @@ void main(float4 v0: SV_POSITION0, float2 v1: TEXCOORD0, out float4 o0: SV_Targe
   r1.xyz = r2.xyz + -r0.xyz;
   o1.xyz = saturate(cb2[4].www * r1.xyz + r0.xyz);
 
-  o1.xyz = Fo4HdrDitherStore(convertRenderOutput(o1.xyz), v0.xy, Fo4HdrDitherTarget);
+  o1.xyz = Fo4HdrStoreTemporalScene(convertRenderOutput(o1.xyz), v0.xy);
 
   o1.w = 1;
   return;
