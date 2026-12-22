@@ -34,7 +34,10 @@ struct SharedUiSeedInputs
 class SharedUiComposition
 {
 public:
-    [[nodiscard]] bool Create(ID3D11Device*, std::uint32_t width, std::uint32_t height) noexcept;
+    // With outputUav, every later seed of a scene that occupies the output supplies its UAV and
+    // runs in place, so the full-size copy the other path reads is not made.
+    [[nodiscard]] bool Create(ID3D11Device*, std::uint32_t width, std::uint32_t height,
+        bool outputUav = false) noexcept;
     [[nodiscard]] bool InputsCompatible(const SharedUiSeedInputs&) const noexcept;
     // The caller rejects active queries and owns the context observation scope.
     // A false result leaves the public output untouched.
@@ -43,7 +46,7 @@ public:
     void Reset() noexcept;
 
 private:
-    bool CreateTextures() noexcept;
+    bool CreateScratch(bool outputUav) noexcept;
     bool CreatePipeline() noexcept;
     bool CreateConstants() noexcept;
     bool ContextMatches(ID3D11DeviceContext*, ID3D11DeviceContext1*) const noexcept;
@@ -55,7 +58,10 @@ private:
     bool InPlaceAvailable(const SharedUiSeedInputs&, ID3D11Resource* output) const noexcept;
     bool SeedInPlace(ID3D11DeviceContext*, ID3D11DeviceContext1*,
         const SharedUiSeedInputs&, ID3D11Resource* output) noexcept;
-    void Draw(ID3D11DeviceContext*, ID3D11ShaderResourceView* input,
+    // Null when Create made no copy source.
+    ID3D11ShaderResourceView* CopyScene(ID3D11DeviceContext*, ID3D11Resource* scene) noexcept;
+    // False without an input.
+    bool Draw(ID3D11DeviceContext*, ID3D11ShaderResourceView* input,
         ID3D11RenderTargetView* output) noexcept;
 
     Microsoft::WRL::ComPtr<ID3D11Device> device_;

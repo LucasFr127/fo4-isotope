@@ -60,7 +60,7 @@ bool ViewsValid(const SharedUiSeedInputs& inputs) noexcept
 } // namespace
 
 bool SharedUiComposition::Create(ID3D11Device* device,
-    std::uint32_t width, std::uint32_t height) noexcept
+    std::uint32_t width, std::uint32_t height, bool outputUav) noexcept
 {
     if (!device) return false;
     if (width == 0 || height == 0) return false;
@@ -68,22 +68,19 @@ bool SharedUiComposition::Create(ID3D11Device* device,
     candidate.device_ = device;
     candidate.width_ = width;
     candidate.height_ = height;
-    const bool complete = candidate.CreateTextures() && candidate.CreatePipeline() &&
-        candidate.CreateConstants();
-    if (!complete) return false;
+    if (!candidate.CreatePipeline() || !candidate.CreateConstants()) return false;
     // Optional: without it, every aliased seed copies its source first.
     if (FAILED(device->CreateComputeShader(generated::kSharedUiSeedCs.data(),
             generated::kSharedUiSeedCs.size(), nullptr, &candidate.compute_)))
         candidate.compute_.Reset();
-    constexpr char scratchName[] = "FO4Isotope shared UI seed source";
-    (void)candidate.scratch_->SetPrivateData(WKPDID_D3DDebugObjectName,
-        static_cast<UINT>(sizeof(scratchName) - 1), scratchName);
+    if (!candidate.CreateScratch(outputUav)) return false;
     *this = std::move(candidate);
     return true;
 }
 
-bool SharedUiComposition::CreateTextures() noexcept
+bool SharedUiComposition::CreateScratch(bool outputUav) noexcept
 {
+    if (outputUav && compute_) return true;
     D3D11_TEXTURE2D_DESC description{};
     description.Width = width_;
     description.Height = height_;
@@ -93,8 +90,10 @@ bool SharedUiComposition::CreateTextures() noexcept
     description.SampleDesc.Count = 1;
     description.Usage = D3D11_USAGE_DEFAULT;
     description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    return SUCCEEDED(device_->CreateTexture2D(&description, nullptr, &scratch_)) &&
-        SUCCEEDED(device_->CreateShaderResourceView(scratch_.Get(), nullptr, &scratchSrv_));
+    if (FAILED(device_->CreateTexture2D(&description, nullptr, &scratch_))) return false;
+    constexpr char name[] = "FO4Isotope shared UI seed source";
+    (void)scratch_->SetPrivateData(WKPDID_D3DDebugObjectName, static_cast<UINT>(sizeof(name) - 1), name);
+    return SUCCEEDED(device_->CreateShaderResourceView(scratch_.Get(), nullptr, &scratchSrv_));
 }
 
 bool SharedUiComposition::CreatePipeline() noexcept
@@ -209,9 +208,17 @@ bool SharedUiComposition::SeedInPlace(ID3D11DeviceContext* context,
     return true;
 }
 
-void SharedUiComposition::Draw(ID3D11DeviceContext* context,
+ID3D11ShaderResourceView* SharedUiComposition::CopyScene(
+    ID3D11DeviceContext* context, ID3D11Resource* scene) noexcept
+{
+    if (scratch_) context->CopyResource(scratch_.Get(), scene);
+    return scratchSrv_.Get();
+}
+
+bool SharedUiComposition::Draw(ID3D11DeviceContext* context,
     ID3D11ShaderResourceView* input, ID3D11RenderTargetView* output) noexcept
 {
+    if (!input) return false;
     auto* constants = constants_.Get();
     context->PSSetShaderResources(0, 1, &input);
     context->OMSetRenderTargets(1, &output, nullptr);
@@ -229,6 +236,7 @@ void SharedUiComposition::Draw(ID3D11DeviceContext* context,
     context->OMSetDepthStencilState(depth_.Get(), 0);
     context->OMSetBlendState(blend_.Get(), nullptr, UINT(-1));
     context->Draw(3, 0);
+    return true;
 }
 
 bool SharedUiComposition::Seed(ID3D11DeviceContext* context,
@@ -242,15 +250,8 @@ bool SharedUiComposition::Seed(ID3D11DeviceContext* context,
         return SeedInPlace(context, context1, inputs, output.Get());
     BorrowedFullscreenState borrowed(context, context1, output.Get());
     if (!borrowed.Ready() || !UploadWhite(context, inputs)) return false;
-    auto* source = inputs.scene;
-    if (aliased)
-    {
-        // A private copy permits seeding the same image that currently holds the scene.
-        context->CopyResource(scratch_.Get(), scene.Get());
-        source = scratchSrv_.Get();
-    }
-    Draw(context, source, inputs.output);
-    return true;
+    // A private copy permits seeding the same image that currently holds the scene.
+    return Draw(context, aliased ? CopyScene(context, scene.Get()) : inputs.scene, inputs.output);
 }
 
 void SharedUiComposition::Reset() noexcept

@@ -560,7 +560,8 @@ bool EnsureSharedUiResources(ID3D11Device* device) noexcept
 {
     if (!g_configuration.productionRequested) return true;
     if (!g_seedReady)
-        g_seedReady = g_seed.Create(device, g_presentation.width, g_presentation.height);
+        g_seedReady = g_seed.Create(device, g_presentation.width, g_presentation.height,
+            g_presentation.presentationProxyUav != nullptr);
     return g_seedReady;
 }
 
@@ -854,7 +855,8 @@ bool ScaleSharedSdrVideo(ID3D11DeviceContext* context, float videoWhite, float u
     write.assumed = startup.write.assumed;
     if (g_seedReady && g_seed.Seed(context, g_rendererDevice.activeContext1.Get(),
         {g_presentation.presentationProxySrv.Get(), g_presentation.presentationProxyRtv.Get(),
-            {videoWhite, uiWhite}, SharedUiSeedMode::scaleVanillaSdr}))
+            {videoWhite, uiWhite}, SharedUiSeedMode::scaleVanillaSdr,
+            g_presentation.presentationProxyUav.Get()}))
     {
         const auto completed = CompleteSharedUiWrite(write);
         PublishSharedUiPublicImage({LinearColorDomain::vanillaSdrCodes, uiWhite, true}, completed);

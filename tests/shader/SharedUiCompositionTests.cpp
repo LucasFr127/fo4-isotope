@@ -736,6 +736,23 @@ void VerifyInPlaceSeedMode(SharedUiFixture& fixture, Texture& target, Texture& u
     FO4HDR_WARP_CHECK(refused.pixels == fallback.pixels);
 }
 
+// A pass created for an output with a UAV has no copy source, so an aliased seed without that
+// UAV must refuse and leave the output alone.
+void VerifySeedWithoutScratch(SharedUiFixture& fixture, Texture& target)
+{
+    auto& device = fixture.device;
+    device.context->CopyResource(target.texture.Get(), fixture.scene.texture.Get());
+    const SharedUiSeedInputs copied{target.srv.Get(), target.rtv.Get(), {203, 203}};
+    auto inPlace = copied;
+    inPlace.outputUav = target.uav.Get();
+    SharedUiComposition seed;
+    FO4HDR_WARP_CHECK(seed.Create(device.device.Get(), kCompositionWidth, kCompositionHeight, true));
+    FO4HDR_WARP_CHECK(seed.Seed(device.context.Get(), fixture.context1.Get(), inPlace));
+    const auto seeded = ReadComposition(device, target);
+    FO4HDR_WARP_CHECK(!seed.Seed(device.context.Get(), fixture.context1.Get(), copied));
+    FO4HDR_WARP_CHECK(ReadComposition(device, target) == seeded);
+}
+
 void VerifyInPlaceSeed(SharedUiFixture& fixture, const std::vector<HalfPixel>& scene)
 {
     auto& device = fixture.device;
@@ -752,6 +769,7 @@ void VerifyInPlaceSeed(SharedUiFixture& fixture, const std::vector<HalfPixel>& s
     auto unrelated = CreateSizedTexture(gpu, {kCompositionWidth, kCompositionHeight,
         DXGI_FORMAT_R16G16B16A16_FLOAT, bindings});
     VerifyAliasedSeed(fixture, scene, target, target.uav.Get());
+    VerifySeedWithoutScratch(fixture, target);
     VerifyInPlaceSeedRestoresComputeUav(fixture, target, unrelated);
     constexpr float sentinel[]{-2, 3, 4, 1};
     device.context->ClearRenderTargetView(unrelated.rtv.Get(), sentinel);
