@@ -148,8 +148,12 @@ float3 Fo4HdrSigmoidRgbRatio(float3 working, Fo4HdrSigmoidConstants sigmoid)
 // headroom the curve was fitted for.
 float3 Fo4HdrEvaluateSigmoid(float3 working, Fo4HdrSigmoidConstants sigmoid)
 {
-    return sigmoid.curve1.w > 0.5f ?
-        Fo4HdrSigmoidRgbRatio(working, sigmoid) : Fo4HdrSigmoidPerChannel(working, sigmoid);
+    float3 result;
+    [branch] if (sigmoid.curve1.w > 0.5f)
+        result = Fo4HdrSigmoidRgbRatio(working, sigmoid);
+    else
+        result = Fo4HdrSigmoidPerChannel(working, sigmoid);
+    return result;
 }
 
 #endif
