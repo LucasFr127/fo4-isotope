@@ -1,5 +1,15 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
-#include "SharedUiTransfer.hlsli"
+cbuffer SharedUiConstants : register(b0)
+{
+    uint Width;
+    uint Height;
+    uint Operation;
+    float UiWhite;
+    float SceneWhite;
+    float3 Reserved;
+    float4 Color;
+    float4 Rectangle;
+};
 
 Texture2D<float4> Background : register(t0);
 

@@ -855,12 +855,12 @@ private:
 
 void CloseConflictingArmorDraw(const DrawObservation& record, bool sharedUiRejected) noexcept
 {
-    if (g_armor.armorEncodedSharedSrgb ? sharedUiRejected : record.currentReplacementActive)
+    if (g_armor.armorEncodedSharedUi ? sharedUiRejected : record.currentReplacementActive)
     {
         ArmorUiScopeToken outer{};
         outer.serial = g_armor.armorEncodedScope;
         ArmorEncodedBoundary(outer, false);
-        if (!g_armor.armorEncodedSharedSrgb) g_armor.armorEncodedFailed = true;
+        if (!g_armor.armorEncodedSharedUi) g_armor.armorEncodedFailed = true;
         if (g_referenceHealthy)
             g_armor.armorEncodedStatus = "Rejected frame: conflicting draw inside armor scope";
     }

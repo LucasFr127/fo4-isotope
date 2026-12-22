@@ -574,7 +574,7 @@ struct PresentationContextScenario : PresentationContextFixture
             "Read SO-compatible shared UI seed");
         const auto pixel = *static_cast<const std::array<std::uint16_t, 4>*>(mapped.pData);
         device.context->Unmap(seeded.staging.Get(), 0);
-        const auto expected = 1.055 * std::pow(0.5, 1.0 / 2.4) - 0.055;
+        const auto expected = std::pow(0.5, 1.0 / 2.2);
         for (UINT channel = 0; channel < 3; ++channel)
             FO4HDR_WARP_CHECK(std::abs(Binary16ToFloat(pixel[channel]) - expected) < 0.001);
         FO4HDR_WARP_CHECK(Binary16ToFloat(pixel[3]) == 1);
@@ -1086,6 +1086,7 @@ void VerifyPresentationContext(Device& device)
     CheckDisabledReplacements(native);
     CheckSdrReplacements(native);
     VerifySdrOperatorPresentation(native);
+    VerifyArmorWithoutTypedUav(native);
     for (const bool productionDisabled : {false, true})
         for (const bool empty : {false, true})
             CheckRetainedPartialCopy(native, productionDisabled, empty);

@@ -35,14 +35,9 @@ struct SharedUiConstants
 };
 static_assert(sizeof(SharedUiConstants) == 64);
 
-double SignedSrgb(double value, bool encode)
+double SignedGamma22(double value, bool encode)
 {
-    const auto magnitude = std::abs(value);
-    if (encode)
-        return std::copysign(magnitude <= 0.0031308 ? 12.92 * magnitude :
-            1.055 * std::pow(magnitude, 1.0 / 2.4) - 0.055, value);
-    return std::copysign(magnitude <= 0.04045 ? magnitude / 12.92 :
-        std::pow((magnitude + 0.055) / 1.055, 2.4), value);
+    return std::copysign(std::pow(std::abs(value), encode ? 1.0 / 2.2 : 2.2), value);
 }
 
 UiPixel ToBt709(const UiPixel& value)
@@ -137,7 +132,7 @@ UiOracle SeedOracle(const std::vector<HalfPixel>& scene, float white, bool round
             source[channel] = Binary16ToFloat(scene[index][channel]);
         auto encoded = ToBt709(source);
         for (UINT channel = 0; channel < 3; ++channel)
-            encoded[channel] = SignedSrgb(encoded[channel] * 203.0 / white, true);
+            encoded[channel] = SignedGamma22(encoded[channel] * 203.0 / white, true);
         result.Store(index, encoded);
     }
     return result;
@@ -440,7 +435,7 @@ struct SharedUiFixture
         return true;
     }
 
-    bool Encode(std::uint64_t currentGeneration, UINT encoding = 1)
+    bool Encode(std::uint64_t currentGeneration)
     {
         const std::array valid{currentGeneration == generation, content.generation == generation,
             next == UiPhase::complete};
@@ -451,7 +446,7 @@ struct SharedUiFixture
         const CompositionConstants constants{
             .width = kCompositionWidth, .height = kCompositionHeight, .mode = 3,
             .uiPaperWhiteNits = content.white, .sceneReferenceWhiteNits = 203,
-            .displayPeakNits = 1000, .sharedUiEncoded = encoding};
+            .displayPeakNits = 1000, .sharedUiEncoded = 1};
         const auto buffer = CreateConstantBuffer(*device.device.Get(), constants);
         DrawPresentation(device, {&finalShader, buffer.Get(),
             {composition.srv.Get(), nullptr, nullptr, nullptr}, output.rtv.Get(),
@@ -478,19 +473,18 @@ std::vector<HalfPixel> UploadScene(SharedUiFixture& fixture)
     return pixels;
 }
 
-UiPixel DecodeNits(const HalfPixel& pixel, float white, UINT encoding = 1)
+UiPixel DecodeNits(const HalfPixel& pixel, float white)
 {
     UiPixel decoded{};
     for (UINT channel = 0; channel < 3; ++channel)
     {
         const auto value = Binary16ToFloat(pixel[channel]);
-        decoded[channel] = (encoding == 2 ? std::pow(std::max(value, 0.0F), 2.2) :
-            SignedSrgb(value, false)) * white;
+        decoded[channel] = SignedGamma22(value, false) * white;
     }
     return ToBt2020(decoded);
 }
 
-void CheckFinal(SharedUiFixture& fixture, const std::vector<HalfPixel>& input, UINT encoding = 1)
+void CheckFinal(SharedUiFixture& fixture, const std::vector<HalfPixel>& input)
 {
     const auto actual = ReadTexturePixels<UINT>(fixture.device, fixture.output);
     for (UINT y = 0; y < kCompositionHeight; ++y)
@@ -499,7 +493,7 @@ void CheckFinal(SharedUiFixture& fixture, const std::vector<HalfPixel>& input, U
         for (UINT x = 0; x < kCompositionWidth; ++x)
         {
             const auto absolute = DecodeNits(
-                input[y * kCompositionWidth + x], fixture.content.white, encoding);
+                input[y * kCompositionWidth + x], fixture.content.white);
             for (UINT channel = 0; channel < 3; ++channel)
             {
                 const double bounded = std::isnan(absolute[channel]) ? 0 :
@@ -915,9 +909,9 @@ UiPixel SceneTransportBudget(const UiPixel& encoded, float white)
     {
         const auto value = encoded[channel];
         const double step = 2 * Binary16LargestAdjacentStep(static_cast<float>(std::abs(value)));
-        const auto reference = SignedSrgb(value, false);
-        error[channel] = std::max(std::abs(SignedSrgb(value - step, false) - reference),
-            std::abs(SignedSrgb(value + step, false) - reference)) * white;
+        const auto reference = SignedGamma22(value, false);
+        error[channel] = std::max(std::abs(SignedGamma22(value - step, false) - reference),
+            std::abs(SignedGamma22(value + step, false) - reference)) * white;
     }
     return ToBt2020(error);
 }
@@ -1024,9 +1018,9 @@ void VerifyVanillaVideoWhite(SharedUiFixture& fixture)
         fixture.content = {fixture.generation, fixture.content.revision + 1, 203};
         fixture.next = UiPhase::complete;
         const auto before = fixture.finalDraws;
-        FO4HDR_WARP_CHECK(fixture.Encode(fixture.generation, 2));
+        FO4HDR_WARP_CHECK(fixture.Encode(fixture.generation));
         FO4HDR_WARP_CHECK(fixture.finalDraws == before + 1);
-        CheckFinal(fixture, actual, 2);
+        CheckFinal(fixture, actual);
         FO4HDR_WARP_CHECK(ReadComposition(device, fixture.composition) == actual);
     }
 }

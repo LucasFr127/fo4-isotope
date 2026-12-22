@@ -624,7 +624,7 @@ struct PresentFrame
         if (g_armor.armorEncodedActive)
         {
             CloseArmorEncodedCompositionForLifecycle();
-            if (!g_armor.armorEncodedSharedSrgb) g_armor.armorEncodedFailed = true;
+            if (!g_armor.armorEncodedSharedUi) g_armor.armorEncodedFailed = true;
             if (g_referenceHealthy)
                 g_armor.armorEncodedStatus = "Rejected frame: armor scope crossed Present";
         }

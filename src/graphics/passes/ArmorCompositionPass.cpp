@@ -19,7 +19,7 @@ using Microsoft::WRL::ComPtr;
 
 void InvalidateArmorEncodedComposition() noexcept
 {
-    if (g_armor.armorEncodedSharedSrgb) RejectSharedUiFrame();
+    if (g_armor.armorEncodedSharedUi) RejectSharedUiFrame();
     g_armor.armorEncodedActive = false;
     g_armor.armorEncodedFailed = true;
     g_armor.armorEncodedStatus = "Disabled correction: current gamma image retained for presentation";
@@ -66,9 +66,9 @@ struct ArmorBoundaryObservation
     bool ColorDomainReady() const noexcept
     {
         const bool shared = ApplicationPresentationFacadeActive();
-        const auto domain = shared ? LinearColorDomain::encodedSrgbBt709UiRelative :
+        const auto domain = shared ? LinearColorDomain::encodedGamma22Bt709UiRelative :
             LinearColorDomain::linearBt2020UiRelative;
-        if (shared != g_armor.armorEncodedSharedSrgb) return false;
+        if (shared != g_armor.armorEncodedSharedUi) return false;
         if (g_scene.currentSceneDomain != domain) return false;
         if (g_presentation.presentationProxyDomain != domain) return false;
         return !shared || (SharedUiFrameEncoded() && SharedUiScopeActive(token));
@@ -96,7 +96,7 @@ struct ArmorBoundaryObservation
 
     double PaperWhite() const noexcept
     {
-        return g_armor.armorEncodedSharedSrgb ? SharedUiPaperWhite() :
+        return g_armor.armorEncodedSharedUi ? SharedUiPaperWhite() :
             g_activeSettings.uiPaperWhiteNits;
     }
 
@@ -113,11 +113,17 @@ struct ArmorBoundaryObservation
             return false;
         }
         const ArmorEncodedConstants constants{0, peakUiRelative,
-            static_cast<std::uint32_t>(g_armor.armorEncodedSharedSrgb), 0};
+            static_cast<std::uint32_t>(g_armor.armorEncodedSharedUi), 0};
         std::memcpy(mapped.pData, &constants, sizeof(constants));
         context->Unmap(g_armor.armorEncodedConstants[0].Get(), 0);
         g_armor.armorEncodedPeakUiRelative = peakUiRelative;
         return true;
+    }
+
+    static ArmorEncodedDispatch Conversion(UINT constantIndex) noexcept
+    {
+        return {g_armor.armorEncodedShader.Get(), g_presentation.presentationProxyUav.Get(),
+            g_armor.armorEncodedConstants[constantIndex].Get(), g_presentation.width, g_presentation.height};
     }
 
     bool Dispatch(UINT constantIndex) const noexcept
@@ -125,9 +131,15 @@ struct ArmorBoundaryObservation
         ScopedPresentationContext owned(context);
         if (!owned.Ready()) return false;
         return DispatchArmorEncodedComposition(context, g_armor.armorEncodedContext1.Get(),
-            {g_armor.armorEncodedShader.Get(), g_presentation.presentationProxyUav.Get(),
-            g_armor.armorEncodedConstants[constantIndex].Get(), g_presentation.width, g_presentation.height},
-            OriginalRenderTargetSetter(context));
+            Conversion(constantIndex), OriginalRenderTargetSetter(context));
+    }
+
+    // The shared image already holds the codes native armor blends in. Refuse a scope there whose
+    // exit could not convert: refusing costs this frame, a failed exit the correction itself.
+    bool PrepareImage() const noexcept
+    {
+        return g_armor.armorEncodedSharedUi ?
+            CanDispatchArmorEncodedComposition(context, Conversion(0)) : Dispatch(1);
     }
 
     void PublishScope() const noexcept
@@ -183,10 +195,10 @@ struct ArmorBoundaryObservation
     {
         const auto white = static_cast<float>(PaperWhite());
         const auto write = CaptureSharedUiWrite(false, white);
-        if (!Dispatch(1)) return false;
+        if (!PrepareImage()) return false;
         g_armor.armorEncodedWhite = white;
         g_armor.armorEncodedResource = write.publicResource;
-        constexpr auto domain = LinearColorDomain::encodedGamma22Bt709UiRelative;
+        constexpr auto domain = LinearColorDomain::armorGamma22Bt709UiRelative;
         (void)PublishSharedUiConversion({domain, white, true,
             g_armor.armorEncodedPeakUiRelative}, write);
         g_presentation.presentationProxyDomain = domain;
@@ -219,7 +231,7 @@ struct ArmorBoundaryObservation
         const bool decoded = action == ArmorUiCompositionExit::decode && Decode();
         g_armor.armorEncodedActive = false;
         if (decoded)
-            g_armor.armorEncodedStatus = "Complete: two in-place conversions";
+            g_armor.armorEncodedStatus = "Complete: converted in place";
         else
             InvalidateArmorEncodedComposition();
     }
@@ -228,8 +240,8 @@ struct ArmorBoundaryObservation
     {
         const auto write = CaptureSharedUiWrite(false, g_armor.armorEncodedWhite);
         if (!Dispatch(0)) return false;
-        const auto domain = g_armor.armorEncodedSharedSrgb ?
-            LinearColorDomain::encodedSrgbBt709UiRelative : LinearColorDomain::linearBt2020UiRelative;
+        const auto domain = g_armor.armorEncodedSharedUi ?
+            LinearColorDomain::encodedGamma22Bt709UiRelative : LinearColorDomain::linearBt2020UiRelative;
         const auto completed = PublishSharedUiConversion({domain, g_armor.armorEncodedWhite, true}, write);
         g_presentation.presentationProxyDomain = domain;
         g_scene.currentSceneDomain = domain;
@@ -244,7 +256,7 @@ struct ArmorBoundaryObservation
         outer.serial = g_armor.armorEncodedScope;
         ArmorEncodedBoundary(outer, false);
         g_armor.armorEncodedFailed = true;
-        if (g_armor.armorEncodedSharedSrgb) RejectSharedUiFrame();
+        if (g_armor.armorEncodedSharedUi) RejectSharedUiFrame();
         g_armor.armorEncodedStatus = "Disabled: nested native owner inside armor scope";
     }
 };
@@ -267,7 +279,7 @@ void ArmorEncodedBoundary(const ArmorUiScopeToken& token, bool entering) noexcep
     const ArmorBoundaryObservation observation{token, thread, context, record, generation, validContext};
     if (entering && g_armor.armorEncodedActive)
     {
-        if (!g_armor.armorEncodedSharedSrgb) observation.RejectNestedOwner();
+        if (!g_armor.armorEncodedSharedUi) observation.RejectNestedOwner();
         return;
     }
     if (entering) observation.Enter();
@@ -277,7 +289,7 @@ void ArmorEncodedBoundary(const ArmorUiScopeToken& token, bool entering) noexcep
 // Renderer-owned lifecycle transitions invalidate stranded native transactions.
 void CloseArmorEncodedCompositionForLifecycle() noexcept
 {
-    if (g_armor.armorEncodedActive && g_armor.armorEncodedSharedSrgb) RejectSharedUiFrame();
+    if (g_armor.armorEncodedActive && g_armor.armorEncodedSharedUi) RejectSharedUiFrame();
     const auto thread = GetCurrentThreadId();
     const auto action = DecideArmorUiCompositionExit({
         .active = g_armor.armorEncodedActive, .scopeMatches = true,

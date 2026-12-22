@@ -10,18 +10,14 @@ namespace fo4hdr::tests::gpu {
 namespace {
 
 constexpr std::array kFallbackDomains{LinearColorDomain::linearBt2020UiRelative,
-    LinearColorDomain::encodedSrgbBt709UiRelative, LinearColorDomain::vanillaSdrCodes};
+    LinearColorDomain::encodedGamma22Bt709UiRelative, LinearColorDomain::vanillaSdrCodes};
 using FallbackPixel = std::array<std::uint16_t, 4>;
 enum class FallbackCommand { empty, publicRead, offscreenClear, publicClear };
 
 double DecodeFallbackCode(double code, LinearColorDomain domain)
 {
     if (domain == LinearColorDomain::linearBt2020UiRelative) return code;
-    const auto magnitude = std::abs(code);
-    if (domain == LinearColorDomain::vanillaSdrCodes)
-        return std::copysign(std::pow(magnitude, 2.2), code);
-    return std::copysign(magnitude <= 0.04045 ? magnitude / 12.92 :
-        std::pow((magnitude + 0.055) / 1.055, 2.4), code);
+    return std::copysign(std::pow(std::abs(code), 2.2), code);
 }
 
 struct SharedUiFallbackFixture : SharedPresentationContextFixture
@@ -124,7 +120,7 @@ struct SharedUiFallbackFixture : SharedPresentationContextFixture
         else
         {
             PrepareScene();
-            if (domain == LinearColorDomain::encodedSrgbBt709UiRelative)
+            if (domain == LinearColorDomain::encodedGamma22Bt709UiRelative)
             {
                 BindHud();
                 const ArmorUiScope scope({.owner = ArmorUiOwner::hud,
@@ -266,7 +262,7 @@ struct SharedUiFallbackFixture : SharedPresentationContextFixture
             constexpr float bright[4]{4, 4, 4, 1};
             record->nextClearRenderTargetView(device.context.Get(), proxy.rtv.Get(), bright);
             PublishSharedUiScene(CaptureSharedUiWrite(true));
-            if (domain == LinearColorDomain::encodedSrgbBt709UiRelative)
+            if (domain == LinearColorDomain::encodedGamma22Bt709UiRelative)
             {
                 BindHud();
                 const ArmorUiScope scope({.owner = ArmorUiOwner::hud,
@@ -366,7 +362,7 @@ struct SharedUiFallbackFixture : SharedPresentationContextFixture
     void CheckForeignPublication()
     {
         for (const auto domain : {LinearColorDomain::linearBt2020UiRelative,
-                 LinearColorDomain::encodedSrgbBt709UiRelative})
+                 LinearColorDomain::encodedGamma22Bt709UiRelative})
         {
             PrepareRepresentation(domain);
             const auto owner = SharedUiPresentationForOutput();
@@ -566,7 +562,7 @@ struct SharedUiFallbackFixture : SharedPresentationContextFixture
             }, &probe});
             FO4HDR_WARP_CHECK(probe.calls == 1 && !g_productionHealthy.load() && g_referenceHealthy.load());
             PresentReadable(publicTarget ? DecodeFallbackCode(0.25,
-                LinearColorDomain::encodedSrgbBt709UiRelative) : 0.5);
+                LinearColorDomain::encodedGamma22Bt709UiRelative) : 0.5);
             const auto expected = ReadPresentationPixel(output.texture.Get());
             CheckRepeatedPresent(expected);
             CheckRepeatedPresent(expected);
@@ -616,12 +612,12 @@ struct SharedUiFallbackFixture : SharedPresentationContextFixture
             device.context->PSSetShaderResources(0, 1, &input);
             const auto pixels = ReadPublicPixels();
             constexpr std::array product{0.375, 0.1875, 0.125};
-            const auto behind = 1.055 * std::pow(0.5, 1.0 / 2.4) - 0.055;
+            const auto behind = std::pow(0.5, 1.0 / 2.2);
             for (UINT channel = 0; channel < 3; ++channel)
                 FO4HDR_WARP_CHECK(std::abs(Binary16ToFloat(pixels[0][channel]) -
                     (product[channel] * alpha + behind * (1 - alpha))) < 0.001);
             FO4HDR_WARP_CHECK(PreparePresentFrame(chain.Get(), true));
-            CheckBoundedPixels(pixels, LinearColorDomain::encodedSrgbBt709UiRelative, 1000);
+            CheckBoundedPixels(pixels, LinearColorDomain::encodedGamma22Bt709UiRelative, 1000);
             CompletePresentFrame(true, false);
         }
     }
@@ -638,7 +634,7 @@ struct SharedUiFallbackFixture : SharedPresentationContextFixture
             device.context->PSSetConstantBuffers(0, 1, &constants);
             device.context->Draw(3, 0);
             FO4HDR_WARP_CHECK(SharedUiPresentationForOutput());
-            const auto linear = encoded ? std::pow((0.25 + 0.055) / 1.055, 2.4) : 0.25;
+            const auto linear = encoded ? std::pow(0.25, 2.2) : 0.25;
             PresentReadable(linear);
             FO4HDR_WARP_CHECK(ReadPresentationPixel(output.texture.Get()) != previous);
             CheckFrozenWhitePresentation();
@@ -647,7 +643,7 @@ struct SharedUiFallbackFixture : SharedPresentationContextFixture
             {
                 (void)PresentFreshImage(encoded);
                 MutateTexture(proxy, copy, foreign);
-                CheckAssumedPresentation(encoded ? LinearColorDomain::encodedSrgbBt709UiRelative :
+                CheckAssumedPresentation(encoded ? LinearColorDomain::encodedGamma22Bt709UiRelative :
                     LinearColorDomain::linearBt2020UiRelative);
                 g_activeSettings.uiPaperWhiteNits = 406;
                 PresentReadable(copy ? 0.5 : linear);
@@ -807,7 +803,7 @@ struct SharedUiFallbackFixture : SharedPresentationContextFixture
             worker.join();
             FO4HDR_WARP_CHECK(!SharedUiFrameReady());
             FO4HDR_WARP_CHECK(SharedUiPresentationForOutput());
-            PresentReadable(encoded ? std::pow((0.25 + 0.055) / 1.055, 2.4) : 0.25);
+            PresentReadable(encoded ? std::pow(0.25, 2.2) : 0.25);
             CheckFrozenWhitePresentation();
         }
     }
@@ -968,8 +964,8 @@ struct SharedUiFallbackFixture : SharedPresentationContextFixture
             CopyUpscaledScene();
             DrawHud(write);
             FO4HDR_WARP_CHECK(SharedUiFrameEncoded());
-            CheckAssumedPresentation(LinearColorDomain::encodedSrgbBt709UiRelative);
-            PresentReadable(write ? std::pow((0.5 + 0.055) / 1.055, 2.4) : 0.5);
+            CheckAssumedPresentation(LinearColorDomain::encodedGamma22Bt709UiRelative);
+            PresentReadable(write ? std::pow(0.5, 2.2) : 0.5);
         }
         CheckFrozenWhitePresentation();
     }

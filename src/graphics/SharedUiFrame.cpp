@@ -183,7 +183,7 @@ bool NativeScopeReady(const ArmorUiScopeToken& token) noexcept
 
 bool EncodedSceneReady() noexcept
 {
-    constexpr auto domain = LinearColorDomain::encodedSrgbBt709UiRelative;
+    constexpr auto domain = LinearColorDomain::encodedGamma22Bt709UiRelative;
     return g_scene.currentSceneDomain == domain &&
         g_presentation.presentationProxyDomain == domain &&
         SameResourceIdentity(g_scene.currentScene.Get(), g_presentation.presentationProxySrv.Get());
@@ -198,7 +198,7 @@ SharedUiWriteEvidence CompleteSharedUiWrite(SharedUiWriteEvidence write) noexcep
 
 void PublishEncoded(SharedUiWriteEvidence write, float white) noexcept
 {
-    constexpr auto domain = LinearColorDomain::encodedSrgbBt709UiRelative;
+    constexpr auto domain = LinearColorDomain::encodedGamma22Bt709UiRelative;
     g_scene.currentScene = g_presentation.presentationProxySrv;
     g_scene.currentSceneDomain = domain;
     g_presentation.presentationProxyDomain = domain;
@@ -316,7 +316,7 @@ void ObserveNativeWrite() noexcept
 
 bool ForeignArmorScope() noexcept
 {
-    return g_armor.armorEncodedActive && g_armor.armorEncodedSharedSrgb &&
+    return g_armor.armorEncodedActive && g_armor.armorEncodedSharedUi &&
         CurrentArmorUiScope().serial != g_armor.armorEncodedScope;
 }
 
@@ -421,7 +421,7 @@ bool PublicProducerReady() noexcept
         g_sceneWrite.revision == g_publicRevision.load(std::memory_order_acquire),
         SameResourceIdentity(g_scene.currentScene.Get(), g_presentation.presentationProxySrv.Get()),
         domain == LinearColorDomain::linearBt2020UiRelative ||
-            domain == LinearColorDomain::encodedSrgbBt709UiRelative};
+            domain == LinearColorDomain::encodedGamma22Bt709UiRelative};
     return std::ranges::all_of(ready, [](bool value) { return value; });
 }
 
@@ -529,7 +529,7 @@ void PublishSharedUiPresentation() noexcept
     if (!PublicProducerReady()) return;
     const auto domain = g_scene.currentSceneDomain;
     // Successful output publication may have advanced the resource generation.
-    const auto white = domain == LinearColorDomain::encodedSrgbBt709UiRelative ?
+    const auto white = domain == LinearColorDomain::encodedGamma22Bt709UiRelative ?
         g_content.white : g_sceneWrite.white;
     const bool assumed = g_sceneWrite.assumed ||
         g_sceneWrite.uncertainty != g_publicUncertainty.load(std::memory_order_acquire);
@@ -824,7 +824,7 @@ bool SharedUiFrameReady() noexcept
 
 bool SharedUiFrameEncoded() noexcept
 {
-    return g_presentation.presentationProxyDomain == LinearColorDomain::encodedSrgbBt709UiRelative;
+    return g_presentation.presentationProxyDomain == LinearColorDomain::encodedGamma22Bt709UiRelative;
 }
 
 float SharedUiPaperWhite() noexcept

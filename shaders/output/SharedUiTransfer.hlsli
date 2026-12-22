@@ -4,25 +4,23 @@
 
 #include "DisplayMath.hlsli"
 
-float3 Fo4HdrEncodeSignedSrgb(float3 value)
+// The shared UI image holds signed gamma 2.2 codes, not sRGB ones: the game authored its UI for
+// displays that decode at 2.2, and sRGB's linear toe shows a dark code up to three times brighter.
+float3 Fo4HdrEncodeSharedUi(float3 light)
 {
-    const float3 magnitude = abs(value);
-    const float3 encoded = magnitude <= 0.0031308f ? 12.92f * magnitude :
-        1.055f * pow(magnitude, 1.0f / 2.4f) - 0.055f;
-    return value < 0.0f ? -encoded : encoded;
+    const float3 codes = pow(abs(light), 1.0f / 2.2f);
+    return light < 0.0f ? -codes : codes;
 }
 
-float3 Fo4HdrDecodeSignedSrgb(float3 value)
+float3 Fo4HdrDecodeSharedUi(float3 codes)
 {
-    const float3 magnitude = abs(value);
-    const float3 decoded = magnitude <= 0.04045f ? magnitude / 12.92f :
-        pow((magnitude + 0.055f) / 1.055f, 2.4f);
-    return value < 0.0f ? -decoded : decoded;
+    const float3 light = pow(abs(codes), 2.2f);
+    return codes < 0.0f ? -light : light;
 }
 
 float3 Fo4HdrSceneToSharedUi(float3 scene, float sceneWhite, float uiWhite)
 {
-    return Fo4HdrEncodeSignedSrgb(Fo4HdrReducePrimaries(scene) * (sceneWhite / uiWhite));
+    return Fo4HdrEncodeSharedUi(Fo4HdrReducePrimaries(scene) * (sceneWhite / uiWhite));
 }
 
 #endif

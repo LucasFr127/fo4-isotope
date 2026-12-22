@@ -126,6 +126,8 @@ struct SharedPresentationContextFixture : PresentationContextFixture
 
     explicit SharedPresentationContextFixture(Device& value);
     ~SharedPresentationContextFixture();
+    // The boundary order production installs for power armor inside the shared image.
+    static void ArmorBoundary(const ArmorUiScopeToken& token, bool entering) noexcept;
     void CreateHudDraw();
     void BindHud();
     void PrepareScene();

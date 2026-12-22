@@ -763,7 +763,7 @@ struct SharedSdrContextFixture : SharedPresentationContextFixture
         FO4HDR_WARP_CHECK(!SharedUiStartupSdr());
         const auto gameplay = SharedUiPresentationForOutput().value_or(SharedUiPresentation{});
         FO4HDR_WARP_CHECK(gameplay.white == 406);
-        FO4HDR_WARP_CHECK(gameplay.domain == LinearColorDomain::encodedSrgbBt709UiRelative);
+        FO4HDR_WARP_CHECK(gameplay.domain == LinearColorDomain::encodedGamma22Bt709UiRelative);
         if (loadingBlocked)
         {
             PublishGraphicsPresentationBlocked(true);

@@ -22,6 +22,9 @@ struct ArmorEncodedDispatch
     }
 };
 
+// Whether a dispatch could run now. A scope that converts only at its exit asks at its entry.
+[[nodiscard]] bool CanDispatchArmorEncodedComposition(
+    ID3D11DeviceContext* context, const ArmorEncodedDispatch& dispatch) noexcept;
 [[nodiscard]] bool DispatchArmorEncodedComposition(
     ID3D11DeviceContext* context, ID3D11DeviceContext1* context1,
     const ArmorEncodedDispatch& dispatch,

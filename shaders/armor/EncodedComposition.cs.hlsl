@@ -15,7 +15,9 @@ cbuffer EncodedCompositionParameters : register(b13)
 {
     uint Encode;
     float PeakUiRelative;
-    uint SharedSrgb;
+    // The image holds shared UI codes, which native armor draws in as they are, so only the
+    // decode direction runs: it limits the peak and encodes again.
+    uint SharedUi;
     uint Reserved;
 };
 
@@ -42,8 +44,7 @@ void main(uint3 id : SV_DispatchThreadID)
     float4 value = Composition[id.xy];
     float3 transformed;
     if (Encode != 0)
-        transformed = SignedGamma(SharedSrgb != 0 ? Fo4HdrDecodeSignedSrgb(value.rgb) :
-            Fo4HdrReducePrimaries(value.rgb), 1.0f / 2.2f);
+        transformed = SignedGamma(Fo4HdrReducePrimaries(value.rgb), 1.0f / 2.2f);
     else
         transformed = Fo4HdrExpandPrimaries(SignedGamma(value.rgb, 2.2f));
     if (Encode == 0 && PeakUiRelative > 0.0f)
@@ -56,7 +57,7 @@ void main(uint3 id : SV_DispatchThreadID)
         const float maximum = max(max(transformed.r, transformed.g), transformed.b);
         transformed *= PeakUiRelative / max(PeakUiRelative, maximum);
     }
-    if (Encode == 0 && SharedSrgb != 0)
+    if (Encode == 0 && SharedUi != 0)
         transformed = Fo4HdrSceneToSharedUi(transformed, 1.0f, 1.0f);
     value.rgb = float3(ContainStorage(transformed.r),
         ContainStorage(transformed.g), ContainStorage(transformed.b));

@@ -4,6 +4,7 @@
 #include "d3d11/ConstantBufferRanges.hpp"
 #include "reference/ShaderReference.hpp"
 #include "FrameTrace.hpp"
+#include "passes/ArmorCompositionPass.hpp"
 #include "FO4Isotope/config/PluginConfiguration.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
 #include <array>
@@ -193,6 +194,13 @@ SharedPresentationContextFixture::~SharedPresentationContextFixture()
 
 
 
+void SharedPresentationContextFixture::ArmorBoundary(const ArmorUiScopeToken& token, bool entering) noexcept
+{
+    if (entering) SharedUiBoundary(token, true);
+    ArmorEncodedBoundary(token, entering);
+    if (!entering) SharedUiBoundary(token, false);
+}
+
 void SharedPresentationContextFixture::CreateHudDraw()
 {
     hudShader = CreatePixelShader(*device.device.Get(), generated::test::kSharedUiSyntheticPs);
@@ -266,8 +274,7 @@ void SharedPresentationContextFixture::CheckEncodedSeed(const Texture& source)
         "Read production shared UI seed");
     const auto values = *static_cast<const std::array<std::uint16_t, 4>*>(mapped.pData);
     device.context->Unmap(source.staging.Get(), 0);
-    const auto encoded = g_armor.armorEncodedActive ? std::pow(0.5, 1.0 / 2.2) :
-        1.055 * std::pow(0.5, 1.0 / 2.4) - 0.055;
+    const auto encoded = std::pow(0.5, 1.0 / 2.2);
     for (UINT channel = 0; channel < 3; ++channel)
         FO4HDR_WARP_CHECK(std::abs(Binary16ToFloat(values[channel]) - encoded) < 0.001);
     FO4HDR_WARP_CHECK(Binary16ToFloat(values[3]) == 1);
@@ -289,7 +296,7 @@ void SharedPresentationContextFixture::CheckFrozenWhitePresentation()
     PrepareScene();
     DrawHud();
     g_activeSettings.uiPaperWhiteNits = 406;
-    PresentEncodedUi(std::pow((0.5 + 0.055) / 1.055, 2.4));
+    PresentEncodedUi(std::pow(0.5, 2.2));
 }
 
 std::array<std::array<std::uint16_t, 4>, kWidth> SharedPresentationContextFixture::ReadPublicPixels()

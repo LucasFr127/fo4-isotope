@@ -241,7 +241,7 @@ void CloseConflictingArmorScope(ID3D11DeviceContext* context)
         ArmorUiScopeToken outer{};
         outer.serial = g_armor.armorEncodedScope;
         ArmorEncodedBoundary(outer, false);
-        if (!g_armor.armorEncodedSharedSrgb) g_armor.armorEncodedFailed = true;
+        if (!g_armor.armorEncodedSharedUi) g_armor.armorEncodedFailed = true;
         if (g_referenceHealthy)
             g_armor.armorEncodedStatus = "Rejected frame: conflicting operation inside armor scope";
     }
@@ -277,7 +277,7 @@ void SelectPixelShader(ID3D11DeviceContext* context, ID3D11PixelShader* shader,
             PipelinePassRequirement::untracked;
         return;
     }
-    if (!g_armor.armorEncodedSharedSrgb) CloseConflictingArmorScope(context);
+    if (!g_armor.armorEncodedSharedUi) CloseConflictingArmorScope(context);
     if (identity.foreign) RecordForeignPass(descriptor->pass);
     record.currentPass = descriptor->pass;
     record.currentPassKnown = true;
@@ -397,7 +397,7 @@ bool CanRedirectPresentation(ID3D11RenderTargetView* view) noexcept
 bool ArmorBridgeEncoded() noexcept
 {
     return g_armor.armorEncodedActive &&
-        g_presentation.presentationProxyDomain == LinearColorDomain::encodedGamma22Bt709UiRelative;
+        g_presentation.presentationProxyDomain == LinearColorDomain::armorGamma22Bt709UiRelative;
 }
 
 bool AcceptPresentationDomain() noexcept

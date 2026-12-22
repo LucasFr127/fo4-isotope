@@ -81,7 +81,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
                     device.context.Get()});
             FO4HDR_WARP_CHECK(SharedUiFrameReady() && SharedUiFrameEncoded());
             FO4HDR_WARP_CHECK(PreparePresentFrame(chain.Get(), true));
-            const auto linear = std::pow((0.5 + 0.055) / 1.055, 2.4);
+            const auto linear = std::pow(0.5, 2.2);
             CheckOutputCode(QuantizeR10Unorm(EncodeSt2084Pq(linear * 203)));
             CompletePresentFrame(true, false);
             input = nullptr;
@@ -96,7 +96,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
         SeedScreenSpace();
         FO4HDR_WARP_CHECK(SharedUiFrameEncoded());
         DrawFlatMenu();
-        PresentEncodedUi(std::pow((0.5 + 0.055) / 1.055, 2.4));
+        PresentEncodedUi(std::pow(0.5, 2.2));
         PrepareScene();
         const auto offscreen = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
             D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
@@ -170,7 +170,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
             PrepareFlatScene(white);
             DrawFlatMenu();
             g_activeSettings.uiPaperWhiteNits = white * 2;
-            PresentEncodedUi(std::pow((0.5 + 0.055) / 1.055, 2.4), white);
+            PresentEncodedUi(std::pow(0.5, 2.2), white);
         }
     }
 
@@ -199,7 +199,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
             PrepareFlatScene();
             SetSharedUiPauseResourcesReady(false);
             DrawHud(true, owner);
-            PresentEncodedUi(std::pow((0.5 + 0.055) / 1.055, 2.4));
+            PresentEncodedUi(std::pow(0.5, 2.2));
         }
     }
 
@@ -260,7 +260,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
         g_scene.temporalSceneReady = false;
         FO4HDR_WARP_CHECK(!SharedUiFrameReady());
         g_scene.temporalSceneReady = true;
-        g_presentation.presentationProxyDomain = LinearColorDomain::encodedSrgbBt709UiRelative;
+        g_presentation.presentationProxyDomain = LinearColorDomain::encodedGamma22Bt709UiRelative;
         FO4HDR_WARP_CHECK(!SharedUiFrameReady());
         g_presentation.presentationProxyDomain = LinearColorDomain::linearBt2020UiRelative;
         ++g_presentation.colorDomainGeneration;
@@ -315,7 +315,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
             device.context->End(query.Get());
             FO4HDR_WARP_CHECK(SharedUiFrameReady());
             FO4HDR_WARP_CHECK(PreparePresentFrame(chain.Get(), true));
-            const auto linearHud = std::pow((0.5 + 0.055) / 1.055, 2.4);
+            const auto linearHud = std::pow(0.5, 2.2);
             CheckOutputCode(QuantizeR10Unorm(EncodeSt2084Pq(linearHud * 203)));
             CompletePresentFrame(true, false);
             PrepareScene();
@@ -356,17 +356,10 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
         FO4HDR_WARP_CHECK(!SharedUiFrameReady());
         g_armor.armorEncodedActive = false;
         FO4HDR_WARP_CHECK(PreparePresentFrame(chain.Get(), true));
-        const auto linear = std::pow((0.5 + 0.055) / 1.055, 2.4);
+        const auto linear = std::pow(0.5, 2.2);
         CheckOutputCode(QuantizeR10Unorm(EncodeSt2084Pq(linear * 203)));
         CompletePresentFrame(true, false);
         FO4HDR_WARP_CHECK(!SharedUiFrameReady());
-    }
-
-    static void ArmorBoundary(const ArmorUiScopeToken& token, bool entering) noexcept
-    {
-        if (entering) SharedUiBoundary(token, true);
-        ArmorEncodedBoundary(token, entering);
-        if (!entering) SharedUiBoundary(token, false);
     }
 
     void CheckUnrelatedArmorWork()
@@ -440,7 +433,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
             DrawHud(write);
             FO4HDR_WARP_CHECK(SharedUiFrameReady() && SharedUiPaperWhite() == 203);
             FO4HDR_WARP_CHECK(PreparePresentFrame(chain.Get(), true));
-            const auto linearHud = write ? std::pow((0.5 + 0.055) / 1.055, 2.4) : 0.5;
+            const auto linearHud = write ? std::pow(0.5, 2.2) : 0.5;
             CheckOutputCode(QuantizeR10Unorm(EncodeSt2084Pq(linearHud * 203)));
             CompletePresentFrame(true, false);
             FO4HDR_WARP_CHECK(!SharedUiFrameReady());
@@ -506,7 +499,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
         FO4HDR_WARP_CHECK(!g_armor.armorEncodedActive && g_armor.armorEncodedFailed);
         FO4HDR_WARP_CHECK(g_referenceHealthy.load() && !SharedUiFrameReady());
         const auto retained = SharedUiEmergencyPresentation();
-        FO4HDR_WARP_CHECK(retained && retained->domain == LinearColorDomain::encodedGamma22Bt709UiRelative);
+        FO4HDR_WARP_CHECK(retained && retained->domain == LinearColorDomain::armorGamma22Bt709UiRelative);
         PresentReadable(std::pow(Binary16ToFloat(encoded[0][0]), 2.2));
         FO4HDR_WARP_CHECK(ReadPublicPixels() == encoded);
         PrepareScene();
@@ -606,9 +599,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
             FO4HDR_WARP_CHECK(SharedUiPaperWhite() == 203);
             g_activeSettings.uiPaperWhiteNits = 406;
             DrawHud(second == ArmorUiOwner::flatMenu || write, second);
-            auto linear = std::pow((0.5 + 0.055) / 1.055, 2.4);
-            if (write && second == ArmorUiOwner::powerArmor) linear = std::pow(0.5, 2.2);
-            PresentEncodedUi(linear);
+            PresentEncodedUi(std::pow(0.5, 2.2));
             CheckFrozenWhitePresentation();
         }
     }
@@ -654,7 +645,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
         }
         FO4HDR_WARP_CHECK(SharedUiFrameReady());
         FO4HDR_WARP_CHECK(PreparePresentFrame(chain.Get(), true));
-        const auto linearMenu = std::pow((0.5 + 0.055) / 1.055, 2.4);
+        const auto linearMenu = std::pow(0.5, 2.2);
         CheckOutputCode(QuantizeR10Unorm(EncodeSt2084Pq(linearMenu * 203)));
         CompletePresentFrame(true, false);
     }
@@ -756,7 +747,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
             FO4HDR_WARP_CHECK(PreparePresentFrame(chain.Get(), true));
             CheckOutputCode(QuantizeR10Unorm(EncodeSt2084Pq(203)));
             const auto foreignCode = QuantizeR10Unorm(EncodeSt2084Pq(
-                std::pow((0.25 + 0.055) / 1.055, 2.4) * 406));
+                std::pow(0.25, 2.2) * 406));
             CheckOutputCode(foreignCode, 1);
             const auto expected = ReadPresentationPixel(output.texture.Get());
             CompletePresentFrame(true, false);
@@ -804,7 +795,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
         }
         else
             PresentEncodedUi(owner == ArmorUiOwner::powerArmor ? std::pow(0.5, 2.2) :
-                std::pow((0.5 + 0.055) / 1.055, 2.4));
+                std::pow(0.5, 2.2));
         PrepareFlatScene();
         const auto offscreen = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
             D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
@@ -846,7 +837,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
         // A pre-seed copy keeps the seed, so the menu composes encoded but stays assumed.
         FO4HDR_WARP_CHECK(SharedUiFrameEncoded() && !SharedUiFrameReady() &&
             SharedUiPresentationForOutput()->assumed);
-        PresentReadable(std::pow((0.5 + 0.055) / 1.055, 2.4));
+        PresentReadable(std::pow(0.5, 2.2));
         PrepareFlatScene();
         BindHud();
         auto* target = alias.Get();
@@ -871,7 +862,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
         }
         FO4HDR_WARP_CHECK(!SharedUiFrameReady());
         FO4HDR_WARP_CHECK(!SharedUiPresentationForOutput());
-        PresentReadable(std::pow((0.5 + 0.055) / 1.055, 2.4));
+        PresentReadable(std::pow(0.5, 2.2));
         CheckFlatWhitePresentation();
     }
 
@@ -912,7 +903,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
         }
         hudConstants = saved;
         PresentEncodedUi(0.5);
-        const auto linearUi = std::pow((0.5 + 0.055) / 1.055, 2.4);
+        const auto linearUi = std::pow(0.5, 2.2);
         CheckOutputCode(QuantizeR10Unorm(EncodeSt2084Pq(linearUi * 203)), 1);
     }
 
@@ -925,10 +916,10 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
             DrawHud(true, owner);
             InvalidateSharedUiPresentation();
             FO4HDR_WARP_CHECK(!SharedUiPresentationForOutput());
-            PresentReadable(std::pow((0.5 + 0.055) / 1.055, 2.4));
+            PresentReadable(std::pow(0.5, 2.2));
             DrawHud(true, owner);
             FO4HDR_WARP_CHECK(!SharedUiFrameReady());
-            PresentReadable(std::pow((0.5 + 0.055) / 1.055, 2.4));
+            PresentReadable(std::pow(0.5, 2.2));
             PrepareScene();
             DrawHud(false, owner);
             device.context->ClearRenderTargetView(proxy.rtv.Get(), white);
@@ -939,14 +930,14 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
             FO4HDR_WARP_CHECK(SharedUiFrameReady());
             ObserveSharedUiDraw({.currentPrimaryRtv = proxy.rtv.Get(), .currentPassKnown = true});
             FO4HDR_WARP_CHECK(!SharedUiFrameReady());
-            PresentReadable(std::pow((0.5 + 0.055) / 1.055, 2.4));
+            PresentReadable(std::pow(0.5, 2.2));
             PrepareScene();
             DrawHud(true, owner);
             FO4HDR_WARP_CHECK(SharedUiFrameReady());
             device.context->CopyResource(proxy.staging.Get(), proxy.texture.Get());
             device.context->CopyResource(proxy.texture.Get(), proxy.staging.Get());
             FO4HDR_WARP_CHECK(!SharedUiFrameReady() && SharedUiPresentationForOutput()->assumed);
-            PresentReadable(std::pow((0.5 + 0.055) / 1.055, 2.4));
+            PresentReadable(std::pow(0.5, 2.2));
         }
     }
 
@@ -988,10 +979,10 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
         if (write && owner == ArmorUiOwner::powerArmor)
         {
             FO4HDR_WARP_CHECK(!SharedUiFrameReady());
-            PresentReadable(std::pow((0.5 + 0.055) / 1.055, 2.4));
+            PresentReadable(std::pow(0.5, 2.2));
         }
         else
-            PresentEncodedUi(std::pow((0.5 + 0.055) / 1.055, 2.4));
+            PresentEncodedUi(std::pow(0.5, 2.2));
     }
 
     void CheckUnrelatedScope()
@@ -1038,7 +1029,7 @@ void VerifySharedUiContext(Device& device)
     fixture.PrepareScene();
     SetSharedUiPauseResourcesReady(false);
     fixture.DrawFlatMenu();
-    fixture.PresentEncodedUi(std::pow((0.5 + 0.055) / 1.055, 2.4));
+    fixture.PresentEncodedUi(std::pow(0.5, 2.2));
     fixture.CheckScreenSpaceLateUi();
     fixture.CheckScreenSpaceAdmission();
     fixture.CheckSceneOnlyPresentation();

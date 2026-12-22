@@ -41,13 +41,9 @@ float3 EvaluateFrameLayers(uint2 pixel)
     sourcePixel = min(sourcePixel, sourceSize - 1u);
     float3 light = FrameSource.Load(int3(sourcePixel, 0)).rgb;
     if (FrameMode == 4u || FrameMode == 5u) light = Fo4HdrBoundSdrSource(light);
-    if (SharedUiEncoded == 1u)
-        light = Fo4HdrExpandPrimaries(Fo4HdrDecodeSignedSrgb(light));
-    else if (SharedUiEncoded == 2u)
+    if (SharedUiEncoded != 0u)
     {
-        const float3 decoded = asfloat((asuint(pow(abs(light), 2.2f)) & 0x7fffffffu) |
-            (asuint(light) & 0x80000000u));
-        light = Fo4HdrExpandPrimaries(decoded);
+        light = Fo4HdrExpandPrimaries(Fo4HdrDecodeSharedUi(light));
         if (ArmorPeakUiRelative > 0.0f)
         {
             const float maximum = max(max(light.r, light.g), light.b);

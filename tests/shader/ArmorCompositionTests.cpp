@@ -2,6 +2,7 @@
 
 #include "ShaderTestSuite.hpp"
 #include "d3d11/GpuHarness.hpp"
+#include "d3d11/PresentationContextFixture.hpp"
 #include <d3d11_1.h>
 #include "reference/ShaderReference.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
@@ -226,29 +227,17 @@ ArmorRgb ArmorOracleGamut(const ArmorRgb& rgb, bool encode)
                   : multiply(xyzToRec2020, multiply(rec709ToXyz, rgb));
 }
 
+double ArmorOracleGamma(double value, bool encode)
+{
+    return std::copysign(std::pow(std::abs(value), encode ? 1.0/2.2 : 2.2), value);
+}
+
 ArmorRgb ArmorOracleTransform(ArmorRgb value, bool encode)
 {
     if (encode) value = ArmorOracleGamut(value, true);
-    for (auto& channel : value)
-        channel = std::copysign(std::pow(std::abs(channel), encode ? 1.0/2.2 : 2.2), channel);
+    for (auto& channel : value) channel = ArmorOracleGamma(channel, encode);
     if (!encode) value = ArmorOracleGamut(value, false);
     return value;
-}
-
-double ArmorOracleSrgb(double value, bool encode)
-{
-    const auto magnitude=std::abs(value);
-    const auto result=encode ? (magnitude<=.0031308 ? magnitude*12.92 :
-        1.055*std::pow(magnitude,1.0/2.4)-.055) :
-        (magnitude<=.04045 ? magnitude/12.92 : std::pow((magnitude+.055)/1.055,2.4));
-    return std::copysign(result,value);
-}
-
-ArmorRgb ArmorOracleSharedCode(const ArmorRgb& linear)
-{
-    auto code=ArmorOracleGamut(linear,true);
-    for (auto& channel:code) channel=ArmorOracleSrgb(channel,true);
-    return code;
 }
 
 struct ArmorEncodedFixture
@@ -514,30 +503,21 @@ struct ArmorEncodedFixture
         return state;
     }
 
-    static void CheckSharedEntry(const Pixels& input, const Pixels& encoded)
+    static ArmorRgb DecodeSharedCode(const Pixel& code)
     {
-        for (std::size_t i=0;i<input.size();++i) {
-            for (std::size_t c=0;c<3;++c) {
-                const auto linear=ArmorOracleSrgb(input[i][c],false);
-                const auto expected=std::copysign(std::pow(std::abs(linear),1.0/2.2),linear);
-                FO4HDR_WARP_CHECK(std::abs(encoded[i][c]-expected)<.0015*std::max(1.0,std::abs(expected)));
-            }
-            FO4HDR_WARP_CHECK(encoded[i][3]==input[i][3]);
-        }
+        return ArmorOracleTransform({code[0],code[1],code[2]},false);
     }
 
     static void CheckSharedExit(const Pixels& native, const Pixels& output, float peak)
     {
         for (std::size_t i=0;i<output.size();++i) {
             const auto linear=LimitedArmorLight(native[i],peak);
-            const auto expected=ArmorOracleSharedCode(linear);
-            ArmorRgb decoded{};
+            const auto expected=ArmorOracleTransform(linear,true);
             for (std::size_t c=0;c<3;++c) {
                 FO4HDR_WARP_CHECK(std::isfinite(output[i][c]));
                 FO4HDR_WARP_CHECK(std::abs(output[i][c]-expected[c])<.002*std::max(1.0,std::abs(expected[c])));
-                decoded[c]=ArmorOracleSrgb(output[i][c],false);
             }
-            decoded=ArmorOracleGamut(decoded,false);
+            const auto decoded=DecodeSharedCode(output[i]);
             for (std::size_t c=0;c<3;++c) {
                 FO4HDR_WARP_CHECK(std::abs(decoded[c]-linear[c])<.006*std::max(1.0,std::abs(linear[c])));
                 FO4HDR_WARP_CHECK(decoded[c]<=peak+.006*peak);
@@ -550,7 +530,7 @@ struct ArmorEncodedFixture
 
     static ArmorRgb LimitedArmorLight(const Pixel& code, float peak)
     {
-        auto linear=ArmorOracleTransform({code[0],code[1],code[2]},false);
+        auto linear=DecodeSharedCode(code);
         const auto scale=peak/std::max(double(peak),std::max({linear[0],linear[1],linear[2]}));
         for (auto& channel:linear) channel*=scale;
         return linear;
@@ -573,9 +553,7 @@ struct ArmorEncodedFixture
     {
         auto legacyInput=SharedBridgeInput();
         for (auto& pixel:legacyInput) {
-            ArmorRgb linear{};
-            for (std::size_t c=0;c<3;++c) linear[c]=ArmorOracleSrgb(pixel[c],false);
-            linear=ArmorOracleGamut(linear,false);
+            const auto linear=DecodeSharedCode(pixel);
             for (std::size_t c=0;c<3;++c) pixel[c]=quantize(linear[c]);
         }
         return legacyInput;
@@ -593,9 +571,9 @@ struct ArmorEncodedFixture
         ArmorRgb error{};
         for (std::size_t c=0;c<3;++c) {
             const auto step=Binary16LargestAdjacentStep(std::abs(code[c]));
-            const auto center=ArmorOracleSrgb(code[c],false);
-            error[c]=std::max(std::abs(ArmorOracleSrgb(code[c]+step,false)-center),
-                std::abs(ArmorOracleSrgb(code[c]-step,false)-center));
+            const auto center=ArmorOracleGamma(code[c],false);
+            error[c]=std::max(std::abs(ArmorOracleGamma(code[c]+step,false)-center),
+                std::abs(ArmorOracleGamma(code[c]-step,false)-center));
         }
         return ArmorOracleGamut(error,false);
     }
@@ -607,16 +585,14 @@ struct ArmorEncodedFixture
             const auto sharedLight=LimitedArmorLight(shared.native[i],shared.peak);
             const auto legacyLight=LimitedArmorLight(legacyNative[i],shared.peak);
             const auto sharedError=SharedStoreError(shared.output[i]);
-            ArmorRgb decoded{};
-            for (std::size_t c=0;c<3;++c) decoded[c]=ArmorOracleSrgb(shared.output[i][c],false);
-            decoded=ArmorOracleGamut(decoded,false);
+            const auto decoded=DecodeSharedCode(shared.output[i]);
             for (std::size_t c=0;c<3;++c) {
                 const auto nativeDelta=sharedLight[c]-legacyLight[c];
                 const auto legacyError=Binary16LargestAdjacentStep(std::abs(legacy[i][c]));
                 const auto floatError=16*std::numeric_limits<float>::epsilon()*
                     std::max({1.0,std::abs(sharedLight[c]),std::abs(legacyLight[c])});
                 // Compare light before nonlinear encoding; an extra FP16 wide-gamut
-                // store can shift near-black sRGB codes through matrix cancellation.
+                // store can shift near-black codes through matrix cancellation.
                 FO4HDR_WARP_CHECK(std::abs(decoded[c]-legacy[i][c]-nativeDelta)<=
                     sharedError[c]+legacyError+floatError);
             }
@@ -637,21 +613,18 @@ struct ArmorEncodedFixture
         CheckSharedLegacyLight(shared,legacy,legacyNative);
     }
 
+    // Native armor draws into the shared codes as they are; the exit limits the peak in light.
     void VerifySharedBridge()
     {
         const auto input=SharedBridgeInput();
-        const auto entry=CreateConstantBuffer(gpu,PeakConstants{1,0,{1,0}});
         for (float peak:{430.0F/203.0F,10.0F}) {
             const auto exit=CreateConstantBuffer(gpu,PeakConstants{0,peak,{1,0}});
             const auto legacyPeak=CreateConstantBuffer(gpu,PeakConstants{0,peak,{0,0}});
-            VerifySharedRoundtrip(entry.Get(),exit.Get(),peak);
+            VerifySharedExit(exit.Get(),peak);
             for (UINT mode=0;mode<3;++mode) {
                 const auto blend=CreateNativeBlend(mode);
                 const auto source=CreateConstantBuffer(gpu,Pixel{needle[0],needle[1],needle[2],.5F});
                 upload(input);
-                FO4HDR_WARP_CHECK(DispatchArmorEncodedComposition(&context,context1.Get(),
-                    {shader.Get(),target.uav.Get(),entry.Get(),width,height}));
-                CheckSharedEntry(input,read());
                 DrawEncoded(source.Get(),blend.Get());
                 const auto native=read();
                 FO4HDR_WARP_CHECK(DispatchArmorEncodedComposition(&context,context1.Get(),
@@ -663,17 +636,13 @@ struct ArmorEncodedFixture
         }
     }
 
-    void VerifySharedRoundtrip(ID3D11Buffer* entry, ID3D11Buffer* exit, float peak)
+    void VerifySharedExit(ID3D11Buffer* exit, float peak)
     {
         const auto input=SharedBridgeInput();
         upload(input);
         FO4HDR_WARP_CHECK(DispatchArmorEncodedComposition(&context,context1.Get(),
-            {shader.Get(),target.uav.Get(),entry,width,height}));
-        const auto encoded=read();
-        CheckSharedEntry(input,encoded);
-        FO4HDR_WARP_CHECK(DispatchArmorEncodedComposition(&context,context1.Get(),
             {shader.Get(),target.uav.Get(),exit,width,height}));
-        CheckSharedExit(encoded,read(),peak);
+        CheckSharedExit(input,read(),peak);
     }
 
     struct NeedleCase
@@ -859,6 +828,29 @@ struct ArmorEncodedFixture
         if (benchmark) Benchmark();
     }
 };
+
+// On an image without a typed UAV the exit of a power-armor scope could not apply the peak limit.
+// Such a scope is refused at its entry, which rejects each frame and disables nothing.
+void VerifyArmorWithoutTypedUav(Device& device)
+{
+    SharedPresentationContextFixture fixture(device);
+    g_presentation.presentationProxyUav.Reset();
+    ResetArmorCompositionResources();
+    EnsureArmorEncodedResources(device.device.Get(), device.context.Get());
+    SetArmorUiBoundaryCallback(SharedPresentationContextFixture::ArmorBoundary);
+    for (unsigned frame = 0; frame < 2; ++frame)
+    {
+        fixture.PrepareScene();
+        fixture.BindHud();
+        {
+            const ArmorUiScope scope({.owner = ArmorUiOwner::powerArmor,
+                .threadId = GetCurrentThreadId(), .postAa = true, .hasRoot = true});
+            FO4HDR_WARP_CHECK(scope.Entered() && !g_armor.armorEncodedActive);
+        }
+        FO4HDR_WARP_CHECK(!g_armor.armorEncodedFailed && !SharedUiFrameReady());
+        fixture.PresentReadable(0.5);
+    }
+}
 
 bool VerifyArmorEncodedComposition(Device& device, bool benchmark)
 {

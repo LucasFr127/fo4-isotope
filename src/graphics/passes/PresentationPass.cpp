@@ -250,11 +250,12 @@ std::uint32_t FrameMode(LinearColorDomain domain) noexcept
     return 3U;
 }
 
+// The game's SDR codes and every encoded UI image share one transfer.
 std::uint32_t SourceEncoding(LinearColorDomain domain) noexcept
 {
-    if (domain == LinearColorDomain::vanillaSdrCodes ||
-        domain == LinearColorDomain::encodedGamma22Bt709UiRelative) return 2U;
-    return domain == LinearColorDomain::encodedSrgbBt709UiRelative ? 1U : 0U;
+    constexpr std::array encoded{LinearColorDomain::vanillaSdrCodes,
+        LinearColorDomain::encodedGamma22Bt709UiRelative, LinearColorDomain::armorGamma22Bt709UiRelative};
+    return std::ranges::find(encoded, domain) != encoded.end() ? 1U : 0U;
 }
 
 ID3D11ShaderResourceView* ReferenceSource(LinearColorDomain domain) noexcept
@@ -300,7 +301,7 @@ bool CurrentSceneMatches(LinearColorDomain requiredDomain) noexcept
 LinearColorDomain ReferenceSceneDomain() noexcept
 {
     if (SharedSdrFrameReady()) return LinearColorDomain::vanillaSdrCodes;
-    if (SharedUiFrameEncoded()) return LinearColorDomain::encodedSrgbBt709UiRelative;
+    if (SharedUiFrameEncoded()) return LinearColorDomain::encodedGamma22Bt709UiRelative;
     return (g_configuration.productionRequested || g_scene.videoSceneReady) ?
         LinearColorDomain::linearBt2020UiRelative :
         LinearColorDomain::linearBt709Relative;
@@ -347,8 +348,8 @@ ID3D11DeviceContext* PrepareGpuPerformanceSample(IDXGISwapChain* swapChain,
 bool PublicPresentationDomainAvailable(LinearColorDomain domain) noexcept
 {
     constexpr std::array domains{LinearColorDomain::linearBt709Relative,
-        LinearColorDomain::linearBt2020UiRelative, LinearColorDomain::encodedSrgbBt709UiRelative,
-        LinearColorDomain::encodedGamma22Bt709UiRelative, LinearColorDomain::vanillaSdrCodes};
+        LinearColorDomain::linearBt2020UiRelative, LinearColorDomain::encodedGamma22Bt709UiRelative,
+        LinearColorDomain::armorGamma22Bt709UiRelative, LinearColorDomain::vanillaSdrCodes};
     return std::ranges::find(domains, domain) != domains.end();
 }
 
@@ -415,7 +416,7 @@ CompositionConstants SdrComposition(const SharedUiPresentation* presentation) no
         .uiPaperWhiteNits = hdr ? presentation->white : 1.0F,
         .sceneReferenceWhiteNits = kDeveloperReferenceNits,
         .displayPeakNits = static_cast<float>(g_activeSettings.displayPeakNits),
-        .sharedUiEncoded = hdr ? 2U : 0U,
+        .sharedUiEncoded = hdr ? 1U : 0U,
         .assumedContent = static_cast<std::uint32_t>(hdr && presentation->assumed),
     };
 }

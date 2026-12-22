@@ -15,7 +15,7 @@ struct ArmorEncodedConstants
 {
     std::uint32_t encode{};
     float peakUiRelative{1.0F};
-    std::uint32_t sharedSrgb{};
+    std::uint32_t sharedUi{};
     std::uint32_t reserved{};
 };
 static_assert(sizeof(ArmorEncodedConstants) == 16);
@@ -32,7 +32,7 @@ struct ArmorCompositionResources
     bool armorEncodedAttempted{};
     bool armorEncodedActive{};
     bool armorEncodedFailed{};
-    bool armorEncodedSharedSrgb{};
+    bool armorEncodedSharedUi{};
     std::uint64_t armorEncodedScope{}, armorEncodedGeneration{}, armorEncodedFrame{};
     std::uint64_t armorEncodedContextGeneration{};
     std::uint32_t armorEncodedThread{};

@@ -82,14 +82,10 @@ struct ArmorEncodedComputeState
 
 } // namespace
 
-[[nodiscard]] bool DispatchArmorEncodedComposition(
-    ID3D11DeviceContext* context, ID3D11DeviceContext1* context1,
-    const ArmorEncodedDispatch& dispatch,
-    ArmorEncodedSetRenderTargets setRenderTargets) noexcept
+[[nodiscard]] bool CanDispatchArmorEncodedComposition(
+    ID3D11DeviceContext* context, const ArmorEncodedDispatch& dispatch) noexcept
 {
-    const auto& [shader, output, constants, width, height] = dispatch;
-    if (!context || !context1) return false;
-    if (!dispatch.Ready()) return false;
+    if (!context || !dispatch.Ready()) return false;
     // Bound UAVs may carry hidden append/counter state. Reject them before
     // mutation rather than approximating their counter or binding restoration.
     ComPtr<ID3D11Device> device;
@@ -103,7 +99,16 @@ struct ArmorEncodedComputeState
     context->OMGetRenderTargetsAndUnorderedAccessViews(0, nullptr, nullptr,
         0, uavCount, uavs.data());
     occupied |= ReleaseArmorUavs(uavs);
-    if (occupied) return false;
+    return !occupied;
+}
+
+[[nodiscard]] bool DispatchArmorEncodedComposition(
+    ID3D11DeviceContext* context, ID3D11DeviceContext1* context1,
+    const ArmorEncodedDispatch& dispatch,
+    ArmorEncodedSetRenderTargets setRenderTargets) noexcept
+{
+    if (!context1 || !CanDispatchArmorEncodedComposition(context, dispatch)) return false;
+    const auto& [shader, output, constants, width, height] = dispatch;
 
     ArmorEncodedComputeState state{context, setRenderTargets};
     context->VSGetShaderResources(0, 128, state.srvs[0].data());

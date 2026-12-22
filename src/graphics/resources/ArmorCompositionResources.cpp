@@ -19,10 +19,10 @@ ArmorCompositionResources g_armor;
         UINT cpuAccess;
         ArmorEncodedConstants values;
     };
-    const auto sharedSrgb = static_cast<std::uint32_t>(g_configuration.productionRequested);
+    const auto sharedUi = static_cast<std::uint32_t>(g_configuration.productionRequested);
     const std::array<BufferConfiguration, 2> configurations{{
-        {D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE, {0, 1.0F, sharedSrgb, 0}},
-        {D3D11_USAGE_IMMUTABLE, 0, {1, 0.0F, sharedSrgb, 0}}
+        {D3D11_USAGE_DYNAMIC, D3D11_CPU_ACCESS_WRITE, {0, 1.0F, sharedUi, 0}},
+        {D3D11_USAGE_IMMUTABLE, 0, {1, 0.0F, sharedUi, 0}}
     }};
     D3D11_BUFFER_DESC description{};
     description.ByteWidth = sizeof(ArmorEncodedConstants);
@@ -53,7 +53,7 @@ void EnsureArmorEncodedResources(ID3D11Device* device, ID3D11DeviceContext* cont
     g_armor.armorEncodedShader = std::move(shader);
     g_armor.armorEncodedContext1 = std::move(context1);
     g_armor.armorEncodedConstants = std::move(buffers);
-    g_armor.armorEncodedSharedSrgb = g_configuration.productionRequested;
+    g_armor.armorEncodedSharedUi = g_configuration.productionRequested;
 }
 
 void ResetArmorCompositionResources() noexcept
@@ -67,7 +67,7 @@ void ResetArmorCompositionResources() noexcept
     g_armor.armorEncodedAttempted = false;
     g_armor.armorEncodedActive = false;
     g_armor.armorEncodedFailed = false;
-    g_armor.armorEncodedSharedSrgb = false;
+    g_armor.armorEncodedSharedUi = false;
     g_armor.armorEncodedStatus = "Waiting for qualified post-AA proxy";
 }
 

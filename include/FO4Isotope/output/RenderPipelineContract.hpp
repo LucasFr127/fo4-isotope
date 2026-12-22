@@ -59,8 +59,10 @@ enum class LinearColorDomain : std::uint8_t
     vanillaSdrCodes,
     linearBt709Relative,
     linearBt2020UiRelative,
-    encodedSrgbBt709UiRelative,
-    encodedGamma22Bt709UiRelative
+    // Signed gamma 2.2 codes: the shared UI image, then the same codes inside a native
+    // power-armor interval, whose peak limit is still to come.
+    encodedGamma22Bt709UiRelative,
+    armorGamma22Bt709UiRelative
 };
 
 struct WideGamutResourceReadiness

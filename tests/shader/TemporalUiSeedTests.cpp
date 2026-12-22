@@ -23,7 +23,7 @@ struct TemporalUiSeedFixture : SharedPresentationContextFixture
     ComPtr<ID3D11Buffer> filter;
     ComPtr<ID3D11SamplerState> sampler;
     // The HUD draw's code, decoded.
-    const double hudLight{std::pow((0.5 + 0.055) / 1.055, 2.4)};
+    const double hudLight{std::pow(0.5, 2.2)};
 
     explicit TemporalUiSeedFixture(Device& source) : SharedPresentationContextFixture(source)
     {

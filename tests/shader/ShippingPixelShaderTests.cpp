@@ -757,9 +757,7 @@ struct TemporalScenario : TemporalVariant
     }
     static double EncodeSharedUi(double light)
     {
-        const auto magnitude = std::abs(light);
-        return std::copysign(magnitude <= 0.0031308 ? 12.92 * magnitude :
-            1.055 * std::pow(magnitude, 1.0 / 2.4) - 0.055, light);
+        return std::copysign(std::pow(std::abs(light), 1.0 / 2.2), light);
     }
     // Into the presented image the program stores what the seed pass would make of its
     // linear store, and the history stays the same.

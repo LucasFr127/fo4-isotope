@@ -145,6 +145,7 @@ void VerifySharedUiFallback(Device& device);
 void VerifyTemporalUiSeed(Device& device);
 void VerifySharedSdrFrame(Device& device);
 void VerifyUiBackdrop(Device& device);
+void VerifyArmorWithoutTypedUav(Device& device);
 
 void VerifyUiRelativeTemporalTransport(TestedToneMapper toneMapper);
 

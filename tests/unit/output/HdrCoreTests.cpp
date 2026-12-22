@@ -364,7 +364,7 @@ void TestWideGamutReadinessAndSdrHandoff()
         LinearColorDomain::linearBt2020UiRelative, true) ==
         SdrHandoffAction::clearBlack);
     FO4HDR_CHECK(DecideSdrHandoff(false, true,
-        LinearColorDomain::encodedSrgbBt709UiRelative, true) ==
+        LinearColorDomain::encodedGamma22Bt709UiRelative, true) ==
         SdrHandoffAction::clearBlack);
     FO4HDR_CHECK(DecideSdrHandoff(false, true,
         LinearColorDomain::unknown, true) ==

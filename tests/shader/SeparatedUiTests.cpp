@@ -25,12 +25,7 @@ struct PublicPresentationInputs
 
 double DecodePublicPresentationChannel(double code, UINT encoding)
 {
-    if (encoding == 2) return std::copysign(std::pow(std::abs(code), 2.2), code);
-    if (encoding == 0) return code;
-    const double magnitude = std::abs(code);
-    const double linear = magnitude <= 0.04045 ? magnitude / 12.92 :
-        std::pow((magnitude + 0.055) / 1.055, 2.4);
-    return std::copysign(linear, code);
+    return encoding == 0 ? code : std::copysign(std::pow(std::abs(code), 2.2), code);
 }
 
 double PublicPresentationSourceChannel(double channel, const CompositionConstants& constants)
@@ -55,7 +50,7 @@ fo4hdr::LinearRgb ExpectedPublicPresentationSource(const Float4& pixel,
         light = fo4hdr::ConvertBt709ToBt2020(light);
     const double maximum = std::max({light.red, light.green, light.blue});
     const double peak = constants.armorPeakUiRelative;
-    if (constants.sharedUiEncoded == 2 && peak > 0.0) {
+    if (constants.sharedUiEncoded != 0 && peak > 0.0) {
         const double scale = peak / std::max(peak, maximum);
         light = {light.red * scale, light.green * scale, light.blue * scale};
     }
@@ -107,6 +102,7 @@ void CheckPublicPresentationPixels(Device& device, const PublicPresentationReadb
 struct PublicSourceMapping
 {
     UINT mode, encoding;
+    float armorPeak{};
 };
 
 void VerifyPublicPresentationMapping(Device& device, const PublicPresentationInputs& test,
@@ -115,7 +111,7 @@ void VerifyPublicPresentationMapping(Device& device, const PublicPresentationInp
     constexpr UINT width = 37, height = 19;
     for (const float white : {120.0F, 280.0F}) {
         const CompositionConstants mapping{width, height, source.mode, white, white, 1000,
-            0, 0, 0, source.encoding, 0, source.encoding == 2 ? 2.5F : 0.0F};
+            0, 0, 0, source.encoding, 0, source.armorPeak};
         const auto constants = CreateConstantBuffer(*device.device.Get(), mapping);
         DrawPresentation(device, {test.shader, constants.Get(),
             {test.scene.srv.Get(), nullptr, nullptr, nullptr},
@@ -136,8 +132,8 @@ void VerifyPublicPresentationPixels(Device& device, const PublicPresentationInpu
         pixels[index] = samples[index % samples.size()];
     device.context->UpdateSubresource(test.scene.texture.Get(), 0, nullptr, pixels.data(), width * sizeof(Float4), 0);
     constexpr std::array mappings{PublicSourceMapping{1, 0}, PublicSourceMapping{3, 0},
-        PublicSourceMapping{3, 1}, PublicSourceMapping{3, 2}, PublicSourceMapping{4, 0},
-        PublicSourceMapping{4, 1}, PublicSourceMapping{4, 2}, PublicSourceMapping{5, 0}};
+        PublicSourceMapping{3, 1}, PublicSourceMapping{3, 1, 2.5F}, PublicSourceMapping{4, 0},
+        PublicSourceMapping{4, 1}, PublicSourceMapping{4, 1, 2.5F}, PublicSourceMapping{5, 0}};
     for (const auto mapping : mappings) VerifyPublicPresentationMapping(device, test, mapping, pixels);
 }
 
@@ -154,7 +150,7 @@ void VerifyPublicSdrContainment(Device& device, const PublicPresentationInputs& 
     }
     device.context->UpdateSubresource(test.scene.texture.Get(), 0, nullptr, pixels.data(), width * sizeof(Float4), 0);
     for (const UINT mode : {4U, 5U}) {
-        for (const UINT encoding : {0U, 1U, 2U}) {
+        for (const UINT encoding : {0U, 1U}) {
             if (mode == 5 && encoding != 0) continue;
             const CompositionConstants mapping{width, height, mode, 203, 203, 1000, 0, 0, 0, encoding};
             const auto constants = CreateConstantBuffer(*device.device.Get(), mapping);
