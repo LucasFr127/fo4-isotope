@@ -2,13 +2,16 @@
 #pragma once
 
 #include "NativeGradeReference.hpp"
+#include <array>
 
 namespace fo4hdr::tests::gpu {
 
-// Color Balance, the range contrasts and Contrast, Density, Saturation and Shadow
-// Saturation by luminance and Split Tone, with the controls left out at their defaults.
+// White Balance, Color Balance, the range contrasts and Contrast, Density, Saturation and
+// Shadow Saturation by luminance and Split Tone, with the controls left out at their defaults.
 struct ImageControlChain
 {
+    // White Balance's matrix, by rows.
+    std::array<NativeGradeRgb, 3> colorAdaptation{{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
     NativeGradeRgb slope{1, 1, 1};
     NativeGradeRgb offset{};
     NativeGradeRgb power{1, 1, 1};

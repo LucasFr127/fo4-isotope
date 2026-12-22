@@ -26,6 +26,7 @@
 #ifndef FO4HDR_IMAGE_CONTROLS_HLSLI
 #define FO4HDR_IMAGE_CONTROLS_HLSLI
 
+#include "../tonemap/OperatorInput.hlsli"
 #include "LiveSettingsConstants.hlsli"
 
 static const float3 kBt709Luma =
@@ -33,8 +34,7 @@ static const float3 kBt709Luma =
 static const float kFo4HdrImagePivot = 0.18f;
 static const float kFo4HdrMaximumFiniteFp16 = 65504.0f;
 static const uint kFo4HdrSaturationPerceptual = 1u;
-// Fo4HdrNeutralImageControls' bits. The color adaptation's, 128, counts only toward all of
-// them: its three dot products cost less than a branch.
+// Fo4HdrNeutralImageControls' bits.
 static const uint kFo4HdrColorBalanceControl = 1u;
 static const uint kFo4HdrShadowsControl = 2u;
 static const uint kFo4HdrHighlightsControl = 4u;
@@ -42,6 +42,7 @@ static const uint kFo4HdrContrastControl = 8u;
 static const uint kFo4HdrDensityControl = 16u;
 static const uint kFo4HdrSaturationControl = 32u;
 static const uint kFo4HdrSplitToneControl = 64u;
+static const uint kFo4HdrColorAdaptationControl = 128u;
 static const uint kFo4HdrAllImageControls = 255u;
 // The Shadows mask in stops of luminance, from 0.18 / 16 to 0.18, the four-stop band of
 // RenoDX's Shadows(); as wide as the Highlights band, it keeps Shadows +100 rising at a
@@ -57,25 +58,12 @@ bool Fo4HdrImageControlChanged(uint control)
     return (Fo4HdrNeutralImageControls & control) == 0u;
 }
 
-float Fo4HdrSanitizeImageChannel(float value)
-{
-    if (value != value)
-    {
-        return 0.0f;
-    }
-    if (abs(value) > kFo4HdrMaximumFiniteFp16)
-    {
-        return value < 0.0f ? 0.0f : kFo4HdrMaximumFiniteFp16;
-    }
-    return max(value, 0.0f);
-}
-
 float3 Fo4HdrSanitizeImage(float3 value)
 {
     return float3(
-        Fo4HdrSanitizeImageChannel(value.r),
-        Fo4HdrSanitizeImageChannel(value.g),
-        Fo4HdrSanitizeImageChannel(value.b));
+        Fo4HdrSanitizeOperatorInput(value.r),
+        Fo4HdrSanitizeOperatorInput(value.g),
+        Fo4HdrSanitizeOperatorInput(value.b));
 }
 
 float3 Fo4HdrScaleLuminance(float3 color, float scale)
@@ -116,6 +104,21 @@ float3 Fo4HdrApplyBlacks(float3 color)
         }
     }
     return result;
+}
+
+// Temperature and Tint as the CPU's one matrix. A channel it leaves below zero would make a
+// bright, saturated blue count as a shadow in the controls after it.
+float3 Fo4HdrApplyColorAdaptation(float3 color)
+{
+#if FO4HDR_SDR_SCENE_CONTROLS
+    // SDR passes the raw scene, where one channel that is not finite would reach all three.
+    // The HDR passes contain theirs before the game's grade.
+    color = Fo4HdrScaleLuminance(color, 1.0f);
+#endif
+    return clamp(float3(
+        dot(Fo4HdrColorAdaptationRow0.xyz, color),
+        dot(Fo4HdrColorAdaptationRow1.xyz, color),
+        dot(Fo4HdrColorAdaptationRow2.xyz, color)), 0.0f, kFo4HdrMaximumFiniteFp16);
 }
 
 // Color Balance: OpenColorIO's no-clamp ASC CDL per channel, slope and offset,
@@ -429,6 +432,10 @@ float3 Fo4HdrApplyImageControls(float3 color)
     }
     else
     {
+        // White balance runs first: after the others, it would leave whatever Saturation,
+        // Color Boost and Density had added to a cast.
+        [branch] if (Fo4HdrImageControlChanged(kFo4HdrColorAdaptationControl))
+            color = Fo4HdrApplyColorAdaptation(color);
         [branch] if (Fo4HdrImageControlChanged(kFo4HdrColorBalanceControl))
             color = Fo4HdrApplyColorBalance(color);
         color = Fo4HdrApplyTonalControls(color);
@@ -441,11 +448,6 @@ float3 Fo4HdrApplyImageControls(float3 color)
             color = Fo4HdrApplySaturation(color);
         [branch] if (Fo4HdrImageControlChanged(kFo4HdrSplitToneControl))
             color = Fo4HdrApplySplitTone(color);
-
-        color = float3(
-            dot(Fo4HdrColorAdaptationRow0.xyz, color),
-            dot(Fo4HdrColorAdaptationRow1.xyz, color),
-            dot(Fo4HdrColorAdaptationRow2.xyz, color));
         controlled = Fo4HdrSanitizeImage(color);
     }
     return controlled;

@@ -388,9 +388,10 @@ struct ImageControlFixture
 
     void CheckAdaptation() const
     {
-        // Adaptation changes luminance, so this distinguishes the required order
-        // (toe first) from a toe accidentally applied to adapted RGB.
-        constexpr Float4 adaptationSource{0.01F, 0.0025F, 0.000625F, 1};
+        // Adaptation changes luminance and Saturation 0 leaves only that, so this distinguishes
+        // the required order (adaptation first) from a Shadows mask, a toe or a gray taken before
+        // it. It takes green below zero, which Shadows must not count in the luminance.
+        constexpr Float4 adaptationSource{0.04F, 0.005F, 0.000625F, 1};
         const auto adaptationPixels = UniformPixels(adaptationSource);
         D3D11_SUBRESOURCE_DATA adaptationData{adaptationPixels.data(), sizeof(adaptationPixels), 0};
         auto adaptationInput = CreateTexture(*device.device.Get(), DXGI_FORMAT_R32G32B32A32_FLOAT,
@@ -402,21 +403,21 @@ struct ImageControlFixture
             ToneMapConstants settings{0, 1000, 203, 203, 1, 203, 0, 0};
             settings.vanillaGradeStrength = 0;
             settings.blacksStrength = blacks;
+            settings.shadowsEv = -1;
             settings.saturation = 0;
             settings.colorAdaptationRow0.red = 2;
+            settings.colorAdaptationRow1.red = -0.5F;
             settings.colorAdaptationRow2.blue = 0.5F;
             const auto constants = CreateConstantBuffer(*device.device.Get(), settings);
             auto *target = controlsOutput.rtv.Get();
             DrawFullscreen(*device.context.Get(), {vertexShader, shader.Get(), lutConstants.Get(), constants.Get(),
                                                    extremeResources.data(), 8, samplers.data(), 8, &target, 1});
-            const auto controlled = ApplyImageControlsOracle(
-                {adaptationSource.red, adaptationSource.green, adaptationSource.blue}, 0, 1, blacks);
+            const auto controlled =
+                ApplyImageControlsOracle({2.0 * adaptationSource.red, 0, 0.5 * adaptationSource.blue}, -1, 1, blacks);
             const double y = controlled[0] * 0.212500006 + controlled[1] * 0.715399981 + controlled[2] * 0.0720999986;
-            for (const auto &pixel : ReadControls()) {
-                FO4HDR_WARP_CHECK(std::abs(pixel[0] - 2 * y) <= 2.0e-7);
-                FO4HDR_WARP_CHECK(std::abs(pixel[1] - y) <= 2.0e-7);
-                FO4HDR_WARP_CHECK(std::abs(pixel[2] - 0.5 * y) <= 2.0e-7);
-            }
+            for (const auto &pixel : ReadControls())
+                for (const double channel : pixel)
+                    FO4HDR_WARP_CHECK(std::abs(channel - y) <= 2.0e-7);
         }
     }
 

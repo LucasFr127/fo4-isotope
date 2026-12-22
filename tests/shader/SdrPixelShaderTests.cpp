@@ -17,6 +17,7 @@
 #include <cmath>
 #include <cstddef>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -38,6 +39,30 @@ constexpr std::array<Float4, kWidth> kSdrScene{{
     {0.25F, 1.5F, 0.0625F, 0.25F},
 }};
 constexpr Float4 kSdrBloom{0.0625F, 0.125F, 0.25F, 1.0F};
+// Scenes with a channel that is not finite, and what the image controls must take it for: zero
+// after the bloom, or FP16's largest value.
+constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
+constexpr float kInfinity = std::numeric_limits<float>::infinity();
+constexpr std::array<Float4, kWidth> kBrokenScene{{
+    {kNan, 1.0F, 0.5F, 1.0F},
+    {1.0F, kNan, 0.5F, 1.0F},
+    {1.0F, 0.5F, kNan, 1.0F},
+    {-kInfinity, 1.0F, 0.5F, 1.0F},
+    {kInfinity, 1.0F, 0.5F, 1.0F},
+    {1.0F, kInfinity, 0.5F, 1.0F},
+    {1.0F, 0.5F, kInfinity, 1.0F},
+    {kNan, kNan, kNan, 1.0F},
+}};
+constexpr std::array<Float4, kWidth> kContainedScene{{
+    {-kSdrBloom.red, 1.0F, 0.5F, 1.0F},
+    {1.0F, -kSdrBloom.green, 0.5F, 1.0F},
+    {1.0F, 0.5F, -kSdrBloom.blue, 1.0F},
+    {-kSdrBloom.red, 1.0F, 0.5F, 1.0F},
+    {65504.0F, 1.0F, 0.5F, 1.0F},
+    {1.0F, 65504.0F, 0.5F, 1.0F},
+    {1.0F, 0.5F, 65504.0F, 1.0F},
+    {-kSdrBloom.red, -kSdrBloom.green, -kSdrBloom.blue, 1.0F},
+}};
 
 // Values exercise every vanilla filter term: saturation, tint, brightness,
 // contrast around the measured exposure, and the B variants' color lerp.
@@ -168,13 +193,16 @@ struct SdrToneMapFixture
         fo4hdr::ProductionToneMapperAlgorithm basecurveAlgorithm{};
         const fo4hdr::DcfTransform* dcf{};
         const fo4hdr::Gt7Transform* gt7{};
+        // The scene the expected value starts from.
+        const std::array<Float4, kWidth>* scene{&kSdrScene};
     };
 
     // GPU filtering of the coefficient table adds subtexel interpolation error, and the base
-    // curve workflows' JzAzBz stage and GT7's ICtCp float rounding.
+    // curve workflows' JzAzBz stage and GT7's ICtCp float rounding, as Saturation does beside a
+    // broken scene's channel at FP16's largest value.
     [[nodiscard]] static double Tolerance(const Case& test) noexcept
     {
-        if (test.gt7 != nullptr) return 1.0e-3;
+        if (test.gt7 != nullptr || test.scene != &kSdrScene) return 1.0e-3;
         return test.lut != nullptr || test.basecurve != nullptr ? 1.0e-3 : 1.0e-4;
     }
 
@@ -203,7 +231,7 @@ struct SdrToneMapFixture
             const auto pixels = ReadPixels(device, output);
             const auto label = std::string(names[variant]) + " " + std::string(test.label);
             for (std::size_t sample = 0; sample < kWidth; ++sample)
-                CheckPixel(pixels[sample], Expected(test, cb2, finalAffine, kSdrScene[sample]),
+                CheckPixel(pixels[sample], Expected(test, cb2, finalAffine, (*test.scene)[sample]),
                     {label, sample, tolerance});
         }
     }
@@ -461,6 +489,23 @@ void VerifySdrToneMapPixelShaders(Device& device, ID3D11VertexShader* vertexShad
     SetImageControlLanes(combined, chain);
     fixture.Run({"combined controls", combined, 0.02F, false, nullptr, nullptr, nullptr, &chain});
     VerifySdrOperatorPixels(fixture, d3d);
+    // Each image control contains a channel of the raw scene that is not finite, White Balance
+    // before it mixes that channel into the other two.
+    fixture.scene = CreatePixelTexture(device, kBrokenScene);
+    const auto brokenChannels = [&](std::string_view label, const ImageControlChain& control) {
+        auto constants = NeutralSdrConstants();
+        // Undoes the exposure, which would move FP16's largest value.
+        constants.sceneExposureMultiplier = 1.002F;
+        SetImageControlLanes(constants, control);
+        fixture.Run({.label = label, .settings = constants, .toeNumerator = 0.02F, .bypass = false,
+            .chain = &control, .scene = &kContainedScene});
+    };
+    brokenChannels("broken channels, white balance", {.colorAdaptation = chain.colorAdaptation});
+    brokenChannels("broken channels, color balance", {.slope = chain.slope});
+    brokenChannels("broken channels, contrast", {.contrastSlope = chain.contrastSlope});
+    brokenChannels("broken channels, saturation", {.saturation = chain.saturation});
+    brokenChannels("broken channels, density", {.densityExponent = chain.densityExponent});
+    brokenChannels("broken channels, split tone", {.splitToneShadowGain = chain.splitToneShadowGain});
 }
 
 [[nodiscard]] Texture3D CreateUniformLut(ID3D11Device& device, Float4 code)

@@ -22,6 +22,29 @@ void ContainChain(NativeGradeRgb &color)
         channel = std::clamp(channel, 0.0, 65504.0);
 }
 
+// Past FP16's largest value, one more scalar brings the largest channel down to it.
+void BoundChain(NativeGradeRgb &color)
+{
+    const double largest = std::max({color[0], color[1], color[2]});
+    if (largest > 65504.0)
+        for (auto &channel : color)
+            channel *= 65504.0 / largest;
+    ContainChain(color);
+}
+
+// White Balance's matrix, contained on both sides as the shaders contain it.
+void ApplyChainWhiteBalance(NativeGradeRgb &color, const ImageControlChain &chain)
+{
+    BoundChain(color);
+    const auto source = color;
+    for (std::size_t channel = 0; channel < 3; ++channel)
+    {
+        const auto &row = chain.colorAdaptation[channel];
+        color[channel] = row[0] * source[0] + row[1] * source[1] + row[2] * source[2];
+    }
+    ContainChain(color);
+}
+
 // Color Balance's CDL, with Power continuing on its tangent above 1.
 void ApplyChainColorBalance(NativeGradeRgb &color, const ImageControlChain &chain)
 {
@@ -41,16 +64,6 @@ void ApplyChainColorBalance(NativeGradeRgb &color, const ImageControlChain &chai
 {
     const double t = std::clamp((stops - 1.0) / 2.0, 0.0, 1.0);
     return 2.0 * (t * t * t - t * t * t * t / 2.0) + std::max(stops - 3.0, 0.0);
-}
-
-// Past FP16's largest value, one more scalar brings the largest channel down to it.
-void BoundChain(NativeGradeRgb &color)
-{
-    const double largest = std::max({color[0], color[1], color[2]});
-    if (largest > 65504.0)
-        for (auto &channel : color)
-            channel *= 65504.0 / largest;
-    ContainChain(color);
 }
 
 [[nodiscard]] bool ChainRanged(const ImageControlChain &chain)
@@ -150,6 +163,8 @@ void ApplyChainSplitTone(NativeGradeRgb &color, const ImageControlChain &chain)
 ImageControlChain CombinedImageControlChain()
 {
     ImageControlChain chain{};
+    // Close to a warm white's; like that one, it takes saturated colors below zero.
+    chain.colorAdaptation = {{{1.0625, 0.25, 0.03125}, {-0.03125, 0.9375, 0.03125}, {-0.015625, -0.0625, 0.625}}};
     chain.slope = {1.25, 1.0, 0.8};
     chain.offset = {0.00390625, 0.0, 0.001953125};
     chain.power = {0.875, 1.125, 1.25};
@@ -170,6 +185,7 @@ ImageControlChain CombinedImageControlChain()
 
 NativeGradeRgb ApplyImageControlChain(NativeGradeRgb color, const ImageControlChain &chain)
 {
+    ApplyChainWhiteBalance(color, chain);
     ApplyChainColorBalance(color, chain);
     ApplyChainContrast(color, chain);
     ApplyChainDensity(color, chain);

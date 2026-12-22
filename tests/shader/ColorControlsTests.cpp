@@ -570,8 +570,8 @@ void CheckPerceptualShadowSaturation(const ColorTarget& target)
     }
 }
 
-// Color Balance, the contrasts, Density, Saturation and Split Tone together match the
-// double model of the shaders' order on each grade pass.
+// White Balance, Color Balance, the contrasts, Density, Saturation and Split Tone together
+// match the double model of the shaders' order on each grade pass.
 void CheckCombinedOrder(const ColorTarget& target, std::string_view pass)
 {
     constexpr std::array<Float4, kWidth> inputs{{
@@ -935,6 +935,42 @@ void CheckSkippedControls(const ColorTarget& target)
     }
 }
 
+// White Balance runs first, so a gray it neutralizes stays gray through the controls that scale
+// luminance or saturation. After them, it would leave whatever they had added to the cast.
+void CheckWhiteBalanceFirst(const ColorTarget& target)
+{
+    // Grays under a light the matrix below takes to white exactly, in FP16 as well.
+    std::array<Float4, kWidth> grays{};
+    for (std::size_t i = 0; i < kWidth; ++i)
+    {
+        const float level = std::exp2(2.0F * static_cast<float>(i) - 8.0F);
+        grays[i] = {0.5F * level, level, 2.0F * level, 1.0F};
+    }
+    auto balanced = std::bit_cast<OperatorConstants>(ImageOnlySettings());
+    balanced.colorAdaptationRow0[0] = 2.0F;
+    balanced.colorAdaptationRow2[2] = 0.5F;
+    // Preserve Color off, so Contrast changes saturation too.
+    balanced.colorBalanceOffset[3] = 1.0F;
+    // The first two tint a gray themselves, and the last replaces the matrix.
+    constexpr auto excluded = kColorBalanceControl | kSplitToneControl | kColorAdaptationControl;
+    for (const auto& [control, apply] : kControlChanges)
+    {
+        if ((control & excluded) != 0U) continue;
+        for (const std::uint32_t method : {0U, 1U})
+        {
+            auto changed = balanced;
+            changed.saturationMethod = method;
+            apply(changed);
+            const auto row = RenderColorRow(target, grays, std::bit_cast<ToneMapConstants>(changed));
+            for (std::size_t i = 0; i < kWidth; ++i)
+            {
+                const double gray = row.actual[i][1];
+                CheckPixelNear({"balanced gray", i}, row.actual[i], {gray, gray, gray}, 1.0e-5);
+            }
+        }
+    }
+}
+
 // The renderer publishes the neutral controls. Blacks, which a pixel tests itself, and the
 // lanes that only shape another control clear no bit.
 void CheckNeutralImageControls()
@@ -983,6 +1019,7 @@ void VerifyColorControls(Device& device, ID3D11VertexShader* vertexShader,
     CheckShapingAloneIsExact(target);
     CheckLargeValues(target);
     CheckSkippedControls(target);
+    CheckWhiteBalanceFirst(target);
     CheckCombinedOrder(target, "combined RGB Ratio");
     CheckSwitchedChains(target, "switched RGB Ratio");
     CheckDensityBeforeSaturation(target);
