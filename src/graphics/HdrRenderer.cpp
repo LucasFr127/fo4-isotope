@@ -24,6 +24,7 @@
 #include <new>
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <utility>
 #include "RendererLifetime.hpp"
 #include "DisplayDiscovery.hpp"
@@ -517,6 +518,8 @@ void ObserveQualifiedSettingsDrawThread() noexcept
 
 namespace {
 bool g_sdrProfileSelected{};
+// The reported peak the last commit rendered Auto with.
+std::optional<double> g_committedReportedPeakNits;
 
 // Neither the Vanilla curve nor the operators that run per pixel has a table.
 [[nodiscard]] bool NeedsOperatorLut(const HdrSettings& settings) noexcept
@@ -536,11 +539,14 @@ OperatorLutTarget ActiveOperatorLutTarget() noexcept
 void InitializeLiveSettings(const PluginConfiguration& configuration) noexcept
 {
     g_activeSettings = static_cast<const HdrSettings&>(configuration);
+    g_committedReportedPeakNits.reset();
     g_sdrProfileSelected = false;
     g_activeDithering = configuration.interfaceSettings.dithering;
     ConnectSettingsMenuRenderer(PresentationSettingsMenuRenderer());
     InitializeSettingsMenu({g_activeSettings, configuration.sdrSettings},
         configuration.interfaceSettings, configuration.developerMode);
+    // The menu's draft keeps the INI's white levels, which on Auto may pass the peak.
+    g_activeSettings = RenderedSettings(g_activeSettings);
     g_settingsGeneration = 1;
     g_desiredSettingsGeneration = 1;
     // Request generations never restart: the process-lifetime worker skips one it already built.
@@ -549,6 +555,13 @@ void InitializeLiveSettings(const PluginConfiguration& configuration) noexcept
     g_lutSubmissionNeeded = false;
     g_lutSubmissionAttempts = 0;
     g_liveSettingsError = false;
+}
+
+HdrSettings RenderedSettings(HdrSettings draft) noexcept
+{
+    draft.displayPeakNits = PeakNitsInUse(draft, UsableReportedPeakNits());
+    LimitWhiteLevelsToPeak(draft, draft.displayPeakNits);
+    return draft;
 }
 
 [[nodiscard]] bool SameOperatorKey(
@@ -620,7 +633,7 @@ void ApplyOperatorKey(
 
 [[nodiscard]] OperatorLutBuildRequest DesiredOperatorLutBuild() noexcept
 {
-    auto request = OperatorLutKeyFor(ReadSettingsDraft(), ActiveOperatorLutTarget());
+    auto request = OperatorLutKeyFor(RenderedSettings(ReadSettingsDraft()), ActiveOperatorLutTarget());
     request.deviceGeneration = g_deviceGeneration;
     request.settingsGeneration = g_desiredSettingsGeneration;
     request.requestGeneration = g_lutRequestGeneration;
@@ -754,6 +767,7 @@ void UpdateDesiredOperator(ID3D11Device* device, ID3D11DeviceContext* context,
 void CommitUiDraft(ID3D11Device* device, ID3D11DeviceContext* context) noexcept
 {
     (void)ConsumeSettingsCommitRequest();
+    g_committedReportedPeakNits = UsableReportedPeakNits();
     // Dithering is global, so it applies even when the profile draft is invalid.
     g_activeDithering = ReadInterfaceSettingsDraft().dithering;
     g_liveSettingsError = false;
@@ -764,7 +778,7 @@ void CommitUiDraft(ID3D11Device* device, ID3D11DeviceContext* context) noexcept
         return;
     }
     ++g_desiredSettingsGeneration;
-    auto desired = ReadSettingsDraft();
+    auto desired = RenderedSettings(ReadSettingsDraft());
     // An operator publishes with its table; the native curve needs none.
     const auto deferOperator =
         !SameOperatorKey(g_activeSettings, desired) && NeedsOperatorLut(desired);
@@ -806,7 +820,7 @@ void SetSdrModeActive(bool active) noexcept
         RetirePendingOperatorLutBuild();
         g_liveSettingsError = false;
         SelectSettingsMenuProfile(active);
-        g_activeSettings = ReadSettingsDraft();
+        g_activeSettings = RenderedSettings(ReadSettingsDraft());
         g_sdrProfileSelected = active;
     }
     g_sdrModeActive.store(active, std::memory_order_release);
@@ -841,7 +855,7 @@ void DeferUnpreparedHdrOperator() noexcept
     if (retained && PreparedOperatorLutMatches(retained->data, key)) return;
     if (retained) ApplyOperatorKey(retained->request, g_activeSettings);
     else g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::sigmoid;
-    if (!PendingOperatorKeyMatches(ReadSettingsDraft())) QueueDesiredOperatorLutBuild();
+    if (!PendingOperatorKeyMatches(RenderedSettings(ReadSettingsDraft()))) QueueDesiredOperatorLutBuild();
 }
 
 namespace {
@@ -884,6 +898,17 @@ bool CanCommitLiveSettings(ID3D11Device* device,
         device != nullptr && context != nullptr;
 }
 
+namespace {
+
+// Another display, or the same one after a change in Windows, moves Auto's peak without an edit.
+[[nodiscard]] bool ReportedPeakMoved() noexcept
+{
+    return ReadSettingsDraft().displayPeakAuto && ReplacementConstantBuffersReady() &&
+        UsableReportedPeakNits() != g_committedReportedPeakNits;
+}
+
+}  // namespace
+
 void CommitLiveSettingsAtEndPresent(ID3D11Device* device,
     ID3D11DeviceContext* context) noexcept
 {
@@ -895,7 +920,7 @@ void CommitLiveSettingsAtEndPresent(ID3D11Device* device,
         return;
     }
     if (g_lutSubmissionNeeded) SubmitPendingOperatorLutBuild();
-    if (SettingsCommitRequested()) CommitUiDraft(device, context);
+    if (SettingsCommitRequested() || ReportedPeakMoved()) CommitUiDraft(device, context);
     CommitCompletedOperatorLut(device, context);
     RefreshWeatherGradeResponses();
 }

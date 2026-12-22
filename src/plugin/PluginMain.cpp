@@ -514,7 +514,7 @@ void ApplyWindowsHdr(fo4hdr::PluginConfigurationResult& configuration, bool dxgi
         "forced_failure={} enabled={} sdr_enabled={} hosted_presentation={} "
         "production_requested={} algorithm={} agx_look={} opendrt_look={} sigmoid_look={} flim_look={} "
         "basecurve_workflow={} basecurve_look={} dcf_look={} "
-        "display_peak_nits={} "
+        "display_peak_auto={} display_peak_nits={} "
         "ui_paper_white_nits={} "
         "exposure_ev={} exposure_multiplier={}",
         diagnosticsConfiguration.valid,
@@ -539,6 +539,7 @@ void ApplyWindowsHdr(fo4hdr::PluginConfigurationResult& configuration, bool dxgi
             diagnosticsConfiguration.value.toneMapperParameters.baseCurve.look)],
         fo4hdr::kDcfLookIds[static_cast<std::size_t>(
             diagnosticsConfiguration.value.toneMapperParameters.dcf.look)],
+        diagnosticsConfiguration.value.displayPeakAuto,
         diagnosticsConfiguration.value.displayPeakNits,
         diagnosticsConfiguration.value.uiPaperWhiteNits,
         diagnosticsConfiguration.value.exposureEv,

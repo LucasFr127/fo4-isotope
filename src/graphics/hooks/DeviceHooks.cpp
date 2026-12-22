@@ -773,8 +773,10 @@ private:
 
     void CreateHdrCandidate()
     {
-        // HDR replacements read the live HDR profile, so the attempt leaves SDR mode first.
+        // HDR replacements read the live HDR profile, so the attempt leaves SDR mode first. On
+        // Auto the display's peak then replaces the one the retained table was built for.
         SetSdrModeActive(false);
+        DeferUnpreparedHdrOperator();
         g_evidence.hdrCreationAttemptCount.fetch_add(1, std::memory_order_relaxed);
         auto modified = *request_.description;
         modified.BufferDesc.Format = DXGI_FORMAT_R10G10B10A2_UNORM;

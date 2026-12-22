@@ -26,6 +26,7 @@ void RunHdrSettingsTests()
     TestWeatherGradeResponse();
     TestSettingsStatus();
     TestSettingsPages();
+    TestOutputPage();
     TestLibreDtLabSettingsPages();
     TestLocalToneMappingPage();
     TestColorProcessingPage();
@@ -56,6 +57,7 @@ void RunHdrSettingsTests()
     TestFlimLookConfiguration();
     TestFlimLookSettings();
     TestLocalToneMappingConfiguration();
+    TestDisplayPeakAuto();
     TestColorProcessingConfiguration();
     TestSettingKeysOwnTheirValues();
     TestRenamedSectionsLoad();

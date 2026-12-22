@@ -235,8 +235,7 @@ void AddHeadroomRows(SettingsPageBuilder& page, const ChoiceEntry<FlimLook>& ent
     headroom.isVisible = [look] { return LookSelected(look); };
     headroom.isEnabled = [look] { return !LookSettings(Draft(), look).hdrHeadroomAuto; };
     headroom.binding.get = [look]() -> dmui::SettingValue {
-        auto& draft = Draft();
-        return FlimHdrHeadroomEv(LookSettings(draft, look), draft.displayPeakNits);
+        return FlimHdrHeadroomEv(LookSettings(Draft(), look), DisplayPeakInUse());
     };
 }
 

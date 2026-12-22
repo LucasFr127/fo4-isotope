@@ -197,8 +197,7 @@ void AddHeadroomRows(SettingsPageBuilder& page)
     headroom.isVisible = cinematic;
     headroom.isEnabled = [] { return !BaseCurve(Draft()).hdrHeadroomAuto; };
     headroom.binding.get = []() -> dmui::SettingValue {
-        auto& draft = Draft();
-        return CinematicHdrHeadroomEv(BaseCurve(draft), draft.displayPeakNits);
+        return CinematicHdrHeadroomEv(BaseCurve(Draft()), DisplayPeakInUse());
     };
 }
 

@@ -99,6 +99,7 @@ SettingsDisplayView UiDisplaySnapshot() noexcept
     result.peakNits = source.description.MaxLuminance;
     result.fullFrameNits = source.description.MaxFullFrameLuminance;
     result.sdrWhiteNits = source.sdrWhiteNits;
+    result.usablePeakNits = UsableReportedPeakNits();
     return result;
 }
 WeatherLutResponseView UiWeatherLutResponseSnapshot() noexcept
@@ -179,7 +180,11 @@ bool SettingsDraftApplied(const HdrSettings& draft) noexcept
     if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return false;
     if (!HdrOperatorActive() && !g_sdrModeActive.load(std::memory_order_acquire))
         return true;
-    return !g_lutPending && SettingsHoldDraft(g_activeSettings, draft);
+    // On Auto the display's peak renders. No INI stores it, so saving never waits for it.
+    auto held = draft;
+    if (draft.displayPeakAuto) held.displayPeakNits = g_activeSettings.displayPeakNits;
+    LimitWhiteLevelsToPeak(held, held.displayPeakNits);
+    return !g_lutPending && SettingsHoldDraft(g_activeSettings, held);
 }
 
 } // namespace

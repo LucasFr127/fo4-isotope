@@ -3,6 +3,7 @@
 
 #include <dxgi1_6.h>
 #include <array>
+#include <optional>
 
 namespace fo4hdr {
 
@@ -18,6 +19,9 @@ struct DisplayCapabilities
 [[nodiscard]] bool RefreshDisplayCapabilities(HWND window) noexcept;
 [[nodiscard]] bool ReferenceDisplayStillEligible() noexcept;
 [[nodiscard]] const DisplayCapabilities& CurrentDisplayCapabilities() noexcept;
+// The peak Auto Peak Brightness uses on the window's HDR10 display, none without a usable
+// report. A minimized window or a failed read names no display and keeps the last one's.
+[[nodiscard]] std::optional<double> UsableReportedPeakNits() noexcept;
 void InvalidateDisplayCapabilities() noexcept;
 void ResetDisplayDiscovery() noexcept;
 [[nodiscard]] HMONITOR ActiveDisplayMonitor() noexcept;

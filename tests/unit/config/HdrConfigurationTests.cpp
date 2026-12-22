@@ -1048,13 +1048,18 @@ void TestConfigurationRepairEntries()
     FO4HDR_CHECK(listed(dropped, "Output", "ThirdParty", "kept"));
 }
 
-// Menu & HUD White and Video White above the peak come down to it.
+// Menu & HUD White and Video White above a manual peak come down to it. On Auto the stored peak
+// may not be the one that renders, so they stay.
 void TestConfigurationWhiteLevelsAtPeak()
 {
     auto text = EveryDefaultKey();
     Replace(text, "DisplayPeakNits=1000", "DisplayPeakNits=400");
     Replace(text, "UiPaperWhiteNits=203", "UiPaperWhiteNits=500");
     Replace(text, "VideoWhiteNits=203", "VideoWhiteNits=450");
+    const auto automatic = ParsePluginConfiguration(text);
+    FO4HDR_CHECK(automatic.value.uiPaperWhiteNits == 500.0 && automatic.value.videoWhiteNits == 450.0);
+    FO4HDR_CHECK(RepairCount(automatic, clamped) == 0);
+    Replace(text, "DisplayPeakAuto=1", "DisplayPeakAuto=0");
     const auto parsed = ParsePluginConfiguration(text);
     FO4HDR_CHECK(parsed.value.uiPaperWhiteNits == 400.0 && parsed.value.videoWhiteNits == 400.0);
     FO4HDR_CHECK(RepairCount(parsed, clamped) == 2);

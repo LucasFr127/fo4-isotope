@@ -13,6 +13,7 @@
 #include <array>
 #include <cstdint>
 #include <cstddef>
+#include <optional>
 #include <string_view>
 
 namespace fo4hdr {
@@ -816,6 +817,8 @@ struct HdrSettings
         ProductionToneMapperAlgorithm::gt7};
     ToneMapperParameters toneMapperParameters{};
     double displayPeakNits{1000.0};
+    // On, the peak the display reports renders in place of displayPeakNits.
+    bool displayPeakAuto{true};
     double uiPaperWhiteNits{kDefaultUiPaperWhiteNits};
     double videoWhiteNits{kDefaultVideoWhiteNits};
     double exposureEv{kDefaultProductionSceneExposureEv};
@@ -1079,8 +1082,14 @@ struct HdrSettingsMath
 // A neutral SDR pass reproduces vanilla, so its original shader draws.
 [[nodiscard]] bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept;
 [[nodiscard]] bool SdrGradeControlsNeutral(const HdrSettings& settings) noexcept;
-// Lowers Menu & HUD White and Video White to Peak Brightness where they exceed it.
-void LimitWhiteLevelsToPeak(HdrSettings& settings) noexcept;
+// Lowers Menu & HUD White and Video White to this peak where they exceed it.
+void LimitWhiteLevelsToPeak(HdrSettings& settings, double peakNits) noexcept;
+// The peak Auto takes from what an HDR10 display reports, rounded and within the supported
+// range. None for a value that is no brightness, or for 1,499 nits over a full frame of 799,
+// which Windows fills in for a panel that sends no luminance data.
+[[nodiscard]] std::optional<double> UsableDisplayPeakNits(double peakNits, double fullFrameNits) noexcept;
+// Peak Brightness as it renders: the display's peak on Auto, while it has a usable one.
+[[nodiscard]] double PeakNitsInUse(const HdrSettings& settings, std::optional<double> usablePeakNits) noexcept;
 
 // Both persisted creative profiles; Interface settings stay shared.
 struct HdrSettingsProfiles

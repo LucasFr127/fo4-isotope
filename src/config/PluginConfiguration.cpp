@@ -34,6 +34,7 @@ enum class SettingField : std::size_t
     traceRenderPipeline,
     developerHdr10Reference,
     forceHdrSwapChainFailure,
+    displayPeakAuto,
     displayPeakNits,
     uiPaperWhiteNits,
     algorithm,
@@ -316,6 +317,7 @@ constexpr SettingKey kSettingKeys[]{
     {"General", "SdrEnabled", SettingField::sdrEnabled, SettingProfile::global},
     {"General", "HostedPresentation", SettingField::hostedPresentation, SettingProfile::global},
     {"General", "DeveloperMode", SettingField::developerMode, SettingProfile::global},
+    {"Output", "DisplayPeakAuto", SettingField::displayPeakAuto, SettingProfile::hdr},
     {"Output", "DisplayPeakNits", SettingField::displayPeakNits, SettingProfile::hdr},
     {"Output", "UiPaperWhiteNits", SettingField::uiPaperWhiteNits, SettingProfile::hdr},
     {"Output", "VideoWhiteNits", SettingField::videoWhiteNits, SettingProfile::hdr},
@@ -1459,14 +1461,13 @@ bool* BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
     if (auto* profile = ProfileBooleanTarget(parsed, key)) return profile;
     struct Target { SettingField key; bool* value; };
     const Target targets[]{
-        {SettingField::enabled, &parsed.enabled},
-        {SettingField::developerMode, &parsed.developerMode},
+        {SettingField::enabled, &parsed.enabled}, {SettingField::hostedPresentation, &parsed.hostedPresentation},
+        {SettingField::developerMode, &parsed.developerMode}, {SettingField::displayPeakAuto, &parsed.displayPeakAuto},
         {SettingField::traceRenderPipeline, &parsed.traceRenderPipeline},
         {SettingField::measurePerformance, &parsed.measurePerformance},
         {SettingField::developerHdr10Reference, &parsed.developerHdr10Reference},
         {SettingField::forceHdrSwapChainFailure, &parsed.forceHdrSwapChainFailure},
-        {SettingField::sdrEnabled, &parsed.sdrEnabled}, {SettingField::dithering, &parsed.interfaceSettings.dithering},
-        {SettingField::hostedPresentation, &parsed.hostedPresentation}};
+        {SettingField::sdrEnabled, &parsed.sdrEnabled}, {SettingField::dithering, &parsed.interfaceSettings.dithering}};
     const auto found = std::ranges::find(targets, key, &Target::key);
     return found == std::end(targets) ? nullptr : found->value;
 }
@@ -1794,8 +1795,11 @@ public:
             if (HasSdrTwin(key.profile)) ResolveKey(stored, key, true);
         }
         if (keysAtDefault_ >= kFullFileKeysAtDefault) UpdateReleasedDefaults(stored);
-        KeepMaximumsAboveMinimums(stored, false);
-        KeepMaximumsAboveMinimums(stored, true);
+        for (const bool sdr : {false, true}) KeepMaximumsAboveMinimums(stored, sdr);
+        // Releases before Auto stored only the peak, so one stored without Auto was chosen by
+        // hand. Their default of 1000 nits reads the same chosen or not, and takes Auto.
+        if (ini_.GetValue("Output", "DisplayPeakAuto", nullptr) == nullptr)
+            stored.displayPeakAuto = stored.displayPeakNits == defaults_.displayPeakNits;
         KeepWhiteLevelsAtPeak(stored);
         for (const bool sdr : {false, true}) FollowBasecurveWorkflow(Profile(stored, sdr));
         RecordDroppedEntries();
@@ -1897,17 +1901,17 @@ private:
         }
     }
 
-    // Menu & HUD White and Video White must not exceed Peak Brightness.
+    // Menu & HUD White and Video White must not exceed Peak Brightness. On Auto the renderer
+    // holds them to the display's peak, which no INI knows.
     void KeepWhiteLevelsAtPeak(PluginConfiguration& stored)
     {
-        auto& output = Profile(stored, false);
         struct White { double& nits; std::string_view key; };
-        for (const auto& [nits, key] : {White{output.uiPaperWhiteNits, "UiPaperWhiteNits"},
-                 White{output.videoWhiteNits, "VideoWhiteNits"}})
+        for (const auto& [nits, key] : {White{stored.uiPaperWhiteNits, "UiPaperWhiteNits"},
+                 White{stored.videoWhiteNits, "VideoWhiteNits"}})
         {
-            if (nits <= output.displayPeakNits) continue;
+            if (stored.displayPeakAuto || nits <= stored.displayPeakNits) continue;
             Record(ConfigurationRepairKind::clamped, "Output", key, FormatNumber(nits, true));
-            nits = output.displayPeakNits;
+            nits = stored.displayPeakNits;
         }
     }
 
@@ -2018,6 +2022,8 @@ std::string RenderPluginConfiguration(const PluginConfiguration& stored, bool ev
 {
     auto values = stored;  // the field accessors return mutable references
     auto defaults = StoredDefaults();
+    // Reading takes a chosen peak without its switch as Auto off, so off needs no key there.
+    defaults.displayPeakAuto = values.displayPeakNits == defaults.displayPeakNits;
     CSimpleIniA ini;
     ini.SetUnicode(true);
     ini.SetSpaces(false);

@@ -738,14 +738,12 @@ void TestColorAdaptationMath()
 void TestWhiteLevelsAtPeak()
 {
     HdrSettings settings{};
-    settings.displayPeakNits = 400.0;
     settings.uiPaperWhiteNits = 500.0;
     settings.videoWhiteNits = 450.0;
-    LimitWhiteLevelsToPeak(settings);
+    LimitWhiteLevelsToPeak(settings, 400.0);
     FO4HDR_CHECK(settings.uiPaperWhiteNits == 400.0 && settings.videoWhiteNits == 400.0);
-    settings.displayPeakNits = 1000.0;
     settings.uiPaperWhiteNits = 80.0;
-    LimitWhiteLevelsToPeak(settings);
+    LimitWhiteLevelsToPeak(settings, 1000.0);
     FO4HDR_CHECK(settings.uiPaperWhiteNits == 80.0 && settings.videoWhiteNits == 400.0);
 }
 

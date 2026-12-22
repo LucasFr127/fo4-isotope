@@ -40,6 +40,9 @@ bool RequiresOperatorLut(std::uint32_t mode) noexcept;
 void ObserveQualifiedSettingsDrawThread() noexcept;
 bool HdrPathRequested() noexcept;
 void InitializeLiveSettings(const PluginConfiguration&) noexcept;
+// A draft as the window's display shows it: on Auto at the peak that display reports, with
+// both white levels at or under the peak.
+[[nodiscard]] HdrSettings RenderedSettings(HdrSettings draft) noexcept;
 // Latches SDR mode and selects the live profile it renders.
 void SetSdrModeActive(bool active) noexcept;
 // The HDR operators have no native curve, so an operator without its retained

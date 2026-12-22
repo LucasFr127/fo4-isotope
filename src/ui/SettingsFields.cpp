@@ -108,10 +108,17 @@ SettingsFrame& CurrentSettingsFrame() noexcept { return g_frame; }
 
 StatusList ColorSettingsMessages() noexcept { return {ColorSettingsStatus(*g_frame.view)}; }
 
+double DisplayPeakInUse() noexcept
+{
+    return PeakNitsInUse(*g_frame.draft, g_frame.view->display.usablePeakNits);
+}
+
 void RequestSettingsCommit() noexcept
 {
-    // Every edit publishes here, so a white slider stops at the peak.
-    if (g_frame.draft != nullptr) LimitWhiteLevelsToPeak(*g_frame.draft);
+    // Every edit publishes here, so lowering Peak Brightness takes the white levels along. On
+    // Auto only the renderer lowers them: the settings stay for a brighter display.
+    auto* draft = g_frame.draft;
+    if (draft != nullptr && !draft->displayPeakAuto) LimitWhiteLevelsToPeak(*draft, draft->displayPeakNits);
     if (g_frame.commitRequested != nullptr) *g_frame.commitRequested = true;
 }
 

@@ -960,6 +960,7 @@ HdrSettings DefaultSdrSettings() noexcept
     HdrSettings settings{};
     settings.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
     settings.toneMapperParameters = kDefaultSdrToneMapperParameters;
+    settings.displayPeakAuto = false;
     settings.localToneMapping.highlightThresholdEv = 1.6;
     settings.weatherGradeResponse.enabled = false;
     settings.bloomStrengthPercent = 100.0;
@@ -999,10 +1000,23 @@ bool SdrGradeControlsNeutral(const HdrSettings& settings) noexcept
     return std::ranges::find(neutral, false) == neutral.end();
 }
 
-void LimitWhiteLevelsToPeak(HdrSettings& settings) noexcept
+void LimitWhiteLevelsToPeak(HdrSettings& settings, double peakNits) noexcept
 {
-    settings.uiPaperWhiteNits = std::min(settings.uiPaperWhiteNits, settings.displayPeakNits);
-    settings.videoWhiteNits = std::min(settings.videoWhiteNits, settings.displayPeakNits);
+    settings.uiPaperWhiteNits = std::min(settings.uiPaperWhiteNits, peakNits);
+    settings.videoWhiteNits = std::min(settings.videoWhiteNits, peakNits);
+}
+
+std::optional<double> UsableDisplayPeakNits(double peakNits, double fullFrameNits) noexcept
+{
+    const bool brightness = std::isfinite(peakNits) && peakNits > 0.0;
+    const bool filledIn = std::round(peakNits) == 1499.0 && std::round(fullFrameNits) == 799.0;
+    if (!brightness || filledIn) return std::nullopt;
+    return std::clamp(std::round(peakNits), kMinimumDisplayPeakNits, kMaximumDisplayPeakNits);
+}
+
+double PeakNitsInUse(const HdrSettings& settings, std::optional<double> usablePeakNits) noexcept
+{
+    return settings.displayPeakAuto ? usablePeakNits.value_or(settings.displayPeakNits) : settings.displayPeakNits;
 }
 
 }  // namespace fo4hdr

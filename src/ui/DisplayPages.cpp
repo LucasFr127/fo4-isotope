@@ -94,20 +94,45 @@ void AddPresentation(SettingsPageBuilder& page)
 // rows are hidden.
 [[nodiscard]] bool OwnsWhiteLevels() noexcept { return !View().hostedHdr; }
 
+// Auto has nothing to follow on a display that reports no usable peak. With HDR off in Windows
+// the display reports none that counts, so the note waits for HDR.
+[[nodiscard]] std::optional<dmui::FieldFeedback> AutoPeakFeedback()
+{
+    const auto& view = View();
+    const bool hdrShown = view.hdrActive || view.hostedHdr;
+    if (!Draft().displayPeakAuto || !hdrShown) return std::nullopt;
+    if (!view.display.known || view.display.usablePeakNits) return std::nullopt;
+    return dmui::FieldFeedback{FeedbackSeverity(StatusSeverity::warning),
+        "Your display reports no peak brightness. Turn this off to set it yourself."};
+}
+
+// A white level stops at the peak in use. On Auto the row shows what renders, and until it is
+// edited the setting keeps a higher level for a brighter display.
+void AddWhiteLevel(SettingsPageBuilder& page, const FieldText& text, double HdrSettings::* nits)
+{
+    auto& row = page.Number(text, kWhiteRange, [nits](HdrSettings& settings) -> double& { return settings.*nits; });
+    row.isVisible = OwnsWhiteLevels;
+    row.binding = dmui::BindSetting([nits] { return std::min(Draft().*nits, DisplayPeakInUse()); },
+        [nits](double shown) { return Draft().*nits = std::min(shown, DisplayPeakInUse()); });
+}
+
 void AddBrightness(SettingsPageBuilder& page)
 {
     page.Group("brightness", "Brightness", "sun");
-    (void)page.Number({"display-peak", "Peak Brightness",
+    page.Toggle({"display-peak-auto", "Auto Peak Brightness",
+        "Uses the peak brightness your display reports to Windows."},
+        [](HdrSettings& settings) -> bool& { return settings.displayPeakAuto; })
+        .resolveFeedback = AutoPeakFeedback;
+    auto& peak = page.Number({"display-peak", "Peak Brightness",
         "The brightest level highlights can reach. Match your display's HDR peak."},
         {kMinimumDisplayPeakNits, kMaximumDisplayPeakNits, "%.0f nits"},
         [](HdrSettings& settings) -> double& { return settings.displayPeakNits; });
-    page.Number({"ui-white", "Menu & HUD White",
-        "Brightness of white in menus, the HUD and loading screens."}, kWhiteRange,
-        [](HdrSettings& settings) -> double& { return settings.uiPaperWhiteNits; })
-        .isVisible = OwnsWhiteLevels;
-    page.Number({"video-white", "Video White", "Brightness of white in videos."}, kWhiteRange,
-        [](HdrSettings& settings) -> double& { return settings.videoWhiteNits; })
-        .isVisible = OwnsWhiteLevels;
+    peak.isEnabled = [] { return !Draft().displayPeakAuto; };
+    peak.binding.get = []() -> dmui::SettingValue { return DisplayPeakInUse(); };
+    AddWhiteLevel(page, {"ui-white", "Menu & HUD White",
+        "Brightness of white in menus, the HUD and loading screens."}, &HdrSettings::uiPaperWhiteNits);
+    AddWhiteLevel(page, {"video-white", "Video White", "Brightness of white in videos."},
+        &HdrSettings::videoWhiteNits);
     page.Value({"host-paper-white", "Host Paper White",
         "Community Shaders' Paper White. It sets the brightness of menus, the HUD and loading "
         "screens."},
@@ -153,14 +178,13 @@ void AddInfo(SettingsPageBuilder& page)
         reported(&SettingsDisplayView::sdrWhiteNits)).isVisible = [] { return View().display.known; };
     page.Action({"use-reported-peak", "Use Reported Peak",
         "Sets Peak Brightness to the reported peak, within the supported range."}, "Use", [] {
-            Draft().displayPeakNits = std::clamp(std::round(static_cast<double>(View().display.peakNits)),
-                kMinimumDisplayPeakNits, kMaximumDisplayPeakNits);
+            Draft().displayPeakNits = View().display.usablePeakNits.value_or(Draft().displayPeakNits);
             RequestSettingsCommit();
-        }, known(&SettingsDisplayView::peakNits));
+        }, [] { return View().display.usablePeakNits && !Draft().displayPeakAuto; });
     page.Action({"use-windows-sdr-white", "Use Windows SDR White",
         "Sets Menu & HUD White to the Windows SDR white, within the supported range."}, "Use", [] {
             Draft().uiPaperWhiteNits = std::clamp(static_cast<double>(View().display.sdrWhiteNits),
-                kMinimumUiPaperWhiteNits, kMaximumUiPaperWhiteNits);
+                kMinimumUiPaperWhiteNits, std::min(kMaximumUiPaperWhiteNits, DisplayPeakInUse()));
             RequestSettingsCommit();
         }, [sdrWhiteKnown = known(&SettingsDisplayView::sdrWhiteNits)] {
             return sdrWhiteKnown() && OwnsWhiteLevels();
@@ -698,7 +722,7 @@ void AddSpektrafilmRow(SettingsPageBuilder& page, const SpektrafilmRow& row)
 [[nodiscard]] dmui::SettingValue HeadroomInUse()
 {
     const auto& draft = Draft();
-    return SpektrafilmHdrHeadroomEv(draft.toneMapperParameters.spektrafilm, draft.displayPeakNits);
+    return SpektrafilmHdrHeadroomEv(draft.toneMapperParameters.spektrafilm, DisplayPeakInUse());
 }
 
 // SpektraLab's HDR Peak Brightness, in the operator's settings group: HDR only,
@@ -1147,6 +1171,8 @@ void BuildOutputPage(SettingsPageBuilder& page)
     if (page.Sdr()) return;
     AddBrightness(page);
     AddInfo(page);
+    // The row Auto greys skips the host's Reset all, so reset it here.
+    page.AlsoOnReset([peak = page.Defaults().displayPeakNits] { Draft().displayPeakNits = peak; });
 }
 
 // The switch's own note gives Community Shaders' live state, so Status holds only the

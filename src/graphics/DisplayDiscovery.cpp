@@ -2,6 +2,7 @@
 
 #include "DisplayDiscovery.hpp"
 
+#include "FO4Isotope/config/HdrSettings.hpp"
 #include "FO4Isotope/graphics/HdrRenderer.hpp"
 
 #include <wrl/client.h>
@@ -22,6 +23,7 @@ ComPtr<IDXGIFactory1> g_displayFactory;
 HMONITOR g_displayDiscoveryMonitor{};
 ULONGLONG g_displayRetryAfter{};
 const DisplayCapabilities* g_displayOverride{};
+std::optional<double> g_usableReportedPeakNits;
 
 [[nodiscard]] constexpr std::uint64_t DisplayIntersectionArea(
     RECT window, RECT display) noexcept
@@ -274,6 +276,16 @@ const DisplayCapabilities& CurrentDisplayCapabilities() noexcept
     return g_displayOverride != nullptr ? *g_displayOverride : g_displayCapabilities;
 }
 
+std::optional<double> UsableReportedPeakNits() noexcept
+{
+    const auto& capabilities = CurrentDisplayCapabilities();
+    const auto& description = capabilities.description;
+    if (capabilities.known && description.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020)
+        g_usableReportedPeakNits =
+            UsableDisplayPeakNits(description.MaxLuminance, description.MaxFullFrameLuminance);
+    return g_usableReportedPeakNits;
+}
+
 void InvalidateDisplayCapabilities() noexcept
 {
     g_displayCapabilities = {};
@@ -286,6 +298,7 @@ void ResetDisplayDiscovery() noexcept
     g_displayCapabilities = {};
     g_displayDiscoveryMonitor = nullptr;
     g_displayRetryAfter = 0;
+    g_usableReportedPeakNits.reset();
     g_activeDisplayHdrState.store(-1, std::memory_order_release);
 }
 

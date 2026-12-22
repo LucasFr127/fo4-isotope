@@ -41,6 +41,8 @@ struct SettingsFrame
 [[nodiscard]] SettingsFrame& CurrentSettingsFrame() noexcept;
 // Requests a commit at the end of Present.
 void RequestSettingsCommit() noexcept;
+// Peak Brightness as the draft renders: on Auto, the display's own.
+[[nodiscard]] double DisplayPeakInUse() noexcept;
 
 template <class Value>
 using SettingField = std::function<Value&(HdrSettings&)>;

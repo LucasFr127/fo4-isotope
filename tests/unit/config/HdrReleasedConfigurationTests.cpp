@@ -67,7 +67,7 @@ void CheckChangedReleasedFiles()
     const auto changed = ParsePluginConfiguration(ReadText("tests/unit/config/FO4Isotope-1.3.2.ini") +
         "[Output]\r\nDisplayPeakNits=1400\r\n[ToneMapper]\r\nAlgorithm=AgX\r\n[SdrGT7]\r\nShoulderStart=0.3\r\n");
     FO4HDR_CHECK(changed.repairs.counts == Repairs(kRenamedIn132, kUpdatedIn13x - 2));
-    FO4HDR_CHECK(changed.value.displayPeakNits == 1400.0);
+    FO4HDR_CHECK(changed.value.displayPeakNits == 1400.0 && !changed.value.displayPeakAuto);
     FO4HDR_CHECK(changed.value.productionAlgorithm == ProductionToneMapperAlgorithm::agX);
     FO4HDR_CHECK(changed.value.sdrSettings.toneMapperParameters.gt7ShoulderStart == 0.3);
     FO4HDR_CHECK(HasIniLine(IniSection(changed.text, "Output"), "DisplayPeakNits=1400"));

@@ -12,6 +12,7 @@
 #include <d3d11.h>
 #include <array>
 #include <cstdint>
+#include <optional>
 
 namespace fo4hdr {
 
@@ -53,6 +54,8 @@ struct SettingsDisplayView
     std::array<wchar_t, 64> friendlyName{};
     std::array<wchar_t, 32> deviceName{};
     float peakNits{}, fullFrameNits{}, sdrWhiteNits{};
+    // What Auto Peak Brightness renders with, none while the display reports no usable peak.
+    std::optional<double> usablePeakNits{};
 };
 
 struct SettingsPipboyObservation

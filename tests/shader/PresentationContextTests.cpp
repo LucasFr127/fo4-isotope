@@ -1092,6 +1092,7 @@ void VerifyPresentationContext(Device& device)
     CheckSdrReplacements(native);
     VerifySdrOperatorPresentation(native);
     VerifySkyDomeContext(native);
+    VerifyAutoPeak(native);
     VerifyArmorWithoutTypedUav(native);
     for (const bool productionDisabled : {false, true})
         for (const bool empty : {false, true})
