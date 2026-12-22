@@ -325,8 +325,13 @@ void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noex
     context->CSSetConstantBuffers(0, 1, &constants);
     auto* game = inputs.constants.Get();
     ConstantBufferRangeSlot(context1, ConstantBufferStage::compute, 2).Set(&game, &inputs.first, &inputs.count);
-    DispatchFusion(context, inputs);
     auto& resources = g_localToneMapping;
+    // The guide gathers the tags at s0, which the guards above do not restore.
+    ComPtr<ID3D11SamplerState> gameSampler;
+    context->CSGetSamplers(0, 1, &gameSampler);
+    context->CSSetSamplers(0, 1, resources.sampler.GetAddressOf());
+    DispatchFusion(context, inputs);
+    context->CSSetSamplers(0, 1, gameSampler.GetAddressOf());
     resources.measured = true;
     resources.reachFollows = true;
     resources.measuredCounter = now;

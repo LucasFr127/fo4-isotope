@@ -89,19 +89,19 @@ cbuffer Fallout4ImageSpaceConstants : register(b2)
 // Multiplies the exposed scene by the pixel's local gain. Where the stage did not run the
 // coefficients read zero and the colour is left exactly as it was. They hold one texel per
 // guide block, and the blocks overhang a scene the block does not divide, so the pixel is
-// placed in blocks rather than across the texture. The block is the whole number of pixels
-// ceil(scene / blocks), which holds for any scene larger than the block squared. It is found
-// in integers: a GPU may divide floats through a reciprocal, which puts 1440 / 480 a hair
-// above 3, and the ceiling then takes a block too many.
+// placed in blocks rather than across the texture. The block is square, so the widths alone
+// give its side, the whole number of pixels ceil(scene / blocks), which holds for any scene
+// wider than the block squared. It is found in integers: a GPU may divide floats through a
+// reciprocal, which puts 1440 / 480 a hair above 3, and the ceiling then takes a block too
+// many.
 void Fo4HdrApplyLocalToneMapping(inout float3 color, float2 pixel, float3 scene, float exposure)
 {
     uint sceneWidth, sceneHeight, blocksWide, blocksHigh;
     FO4HDR_SCENE_IMAGE.GetDimensions(sceneWidth, sceneHeight);
     Fo4HdrLocalToneMapping.GetDimensions(blocksWide, blocksHigh);
-    const uint2 blocks = uint2(blocksWide, blocksHigh);
-    const uint2 block = (uint2(sceneWidth, sceneHeight) + blocks - 1u) / blocks;
+    const uint block = (sceneWidth + blocksWide - 1u) / blocksWide;
     const float2 coefficients = Fo4HdrLocalToneMapping.SampleLevel(
-        Fo4HdrLocalToneMappingSampler, pixel / float2(block * blocks), 0.0f);
+        Fo4HdrLocalToneMappingSampler, pixel / float2(block * uint2(blocksWide, blocksHigh)), 0.0f);
     [branch]
     if (any(coefficients != 0.0f))
         color *= Fo4HdrLocalToneMappingPixelGain(coefficients,

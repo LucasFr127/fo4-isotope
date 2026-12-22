@@ -164,6 +164,7 @@ constexpr std::array<std::span<const std::byte>, fo4hdr::kLocalToneMappingMaximu
 struct FusionShaders
 {
     ComPtr<ID3D11ComputeShader> prepare, downsample, blend, laplacian, laplacianShare, gain, fit, measure;
+    ComPtr<ID3D11SamplerState> tagSampler;
 
     explicit FusionShaders(ID3D11Device& device, UINT block = 4) :
         prepare(CreatePrepareShader(device, block)),
@@ -173,7 +174,8 @@ struct FusionShaders
         laplacianShare(CreateShader(device, generated::kLocalToneMappingLaplacianShareCs)),
         gain(CreateShader(device, generated::kLocalToneMappingGainCs)),
         fit(CreateShader(device, generated::kLocalToneMappingCoefficientsCs)),
-        measure(CreateShader(device, generated::kLocalToneMappingMeasureCs))
+        measure(CreateShader(device, generated::kLocalToneMappingMeasureCs)),
+        tagSampler(CreateClampPointSampler(device))
     {
     }
 };
@@ -211,6 +213,7 @@ void RunFusion(ID3D11DeviceContext& context, const FusionShaders& shaders, Fusio
 {
     context.CSSetConstantBuffers(0, 1, &inputs.constants);
     context.CSSetConstantBuffers(2, 1, &inputs.imageSpace);
+    context.CSSetSamplers(0, 1, shaders.tagSampler.GetAddressOf());
     const auto depth = LocalToneMappingBlendDepth(inputs.regionalContrastPercent);
     const auto levels = static_cast<std::size_t>(depth.levels);
     const auto& exposures = images.exposures;
@@ -277,7 +280,8 @@ struct PixelRect
 
 constexpr PixelRect kWindow{160, 20, 236, 100};
 constexpr PixelRect kLamp{40, 140, 44, 144};
-constexpr PixelRect kTaggedPatch{100, 120, 116, 136};
+// On no guide block's edges, so some blocks hold tagged and untagged pixels together.
+constexpr PixelRect kTaggedPatch{101, 122, 118, 137};
 constexpr UINT kRampTop = 170;
 
 [[nodiscard]] float SyntheticValue(UINT x, UINT y)
@@ -602,6 +606,72 @@ void VerifyLocalToneMappingBlocks(Device& device)
         FO4HDR_WARP_CHECK(LargestChange(AtReach(base, settings, reach).logGain.values, frame.logGain.values) > 0.1);
         reach = MeasuredReach(base, regional, &game);
         CheckBrackets(context, images, reach);
+    }
+}
+
+// A tag mask and the scene the model reads with it.
+struct TagMask
+{
+    Texture texture;
+    std::vector<LocalToneMappingInputPixel> reference;
+};
+
+// The scene's tags at half its size, each pixel taking the tag of the texel over it.
+[[nodiscard]] TagMask CreateHalfTagMask(ID3D11Device& device, const SyntheticScene& scene)
+{
+    constexpr UINT kHalfWidth = kSceneWidth / 2;
+    std::vector<std::uint32_t> tags(static_cast<std::size_t>(kHalfWidth) * (kSceneHeight / 2));
+    TagMask mask{{}, scene.reference};
+    for (std::size_t index = 0; index < mask.reference.size(); ++index)
+    {
+        const auto x = index % kSceneWidth / 2;
+        const auto y = index / kSceneWidth / 2;
+        const auto source = y * 2 * kSceneWidth + x * 2;
+        tags[y * kHalfWidth + x] = scene.tags[source];
+        mask.reference[index].tag = scene.reference[source].tag;
+    }
+    const D3D11_SUBRESOURCE_DATA data{tags.data(), kHalfWidth * sizeof(std::uint32_t), 0};
+    mask.texture = CreateSizedTexture(device,
+        {kHalfWidth, kSceneHeight / 2, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_BIND_SHADER_RESOURCE, &data});
+    return mask;
+}
+
+void CheckTagMaskBase(ID3D11DeviceContext& context, const FusionImages& images, const TagMask& mask, UINT block)
+{
+    const auto expected = LocalToneMappingBase(
+        {mask.reference, {kSceneWidth, kSceneHeight}, static_cast<int>(block)}, GameExposure(1.25F));
+    const auto base = ReadPlane(context, images.base, images.sizes[0]);
+    FO4HDR_WARP_CHECK(base.size() == expected.values.size());
+    Worst error{"base per tag read (relative)", 1.0e-5};
+    for (std::size_t index = 0; index < base.size(); ++index)
+    {
+        const double scale = std::max(expected.values[index], 1.0e-6);
+        error.Add(base[index] / scale, expected.values[index] / scale);
+    }
+    FO4HDR_WARP_CHECK(error.Within());
+}
+
+// The tags read four at a time from a block side of 4 up, where an odd side leaves the last
+// reads half outside the block, and one by one from a mask of another size than the scene:
+// each base matches the model.
+void VerifyLocalToneMappingTags(Device& device)
+{
+    auto& gpu = *device.device.Get();
+    auto& context = *device.context.Get();
+    const auto scene = MakeSyntheticScene();
+    const auto textures = CreateSceneTextures(gpu, scene);
+    const std::array masks{TagMask{textures.tag, scene.reference}, CreateHalfTagMask(gpu, scene)};
+    const auto constants = CreatePassConstants(gpu, CpuSettings{}, 1.25F);
+    for (const UINT block : {4U, 5U, 6U, 7U, 8U})
+    {
+        const FusionShaders shaders(gpu, block);
+        auto images = CreateFusionImages(gpu, kSceneWidth, kSceneHeight, block);
+        for (const auto& mask : masks)
+        {
+            RunFusion(context, shaders, images, {textures.scene.srv.Get(), textures.exposure.srv.Get(),
+                mask.texture.srv.Get(), textures.imageSpace.Get(), constants.Get()});
+            CheckTagMaskBase(context, images, mask, block);
+        }
     }
 }
 
@@ -1067,6 +1137,7 @@ void VerifyLocalToneMapping(Device& device)
     VerifyLocalToneMappingModel();
     VerifyLocalToneMappingPasses(device);
     VerifyLocalToneMappingBlocks(device);
+    VerifyLocalToneMappingTags(device);
     VerifyLocalToneMappingBrackets(device);
     VerifyLocalToneMappingCeiling(device);
     VerifyLocalToneMappingGameKey(device);

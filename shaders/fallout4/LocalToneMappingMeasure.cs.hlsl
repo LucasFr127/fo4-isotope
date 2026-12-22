@@ -21,6 +21,10 @@ RWTexture2D<float> Fo4HdrBrackets : register(u0);
 // The tone map's 1x1 measured luminance, as the guide pass reads it.
 Texture2D<float4> Fo4HdrMeasuredExposure : register(t2);
 
+// The bins read together, and the tiles a row at a time: a loop of single reads waits out the
+// latency of each, which is nearly all this pass costs.
+static const uint kBatch = 16u;
+
 // Stops under a grey, or 0 when they are not a positive finite number.
 float StopsUnder(float stops)
 {
@@ -54,29 +58,39 @@ float MeasureShadowReach(float midGrey)
     uint weights = 0u;
     float sum = 0.0f;
     [loop]
-    for (uint bin = 0u; bin < Fo4HdrLocalToneMappingBins; ++bin)
+    for (uint first = 0u; first < Fo4HdrLocalToneMappingBins; first += kBatch)
     {
-        total += Fo4HdrStatistics.Load(int3(bin, 0, 0));
-        const uint weight = Fo4HdrStatistics.Load(int3(bin, 1, 0));
-        weights += weight;
-        sum += float(weight) *
-            exp2(Fo4HdrLocalToneMappingBinLow + (float(bin) + 0.5f) * Fo4HdrLocalToneMappingBinWidth);
+        [unroll]
+        for (uint offset = 0u; offset < kBatch; ++offset)
+        {
+            const uint bin = first + offset;
+            total += Fo4HdrStatistics.Load(int3(bin, 0, 0));
+            const uint weight = Fo4HdrStatistics.Load(int3(bin, 1, 0));
+            weights += weight;
+            sum += float(weight) *
+                exp2(Fo4HdrLocalToneMappingBinLow + (float(bin) + 0.5f) * Fo4HdrLocalToneMappingBinWidth);
+        }
     }
     // The darkest share's upper edge, interpolated within its bin.
     const float target = Fo4HdrLocalToneMappingDarkShare * float(total);
     float dark = Fo4HdrLocalToneMappingBinLow + float(Fo4HdrLocalToneMappingBins) * Fo4HdrLocalToneMappingBinWidth;
     float below = 0.0f;
+    bool found = false;
     [loop]
-    for (uint index = 0u; index < Fo4HdrLocalToneMappingBins; ++index)
+    for (uint start = 0u; start < Fo4HdrLocalToneMappingBins && !found; start += kBatch)
     {
-        const float count = float(Fo4HdrStatistics.Load(int3(index, 0, 0)));
-        if (count > 0.0f && below + count >= target)
+        [unroll]
+        for (uint offset = 0u; offset < kBatch; ++offset)
         {
-            dark = Fo4HdrLocalToneMappingBinLow +
-                (float(index) + (target - below) / count) * Fo4HdrLocalToneMappingBinWidth;
-            break;
+            const uint bin = start + offset;
+            const float count = float(Fo4HdrStatistics.Load(int3(bin, 0, 0)));
+            const bool edge = !found && count > 0.0f && below + count >= target;
+            if (edge)
+                dark = Fo4HdrLocalToneMappingBinLow +
+                    (float(bin) + (target - below) / count) * Fo4HdrLocalToneMappingBinWidth;
+            found = found || edge;
+            below += count;
         }
-        below += count;
     }
     const float reach =
         clamp(-Fo4HdrLocalToneMappingShadowThresholdEv - dark, 0.0f, Fo4HdrLocalToneMappingShadowExposureEv);
@@ -85,20 +99,19 @@ float MeasureShadowReach(float midGrey)
 }
 
 // The largest highlight reach round a tile, each less the cap over the cone's radius.
-float MeasureHighlightReach(int2 tile, int2 size, float midGrey)
+float MeasureHighlightReach(int2 tile, float midGrey)
 {
     const float cap = Fo4HdrLocalToneMappingHighlightExposureEv;
     float reach = 0.0f;
     [loop]
     for (int dy = -Fo4HdrLocalToneMappingReachTiles; dy <= Fo4HdrLocalToneMappingReachTiles; ++dy)
     {
-        [loop]
+        [unroll]
         for (int dx = -Fo4HdrLocalToneMappingReachTiles; dx <= Fo4HdrLocalToneMappingReachTiles; ++dx)
         {
-            const int2 other = tile + int2(dx, dy);
-            if (any(other < 0) || any(other >= size))
-                continue;
-            const float own = clamp(Fo4HdrLocalToneMappingStops(asfloat(Fo4HdrTiles.Load(int3(other, 0))), midGrey) -
+            // Load returns 0 past the tiles, which reaches nothing.
+            const int3 other = int3(tile + int2(dx, dy), 0);
+            const float own = clamp(Fo4HdrLocalToneMappingStops(asfloat(Fo4HdrTiles.Load(other)), midGrey) -
                 Fo4HdrLocalToneMappingHighlightThresholdEv, 0.0f, cap);
             reach = max(reach, own - cap * length(float2(dx, dy)) / float(Fo4HdrLocalToneMappingReachTiles));
         }
@@ -111,7 +124,6 @@ void main(uint3 id : SV_DispatchThreadID)
 {
     uint width, height;
     Fo4HdrBrackets.GetDimensions(width, height);
-    const int2 tiles = int2(width, height - 1u);
     const bool shadow = id.x == 0u && id.y == height - 1u;
     if (!shadow && (id.x >= width || id.y >= height - 1u))
         return;
@@ -121,7 +133,7 @@ void main(uint3 id : SV_DispatchThreadID)
     if (shadow)
         measured = MeasureShadowReach(midGrey);
     else
-        measured = MeasureHighlightReach(int2(id.xy), tiles, midGrey);
+        measured = MeasureHighlightReach(int2(id.xy), midGrey);
     // Weighted rather than interpolated, so a blend of 1 takes the measurement exactly.
     Fo4HdrBrackets[id.xy] = Fo4HdrBrackets[id.xy] * (1.0f - Fo4HdrLocalToneMappingReachBlend) +
         measured * Fo4HdrLocalToneMappingReachBlend;

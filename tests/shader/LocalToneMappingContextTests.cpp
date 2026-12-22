@@ -220,7 +220,7 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
     }
 
     // The game's own state in every slot the stage borrows: t10 and s4, and compute's
-    // shader inputs, outputs and constants, with a D3D11.1 range at b2.
+    // shader inputs, sampler, outputs and constants, with a D3D11.1 range at b2.
     void BindSentinels()
     {
         auto* view = sentinel.srv.Get();
@@ -230,6 +230,7 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
         // Every compute input the passes bind: t0 to t3.
         const std::array<ID3D11ShaderResourceView*, 4> views{view, view, view, view};
         device.context->CSSetShaderResources(0, static_cast<UINT>(views.size()), views.data());
+        device.context->CSSetSamplers(0, 1, &sampler);
         auto* constants = computeConstants.Get();
         device.context->CSSetConstantBuffers(0, 1, &constants);
         auto* range = computeRange.Get();
@@ -248,6 +249,9 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
         std::array<ID3D11ShaderResourceView*, 4> computeViews{};
         device.context->CSGetShaderResources(0, static_cast<UINT>(computeViews.size()), computeViews.data());
         FO4HDR_WARP_CHECK(ReleaseAndMatch(computeViews, sentinel.srv.Get()));
+        ComPtr<ID3D11SamplerState> computeSampler;
+        device.context->CSGetSamplers(0, 1, &computeSampler);
+        FO4HDR_WARP_CHECK(computeSampler.Get() == sentinelSampler.Get());
         ComPtr<ID3D11Buffer> constants, range;
         UINT first{};
         UINT count{};

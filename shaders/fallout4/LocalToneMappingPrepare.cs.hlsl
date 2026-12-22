@@ -17,6 +17,7 @@
 #ifndef FO4HDR_LOCAL_TONE_MAPPING_BLOCK
 #define FO4HDR_LOCAL_TONE_MAPPING_BLOCK 4
 #endif
+static const uint kBlockPixels = FO4HDR_LOCAL_TONE_MAPPING_BLOCK * FO4HDR_LOCAL_TONE_MAPPING_BLOCK;
 
 Texture2D<float4> Fo4HdrScene : register(t0);
 Texture2D<float4> Fo4HdrMeasuredExposure : register(t1);
@@ -24,6 +25,8 @@ Texture2D<float4> Fo4HdrSceneTag : register(t2);
 // The highlight reach of each tile of base texels, then one more row whose first texel
 // holds the frame's shadow reach.
 Texture2D<float> Fo4HdrBrackets : register(t3);
+// Clamps, as the single tag reads do; read from a block side of 4 up.
+SamplerState Fo4HdrTagSampler : register(s0);
 RWTexture2D<float> Fo4HdrBaseLuminance : register(u0);
 RWTexture2D<float4> Fo4HdrExposures : register(u1);
 RWTexture2D<float4> Fo4HdrWeights : register(u2);
@@ -39,6 +42,48 @@ float GameExposure()
     return Fo4HdrLocalToneMappingFinite(exposure) && exposure > 0.0f ? exposure : 0.0f;
 }
 
+// The tags of a block's pixels, row by row. Four tags a gather take nearly half off the pass
+// at a block side of 4 on an RTX 5060 Laptop GPU; under it, single reads are as fast or
+// faster. A gather lines up only with tags the size of the scene.
+void BlockTags(uint2 first, uint2 size, uint2 tagSize, out float tags[kBlockPixels])
+{
+#if FO4HDR_LOCAL_TONE_MAPPING_BLOCK >= 4
+    [branch]
+    if (all(tagSize == size))
+    {
+        [unroll]
+        for (uint y = 0u; y < FO4HDR_LOCAL_TONE_MAPPING_BLOCK; y += 2u)
+        {
+            [unroll]
+            for (uint x = 0u; x < FO4HDR_LOCAL_TONE_MAPPING_BLOCK; x += 2u)
+            {
+                // At the corner four pixels share, in row order.
+                const float4 four = Fo4HdrSceneTag.GatherAlpha(
+                    Fo4HdrTagSampler, (float2(first + uint2(x, y)) + 1.0f) / float2(size)).wzxy;
+                [unroll]
+                for (uint part = 0u; part < 4u; ++part)
+                {
+                    const uint2 pixel = uint2(x, y) + uint2(part % 2u, part / 2u);
+                    // An odd side leaves the last gathers half outside the block.
+                    if (all(pixel < FO4HDR_LOCAL_TONE_MAPPING_BLOCK))
+                        tags[pixel.y * FO4HDR_LOCAL_TONE_MAPPING_BLOCK + pixel.x] = four[part];
+                }
+            }
+        }
+    }
+    else
+#endif
+    {
+        [unroll]
+        for (uint index = 0u; index < kBlockPixels; ++index)
+        {
+            const uint2 pixel =
+                first + uint2(index % FO4HDR_LOCAL_TONE_MAPPING_BLOCK, index / FO4HDR_LOCAL_TONE_MAPPING_BLOCK);
+            tags[index] = Fo4HdrSceneTag.Load(int3(min(pixel * tagSize / size, tagSize - 1u), 0)).w;
+        }
+    }
+}
+
 // The guide of the block of pixels at a base texel. Every scene and tag read is issued
 // before any is used, with selects in place of branches: a tag read that waited on its scene
 // read made the pass several times slower on high-latency GPUs. Pixels past the drawn
@@ -48,6 +93,9 @@ float BlockBase(uint2 texel)
     uint width, height, tagWidth, tagHeight;
     Fo4HdrScene.GetDimensions(width, height);
     Fo4HdrSceneTag.GetDimensions(tagWidth, tagHeight);
+    const uint2 first = texel * FO4HDR_LOCAL_TONE_MAPPING_BLOCK;
+    float tags[kBlockPixels];
+    BlockTags(first, uint2(width, height), uint2(tagWidth, tagHeight), tags);
     float sum = 0.0f;
     float taggedSum = 0.0f;
     float count = 0.0f;
@@ -58,11 +106,9 @@ float BlockBase(uint2 texel)
         [unroll]
         for (uint dx = 0u; dx < FO4HDR_LOCAL_TONE_MAPPING_BLOCK; ++dx)
         {
-            const uint2 pixel = texel * FO4HDR_LOCAL_TONE_MAPPING_BLOCK + uint2(dx, dy);
-            const uint2 tagPixel = min(pixel * uint2(tagWidth, tagHeight) / uint2(width, height),
-                uint2(tagWidth, tagHeight) - 1u);
+            const uint2 pixel = first + uint2(dx, dy);
             const float luminance = Fo4HdrLocalToneMappingLuminance(Fo4HdrScene.Load(int3(pixel, 0)).rgb);
-            const bool tagged = Fo4HdrLocalToneMappingTagged(Fo4HdrSceneTag.Load(int3(tagPixel, 0)).w);
+            const bool tagged = Fo4HdrLocalToneMappingTagged(tags[dy * FO4HDR_LOCAL_TONE_MAPPING_BLOCK + dx]);
             const bool counted =
                 all(pixel < Fo4HdrLocalToneMappingRegion) && Fo4HdrLocalToneMappingFinite(luminance);
             const float value = counted ? max(luminance, 0.0f) : 0.0f;
