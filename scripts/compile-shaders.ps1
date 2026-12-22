@@ -277,16 +277,13 @@ function Assert-ShaderReflection {
         $reflectionText -match '(?m)^\s*dcl_resource_\S+.*\bt8\b') {
         throw "Reflection for $($specification.Name) declares forbidden resource t8."
     }
-    # GradeTransfer.hlsli's precise weight sum is 9 instructions. An unrelated later line of
-    # a pass can make FXC mark nearly the whole pass precise behind it, which keeps it from
-    # fusing or reordering any of it. A value select on `x <= 0` did; the same select
-    # written as the test `x > 0` did not.
-    $preciseInstructions = [regex]::Matches($reflectionText, '\[precise').Count
-    if (-not (Test-ShaderSpecificationTestOnly $specification) -and $preciseInstructions -gt 9) {
+    # One `precise` value can make FXC mark nearly a whole pass precise behind an unrelated
+    # later line, which keeps it from fusing or reordering any of it.
+    if (-not (Test-ShaderSpecificationTestOnly $specification) -and $reflectionText -match '\[precise') {
         throw (
-            "Reflection for $($specification.Name) marks $preciseInstructions instructions " +
-            "precise; a shipping shader may mark 9. Find the changed line that spreads " +
-            "the mark and write it in an equivalent form."
+            "Reflection for $($specification.Name) marks an instruction precise, which no " +
+            "shipping shader may. Give FXC nothing to fold instead, such as an integer step " +
+            "on a float's exponent."
         )
     }
 

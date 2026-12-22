@@ -54,16 +54,15 @@ void Fo4HdrResolveVanillaGradeRemoval(float4 nativeWeights,
     // to zero. The exact power-of-two scale puts maxima >= 1 near 2^64 while
     // preserving every contribution large enough to affect an FP32 sum.
     const uint maximumExponent = (asuint(maximum) >> 23u) & 0xffu;
-    const float normalizationScale = maximum >= 1.0f
-        ? asfloat((318u - maximumExponent) << 23u) : 1.0f;
-    // These three values compile to 9 precise instructions. An unrelated later line of the
-    // pass, such as a value select on `x <= 0`, can make FXC mark nearly every instruction
-    // of the pass precise behind them, which keeps it from fusing or reordering any of it.
-    // scripts/compile-shaders.ps1 rejects a shipping shader that marks more than these 9.
-    precise float4 scaled = nativeWeights * normalizationScale;
-    precise float sum = dot(scaled, float4(1.0f, 1.0f, 1.0f, 1.0f));
+    const int shift = maximum >= 1.0f ? 191 - (int)maximumExponent : 0;
+    // The scale is added to the exponents, a step FXC cannot fold into the division below. A
+    // multiply would need `precise`, which FXC can spread over nearly the whole pass. A weight
+    // the shift takes under the normal range becomes 0.
+    const float4 scaled = asfloat(int4(magnitudes >> 23u) > max(-shift, 0) ?
+        magnitudes + (uint)(shift << 23) : 0u);
+    const float sum = dot(scaled, float4(1.0f, 1.0f, 1.0f, 1.0f));
     if (!(sum > 0.0f)) return;
-    precise float4 normalized = scaled / sum;
+    const float4 normalized = scaled / sum;
     luminanceRemoval = dot(normalized, profileLuminanceRemoval);
     colorRemoval = dot(normalized, profileColorRemoval);
 }

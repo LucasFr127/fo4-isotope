@@ -8,8 +8,6 @@
 // Modified by FO4Isotope on 2026-12-13: while Preserve Color is on, Ottosson's gamut clip
 // (OklabGamutClip.hlsli) in place of st_gamut_compress and
 // st_output_gamut_protect, which run while it is off.
-// Modified by FO4Isotope on 2026-12-20: the chromatic boost's mid-tone weight tests
-// `stops > 0` where upstream tests `log_rel <= 0`, for the same values.
 // The CommonLib exceptions do not apply to this file.
 #ifndef FO4ISOTOPE_DCF_HLSLI
 #define FO4ISOTOPE_DCF_HLSLI
@@ -349,9 +347,7 @@ float3 Fo4HdrDcfBoostChroma(float3 rgb, float sceneY, float boost)
     const float level = Fo4HdrDcfLevel(rgb, luma);
     const float spare = 1.0f - min(level > 0.0f ? span / level : 0.0f, 1.0f);
     const float stops = log2(max(sceneY / 0.18f, 1e-10f));
-    // Tested as `stops > 0`: behind a select on `x <= 0`, FXC marks nearly every instruction
-    // of a pass that holds GradeTransfer.hlsli's precise weight sum as precise.
-    const float midtones = stops > 0.0f ? 1.328f * exp(-(stops * stops) / (2.0f * 1.85f * 1.85f)) - 0.328f : 1.0f;
+    const float midtones = stops <= 0.0f ? 1.0f : 1.328f * exp(-(stops * stops) / (2.0f * 1.85f * 1.85f)) - 0.328f;
     float hue = 0.0f;
     if (span > 0.0f)
     {

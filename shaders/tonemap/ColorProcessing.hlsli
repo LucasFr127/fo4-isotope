@@ -60,19 +60,15 @@ float3 Fo4HdrApplyColorProcessing(
     // and keeps it live across the body, which more than doubles the pass's register count
     // and slows most operators, table ones included.
     float3 result = 0.0f;
-    float3 gray = 0.0f;
     [branch] if (mapColor)
         result = Fo4HdrApplyOperator(operatorLut, operatorSampler, sceneLinear, productionMode,
             shaperAngleGain, shaperBias, displayPeakNits, shaperParameters, sigmoid, flim,
             basecurve, dcf, gt7);
-    // The gray keeps a branch of its own: called inside the block below, it makes FXC mark
-    // nearly all of CreativeGradeLutHosted precise.
-    [branch] if (usable)
-        gray = Fo4HdrApplyOperator(operatorLut, operatorSampler, level, productionMode,
-            shaperAngleGain, shaperBias, displayPeakNits, shaperParameters, sigmoid, flim,
-            basecurve, dcf, gt7);
     [branch] if (usable)
     {
+        const float3 gray = Fo4HdrApplyOperator(operatorLut, operatorSampler, level, productionMode,
+            shaperAngleGain, shaperBias, displayPeakNits, shaperParameters, sigmoid, flim,
+            basecurve, dcf, gt7);
         float3 mapped;
         [branch] if (colorProcessing.method == 1u)
             mapped = Fo4HdrColorProcessingMaxRgb(color, gray, displayPeakNits, colorProcessing);
