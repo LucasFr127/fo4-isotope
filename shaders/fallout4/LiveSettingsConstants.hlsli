@@ -139,11 +139,12 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
 
     // c214: Distance Blur Strength less 100%, as a fraction; 0 keeps the game's blend. Then
     // the image controls at their neutral values, one bit each, worked out on the CPU
-    // (NeutralImageControls in src/graphics/OperatorConstants.hpp), and Gamut Expansion, 0 to 1.
+    // (NeutralImageControls in src/graphics/OperatorConstants.hpp), Gamut Expansion, 0 to 1, and
+    // the game's 0.2 thin-line threshold in TAA2's codes for the display peak.
     float Fo4HdrDistanceBlurChange;
     uint Fo4HdrNeutralImageControls;
     float Fo4HdrGamutExpansion;
-    float Fo4HdrDistanceBlurReserved;
+    float Fo4HdrThinLineThreshold;
 
     // c215-c217: GT7's per-pixel constants while it is the operator.
     Fo4HdrGt7Constants Fo4HdrGt7;

@@ -3,6 +3,7 @@
 #include "GpuHarness.hpp"
 #include "OperatorConstants.hpp"
 #include "FO4Isotope/config/HdrSettings.hpp"
+#include "FO4Isotope/output/RenderPipelineContract.hpp"
 #include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
@@ -505,6 +506,7 @@ void SetDefaultPerPixelLanes(ToneMapConstants& constants) noexcept
     SetDefaultPerPixelLanes(constants);
     constants.neutralImageControls =
         fo4hdr::NeutralImageControls(std::bit_cast<fo4hdr::OperatorConstants>(constants));
+    constants.thinLineThreshold = static_cast<float>(fo4hdr::TemporalThinLineThreshold(constants.displayPeakNits));
     return CreateConstantBuffer<ToneMapConstants>(device, constants);
 }
 

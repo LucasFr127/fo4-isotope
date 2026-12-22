@@ -4,8 +4,9 @@
 // Adapted for FO4Isotope from the pinned TAA2 0x61CC29E6 shader. Modification:
 // preserve the original Fallout 4 temporal body and bindings while wrapping
 // color in the project HDR intermediate defined by TemporalIntermediate.hlsli,
-// convert the R8 history luma between that code and its stored form, and
-// store the color dithered for its target's precision or encoded for the UI.
+// convert the R8 history luma between that code and its stored form, scale the
+// original's thin-line threshold to that code, and store the color dithered for
+// its target's precision or encoded for the UI.
 // See THIRD_PARTY_NOTICES.md.
 #include "TemporalIntermediate.hlsli"
 
@@ -172,38 +173,38 @@ void main(float4 v0 : SV_POSITION0, float2 v1 : TEXCOORD0, out float4 o0 : SV_Ta
   r3.xyz = r3.xxx ? r3.yzw : r15.xyz;
   r3.xyz = r1.xxx ? r3.xyz : r15.xyz;
   r1.x = r12.x + -r3.w;
-  r1.x = 0.200000003 + -abs(r1.x);
+  r1.x = Fo4HdrThinLineThreshold + -abs(r1.x);
   r3.w = cmp(r3.z < r9.w);
   r15.xyz = r3.www ? r9.yzw : r3.xyz;
   r3.xyz = r10.xxx ? r15.xyz : r3.xyz;
   r3.w = r12.x + -r9.w;
-  r3.w = 0.200000003 + -abs(r3.w);
+  r3.w = Fo4HdrThinLineThreshold + -abs(r3.w);
   r9.y = cmp(r3.z < r1.w);
   r9.yzw = r9.yyy ? r1.yzw : r3.xyz;
   r3.xyz = r8.xxx ? r9.yzw : r3.xyz;
   r1.y = r12.x + -r1.w;
-  r1.y = 0.200000003 + -abs(r1.y);
+  r1.y = Fo4HdrThinLineThreshold + -abs(r1.y);
   r1.z = cmp(r3.z < r8.w);
   r8.xyz = r1.zzz ? r8.yzw : r3.xyz;
   r3.xyz = r7.xxx ? r8.xyz : r3.xyz;
   r1.z = r12.x + -r8.w;
-  r1.z = 0.200000003 + -abs(r1.z);
+  r1.z = Fo4HdrThinLineThreshold + -abs(r1.z);
   r1.w = cmp(r3.z < r2.w);
   r8.xyz = r1.www ? r2.yzw : r3.xyz;
   r2.xyz = r2.xxx ? r8.xyz : r3.xyz;
   r1.w = r12.x + -r2.w;
-  r1.w = 0.200000003 + -abs(r1.w);
+  r1.w = Fo4HdrThinLineThreshold + -abs(r1.w);
   r1.xyzw = ceil(r1.xyzw);
   r2.w = cmp(r2.z < r7.w);
   r3.xyz = r2.www ? r7.yzw : r2.xyz;
   r2.xyz = r4.xxx ? r3.xyz : r2.xyz;
   r2.w = r12.x + -r7.w;
-  r2.w = 0.200000003 + -abs(r2.w);
+  r2.w = Fo4HdrThinLineThreshold + -abs(r2.w);
   r3.x = cmp(r2.z < r4.w);
   r3.xyz = r3.xxx ? r4.yzw : r2.xyz;
   r2.xyz = r9.xxx ? r3.xyz : r2.xyz;
   r3.x = r12.x + -r4.w;
-  r3.x = 0.200000003 + -abs(r3.x);
+  r3.x = Fo4HdrThinLineThreshold + -abs(r3.x);
   r3.xw = ceil(r3.xw);
   r14.x = r2.y;
   r3.y = cmp(r2.z < r5.w);
@@ -212,7 +213,7 @@ void main(float4 v0 : SV_POSITION0, float2 v1 : TEXCOORD0, out float4 o0 : SV_Ta
   r13.x = r4.y;
   r4.xyzw = r5.xxxx ? r13.xyzw : r14.xyzw;
   r2.x = r12.x + -r5.w;
-  r2.x = 0.200000003 + -abs(r2.x);
+  r2.x = Fo4HdrThinLineThreshold + -abs(r2.x);
   r2.xw = ceil(r2.xw);
   r2.x = 4 + -r2.x;
   r2.x = r2.x + -r3.x;

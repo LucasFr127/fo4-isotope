@@ -206,6 +206,12 @@ FindRenoDxFallout4Shader(std::uint32_t crc32) noexcept
     double temporalCode, double displayPeakNits) noexcept;
 [[nodiscard]] double DecodeTemporalHistory(
     double history, double displayPeakNits) noexcept;
+// The original TAA2 holds a line more than 0.2 from its neighbors in display codes, whose 1 is
+// scene white. That white sits lower in the code above, which shrinks every difference as much.
+[[nodiscard]] inline double TemporalThinLineThreshold(double displayPeakNits) noexcept
+{
+    return 0.2 * EncodeTemporalIntermediate(1.0, displayPeakNits);
+}
 
 struct PipelineHeartbeatEvaluation
 {

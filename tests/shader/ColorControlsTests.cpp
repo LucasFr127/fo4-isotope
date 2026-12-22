@@ -3,6 +3,7 @@
 #include "ShippingPixelShaderTests.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
 #include "FO4Isotope/config/HdrSettings.hpp"
+#include "FO4Isotope/output/RenderPipelineContract.hpp"
 #include "LiveSettings.hpp"
 #include "d3d11/GpuHarness.hpp"
 #include "reference/ImageControlChain.hpp"
@@ -868,6 +869,8 @@ void CheckRendererPacking()
         FO4HDR_WARP_CHECK(SameXyz(lane, value));
     for (std::size_t region = 0; region < kPerHueRegionCount; ++region)
         FO4HDR_WARP_CHECK(SameXyz(packed.perHueRegions[region], perHue.regions[region]));
+    FO4HDR_WARP_CHECK(packed.thinLineThreshold ==
+        static_cast<float>(TemporalThinLineThreshold(values.displayPeakNits)));
     // Both Grade values at 0 turn the grade methods off through Grading Strength's lane.
     values.vanillaColorGradingLuminancePercent = 0.0;
     values.vanillaColorGradingColorPercent = 0.0;

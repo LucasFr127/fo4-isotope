@@ -278,11 +278,12 @@ struct ToneMapConstants
     float colorProcessingCrossSaturation{1.0F};
     std::array<float, 3> colorProcessingLpmCrosstalk{1.0F, 0.5F, 1.0F / 32.0F};
     // Distance Blur Strength less 100%, as a fraction, the image controls at their neutral
-    // values, one bit each, which CreateConstantBuffer fills, and Gamut Expansion (c214).
+    // values, one bit each, Gamut Expansion and TAA2's thin-line threshold (c214).
+    // CreateConstantBuffer fills the second and the last.
     float distanceBlurChange{};
     std::uint32_t neutralImageControls{};
     float gamutExpansion{};
-    float distanceBlurReserved{};
+    float thinLineThreshold{0.2F};
     // GT7's prepared curve and color volume while it is the operator (mode 3, c215-c217).
     fo4hdr::Gt7ShaderConstants gt7{};
 };
@@ -293,6 +294,7 @@ static_assert(offsetof(ToneMapConstants, colorProcessingCrossSaturation) == 3408
 static_assert(offsetof(ToneMapConstants, distanceBlurChange) == 3424);
 static_assert(offsetof(ToneMapConstants, neutralImageControls) == 3428);
 static_assert(offsetof(ToneMapConstants, gamutExpansion) == 3432);
+static_assert(offsetof(ToneMapConstants, thinLineThreshold) == 3436);
 static_assert(offsetof(ToneMapConstants, dcf) == 1856);
 static_assert(offsetof(ToneMapConstants, basecurve) == 1984);
 static_assert(offsetof(ToneMapConstants, sigmoidCurve0) == 448);

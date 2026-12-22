@@ -131,7 +131,8 @@ struct alignas(16) OperatorConstants
     std::uint32_t neutralImageControls{};
     // Gamut Expansion, 0 to 1, which only production HDR sets.
     float gamutExpansion{};
-    float distanceBlurReserved{};
+    // TemporalThinLineThreshold for the display peak; the default is the game's own.
+    float thinLineThreshold{0.2F};
     // c215-c217: GT7's per-pixel constants while it is the operator.
     Gt7ShaderConstants gt7{};
 };
@@ -142,6 +143,7 @@ static_assert(offsetof(OperatorConstants, colorProcessingCrossSaturation) == 340
 static_assert(offsetof(OperatorConstants, distanceBlurChange) == 3424);
 static_assert(offsetof(OperatorConstants, neutralImageControls) == 3428);
 static_assert(offsetof(OperatorConstants, gamutExpansion) == 3432);
+static_assert(offsetof(OperatorConstants, thinLineThreshold) == 3436);
 static_assert(offsetof(OperatorConstants, bloomStrength) == 32);
 static_assert(offsetof(OperatorConstants, shadowsEv) == 48);
 static_assert(offsetof(OperatorConstants, blacksStrength) == 60);

@@ -786,6 +786,32 @@ struct TemporalScenario : TemporalVariant
             FO4HDR_WARP_CHECK(encoded[index].alpha == 1.0F);
         }
     }
+    // TAA2 holds a line whose code differs from its neighbors' by more than 0.2. These codes equal
+    // the game's at a 203-nit peak, so at any other peak the same lines must hold as they do there.
+    void CheckThinLines()
+    {
+        // On black, a line of 14 nits, which the game holds, and one of 3, which it does not.
+        constexpr std::array<double, kWidth> codes{0.0, 0.3, 0.0, 0.0, 0.0, 0.15, 0.0, 0.0};
+        constexpr std::size_t held = 1, loose = 5;
+        std::array<Float4, kWidth> light{};
+        std::ranges::transform(codes, light.begin(), [](double code) {
+            const auto level = static_cast<float>(std::pow(code, 2.2));
+            return Float4{level, level, level, 1.0F};
+        });
+        const auto pixels = MakeFp16Pixels(light);
+        const D3D11_SUBRESOURCE_DATA data{pixels.data(), static_cast<UINT>(sizeof(pixels)), 0};
+        const auto lines = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
+            D3D11_BIND_SHADER_RESOURCE, &data);
+        resources[0] = lines.srv.Get();
+        resources[1] = lines.srv.Get();
+        resources[3] = depth.srv.Get();
+        for (const float peakNits : {kReferenceWhiteNits, 430.0F, 1000.0F, 2000.0F}) {
+            resetSettings.displayPeakNits = peakNits;
+            (void)DrawTemporal(0U, "thin-lines");
+            const auto locks = ReadMetadata("thin-lines");
+            FO4HDR_WARP_CHECK(locks[held * 4U + 1U] != 0U && locks[loose * 4U + 1U] == 0U);
+        }
+    }
     std::array<Float4, kWidth> DrawTemporal(std::uint32_t reservedValue, std::string_view phase)
     {
         auto settings = resetSettings;
@@ -836,6 +862,7 @@ struct TemporalScenario : TemporalVariant
         CheckUniform();
         InitializeHistory();
         CheckHistory();
+        if (secondVariant) CheckThinLines();
     }
 };
 

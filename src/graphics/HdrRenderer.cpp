@@ -419,8 +419,7 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
         values.productionAlgorithm, values.displayPeakNits);
     settings = {
         .mode = 0U,
-        .displayPeakNits =
-            static_cast<float>(values.displayPeakNits),
+        .displayPeakNits = static_cast<float>(values.displayPeakNits),
         .sceneReferenceWhiteNits =
             static_cast<float>(kSceneReferenceWhiteNits),
         .uiTransportWhiteNits =
@@ -462,6 +461,7 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
     SetColorLanes(math, settings);
     SetColorProcessingLanes(values.colorProcessing, settings);
     settings.distanceBlurChange = static_cast<float>(math.distanceBlurChange);
+    settings.thinLineThreshold = static_cast<float>(TemporalThinLineThreshold(values.displayPeakNits));
     // SDR replacements read the scene, grade and operator lanes; the native
     // curve keeps mode 0 and needs no operator LUT.
     if (g_sdrModeActive.load(std::memory_order_acquire))

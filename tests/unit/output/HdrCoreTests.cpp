@@ -420,7 +420,12 @@ void TestTemporalIntermediateRoundTrip()
                 EncodeTemporalHistory(gray, peakNits) > lighter - gray);
         FO4HDR_CHECK(EncodeTemporalHistory(1.0, peakNits) == 1.0);
         FO4HDR_CHECK(DecodeTemporalIntermediate(1.0, peakNits) == peak);
+
+        // From black, TAA2's threshold is the light the game's 0.2 is.
+        FO4HDR_CHECK(test::Approx(DecodeTemporalIntermediate(TemporalThinLineThreshold(peakNits), peakNits),
+            std::pow(0.2, 2.2), 1.0e-12));
     }
+    FO4HDR_CHECK(TemporalThinLineThreshold(kSceneReferenceWhiteNits) == 0.2);
 
     constexpr auto nan = std::numeric_limits<double>::quiet_NaN();
     constexpr auto infinity = std::numeric_limits<double>::infinity();
