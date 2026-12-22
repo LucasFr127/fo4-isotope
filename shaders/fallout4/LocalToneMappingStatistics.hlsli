@@ -40,6 +40,26 @@ uint Fo4HdrLocalToneMappingBin(float region, float midGrey)
     return uint(clamp(floor(position), 0.0f, float(Fo4HdrLocalToneMappingBins - 1u)));
 }
 
+// How far the shadow (x) and the highlight exposure (y) reach at a base texel: what the previous
+// frames measured, the highlight's between the centres of its four nearest tiles, capped by the
+// settings, so a lowered one applies at once. The guide and gain passes must agree on it.
+float2 Fo4HdrLocalToneMappingReach(Texture2D<float> brackets, uint2 texel)
+{
+    uint width, height;
+    brackets.GetDimensions(width, height);
+    const float2 position = (float2(texel) + 0.5f) / float(Fo4HdrLocalToneMappingTileTexels) - 0.5f;
+    const float2 origin = floor(position);
+    const float2 t = position - origin;
+    // The last row is the shadow reach's, in its first texel.
+    const int2 maximum = int2(width, height) - int2(1, 2);
+    const int2 p0 = clamp(int2(origin), 0, maximum);
+    const int2 p1 = clamp(int2(origin) + 1, 0, maximum);
+    const float top = lerp(brackets.Load(int3(p0.x, p0.y, 0)), brackets.Load(int3(p1.x, p0.y, 0)), t.x);
+    const float bottom = lerp(brackets.Load(int3(p0.x, p1.y, 0)), brackets.Load(int3(p1.x, p1.y, 0)), t.x);
+    return min(float2(brackets.Load(int3(0, height - 1u, 0)), lerp(top, bottom, t.y)),
+        float2(Fo4HdrLocalToneMappingShadowExposureEv, Fo4HdrLocalToneMappingHighlightExposureEv));
+}
+
 // The meter weight of the region whose first base texel is `texel`, at the region's centre.
 uint Fo4HdrLocalToneMappingMeterWeight(uint2 texel, uint2 size)
 {

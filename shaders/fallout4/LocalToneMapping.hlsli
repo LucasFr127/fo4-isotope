@@ -63,6 +63,16 @@ float Fo4HdrLocalToneMappingInverseProxy(float display)
     return (root - b) / (2.0f * a);
 }
 
+// A proxy input's display values in the highlight, mid and shadow exposures, which reach
+// `reach.y` stops under it and `reach.x` over it.
+float3 Fo4HdrLocalToneMappingExposures(float proxyValue, float2 reach)
+{
+    return float3(
+        Fo4HdrLocalToneMappingProxy(proxyValue * exp2(-reach.y)),
+        Fo4HdrLocalToneMappingProxy(proxyValue),
+        Fo4HdrLocalToneMappingProxy(proxyValue * exp2(reach.x)));
+}
+
 float3 Fo4HdrLocalToneMappingWeights(float3 lumas)
 {
     const float3 difference = lumas - 0.5f;

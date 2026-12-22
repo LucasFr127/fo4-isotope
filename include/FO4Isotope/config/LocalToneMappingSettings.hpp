@@ -18,7 +18,7 @@ inline constexpr double kMaximumLocalToneMappingThresholdEv{4.0};
 struct LocalToneMappingSettings
 {
     bool enabled{true};
-    double shadowExposureEv{1.3};
+    double shadowExposureEv{1.7};
     double highlightExposureEv{1.3};
     // The scene level the stage leaves as it is, in stops from 0.18, as Unreal's Local
     // Exposure Middle Grey Bias: it brightens what is darker and darkens what is brighter.

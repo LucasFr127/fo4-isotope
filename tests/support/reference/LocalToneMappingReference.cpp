@@ -53,6 +53,30 @@ RemixExposureTriple TexelTriple(const LocalToneMappingTriple &planes, LocalToneM
     return {planes[0].At(texel), planes[1].At(texel), planes[2].At(texel)};
 }
 
+// How far a texel's highlight exposure reaches: as the setting, and no further than its own reach.
+double HighlightEv(const LocalToneMappingSettings &settings, const LocalToneMappingPlane *reach, std::size_t texel)
+{
+    return reach != nullptr ? std::min(settings.highlightExposureEv, reach->values[texel])
+                            : settings.highlightExposureEv;
+}
+
+// The three exposures' display values of one proxy input.
+RemixExposureTriple Exposures(double proxyValue, double highlightEv, double shadowEv)
+{
+    return {LocalToneMappingProxy(proxyValue * std::exp2(-highlightEv)), LocalToneMappingProxy(proxyValue),
+            LocalToneMappingProxy(proxyValue * std::exp2(shadowEv))};
+}
+
+// The stops the exposures move a flat area at mid grey, which the anchored exposure puts where
+// the proxy exposure puts 0.18.
+double MidGreyStops(double highlightEv, double shadowEv, const LocalToneMappingConstants &constants)
+{
+    const double grey = constants.proxyExposure * 0.18;
+    const RemixExposureTriple lumas = Exposures(grey, highlightEv, shadowEv);
+    const double fused = RemixBlend(lumas, RemixExposureWeights(lumas, constants.sigma, 0.0));
+    return std::log2(LocalToneMappingInverseProxy(fused) / grey);
+}
+
 LocalToneMappingTriple Downsample(const LocalToneMappingTriple &planes)
 {
     return {LocalToneMappingDownsample(planes[0]), LocalToneMappingDownsample(planes[1]),
@@ -243,12 +267,10 @@ LocalToneMappingTriple LocalToneMappingExposures(const LocalToneMappingPlane &ba
         plane = LocalToneMappingPlane(base.Size());
     const double exposure = LocalToneMappingAnchoredExposure(settings, constants);
     for (std::size_t i = 0; i < base.values.size(); ++i) {
-        const double highlightEv = highlightReach != nullptr
-                                       ? std::min(settings.highlightExposureEv, highlightReach->values[i])
-                                       : settings.highlightExposureEv;
-        const std::array<double, 3> factors = {std::exp2(-highlightEv), 1.0, std::exp2(settings.shadowExposureEv)};
-        for (std::size_t k = 0; k < factors.size(); ++k)
-            exposures[k].values[i] = LocalToneMappingProxy(base.values[i] * exposure * factors[k]);
+        const RemixExposureTriple lumas = Exposures(base.values[i] * exposure, HighlightEv(settings, highlightReach, i),
+                                                    settings.shadowExposureEv);
+        for (std::size_t k = 0; k < exposures.size(); ++k)
+            exposures[k].values[i] = lumas[k];
     }
     return exposures;
 }
@@ -321,17 +343,21 @@ LocalToneMappingPlane LocalToneMappingFuse(const LocalToneMappingTriple &exposur
 }
 
 LocalToneMappingPlane LocalToneMappingLogGain(const LocalToneMappingPlane &base, const LocalToneMappingPlane &fused,
-                                              const LocalToneMappingSettings &settings,
+                                              const LocalToneMappingReach &reach,
                                               const LocalToneMappingConstants &constants)
 {
+    const LocalToneMappingSettings &settings = reach.settings;
     LocalToneMappingPlane logGain(base.Size());
     const double exposure = LocalToneMappingAnchoredExposure(settings, constants);
     for (std::size_t i = 0; i < logGain.values.size(); ++i) {
         const double target = LocalToneMappingInverseProxy(fused.values[i]) / exposure;
-        // Past the proxy's white the inverse stops at the curve's white, so a pull-down keeps the
-        // bound the darkest exposure gives it below that white.
-        const double stops =
-            std::max(Log2Floored(target) - Log2Floored(base.values[i]), -settings.highlightExposureEv);
+        const double highlightEv = HighlightEv(settings, reach.highlight, i);
+        const double moved = Log2Floored(target) - Log2Floored(base.values[i]);
+        // As HLSL's clamp, which takes bounds that rounding has crossed.
+        const double shift =
+            std::min(std::max(moved, MidGreyStops(highlightEv, settings.shadowExposureEv, constants)),
+                     MidGreyStops(0.0, settings.shadowExposureEv, constants));
+        const double stops = std::clamp(moved - shift, -highlightEv, settings.shadowExposureEv);
         const double share = stops < 0.0 ? settings.highlightWeight : 1.0;
         logGain.values[i] = std::clamp(share * stops, -constants.maxEv, constants.maxEv);
     }
@@ -368,7 +394,7 @@ LocalToneMappingFrame EvaluateLocalToneMapping(const LocalToneMappingPlane &base
     const LocalToneMappingTriple exposures = LocalToneMappingExposures(base, settings, constants, highlightReach);
     frame.fused = LocalToneMappingFuse(exposures, LocalToneMappingWeights(exposures, constants),
                                        LocalToneMappingBlendDepth(settings.regionalContrastPercent));
-    frame.logGain = LocalToneMappingLogGain(base, frame.fused, settings, constants);
+    frame.logGain = LocalToneMappingLogGain(base, frame.fused, {settings, highlightReach}, constants);
     frame.coefficients = LocalToneMappingFit(base, frame.logGain, constants);
     return frame;
 }

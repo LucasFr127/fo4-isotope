@@ -4,8 +4,9 @@
 // Local Tone Mapping's double-precision model: the shaders' exposure fusion, step by step.
 // Modification: luminance-only fusion at quarter resolution, a blend depth between whole
 // levels with boostLocalContrast's factor raised to a power, the exact inverse of the proxy
-// curve, log2 coefficients, a lift that fades out on bright pixels and pull-downs weighted by
-// an HDR display's headroom; see THIRD_PARTY_NOTICES.md.
+// curve, a gain that keeps mid grey and stays within each exposure's reach, log2 coefficients,
+// a lift that fades out on bright pixels and pull-downs weighted by an HDR display's headroom;
+// see THIRD_PARTY_NOTICES.md.
 #pragma once
 
 #include <array>
@@ -55,7 +56,7 @@ struct LocalToneMappingScene {
 };
 
 struct LocalToneMappingSettings {
-    double shadowExposureEv = 1.3;
+    double shadowExposureEv = 1.7;
     double highlightExposureEv = 1.3;
     // The share of each pull-down that applies: 1 in SDR, less as an HDR display's headroom grows.
     double highlightWeight = 1.0;
@@ -154,11 +155,19 @@ struct LocalToneMappingLaplacianTexelInputs {
                                                          const LocalToneMappingTriple &weights,
                                                          const LocalToneMappingDepth &depth);
 
-// The fused display value inverted through the proxy, against the base, in stops; a pull-down
-// goes no further than Highlight Exposure.
+// How far the exposures reach: the settings' own, and the highlight's per texel where given.
+struct LocalToneMappingReach
+{
+    const LocalToneMappingSettings &settings;
+    const LocalToneMappingPlane *highlight{};
+};
+
+// The fused display value inverted through the proxy, against the base, in stops, less the stops
+// a flat area at mid grey moves: a lift the shadow exposure's own, a pull-down both exposures'.
+// The rest goes no further than the exposures reach.
 [[nodiscard]] LocalToneMappingPlane LocalToneMappingLogGain(const LocalToneMappingPlane &base,
                                                             const LocalToneMappingPlane &fused,
-                                                            const LocalToneMappingSettings &settings,
+                                                            const LocalToneMappingReach &reach,
                                                             const LocalToneMappingConstants &constants);
 
 // Local linear model logGain = a * log2(base) + b over RTX Remix's 3x3 Gaussian window.

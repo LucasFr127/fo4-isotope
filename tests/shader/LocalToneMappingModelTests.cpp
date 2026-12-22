@@ -52,22 +52,30 @@ void CheckBase()
     FO4HDR_WARP_CHECK(std::abs(base.At({0, 0}) - 12.0 / 13.0) < 1.0e-12 && std::abs(base.At({1, 0}) - 0.5) < 1.0e-12);
 }
 
-// A flat field fuses to its coarsest blend everywhere: one gain, and no slope in the fit.
+// A flat field fuses to its coarsest blend everywhere: one gain, in the dark the blend's own less
+// the one the shadow exposure alone gives mid grey, and no slope in the fit. Mid grey itself
+// keeps its tone.
 void CheckFlatField()
 {
-    const LocalToneMappingPlane base({64, 48}, 0.18);
+    constexpr double kDark = 0.05;
     const auto constants = CpuConstants{};
     const CpuSettings settings;
-    const auto frame = EvaluateLocalToneMapping(base, settings, constants);
-    const auto exposures = LocalToneMappingExposures(base, settings, constants);
-    const auto weights = LocalToneMappingWeights(exposures, constants);
-    const double blend = RemixBlend({exposures[0].At({0, 0}), exposures[1].At({0, 0}), exposures[2].At({0, 0})},
-        {weights[0].At({0, 0}), weights[1].At({0, 0}), weights[2].At({0, 0})});
-    const double gain = std::log2(LocalToneMappingInverseProxy(blend) / constants.proxyExposure / 0.18);
+    const auto blendOf = [&](double level, const CpuSettings& open) {
+        const auto exposures = LocalToneMappingExposures(LocalToneMappingPlane({1, 1}, level), open, constants);
+        const auto weights = LocalToneMappingWeights(exposures, constants);
+        return RemixBlend({exposures[0].At({0, 0}), exposures[1].At({0, 0}), exposures[2].At({0, 0})},
+            {weights[0].At({0, 0}), weights[1].At({0, 0}), weights[2].At({0, 0})});
+    };
+    const auto stopsOf = [&](double level, const CpuSettings& open) {
+        return std::log2(LocalToneMappingInverseProxy(blendOf(level, open)) / constants.proxyExposure / level);
+    };
+    const auto frame = EvaluateLocalToneMapping(LocalToneMappingPlane({64, 48}, kDark), settings, constants);
+    const double blend = blendOf(kDark, settings);
+    const double gain = stopsOf(kDark, settings) - stopsOf(0.18, {settings.shadowExposureEv, 0.0});
     Worst fused{"flat fused value", 1.0e-9};
     Worst logGain{"flat log gain", 1.0e-9};
     Worst slope{"flat slope", 1.0e-9};
-    for (std::size_t index = 0; index < base.values.size(); ++index)
+    for (std::size_t index = 0; index < frame.fused.values.size(); ++index)
     {
         fused.Add(frame.fused.values[index], blend);
         logGain.Add(frame.logGain.values[index], gain);
@@ -75,7 +83,9 @@ void CheckFlatField()
         slope.Add(frame.coefficients.a.values[index], 0.0);
     }
     FO4HDR_WARP_CHECK(fused.Within() && logGain.Within() && slope.Within());
-    FO4HDR_WARP_CHECK(gain > 0.0);
+    FO4HDR_WARP_CHECK(gain > 0.3);
+    const auto grey = EvaluateLocalToneMapping(LocalToneMappingPlane({64, 48}, 0.18), settings, constants);
+    FO4HDR_WARP_CHECK(LargestMove(grey.logGain) < 1.0e-9);
 }
 
 // With both exposures at 0 the fusion blends three equal exposures and changes nothing, past
@@ -206,13 +216,13 @@ void CheckDarkRoomHighlight(const DarkRoomHighlight& highlight)
     const int texels = highlight.texels;
     const auto gain = GainOfHighlight(highlight);
     const auto deep = GainOfHighlight({luminance, texels, 100.0});
-    const double limit = texels >= 4 && luminance < 4.0 ? -0.2 : 0.15;
+    const double limit = texels >= 4 && luminance < 4.0 ? -0.1 : 0.15;
     if (gain.highlight > limit || deep.highlight > 0.15)
         std::cerr << "Local Tone Mapping highlight " << luminance << " over " << texels << " texels: "
                   << gain.highlight << " EV, " << deep.highlight << " EV at full Regional Contrast\n";
     FO4HDR_WARP_CHECK(gain.highlight <= limit && gain.room > 0.5);
     FO4HDR_WARP_CHECK(deep.highlight <= 0.15 && deep.room > 0.5);
-    FO4HDR_WARP_CHECK(deep.highlight >= gain.highlight);
+    FO4HDR_WARP_CHECK(deep.highlight >= gain.highlight - 1.0e-9);
     if (texels == 16) FO4HDR_WARP_CHECK(deep.highlight > gain.highlight + 0.25);
 }
 
@@ -313,6 +323,105 @@ void CheckLowRangeFrames()
     const auto closed = MeasuredReach(band);
     FO4HDR_WARP_CHECK(closed.shadowEv == 0.0 && LargestMove(closed.highlightEv) == 0.0);
     FO4HDR_WARP_CHECK(LargestMove(GainAtOwnReach(band)) < 1.0e-3);
+}
+
+// The least and the most stops a frame of a mid-grey wall and one more area gets at its own
+// reach, and those of the wall alone, `clear` texels or more from both sides of that area.
+struct WallGain
+{
+    std::pair<double, double> frame, wall;
+    LocalToneMappingBrackets reach;
+};
+
+[[nodiscard]] WallGain GainOfWall(const LocalToneMappingPlane& base, TexelRect area, double regionalContrastPercent)
+{
+    constexpr double kGrey = 0.18;
+    constexpr int kClear = 24;
+    CpuSettings settings;
+    settings.regionalContrastPercent = regionalContrastPercent;
+    WallGain result{{0.0, 0.0}, {0.0, 0.0}, MeasuredReach(base, settings)};
+    const auto gain = AtReach(base, settings, result.reach).logGain;
+    const auto add = [](std::pair<double, double>& range, double stops) {
+        range = {std::min(range.first, stops), std::max(range.second, stops)};
+    };
+    for (int y = 0; y < base.height; ++y)
+        for (int x = 0; x < base.width; ++x)
+        {
+            const double stops = gain.At({x, y});
+            add(result.frame, stops);
+            const bool apart = x < area.left - kClear || x >= area.right + kClear;
+            if (apart && base.At({x, y}) == kGrey) add(result.wall, stops);
+        }
+    return result;
+}
+
+// Mid grey keeps its tone whichever exposure is open, and an area moves only the way an open
+// exposure moves it. A dark doorway over 4% of the frame opens the shadow exposure alone, which
+// lifted a wall across the frame a third of a stop; a lamp opens the highlight exposure alone,
+// which darkened the wall round it a quarter.
+void CheckMidGreyHolds()
+{
+    for (const double contrast : {0.0, 100.0})
+    {
+        LocalToneMappingPlane base({640, 360}, 0.18);
+        constexpr TexelRect doorway{0, 100, 96, 196};
+        Fill(base, doorway, 0.18 * std::exp2(-5.0));
+        // Brighter than mid grey, but not by the threshold.
+        Fill(base, {400, 100, 460, 160}, 0.18 * std::exp2(1.2));
+        const auto lifted = GainOfWall(base, doorway, contrast);
+        FO4HDR_WARP_CHECK(lifted.reach.shadowEv > 1.0 && LargestMove(lifted.reach.highlightEv) == 0.0);
+        FO4HDR_WARP_CHECK(lifted.wall.first >= 0.0 && lifted.wall.second < 0.01);
+        FO4HDR_WARP_CHECK(lifted.frame.first >= 0.0 && lifted.frame.second > 0.5);
+
+        LocalToneMappingPlane lit({640, 360}, 0.18);
+        constexpr TexelRect lamp{310, 170, 330, 190};
+        Fill(lit, lamp, 3.8);
+        // Darker than mid grey, but not by the threshold.
+        Fill(lit, {360, 100, 420, 160}, 0.18 * std::exp2(-0.9));
+        const auto dimmed = GainOfWall(lit, lamp, contrast);
+        FO4HDR_WARP_CHECK(dimmed.reach.shadowEv == 0.0 && LargestMove(dimmed.reach.highlightEv) > 1.0);
+        FO4HDR_WARP_CHECK(dimmed.wall.first > -0.01 && dimmed.wall.second <= 0.0);
+        FO4HDR_WARP_CHECK(dimmed.frame.first < -0.25 && dimmed.frame.second <= 0.0);
+    }
+}
+
+// The gain along a row through a lamp in the middle of a room, from 24 texels off its edge,
+// against the same room without the lamp.
+void CompareWithLamp(const LocalToneMappingPlane& room, const CpuSettings& settings, Worst& rise, Worst& fall)
+{
+    constexpr TexelRect lamp{150, 80, 170, 100};
+    auto lit = room;
+    Fill(lit, lamp, 8.0);
+    const auto reach = MeasuredReach(lit, settings);
+    FO4HDR_WARP_CHECK(reach.shadowEv == settings.shadowExposureEv);
+    FO4HDR_WARP_CHECK(LargestMove(reach.highlightEv) > 1.0);
+    const auto without = AtReach(room, settings, MeasuredReach(room, settings)).logGain;
+    const auto with = AtReach(lit, settings, reach).logGain;
+    for (int x = lamp.right + 24; x < room.width; ++x)
+    {
+        const double change = with.At({x, 90}) - without.At({x, 90});
+        rise.Add(std::max(change, 0.0), 0.0);
+        fall.Add(std::max(-change, 0.0), 0.0);
+    }
+}
+
+// A lamp opens the highlight exposure for the dark round it, which must not lift that dark more.
+void CheckLampInDarkRoom()
+{
+    Worst rise{"a lamp's lift of the dark round it (EV)", 0.01};
+    Worst fall{"a lamp's pull on the dark round it (EV)", 0.125};
+    for (const double contrast : {0.0, 100.0})
+        for (const double level : {-1.5, -3.0, -4.5})
+        {
+            LocalToneMappingPlane room({320, 180}, 0.18 * std::exp2(level));
+            // Shadow deep enough to open the shadow exposure fully at every level.
+            Fill(room, {0, 0, room.width, 8}, 0.18 * std::exp2(-6.0));
+            CpuSettings settings;
+            settings.regionalContrastPercent = contrast;
+            CompareWithLamp(room, settings, rise, fall);
+        }
+    FO4HDR_WARP_CHECK(rise.Within());
+    FO4HDR_WARP_CHECK(fall.Within());
 }
 
 // The highlight reach is local: a lamp in the dark half of a two-stop frame, more than the
@@ -623,6 +732,8 @@ void VerifyLocalToneMappingModel()
     CheckHighlightInDarkRoom();
     CheckBracketReach();
     CheckLowRangeFrames();
+    CheckMidGreyHolds();
+    CheckLampInDarkRoom();
     CheckLocalReach();
     CheckReachAverage();
     CheckHeldStops();

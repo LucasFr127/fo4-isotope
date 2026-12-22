@@ -290,7 +290,7 @@ void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noex
         sizes[0]});
     DispatchPyramid(context, resources);
     Run(context, {resources.gain.Get(),
-        {resources.fused[0].srv.Get(), resources.base.srv.Get(), inputs.exposure.Get()},
+        {resources.fused[0].srv.Get(), resources.base.srv.Get(), inputs.exposure.Get(), resources.brackets.srv.Get()},
         {resources.logGain.uav.Get()}, sizes[0]});
     // Past a region short of the scene, the fit repeats the base's edge one texel further,
     // where the tone map's filtering of the region's last pixels reaches.

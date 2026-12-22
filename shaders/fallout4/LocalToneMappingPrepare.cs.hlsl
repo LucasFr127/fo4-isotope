@@ -128,31 +128,6 @@ float BlockBase(uint2 texel)
     return base;
 }
 
-// The highlight reach at a base texel, between the centres of its four nearest tiles.
-float HighlightReach(uint2 texel)
-{
-    uint width, height;
-    Fo4HdrBrackets.GetDimensions(width, height);
-    const float2 position = (float2(texel) + 0.5f) / float(Fo4HdrLocalToneMappingTileTexels) - 0.5f;
-    const float2 origin = floor(position);
-    const float2 t = position - origin;
-    // The last row is the shadow reach's.
-    const int2 maximum = int2(width, height) - int2(1, 2);
-    const int2 p0 = clamp(int2(origin), 0, maximum);
-    const int2 p1 = clamp(int2(origin) + 1, 0, maximum);
-    const float top = lerp(Fo4HdrBrackets.Load(int3(p0.x, p0.y, 0)), Fo4HdrBrackets.Load(int3(p1.x, p0.y, 0)), t.x);
-    const float bottom = lerp(Fo4HdrBrackets.Load(int3(p0.x, p1.y, 0)), Fo4HdrBrackets.Load(int3(p1.x, p1.y, 0)), t.x);
-    return lerp(top, bottom, t.y);
-}
-
-// The frame's shadow reach, in the first texel of the brackets' last row.
-float ShadowReach()
-{
-    uint width, height;
-    Fo4HdrBrackets.GetDimensions(width, height);
-    return Fo4HdrBrackets.Load(int3(0, height - 1u, 0));
-}
-
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID, uint3 local : SV_GroupThreadID, uint index : SV_GroupIndex)
 {
@@ -165,14 +140,8 @@ void main(uint3 id : SV_DispatchThreadID, uint3 local : SV_GroupThreadID, uint i
     if (id.x < baseWidth && id.y < baseHeight)
     {
         base = BlockBase(id.xy);
-        // The settings cap the reach the previous frames measured, a lowered one at once.
-        const float2 reach = min(float2(ShadowReach(), HighlightReach(id.xy)),
-            float2(Fo4HdrLocalToneMappingShadowExposureEv, Fo4HdrLocalToneMappingHighlightExposureEv));
-        const float proxyBase = base * Fo4HdrLocalToneMappingAnchoredExposure(midGrey);
-        const float3 lumas = float3(
-            Fo4HdrLocalToneMappingProxy(proxyBase * exp2(-reach.y)),
-            Fo4HdrLocalToneMappingProxy(proxyBase),
-            Fo4HdrLocalToneMappingProxy(proxyBase * exp2(reach.x)));
+        const float3 lumas = Fo4HdrLocalToneMappingExposures(
+            base * Fo4HdrLocalToneMappingAnchoredExposure(midGrey), Fo4HdrLocalToneMappingReach(Fo4HdrBrackets, id.xy));
         Fo4HdrBaseLuminance[id.xy] = base;
         Fo4HdrExposures[id.xy] = float4(lumas, 1.0f);
         Fo4HdrWeights[id.xy] = float4(Fo4HdrLocalToneMappingWeights(lumas), 1.0f);

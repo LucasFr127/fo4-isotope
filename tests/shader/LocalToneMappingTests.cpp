@@ -247,7 +247,8 @@ void RunFusion(ID3D11DeviceContext& context, const FusionShaders& shaders, Fusio
                 weights[level - 1].srv.Get()},
             {fused[level - 1].uav.Get()}, sizes[level - 1]});
     }
-    RunPass(context, {shaders.gain.Get(), {fused[0].srv.Get(), images.base.srv.Get(), inputs.exposure},
+    RunPass(context, {shaders.gain.Get(),
+        {fused[0].srv.Get(), images.base.srv.Get(), inputs.exposure, images.brackets.srv.Get()},
         {images.logGain.uav.Get()}, sizes[0]});
     RunPass(context, {shaders.fit.Get(), {images.logGain.srv.Get(), images.base.srv.Get()},
         {images.coefficients.uav.Get()}, sizes[0]});
@@ -517,10 +518,12 @@ void VerifyLocalToneMappingPasses(Device& device)
     const auto second = AtReach(doubled, settings, measured);
     CheckFusionGain(context, images, {second, doubled});
     // This frame every exposure shows the lamp past the proxy's white, so it takes exactly the
-    // bound on a pull-down, and the check above covers that bound.
-    const double lamp =
-        second.logGain.At({static_cast<int>(kLamp.left) / 4, static_cast<int>(kLamp.top) / 4});
-    FO4HDR_WARP_CHECK(std::abs(lamp + settings.highlightExposureEv) < 1.0e-12);
+    // bound on a pull-down, its own highlight reach, and the check above covers that bound.
+    const LocalToneMappingTexel lamp{static_cast<int>(kLamp.left) / 4, static_cast<int>(kLamp.top) / 4};
+    const double lampReach =
+        LocalToneMappingHighlightReach(measured, doubled.Size(), LocalToneMappingBracketConstants{}).At(lamp);
+    FO4HDR_WARP_CHECK(lampReach > 0.5 && lampReach <= settings.highlightExposureEv);
+    FO4HDR_WARP_CHECK(std::abs(second.logGain.At(lamp) + lampReach) < 1.0e-12);
     // A stop brighter, the gain moves well past its tolerance, so any carried over would show.
     const double change = LargestChange(first.logGain.values, second.logGain.values);
     if (change <= 0.1) std::cerr << "Local Tone Mapping gain moved only " << change << " EV between frames\n";
