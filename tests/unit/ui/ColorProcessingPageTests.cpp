@@ -14,19 +14,20 @@ namespace {
 
 using enum ColorProcessingMethod;
 
-// One profile's page with GT7: Master holds Method, and the method's own group, named after
-// it, holds that method's own Amount once a method replaces the tone mapper's color, Path to
-// White and Cross Saturation only for MaxRGB and the crosstalk only for LPM; Reset all
-// restores every row, the other methods' hidden Amounts included.
+// One profile's page with GT7: Master holds Method and, in HDR, Gamut Expansion, and the
+// method's own group, named after it, holds that method's own Amount once a method replaces the
+// tone mapper's color, Path to White and Cross Saturation only for MaxRGB and the crosstalk only
+// for LPM; Reset all restores every row, the other methods' hidden Amounts included.
 void CheckColorProcessingRows(bool sdr)
 {
     TestPage page(BuildColorProcessingPage, sdr);
     page.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
-    const auto settings = [&page](ColorProcessingMethod method, std::string_view label) {
+    const auto master = sdr ? Ids{"color-processing-method"} : Ids{"color-processing-method", "gamut-expansion"};
+    const auto settings = [&page, &master](ColorProcessingMethod method, std::string_view label) {
         page.draft.colorProcessing.method = method;
         auto& view = page.built.page;
         view.prepareView(view);
-        FO4HDR_CHECK((page.RowIds("master") == Ids{"color-processing-method"}));
+        FO4HDR_CHECK(page.RowIds("master") == master);
         FO4HDR_CHECK(page.Group("method-settings").label == label);
         return page.RowIds("method-settings");
     };
@@ -35,7 +36,7 @@ void CheckColorProcessingRows(bool sdr)
     FO4HDR_CHECK((settings(maxRgb, "MaxRGB Settings") == Ids{"maxrgb-amount", "path-to-white", "cross-saturation"}));
     FO4HDR_CHECK((settings(lpm, "LPM Settings") ==
         Ids{"lpm-amount", "crosstalk-red", "crosstalk-green", "crosstalk-blue"}));
-    page.draft.colorProcessing = {lpm, 10.0, 40.0, 20.0, 70.0, 2.0, 0.5, 0.25, 1.0};
+    page.draft.colorProcessing = {lpm, 10.0, 40.0, 20.0, 70.0, 2.0, 0.5, 0.25, 1.0, sdr ? 0.0 : 50.0};
     page.ResetAll();
     FO4HDR_CHECK(page.draft.colorProcessing == ColorProcessingSettings{});
 }
@@ -81,6 +82,18 @@ void CheckMethodNote(bool sdr)
     FO4HDR_CHECK(!global.Noted("method"));
 }
 
+// Hosted Presentation greys Gamut Expansion with a note, and Reset all restores it even then.
+void CheckHostedGamutExpansion()
+{
+    TestPage page(BuildColorProcessingPage);
+    FO4HDR_CHECK(page.Enabled("gamut-expansion") && !page.Noted("gamut-expansion"));
+    page.view.hostedHdr = true;
+    page.draft.colorProcessing.gamutExpansionPercent = 40.0;
+    FO4HDR_CHECK(!page.Enabled("gamut-expansion") && page.Noted("gamut-expansion"));
+    page.ResetAll();
+    FO4HDR_CHECK(page.draft.colorProcessing.gamutExpansionPercent == 0.0);
+}
+
 }  // namespace
 
 // Color Processing's page in both profiles; SDR's Vanilla hides its rows, says why, and
@@ -93,6 +106,7 @@ void TestColorProcessingPage()
         CheckMethodOptions(sdr);
         CheckMethodNote(sdr);
     }
+    CheckHostedGamutExpansion();
     {
         TestPage vanilla(BuildColorProcessingPage, true);
         vanilla.draft.productionAlgorithm = ProductionToneMapperAlgorithm::native;

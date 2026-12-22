@@ -272,7 +272,8 @@ enum class SettingField : std::size_t
     crossSaturation,
     crosstalkRed,
     crosstalkGreen,
-    crosstalkBlue
+    crosstalkBlue,
+    gamutExpansion
 };
 
 // Which sections hold a key: a switch or HDR-only section, both an HDR
@@ -647,6 +648,7 @@ constexpr SettingKey kSettingKeys[]{
     {"3DCF", "PreserveColor", SettingField::dcfPreserveColor, SettingProfile::shared},
     {"3DCF", "AutomaticWeatherResponse", SettingField::dcfWeatherResponse, SettingProfile::sdr},
     {"ColorProcessing", "Method", SettingField::colorProcessingMethod, SettingProfile::shared},
+    {"ColorProcessing", "GamutExpansion", SettingField::gamutExpansion, SettingProfile::hdr},
     {"ColorProcessingEVILS", "Amount", SettingField::evilsAmount, SettingProfile::shared},
     {"ColorProcessingLPM", "Amount", SettingField::lpmAmount, SettingProfile::shared},
     {"ColorProcessingLPM", "CrosstalkRed", SettingField::crosstalkRed, SettingProfile::shared},
@@ -1076,6 +1078,7 @@ constexpr ColorProcessingField kColorProcessingFields[]{
     {SettingField::crosstalkRed, &ColorProcessingSettings::crosstalkRed},
     {SettingField::crosstalkGreen, &ColorProcessingSettings::crosstalkGreen},
     {SettingField::crosstalkBlue, &ColorProcessingSettings::crosstalkBlue},
+    {SettingField::gamutExpansion, &ColorProcessingSettings::gamutExpansionPercent},
 };
 
 // The Colors page's saturations, Color Boost, Density, Split Tone and Color Balance,
@@ -1390,6 +1393,7 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::crosstalkRed, {kMinimumLpmCrosstalk, 1.0}},
     {SettingField::crosstalkGreen, {kMinimumLpmCrosstalk, 1.0}},
     {SettingField::crosstalkBlue, {kMinimumLpmCrosstalk, 1.0}},
+    {SettingField::gamutExpansion, {0.0, 100.0}},
 };
 
 [[nodiscard]] constexpr std::array<double, 2> NumericRange(SettingField key) noexcept

@@ -148,6 +148,25 @@ void AddLpmRows(SettingsPageBuilder& page)
             .isVisible = [] { return Selected(ColorProcessingMethod::lpm); };
 }
 
+// HDR only, with every method; Hosted Presentation leaves it off.
+void AddGamutExpansionRow(SettingsPageBuilder& page)
+{
+    auto& row = page.Number({"gamut-expansion", "Gamut Expansion",
+                                "Moves saturated colors toward the wider P3 gamut, keeping their hue and "
+                                "brightness. 0% keeps the tone mapper's colors."},
+        Percent(), [](HdrSettings& settings) -> double& { return settings.colorProcessing.gamutExpansionPercent; });
+    row.isEnabled = [] { return !CurrentSettingsFrame().view->hostedHdr; };
+    row.resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
+        if (!CurrentSettingsFrame().view->hostedHdr) return std::nullopt;
+        return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
+            "Hosted Presentation keeps the tone mapper's colors."};
+    };
+    // The disabled row skips the host's Reset all, so reset it here.
+    page.AlsoOnReset([amount = page.Defaults().colorProcessing.gamutExpansionPercent] {
+        Draft().colorProcessing.gamutExpansionPercent = amount;
+    });
+}
+
 // The method's own group, such as "MaxRGB Settings"; Tone Mapper shows no row in it, so it hides.
 void LabelMethodSettings(dmui::SettingsPage& page)
 {
@@ -184,6 +203,7 @@ void BuildColorProcessingPage(SettingsPageBuilder& page)
             const auto* description = sdr && selected.sdrDescription ? selected.sdrDescription : selected.description;
             return std::string{kMethodDescription} + "\n" + dots.data() + "\n" + description;
         };
+    if (!page.Sdr()) AddGamutExpansionRow(page);
     page.Group("method-settings", "Settings", "sliders-horizontal");
     page.BeforeEachDraw(LabelMethodSettings);
     AddAmountRows(page);

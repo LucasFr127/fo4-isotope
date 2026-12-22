@@ -56,6 +56,9 @@ struct ColorProcessingSettings
     double crosstalkRed{kDefaultLpmCrosstalkRed};
     double crosstalkGreen{kDefaultLpmCrosstalkGreen};
     double crosstalkBlue{kDefaultLpmCrosstalkBlue};
+    // HDR only, with every method, 0 to 100: how far saturated colors move from BT.709's edge
+    // toward P3-D65's after the tone mapper.
+    double gamutExpansionPercent{};
     bool operator==(const ColorProcessingSettings&) const = default;
 };
 
@@ -97,7 +100,7 @@ struct ColorProcessingSettings
     const auto percent = [&within](double value) { return within(value, 0.0, 100.0); };
     const auto crosstalk = [&within](double value) { return within(value, kMinimumLpmCrosstalk, 1.0); };
     const std::array percents{settings.evilsAmountPercent, settings.lpmAmountPercent, settings.maxRgbAmountPercent,
-        settings.pathToWhitePercent};
+        settings.pathToWhitePercent, settings.gamutExpansionPercent};
     const std::array crosstalks{settings.crosstalkRed, settings.crosstalkGreen, settings.crosstalkBlue};
     return static_cast<std::size_t>(settings.method) < kColorProcessingMethodCount &&
         std::ranges::all_of(percents, percent) &&

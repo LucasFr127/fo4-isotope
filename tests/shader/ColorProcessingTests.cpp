@@ -16,6 +16,7 @@
 #include <cstring>
 #include <iostream>
 #include <limits>
+#include <ranges>
 
 namespace fo4hdr::tests::gpu {
 namespace {
@@ -37,6 +38,31 @@ constexpr std::array<Float4, kWidth> kColors{{
     {0.004F, 0.002F, 0.001F, 1.0F},
     {0.0F, 0.0F, 0.0F, 1.0F},
     {-0.05F, 2.0F, 0.3F, 1.0F},
+}};
+
+// Gamut Expansion's: a gray, black and a color under its gate, which stay, an orange a third
+// of the way up the gate, BT.709's red, cyan and blue edges, and a red bright enough to reach the peak.
+constexpr std::array<Float4, kWidth> kGamutColors{{
+    {0.18F, 0.18F, 0.18F, 1.0F},
+    {0.0F, 0.0F, 0.0F, 1.0F},
+    {1.0F, 0.6F, 0.31F, 1.0F},
+    {0.6F, 0.35F, 0.12F, 1.0F},
+    {0.5F, 0.0F, 0.0F, 1.0F},
+    {0.0F, 0.5F, 0.5F, 1.0F},
+    {0.0F, 0.0F, 2.0F, 1.0F},
+    {40.0F, 0.4F, 0.1F, 1.0F},
+}};
+
+// A dark green from 86% to 100% saturated, which GT7 and others take past BT.709's edge.
+constexpr std::array<Float4, kWidth> kGreenSteps{{
+    {0.014F, 0.1F, 0.014F, 1.0F},
+    {0.012F, 0.1F, 0.012F, 1.0F},
+    {0.01F, 0.1F, 0.01F, 1.0F},
+    {0.008F, 0.1F, 0.008F, 1.0F},
+    {0.006F, 0.1F, 0.006F, 1.0F},
+    {0.004F, 0.1F, 0.004F, 1.0F},
+    {0.002F, 0.1F, 0.002F, 1.0F},
+    {0.0F, 0.1F, 0.0F, 1.0F},
 }};
 
 struct GradeSite
@@ -295,6 +321,123 @@ void VerifyLpmCrosstalk(const GradeSite& site, ProductionToneMapperAlgorithm alg
             FO4HDR_WARP_CHECK(Near(equal[index][channel], straight[index][channel], 2.0e-4));
 }
 
+[[nodiscard]] Rgb Bt709(const Rgb& nits)
+{
+    const auto narrow = ConvertBt2020ToBt709({nits[0], nits[1], nits[2]});
+    return {narrow.red, narrow.green, narrow.blue};
+}
+
+// Through BT.709, by the published BT.709 to P3-D65 matrix rather than the shader's own.
+[[nodiscard]] Rgb DisplayP3(const Rgb& nits)
+{
+    const auto narrow = Bt709(nits);
+    return {0.822461968714362 * narrow[0] + 0.177538031285638 * narrow[1],
+        0.033194198850962 * narrow[0] + 0.966805801149038 * narrow[1],
+        0.017082630721120 * narrow[0] + 0.072397440663963 * narrow[1] + 0.910519928614917 * narrow[2]};
+}
+
+[[nodiscard]] double Minimum(const Rgb& color) { return std::min({color[0], color[1], color[2]}); }
+
+// How many times a color's distance from the gray of its luminance the edge of the gamut
+// whose channels these are lies from that gray; below 1 the color is outside it.
+[[nodiscard]] double EdgeDistance(double luminance, const Rgb& channels)
+{
+    return luminance / (luminance - Minimum(channels));
+}
+
+// The smoothstep from 70% to 100% saturation of a scene color.
+[[nodiscard]] double GamutGate(const Float4& scene)
+{
+    const Rgb color{scene.red, scene.green, scene.blue};
+    if (Maximum(color) <= 0.0) return 0.0;
+    const auto step = std::clamp((1.0 - Minimum(color) / Maximum(color) - 0.7) / 0.3, 0.0, 1.0);
+    return step * step * (3.0 - 2.0 * step);
+}
+
+// The operator's own color stretched from its gray by the root of the summed inverse squares
+// of the way from BT.709's edge to P3's and of the color's own way there, then dimmed to the
+// peak.
+[[nodiscard]] Rgb ExpandedColor(const Float4& scene, const Rgb& own, double amount)
+{
+    const auto weight = amount * GamutGate(scene);
+    const auto luminance = Luminance(own);
+    if (weight <= 0.0 || luminance <= 0.0) return own;
+    const auto edge = EdgeDistance(luminance, DisplayP3(own));
+    const auto wider = weight * (edge / EdgeDistance(luminance, Bt709(own)) - 1.0);
+    if (edge <= 1.0 || wider <= 0.0) return own;
+    const auto stretch = 1.0 + 1.0 / std::sqrt(1.0 / (wider * wider) + 1.0 / ((edge - 1.0) * (edge - 1.0)));
+    Rgb expanded{};
+    for (std::size_t channel = 0; channel < 3; ++channel)
+        expanded[channel] = std::max(luminance + (own[channel] - luminance) * stretch, 0.0);
+    const auto dim = std::min(1.0, std::max(double{kPeak}, Maximum(own)) / Maximum(expanded));
+    for (auto& channel : expanded) channel *= dim;
+    return expanded;
+}
+
+void CheckExpandedPixel(const PixelCheck& pixel, const Rgb& result, const Rgb& own, double amount)
+{
+    const auto expected = ExpandedColor(kGamutColors[pixel.index], own, amount);
+    for (std::size_t channel = 0; channel < 3; ++channel)
+    {
+        const bool matches = Near(result[channel], expected[channel], 2.0e-4);
+        if (!matches) std::cerr << pixel.name << " Gamut Expansion: pixel=" << pixel.index << " channel=" << channel
+                                << " actual=" << result[channel] << " expected=" << expected[channel] << '\n';
+        FO4HDR_WARP_CHECK(matches);
+    }
+    const auto ceiling = std::max(double{kPeak}, Maximum(own));
+    FO4HDR_WARP_CHECK(Maximum(result) <= ceiling * (1.0 + 1.0e-6));
+    // Clipping the slightly negative BT.2020 blue of P3's red adds 3.1e-4 at most.
+    if (Maximum(result) < 0.999 * ceiling) FO4HDR_WARP_CHECK(Near(Luminance(result), Luminance(own), 4.0e-4));
+    if (Minimum(DisplayP3(own)) >= 0.0)
+        FO4HDR_WARP_CHECK(Minimum(DisplayP3(result)) >= -2.0e-4 * Maximum(result) - 1.0e-3);
+}
+
+// Gamut Expansion acts on whatever Color Processing returns: a gray, black and a dull color
+// keep every bit, and the others match its model, holding luminance under the peak and P3-D65,
+// while some color leaves BT.709.
+void VerifyGamutExpansion(const GradeSite& site, ProductionToneMapperAlgorithm algorithm, const char* name)
+{
+    for (const auto method : {ColorProcessingMethod::toneMapper, ColorProcessingMethod::maxRgb})
+    {
+        auto constants = SiteConstants(algorithm);
+        SetColorProcessingLanes({.method = method}, constants);
+        const auto own = Draw(site, kGamutColors, constants);
+        for (const auto amount : {0.5F, 1.0F})
+        {
+            constants.gamutExpansion = amount;
+            const auto result = Draw(site, kGamutColors, constants);
+            FO4HDR_WARP_CHECK(std::ranges::equal(result | std::views::take(3), own | std::views::take(3)));
+            for (std::size_t index = 0; index < kWidth; ++index)
+                CheckExpandedPixel({name, index}, result[index], own[index], amount);
+            FO4HDR_WARP_CHECK(std::ranges::any_of(
+                result, [](const Rgb& color) { return Minimum(Bt709(color)) < -0.01 * Maximum(color); }));
+        }
+    }
+}
+
+// Neighboring greens near BT.709's edge stay distinct at 100%: no step keeps less than a quarter
+// of its size in Delta E ITP, where a hard limit at P3's edge leaves almost none.
+void VerifyGamutExpansionSteps(const GradeSite& site, ProductionToneMapperAlgorithm algorithm, const char* name)
+{
+    auto constants = SiteConstants(algorithm);
+    const auto own = Draw(site, kGreenSteps, constants);
+    constants.gamutExpansion = 1.0F;
+    const auto result = Draw(site, kGreenSteps, constants);
+    const auto step = [](const Row& row, std::size_t index) {
+        const auto color = [&row](std::size_t pixel) {
+            return LinearRgb{std::max(row[pixel][0], 0.0), std::max(row[pixel][1], 0.0), std::max(row[pixel][2], 0.0)};
+        };
+        return DeltaEItpBt2020Nits(color(index), color(index + 1));
+    };
+    for (std::size_t index = 0; index + 1 < kWidth; ++index)
+    {
+        const bool distinct = step(result, index) >= 0.25 * step(own, index);
+        if (!distinct) std::cerr << name << " Gamut Expansion step " << index << ": " << step(own, index) << " to "
+                                 << step(result, index) << '\n';
+        FO4HDR_WARP_CHECK(distinct);
+    }
+}
+
 }  // namespace
 
 void VerifyColorProcessingSites(Device& device)
@@ -313,10 +456,15 @@ void VerifyColorProcessingSites(Device& device)
         const auto* name = names[static_cast<std::size_t>(algorithm)];
         const GradeSite lutSite{device, vertexShader.Get(), lut.Get(), pointSampler.Get(), lutSampler.Get(),
             table.srv.Get()};
-        VerifyColorProcessingMethods(lutSite, algorithm, name);
+        const GradeSite affineSite{device, vertexShader.Get(), affine.Get(), pointSampler.Get(), lutSampler.Get(),
+            table.srv.Get()};
         VerifyLpmCrosstalk(lutSite, algorithm);
-        VerifyColorProcessingMethods({device, vertexShader.Get(), affine.Get(), pointSampler.Get(), lutSampler.Get(),
-            table.srv.Get()}, algorithm, name);
+        for (const auto& site : {lutSite, affineSite})
+        {
+            VerifyColorProcessingMethods(site, algorithm, name);
+            VerifyGamutExpansion(site, algorithm, name);
+            VerifyGamutExpansionSteps(site, algorithm, name);
+        }
     }
     CheckDebugMessages(device);
 }

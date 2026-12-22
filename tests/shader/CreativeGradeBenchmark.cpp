@@ -225,12 +225,20 @@ void MeasureOperators(Device& device)
                                 GradeArm{CreateConstantBuffer(gpu, ModeConstants(TestedToneMapper::flim))}}));
 }
 
-// MaxRGB at its defaults, on the indirect path, against Tone Mapper, both GT7 per pixel: at
-// 100% the grade maps only the gray, at 50% the color as well.
+// Against Tone Mapper, all GT7 per pixel: MaxRGB at its defaults, on the indirect path, whose
+// grade maps only the gray at 100% and the color as well at 50%, and Gamut Expansion.
 void MeasureColorProcessing(Device& device)
 {
     auto& gpu = *device.device.Get();
     const auto toneMapper = CreateConstantBuffer(gpu, DefaultGradeConstants());
+    const auto report = [&](const char* name, float amount, const ToneMapConstants& settings) {
+        const auto arms = MeasureArms(device,
+            {GradeArm{toneMapper}, GradeArm{CreateConstantBuffer(gpu, settings)}});
+        const auto& [plain, changed] = arms;
+        std::cout << "Color Processing in the creative grade, GT7 at 1000 nits: Tone Mapper GPU p50/p95 ms="
+                  << plain[0] << '/' << plain[1] << ", " << name << " at " << amount * 100.0F << "% p50/p95 ms="
+                  << changed[0] << '/' << changed[1] << ", median difference ms=" << changed[0] - plain[0] << '\n';
+    };
     for (const auto amount : {1.0F, 0.5F})
     {
         auto settings = DefaultGradeConstants();
@@ -238,13 +246,11 @@ void MeasureColorProcessing(Device& device)
         settings.colorProcessingAmount = amount;
         settings.colorProcessingCrosstalk = static_cast<float>(fo4hdr::PathToWhiteExponent(fo4hdr::kDefaultPathToWhitePercent));
         settings.colorProcessingCrossSaturation = static_cast<float>(fo4hdr::kDefaultCrossSaturation);
-        const auto arms = MeasureArms(device,
-            {GradeArm{toneMapper}, GradeArm{CreateConstantBuffer(gpu, settings)}});
-        const auto& [plain, mapped] = arms;
-        std::cout << "Color Processing in the creative grade, GT7 at 1000 nits: Tone Mapper GPU p50/p95 ms="
-                  << plain[0] << '/' << plain[1] << ", MaxRGB at " << amount * 100.0F << "% p50/p95 ms="
-                  << mapped[0] << '/' << mapped[1] << ", median difference ms=" << mapped[0] - plain[0] << '\n';
+        report("MaxRGB", amount, settings);
     }
+    auto expansion = DefaultGradeConstants();
+    expansion.gamutExpansion = 1.0F;
+    report("Gamut Expansion", expansion.gamutExpansion, expansion);
 }
 
 }  // namespace

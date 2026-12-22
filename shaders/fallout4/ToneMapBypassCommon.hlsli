@@ -160,7 +160,7 @@ float3 Fo4HdrApplySdrToneCurve(float3 color)
         curved = Fo4HdrApplyColorProcessing(Fo4HdrOperatorLut, Fo4HdrOperatorSampler, color,
             Fo4HdrProductionMode, Fo4HdrOperatorShaperAngleGain, Fo4HdrOperatorShaperBias,
             1.0f, Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid, Fo4HdrFlim, Fo4HdrBasecurve, Fo4HdrDcf,
-            Fo4HdrGt7, Fo4HdrColorProcessing, false);
+            Fo4HdrGt7, Fo4HdrColorProcessing, false, 0.0f);
     return curved;
 }
 #endif

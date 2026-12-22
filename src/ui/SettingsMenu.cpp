@@ -435,7 +435,7 @@ const std::array kPages{
                   .sortKey = 0, .iconName = "chart-line"},
         &DrawPage<BuildGlobalToneMappingPage>},
     PageEntry{{.id = "color-processing", .displayName = "Color Processing",
-                  .categoryId = "tone-mapping", .summary = "Color handling in place of the tone mapper's own.",
+                  .categoryId = "tone-mapping", .summary = "Color handling around the tone mapper.",
                   .sortKey = 50, .iconName = "drop-half"},
         &DrawPage<BuildColorProcessingPage>},
     PageEntry{{.id = "local-tone-mapping", .displayName = "Local Tone Mapping",

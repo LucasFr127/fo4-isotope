@@ -470,6 +470,25 @@ void CheckHostedModeFollowsHost(Device& device)
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapA) == game);
 }
 
+// The renderer fills Gamut Expansion's lane for production HDR alone, not for SDR or hosted HDR.
+void CheckGamutExpansionLane(Device& device)
+{
+    const SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::agX);
+    const auto lane = [] {
+        auto settings = g_activeSettings;
+        settings.colorProcessing.gamutExpansionPercent = 40.0;
+        OperatorConstants constants{};
+        FO4HDR_WARP_CHECK(BuildOperatorSettings(settings, constants));
+        return constants.gamutExpansion;
+    };
+    FO4HDR_WARP_CHECK(lane() == 0.0F);
+    SetSdrModeActive(false);
+    FO4HDR_WARP_CHECK(lane() == 0.4F);
+    g_hostedHdrActive.store(true, std::memory_order_release);
+    FO4HDR_WARP_CHECK(lane() == 0.0F);
+    g_hostedHdrActive.store(false, std::memory_order_release);
+}
+
 // ID3D11DeviceContext declaration order.
 constexpr std::size_t kContextPsGetShader{74};
 constexpr std::size_t kContextVsGetShader{76};
@@ -593,6 +612,7 @@ void VerifySdrOperatorPresentation(Device& device)
     CheckEnbKeepsGameShaders(device);
     CheckHostHdrKeepsGameShaders(device);
     CheckHostedModeFollowsHost(device);
+    CheckGamutExpansionLane(device);
     CheckClassInstanceOverrun(device);
 }
 

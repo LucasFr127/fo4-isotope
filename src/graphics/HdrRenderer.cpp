@@ -338,10 +338,13 @@ namespace {
     return true;
 }
 
-// The HDR operator's mode and, for the per-pixel operators, their constants at the
-// display peak.
+// The HDR operator's mode, the per-pixel operators' constants at the display peak, and Gamut
+// Expansion, which stays off under hosted HDR, whose host may store the scene in a format that
+// holds no color past BT.709.
 [[nodiscard]] bool ApplyHdrOperatorMode(const HdrSettings& values, OperatorConstants& settings) noexcept
 {
+    if (!g_hostedHdrActive.load(std::memory_order_acquire))
+        settings.gamutExpansion = static_cast<float>(values.colorProcessing.gamutExpansionPercent / 100.0);
     return SetProductionOperatorMode(values.productionAlgorithm, settings) &&
         ApplyOperatorLanes(values, false, settings);
 }

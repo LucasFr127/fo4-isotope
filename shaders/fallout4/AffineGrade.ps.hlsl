@@ -51,7 +51,7 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target0
             result, Fo4HdrProductionMode, Fo4HdrOperatorShaperAngleGain,
             Fo4HdrOperatorShaperBias, Fo4HdrDisplayPeakNits,
             Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid, Fo4HdrFlim, Fo4HdrBasecurve, Fo4HdrDcf,
-            Fo4HdrGt7, Fo4HdrColorProcessing, true) / Fo4HdrUiTransportWhiteNits;
+            Fo4HdrGt7, Fo4HdrColorProcessing, true, Fo4HdrGamutExpansion) / Fo4HdrUiTransportWhiteNits;
     }
     return float4(Fo4HdrDitherStore(result, position.xy, Fo4HdrDitherTarget), source.a);
 }

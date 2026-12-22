@@ -126,7 +126,9 @@ struct alignas(16) OperatorConstants
     // 1 while ImageControlsNeutral holds, so no pixel tests the controls itself; 0, as in a
     // zero buffer, runs them all.
     std::uint32_t imageControlsNeutral{};
-    std::array<float, 2> distanceBlurReserved{};
+    // Gamut Expansion, 0 to 1, which only production HDR sets.
+    float gamutExpansion{};
+    float distanceBlurReserved{};
     // c215-c217: GT7's per-pixel constants while it is the operator.
     Gt7ShaderConstants gt7{};
 };
@@ -136,6 +138,7 @@ static_assert(offsetof(OperatorConstants, colorProcessingMethod) == 3392);
 static_assert(offsetof(OperatorConstants, colorProcessingCrossSaturation) == 3408);
 static_assert(offsetof(OperatorConstants, distanceBlurChange) == 3424);
 static_assert(offsetof(OperatorConstants, imageControlsNeutral) == 3428);
+static_assert(offsetof(OperatorConstants, gamutExpansion) == 3432);
 static_assert(offsetof(OperatorConstants, bloomStrength) == 32);
 static_assert(offsetof(OperatorConstants, shadowsEv) == 48);
 static_assert(offsetof(OperatorConstants, blacksStrength) == 60);
