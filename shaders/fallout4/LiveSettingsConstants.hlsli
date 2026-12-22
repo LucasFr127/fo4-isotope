@@ -137,10 +137,10 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     Fo4HdrColorProcessingConstants Fo4HdrColorProcessing;
 
     // c214: Distance Blur Strength less 100%, as a fraction; 0 keeps the game's blend. Then
-    // 1 while every image control but Blacks is neutral, tested once on the CPU
-    // (ImageControlsNeutral in src/graphics/OperatorConstants.hpp), and Gamut Expansion, 0 to 1.
+    // the image controls at their neutral values, one bit each, worked out on the CPU
+    // (NeutralImageControls in src/graphics/OperatorConstants.hpp), and Gamut Expansion, 0 to 1.
     float Fo4HdrDistanceBlurChange;
-    uint Fo4HdrImageControlsNeutral;
+    uint Fo4HdrNeutralImageControls;
     float Fo4HdrGamutExpansion;
     float Fo4HdrDistanceBlurReserved;
 

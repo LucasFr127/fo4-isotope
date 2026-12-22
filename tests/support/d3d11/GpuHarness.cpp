@@ -503,8 +503,8 @@ void SetDefaultPerPixelLanes(ToneMapConstants& constants) noexcept
         constants.operatorShaperParameters = {shaper[2], shaper[3]};
     }
     SetDefaultPerPixelLanes(constants);
-    constants.imageControlsNeutral =
-        fo4hdr::ImageControlsNeutral(std::bit_cast<fo4hdr::OperatorConstants>(constants)) ? 1U : 0U;
+    constants.neutralImageControls =
+        fo4hdr::NeutralImageControls(std::bit_cast<fo4hdr::OperatorConstants>(constants));
     return CreateConstantBuffer<ToneMapConstants>(device, constants);
 }
 

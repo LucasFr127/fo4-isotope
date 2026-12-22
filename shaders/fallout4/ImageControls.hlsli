@@ -33,6 +33,16 @@ static const float3 kBt709Luma =
 static const float kFo4HdrImagePivot = 0.18f;
 static const float kFo4HdrMaximumFiniteFp16 = 65504.0f;
 static const uint kFo4HdrSaturationPerceptual = 1u;
+// Fo4HdrNeutralImageControls' bits. The color adaptation's, 128, counts only toward all of
+// them: its three dot products cost less than a branch.
+static const uint kFo4HdrColorBalanceControl = 1u;
+static const uint kFo4HdrShadowsControl = 2u;
+static const uint kFo4HdrHighlightsControl = 4u;
+static const uint kFo4HdrContrastControl = 8u;
+static const uint kFo4HdrDensityControl = 16u;
+static const uint kFo4HdrSaturationControl = 32u;
+static const uint kFo4HdrSplitToneControl = 64u;
+static const uint kFo4HdrAllImageControls = 255u;
 // The Shadows mask in stops of luminance, from 0.18 / 16 to 0.18, the four-stop band of
 // RenoDX's Shadows(); as wide as the Highlights band, it keeps Shadows +100 rising at a
 // slope of at least 0.25.
@@ -41,6 +51,11 @@ static const float kFo4HdrShadowMaskEndStops = -2.47393119f;
 // The Highlights mask from luminance 1 to 16. Taking 2 EV out of a band W stops wide
 // keeps a smoothstep's curve rising only while W is at least 1.5 times the EV.
 static const float kFo4HdrHighlightMaskEndStops = 4.0f;
+
+bool Fo4HdrImageControlChanged(uint control)
+{
+    return (Fo4HdrNeutralImageControls & control) == 0u;
+}
 
 float Fo4HdrSanitizeImageChannel(float value)
 {
@@ -108,12 +123,6 @@ float3 Fo4HdrApplyBlacks(float3 color)
 // tangent at 1, as Natron's Grade does with its gamma: a pure power compounds with
 // every stop of an HDR highlight and turns a midtone tint into the opposite tint
 // there, while the tangent keeps that reversal below log2(Power) stops.
-bool Fo4HdrColorBalanceIsNeutral()
-{
-    return all(Fo4HdrColorBalanceSlope == 1.0f) && all(Fo4HdrColorBalanceOffset == 0.0f) &&
-        all(Fo4HdrColorBalancePower == 1.0f);
-}
-
 float3 Fo4HdrApplyColorBalance(float3 color)
 {
     float3 result = color * Fo4HdrColorBalanceSlope + Fo4HdrColorBalanceOffset;
@@ -151,19 +160,28 @@ float Fo4HdrRangeContrastStops(float stops)
 // EV gain outruns the input and brighter pixels come out darker.
 float3 Fo4HdrApplyTonalControls(float3 color)
 {
-    float stops = log2(max(dot(color, kBt709Luma), 1.0e-6f));
-    const float shadowMask = 1.0f - smoothstep(
-        kFo4HdrShadowMaskStartStops, kFo4HdrShadowMaskEndStops, stops);
-    color = Fo4HdrScaleLuminance(
-        color, exp2(Fo4HdrShadowsEv * shadowMask));
+    // Even at 0 EV this contains negative and out-of-range channels, which the controls after
+    // it rely on.
+    float shadowScale = 1.0f;
+    [branch] if (Fo4HdrImageControlChanged(kFo4HdrShadowsControl))
+    {
+        const float stops = log2(max(dot(color, kBt709Luma), 1.0e-6f));
+        const float shadowMask = 1.0f - smoothstep(
+            kFo4HdrShadowMaskStartStops, kFo4HdrShadowMaskEndStops, stops);
+        shadowScale = exp2(Fo4HdrShadowsEv * shadowMask);
+    }
+    color = Fo4HdrScaleLuminance(color, shadowScale);
 
-    stops = log2(max(dot(color, kBt709Luma), 1.0e-6f));
-    const float highlightMask = smoothstep(0.0f, kFo4HdrHighlightMaskEndStops, stops);
-    color = Fo4HdrScaleLuminance(
-        color, exp2(Fo4HdrHighlightsEv * highlightMask));
+    [branch] if (Fo4HdrImageControlChanged(kFo4HdrHighlightsControl))
+    {
+        const float stops = log2(max(dot(color, kBt709Luma), 1.0e-6f));
+        const float highlightMask = smoothstep(0.0f, kFo4HdrHighlightMaskEndStops, stops);
+        color = Fo4HdrScaleLuminance(
+            color, exp2(Fo4HdrHighlightsEv * highlightMask));
+    }
 
     const float luminance = dot(color, kBt709Luma);
-    if (luminance > 0.0f)
+    [branch] if (Fo4HdrImageControlChanged(kFo4HdrContrastControl) && luminance > 0.0f)
     {
         // Contrast Midpoint moves the pivot; Contrast scales the range contrasts'
         // stops, which neutral slopes leave untouched. The floors sit below every
@@ -386,11 +404,6 @@ float3 Fo4HdrApplyDensity(float3 color)
 
 // Split Tone multiplies by the shadow tint below its pivot and the highlight tint
 // above it, crossing over 4 * 2^Smoothness stops: four at the default.
-bool Fo4HdrSplitToneIsNeutral()
-{
-    return all(Fo4HdrSplitToneShadowGain == 1.0f) && all(Fo4HdrSplitToneHighlightGain == 1.0f);
-}
-
 float3 Fo4HdrApplySplitTone(float3 color)
 {
     const float luminance = dot(color, kBt709Luma);
@@ -408,7 +421,7 @@ float3 Fo4HdrApplySplitTone(float3 color)
 float3 Fo4HdrApplyImageControls(float3 color)
 {
     float3 controlled = color;
-    [branch] if (Fo4HdrImageControlsNeutral != 0u)
+    [branch] if (Fo4HdrNeutralImageControls == kFo4HdrAllImageControls)
     {
         // Keep default bypass and above-knee identity exact. Do not send a
         // Blacks-only edit through unrelated contrast/saturation arithmetic.
@@ -416,16 +429,17 @@ float3 Fo4HdrApplyImageControls(float3 color)
     }
     else
     {
-        [branch] if (!Fo4HdrColorBalanceIsNeutral())
+        [branch] if (Fo4HdrImageControlChanged(kFo4HdrColorBalanceControl))
             color = Fo4HdrApplyColorBalance(color);
         color = Fo4HdrApplyTonalControls(color);
         color = Fo4HdrApplyBlacks(color);
         // Density darkens a color most between gray and the gamut edge, so it runs before
         // Highlight Saturation fades bright colors toward gray, or brighter lights dim.
-        [branch] if (Fo4HdrDensityExponent != 1.0f)
+        [branch] if (Fo4HdrImageControlChanged(kFo4HdrDensityControl))
             color = Fo4HdrApplyDensity(color);
-        color = Fo4HdrApplySaturation(color);
-        [branch] if (!Fo4HdrSplitToneIsNeutral())
+        [branch] if (Fo4HdrImageControlChanged(kFo4HdrSaturationControl))
+            color = Fo4HdrApplySaturation(color);
+        [branch] if (Fo4HdrImageControlChanged(kFo4HdrSplitToneControl))
             color = Fo4HdrApplySplitTone(color);
 
         color = float3(

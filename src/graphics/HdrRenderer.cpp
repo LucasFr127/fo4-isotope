@@ -368,7 +368,7 @@ namespace {
     return OperatorColorVector(value[0], value[1], value[2]);
 }
 
-// The last image-control lanes, then the flag that sums all of them up. The spare lanes carry
+// The last image-control lanes, then one bit for each neutral control. The spare lanes carry
 // Shadow Saturation, Preserve Color and Density's Preserve Luminance.
 void SetColorLanes(const HdrSettingsMath& math, OperatorConstants& settings) noexcept
 {
@@ -387,7 +387,7 @@ void SetColorLanes(const HdrSettingsMath& math, OperatorConstants& settings) noe
     settings.colorBalanceOffset[3] = math.contrastPerChannel ? 1.0F : 0.0F;
     settings.colorBalancePower = OperatorColorVector(math.colorBalancePower);
     settings.colorBalancePower[3] = math.densityPreserveLuminance ? 1.0F : 0.0F;
-    settings.imageControlsNeutral = ImageControlsNeutral(settings) ? 1U : 0U;
+    settings.neutralImageControls = NeutralImageControls(settings);
 }
 
 // Per Hue's regions and Selection, and the Fallback Grade removals in its planes'

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
+#include "OperatorConstants.hpp"
 #include "OperatorLutLattice.hpp"
 #include "PairedGpuTiming.hpp"
 #include "ShaderTestSuite.hpp"
@@ -178,7 +179,7 @@ struct GradeArm
     if (!sigmoid) throw std::runtime_error("Sigmoid benchmark settings were rejected");
     auto settings = ModeConstants(TestedToneMapper::sigmoid);
     SetSigmoidLanes(settings, *sigmoid);
-    settings.imageControlsNeutral = 1U;
+    settings.neutralImageControls = kAllImageControls;
     return CreateConstantBuffer<ToneMapConstants>(device, settings);
 }
 

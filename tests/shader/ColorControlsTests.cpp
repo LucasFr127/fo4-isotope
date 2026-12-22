@@ -10,6 +10,7 @@
 #include "reference/ShaderReference.hpp"
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -126,20 +127,19 @@ struct ColorRow
 }
 
 [[nodiscard]] ColorRow RenderColorRow(const ColorTarget& target,
-    const std::array<Float4, kWidth>& pixels, const ToneMapConstants& settings)
+    const std::array<Float4, kWidth>& pixels, ID3D11Buffer* constants)
 {
     auto& gpu = *target.device.device.Get();
     const auto fp16 = MakeFp16Pixels(pixels);
     D3D11_SUBRESOURCE_DATA data{fp16.data(), static_cast<UINT>(sizeof(fp16)), 0};
     auto scene = CreateTexture(gpu, DXGI_FORMAT_R16G16B16A16_FLOAT,
         D3D11_BIND_SHADER_RESOURCE, &data);
-    const auto constants = CreateConstantBuffer(gpu, settings);
     const auto lutConstants = CreateConstantBuffer(gpu, LutConstants{});
     std::array<ID3D11ShaderResourceView*, 8> resources{scene.srv.Get()};
     std::array<ID3D11SamplerState*, 8> samplers{target.sampler};
     ID3D11RenderTargetView* output = target.output.rtv.Get();
     DrawFullscreen(*target.device.context.Get(), {target.vertexShader, target.shader,
-        lutConstants.Get(), constants.Get(), resources.data(), 8, samplers.data(), 8, &output, 1});
+        lutConstants.Get(), constants, resources.data(), 8, samplers.data(), 8, &output, 1});
     auto& context = *target.device.context.Get();
     context.CopyResource(target.output.staging.Get(), target.output.texture.Get());
     D3D11_MAPPED_SUBRESOURCE mapped{};
@@ -155,6 +155,12 @@ struct ColorRow
     }
     context.Unmap(target.output.staging.Get(), 0);
     return row;
+}
+
+[[nodiscard]] ColorRow RenderColorRow(const ColorTarget& target,
+    const std::array<Float4, kWidth>& pixels, const ToneMapConstants& settings)
+{
+    return RenderColorRow(target, pixels, CreateConstantBuffer(*target.device.device.Get(), settings).Get());
 }
 
 // Which check and pixel a failure report names.
@@ -873,40 +879,68 @@ void CheckRendererPacking()
         packed.colorBalanceOffset[3] == 0.0F && packed.colorBalancePower[3] == 1.0F);
 }
 
-// Every image control clears the flag that lets a pixel skip them all. Blacks, which a pixel
-// still applies then, and the lanes that only shape another control keep it.
-void CheckImageControlsNeutral()
+// One lane moved from neutral and the image control it belongs to.
+struct ControlChange
+{
+    std::uint32_t control;
+    void (*apply)(OperatorConstants&);
+};
+
+constexpr std::array<ControlChange, 18> kControlChanges{{
+    {kShadowsControl, [](OperatorConstants& values) { values.shadowsEv = 0.1F; }},
+    {kHighlightsControl, [](OperatorConstants& values) { values.highlightsEv = 0.1F; }},
+    {kContrastControl, [](OperatorConstants& values) { values.contrastSlope = 1.1F; }},
+    {kContrastControl, [](OperatorConstants& values) { values.shadowContrastSlope = 1.1F; }},
+    {kContrastControl, [](OperatorConstants& values) { values.highlightContrastSlope = 1.1F; }},
+    {kSaturationControl, [](OperatorConstants& values) { values.saturationScale = 1.1F; }},
+    {kSaturationControl, [](OperatorConstants& values) { values.highlightSaturationScale = 1.1F; }},
+    {kSaturationControl, [](OperatorConstants& values) { values.colorBalanceSlope[3] = 0.1F; }},
+    {kSaturationControl, [](OperatorConstants& values) { values.colorBoost = 0.1F; }},
+    {kColorAdaptationControl, [](OperatorConstants& values) { values.colorAdaptationRow0[1] = 0.1F; }},
+    {kColorAdaptationControl, [](OperatorConstants& values) { values.colorAdaptationRow1[1] = 0.9F; }},
+    {kColorAdaptationControl, [](OperatorConstants& values) { values.colorAdaptationRow2[0] = 0.1F; }},
+    {kDensityControl, [](OperatorConstants& values) { values.densityExponent = 1.1F; }},
+    {kSplitToneControl, [](OperatorConstants& values) { values.splitToneShadowGain[2] = 1.1F; }},
+    {kSplitToneControl, [](OperatorConstants& values) { values.splitToneHighlightGain[0] = 1.1F; }},
+    {kColorBalanceControl, [](OperatorConstants& values) { values.colorBalanceSlope[1] = 1.1F; }},
+    {kColorBalanceControl, [](OperatorConstants& values) { values.colorBalanceOffset[2] = 0.1F; }},
+    {kColorBalanceControl, [](OperatorConstants& values) { values.colorBalancePower[0] = 1.1F; }}}};
+
+// Colors from deep shadow to bright highlight, so every control moves at least one.
+constexpr std::array<Float4, kWidth> kControlInputs{{
+    {0.001953125F, 0.00390625F, 0.0009765625F, 1}, {0.0078125F, 0.0234375F, 0.015625F, 1},
+    {0.0625F, 0.25F, 0.125F, 1}, {0.5F, 0.25F, 0.125F, 1}, {1, 0.5F, 0, 1}, {2, 1, 0.25F, 1},
+    {4, 3, 6, 1}, {24, 12, 18, 1}}};
+
+// With one control changed, a pixel skips the neutral ones and gets what running them all
+// gives, to the rounding their logarithms and scales add. A bit that hid a changed control
+// would leave the color as it came.
+void CheckSkippedControls(const ColorTarget& target)
+{
+    for (const auto& [control, apply] : kControlChanges)
+    {
+        auto changed = std::bit_cast<OperatorConstants>(ImageOnlySettings());
+        apply(changed);
+        FO4HDR_WARP_CHECK(NeutralImageControls(changed) == (kAllImageControls & ~control));
+        const auto settings = std::bit_cast<ToneMapConstants>(changed);
+        const auto skipping = RenderColorRow(target, kControlInputs, settings);
+        const auto everything = RenderColorRow(target, kControlInputs,
+            CreateConstantBuffer<ToneMapConstants>(*target.device.device.Get(), settings).Get());
+        FO4HDR_WARP_CHECK(everything.actual != everything.source);
+        for (std::size_t pixel = 0; pixel < kWidth; ++pixel)
+            CheckPixelNear({"skipped controls", pixel}, skipping.actual[pixel], everything.actual[pixel], 1.0e-5);
+    }
+}
+
+// The renderer publishes the neutral controls. Blacks, which a pixel tests itself, and the
+// lanes that only shape another control clear no bit.
+void CheckNeutralImageControls()
 {
     OperatorConstants packed{};
-    FO4HDR_WARP_CHECK(BuildOperatorSettings(HdrSettings{}, packed) && packed.imageControlsNeutral == 1U);
     FO4HDR_WARP_CHECK(
-        BuildOperatorSettings(ColorManagementSettings(), packed) && packed.imageControlsNeutral == 0U);
-    using Change = void (*)(OperatorConstants&);
-    constexpr std::array<Change, 18> controls{
-        [](OperatorConstants& values) { values.shadowsEv = 0.1F; },
-        [](OperatorConstants& values) { values.highlightsEv = 0.1F; },
-        [](OperatorConstants& values) { values.contrastSlope = 1.1F; },
-        [](OperatorConstants& values) { values.shadowContrastSlope = 1.1F; },
-        [](OperatorConstants& values) { values.highlightContrastSlope = 1.1F; },
-        [](OperatorConstants& values) { values.saturationScale = 1.1F; },
-        [](OperatorConstants& values) { values.highlightSaturationScale = 1.1F; },
-        [](OperatorConstants& values) { values.colorBalanceSlope[3] = 0.1F; },
-        [](OperatorConstants& values) { values.colorAdaptationRow0[1] = 0.1F; },
-        [](OperatorConstants& values) { values.colorAdaptationRow1[1] = 0.9F; },
-        [](OperatorConstants& values) { values.colorAdaptationRow2[0] = 0.1F; },
-        [](OperatorConstants& values) { values.colorBoost = 0.1F; },
-        [](OperatorConstants& values) { values.densityExponent = 1.1F; },
-        [](OperatorConstants& values) { values.splitToneShadowGain[2] = 1.1F; },
-        [](OperatorConstants& values) { values.splitToneHighlightGain[0] = 1.1F; },
-        [](OperatorConstants& values) { values.colorBalanceSlope[1] = 1.1F; },
-        [](OperatorConstants& values) { values.colorBalanceOffset[2] = 0.1F; },
-        [](OperatorConstants& values) { values.colorBalancePower[0] = 1.1F; }};
-    for (const auto change : controls)
-    {
-        OperatorConstants settings{};
-        change(settings);
-        FO4HDR_WARP_CHECK(!ImageControlsNeutral(settings));
-    }
+        BuildOperatorSettings(HdrSettings{}, packed) && packed.neutralImageControls == kAllImageControls);
+    FO4HDR_WARP_CHECK(
+        BuildOperatorSettings(ColorManagementSettings(), packed) && packed.neutralImageControls == 0U);
     OperatorConstants shaping{};
     shaping.blacksStrength = 0.1F;
     shaping.contrastPivot = 0.25F;
@@ -917,7 +951,7 @@ void CheckImageControlsNeutral()
     shaping.splitToneHighlightGain[3] = 1.0F;
     shaping.colorBalanceOffset[3] = 1.0F;
     shaping.colorBalancePower[3] = 1.0F;
-    FO4HDR_WARP_CHECK(ImageControlsNeutral(shaping));
+    FO4HDR_WARP_CHECK(NeutralImageControls(shaping) == kAllImageControls);
 }
 
 }  // namespace
@@ -926,7 +960,7 @@ void VerifyColorControls(Device& device, ID3D11VertexShader* vertexShader,
     ID3D11SamplerState* sceneSampler)
 {
     CheckRendererPacking();
-    CheckImageControlsNeutral();
+    CheckNeutralImageControls();
     auto& gpu = *device.device.Get();
     const auto shader = CreatePixelShader(gpu, fo4hdr::generated::kCreativeGradeLut);
     auto output = CreateTexture(gpu, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_RENDER_TARGET);
@@ -945,6 +979,7 @@ void VerifyColorControls(Device& device, ID3D11VertexShader* vertexShader,
     CheckSplitTone(target, true);
     CheckShapingAloneIsExact(target);
     CheckLargeValues(target);
+    CheckSkippedControls(target);
     CheckCombinedOrder(target, "combined RGB Ratio");
     CheckSwitchedChains(target, "switched RGB Ratio");
     CheckDensityBeforeSaturation(target);

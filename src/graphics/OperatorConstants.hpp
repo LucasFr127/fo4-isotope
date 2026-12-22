@@ -8,11 +8,12 @@
 #include "FO4Isotope/tonemap/Flim.hpp"
 #include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
-#include <tuple>
+#include <utility>
 
 namespace fo4hdr {
 
@@ -123,9 +124,9 @@ struct alignas(16) OperatorConstants
     // c214: Distance Blur Strength less 100%, as a fraction, which the distance-blur
     // replacement scales its blend by; 0, as in a zero buffer, keeps the game's own.
     float distanceBlurChange{};
-    // 1 while ImageControlsNeutral holds, so no pixel tests the controls itself; 0, as in a
-    // zero buffer, runs them all.
-    std::uint32_t imageControlsNeutral{};
+    // The image controls a pixel skips, one bit each (NeutralImageControls); 0, as in a zero
+    // buffer, runs them all.
+    std::uint32_t neutralImageControls{};
     // Gamut Expansion, 0 to 1, which only production HDR sets.
     float gamutExpansion{};
     float distanceBlurReserved{};
@@ -137,7 +138,7 @@ static_assert(offsetof(OperatorConstants, gt7) == 3440);
 static_assert(offsetof(OperatorConstants, colorProcessingMethod) == 3392);
 static_assert(offsetof(OperatorConstants, colorProcessingCrossSaturation) == 3408);
 static_assert(offsetof(OperatorConstants, distanceBlurChange) == 3424);
-static_assert(offsetof(OperatorConstants, imageControlsNeutral) == 3428);
+static_assert(offsetof(OperatorConstants, neutralImageControls) == 3428);
 static_assert(offsetof(OperatorConstants, gamutExpansion) == 3432);
 static_assert(offsetof(OperatorConstants, bloomStrength) == 32);
 static_assert(offsetof(OperatorConstants, shadowsEv) == 48);
@@ -193,24 +194,48 @@ static_assert(static_cast<std::uint32_t>(SaturationMethod::perceptual) == 1U);
 static_assert(static_cast<std::uint32_t>(ColorGradingCurve::gamma22) == 0U);
 static_assert(static_cast<std::uint32_t>(ColorGradingCurve::srgb) == 1U);
 
-// Whether every image control but Blacks is neutral. The Contrast Midpoint, the Saturation
-// method, Density Range, the Split Tone pivot and Smoothness, both Preserve Luminance
-// switches and Preserve Color only shape another control, so they are left out. Color
-// Balance's slope carries Shadow Saturation in its spare lane.
-[[nodiscard]] inline bool ImageControlsNeutral(const OperatorConstants& settings) noexcept
+// The bits of neutralImageControls, as ImageControls.hlsli reads them.
+inline constexpr std::uint32_t kColorBalanceControl = 1U;
+inline constexpr std::uint32_t kShadowsControl = 2U;
+inline constexpr std::uint32_t kHighlightsControl = 4U;
+inline constexpr std::uint32_t kContrastControl = 8U;
+inline constexpr std::uint32_t kDensityControl = 16U;
+inline constexpr std::uint32_t kSaturationControl = 32U;
+inline constexpr std::uint32_t kSplitToneControl = 64U;
+inline constexpr std::uint32_t kColorAdaptationControl = 128U;
+inline constexpr std::uint32_t kAllImageControls = 255U;
+
+// The image controls at their neutral values. Blacks has no bit: a pixel tests it alone.
+// The Contrast Midpoint, the Saturation method, Density Range, the Split Tone pivot and
+// Smoothness, both Preserve Luminance switches and Preserve Color only shape another control,
+// so they are left out. Color Balance's slope carries Shadow Saturation in its spare lane.
+[[nodiscard]] inline std::uint32_t NeutralImageControls(const OperatorConstants& settings) noexcept
 {
-    const auto controls = [](const OperatorConstants& values) noexcept {
-        const auto rgb = [](const std::array<float, 4>& lanes) noexcept {
-            return std::array{lanes[0], lanes[1], lanes[2]};
-        };
-        return std::tuple{values.shadowsEv, values.highlightsEv, values.contrastSlope,
-            values.shadowContrastSlope, values.highlightContrastSlope, values.saturationScale,
-            values.highlightSaturationScale, values.colorAdaptationRow0, values.colorAdaptationRow1,
-            values.colorAdaptationRow2, values.colorBoost, values.densityExponent,
-            rgb(values.splitToneShadowGain), rgb(values.splitToneHighlightGain), values.colorBalanceSlope,
-            rgb(values.colorBalanceOffset), rgb(values.colorBalancePower)};
+    using Lanes = OperatorConstants;
+    static constexpr Lanes neutral{};
+    const auto same = [&settings](auto... lanes) noexcept {
+        return ((settings.*lanes == neutral.*lanes) && ...);
     };
-    return controls(settings) == controls(OperatorConstants{});
+    const auto sameRgb = [&settings](auto... lanes) noexcept {
+        return (std::equal((neutral.*lanes).begin(), (neutral.*lanes).begin() + 3, (settings.*lanes).begin()) && ...);
+    };
+    const std::array controls{
+        std::pair{kColorBalanceControl,
+            sameRgb(&Lanes::colorBalanceSlope, &Lanes::colorBalanceOffset, &Lanes::colorBalancePower)},
+        std::pair{kShadowsControl, same(&Lanes::shadowsEv)},
+        std::pair{kHighlightsControl, same(&Lanes::highlightsEv)},
+        std::pair{kContrastControl,
+            same(&Lanes::contrastSlope, &Lanes::shadowContrastSlope, &Lanes::highlightContrastSlope)},
+        std::pair{kDensityControl, same(&Lanes::densityExponent)},
+        std::pair{kSaturationControl,
+            same(&Lanes::saturationScale, &Lanes::highlightSaturationScale, &Lanes::colorBoost) &&
+                settings.colorBalanceSlope[3] == neutral.colorBalanceSlope[3]},
+        std::pair{kSplitToneControl, sameRgb(&Lanes::splitToneShadowGain, &Lanes::splitToneHighlightGain)},
+        std::pair{kColorAdaptationControl,
+            same(&Lanes::colorAdaptationRow0, &Lanes::colorAdaptationRow1, &Lanes::colorAdaptationRow2)}};
+    std::uint32_t bits{};
+    for (const auto& [control, unchanged] : controls) bits |= unchanged ? control : 0U;
+    return bits;
 }
 
 // Sigmoid's lanes for its selected look, at the display peak or, in SDR, at a

@@ -115,7 +115,7 @@ OperatorConstants SiteConstants(ProductionToneMapperAlgorithm algorithm)
     OperatorConstants constants{};
     constants.mode = static_cast<std::uint32_t>(std::ranges::find(modes, algorithm) - modes.begin()) + 1U;
     constants.displayPeakNits = kPeak;
-    constants.imageControlsNeutral = 1U;
+    constants.neutralImageControls = kAllImageControls;
     constants.sceneReferenceWhiteNits = kWhite;
     constants.uiTransportWhiteNits = kWhite;
     constants.vanillaColorGradingStrength = 0.0F;
