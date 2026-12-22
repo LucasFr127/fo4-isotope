@@ -35,6 +35,12 @@ void TestRenoDxCrcDomain()
     }
     FO4HDR_CHECK(
         ComputeRenoDxShaderCrc32(bytes) == 0xCBF43926u);
+
+    // Every byte value once, as zlib's crc32 gives it.
+    std::array<std::byte, 256> everyByte{};
+    for (std::size_t index = 0; index < everyByte.size(); ++index)
+        everyByte[index] = static_cast<std::byte>(index);
+    FO4HDR_CHECK(ComputeRenoDxShaderCrc32(everyByte) == 0x29058C73u);
 }
 
 void TestTrustedCatalog()
