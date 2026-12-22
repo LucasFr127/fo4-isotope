@@ -25,11 +25,15 @@ enum class RenoDxShaderPass : std::uint8_t
     dofAuxiliary3,
     dofBlender,
     gameDof,
-    vignette
+    vignette,
+    // The sky's gradient, which the runtime manifest identifies rather than RenoDX.
+    skyDome,
+    skyDomeTextured
 };
 
 enum class PipelinePassGroup : std::uint8_t
 {
+    scene,
     toneMapFamily,
     creativeGrade,
     temporalAa,
@@ -171,6 +175,14 @@ inline constexpr std::array<RenoDxShaderDescriptor, 15>
          PipelinePassGroup::postEffect,
          PipelinePassRequirement::optional, 0, 0x03}
     }};
+
+// In the order of RuntimeProfile::skyDomeHashes, which identify them in place of a CRC-32.
+inline constexpr std::array<RenoDxShaderDescriptor, 2> kSkyDomeShaders{{
+    {RenoDxShaderPass::skyDome, 0, "sky-dome",
+     PipelinePassGroup::scene, PipelinePassRequirement::optional, 0, 0x04},
+    {RenoDxShaderPass::skyDomeTextured, 0, "sky-dome-textured",
+     PipelinePassGroup::scene, PipelinePassRequirement::optional, 0, 0x05}
+}};
 
 [[nodiscard]] constexpr const RenoDxShaderDescriptor*
 FindRenoDxFallout4Shader(std::uint32_t crc32) noexcept
@@ -349,14 +361,18 @@ enum class HostedDrawAction : std::uint8_t
     replaceContained
 };
 
-// Hosted HDR replaces only the tone-map family and the LUT that follows it in
+// Hosted HDR replaces only the sky, the tone-map family and the LUT that follows it in
 // the same frame; every later pass belongs to the host.
 [[nodiscard]] constexpr HostedDrawAction DecideHostedDraw(RenoDxShaderPass pass,
     HostedTarget target, const PipelineHeartbeatEvaluation& heartbeat) noexcept
 {
+    constexpr auto sky = RenoDxShaderBit(RenoDxShaderPass::skyDome) |
+        RenoDxShaderBit(RenoDxShaderPass::skyDomeTextured);
     constexpr auto toneMaps = RenoDxShaderBit(RenoDxShaderPass::toneMapA) |
         RenoDxShaderBit(RenoDxShaderPass::toneMapB) | RenoDxShaderBit(RenoDxShaderPass::toneMapNewA) |
         RenoDxShaderBit(RenoDxShaderPass::toneMapNewB);
+    // The sky keeps the game's scene format and range, so any target holds it.
+    if ((RenoDxShaderBit(pass) & sky) != 0) return HostedDrawAction::replace;
     if ((RenoDxShaderBit(pass) & toneMaps) != 0)
         return target == HostedTarget::other ? HostedDrawAction::native : HostedDrawAction::replace;
     if (pass != RenoDxShaderPass::lut || !SceneReplacementAllowed(pass, heartbeat))

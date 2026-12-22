@@ -133,6 +133,7 @@ void VerifyOutputDither(Device& device);
 void VerifyStoreDither(Device& device);
 void VerifyColorProcessingSites(Device& device);
 void VerifyGameDepthOfField(Device& device);
+void VerifySkyDome(Device& device);
 
 void VerifyPresentationState(Device& device);
 void VerifyPresentationContext(Device& device);
@@ -145,6 +146,7 @@ void VerifySharedUiFallback(Device& device);
 void VerifyTemporalUiSeed(Device& device);
 void VerifySharedSdrFrame(Device& device);
 void VerifyUiBackdrop(Device& device);
+void VerifySkyDomeContext(Device& device);
 void VerifyArmorWithoutTypedUav(Device& device);
 
 void VerifyUiRelativeTemporalTransport(TestedToneMapper toneMapper);

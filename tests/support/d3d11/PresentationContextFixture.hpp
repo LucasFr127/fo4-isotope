@@ -141,6 +141,9 @@ struct SharedPresentationContextFixture : PresentationContextFixture
     void PresentReadable(double linear, float white = 203);
     void PresentBlack(bool hdr = true);
     void CheckOutputCode(std::uint16_t expected, UINT x = 0, UINT y = 0);
+    // Draws the bound pass into the game's own 11-bit scene format. The draw must reach the
+    // device with this shader and the constants that dither for that format.
+    void CheckDitheredSceneDraw(ID3D11PixelShader* ours);
 };
 
 // Fails one device creation method while alive. Like a production shadow, the

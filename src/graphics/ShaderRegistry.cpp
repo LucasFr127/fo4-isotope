@@ -72,9 +72,12 @@ void ExitNativeImageSpacePass(NativeImageSpacePass previous) noexcept { g_imageS
 [[nodiscard]] const RenoDxShaderDescriptor* FindShaderDescriptor(
     RenoDxShaderPass pass) noexcept
 {
-    for (const auto& descriptor : kRenoDxFallout4Shaders)
-        if (descriptor.pass == pass) return &descriptor;
-    return nullptr;
+    const auto find = [pass](const auto& descriptors) -> const RenoDxShaderDescriptor* {
+        const auto found = std::ranges::find(descriptors, pass, &RenoDxShaderDescriptor::pass);
+        return found == descriptors.end() ? nullptr : &*found;
+    };
+    const auto* known = find(kRenoDxFallout4Shaders);
+    return known != nullptr ? known : find(kSkyDomeShaders);
 }
 
 [[nodiscard]] const RenoDxShaderDescriptor* FindShader(
@@ -122,6 +125,17 @@ BoundShaderIdentity IdentifyBoundShader(ID3D11PixelShader* shader) noexcept
     return std::equal(magic.begin(), magic.end(), bytes.begin()) &&
         std::memcmp(bytes.data() + magic.size(),
             expectedHash.data(), sizeof(expectedHash)) == 0;
+}
+
+[[nodiscard]] const RenoDxShaderDescriptor* FindSkyDomeShader(
+    const void* bytecode, std::size_t bytecodeLength) noexcept
+{
+    const auto* profile = ActiveRuntimeProfile();
+    if (!profile) return nullptr;
+    for (std::size_t index = 0; index < kSkyDomeShaders.size(); ++index)
+        if (MatchesDxbcHash(bytecode, bytecodeLength, profile->skyDomeHashes[index]))
+            return &kSkyDomeShaders[index];
+    return nullptr;
 }
 
 enum class LateGameUiShaderKind { composite, backdrop };
@@ -291,6 +305,7 @@ void CreatedShaderIdentity::Observe(const void* bytecode, std::size_t length, bo
     const auto crc32 = ComputeRenoDxShaderCrc32(
         std::span<const std::byte>(static_cast<const std::byte*>(bytecode), length));
     descriptor = FindRenoDxFallout4Shader(crc32);
+    if (descriptor == nullptr) descriptor = FindSkyDomeShader(bytecode, length);
     if (developerMode)
     {
         diagnosticCrc = crc32;

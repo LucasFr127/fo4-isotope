@@ -48,7 +48,9 @@ constexpr ReplacementProgram kReplacementPrograms[]{
     {RenoDxShaderPass::taa2, generated::kTemporalAa2, &ReplacementShaderSet::temporalAa2},
     {RenoDxShaderPass::fxaa, generated::kFxaa, &ReplacementShaderSet::fxaa},
     {RenoDxShaderPass::video, generated::kVideo, &ReplacementShaderSet::video},
-    {RenoDxShaderPass::gameDof, generated::kGameDepthOfField, &ReplacementShaderSet::gameDepthOfField}
+    {RenoDxShaderPass::gameDof, generated::kGameDepthOfField, &ReplacementShaderSet::gameDepthOfField},
+    {RenoDxShaderPass::skyDome, generated::kSkyDome, &ReplacementShaderSet::skyDome},
+    {RenoDxShaderPass::skyDomeTextured, generated::kSkyDomeTextured, &ReplacementShaderSet::skyDomeTextured}
 };
 
 constexpr ReplacementProgram kSdrReplacementPrograms[]{
@@ -57,7 +59,9 @@ constexpr ReplacementProgram kSdrReplacementPrograms[]{
     {RenoDxShaderPass::toneMapNewA, generated::kToneMapNewASdr, &ReplacementShaderSet::toneMapNewASdr},
     {RenoDxShaderPass::toneMapNewB, generated::kToneMapNewBSdr, &ReplacementShaderSet::toneMapNewBSdr},
     {RenoDxShaderPass::lut, generated::kCreativeGradeLutSdr, &ReplacementShaderSet::lutSdr},
-    {RenoDxShaderPass::gameDof, generated::kGameDepthOfField, &ReplacementShaderSet::gameDepthOfField}
+    {RenoDxShaderPass::gameDof, generated::kGameDepthOfField, &ReplacementShaderSet::gameDepthOfField},
+    {RenoDxShaderPass::skyDome, generated::kSkyDome, &ReplacementShaderSet::skyDome},
+    {RenoDxShaderPass::skyDomeTextured, generated::kSkyDomeTextured, &ReplacementShaderSet::skyDomeTextured}
 };
 
 // At 100% Distance Blur Strength the game's own distance blur draws.
@@ -66,7 +70,7 @@ constexpr ReplacementProgram kSdrReplacementPrograms[]{
     return g_activeSettings.distanceBlurStrengthPercent != 100.0;
 }
 
-// Hosted HDR selects by pass from the first five rows; the draw picks the contained LUT.
+// Hosted HDR selects by pass, so its first LUT row; the draw picks the contained one.
 constexpr ReplacementProgram kHostedReplacementPrograms[]{
     {RenoDxShaderPass::toneMapA, generated::kToneMapA, &ReplacementShaderSet::toneMapA},
     {RenoDxShaderPass::toneMapB, generated::kToneMapB, &ReplacementShaderSet::toneMapB},
@@ -74,7 +78,9 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
     {RenoDxShaderPass::toneMapNewB, generated::kToneMapNewB, &ReplacementShaderSet::toneMapNewB},
     {RenoDxShaderPass::lut, generated::kCreativeGradeLutHosted, &ReplacementShaderSet::lutHosted},
     {RenoDxShaderPass::lut, generated::kCreativeGradeLutHostedContained,
-        &ReplacementShaderSet::lutHostedContained}
+        &ReplacementShaderSet::lutHostedContained},
+    {RenoDxShaderPass::skyDome, generated::kSkyDome, &ReplacementShaderSet::skyDome},
+    {RenoDxShaderPass::skyDomeTextured, generated::kSkyDomeTextured, &ReplacementShaderSet::skyDomeTextured}
 };
 
 [[nodiscard]] ID3D11PixelShader* FindReplacement(RenoDxShaderPass pass) noexcept
@@ -157,6 +163,8 @@ void ResetReplacementShaders() noexcept
     g_replacements.fxaa.Reset();
     g_replacements.video.Reset();
     g_replacements.gameDepthOfField.Reset();
+    g_replacements.skyDome.Reset();
+    g_replacements.skyDomeTextured.Reset();
     g_replacements.toneMapASdr.Reset();
     g_replacements.toneMapBSdr.Reset();
     g_replacements.toneMapNewASdr.Reset();

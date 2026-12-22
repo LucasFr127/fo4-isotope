@@ -1111,6 +1111,24 @@
         "depth": "none"
       },
       "role": "late-native-ui-gamma-backdrop"
+    },
+    {
+      "name": "sky-dome",
+      "stage": "pixel",
+      "dxbcHash": "b39dc005-01e7f95f-6fba6f61-fe55cacd",
+      "signal": "linear-scene-rgb-with-8x8-dither",
+      "targets": ["scene-color", "motion-vectors"],
+      "role": "sky-gradient",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-22. An OG exterior capture draws it first in the sky pass, and an HLSL rewrite of its bytecode reproduced that draw bit for bit, color and motion vectors."
+    },
+    {
+      "name": "sky-dome-textured",
+      "stage": "pixel",
+      "dxbcHash": "73d28144-43694ef2-ba5db88c-614aa927",
+      "signal": "linear-scene-rgb-with-8x8-dither",
+      "targets": ["scene-color", "motion-vectors"],
+      "role": "sky-gradient",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-22: the plain gradient's program with one texture multiply. No capture draws it."
     }
   ],
   "resourceRules": [],

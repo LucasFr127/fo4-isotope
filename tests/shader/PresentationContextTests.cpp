@@ -940,11 +940,16 @@ void CheckSdrReplacements(Device& device)
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::lut) == g_replacements.lutSdr.Get());
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapNewB) == original);
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::taa) == original);
+    // The game's own tone map keeps the game's own sky.
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::skyDome) == original);
     // The distance blur is replaced only away from 100%.
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::gameDof) == original);
     g_activeSettings.distanceBlurStrengthPercent = 50.0;
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::gameDof) == g_replacements.gameDepthOfField.Get());
     g_activeSettings.exposureEv = 1.0;
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::skyDome) == g_replacements.skyDome.Get());
+    fixture.CheckDitheredSceneDraw(g_replacements.skyDome.Get());
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::skyDomeTextured) == g_replacements.skyDomeTextured.Get());
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapA) == g_replacements.toneMapASdr.Get());
     {
         NativeReplacementDrawProbe probe(*fixture.record, g_replacements.toneMapASdr.Get(),
@@ -1086,6 +1091,7 @@ void VerifyPresentationContext(Device& device)
     CheckDisabledReplacements(native);
     CheckSdrReplacements(native);
     VerifySdrOperatorPresentation(native);
+    VerifySkyDomeContext(native);
     VerifyArmorWithoutTypedUav(native);
     for (const bool productionDisabled : {false, true})
         for (const bool empty : {false, true})

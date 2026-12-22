@@ -57,6 +57,9 @@ void TestCompiledRuntimeProvenance()
         FO4HDR_CHECK(profile->manifestSha256.find_first_not_of("0123456789abcdef") ==
             std::string_view::npos);
         FO4HDR_CHECK(profile->nativeUi && profile->lightingTargets && profile->imageSpace);
+        // The three runtimes ship the same two sky programs.
+        FO4HDR_CHECK(profile->skyDomeHashes == FindRuntimeProfile(RuntimeFamily::og)->skyDomeHashes);
+        FO4HDR_CHECK(profile->skyDomeHashes[0] != profile->skyDomeHashes[1]);
         // Both registration sections name the same registrar and initializer.
         if (profile->nativeUi && profile->lightingTargets)
         {

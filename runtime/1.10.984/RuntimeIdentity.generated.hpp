@@ -158,7 +158,7 @@ inline constexpr std::string_view kF4seRuntimeFile = "f4se_1_10_984.dll";
 inline constexpr std::string_view kF4seRuntimeSha256 = "39f9134f6ec80adac731103dff1c84febf621ff58d0ccaafed7f39a2362e5cfe";
 inline constexpr std::string_view kAddressLibraryFile = "version-1-10-984-0.bin";
 inline constexpr std::string_view kAddressLibrarySha256 = "c13545f2dab806b7d19c5aa83a0d7524337b5afc89af79460f9915020e049d75";
-inline constexpr std::string_view kManifestSha256 = "032b6f7fde2e7c41b9f21a594880994b37c5e6ace74f5b39ed97f5aae49838a2";
+inline constexpr std::string_view kManifestSha256 = "fbd320fd897bf6d8775ad50fb46530f5073ad28a526ad7192cfc04462bd257fb";
 inline constexpr std::string_view kCommonLibCommit = "2ac026b6b31a6ef517641be081b2a7b6b585a125";
 inline constexpr bool kHasNativeSceneComposite = true;
 inline constexpr std::array<std::uint32_t, 4> kNativeSceneCompositeDxbcHash{{
@@ -169,6 +169,10 @@ inline constexpr std::array<std::uint32_t, 4> kLateGameUiCompositeDxbcHash{{
 }};
 inline constexpr std::array<std::uint32_t, 4> kLateGameUiBackdropDxbcHash{{
     0xb939134cu, 0xc0f28bacu, 0x1a7e28c1u, 0xf4aff2feu
+}};
+inline constexpr std::array<std::array<std::uint32_t, 4>, 2> kSkyDomeDxbcHashes{{
+    {0xb39dc005u, 0x01e7f95fu, 0x6fba6f61u, 0xfe55cacdu},
+    {0x73d28144u, 0x43694ef2u, 0xba5db88cu, 0x614aa927u}
 }};
 
 
@@ -186,6 +190,7 @@ inline constexpr RuntimeProfile kProfile{
     .nativeSceneCompositeHash = kNativeSceneCompositeDxbcHash,
     .lateGameUiCompositeHash = kLateGameUiCompositeDxbcHash,
     .lateGameUiBackdropHash = kLateGameUiBackdropDxbcHash,
+    .skyDomeHashes = kSkyDomeDxbcHashes,
     .nativeUi = &kNativeUiProfile,
     .lightingTargets = &kLightingProfile,
     .imageSpace = &kImageSpaceProfile

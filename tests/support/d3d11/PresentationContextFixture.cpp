@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <cstring>
 #include <filesystem>
+#include <utility>
 
 namespace fo4hdr::tests::gpu {
 
@@ -358,6 +359,20 @@ void SharedPresentationContextFixture::PresentBlack(bool hdr)
     FO4HDR_WARP_CHECK(g_evidence.productionFrameCount.load() == productionFrames);
     FO4HDR_WARP_CHECK(g_evidence.sdrFallbackFrameCount.load() == fallbackFrames + !hdr);
     CompletePresentFrame(false, false);
+}
+
+void SharedPresentationContextFixture::CheckDitheredSceneDraw(ID3D11PixelShader* ours)
+{
+    const auto savedDithering = std::exchange(g_activeDithering, true);
+    const auto scene = CreateTexture(*device.device.Get(), DXGI_FORMAT_R11G11B10_FLOAT, D3D11_BIND_RENDER_TARGET);
+    device.context->OMSetRenderTargets(1, scene.rtv.GetAddressOf(), nullptr);
+    {
+        NativeReplacementDrawProbe probe(*record, ours, g_replacements.ditheredOperatorConstants[0].Get());
+        device.context->Draw(3, 0);
+        FO4HDR_WARP_CHECK(probe.calls == 1);
+    }
+    g_activeDithering = savedDithering;
+    device.context->OMSetRenderTargets(1, proxy.rtv.GetAddressOf(), nullptr);
 }
 
 void SharedPresentationContextFixture::CheckOutputCode(std::uint16_t expected, UINT x, UINT y)

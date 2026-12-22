@@ -93,6 +93,18 @@ $lateGameUiBackdropHashWords = @(
     }
 )
 
+$skyDomeHashRows = foreach ($name in "sky-dome", "sky-dome-textured") {
+    $skyDomeShaders = @($manifest.shaders | Where-Object { [string]$_.name -eq $name })
+    if ($skyDomeShaders.Count -ne 1 -or $skyDomeShaders[0].stage -ne "pixel" -or
+        $skyDomeShaders[0].signal -ne "linear-scene-rgb-with-8x8-dither" -or
+        $skyDomeShaders[0].role -ne "sky-gradient" -or
+        [string]$skyDomeShaders[0].dxbcHash -notmatch '^[0-9a-f]{8}(-[0-9a-f]{8}){3}$') {
+        throw "Runtime manifest must contain one complete $name shader."
+    }
+    $words = @($skyDomeShaders[0].dxbcHash.Split("-") | ForEach-Object { "0x$($_)u" })
+    "    {$($words -join ', ')}"
+}
+
 if (-not $OutputPath) {
     $OutputPath = Join-Path `
         $repoRoot `
@@ -490,6 +502,9 @@ $lines = @(
     "inline constexpr std::array<std::uint32_t, 4> kLateGameUiBackdropDxbcHash{{",
     "    $($lateGameUiBackdropHashWords -join ', ')",
     "}};",
+    "inline constexpr std::array<std::array<std::uint32_t, 4>, 2> kSkyDomeDxbcHashes{{",
+    ($skyDomeHashRows -join ",`n"),
+    "}};",
     ($imageSpaceDiagnosticLines -join "`n"),
     "",
     'inline constexpr RuntimeProfile kProfile{',
@@ -506,6 +521,7 @@ $lines = @(
     '    .nativeSceneCompositeHash = kNativeSceneCompositeDxbcHash,',
     '    .lateGameUiCompositeHash = kLateGameUiCompositeDxbcHash,',
     '    .lateGameUiBackdropHash = kLateGameUiBackdropDxbcHash,',
+    '    .skyDomeHashes = kSkyDomeDxbcHashes,',
     "    .nativeUi = $nativeUiProfile,",
     "    .lightingTargets = $lightingProfile,",
     "    .imageSpace = $imageSpaceRuntimeProfile",

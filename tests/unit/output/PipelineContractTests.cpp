@@ -186,6 +186,10 @@ void TestHostedDrawDecision()
     FO4HDR_CHECK(DecideHostedDraw(lut, Target::workingR11g11b10, toneMapped) ==
         Action::replaceContained);
     FO4HDR_CHECK(DecideHostedDraw(lut, Target::other, toneMapped) == Action::replaceContained);
+    // The sky keeps the game's scene format and range, before the tone map and whatever its target.
+    for (const auto pass : {skyDome, skyDomeTextured})
+        for (const auto target : {Target::other, Target::workingR11g11b10, Target::rgba16Float})
+            FO4HDR_CHECK(DecideHostedDraw(pass, target, empty) == Action::replace);
     // Everything after the LUT belongs to the host.
     for (const auto pass : {taa, taa2, fxaa, video, dofBlender, gameDof})
         FO4HDR_CHECK(DecideHostedDraw(pass, Target::rgba16Float, toneMapped) == Action::native);

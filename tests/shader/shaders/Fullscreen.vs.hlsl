@@ -39,3 +39,40 @@ UiBackdropVertex mainUiBackdrop(uint vertexId : SV_VertexID)
     output.color = 1.0f;
     return output;
 }
+
+// The game's sky vertex stages pass a color and the current and previous world positions, the
+// textured one behind a texture coordinate. Each varies over the target.
+struct SkyVarying
+{
+    float4 color;
+    float4 world;
+    float4 previousWorld;
+};
+
+SkyVarying SkyVaryingAt(float2 texcoord)
+{
+    SkyVarying output;
+    output.color = float4(texcoord.x, 0.5f * texcoord.x, 0.25f * texcoord.x, 1.0f);
+    output.world = float4(texcoord, 2.0f, 1.0f);
+    output.previousWorld = float4(texcoord.x + 0.25f, texcoord.y - 0.5f, 3.0f, 1.0f);
+    return output;
+}
+
+void mainSkyDome(uint vertexId : SV_VertexID, out float4 position : SV_POSITION0, out float4 color : COLOR0,
+    out float4 world : POSITION0, out float4 previousWorld : POSITION1)
+{
+    const FullscreenVertex fullscreen = main(vertexId);
+    const SkyVarying sky = SkyVaryingAt(fullscreen.texcoord0.xy);
+    position = fullscreen.position;
+    color = sky.color;
+    world = sky.world;
+    previousWorld = sky.previousWorld;
+}
+
+void mainSkyDomeTextured(uint vertexId : SV_VertexID, out float4 position : SV_POSITION0,
+    out float2 texcoord : TEXCOORD0, out float4 color : COLOR0, out float4 world : POSITION0,
+    out float4 previousWorld : POSITION1)
+{
+    texcoord = main(vertexId).texcoord0.xy;
+    mainSkyDome(vertexId, position, color, world, previousWorld);
+}

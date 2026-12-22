@@ -30,6 +30,9 @@ struct ReplacementShaderSet
     Microsoft::WRL::ComPtr<ID3D11PixelShader> video;
     // HDR and SDR alike, and only while Distance Blur Strength is not 100%.
     Microsoft::WRL::ComPtr<ID3D11PixelShader> gameDepthOfField;
+    // The sky's gradient without the game's dither: HDR, hosted and SDR alike.
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> skyDome;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> skyDomeTextured;
     // SDR-mode set; it holds no HDR programs, and only a selected operator
     // needs the table and sampler below.
     Microsoft::WRL::ComPtr<ID3D11PixelShader> toneMapASdr;

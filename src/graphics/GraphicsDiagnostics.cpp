@@ -697,8 +697,12 @@ template <class Report>
 void ReportNewPasses(std::uint32_t mask, std::atomic<std::uint32_t>& reported, Report report)
 {
     const auto newlyObserved = mask & ~reported.exchange(mask, std::memory_order_acq_rel);
-    for (const auto& descriptor : fo4hdr::kRenoDxFallout4Shaders)
-        if ((newlyObserved & fo4hdr::RenoDxShaderBit(descriptor.pass)) != 0) report(descriptor);
+    const auto reportFrom = [&](const auto& descriptors) {
+        for (const auto& descriptor : descriptors)
+            if ((newlyObserved & fo4hdr::RenoDxShaderBit(descriptor.pass)) != 0) report(descriptor);
+    };
+    reportFrom(fo4hdr::kRenoDxFallout4Shaders);
+    reportFrom(fo4hdr::kSkyDomeShaders);
 }
 
 void ReportNewShaders(const fo4hdr::GraphicsObservationSnapshot& graphics, GraphicsDiagnosticSink sink)
@@ -707,10 +711,11 @@ void ReportNewShaders(const fo4hdr::GraphicsObservationSnapshot& graphics, Graph
     ReportNewPasses(graphics.knownShaderMask, reportedShaderMask, [sink](const auto& descriptor) {
         sink(std::format(
             "known_shader pass={} crc32={:#010x} "
-            "scene_input_slot={} domain=renodx-raw-dxbc-crc32",
+            "scene_input_slot={} domain={}",
             descriptor.name,
             descriptor.crc32,
-            descriptor.sceneInputSlot));
+            descriptor.sceneInputSlot,
+            descriptor.crc32 != 0 ? "renodx-raw-dxbc-crc32" : "runtime-manifest-dxbc-hash"));
     });
     ReportNewPasses(graphics.foreignShaderMask, reportedForeignMask, [sink](const auto& descriptor) {
         sink(std::format("foreign_pass pass={} source=engine-image-space-scope", descriptor.name));
