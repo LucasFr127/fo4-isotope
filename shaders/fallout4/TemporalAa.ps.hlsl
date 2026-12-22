@@ -4,8 +4,10 @@
 // Adapted for FO4Isotope from the pinned TAA 0x8CAC3BD9 shader. Modification:
 // preserve the original Fallout 4 temporal body and bindings while wrapping
 // color in the project HDR intermediate defined by TemporalIntermediate.hlsli,
-// convert the R8 history luma between that code and its stored form, and
-// dither the stored color for its target's precision.
+// convert the R8 history luma between that code and its stored form, dither
+// the stored color for its target's precision, and read mip 0 by name. The
+// textures have one mip, so that changes no pixel, but with the implicit form
+// a Radeon 780M far more often returns an 8x4-pixel block slightly wrong.
 // See THIRD_PARTY_NOTICES.md.
 #include "TemporalIntermediate.hlsli"
 #include "../output/Dithering.hlsli"
@@ -41,86 +43,86 @@ void main(float4 v0: SV_POSITION0, float2 v1: TEXCOORD0, out float4 o0: SV_Targe
   float4 r0, r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15;
 
   r0.xy = -cb2[3].xy + v1.xy;
-  r0.z = t3.Sample(s3_s, r0.xy).x;
+  r0.z = t3.SampleLevel(s3_s, r0.xy, 0).x;
   r1.xy = cb2[3].xy + v1.xy;
-  r0.w = t3.Sample(s3_s, r1.xy).x;
+  r0.w = t3.SampleLevel(s3_s, r1.xy, 0).x;
   r2.xyzw = cb2[3].xyxy * float4(1, 0, 1, -1) + v1.xyxy;
-  r1.z = t3.Sample(s3_s, r2.zw).x;
+  r1.z = t3.SampleLevel(s3_s, r2.zw, 0).x;
   r0.w = min(r1.z, r0.w);
   r0.w = min(r0.z, r0.w);
   r0.z = cmp(r0.w == r0.z);
   r3.xy = r0.zz ? r0.xy : r1.xy;
-  r4.xyz = t0.Sample(s0_s, r0.xy).yxz;
+  r4.xyz = t0.SampleLevel(s0_s, r0.xy, 0).yxz;
   r4.yxz = convertRenderInput(r4.yxz);
 
-  r5.xyz = t0.Sample(s0_s, r1.xy).yxz;
+  r5.xyz = t0.SampleLevel(s0_s, r1.xy, 0).yxz;
   r5.yxz = convertRenderInput(r5.yxz);
 
   r0.x = cmp(r0.w == r1.z);
   r0.xy = r0.xx ? r2.zw : r3.xy;
   r1.xyzw = cb2[3].xyxy * float4(-1, 1, 0, -1) + v1.xyxy;
-  r0.z = t3.Sample(s3_s, r1.zw).x;
+  r0.z = t3.SampleLevel(s3_s, r1.zw, 0).x;
   r0.w = min(r0.z, r0.w);
-  r3.x = t3.Sample(s3_s, r2.xy).x;
+  r3.x = t3.SampleLevel(s3_s, r2.xy, 0).x;
   r0.w = min(r3.x, r0.w);
   r3.x = cmp(r0.w == r3.x);
   r0.xy = r3.xx ? r2.xy : r0.xy;
   r0.z = cmp(r0.w == r0.z);
   r0.xy = r0.zz ? r1.zw : r0.xy;
   r3.xyzw = cb2[3].xyxy * float4(0, 1, -1, 0) + v1.xyxy;
-  r0.z = t3.Sample(s3_s, r3.zw).x;
+  r0.z = t3.SampleLevel(s3_s, r3.zw, 0).x;
   r0.w = min(r0.z, r0.w);
-  r6.x = t3.Sample(s3_s, r1.xy).x;
+  r6.x = t3.SampleLevel(s3_s, r1.xy, 0).x;
   r0.w = min(r6.x, r0.w);
   r6.x = cmp(r0.w == r6.x);
   r0.xy = r6.xx ? r1.xy : r0.xy;
   r0.z = cmp(r0.w == r0.z);
   r0.xy = r0.zz ? r3.zw : r0.xy;
-  r0.z = t3.Sample(s3_s, v1.xy).x;
+  r0.z = t3.SampleLevel(s3_s, v1.xy, 0).x;
   r0.w = min(r0.z, r0.w);
-  r6.x = t3.Sample(s3_s, r3.xy).x;
+  r6.x = t3.SampleLevel(s3_s, r3.xy, 0).x;
   r0.w = min(r6.x, r0.w);
   r6.x = cmp(r0.w == r6.x);
   r0.z = cmp(r0.w == r0.z);
   r0.xy = r6.xx ? r3.xy : r0.xy;
   r0.xy = r0.zz ? v1.xy : r0.xy;
-  r0.xy = t2.Sample(s2_s, r0.xy).xy;
+  r0.xy = t2.SampleLevel(s2_s, r0.xy, 0).xy;
   r0.zw = cb2[5].zw * r0.xy;
   r0.x = dot(r0.xy, r0.xy);
   r0.x = sqrt(r0.x);
   r0.yz = cb2[0].zw * r0.zw;
   r0.yz = v1.xy * cb2[5].zw + r0.yz;
-  r6.xy = t1.Sample(s1_s, r0.yz).xz;
+  r6.xy = t1.SampleLevel(s1_s, r0.yz, 0).xz;
   r6.x = Fo4HdrHistoryToTemporalCode(r6.x);
-  r7.xyz = t0.Sample(s0_s, r2.xy).yxz;
+  r7.xyz = t0.SampleLevel(s0_s, r2.xy, 0).yxz;
   r7.yxz = convertRenderInput(r7.yxz);
 
-  r2.xyz = t0.Sample(s0_s, r2.zw).yxz;
+  r2.xyz = t0.SampleLevel(s0_s, r2.zw, 0).yxz;
   r2.yxz = convertRenderInput(r2.yxz);
 
   r7.w = dot(r7.xzy, float3(0.5, 0.25, 0.25));
   r0.w = cmp(r7.w < r6.x);
-  r8.xyz = t0.Sample(s0_s, r1.zw).yxz;
+  r8.xyz = t0.SampleLevel(s0_s, r1.zw, 0).yxz;
   r8.yxz = convertRenderInput(r8.yxz);
 
-  r1.xyz = t0.Sample(s0_s, r1.xy).yxz;
+  r1.xyz = t0.SampleLevel(s0_s, r1.xy, 0).yxz;
   r1.yxz = convertRenderInput(r1.yxz);
 
   r8.w = dot(r8.xzy, float3(0.5, 0.25, 0.25));
   r6.z = cmp(r8.w < r6.x);
   r1.w = dot(r1.xzy, float3(0.5, 0.25, 0.25));
   r6.w = cmp(r1.w < r6.x);
-  r9.xyz = t0.Sample(s0_s, r3.zw).yxz;
+  r9.xyz = t0.SampleLevel(s0_s, r3.zw, 0).yxz;
   r9.yxz = convertRenderInput(r9.yxz);
 
-  r3.xyz = t0.Sample(s0_s, r3.xy).yxz;
+  r3.xyz = t0.SampleLevel(s0_s, r3.xy, 0).yxz;
   r3.yxz = convertRenderInput(r3.yxz);
 
   r9.w = dot(r9.xzy, float3(0.5, 0.25, 0.25));
   r7.x = cmp(r9.w < r6.x);
   r3.w = dot(r3.xzy, float3(0.5, 0.25, 0.25));
   r8.x = cmp(r3.w < r6.x);
-  r10.xyz = t0.Sample(s0_s, v1.xy).xyz;
+  r10.xyz = t0.SampleLevel(s0_s, v1.xy, 0).xyz;
   r10.yxz = convertRenderInput(r10.yxz);
 
   r11.x = dot(r10.yzx, float3(0.5, 0.25, 0.25));
