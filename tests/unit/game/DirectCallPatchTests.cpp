@@ -182,6 +182,8 @@ void RunSiteMismatchTests()
     const std::array<Mapping, 3> mappings{{{7, 0x70}, {9, 0x90}, {13, 0}}};
     FO4HDR_CHECK(hook::ResolveMapping(mappings, 0x1000, 7) == 0x70);
     FO4HDR_CHECK(hook::ResolveMapping(mappings, 0x1000, 9) == 0x90);
+    for (const std::uint64_t absent : {0, 6, 8, 14}) FO4HDR_CHECK(hook::FindMapping(mappings, absent) == 0);
+    FO4HDR_CHECK(hook::FindMapping(std::span<const Mapping>{}, 7) == 0);
     FO4HDR_CHECK(!hook::TakeSiteMismatch().recorded);
     FO4HDR_CHECK(hook::ResolveMapping(mappings, 0x1000, 11) == 0);
     mismatch = hook::TakeSiteMismatch();

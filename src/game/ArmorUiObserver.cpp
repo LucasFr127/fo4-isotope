@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "ArmorUiObserver.hpp"
+#include "AddressLibrary.hpp"
 #include "DirectCallPatch.hpp"
 #include "FO4Isotope/graphics/HdrRenderer.hpp"
 #include "FO4Isotope/output/ArmorUiComposition.hpp"
 #include <RE/Fallout.h>
-#include <REL/Offset2ID.h>
 #include <REX/FModule.h>
 #include <Windows.h>
 #include <algorithm>
@@ -311,7 +311,7 @@ class ObserverInstallation
     REX::FModule module_{REX::FModule::GetExecutingModule()};
     std::uintptr_t base_{module_.GetBaseAddress()};
     REX::FModuleSection text_{};
-    REL::Offset2ID mappings_;
+    std::span<const fo4hdr::game::AddressLibrary::Entry> mappings_;
     TrampolineInterface allocator_{};
     std::array<detail::Site, N> sites_{};
     std::uintptr_t target_{};
@@ -433,9 +433,7 @@ public:
     {
         if (!base_ || !fo4hdr::ActiveRuntimeProfile()) return false;
         text_ = module_.GetSection(".text");
-        // The pinned ID lookup terminates on a missing ID. Its public inverse
-        // container permits recoverable verification without a second parser.
-        mappings_.load_v2();
+        mappings_ = fo4hdr::game::AddressLibrary::Entries();
         if (!Target() || !Allocator(allocatorInterface, handle)) return false;
         if (identity_.rendererKeyIds && !RendererKeys()) return false;
         return PrepareSites(handle) && Publish();

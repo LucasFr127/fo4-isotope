@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 #include "ImageSpaceObserver.hpp"
+#include "AddressLibrary.hpp"
 #include "DirectCallPatch.hpp"
 #include "FO4Isotope/config/HdrSettings.hpp"
 #include "FO4Isotope/runtime/RuntimeProfile.hpp"
 #include <RE/Fallout.h>
-#include <REL/Offset2ID.h>
 #include <REX/FModule.h>
 #include "GameObservationMemory.hpp"
 #include <Windows.h>
@@ -464,7 +464,7 @@ class ImageSpaceInstallation
     const fo4hdr::ImageSpaceRuntimeProfile& identity;
     REX::FModule module{REX::FModule::GetExecutingModule()};
     std::uintptr_t base{module.GetBaseAddress()};
-    REL::Offset2ID mappings;
+    std::span<const fo4hdr::game::AddressLibrary::Entry> mappings;
     TrampolineInterface allocator{};
     std::array<patch::Site, 11> sites{};
     std::array<std::uintptr_t, 4> targets{};
@@ -584,7 +584,7 @@ public:
     bool Install(const void* allocatorInterface, std::uint32_t handle)
     {
         if (!base || !fo4hdr::ActiveRuntimeProfile()) return false;
-        mappings.load_v2();
+        mappings = fo4hdr::game::AddressLibrary::Entries();
         return Prepare(allocatorInterface, handle) && Publish();
     }
 };

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "NativeUiResources.hpp"
+#include "AddressLibrary.hpp"
 #include "DirectCallPatch.hpp"
 #include "FO4Isotope/graphics/HdrRenderer.hpp"
 #include "FO4Isotope/runtime/RuntimeProfile.hpp"
 #include <RE/Fallout.h>
-#include <REL/Offset2ID.h>
 #include <REX/FModule.h>
 #include <Windows.h>
 #include <d3d11.h>
@@ -243,13 +243,13 @@ class RegistrationImage
     REX::FModule module_{REX::FModule::GetExecutingModule()};
     std::uintptr_t base_{module_.GetBaseAddress()};
     REX::FModuleSection text_{};
-    REL::Offset2ID mappings_;
+    std::span<const fo4hdr::game::AddressLibrary::Entry> mappings_;
 public:
     [[nodiscard]] bool Load()
     {
         if (!base_ || !fo4hdr::ActiveRuntimeProfile()) return false;
         text_ = module_.GetSection(".text");
-        mappings_.load_v2();
+        mappings_ = fo4hdr::game::AddressLibrary::Entries();
         return true;
     }
     [[nodiscard]] REX::FModuleSection Data() { return module_.GetSection(".data"); }

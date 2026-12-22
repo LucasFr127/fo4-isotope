@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "NativeLutObserver.hpp"
+#include "AddressLibrary.hpp"
 #include "DirectCallPatch.hpp"
 #include "ImageSpaceObserver.hpp"
 #include "FO4Isotope/config/HdrSettings.hpp"
 #include "FO4Isotope/graphics/HdrRenderer.hpp"
 #include "FO4Isotope/output/NativeLutObservation.hpp"
 #include <RE/Fallout.h>
-#include <REL/Offset2ID.h>
 #include <REX/FModule.h>
 #include <Windows.h>
 #include <array>
@@ -219,11 +219,12 @@ void RenderHook(RE::ImageSpaceEffect* effect, RE::BSTriShape* geometry,
         fo4hdr::SetNativeLutObserverStatus(fo4hdr::NativeLutObserverStatus::unavailable);
     }
 }
-std::uintptr_t Resolve(const REL::Offset2ID& mappings, std::uintptr_t base, std::uint64_t id)
+using Mappings = std::span<const fo4hdr::game::AddressLibrary::Entry>;
+
+std::uintptr_t Resolve(Mappings mappings, std::uintptr_t base, std::uint64_t id)
 {
-    for (const auto& entry : mappings)
-        if (entry.id == id) return base + entry.offset;
-    return 0;
+    const auto rva = fo4hdr::game::direct_call_patch::FindMapping(mappings, id);
+    return rva ? base + rva : 0;
 }
 bool InSection(const REX::FModule& module, const char* name,
     std::uintptr_t address, std::size_t size)
@@ -355,7 +356,7 @@ PassSlot ScopeSlot(std::uint64_t vtableId) noexcept
 struct SlotContext
 {
     const REX::FModule& module;
-    const REL::Offset2ID& mappings;
+    Mappings mappings;
     const LutIdentity& identity;
 };
 
@@ -448,8 +449,7 @@ bool InstallQualifiedTarget(std::uintptr_t table, std::uintptr_t manager, std::u
 bool ResolveAndInstall(const REX::FModule& module, const LutIdentity& identity)
 {
     const auto base = module.GetBaseAddress();
-    REL::Offset2ID mappings;
-    mappings.load_v2();
+    const auto mappings = fo4hdr::game::AddressLibrary::Entries();
     const auto table = Resolve(mappings, base, RE::VTABLE::BSImagespaceShaderGammaCorrectLUT[2].id());
     const auto manager = RE::ID::ImageSpaceManager::Singleton.address();
     const auto targetRva = fo4hdr::game::direct_call_patch::ResolveMapping(

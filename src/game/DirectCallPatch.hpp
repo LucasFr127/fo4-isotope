@@ -55,16 +55,23 @@ bool MatchesNativeCode(std::uintptr_t address, std::span<const std::uint8_t> exp
     return false;
 }
 
+// The ID's RVA in mappings sorted by ID, or zero when it is absent.
+template <class Mappings>
+std::uintptr_t FindMapping(const Mappings& mappings, std::uint64_t id) noexcept
+{
+    const auto found = std::lower_bound(mappings.begin(), mappings.end(), id,
+        [](const auto& entry, std::uint64_t value) { return entry.id < value; });
+    return found != mappings.end() && found->id == id ? found->offset : 0;
+}
+
 // The ID's RVA on the running build, or zero after recording the absent ID.
 template <class Mappings>
 std::uintptr_t ResolveMapping(const Mappings& mappings, std::uintptr_t base,
     std::uint64_t id) noexcept
 {
-    const auto found = std::find_if(mappings.begin(), mappings.end(),
-        [id](const auto& entry) { return entry.id == id; });
-    if (found != mappings.end() && found->offset != 0) return found->offset;
-    RecordSiteMismatch(base, {}, id);
-    return 0;
+    const auto rva = FindMapping(mappings, id);
+    if (rva == 0) RecordSiteMismatch(base, {}, id);
+    return rva;
 }
 
 inline bool ValidCallSite(std::uintptr_t site) noexcept
