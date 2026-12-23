@@ -144,7 +144,7 @@ void TestSdrProfileConfiguration()
         "[General]\nSdrEnabled=0\n"
         "[SdrImage]\nExposureEV=0.5\nSaturation=120\nHighlightSaturation=60\nColorGradingMethod=Unknown\n"
         "[SdrEffects]\nBloomStrength=40\nFallbackGradeColor=20\nFilmGrain=1\nFilmGrainAmount=80\n"
-        "FilmGrainSize=150\nFilmGrainColor=25\n"
+        "FilmGrainSize=150\nFilmGrainColor=25\nHalation=1\nHalationAmount=250\n"
         "[SdrPerHue]\nEnabled=1\nRedHue=5\n"
         "[SdrWeatherLutResponse]\nEnabled=1\nColorGain=0.5\n"
         "[SdrGlobalToneMapping]\nAlgorithm=Vanilla\n"
@@ -164,6 +164,8 @@ void TestSdrProfileConfiguration()
     expected.filmGrainAmountPercent = 80.0;
     expected.filmGrainSizePercent = 150.0;
     expected.filmGrainColorPercent = 25.0;
+    expected.halation = true;
+    expected.halationAmountPercent = 250.0;
     expected.perHue.enabled = true;
     expected.perHue.regions[0].hueDegrees = 5.0;
     expected.weatherGradeResponse.enabled = true;
@@ -710,6 +712,8 @@ void TestExtendedConfiguration()
     FO4HDR_CHECK(parsed.value.filmGrainAmountPercent == 150.0);
     FO4HDR_CHECK(parsed.value.filmGrainSizePercent == 200.0);
     FO4HDR_CHECK(parsed.value.filmGrainColorPercent == 40.0);
+    FO4HDR_CHECK(!parsed.value.halation && parsed.value.antiHalationLayerRemoved);
+    FO4HDR_CHECK(parsed.value.halationAmountPercent == 175.0);
     FO4HDR_CHECK(parsed.value.perHue.hueRangePercent == 30.0);
     FO4HDR_CHECK(parsed.value.perHue.saturationMask == -40.0);
     FO4HDR_CHECK(parsed.value.perHue.valueMask == 60.0);
@@ -982,6 +986,7 @@ void TestConfigurationRangeRepairs()
              "FallbackGradeLuminance=-1", "FallbackGradeColor=nan", "HueRange=101",
              "SaturationMask=nan", "ValueMask=-101", "BloomStrength=-1", "BloomStrength=100.01",
              "DistanceBlurStrength=-1", "DistanceBlurStrength=100.01", "DistanceBlurStrength=nan",
+             "HalationAmount=-1", "HalationAmount=400.01", "HalationAmount=nan",
              "FilmGrainAmount=-1", "FilmGrainAmount=200.01", "FilmGrainAmount=nan",
              "FilmGrainSize=49.99", "FilmGrainSize=300.01", "FilmGrainSize=nan",
              "FilmGrainColor=-1", "FilmGrainColor=100.01", "FilmGrainColor=nan",

@@ -133,6 +133,9 @@ enum class SettingField : std::size_t
     colorGradingCurve,
     bloomStrength,
     distanceBlurStrength,
+    halation,
+    halationAmount,
+    removeAntiHalationLayer,
     filmGrain,
     filmGrainAmount,
     filmGrainSize,
@@ -789,6 +792,9 @@ constexpr SettingKey kSettingKeys[]{
         "VanillaGradeColorStrength"},
     {"Effects", "BloomStrength", SettingField::bloomStrength, SettingProfile::shared},
     {"Effects", "DistanceBlurStrength", SettingField::distanceBlurStrength, SettingProfile::shared},
+    {"Effects", "Halation", SettingField::halation, SettingProfile::shared},
+    {"Effects", "HalationAmount", SettingField::halationAmount, SettingProfile::shared},
+    {"Effects", "RemoveAntiHalationLayer", SettingField::removeAntiHalationLayer, SettingProfile::shared},
     {"Effects", "FilmGrain", SettingField::filmGrain, SettingProfile::shared},
     {"Effects", "FilmGrainAmount", SettingField::filmGrainAmount, SettingProfile::shared},
     {"Effects", "FilmGrainSize", SettingField::filmGrainSize, SettingProfile::shared},
@@ -1094,6 +1100,15 @@ constexpr LocalToneMappingField kLocalToneMappingFields[]{
     {SettingField::localToneMappingRegionalContrast, &LocalToneMappingSettings::regionalContrastPercent},
 };
 
+struct ProfileSwitch { SettingField key; bool HdrSettings::* value; };
+constexpr ProfileSwitch kProfileSwitches[]{
+    {SettingField::contrastPreserveColor, &HdrSettings::contrastPreserveColor},
+    {SettingField::densityPreserveLuminance, &HdrSettings::densityPreserveLuminance},
+    {SettingField::halation, &HdrSettings::halation},
+    {SettingField::removeAntiHalationLayer, &HdrSettings::antiHalationLayerRemoved},
+    {SettingField::filmGrain, &HdrSettings::filmGrain},
+};
+
 struct ProfileField { SettingField key; double HdrSettings::* value; };
 constexpr ProfileField kProfileFields[]{
     {SettingField::lightTemperature, &HdrSettings::lightTemperatureKelvin},
@@ -1106,6 +1121,7 @@ constexpr ProfileField kProfileFields[]{
     {SettingField::fallbackGradeColor, &HdrSettings::fallbackGradeColorPercent},
     {SettingField::bloomStrength, &HdrSettings::bloomStrengthPercent},
     {SettingField::distanceBlurStrength, &HdrSettings::distanceBlurStrengthPercent},
+    {SettingField::halationAmount, &HdrSettings::halationAmountPercent},
     {SettingField::filmGrainAmount, &HdrSettings::filmGrainAmountPercent},
     {SettingField::filmGrainSize, &HdrSettings::filmGrainSizePercent},
     {SettingField::filmGrainColor, &HdrSettings::filmGrainColorPercent},
@@ -1442,6 +1458,7 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::spektrafilmGradeShare, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::bloomStrength, {kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent}},
     {SettingField::distanceBlurStrength, {kMinimumDistanceBlurStrengthPercent, kMaximumDistanceBlurStrengthPercent}},
+    {SettingField::halationAmount, {0.0, kMaximumHalationAmountPercent}},
     {SettingField::filmGrainAmount, {0.0, kMaximumFilmGrainAmountPercent}},
     {SettingField::filmGrainSize, {kMinimumFilmGrainSizePercent, kMaximumFilmGrainSizePercent}},
     {SettingField::filmGrainColor, {0.0, kMaximumFilmGrainColorPercent}},
@@ -1488,13 +1505,13 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
     using enum ProductionToneMapperAlgorithm;
     auto& film = profile.toneMapperParameters.spektrafilm;
     struct Target { SettingField key; bool* value; };
+    const auto own = std::ranges::find(kProfileSwitches, key, &ProfileSwitch::key);
+    if (own != std::end(kProfileSwitches)) return &(profile.*own->value);
     const Target targets[]{
         {SettingField::weatherEnabled, &profile.weatherGradeResponse.enabled},
-        {SettingField::perHueEnabled, &profile.perHue.enabled}, {SettingField::filmGrain, &profile.filmGrain},
+        {SettingField::perHueEnabled, &profile.perHue.enabled},
         {SettingField::splitTonePreserveLuminance, &profile.splitTone.preserveLuminance},
         {SettingField::splitToneColorize, &profile.splitTone.colorize},
-        {SettingField::contrastPreserveColor, &profile.contrastPreserveColor},
-        {SettingField::densityPreserveLuminance, &profile.densityPreserveLuminance},
         {SettingField::localToneMappingEnabled, &profile.localToneMapping.enabled},
         {SettingField::aces2WeatherResponse, &OperatorWeatherResponse(profile, aces2)},
         {SettingField::agxWeatherResponse, &OperatorWeatherResponse(profile, agX)},

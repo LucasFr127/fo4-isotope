@@ -7,6 +7,7 @@
 #include "FO4Isotope/tonemap/Dcf.hpp"
 #include "FO4Isotope/tonemap/Flim.hpp"
 #include "FO4Isotope/tonemap/Gt7.hpp"
+#include "FO4Isotope/tonemap/Halation.hpp"
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
 #include <algorithm>
 #include <array>
@@ -145,8 +146,12 @@ struct alignas(16) OperatorConstants
     std::array<std::uint32_t, 2> filmGrainOffset{};
     float filmGrainScale{};
     float filmGrainPadding{};
+    // c221-c224: Halation's film while it is on. A tone map reads them only where the light that
+    // came back is bound at its t11.
+    HalationShaderConstants halation{};
 };
-static_assert(sizeof(OperatorConstants) == 3536);
+static_assert(sizeof(OperatorConstants) == 3600);
+static_assert(offsetof(OperatorConstants, halation) == 3536);
 static_assert(offsetof(OperatorConstants, filmGrainOffset) == 3520);
 static_assert(offsetof(OperatorConstants, filmGrainScale) == 3528);
 static_assert(offsetof(OperatorConstants, splitToneMidtoneGain) == 3488);
@@ -338,6 +343,12 @@ template <class Constants>
     return ApplySigmoidLanes(values, sdr, settings) && ApplyFlimLanes(values, sdr, settings) &&
         ApplyBasecurveLanes(values, sdr, settings) && ApplyDcfLanes(values, sdr, settings) &&
         ApplyGt7Lanes(values, sdr, settings);
+}
+
+// Halation's lanes while it is on. False for a film that is not compiled in.
+[[nodiscard]] inline bool ApplyHalationLanes(const HdrSettings& values, OperatorConstants& settings) noexcept
+{
+    return !HalationActive(values) || StoreLanes(ComputeHalationShaderConstants(values), settings.halation);
 }
 
 // Color Processing's lanes; with Tone Mapper or a zero Amount the shaders skip it.

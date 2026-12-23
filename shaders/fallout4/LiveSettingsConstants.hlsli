@@ -12,7 +12,7 @@
 // Slot b13 is absent from the matched Fallout 4 shader family. This buffer
 // starts with a fixed 32-byte operator prefix followed by Image/Effects controls.
 // The native renderer owns validation,
-// publication, and preservation/restoration of this complete 3536-byte buffer.
+// publication, and preservation/restoration of this complete 3600-byte buffer.
 cbuffer Fo4HdrToneMapConstants : register(b13)
 {
     // c0: operator/transport prefix.
@@ -165,6 +165,13 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     uint2 Fo4HdrFilmGrainOffset;
     float Fo4HdrFilmGrainScale;
     float Fo4HdrFilmGrainPadding;
+
+    // c221-c224: Halation's film while it is on: what its red and green layers see of a color, 1
+    // for white, and the color that light returning to each layer adds. The w lanes are padding.
+    float4 Fo4HdrHalationRedLayer;
+    float4 Fo4HdrHalationGreenLayer;
+    float4 Fo4HdrHalationRedReturn;
+    float4 Fo4HdrHalationGreenReturn;
 }
 
 #endif

@@ -49,7 +49,7 @@ void TestColorPageStructure()
     FO4HDR_CHECK(perHue.RowIds("hues").size() == 21);
 
     const TestPage effects(BuildEffectsPage);
-    FO4HDR_CHECK((effects.GroupIds() == Ids{"bloom", "distance-blur", "film-grain"}));
+    FO4HDR_CHECK((effects.GroupIds() == Ids{"bloom", "distance-blur", "halation", "film-grain"}));
     FO4HDR_CHECK((effects.RowIds("distance-blur") == Ids{"distance-blur"}));
     const TestPage grade(BuildGradePage);
     FO4HDR_CHECK((grade.GroupIds() == Ids{"master", "fallback-grade", "hdr-conversion"}));
@@ -738,6 +738,34 @@ void TestWeatherResponseDependents()
         sdrWeather.Enabled("luminance-base"));
 }
 
+// Only the switch greys the other rows, and Hosted Presentation leaves the group as it is.
+void TestHalationRows()
+{
+    constexpr std::array dependents{"halation-amount", "remove-anti-halation-layer"};
+    for (const bool sdr : {false, true})
+    {
+        TestPage effects(BuildEffectsPage, sdr);
+        const auto enabled = [&effects](const char* row) { return effects.Enabled(row); };
+        FO4HDR_CHECK((effects.RowIds("halation") ==
+            Ids{"halation", "halation-amount", "remove-anti-halation-layer"}));
+        FO4HDR_CHECK(!effects.draft.halation);
+        FO4HDR_CHECK(effects.Enabled("halation"));
+        FO4HDR_CHECK(std::ranges::none_of(dependents, enabled));
+        effects.Row("halation").binding.set(true);
+        FO4HDR_CHECK(effects.draft.halation);
+        FO4HDR_CHECK(!effects.draft.antiHalationLayerRemoved);
+        effects.Row("remove-anti-halation-layer").binding.set(true);
+        effects.Row("halation-amount").binding.set(0.0);
+        FO4HDR_CHECK(effects.draft.antiHalationLayerRemoved);
+        FO4HDR_CHECK(effects.draft.halationAmountPercent == 0.0);
+        FO4HDR_CHECK(std::ranges::all_of(dependents, enabled));
+        effects.view.hostedHdr = true;
+        FO4HDR_CHECK(effects.Enabled("halation"));
+        FO4HDR_CHECK(!effects.Noted("halation"));
+        FO4HDR_CHECK(std::ranges::all_of(dependents, enabled));
+    }
+}
+
 // Only the switch greys the sliders, and Hosted Presentation greys the group and says why once.
 void TestFilmGrainRows()
 {
@@ -788,12 +816,16 @@ void TestResetAllReachesDisabledRows()
     effects.draft.distanceBlurStrengthPercent = 40.0;
     FO4HDR_CHECK(!effects.Enabled("distance-blur"));
     FO4HDR_CHECK(effects.Noted("distance-blur"));
+    effects.draft.halationAmountPercent = 150.0;
+    effects.draft.antiHalationLayerRemoved = true;
     effects.draft.filmGrain = true;
     effects.draft.filmGrainAmountPercent = 150.0;
     effects.draft.filmGrainSizePercent = 150.0;
     effects.draft.filmGrainColorPercent = 50.0;
     effects.ResetAll();
     FO4HDR_CHECK(effects.draft.distanceBlurStrengthPercent == defaults.distanceBlurStrengthPercent);
+    FO4HDR_CHECK(effects.draft.halationAmountPercent == defaults.halationAmountPercent);
+    FO4HDR_CHECK(!effects.draft.antiHalationLayerRemoved);
     FO4HDR_CHECK(!effects.draft.filmGrain);
     FO4HDR_CHECK(effects.draft.filmGrainAmountPercent == defaults.filmGrainAmountPercent);
     FO4HDR_CHECK(effects.draft.filmGrainSizePercent == defaults.filmGrainSizePercent);
@@ -1082,6 +1114,7 @@ void TestSettingsPages()
     TestDisabledDependents();
     TestSliderDependentsStayEnabled();
     TestWeatherResponseDependents();
+    TestHalationRows();
     TestFilmGrainRows();
     TestResetAllReachesDisabledRows();
     TestToneMappingResetAll();

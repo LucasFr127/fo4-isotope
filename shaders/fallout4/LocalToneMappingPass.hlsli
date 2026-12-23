@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
-// The per-frame constants Local Tone Mapping's compute passes share, which mirror
-// LocalToneMappingConstants in src/graphics/resources/LocalToneMappingResources.hpp, and the
-// game's exposure, from which they take the stage's mid grey.
+// The per-frame constants that Local Tone Mapping's compute passes and Halation's share, which
+// mirror LocalToneMappingConstants in src/graphics/resources/LocalToneMappingResources.hpp, and
+// the game's exposure, from which Local Tone Mapping takes its mid grey.
 #ifndef FO4HDR_LOCAL_TONE_MAPPING_PASS_HLSLI
 #define FO4HDR_LOCAL_TONE_MAPPING_PASS_HLSLI
 
@@ -31,6 +31,29 @@ cbuffer Fo4HdrLocalToneMappingConstants : register(b0)
     // The pixels the tone map draws from the scene's top-left corner: the whole scene, or the
     // render size under dynamic resolution.
     uint2 Fo4HdrLocalToneMappingRegion;
+    // Halation's film: what its red and green layers see of a scene color.
+    float3 Fo4HdrHalationRedLayer;
+    // The side of a guide block in pixels.
+    uint Fo4HdrHalationBlock;
+    float3 Fo4HdrHalationGreenLayer;
+    float Fo4HdrHalationPadding;
+    // Half of Halation's blur from its middle outward, two readings to a register: an offset in
+    // grid points, then a weight.
+    float4 Fo4HdrHalationReadings[3];
+}
+
+#define FO4HDR_HALATION_READINGS 6u
+
+float2 Fo4HdrHalationReading(uint index)
+{
+    const float4 pair = Fo4HdrHalationReadings[index / 2u];
+    return index % 2u == 0u ? pair.xy : pair.zw;
+}
+
+// The grid point at the far corner of the last guide block the tone map draws.
+uint2 Fo4HdrHalationLastPoint()
+{
+    return (Fo4HdrLocalToneMappingRegion + Fo4HdrHalationBlock - 1u) / Fo4HdrHalationBlock;
 }
 
 // The tone map's own constants, bound at b2 as the game's tone map reads them.

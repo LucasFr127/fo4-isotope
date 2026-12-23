@@ -145,6 +145,11 @@ constexpr ImageControl kDistanceBlurControl{{"distance-blur", "Distance Blur Str
     {kMinimumDistanceBlurStrengthPercent, kMaximumDistanceBlurStrengthPercent, "%.0f%%", 1.0,
         Publish::whileDragging}};
 
+constexpr ImageControl kHalationAmountControl{{"halation-amount", "Halation Amount",
+    "How strong the glow is. 100% is the film's own."},
+    &HdrSettings::halationAmountPercent,
+    {0.0, kMaximumHalationAmountPercent, "%.0f%%", 1.0, Publish::whileDragging}};
+
 constexpr auto kFilmGrainText = "Adds color film's grain to the scene. spektrafilm uses its own film; the other "
     "tone mappers use Kodak Portra 400.";
 constexpr auto kSdrFilmGrainText = "Adds color film's grain to the scene. spektrafilm uses its own film; the other "
@@ -564,6 +569,22 @@ void AddSplitTone(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> bool& { return settings.splitTone.colorize; });
 }
 
+[[nodiscard]] bool HalationEnabled() noexcept { return Draft().halation; }
+
+void AddHalation(SettingsPageBuilder& page)
+{
+    page.Group("halation", "Halation", "sun-dim");
+    (void)page.Toggle({"halation", "Halation",
+        "Adds the red glow that film gives bright lights. spektrafilm uses its own film; the other "
+        "tone mappers use Kodak Portra 400."},
+        [](HdrSettings& settings) -> bool& { return settings.halation; });
+    AddImageControl(page, kHalationAmountControl).isEnabled = HalationEnabled;
+    page.Toggle({"remove-anti-halation-layer", "Remove Anti-Halation Layer",
+        "Film has a layer that holds this glow back. Without it, bright lights glow strongly in orange."},
+        [](HdrSettings& settings) -> bool& { return settings.antiHalationLayerRemoved; })
+        .isEnabled = HalationEnabled;
+}
+
 [[nodiscard]] bool OwnsEffectPasses() noexcept { return !CurrentSettingsFrame().view->hostedHdr; }
 
 // Greys a row under Hosted Presentation, with the reason.
@@ -623,6 +644,7 @@ void BuildEffectsPage(SettingsPageBuilder& page)
     page.Group("distance-blur", "Distance Blur", "mountains");
     NeedsOwnPass(AddImageControl(page, kDistanceBlurControl),
         "Hosted Presentation keeps the game's distance blur.");
+    AddHalation(page);
     page.Group("film-grain", "Film Grain", "film-strip");
     NeedsOwnPass(page.Toggle({"film-grain", "Film Grain", page.Sdr() ? kSdrFilmGrainText : kFilmGrainText},
                      [](HdrSettings& settings) -> bool& { return settings.filmGrain; }),
@@ -632,6 +654,8 @@ void BuildEffectsPage(SettingsPageBuilder& page)
     // Disabled rows skip the host's Reset all, so reset them here.
     page.AlsoOnReset([defaults = page.Defaults()] {
         Draft().distanceBlurStrengthPercent = defaults.distanceBlurStrengthPercent;
+        Draft().halationAmountPercent = defaults.halationAmountPercent;
+        Draft().antiHalationLayerRemoved = defaults.antiHalationLayerRemoved;
         Draft().filmGrain = defaults.filmGrain;
         for (const auto& control : kFilmGrainControls) Draft().*control.value = defaults.*control.value;
     });

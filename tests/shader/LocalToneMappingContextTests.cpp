@@ -3,7 +3,9 @@
 #include "LocalToneMappingTests.hpp"
 #include "ShaderTestSuite.hpp"
 #include "LiveSettings.hpp"
+#include "FO4Isotope/tonemap/Halation.hpp"
 #include "d3d11/PresentationContextFixture.hpp"
+#include "reference/HalationReference.hpp"
 #include "reference/LocalToneMappingBrackets.hpp"
 #include "reference/LocalToneMappingReference.hpp"
 #include "resources/DeveloperExposureResources.hpp"
@@ -58,13 +60,13 @@ template <class View, std::size_t Count>
     return matches;
 }
 
-// What the hooked draw forwards to the device at t10 and s4.
+// What the hooked draw forwards to the device at t10, t11 and s4.
 struct LocalToneMappingDrawProbe
 {
     ContextRecord& record;
     Draw next;
     ComPtr<ID3D11PixelShader> shader;
-    ComPtr<ID3D11ShaderResourceView> view;
+    ComPtr<ID3D11ShaderResourceView> view, light;
     ComPtr<ID3D11SamplerState> sampler;
     UINT calls{};
     static inline thread_local LocalToneMappingDrawProbe* active{};
@@ -88,9 +90,11 @@ struct LocalToneMappingDrawProbe
         auto& probe = *active;
         probe.shader.Reset();
         probe.view.Reset();
+        probe.light.Reset();
         probe.sampler.Reset();
         context->PSGetShader(&probe.shader, nullptr, nullptr);
         context->PSGetShaderResources(kLocalToneMappingSlot, 1, &probe.view);
+        context->PSGetShaderResources(kHalationSlot, 1, &probe.light);
         context->PSGetSamplers(kLocalToneMappingSamplerSlot, 1, &probe.sampler);
         ++probe.calls;
         probe.next(context, count, start);
@@ -101,7 +105,12 @@ struct LocalToneMappingDrawProbe
         return calls == 1 && view && view.Get() == g_localToneMapping.coefficients.srv.Get() &&
             sampler.Get() == g_localToneMapping.sampler.Get();
     }
-    [[nodiscard]] bool Unbound() const { return calls == 1 && !view && !sampler; }
+    [[nodiscard]] bool Lit() const
+    {
+        return calls == 1 && light && light.Get() == g_localToneMapping.halation.light.srv.Get() &&
+            sampler.Get() == g_localToneMapping.sampler.Get();
+    }
+    [[nodiscard]] bool Unbound() const { return calls == 1 && !view && !light && !sampler; }
 };
 
 constexpr std::array<Float4, kWidth> kDrawScene{{
@@ -219,13 +228,14 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
         FO4HDR_WARP_CHECK(record->currentReplacementActive);
     }
 
-    // The game's own state in every slot the stage borrows: t10 and s4, and compute's
+    // The game's own state in every slot the stages borrow: t10, t11 and s4, and compute's
     // shader inputs, sampler, outputs and constants, with a D3D11.1 range at b2.
     void BindSentinels()
     {
         auto* view = sentinel.srv.Get();
         auto* sampler = sentinelSampler.Get();
-        device.context->PSSetShaderResources(kLocalToneMappingSlot, 1, &view);
+        const std::array slots{view, view};
+        device.context->PSSetShaderResources(kLocalToneMappingSlot, static_cast<UINT>(slots.size()), slots.data());
         device.context->PSSetSamplers(kLocalToneMappingSamplerSlot, 1, &sampler);
         // Every compute input the passes bind: t0 to t3.
         const std::array<ID3D11ShaderResourceView*, 4> views{view, view, view, view};
@@ -241,11 +251,11 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
 
     void CheckSentinels()
     {
-        ComPtr<ID3D11ShaderResourceView> view;
+        std::array<ID3D11ShaderResourceView*, 2> views{};
         ComPtr<ID3D11SamplerState> sampler;
-        device.context->PSGetShaderResources(kLocalToneMappingSlot, 1, &view);
+        device.context->PSGetShaderResources(kLocalToneMappingSlot, static_cast<UINT>(views.size()), views.data());
         device.context->PSGetSamplers(kLocalToneMappingSamplerSlot, 1, &sampler);
-        FO4HDR_WARP_CHECK(view.Get() == sentinel.srv.Get() && sampler.Get() == sentinelSampler.Get());
+        FO4HDR_WARP_CHECK(ReleaseAndMatch(views, sentinel.srv.Get()) && sampler.Get() == sentinelSampler.Get());
         std::array<ID3D11ShaderResourceView*, 4> computeViews{};
         device.context->CSGetShaderResources(0, static_cast<UINT>(computeViews.size()), computeViews.data());
         FO4HDR_WARP_CHECK(ReleaseAndMatch(computeViews, sentinel.srv.Get()));
@@ -262,8 +272,8 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
         ComPtr<ID3D11ComputeShader> shader;
         device.context->CSGetShader(&shader, nullptr, nullptr);
         FO4HDR_WARP_CHECK(!shader);
-        // Every output the passes bind, u0 to u4, and the tone map's own target.
-        std::array<ID3D11UnorderedAccessView*, 5> unordered{};
+        // Every output the passes bind, u0 to u7, and the tone map's own target.
+        std::array<ID3D11UnorderedAccessView*, 8> unordered{};
         device.context->CSGetUnorderedAccessViews(0, static_cast<UINT>(unordered.size()), unordered.data());
         FO4HDR_WARP_CHECK(ReleaseAndMatch(unordered, static_cast<ID3D11UnorderedAccessView*>(nullptr)));
         ComPtr<ID3D11RenderTargetView> target;
@@ -271,12 +281,25 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
         FO4HDR_WARP_CHECK(target.Get() == proxy.rtv.Get());
     }
 
-    // One hooked draw, and what reached t10 and s4.
+    // One hooked draw with Local Tone Mapping alone, with Halation alone or with both, by what
+    // reached t10, t11 and s4.
     [[nodiscard]] bool DrawBound()
     {
         LocalToneMappingDrawProbe probe(*record);
         device.context->Draw(3, 0);
-        return probe.Bound();
+        return probe.Bound() && !probe.light;
+    }
+    [[nodiscard]] bool DrawLit()
+    {
+        LocalToneMappingDrawProbe probe(*record);
+        device.context->Draw(3, 0);
+        return probe.Lit() && !probe.view;
+    }
+    [[nodiscard]] bool DrawBoth()
+    {
+        LocalToneMappingDrawProbe probe(*record);
+        device.context->Draw(3, 0);
+        return probe.Bound() && probe.Lit();
     }
     [[nodiscard]] bool DrawUnbound()
     {
@@ -284,7 +307,7 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
         device.context->Draw(3, 0);
         return probe.Unbound();
     }
-    // Our program drew, and found nothing at t10 or s4.
+    // Our program drew, and found nothing at t10, t11 or s4.
     [[nodiscard]] bool DrawOursUnbound()
     {
         LocalToneMappingDrawProbe probe(*record);
@@ -606,6 +629,252 @@ void VerifyLocalToneMappingDrawGameKey(Device& device)
     FO4HDR_WARP_CHECK(moved > 0.1);
 }
 
+// The light Halation bound, in its film's two layers, over the points of a region.
+[[nodiscard]] std::vector<std::array<float, 2>> DrawnLight(LocalToneMappingDrawFixture& fixture, unsigned width)
+{
+    std::vector<std::array<float, 2>> light;
+    for (const auto& point : ReadTexels<std::array<std::uint16_t, 2>>(*fixture.device.context.Get(),
+             g_localToneMapping.halation.light.texture.Get(), {width + 1U, kHeight + 1U}))
+        light.push_back({Binary16ToFloat(point[0]), Binary16ToFloat(point[1])});
+    return light;
+}
+
+// The grey scene's own light at every point: an even picture's light is the picture.
+[[nodiscard]] bool LightIsGrey(LocalToneMappingDrawFixture& fixture, unsigned width = kWidth)
+{
+    return std::ranges::all_of(DrawnLight(fixture, width), [](const auto& point) {
+        return std::abs(point[0] - 0.25F) < 1.0e-3F && std::abs(point[1] - 0.25F) < 1.0e-3F;
+    });
+}
+
+// Turns Halation on or off, with the film the renderer works out for the settings.
+void SetHalation(bool on)
+{
+    g_activeSettings.halation = on;
+    OperatorConstants built{};
+    FO4HDR_WARP_CHECK(BuildOperatorSettings(g_activeSettings, built));
+    FO4HDR_WARP_CHECK((built.halation != HalationShaderConstants{}) == on);
+    g_replacements.configurationKey.halation = built.halation;
+}
+
+[[nodiscard]] ULONG References(IUnknown* object)
+{
+    object->AddRef();
+    return object->Release();
+}
+
+// Halation before the frame's first full-screen tone map. With Local Tone Mapping its light joins
+// coefficients that are the same as without it, and the developer lock pauses only that stage. By
+// itself it leaves the status line alone. Its switch neither restarts the other stage's reach nor
+// leaves its images behind.
+void VerifyHalationDraw(Device& device)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    SetHalation(true);
+    fixture.Commit();
+    fixture.BindToneMap();
+    fixture.BindSentinels();
+    const auto references = References(fixture.sentinel.srv.Get());
+    FO4HDR_WARP_CHECK(fixture.DrawBoth() && StatusIs(kActive));
+    FO4HDR_WARP_CHECK(References(fixture.sentinel.srv.Get()) == references);
+    fixture.CheckSentinels();
+    const auto full = DrawGains(FullReach(DrawBase()));
+    CheckDrawCoefficients(fixture, full);
+    FO4HDR_WARP_CHECK(fixture.DrawUnbound());
+    fixture.CheckSentinels();
+
+    fixture.NextFrame();
+    auto& lock = g_developerExposure;
+    lock.constants = fixture.nativeConstants;
+    lock.srv = fixture.sentinel.srv;
+    lock.state.Request(true);
+    lock.state.Capture(g_frame, 1);
+    lock.state.EndFrame(g_frame, 1, true);
+    FO4HDR_WARP_CHECK(lock.state.Active() && fixture.DrawLit() && StatusIs(kLocked));
+    lock.state.Reset();
+
+    SetHalation(false);
+    fixture.Commit();
+    FO4HDR_WARP_CHECK(!g_localToneMapping.halation.light.srv && g_localToneMapping.reachFollows);
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(fixture.DrawBound());
+
+    SetHalation(true);
+    g_activeSettings.localToneMapping.enabled = false;
+    fixture.Commit();
+    fixture.BindScene(fixture.greyScene.srv.Get());
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(fixture.DrawLit() && LightIsGrey(fixture));
+    fixture.CheckSentinels();
+    fixture.Commit();
+    FO4HDR_WARP_CHECK(StatusIs(kLocalToneMappingWaitingStatus.text));
+    // Local Tone Mapping comes back at the full reach, though its images stayed.
+    g_activeSettings.localToneMapping.enabled = true;
+    fixture.Commit();
+    fixture.BindScene(fixture.scene.srv.Get());
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(fixture.DrawBoth());
+    CheckDrawCoefficients(fixture, full);
+    g_activeSettings.localToneMapping.enabled = false;
+    SetHalation(false);
+    fixture.Commit();
+    FO4HDR_WARP_CHECK(!g_localToneMapping.sampler);
+}
+
+// A frame of a game's size: a dim slope with a colored lamp off its middle, one smaller than a
+// guide block and the Pip-Boy's screen.
+[[nodiscard]] HalationPicture MakeHookedPicture(Extent size, double exposure)
+{
+    HalationPicture picture{.size = size, .block = LocalToneMappingBlock(size[1]), .exposure = exposure};
+    for (UINT y = 0; y < size[1]; ++y)
+    {
+        const float dim = 0.01F + 0.1F * static_cast<float>(y) / static_cast<float>(size[1]);
+        picture.pixels.insert(picture.pixels.end(), size[0], {dim, dim * 0.9F, dim * 0.7F, 1.0F});
+    }
+    picture.tags.assign(picture.pixels.size(), kPlainTag);
+    struct Patch
+    {
+        UINT left, top, width, height;
+        Float4 color;
+        std::uint32_t tag;
+    };
+    constexpr std::array<Patch, 3> kPatches{{{9, 40, 14, 17, {9.0F, 4.0F, 1.0F, 1.0F}, kPlainTag},
+        {31, 101, 2, 2, {3.0F, 5.0F, 6.0F, 1.0F}, kPlainTag},
+        {20, 201, 30, 25, {0.2F, 0.9F, 0.3F, 1.0F}, kPipBoyTag}}};
+    for (const auto& patch : kPatches)
+        for (UINT row = patch.top; row < patch.top + patch.height; ++row)
+        {
+            const auto first = std::size_t{row} * size[0] + patch.left;
+            std::fill_n(picture.pixels.begin() + static_cast<std::ptrdiff_t>(first), patch.width, patch.color);
+            std::fill_n(picture.tags.begin() + static_cast<std::ptrdiff_t>(first), patch.width, patch.tag);
+        }
+    return picture;
+}
+
+// Draws a picture of its own size through the hooks, with both stages on.
+void DrawHookedPicture(LocalToneMappingDrawFixture& fixture, const HalationPicture& picture)
+{
+    auto& gpu = *fixture.device.device.Get();
+    auto& context = *fixture.device.context.Get();
+    const auto [width, height] = picture.size;
+    const D3D11_SUBRESOURCE_DATA pixels{picture.pixels.data(), width * sizeof(Float4), 0};
+    const D3D11_SUBRESOURCE_DATA tags{picture.tags.data(), width * sizeof(std::uint32_t), 0};
+    const auto scene = CreateSizedTexture(gpu,
+        {width, height, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &pixels});
+    const auto tag = CreateSizedTexture(gpu,
+        {width, height, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_BIND_SHADER_RESOURCE, &tags});
+    const auto target = CreateSizedTexture(gpu,
+        {width, height, DXGI_FORMAT_R16G16B16A16_FLOAT, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE});
+    g_presentation.width = width;
+    g_presentation.height = height;
+    CommitLocalToneMappingAtEndPresent(&gpu, g_activeSettings, picture.size, g_frame);
+    fixture.BindToneMap();
+    fixture.BindScene(scene.srv.Get());
+    context.PSSetShaderResources(3, 1, tag.srv.GetAddressOf());
+    context.OMSetRenderTargets(1, target.rtv.GetAddressOf(), nullptr);
+    const D3D11_VIEWPORT viewport{0.0F, 0.0F, static_cast<float>(width), static_cast<float>(height), 0.0F, 1.0F};
+    context.RSSetViewports(1, &viewport);
+    FO4HDR_WARP_CHECK(fixture.DrawBoth());
+}
+
+// The light a hooked draw reads is the reference's at every point, with the film, the blur, the
+// guide block and the local gain the renderer picked.
+void VerifyHalationFrame(Device& device, Extent size)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    SetHalation(true);
+    constexpr float kMultiplier = 1.5F;
+    g_replacements.configurationKey.sceneExposureMultiplier = kMultiplier;
+    const auto picture = MakeHookedPicture(size, GameExposure(kMultiplier));
+    DrawHookedPicture(fixture, picture);
+
+    auto& context = *device.context.Get();
+    const auto blocks = picture.Blocks();
+    std::vector<LocalToneMappingCoefficient> fit;
+    for (const auto& [a, b] : ReadTexels<std::array<float, 2>>(
+             context, g_localToneMapping.coefficients.texture.Get(), blocks))
+        fit.push_back({a, b});
+    const auto gains = HalationGains(picture, fit);
+    // The lamps, the dark and the screen take gains so different that one for all would show.
+    FO4HDR_WARP_CHECK(std::ranges::max(gains) - std::ranges::min(gains) > 0.3);
+    const Extent points{blocks[0] + 1U, blocks[1] + 1U};
+    const auto film = ComputeHalationShaderConstants(g_activeSettings).value();
+    const auto expected = HalationBlurred(HalationGathered(picture, film, gains), points,
+        ComputeHalationBlur(g_activeSettings, {size[0], picture.block}));
+    const auto drawn = ReadTexels<std::array<std::uint16_t, 2>>(
+        context, g_localToneMapping.halation.light.texture.Get(), points);
+    Worst error{"halation light of a hooked frame (relative)", 0.005};
+    for (std::size_t value = 0; value < expected.size() * 2U; ++value)
+    {
+        const double light = expected[value / 2U][value % 2U];
+        const double scale = std::max(light, 0.01);
+        error.Add(Binary16ToFloat(drawn[value / 2U][value % 2U]) / scale, light / scale);
+    }
+    FO4HDR_WARP_CHECK(error.Within());
+}
+
+// In SDR mode Halation runs before the tone map's substitution draw, but not on the main menu or a
+// loading screen, and under dynamic resolution it leaves out what lies past the region: here the
+// scene's bright right half.
+void VerifyHalationSdrRegion(Device& device)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    SetSdrModeActive(true);
+    g_activeSettings.localToneMapping.enabled = false;
+    g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+    SetHalation(true);
+    FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
+    constexpr unsigned kRegion = kWidth / 2;
+    Pixels half = UniformPixels({50.0F, 50.0F, 50.0F, 1.0F});
+    std::fill_n(half.begin(), kRegion, Float4{0.25F, 0.25F, 0.25F, 1.0F});
+    const auto scene = CreatePixels(*device.device.Get(), half);
+    fixture.Commit();
+    fixture.BindToneMap();
+    fixture.BindSentinels();
+    fixture.BindScene(scene.srv.Get());
+    D3D11_VIEWPORT viewport{};
+    UINT viewports = 1;
+    device.context->RSGetViewports(&viewports, &viewport);
+    viewport.Width = static_cast<float>(kRegion);
+    device.context->RSSetViewports(1, &viewport);
+    FO4HDR_WARP_CHECK(fixture.DrawUnbound());
+    fixture.Commit();
+    fixture.NextFrame();
+    g_gameplayReadyApplied = false;
+    FO4HDR_WARP_CHECK(fixture.DrawUnbound());
+    g_gameplayReadyApplied = true;
+    FO4HDR_WARP_CHECK(fixture.DrawLit() && LightIsGrey(fixture, kRegion));
+    fixture.CheckSentinels();
+    SetSdrModeActive(false);
+}
+
+// Halation's images refused, Local Tone Mapping keeps its own, and the switch tries again.
+void VerifyHalationCreationFailure(Device& device)
+{
+    const LocalToneMappingResources saved{g_localToneMapping};
+    auto* gpu = device.device.Get();
+    HdrSettings settings;
+    settings.localToneMapping.enabled = true;
+    ResetLocalToneMappingResources();
+    CommitLocalToneMappingAtEndPresent(gpu, settings, {64, 48}, 1);
+    settings.halation = true;
+    {
+        const FailingDeviceCreation failure(gpu, kDeviceCreateTexture2D, reinterpret_cast<void*>(&RefuseTexture2D));
+        CommitLocalToneMappingAtEndPresent(gpu, settings, {64, 48}, 2);
+        const auto refused = g_refusedTextures.load();
+        FO4HDR_WARP_CHECK(!g_localToneMapping.halation.light.srv && !g_localToneMapping.halation.guide);
+        FO4HDR_WARP_CHECK(LocalToneMappingResourcesMatch(gpu, {64, 48}));
+        CommitLocalToneMappingAtEndPresent(gpu, settings, {64, 48}, 3);
+        FO4HDR_WARP_CHECK(g_refusedTextures.load() == refused);
+    }
+    settings.halation = false;
+    CommitLocalToneMappingAtEndPresent(gpu, settings, {64, 48}, 4);
+    settings.halation = true;
+    CommitLocalToneMappingAtEndPresent(gpu, settings, {64, 48}, 5);
+    FO4HDR_WARP_CHECK(g_localToneMapping.halation.light.srv != nullptr);
+    g_localToneMapping = saved;
+}
+
 // A refused creation leaves no partial resources and is not retried each frame at the
 // same size; another size retries, and a reset clears the refusal.
 void VerifyLocalToneMappingCreationFailure(Device& device)
@@ -647,6 +916,13 @@ void VerifyLocalToneMappingContext(Device& device)
     VerifyLocalToneMappingReducedRegion(native);
     VerifyLocalToneMappingDrawGameKey(native);
     VerifyLocalToneMappingCreationFailure(native);
+    VerifyHalationDraw(native);
+    // Every guide block, and one frame wide enough for the blur to reach over several points.
+    for (UINT block = 1; block <= kLocalToneMappingMaximumBlock; ++block)
+        VerifyHalationFrame(native, {61U, 360U * block - 1U});
+    VerifyHalationFrame(native, {689U, 719U});
+    VerifyHalationSdrRegion(native);
+    VerifyHalationCreationFailure(native);
 }
 
 }  // namespace fo4hdr::tests::gpu

@@ -68,6 +68,7 @@ void TestSigmoidOperatorLanes();
 void TestFlimOperatorLanes();
 void TestLibreDtLabOperatorLanes();
 void TestGt7OperatorLanes();
+void TestHalationLanes();
 void TestPerHueMathAndPersistence();
 void TestSpektrafilmConfiguration();
 void TestSpektrafilmGradeShare();

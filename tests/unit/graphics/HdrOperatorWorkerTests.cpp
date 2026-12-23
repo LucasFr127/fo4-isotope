@@ -477,6 +477,22 @@ void TestGt7OperatorLanes()
         !ApplyOperatorLanes(other, false, untouched) && untouched.gt7 == Gt7ShaderConstants{});
 }
 
+// Halation's lanes publish only while it is on, and a film that is not compiled in fails.
+void TestHalationLanes()
+{
+    HdrSettings values;
+    OperatorConstants lanes{};
+    FO4HDR_CHECK(ApplyHalationLanes(values, lanes) && lanes.halation == HalationShaderConstants{});
+    values.halation = true;
+    values.halationAmountPercent = 0.0;
+    FO4HDR_CHECK(ApplyHalationLanes(values, lanes) && lanes.halation == HalationShaderConstants{});
+    values.halationAmountPercent = 100.0;
+    FO4HDR_CHECK(ApplyHalationLanes(values, lanes) && ComputeHalationShaderConstants(values) == lanes.halation);
+    values.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
+    values.toneMapperParameters.spektrafilm.film = static_cast<SpektrafilmFilm>(kSpektrafilmFilmCount);
+    FO4HDR_CHECK(!ApplyHalationLanes(values, lanes));
+}
+
 // An AgX look's table publishes only at that look's own edge, not at Standard's.
 void TestAgxLookTableEdges()
 {

@@ -317,8 +317,14 @@ struct ToneMapConstants
     std::array<std::uint32_t, 2> filmGrainOffset{};
     float filmGrainScale{};
     float filmGrainPadding{};
+    // What Halation's film layers see of a color and the light each returns (c221-c224).
+    Float4 halationRedLayer{};
+    Float4 halationGreenLayer{};
+    Float4 halationRedReturn{};
+    Float4 halationGreenReturn{};
 };
-static_assert(sizeof(ToneMapConstants) == 3536);
+static_assert(sizeof(ToneMapConstants) == 3600);
+static_assert(offsetof(ToneMapConstants, halationRedLayer) == 3536);
 static_assert(offsetof(ToneMapConstants, filmGrainOffset) == 3520);
 static_assert(offsetof(ToneMapConstants, splitToneMidtoneGain) == 3488);
 static_assert(offsetof(ToneMapConstants, splitToneFades) == 3504);

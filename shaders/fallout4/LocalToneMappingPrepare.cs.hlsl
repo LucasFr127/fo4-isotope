@@ -6,8 +6,9 @@
 // pixels, skipping pixels the tone map leaves unexposed unless a block holds nothing else,
 // and makes the three exposures and their weights from it, each exposure reaching only as
 // far as the previous frames measured (LocalToneMappingStatistics.hlsli, project code), whose
-// region statistics it also records; each block's reads are issued before any is used. See
-// THIRD_PARTY_NOTICES.md for the retained MIT permission text.
+// region statistics it also records; each block's reads are issued before any is used. A second
+// build also collects Halation's light, project code. See THIRD_PARTY_NOTICES.md for the retained
+// MIT permission text.
 #include "LocalToneMappingPass.hlsli"
 #include "LocalToneMappingStatistics.hlsli"
 
@@ -18,6 +19,12 @@
 #define FO4HDR_LOCAL_TONE_MAPPING_BLOCK 4
 #endif
 static const uint kBlockPixels = FO4HDR_LOCAL_TONE_MAPPING_BLOCK * FO4HDR_LOCAL_TONE_MAPPING_BLOCK;
+
+// The build that draws while Halation is on. It writes the same guide, so Halation needs no read
+// of the scene of its own.
+#ifndef FO4HDR_HALATION
+#define FO4HDR_HALATION 0
+#endif
 
 Texture2D<float4> Fo4HdrScene : register(t0);
 Texture2D<float4> Fo4HdrMeasuredExposure : register(t1);
@@ -32,6 +39,17 @@ RWTexture2D<float4> Fo4HdrExposures : register(u1);
 RWTexture2D<float4> Fo4HdrWeights : register(u2);
 RWTexture2D<uint> Fo4HdrStatistics : register(u3);
 RWTexture2D<uint> Fo4HdrTiles : register(u4);
+#if FO4HDR_HALATION
+// What a block gives the grid points at its corners, in two film layers each: the left and right
+// ends of its upper edge, then of its lower. Every pixel is shared between the four corners by
+// its distance, because plain block means make the glow of small lights shimmer as the camera moves.
+RWTexture2D<float4> Fo4HdrHalationUpper : register(u5);
+RWTexture2D<float4> Fo4HdrHalationLower : register(u6);
+// The exposed luminance most of a block's light has, at which that light takes its local gain: a
+// lamp smaller than the block gets no lift from the dark round it. Then the share of the light that
+// takes one, which is all but the Pip-Boy's screen's.
+RWTexture2D<float2> Fo4HdrHalationSource : register(u7);
+#endif
 
 // The tone map's bounded exposure with Exposure EV, or 0 when the game's inputs are not usable.
 float GameExposure()
@@ -100,6 +118,14 @@ float BlockBase(uint2 texel)
     float taggedSum = 0.0f;
     float count = 0.0f;
     float taggedCount = 0.0f;
+#if FO4HDR_HALATION
+    float4 upper = 0.0f;
+    float4 lower = 0.0f;
+    float squares = 0.0f;
+    // The tone map exposes this light, but shows the tagged pixels unexposed.
+    const float exposure = GameExposure();
+    const float unexposed = exposure > 0.0f ? 1.0f / exposure : 0.0f;
+#endif
     [unroll]
     for (uint dy = 0u; dy < FO4HDR_LOCAL_TONE_MAPPING_BLOCK; ++dy)
     {
@@ -107,7 +133,8 @@ float BlockBase(uint2 texel)
         for (uint dx = 0u; dx < FO4HDR_LOCAL_TONE_MAPPING_BLOCK; ++dx)
         {
             const uint2 pixel = first + uint2(dx, dy);
-            const float luminance = Fo4HdrLocalToneMappingLuminance(Fo4HdrScene.Load(int3(pixel, 0)).rgb);
+            const float3 color = Fo4HdrScene.Load(int3(pixel, 0)).rgb;
+            const float luminance = Fo4HdrLocalToneMappingLuminance(color);
             const bool tagged = Fo4HdrLocalToneMappingTagged(tags[dy * FO4HDR_LOCAL_TONE_MAPPING_BLOCK + dx]);
             const bool counted =
                 all(pixel < Fo4HdrLocalToneMappingRegion) && Fo4HdrLocalToneMappingFinite(luminance);
@@ -118,8 +145,24 @@ float BlockBase(uint2 texel)
             count += exposed;
             taggedSum += kept * value;
             taggedCount += kept;
+#if FO4HDR_HALATION
+            const float2 layers = counted ? (tagged ? unexposed : 1.0f) *
+                float2(dot(color, Fo4HdrHalationRedLayer), dot(color, Fo4HdrHalationGreenLayer)) : 0.0f;
+            const float2 across = (float2(dx, dy) + 0.5f) / FO4HDR_LOCAL_TONE_MAPPING_BLOCK;
+            const float4 shares = float4(layers * (1.0f - across.x), layers * across.x) / kBlockPixels;
+            upper += shares * (1.0f - across.y);
+            lower += shares * across.y;
+            squares += exposed * value * value;
+#endif
         }
     }
+#if FO4HDR_HALATION
+    const float light = sum + taggedSum * unexposed;
+    Fo4HdrHalationUpper[texel] = upper;
+    Fo4HdrHalationLower[texel] = lower;
+    Fo4HdrHalationSource[texel] =
+        sum > 0.0f ? float2(min(squares / sum * exposure, 65504.0f), sum / light) : 0.0f;
+#endif
     // The tone map leaves tagged pixels unexposed, so a block of nothing else reads at their
     // own luminance rather than as black.
     float base = taggedCount > 0.0f ? taggedSum / taggedCount : 0.0f;
@@ -133,7 +176,12 @@ void main(uint3 id : SV_DispatchThreadID, uint3 local : SV_GroupThreadID, uint i
 {
     Fo4HdrLocalToneMappingClearRegions(index);
     uint baseWidth, baseHeight;
+#if FO4HDR_HALATION
+    // Halation can run this pass for itself, with none of Local Tone Mapping's outputs bound.
+    Fo4HdrHalationUpper.GetDimensions(baseWidth, baseHeight);
+#else
     Fo4HdrBaseLuminance.GetDimensions(baseWidth, baseHeight);
+#endif
     const float midGrey = Fo4HdrLocalToneMappingMidGrey(Fo4HdrLocalToneMappingMeasured(Fo4HdrMeasuredExposure));
     float base = 0.0f;
     [branch]

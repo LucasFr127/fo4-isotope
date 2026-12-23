@@ -32,6 +32,7 @@
 #define FO4HDR_LOCAL_TONE_MAPPING 1
 #endif
 #if FO4HDR_LOCAL_TONE_MAPPING
+#include "Halation.hlsli"
 #include "LocalToneMapping.hlsli"
 #endif
 
@@ -86,26 +87,38 @@ cbuffer Fallout4ImageSpaceConstants : register(b2)
 }
 
 #if FO4HDR_LOCAL_TONE_MAPPING
-// Multiplies the exposed scene by the pixel's local gain. Where the stage did not run the
-// coefficients read zero and the colour is left exactly as it was. They hold one texel per
-// guide block, and the blocks overhang a scene the block does not divide, so the pixel is
-// placed in blocks rather than across the texture. The block is square, so the widths alone
-// give its side, the whole number of pixels ceil(scene / blocks), which holds for any scene
-// wider than the block squared. It is found in integers: a GPU may divide floats through a
-// reciprocal, which puts 1440 / 480 a hair above 3, and the ceiling then takes a block too
-// many.
-void Fo4HdrApplyLocalToneMapping(inout float3 color, float2 pixel, float3 scene, float exposure)
+// The pixel's local gain: 1 where the stage did not run, as the coefficients then read zero,
+// which leaves the colour exactly as it was. They hold one texel per guide block, and the
+// blocks overhang a scene the block does not divide, so the pixel is placed in blocks rather
+// than across the texture. The block is square, so the widths alone give its side, the whole
+// number of pixels ceil(scene / blocks), which holds for any scene wider than the block
+// squared. It is found in integers: a GPU may divide floats through a reciprocal, which puts
+// 1440 / 480 a hair above 3, and the ceiling then takes a block too many.
+float Fo4HdrLocalToneMappingGainAt(float2 pixel, uint sceneWidth, float3 scene, float exposure)
 {
-    uint sceneWidth, sceneHeight, blocksWide, blocksHigh;
-    FO4HDR_SCENE_IMAGE.GetDimensions(sceneWidth, sceneHeight);
+    uint blocksWide, blocksHigh;
     Fo4HdrLocalToneMapping.GetDimensions(blocksWide, blocksHigh);
     const uint block = (sceneWidth + blocksWide - 1u) / blocksWide;
     const float2 coefficients = Fo4HdrLocalToneMapping.SampleLevel(
         Fo4HdrLocalToneMappingSampler, pixel / float2(block * uint2(blocksWide, blocksHigh)), 0.0f);
+    float gain = 1.0f;
     [branch]
     if (any(coefficients != 0.0f))
-        color *= Fo4HdrLocalToneMappingPixelGain(coefficients,
+        gain = Fo4HdrLocalToneMappingPixelGain(coefficients,
             Fo4HdrLocalToneMappingLuminance(scene) * exposure * Fo4HdrSceneExposureMultiplier);
+    return gain;
+}
+
+// Local Tone Mapping, then Halation, whose light holds the local gain already. colorExposure is
+// everything the scene in `color` was multiplied by.
+void Fo4HdrApplyLocalStages(
+    inout float3 color, float2 pixel, float3 scene, float exposure, float colorExposure)
+{
+    uint sceneWidth, sceneHeight;
+    FO4HDR_SCENE_IMAGE.GetDimensions(sceneWidth, sceneHeight);
+    const float gain = Fo4HdrLocalToneMappingGainAt(pixel, sceneWidth, scene, exposure);
+    color *= gain;
+    Fo4HdrApplyHalation(color, pixel, sceneWidth, scene * gain, colorExposure, Fo4HdrLocalToneMappingSampler);
 }
 #endif
 
@@ -192,7 +205,8 @@ void main(
     float3 controlled = (scene + bloom * Fo4HdrBloomStrength) *
         (exposure * Fo4HdrSceneExposureMultiplier);
 #if FO4HDR_LOCAL_TONE_MAPPING
-    Fo4HdrApplyLocalToneMapping(controlled, position.xy, scene, exposure);
+    Fo4HdrApplyLocalStages(
+        controlled, position.xy, scene, exposure, exposure * Fo4HdrSceneExposureMultiplier);
 #endif
     controlled = Fo4HdrApplyPerHue(Fo4HdrApplyImageControls(controlled));
     const float3 filtered = Fo4HdrApplySceneFilter(
@@ -216,7 +230,7 @@ void main(
 #if FO4HDR_LOCAL_TONE_MAPPING
     // Like exposure, the local gain precedes the scene filter, whose contrast pivots on the
     // measured exposure, so in HDR the change is close to, not exactly, a pure exposure.
-    Fo4HdrApplyLocalToneMapping(exposedScene, position.xy, scene, exposure);
+    Fo4HdrApplyLocalStages(exposedScene, position.xy, scene, exposure, exposure);
 #endif
     float3 targetColor =
         Fo4HdrApplySceneFilter(exposedScene, measuredExposure) *

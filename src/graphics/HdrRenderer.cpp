@@ -422,8 +422,7 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
 {
     const auto math = DeriveHdrSettingsMath(values);
     PerHuePrepared perHue{};
-    if (!PreparePerHue(values.perHue, perHue))
-        return false;
+    if (!PreparePerHue(values.perHue, perHue)) return false;
     const auto shaper = OperatorLutShaperParameters(
         values.productionAlgorithm, values.displayPeakNits);
     settings = {
@@ -471,6 +470,7 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
     SetColorProcessingLanes(values.colorProcessing, settings);
     settings.distanceBlurChange = static_cast<float>(math.distanceBlurChange);
     settings.thinLineThreshold = static_cast<float>(TemporalThinLineThreshold(values.displayPeakNits));
+    if (!ApplyHalationLanes(values, settings)) return false;
     // SDR replacements read the scene, grade and operator lanes; the native
     // curve keeps mode 0 and needs no operator LUT.
     if (g_sdrModeActive.load(std::memory_order_acquire))

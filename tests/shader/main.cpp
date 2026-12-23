@@ -41,6 +41,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "color-processing",
     "game-depth-of-field",
     "sky-dome",
+    "halation",
     "film-grain",
     "scoped-pixel-binding-restoration",
     "shipping-pixel-shaders",
@@ -171,6 +172,7 @@ struct ShippingShaderRun
         RunSection(options.filter, "color-processing", [&] { VerifyColorProcessingSites(device); });
         RunSection(options.filter, "game-depth-of-field", [&] { VerifyGameDepthOfField(device); });
         RunSection(options.filter, "sky-dome", [&] { VerifySkyDome(device); });
+        RunSection(options.filter, "halation", [&] { VerifyHalation(device); });
         RunSection(options.filter, "film-grain", [&] { VerifyFilmGrain(device); });
         RunSection(options.filter, "presentation-state", [&] {
             VerifyPresentationState(device);

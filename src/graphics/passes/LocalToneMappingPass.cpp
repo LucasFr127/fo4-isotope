@@ -196,11 +196,30 @@ struct GameInputs
     return static_cast<float>(1.0 - std::exp(-seconds / kReachSeconds));
 }
 
-[[nodiscard]] bool PublishConstants(ID3D11DeviceContext* context, std::int64_t now) noexcept
+// The stages before a tone map's draw. They share the guide pass, so the scene is read once.
+struct Stages
+{
+    bool fusion{};
+    bool halation{};
+    [[nodiscard]] bool Any() const noexcept { return fusion || halation; }
+};
+
+// The film the published b13 holds, and its blur at the size the tone map draws.
+void SetHalationConstants(LocalToneMappingConstants& values) noexcept
+{
+    const auto& film = g_replacements.configurationKey.halation;
+    std::copy_n(film.redLayer.begin(), values.halationRedLayer.size(), values.halationRedLayer.begin());
+    std::copy_n(film.greenLayer.begin(), values.halationGreenLayer.size(), values.halationGreenLayer.begin());
+    values.halationBlock = g_localToneMapping.block;
+    values.halationReadings =
+        ComputeHalationBlur(g_activeSettings, {g_localToneMapping.region[0], g_localToneMapping.block});
+}
+
+[[nodiscard]] bool PublishConstants(ID3D11DeviceContext* context, std::int64_t now, Stages stages) noexcept
 {
     const auto& settings = g_activeSettings.localToneMapping;
     const auto depth = LocalToneMappingDepth(settings.regionalContrastPercent);
-    const LocalToneMappingConstants values{
+    LocalToneMappingConstants values{
         .sceneExposure = g_replacements.configurationKey.sceneExposureMultiplier,
         .highlightExposureEv = static_cast<float>(settings.highlightExposureEv),
         .shadowExposureEv = static_cast<float>(settings.shadowExposureEv),
@@ -213,6 +232,7 @@ struct GameInputs
         .regionalShare = depth.share,
         .contrastBoost = depth.boost,
         .region = g_localToneMapping.region};
+    if (stages.halation) SetHalationConstants(values);
     auto* buffer = g_localToneMapping.constants.Get();
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) return false;
@@ -225,7 +245,7 @@ struct Pass
 {
     ID3D11ComputeShader* shader;
     std::array<ID3D11ShaderResourceView*, 4> inputs;
-    std::array<ID3D11UnorderedAccessView*, 5> outputs;
+    std::array<ID3D11UnorderedAccessView*, 8> outputs;
     LocalToneMappingExtent size;
 };
 
@@ -278,16 +298,33 @@ void DispatchPyramid(ID3D11DeviceContext* context, const LocalToneMappingResourc
     }
 }
 
+// Halation's build of the guide pass writes the same guide.
+void DispatchGuide(ID3D11DeviceContext* context, const GameInputs& inputs, Stages stages) noexcept
+{
+    auto& resources = g_localToneMapping;
+    const auto& halation = resources.halation;
+    Pass guide{stages.halation ? halation.guide.Get() : resources.prepare.Get(),
+        {inputs.scene.Get(), inputs.exposure.Get(), inputs.tag.Get(), resources.brackets.srv.Get()}, {},
+        resources.sizes[0]};
+    if (stages.fusion)
+    {
+        PrepareBrackets(context, resources);
+        guide.outputs = {resources.base.uav.Get(), resources.exposures[0].uav.Get(),
+            resources.weights[0].uav.Get(), resources.statistics.uav.Get(), resources.tiles.uav.Get()};
+    }
+    if (stages.halation)
+    {
+        guide.outputs[5] = halation.upper.uav.Get();
+        guide.outputs[6] = halation.lower.uav.Get();
+        guide.outputs[7] = halation.source.uav.Get();
+    }
+    Run(context, guide);
+}
+
 void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noexcept
 {
     auto& resources = g_localToneMapping;
     const auto& sizes = resources.sizes;
-    PrepareBrackets(context, resources);
-    Run(context, {resources.prepare.Get(),
-        {inputs.scene.Get(), inputs.exposure.Get(), inputs.tag.Get(), resources.brackets.srv.Get()},
-        {resources.base.uav.Get(), resources.exposures[0].uav.Get(), resources.weights[0].uav.Get(),
-            resources.statistics.uav.Get(), resources.tiles.uav.Get()},
-        sizes[0]});
     DispatchPyramid(context, resources);
     Run(context, {resources.gain.Get(),
         {resources.fused[0].srv.Get(), resources.base.srv.Get(), inputs.exposure.Get(), resources.brackets.srv.Get()},
@@ -306,8 +343,22 @@ void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noex
         {resources.brackets.uav.Get()}, {brackets.Width, brackets.Height}});
 }
 
-// Runs the fusion on this draw's scene; false leaves the draw without the stage.
-[[nodiscard]] bool RunFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noexcept
+// The light the film sends back. Its gain comes from the fusion, so it runs after that.
+void DispatchHalation(ID3D11DeviceContext* context, Stages stages) noexcept
+{
+    const auto& resources = g_localToneMapping;
+    const auto& halation = resources.halation;
+    const LocalToneMappingExtent points{resources.sizes[0][0] + 1U, resources.sizes[0][1] + 1U};
+    auto* fit = stages.fusion ? resources.coefficients.srv.Get() : nullptr;
+    Run(context, {halation.gather.Get(),
+        {halation.upper.srv.Get(), halation.lower.srv.Get(), fit, halation.source.srv.Get()},
+        {halation.light.uav.Get()}, points});
+    Run(context, {halation.blurRows.Get(), {halation.light.srv.Get()}, {halation.rows.uav.Get()}, points});
+    Run(context, {halation.blurColumns.Get(), {halation.rows.srv.Get()}, {halation.light.uav.Get()}, points});
+}
+
+// Runs the stages on this draw's scene; false leaves the draw without them.
+[[nodiscard]] bool RunStages(ID3D11DeviceContext* context, const GameInputs& inputs, Stages stages) noexcept
 {
     // Owned calls bypass observation, so they rewrite neither this draw's record nor its
     // targets; the context stays owned until the borrowed state is restored.
@@ -320,7 +371,7 @@ void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noex
     gameConstants.Capture(context, context1, 2);
     const BorrowedComputeState borrowed(context, context1);
     const auto now = Counter();
-    if (!PublishConstants(context, now)) return false;
+    if (!PublishConstants(context, now, stages)) return false;
     auto* constants = g_localToneMapping.constants.Get();
     context->CSSetConstantBuffers(0, 1, &constants);
     auto* game = inputs.constants.Get();
@@ -330,68 +381,85 @@ void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noex
     ComPtr<ID3D11SamplerState> gameSampler;
     context->CSGetSamplers(0, 1, &gameSampler);
     context->CSSetSamplers(0, 1, resources.sampler.GetAddressOf());
-    DispatchFusion(context, inputs);
+    DispatchGuide(context, inputs, stages);
+    if (stages.fusion) DispatchFusion(context, inputs);
+    if (stages.halation) DispatchHalation(context, stages);
     context->CSSetSamplers(0, 1, gameSampler.GetAddressOf());
+    if (!stages.fusion) return true;
     resources.measured = true;
     resources.reachFollows = true;
     resources.measuredCounter = now;
     return true;
 }
 
-void SetStatus(const StatusMessage& status) noexcept
+// The status line is Local Tone Mapping's, so it stays as it is while that is off.
+void SetStatus(Stages stages, const StatusMessage& status) noexcept
 {
-    SetLocalToneMappingStatus(status, g_frame);
+    if (stages.fusion) SetLocalToneMappingStatus(status, g_frame);
 }
 
-// The stage is on, has not run this frame, Present has made its images and owned work is
-// safe on this draw. Nothing here sets the status.
-[[nodiscard]] bool Eligible(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
+// The stages that are on, when neither has run this frame, Present has made their images and
+// owned work is safe on this draw. Nothing here sets the status.
+[[nodiscard]] Stages EligibleStages(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
 {
     // Present's thread owns the settings and images, so nothing is read before this check.
-    if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return false;
-    if (!LocalToneMappingActive(g_activeSettings.localToneMapping) || !g_replacements.configurationReady)
-        return false;
+    if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return {};
     const auto& resources = g_localToneMapping;
+    // The main menu and loading screens have no halation. HDR and hosted presentation draw none of
+    // these programs there, but SDR does.
+    const bool halation =
+        resources.halation.light.srv != nullptr && g_gameplayReadyApplied.load(std::memory_order_acquire);
+    const Stages stages{LocalToneMappingActive(g_activeSettings.localToneMapping), halation};
+    if (!stages.Any() || !g_replacements.configurationReady) return {};
     const auto generation = g_evidence.resourceGeneration.load(std::memory_order_acquire);
     const std::array eligible{resources.ranFrame != g_frame || resources.ranGeneration != generation,
         LocalToneMappingResourcesMatch(g_rendererDevice.activeDevice, {g_presentation.width, g_presentation.height}),
         OwnedWorkSafe(context, record)};
-    return AllOf(eligible);
+    return AllOf(eligible) ? stages : Stages{};
 }
 
-// Why this tone map goes without the stage, or null with its inputs read.
+// Why this tone map goes without the stages, or null with its inputs read.
 [[nodiscard]] const StatusMessage* Paused(ID3D11DeviceContext* context, const DrawObservation& record,
     const ToneMapProgram& program, GameInputs& inputs) noexcept
 {
     if (!DrawRegion(context, record, inputs.region)) return &kResolutionStatus;
-    // The lock replaces the exposure the shader applies, so the fusion's guide would not match.
-    if (g_developerExposure.state.Active()) return &kLockedStatus;
     return ReadGameInputs(context, program.sceneSlot, inputs) ? nullptr : &kInputsStatus;
 }
 
-// The stage for the frame's first eligible tone map, when everything it needs holds.
-[[nodiscard]] bool RunStage(
+// The developer lock replaces the exposure the shader applies, so the fusion's guide would not
+// match. Halation's light holds no exposure but the Pip-Boy's screen's.
+void PauseWhileLocked(Stages& stages) noexcept
+{
+    if (!g_developerExposure.state.Active()) return;
+    SetStatus(stages, kLockedStatus);
+    stages.fusion = false;
+}
+
+// The stages that ran for the frame's first eligible tone map.
+[[nodiscard]] Stages PrepareToneMap(
     ID3D11DeviceContext* context, const DrawObservation& record, const ToneMapProgram& program) noexcept
 {
-    if (!Eligible(context, record)) return false;
+    auto stages = EligibleStages(context, record);
+    if (!stages.Any()) return {};
     GameInputs inputs;
     if (const auto* paused = Paused(context, record, program, inputs))
     {
-        SetStatus(*paused);
-        return false;
+        SetStatus(stages, *paused);
+        return {};
     }
+    PauseWhileLocked(stages);
     auto& resources = g_localToneMapping;
     // Another region waits for Present to size the images to it; the status stays waiting.
     if (inputs.region != resources.region)
     {
         resources.requested = inputs.region;
-        return false;
+        return {};
     }
-    if (!RunFusion(context, inputs)) return false;
+    if (!stages.Any() || !RunStages(context, inputs, stages)) return {};
     resources.ranFrame = g_frame;
     resources.ranGeneration = g_evidence.resourceGeneration.load(std::memory_order_acquire);
-    SetStatus(kActiveStatus);
-    return true;
+    SetStatus(stages, kActiveStatus);
+    return stages;
 }
 } // namespace
 
@@ -402,23 +470,28 @@ ScopedLocalToneMappingDraw::ScopedLocalToneMappingDraw(
     const auto* program = BoundToneMap(context, record.currentPass);
     if (program == nullptr) return;
     context_ = context;
-    context_->PSGetShaderResources(kLocalToneMappingSlot, 1, &previousView_);
+    context_->PSGetShaderResources(
+        kLocalToneMappingSlot, static_cast<UINT>(previousViews_.size()), previousViews_.data());
     context_->PSGetSamplers(kLocalToneMappingSamplerSlot, 1, &previousSampler_);
-    // Our programs read t10 on every draw, bypass settings included, so a draw the stage
+    // Our programs read t10 and t11 on every draw, bypass settings included, so a draw a stage
     // does not run for binds nothing there rather than whatever the game left.
-    const bool ran = replacementDraws && RunStage(context, record, *program);
-    auto* view = ran ? g_localToneMapping.coefficients.srv.Get() : nullptr;
-    auto* sampler = ran ? g_localToneMapping.sampler.Get() : nullptr;
-    context_->PSSetShaderResources(kLocalToneMappingSlot, 1, &view);
+    const auto ran = replacementDraws ? PrepareToneMap(context, record, *program) : Stages{};
+    const auto& resources = g_localToneMapping;
+    const std::array views{ran.fusion ? resources.coefficients.srv.Get() : nullptr,
+        ran.halation ? resources.halation.light.srv.Get() : nullptr};
+    auto* sampler = ran.Any() ? resources.sampler.Get() : nullptr;
+    context_->PSSetShaderResources(kLocalToneMappingSlot, static_cast<UINT>(views.size()), views.data());
     context_->PSSetSamplers(kLocalToneMappingSamplerSlot, 1, &sampler);
 }
 
 ScopedLocalToneMappingDraw::~ScopedLocalToneMappingDraw() noexcept
 {
     if (context_ == nullptr) return;
-    context_->PSSetShaderResources(kLocalToneMappingSlot, 1, &previousView_);
+    context_->PSSetShaderResources(
+        kLocalToneMappingSlot, static_cast<UINT>(previousViews_.size()), previousViews_.data());
     context_->PSSetSamplers(kLocalToneMappingSamplerSlot, 1, &previousSampler_);
-    if (previousView_ != nullptr) previousView_->Release();
+    for (auto* view : previousViews_)
+        if (view != nullptr) view->Release();
     if (previousSampler_ != nullptr) previousSampler_->Release();
 }
 

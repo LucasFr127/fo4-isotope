@@ -79,6 +79,12 @@ using Microsoft::WRL::ComPtr;
         CreateImage(device, {tiles[0], tiles[1] + 1U}, DXGI_FORMAT_R32_FLOAT, resources.brackets);
 }
 
+[[nodiscard]] bool CreateShader(
+    ID3D11Device* device, std::span<const std::byte> bytecode, ComPtr<ID3D11ComputeShader>& shader) noexcept
+{
+    return SUCCEEDED(device->CreateComputeShader(bytecode.data(), bytecode.size(), nullptr, &shader));
+}
+
 // A compute pass from its build-time bytecode.
 struct LocalShader
 {
@@ -106,8 +112,7 @@ constexpr LocalShader kShaders[]{
 {
     auto* device = resources.device.Get();
     const auto create = [&](const LocalShader& shader) {
-        return SUCCEEDED(device->CreateComputeShader(
-            shader.bytecode.data(), shader.bytecode.size(), nullptr, &(resources.*shader.destination)));
+        return CreateShader(device, shader.bytecode, resources.*shader.destination);
     };
     const LocalShader prepare{kPrepareShaders[resources.block - 1U], &LocalToneMappingResources::prepare};
     D3D11_BUFFER_DESC constants{};
@@ -125,6 +130,31 @@ constexpr LocalShader kShaders[]{
     return create(prepare) && std::ranges::all_of(kShaders, create) &&
         SUCCEEDED(device->CreateBuffer(&constants, nullptr, &resources.constants)) &&
         SUCCEEDED(device->CreateSamplerState(&sampler, &resources.sampler));
+}
+
+// The guide pass that also collects Halation's light, per block side, from 1 pixel.
+constexpr std::array<std::span<const std::byte>, kLocalToneMappingMaximumBlock> kHalationGuideShaders{
+    generated::kLocalToneMappingPrepareHalationBlock1Cs, generated::kLocalToneMappingPrepareHalationBlock2Cs,
+    generated::kLocalToneMappingPrepareHalationBlock3Cs, generated::kLocalToneMappingPrepareHalationBlock4Cs,
+    generated::kLocalToneMappingPrepareHalationBlock5Cs, generated::kLocalToneMappingPrepareHalationBlock6Cs,
+    generated::kLocalToneMappingPrepareHalationBlock7Cs, generated::kLocalToneMappingPrepareHalationBlock8Cs};
+
+[[nodiscard]] bool CreateHalation(const LocalToneMappingResources& stage, HalationResources& halation) noexcept
+{
+    auto* device = stage.device.Get();
+    const auto blocks = Divided(stage.scene, stage.block);
+    const LocalToneMappingExtent points{blocks[0] + 1U, blocks[1] + 1U};
+    const std::array created{
+        CreateImage(device, stage.sizes[0], DXGI_FORMAT_R16G16B16A16_FLOAT, halation.upper),
+        CreateImage(device, stage.sizes[0], DXGI_FORMAT_R16G16B16A16_FLOAT, halation.lower),
+        CreateImage(device, stage.sizes[0], DXGI_FORMAT_R16G16_FLOAT, halation.source),
+        CreateImage(device, points, DXGI_FORMAT_R16G16_FLOAT, halation.light),
+        CreateImage(device, points, DXGI_FORMAT_R16G16_FLOAT, halation.rows),
+        CreateShader(device, kHalationGuideShaders[stage.block - 1U], halation.guide),
+        CreateShader(device, generated::kHalationGatherCs, halation.gather),
+        CreateShader(device, generated::kHalationBlurRowsCs, halation.blurRows),
+        CreateShader(device, generated::kHalationBlurColumnsCs, halation.blurColumns)};
+    return AllOf(created);
 }
 
 template <std::size_t Size>
@@ -147,11 +177,11 @@ void Name(ID3D11DeviceChild* object, const char (&name)[Size]) noexcept
     return true;
 }
 
-// The stage is on, with a device and a presentation to size its images from.
+// The stage or Halation is on, with a device and a presentation to size its images from.
 [[nodiscard]] bool Wanted(const ID3D11Device* device, const HdrSettings& active, LocalToneMappingExtent scene) noexcept
 {
-    const std::array wanted{
-        device != nullptr, LocalToneMappingActive(active.localToneMapping), scene[0] != 0U, scene[1] != 0U};
+    const bool on = LocalToneMappingActive(active.localToneMapping) || HalationActive(active);
+    const std::array wanted{device != nullptr, on, scene[0] != 0U, scene[1] != 0U};
     return AllOf(wanted);
 }
 
@@ -171,6 +201,37 @@ void Name(ID3D11DeviceChild* object, const char (&name)[Size]) noexcept
 [[nodiscard]] bool Sized(ID3D11Device* device, LocalToneMappingExtent scene, LocalToneMappingExtent region) noexcept
 {
     return LocalToneMappingResourcesMatch(device, scene) && g_localToneMapping.region == region;
+}
+
+// Makes the stage's images at this size. A refusal is remembered and shown.
+[[nodiscard]] bool Resize(ID3D11Device* device, LocalToneMappingExtent scene, LocalToneMappingExtent region) noexcept
+{
+    const bool created = Create(device, scene, region);
+    if (!created) ResetLocalToneMappingResources();
+    // The request outlives the images it sized, so the next commit does not fall back to the
+    // whole scene and trade the images back and forth every frame.
+    g_localToneMapping.requested = region;
+    if (created) return true;
+    g_localToneMapping.failed = scene;
+    g_localToneMapping.failedRegion = region;
+    g_localToneMappingStatus = kLocalToneMappingFailedStatus;
+    return false;
+}
+
+// Halation's part comes and goes by itself, so that its switch does not restart the fusion.
+void CommitHalation(const HdrSettings& active) noexcept
+{
+    auto& halation = g_localToneMapping.halation;
+    const bool wanted = HalationActive(active);
+    if (halation.wanted == wanted) return;
+    halation = {};
+    HalationResources candidate;
+    if (wanted && CreateHalation(g_localToneMapping, candidate))
+    {
+        Name(candidate.light.texture.Get(), "FO4Isotope Halation light");
+        halation = std::move(candidate);
+    }
+    halation.wanted = wanted;
 }
 } // namespace
 
@@ -205,16 +266,10 @@ void CommitLocalToneMappingAtEndPresent(
     const bool refused = Refused(scene, region);
     if (resources.statusFrame != frame)
         g_localToneMappingStatus = refused ? kLocalToneMappingFailedStatus : kLocalToneMappingWaitingStatus;
-    if (refused || Sized(device, scene, region)) return;
-    const bool created = Create(device, scene, region);
-    if (!created) ResetLocalToneMappingResources();
-    // The request outlives the images it sized, so the next commit does not fall back to the
-    // whole scene and trade the images back and forth every frame.
-    g_localToneMapping.requested = region;
-    if (created) return;
-    g_localToneMapping.failed = scene;
-    g_localToneMapping.failedRegion = region;
-    g_localToneMappingStatus = kLocalToneMappingFailedStatus;
+    if (refused) return;
+    if (Sized(device, scene, region) || Resize(device, scene, region)) CommitHalation(active);
+    // While Halation keeps the images, a fusion switched off still starts again from the full reach.
+    if (!LocalToneMappingActive(active.localToneMapping)) resources.measured = resources.reachFollows = false;
 }
 
 void ResetLocalToneMappingResources() noexcept

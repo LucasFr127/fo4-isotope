@@ -47,6 +47,7 @@ void RunHdrSettingsTests()
     TestFlimOperatorLanes();
     TestLibreDtLabOperatorLanes();
     TestGt7OperatorLanes();
+    TestHalationLanes();
     TestPerHueMathAndPersistence();
     TestSpektrafilmConfiguration();
     TestSpektrafilmGradeShare();

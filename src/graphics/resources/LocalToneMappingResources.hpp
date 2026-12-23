@@ -3,6 +3,7 @@
 #pragma once
 
 #include "FO4Isotope/config/HdrSettings.hpp"
+#include "FO4Isotope/tonemap/Halation.hpp"
 #include "FO4Isotope/ui/SettingsMenu.hpp"
 #include <d3d11.h>
 #include <wrl/client.h>
@@ -46,8 +47,15 @@ struct LocalToneMappingConstants
     float contrastBoost{};
     // The pixels the tone map draws, from the scene's top-left corner.
     std::array<std::uint32_t, 2> region{};
+    // Halation's: what its film's red and green layers see of a scene color, the side of a guide
+    // block in pixels, and its blur.
+    std::array<float, 3> halationRedLayer{};
+    std::uint32_t halationBlock{1};
+    std::array<float, 3> halationGreenLayer{};
+    float halationPadding{};
+    std::array<HalationReading, kHalationReadings> halationReadings{};
 };
-static_assert(sizeof(LocalToneMappingConstants) == 48);
+static_assert(sizeof(LocalToneMappingConstants) == 128);
 
 // The share of each pull-down the stage applies: all of it in SDR and on HDR
 // displays up to a stop over the 203-nit reference white, where the tone mapper's shoulder
@@ -55,10 +63,36 @@ static_assert(sizeof(LocalToneMappingConstants) == 48);
 // scale their gain with headroom. A lift always applies whole.
 [[nodiscard]] float LocalToneMappingHighlightWeight(bool sdrMode, double displayPeakNits) noexcept;
 
+// Halation's images and shaders. They exist while Halation is on and share Local Tone
+// Mapping's size, guide pass and constants.
+struct HalationResources
+{
+    // What each guide block gives the grid points at its corners, in two film layers: the ends of
+    // its upper edge, then of its lower.
+    LocalToneMappingImage upper;
+    LocalToneMappingImage lower;
+    // The exposed luminance most of each block's light has, which sets its local gain, and the
+    // share of the light that takes it.
+    LocalToneMappingImage source;
+    // One point more than the scene has blocks, each way: the light the tone map reads at t11, and
+    // the same blurred along the rows alone.
+    LocalToneMappingImage light;
+    LocalToneMappingImage rows;
+    // The guide pass that also fills upper, lower and source.
+    Microsoft::WRL::ComPtr<ID3D11ComputeShader> guide;
+    Microsoft::WRL::ComPtr<ID3D11ComputeShader> gather;
+    Microsoft::WRL::ComPtr<ID3D11ComputeShader> blurRows;
+    Microsoft::WRL::ComPtr<ID3D11ComputeShader> blurColumns;
+    // The settings the last commit saw, so that a failed creation is not tried every frame.
+    bool wanted{};
+};
+
 // Local Tone Mapping's images and shaders. They exist while the committed
-// settings turn the stage on, at the presentation's size and the region its tone map
-// draws. Present creates and releases them, so the first frame after a change draws
+// settings turn the stage or Halation on, at the presentation's size and the region its tone
+// map draws. Present creates and releases them, so the first frame after a change draws
 // without the stage.
+// shortcut: Halation alone keeps the fusion's images too, about 10 MB at 1440p; split them if
+// Halation without Local Tone Mapping becomes common.
 struct LocalToneMappingResources
 {
     Microsoft::WRL::ComPtr<ID3D11Device> device;
@@ -118,6 +152,7 @@ struct LocalToneMappingResources
     // another region.
     LocalToneMappingExtent failed{};
     LocalToneMappingExtent failedRegion{};
+    HalationResources halation;
 };
 
 extern LocalToneMappingResources g_localToneMapping;
@@ -131,6 +166,9 @@ inline constexpr StatusMessage kLocalToneMappingFailedStatus{
 // The pixel slots of the coefficients and their sampler in the eight tone-map programs.
 inline constexpr unsigned kLocalToneMappingSlot = 10;
 inline constexpr unsigned kLocalToneMappingSamplerSlot = 4;
+// Halation's light, bound together with the coefficients and read through the same sampler.
+inline constexpr unsigned kHalationSlot = 11;
+static_assert(kHalationSlot == kLocalToneMappingSlot + 1U);
 
 // Pyramid levels below the base, at most: Regional Contrast blends the exposures one to three
 // levels under it. One level, an eighth of a 1440-row frame's size, is where RTX Remix blends
@@ -177,8 +215,8 @@ inline constexpr std::uint32_t kLocalToneMappingTileTexels = 16;
 [[nodiscard]] bool LocalToneMappingResourcesMatch(ID3D11Device*, LocalToneMappingExtent scene) noexcept;
 // At the end of Present: creates everything at the presentation's size and the region a
 // tone map requested inside it, or the whole presentation, while the settings turn the stage
-// on, and releases it all once they do not; a frame without an eligible tone map shows the
-// status as waiting, or as unavailable while creation stays refused.
+// or Halation on, and releases it all once they do not; a frame without an eligible tone map
+// shows the status as waiting, or as unavailable while creation stays refused.
 void CommitLocalToneMappingAtEndPresent(
     ID3D11Device*, const HdrSettings& active, LocalToneMappingExtent scene, std::uint64_t frame) noexcept;
 void SetLocalToneMappingStatus(const StatusMessage& status, std::uint64_t frame) noexcept;

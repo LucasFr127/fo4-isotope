@@ -87,8 +87,7 @@ ForceHdrSwapChainFailure=0
 
 [[nodiscard]] inline std::string ExtendedProductionConfiguration()
 {
-    auto text = MinimalProductionConfiguration();
-    text += R"ini([Output]
+    return MinimalProductionConfiguration() + R"ini([Output]
 VideoWhiteNits=250
 [Image]
 Contrast=-25
@@ -126,6 +125,8 @@ FallbackGradeLuminance=75
 FallbackGradeColor=40
 BloomStrength=75
 DistanceBlurStrength=50
+HalationAmount=175
+RemoveAntiHalationLayer=1
 FilmGrain=1
 FilmGrainAmount=150
 FilmGrainSize=200
@@ -152,7 +153,6 @@ Contrast=1.45
 ShadowToe=0.02
 Purity=0.75
 )ini";
-    return text;
 }
 
 }  // namespace fo4hdr::tests
