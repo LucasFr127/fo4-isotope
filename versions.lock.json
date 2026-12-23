@@ -401,6 +401,10 @@
         "sha256": "41dfe710e89188dcdc87b5ad87c56095efa44f3dbc9393095f95762e2c1d0c83"
       },
       {
+        "path": "src/spektrafilm/model/diffusion.py",
+        "sha256": "33358f7830e81f6e81e7c4d424f78bac877fefb2bf70511527ab1e0f75c3043b"
+      },
+      {
         "path": "src/spektrafilm/model/grain.py",
         "sha256": "110a702d1f03d08935e2f138e7c9c77ee8d44ef4af65956c323495fd70cb3f62"
       },

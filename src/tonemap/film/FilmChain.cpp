@@ -149,8 +149,9 @@ struct CubicTaps
     return sum;
 }
 
-// rgb_to_raw_hanatos2025: the exposure of each film layer, scaled so mid-grey is near 1.
-[[nodiscard]] Vec3 FilmRaw(const NegativeStock& film, const Mat3& rgbToXyz, const Vec3& rgb) noexcept
+}  // namespace
+
+Vec3 FilmRaw(const NegativeStock& film, const Mat3& rgbToXyz, const Vec3& rgb) noexcept
 {
     const auto xyz = Apply(rgbToXyz, rgb);
     double brightness = xyz[0] + xyz[1] + xyz[2];
@@ -166,6 +167,8 @@ struct CubicTaps
     for (auto& channel : raw) channel *= brightness;
     return raw;
 }
+
+namespace {
 
 [[nodiscard]] Curve CurveColumn(
     std::span<const double, kCurveSize * 3U> curves, std::size_t channel) noexcept

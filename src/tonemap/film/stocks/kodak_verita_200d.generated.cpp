@@ -14480,6 +14480,7 @@ constexpr std::array<float, 110592> kTcLut{
 }  // namespace
 
 const NegativeStock kStock{"kodak_verita_200d", kLogExposure, kDensityCurves, kDensityCurveLayers, kChannelDensity,
-    kBaseDensity, kTcLut, data::kRgbToXyzBt709D55, data::kRgbToXyzSrgbD55, SpektrafilmPrint{6}};
+    kBaseDensity, kTcLut, data::kRgbToXyzBt709D55, data::kRgbToXyzSrgbD55, SpektrafilmPrint{6},
+    FilmUse::cine, AntiHalation::strong};
 
 }  // namespace fo4hdr::film::stocks::kodak_verita_200d

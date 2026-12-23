@@ -13,6 +13,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <string_view>
 
@@ -20,11 +21,24 @@ namespace fo4hdr::film {
 
 inline constexpr std::size_t kTcLutValues{192U * 192U * 3U};
 
+// A profile's use, which decides the film's base and so how far its halation spreads, and
+// how well its anti-halation layer keeps that light from coming back.
+enum class FilmUse : std::uint8_t
+{
+    still,
+    cine
+};
+enum class AntiHalation : std::uint8_t
+{
+    strong,
+    weak
+};
+
 // A negative's spektrafilm profile id, its characteristic curves on their
 // exposure grid, whole and by emulsion sub-layer, its dye and base spectral
 // densities, its hanatos2025 film exposure table, linear BT.709 and colour's
 // sRGB to XYZ, CAT16-adapted to its reference illuminant, and its profile's
-// target print.
+// target print, use and anti-halation layer.
 struct NegativeStock
 {
     std::string_view id;
@@ -37,6 +51,8 @@ struct NegativeStock
     Mat3 rgbToXyz;
     Mat3 srgbToXyz;
     SpektrafilmPrint targetPrint;
+    FilmUse use;
+    AntiHalation antiHalation;
 };
 
 // A paper's spektrafilm profile id, its sampled curves, its CDF-sum curve model

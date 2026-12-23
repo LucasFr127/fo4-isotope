@@ -27,6 +27,12 @@ void TestLiveSettingsThreads()
     FO4HDR_CHECK(LiveSettingsFrameThreadsCompatible(202, false, 202));
 }
 
+// Off, at the film's own strength and with its anti-halation layer.
+[[nodiscard]] bool HalationAtDefaults(const HdrSettings& settings)
+{
+    return !settings.halation && settings.halationAmountPercent == 100.0 && !settings.antiHalationLayerRemoved;
+}
+
 void TestDefaultSettingsValues()
 {
     FO4HDR_CHECK(kMaximumSelectiveExposureEv == 2.0);
@@ -71,6 +77,7 @@ void TestDefaultSettingsValues()
     FO4HDR_CHECK(defaults.fallbackGradeColorPercent == 87.0);
     FO4HDR_CHECK(defaults.bloomStrengthPercent == 100.0);
     FO4HDR_CHECK(defaults.distanceBlurStrengthPercent == 100.0);
+    FO4HDR_CHECK(HalationAtDefaults(defaults));
     FO4HDR_CHECK(!defaults.filmGrain && defaults.filmGrainAmountPercent == 100.0);
     FO4HDR_CHECK(defaults.filmGrainSizePercent == 100.0 && defaults.filmGrainColorPercent == 100.0);
 }
@@ -176,6 +183,7 @@ void CheckSdrDefaults(const HdrSettings& sdr)
     FO4HDR_CHECK(ValidateProfileSettings(sdr, true) == HdrSettingsValidationError::none);
     FO4HDR_CHECK(sdr.bloomStrengthPercent == 100.0);
     FO4HDR_CHECK(sdr.distanceBlurStrengthPercent == 100.0);
+    FO4HDR_CHECK(HalationAtDefaults(sdr));
     FO4HDR_CHECK(!sdr.filmGrain && sdr.filmGrainAmountPercent == 100.0);
     FO4HDR_CHECK(sdr.filmGrainSizePercent == 100.0 && sdr.filmGrainColorPercent == 100.0);
     FO4HDR_CHECK(sdr.fallbackGradeLuminancePercent == 87.0);
@@ -238,6 +246,7 @@ void TestSdrProfileDefaults()
                  OperatorWeatherResponse(s, ProductionToneMapperAlgorithm::agX) = false;
              }},
              Edit{[](HdrSettings& s) { s.bloomStrengthPercent = 99.0; }},
+             Edit{[](HdrSettings& s) { s.halation = true; }},
              Edit{[](HdrSettings& s) { s.contrast = 1.0; }},
              Edit{[](HdrSettings& s) { s.shadowContrast = 1.0; }},
              Edit{[](HdrSettings& s) { s.highlightContrast = -1.0; }},
@@ -667,19 +676,27 @@ void TestDistanceBlurStrengthMath()
     }
 }
 
-void TestFilmGrainRanges()
+void TestHalationAndFilmGrainRanges()
 {
-    struct Range { double HdrSettings::* value; double minimum; double maximum; };
-    for (const auto& range : {Range{&HdrSettings::filmGrainAmountPercent, 0.0, 200.0},
+    using Error = HdrSettingsValidationError;
+    struct Range
+    {
+        double HdrSettings::* value;
+        double minimum;
+        double maximum;
+        Error error{Error::filmGrainOutOfRange};
+    };
+    for (const auto& range : {Range{&HdrSettings::halationAmountPercent, 0.0, 400.0, Error::halationOutOfRange},
+             Range{&HdrSettings::filmGrainAmountPercent, 0.0, 200.0},
              Range{&HdrSettings::filmGrainSizePercent, 50.0, 300.0},
              Range{&HdrSettings::filmGrainColorPercent, 0.0, 100.0}})
         for (const auto value : {range.minimum, 100.0, range.maximum, range.minimum - 0.01, range.maximum + 0.01,
                  std::numeric_limits<double>::quiet_NaN()})
         {
-            HdrSettings grainOnly{};
-            grainOnly.*range.value = value;
-            FO4HDR_CHECK(ValidateHdrSettings(grainOnly) == (value >= range.minimum && value <= range.maximum ?
-                HdrSettingsValidationError::none : HdrSettingsValidationError::filmGrainOutOfRange));
+            HdrSettings changed{};
+            changed.*range.value = value;
+            FO4HDR_CHECK(ValidateHdrSettings(changed) ==
+                (value >= range.minimum && value <= range.maximum ? Error::none : range.error));
         }
 }
 
@@ -817,7 +834,7 @@ void TestSettingsDefaultsAndMath()
     TestDefaultSettingsMath();
     TestAdjustedSettingsMath();
     TestDistanceBlurStrengthMath();
-    TestFilmGrainRanges();
+    TestHalationAndFilmGrainRanges();
     TestColorAdaptationMath();
     TestWhiteLevelsAtPeak();
 }

@@ -494,6 +494,7 @@ $Fo4HdrSourceSpdxPins = @{
         'src/tonemap/film/FilmModel.hpp'
         'src/tonemap/film/FilmStocks.cpp'
         'src/tonemap/film/FilmStocks.hpp'
+        'src/tonemap/film/Halation.cpp'
         'src/ui/BasecurveSettings.cpp'
         'src/ui/ColorPages.cpp'
         'src/ui/ColorProcessingPage.cpp'
@@ -576,6 +577,7 @@ function Assert-Fo4HdrSpektrafilmAuthority {
             Sha256 = "dc29948e4982112ecc900acad5e980514288cfd9f2caa5722a72eb5f37ffc692" },
         @{ Path = "src/spektrafilm/model/develop.py"
             Sha256 = "41dfe710e89188dcdc87b5ad87c56095efa44f3dbc9393095f95762e2c1d0c83" },
+        @{ Path = "src/spektrafilm/model/diffusion.py"; Sha256 = "33358f7830e81f6e81e7c4d424f78bac877fefb2bf70511527ab1e0f75c3043b" },
         @{ Path = "src/spektrafilm/model/grain.py"; Sha256 = "110a702d1f03d08935e2f138e7c9c77ee8d44ef4af65956c323495fd70cb3f62" },
         @{ Path = "src/spektrafilm/runtime/params_builder.py"
             Sha256 = "edc4537e2b1e021eea4a46e746550185525f9bcc25610ae577f936ad513d99c2" },

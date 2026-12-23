@@ -121,6 +121,8 @@ struct HdrGainCurve
 // re-timing or white correction.
 [[nodiscard]] bool BuildFilmModel(OutputGamut gamut, bool lightness, FilmModel& model,
     const SpektrafilmParameters& parameters = {}) noexcept;
+// rgb_to_raw_hanatos2025: each film layer's exposure, scaled so mid-grey is near 1.
+[[nodiscard]] Vec3 FilmRaw(const NegativeStock& film, const Mat3& rgbToXyz, const Vec3& rgb) noexcept;
 [[nodiscard]] Vec3 EvaluateFilm(
     const FilmModel& model, Vec3 sceneLinearBt709, FilmStages* stages = nullptr) noexcept;
 // EvaluateFilm from the negative's density on, for a density the caller has changed.

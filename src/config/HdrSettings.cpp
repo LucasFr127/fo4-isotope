@@ -995,12 +995,18 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
         return HdrSettingsValidationError::vanillaColorGradingOutOfRange;
     if (!ValidateWeatherGradeResponseSettings(settings.weatherGradeResponse))
         return HdrSettingsValidationError::weatherGradeResponseInvalid;
-    if (!InRange(settings.bloomStrengthPercent,
-            kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent))
-        return HdrSettingsValidationError::bloomStrengthOutOfRange;
-    if (!InRange(settings.distanceBlurStrengthPercent,
-            kMinimumDistanceBlurStrengthPercent, kMaximumDistanceBlurStrengthPercent))
-        return HdrSettingsValidationError::distanceBlurStrengthOutOfRange;
+    struct Strength { double percent; double minimum; double maximum; HdrSettingsValidationError error; };
+    const std::array strengths{
+        Strength{settings.bloomStrengthPercent, kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent,
+            HdrSettingsValidationError::bloomStrengthOutOfRange},
+        Strength{settings.distanceBlurStrengthPercent, kMinimumDistanceBlurStrengthPercent,
+            kMaximumDistanceBlurStrengthPercent, HdrSettingsValidationError::distanceBlurStrengthOutOfRange},
+        Strength{settings.halationAmountPercent, 0.0, kMaximumHalationAmountPercent,
+            HdrSettingsValidationError::halationOutOfRange}};
+    const auto invalid = std::ranges::find_if(strengths, [](const Strength& strength) {
+        return !InRange(strength.percent, strength.minimum, strength.maximum);
+    });
+    if (invalid != strengths.end()) return invalid->error;
     const std::array grainInRange{InRange(settings.filmGrainAmountPercent, 0.0, kMaximumFilmGrainAmountPercent),
         InRange(settings.filmGrainSizePercent, kMinimumFilmGrainSizePercent, kMaximumFilmGrainSizePercent),
         InRange(settings.filmGrainColorPercent, 0.0, kMaximumFilmGrainColorPercent)};
@@ -1112,7 +1118,8 @@ bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
         settings.densityPercent == 0.0,
         SplitToneNeutral(settings.splitTone),
         settings.colorBalance == HdrSettings{}.colorBalance,
-        !IsPerHueEffective(settings.perHue), !LocalToneMappingActive(settings.localToneMapping)};
+        !IsPerHueEffective(settings.perHue), !LocalToneMappingActive(settings.localToneMapping),
+        !HalationActive(settings)};
     return std::ranges::find(neutral, false) == neutral.end();
 }
 

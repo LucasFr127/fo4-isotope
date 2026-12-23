@@ -6,7 +6,8 @@ Modified by FO4Isotope.
 FO4Isotope's changes to the spektrafilm profile data, from
 andreavolpato/spektrafilm@3bb2c2d2801ff68b92019cf1dbcbb133d60832bc.
 FO4Isotope.dll compiles the changed data for FO4Isotope's spektrafilm tone
-mapper, which bakes it into its display LUTs, and for its Film Grain option.
+mapper, which bakes it into its display LUTs, and for its Film Grain and
+Halation options.
 FO4Isotope's binary package ships
 this file beside spektrafilm's SPEKTRAFILM_LICENSE.txt, unchanged, and the
 CC BY-SA 4.0 text. The paths below are in FO4Isotope's source, published with
@@ -51,4 +52,9 @@ third_party/spektrafilm/upstream/.
 - The 16 film profiles: each one's density_curves_layers, its characteristic
   curves split over the three sub-layers of every color, copied the same way
   into its file in src/tonemap/film/stocks/, for the Film Grain option. No value
+  is changed.
+
+2026-12-24
+- The 16 film profiles: each one's use and antihalation tags, copied into its
+  file in src/tonemap/film/stocks/ as names, for the Halation option. No value
   is changed.

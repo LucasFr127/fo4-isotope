@@ -36,6 +36,7 @@ void RunAgxTests();
 void RunAgxLooksTests();
 void RunSpektrafilmTests();
 void RunFilmGrainTests();
+void RunHalationTests();
 void RunGt7Tests();
 void RunOpenDrtTests();
 void RunSigmoidTests();

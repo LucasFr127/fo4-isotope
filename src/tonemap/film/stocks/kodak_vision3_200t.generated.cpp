@@ -14480,6 +14480,7 @@ constexpr std::array<float, 110592> kTcLut{
 }  // namespace
 
 const NegativeStock kStock{"kodak_vision3_200t", kLogExposure, kDensityCurves, kDensityCurveLayers, kChannelDensity,
-    kBaseDensity, kTcLut, data::kRgbToXyzBt709T, data::kRgbToXyzSrgbT, SpektrafilmPrint{6}};
+    kBaseDensity, kTcLut, data::kRgbToXyzBt709T, data::kRgbToXyzSrgbT, SpektrafilmPrint{6},
+    FilmUse::cine, AntiHalation::strong};
 
 }  // namespace fo4hdr::film::stocks::kodak_vision3_200t

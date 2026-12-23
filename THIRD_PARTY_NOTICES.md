@@ -104,9 +104,9 @@ Academy ACES 2.0 notice below covers.
 spektrafilm by Andrea Volpato, `https://github.com/andreavolpato/spektrafilm`,
 at commit `3bb2c2d2801ff68b92019cf1dbcbb133d60832bc`. Its code is licensed GPLv3
 and used as GPL-3.0-only, without the CommonLib exceptions: FO4Isotope's
-modified adaptations of its film, print and scan chain and its film grain,
+modified adaptations of its film, print and scan chain, its film grain and its halation,
 `src/tonemap/Spektrafilm.cpp` and `src/tonemap/film/FilmChain.cpp`, `FilmGamut.cpp`,
-`FilmGrain.cpp`, `FilmModel.hpp`, `FilmStocks.cpp` and `FilmStocks.hpp`, carry
+`FilmGrain.cpp`, `FilmModel.hpp`, `FilmStocks.cpp`, `FilmStocks.hpp` and `Halation.cpp`, carry
 the same license. See [GPL-3.0-only terms](LICENSES/GPL-3.0-only.txt).
 
 Its 16 film and 8 print paper profiles and its neutral print filters, retained

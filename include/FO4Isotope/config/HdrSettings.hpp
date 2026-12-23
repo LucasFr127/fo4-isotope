@@ -335,6 +335,8 @@ inline constexpr double kMaximumBloomStrengthPercent{100.0};
 // Distance Blur Strength scales the game's distance blur blend: 100% is vanilla, 0% removes it.
 inline constexpr double kMinimumDistanceBlurStrengthPercent{0.0};
 inline constexpr double kMaximumDistanceBlurStrengthPercent{100.0};
+// 100% is the film's own halation, and 400% brings a strong layer's near a weak one's.
+inline constexpr double kMaximumHalationAmountPercent{400.0};
 // In each of these, 100% is the film's own grain.
 inline constexpr double kMaximumFilmGrainAmountPercent{200.0};
 inline constexpr double kMinimumFilmGrainSizePercent{50.0};
@@ -892,6 +894,10 @@ struct HdrSettings
     WeatherGradeResponseSettings weatherGradeResponse{};
     double bloomStrengthPercent{100.0};
     double distanceBlurStrengthPercent{100.0};
+    bool halation{};
+    double halationAmountPercent{100.0};
+    // The film without the layer that keeps its halation down.
+    bool antiHalationLayerRemoved{};
     bool filmGrain{};
     double filmGrainAmountPercent{100.0};
     double filmGrainSizePercent{100.0};
@@ -911,6 +917,12 @@ struct HdrSettings
     ColorProcessingSettings colorProcessing{};
     bool operator==(const HdrSettings&) const = default;
 };
+
+// Halation changes the image only while it is on and stronger than 0%.
+[[nodiscard]] constexpr bool HalationActive(const HdrSettings& settings) noexcept
+{
+    return settings.halation && settings.halationAmountPercent > 0.0;
+}
 
 // A selected base curve workflow follows the base curve's Workflow setting, which the INI
 // and the menu store.
@@ -1038,6 +1050,7 @@ enum class HdrSettingsValidationError : std::uint8_t
     localToneMappingOutOfRange,
     colorProcessingOutOfRange,
     distanceBlurStrengthOutOfRange,
+    halationOutOfRange,
     filmGrainOutOfRange
 };
 

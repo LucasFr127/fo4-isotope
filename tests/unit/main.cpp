@@ -91,6 +91,7 @@ constexpr Section kSections[]{
     {"agx-looks", fo4hdr::tests::RunAgxLooksTests},
     {"spektrafilm", fo4hdr::tests::RunSpektrafilmTests},
     {"film-grain", fo4hdr::tests::RunFilmGrainTests},
+    {"halation", fo4hdr::tests::RunHalationTests},
     {"gt7", fo4hdr::tests::RunGt7Tests},
     {"opendrt", fo4hdr::tests::RunOpenDrtTests},
     {"sigmoid", fo4hdr::tests::RunSigmoidTests},

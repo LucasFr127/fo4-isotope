@@ -286,6 +286,11 @@ function Get-FilmSource([string]$Film) {
     $target = $profile["info"]["target_print"]
     $targetIndex = [Array]::IndexOf($prints, $target)
     if ($targetIndex -lt 0) { throw "$Film's target print $target is not compiled in." }
+    $use = $profile["info"]["use"]
+    $antiHalation = $profile["info"]["antihalation"]
+    if ($use -notin "still", "cine" -or $antiHalation -notin "strong", "weak") {
+        throw "$Film is tagged $use with $antiHalation anti-halation, which FilmStocks.hpp does not know."
+    }
     $sections = @(
         (Format-Array "kLogExposure" "double" (Get-Flat $data["log_exposure"] @(256) "$Film log_exposure") `
             "log10 exposure grid of the characteristic curves" -Declaration $local),
@@ -303,7 +308,8 @@ function Get-FilmSource([string]$Film) {
     )
     $matrices = $referenceTables[$reference]
     $definition = "const NegativeStock kStock{`"$Film`", kLogExposure, kDensityCurves, kDensityCurveLayers, kChannelDensity,`n" +
-        "    kBaseDensity, kTcLut, data::$($matrices[0]), data::$($matrices[1]), SpektrafilmPrint{$targetIndex}};`n"
+        "    kBaseDensity, kTcLut, data::$($matrices[0]), data::$($matrices[1]), SpektrafilmPrint{$targetIndex},`n" +
+        "    FilmUse::$use, AntiHalation::$antiHalation};`n"
     $header = Get-DataHeader "CC-BY-SA-4.0 AND GPL-3.0-only" @("Andrea Volpato") `
         "src/spektrafilm/data/profiles/$Film.json" @(
         "Modified by FO4Isotope: the $Film profile sampled into C++ tables, with",

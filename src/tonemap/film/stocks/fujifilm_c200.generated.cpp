@@ -14480,6 +14480,7 @@ constexpr std::array<float, 110592> kTcLut{
 }  // namespace
 
 const NegativeStock kStock{"fujifilm_c200", kLogExposure, kDensityCurves, kDensityCurveLayers, kChannelDensity,
-    kBaseDensity, kTcLut, data::kRgbToXyzBt709D55, data::kRgbToXyzSrgbD55, SpektrafilmPrint{5}};
+    kBaseDensity, kTcLut, data::kRgbToXyzBt709D55, data::kRgbToXyzSrgbD55, SpektrafilmPrint{5},
+    FilmUse::still, AntiHalation::weak};
 
 }  // namespace fo4hdr::film::stocks::fujifilm_c200
