@@ -4,6 +4,7 @@
 
 #include <d3d11_1.h>
 #include <wrl/client.h>
+#include <array>
 #include <cstdint>
 
 namespace fo4hdr {
@@ -20,6 +21,16 @@ enum class SharedUiSeedMode : std::uint32_t
     scaleVanillaSdr
 };
 
+// Film grain for a scene that temporal AA stored without it. No sheet adds none.
+struct SharedUiGrain
+{
+    ID3D11ShaderResourceView* sheet{};
+    std::array<std::uint32_t, 2> offset{};
+    float scale{};
+    // The luminance of the grain's display code 1.
+    float peakNits{};
+};
+
 struct SharedUiSeedInputs
 {
     ID3D11ShaderResourceView* scene{};
@@ -29,6 +40,7 @@ struct SharedUiSeedInputs
     // Optional UAV of the output texture. With it, a scene that already occupies
     // the output is seeded in place instead of copied first.
     ID3D11UnorderedAccessView* outputUav{};
+    SharedUiGrain grain{};
 };
 
 class SharedUiComposition
@@ -54,15 +66,15 @@ private:
     bool ResolveInputs(const SharedUiSeedInputs&,
         Microsoft::WRL::ComPtr<ID3D11Resource>& scene,
         Microsoft::WRL::ComPtr<ID3D11Resource>& output) const noexcept;
-    bool UploadWhite(ID3D11DeviceContext*, const SharedUiSeedInputs&) noexcept;
+    bool UploadConstants(ID3D11DeviceContext*, const SharedUiSeedInputs&) noexcept;
     bool InPlaceAvailable(const SharedUiSeedInputs&, ID3D11Resource* output) const noexcept;
     bool SeedInPlace(ID3D11DeviceContext*, ID3D11DeviceContext1*,
         const SharedUiSeedInputs&, ID3D11Resource* output) noexcept;
     // Null when Create made no copy source.
     ID3D11ShaderResourceView* CopyScene(ID3D11DeviceContext*, ID3D11Resource* scene) noexcept;
-    // False without an input.
-    bool Draw(ID3D11DeviceContext*, ID3D11ShaderResourceView* input,
-        ID3D11RenderTargetView* output) noexcept;
+    // False without a source.
+    bool Draw(ID3D11DeviceContext*, ID3D11ShaderResourceView* source,
+        const SharedUiSeedInputs&) noexcept;
 
     Microsoft::WRL::ComPtr<ID3D11Device> device_;
     Microsoft::WRL::ComPtr<ID3D11Texture2D> scratch_;
@@ -70,6 +82,9 @@ private:
     Microsoft::WRL::ComPtr<ID3D11VertexShader> vertex_;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> pixel_;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> compute_;
+    // The seed that also adds film grain; without them it adds none.
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> grainPixel_;
+    Microsoft::WRL::ComPtr<ID3D11ComputeShader> grainCompute_;
     Microsoft::WRL::ComPtr<ID3D11RasterizerState> rasterizer_;
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> depth_;
     Microsoft::WRL::ComPtr<ID3D11BlendState> blend_;

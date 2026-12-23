@@ -140,8 +140,15 @@ struct alignas(16) OperatorConstants
     // its tints fade by stops from the pivot (HdrSettingsMath::splitToneFades).
     std::array<float, 4> splitToneMidtoneGain{1.0F, 1.0F, 1.0F, 0.0F};
     std::array<float, 4> splitToneFades{0.5F, 0.5F, 0.5F, 0.25F};
+    // c220: g_filmGrain's offset and scale, which only DitherTarget::sharedUi's copy carries, for
+    // temporal AA's grain programs.
+    std::array<std::uint32_t, 2> filmGrainOffset{};
+    float filmGrainScale{};
+    float filmGrainPadding{};
 };
-static_assert(sizeof(OperatorConstants) == 3520);
+static_assert(sizeof(OperatorConstants) == 3536);
+static_assert(offsetof(OperatorConstants, filmGrainOffset) == 3520);
+static_assert(offsetof(OperatorConstants, filmGrainScale) == 3528);
 static_assert(offsetof(OperatorConstants, splitToneMidtoneGain) == 3488);
 static_assert(offsetof(OperatorConstants, splitToneFades) == 3504);
 static_assert(offsetof(OperatorConstants, gt7) == 3440);

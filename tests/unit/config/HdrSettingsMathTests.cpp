@@ -71,6 +71,8 @@ void TestDefaultSettingsValues()
     FO4HDR_CHECK(defaults.fallbackGradeColorPercent == 87.0);
     FO4HDR_CHECK(defaults.bloomStrengthPercent == 100.0);
     FO4HDR_CHECK(defaults.distanceBlurStrengthPercent == 100.0);
+    FO4HDR_CHECK(!defaults.filmGrain && defaults.filmGrainAmountPercent == 100.0);
+    FO4HDR_CHECK(defaults.filmGrainSizePercent == 100.0 && defaults.filmGrainColorPercent == 100.0);
 }
 
 // The operators an SDR profile can select besides the game's curve.
@@ -174,6 +176,8 @@ void CheckSdrDefaults(const HdrSettings& sdr)
     FO4HDR_CHECK(ValidateProfileSettings(sdr, true) == HdrSettingsValidationError::none);
     FO4HDR_CHECK(sdr.bloomStrengthPercent == 100.0);
     FO4HDR_CHECK(sdr.distanceBlurStrengthPercent == 100.0);
+    FO4HDR_CHECK(!sdr.filmGrain && sdr.filmGrainAmountPercent == 100.0);
+    FO4HDR_CHECK(sdr.filmGrainSizePercent == 100.0 && sdr.filmGrainColorPercent == 100.0);
     FO4HDR_CHECK(sdr.fallbackGradeLuminancePercent == 87.0);
     FO4HDR_CHECK(sdr.fallbackGradeColorPercent == 87.0);
     FO4HDR_CHECK(!sdr.weatherGradeResponse.enabled && EffectiveWeatherGradeResponse(sdr).enabled);
@@ -663,6 +667,22 @@ void TestDistanceBlurStrengthMath()
     }
 }
 
+void TestFilmGrainRanges()
+{
+    struct Range { double HdrSettings::* value; double minimum; double maximum; };
+    for (const auto& range : {Range{&HdrSettings::filmGrainAmountPercent, 0.0, 200.0},
+             Range{&HdrSettings::filmGrainSizePercent, 50.0, 300.0},
+             Range{&HdrSettings::filmGrainColorPercent, 0.0, 100.0}})
+        for (const auto value : {range.minimum, 100.0, range.maximum, range.minimum - 0.01, range.maximum + 0.01,
+                 std::numeric_limits<double>::quiet_NaN()})
+        {
+            HdrSettings grainOnly{};
+            grainOnly.*range.value = value;
+            FO4HDR_CHECK(ValidateHdrSettings(grainOnly) == (value >= range.minimum && value <= range.maximum ?
+                HdrSettingsValidationError::none : HdrSettingsValidationError::filmGrainOutOfRange));
+        }
+}
+
 // An independent double model of the CIE 15 daylight locus stepped in mired, Tint
 // along Krystek's Planckian isotherm and the CAT16 adaptation gives these vectors.
 void TestColorAdaptationMath()
@@ -797,6 +817,7 @@ void TestSettingsDefaultsAndMath()
     TestDefaultSettingsMath();
     TestAdjustedSettingsMath();
     TestDistanceBlurStrengthMath();
+    TestFilmGrainRanges();
     TestColorAdaptationMath();
     TestWhiteLevelsAtPeak();
 }

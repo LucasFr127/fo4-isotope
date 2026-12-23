@@ -5,8 +5,8 @@
 // Adapted for FO4Isotope from RenoDX's normalized gamma-domain wrapper around
 // Fallout 4's original temporal filter. Modification: invert/reapply
 // UI-relative linear BT.2020 transport around that peak-relative code, store
-// the R8 history luma with a 203-nit knee bounded at the same peak, and store
-// the filtered color for its target.
+// the R8 history luma with a 203-nit knee bounded at the same peak, store
+// the filtered color for its target, and convert nothing in the SDR build.
 // See THIRD_PARTY_NOTICES.md.
 #ifndef FO4HDR_TEMPORAL_INTERMEDIATE_HLSLI
 #define FO4HDR_TEMPORAL_INTERMEDIATE_HLSLI
@@ -14,6 +14,20 @@
 #include "LiveSettingsConstants.hlsli"
 #include "../output/Dithering.hlsli"
 #include "../output/SharedUiTransfer.hlsli"
+
+#ifdef FO4HDR_SDR_TEMPORAL
+
+// SDR mode filters and stores the game's own display codes, as the game's shader does.
+float3 Fo4HdrNormalizeTemporalInput(float3 codes) { return codes; }
+float3 Fo4HdrRestoreUiTransport(float3 codes) { return codes; }
+float3 Fo4HdrEncodeTemporalInput(float3 codes) { return codes; }
+float3 Fo4HdrDecodeTemporalOutput(float3 codes) { return codes; }
+float Fo4HdrTemporalCodeToHistory(float code) { return code; }
+float Fo4HdrHistoryToTemporalCode(float code) { return code; }
+float Fo4HdrTemporalThinLine() { return 0.2f; }
+float3 Fo4HdrStoreTemporalScene(float3 codes, float2 position) { return codes; }
+
+#else
 
 float3 Fo4HdrNormalizeTemporalInput(float3 uiRelativeBt2020)
 {
@@ -66,6 +80,8 @@ float Fo4HdrHistoryToTemporalCode(float history)
         1.0f / 2.2f);
 }
 
+float Fo4HdrTemporalThinLine() { return Fo4HdrThinLineThreshold; }
+
 // Stores the filtered scene. A target of 3 takes the encoding the UI blends in, whose white
 // is the transport's own, so no seed pass has to read and rewrite the presented image.
 float3 Fo4HdrStoreTemporalScene(float3 uiRelativeBt2020, float2 position)
@@ -77,5 +93,7 @@ float3 Fo4HdrStoreTemporalScene(float3 uiRelativeBt2020, float2 position)
         stored = Fo4HdrDitherStore(uiRelativeBt2020, position, Fo4HdrDitherTarget);
     return stored;
 }
+
+#endif
 
 #endif

@@ -49,7 +49,7 @@ void TestColorPageStructure()
     FO4HDR_CHECK(perHue.RowIds("hues").size() == 21);
 
     const TestPage effects(BuildEffectsPage);
-    FO4HDR_CHECK((effects.GroupIds() == Ids{"bloom", "distance-blur"}));
+    FO4HDR_CHECK((effects.GroupIds() == Ids{"bloom", "distance-blur", "film-grain"}));
     FO4HDR_CHECK((effects.RowIds("distance-blur") == Ids{"distance-blur"}));
     const TestPage grade(BuildGradePage);
     FO4HDR_CHECK((grade.GroupIds() == Ids{"master", "fallback-grade", "hdr-conversion"}));
@@ -738,6 +738,29 @@ void TestWeatherResponseDependents()
         sdrWeather.Enabled("luminance-base"));
 }
 
+// Only the switch greys the sliders, and Hosted Presentation greys the group and says why once.
+void TestFilmGrainRows()
+{
+    constexpr std::array sliders{"film-grain-amount", "film-grain-size", "film-grain-color"};
+    for (const bool sdr : {false, true})
+    {
+        TestPage effects(BuildEffectsPage, sdr);
+        const auto enabled = [&effects](const char* row) { return effects.Enabled(row); };
+        FO4HDR_CHECK((effects.RowIds("film-grain") ==
+            Ids{"film-grain", "film-grain-amount", "film-grain-size", "film-grain-color"}));
+        FO4HDR_CHECK(!effects.draft.filmGrain);
+        FO4HDR_CHECK(effects.Enabled("film-grain") && !effects.Noted("film-grain"));
+        FO4HDR_CHECK(std::ranges::none_of(sliders, enabled));
+        effects.draft.filmGrain = true;
+        FO4HDR_CHECK(std::ranges::all_of(sliders, enabled));
+        effects.draft.filmGrainAmountPercent = 0.0;
+        FO4HDR_CHECK(std::ranges::all_of(sliders, enabled));
+        effects.view.hostedHdr = true;
+        FO4HDR_CHECK(!effects.Enabled("film-grain") && effects.Noted("film-grain"));
+        FO4HDR_CHECK(std::ranges::none_of(sliders, enabled));
+    }
+}
+
 // Reset all also resets the rows another row disables and the tables' cells.
 void TestResetAllReachesDisabledRows()
 {
@@ -765,8 +788,16 @@ void TestResetAllReachesDisabledRows()
     effects.draft.distanceBlurStrengthPercent = 40.0;
     FO4HDR_CHECK(!effects.Enabled("distance-blur"));
     FO4HDR_CHECK(effects.Noted("distance-blur"));
+    effects.draft.filmGrain = true;
+    effects.draft.filmGrainAmountPercent = 150.0;
+    effects.draft.filmGrainSizePercent = 150.0;
+    effects.draft.filmGrainColorPercent = 50.0;
     effects.ResetAll();
     FO4HDR_CHECK(effects.draft.distanceBlurStrengthPercent == defaults.distanceBlurStrengthPercent);
+    FO4HDR_CHECK(!effects.draft.filmGrain);
+    FO4HDR_CHECK(effects.draft.filmGrainAmountPercent == defaults.filmGrainAmountPercent);
+    FO4HDR_CHECK(effects.draft.filmGrainSizePercent == defaults.filmGrainSizePercent);
+    FO4HDR_CHECK(effects.draft.filmGrainColorPercent == defaults.filmGrainColorPercent);
 
     TestPage colors(BuildColorsPage);
     colors.draft.colorBalance[0].slope = 1.2;
@@ -1051,6 +1082,7 @@ void TestSettingsPages()
     TestDisabledDependents();
     TestSliderDependentsStayEnabled();
     TestWeatherResponseDependents();
+    TestFilmGrainRows();
     TestResetAllReachesDisabledRows();
     TestToneMappingResetAll();
     TestToneMappingResetAllOtherOperators();

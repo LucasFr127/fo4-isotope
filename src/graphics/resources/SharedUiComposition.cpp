@@ -20,8 +20,11 @@ struct SharedUiSeedConstants
     SharedUiWhite white;
     SharedUiSeedMode mode{};
     std::uint32_t reserved{};
+    std::array<std::uint32_t, 2> grainOffset{};
+    float grainScale{};
+    float grainPeak{};
 };
-static_assert(sizeof(SharedUiSeedConstants) == 16);
+static_assert(sizeof(SharedUiSeedConstants) == 32);
 
 bool SameObject(IUnknown* left, IUnknown* right) noexcept
 {
@@ -73,6 +76,10 @@ bool SharedUiComposition::Create(ID3D11Device* device,
     if (FAILED(device->CreateComputeShader(generated::kSharedUiSeedCs.data(),
             generated::kSharedUiSeedCs.size(), nullptr, &candidate.compute_)))
         candidate.compute_.Reset();
+    (void)device->CreateComputeShader(generated::kSharedUiSeedGrainCs.data(),
+        generated::kSharedUiSeedGrainCs.size(), nullptr, &candidate.grainCompute_);
+    (void)device->CreatePixelShader(generated::kSharedUiSeedGrainPs.data(),
+        generated::kSharedUiSeedGrainPs.size(), nullptr, &candidate.grainPixel_);
     if (!candidate.CreateScratch(outputUav)) return false;
     *this = std::move(candidate);
     return true;
@@ -169,11 +176,14 @@ bool SharedUiComposition::InputsCompatible(const SharedUiSeedInputs& inputs) con
     return ResolveInputs(inputs, scene, output);
 }
 
-bool SharedUiComposition::UploadWhite(ID3D11DeviceContext* context, const SharedUiSeedInputs& inputs) noexcept
+bool SharedUiComposition::UploadConstants(
+    ID3D11DeviceContext* context, const SharedUiSeedInputs& inputs) noexcept
 {
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context->Map(constants_.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) return false;
-    const SharedUiSeedConstants constants{inputs.white, inputs.mode};
+    const SharedUiSeedConstants constants{.white = inputs.white, .mode = inputs.mode,
+        .grainOffset = inputs.grain.offset, .grainScale = inputs.grain.scale,
+        .grainPeak = inputs.grain.peakNits / inputs.white.sceneWhiteNits};
     std::memcpy(mapped.pData, &constants, sizeof(constants));
     context->Unmap(constants_.Get(), 0);
     return true;
@@ -198,10 +208,12 @@ bool SharedUiComposition::SeedInPlace(ID3D11DeviceContext* context,
     ID3D11Resource* output) noexcept
 {
     BorrowedComputeState borrowed(context, context1, output);
-    if (!UploadWhite(context, inputs)) return false;
+    if (!UploadConstants(context, inputs)) return false;
     auto* constants = constants_.Get();
     auto* target = inputs.outputUav;
-    context->CSSetShader(compute_.Get(), nullptr, 0);
+    auto* grain = grainCompute_ ? inputs.grain.sheet : nullptr;
+    context->CSSetShader(grain ? grainCompute_.Get() : compute_.Get(), nullptr, 0);
+    context->CSSetShaderResources(1, 1, &grain);
     context->CSSetConstantBuffers(0, 1, &constants);
     context->CSSetUnorderedAccessViews(0, 1, &target, nullptr);
     context->Dispatch((width_ + 7) / 8, (height_ + 7) / 8, 1);
@@ -216,18 +228,20 @@ ID3D11ShaderResourceView* SharedUiComposition::CopyScene(
 }
 
 bool SharedUiComposition::Draw(ID3D11DeviceContext* context,
-    ID3D11ShaderResourceView* input, ID3D11RenderTargetView* output) noexcept
+    ID3D11ShaderResourceView* source, const SharedUiSeedInputs& inputs) noexcept
 {
-    if (!input) return false;
+    if (!source) return false;
     auto* constants = constants_.Get();
-    context->PSSetShaderResources(0, 1, &input);
-    context->OMSetRenderTargets(1, &output, nullptr);
+    auto* grain = grainPixel_ ? inputs.grain.sheet : nullptr;
+    const std::array textures{source, grain};
+    context->PSSetShaderResources(0, static_cast<UINT>(textures.size()), textures.data());
+    context->OMSetRenderTargets(1, &inputs.output, nullptr);
     context->PSSetConstantBuffers(0, 1, &constants);
     context->VSSetShader(vertex_.Get(), nullptr, 0);
     context->HSSetShader(nullptr, nullptr, 0);
     context->DSSetShader(nullptr, nullptr, 0);
     context->GSSetShader(nullptr, nullptr, 0);
-    context->PSSetShader(pixel_.Get(), nullptr, 0);
+    context->PSSetShader(grain ? grainPixel_.Get() : pixel_.Get(), nullptr, 0);
     context->IASetInputLayout(nullptr);
     context->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     const D3D11_VIEWPORT viewport{0, 0, static_cast<float>(width_), static_cast<float>(height_), 0, 1};
@@ -249,9 +263,9 @@ bool SharedUiComposition::Seed(ID3D11DeviceContext* context,
     if (aliased && InPlaceAvailable(inputs, output.Get()))
         return SeedInPlace(context, context1, inputs, output.Get());
     BorrowedFullscreenState borrowed(context, context1, output.Get());
-    if (!borrowed.Ready() || !UploadWhite(context, inputs)) return false;
+    if (!borrowed.Ready() || !UploadConstants(context, inputs)) return false;
     // A private copy permits seeding the same image that currently holds the scene.
-    return Draw(context, aliased ? CopyScene(context, scene.Get()) : inputs.scene, inputs.output);
+    return Draw(context, aliased ? CopyScene(context, scene.Get()) : inputs.scene, inputs);
 }
 
 void SharedUiComposition::Reset() noexcept

@@ -12,7 +12,7 @@
 // Slot b13 is absent from the matched Fallout 4 shader family. This buffer
 // starts with a fixed 32-byte operator prefix followed by Image/Effects controls.
 // The native renderer owns validation,
-// publication, and preservation/restoration of this complete 3520-byte buffer.
+// publication, and preservation/restoration of this complete 3536-byte buffer.
 cbuffer Fo4HdrToneMapConstants : register(b13)
 {
     // c0: operator/transport prefix.
@@ -159,6 +159,12 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float3 Fo4HdrSplitToneMidtoneGain;
     float Fo4HdrSplitToneColorize;
     float4 Fo4HdrSplitToneFades;
+
+    // c220: where the film grain's tile starts in this film frame, and the grain's scale. Only
+    // the copy that temporal AA's grain programs read sets them.
+    uint2 Fo4HdrFilmGrainOffset;
+    float Fo4HdrFilmGrainScale;
+    float Fo4HdrFilmGrainPadding;
 }
 
 #endif

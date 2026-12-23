@@ -17,11 +17,13 @@
 #include "FO4Isotope/tonemap/Flim.hpp"
 #include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 namespace fo4hdr::tests::gpu {
 
@@ -147,6 +149,26 @@ void CheckDebugMessages(Device& device);
     DXGI_FORMAT format,
     UINT bindFlags,
     const D3D11_SUBRESOURCE_DATA* initialData = nullptr);
+
+template <class Pixel>
+[[nodiscard]] std::vector<Pixel> ReadTexturePixels(Device& device, Texture& image)
+{
+    D3D11_TEXTURE2D_DESC description{};
+    image.texture->GetDesc(&description);
+    device.context->CopyResource(image.staging.Get(), image.texture.Get());
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    CheckHresult(device.context->Map(image.staging.Get(), 0, D3D11_MAP_READ, 0, &mapped),
+        "Read texture pixels");
+    std::vector<Pixel> result(static_cast<std::size_t>(description.Width) * description.Height);
+    for (UINT y = 0; y < description.Height; ++y)
+    {
+        const auto* row = reinterpret_cast<const Pixel*>(
+            static_cast<const std::byte*>(mapped.pData) + y * mapped.RowPitch);
+        std::copy_n(row, description.Width, result.begin() + y * description.Width);
+    }
+    device.context->Unmap(image.staging.Get(), 0);
+    return result;
+}
 
 [[nodiscard]] Texture3D CreateIdentityLut(ID3D11Device& device);
 
@@ -290,8 +312,14 @@ struct ToneMapConstants
     // fade by stops from the pivot (c218-c219).
     Float4 splitToneMidtoneGain{1.0F, 1.0F, 1.0F, 0.0F};
     Float4 splitToneFades{0.5F, 0.5F, 0.5F, 0.25F};
+    // Where film grain's tile starts, its scale and padding (c220), for temporal AA's grain
+    // programs.
+    std::array<std::uint32_t, 2> filmGrainOffset{};
+    float filmGrainScale{};
+    float filmGrainPadding{};
 };
-static_assert(sizeof(ToneMapConstants) == 3520);
+static_assert(sizeof(ToneMapConstants) == 3536);
+static_assert(offsetof(ToneMapConstants, filmGrainOffset) == 3520);
 static_assert(offsetof(ToneMapConstants, splitToneMidtoneGain) == 3488);
 static_assert(offsetof(ToneMapConstants, splitToneFades) == 3504);
 static_assert(offsetof(ToneMapConstants, gt7) == 3440);

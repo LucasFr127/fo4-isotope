@@ -2,6 +2,7 @@
 
 #include "ShaderTestSuite.hpp"
 #include "d3d11/PresentationContextFixture.hpp"
+#include "resources/FilmGrainResources.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
 
 #include <array>
@@ -71,7 +72,8 @@ struct TemporalUiSeedFixture : SharedPresentationContextFixture
         PublishSharedUiScene(CaptureSharedUiWrite(true));
     }
 
-    void DrawTemporal(ID3D11Buffer* expectedConstants, ID3D11RenderTargetView* target)
+    void DrawTemporal(ID3D11Buffer* expectedConstants, ID3D11RenderTargetView* target,
+        RenoDxShaderPass pass = RenoDxShaderPass::taa2)
     {
         auto* context = device.context.Get();
         BindHud();
@@ -84,7 +86,7 @@ struct TemporalUiSeedFixture : SharedPresentationContextFixture
         samplers.fill(sampler.Get());
         context->PSSetSamplers(0, static_cast<UINT>(samplers.size()), samplers.data());
         context->PSSetConstantBuffers(2, 1, filter.GetAddressOf());
-        record->currentPass = RenoDxShaderPass::taa2;
+        record->currentPass = pass;
         record->currentPassKnown = true;
         record->currentReplacementActive = true;
         record->expectedBoundShader = temporal.Get();
@@ -180,6 +182,77 @@ struct TemporalUiSeedFixture : SharedPresentationContextFixture
         PresentEncodedUi(0.5);
     }
 
+    struct LinearStore
+    {
+        RenoDxShaderPass pass{RenoDxShaderPass::taa2};
+        // A UI scope opens, whose seed adds the grain; without one Present seeds the frame.
+        bool scope{};
+        // An upscaler copies the image back first, which leaves the scene assumed.
+        bool copied{};
+    };
+
+    void CheckGrainedSeed(const LinearStore& frame, double light)
+    {
+        PrepareTemporalScene();
+        DrawTemporal(g_replacements.operatorConstants.Get(), proxy.rtv.Get(), frame.pass);
+        if (frame.copied)
+        {
+            device.context->CopyResource(proxy.staging.Get(), proxy.texture.Get());
+            CopyBack();
+        }
+        if (frame.scope)
+            const ArmorUiScope hud({.owner = ArmorUiOwner::hud, .threadId = GetCurrentThreadId(),
+                .postAa = true, .hasRoot = true});
+        FO4HDR_WARP_CHECK(SharedUiFrameEncoded() == frame.scope);
+        FO4HDR_WARP_CHECK(SharedUiFrameReady() != frame.copied);
+        if (frame.copied)
+        {
+            PresentReadable(light);
+            return;
+        }
+        FO4HDR_WARP_CHECK(PreparePresentFrame(chain.Get(), true));
+        FO4HDR_WARP_CHECK(SharedUiFrameEncoded());
+        CheckOutputCode(QuantizeR10Unorm(EncodeSt2084Pq(light * 203)));
+        CompletePresentFrame(true, false);
+    }
+
+    // Temporal AA adds the grain with the UI encoding. A linear store, TAA1's always, leaves it to
+    // the seed. Grain added twice would show.
+    void CheckFilmGrain()
+    {
+        constexpr float lift = 0.05F;
+        auto& gpu = *device.device.Get();
+        g_activeSettings.displayPeakNits = 1000;
+        auto settings = g_replacements.configurationKey;
+        settings.ditherTarget = static_cast<std::uint32_t>(DitherTarget::sharedUi);
+        settings.filmGrainScale = lift;
+        const auto plainEncoding = std::exchange(Encoding(), CreateConstantBuffer(gpu, settings));
+        const auto plainProgram = std::exchange(temporal, CreatePixelShader(gpu, generated::kTemporalAa2Grain));
+        g_replacements.temporalAa2Grain = temporal;
+        FO4HDR_WARP_CHECK(FindReplacement(RenoDxShaderPass::taa2) == g_replacements.temporalAa2.Get());
+        g_filmGrain.sheet = LiftingSheet(gpu);
+        g_filmGrain.scale = lift;
+        FO4HDR_WARP_CHECK(FindReplacement(RenoDxShaderPass::taa2) == temporal.Get());
+        FO4HDR_WARP_CHECK(FindReplacement(RenoDxShaderPass::taa) == g_replacements.temporalAa.Get());
+        const double light = std::pow(std::pow(0.5 * 203 / 1000, 1 / 2.2) + lift, 2.2) * 1000 / 203;
+        for (const bool scope : {false, true})
+        {
+            PrepareTemporalScene();
+            DrawTemporal(Encoding().Get(), proxy.rtv.Get());
+            if (scope) DrawHud(false);
+            PresentEncodedUi(light);
+        }
+        temporal = CreatePixelShader(gpu, generated::kTemporalAa);
+        CheckGrainedSeed({.pass = RenoDxShaderPass::taa, .scope = true}, light);
+        temporal = g_replacements.temporalAa2Grain;
+        Encoding() = nullptr;
+        for (const bool scope : {true, false})
+            for (const bool copied : {false, true}) CheckGrainedSeed({.scope = scope, .copied = copied}, light);
+        g_filmGrain = {};
+        Encoding() = plainEncoding;
+        temporal = plainProgram;
+    }
+
     void CopyBack()
     {
         device.context->CopyResource(proxy.texture.Get(), proxy.staging.Get());
@@ -223,6 +296,7 @@ void VerifyTemporalUiSeed(Device& device)
     fixture.CheckSeededFrames();
     fixture.CheckNativeQuery();
     fixture.CheckLinearFallbacks();
+    fixture.CheckFilmGrain();
     fixture.CheckReplacedScene([&] { fixture.CopyBack(); }, 0.5);
     fixture.CheckReplacedScene([&] { std::thread([&] { fixture.CopyBack(); }).join(); }, 0.5);
     fixture.CheckReplacedScene([&] { fixture.Clear(); }, fixture.hudLight);

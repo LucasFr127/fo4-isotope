@@ -10,6 +10,7 @@
 #include "FrameTrace.hpp"
 #include "ShaderRegistry.hpp"
 #include "hooks/ContextHooks.hpp"
+#include "resources/FilmGrainResources.hpp"
 #include "resources/SharedUiComposition.hpp"
 #include "resources/PresentationResources.hpp"
 #include "resources/SceneResources.hpp"
@@ -212,6 +213,26 @@ void PublishEncoded(SharedUiWriteEvidence write, float white) noexcept
     PublishSharedUiScene(write);
 }
 
+// A seed outside every native scope, closed so that the first scope can open it.
+void PublishScopelessSeed(SharedUiWriteEvidence write, float white) noexcept
+{
+    const auto identity = CurrentIdentity();
+    (void)g_content.Begin(identity, SharedUiContent::kTemporalScope, white);
+    g_content.Close(identity, SharedUiContent::kTemporalScope);
+    PublishEncoded(write, white);
+}
+
+bool SeedLinearScene(SharedUiWhite white) noexcept
+{
+    const SharedUiSeedInputs inputs{g_scene.currentScene.Get(),
+        g_presentation.presentationProxyRtv.Get(), white,
+        SharedUiSeedMode::linearScene, g_presentation.presentationProxyUav.Get(),
+        {g_filmGrain.sheet.Get(), g_filmGrain.offset, g_filmGrain.scale,
+            static_cast<float>(g_activeSettings.displayPeakNits)}};
+    return g_seedReady &&
+        g_seed.Seed(g_rendererDevice.activeContext, g_rendererDevice.activeContext1.Get(), inputs);
+}
+
 void BeginSharedUi(const ArmorUiScopeToken& token) noexcept
 {
     if (!NativeScopeReady(token)) { Reject(SharedUiRejection::nativeScope); return; }
@@ -219,19 +240,14 @@ void BeginSharedUi(const ArmorUiScopeToken& token) noexcept
     if (!ContextReady()) { Reject(SharedUiRejection::context); return; }
     const auto white = static_cast<float>(g_activeSettings.uiPaperWhiteNits);
     auto write = CaptureSharedUiWrite();
-    const SharedUiSeedInputs inputs{g_scene.currentScene.Get(),
-        g_presentation.presentationProxyRtv.Get(), {write.white, white},
-        SharedUiSeedMode::linearScene, g_presentation.presentationProxyUav.Get()};
     if (!g_content.Begin(CurrentIdentity(), token.serial, white))
     {
         Reject(SharedUiRejection::duplicateSeed);
         return;
     }
-    auto* context = g_rendererDevice.activeContext;
-    ScopedPresentationContext owned(context);
+    ScopedPresentationContext owned(g_rendererDevice.activeContext);
     if (!owned.Ready()) { Reject(SharedUiRejection::context); return; }
-    if (!g_seedReady ||
-        !g_seed.Seed(context, g_rendererDevice.activeContext1.Get(), inputs))
+    if (!SeedLinearScene({write.white, white}))
     {
         Reject(SharedUiRejection::seedFailure);
         return;
@@ -634,11 +650,20 @@ bool TemporalUiSeedReady() noexcept
 
 void SeedSharedUiFromTemporal(SharedUiWriteEvidence write) noexcept
 {
-    const auto identity = CurrentIdentity();
-    (void)g_content.Begin(identity, SharedUiContent::kTemporalScope, write.white);
-    g_content.Close(identity, SharedUiContent::kTemporalScope);
-    PublishEncoded(write, write.white);
+    PublishScopelessSeed(write, write.white);
     g_temporalSeeds.fetch_add(1, std::memory_order_relaxed);
+}
+
+void GrainUncompositedScene() noexcept
+{
+    if (!g_filmGrain.sheet || !ApplicationPresentationFacadeActive()) return;
+    if (!UncompositedSceneReady()) return;
+    const auto white = static_cast<float>(g_activeSettings.uiPaperWhiteNits);
+    const auto write = CaptureSharedUiWrite();
+    ScopedPresentationContext owned(g_rendererDevice.activeContext);
+    // The linear scene presents as before when this seed cannot run.
+    if (owned.Ready() && SeedLinearScene({write.white, white}))
+        PublishScopelessSeed(CompleteSharedUiWrite(write), white);
 }
 
 void SharedUiBoundary(const ArmorUiScopeToken& token, bool entering) noexcept

@@ -457,7 +457,7 @@ const std::array kPages{
                   .iconName = "swatches"},
         &DrawPage<BuildPerHuePage>},
     PageEntry{{.id = "effects", .displayName = "Effects", .categoryId = "color-management",
-                  .summary = "Strength of the game's bloom and distance blur.", .sortKey = 400, .iconName = "sparkle"},
+                  .summary = "Bloom, distance blur and film grain.", .sortKey = 400, .iconName = "sparkle"},
         &DrawPage<BuildEffectsPage>},
     PageEntry{{.id = "grade", .displayName = "Grade", .categoryId = "game-grading",
                   .summary = "How the game's color grading applies.", .sortKey = 0,

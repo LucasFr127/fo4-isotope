@@ -49,6 +49,10 @@ void SharedUiBoundary(const ArmorUiScopeToken& token, bool entering) noexcept;
 bool TemporalUiSeedReady() noexcept;
 // Takes that write as the frame's seed, so the first UI scope finds it done.
 void SeedSharedUiFromTemporal(SharedUiWriteEvidence write) noexcept;
+// Film grain that temporal AA did not add comes with the UI seed. At Present, this seeds a frame
+// that drew no UI, so its scene gets the grain too. The caller knows that the public image still
+// holds that scene.
+void GrainUncompositedScene() noexcept;
 // True while ObserveSharedUiDraw would do nothing for a draw with no replacement or armor scope.
 bool SharedUiDrawIdle() noexcept;
 bool ObserveSharedUiDraw(const DrawObservation& observation) noexcept;

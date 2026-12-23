@@ -1001,6 +1001,11 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
     if (!InRange(settings.distanceBlurStrengthPercent,
             kMinimumDistanceBlurStrengthPercent, kMaximumDistanceBlurStrengthPercent))
         return HdrSettingsValidationError::distanceBlurStrengthOutOfRange;
+    const std::array grainInRange{InRange(settings.filmGrainAmountPercent, 0.0, kMaximumFilmGrainAmountPercent),
+        InRange(settings.filmGrainSizePercent, kMinimumFilmGrainSizePercent, kMaximumFilmGrainSizePercent),
+        InRange(settings.filmGrainColorPercent, 0.0, kMaximumFilmGrainColorPercent)};
+    if (std::ranges::find(grainInRange, false) != grainInRange.end())
+        return HdrSettingsValidationError::filmGrainOutOfRange;
     const auto& local = settings.localToneMapping;
     const std::array localInRange{InRange(local.shadowExposureEv, 0.0, kMaximumLocalToneMappingShadowExposureEv),
         InRange(local.highlightExposureEv, 0.0, kMaximumLocalToneMappingHighlightExposureEv),

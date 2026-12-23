@@ -237,26 +237,6 @@ Texture DescriptorTexture(Device& device, const Texture& source, bool halfSize)
             description.Format, description.BindFlags});
 }
 
-template <class Pixel>
-std::vector<Pixel> ReadTexturePixels(Device& device, Texture& image)
-{
-    D3D11_TEXTURE2D_DESC description{};
-    image.texture->GetDesc(&description);
-    device.context->CopyResource(image.staging.Get(), image.texture.Get());
-    D3D11_MAPPED_SUBRESOURCE mapped{};
-    CheckHresult(device.context->Map(image.staging.Get(), 0, D3D11_MAP_READ, 0, &mapped),
-        "Read shared UI texture content");
-    std::vector<Pixel> result(static_cast<std::size_t>(description.Width) * description.Height);
-    for (UINT y = 0; y < description.Height; ++y)
-    {
-        const auto* row = reinterpret_cast<const Pixel*>(
-            static_cast<const std::byte*>(mapped.pData) + y * mapped.RowPitch);
-        std::copy_n(row, description.Width, result.begin() + y * description.Width);
-    }
-    device.context->Unmap(image.staging.Get(), 0);
-    return result;
-}
-
 std::vector<HalfPixel> ReadComposition(Device& device, Texture& image)
 {
     return ReadTexturePixels<HalfPixel>(device, image);

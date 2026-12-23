@@ -134,6 +134,9 @@ void VerifyStoreDither(Device& device);
 void VerifyColorProcessingSites(Device& device);
 void VerifyGameDepthOfField(Device& device);
 void VerifySkyDome(Device& device);
+void VerifyFilmGrain(Device& device);
+// A film grain sheet that raises every display code by the grain's scale.
+[[nodiscard]] ComPtr<ID3D11ShaderResourceView> LiftingSheet(ID3D11Device& gpu);
 
 void VerifyPresentationState(Device& device);
 void VerifyPresentationContext(Device& device);

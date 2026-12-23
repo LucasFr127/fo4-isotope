@@ -6,6 +6,7 @@
 #include "reference/ShaderReference.hpp"
 #include "DrawObservation.hpp"
 #include "LiveSettings.hpp"
+#include "resources/FilmGrainResources.hpp"
 #include "resources/ReplacementShaders.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
@@ -215,8 +216,9 @@ void VerifyDitherTargetSelection(Device& device)
     return constants;
 }
 
-// Each settings upload refreshes both dithered copies, which differ from the shared buffer
-// only in their lane; a draw binds the copy for its target, or the shared one without it.
+// Each settings upload refreshes the dithered copies, which differ from the shared buffer only in
+// their lane, and temporal AA's also in the film grain's place; a draw binds the copy for its
+// target, or the shared one without it.
 void VerifyDitheredConstants(Device& device)
 {
     auto& gpu = *device.device.Get();
@@ -225,6 +227,8 @@ void VerifyDitheredConstants(Device& device)
     g_replacements = {};
     g_replacements.operatorConstants = CreateOperatorBuffer(gpu);
     for (auto& buffer : g_replacements.ditheredOperatorConstants) buffer = CreateOperatorBuffer(gpu);
+    g_filmGrain.offset = {3U, 4U};
+    g_filmGrain.scale = 0.25F;
     FO4HDR_WARP_CHECK(PublishReplacementSettings(device.context.Get(), HdrSettings{}, 1U));
     const auto plain = ReadOperatorBuffer(device, g_replacements.operatorConstants.Get());
     FO4HDR_WARP_CHECK(plain.ditherTarget == 0U && g_replacements.configurationKey.ditherTarget == 0U);
@@ -233,6 +237,13 @@ void VerifyDitheredConstants(Device& device)
         auto dithered = ReadOperatorBuffer(device, g_replacements.ditheredOperatorConstants[index].Get());
         FO4HDR_WARP_CHECK(dithered.ditherTarget == index + 1U);
         dithered.ditherTarget = 0U;
+        if (index + 1U == static_cast<std::size_t>(DitherTarget::sharedUi))
+        {
+            FO4HDR_WARP_CHECK(dithered.filmGrainOffset == g_filmGrain.offset);
+            FO4HDR_WARP_CHECK(dithered.filmGrainScale == g_filmGrain.scale);
+            dithered.filmGrainOffset = {};
+            dithered.filmGrainScale = 0.0F;
+        }
         FO4HDR_WARP_CHECK(std::memcmp(&dithered, &plain, sizeof(plain)) == 0);
     }
     const auto r11 = TargetView(gpu, DXGI_FORMAT_R11G11B10_FLOAT);
@@ -252,6 +263,7 @@ void VerifyDitheredConstants(Device& device)
     FO4HDR_WARP_CHECK(bound(rgba8) == g_replacements.operatorConstants.Get());
     g_replacements = savedReplacements;
     g_activeDithering = savedDithering;
+    g_filmGrain = {};
 }
 
 struct GradeTarget

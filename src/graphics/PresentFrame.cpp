@@ -746,6 +746,7 @@ struct PresentFrame
         sdrContentReady = !gameplayTransition && SharedSdrFrameReady();
         if (CanRenderHdr())
         {
+            GrainUncompositedScene();
             const auto result = RenderReferenceFrame(swapChain,
                 g_rendererDevice.activeDevice, g_rendererDevice.activeContext);
             RecordOutputResult(result);
@@ -827,6 +828,8 @@ struct PresentFrame
 
     bool RenderPublicFrame()
     {
+        // An upscaler that copied over the scene leaves it here, still linear and without grain.
+        if (SharedUiPresentationForOutput()) GrainUncompositedScene();
         const auto presentation = SharedUiPresentationForOutput();
         if (!presentation) return false;
         return RenderPublicPresentation(*presentation);
@@ -1069,6 +1072,7 @@ struct PresentFrame
                 g_rendererDevice.activeContext);
             CommitLocalToneMappingAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings,
                 {g_presentation.width, g_presentation.height}, g_frame);
+            CommitFilmGrainAtEndPresent(g_rendererDevice.activeDevice, g_rendererDevice.activeContext);
             CommitDeveloperExposureAtEndPresent(g_rendererDevice.activeDevice,
                 g_rendererDevice.activeContext, rendered);
         }

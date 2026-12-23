@@ -133,6 +133,10 @@ enum class SettingField : std::size_t
     colorGradingCurve,
     bloomStrength,
     distanceBlurStrength,
+    filmGrain,
+    filmGrainAmount,
+    filmGrainSize,
+    filmGrainColor,
     localToneMappingEnabled,
     localToneMappingShadowExposure,
     localToneMappingHighlightExposure,
@@ -785,6 +789,10 @@ constexpr SettingKey kSettingKeys[]{
         "VanillaGradeColorStrength"},
     {"Effects", "BloomStrength", SettingField::bloomStrength, SettingProfile::shared},
     {"Effects", "DistanceBlurStrength", SettingField::distanceBlurStrength, SettingProfile::shared},
+    {"Effects", "FilmGrain", SettingField::filmGrain, SettingProfile::shared},
+    {"Effects", "FilmGrainAmount", SettingField::filmGrainAmount, SettingProfile::shared},
+    {"Effects", "FilmGrainSize", SettingField::filmGrainSize, SettingProfile::shared},
+    {"Effects", "FilmGrainColor", SettingField::filmGrainColor, SettingProfile::shared},
     {"WeatherLutResponse", "Enabled", SettingField::weatherEnabled, SettingProfile::shared},
     {"WeatherLutResponse", "LuminanceBase", SettingField::weatherLuminanceBase,
         SettingProfile::shared},
@@ -1098,6 +1106,9 @@ constexpr ProfileField kProfileFields[]{
     {SettingField::fallbackGradeColor, &HdrSettings::fallbackGradeColorPercent},
     {SettingField::bloomStrength, &HdrSettings::bloomStrengthPercent},
     {SettingField::distanceBlurStrength, &HdrSettings::distanceBlurStrengthPercent},
+    {SettingField::filmGrainAmount, &HdrSettings::filmGrainAmountPercent},
+    {SettingField::filmGrainSize, &HdrSettings::filmGrainSizePercent},
+    {SettingField::filmGrainColor, &HdrSettings::filmGrainColorPercent},
 };
 
 struct ColorProcessingField { SettingField key; double ColorProcessingSettings::* value; };
@@ -1431,6 +1442,9 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::spektrafilmGradeShare, {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent}},
     {SettingField::bloomStrength, {kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent}},
     {SettingField::distanceBlurStrength, {kMinimumDistanceBlurStrengthPercent, kMaximumDistanceBlurStrengthPercent}},
+    {SettingField::filmGrainAmount, {0.0, kMaximumFilmGrainAmountPercent}},
+    {SettingField::filmGrainSize, {kMinimumFilmGrainSizePercent, kMaximumFilmGrainSizePercent}},
+    {SettingField::filmGrainColor, {0.0, kMaximumFilmGrainColorPercent}},
     {SettingField::localToneMappingShadowExposure, {0.0, kMaximumLocalToneMappingShadowExposureEv}},
     {SettingField::localToneMappingHighlightExposure, {0.0, kMaximumLocalToneMappingHighlightExposureEv}},
     {SettingField::localToneMappingMiddleGray, {kMinimumLocalToneMappingMiddleGrayEv, kMaximumLocalToneMappingMiddleGrayEv}},
@@ -1476,7 +1490,7 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
     struct Target { SettingField key; bool* value; };
     const Target targets[]{
         {SettingField::weatherEnabled, &profile.weatherGradeResponse.enabled},
-        {SettingField::perHueEnabled, &profile.perHue.enabled},
+        {SettingField::perHueEnabled, &profile.perHue.enabled}, {SettingField::filmGrain, &profile.filmGrain},
         {SettingField::splitTonePreserveLuminance, &profile.splitTone.preserveLuminance},
         {SettingField::splitToneColorize, &profile.splitTone.colorize},
         {SettingField::contrastPreserveColor, &profile.contrastPreserveColor},

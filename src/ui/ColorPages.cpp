@@ -145,6 +145,21 @@ constexpr ImageControl kDistanceBlurControl{{"distance-blur", "Distance Blur Str
     {kMinimumDistanceBlurStrengthPercent, kMaximumDistanceBlurStrengthPercent, "%.0f%%", 1.0,
         Publish::whileDragging}};
 
+constexpr auto kFilmGrainText = "Adds color film's grain to the scene. spektrafilm uses its own film; the other "
+    "tone mappers use Kodak Portra 400.";
+constexpr auto kSdrFilmGrainText = "Adds color film's grain to the scene. spektrafilm uses its own film; the other "
+    "tone mappers use Kodak Portra 400. Needs the game's TAA.";
+constexpr std::array kFilmGrainControls{
+    ImageControl{{"film-grain-amount", "Grain Amount", "How strong the grain is. 100% is the film's own."},
+        &HdrSettings::filmGrainAmountPercent,
+        {0.0, kMaximumFilmGrainAmountPercent, "%.0f%%", 1.0, Publish::whileDragging}},
+    ImageControl{{"film-grain-size", "Grain Size", "How coarse the grain is. 100% is the film's own."},
+        &HdrSettings::filmGrainSizePercent,
+        {kMinimumFilmGrainSizePercent, kMaximumFilmGrainSizePercent, "%.0f%%"}},
+    ImageControl{{"film-grain-color", "Grain Color",
+        "How colorful the grain is. 100% is the film's own; at 0% the grain is gray."},
+        &HdrSettings::filmGrainColorPercent, {0.0, kMaximumFilmGrainColorPercent, "%.0f%%"}}};
+
 constexpr SliderRange kGradePercent{kMinimumVanillaColorGradingPercent,
     kMaximumVanillaColorGradingPercent, "%.0f%%", 1.0, Publish::whileDragging};
 
@@ -549,6 +564,18 @@ void AddSplitTone(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> bool& { return settings.splitTone.colorize; });
 }
 
+[[nodiscard]] bool OwnsEffectPasses() noexcept { return !CurrentSettingsFrame().view->hostedHdr; }
+
+// Greys a row under Hosted Presentation, with the reason.
+void NeedsOwnPass(dmui::SettingDescriptor& row, const char* reason)
+{
+    row.isEnabled = OwnsEffectPasses;
+    row.resolveFeedback = [reason]() -> std::optional<dmui::FieldFeedback> {
+        if (OwnsEffectPasses()) return std::nullopt;
+        return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo, reason};
+    };
+}
+
 }  // namespace
 
 void BuildLuminancePage(SettingsPageBuilder& page)
@@ -594,17 +621,19 @@ void BuildEffectsPage(SettingsPageBuilder& page)
     page.Group("bloom", "Bloom", "sparkle");
     AddImageControls(page, kBloomControls);
     page.Group("distance-blur", "Distance Blur", "mountains");
-    auto& distanceBlur = AddImageControl(page, kDistanceBlurControl);
-    // Hosted Presentation leaves the game's distance blur to its own shader.
-    distanceBlur.isEnabled = [] { return !CurrentSettingsFrame().view->hostedHdr; };
-    distanceBlur.resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
-        if (!CurrentSettingsFrame().view->hostedHdr) return std::nullopt;
-        return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
-            "Hosted Presentation keeps the game's distance blur."};
-    };
-    // The disabled row skips the host's Reset all, so reset it here.
-    page.AlsoOnReset([strength = page.Defaults().distanceBlurStrengthPercent] {
-        Draft().distanceBlurStrengthPercent = strength;
+    NeedsOwnPass(AddImageControl(page, kDistanceBlurControl),
+        "Hosted Presentation keeps the game's distance blur.");
+    page.Group("film-grain", "Film Grain", "film-strip");
+    NeedsOwnPass(page.Toggle({"film-grain", "Film Grain", page.Sdr() ? kSdrFilmGrainText : kFilmGrainText},
+                     [](HdrSettings& settings) -> bool& { return settings.filmGrain; }),
+        "Hosted Presentation has no film grain.");
+    for (const auto& control : kFilmGrainControls)
+        AddImageControl(page, control).isEnabled = [] { return OwnsEffectPasses() && Draft().filmGrain; };
+    // Disabled rows skip the host's Reset all, so reset them here.
+    page.AlsoOnReset([defaults = page.Defaults()] {
+        Draft().distanceBlurStrengthPercent = defaults.distanceBlurStrengthPercent;
+        Draft().filmGrain = defaults.filmGrain;
+        for (const auto& control : kFilmGrainControls) Draft().*control.value = defaults.*control.value;
     });
 }
 

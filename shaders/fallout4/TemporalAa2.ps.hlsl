@@ -6,9 +6,16 @@
 // color in the project HDR intermediate defined by TemporalIntermediate.hlsli,
 // convert the R8 history luma between that code and its stored form, scale the
 // original's thin-line threshold to that code, and store the color dithered for
-// its target's precision or encoded for the UI.
+// its target's precision or encoded for the UI. FO4HDR_FILM_GRAIN builds add film
+// grain to the color they store, and FO4HDR_SDR_TEMPORAL builds filter the game's
+// SDR codes unconverted.
 // See THIRD_PARTY_NOTICES.md.
 #include "TemporalIntermediate.hlsli"
+#ifdef FO4HDR_FILM_GRAIN
+#include "FilmGrain.hlsli"
+
+Texture2D<float4> Fo4HdrFilmGrainSheet : register(t17);
+#endif
 
 Texture2D<float4> t0 : register(t0);
 Texture2D<float4> t1 : register(t1);
@@ -173,38 +180,38 @@ void main(float4 v0 : SV_POSITION0, float2 v1 : TEXCOORD0, out float4 o0 : SV_Ta
   r3.xyz = r3.xxx ? r3.yzw : r15.xyz;
   r3.xyz = r1.xxx ? r3.xyz : r15.xyz;
   r1.x = r12.x + -r3.w;
-  r1.x = Fo4HdrThinLineThreshold + -abs(r1.x);
+  r1.x = Fo4HdrTemporalThinLine() + -abs(r1.x);
   r3.w = cmp(r3.z < r9.w);
   r15.xyz = r3.www ? r9.yzw : r3.xyz;
   r3.xyz = r10.xxx ? r15.xyz : r3.xyz;
   r3.w = r12.x + -r9.w;
-  r3.w = Fo4HdrThinLineThreshold + -abs(r3.w);
+  r3.w = Fo4HdrTemporalThinLine() + -abs(r3.w);
   r9.y = cmp(r3.z < r1.w);
   r9.yzw = r9.yyy ? r1.yzw : r3.xyz;
   r3.xyz = r8.xxx ? r9.yzw : r3.xyz;
   r1.y = r12.x + -r1.w;
-  r1.y = Fo4HdrThinLineThreshold + -abs(r1.y);
+  r1.y = Fo4HdrTemporalThinLine() + -abs(r1.y);
   r1.z = cmp(r3.z < r8.w);
   r8.xyz = r1.zzz ? r8.yzw : r3.xyz;
   r3.xyz = r7.xxx ? r8.xyz : r3.xyz;
   r1.z = r12.x + -r8.w;
-  r1.z = Fo4HdrThinLineThreshold + -abs(r1.z);
+  r1.z = Fo4HdrTemporalThinLine() + -abs(r1.z);
   r1.w = cmp(r3.z < r2.w);
   r8.xyz = r1.www ? r2.yzw : r3.xyz;
   r2.xyz = r2.xxx ? r8.xyz : r3.xyz;
   r1.w = r12.x + -r2.w;
-  r1.w = Fo4HdrThinLineThreshold + -abs(r1.w);
+  r1.w = Fo4HdrTemporalThinLine() + -abs(r1.w);
   r1.xyzw = ceil(r1.xyzw);
   r2.w = cmp(r2.z < r7.w);
   r3.xyz = r2.www ? r7.yzw : r2.xyz;
   r2.xyz = r4.xxx ? r3.xyz : r2.xyz;
   r2.w = r12.x + -r7.w;
-  r2.w = Fo4HdrThinLineThreshold + -abs(r2.w);
+  r2.w = Fo4HdrTemporalThinLine() + -abs(r2.w);
   r3.x = cmp(r2.z < r4.w);
   r3.xyz = r3.xxx ? r4.yzw : r2.xyz;
   r2.xyz = r9.xxx ? r3.xyz : r2.xyz;
   r3.x = r12.x + -r4.w;
-  r3.x = Fo4HdrThinLineThreshold + -abs(r3.x);
+  r3.x = Fo4HdrTemporalThinLine() + -abs(r3.x);
   r3.xw = ceil(r3.xw);
   r14.x = r2.y;
   r3.y = cmp(r2.z < r5.w);
@@ -213,7 +220,7 @@ void main(float4 v0 : SV_POSITION0, float2 v1 : TEXCOORD0, out float4 o0 : SV_Ta
   r13.x = r4.y;
   r4.xyzw = r5.xxxx ? r13.xyzw : r14.xyzw;
   r2.x = r12.x + -r5.w;
-  r2.x = Fo4HdrThinLineThreshold + -abs(r2.x);
+  r2.x = Fo4HdrTemporalThinLine() + -abs(r2.x);
   r2.xw = ceil(r2.xw);
   r2.x = 4 + -r2.x;
   r2.x = r2.x + -r3.x;
@@ -309,6 +316,15 @@ void main(float4 v0 : SV_POSITION0, float2 v1 : TEXCOORD0, out float4 o0 : SV_Ta
   r1.xyz = r2.xyz + -r0.xyz;
   o1.xyz = saturate(cb2[4].www * r1.xyz + r0.xyz);
 
+#ifdef FO4HDR_FILM_GRAIN
+  // The history above never holds grain, so it cannot build up. An HDR image other than the
+  // presented one goes through the UI seed pass, which adds the grain there.
+#ifndef FO4HDR_SDR_TEMPORAL
+  [branch] if (Fo4HdrDitherTarget == 3u)
+#endif
+    o1.xyz = Fo4HdrGrainCodes(Fo4HdrFilmGrainSheet, o1.xyz, uint2(v0.xy),
+        Fo4HdrFilmGrainOffset, Fo4HdrFilmGrainScale);
+#endif
   o1.xyz = Fo4HdrStoreTemporalScene(convertRenderOutput(o1.xyz), v0.xy);
 
   o1.w = 1;

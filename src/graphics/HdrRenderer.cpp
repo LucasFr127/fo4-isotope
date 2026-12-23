@@ -31,6 +31,7 @@
 #include "ShaderRegistry.hpp"
 #include "resources/PresentationResources.hpp"
 #include "resources/SceneResources.hpp"
+#include "resources/FilmGrainResources.hpp"
 #include "resources/ReplacementShaders.hpp"
 #include "resources/DeveloperExposureResources.hpp"
 #include "resources/LocalToneMappingResources.hpp"
@@ -134,6 +135,7 @@ void ResetResources(bool retainColorControl, bool retainPresentationBuffer) noex
     ResetSharedUiResources(retainPresentationBuffer);
     ResetDeveloperExposureResources();
     ResetLocalToneMappingResources();
+    ResetFilmGrainResources();
     g_presentation.presentationRedirectedThisFrame = false;
     ResetArmorCompositionResources();
     // Retire the real output view before the proxy.

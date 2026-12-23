@@ -12,6 +12,7 @@
 
 #include "ReplacementShaders.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
+#include "FilmGrainResources.hpp"
 #include "PresentationResources.hpp"
 #include "../GraphicsDiagnostics.hpp"
 #include "../RendererLifetime.hpp"
@@ -31,6 +32,7 @@ using Microsoft::WRL::ComPtr;
 ReplacementShaderSet g_replacements;
 StatusMessage g_affineStatus = kAffineWaitingStatus;
 
+// A pass's first row is its usual program; Find...Replacement or the draw picks any other.
 struct ReplacementProgram
 {
     RenoDxShaderPass pass;
@@ -46,6 +48,7 @@ constexpr ReplacementProgram kReplacementPrograms[]{
     {RenoDxShaderPass::lut, generated::kCreativeGradeLut, &ReplacementShaderSet::lut},
     {RenoDxShaderPass::taa, generated::kTemporalAa, &ReplacementShaderSet::temporalAa},
     {RenoDxShaderPass::taa2, generated::kTemporalAa2, &ReplacementShaderSet::temporalAa2},
+    {RenoDxShaderPass::taa2, generated::kTemporalAa2Grain, &ReplacementShaderSet::temporalAa2Grain},
     {RenoDxShaderPass::fxaa, generated::kFxaa, &ReplacementShaderSet::fxaa},
     {RenoDxShaderPass::video, generated::kVideo, &ReplacementShaderSet::video},
     {RenoDxShaderPass::gameDof, generated::kGameDepthOfField, &ReplacementShaderSet::gameDepthOfField},
@@ -59,6 +62,7 @@ constexpr ReplacementProgram kSdrReplacementPrograms[]{
     {RenoDxShaderPass::toneMapNewA, generated::kToneMapNewASdr, &ReplacementShaderSet::toneMapNewASdr},
     {RenoDxShaderPass::toneMapNewB, generated::kToneMapNewBSdr, &ReplacementShaderSet::toneMapNewBSdr},
     {RenoDxShaderPass::lut, generated::kCreativeGradeLutSdr, &ReplacementShaderSet::lutSdr},
+    {RenoDxShaderPass::taa2, generated::kTemporalAa2SdrGrain, &ReplacementShaderSet::temporalAa2Grain},
     {RenoDxShaderPass::gameDof, generated::kGameDepthOfField, &ReplacementShaderSet::gameDepthOfField},
     {RenoDxShaderPass::skyDome, generated::kSkyDome, &ReplacementShaderSet::skyDome},
     {RenoDxShaderPass::skyDomeTextured, generated::kSkyDomeTextured, &ReplacementShaderSet::skyDomeTextured}
@@ -70,7 +74,6 @@ constexpr ReplacementProgram kSdrReplacementPrograms[]{
     return g_activeSettings.distanceBlurStrengthPercent != 100.0;
 }
 
-// Hosted HDR selects by pass, so its first LUT row; the draw picks the contained one.
 constexpr ReplacementProgram kHostedReplacementPrograms[]{
     {RenoDxShaderPass::toneMapA, generated::kToneMapA, &ReplacementShaderSet::toneMapA},
     {RenoDxShaderPass::toneMapB, generated::kToneMapB, &ReplacementShaderSet::toneMapB},
@@ -92,6 +95,7 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
     const auto program = std::ranges::find(kReplacementPrograms, pass, &ReplacementProgram::pass);
     if (program == std::end(kReplacementPrograms)) return nullptr;
     if (pass == RenoDxShaderPass::gameDof && !DistanceBlurReplaced()) return nullptr;
+    if (pass == RenoDxShaderPass::taa2 && g_filmGrain.sheet) return g_replacements.temporalAa2Grain.Get();
     return (g_replacements.*program->destination).Get();
 }
 
@@ -111,14 +115,31 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
         ReplacementConstantBuffersReady() && ReplacementSetMatchesConfiguration();
 }
 
+// Loading screens and the main menu have no grain, as in HDR, whose whole path waits for gameplay.
+[[nodiscard]] bool SdrGrainReady() noexcept
+{
+    return g_filmGrain.sheet && TemporalStoreConstants() != nullptr &&
+        g_gameplayReadyApplied.load(std::memory_order_acquire);
+}
+
+// True when the game's own shader draws the same picture.
+[[nodiscard]] bool SdrPassNeutral(RenoDxShaderPass pass) noexcept
+{
+    switch (pass)
+    {
+    case RenoDxShaderPass::lut: return SdrGradeControlsNeutral(g_activeSettings);
+    case RenoDxShaderPass::gameDof: return !DistanceBlurReplaced();
+    case RenoDxShaderPass::taa2: return !SdrGrainReady();
+    default: return SdrSceneControlsNeutral(g_activeSettings);
+    }
+}
+
 [[nodiscard]] ID3D11PixelShader* FindSdrReplacement(RenoDxShaderPass pass) noexcept
 {
     if (!SdrReplacementsReady()) return nullptr;
     const auto program = std::ranges::find(kSdrReplacementPrograms, pass, &ReplacementProgram::pass);
     if (program == std::end(kSdrReplacementPrograms)) return nullptr;
-    const auto neutral = pass == RenoDxShaderPass::lut ? SdrGradeControlsNeutral(g_activeSettings) :
-        pass == RenoDxShaderPass::gameDof ? !DistanceBlurReplaced() : SdrSceneControlsNeutral(g_activeSettings);
-    return neutral ? nullptr : (g_replacements.*program->destination).Get();
+    return SdrPassNeutral(pass) ? nullptr : (g_replacements.*program->destination).Get();
 }
 
 // Menus and loading screens keep the game's shaders; the host shows them as SDR.
@@ -160,6 +181,7 @@ void ResetReplacementShaders() noexcept
     ResetAffineResources(g_replacements.affine);
     g_replacements.temporalAa.Reset();
     g_replacements.temporalAa2.Reset();
+    g_replacements.temporalAa2Grain.Reset();
     g_replacements.fxaa.Reset();
     g_replacements.video.Reset();
     g_replacements.gameDepthOfField.Reset();
@@ -220,25 +242,42 @@ void ResetReplacementShaders() noexcept
         &viewDescription, srv.GetAddressOf()));
 }
 
-// A copy that cannot be refreshed is dropped, so no draw reads stale settings.
-void PublishDitheredOperatorConstants(
-    ID3D11DeviceContext* context, const OperatorConstants& published) noexcept
+constexpr std::array kDitherTargets{
+    DitherTarget::r11g11b10Float, DitherTarget::unorm8, DitherTarget::sharedUi};
+
+[[nodiscard]] ComPtr<ID3D11Buffer>& DitheredCopy(ReplacementShaderSet& set, DitherTarget target) noexcept
 {
-    for (std::size_t index = 0; index < g_replacements.ditheredOperatorConstants.size(); ++index)
+    return set.ditheredOperatorConstants[static_cast<std::size_t>(target) - 1];
+}
+
+[[nodiscard]] OperatorConstants ConstantsForTarget(
+    const OperatorConstants& published, DitherTarget target) noexcept
+{
+    auto constants = published;
+    constants.ditherTarget = static_cast<std::uint32_t>(target);
+    if (target == DitherTarget::sharedUi)
     {
-        auto& buffer = g_replacements.ditheredOperatorConstants[index];
-        D3D11_MAPPED_SUBRESOURCE mapped{};
-        if (!buffer) continue;
-        if (FAILED(context->Map(buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
-        {
-            buffer.Reset();
-            continue;
-        }
-        auto dithered = published;
-        dithered.ditherTarget = static_cast<std::uint32_t>(index + 1);
-        std::memcpy(mapped.pData, &dithered, sizeof(dithered));
-        context->Unmap(buffer.Get(), 0);
+        constants.filmGrainOffset = g_filmGrain.offset;
+        constants.filmGrainScale = g_filmGrain.scale;
     }
+    return constants;
+}
+
+// A copy that cannot be refreshed is dropped, so no draw reads stale settings.
+void PublishDitheredOperatorConstants(ID3D11DeviceContext* context, const OperatorConstants& published,
+    DitherTarget target) noexcept
+{
+    auto& buffer = DitheredCopy(g_replacements, target);
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (!buffer) return;
+    if (FAILED(context->Map(buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+    {
+        buffer.Reset();
+        return;
+    }
+    const auto constants = ConstantsForTarget(published, target);
+    std::memcpy(mapped.pData, &constants, sizeof(constants));
+    context->Unmap(buffer.Get(), 0);
 }
 
 [[nodiscard]] bool PublishOperatorConstants(
@@ -258,7 +297,7 @@ void PublishDitheredOperatorConstants(
     g_replacements.configurationGeneration = 0;
     std::memcpy(mapped.pData, &published, sizeof(published));
     context->Unmap(g_replacements.operatorConstants.Get(), 0);
-    PublishDitheredOperatorConstants(context, published);
+    for (const auto target : kDitherTargets) PublishDitheredOperatorConstants(context, published, target);
     return true;
 }
 
@@ -383,13 +422,11 @@ void ResetColorLanes(OperatorConstants& constants) noexcept
     (void)device->CreateBuffer(&description, &operatorData,
         &candidate.lutProfileConstants);
     // Without a dithered copy, draws to that target stay undithered.
-    for (std::size_t index = 0; index < candidate.ditheredOperatorConstants.size(); ++index)
+    for (const auto target : kDitherTargets)
     {
-        auto dithered = settings;
-        dithered.ditherTarget = static_cast<std::uint32_t>(index + 1);
+        const auto dithered = ConstantsForTarget(settings, target);
         D3D11_SUBRESOURCE_DATA ditheredData{&dithered, 0, 0};
-        (void)device->CreateBuffer(&description, &ditheredData,
-            &candidate.ditheredOperatorConstants[index]);
+        (void)device->CreateBuffer(&description, &ditheredData, &DitheredCopy(candidate, target));
     }
 
     return true;
@@ -468,6 +505,29 @@ void ResetColorLanes(OperatorConstants& constants) noexcept
     ReplacementShaderSet candidate;
     return CreateReplacementPrograms(device, candidate, kHostedReplacementPrograms) &&
         PublishReplacementSet(device, candidate);
+}
+
+// Hosted HDR has no request: temporal AA and the UI seed, which add the grain, are the host's.
+[[nodiscard]] FilmGrainRequest DesiredFilmGrain() noexcept
+{
+    const auto& settings = g_activeSettings;
+    const bool sdr = g_sdrModeActive.load(std::memory_order_acquire);
+    const bool ours = sdr || g_configuration.productionRequested;
+    if (!settings.filmGrain || !ours) return {};
+    LARGE_INTEGER counter{}, frequency{};
+    QueryPerformanceCounter(&counter);
+    QueryPerformanceFrequency(&frequency);
+    const auto seconds = static_cast<double>(counter.QuadPart) / static_cast<double>(frequency.QuadPart);
+    return {.source = FilmGrainSourceFor(settings, sdr), .amountPercent = settings.filmGrainAmountPercent,
+        .longEdge = std::max(g_presentation.width, g_presentation.height),
+        .filmFrame = static_cast<std::uint64_t>(seconds * kFilmGrainFramesPerSecond)};
+}
+
+void CommitFilmGrainAtEndPresent(ID3D11Device* device, ID3D11DeviceContext* context) noexcept
+{
+    if (context == nullptr || !g_liveSettingsThreadCompatible.load(std::memory_order_acquire)) return;
+    if (UpdateFilmGrain(device, DesiredFilmGrain()))
+        PublishDitheredOperatorConstants(context, g_replacements.configurationKey, DitherTarget::sharedUi);
 }
 
 void ReleaseReplacementLut() noexcept
@@ -551,6 +611,11 @@ ID3D11Buffer* OperatorConstantsFor(const DrawObservation& record) noexcept
     if (target == 0) return plain;
     auto* dithered = g_replacements.ditheredOperatorConstants[target - 1].Get();
     return dithered != nullptr ? dithered : plain;
+}
+
+ID3D11Buffer* TemporalStoreConstants() noexcept
+{
+    return DitheredCopy(g_replacements, DitherTarget::sharedUi).Get();
 }
 
 } // namespace fo4hdr

@@ -126,6 +126,10 @@ FallbackGradeLuminance=75
 FallbackGradeColor=40
 BloomStrength=75
 DistanceBlurStrength=50
+FilmGrain=1
+FilmGrainAmount=150
+FilmGrainSize=200
+FilmGrainColor=40
 [PerHue]
 HueRange=30
 SaturationMask=-40

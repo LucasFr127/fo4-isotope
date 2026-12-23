@@ -20,6 +20,7 @@
 #include "../resources/ArmorCompositionResources.hpp"
 #include "../resources/ReplacementShaders.hpp"
 #include "../resources/DeveloperExposureResources.hpp"
+#include "../resources/FilmGrainResources.hpp"
 #include "../resources/HdrResourcePolicy.hpp"
 #include "../RendererLifetime.hpp"
 #include "../HostedPresentation.hpp"
@@ -618,10 +619,16 @@ private:
             .shaderResource = g_replacements.operatorLutSrv.Get(),
             .samplerSlot = kProductionOperatorSamplerSlot,
             .sampler = g_replacements.operatorLutSampler.Get(), .bindShaderResource = bindOperatorLut,
-            .extraShaderResourceSlot = 17,
-            .extraShaderResource = lockExposure ? g_developerExposure.srv.Get() : nullptr,
+            .extraShaderResourceSlot = kFilmGrainSlot,
+            .extraShaderResource = ExtraResource(lockExposure),
             .rejectExtraShaderResourceCollision = false});
         if (!active_) BindFallback();
+    }
+
+    [[nodiscard]] ID3D11ShaderResourceView* ExtraResource(bool lockExposure) const noexcept
+    {
+        if (lockExposure) return g_developerExposure.srv.Get();
+        return encodesSharedUi_ ? g_filmGrain.sheet.Get() : nullptr;
     }
 
     [[nodiscard]] ID3D11Buffer* SelectConstants(const DrawObservation& record) noexcept
@@ -639,13 +646,14 @@ private:
     }
 
     // Null unless this draw is the scene's temporal AA into the presented image, the last
-    // scene pass before the UI.
+    // scene pass before the UI. The power-armor Pip-Boy's, which has no program with film grain,
+    // then leaves both to the seed pass.
     [[nodiscard]] ID3D11Buffer* TemporalSeedConstants(const DrawObservation& record) const noexcept
     {
         if (!production_ || !ClassifyProductionDraw(record.currentPass).temporal) return nullptr;
+        if (g_filmGrain.sheet && record.currentPass != RenoDxShaderPass::taa2) return nullptr;
         if (!IsPresentationProxyTarget(record.currentSecondaryRtv) || !TemporalUiSeedReady()) return nullptr;
-        return g_replacements.ditheredOperatorConstants[
-            static_cast<std::size_t>(DitherTarget::sharedUi) - 1].Get();
+        return TemporalStoreConstants();
     }
 
     [[nodiscard]] bool ShouldLockExposure(bool toneMap) const noexcept
@@ -895,19 +903,21 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
 {
     if (!record.currentReplacementActive || !g_sdrModeActive.load(std::memory_order_acquire))
         return false;
-    const bool lutPass = record.currentPass == RenoDxShaderPass::lut;
-    auto* constants = OperatorConstantsFor(record);
-    if (lutPass) constants = PrepareLutProfileDraw(context, record, constants);
+    const auto kind = ClassifyProductionDraw(record.currentPass);
+    auto* constants = kind.temporal ? TemporalStoreConstants() : OperatorConstantsFor(record);
+    if (kind.lut) constants = PrepareLutProfileDraw(context, record, constants);
     // A selected operator's SDR table replaces the curve in the tone-map passes.
-    const bool bindOperatorLut = ClassifyProductionDraw(record.currentPass).toneMap &&
-        RequiresOperatorLut(g_replacements.configurationKey.mode);
+    const bool bindOperatorLut = kind.toneMap && RequiresOperatorLut(g_replacements.configurationKey.mode);
     ScopedD3D11PixelBindings bindings;
     const bool replaced = bindings.Bind(context, g_rendererDevice.activeContext1.Get(),
         {.constantBufferSlot = kProductionOperatorConstantSlot, .constantBuffer = constants,
         .shaderResourceSlot = kProductionOperatorLutSlot,
         .shaderResource = g_replacements.operatorLutSrv.Get(),
         .samplerSlot = kProductionOperatorSamplerSlot,
-        .sampler = g_replacements.operatorLutSampler.Get(), .bindShaderResource = bindOperatorLut});
+        .sampler = g_replacements.operatorLutSampler.Get(), .bindShaderResource = bindOperatorLut,
+        .extraShaderResourceSlot = kFilmGrainSlot,
+        .extraShaderResource = kind.temporal ? g_filmGrain.sheet.Get() : nullptr,
+        .rejectExtraShaderResourceCollision = false});
     if (replaced)
     {
         ObserveQualifiedSettingsDrawThread();

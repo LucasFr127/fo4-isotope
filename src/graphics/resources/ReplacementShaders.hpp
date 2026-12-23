@@ -26,6 +26,8 @@ struct ReplacementShaderSet
     AffineResources affine;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> temporalAa;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> temporalAa2;
+    // HDR's or SDR's temporal AA with film grain, which draws only while g_filmGrain has a sheet.
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> temporalAa2Grain;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> fxaa;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> video;
     // HDR and SDR alike, and only while Distance Blur Strength is not 100%.
@@ -49,7 +51,8 @@ struct ReplacementShaderSet
     Microsoft::WRL::ComPtr<ID3D11Buffer> bypassConstants;
     Microsoft::WRL::ComPtr<ID3D11Buffer> operatorConstants;
     // operatorConstants for each DitherTarget after none, in its order. Without one such
-    // draws stay undithered, and temporal AA leaves the shared UI encoding to the seed pass.
+    // draws stay undithered, and temporal AA leaves the shared UI encoding and film grain to the
+    // seed pass; SDR, which has no seed pass, draws without grain.
     std::array<Microsoft::WRL::ComPtr<ID3D11Buffer>, 3> ditheredOperatorConstants;
     Microsoft::WRL::ComPtr<ID3D11Buffer> lutProfileConstants;
     OperatorConstants lutProfileKey{};
@@ -88,10 +91,15 @@ bool PublishReplacementLut(ID3D11Device*, ID3D11DeviceContext*,
     const OperatorLutBuildResult&, const HdrSettings&) noexcept;
 // Drops the table once no mode reads it; the sampler stays for the next one.
 void ReleaseReplacementLut() noexcept;
+// Moves Film Grain to the current film frame and publishes it for temporal AA. A changed source
+// rebuilds its sheet here, about 10 ms on the CPU.
+void CommitFilmGrainAtEndPresent(ID3D11Device*, ID3D11DeviceContext*) noexcept;
 // The store a replacement's color target rounds to while Dithering is on; TAA writes its
 // color to the second target.
 [[nodiscard]] DitherTarget DrawDitherTarget(const DrawObservation&) noexcept;
 // The operator constants for a production, SDR or hosted draw, with its dither target.
 [[nodiscard]] ID3D11Buffer* OperatorConstantsFor(const DrawObservation&) noexcept;
+// Their copy for temporal AA that stores the shared UI encoding or adds film grain; may be null.
+[[nodiscard]] ID3D11Buffer* TemporalStoreConstants() noexcept;
 
 } // namespace fo4hdr
