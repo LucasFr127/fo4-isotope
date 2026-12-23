@@ -35,6 +35,7 @@ void RunRuntimeValidationTests();
 void RunAgxTests();
 void RunAgxLooksTests();
 void RunSpektrafilmTests();
+void RunFilmGrainTests();
 void RunGt7Tests();
 void RunOpenDrtTests();
 void RunSigmoidTests();

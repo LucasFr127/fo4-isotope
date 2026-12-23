@@ -6,6 +6,7 @@
 #include "FO4Isotope/config/HdrSettings.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 
+#include <array>
 #include <memory>
 
 namespace fo4hdr {
@@ -53,6 +54,14 @@ inline constexpr double kSpektrafilmSdrPeakNits{100.0};
 
 [[nodiscard]] LinearRgb ScaleSpektrafilmPrint(
     const SpektrafilmTransform& transform, LinearRgb print) noexcept;
+
+// The film developed alone, as net C/M/Y density, and such a density printed and
+// scanned as EvaluateSpektrafilmPrint returns it. Film grain moves the density between them.
+[[nodiscard]] std::array<double, 3> DevelopSpektrafilm(
+    const SpektrafilmTransform& transform, LinearRgb sceneLinear) noexcept;
+
+[[nodiscard]] LinearRgb PrintSpektrafilmDensity(
+    const SpektrafilmTransform& transform, const std::array<double, 3>& density) noexcept;
 
 // The paper Auto Print uses for a film, as SpektraLab recommends it: the film
 // profile's target print, except Supra Endura for Ektar 100 and Gold 200 and

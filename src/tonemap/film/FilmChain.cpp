@@ -59,19 +59,6 @@ constexpr std::array<double, 4> kDichroicTransitions{12.0, 8.0, 8.0, 8.0};
         matrix[6] * value[0] + matrix[7] * value[1] + matrix[8] * value[2]};
 }
 
-// np.interp and fast_interp: linear between samples of a rising axis, the end
-// values held outside it.
-[[nodiscard]] double Interpolate(
-    double x, std::span<const double> xs, std::span<const double> ys) noexcept
-{
-    if (!(x > xs.front())) return ys.front();
-    if (x >= xs.back()) return ys.back();
-    const auto high =
-        static_cast<std::size_t>(std::upper_bound(xs.begin(), xs.end(), x) - xs.begin());
-    const auto low = high - 1U;
-    return ys[low] + (x - xs[low]) / (xs[high] - xs[low]) * (ys[high] - ys[low]);
-}
-
 [[nodiscard]] double Transmittance(double density) noexcept
 {
     return std::exp(-density * std::numbers::ln10);
@@ -619,6 +606,19 @@ void CorrectScan(const FilmModel& model, Vec3& xyz) noexcept
 
 }  // namespace
 
+// np.interp and fast_interp: linear between samples of a rising axis, the end
+// values held outside it.
+double Interpolate(
+    double x, std::span<const double> xs, std::span<const double> ys) noexcept
+{
+    if (!(x > xs.front())) return ys.front();
+    if (x >= xs.back()) return ys.back();
+    const auto high =
+        static_cast<std::size_t>(std::upper_bound(xs.begin(), xs.end(), x) - xs.begin());
+    const auto low = high - 1U;
+    return ys[low] + (x - xs[low]) / (xs[high] - xs[low]) * (ys[high] - ys[low]);
+}
+
 double DecodeScannerLevel(double level) noexcept
 {
     const double linear =
@@ -655,7 +655,12 @@ Vec3 EvaluateFilm(const FilmModel& model, Vec3 sceneLinearBt709, FilmStages* sta
     // filming.expose: the raw exposure at Film Exposure.
     auto logExposure = FilmRaw(*model.film, model.rgbToXyz, sceneLinearBt709);
     for (auto& channel : logExposure) channel = Log10Floor(channel * model.filmExposure);
-    const auto filmDensity = DevelopFilm(model, logExposure);
+    if (stages != nullptr) stages->logExposureFilm = logExposure;
+    return EvaluatePrintScan(model, DevelopFilm(model, logExposure), stages);
+}
+
+Vec3 EvaluatePrintScan(const FilmModel& model, const Vec3& filmDensity, FilmStages* stages) noexcept
+{
     // printing.expose: the gain and preflash, Print Exposure, then the re-timing.
     auto printLogExposure = PrintLogRaw(model, filmDensity);
     for (auto& channel : printLogExposure)
@@ -668,7 +673,7 @@ Vec3 EvaluateFilm(const FilmModel& model, Vec3 sceneLinearBt709, FilmStages* sta
     if (model.scanCorrection) CorrectScan(model, xyz);
     const auto rgb = CompressGamut(model.gamut, Apply(model.xyzToRgb, xyz));
     if (stages != nullptr)
-        *stages = {logExposure, filmDensity, printLogExposure, printDensity, rgb};
+        *stages = {stages->logExposureFilm, filmDensity, printLogExposure, printDensity, rgb};
     return rgb;
 }
 

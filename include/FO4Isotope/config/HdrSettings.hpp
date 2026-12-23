@@ -335,6 +335,11 @@ inline constexpr double kMaximumBloomStrengthPercent{100.0};
 // Distance Blur Strength scales the game's distance blur blend: 100% is vanilla, 0% removes it.
 inline constexpr double kMinimumDistanceBlurStrengthPercent{0.0};
 inline constexpr double kMaximumDistanceBlurStrengthPercent{100.0};
+// In each of these, 100% is the film's own grain.
+inline constexpr double kMaximumFilmGrainAmountPercent{200.0};
+inline constexpr double kMinimumFilmGrainSizePercent{50.0};
+inline constexpr double kMaximumFilmGrainSizePercent{300.0};
+inline constexpr double kMaximumFilmGrainColorPercent{100.0};
 inline constexpr double kDefaultUiPaperWhiteNits{203.0};
 inline constexpr double kDefaultVideoWhiteNits{203.0};
 inline constexpr double kMaximumSelectiveExposureEv{2.0};
@@ -887,6 +892,10 @@ struct HdrSettings
     WeatherGradeResponseSettings weatherGradeResponse{};
     double bloomStrengthPercent{100.0};
     double distanceBlurStrengthPercent{100.0};
+    bool filmGrain{};
+    double filmGrainAmountPercent{100.0};
+    double filmGrainSizePercent{100.0};
+    double filmGrainColorPercent{100.0};
     // SDR profile only; the HDR profile keeps them off. Each operator's own switch,
     // by algorithm, turns the weather response on while that operator replaces
     // the SDR curve. Vanilla's is unused: Vanilla follows Enabled. The base curve's
@@ -1028,7 +1037,8 @@ enum class HdrSettingsValidationError : std::uint8_t
     bloomStrengthOutOfRange,
     localToneMappingOutOfRange,
     colorProcessingOutOfRange,
-    distanceBlurStrengthOutOfRange
+    distanceBlurStrengthOutOfRange,
+    filmGrainOutOfRange
 };
 
 struct HdrSettingsMath

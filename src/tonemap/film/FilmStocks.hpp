@@ -21,14 +21,16 @@ namespace fo4hdr::film {
 inline constexpr std::size_t kTcLutValues{192U * 192U * 3U};
 
 // A negative's spektrafilm profile id, its characteristic curves on their
-// exposure grid, its dye and base spectral densities, its hanatos2025 film
-// exposure table, linear BT.709 and colour's sRGB to XYZ, CAT16-adapted to its
-// reference illuminant, and its profile's target print.
+// exposure grid, whole and by emulsion sub-layer, its dye and base spectral
+// densities, its hanatos2025 film exposure table, linear BT.709 and colour's
+// sRGB to XYZ, CAT16-adapted to its reference illuminant, and its profile's
+// target print.
 struct NegativeStock
 {
     std::string_view id;
     std::span<const double, kCurveSize> logExposure;
     std::span<const double, kCurveSize * 3U> densityCurves;
+    std::span<const double, kCurveSize * 9U> densityCurveLayers;
     std::span<const double, kSpectrumSize * 3U> channelDensity;
     std::span<const double, kSpectrumSize> baseDensity;
     std::span<const float, kTcLutValues> tcLut;

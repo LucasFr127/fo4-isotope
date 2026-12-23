@@ -291,6 +291,9 @@ function Get-FilmSource([string]$Film) {
             "log10 exposure grid of the characteristic curves" -Declaration $local),
         (Format-Array "kDensityCurves" "double" (Get-Flat $data["density_curves"] @(256, 3) "$Film density_curves") `
             "characteristic curves, [sample][channel]" -Declaration $local),
+        (Format-Array "kDensityCurveLayers" "double" `
+            (Get-Flat $data["density_curves_layers"] @(256, 3, 3) "$Film density_curves_layers") `
+            "the curves' three emulsion sub-layers, [sample][sub-layer][channel]" -Declaration $local),
         (Format-Array "kChannelDensity" "double" (Get-Flat $data["channel_density"] @(81, 3) "$Film channel_density") `
             "dye spectral densities, [wavelength][channel]; kNan where the data sheet has none" -Declaration $local),
         (Format-Array "kBaseDensity" "double" (Get-Flat $data["base_density"] @(81) "$Film base_density") `
@@ -299,8 +302,8 @@ function Get-FilmSource([string]$Film) {
             "hanatos2025 film exposure per (tc, b), [x][y][channel]" $local)
     )
     $matrices = $referenceTables[$reference]
-    $definition = "const NegativeStock kStock{`"$Film`", kLogExposure, kDensityCurves, kChannelDensity, kBaseDensity,`n" +
-        "    kTcLut, data::$($matrices[0]), data::$($matrices[1]), SpektrafilmPrint{$targetIndex}};`n"
+    $definition = "const NegativeStock kStock{`"$Film`", kLogExposure, kDensityCurves, kDensityCurveLayers, kChannelDensity,`n" +
+        "    kBaseDensity, kTcLut, data::$($matrices[0]), data::$($matrices[1]), SpektrafilmPrint{$targetIndex}};`n"
     $header = Get-DataHeader "CC-BY-SA-4.0 AND GPL-3.0-only" @("Andrea Volpato") `
         "src/spektrafilm/data/profiles/$Film.json" @(
         "Modified by FO4Isotope: the $Film profile sampled into C++ tables, with",

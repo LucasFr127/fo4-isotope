@@ -489,6 +489,7 @@ $Fo4HdrSourceSpdxPins = @{
         'src/tonemap/Spektrafilm.cpp'
         'src/tonemap/film/FilmChain.cpp'
         'src/tonemap/film/FilmGamut.cpp'
+        'src/tonemap/film/FilmGrain.cpp'
         'src/tonemap/film/FilmHdr.cpp'
         'src/tonemap/film/FilmModel.hpp'
         'src/tonemap/film/FilmStocks.cpp'
@@ -575,8 +576,10 @@ function Assert-Fo4HdrSpektrafilmAuthority {
             Sha256 = "dc29948e4982112ecc900acad5e980514288cfd9f2caa5722a72eb5f37ffc692" },
         @{ Path = "src/spektrafilm/model/develop.py"
             Sha256 = "41dfe710e89188dcdc87b5ad87c56095efa44f3dbc9393095f95762e2c1d0c83" },
+        @{ Path = "src/spektrafilm/model/grain.py"; Sha256 = "110a702d1f03d08935e2f138e7c9c77ee8d44ef4af65956c323495fd70cb3f62" },
         @{ Path = "src/spektrafilm/runtime/params_builder.py"
             Sha256 = "edc4537e2b1e021eea4a46e746550185525f9bcc25610ae577f936ad513d99c2" },
+        @{ Path = "src/spektrafilm/runtime/params_schema.py"; Sha256 = "3373d4cbc31476041dd5ae071ff00445313ac1a2d9d5e3517cf13dc5e87e18fa" },
         @{ Path = "src/spektrafilm/runtime/pipeline.py"
             Sha256 = "22d3772529270f936363ddfc5ae8f30e4ee2fa2a8d562ef359242d6de728f4e8" },
         @{ Path = "src/spektrafilm/runtime/services/color_reference.py"
@@ -641,6 +644,7 @@ function Assert-Fo4HdrSpektraLabAndColourAuthorities {
             licensePath = "license/LICENSE"
             licenseSha256 = "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
         }) @(
+        @{ Path = "app/SpektraLab/tools/gen_catalog.py"; Sha256 = "b09a2022c13c1056fbd2c72f9882fab9aa9d9175bfe80444acaa144a864dbd2f" },
         @{ Path = "engine/src/core/cam16.cpp"
             Sha256 = "478e4c0e412d86c2d723ff3f7d072ac2e2734b08c17b100337ea7f810b2fbb90" },
         @{ Path = "engine/src/core/hdr_curves.cpp"

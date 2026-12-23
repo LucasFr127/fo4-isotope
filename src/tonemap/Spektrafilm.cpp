@@ -136,6 +136,18 @@ public:
         return film::EvaluateFilm(model_, SanitizeScene(sceneLinear));
     }
 
+    [[nodiscard]] film::Vec3 Develop(LinearRgb sceneLinear) const noexcept
+    {
+        film::FilmStages stages;
+        (void)film::EvaluateFilm(model_, SanitizeScene(sceneLinear), &stages);
+        return stages.densityFilm;
+    }
+
+    [[nodiscard]] film::Vec3 PrintDensity(const film::Vec3& density) const noexcept
+    {
+        return film::EvaluatePrintScan(model_, density);
+    }
+
     [[nodiscard]] LinearRgb Scale(const film::Vec3& rgb) const noexcept
     {
         const double nits = sdr_ ? kSpektrafilmSdrPeakNits : kSceneReferenceWhiteNits *
@@ -188,6 +200,19 @@ LinearRgb EvaluateSpektrafilmPrint(
     const SpektrafilmTransform& transform, LinearRgb sceneLinear) noexcept
 {
     const auto rgb = transform.Print(sceneLinear);
+    return {rgb[0], rgb[1], rgb[2]};
+}
+
+std::array<double, 3> DevelopSpektrafilm(
+    const SpektrafilmTransform& transform, LinearRgb sceneLinear) noexcept
+{
+    return transform.Develop(sceneLinear);
+}
+
+LinearRgb PrintSpektrafilmDensity(
+    const SpektrafilmTransform& transform, const std::array<double, 3>& density) noexcept
+{
+    const auto rgb = transform.PrintDensity(density);
     return {rgb[0], rgb[1], rgb[2]};
 }
 

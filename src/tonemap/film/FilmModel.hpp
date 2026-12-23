@@ -123,6 +123,12 @@ struct HdrGainCurve
     const SpektrafilmParameters& parameters = {}) noexcept;
 [[nodiscard]] Vec3 EvaluateFilm(
     const FilmModel& model, Vec3 sceneLinearBt709, FilmStages* stages = nullptr) noexcept;
+// EvaluateFilm from the negative's density on, for a density the caller has changed.
+[[nodiscard]] Vec3 EvaluatePrintScan(
+    const FilmModel& model, const Vec3& filmDensity, FilmStages* stages = nullptr) noexcept;
+// numpy's np.interp, with the ends held.
+[[nodiscard]] double Interpolate(
+    double x, std::span<const double> xs, std::span<const double> ys) noexcept;
 // _remove_sRGB_cctf: a scanner level's code value as linear Y. colour's sRGB
 // EOTF is followed by its sRGB-to-sRGB matrix, which is not quite the identity,
 // averaged over the channels.

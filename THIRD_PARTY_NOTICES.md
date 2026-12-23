@@ -104,9 +104,9 @@ Academy ACES 2.0 notice below covers.
 spektrafilm by Andrea Volpato, `https://github.com/andreavolpato/spektrafilm`,
 at commit `3bb2c2d2801ff68b92019cf1dbcbb133d60832bc`. Its code is licensed GPLv3
 and used as GPL-3.0-only, without the CommonLib exceptions: FO4Isotope's
-modified adaptations of its film, print and scan chain, `src/tonemap/Spektrafilm.cpp`
-and `src/tonemap/film/FilmChain.cpp`, `FilmGamut.cpp`, `FilmModel.hpp`,
-`FilmStocks.cpp` and `FilmStocks.hpp`, carry
+modified adaptations of its film, print and scan chain and its film grain,
+`src/tonemap/Spektrafilm.cpp` and `src/tonemap/film/FilmChain.cpp`, `FilmGamut.cpp`,
+`FilmGrain.cpp`, `FilmModel.hpp`, `FilmStocks.cpp` and `FilmStocks.hpp`, carry
 the same license. See [GPL-3.0-only terms](LICENSES/GPL-3.0-only.txt).
 
 Its 16 film and 8 print paper profiles and its neutral print filters, retained
@@ -131,7 +131,8 @@ SpektraLab by Hanze Qiu, `https://github.com/JamesQiu2005/SpektraLab`, at commit
 `e6fdcdb79c9b1e114e38f2ab12a505152d6e632f`, licensed GPL-3.0-or-later and used
 as GPL-3.0-only, without the CommonLib exceptions. FO4Isotope's modified
 adaptations of its Enable HDR gain curve and its CAM16-UCS code are
-`src/tonemap/film/FilmHdr.cpp` and `src/tonemap/film/FilmGamut.cpp`. SpektraLab
+`src/tonemap/film/FilmHdr.cpp` and `src/tonemap/film/FilmGamut.cpp`, and
+`src/tonemap/film/FilmGrain.cpp` holds its grain strength for each film. SpektraLab
 derives its engine from spektrafilm. See
 [GPL-3.0-only terms](LICENSES/GPL-3.0-only.txt). FO4Isotope is unofficial and
 affiliated with neither SpektraLab nor spektrafilm.

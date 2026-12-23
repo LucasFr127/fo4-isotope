@@ -777,7 +777,7 @@
             "type": "object",
             "required": ["path", "sha256"],
             "properties": {
-              "path": { "type": "string", "pattern": "^engine/src/[a-z0-9_/]+\\.cpp$" },
+              "path": { "type": "string", "pattern": "^(?:engine/src/[a-z0-9_/]+\\.cpp|app/SpektraLab/tools/[a-z0-9_]+\\.py)$" },
               "sha256": { "$ref": "#/definitions/sha256" }
             },
             "additionalProperties": false
