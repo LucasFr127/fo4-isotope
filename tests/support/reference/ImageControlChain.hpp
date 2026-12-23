@@ -23,6 +23,7 @@ struct ImageControlChain
     bool contrastPerChannel{};
     double saturation{1};
     double shadowSaturation{1};
+    double filmSaturation{};
     double densityExponent{1};
     bool densityPreserveLuminance{};
     double splitTonePivot{0.18};

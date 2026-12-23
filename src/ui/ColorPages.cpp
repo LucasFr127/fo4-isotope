@@ -115,7 +115,11 @@ constexpr std::array kSaturationControls{
         &HdrSettings::highlightSaturationPercent, kSaturationRange},
     ImageControl{{"shadow-saturation", "Shadow Saturation",
         "Color intensity of dark scene detail."},
-        &HdrSettings::shadowSaturationPercent, kSaturationRange}};
+        &HdrSettings::shadowSaturationPercent, kSaturationRange},
+    ImageControl{{"film-saturation", "Film Saturation",
+        "How much added saturation also darkens a color, as film dye does. 0% follows Method "
+        "alone."},
+        &HdrSettings::filmSaturationPercent, kColorPercent}};
 
 constexpr ImageControl kDensity{{"density", "Density",
     "Deepens and darkens saturated colors, as film dye does. Grays stay the same."},

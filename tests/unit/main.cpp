@@ -21,7 +21,7 @@ void RunHdrSettingsTests()
     TestWeatherResponseDrops();
     TestSettingsDefaultsAndMath();
     TestSettingsValidation();
-    TestColorControlsValidation();
+    TestColorControls();
     TestWeatherGradeConfiguration();
     TestWeatherGradeResponse();
     TestSettingsStatus();

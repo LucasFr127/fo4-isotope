@@ -41,8 +41,9 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float Fo4HdrBlacksStrength;
 
     // c4-c6: White Balance's matrix, as rows so CPU/HLSL layout does not depend on matrix
-    // packing. The w lanes are padding.
-    float4 Fo4HdrColorAdaptationRow0;
+    // packing. The first w lane carries Film Saturation, 0 to 1, and the others are padding.
+    float3 Fo4HdrColorAdaptationRow0;
+    float Fo4HdrFilmSaturation;
     float4 Fo4HdrColorAdaptationRow1;
     float4 Fo4HdrColorAdaptationRow2;
 

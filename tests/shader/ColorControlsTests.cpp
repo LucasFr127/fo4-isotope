@@ -402,13 +402,14 @@ void CheckSplitTone(const ColorTarget& target, bool preserveLuminance)
     }
 }
 
-// The Saturation method, Density Range, the Split Tone pivot and Smoothness, both
-// Preserve Luminance switches and Preserve Color alone leave every control neutral, so
-// the default bypass returns the scene exactly.
+// The Saturation method, Film Saturation, Density Range, the Split Tone pivot and
+// Smoothness, both Preserve Luminance switches and Preserve Color alone leave every control
+// neutral, so the default bypass returns the scene exactly.
 void CheckShapingAloneIsExact(const ColorTarget& target)
 {
     auto settings = ImageOnlySettings();
     settings.saturationMethod = 1U;
+    settings.colorAdaptationRow0.alpha = 1.0F;
     settings.densityRange = -0.5F;
     settings.splitTonePivot = 0.5F;
     settings.splitToneShadowGain.alpha = 0.5F;
@@ -567,6 +568,46 @@ void CheckPerceptualShadowSaturation(const ColorTarget& target)
         const double t = std::clamp((stops - std::log2(0.18 / 16.0)) / 4.0, 0.0, 1.0);
         const double scale = 1.0 + (shadowSaturation - 1.0) * (1.0 - t * t * (3.0 - 2.0 * t));
         CheckPerceptualPixel(source, row.actual[i], scale, {2.0e-5, 1.0e-3, 1.0e-3});
+    }
+}
+
+// Film Saturation blends a raise, by either method, from the method's result toward film's,
+// M (RGB / M)^scale, which darkens as it deepens and never brightens a color. A reduction, a
+// gray and black keep the method's.
+void CheckFilmSaturation(const ColorTarget& target)
+{
+    constexpr std::array<Float4, kWidth> inputs{{
+        {0.5F, 0.25F, 0.125F, 1}, {0.125F, 0.3125F, 0.1875F, 1}, {0.25F, 0.25F, 0.25F, 1}, {0, 0, 0, 1},
+        {1, 0.5F, 0, 1}, {4, 3, 2, 1}, {0.0078125F, 0.00390625F, 0.005859375F, 1},
+        {65504, 32768, 2048, 1}}};
+    const auto render = [&](std::uint32_t method, float saturation, float film) {
+        auto settings = ImageOnlySettings();
+        settings.saturationMethod = method;
+        settings.saturation = saturation;
+        settings.colorAdaptationRow0.alpha = film;
+        return RenderColorRow(target, inputs, settings);
+    };
+    for (const std::uint32_t method : {0U, 1U})
+    {
+        const auto plain = render(method, 1.5F, 0.0F);
+        const auto half = render(method, 1.5F, 0.5F);
+        const auto full = render(method, 1.5F, 1.0F);
+        FO4HDR_WARP_CHECK(render(method, 0.5F, 1.0F).actual == render(method, 0.5F, 0.0F).actual);
+        for (std::size_t i = 0; i < kWidth; ++i)
+        {
+            const auto& source = full.source[i];
+            const double largest = *std::ranges::max_element(source);
+            NativeGradeRgb film{}, mixed{};
+            for (std::size_t channel = 0; channel < 3; ++channel)
+            {
+                film[channel] = largest > 0.0 ? largest * std::pow(source[channel] / largest, 1.5) : 0.0;
+                mixed[channel] = 0.5 * (plain.actual[i][channel] + film[channel]);
+            }
+            CheckPixelNear({"film saturation", i}, full.actual[i], film, 2.0e-5);
+            CheckPixelNear({"half film saturation", i}, half.actual[i], mixed, 2.0e-5);
+            FO4HDR_WARP_CHECK(ImageControlLuminance(full.actual[i]) <=
+                ImageControlLuminance(source) * (1.0 + 2.0e-5));
+        }
     }
 }
 
@@ -740,6 +781,7 @@ void CheckLargeValues(const ColorTarget& target)
     settings.colorBalancePower = {0.5F, 2, 1, 0};
     settings.saturationMethod = 1U;
     settings.saturation = 2.0F;
+    settings.colorAdaptationRow0.alpha = 0.5F;
     settings.colorBoost = 1.0F;
     settings.densityExponent = 2.0F;
     settings.splitToneHighlightGain = {1.5F, 1, 0.5F, 0};
@@ -776,6 +818,7 @@ void CheckLargeValues(const ColorTarget& target)
     values.contrastMidpointEv = 1.0;
     values.saturationMethod = SaturationMethod::perceptual;
     values.colorBoostPercent = 35.0;
+    values.filmSaturationPercent = 40.0;
     values.densityPercent = 45.0;
     values.densityRange = -60.0;
     values.densityPreserveLuminance = true;
@@ -802,7 +845,7 @@ void CheckLargeValues(const ColorTarget& target)
 }
 
 // Each scalar color lane and the value it must hold.
-[[nodiscard]] std::array<std::pair<float, double>, 26> ScalarLanes(
+[[nodiscard]] std::array<std::pair<float, double>, 27> ScalarLanes(
     const OperatorConstants& packed, const HdrSettingsMath& math, const PerHuePrepared& perHue)
 {
     return {{
@@ -824,6 +867,7 @@ void CheckLargeValues(const ColorTarget& target)
         {packed.perHuePlaneA[3], math.fallbackGradeLuminanceRemoval},
         {packed.perHuePlaneB[3], math.fallbackGradeColorRemoval},
         {packed.colorBoost, math.colorBoost},
+        {packed.colorAdaptationRow0[3], math.filmSaturation},
         {packed.densityExponent, math.densityExponent},
         {packed.densityRange, math.densityRange},
         {packed.splitTonePivot, math.splitTonePivot},
@@ -984,6 +1028,7 @@ void CheckNeutralImageControls()
     shaping.blacksStrength = 0.1F;
     shaping.contrastPivot = 0.25F;
     shaping.saturationMethod = 1U;
+    shaping.colorAdaptationRow0[3] = 0.5F;
     shaping.densityRange = 0.5F;
     shaping.splitTonePivot = 0.25F;
     shaping.splitToneShadowGain[3] = 0.5F;
@@ -1013,6 +1058,7 @@ void VerifyColorControls(Device& device, ID3D11VertexShader* vertexShader,
     CheckColorBoost(target);
     CheckPerceptualColorBoost(target);
     CheckPerceptualShadowSaturation(target);
+    CheckFilmSaturation(target);
     CheckDensity(target);
     CheckSplitTone(target, false);
     CheckSplitTone(target, true);

@@ -99,13 +99,13 @@ void TestTablePanelResets()
     FO4HDR_CHECK((perHue.draft == HdrSettings{}));
 }
 
-// The light's sliders reach both ends of their settings.
+// The new sliders reach both ends of their settings.
 void TestColorSliders()
 {
     TestPage colors(BuildColorsPage);
     struct Slider { std::string_view id; double minimum; double maximum; };
     for (const auto& [id, minimum, maximum] : {Slider{"light-temperature", 1800.0, 20000.0},
-             Slider{"light-tint", -100.0, 100.0}})
+             Slider{"light-tint", -100.0, 100.0}, Slider{"film-saturation", 0.0, 100.0}})
     {
         const auto& range = std::get<dmui::DoubleSettingControl>(colors.Row(id).control).range;
         FO4HDR_CHECK(range && range->minimum == minimum && range->maximum == maximum);

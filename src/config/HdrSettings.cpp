@@ -372,6 +372,7 @@ void DeriveColorControls(const HdrSettings& settings, HdrSettingsMath& result) n
 {
     result.saturationMethod = settings.saturationMethod;
     result.colorBoost = settings.colorBoostPercent / 100.0;
+    result.filmSaturation = settings.filmSaturationPercent / 100.0;
     result.densityExponent = 1.0 + settings.densityPercent / 100.0;
     result.densityRange = settings.densityRange / 100.0;
     result.densityPreserveLuminance = settings.densityPreserveLuminance;
@@ -914,6 +915,8 @@ HdrSettingsValidationError ValidateHdrColors(const HdrSettings& settings) noexce
     constexpr HdrNumericRule rules[]{
         {&HdrSettings::colorBoostPercent, kMinimumColorPercent, kMaximumColorPercent,
             HdrSettingsValidationError::colorBoostOutOfRange},
+        {&HdrSettings::filmSaturationPercent, kMinimumColorPercent, kMaximumColorPercent,
+            HdrSettingsValidationError::filmSaturationOutOfRange},
         {&HdrSettings::densityPercent, kMinimumColorPercent, kMaximumColorPercent,
             HdrSettingsValidationError::densityOutOfRange},
         {&HdrSettings::densityRange, kMinimumImageAdjustment, kMaximumImageAdjustment,
@@ -1035,9 +1038,9 @@ HdrSettings DefaultSdrSettings() noexcept
 
 bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
 {
-    // Contrast Midpoint, Preserve Color, the Saturation method, Density Range, the Split
-    // Tone hues, Balance, Smoothness and both Preserve Luminance switches only shape
-    // another control, so alone they change nothing.
+    // Contrast Midpoint, Preserve Color, the Saturation method, Film Saturation, Density
+    // Range, the Split Tone hues, Balance, Smoothness and both Preserve Luminance switches
+    // only shape another control, so alone they change nothing.
     const auto& split = settings.splitTone;
     const std::array neutral{
         settings.productionAlgorithm == ProductionToneMapperAlgorithm::native,

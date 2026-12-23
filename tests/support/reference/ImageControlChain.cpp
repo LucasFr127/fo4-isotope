@@ -104,18 +104,25 @@ void ApplyChainContrast(NativeGradeRgb &color, const ImageControlChain &chain)
 }
 
 // Saturation around luminance, with Shadow Saturation fading in as the largest channel
-// falls from 0.18 to 0.18 / 16, bounded so a boost drives no channel negative.
+// falls from 0.18 to 0.18 / 16, bounded so a boost drives no channel negative. Film
+// Saturation blends a boost toward each channel's share of the largest raised to the scale.
 void ApplyChainSaturation(NativeGradeRgb &color, const ImageControlChain &chain)
 {
     const double luminance = ImageControlLuminance(color);
-    const double stops = std::log2(std::max({color[0], color[1], color[2], 1.0e-6}));
+    const double largest = std::max({color[0], color[1], color[2]});
+    const double stops = std::log2(std::max(largest, 1.0e-6));
     const double shadows = 1.0 - ChainSmoothStep(std::log2(0.18 / 16.0), std::log2(0.18), stops);
-    double scale = chain.saturation * (1.0 + (chain.shadowSaturation - 1.0) * shadows);
+    const double scale = chain.saturation * (1.0 + (chain.shadowSaturation - 1.0) * shadows);
+    const double film = scale > 1.0 && largest > 0.0 ? chain.filmSaturation : 0.0;
+    double bounded = scale;
     for (const double channel : color)
         if (scale > 1.0 && channel < luminance)
-            scale = std::min(scale, luminance / std::max(luminance - channel, 1.0e-6));
+            bounded = std::min(bounded, luminance / std::max(luminance - channel, 1.0e-6));
     for (auto &channel : color)
-        channel = luminance + (channel - luminance) * scale;
+    {
+        const double deepened = film > 0.0 ? largest * std::pow(channel / largest, scale) : 0.0;
+        channel = std::lerp(luminance + (channel - luminance) * bounded, deepened, film);
+    }
 }
 
 // Density, then with Preserve Luminance the input's luminance back.
@@ -174,6 +181,7 @@ ImageControlChain CombinedImageControlChain()
     chain.contrastSlope = LaneValue(std::exp2(0.2));
     chain.saturation = 1.25;
     chain.shadowSaturation = 1.5;
+    chain.filmSaturation = 0.25;
     chain.densityExponent = 1.5;
     chain.splitTonePivot = LaneValue(0.18 * std::exp2(0.4));
     chain.splitToneSmoothness = 0.5;

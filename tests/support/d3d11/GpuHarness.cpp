@@ -391,6 +391,7 @@ void SetImageControlLanes(ToneMapConstants& settings, const ImageControlChain& c
             static_cast<float>(value[2]), 0.0F};
     };
     settings.colorAdaptationRow0 = lane(chain.colorAdaptation[0]);
+    settings.colorAdaptationRow0.alpha = static_cast<float>(chain.filmSaturation);
     settings.colorAdaptationRow1 = lane(chain.colorAdaptation[1]);
     settings.colorAdaptationRow2 = lane(chain.colorAdaptation[2]);
     settings.colorBalanceSlope = lane(chain.slope);

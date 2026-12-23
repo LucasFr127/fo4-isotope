@@ -52,6 +52,8 @@ struct alignas(16) OperatorConstants
     float saturationScale{1.0F};
     std::uint32_t liveSettingsReserved{}; // Developer exposure lock in diagnostic copy only.
     float blacksStrength{};
+    // xyz are White Balance's matrix, by rows. The first w lane carries Film Saturation, 0 to
+    // 1; the others are padding.
     std::array<float, 4> colorAdaptationRow0{1.0F, 0.0F, 0.0F, 0.0F};
     std::array<float, 4> colorAdaptationRow1{0.0F, 1.0F, 0.0F, 0.0F};
     std::array<float, 4> colorAdaptationRow2{0.0F, 0.0F, 1.0F, 0.0F};
@@ -210,9 +212,10 @@ inline constexpr std::uint32_t kColorAdaptationControl = 128U;
 inline constexpr std::uint32_t kAllImageControls = 255U;
 
 // The image controls at their neutral values. Blacks has no bit: a pixel tests it alone.
-// The Contrast Midpoint, the Saturation method, Density Range, the Split Tone pivot and
-// Smoothness, both Preserve Luminance switches and Preserve Color only shape another control,
-// so they are left out. Color Balance's slope carries Shadow Saturation in its spare lane.
+// The Contrast Midpoint, the Saturation method, Film Saturation, Density Range, the Split Tone
+// pivot and Smoothness, both Preserve Luminance switches and Preserve Color only shape another
+// control, so they are left out. Color Balance's slope carries Shadow Saturation in its spare
+// lane.
 [[nodiscard]] inline std::uint32_t NeutralImageControls(const OperatorConstants& settings) noexcept
 {
     using Lanes = OperatorConstants;
@@ -236,7 +239,7 @@ inline constexpr std::uint32_t kAllImageControls = 255U;
                 settings.colorBalanceSlope[3] == neutral.colorBalanceSlope[3]},
         std::pair{kSplitToneControl, sameRgb(&Lanes::splitToneShadowGain, &Lanes::splitToneHighlightGain)},
         std::pair{kColorAdaptationControl,
-            same(&Lanes::colorAdaptationRow0, &Lanes::colorAdaptationRow1, &Lanes::colorAdaptationRow2)}};
+            sameRgb(&Lanes::colorAdaptationRow0, &Lanes::colorAdaptationRow1, &Lanes::colorAdaptationRow2)}};
     std::uint32_t bits{};
     for (const auto& [control, unchanged] : controls) bits |= unchanged ? control : 0U;
     return bits;

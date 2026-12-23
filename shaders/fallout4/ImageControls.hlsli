@@ -116,7 +116,7 @@ float3 Fo4HdrApplyColorAdaptation(float3 color)
     color = Fo4HdrScaleLuminance(color, 1.0f);
 #endif
     return clamp(float3(
-        dot(Fo4HdrColorAdaptationRow0.xyz, color),
+        dot(Fo4HdrColorAdaptationRow0, color),
         dot(Fo4HdrColorAdaptationRow1.xyz, color),
         dot(Fo4HdrColorAdaptationRow2.xyz, color)), 0.0f, kFo4HdrMaximumFiniteFp16);
 }
@@ -346,6 +346,13 @@ float Fo4HdrColorBoostFactor(float3 color)
     return 1.0f + Fo4HdrColorBoost * (1.0f - saturation);
 }
 
+// Film dye's law: each channel's share of the largest, which must be above zero, raised to
+// a power.
+float3 Fo4HdrDeepen(float3 color, float largest, float exponent)
+{
+    return largest * pow(max(color / largest, 0.0f), exponent);
+}
+
 // Saturation, Highlight Saturation, Shadow Saturation and Color Boost make one scale;
 // the Saturation method applies it.
 float3 Fo4HdrApplySaturation(float3 color)
@@ -369,6 +376,11 @@ float3 Fo4HdrApplySaturation(float3 color)
         result = Fo4HdrLuminanceSaturation(color, luminance, scale);
     else if (scale != 1.0f)
         result = Fo4HdrPerceptualSaturation(color, scale);
+    // Film Saturation blends in the color film gives with the scale as its added dye, which
+    // darkens as it deepens. Below 1 the same power would brighten a color instead, so a
+    // reduction keeps the method's.
+    [branch] if (Fo4HdrFilmSaturation != 0.0f && scale > 1.0f && largest > 0.0f)
+        result = lerp(result, Fo4HdrDeepen(color, largest, scale), Fo4HdrFilmSaturation);
     return result;
 }
 
@@ -379,8 +391,8 @@ float Fo4HdrBrightMask(float luminance, float pivot)
     return smoothstep(-2.0f, 2.0f, log2(max(luminance / pivot, 1.0e-6f)));
 }
 
-// Density raises each channel's share of the largest to a power, as film dye
-// deepens a color; Density Range fades it out of the darks or the brights.
+// Density deepens a color as film dye does; Density Range fades it out of the darks or the
+// brights.
 float3 Fo4HdrApplyDensity(float3 color)
 {
     const float largest = max(color.r, max(color.g, color.b));
@@ -395,7 +407,7 @@ float3 Fo4HdrApplyDensity(float3 color)
             const float selected = Fo4HdrDensityRange > 0.0f ? brights : 1.0f - brights;
             exponent = lerp(1.0f, exponent, lerp(1.0f, selected, abs(Fo4HdrDensityRange)));
         }
-        result = largest * pow(max(color / largest, 0.0f), exponent);
+        result = Fo4HdrDeepen(color, largest, exponent);
         // Preserve Luminance gives the deepened color its input's luminance back, as
         // RenoDX's correct::Luminance() does. The largest channel keeps its value, so
         // the deepened luminance stays above zero.

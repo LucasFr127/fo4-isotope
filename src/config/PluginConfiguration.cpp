@@ -71,6 +71,7 @@ enum class SettingField : std::size_t
     tint,
     saturationMethod,
     colorBoost,
+    filmSaturation,
     density,
     densityRange,
     densityPreserveLuminance,
@@ -691,6 +692,7 @@ constexpr SettingKey kSettingKeys[]{
     {"Image", "Tint", SettingField::tint, SettingProfile::shared},
     {"Image", "SaturationMethod", SettingField::saturationMethod, SettingProfile::shared},
     {"Image", "ColorBoost", SettingField::colorBoost, SettingProfile::shared},
+    {"Image", "FilmSaturation", SettingField::filmSaturation, SettingProfile::shared},
     {"Image", "Density", SettingField::density, SettingProfile::shared},
     {"Image", "DensityRange", SettingField::densityRange, SettingProfile::shared},
     {"Image", "DensityPreserveLuminance", SettingField::densityPreserveLuminance,
@@ -1068,6 +1070,7 @@ struct ProfileField { SettingField key; double HdrSettings::* value; };
 constexpr ProfileField kProfileFields[]{
     {SettingField::lightTemperature, &HdrSettings::lightTemperatureKelvin},
     {SettingField::lightTint, &HdrSettings::lightTint},
+    {SettingField::filmSaturation, &HdrSettings::filmSaturationPercent},
     {SettingField::vanillaColorGradingLuminance, &HdrSettings::vanillaColorGradingLuminancePercent},
     {SettingField::vanillaColorGradingColor, &HdrSettings::vanillaColorGradingColorPercent},
     {SettingField::fallbackGradeLuminance, &HdrSettings::fallbackGradeLuminancePercent},
@@ -1089,8 +1092,8 @@ constexpr ColorProcessingField kColorProcessingFields[]{
     {SettingField::gamutExpansion, &ColorProcessingSettings::gamutExpansionPercent},
 };
 
-// The Colors page's light, saturations, Color Boost, Density, Split Tone and Color Balance,
-// Local Tone Mapping's and Color Processing's sliders, and the [Effects] section's.
+// The Colors page's light, saturations, Color Boost, Film Saturation, Density, Split Tone and
+// Color Balance, Local Tone Mapping's and Color Processing's sliders, and the [Effects] section's.
 [[nodiscard]] double* ColorNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
     auto& split = configuration.splitTone;
@@ -1366,6 +1369,7 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::highlightSaturation, {kMinimumSaturationPercent, kMaximumSaturationPercent}},
     {SettingField::shadowSaturation, {kMinimumSaturationPercent, kMaximumSaturationPercent}},
     {SettingField::colorBoost, {kMinimumColorPercent, kMaximumColorPercent}},
+    {SettingField::filmSaturation, {kMinimumColorPercent, kMaximumColorPercent}},
     {SettingField::density, {kMinimumColorPercent, kMaximumColorPercent}},
     {SettingField::splitToneShadowHue, {0.0, kMaximumHueDegrees}},
     {SettingField::splitToneShadowStrength, {kMinimumColorPercent, kMaximumColorPercent}},
