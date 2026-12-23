@@ -220,7 +220,7 @@ struct ToneMapConstants
     float saturation{1.0F};
     std::uint32_t liveSettingsReserved{};
     float blacksStrength{};
-    // The first alpha carries Film Saturation, 0 to 1.
+    // The first alpha carries Film Saturation and the second Neon Lights, 0 to 1.
     Float4 colorAdaptationRow0{1.0F, 0.0F, 0.0F, 0.0F};
     Float4 colorAdaptationRow1{0.0F, 1.0F, 0.0F, 0.0F};
     Float4 colorAdaptationRow2{0.0F, 0.0F, 1.0F, 0.0F};

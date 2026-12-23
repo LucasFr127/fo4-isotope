@@ -7,6 +7,11 @@
 // Upstream: clshortfuse/renodx@9ac0ad2f0e4a7a28fcdd0c0ece912b5ac4772e27/src/games/fallout4/12_luts_0x80802E60.ps_5_0.hlsl
 // Retains the origin and notices of the containing creative-grade adaptation.
 // Modification: extract its project-authored image controls for both grade methods.
+// Upstream: the same commit's src/shaders/colorcorrect.hlsl HueOKLab() and src/shaders/tonemap.hlsl
+// ExponentialRollOff(). Modification: Neon Lights turns only colors above diffuse white, by
+// their brightness and saturation and less the more green leads, toward the hue of a roll-off
+// from 1 to 4 of the color scaled to at most 32, brings the result into BT.709 by mixing in the
+// gray of its luminance in place of the AP1 clamp, and dims it.
 // Upstream: clshortfuse/renodx@9ac0ad2f0e4a7a28fcdd0c0ece912b5ac4772e27/src/shaders/color/oklab.hlsl
 // and src/shaders/colorgrade.hlsl Saturation(). Modification: in place of RenoDX's
 // AP1 clamp, a Perceptual boost is clipped into BT.709 at constant Oklab lightness
@@ -43,7 +48,8 @@ static const uint kFo4HdrDensityControl = 16u;
 static const uint kFo4HdrSaturationControl = 32u;
 static const uint kFo4HdrSplitToneControl = 64u;
 static const uint kFo4HdrColorAdaptationControl = 128u;
-static const uint kFo4HdrAllImageControls = 255u;
+static const uint kFo4HdrNeonLightsControl = 256u;
+static const uint kFo4HdrAllImageControls = 511u;
 // The Shadows mask in stops of luminance, from 0.18 / 16 to 0.18, the four-stop band of
 // RenoDX's Shadows(); as wide as the Highlights band, it keeps Shadows +100 rising at a
 // slope of at least 0.25.
@@ -117,7 +123,7 @@ float3 Fo4HdrApplyColorAdaptation(float3 color)
 #endif
     return clamp(float3(
         dot(Fo4HdrColorAdaptationRow0, color),
-        dot(Fo4HdrColorAdaptationRow1.xyz, color),
+        dot(Fo4HdrColorAdaptationRow1, color),
         dot(Fo4HdrColorAdaptationRow2.xyz, color)), 0.0f, kFo4HdrMaximumFiniteFp16);
 }
 
@@ -458,6 +464,50 @@ float3 Fo4HdrApplySplitTone(float3 color)
     return toned;
 }
 
+// Neon Lights turns a saturated color above diffuse white toward the hue a per-channel curve
+// gives it, yellow, cyan or magenta, at its own Oklab lightness and chroma. The largest channel
+// fades it in over Highlight Saturation's band. The curve is RenoDX's exponential roll-off,
+// from 1 toward 4. A tone mapper takes color out of a light the brighter it is, so the turned
+// color also dims, by at most half a stop on a pure one, which is little enough that a
+// brightening light never comes out darker.
+float3 Fo4HdrApplyNeonLights(float3 color)
+{
+    const float largest = max(color.r, max(color.g, color.b));
+    float3 result = color;
+    [branch] if (largest > 1.0f)
+    {
+        const float saturation = 1.0f - Fo4HdrSmallestChannel(color) / largest;
+        const float band = Fo4HdrNeonLights * smoothstep(1.0f, 4.0f, largest);
+        // BT.709 holds more color at its green than at the cyan and yellow beside it, so a green
+        // light that turned would fade sooner, for all its dimming.
+        const float greenLead = saturate((color.g - max(color.r, color.b)) / largest);
+        const float turn = band * smoothstep(0.3f, 0.9f, saturation) * (1.0f - greenLead);
+        [branch] if (turn > 0.0f)
+        {
+            const float3 lab = Fo4HdrOklabFromBt709(color);
+            // Far above 4 every channel rolls off to the same value and rounding takes the hue, so
+            // a brighter light turns toward the one it has at 32.
+            const float3 bounded = color * min(1.0f, 32.0f / largest);
+            const float3 rolled = bounded < 1.0f ? bounded : 4.0f - 3.0f * exp((1.0f - bounded) / 3.0f);
+            const float2 turned = lerp(lab.yz, Fo4HdrOklabFromBt709(rolled).yz, turn);
+            result = Fo4HdrBt709FromOklab(
+                float3(lab.x, turned * (length(lab.yz) / max(length(turned), 1.0e-6f))));
+            // The new hue can hold less chroma, so a channel below zero is mixed out with the
+            // gray of equal luminance. Ottosson's clip, which Perceptual uses, has two answers
+            // at BT.709's blue, one 15% short of the other, and rounding would pick either as a
+            // light brightens.
+            const float smallest = Fo4HdrSmallestChannel(result);
+            if (smallest < 0.0f)
+            {
+                const float luminance = dot(result, kBt709Luma);
+                result = max(lerp(luminance, result, luminance / (luminance - smallest)), 0.0f);
+            }
+        }
+        result *= exp2(-0.5f * band * saturation * saturation * largest / (largest + 1.0f));
+    }
+    return result;
+}
+
 float3 Fo4HdrApplyImageControls(float3 color)
 {
     float3 controlled = color;
@@ -485,6 +535,9 @@ float3 Fo4HdrApplyImageControls(float3 color)
             color = Fo4HdrApplySaturation(color);
         [branch] if (Fo4HdrImageControlChanged(kFo4HdrSplitToneControl))
             color = Fo4HdrApplySplitTone(color);
+        // After Highlight Saturation, which would otherwise fade the turned color.
+        [branch] if (Fo4HdrImageControlChanged(kFo4HdrNeonLightsControl))
+            color = Fo4HdrApplyNeonLights(color);
         controlled = Fo4HdrSanitizeImage(color);
     }
     return controlled;

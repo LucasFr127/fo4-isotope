@@ -207,6 +207,43 @@ void ApplyChainSplitTone(NativeGradeRgb &color, const ImageControlChain &chain)
         MultiplyChain(color, chain, tints);
 }
 
+// Neon Lights: above diffuse white a color's Oklab hue turns toward the one it has once each
+// channel rolls off from 1 toward 4, at its own lightness and chroma, mixed with the gray of
+// its luminance until no channel is below zero; then it dims by up to half a stop.
+void ApplyChainNeonLights(NativeGradeRgb &color, const ImageControlChain &chain)
+{
+    const double largest = std::max({color[0], color[1], color[2]});
+    if (!(largest > 0.0))
+        return;
+    const double saturation = 1.0 - std::min({color[0], color[1], color[2]}) / largest;
+    const double band = chain.neonLights * ChainSmoothStep(1.0, 4.0, largest);
+    const double greenLead = std::max((color[1] - std::max(color[0], color[2])) / largest, 0.0);
+    const double turn = band * ChainSmoothStep(0.3, 0.9, saturation) * (1.0 - greenLead);
+    if (turn > 0.0)
+    {
+        const auto lab = OklabFromBt709(color);
+        auto rolled = color;
+        for (auto &channel : rolled)
+        {
+            const double bounded = channel * std::min(1.0, 32.0 / largest);
+            channel = bounded < 1.0 ? bounded : 4.0 - 3.0 * std::exp((1.0 - bounded) / 3.0);
+        }
+        const auto goal = OklabFromBt709(rolled);
+        const double chroma = std::hypot(lab[1], lab[2]);
+        const double a = std::lerp(lab[1], goal[1], turn);
+        const double b = std::lerp(lab[2], goal[2], turn);
+        color = Bt709FromOklab({lab[0], a * chroma / std::hypot(a, b), b * chroma / std::hypot(a, b)});
+        const double luminance = ImageControlLuminance(color);
+        const double smallest = std::min({color[0], color[1], color[2]});
+        const double share = smallest < 0.0 ? luminance / (luminance - smallest) : 1.0;
+        for (auto &channel : color)
+            channel = std::lerp(luminance, channel, share);
+    }
+    for (auto &channel : color)
+        channel = std::max(channel, 0.0) *
+                  std::exp2(-0.5 * band * saturation * saturation * largest / (largest + 1.0));
+}
+
 // A setting as the shaders' float lane holds it.
 [[nodiscard]] double LaneValue(double value)
 {
@@ -238,6 +275,7 @@ ImageControlChain CombinedImageControlChain()
     chain.splitToneMidtoneGain = {1.125, 1.0, 0.75};
     chain.splitToneHighlightGain = {0.9375, 1.0, 1.125};
     chain.splitToneReach = {0.5, 3.0, 1.25};
+    chain.neonLights = 0.75;
     return chain;
 }
 
@@ -249,6 +287,7 @@ NativeGradeRgb ApplyImageControlChain(NativeGradeRgb color, const ImageControlCh
     ApplyChainDensity(color, chain);
     ApplyChainSaturation(color, chain);
     ApplyChainSplitTone(color, chain);
+    ApplyChainNeonLights(color, chain);
     ContainChain(color);
     return color;
 }

@@ -424,6 +424,7 @@ void DeriveColorControls(const HdrSettings& settings, HdrSettingsMath& result) n
     result.saturationMethod = settings.saturationMethod;
     result.colorBoost = settings.colorBoostPercent / 100.0;
     result.filmSaturation = settings.filmSaturationPercent / 100.0;
+    result.neonLights = settings.neonLightsPercent / 100.0;
     result.densityExponent = 1.0 + settings.densityPercent / 100.0;
     result.densityRange = settings.densityRange / 100.0;
     result.densityPreserveLuminance = settings.densityPreserveLuminance;
@@ -967,6 +968,8 @@ HdrSettingsValidationError ValidateHdrColors(const HdrSettings& settings) noexce
             HdrSettingsValidationError::colorBoostOutOfRange},
         {&HdrSettings::filmSaturationPercent, kMinimumColorPercent, kMaximumColorPercent,
             HdrSettingsValidationError::filmSaturationOutOfRange},
+        {&HdrSettings::neonLightsPercent, kMinimumColorPercent, kMaximumColorPercent,
+            HdrSettingsValidationError::neonLightsOutOfRange},
         {&HdrSettings::densityPercent, kMinimumColorPercent, kMaximumColorPercent,
             HdrSettingsValidationError::densityOutOfRange},
         {&HdrSettings::densityRange, kMinimumImageAdjustment, kMaximumImageAdjustment,
@@ -1100,7 +1103,8 @@ bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
         settings.shadows == 0.0, settings.saturationPercent == 100.0,
         settings.highlightSaturationPercent == 100.0, settings.shadowSaturationPercent == 100.0,
         LightNeutral(settings), settings.temperature == 0.0, settings.tint == 0.0,
-        settings.colorBoostPercent == 0.0, settings.densityPercent == 0.0,
+        settings.colorBoostPercent == 0.0, settings.neonLightsPercent == 0.0,
+        settings.densityPercent == 0.0,
         SplitToneNeutral(settings.splitTone),
         settings.colorBalance == HdrSettings{}.colorBalance,
         !IsPerHueEffective(settings.perHue), !LocalToneMappingActive(settings.localToneMapping)};

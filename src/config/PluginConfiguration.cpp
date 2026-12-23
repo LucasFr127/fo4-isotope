@@ -72,6 +72,7 @@ enum class SettingField : std::size_t
     saturationMethod,
     colorBoost,
     filmSaturation,
+    neonLights,
     density,
     densityRange,
     densityPreserveLuminance,
@@ -700,6 +701,7 @@ constexpr SettingKey kSettingKeys[]{
     {"Image", "SaturationMethod", SettingField::saturationMethod, SettingProfile::shared},
     {"Image", "ColorBoost", SettingField::colorBoost, SettingProfile::shared},
     {"Image", "FilmSaturation", SettingField::filmSaturation, SettingProfile::shared},
+    {"Image", "NeonLights", SettingField::neonLights, SettingProfile::shared},
     {"Image", "Density", SettingField::density, SettingProfile::shared},
     {"Image", "DensityRange", SettingField::densityRange, SettingProfile::shared},
     {"Image", "DensityPreserveLuminance", SettingField::densityPreserveLuminance,
@@ -1089,6 +1091,7 @@ constexpr ProfileField kProfileFields[]{
     {SettingField::lightTemperature, &HdrSettings::lightTemperatureKelvin},
     {SettingField::lightTint, &HdrSettings::lightTint},
     {SettingField::filmSaturation, &HdrSettings::filmSaturationPercent},
+    {SettingField::neonLights, &HdrSettings::neonLightsPercent},
     {SettingField::vanillaColorGradingLuminance, &HdrSettings::vanillaColorGradingLuminancePercent},
     {SettingField::vanillaColorGradingColor, &HdrSettings::vanillaColorGradingColorPercent},
     {SettingField::fallbackGradeLuminance, &HdrSettings::fallbackGradeLuminancePercent},
@@ -1123,8 +1126,8 @@ constexpr SplitToneField kSplitToneFields[]{
     {SettingField::splitToneHighlightRange, 2, &SplitToneTintSettings::rangeEv},
 };
 
-// The Colors page's light, saturations, Color Boost, Film Saturation, Density, Split Tone and
-// Color Balance, Local Tone Mapping's and Color Processing's sliders, and the [Effects] section's.
+// The Colors page's sliders, Local Tone Mapping's and Color Processing's, and the [Effects]
+// section's.
 [[nodiscard]] double* ColorNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
     auto& split = configuration.splitTone;
@@ -1400,6 +1403,7 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::shadowSaturation, {kMinimumSaturationPercent, kMaximumSaturationPercent}},
     {SettingField::colorBoost, {kMinimumColorPercent, kMaximumColorPercent}},
     {SettingField::filmSaturation, {kMinimumColorPercent, kMaximumColorPercent}},
+    {SettingField::neonLights, {kMinimumColorPercent, kMaximumColorPercent}},
     {SettingField::density, {kMinimumColorPercent, kMaximumColorPercent}},
     {SettingField::splitToneShadowHue, {0.0, kMaximumHueDegrees}},
     {SettingField::splitToneShadowStrength, {kMinimumColorPercent, kMaximumColorPercent}},

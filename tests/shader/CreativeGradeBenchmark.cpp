@@ -112,7 +112,8 @@ void AddPerHue(ToneMapConstants& settings)
 // Every image control on at once, with Perceptual saturation, the heaviest method,
 // Contrast per channel after the range contrasts, and Split Tone's and Density's
 // Preserve Luminance in the last lanes of the highlight gain and Power. Slope's last
-// lane holds Shadow Saturation at 125%, and the first adaptation row's Film Saturation at 50%.
+// lane holds Shadow Saturation at 125%, and the first two adaptation rows' Film Saturation
+// and Neon Lights at 50%.
 [[nodiscard]] ToneMapConstants AllControlsConstants()
 {
     auto settings = DefaultGradeConstants();
@@ -137,6 +138,7 @@ void AddPerHue(ToneMapConstants& settings)
     settings.splitToneMidtoneGain = {1.1F, 0.98F, 0.9F, 0.0F};
     settings.splitToneFades = {0.75F, 0.3F, 0.75F, 0.25F};
     settings.colorAdaptationRow0 = {1.02F, -0.01F, -0.01F, 0.5F};
+    settings.colorAdaptationRow1 = {0.0F, 1.0F, 0.0F, 0.5F};
     settings.colorAdaptationRow2 = {-0.01F, -0.01F, 0.98F, 0.0F};
     AddPerHue(settings);
     return settings;

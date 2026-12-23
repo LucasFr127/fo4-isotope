@@ -38,6 +38,7 @@ void CheckColorControlsMath()
     colors.saturationMethod = SaturationMethod::perceptual;
     colors.colorBoostPercent = 40.0;
     colors.filmSaturationPercent = 30.0;
+    colors.neonLightsPercent = 20.0;
     colors.densityPercent = 100.0;
     colors.densityRange = -50.0;
     colors.densityPreserveLuminance = true;
@@ -46,7 +47,8 @@ void CheckColorControlsMath()
     colors.colorBalance[1] = {0.02, 1.5, 0.75};
     const auto math = DeriveHdrSettingsMath(colors);
     FO4HDR_CHECK(math.saturationMethod == SaturationMethod::perceptual);
-    FO4HDR_CHECK(math.colorBoost == 0.4 && math.filmSaturation == 0.3 && math.densityExponent == 2.0);
+    FO4HDR_CHECK(math.colorBoost == 0.4 && math.filmSaturation == 0.3 && math.neonLights == 0.2);
+    FO4HDR_CHECK(math.densityExponent == 2.0);
     FO4HDR_CHECK(math.densityRange == -0.5 && math.densityPreserveLuminance);
     FO4HDR_CHECK(math.splitTonePivot == 0.36);
     FO4HDR_CHECK(test::Approx(math.splitToneFades[3], 0.25 / std::sqrt(2.0), 1.0e-12));
@@ -159,6 +161,7 @@ void CheckColorControlsValidation()
              Case{[](HdrSettings& s) {
                  s.filmSaturationPercent = std::numeric_limits<double>::quiet_NaN();
              }, Error::filmSaturationOutOfRange},
+             Case{[](HdrSettings& s) { s.neonLightsPercent = -0.01; }, Error::neonLightsOutOfRange},
              Case{[](HdrSettings& s) { s.densityPercent = -0.01; }, Error::densityOutOfRange},
              Case{[](HdrSettings& s) { s.densityRange = 100.01; }, Error::densityRangeOutOfRange},
              Case{[](HdrSettings& s) { s.splitTone.tints[0].hueDegrees = 360.01; },
@@ -189,22 +192,28 @@ void CheckColorControlsValidation()
     }
 }
 
-// Each profile keeps its own Film Saturation, which alone changes nothing: it only shapes a
-// raise in saturation, so the SDR pass keeps the game's shader.
-void CheckFilmSaturationConfiguration()
+// Each profile keeps its own Film Saturation and Neon Lights. Film Saturation alone changes
+// nothing: it only shapes a raise in saturation, so the SDR pass keeps the game's shader.
+void CheckSaturationConfiguration()
 {
-    const auto parsed = ParseWith("[Image]\nFilmSaturation=35\n[SdrImage]\nFilmSaturation=101\n");
-    FO4HDR_CHECK(parsed.value.filmSaturationPercent == 35.0);
+    const auto parsed = ParseWith("[Image]\nFilmSaturation=35\nNeonLights=-1\n"
+        "[SdrImage]\nFilmSaturation=101\nNeonLights=45\n");
+    FO4HDR_CHECK(parsed.value.filmSaturationPercent == 35.0 && parsed.value.neonLightsPercent == 0.0);
     FO4HDR_CHECK(parsed.value.sdrSettings.filmSaturationPercent == 100.0);
-    FO4HDR_CHECK(RepairCount(parsed, ConfigurationRepairKind::clamped) == 1);
+    FO4HDR_CHECK(parsed.value.sdrSettings.neonLightsPercent == 45.0);
+    FO4HDR_CHECK(RepairCount(parsed, ConfigurationRepairKind::clamped) == 2);
     FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "Image"), "FilmSaturation=35"));
     FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "SdrImage"), "FilmSaturation=100"));
+    FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "SdrImage"), "NeonLights=45"));
     auto sdr = DefaultSdrSettings();
     sdr.productionAlgorithm = ProductionToneMapperAlgorithm::native;
     sdr.localToneMapping.enabled = false;
     sdr.filmSaturationPercent = 100.0;
     FO4HDR_CHECK(SdrSceneControlsNeutral(sdr));
     sdr.saturationPercent = 101.0;
+    FO4HDR_CHECK(!SdrSceneControlsNeutral(sdr));
+    sdr.saturationPercent = 100.0;
+    sdr.neonLightsPercent = 1.0;
     FO4HDR_CHECK(!SdrSceneControlsNeutral(sdr));
 }
 
@@ -249,7 +258,7 @@ void TestColorControls()
     CheckColorizeGains();
     CheckSplitToneConfiguration();
     CheckColorControlsValidation();
-    CheckFilmSaturationConfiguration();
+    CheckSaturationConfiguration();
 }
 
 }  // namespace fo4hdr::tests

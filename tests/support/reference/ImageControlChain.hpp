@@ -7,7 +7,8 @@
 namespace fo4hdr::tests::gpu {
 
 // White Balance, Color Balance, the range contrasts and Contrast, Density, Saturation and
-// Shadow Saturation by luminance and Split Tone, with the controls left out at their defaults.
+// Shadow Saturation by luminance, Split Tone and Neon Lights, with the controls left out at
+// their defaults.
 struct ImageControlChain
 {
     // White Balance's matrix, by rows.
@@ -38,6 +39,7 @@ struct ImageControlChain
     // Stops the shadow edge moves up, the midtone tint ends from the pivot and the highlight
     // edge moves down.
     std::array<double, 3> splitToneReach{0, 2, 0};
+    double neonLights{};
 };
 
 // Every step of the chain away from neutral, at values the shaders' float lanes hold

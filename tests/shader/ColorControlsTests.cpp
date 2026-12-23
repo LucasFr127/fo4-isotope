@@ -241,26 +241,6 @@ void CheckChannelContrast(const ColorTarget& target)
     }
 }
 
-[[nodiscard]] NativeGradeRgb Multiply(const std::array<double, 9>& matrix,
-    const NativeGradeRgb& value)
-{
-    return {matrix[0] * value[0] + matrix[1] * value[1] + matrix[2] * value[2],
-        matrix[3] * value[0] + matrix[4] * value[1] + matrix[5] * value[2],
-        matrix[6] * value[0] + matrix[7] * value[1] + matrix[8] * value[2]};
-}
-
-// Oklab from linear BT.709 with Bjorn Ottosson's matrices, in double.
-[[nodiscard]] NativeGradeRgb OklabFromBt709(const NativeGradeRgb& rgb)
-{
-    constexpr std::array<double, 9> toLms{0.4122214708, 0.5363325363, 0.0514459929,
-        0.2119034982, 0.6806995451, 0.1073969566, 0.0883024619, 0.2817188376, 0.6299787005};
-    constexpr std::array<double, 9> toLab{0.2104542553, 0.7936177850, -0.0040720468,
-        1.9779984951, -2.4285922050, 0.4505937099, 0.0259040371, 0.7827717662, -0.8086757660};
-    auto lms = Multiply(toLms, rgb);
-    for (auto& value : lms) value = std::cbrt(value);
-    return Multiply(toLab, lms);
-}
-
 constexpr std::array<Float4, kWidth> kSaturationInputs{{
     {0.5F, 0.25F, 0.125F, 1}, {0.125F, 0.3125F, 0.1875F, 1}, {0.1875F, 0.1875F, 0.5F, 1},
     {1, 0.75F, 0.625F, 1}, {0.0625F, 0.046875F, 0.03125F, 1}, {4, 3, 2, 1},
@@ -362,18 +342,6 @@ void CheckShapingAloneIsExact(const ColorTarget& target)
     const auto row = RenderColorRow(target, kCdlInputs, settings);
     for (std::size_t i = 0; i < kWidth; ++i)
         FO4HDR_WARP_CHECK(row.actual[i] == row.source[i]);
-}
-
-// Linear BT.709 from Oklab with Bjorn Ottosson's inverse matrices, in double.
-[[nodiscard]] NativeGradeRgb Bt709FromOklab(const NativeGradeRgb& lab)
-{
-    constexpr std::array<double, 9> toLms{1.0, 0.3963377774, 0.2158037573,
-        1.0, -0.1055613458, -0.0638541728, 1.0, -0.0894841775, -1.2914855480};
-    constexpr std::array<double, 9> toRgb{4.0767416621, -3.3077115913, 0.2309699292,
-        -1.2684380046, 2.6097574011, -0.3413193965, -0.0041960863, -0.7034186147, 1.7076147010};
-    auto lms = Multiply(toLms, lab);
-    for (auto& value : lms) value = value * value * value;
-    return Multiply(toRgb, lms);
 }
 
 // The Oklab chroma Perceptual must reach: the request, or above 100% the largest
@@ -554,8 +522,120 @@ void CheckFilmSaturation(const ColorTarget& target)
     }
 }
 
-// White Balance, Color Balance, the contrasts, Density, Saturation and Split Tone together
-// match the double model of the shaders' order on each grade pass.
+// Eight quarter-stop steps of one color's luminance, the first at 2^(first/4).
+[[nodiscard]] std::array<Float4, kWidth> LuminanceRampRow(const NativeGradeRgb& color, int first)
+{
+    std::array<Float4, kWidth> pixels{};
+    for (std::size_t i = 0; i < kWidth; ++i)
+    {
+        const double scale = std::exp2(static_cast<double>(first + static_cast<int>(i)) / 4.0) /
+            ImageControlLuminance(color);
+        pixels[i] = {static_cast<float>(color[0] * scale), static_cast<float>(color[1] * scale),
+            static_cast<float>(color[2] * scale), 1.0F};
+    }
+    return pixels;
+}
+
+// A color brightening from luminance 1/32 to about 27 never comes out darker. The range
+// takes even pure blue across Highlight Saturation's band, which its blue channel
+// spans between luminance 0.07 and 0.29.
+void CheckRampNeverFalls(const ColorTarget& target, const ToneMapConstants& settings,
+    const NativeGradeRgb& color)
+{
+    double highest = 0.0;
+    for (int first = -20; first < 16; first += static_cast<int>(kWidth))
+    {
+        const auto row = RenderColorRow(target, LuminanceRampRow(color, first), settings);
+        for (std::size_t i = 0; i < kWidth; ++i)
+        {
+            const double luminance = ImageControlLuminance(row.actual[i]);
+            const bool rising = luminance >= highest * (1.0 - 1.0e-6);
+            if (!rising)
+                std::cerr << "Color controls ramp falls: input="
+                          << ImageControlLuminance(row.source[i]) << " output=" << luminance
+                          << " highest=" << highest << '\n';
+            FO4HDR_WARP_CHECK(rising);
+            highest = std::max(highest, luminance);
+        }
+    }
+}
+
+// Neon Lights leaves every color at or below diffuse white and every gray exactly alone.
+// Brighter lights match the double model within 0.05% of their largest channel and turn toward
+// yellow, cyan or magenta. They include a pale green one, which turns less, and two whose every
+// channel the roll-off flattens to the same value, one of them at FP16's largest.
+void CheckNeonLights(const ColorTarget& target)
+{
+    constexpr std::array<Float4, kWidth> untouched{{
+        {1, 0, 0, 1}, {1, 0.5F, 0, 1}, {0, 0.25F, 1, 1}, {0.5F, 0.125F, 0.0625F, 1}, {1, 1, 1, 1},
+        {4, 4, 4, 1}, {512, 512, 512, 1}, {0, 0, 0, 1}}};
+    constexpr std::array<Float4, kWidth> lights{{
+        {8, 2.75F, 0.375F, 1}, {0.375F, 3.25F, 8, 1}, {3.5F, 0.625F, 8, 1}, {600, 48, 48, 1},
+        {2, 0.25F, 0.125F, 1}, {2.5F, 8, 3.5F, 1}, {0, 0, 32, 1}, {65504, 20000, 6000, 1}}};
+    auto settings = ImageOnlySettings();
+    settings.colorAdaptationRow1.alpha = 1.0F;
+    const auto same = RenderColorRow(target, untouched, settings);
+    FO4HDR_WARP_CHECK(same.actual == same.source);
+    for (const double strength : {0.5, 1.0})
+    {
+        ImageControlChain chain{};
+        chain.neonLights = strength;
+        settings.colorAdaptationRow1.alpha = static_cast<float>(strength);
+        const auto row = RenderColorRow(target, lights, settings);
+        for (std::size_t i = 0; i < kWidth; ++i)
+        {
+            const auto expected = ApplyImageControlChain(row.source[i], chain);
+            const double largest = *std::ranges::max_element(expected);
+            for (std::size_t channel = 0; channel < 3; ++channel)
+            {
+                const double error = std::abs(row.actual[i][channel] - expected[channel]);
+                if (error > 5.0e-4 * largest)
+                    std::cerr << "Neon Lights: pixel=" << i << " channel=" << channel << " expected="
+                              << expected[channel] << " actual=" << row.actual[i][channel] << '\n';
+                FO4HDR_WARP_CHECK(error <= 5.0e-4 * largest && row.actual[i][channel] >= 0.0);
+            }
+        }
+        // The middle channel's share of the largest grows: orange to yellow, azure to cyan and
+        // violet to magenta.
+        const auto share = [](const NativeGradeRgb& color, std::size_t middle, std::size_t top) {
+            return color[middle] / color[top];
+        };
+        for (const auto& [pixel, middle, top] :
+            {std::array<std::size_t, 3>{0, 1, 0}, {1, 1, 2}, {2, 0, 2}})
+            FO4HDR_WARP_CHECK(share(row.actual[pixel], middle, top) > 1.1 * share(row.source[pixel], middle, top));
+    }
+}
+
+// Neon Lights lets a green light keep its color, the Oklab chroma for its lightness, where a
+// turn toward cyan or yellow would cost it up to a third.
+void CheckNeonLightsKeepsGreen(const ColorTarget& target)
+{
+    constexpr std::array<Float4, kWidth> greens{{{0.25F, 4, 0.5F, 1}, {0.5F, 8, 1, 1}, {2, 16, 1, 1},
+        {0.5F, 32, 4, 1}, {4, 32, 0.5F, 1}, {8, 64, 8, 1}, {1, 128, 16, 1}, {512, 8192, 1024, 1}}};
+    auto settings = ImageOnlySettings();
+    settings.colorAdaptationRow1.alpha = 1.0F;
+    const auto row = RenderColorRow(target, greens, settings);
+    const auto vividness = [](const NativeGradeRgb& color) {
+        const auto lab = OklabFromBt709(color);
+        return std::hypot(lab[1], lab[2]) / lab[0];
+    };
+    for (std::size_t i = 0; i < kWidth; ++i)
+        FO4HDR_WARP_CHECK(vividness(row.actual[i]) > 0.95 * vividness(row.source[i]));
+}
+
+// A light brightening through Neon Lights' band never comes out darker, blue and the near
+// blues included, where one lightness and hue have two chromas on BT.709's edge.
+void CheckNeonLightsRises(const ColorTarget& target)
+{
+    auto settings = ImageOnlySettings();
+    settings.colorAdaptationRow1.alpha = 1.0F;
+    constexpr std::array<NativeGradeRgb, 8> colors{{{1, 0, 0}, {1, 0.35, 0.05}, {0.05, 0.4, 1},
+        {0.05, 1, 0.12}, {0, 0, 1}, {0.0078125, 0, 1}, {0, 0.0078125, 1}, {0.015625, 0.03125, 1}}};
+    for (const auto& color : colors) CheckRampNeverFalls(target, settings, color);
+}
+
+// White Balance, Color Balance, the contrasts, Density, Saturation, Split Tone and Neon Lights
+// together match the double model of the shaders' order on each grade pass.
 void CheckCombinedOrder(const ColorTarget& target, std::string_view pass)
 {
     constexpr std::array<Float4, kWidth> inputs{{
@@ -610,44 +690,6 @@ void CheckSwitchedChains(const ColorTarget& target, std::string_view pass)
         for (std::size_t i = 0; i < kWidth; ++i)
             CheckPixelNear({pass, i}, row.actual[i],
                 ApplyImageControlChain(row.source[i], chain), 5.0e-5);
-    }
-}
-
-// Eight quarter-stop steps of one color's luminance, the first at 2^(first/4).
-[[nodiscard]] std::array<Float4, kWidth> LuminanceRampRow(const NativeGradeRgb& color, int first)
-{
-    std::array<Float4, kWidth> pixels{};
-    for (std::size_t i = 0; i < kWidth; ++i)
-    {
-        const double scale = std::exp2(static_cast<double>(first + static_cast<int>(i)) / 4.0) /
-            ImageControlLuminance(color);
-        pixels[i] = {static_cast<float>(color[0] * scale), static_cast<float>(color[1] * scale),
-            static_cast<float>(color[2] * scale), 1.0F};
-    }
-    return pixels;
-}
-
-// A color brightening from luminance 1/32 to about 27 never comes out darker. The range
-// takes even pure blue across Highlight Saturation's band, which its blue channel
-// spans between luminance 0.07 and 0.29.
-void CheckRampNeverFalls(const ColorTarget& target, const ToneMapConstants& settings,
-    const NativeGradeRgb& color)
-{
-    double highest = 0.0;
-    for (int first = -20; first < 16; first += static_cast<int>(kWidth))
-    {
-        const auto row = RenderColorRow(target, LuminanceRampRow(color, first), settings);
-        for (std::size_t i = 0; i < kWidth; ++i)
-        {
-            const double luminance = ImageControlLuminance(row.actual[i]);
-            const bool rising = luminance >= highest * (1.0 - 1.0e-6);
-            if (!rising)
-                std::cerr << "Color controls ramp falls: input="
-                          << ImageControlLuminance(row.source[i]) << " output=" << luminance
-                          << " highest=" << highest << '\n';
-            FO4HDR_WARP_CHECK(rising);
-            highest = std::max(highest, luminance);
-        }
     }
 }
 
@@ -734,6 +776,7 @@ void CheckLargeValues(const ColorTarget& target)
     settings.densityExponent = 2.0F;
     settings.splitToneHighlightGain = {1.5F, 1, 0.5F, 0};
     settings.splitToneMidtoneGain = {0.5F, 1, 1.5F, 0};
+    settings.colorAdaptationRow1.alpha = 1.0F;
     const auto row = RenderColorRow(target, inputs, settings);
     for (std::size_t i = 0; i < kWidth; ++i)
     {
@@ -768,6 +811,7 @@ void CheckLargeValues(const ColorTarget& target)
     values.saturationMethod = SaturationMethod::perceptual;
     values.colorBoostPercent = 35.0;
     values.filmSaturationPercent = 40.0;
+    values.neonLightsPercent = 65.0;
     values.densityPercent = 45.0;
     values.densityRange = -60.0;
     values.densityPreserveLuminance = true;
@@ -794,7 +838,7 @@ void CheckLargeValues(const ColorTarget& target)
 }
 
 // Each scalar color lane and the value it must hold.
-[[nodiscard]] std::array<std::pair<float, double>, 28> ScalarLanes(
+[[nodiscard]] std::array<std::pair<float, double>, 29> ScalarLanes(
     const OperatorConstants& packed, const HdrSettingsMath& math, const PerHuePrepared& perHue)
 {
     return {{
@@ -817,6 +861,7 @@ void CheckLargeValues(const ColorTarget& target)
         {packed.perHuePlaneB[3], math.fallbackGradeColorRemoval},
         {packed.colorBoost, math.colorBoost},
         {packed.colorAdaptationRow0[3], math.filmSaturation},
+        {packed.colorAdaptationRow1[3], math.neonLights},
         {packed.densityExponent, math.densityExponent},
         {packed.densityRange, math.densityRange},
         {packed.splitTonePivot, math.splitTonePivot},
@@ -885,7 +930,7 @@ struct ControlChange
     void (*apply)(OperatorConstants&);
 };
 
-constexpr std::array<ControlChange, 19> kControlChanges{{
+constexpr std::array<ControlChange, 20> kControlChanges{{
     {kShadowsControl, [](OperatorConstants& values) { values.shadowsEv = 0.1F; }},
     {kHighlightsControl, [](OperatorConstants& values) { values.highlightsEv = 0.1F; }},
     {kContrastControl, [](OperatorConstants& values) { values.contrastSlope = 1.1F; }},
@@ -899,6 +944,7 @@ constexpr std::array<ControlChange, 19> kControlChanges{{
     {kColorAdaptationControl, [](OperatorConstants& values) { values.colorAdaptationRow1[1] = 0.9F; }},
     {kColorAdaptationControl, [](OperatorConstants& values) { values.colorAdaptationRow2[0] = 0.1F; }},
     {kDensityControl, [](OperatorConstants& values) { values.densityExponent = 1.1F; }},
+    {kNeonLightsControl, [](OperatorConstants& values) { values.colorAdaptationRow1[3] = 0.5F; }},
     {kSplitToneControl, [](OperatorConstants& values) { values.splitToneShadowGain[2] = 1.1F; }},
     {kSplitToneControl, [](OperatorConstants& values) { values.splitToneMidtoneGain[1] = 1.1F; }},
     {kSplitToneControl, [](OperatorConstants& values) { values.splitToneHighlightGain[0] = 1.1F; }},
@@ -1011,6 +1057,9 @@ void VerifyColorControls(Device& device, ID3D11VertexShader* vertexShader,
     CheckPerceptualEdgeReduction(target);
     CheckColorBoost(target);
     CheckPerceptualColorBoost(target);
+    CheckNeonLights(target);
+    CheckNeonLightsKeepsGreen(target);
+    CheckNeonLightsRises(target);
     CheckPerceptualShadowSaturation(target);
     CheckFilmSaturation(target);
     CheckDensity(target);

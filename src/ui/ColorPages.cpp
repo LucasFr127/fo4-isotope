@@ -119,7 +119,11 @@ constexpr std::array kSaturationControls{
     ImageControl{{"film-saturation", "Film Saturation",
         "How much added saturation also darkens a color, as film dye does. 0% follows Method "
         "alone."},
-        &HdrSettings::filmSaturationPercent, kColorPercent}};
+        &HdrSettings::filmSaturationPercent, kColorPercent},
+    ImageControl{{"neon-lights", "Neon Lights",
+        "Turns colors brighter than white toward yellow, cyan or magenta and dims them slightly, "
+        "so they keep their color longer. 0% removes it."},
+        &HdrSettings::neonLightsPercent, kColorPercent}};
 
 constexpr ImageControl kDensity{{"density", "Density",
     "Deepens and darkens saturated colors, as film dye does. Grays stay the same."},
