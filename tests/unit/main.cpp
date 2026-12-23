@@ -26,6 +26,7 @@ void RunHdrSettingsTests()
     TestWeatherGradeResponse();
     TestSettingsStatus();
     TestSettingsPages();
+    TestColorsPage();
     TestOutputPage();
     TestLibreDtLabSettingsPages();
     TestLocalToneMappingPage();

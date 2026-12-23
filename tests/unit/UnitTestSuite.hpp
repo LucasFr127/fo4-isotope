@@ -83,6 +83,7 @@ void TestSettingKeysOwnTheirValues();
 void TestRenamedSectionsLoad();
 void TestSettingsStatus();
 void TestSettingsPages();
+void TestColorsPage();
 void TestOutputPage();
 void TestLibreDtLabSettingsPages();
 void TestLocalToneMappingPage();

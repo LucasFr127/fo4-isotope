@@ -237,7 +237,7 @@ void AddHdrConversion(SettingsPageBuilder& page)
         std::span<const ChoiceEntry<ColorGradingCurve>>{kGradingCurves});
 }
 
-// One number column of a settings table: its id suffix, header, the hidden row's
+// One number column of a settings table: its id suffix, header, its cells'
 // description, the member it edits, its slider and its drag speed.
 template <class Row>
 struct TableColumn
@@ -250,7 +250,7 @@ struct TableColumn
     float dragSpeed;
 };
 
-// Rows that share one set of number columns, with a Reset per row.
+// Rows that share one set of number columns, with a Reset per row, at the top of a section.
 template <class Row, std::size_t Rows, std::size_t Columns>
 struct SettingsTable
 {
@@ -343,28 +343,6 @@ void AddPerHueSelection(SettingsPageBuilder& page)
             }).isEnabled = PerHueEnabled;
 }
 
-// The table edits its rows; these hidden rows let the header's Reset all and
-// Revert cover them like every other setting.
-template <class Row, std::size_t Rows, std::size_t Columns>
-void AddTableSettings(SettingsPageBuilder& page, const SettingsTable<Row, Rows, Columns>& table,
-    const char* icon)
-{
-    page.Group(table.section, table.label, icon);
-    for (std::size_t row = 0; row < Rows; ++row)
-        for (const auto& column : table.columns)
-        {
-            std::array<char, 32> id{};
-            std::snprintf(id.data(), id.size(), "%s-%s", table.rowIds[row], column.suffix);
-            page.Number({id.data(), column.label, column.description}, column.range,
-                [row, value = column.value, rows = table.rows](HdrSettings& settings) -> double& {
-                    return rows(settings)[row].*value;
-                }).isVisible = [] { return false; };
-        }
-}
-
-bool g_huesExpanded{true};
-bool g_colorBalanceExpanded{true};
-
 template <class Row, std::size_t Rows, std::size_t Columns>
 [[nodiscard]] bool DrawTableRow(const SettingsTable<Row, Rows, Columns>& table, std::size_t index,
     Row& row, const Row& defaults) noexcept
@@ -398,14 +376,6 @@ template <class Row, std::size_t Rows, std::size_t Columns>
     return changed;
 }
 
-// A table section's header glyph, open state and whether its rows take edits.
-struct TableView
-{
-    char32_t glyph;
-    bool& expanded;
-    bool enabled;
-};
-
 // The table's column headers and one row each; true when a row changed.
 template <class Row, std::size_t Rows, std::size_t Columns>
 [[nodiscard]] bool DrawTableRows(const SettingsTable<Row, Rows, Columns>& table,
@@ -433,26 +403,34 @@ template <class Row, std::size_t Rows, std::size_t Columns>
 // Every row in one table, so the rows compare at a glance.
 template <class Row, std::size_t Rows, std::size_t Columns>
 void DrawSettingsTable(const SettingsTable<Row, Rows, Columns>& table,
-    const std::array<Row, Rows>& defaults, TableView view) noexcept
+    const std::array<Row, Rows>& defaults, bool enabled) noexcept
 {
-    auto& client = *CurrentSettingsFrame().client;
-    auto& rows = table.rows(Draft());
-    // On a host panel like the page's other groups.
-    const dmui::ui::PanelScope panel{table.section};
-    if (!panel) return;
-    if (!DrawCategoryHeading({table.section, table.label, view.glyph}, view.expanded, Rows) ||
-        !view.expanded)
-        return;
-    // Like the other categories' Reset, it also restores a disabled table.
-    auto changed = DrawCategoryReset(table.section, rows != defaults);
-    if (changed) rows = defaults;
-    (void)dmui::DrawStyledText(client, table.note,
+    (void)dmui::DrawStyledText(*CurrentSettingsFrame().client, table.note,
         {.tone = dmui::TextTone::kMuted, .wrapped = true});
-    {
-        const dmui::DisabledScope off{!view.enabled};
-        changed |= DrawTableRows(table, rows, defaults);
-    }
-    if (changed) RequestSettingsCommit();
+    const dmui::DisabledScope off{!enabled};
+    if (DrawTableRows(table, table.rows(Draft()), defaults)) RequestSettingsCommit();
+}
+
+// Starts the table's section, with a setting per cell; the table edits them while enabled.
+template <class Row, std::size_t Rows, std::size_t Columns>
+void AddSettingsTable(SettingsPageBuilder& page, const SettingsTable<Row, Rows, Columns>& table,
+    const char* icon, bool (*enabled)() noexcept = [] () noexcept { return true; })
+{
+    page.Group(table.section, table.label, icon);
+    for (std::size_t row = 0; row < Rows; ++row)
+        for (const auto& column : table.columns)
+        {
+            std::array<char, 32> id{};
+            std::snprintf(id.data(), id.size(), "%s-%s", table.rowIds[row], column.suffix);
+            (void)page.Number({id.data(), column.label, column.description}, column.range,
+                [row, value = column.value, rows = table.rows](HdrSettings& settings) -> double& {
+                    return rows(settings)[row].*value;
+                });
+        }
+    auto defaults = page.Defaults();
+    page.Table(Rows, [&table, rows = table.rows(defaults), enabled] {
+        DrawSettingsTable(table, rows, enabled());
+    });
 }
 
 // Only a switch disables other rows. A slider never does, so the rows that shape
@@ -520,12 +498,7 @@ void BuildColorsPage(SettingsPageBuilder& page)
     AddImageControls(page, kSaturationControls);
     AddDensity(page);
     AddSplitTone(page);
-    AddTableSettings(page, kColorBalanceTable, "intersect-three");
-    const auto glyph = CurrentSettingsFrame().client->ResolveIconGlyph(
-        "Color Balance", "intersect-three").value_or(0);
-    page.DrawAfterRows([defaults = page.Defaults().colorBalance, glyph] {
-        DrawSettingsTable(kColorBalanceTable, defaults, {glyph, g_colorBalanceExpanded, true});
-    });
+    AddSettingsTable(page, kColorBalanceTable, "intersect-three");
 }
 
 void BuildEffectsPage(SettingsPageBuilder& page)
@@ -576,15 +549,10 @@ void BuildPerHuePage(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> double& { return settings.perHue.strengthPercent; })
         .isEnabled = PerHueEnabled;
     AddPerHueSelection(page);
-    AddTableSettings(page, kHueTable, "eyedropper-sample");
+    AddSettingsTable(page, kHueTable, "eyedropper-sample", PerHueEnabled);
     // Rows disabled while Per Hue is off skip the host's Reset all, so reset them here.
     page.AlsoOnReset([defaults = page.Defaults().perHue] {
         Draft().perHue = defaults;
-    });
-    const auto glyph =
-        CurrentSettingsFrame().client->ResolveIconGlyph("Hues", "eyedropper-sample").value_or(0);
-    page.DrawAfterRows([defaults = page.Defaults().perHue.regions, glyph] {
-        DrawSettingsTable(kHueTable, defaults, {glyph, g_huesExpanded, Draft().perHue.enabled});
     });
 }
 

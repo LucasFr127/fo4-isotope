@@ -11,6 +11,7 @@
 #include <optional>
 #include <span>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace fo4hdr {
@@ -292,9 +293,10 @@ void SettingsPageBuilder::ResetOnly(std::string tooltip, std::function<void()> r
     built_.resetEnabled = std::move(enabled);
 }
 
-void SettingsPageBuilder::DrawAfterRows(std::function<void()> draw)
+void SettingsPageBuilder::Table(std::size_t lines, std::function<void()> draw)
 {
-    built_.drawAfter = std::move(draw);
+    const auto& group = CurrentGroup();
+    built_.tables.push_back({group.id, group.settings.size(), lines, std::move(draw)});
 }
 
 void SettingsPageBuilder::BeforeEachDraw(std::function<void(dmui::SettingsPage&)> prepare)
@@ -311,6 +313,31 @@ std::string GroupNoticeText(const BuiltSettingsPage& built, std::string_view gro
 {
     const auto found = std::ranges::find(built.notices, group, &GroupNotice::group);
     return found == built.notices.end() ? std::string{} : found->text();
+}
+
+const GroupTable* FindGroupTable(const BuiltSettingsPage& built, std::string_view group)
+{
+    const auto found = std::ranges::find(built.tables, group, &GroupTable::group);
+    return found == built.tables.end() ? nullptr : &*found;
+}
+
+std::vector<dmui::setting_detail::EvaluatedRow> HostRows(
+    const BuiltSettingsPage& built, const dmui::SettingGroup& group)
+{
+    auto rows = dmui::setting_detail::MatchingRows(group, built.page.filter);
+    if (const auto* table = FindGroupTable(built, group.id))
+        std::erase_if(rows, [afterCells = group.settings.data() + table->cells](const auto& row) {
+            const auto* setting = std::get_if<dmui::setting_detail::EvaluatedSetting>(&row);
+            return setting != nullptr && setting->setting < afterCells;
+        });
+    return rows;
+}
+
+std::size_t ShownLineCount(const BuiltSettingsPage& built, const dmui::SettingGroup& group)
+{
+    const auto* table = FindGroupTable(built, group.id);
+    return dmui::setting_detail::MatchingContentCount(HostRows(built, group)) +
+        (table != nullptr ? table->lines : 0U);
 }
 
 std::size_t PanelGroupCount(const BuiltSettingsPage& built, std::size_t first)

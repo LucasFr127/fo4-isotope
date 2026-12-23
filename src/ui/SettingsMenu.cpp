@@ -117,34 +117,35 @@ namespace declarative = dmui::setting_detail;
     return table.End();
 }
 
-// The content rows the groups on one panel show.
-[[nodiscard]] std::size_t ShownRowCount(std::span<const dmui::SettingGroup> groups, const dmui::SettingFilter& filter)
+// A group's table, then the rows the host draws. The table sits on the panel itself: a host row
+// across the panel ends short of the Reset column, where the table's own Resets go.
+[[nodiscard]] bool DrawGroupLines(dmui::Client& client, const BuiltSettingsPage& built,
+    const dmui::SettingGroup& group)
 {
-    std::size_t count = 0;
-    for (const auto& group : groups) count += declarative::MatchingContentCount(declarative::MatchingRows(group, filter));
-    return count;
+    if (const auto* table = FindGroupTable(built, group.id)) table->draw();
+    const auto rows = HostRows(built, group);
+    return rows.empty() || DrawGroupTable(client, group.id, rows);
 }
 
 // A subsection after a section gap, with its own heading, Reset and rows; nothing while it
 // shows no row.
 [[nodiscard]] bool DrawSubsection(dmui::Client& client, const BuiltSettingsPage& built, dmui::SettingGroup& group)
 {
-    const auto rows = declarative::MatchingRows(group, built.page.filter);
-    if (rows.empty()) return true;
+    const auto count = ShownLineCount(built, group);
+    if (count == 0) return true;
     if (!declarative::SectionSpacing(client)) return false;
-    if (!DrawCategoryHeading({group.id.c_str(), group.label.c_str(), group.glyph}, group.expanded,
-            declarative::MatchingContentCount(rows)))
+    if (!DrawCategoryHeading({group.id.c_str(), group.label.c_str(), group.glyph}, group.expanded, count))
         return false;
     if (!group.expanded) return true;
     const auto notice = GroupNoticeText(built, group.id);
     if (HasCategoryReset(group) &&
         DrawCategoryReset(group.id.c_str(), CategoryModified(group), notice))
         ResetCategory(group);
-    return DrawGroupTable(client, group.id, rows);
+    return DrawGroupLines(client, built, group);
 }
 
 // Under a panel's heading: its Reset, over every group on the panel, the first group's own
-// rows, then the subsections.
+// table and rows, then the subsections.
 [[nodiscard]] bool DrawPanelBody(dmui::Client& client, const BuiltSettingsPage& built,
     std::span<dmui::SettingGroup> groups)
 {
@@ -153,8 +154,7 @@ namespace declarative = dmui::setting_detail;
     if (HasCategoryReset(groups) &&
         DrawCategoryReset(first.id.c_str(), CategoryModified(groups), notice))
         ResetCategory(groups);
-    const auto rows = declarative::MatchingRows(first, built.page.filter);
-    if (!rows.empty() && !DrawGroupTable(client, first.id, rows)) return false;
+    if (!DrawGroupLines(client, built, first)) return false;
     for (auto& group : groups.subspan(1))
         if (!DrawSubsection(client, built, group)) return false;
     return true;
@@ -169,7 +169,8 @@ namespace declarative = dmui::setting_detail;
 [[nodiscard]] bool DrawFramedGroups(dmui::Client& client, const BuiltSettingsPage& built,
     std::span<dmui::SettingGroup> groups)
 {
-    const auto count = ShownRowCount(groups, built.page.filter);
+    std::size_t count = 0;
+    for (const auto& group : groups) count += ShownLineCount(built, group);
     if (count == 0) return true;
     auto& first = groups.front();
     const dmui::ui::PanelScope panel{first.id.c_str()};
@@ -344,7 +345,6 @@ void DrawPage()
         profilePage.sdr = g_state.sdrProfile;
     }
     DrawFramedPage(client, built);
-    if (built.drawAfter) built.drawAfter();
     frame.view = nullptr;
 }
 

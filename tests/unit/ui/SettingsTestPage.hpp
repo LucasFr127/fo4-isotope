@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 namespace fo4hdr::tests {
@@ -42,13 +43,28 @@ public:
         return ids;
     }
 
-    // A group's rows that the host shows.
+    // The rows a group shows, its table's cells first.
     [[nodiscard]] Ids RowIds(std::string_view groupId) const
     {
         Ids ids;
         for (const auto& setting : Group(groupId).settings)
             if (!setting.isVisible || setting.isVisible()) ids.push_back(setting.id);
         return ids;
+    }
+
+    // Those of them the host draws, which leaves the table's cells to the table.
+    [[nodiscard]] Ids HostRowIds(std::string_view groupId) const
+    {
+        Ids ids;
+        for (const auto& row : HostRows(built, Group(groupId)))
+            ids.push_back(std::get<dmui::setting_detail::EvaluatedSetting>(row).setting->id);
+        return ids;
+    }
+
+    // How many lines the group's heading counts.
+    [[nodiscard]] std::size_t LineCount(std::string_view groupId) const
+    {
+        return ShownLineCount(built, Group(groupId));
     }
 
     [[nodiscard]] const dmui::SettingGroup& Group(std::string_view id) const

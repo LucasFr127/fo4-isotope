@@ -92,15 +92,24 @@ struct GroupNotice
     std::function<std::string()> text;
 };
 
+// An editable table above a group's rows. It draws the group's first settings, its cells,
+// which are ordinary settings to Reset, Reset all and Revert, on this many lines.
+struct GroupTable
+{
+    std::string group;
+    std::size_t cells;
+    std::size_t lines;
+    std::function<void()> draw;
+};
+
 // One page as its builder made it: the part the host draws, how Revert restores
-// it, an editable view the page draws itself after the host's rows, its groups'
-// notices, when its Reset all takes a press, always while empty, and the groups
-// it draws as subsections on the previous group's panel.
+// it, its groups' tables and notices, when its Reset all takes a press, always
+// while empty, and the groups it draws as subsections on the previous group's panel.
 struct BuiltSettingsPage
 {
     dmui::SettingsPage page;
     std::vector<std::function<void()>> reverts;
-    std::function<void()> drawAfter;
+    std::vector<GroupTable> tables;
     std::vector<GroupNotice> notices;
     std::function<bool()> resetEnabled;
     std::vector<std::string> joinedGroups;
@@ -108,6 +117,13 @@ struct BuiltSettingsPage
 
 // The notice a page's group shows now; empty while it has none.
 [[nodiscard]] std::string GroupNoticeText(const BuiltSettingsPage& built, std::string_view group);
+// A group's table; null while it has none.
+[[nodiscard]] const GroupTable* FindGroupTable(const BuiltSettingsPage& built, std::string_view group);
+// The rows the host draws in a group: those it shows, without its table's cells.
+[[nodiscard]] std::vector<dmui::setting_detail::EvaluatedRow> HostRows(
+    const BuiltSettingsPage& built, const dmui::SettingGroup& group);
+// The lines a group shows, its table's and the host's.
+[[nodiscard]] std::size_t ShownLineCount(const BuiltSettingsPage& built, const dmui::SettingGroup& group);
 // How many groups from first share first's panel: first and each subsection after it.
 [[nodiscard]] std::size_t PanelGroupCount(const BuiltSettingsPage& built, std::size_t first);
 
@@ -127,8 +143,9 @@ public:
     // Reset all runs only reset, which tooltip describes, and is greyed out while
     // enabled returns false.
     void ResetOnly(std::string tooltip, std::function<void()> reset, std::function<bool()> enabled);
-    // Draws an editable view after the host's rows; the page decides when.
-    void DrawAfterRows(std::function<void()> draw);
+    // Draws the settings the current group has so far as a table of this many lines, above
+    // the rows added next.
+    void Table(std::size_t lines, std::function<void()> draw);
     // Runs before each draw, so the page can relabel a group from the draft.
     void BeforeEachDraw(std::function<void(dmui::SettingsPage&)> prepare);
     // Text the current group shows left of its Reset while it returns any.

@@ -36,17 +36,17 @@ void TestColorPageStructure()
     FO4HDR_CHECK((colors.RowIds("split-tone") == Ids{"shadow-hue", "shadow-strength",
         "highlight-hue", "highlight-strength", "split-tone-balance", "split-tone-smoothness",
         "split-tone-preserve-luminance"}));
-    // The table draws its rows; hidden rows give Reset all and Revert their reach.
-    FO4HDR_CHECK(colors.RowIds("color-balance").empty());
-    FO4HDR_CHECK(colors.Group("color-balance").settings.size() == 9);
+    // The table draws its cells, so the host draws no row.
+    FO4HDR_CHECK(colors.HostRowIds("color-balance").empty() && colors.LineCount("color-balance") == 3);
+    FO4HDR_CHECK(colors.RowIds("color-balance").size() == 9);
 
     const TestPage perHue(BuildPerHuePage);
     FO4HDR_CHECK((perHue.GroupIds() == Ids{"master", "selection", "hues"}));
     FO4HDR_CHECK((perHue.RowIds("master") == Ids{"per-hue-enabled", "per-hue-strength"}));
     FO4HDR_CHECK((perHue.RowIds("selection") ==
         Ids{"per-hue-hue-range", "per-hue-saturation-mask", "per-hue-value-mask"}));
-    FO4HDR_CHECK(perHue.RowIds("hues").empty());
-    FO4HDR_CHECK(perHue.Group("hues").settings.size() == 21);
+    FO4HDR_CHECK(perHue.HostRowIds("hues").empty() && perHue.LineCount("hues") == 7);
+    FO4HDR_CHECK(perHue.RowIds("hues").size() == 21);
 
     const TestPage effects(BuildEffectsPage);
     FO4HDR_CHECK((effects.GroupIds() == Ids{"bloom", "distance-blur"}));
@@ -738,7 +738,7 @@ void TestWeatherResponseDependents()
         sdrWeather.Enabled("luminance-base"));
 }
 
-// Reset all also resets the rows another row disables and the tables' hidden rows.
+// Reset all also resets the rows another row disables and the tables' cells.
 void TestResetAllReachesDisabledRows()
 {
     const HdrSettings defaults{};
