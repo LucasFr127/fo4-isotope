@@ -2,11 +2,14 @@
 // Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
 #include "SettingsPages.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <optional>
+#include <string>
+#include <utility>
 
 namespace fo4hdr {
 namespace {
@@ -59,10 +62,39 @@ constexpr std::array kHighlightsShadowsControls{
         &HdrSettings::blacks, kSignedAdjustment}};
 
 constexpr std::array kWhiteBalanceControls{
-    ImageControl{{"temperature", "Temperature", "White balance from cool to warm."},
+    ImageControl{{"light-temperature", "Light Temperature",
+        "The color of the light to make neutral. Lower values are warmer light, so the image "
+        "turns cooler."},
+        &HdrSettings::lightTemperatureKelvin,
+        {kMinimumLightTemperatureKelvin, kMaximumLightTemperatureKelvin, "%.0f K", 1.0,
+            Publish::whileDragging}},
+    ImageControl{{"light-tint", "Light Tint",
+        "Green or magenta in the light to make neutral. Positive values remove green, negative "
+        "values magenta."},
+        &HdrSettings::lightTint, kSignedAdjustment},
+    ImageControl{{"temperature", "Temperature",
+        "Cools or warms the whole image after the light is made neutral. Positive values are "
+        "warmer."},
         &HdrSettings::temperature, kSignedAdjustment},
-    ImageControl{{"tint", "Tint", "White balance from green to magenta."},
+    ImageControl{{"tint", "Tint",
+        "Turns the whole image green or magenta after the light is made neutral. Positive values "
+        "are more magenta."},
         &HdrSettings::tint, kSignedAdjustment}};
+
+struct LightSource
+{
+    const char* key;
+    const char* label;
+    double temperatureKelvin;
+    double tint;
+};
+
+// From warm to cool: CIE A, F2 at the settings that leave it neutral, D55, D65 and D75.
+constexpr std::array kLightSources{LightSource{"tungsten", "Tungsten", 2856.0, 0.0},
+    LightSource{"fluorescent", "Fluorescent", 4220.0, 4.0},
+    LightSource{"sunlight", "Sunlight", 5500.0, 0.0},
+    LightSource{"daylight", "Daylight", kDefaultLightTemperatureKelvin, 0.0},
+    LightSource{"shade", "Shade", 7500.0, 0.0}};
 
 constexpr SliderRange kColorPercent{
     kMinimumColorPercent, kMaximumColorPercent, "%.0f%%", 1.0, Publish::whileDragging};
@@ -157,6 +189,45 @@ template <std::size_t Count>
 void AddImageControls(SettingsPageBuilder& page, const std::array<ImageControl, Count>& controls)
 {
     for (const auto& control : controls) (void)AddImageControl(page, control);
+}
+
+// The key of the light both sliders match, empty for none.
+[[nodiscard]] std::string MatchingLightSource()
+{
+    const auto& draft = Draft();
+    const auto found = std::ranges::find_if(kLightSources, [&draft](const LightSource& light) {
+        return light.temperatureKelvin == draft.lightTemperatureKelvin && light.tint == draft.lightTint;
+    });
+    return found == kLightSources.end() ? std::string{} : std::string{found->key};
+}
+
+// Light Source stores nothing: a choice sets the two sliders, and Revert restores them
+// through their own rows.
+void AddLightSource(SettingsPageBuilder& page)
+{
+    dmui::ChoiceSettingControl control{.options = {}, .unmatchedLabel = "Custom"};
+    for (const auto& light : kLightSources) control.options.push_back({light.key, light.label});
+    const std::string daylight{"daylight"};
+    dmui::SettingDescriptor setting{.id = "light-source", .label = "Light Source",
+        .description = "Sets Light Temperature and Light Tint for a common light.",
+        .control = std::move(control), .defaultValue = daylight};
+    setting.binding = dmui::BindSetting(MatchingLightSource, [](std::string selected) {
+        const auto light = std::ranges::find(kLightSources, selected, &LightSource::key);
+        if (light != kLightSources.end())
+        {
+            Draft().lightTemperatureKelvin = light->temperatureKelvin;
+            Draft().lightTint = light->tint;
+        }
+        return MatchingLightSource();
+    });
+    setting.isModified = [daylight] { return MatchingLightSource() != daylight; };
+    setting.isDirty = [] {
+        const auto& frame = CurrentSettingsFrame();
+        return frame.draft->lightTemperatureKelvin != frame.session->lightTemperatureKelvin ||
+            frame.draft->lightTint != frame.session->lightTint;
+    };
+    setting.onEdit = PublishOnRelease;
+    (void)page.Custom(std::move(setting), {});
 }
 
 // The Fallback Grade counts only while Weather Response is on, so its rows stay
@@ -487,6 +558,7 @@ void BuildColorsPage(SettingsPageBuilder& page)
 {
     page.Status(ColorSettingsMessages);
     page.Group("white-balance", "White Balance", "lightbulb");
+    AddLightSource(page);
     AddImageControls(page, kWhiteBalanceControls);
     page.Group("saturation", "Saturation", "drop-half-bottom");
     (void)page.Choice<SaturationMethod>({"saturation-method", "Method",

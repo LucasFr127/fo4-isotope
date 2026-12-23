@@ -40,8 +40,8 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     uint Fo4HdrDeveloperExposureLocked;
     float Fo4HdrBlacksStrength;
 
-    // c4-c6: row-major D65 chromatic-adaptation transform. The w lanes are
-    // explicit padding so CPU/HLSL layout does not depend on matrix packing.
+    // c4-c6: White Balance's matrix, as rows so CPU/HLSL layout does not depend on matrix
+    // packing. The w lanes are padding.
     float4 Fo4HdrColorAdaptationRow0;
     float4 Fo4HdrColorAdaptationRow1;
     float4 Fo4HdrColorAdaptationRow2;

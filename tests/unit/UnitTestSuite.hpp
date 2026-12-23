@@ -78,6 +78,7 @@ void TestFlimLookConfiguration();
 void TestFlimLookSettings();
 void TestLocalToneMappingConfiguration();
 void TestDisplayPeakAuto();
+void TestWhiteBalanceLight();
 void TestColorProcessingConfiguration();
 void TestSettingKeysOwnTheirValues();
 void TestRenamedSectionsLoad();

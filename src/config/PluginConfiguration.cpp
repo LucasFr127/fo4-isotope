@@ -65,6 +65,8 @@ enum class SettingField : std::size_t
     saturation,
     highlightSaturation,
     shadowSaturation,
+    lightTemperature,
+    lightTint,
     temperature,
     tint,
     saturationMethod,
@@ -683,6 +685,8 @@ constexpr SettingKey kSettingKeys[]{
     {"Image", "Saturation", SettingField::saturation, SettingProfile::shared},
     {"Image", "HighlightSaturation", SettingField::highlightSaturation, SettingProfile::shared},
     {"Image", "ShadowSaturation", SettingField::shadowSaturation, SettingProfile::shared},
+    {"Image", "LightTemperature", SettingField::lightTemperature, SettingProfile::shared},
+    {"Image", "LightTint", SettingField::lightTint, SettingProfile::shared},
     {"Image", "Temperature", SettingField::temperature, SettingProfile::shared},
     {"Image", "Tint", SettingField::tint, SettingProfile::shared},
     {"Image", "SaturationMethod", SettingField::saturationMethod, SettingProfile::shared},
@@ -1060,8 +1064,10 @@ constexpr LocalToneMappingField kLocalToneMappingFields[]{
     {SettingField::localToneMappingRegionalContrast, &LocalToneMappingSettings::regionalContrastPercent},
 };
 
-struct EffectsField { SettingField key; double HdrSettings::* value; };
-constexpr EffectsField kEffectsFields[]{
+struct ProfileField { SettingField key; double HdrSettings::* value; };
+constexpr ProfileField kProfileFields[]{
+    {SettingField::lightTemperature, &HdrSettings::lightTemperatureKelvin},
+    {SettingField::lightTint, &HdrSettings::lightTint},
     {SettingField::vanillaColorGradingLuminance, &HdrSettings::vanillaColorGradingLuminancePercent},
     {SettingField::vanillaColorGradingColor, &HdrSettings::vanillaColorGradingColorPercent},
     {SettingField::fallbackGradeLuminance, &HdrSettings::fallbackGradeLuminancePercent},
@@ -1083,7 +1089,7 @@ constexpr ColorProcessingField kColorProcessingFields[]{
     {SettingField::gamutExpansion, &ColorProcessingSettings::gamutExpansionPercent},
 };
 
-// The Colors page's saturations, Color Boost, Density, Split Tone and Color Balance,
+// The Colors page's light, saturations, Color Boost, Density, Split Tone and Color Balance,
 // Local Tone Mapping's and Color Processing's sliders, and the [Effects] section's.
 [[nodiscard]] double* ColorNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
@@ -1094,8 +1100,8 @@ constexpr ColorProcessingField kColorProcessingFields[]{
     if (handling != std::end(kColorProcessingFields)) return &(configuration.colorProcessing.*handling->value);
     const auto local = std::ranges::find(kLocalToneMappingFields, key, &LocalToneMappingField::key);
     if (local != std::end(kLocalToneMappingFields)) return &(configuration.localToneMapping.*local->value);
-    const auto effect = std::ranges::find(kEffectsFields, key, &EffectsField::key);
-    if (effect != std::end(kEffectsFields)) return &(configuration.*effect->value);
+    const auto profile = std::ranges::find(kProfileFields, key, &ProfileField::key);
+    if (profile != std::end(kProfileFields)) return &(configuration.*profile->value);
     const Target targets[]{
         {SettingField::saturation, &configuration.saturationPercent},
         {SettingField::highlightSaturation, &configuration.highlightSaturationPercent},
@@ -1355,6 +1361,7 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::perHueCyanBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
     {SettingField::perHueBlueBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
     {SettingField::perHueMagentaBrightness, {kMinimumPerHueBrightness, kMaximumPerHueBrightness}},
+    {SettingField::lightTemperature, {kMinimumLightTemperatureKelvin, kMaximumLightTemperatureKelvin}},
     {SettingField::saturation, {kMinimumSaturationPercent, kMaximumSaturationPercent}},
     {SettingField::highlightSaturation, {kMinimumSaturationPercent, kMaximumSaturationPercent}},
     {SettingField::shadowSaturation, {kMinimumSaturationPercent, kMaximumSaturationPercent}},

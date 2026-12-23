@@ -292,6 +292,11 @@ inline constexpr double kMaximumSigmoidRotationDegrees{22.918};
 inline constexpr double kMaximumSigmoidRecoverPurityPercent{100.0};
 inline constexpr double kMinimumImageAdjustment{-100.0};
 inline constexpr double kMaximumImageAdjustment{100.0};
+// White Balance's light, from candlelight to a clear blue sky. The default is D65, which the
+// scene already treats as white.
+inline constexpr double kMinimumLightTemperatureKelvin{1800.0};
+inline constexpr double kMaximumLightTemperatureKelvin{20000.0};
+inline constexpr double kDefaultLightTemperatureKelvin{6500.0};
 // Shadow and Highlight Contrast: slopes 2^(value/100), from 0.5 to 2. Their blended
 // slopes keep the tone curve rising across the whole range.
 inline constexpr double kMinimumRangeContrast{-100.0};
@@ -835,6 +840,9 @@ struct HdrSettings
     // Saturation of bright highlights and of dark detail; both share Saturation's range.
     double highlightSaturationPercent{100.0};
     double shadowSaturationPercent{100.0};
+    // The light White Balance makes neutral, its tint positive toward green.
+    double lightTemperatureKelvin{kDefaultLightTemperatureKelvin};
+    double lightTint{};
     double temperature{};
     double tint{};
     SaturationMethod saturationMethod{SaturationMethod::luminance};
@@ -978,6 +986,8 @@ enum class HdrSettingsValidationError : std::uint8_t
     saturationOutOfRange,
     highlightSaturationOutOfRange,
     shadowSaturationOutOfRange,
+    lightTemperatureOutOfRange,
+    lightTintOutOfRange,
     temperatureOutOfRange,
     tintOutOfRange,
     unsupportedSaturationMethod,
@@ -1022,8 +1032,8 @@ struct HdrSettingsMath
     double bloomMultiplier{1.0};
     // Distance Blur Strength less 100%, as a fraction: 0 keeps the game's own blend.
     double distanceBlurChange{};
-    // Row-major linear BT.709 RGB transform. Neutral temperature/tint is the
-    // exact identity matrix.
+    // Row-major linear BT.709 RGB transform, the exact identity matrix while White
+    // Balance is neutral.
     std::array<double, 9> colorAdaptationBt709{
         1.0, 0.0, 0.0,
         0.0, 1.0, 0.0,

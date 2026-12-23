@@ -59,6 +59,7 @@ void RunHdrSettingsTests()
     TestFlimLookSettings();
     TestLocalToneMappingConfiguration();
     TestDisplayPeakAuto();
+    TestWhiteBalanceLight();
     TestColorProcessingConfiguration();
     TestSettingKeysOwnTheirValues();
     TestRenamedSectionsLoad();

@@ -213,8 +213,24 @@ constexpr double kTintDuvPerUnit{1.0 / 3000.0};
     return {3.0 * uv[0] / denominator, 2.0 * uv[1] / denominator};
 }
 
-// The rate of change of one of Krystek's (1985) Planckian uv ratios,
-// (a0 + a1 T + a2 T^2) / (1 + b1 T + b2 T^2), with temperature T.
+[[nodiscard]] std::array<double, 3> XyzFromXy(const std::array<double, 2>& xy) noexcept
+{
+    return {xy[0] / xy[1], 1.0, (1.0 - xy[0] - xy[1]) / xy[1]};
+}
+
+// Krystek's (1985) Planckian locus in CIE 1960 uv: each coordinate is the ratio
+// (a0 + a1 T + a2 T^2) / (1 + b1 T + b2 T^2) of temperature T.
+constexpr std::array<double, 5> kKrystekU{
+    0.860117757, 1.54118254e-4, 1.28641212e-7, 8.42420235e-4, 7.08145163e-7};
+constexpr std::array<double, 5> kKrystekV{
+    0.317398726, 4.22806245e-5, 4.20481691e-8, -2.89741816e-5, 1.61456053e-7};
+
+[[nodiscard]] double KrystekRatio(double kelvin, const std::array<double, 5>& c) noexcept
+{
+    return (c[0] + (c[1] + c[2] * kelvin) * kelvin) / (1.0 + (c[3] + c[4] * kelvin) * kelvin);
+}
+
+// The ratio's rate of change with temperature.
 [[nodiscard]] double KrystekSlope(double kelvin, const std::array<double, 5>& c) noexcept
 {
     const auto numerator = c[0] + (c[1] + c[2] * kelvin) * kelvin;
@@ -229,34 +245,70 @@ constexpr double kTintDuvPerUnit{1.0 / 3000.0};
 // the green side, where Duv is positive.
 [[nodiscard]] std::array<double, 2> IsothermNormal(double kelvin) noexcept
 {
-    constexpr std::array<double, 5> uCoefficients{
-        0.860117757, 1.54118254e-4, 1.28641212e-7, 8.42420235e-4, 7.08145163e-7};
-    constexpr std::array<double, 5> vCoefficients{
-        0.317398726, 4.22806245e-5, 4.20481691e-8, -2.89741816e-5, 1.61456053e-7};
-    const auto uSlope = KrystekSlope(kelvin, uCoefficients);
-    const auto vSlope = KrystekSlope(kelvin, vCoefficients);
+    const auto uSlope = KrystekSlope(kelvin, kKrystekU);
+    const auto vSlope = KrystekSlope(kelvin, kKrystekV);
     const auto length = std::hypot(uSlope, vSlope);
     return {vSlope / length, -uSlope / length};
 }
 
-// The white Temperature and Tint adapt D65 to. Temperature moves along the daylight
-// locus evenly in mired, to 4000 K at +100 and 10000 K at -100; the locus is shifted
-// so its 6504 K point is D65 itself, which keeps 0 exact. Tint moves the white along
-// the isotherm, positive toward magenta, so it leaves the temperature alone.
+// CIE 224:2017's reference illuminant: Planckian up to 4000 K, daylight from 5000 K and
+// between them a mix of the two at equal luminance, so no step parts the two loci.
+[[nodiscard]] std::array<double, 2> ReferenceIlluminantXy(double kelvin) noexcept
+{
+    const auto mix = std::clamp((kelvin - 4000.0) / 1000.0, 0.0, 1.0);
+    const auto planckian =
+        XyzFromXy(XyFromUv({KrystekRatio(kelvin, kKrystekU), KrystekRatio(kelvin, kKrystekV)}));
+    const auto daylight = XyzFromXy(DaylightXy(kelvin));
+    const auto x = std::lerp(planckian[0], daylight[0], mix);
+    const auto z = std::lerp(planckian[2], daylight[2], mix);
+    return {x / (x + 1.0 + z), 1.0 / (x + 1.0 + z)};
+}
+
+// The white at a point of a locus, shifted by what takes the locus's own D65 point to D65,
+// then moved duv along the isotherm, positive toward green, which leaves the temperature
+// alone.
+[[nodiscard]] std::array<double, 3> LocusWhiteXyz(const std::array<double, 2>& point,
+    const std::array<double, 2>& d65Point, double kelvin, double duv) noexcept
+{
+    const auto uv = UvFromXy(
+        {kD65Xy[0] + point[0] - d65Point[0], kD65Xy[1] + point[1] - d65Point[1]});
+    const auto normal = IsothermNormal(kelvin);
+    return XyzFromXy(XyFromUv({uv[0] + duv * normal[0], uv[1] + duv * normal[1]}));
+}
+
+[[nodiscard]] bool LightNeutral(const HdrSettings& settings) noexcept
+{
+    return settings.lightTemperatureKelvin == kDefaultLightTemperatureKelvin &&
+        settings.lightTint == 0.0;
+}
+
+// The gains that make the light neutral. The game multiplies a surface by its light per BT.709
+// channel, so dividing by the light's color gives every surface its own color back, where an
+// adaptation in cone space would only come close. A gain stops at 20, since the warmest lights
+// have almost no blue in BT.709, or less than none.
+[[nodiscard]] std::array<double, 3> LightGains(const HdrSettings& settings) noexcept
+{
+    constexpr double maximumGain{20.0};
+    if (LightNeutral(settings)) return {1.0, 1.0, 1.0};
+    const auto kelvin = settings.lightTemperatureKelvin;
+    auto gains = Multiply(kXyzToBt709, LocusWhiteXyz(ReferenceIlluminantXy(kelvin),
+        ReferenceIlluminantXy(kDefaultLightTemperatureKelvin), kelvin,
+        settings.lightTint * kTintDuvPerUnit));
+    for (auto& gain : gains) gain = 1.0 / std::max(gain, 1.0 / maximumGain);
+    return gains;
+}
+
+// The white Temperature and Tint adapt D65 to. Temperature moves along the daylight locus
+// evenly in mired, to 4000 K at +100 and 10000 K at -100, with its 6504 K point on D65, which
+// keeps 0 exact. Tint is positive toward magenta.
 [[nodiscard]] std::array<double, 3> AdaptedWhiteXyz(const HdrSettings& settings) noexcept
 {
     constexpr double d65Mired = 1.0e6 / kD65Kelvin;
     const auto endMired = 1.0e6 / (settings.temperature >= 0.0 ? 4000.0 : 10000.0);
     const auto kelvin =
         1.0e6 / std::lerp(d65Mired, endMired, std::abs(settings.temperature) / 100.0);
-    const auto locus = DaylightXy(kelvin);
-    const auto d65Locus = DaylightXy(kD65Kelvin);
-    const auto uv = UvFromXy(
-        {kD65Xy[0] + locus[0] - d65Locus[0], kD65Xy[1] + locus[1] - d65Locus[1]});
-    const auto normal = IsothermNormal(kelvin);
-    const auto duv = -settings.tint * kTintDuvPerUnit;
-    const auto xy = XyFromUv({uv[0] + duv * normal[0], uv[1] + duv * normal[1]});
-    return {xy[0] / xy[1], 1.0, (1.0 - xy[0] - xy[1]) / xy[1]};
+    return LocusWhiteXyz(DaylightXy(kelvin), DaylightXy(kD65Kelvin), kelvin,
+        -settings.tint * kTintDuvPerUnit);
 }
 
 // A von Kries adaptation in CAT16 cone space from D65 to the adapted white, both at
@@ -277,6 +329,15 @@ constexpr double kTintDuvPerUnit{1.0 / 3000.0};
         kCat16Inverse,
         Multiply(coneScale, kCat16));
     return Multiply(kXyzToBt709, Multiply(adaptation, kBt709ToXyz));
+}
+
+// White Balance as one matrix: the light's gains, then Temperature and Tint.
+[[nodiscard]] Matrix3 BuildWhiteBalanceMatrix(const HdrSettings& settings) noexcept
+{
+    auto matrix = BuildColorAdaptationMatrix(settings);
+    const auto gains = LightGains(settings);
+    for (std::size_t entry = 0; entry < matrix.size(); ++entry) matrix[entry] *= gains[entry % 3];
+    return matrix;
 }
 
 // The image controls' BT.709 luminance weights, as the shaders use them.
@@ -800,6 +861,10 @@ HdrSettingsValidationError ValidateHdrImage(const HdrSettings& settings) noexcep
             kMaximumSaturationPercent, HdrSettingsValidationError::highlightSaturationOutOfRange},
         {&HdrSettings::shadowSaturationPercent, kMinimumSaturationPercent,
             kMaximumSaturationPercent, HdrSettingsValidationError::shadowSaturationOutOfRange},
+        {&HdrSettings::lightTemperatureKelvin, kMinimumLightTemperatureKelvin,
+            kMaximumLightTemperatureKelvin, HdrSettingsValidationError::lightTemperatureOutOfRange},
+        {&HdrSettings::lightTint, kMinimumImageAdjustment, kMaximumImageAdjustment,
+            HdrSettingsValidationError::lightTintOutOfRange},
         {&HdrSettings::temperature, kMinimumImageAdjustment, kMaximumImageAdjustment,
             HdrSettingsValidationError::temperatureOutOfRange},
         {&HdrSettings::tint, kMinimumImageAdjustment, kMaximumImageAdjustment,
@@ -950,7 +1015,7 @@ HdrSettingsMath DeriveHdrSettingsMath(
     result.fallbackGradeColorRemoval = 1.0 - fallback.colorPercent / 100.0;
     result.bloomMultiplier = settings.bloomStrengthPercent / 100.0;
     result.distanceBlurChange = settings.distanceBlurStrengthPercent / 100.0 - 1.0;
-    result.colorAdaptationBt709 = BuildColorAdaptationMatrix(settings);
+    result.colorAdaptationBt709 = BuildWhiteBalanceMatrix(settings);
     DeriveColorControls(settings, result);
     return result;
 }
@@ -982,7 +1047,7 @@ bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
         settings.blacks == 0.0, settings.highlights == 0.0,
         settings.shadows == 0.0, settings.saturationPercent == 100.0,
         settings.highlightSaturationPercent == 100.0, settings.shadowSaturationPercent == 100.0,
-        settings.temperature == 0.0, settings.tint == 0.0,
+        LightNeutral(settings), settings.temperature == 0.0, settings.tint == 0.0,
         settings.colorBoostPercent == 0.0, settings.densityPercent == 0.0,
         split.shadowStrengthPercent == 0.0, split.highlightStrengthPercent == 0.0,
         settings.colorBalance == HdrSettings{}.colorBalance,
