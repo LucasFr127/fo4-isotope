@@ -507,7 +507,8 @@ void TestColorControlConfiguration()
     FO4HDR_CHECK(value.colorBoostPercent == 30.0);
     FO4HDR_CHECK(value.densityPercent == 40.0);
     FO4HDR_CHECK(value.densityRange == -50.0);
-    FO4HDR_CHECK((value.splitTone == SplitToneSettings{200.0, 25.0, 45.0, 35.0, 10.0, 60.0, true}));
+    FO4HDR_CHECK((value.splitTone == SplitToneSettings{.tints = {{{200.0, 25.0}, {40.0}, {45.0, 35.0}}},
+        .balance = 10.0, .smoothnessPercent = 60.0, .preserveLuminance = true}));
     FO4HDR_CHECK((value.colorBalance[0] == ColorBalanceChannelSettings{0.01, 1.0, 1.0}));
     FO4HDR_CHECK((value.colorBalance[1] == ColorBalanceChannelSettings{0.0, 1.2, 1.0}));
     FO4HDR_CHECK((value.colorBalance[2] == ColorBalanceChannelSettings{0.0, 1.0, 0.9}));

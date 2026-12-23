@@ -5,6 +5,7 @@
 #include "SettingsTestPage.hpp"
 #include "TestHarness.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <string>
@@ -81,16 +82,45 @@ void TestLightSourceResets()
     }
 }
 
-// A panel's Reset covers its table, and only its own; Hues' works while Per Hue is off.
+// Colorize keeps luminance by itself, so it disables Preserve Luminance, and only that row, even
+// at Amount 0%. Reset all still restores it, with the tints the table edits.
+void TestSplitToneRows()
+{
+    TestPage colors(BuildColorsPage);
+    colors.draft.splitTone.amountPercent = 0.0;
+    constexpr std::string_view rows[]{"split-tone-amount", "split-tone-balance", "split-tone-smoothness",
+        "split-tone-colorize"};
+    for (const bool colorize : {false, true})
+    {
+        colors.draft.splitTone.colorize = colorize;
+        FO4HDR_CHECK(std::ranges::all_of(rows, [&](auto id) { return colors.Enabled(id); }));
+        FO4HDR_CHECK(colors.Enabled("split-tone-preserve-luminance") != colorize);
+    }
+    colors.draft.splitTone.preserveLuminance = true;
+    colors.draft.splitTone.tints[1] = {120.0, 60.0, 2.5};
+    const auto& range = colors.Row("split-tone-midtones-range");
+    FO4HDR_CHECK(std::get<double>(range.binding.get()) == 2.5 && range.isModified());
+    colors.ResetAll();
+    FO4HDR_CHECK(colors.draft == HdrSettings{});
+}
+
+// A panel's Reset covers its table, and only its own: Split Tone's takes the tints with the
+// rows below them, the one Colorize disables included, and Hues' works while Per Hue is off.
 void TestTablePanelResets()
 {
     TestPage colors(BuildColorsPage);
-    FO4HDR_CHECK(colors.HasReset("color-balance") && !colors.ResetEnabled("color-balance"));
-    colors.draft.densityPercent = 40.0;
+    for (const auto* section : {"split-tone", "color-balance"})
+        FO4HDR_CHECK(colors.HasReset(section) && !colors.ResetEnabled(section));
+    colors.draft.splitTone.tints[2].strengthPercent = 40.0;
+    FO4HDR_CHECK(colors.ResetEnabled("split-tone") && !colors.ResetEnabled("color-balance"));
+    colors.draft.splitTone.preserveLuminance = true;
+    colors.draft.splitTone.colorize = true;
     colors.draft.colorBalance[1].offset = 0.01;
+    colors.PressReset("split-tone");
+    FO4HDR_CHECK((colors.draft.splitTone == SplitToneSettings{}));
+    FO4HDR_CHECK(colors.draft.colorBalance[1].offset == 0.01 && colors.commitRequested);
     colors.PressReset("color-balance");
-    FO4HDR_CHECK((colors.draft.colorBalance == HdrSettings{}.colorBalance));
-    FO4HDR_CHECK(colors.draft.densityPercent == 40.0 && colors.commitRequested);
+    FO4HDR_CHECK((colors.draft == HdrSettings{}));
 
     TestPage perHue(BuildPerHuePage);
     perHue.draft.perHue.regions[3].hueDegrees = 5.0;
@@ -99,16 +129,32 @@ void TestTablePanelResets()
     FO4HDR_CHECK((perHue.draft == HdrSettings{}));
 }
 
-// The new sliders reach both ends of their settings.
+// The new sliders reach both ends of their settings, and each cell of the tints' table edits its
+// own part of its own tint.
 void TestColorSliders()
 {
     TestPage colors(BuildColorsPage);
     struct Slider { std::string_view id; double minimum; double maximum; };
     for (const auto& [id, minimum, maximum] : {Slider{"light-temperature", 1800.0, 20000.0},
-             Slider{"light-tint", -100.0, 100.0}, Slider{"film-saturation", 0.0, 100.0}})
+             Slider{"light-tint", -100.0, 100.0}, Slider{"film-saturation", 0.0, 100.0},
+             Slider{"split-tone-amount", -100.0, 100.0},
+             Slider{"split-tone-midtones-hue", 0.0, 360.0},
+             Slider{"split-tone-midtones-strength", 0.0, 100.0},
+             Slider{"split-tone-midtones-range", -2.0, 4.0}})
     {
         const auto& range = std::get<dmui::DoubleSettingControl>(colors.Row(id).control).range;
         FO4HDR_CHECK(range && range->minimum == minimum && range->maximum == maximum);
+    }
+    auto& tints = colors.draft.splitTone.tints;
+    tints = {{{10.0, 20.0, -1.0}, {120.0, 60.0, 2.5}, {200.0, 30.0, 1.5}}};
+    constexpr std::array<std::string_view, kSplitToneTintCount> tones{"shadows", "midtones", "highlights"};
+    for (std::size_t i = 0; i < tones.size(); ++i)
+    {
+        const auto cell = [&](std::string_view column) {
+            const auto id = std::string{"split-tone-"}.append(tones[i]).append(column);
+            return std::get<double>(colors.Row(id).binding.get());
+        };
+        FO4HDR_CHECK((SplitToneTintSettings{cell("-hue"), cell("-strength"), cell("-range")} == tints[i]));
     }
 }
 
@@ -119,6 +165,7 @@ void TestColorsPage()
     TestLightSource();
     TestLightSourceValues();
     TestLightSourceResets();
+    TestSplitToneRows();
     TestTablePanelResets();
     TestColorSliders();
 }

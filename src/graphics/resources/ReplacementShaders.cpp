@@ -324,6 +324,8 @@ void ResetColorLanes(OperatorConstants& constants) noexcept
     constants.splitTonePivot = neutral.splitTonePivot;
     constants.splitToneShadowGain = neutral.splitToneShadowGain;
     constants.splitToneHighlightGain = neutral.splitToneHighlightGain;
+    constants.splitToneMidtoneGain = neutral.splitToneMidtoneGain;
+    constants.splitToneFades = neutral.splitToneFades;
     constants.colorBalanceSlope = neutral.colorBalanceSlope;
     constants.colorBalanceOffset = neutral.colorBalanceOffset;
     constants.colorBalancePower = neutral.colorBalancePower;

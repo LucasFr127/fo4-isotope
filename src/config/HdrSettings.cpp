@@ -8,6 +8,7 @@
 #include <cmath>
 #include <span>
 #include <string_view>
+#include <utility>
 
 namespace fo4hdr {
 namespace {
@@ -368,6 +369,56 @@ constexpr std::array<std::array<std::size_t, 2>, 6> kHueSextants{
     return gain;
 }
 
+// Amount 0% removes every tint, as three strengths of 0% do.
+[[nodiscard]] bool SplitToneNeutral(const SplitToneSettings& split) noexcept
+{
+    return split.amountPercent == 0.0 || std::ranges::all_of(split.tints,
+        [](const SplitToneTintSettings& tint) { return tint.strengthPercent == 0.0; });
+}
+
+// The tints as Amount applies them. Below 0 the shadows and the highlights trade hue and
+// strength, while each Range stays with its tone.
+[[nodiscard]] std::array<SplitToneTintSettings, kSplitToneTintCount> AppliedTints(
+    const SplitToneSettings& split) noexcept
+{
+    auto tints = split.tints;
+    if (split.amountPercent < 0.0)
+    {
+        std::swap(tints[0].hueDegrees, tints[2].hueDegrees);
+        std::swap(tints[0].strengthPercent, tints[2].strengthPercent);
+    }
+    for (auto& tint : tints) tint.strengthPercent *= std::abs(split.amountPercent) / 100.0;
+    return tints;
+}
+
+[[nodiscard]] std::array<double, 3> TintGain(const SplitToneTintSettings& tint, bool colorize) noexcept
+{
+    if (!colorize) return SplitToneGain(tint.hueDegrees, tint.strengthPercent);
+    auto gain = SplitToneGain(tint.hueDegrees, 100.0);
+    for (auto& channel : gain) channel *= tint.strengthPercent / 100.0;
+    return gain;
+}
+
+void DeriveSplitTone(const SplitToneSettings& split, HdrSettingsMath& result) noexcept
+{
+    // The midtone tint covers half the crossover to each side, and never less than half a
+    // stop, where it would draw an outline instead of a tone.
+    constexpr double minimumMidtoneReach{0.5};
+    const auto tints = AppliedTints(split);
+    const auto crossover = 4.0 * std::exp2(split.smoothnessPercent / 50.0 - 1.0);
+    result.splitTonePivot = 0.18 * std::exp2(2.0 * split.balance / 100.0);
+    result.splitTonePreserveLuminance = split.preserveLuminance;
+    result.splitToneFades = {0.5 + tints[0].rangeEv / crossover,
+        1.0 / std::max(crossover / 2.0 + tints[1].rangeEv, minimumMidtoneReach),
+        0.5 + tints[2].rangeEv / crossover, 1.0 / crossover};
+    // Colorize without a tint would hold gains of 0, which are not the neutral ones.
+    if (SplitToneNeutral(split)) return;
+    result.splitToneColorize = split.colorize;
+    result.splitToneShadowGain = TintGain(tints[0], split.colorize);
+    result.splitToneMidtoneGain = TintGain(tints[1], split.colorize);
+    result.splitToneHighlightGain = TintGain(tints[2], split.colorize);
+}
+
 void DeriveColorControls(const HdrSettings& settings, HdrSettingsMath& result) noexcept
 {
     result.saturationMethod = settings.saturationMethod;
@@ -376,13 +427,7 @@ void DeriveColorControls(const HdrSettings& settings, HdrSettingsMath& result) n
     result.densityExponent = 1.0 + settings.densityPercent / 100.0;
     result.densityRange = settings.densityRange / 100.0;
     result.densityPreserveLuminance = settings.densityPreserveLuminance;
-    const auto& split = settings.splitTone;
-    result.splitTonePivot = 0.18 * std::exp2(2.0 * split.balance / 100.0);
-    result.splitToneSmoothness = split.smoothnessPercent / 50.0 - 1.0;
-    result.splitTonePreserveLuminance = split.preserveLuminance;
-    result.splitToneShadowGain = SplitToneGain(split.shadowHueDegrees, split.shadowStrengthPercent);
-    result.splitToneHighlightGain =
-        SplitToneGain(split.highlightHueDegrees, split.highlightStrengthPercent);
+    DeriveSplitTone(settings.splitTone, result);
     for (std::size_t channel = 0; channel < kColorBalanceChannelCount; ++channel)
     {
         const auto& balance = settings.colorBalance[channel];
@@ -888,13 +933,18 @@ struct BoundedValue
     });
 }
 
-[[nodiscard]] bool InSplitToneRange(const SplitToneSettings& split) noexcept
+[[nodiscard]] bool InTintRange(const SplitToneTintSettings& tint) noexcept
 {
     return AllInRange(std::array{
-        BoundedValue{split.shadowHueDegrees, 0.0, kMaximumHueDegrees},
-        BoundedValue{split.highlightHueDegrees, 0.0, kMaximumHueDegrees},
-        BoundedValue{split.shadowStrengthPercent, kMinimumColorPercent, kMaximumColorPercent},
-        BoundedValue{split.highlightStrengthPercent, kMinimumColorPercent, kMaximumColorPercent},
+        BoundedValue{tint.hueDegrees, 0.0, kMaximumHueDegrees},
+        BoundedValue{tint.strengthPercent, kMinimumColorPercent, kMaximumColorPercent},
+        BoundedValue{tint.rangeEv, kMinimumSplitToneRangeEv, kMaximumSplitToneRangeEv}});
+}
+
+[[nodiscard]] bool InSplitToneRange(const SplitToneSettings& split) noexcept
+{
+    return std::ranges::all_of(split.tints, InTintRange) && AllInRange(std::array{
+        BoundedValue{split.amountPercent, kMinimumImageAdjustment, kMaximumImageAdjustment},
         BoundedValue{split.balance, kMinimumImageAdjustment, kMaximumImageAdjustment},
         BoundedValue{split.smoothnessPercent, kMinimumColorPercent, kMaximumColorPercent}});
 }
@@ -1039,9 +1089,8 @@ HdrSettings DefaultSdrSettings() noexcept
 bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
 {
     // Contrast Midpoint, Preserve Color, the Saturation method, Film Saturation, Density
-    // Range, the Split Tone hues, Balance, Smoothness and both Preserve Luminance switches
-    // only shape another control, so alone they change nothing.
-    const auto& split = settings.splitTone;
+    // Range, all of Split Tone but its strengths and Amount, and both Preserve Luminance
+    // switches only shape another control, so alone they change nothing.
     const std::array neutral{
         settings.productionAlgorithm == ProductionToneMapperAlgorithm::native,
         settings.exposureEv == 0.0,
@@ -1052,7 +1101,7 @@ bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
         settings.highlightSaturationPercent == 100.0, settings.shadowSaturationPercent == 100.0,
         LightNeutral(settings), settings.temperature == 0.0, settings.tint == 0.0,
         settings.colorBoostPercent == 0.0, settings.densityPercent == 0.0,
-        split.shadowStrengthPercent == 0.0, split.highlightStrengthPercent == 0.0,
+        SplitToneNeutral(settings.splitTone),
         settings.colorBalance == HdrSettings{}.colorBalance,
         !IsPerHueEffective(settings.perHue), !LocalToneMappingActive(settings.localToneMapping)};
     return std::ranges::find(neutral, false) == neutral.end();

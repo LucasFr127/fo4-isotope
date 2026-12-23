@@ -308,7 +308,11 @@ inline constexpr double kMinimumColorPercent{0.0};
 inline constexpr double kMaximumColorPercent{100.0};
 inline constexpr double kMaximumHueDegrees{360.0};
 inline constexpr double kDefaultSplitToneShadowHueDegrees{210.0};
+inline constexpr double kDefaultSplitToneMidtoneHueDegrees{40.0};
 inline constexpr double kDefaultSplitToneHighlightHueDegrees{40.0};
+// A Split Tone tint's Range, in stops.
+inline constexpr double kMinimumSplitToneRangeEv{-2.0};
+inline constexpr double kMaximumSplitToneRangeEv{4.0};
 // At 100% Split Tone tints middle gray to Oklab chroma 0.061 to 0.146 across hues,
 // close to the 0.063 to 0.126 of Unity's strongest split tone, and 0.066 to 0.069 at
 // its default hues.
@@ -792,15 +796,30 @@ constexpr void CopySelectedLookParameters(ProductionToneMapperAlgorithm algorith
     return active;
 }
 
+// One Split Tone tint. Range moves where it fades out, away from its tone at positive values.
+struct SplitToneTintSettings
+{
+    double hueDegrees{};
+    double strengthPercent{};
+    double rangeEv{};
+    bool operator==(const SplitToneTintSettings&) const = default;
+};
+
+// Shadows, midtones and highlights.
+inline constexpr std::size_t kSplitToneTintCount{3};
+
 struct SplitToneSettings
 {
-    double shadowHueDegrees{kDefaultSplitToneShadowHueDegrees};
-    double shadowStrengthPercent{};
-    double highlightHueDegrees{kDefaultSplitToneHighlightHueDegrees};
-    double highlightStrengthPercent{};
+    std::array<SplitToneTintSettings, kSplitToneTintCount> tints{{
+        {kDefaultSplitToneShadowHueDegrees}, {kDefaultSplitToneMidtoneHueDegrees},
+        {kDefaultSplitToneHighlightHueDegrees}}};
+    // Scales every strength; below 0 the shadow and highlight tints also trade places.
+    double amountPercent{100.0};
     double balance{};
     double smoothnessPercent{kDefaultSplitToneSmoothnessPercent};
     bool preserveLuminance{};
+    // On, colors move toward the tint at their own luminance instead of multiplying by it.
+    bool colorize{};
     bool operator==(const SplitToneSettings&) const = default;
 };
 
@@ -1049,14 +1068,20 @@ struct HdrSettingsMath
     double densityRange{};
     // The deepened color takes back its input's luminance.
     bool densityPreserveLuminance{};
-    // Where the shadow tint gives way to the highlight tint, and over how many stops:
-    // 4 * 2^smoothness, with smoothness from -1 to 1.
+    // Where the shadow tint gives way to the highlight tint.
     double splitTonePivot{0.18};
-    double splitToneSmoothness{};
     // The toned color takes back its input's luminance.
     bool splitTonePreserveLuminance{};
+    bool splitToneColorize{};
+    // The tints' gains, of luminance 1, or with Colorize that gain at full strength times the
+    // tint's strength, which its luminance then is.
     std::array<double, 3> splitToneShadowGain{1.0, 1.0, 1.0};
+    std::array<double, 3> splitToneMidtoneGain{1.0, 1.0, 1.0};
     std::array<double, 3> splitToneHighlightGain{1.0, 1.0, 1.0};
+    // The tints' weights as smoothsteps of the stops s from the pivot, so a pixel divides by no
+    // width: the shadows' of [0] - s * [3], the midtones' of 1 - |s| * [1] and the highlights'
+    // of [2] + s * [3].
+    std::array<double, 4> splitToneFades{0.5, 0.5, 0.5, 0.25};
     std::array<double, 3> colorBalanceSlope{1.0, 1.0, 1.0};
     std::array<double, 3> colorBalanceOffset{};
     std::array<double, 3> colorBalancePower{1.0, 1.0, 1.0};

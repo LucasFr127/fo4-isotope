@@ -75,13 +75,20 @@ enum class SettingField : std::size_t
     density,
     densityRange,
     densityPreserveLuminance,
+    splitToneAmount,
     splitToneShadowHue,
     splitToneShadowStrength,
+    splitToneShadowRange,
+    splitToneMidtoneHue,
+    splitToneMidtoneStrength,
+    splitToneMidtoneRange,
     splitToneHighlightHue,
     splitToneHighlightStrength,
+    splitToneHighlightRange,
     splitToneBalance,
     splitToneSmoothness,
     splitTonePreserveLuminance,
+    splitToneColorize,
     colorBalanceOffsetRed,
     colorBalanceOffsetGreen,
     colorBalanceOffsetBlue,
@@ -697,17 +704,28 @@ constexpr SettingKey kSettingKeys[]{
     {"Image", "DensityRange", SettingField::densityRange, SettingProfile::shared},
     {"Image", "DensityPreserveLuminance", SettingField::densityPreserveLuminance,
         SettingProfile::shared},
+    {"Image", "SplitToneAmount", SettingField::splitToneAmount, SettingProfile::shared},
     {"Image", "SplitToneShadowHue", SettingField::splitToneShadowHue, SettingProfile::shared},
     {"Image", "SplitToneShadowStrength", SettingField::splitToneShadowStrength,
+        SettingProfile::shared},
+    {"Image", "SplitToneShadowRangeEV", SettingField::splitToneShadowRange,
+        SettingProfile::shared},
+    {"Image", "SplitToneMidtoneHue", SettingField::splitToneMidtoneHue, SettingProfile::shared},
+    {"Image", "SplitToneMidtoneStrength", SettingField::splitToneMidtoneStrength,
+        SettingProfile::shared},
+    {"Image", "SplitToneMidtoneRangeEV", SettingField::splitToneMidtoneRange,
         SettingProfile::shared},
     {"Image", "SplitToneHighlightHue", SettingField::splitToneHighlightHue,
         SettingProfile::shared},
     {"Image", "SplitToneHighlightStrength", SettingField::splitToneHighlightStrength,
         SettingProfile::shared},
+    {"Image", "SplitToneHighlightRangeEV", SettingField::splitToneHighlightRange,
+        SettingProfile::shared},
     {"Image", "SplitToneBalance", SettingField::splitToneBalance, SettingProfile::shared},
     {"Image", "SplitToneSmoothness", SettingField::splitToneSmoothness, SettingProfile::shared},
     {"Image", "SplitTonePreserveLuminance", SettingField::splitTonePreserveLuminance,
         SettingProfile::shared},
+    {"Image", "SplitToneColorize", SettingField::splitToneColorize, SettingProfile::shared},
     {"Image", "OffsetRed", SettingField::colorBalanceOffsetRed, SettingProfile::shared},
     {"Image", "OffsetGreen", SettingField::colorBalanceOffsetGreen, SettingProfile::shared},
     {"Image", "OffsetBlue", SettingField::colorBalanceOffsetBlue, SettingProfile::shared},
@@ -1092,6 +1110,19 @@ constexpr ColorProcessingField kColorProcessingFields[]{
     {SettingField::gamutExpansion, &ColorProcessingSettings::gamutExpansionPercent},
 };
 
+struct SplitToneField { SettingField key; std::size_t tint; double SplitToneTintSettings::* value; };
+constexpr SplitToneField kSplitToneFields[]{
+    {SettingField::splitToneShadowHue, 0, &SplitToneTintSettings::hueDegrees},
+    {SettingField::splitToneShadowStrength, 0, &SplitToneTintSettings::strengthPercent},
+    {SettingField::splitToneShadowRange, 0, &SplitToneTintSettings::rangeEv},
+    {SettingField::splitToneMidtoneHue, 1, &SplitToneTintSettings::hueDegrees},
+    {SettingField::splitToneMidtoneStrength, 1, &SplitToneTintSettings::strengthPercent},
+    {SettingField::splitToneMidtoneRange, 1, &SplitToneTintSettings::rangeEv},
+    {SettingField::splitToneHighlightHue, 2, &SplitToneTintSettings::hueDegrees},
+    {SettingField::splitToneHighlightStrength, 2, &SplitToneTintSettings::strengthPercent},
+    {SettingField::splitToneHighlightRange, 2, &SplitToneTintSettings::rangeEv},
+};
+
 // The Colors page's light, saturations, Color Boost, Film Saturation, Density, Split Tone and
 // Color Balance, Local Tone Mapping's and Color Processing's sliders, and the [Effects] section's.
 [[nodiscard]] double* ColorNumericTarget(HdrSettings& configuration, SettingField key) noexcept
@@ -1105,6 +1136,8 @@ constexpr ColorProcessingField kColorProcessingFields[]{
     if (local != std::end(kLocalToneMappingFields)) return &(configuration.localToneMapping.*local->value);
     const auto profile = std::ranges::find(kProfileFields, key, &ProfileField::key);
     if (profile != std::end(kProfileFields)) return &(configuration.*profile->value);
+    const auto tint = std::ranges::find(kSplitToneFields, key, &SplitToneField::key);
+    if (tint != std::end(kSplitToneFields)) return &(split.tints[tint->tint].*tint->value);
     const Target targets[]{
         {SettingField::saturation, &configuration.saturationPercent},
         {SettingField::highlightSaturation, &configuration.highlightSaturationPercent},
@@ -1112,10 +1145,7 @@ constexpr ColorProcessingField kColorProcessingFields[]{
         {SettingField::colorBoost, &configuration.colorBoostPercent},
         {SettingField::density, &configuration.densityPercent},
         {SettingField::densityRange, &configuration.densityRange},
-        {SettingField::splitToneShadowHue, &split.shadowHueDegrees},
-        {SettingField::splitToneShadowStrength, &split.shadowStrengthPercent},
-        {SettingField::splitToneHighlightHue, &split.highlightHueDegrees},
-        {SettingField::splitToneHighlightStrength, &split.highlightStrengthPercent},
+        {SettingField::splitToneAmount, &split.amountPercent},
         {SettingField::splitToneBalance, &split.balance},
         {SettingField::splitToneSmoothness, &split.smoothnessPercent},
         {SettingField::colorBalanceOffsetRed, &red.offset},
@@ -1373,8 +1403,13 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::density, {kMinimumColorPercent, kMaximumColorPercent}},
     {SettingField::splitToneShadowHue, {0.0, kMaximumHueDegrees}},
     {SettingField::splitToneShadowStrength, {kMinimumColorPercent, kMaximumColorPercent}},
+    {SettingField::splitToneShadowRange, {kMinimumSplitToneRangeEv, kMaximumSplitToneRangeEv}},
+    {SettingField::splitToneMidtoneHue, {0.0, kMaximumHueDegrees}},
+    {SettingField::splitToneMidtoneStrength, {kMinimumColorPercent, kMaximumColorPercent}},
+    {SettingField::splitToneMidtoneRange, {kMinimumSplitToneRangeEv, kMaximumSplitToneRangeEv}},
     {SettingField::splitToneHighlightHue, {0.0, kMaximumHueDegrees}},
     {SettingField::splitToneHighlightStrength, {kMinimumColorPercent, kMaximumColorPercent}},
+    {SettingField::splitToneHighlightRange, {kMinimumSplitToneRangeEv, kMaximumSplitToneRangeEv}},
     {SettingField::splitToneSmoothness, {kMinimumColorPercent, kMaximumColorPercent}},
     {SettingField::colorBalanceOffsetRed, {kMinimumColorBalanceOffset, kMaximumColorBalanceOffset}},
     {SettingField::colorBalanceOffsetGreen, {kMinimumColorBalanceOffset, kMaximumColorBalanceOffset}},
@@ -1439,6 +1474,7 @@ bool* ProfileBooleanTarget(HdrSettings& profile, SettingField key) noexcept
         {SettingField::weatherEnabled, &profile.weatherGradeResponse.enabled},
         {SettingField::perHueEnabled, &profile.perHue.enabled},
         {SettingField::splitTonePreserveLuminance, &profile.splitTone.preserveLuminance},
+        {SettingField::splitToneColorize, &profile.splitTone.colorize},
         {SettingField::contrastPreserveColor, &profile.contrastPreserveColor},
         {SettingField::densityPreserveLuminance, &profile.densityPreserveLuminance},
         {SettingField::localToneMappingEnabled, &profile.localToneMapping.enabled},

@@ -408,9 +408,14 @@ void SetImageControlLanes(ToneMapConstants& settings, const ImageControlChain& c
     settings.densityExponent = static_cast<float>(chain.densityExponent);
     settings.splitTonePivot = static_cast<float>(chain.splitTonePivot);
     settings.splitToneShadowGain = lane(chain.splitToneShadowGain);
-    settings.splitToneShadowGain.alpha = static_cast<float>(chain.splitToneSmoothness);
     settings.splitToneHighlightGain = lane(chain.splitToneHighlightGain);
     settings.splitToneHighlightGain.alpha = chain.splitTonePreserveLuminance ? 1.0F : 0.0F;
+    settings.splitToneMidtoneGain = lane(chain.splitToneMidtoneGain);
+    settings.splitToneMidtoneGain.alpha = chain.splitToneColorize ? 1.0F : 0.0F;
+    const double crossover = 4.0 * std::exp2(chain.splitToneSmoothness);
+    settings.splitToneFades = lane({0.5 + chain.splitToneReach[0] / crossover, 1.0 / chain.splitToneReach[1],
+        0.5 + chain.splitToneReach[2] / crossover});
+    settings.splitToneFades.alpha = static_cast<float>(1.0 / crossover);
 }
 
 void SetSigmoidLanes(ToneMapConstants& settings, const fo4hdr::SigmoidShaderConstants& sigmoid) noexcept

@@ -104,29 +104,6 @@ const std::array kChannelContrastCases{
             {0.0407096893, 0.0328088477, 0.0242060144}, {1.54918492, 1.24853134, 2.09976625},
             {0.193648115, 0.441423357, 0.0684649423}, {0.156066433, 0.0143930521, 0.262470782}}}}};
 
-struct ColorTarget
-{
-    Device& device;
-    ID3D11VertexShader* vertexShader;
-    ID3D11PixelShader* shader;
-    ID3D11SamplerState* sampler;
-    Texture& output;
-};
-
-struct ColorRow
-{
-    std::array<NativeGradeRgb, kWidth> source{};
-    std::array<NativeGradeRgb, kWidth> actual{};
-};
-
-// The HDR grade pass at 0% grade and without an operator applies only the image controls.
-[[nodiscard]] ToneMapConstants ImageOnlySettings() noexcept
-{
-    ToneMapConstants settings{0, 1000, 203, 203, 1, 203, 0, 1};
-    settings.vanillaGradeStrength = 0.0F;
-    return settings;
-}
-
 [[nodiscard]] ColorRow RenderColorRow(const ColorTarget& target,
     const std::array<Float4, kWidth>& pixels, ID3D11Buffer* constants)
 {
@@ -158,20 +135,21 @@ struct ColorRow
     return row;
 }
 
-[[nodiscard]] ColorRow RenderColorRow(const ColorTarget& target,
+}  // namespace
+
+ToneMapConstants ImageOnlySettings() noexcept
+{
+    ToneMapConstants settings{0, 1000, 203, 203, 1, 203, 0, 1};
+    settings.vanillaGradeStrength = 0.0F;
+    return settings;
+}
+
+ColorRow RenderColorRow(const ColorTarget& target,
     const std::array<Float4, kWidth>& pixels, const ToneMapConstants& settings)
 {
     return RenderColorRow(target, pixels, CreateConstantBuffer(*target.device.device.Get(), settings).Get());
 }
 
-// Which check and pixel a failure report names.
-struct PixelLabel
-{
-    std::string_view check;
-    std::size_t pixel;
-};
-
-// Every channel finite, contained and within a relative tolerance of the expectation.
 void CheckPixelNear(PixelLabel label, const NativeGradeRgb& actual,
     const NativeGradeRgb& expected, double relative)
 {
@@ -188,6 +166,8 @@ void CheckPixelNear(PixelLabel label, const NativeGradeRgb& actual,
             actual[channel] <= 65504.0);
     }
 }
+
+namespace {
 
 // One channel of the expectation from its value after Slope and Offset: OpenColorIO's
 // result up to reference white, contained at 0; above it, Power's tangent at 1, as
@@ -364,46 +344,8 @@ void CheckDensity(const ColorTarget& target)
     }
 }
 
-// Split Tone multiplies by the CPU's gains, mixed by a mask around its pivot whose
-// width Smoothness sets: 4 * 2^smoothness stops, here 80% for about 6.1. Preserve
-// Luminance then gives each color its input's luminance back.
-void CheckSplitTone(const ColorTarget& target, bool preserveLuminance)
-{
-    HdrSettings colors{};
-    colors.splitTone = {210.0, 80.0, 40.0, 60.0, 25.0, 80.0, preserveLuminance};
-    const auto math = DeriveHdrSettingsMath(colors);
-    auto settings = ImageOnlySettings();
-    const auto& shadow = math.splitToneShadowGain;
-    const auto& highlight = math.splitToneHighlightGain;
-    settings.splitToneShadowGain = {static_cast<float>(shadow[0]),
-        static_cast<float>(shadow[1]), static_cast<float>(shadow[2]),
-        static_cast<float>(math.splitToneSmoothness)};
-    settings.splitToneHighlightGain = {static_cast<float>(highlight[0]),
-        static_cast<float>(highlight[1]), static_cast<float>(highlight[2]),
-        math.splitTonePreserveLuminance ? 1.0F : 0.0F};
-    settings.splitTonePivot = static_cast<float>(math.splitTonePivot);
-    const auto row = RenderColorRow(target, kSaturationInputs, settings);
-    const double width = 4.0 * std::exp2(math.splitToneSmoothness);
-    for (std::size_t i = 0; i < kWidth; ++i)
-    {
-        const auto& source = row.source[i];
-        const double stops = std::log2(ImageControlLuminance(source) / math.splitTonePivot);
-        const double t = std::clamp(stops / width + 0.5, 0.0, 1.0);
-        const double mix = t * t * (3.0 - 2.0 * t);
-        NativeGradeRgb expected{};
-        for (std::size_t channel = 0; channel < 3; ++channel)
-            expected[channel] = source[channel] *
-                (static_cast<float>(shadow[channel]) + mix *
-                    (static_cast<float>(highlight[channel]) - static_cast<float>(shadow[channel])));
-        const double keep = preserveLuminance ?
-            ImageControlLuminance(source) / ImageControlLuminance(expected) : 1.0;
-        for (auto& channel : expected) channel *= keep;
-        CheckPixelNear({"split tone", i}, row.actual[i], expected, 2.0e-5);
-    }
-}
-
-// The Saturation method, Film Saturation, Density Range, the Split Tone pivot and
-// Smoothness, both Preserve Luminance switches and Preserve Color alone leave every control
+// The Saturation method, Film Saturation, Density Range, the Split Tone pivot, fades and
+// Colorize, both Preserve Luminance switches and Preserve Color alone leave every control
 // neutral, so the default bypass returns the scene exactly.
 void CheckShapingAloneIsExact(const ColorTarget& target)
 {
@@ -412,8 +354,9 @@ void CheckShapingAloneIsExact(const ColorTarget& target)
     settings.colorAdaptationRow0.alpha = 1.0F;
     settings.densityRange = -0.5F;
     settings.splitTonePivot = 0.5F;
-    settings.splitToneShadowGain.alpha = 0.5F;
     settings.splitToneHighlightGain.alpha = 1.0F;
+    settings.splitToneMidtoneGain.alpha = 1.0F;
+    settings.splitToneFades = {0.0F, 2.0F, 1.5F, 0.125F};
     settings.colorBalanceOffset.alpha = 1.0F;
     settings.colorBalancePower.alpha = 1.0F;
     const auto row = RenderColorRow(target, kCdlInputs, settings);
@@ -628,8 +571,8 @@ void CheckCombinedOrder(const ColorTarget& target, std::string_view pass)
 }
 
 // Contrast per channel, alone and after the range contrasts, Shadow Saturation at both
-// ends, Density with Preserve Luminance, and the whole chain with both switches match
-// the double model, from black to FP16's largest value.
+// ends, Density with Preserve Luminance, and the whole chain with both switches and with
+// Colorize match the double model, from black to FP16's largest value.
 void CheckSwitchedChains(const ColorTarget& target, std::string_view pass)
 {
     constexpr std::array<Float4, kWidth> inputs{{
@@ -653,8 +596,13 @@ void CheckSwitchedChains(const ColorTarget& target, std::string_view pass)
     auto combined = CombinedImageControlChain();
     combined.contrastPerChannel = true;
     combined.densityPreserveLuminance = true;
+    auto colorized = CombinedImageControlChain();
+    colorized.splitToneColorize = true;
+    colorized.splitToneShadowGain = {0.53125, 0.5, 0.4375};
+    colorized.splitToneMidtoneGain = {0.28125, 0.25, 0.1875};
+    colorized.splitToneHighlightGain = {0.46875, 0.5, 0.5625};
     for (const auto& chain :
-        {perChannel, rangedPerChannel, grayShadows, vividShadows, density, combined})
+        {perChannel, rangedPerChannel, grayShadows, vividShadows, density, combined, colorized})
     {
         auto settings = ImageOnlySettings();
         SetImageControlLanes(settings, chain);
@@ -785,6 +733,7 @@ void CheckLargeValues(const ColorTarget& target)
     settings.colorBoost = 1.0F;
     settings.densityExponent = 2.0F;
     settings.splitToneHighlightGain = {1.5F, 1, 0.5F, 0};
+    settings.splitToneMidtoneGain = {0.5F, 1, 1.5F, 0};
     const auto row = RenderColorRow(target, inputs, settings);
     for (std::size_t i = 0; i < kWidth; ++i)
     {
@@ -822,9 +771,9 @@ void CheckLargeValues(const ColorTarget& target)
     values.densityPercent = 45.0;
     values.densityRange = -60.0;
     values.densityPreserveLuminance = true;
-    values.splitTone = {.shadowHueDegrees = 200.0, .shadowStrengthPercent = 50.0,
-        .highlightHueDegrees = 50.0, .highlightStrengthPercent = 30.0, .balance = 20.0,
-        .smoothnessPercent = 70.0, .preserveLuminance = true};
+    values.splitTone = {.tints = {{{200.0, 50.0, 1.5}, {120.0, 40.0, -0.5}, {50.0, 30.0, 2.5}}},
+        .amountPercent = 80.0, .balance = 20.0, .smoothnessPercent = 70.0, .preserveLuminance = true,
+        .colorize = true};
     values.colorBalance = {{{0.01, 1.2, 0.9}, {-0.02, 0.8, 1.1}, {0.015, 1.5, 0.7}}};
     values.vanillaColorGradingLuminancePercent = 60.0;
     values.vanillaColorGradingColorPercent = 80.0;
@@ -845,7 +794,7 @@ void CheckLargeValues(const ColorTarget& target)
 }
 
 // Each scalar color lane and the value it must hold.
-[[nodiscard]] std::array<std::pair<float, double>, 27> ScalarLanes(
+[[nodiscard]] std::array<std::pair<float, double>, 28> ScalarLanes(
     const OperatorConstants& packed, const HdrSettingsMath& math, const PerHuePrepared& perHue)
 {
     return {{
@@ -871,15 +820,16 @@ void CheckLargeValues(const ColorTarget& target)
         {packed.densityExponent, math.densityExponent},
         {packed.densityRange, math.densityRange},
         {packed.splitTonePivot, math.splitTonePivot},
-        {packed.splitToneShadowGain[3], math.splitToneSmoothness},
+        {packed.splitToneFades[3], math.splitToneFades[3]},
         {packed.splitToneHighlightGain[3], math.splitTonePreserveLuminance ? 1.0 : 0.0},
+        {packed.splitToneMidtoneGain[3], math.splitToneColorize ? 1.0 : 0.0},
         {packed.perHuePolarSmoothness, perHue.polarSmoothness},
         {packed.perHueSaturationMask, perHue.saturationMask},
         {packed.perHueValueMask, perHue.valueMask}}};
 }
 
 // Each three-value color lane and the values it must hold.
-[[nodiscard]] std::array<std::pair<std::array<float, 4>, std::array<double, 3>>, 10> VectorLanes(
+[[nodiscard]] std::array<std::pair<std::array<float, 4>, std::array<double, 3>>, 12> VectorLanes(
     const OperatorConstants& packed, const HdrSettingsMath& math, const PerHuePrepared& perHue)
 {
     const auto& adaptation = math.colorAdaptationBt709;
@@ -888,7 +838,9 @@ void CheckLargeValues(const ColorTarget& target)
         {packed.colorAdaptationRow1, {adaptation[3], adaptation[4], adaptation[5]}},
         {packed.colorAdaptationRow2, {adaptation[6], adaptation[7], adaptation[8]}},
         {packed.splitToneShadowGain, math.splitToneShadowGain},
+        {packed.splitToneMidtoneGain, math.splitToneMidtoneGain},
         {packed.splitToneHighlightGain, math.splitToneHighlightGain},
+        {packed.splitToneFades, {math.splitToneFades[0], math.splitToneFades[1], math.splitToneFades[2]}},
         {packed.colorBalanceSlope, math.colorBalanceSlope},
         {packed.colorBalanceOffset, math.colorBalanceOffset},
         {packed.colorBalancePower, math.colorBalancePower},
@@ -933,7 +885,7 @@ struct ControlChange
     void (*apply)(OperatorConstants&);
 };
 
-constexpr std::array<ControlChange, 18> kControlChanges{{
+constexpr std::array<ControlChange, 19> kControlChanges{{
     {kShadowsControl, [](OperatorConstants& values) { values.shadowsEv = 0.1F; }},
     {kHighlightsControl, [](OperatorConstants& values) { values.highlightsEv = 0.1F; }},
     {kContrastControl, [](OperatorConstants& values) { values.contrastSlope = 1.1F; }},
@@ -948,6 +900,7 @@ constexpr std::array<ControlChange, 18> kControlChanges{{
     {kColorAdaptationControl, [](OperatorConstants& values) { values.colorAdaptationRow2[0] = 0.1F; }},
     {kDensityControl, [](OperatorConstants& values) { values.densityExponent = 1.1F; }},
     {kSplitToneControl, [](OperatorConstants& values) { values.splitToneShadowGain[2] = 1.1F; }},
+    {kSplitToneControl, [](OperatorConstants& values) { values.splitToneMidtoneGain[1] = 1.1F; }},
     {kSplitToneControl, [](OperatorConstants& values) { values.splitToneHighlightGain[0] = 1.1F; }},
     {kColorBalanceControl, [](OperatorConstants& values) { values.colorBalanceSlope[1] = 1.1F; }},
     {kColorBalanceControl, [](OperatorConstants& values) { values.colorBalanceOffset[2] = 0.1F; }},
@@ -1031,8 +984,9 @@ void CheckNeutralImageControls()
     shaping.colorAdaptationRow0[3] = 0.5F;
     shaping.densityRange = 0.5F;
     shaping.splitTonePivot = 0.25F;
-    shaping.splitToneShadowGain[3] = 0.5F;
     shaping.splitToneHighlightGain[3] = 1.0F;
+    shaping.splitToneMidtoneGain[3] = 1.0F;
+    shaping.splitToneFades = {0.0F, 2.0F, 1.5F, 0.125F};
     shaping.colorBalanceOffset[3] = 1.0F;
     shaping.colorBalancePower[3] = 1.0F;
     FO4HDR_WARP_CHECK(NeutralImageControls(shaping) == kAllImageControls);
@@ -1060,8 +1014,7 @@ void VerifyColorControls(Device& device, ID3D11VertexShader* vertexShader,
     CheckPerceptualShadowSaturation(target);
     CheckFilmSaturation(target);
     CheckDensity(target);
-    CheckSplitTone(target, false);
-    CheckSplitTone(target, true);
+    VerifySplitTone(target);
     CheckShapingAloneIsExact(target);
     CheckLargeValues(target);
     CheckSkippedControls(target);

@@ -417,19 +417,44 @@ float3 Fo4HdrApplyDensity(float3 color)
     return result;
 }
 
-// Split Tone multiplies by the shadow tint below its pivot and the highlight tint
-// above it, crossing over 4 * 2^Smoothness stops: four at the default.
+// Split Tone tints the shadows below its pivot and the highlights above it, then the midtones
+// around it, each faded by a smoothstep in stops. Where Ranges let the shadow and highlight
+// tints overlap past one full strength they share it, as adding both could drive a channel
+// negative.
 float3 Fo4HdrApplySplitTone(float3 color)
 {
     const float luminance = dot(color, kBt709Luma);
-    const float halfWidth = 2.0f * exp2(Fo4HdrSplitToneSmoothness);
     const float stops = log2(max(luminance / Fo4HdrSplitTonePivot, 1.0e-6f));
-    const float highlight = smoothstep(-halfWidth, halfWidth, stops);
-    float3 toned = color * lerp(Fo4HdrSplitToneShadowGain, Fo4HdrSplitToneHighlightGain, highlight);
-    // The gains keep a gray's luminance but not a saturated color's. Preserve Luminance
-    // gives every color back its own, as RawTherapee's color toning does.
-    [branch] if (Fo4HdrSplitTonePreserveLuminance != 0.0f)
-        toned = Fo4HdrSetLuminance(toned, luminance);
+    const float3 t = saturate(float3(Fo4HdrSplitToneFades.x - stops * Fo4HdrSplitToneFades.w,
+        1.0f - abs(stops) * Fo4HdrSplitToneFades.y,
+        Fo4HdrSplitToneFades.z + stops * Fo4HdrSplitToneFades.w));
+    const float3 weights = t * t * (3.0f - 2.0f * t);
+    const float2 ends = weights.xz / max(1.0f, weights.x + weights.z);
+    const float midtone = weights.y;
+    float3 toned;
+    [branch] if (Fo4HdrSplitToneColorize != 0.0f)
+    {
+        // A gain's luminance is its strength here, so what a tint covers of a color is the
+        // luminance it puts back.
+        const float3 outer = ends.x * Fo4HdrSplitToneShadowGain + ends.y * Fo4HdrSplitToneHighlightGain;
+        const float3 middle = midtone * Fo4HdrSplitToneMidtoneGain;
+        toned = color * (1.0f - dot(outer, kBt709Luma)) + luminance * outer;
+        toned = toned * (1.0f - dot(middle, kBt709Luma)) + luminance * middle;
+    }
+    else
+    {
+        const float3 outer = 1.0f + ends.x * (Fo4HdrSplitToneShadowGain - 1.0f) +
+            ends.y * (Fo4HdrSplitToneHighlightGain - 1.0f);
+        const float3 gain = outer * (1.0f + midtone * (Fo4HdrSplitToneMidtoneGain - 1.0f));
+        toned = color * gain;
+        // Two gains of luminance 1 multiply to one that is not, so a gray would brighten:
+        // dividing by it keeps a gray's luminance, but not a saturated color's. Preserve
+        // Luminance gives every color back its own, as RawTherapee's color toning does.
+        [branch] if (Fo4HdrSplitTonePreserveLuminance != 0.0f)
+            toned = Fo4HdrSetLuminance(toned, luminance);
+        else
+            toned /= dot(gain, kBt709Luma);
+    }
     return toned;
 }
 

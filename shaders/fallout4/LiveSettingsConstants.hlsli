@@ -12,7 +12,7 @@
 // Slot b13 is absent from the matched Fallout 4 shader family. This buffer
 // starts with a fixed 32-byte operator prefix followed by Image/Effects controls.
 // The native renderer owns validation,
-// publication, and preservation/restoration of this complete 3488-byte buffer.
+// publication, and preservation/restoration of this complete 3520-byte buffer.
 cbuffer Fo4HdrToneMapConstants : register(b13)
 {
     // c0: operator/transport prefix.
@@ -93,14 +93,14 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float Fo4HdrDensityRange;
     float Fo4HdrSplitTonePivot;
 
-    // c22-c26: the Split Tone gains, the first with Split Tone Smoothness (-1 to 1,
-    // zero for the four-stop default crossover) and the second with Preserve Luminance
-    // (1 when on) in their spare lanes, and Color Balance's slope, offset and power,
+    // c22-c26: the Split Tone gains of the shadows and the highlights, the second with
+    // Preserve Luminance (1 when on) in its spare lane, the midtones' being at c218, and
+    // Color Balance's slope, offset and power,
     // whose spare lanes carry Shadow Saturation - 1 (zero for the 100% default),
     // Contrast per channel (1 while Preserve Color is off) and Density's Preserve
     // Luminance (1 when on).
     float3 Fo4HdrSplitToneShadowGain;
-    float Fo4HdrSplitToneSmoothness;
+    float Fo4HdrSplitTonePadding;
     float3 Fo4HdrSplitToneHighlightGain;
     float Fo4HdrSplitTonePreserveLuminance;
     float3 Fo4HdrColorBalanceSlope;
@@ -149,6 +149,14 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
 
     // c215-c217: GT7's per-pixel constants while it is the operator.
     Fo4HdrGt7Constants Fo4HdrGt7;
+
+    // c218-c219: the Split Tone gain of the midtones, with Colorize (1 when on) in its spare
+    // lane, and how the tints fade over the stops s from the pivot, prepared on the CPU: each
+    // weight is a smoothstep, the shadows' of x - s * w, the midtones' of 1 - |s| * y and the
+    // highlights' of z + s * w.
+    float3 Fo4HdrSplitToneMidtoneGain;
+    float Fo4HdrSplitToneColorize;
+    float4 Fo4HdrSplitToneFades;
 }
 
 #endif

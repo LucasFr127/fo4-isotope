@@ -2,6 +2,9 @@
 #pragma once
 
 #include "d3d11/GpuHarness.hpp"
+#include "reference/NativeGradeReference.hpp"
+#include <array>
+#include <cstddef>
 #include <string_view>
 
 namespace fo4hdr::tests::gpu {
@@ -42,6 +45,41 @@ void VerifyRangeContrast(Device& device, ID3D11VertexShader* vertexShader,
 
 void VerifyColorControls(Device& device, ID3D11VertexShader* vertexShader,
     ID3D11SamplerState* sceneSampler);
+
+// A grade pass and the FP32 target a row of FP16 pixels is drawn into.
+struct ColorTarget
+{
+    Device& device;
+    ID3D11VertexShader* vertexShader;
+    ID3D11PixelShader* shader;
+    ID3D11SamplerState* sampler;
+    Texture& output;
+};
+
+struct ColorRow
+{
+    std::array<NativeGradeRgb, kWidth> source{};
+    std::array<NativeGradeRgb, kWidth> actual{};
+};
+
+// The HDR grade pass at 0% grade and without an operator applies only the image controls.
+[[nodiscard]] ToneMapConstants ImageOnlySettings() noexcept;
+[[nodiscard]] ColorRow RenderColorRow(const ColorTarget& target,
+    const std::array<Float4, kWidth>& pixels, const ToneMapConstants& settings);
+
+// Which check and pixel a failure report names.
+struct PixelLabel
+{
+    std::string_view check;
+    std::size_t pixel;
+};
+
+// Every channel finite, contained and within a relative tolerance of the expectation.
+void CheckPixelNear(PixelLabel label, const NativeGradeRgb& actual,
+    const NativeGradeRgb& expected, double relative);
+
+// Split Tone, among the color controls.
+void VerifySplitTone(const ColorTarget& target);
 
 void VerifyRgbRatioVanillaGradeRemoval(Device &device, ID3D11VertexShader *vertexShader, ID3D11SamplerState *sceneSampler);
 

@@ -134,16 +134,18 @@ void CheckSdrEditsWithoutEffect(const HdrSettings& sdr)
     auto midpoint = sdr;
     midpoint.contrastMidpointEv = 1.0;
     FO4HDR_CHECK(SdrSceneControlsNeutral(midpoint));
-    // Preserve Color, the Saturation method, Film Saturation, Density Range, the Split Tone
-    // hues, Balance, Smoothness and both Preserve Luminance switches only shape a neutral
-    // control here.
+    // Preserve Color, the Saturation method, Film Saturation, Density Range, all of Split Tone
+    // but its strengths, and Density's Preserve Luminance only shape a neutral control here.
     auto shaping = sdr;
     shaping.contrastPreserveColor = false;
     shaping.saturationMethod = SaturationMethod::perceptual;
     shaping.filmSaturationPercent = 60.0;
     shaping.densityRange = 50.0;
     shaping.densityPreserveLuminance = true;
-    shaping.splitTone.shadowHueDegrees = 90.0;
+    shaping.splitTone.tints[0].hueDegrees = 90.0;
+    shaping.splitTone.tints[1].rangeEv = 2.0;
+    shaping.splitTone.amountPercent = -50.0;
+    shaping.splitTone.colorize = true;
     shaping.splitTone.balance = -40.0;
     shaping.splitTone.smoothnessPercent = 20.0;
     shaping.splitTone.preserveLuminance = true;
@@ -151,8 +153,9 @@ void CheckSdrEditsWithoutEffect(const HdrSettings& sdr)
     using Edit = void (*)(HdrSettings&);
     for (const Edit edit : {Edit{[](HdrSettings& s) { s.colorBoostPercent = 1.0; }},
              Edit{[](HdrSettings& s) { s.densityPercent = 1.0; }},
-             Edit{[](HdrSettings& s) { s.splitTone.shadowStrengthPercent = 1.0; }},
-             Edit{[](HdrSettings& s) { s.splitTone.highlightStrengthPercent = 1.0; }},
+             Edit{[](HdrSettings& s) { s.splitTone.tints[0].strengthPercent = 1.0; }},
+             Edit{[](HdrSettings& s) { s.splitTone.tints[1].strengthPercent = 1.0; }},
+             Edit{[](HdrSettings& s) { s.splitTone.tints[2].strengthPercent = 1.0; }},
              Edit{[](HdrSettings& s) { s.colorBalance[0].slope = 1.01; }},
              Edit{[](HdrSettings& s) { s.colorBalance[1].power = 0.99; }},
              Edit{[](HdrSettings& s) { s.colorBalance[2].offset = 0.001; }}})
@@ -560,9 +563,11 @@ void TestDefaultSettingsMath()
     FO4HDR_CHECK(derived.colorBoost == 0.0 && derived.filmSaturation == 0.0 && derived.densityExponent == 1.0);
     FO4HDR_CHECK(derived.densityRange == 0.0 && !derived.densityPreserveLuminance);
     FO4HDR_CHECK(derived.splitTonePivot == 0.18);
-    FO4HDR_CHECK(derived.splitToneSmoothness == 0.0 && !derived.splitTonePreserveLuminance);
-    FO4HDR_CHECK(derived.splitToneShadowGain == neutral.splitToneShadowGain);
+    FO4HDR_CHECK(!derived.splitTonePreserveLuminance);
+    FO4HDR_CHECK(derived.splitToneShadowGain == neutral.splitToneShadowGain && !derived.splitToneColorize);
+    FO4HDR_CHECK(derived.splitToneMidtoneGain == neutral.splitToneMidtoneGain);
     FO4HDR_CHECK(derived.splitToneHighlightGain == neutral.splitToneHighlightGain);
+    FO4HDR_CHECK(derived.splitToneFades == neutral.splitToneFades);
     FO4HDR_CHECK(derived.colorBalanceSlope == neutral.colorBalanceSlope);
     FO4HDR_CHECK(derived.colorBalanceOffset == neutral.colorBalanceOffset);
     FO4HDR_CHECK(derived.colorBalancePower == neutral.colorBalancePower);

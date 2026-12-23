@@ -30,8 +30,14 @@ struct ImageControlChain
     // -1 to 1: the crossover spans 4 * 2^smoothness stops.
     double splitToneSmoothness{};
     bool splitTonePreserveLuminance{};
+    // The gains' luminances are the tints' strengths.
+    bool splitToneColorize{};
     NativeGradeRgb splitToneShadowGain{1, 1, 1};
+    NativeGradeRgb splitToneMidtoneGain{1, 1, 1};
     NativeGradeRgb splitToneHighlightGain{1, 1, 1};
+    // Stops the shadow edge moves up, the midtone tint ends from the pivot and the highlight
+    // edge moves down.
+    std::array<double, 3> splitToneReach{0, 2, 0};
 };
 
 // Every step of the chain away from neutral, at values the shaders' float lanes hold

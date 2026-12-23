@@ -129,25 +129,6 @@ constexpr ImageControl kDensityRange{{"density-range", "Density Range",
     "0 everywhere."},
     &HdrSettings::densityRange, kSignedAdjustment};
 
-struct SplitToneControl
-{
-    FieldText text;
-    double SplitToneSettings::* value;
-    SliderRange range;
-};
-
-constexpr std::array kSplitToneControls{
-    SplitToneControl{{"shadow-hue", "Shadow Hue", "Hue of the shadow tint."},
-        &SplitToneSettings::shadowHueDegrees, kHueDegrees},
-    SplitToneControl{{"shadow-strength", "Shadow Strength",
-        "Strength of the shadow tint. 0% removes it."},
-        &SplitToneSettings::shadowStrengthPercent, kColorPercent},
-    SplitToneControl{{"highlight-hue", "Highlight Hue", "Hue of the highlight tint."},
-        &SplitToneSettings::highlightHueDegrees, kHueDegrees},
-    SplitToneControl{{"highlight-strength", "Highlight Strength",
-        "Strength of the highlight tint. 0% removes it."},
-        &SplitToneSettings::highlightStrengthPercent, kColorPercent}};
-
 constexpr std::array kBloomControls{
     ImageControl{{"bloom", "Bloom Strength", "Strength of the game's bloom. 0% removes it."},
         &HdrSettings::bloomStrengthPercent,
@@ -381,6 +362,22 @@ constexpr SettingsTable<ColorBalanceChannelSettings, kColorBalanceChannelCount, 
             return settings.colorBalance;
         }};
 
+constexpr SettingsTable<SplitToneTintSettings, kSplitToneTintCount, 3> kSplitToneTable{
+    "split-tone", "Split Tone", "split-tone-table", "Tone",
+    "Strength 0% removes a tint. Range moves where it fades out: positive values reach further.",
+    {"split-tone-shadows", "split-tone-midtones", "split-tone-highlights"},
+    {"Shadows", "Midtones", "Highlights"},
+    {{{"hue", "Hue", "Hue of this tint.", &SplitToneTintSettings::hueDegrees, kHueDegrees, 1.0F},
+        {"strength", "Strength", "Strength of this tint. 0% removes it.",
+            &SplitToneTintSettings::strengthPercent, kColorPercent, 0.5F},
+        {"range", "Range", "Where this tint fades out. Positive values reach further.",
+            &SplitToneTintSettings::rangeEv,
+            {kMinimumSplitToneRangeEv, kMaximumSplitToneRangeEv, "%+.1f EV", 1.0,
+                Publish::whileDragging}, 0.02F}}},
+    [](HdrSettings& settings) -> std::array<SplitToneTintSettings, kSplitToneTintCount>& {
+        return settings.splitTone.tints;
+    }};
+
 [[nodiscard]] bool PerHueEnabled() noexcept { return Draft().perHue.enabled; }
 
 struct PerHueControl
@@ -522,12 +519,12 @@ void AddDensity(SettingsPageBuilder& page)
 
 void AddSplitTone(SettingsPageBuilder& page)
 {
-    page.Group("split-tone", "Split Tone", "circle-half-tilt");
-    for (const auto& control : kSplitToneControls)
-        (void)page.Number(control.text, control.range,
-            [value = control.value](HdrSettings& settings) -> double& {
-                return settings.splitTone.*value;
-            });
+    AddSettingsTable(page, kSplitToneTable, "circle-half-tilt");
+    (void)page.Number({"split-tone-amount", "Amount",
+        "Strength of all three tints. Negative values swap the shadow and highlight tints. 0% "
+        "removes them."},
+        {kMinimumImageAdjustment, kMaximumImageAdjustment, "%.0f%%", 1.0, Publish::whileDragging},
+        [](HdrSettings& settings) -> double& { return settings.splitTone.amountPercent; });
     (void)page.Number({"split-tone-balance", "Balance",
         "Where the shadow tint gives way to the highlight tint. Higher values tint more "
         "of the image as shadows."},
@@ -537,9 +534,15 @@ void AddSplitTone(SettingsPageBuilder& page)
         "How gradually the shadow tint gives way to the highlight tint."},
         kColorPercent,
         [](HdrSettings& settings) -> double& { return settings.splitTone.smoothnessPercent; });
-    (void)page.Toggle({"split-tone-preserve-luminance", "Preserve Luminance",
+    // Colorize keeps luminance by itself.
+    page.Toggle({"split-tone-preserve-luminance", "Preserve Luminance",
         "Keeps each color's luminance, so the tints change only hue and saturation."},
-        [](HdrSettings& settings) -> bool& { return settings.splitTone.preserveLuminance; });
+        [](HdrSettings& settings) -> bool& { return settings.splitTone.preserveLuminance; })
+        .isEnabled = [] { return !Draft().splitTone.colorize; };
+    (void)page.Toggle({"split-tone-colorize", "Colorize",
+        "Moves every color toward the tint and keeps its luminance. When off, the tints multiply "
+        "the image."},
+        [](HdrSettings& settings) -> bool& { return settings.splitTone.colorize; });
 }
 
 }  // namespace
@@ -575,6 +578,10 @@ void BuildColorsPage(SettingsPageBuilder& page)
     AddDensity(page);
     AddSplitTone(page);
     AddSettingsTable(page, kColorBalanceTable, "intersect-three");
+    // The row Colorize disables skips the host's Reset all, so reset it here.
+    page.AlsoOnReset([preserve = page.Defaults().splitTone.preserveLuminance] {
+        Draft().splitTone.preserveLuminance = preserve;
+    });
 }
 
 void BuildEffectsPage(SettingsPageBuilder& page)

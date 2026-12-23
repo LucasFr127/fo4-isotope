@@ -33,10 +33,10 @@ void TestColorPageStructure()
         "color-boost", "highlight-saturation", "shadow-saturation", "film-saturation"}));
     FO4HDR_CHECK((colors.RowIds("density") ==
         Ids{"density", "density-range", "density-preserve-luminance"}));
-    FO4HDR_CHECK((colors.RowIds("split-tone") == Ids{"shadow-hue", "shadow-strength",
-        "highlight-hue", "highlight-strength", "split-tone-balance", "split-tone-smoothness",
-        "split-tone-preserve-luminance"}));
-    // The table draws its cells, so the host draws no row.
+    // The tints' table leads Split Tone's panel, above the rows the host draws.
+    FO4HDR_CHECK((colors.HostRowIds("split-tone") == Ids{"split-tone-amount", "split-tone-balance",
+        "split-tone-smoothness", "split-tone-preserve-luminance", "split-tone-colorize"}));
+    FO4HDR_CHECK(colors.RowIds("split-tone").size() == 14 && colors.LineCount("split-tone") == 8);
     FO4HDR_CHECK(colors.HostRowIds("color-balance").empty() && colors.LineCount("color-balance") == 3);
     FO4HDR_CHECK(colors.RowIds("color-balance").size() == 9);
 

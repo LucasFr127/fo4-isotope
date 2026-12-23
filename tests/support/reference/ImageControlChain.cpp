@@ -142,21 +142,69 @@ void ApplyChainDensity(NativeGradeRgb &color, const ImageControlChain &chain)
     BoundChain(color);
 }
 
-void ApplyChainSplitTone(NativeGradeRgb &color, const ImageControlChain &chain)
+// How much of each Split Tone tint a luminance takes.
+struct ChainTints
 {
-    const double luminance = ImageControlLuminance(color);
+    double shadow{};
+    double midtone{};
+    double highlight{};
+};
+
+[[nodiscard]] ChainTints ChainSplitToneWeights(double luminance, const ImageControlChain &chain)
+{
     const double stops = std::log2(std::max(luminance / chain.splitTonePivot, 1.0e-6));
     const double halfWidth = 2.0 * std::exp2(chain.splitToneSmoothness);
-    const double highlight = ChainSmoothStep(-halfWidth, halfWidth, stops);
+    const double shadow = 1.0 - ChainSmoothStep(-halfWidth, halfWidth, stops - chain.splitToneReach[0]);
+    const double highlight = ChainSmoothStep(-halfWidth, halfWidth, stops + chain.splitToneReach[2]);
+    const double shared = std::max(1.0, shadow + highlight);
+    return {shadow / shared, 1.0 - ChainSmoothStep(0.0, chain.splitToneReach[1], std::abs(stops)),
+            highlight / shared};
+}
+
+// Colorize: a tint of strength s covers s of the color with its hue at the color's luminance,
+// the midtones over the other two.
+void ColorizeChain(NativeGradeRgb &color, const ImageControlChain &chain, const ChainTints &tints)
+{
+    const double luminance = ImageControlLuminance(color);
+    const double outer = tints.shadow * ImageControlLuminance(chain.splitToneShadowGain) +
+                         tints.highlight * ImageControlLuminance(chain.splitToneHighlightGain);
+    const double middle = tints.midtone * ImageControlLuminance(chain.splitToneMidtoneGain);
     for (std::size_t channel = 0; channel < 3; ++channel)
-        color[channel] *= std::lerp(chain.splitToneShadowGain[channel], chain.splitToneHighlightGain[channel],
-                                    highlight);
+    {
+        const double tint = tints.shadow * chain.splitToneShadowGain[channel] +
+                            tints.highlight * chain.splitToneHighlightGain[channel];
+        color[channel] = (1.0 - middle) * ((1.0 - outer) * color[channel] + luminance * tint) +
+                         luminance * tints.midtone * chain.splitToneMidtoneGain[channel];
+    }
+}
+
+// The shadow and highlight gains mixed with 1 by their weights, times the midtone gain, at
+// luminance 1; Preserve Luminance then gives the color its own back.
+void MultiplyChain(NativeGradeRgb &color, const ImageControlChain &chain, const ChainTints &tints)
+{
+    const double luminance = ImageControlLuminance(color);
+    NativeGradeRgb gain{};
+    for (std::size_t channel = 0; channel < 3; ++channel)
+        gain[channel] = (1.0 + tints.shadow * (chain.splitToneShadowGain[channel] - 1.0) +
+                         tints.highlight * (chain.splitToneHighlightGain[channel] - 1.0)) *
+                        std::lerp(1.0, chain.splitToneMidtoneGain[channel], tints.midtone);
+    for (std::size_t channel = 0; channel < 3; ++channel)
+        color[channel] *= gain[channel] / ImageControlLuminance(gain);
     const double toned = ImageControlLuminance(color);
     if (!chain.splitTonePreserveLuminance || !(toned > 0.0))
         return;
     for (auto &channel : color)
         channel *= luminance / toned;
     BoundChain(color);
+}
+
+void ApplyChainSplitTone(NativeGradeRgb &color, const ImageControlChain &chain)
+{
+    const auto tints = ChainSplitToneWeights(ImageControlLuminance(color), chain);
+    if (chain.splitToneColorize)
+        ColorizeChain(color, chain, tints);
+    else
+        MultiplyChain(color, chain, tints);
 }
 
 // A setting as the shaders' float lane holds it.
@@ -187,7 +235,9 @@ ImageControlChain CombinedImageControlChain()
     chain.splitToneSmoothness = 0.5;
     chain.splitTonePreserveLuminance = true;
     chain.splitToneShadowGain = {1.0625, 1.0, 0.875};
+    chain.splitToneMidtoneGain = {1.125, 1.0, 0.75};
     chain.splitToneHighlightGain = {0.9375, 1.0, 1.125};
+    chain.splitToneReach = {0.5, 3.0, 1.25};
     return chain;
 }
 

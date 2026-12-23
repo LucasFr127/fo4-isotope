@@ -82,9 +82,8 @@ struct alignas(16) OperatorConstants
     float densityExponent{1.0F};
     float densityRange{};
     float splitTonePivot{0.18F};
-    // xyz are gains or channel values; w is padding, except the shadow gain's, which
-    // carries Split Tone Smoothness, -1 to 1, zero for the default crossover, and the
-    // highlight gain's, which carries Preserve Luminance, 1 when on.
+    // xyz are gains, and the midtone's is at c218. The shadow gain's w is padding, and the
+    // highlight gain's carries Preserve Luminance, 1 when on.
     std::array<float, 4> splitToneShadowGain{1.0F, 1.0F, 1.0F, 0.0F};
     std::array<float, 4> splitToneHighlightGain{1.0F, 1.0F, 1.0F, 0.0F};
     // xyz are Color Balance's slope, offset and power. Their w lanes carry Shadow
@@ -137,8 +136,14 @@ struct alignas(16) OperatorConstants
     float thinLineThreshold{0.2F};
     // c215-c217: GT7's per-pixel constants while it is the operator.
     Gt7ShaderConstants gt7{};
+    // c218-c219: Split Tone's midtone gain with Colorize, 1 when on, in its w lane, then how
+    // its tints fade by stops from the pivot (HdrSettingsMath::splitToneFades).
+    std::array<float, 4> splitToneMidtoneGain{1.0F, 1.0F, 1.0F, 0.0F};
+    std::array<float, 4> splitToneFades{0.5F, 0.5F, 0.5F, 0.25F};
 };
-static_assert(sizeof(OperatorConstants) == 3488);
+static_assert(sizeof(OperatorConstants) == 3520);
+static_assert(offsetof(OperatorConstants, splitToneMidtoneGain) == 3488);
+static_assert(offsetof(OperatorConstants, splitToneFades) == 3504);
 static_assert(offsetof(OperatorConstants, gt7) == 3440);
 static_assert(offsetof(OperatorConstants, colorProcessingMethod) == 3392);
 static_assert(offsetof(OperatorConstants, colorProcessingCrossSaturation) == 3408);
@@ -213,9 +218,9 @@ inline constexpr std::uint32_t kAllImageControls = 255U;
 
 // The image controls at their neutral values. Blacks has no bit: a pixel tests it alone.
 // The Contrast Midpoint, the Saturation method, Film Saturation, Density Range, the Split Tone
-// pivot and Smoothness, both Preserve Luminance switches and Preserve Color only shape another
-// control, so they are left out. Color Balance's slope carries Shadow Saturation in its spare
-// lane.
+// pivot, fades and Colorize, both Preserve Luminance switches and Preserve Color
+// only shape another control, so they are left out. Color Balance's slope carries Shadow
+// Saturation in its spare lane.
 [[nodiscard]] inline std::uint32_t NeutralImageControls(const OperatorConstants& settings) noexcept
 {
     using Lanes = OperatorConstants;
@@ -237,7 +242,8 @@ inline constexpr std::uint32_t kAllImageControls = 255U;
         std::pair{kSaturationControl,
             same(&Lanes::saturationScale, &Lanes::highlightSaturationScale, &Lanes::colorBoost) &&
                 settings.colorBalanceSlope[3] == neutral.colorBalanceSlope[3]},
-        std::pair{kSplitToneControl, sameRgb(&Lanes::splitToneShadowGain, &Lanes::splitToneHighlightGain)},
+        std::pair{kSplitToneControl,
+            sameRgb(&Lanes::splitToneShadowGain, &Lanes::splitToneMidtoneGain, &Lanes::splitToneHighlightGain)},
         std::pair{kColorAdaptationControl,
             sameRgb(&Lanes::colorAdaptationRow0, &Lanes::colorAdaptationRow1, &Lanes::colorAdaptationRow2)}};
     std::uint32_t bits{};

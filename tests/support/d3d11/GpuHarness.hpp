@@ -244,7 +244,6 @@ struct ToneMapConstants
     float densityExponent{1.0F};
     float densityRange{};
     float splitTonePivot{0.18F};
-    // alpha carries Split Tone Smoothness; zero is the four-stop default.
     Float4 splitToneShadowGain{1.0F, 1.0F, 1.0F, 0.0F};
     // alpha carries Preserve Luminance, 1 when on.
     Float4 splitToneHighlightGain{1.0F, 1.0F, 1.0F, 0.0F};
@@ -287,8 +286,14 @@ struct ToneMapConstants
     float thinLineThreshold{0.2F};
     // GT7's prepared curve and color volume while it is the operator (mode 3, c215-c217).
     fo4hdr::Gt7ShaderConstants gt7{};
+    // Split Tone's midtone gain, whose alpha carries Colorize, 1 when on, and how its tints
+    // fade by stops from the pivot (c218-c219).
+    Float4 splitToneMidtoneGain{1.0F, 1.0F, 1.0F, 0.0F};
+    Float4 splitToneFades{0.5F, 0.5F, 0.5F, 0.25F};
 };
-static_assert(sizeof(ToneMapConstants) == 3488);
+static_assert(sizeof(ToneMapConstants) == 3520);
+static_assert(offsetof(ToneMapConstants, splitToneMidtoneGain) == 3488);
+static_assert(offsetof(ToneMapConstants, splitToneFades) == 3504);
 static_assert(offsetof(ToneMapConstants, gt7) == 3440);
 static_assert(offsetof(ToneMapConstants, colorProcessingMethod) == 3392);
 static_assert(offsetof(ToneMapConstants, colorProcessingCrossSaturation) == 3408);
