@@ -11,9 +11,14 @@ inline constexpr StatusMessage kLightEffectsMissingStatus{
     "Isotope could not hook the game's effects, so Light Effects Brightness does nothing. The log says why.",
     StatusSeverity::warning};
 
+inline constexpr StatusMessage kCharacterLightMissingStatus{
+    "Isotope could not reach the game's outline light, so Character Light does nothing. The log says why.",
+    StatusSeverity::warning};
+
 // At the end of Present: the settings while they shape the picture, the game's own light otherwise.
 void PublishGameLightGains(const HdrSettings& active) noexcept;
-// No text while Light Effects Brightness works or is at its default.
+// No text while the setting works or is at its default.
 [[nodiscard]] StatusMessage LightEffectsStatus() noexcept;
+[[nodiscard]] StatusMessage CharacterLightStatus() noexcept;
 
 }  // namespace fo4hdr

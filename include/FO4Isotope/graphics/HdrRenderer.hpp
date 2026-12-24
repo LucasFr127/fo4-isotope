@@ -191,6 +191,8 @@ struct GameLightGains
 [[nodiscard]] GameLightGains ReadGameLightGains() noexcept;
 // Whether the effect gain has its hook, for the menu.
 void SetLightEffectsHooked(bool hooked) noexcept;
+// The game layer scales the character light from now on; the menu says so while it does not.
+void SetCharacterLightFound() noexcept;
 [[nodiscard]] GraphicsObservationSnapshot ReadGraphicsObservation() noexcept;
 // Whether Windows reports HDR on any attached display, or null when one could not be
 // read. Startup asks before the game window exists, so no monitor is known yet.

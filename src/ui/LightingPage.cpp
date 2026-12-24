@@ -70,6 +70,7 @@ constexpr auto kSdrPipBoyText = "Dims the Pip-Boy's screen. 100% is the game's o
     auto messages = ColorSettingsMessages();
     messages[1] = CurrentSettingsFrame().view->sceneLightStatus;
     messages[2] = CurrentSettingsFrame().view->lightEffectsStatus;
+    messages[3] = CurrentSettingsFrame().view->characterLightStatus;
     return messages;
 }
 

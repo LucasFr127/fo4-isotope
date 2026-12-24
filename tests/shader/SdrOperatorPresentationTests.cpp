@@ -521,13 +521,14 @@ void CheckGameLightGains(Device& device)
     FO4HDR_WARP_CHECK(published(1.0F, 1.0F));
     g_hostedHdrActive = false;
 
-    // The menu says when the effects have no hook, once the setting would need it.
+    // The menu says when the game layer has not found what a setting changes, once the setting is used.
     FO4HDR_WARP_CHECK(LightEffectsStatus().text == kLightEffectsMissingStatus.text);
+    FO4HDR_WARP_CHECK(CharacterLightStatus().text == kCharacterLightMissingStatus.text);
     SetLightEffectsHooked(true);
     FO4HDR_WARP_CHECK(LightEffectsStatus().text == nullptr);
     SetLightEffectsHooked(false);
     g_activeSettings.lighting = {};
-    FO4HDR_WARP_CHECK(LightEffectsStatus().text == nullptr);
+    FO4HDR_WARP_CHECK(LightEffectsStatus().text == nullptr && CharacterLightStatus().text == nullptr);
     PublishGameLightGains(g_activeSettings);
 }
 

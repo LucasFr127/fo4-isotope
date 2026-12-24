@@ -66,12 +66,20 @@ void SetupMaterialHook(RE::BSEffectShader* shader, const RE::BSShaderMaterial* m
     next(shader, &copy);
 }
 
+// The place in the game if it qualified, otherwise null, with its address in the startup log.
+template <class Place>
+[[nodiscard]] Place* Qualified(Place* place, bool qualifies) noexcept
+{
+    if (!qualifies) patch::RecordSiteMismatch(reinterpret_cast<std::uintptr_t>(place), {});
+    return qualifies ? place : nullptr;
+}
+
 // The shader manager's state, or null when it lies outside the game's data.
 [[nodiscard]] ShaderState* FindShaderState(const REX::FModule& module)
 {
     auto* const state = ShaderState::GetSingleton();
-    const bool valid = vtable_slot::InSection(module, ".data", reinterpret_cast<std::uintptr_t>(state), sizeof(*state));
-    return valid ? state : nullptr;
+    return Qualified(state,
+        vtable_slot::InSection(module, ".data", reinterpret_cast<std::uintptr_t>(state), sizeof(*state)));
 }
 
 // The function SetupMaterial's slot must hold, or null. Its first instructions read the technique, so they
@@ -80,9 +88,9 @@ void SetupMaterialHook(RE::BSEffectShader* shader, const RE::BSShaderMaterial* m
 {
     const auto base = module.GetBaseAddress();
     const auto rva = patch::ResolveMapping(fo4hdr::game::AddressLibrary::Entries(), base, profile.targetId);
-    if (rva == 0 || !vtable_slot::IsGameCode(module, base + rva)) return nullptr;
-    const bool matches = patch::MatchesNativeCode(base + rva, profile.targetBytes, vtable_slot::Read);
-    return matches ? reinterpret_cast<void*>(base + rva) : nullptr;
+    if (rva == 0) return nullptr;
+    return Qualified(reinterpret_cast<void*>(base + rva), vtable_slot::IsGameCode(module, base + rva) &&
+        patch::MatchesNativeCode(base + rva, profile.targetBytes, vtable_slot::Read));
 }
 
 [[nodiscard]] void** FindSetupMaterialSlot(const REX::FModule& module)
@@ -90,16 +98,16 @@ void SetupMaterialHook(RE::BSEffectShader* shader, const RE::BSShaderMaterial* m
     const auto base = module.GetBaseAddress();
     const auto rva = patch::ResolveMapping(
         fo4hdr::game::AddressLibrary::Entries(), base, RE::VTABLE::BSEffectShader[0].id());
+    if (rva == 0) return nullptr;
     const auto slot = base + rva + kSetupMaterialSlot * sizeof(void*);
-    const bool valid = rva != 0 && vtable_slot::InSection(module, ".rdata", slot, sizeof(void*));
-    return valid ? reinterpret_cast<void**>(slot) : nullptr;
+    return Qualified(reinterpret_cast<void**>(slot), vtable_slot::InSection(module, ".rdata", slot, sizeof(void*)));
 }
 
 [[nodiscard]] bool SlotHolds(void** slot, void* expected)
 {
+    if (!slot || !expected) return false;
     void* found{};
-    if (!expected || !vtable_slot::ReadSlot(slot, found)) return false;
-    if (found == expected) return true;
+    if (vtable_slot::ReadSlot(slot, found) && found == expected) return true;
     // The address found there tells whose hook it is.
     patch::RecordSiteMismatch(reinterpret_cast<std::uintptr_t>(slot),
         {reinterpret_cast<const std::uint8_t*>(&found), sizeof(found)});
@@ -115,8 +123,8 @@ void SetupMaterialHook(RE::BSEffectShader* shader, const RE::BSShaderMaterial* m
     if (!g_state || !SlotHolds(slot, target)) return false;
     g_techniqueOffset = profile.techniqueOffset;
     g_next.store(reinterpret_cast<SetupMaterial>(target), std::memory_order_release);
-    return vtable_slot::SwapSlot(slot, target, reinterpret_cast<void*>(&SetupMaterialHook)) ==
-        vtable_slot::Swap::installed;
+    const auto swap = vtable_slot::SwapSlot(slot, target, reinterpret_cast<void*>(&SetupMaterialHook));
+    return Qualified(slot, swap == vtable_slot::Swap::installed) != nullptr;
 }
 
 }  // namespace
@@ -144,6 +152,7 @@ bool InitializeCharacterLight(bool requested) noexcept
         if (!state) return false;
         auto* const params = reinterpret_cast<std::byte*>(state) + kCharacterLightParams;
         g_characterLight.store(reinterpret_cast<float*>(params), std::memory_order_release);
+        SetCharacterLightFound();
         return true;
     }
     catch (...) { return false; }

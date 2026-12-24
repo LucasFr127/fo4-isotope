@@ -160,6 +160,7 @@ SettingsMenuView UiSettingsSnapshot() noexcept
     result.localToneMappingStatus = g_localToneMappingStatus;
     result.sceneLightStatus = g_sceneLightStatus;
     result.lightEffectsStatus = LightEffectsStatus();
+    result.characterLightStatus = CharacterLightStatus();
     result.armorEncodedStatus = g_armor.armorEncodedStatus;
     result.rendererFailure = GraphicsObservationFailureName(static_cast<GraphicsObservationFailure>(g_evidence.failure.load()));
     result.resourceGeneration = g_evidence.resourceGeneration.load();

@@ -460,12 +460,11 @@ void PauseWhileLocked(Stages& stages) noexcept
     // Present's thread owns the settings and the surfaces, so nothing is read before this check.
     if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return false;
     if (g_sceneLight.measure == nullptr) return false;
-    const bool found = g_sceneLight.surfaces.Complete();
+    LocalToneMappingExtent region{};
+    const bool found = g_sceneLight.surfaces.Complete() && DrawRegion(context, record, region);
     if (g_gameplayReadyApplied.load(std::memory_order_acquire))
         g_sceneLightStatus = found ? StatusMessage{} : kSceneLightMissingStatus;
-    LocalToneMappingExtent region{};
-    return found && OwnedWorkSafe(context, record) && DrawRegion(context, record, region) &&
-        MeasureSceneLight(context, region);
+    return found && OwnedWorkSafe(context, record) && MeasureSceneLight(context, region);
 }
 
 // Whether Soft Glow is on and may run for this draw. Present's thread owns the settings and the images.

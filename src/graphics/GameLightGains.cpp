@@ -13,6 +13,7 @@ namespace {
 std::atomic<float> g_effectGain{1.0F};
 std::atomic<float> g_characterGain{1.0F};
 std::atomic<bool> g_effectsHooked{};
+std::atomic<bool> g_characterLightFound{};
 
 }  // namespace
 
@@ -26,6 +27,8 @@ void SetLightEffectsHooked(bool hooked) noexcept
     g_effectsHooked.store(hooked, std::memory_order_release);
 }
 
+void SetCharacterLightFound() noexcept { g_characterLightFound.store(true, std::memory_order_release); }
+
 void PublishGameLightGains(const HdrSettings& active) noexcept
 {
     const auto lighting = SettingsShapePicture() ? active.lighting : LightingSettings{};
@@ -38,6 +41,13 @@ StatusMessage LightEffectsStatus() noexcept
     const bool working = g_effectsHooked.load(std::memory_order_acquire) ||
         g_activeSettings.lighting.lightEffectsPercent == 100.0;
     return working ? StatusMessage{} : kLightEffectsMissingStatus;
+}
+
+StatusMessage CharacterLightStatus() noexcept
+{
+    const bool working = g_characterLightFound.load(std::memory_order_acquire) ||
+        g_activeSettings.lighting.characterLightPercent == 100.0;
+    return working ? StatusMessage{} : kCharacterLightMissingStatus;
 }
 
 }  // namespace fo4hdr

@@ -127,6 +127,8 @@ struct SettingsMenuView
     StatusMessage sceneLightStatus{};
     // Why Light Effects Brightness does nothing; no text while it works or is at its default.
     StatusMessage lightEffectsStatus{};
+    // The same for Character Light.
+    StatusMessage characterLightStatus{};
     const char* armorEncodedStatus{"Off"};
     const char* rendererFailure{"none"};
     std::uint64_t resourceGeneration{}, frame{}, settingsGeneration{}, desiredSettingsGeneration{}, lutRequestGeneration{};
