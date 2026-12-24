@@ -35,6 +35,9 @@ struct SceneSurfaces
     std::array<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>, kSceneSurfaceCount> views;
     // The size of the area the composites drew, from the textures' top-left corner.
     std::array<float, 2> region{};
+    // Whether the game blended its fog over the scene in a draw of its own, as it does with water in view.
+    // Otherwise its last composite mixes the fog in.
+    bool fogApart{};
     std::uint64_t frame{};
     std::uint64_t generation{};
 
@@ -58,12 +61,13 @@ struct SceneLightConstants
     float colorBlend{1.0F};
     // Auto White Balance as a fraction.
     float whiteBalance{};
-    float padding{};
+    // 1 for SceneSurfaces::fogApart.
+    float fogApart{};
 };
 static_assert(sizeof(SceneLightConstants) == 32);
 
-// The float4s SceneLightMeasure.cs.hlsl keeps: the level and Auto White Balance's gains, which the tone
-// maps read, then the light's color.
+// The float4s SceneLightMeasure.cs.hlsl keeps: the level, then Auto White Balance's gains and the light's
+// color, which end in the width and height of a pixel as shares of the picture.
 inline constexpr UINT kSceneLightValues{3};
 
 // What the tone maps need for the settings that read the surfaces. It exists while one of them is on.

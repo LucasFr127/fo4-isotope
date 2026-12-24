@@ -84,6 +84,19 @@ struct Extent
         TextureSize(target.Get()) == size;
 }
 
+// Whether a draw mixes into the target by its own alpha, as the game's fog does.
+[[nodiscard]] bool BlendsByAlpha(ID3D11DeviceContext* context) noexcept
+{
+    ComPtr<ID3D11BlendState> state;
+    context->OMGetBlendState(&state, nullptr, nullptr);
+    if (!state) return false;
+    D3D11_BLEND_DESC description{};
+    state->GetDesc(&description);
+    const auto& target = description.RenderTarget[0];
+    return target.BlendEnable && target.SrcBlend == D3D11_BLEND_SRC_ALPHA &&
+        target.DestBlend == D3D11_BLEND_INV_SRC_ALPHA;
+}
+
 // The first viewport's size, when it starts in the target's corner.
 [[nodiscard]] std::array<float, 2> ViewportSize(ID3D11DeviceContext* context) noexcept
 {
@@ -128,6 +141,20 @@ void Remember(SceneSurface surface, const ComPtr<ID3D11ShaderResourceView>& view
     g_sceneLight.surfaces.views[static_cast<std::size_t>(surface)] = view;
 }
 
+void RememberComposite(const Composite& composite, const BoundViews& views) noexcept
+{
+    g_sceneLight.surfaces.region = composite.region;
+    Remember(SceneSurface::diffuse, views[kDiffuseSlot]);
+    Remember(SceneSurface::specular, views[kSpecularSlot]);
+    Remember(SceneSurface::emissive, views[kEmissiveSlot]);
+    // The second composite may leave another texture of this format in the first one's slot.
+    if (g_sceneLight.surfaces.View(SceneSurface::albedo) == nullptr &&
+        SurfaceSize(views[kAlbedoSlot].Get(), kPaintFormats) == composite.size)
+        Remember(SceneSurface::albedo, views[kAlbedoSlot]);
+    if (SurfaceSize(views[kDepthSlot].Get(), kDepthFormats) == composite.size)
+        Remember(SceneSurface::depth, views[kDepthSlot]);
+}
+
 [[nodiscard]] std::uint64_t Generation() noexcept
 {
     return g_evidence.resourceGeneration.load(std::memory_order_acquire);
@@ -162,8 +189,8 @@ void Remember(SceneSurface surface, const ComPtr<ID3D11ShaderResourceView>& view
     return true;
 }
 
-// A setting needs this frame's surfaces, and they are not all known yet.
-[[nodiscard]] bool SurfacesMissing() noexcept
+// Whether a setting needs this frame's surfaces.
+[[nodiscard]] bool SurfacesWanted() noexcept
 {
     // Present's thread owns the settings and what follows from them.
     if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return false;
@@ -171,8 +198,8 @@ void Remember(SceneSurface surface, const ComPtr<ID3D11ShaderResourceView>& view
     auto& surfaces = g_sceneLight.surfaces;
     const auto generation = Generation();
     if (surfaces.frame != g_frame || surfaces.generation != generation)
-        surfaces = {.views = {}, .region = {}, .frame = g_frame, .generation = generation};
-    return !surfaces.Complete();
+        surfaces = {.views = {}, .region = {}, .fogApart = false, .frame = g_frame, .generation = generation};
+    return true;
 }
 
 // Every surface of this frame is known, and no tone map has measured them yet.
@@ -189,20 +216,16 @@ void Remember(SceneSurface surface, const ComPtr<ID3D11ShaderResourceView>& view
 
 void ObserveSceneSurfaces(ID3D11DeviceContext* context, bool indexedTriangle) noexcept
 {
-    if (!indexedTriangle || !SurfacesMissing()) return;
+    if (!indexedTriangle || !SurfacesWanted()) return;
+    auto& surfaces = g_sceneLight.surfaces;
+    const bool blended = BlendsByAlpha(context);
+    // With the surfaces known, only the game's own draw of the fog is left to see.
+    if (surfaces.Complete() && !blended) return;
     const auto views = PixelViews(context);
     const auto composite = ReadComposite(context, views);
     if (!composite) return;
-    g_sceneLight.surfaces.region = composite->region;
-    Remember(SceneSurface::diffuse, views[kDiffuseSlot]);
-    Remember(SceneSurface::specular, views[kSpecularSlot]);
-    Remember(SceneSurface::emissive, views[kEmissiveSlot]);
-    // The second composite may leave another texture of this format in the first one's slot.
-    if (g_sceneLight.surfaces.View(SceneSurface::albedo) == nullptr &&
-        SurfaceSize(views[kAlbedoSlot].Get(), kPaintFormats) == composite->size)
-        Remember(SceneSurface::albedo, views[kAlbedoSlot]);
-    if (SurfaceSize(views[kDepthSlot].Get(), kDepthFormats) == composite->size)
-        Remember(SceneSurface::depth, views[kDepthSlot]);
+    surfaces.fogApart = surfaces.fogApart || blended;
+    if (!surfaces.Complete()) RememberComposite(*composite, views);
 }
 
 bool MeasureSceneLight(ID3D11DeviceContext* context, const std::array<std::uint32_t, 2>& region) noexcept
@@ -220,7 +243,8 @@ bool MeasureSceneLight(ID3D11DeviceContext* context, const std::array<std::uint3
         .scale = {drawn[0] / static_cast<float>(region[0]), drawn[1] / static_cast<float>(region[1])},
         .blend = Blend(now, kFollowSeconds),
         .colorBlend = Blend(now, kColorFollowSeconds),
-        .whiteBalance = static_cast<float>(g_activeSettings.autoWhiteBalancePercent / 100.0)};
+        .whiteBalance = static_cast<float>(g_activeSettings.autoWhiteBalancePercent / 100.0),
+        .fogApart = light.surfaces.fogApart ? 1.0F : 0.0F};
     if (!PublishConstants(context, values)) return false;
     context->CSSetConstantBuffers(0, 1, light.constants.GetAddressOf());
     context->CSSetUnorderedAccessViews(0, 1, light.uav.GetAddressOf(), nullptr);

@@ -56,6 +56,8 @@ struct LitPixel
     float depth{0.5F};
 };
 using LitRow = std::array<LitPixel, kPixels>;
+// The row is the top one of a picture this high.
+constexpr UINT kPictureRows = 4;
 
 // The surfaces the renderer binds with a draw.
 struct SurfaceBinding
@@ -67,9 +69,14 @@ struct SurfaceBinding
     UINT scale{1};
     // Whether the renderer found the surfaces and measured their light.
     bool found{true};
+    // Whether the game drew its fog apart from its composites.
+    bool fogApart{};
     // Auto White Balance's gains.
     Color balance{1.0F, 1.0F, 1.0F};
 };
+
+// The game's frame constants up to the last its composites' fog reads.
+using FrameConstants = std::array<Float4, 47>;
 
 // What a draw may change from the game's own.
 struct DrawState
@@ -79,10 +86,13 @@ struct DrawState
     // The material tag of every pixel, as the game's fourth G-buffer target stores it.
     float tag{1.0F};
     std::optional<SurfaceBinding> surfaces;
+    // None leaves their slot empty.
+    std::optional<FrameConstants> frame;
 };
 constexpr float kPipBoyScreen = 4.0F / 255.0F;
 
-// What the measuring pass keeps: the level, Auto White Balance's gains and the light's color.
+// What the measuring pass keeps: the level, Auto White Balance's gains and the light's color, which end in a
+// pixel's width and height as shares of the picture.
 using MeasuredValues = std::array<Float4, kSceneLightValues>;
 
 // Draws a row of pixels through a tone map at exposure 1, without bloom or a scene filter.
@@ -132,6 +142,8 @@ public:
         context_.PSSetShader(program.shader.Get(), nullptr, 0);
         context_.PSSetConstantBuffers(2, 1, imageSpace.GetAddressOf());
         context_.PSSetConstantBuffers(13, 1, toneMap.GetAddressOf());
+        const auto frame = state.frame ? CreateConstantBuffer(gpu_, *state.frame) : nullptr;
+        context_.PSSetConstantBuffers(12, 1, frame.GetAddressOf());
         context_.PSSetShaderResources(0, static_cast<UINT>(resources.size()), resources.data());
         context_.PSSetSamplers(0, static_cast<UINT>(samplers.size()), samplers.data());
         context_.OMSetRenderTargets(1, output_.rtv.GetAddressOf(), nullptr);
@@ -176,8 +188,10 @@ private:
             Surface(binding, scale, [](const LitPixel& pixel) { return Color{pixel.depth, pixel.depth, pixel.depth}; }),
             Surface(binding, 1U, [](const LitPixel& pixel) { return pixel.scene; })};
         const auto texelsPerPixel = static_cast<float>(scale);
-        const MeasuredValues values{Float4{binding.usualLight, texelsPerPixel, texelsPerPixel, 1.0F},
-            Float4{binding.balance[0], binding.balance[1], binding.balance[2], 0.0F}};
+        const MeasuredValues values{
+            Float4{binding.usualLight, texelsPerPixel, texelsPerPixel, binding.fogApart ? 2.0F : 1.0F},
+            Float4{binding.balance[0], binding.balance[1], binding.balance[2], 1.0F / (texelsPerPixel * kPixels)},
+            Float4{1.0F, 1.0F, 1.0F, 1.0F / (texelsPerPixel * kPictureRows)}};
         return binding.found ? CreateMeasuredLight(values) : nullptr;
     }
 
@@ -438,6 +452,197 @@ void VerifyLightControls(Device& device)
     }
 }
 
+using Rgb = std::array<double, 3>;
+
+// A weather's distance fog, in game units.
+struct DistanceFog
+{
+    double nearEnd{};
+    double farEnd{};
+    double exponent{1.0};
+    // The most it hides over the first three quarters of its range.
+    double most{1.0};
+    // How much of it is left up high.
+    double highShare{1.0};
+};
+
+constexpr double kNearPlane = 15.0, kFarPlane = 300'000.0, kHalfWidth = 0.84, kHalfHeight = 0.47, kCameraHeight = 100.0;
+constexpr Rgb kLowFogNear{0.03, 0.05, 0.08}, kHighFogNear{0.02, 0.02, 0.03}, kLowFogFar{0.15, 0.25, 0.4},
+    kHighFogFar{0.3, 0.2, 0.1};
+// The heights where the high fog begins and is whole, at the fog's near and far end.
+constexpr std::array<double, 2> kHighNear{300.0, 1500.0}, kHighFar{500.0, 2500.0};
+
+[[nodiscard]] FrameConstants FogConstants(const DistanceFog& fog)
+{
+    const auto lane = [](double value) { return static_cast<float>(value); };
+    const auto color = [lane](const Rgb& rgb, double last) {
+        return Float4{lane(rgb[0]), lane(rgb[1]), lane(rgb[2]), lane(last)};
+    };
+    FrameConstants frame{};
+    // The camera looks ahead, level.
+    frame[14] = {0.0F, 1.0F, 0.0F, 0.0F};
+    frame[35] = {0.0F, 0.0F, lane(kCameraHeight), 0.0F};
+    frame[20] = {lane(kHalfWidth), 0.0F, 0.0F, 0.0F};
+    frame[21] = {0.0F, lane(kHalfHeight), 0.0F, 0.0F};
+    frame[22] = {0.0F, 0.0F, 0.0F, 1.0F};
+    frame[23] = {0.0F, 0.0F, lane(1.0 / kFarPlane - 1.0 / kNearPlane), lane(1.0 / kNearPlane)};
+    const double range = fog.farEnd - fog.nearEnd;
+    frame[41] = {lane(1.0 / range), 0.0F, lane(fog.nearEnd / range), 0.0F};
+    frame[42] = color(kLowFogNear, fog.exponent);
+    frame[43] = color(kHighFogNear, fog.most);
+    frame[44] = color(kLowFogFar, fog.highShare);
+    frame[45] = color(kHighFogFar, 0.0);
+    const double nearRise = 1.0 / (kHighNear[1] - kHighNear[0]);
+    const double farRise = 1.0 / (kHighFar[1] - kHighFar[0]);
+    frame[46] = {lane(nearRise), lane(farRise), lane(kHighNear[0] * nearRise), lane(kHighFar[0] * farRise)};
+    return frame;
+}
+
+// The game's depth of a surface so far ahead, whose first hundredth is the first person's.
+[[nodiscard]] float DepthAt(double ahead)
+{
+    const double projected = (1.0 / kNearPlane - 1.0 / ahead) / (1.0 / kNearPlane - 1.0 / kFarPlane);
+    return static_cast<float>((projected + 0.01) / 1.01);
+}
+
+// How far ahead each pixel's surface is.
+constexpr std::array<double, kPixels> kAhead{100.0, 700.0, 1500.0, 1800.0, 2200.0, 3000.0, 3500.0, 5500.0};
+
+// The fog at a pixel of the row by the game's formula.
+struct PixelFog
+{
+    Rgb color{};
+    double amount{};
+    // Below the weather's most, bright surfaces resist it.
+    bool resisted{};
+};
+
+[[nodiscard]] PixelFog FogAt(const DistanceFog& fog, UINT column)
+{
+    const auto rise = [](double value, const std::array<double, 2>& ends) {
+        return std::clamp((value - ends[0]) / (ends[1] - ends[0]), 0.0, 1.0);
+    };
+    const double ahead = kAhead[column];
+    const double aside = kHalfWidth * ahead * (2.0 * (column + 0.5) / kPixels - 1.0);
+    const double up = kHalfHeight * ahead * (1.0 - 1.0 / kPictureRows);
+    const double way = rise(std::hypot(aside, up, ahead), {fog.nearEnd, fog.farEnd});
+    const double high = std::lerp(rise(kCameraHeight + up, kHighNear), rise(kCameraHeight + up, kHighFar), way);
+    const double most = way > 0.75 ? std::lerp(fog.most, 1.0, 4.0 * (way - 0.75)) : fog.most;
+    const double whole = std::min(most, std::pow(way, fog.exponent));
+    PixelFog result{.amount = whole * std::lerp(1.0, fog.highShare, high) * std::min(way / 0.015, 1.0)};
+    result.resisted = result.amount < fog.most;
+    for (std::size_t channel = 0; channel < result.color.size(); ++channel)
+        result.color[channel] = std::lerp(std::lerp(kLowFogNear[channel], kLowFogFar[channel], whole),
+            std::lerp(kHighFogNear[channel], kHighFogFar[channel], whole), high);
+    return result;
+}
+
+// A surface's light with the light itself changed as the controls ask, and the mean the fog reads of it.
+struct Relit
+{
+    Rgb surface{};
+    double mean{};
+};
+
+[[nodiscard]] Relit ChangeLight(const LitPixel& pixel, const LightControls& controls, bool fogApart)
+{
+    const double light = 0.2126 * pixel.light[0] + 0.7152 * pixel.light[1] + 0.0722 * pixel.light[2];
+    const double level = std::clamp(std::pow(light / 0.4, double{controls.contrast}), 0.25, 4.0);
+    Relit result{};
+    for (std::size_t channel = 0; channel < result.surface.size(); ++channel)
+    {
+        const double highlight = level * (1.0 + controls.highlights) * pixel.highlights[channel];
+        const double rest = level * pixel.albedo[channel] * pixel.light[channel] +
+            (1.0 + controls.lamps) * pixel.emitted[channel];
+        result.surface[channel] = rest + highlight;
+        result.mean += (rest + (fogApart ? 0.0 : highlight)) / 3.0;
+    }
+    return result;
+}
+
+// A near wall, one in the shade, a lamp on a dark wall, metal in the sun, a sunlit wall, a dim corner, a far
+// lamp and a far wall.
+constexpr LitRow kFoggedRow{{
+    {.albedo = {0.5F, 0.4F, 0.2F}, .light = {0.5F, 0.5F, 0.5F}},
+    {.albedo = {0.4F, 0.4F, 0.4F}, .light = {0.1F, 0.1F, 0.12F}},
+    {.albedo = {0.1F, 0.1F, 0.1F}, .light = {0.2F, 0.2F, 0.2F}, .emitted = {1.0F, 0.8F, 0.3F}},
+    {.albedo = {0.05F, 0.05F, 0.05F}, .light = {0.6F, 0.6F, 0.6F}, .highlights = {2.0F, 1.7F, 1.4F}},
+    {.albedo = {0.5F, 0.5F, 0.45F}, .light = {1.1F, 1.0F, 0.9F}},
+    {.albedo = {0.3F, 0.3F, 0.3F}, .light = {0.05F, 0.05F, 0.05F}},
+    {.albedo = {0.1F, 0.1F, 0.1F}, .light = {0.1F, 0.1F, 0.1F}, .emitted = {1.0F, 0.1F, 0.05F}},
+    {.albedo = {0.4F, 0.4F, 0.4F}, .light = {0.8F, 0.8F, 0.8F}},
+}};
+
+// The game's picture of these surfaces in the fog with their light changed. The game lets a surface brighten
+// with distance past a mean of 1; the controls add nothing to that.
+[[nodiscard]] LitRow RowInFog(const DistanceFog& fog, const LightControls& controls, bool fogApart)
+{
+    auto pixels = kFoggedRow;
+    for (UINT column = 0; column < kPixels; ++column)
+    {
+        auto& pixel = pixels[column];
+        const auto [surface, mean] = ChangeLight(pixel, controls, fogApart);
+        const double limit = std::max(ChangeLight(pixel, {}, fogApart).mean, 1.0);
+        const auto shown = FogAt(fog, column);
+        for (std::size_t channel = 0; channel < surface.size(); ++channel)
+        {
+            const double resisting = shown.resisted ? std::min(mean, limit) * (mean - shown.color[channel]) : 0.0;
+            pixel.scene[channel] = static_cast<float>(
+                std::lerp(surface[channel], shown.color[channel] + resisting, shown.amount));
+        }
+        pixel.depth = DepthAt(kAhead[column]);
+    }
+    return pixels;
+}
+
+struct FogCase
+{
+    DistanceFog fog;
+    bool fogApart{};
+    UINT scale{1};
+};
+
+void CheckLightControlsInFog(SceneRow& row, const ToneMap& program, const FogCase& test)
+{
+    constexpr std::array kControls{LightControls{.lamps = -1.0F}, LightControls{.lamps = 2.0F},
+        LightControls{.highlights = -1.0F}, LightControls{.highlights = 2.0F}, LightControls{.contrast = 1.0F},
+        LightControls{.contrast = -0.5F}};
+    for (const auto& controls : kControls)
+    {
+        auto state = Controlled(RowInFog(test.fog, {}, test.fogApart), controls);
+        state.surfaces->scale = test.scale;
+        state.surfaces->fogApart = test.fogApart;
+        state.frame = FogConstants(test.fog);
+        const SurfaceBinding changed{RowInFog(test.fog, controls, test.fogApart)};
+        const auto error = Difference(row.Draw(program, state), row.Draw(program, {.surfaces = changed}));
+        if (!(error <= 1.0e-3))
+            std::cerr << program.name << " in fog to " << test.fog.farEnd << ", lamps " << controls.lamps << " highlights "
+                      << controls.highlights << " contrast " << controls.contrast << ": off by " << error << '\n';
+        FO4HDR_WARP_CHECK(error <= 1.0e-3);
+    }
+}
+
+// In the game's distance fog, drawn by its composites or apart from them, the controls change the picture as
+// if the light behind the fog had changed. Where the fog hides everything the picture stays bit for bit the
+// game's.
+void VerifyLightControlsInFog(Device& device)
+{
+    constexpr DistanceFog kMist{0.0, 6000.0, 0.6, 0.85, 0.5};
+    constexpr std::array kCases{FogCase{kMist}, FogCase{kMist, true}, FogCase{kMist, false, 3U},
+        FogCase{{400.0, 250'000.0, 0.3, 0.95, 1.0}}, FogCase{{100.0, 2500.0, 1.0, 1.0, 1.0}}};
+    constexpr LightControls kStrong{.lamps = 3.0F, .highlights = 3.0F, .contrast = 1.0F};
+    constexpr DistanceFog kWall{0.0, 50.0};
+    SceneRow row(device);
+    for (const auto& program : EveryToneMap(*device.device.Get()))
+    {
+        for (const auto& test : kCases) CheckLightControlsInFog(row, program, test);
+        auto hidden = Controlled(RowInFog(kWall, {}, false), kStrong);
+        hidden.frame = FogConstants(kWall);
+        const auto game = row.Draw(program, {.surfaces = hidden.surfaces});
+        FO4HDR_WARP_CHECK(SamePixels(row.Draw(program, hidden), game));
+    }
+}
+
 // Without surfaces, on water, and at every control's default the picture stays bit for bit the
 // game's, and the sky keeps its color whatever the emitted light still holds there.
 void VerifyLightControlsLeaveTheRest(Device& device)
@@ -597,9 +802,9 @@ void VerifySceneLightMeasure(Device& device)
     FO4HDR_WARP_CHECK(std::abs(meter.Measure(dark, quarter)[0].red - second.red) <= 1.0e-6F);
     LightMeter unlit(device);
     FO4HDR_WARP_CHECK(std::abs(unlit.Measure(dark, fresh)[0].red - std::log2(0.18F)) <= 1.0e-5F);
+    const auto wide = unlit.Measure(dark, {.region = {64U, 32U}});
+    FO4HDR_WARP_CHECK(wide[1].alpha == 1.0F / 64.0F && wide[2].alpha == 1.0F / 32.0F);
 }
-
-using Rgb = std::array<double, 3>;
 
 [[nodiscard]] double Luma(const Rgb& color) { return 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]; }
 
@@ -682,6 +887,7 @@ void VerifySceneLight(Device& device)
     VerifyFadeEnds(device);
     VerifyPipBoyBrightness(device);
     VerifyLightControls(device);
+    VerifyLightControlsInFog(device);
     VerifyLightControlsLeaveTheRest(device);
     VerifyOverflowedLight(device);
     VerifySceneLightMeasure(device);

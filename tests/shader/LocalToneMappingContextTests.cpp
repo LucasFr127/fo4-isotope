@@ -999,6 +999,21 @@ struct GameSurfaces
         Draw(context, true, scene, width);
         Draw(context, false, scene, width);
     }
+
+    // The fog in a draw of its own, as with water in view.
+    void Fog(ID3D11Device& gpu, ID3D11DeviceContext& context) const
+    {
+        CD3D11_BLEND_DESC description{CD3D11_DEFAULT{}};
+        auto& target = description.RenderTarget[0];
+        target.BlendEnable = TRUE;
+        target.SrcBlend = D3D11_BLEND_SRC_ALPHA;
+        target.DestBlend = D3D11_BLEND_INV_SRC_ALPHA;
+        ComPtr<ID3D11BlendState> blend;
+        CheckHresult(gpu.CreateBlendState(&description, &blend), "Create the fog's blend state");
+        context.OMSetBlendState(blend.Get(), nullptr, D3D11_DEFAULT_SAMPLE_MASK);
+        Draw(context, false, scene);
+        context.OMSetBlendState(nullptr, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
+    }
 };
 
 // The values the measuring pass left for the tone map.
@@ -1049,6 +1064,26 @@ void CheckSurfacedDraws(LocalToneMappingDrawFixture& fixture, DXGI_FORMAT light,
     RestartSceneLight();
 }
 
+// The tone map learns whether this frame's fog had a draw of its own.
+void CheckFogDraws(LocalToneMappingDrawFixture& fixture)
+{
+    auto& context = *fixture.device.context.Get();
+    auto& gpu = *fixture.device.device.Get();
+    const GameSurfaces game(gpu, DXGI_FORMAT_R11G11B10_FLOAT);
+    for (const bool apart : {true, false})
+    {
+        fixture.NextFrame();
+        game.Light(context, 0.75F);
+        game.Composite(context);
+        if (apart) game.Fog(gpu, context);
+        fixture.BindToneMap();
+        FO4HDR_WARP_CHECK(fixture.DrawSurfaced());
+        FO4HDR_WARP_CHECK(MeasuredLight(fixture.device).alpha == (apart ? 2.0F : 1.0F));
+        fixture.Commit();
+    }
+    RestartSceneLight();
+}
+
 void VerifySceneLightDraws(Device& device)
 {
     LocalToneMappingDrawFixture fixture(device);
@@ -1057,6 +1092,7 @@ void VerifySceneLightDraws(Device& device)
     fixture.Commit();
     CheckSurfacedDraws(fixture, DXGI_FORMAT_R16G16B16A16_FLOAT, false);
     CheckSurfacedDraws(fixture, DXGI_FORMAT_R11G11B10_FLOAT, false);
+    CheckFogDraws(fixture);
     g_activeSettings.localToneMapping.enabled = true;
     SetHalation(true);
     fixture.Commit();

@@ -18,7 +18,8 @@ cbuffer Fo4HdrSceneLightConstants : register(b0)
     float Fo4HdrSceneLightColorBlend;
     // Auto White Balance as a fraction.
     float Fo4HdrWhiteBalanceStrength;
-    float Fo4HdrSceneLightPadding;
+    // 1 where the game drew its fog apart from its composites, else 0.
+    float Fo4HdrFogApart;
 }
 
 // One group of 32 by 32 threads takes 3 by 3 pixels a thread, spread evenly over the picture.
@@ -41,12 +42,14 @@ groupshared float3 gs_color[kSide * kSide];
 // Stores the gains that bring light of this color, at luminance 1, toward white by the strength, then
 // the color. The game multiplies a surface by its light per channel, so dividing by the light gives the
 // surface its own color back. Each gain bends toward one stop at most: eyes do not take strongly colored
-// light for white either, so a red-lit room stays red. Gray in that light keeps its luminance.
+// light for white either, so a red-lit room stays red. Gray in that light keeps its luminance. The last
+// lanes take a pixel's width and height as shares of the picture, for the tone maps' fog.
 void WriteWhiteBalance(float3 color)
 {
     const float3 gains = exp2(-tanh(log2(max(color, 1.0e-4f)) * Fo4HdrWhiteBalanceStrength));
-    Fo4HdrSceneLight[1] = float4(gains / dot(color * gains, kLuminance), 0.0f);
-    Fo4HdrSceneLight[2] = float4(color, 0.0f);
+    const float2 pixel = 1.0f / Fo4HdrSceneLightRegion;
+    Fo4HdrSceneLight[1] = float4(gains / dot(color * gains, kLuminance), pixel.x);
+    Fo4HdrSceneLight[2] = float4(color, pixel.y);
 }
 
 [numthreads(kSide, kSide, 1)]
@@ -99,8 +102,8 @@ void main(uint3 id : SV_GroupThreadID, uint index : SV_GroupIndex)
         const float level = enough ? sum.x / sum.y : held;
         const float3 heldColor = measured ? Fo4HdrSceneLight[2].rgb : 1.0f;
         const float3 lightColor = enough ? color / dot(color, kLuminance) : heldColor;
-        Fo4HdrSceneLight[0] =
-            float4(measured ? lerp(held, level, Fo4HdrSceneLightBlend) : level, Fo4HdrSceneLightScale, 1.0f);
+        Fo4HdrSceneLight[0] = float4(measured ? lerp(held, level, Fo4HdrSceneLightBlend) : level,
+            Fo4HdrSceneLightScale, 1.0f + Fo4HdrFogApart);
         WriteWhiteBalance(measured ? lerp(heldColor, lightColor, Fo4HdrSceneLightColorBlend) : lightColor);
     }
 }

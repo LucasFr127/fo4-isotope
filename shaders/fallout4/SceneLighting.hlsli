@@ -10,8 +10,9 @@ static const uint kFo4HdrSurfaceLights = 1u;
 static const uint kFo4HdrSurfaceWhiteBalance = 2u;
 
 // SceneLightMeasure.cs.hlsl's results: the log2 of the scene's usual light, the surface texels per
-// pixel each way, then 1; and Auto White Balance's gains. Every view here is null, and so reads 0, where
-// the renderer did not find this frame's surfaces.
+// pixel each way, then 1, or 2 where the game drew its fog apart from its composites; Auto White Balance's
+// gains; the light's color. The last two end in a surface texel's width and height as shares of the
+// picture. Every view here is null, and so reads 0, where the renderer did not find this frame's surfaces.
 StructuredBuffer<float4> Fo4HdrSceneLight : register(t8);
 // What the game's deferred composites make the lit surfaces from. The diffuse light is a third of
 // what the paint gets.
@@ -21,25 +22,118 @@ Texture2D<float4> Fo4HdrSurfaceDiffuse : register(t13);
 Texture2D<float4> Fo4HdrSurfaceSpecular : register(t14);
 Texture2D<float4> Fo4HdrSurfaceEmissive : register(t15);
 
+// The game's frame constants, which it leaves bound after its composites.
+cbuffer Fallout4FrameConstants : register(b12)
+{
+    float4 FrameUnused0[14];
+    // From view space to the height over the camera.
+    float4 FrameViewToHeight;
+    float4 FrameUnused1[5];
+    row_major float4x4 FrameClipToView;
+    float4 FrameUnused2[11];
+    // z is the camera's height.
+    float4 FrameCamera;
+    float4 FrameUnused3[5];
+    // A distance times x less z runs from 0 at the fog's near end to 1 at its far end.
+    float4 FrameFogRange;
+    // The fog's colors. The w lanes: the exponent of its rise, the most it hides over the first three
+    // quarters of the range, and how much of it is left up high.
+    float4 FrameLowFogNear;
+    float4 FrameHighFogNear;
+    float4 FrameLowFogFar;
+    float4 FrameHighFogFar;
+    // Heights times x less z, or at the far end y less w, run from 0 in the low fog to 1 in the high fog.
+    float4 FrameFogHeight;
+}
+
+// The game's distance fog at a pixel, without the sun's tint, whose color the frame constants lack.
+struct Fo4HdrFog
+{
+    float3 color;
+    // The share of the surface it hides.
+    float amount;
+    // The same where bright surfaces resist it, and 0 where it hides them like any other.
+    float resisted;
+};
+
+Fo4HdrFog Fo4HdrFogAt(float depth, float2 surfacePixel)
+{
+    const float2 clip = surfacePixel * float2(Fo4HdrSceneLight[1].w, Fo4HdrSceneLight[2].w) * float2(2.0f, -2.0f) +
+        float2(-1.0f, 1.0f);
+    // The nearest hundredth of the depth range is the first person's, which no fog reaches.
+    const float4 projected = mul(FrameClipToView, float4(clip, depth * 1.01f - 0.01f, 1.0f));
+    const float3 view = projected.xyz / projected.w;
+    const float way = saturate(length(view) * FrameFogRange.x - FrameFogRange.z);
+    const float height = dot(FrameViewToHeight, float4(view, 1.0f)) + FrameCamera.z;
+    const float2 layers = saturate(height * FrameFogHeight.xy - FrameFogHeight.zw);
+    const float high = lerp(layers.x, layers.y, way);
+    const float most = lerp(FrameHighFogNear.w, 1.0f, saturate(way * 4.0f - 3.0f));
+    const float rise = min(most, pow(way, FrameLowFogNear.w));
+    Fo4HdrFog fog;
+    fog.color = lerp(lerp(FrameLowFogNear.rgb, FrameLowFogFar.rgb, rise),
+        lerp(FrameHighFogNear.rgb, FrameHighFogFar.rgb, rise), high);
+    fog.amount = saturate(rise * lerp(1.0f, FrameLowFogFar.w, high) * min(way * 66.666672f, 1.0f));
+    fog.resisted = fog.amount < FrameHighFogNear.w ? fog.amount : 0.0f;
+    return fog;
+}
+
+float Fo4HdrMean(float3 color)
+{
+    return dot(color, 0.333333f);
+}
+
+// A surface of this color as the game draws it in the fog. The higher its mean, the more it resists. The
+// game sets no limit to that, so past a mean of 1 its surfaces brighten with distance.
+float3 Fo4HdrInFog(Fo4HdrFog fog, float3 color, float mean, float limit)
+{
+    return (1.0f - fog.amount) * color + fog.amount * fog.color +
+        fog.resisted * min(mean, limit) * (mean - fog.color);
+}
+
 float Fo4HdrMaximumChannel(float3 color)
 {
     return max(color.r, max(color.g, color.b));
 }
 
-// What Lamp Brightness, Highlight Strength and Light Contrast change. The game draws fog, glass, smoke
-// and effects over the lit surfaces, so each control adds only what it changes in the surface, by the
-// share of the surface that still shows.
-float3 Fo4HdrLightChange(float3 scene, float3 paint, float3 specular, int3 texel, float stopsFromUsual)
+// What Lamp Brightness, Highlight Strength and Light Contrast change in the picture at a pixel. The game draws
+// glass, smoke and effects over the surfaces without a trace of how much they hide, so they are taken to hide
+// as much as the scene falls short of the surface in fog.
+float3 Fo4HdrLightChange(float3 scene, float2 pixel, float4 measured)
 {
+    const float2 surfacePixel = pixel * measured.yz;
+    const int3 texel = int3(surfacePixel, 0);
+    // The bound keeps an overflowed light finite where its control is at the default.
+    const float3 light = 3.0f * min(Fo4HdrSurfaceDiffuse.Load(texel).rgb, 65504.0f);
+    // Two stops at most, so that a lamp's own surroundings and a pitch-dark corner stay in range.
+    const float level = clamp(exp2(Fo4HdrLightContrast *
+        (log2(max(dot(light, float3(0.2126f, 0.7152f, 0.0722f)), 1.0e-4f)) - measured.x)), 0.25f, 4.0f);
+    const float shine = level * (1.0f + Fo4HdrHighlightStrengthChange);
+    const float3 paint = Fo4HdrSurfaceAlbedo.Load(texel).rgb * light;
+    const float3 specular = min(Fo4HdrSurfaceSpecular.Load(texel).rgb, 65504.0f);
+    const float depth = Fo4HdrSurfaceDepth.Load(texel);
     // The game never clears what surfaces emit, so in the sky the texture still holds the lamps of
     // earlier frames.
-    const float3 emitted = Fo4HdrSurfaceDepth.Load(texel) < 1.0f ? Fo4HdrSurfaceEmissive.Load(texel).rgb : 0.0f;
-    const float share = saturate(Fo4HdrMaximumChannel(scene) /
-        max(Fo4HdrMaximumChannel(paint + specular + emitted), 1.0e-6f));
-    // Two stops at most, so that a lamp's own surroundings and a pitch-dark corner stay in range.
-    const float level = clamp(exp2(Fo4HdrLightContrast * stopsFromUsual), 0.25f, 4.0f);
-    return share * (Fo4HdrLampBrightnessChange * emitted +
-        (level * (1.0f + Fo4HdrHighlightStrengthChange) - 1.0f) * specular + (level - 1.0f) * paint);
+    float3 emitted = 0.0f;
+    [branch]
+    if (depth < 1.0f)
+        emitted = Fo4HdrSurfaceEmissive.Load(texel).rgb;
+    float3 surface = paint + specular + emitted;
+    float3 change = (level - 1.0f) * paint + (shine - 1.0f) * specular + Fo4HdrLampBrightnessChange * emitted;
+    [branch]
+    if (FrameFogRange.x > 0.0f)
+    {
+        const Fo4HdrFog fog = Fo4HdrFogAt(depth, surfacePixel);
+        // The fog that the game draws apart from its composites does not read the highlights.
+        const float unread = measured.w > 1.5f ? Fo4HdrMean(specular) : 0.0f;
+        const float mean = Fo4HdrMean(surface) - unread;
+        // More light may not brighten with distance beyond what the game's own does here.
+        const float limit = max(mean, 1.0f);
+        const float3 changed =
+            Fo4HdrInFog(fog, surface + change, Fo4HdrMean(surface + change) - shine * unread, limit);
+        surface = Fo4HdrInFog(fog, surface, mean, limit);
+        change = changed - surface;
+    }
+    return saturate(Fo4HdrMaximumChannel(scene) / max(Fo4HdrMaximumChannel(surface), 1.0e-6f)) * change;
 }
 
 // The scene with the light controls. `tag` is the pixel's material tag, 0 to 1.
@@ -51,17 +145,9 @@ float3 Fo4HdrApplyLightControls(float3 scene, float2 pixel, float tag)
     [branch]
     if (measured.w != 0.0f && abs(tag * 255.0f - 2.5f) > 0.75f)
     {
-        const int3 texel = int3(pixel * measured.yz, 0);
-        // The bound keeps an overflowed light finite where its control is at the default.
-        const float3 light = 3.0f * min(Fo4HdrSurfaceDiffuse.Load(texel).rgb, 65504.0f);
-        const float3 specular = min(Fo4HdrSurfaceSpecular.Load(texel).rgb, 65504.0f);
-        const float3 paint = Fo4HdrSurfaceAlbedo.Load(texel).rgb * light;
-        const float level = dot(light, float3(0.2126f, 0.7152f, 0.0722f));
         // One share stands for all channels, so behind smoke of another color a lamp can lose more of one
         // than the scene holds. The game's curve breaks on negative light.
-        const float3 change =
-            Fo4HdrLightChange(scene, paint, specular, texel, log2(max(level, 1.0e-4f)) - measured.x);
-        result = max(scene + change, 0.0f);
+        result = max(scene + Fo4HdrLightChange(scene, pixel, measured), 0.0f);
     }
     return result;
 }
