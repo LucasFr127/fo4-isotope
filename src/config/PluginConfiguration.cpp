@@ -992,35 +992,35 @@ enum class RenderPass : std::uint8_t
     return found == std::end(targets) ? nullptr : found->value;
 }
 
+struct SpektrafilmField { SettingField key; double SpektrafilmParameters::* value; };
+constexpr SpektrafilmField kSpektrafilmFields[]{
+    {SettingField::spektrafilmHdrHeadroomEv, &SpektrafilmParameters::hdrHeadroomEv},
+    {SettingField::spektrafilmFilmExposureEv, &SpektrafilmParameters::filmExposureEv},
+    {SettingField::spektrafilmCouplersAmount, &SpektrafilmParameters::couplersAmount},
+    {SettingField::spektrafilmSameLayerInhibition, &SpektrafilmParameters::sameLayerInhibition},
+    {SettingField::spektrafilmInterLayerInhibition, &SpektrafilmParameters::interLayerInhibition},
+    {SettingField::spektrafilmPrintExposure, &SpektrafilmParameters::printExposure},
+    {SettingField::spektrafilmPrintYFilterCc, &SpektrafilmParameters::printYFilterCc},
+    {SettingField::spektrafilmPrintMFilterCc, &SpektrafilmParameters::printMFilterCc},
+    {SettingField::spektrafilmPreflashExposure, &SpektrafilmParameters::preflashExposure},
+    {SettingField::spektrafilmPreflashYFilterCc, &SpektrafilmParameters::preflashYFilterCc},
+    {SettingField::spektrafilmPreflashMFilterCc, &SpektrafilmParameters::preflashMFilterCc},
+    {SettingField::spektrafilmGammaFactor, &SpektrafilmParameters::gammaFactor},
+    {SettingField::spektrafilmGammaFactorFast, &SpektrafilmParameters::gammaFactorFast},
+    {SettingField::spektrafilmGammaFactorSlow, &SpektrafilmParameters::gammaFactorSlow},
+    {SettingField::spektrafilmGammaFactorRed, &SpektrafilmParameters::gammaFactorRed},
+    {SettingField::spektrafilmGammaFactorGreen, &SpektrafilmParameters::gammaFactorGreen},
+    {SettingField::spektrafilmGammaFactorBlue, &SpektrafilmParameters::gammaFactorBlue},
+    {SettingField::spektrafilmDeveloperExhaustion, &SpektrafilmParameters::developerExhaustion},
+    {SettingField::spektrafilmWhiteLevel, &SpektrafilmParameters::whiteLevel},
+    {SettingField::spektrafilmBlackLevel, &SpektrafilmParameters::blackLevel},
+};
+
 [[nodiscard]] double* SpektrafilmNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
-    auto& film = configuration.toneMapperParameters.spektrafilm;
-    struct Target { SettingField key; double* value; };
-    const Target targets[]{
-        {SettingField::spektrafilmHdrHeadroomEv, &film.hdrHeadroomEv},
-        {SettingField::spektrafilmFilmExposureEv, &film.filmExposureEv},
-        {SettingField::spektrafilmCouplersAmount, &film.couplersAmount},
-        {SettingField::spektrafilmSameLayerInhibition, &film.sameLayerInhibition},
-        {SettingField::spektrafilmInterLayerInhibition, &film.interLayerInhibition},
-        {SettingField::spektrafilmPrintExposure, &film.printExposure},
-        {SettingField::spektrafilmPrintYFilterCc, &film.printYFilterCc},
-        {SettingField::spektrafilmPrintMFilterCc, &film.printMFilterCc},
-        {SettingField::spektrafilmPreflashExposure, &film.preflashExposure},
-        {SettingField::spektrafilmPreflashYFilterCc, &film.preflashYFilterCc},
-        {SettingField::spektrafilmPreflashMFilterCc, &film.preflashMFilterCc},
-        {SettingField::spektrafilmGammaFactor, &film.gammaFactor},
-        {SettingField::spektrafilmGammaFactorFast, &film.gammaFactorFast},
-        {SettingField::spektrafilmGammaFactorSlow, &film.gammaFactorSlow},
-        {SettingField::spektrafilmGammaFactorRed, &film.gammaFactorRed},
-        {SettingField::spektrafilmGammaFactorGreen, &film.gammaFactorGreen},
-        {SettingField::spektrafilmGammaFactorBlue, &film.gammaFactorBlue},
-        {SettingField::spektrafilmDeveloperExhaustion, &film.developerExhaustion},
-        {SettingField::spektrafilmWhiteLevel, &film.whiteLevel},
-        {SettingField::spektrafilmBlackLevel, &film.blackLevel},
-        {SettingField::spektrafilmGradeShare, &configuration.spektrafilmGradeSharePercent},
-    };
-    const auto found = std::ranges::find(targets, key, &Target::key);
-    return found == std::end(targets) ? nullptr : found->value;
+    const auto found = std::ranges::find(kSpektrafilmFields, key, &SpektrafilmField::key);
+    return found == std::end(kSpektrafilmFields) ? nullptr :
+        &(configuration.toneMapperParameters.spektrafilm.*found->value);
 }
 
 [[nodiscard]] double* SigmoidFieldTarget(SigmoidParameters& sigmoid, SettingField key) noexcept
@@ -1111,6 +1111,7 @@ constexpr ProfileSwitch kProfileSwitches[]{
 
 struct ProfileField { SettingField key; double HdrSettings::* value; };
 constexpr ProfileField kProfileFields[]{
+    {SettingField::spektrafilmGradeShare, &HdrSettings::spektrafilmGradeSharePercent},
     {SettingField::lightTemperature, &HdrSettings::lightTemperatureKelvin},
     {SettingField::lightTint, &HdrSettings::lightTint},
     {SettingField::filmSaturation, &HdrSettings::filmSaturationPercent},
