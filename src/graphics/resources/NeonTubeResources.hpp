@@ -23,26 +23,49 @@ struct NeonTubeConstants
 };
 static_assert(sizeof(NeonTubeConstants) == 16);
 
-// What Neon Roundness needs to draw a neon tube round. It exists while the setting is above 0%,
-// at the size of the target the tubes are drawn to, so the first frame after a change draws the game's.
+// A picture of one whole number a pixel, drawn by one pass and read by the next.
+struct NeonImage
+{
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> target;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> view;
+};
+
+[[nodiscard]] constexpr std::uint64_t Texels(ImageExtent size) noexcept
+{
+    return std::uint64_t{size[0]} * size[1];
+}
+
+// The frames in a row whose tubes are all in smaller targets, before the images take that size. A sign seen
+// now in the scene and now only in a reflection would otherwise make them again and again.
+inline constexpr std::uint32_t kNeonIdleFrames{600};
+
+// What Neon Roundness needs to draw a neon tube round. It exists while the setting is above 0%.
+// The images have the size of the target the tubes are drawn to, so the first frame after a change draws the
+// game's.
 struct NeonTubeResources
 {
     Microsoft::WRL::ComPtr<ID3D11Device> device;
+    // Whether everything but the images is there.
+    bool ready{};
+    // Empty without images.
     ImageExtent size{};
     // The largest target of this frame's tubes.
     ImageExtent requested{};
     // A size that was refused, which is not tried again.
     ImageExtent refused{};
+    std::uint32_t idleFrames{};
     // Each neon draw marks its pixels here with its own number, so one tube's edges are not another's.
-    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> maskTarget;
-    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> mask;
-    // The last draw's number, 1 to 255. The mask is cleared before they start again.
+    NeonImage mask;
+    // How deep each pixel lies in its draw's shape, as NeonTubeDepth.ps.hlsl packs it.
+    NeonImage depth;
+    // The last draw's number, 1 to 255. Both images are cleared before they start again.
     std::uint32_t draw{};
     Microsoft::WRL::ComPtr<ID3D11Buffer> constants;
     // The game's depth test without its writes, which would hide what the draw itself has yet to add.
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> depthTest;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> maskProgram;
     // In the order of RuntimeProfile::neonTubeShaderHashes.
+    std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 2> depthPrograms;
     std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 2> programs;
 };
 

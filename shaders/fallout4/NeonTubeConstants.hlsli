@@ -1,17 +1,77 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
-// The constants of one neon draw, in NeonTubeResources.hpp's NeonTubeConstants.
+// What the three programs of a neon draw share.
 
 #ifndef FO4HDR_NEON_TUBE_CONSTANTS_HLSLI
 #define FO4HDR_NEON_TUBE_CONSTANTS_HLSLI
 
+// NeonTubeResources.hpp's NeonTubeConstants.
 cbuffer NeonTubeConstants : register(b13)
 {
-    // This draw's number in the mask, never 0.
+    // This draw's number in the mask and the depths, never 0.
     uint NeonDraw;
     // Neon Roundness, 0 to 1.
     float NeonRoundness;
     // The drawn picture's size in pixels.
     float2 NeonPicture;
 };
+
+cbuffer EffectMaterial : register(b1)
+{
+    float4 BaseColor;
+    float4 EffectMaterialUnused;
+    // x is how far the property's color applies.
+    float4 LightingInfluence;
+};
+
+cbuffer FrameConstants : register(b12)
+{
+    float4 FrameUnused[20];
+    // The first row of the inverse projection: x is half the view's width at a depth of 1.
+    float4 ClipToView;
+};
+
+// In game units of 1.4 cm. The game's own tubes are 0.5 to 2 wide; anything wider is a panel or a letter,
+// which stays flat.
+static const float kWidestTube = 2.6f;
+
+// Half the widest tube, in pixels.
+float NeonReach(float viewDepth)
+{
+    const float unitsPerPixel = viewDepth * ClipToView.x * 2.0f / NeonPicture.x;
+    return 0.5f * kWidestTube / max(unitsPerPixel, 1.0e-6f);
+}
+
+float2 NeonWay(float turn)
+{
+    float2 way;
+    sincos(6.2831853f * turn, way.y, way.x);
+    return way;
+}
+
+// The game raises vertex colors to 2.2. Between vertices one that ends at zero can come out just below it,
+// and its power would be no number.
+float4 NeonColor(float4 vertexColor)
+{
+    return BaseColor * exp2(2.2f * log2(max(vertexColor, 0.0f)));
+}
+
+float Brightest(float3 color)
+{
+    return max(max(color.r, color.g), color.b);
+}
+
+// Neon and colored lamps: all but one or two of their channels are nearly dark. White light strips are flat
+// in the game too.
+bool IsColored(float3 color)
+{
+    return min(min(color.r, color.g), color.b) <= 0.12f * Brightest(color);
+}
+
+// How far a color shines, 0 to 1. A dim one stays flat, and a hard limit would leave a line on lamps whose
+// vertex colors fade to black.
+float Shine(float3 color)
+{
+    return saturate(Brightest(color) / 0.45f - 1.0f);
+}
 
 #endif

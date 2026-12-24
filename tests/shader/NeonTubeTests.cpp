@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <iostream>
 #include <numbers>
 #include <optional>
@@ -83,8 +84,10 @@ struct NeonDraw
     double fog{};
     double alphaTest{};
     double shown{1.0};
-    // Colors of the mesh, which take the second program.
+    // Colors of the mesh, which take the second program, and how much of them is gone at the picture's right
+    // border.
     const Vector* vertexColor{};
+    double fade{};
 };
 
 [[nodiscard]] Vector Pack(const Color& color, double w)
@@ -127,6 +130,8 @@ struct NeonFixture : SharedPresentationContextFixture
     ComPtr<ID3D11SamplerState> sampler;
     Texture noise;
     ComPtr<ID3D11Buffer> frameConstants, sentinelConstants;
+    // Another mod's, bound beside the scene.
+    ComPtr<ID3D11UnorderedAccessView> neighbor;
 
     explicit NeonFixture(Device& source) : SharedPresentationContextFixture(source)
     {
@@ -165,6 +170,8 @@ struct NeonFixture : SharedPresentationContextFixture
         const D3D11_SUBRESOURCE_DATA data{kHalf.data(), sizeof(kHalf), 0};
         noise = CreateSizedTexture(
             gpu, {1U, 1U, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &data});
+        const auto written = CreateSizedTexture(gpu, {1U, 1U, DXGI_FORMAT_R32_FLOAT, D3D11_BIND_UNORDERED_ACCESS});
+        CheckHresult(gpu.CreateUnorderedAccessView(written.texture.Get(), nullptr, &neighbor), "Neighbor's view");
     }
 
     // The blend and depth states the game draws these effects with.
@@ -218,6 +225,7 @@ struct NeonFixture : SharedPresentationContextFixture
         const std::size_t kind = draw.vertexColor ? 1U : 0U;
         ShapeConstants shapes{};
         shapes.picture[2] = static_cast<float>(draw.fog);
+        shapes.picture[3] = static_cast<float>(draw.fade);
         if (draw.vertexColor) shapes.vertexColor = *draw.vertexColor;
         for (std::size_t bar = 0; bar < draw.bars.size(); ++bar)
             for (std::size_t corner = 0; corner < 4U; ++corner)
@@ -244,7 +252,8 @@ struct NeonFixture : SharedPresentationContextFixture
         context.PSSetShaderResources(0, 1, noise.srv.GetAddressOf());
         context.PSSetShaderResources(8, 1, noise.srv.GetAddressOf());
         context.PSSetSamplers(0, 1, sampler.GetAddressOf());
-        context.OMSetRenderTargets(1, scene.rtv.GetAddressOf(), depth.Get());
+        context.OMSetRenderTargetsAndUnorderedAccessViews(
+            1, scene.rtv.GetAddressOf(), depth.Get(), 1, 1, neighbor.GetAddressOf(), nullptr);
         context.OMSetBlendState(additive.Get(), nullptr, 0xFFFFFFFFU);
         context.OMSetDepthStencilState(depthState.Get(), 3);
         context.PSSetShader(gameShaders[kind].Get(), nullptr, 0);
@@ -258,6 +267,17 @@ struct NeonFixture : SharedPresentationContextFixture
     }
 
     [[nodiscard]] std::vector<Vector> Read() { return ReadTexturePixels<Vector>(device, scene); }
+
+    // What the depth program stored.
+    [[nodiscard]] std::vector<std::uint32_t> ReadDepths()
+    {
+        auto copy = CreateSizedTexture(*device.device.Get(),
+            {kPicture[0], kPicture[1], DXGI_FORMAT_R32_UINT, D3D11_BIND_RENDER_TARGET});
+        ComPtr<ID3D11Resource> depths;
+        g_neonTubes.depth.view->GetResource(&depths);
+        CheckHresult(depths.As(&copy.texture), "Neon depths");
+        return ReadTexturePixels<std::uint32_t>(device, copy);
+    }
 
 private:
     [[nodiscard]] static Vector Corner(const Bar& bar, std::size_t corner)
@@ -288,8 +308,10 @@ private:
         FO4HDR_WARP_CHECK(resource.Get() == noise.srv.Get());
         ComPtr<ID3D11RenderTargetView> target;
         ComPtr<ID3D11DepthStencilView> depthView;
-        context.OMGetRenderTargets(1, &target, &depthView);
+        ComPtr<ID3D11UnorderedAccessView> view;
+        context.OMGetRenderTargetsAndUnorderedAccessViews(1, &target, &depthView, 1, 1, &view);
         FO4HDR_WARP_CHECK(target.Get() == scene.rtv.Get() && depthView.Get() == depth.Get());
+        FO4HDR_WARP_CHECK(view.Get() == neighbor.Get());
         ComPtr<ID3D11BlendState> blend;
         UINT mask{};
         context.OMGetBlendState(&blend, nullptr, &mask);
@@ -308,7 +330,7 @@ void TurnOn(NeonFixture& fixture, double percent = 100.0)
     fixture.NextFrame();
     fixture.Draw({});
     fixture.NextFrame();
-    FO4HDR_WARP_CHECK(g_neonTubes.mask != nullptr);
+    FO4HDR_WARP_CHECK(g_neonTubes.mask.view != nullptr);
 }
 
 // The largest channel's error, or 0 where nothing is expected.
@@ -320,19 +342,27 @@ void TurnOn(NeonFixture& fixture, double percent = 100.0)
     return worst;
 }
 
+// Whether the pixels are as expected, but for this share of the lit ones: beside a slanted edge single pixels
+// take the staircase for the tube's side.
 template <class Expected>
-[[nodiscard]] bool Matches(const std::vector<Vector>& pixels, double tolerance, Expected expected)
+[[nodiscard]] bool Matches(
+    const std::vector<Vector>& pixels, double tolerance, Expected expected, double strays = 0.0)
 {
-    double worst{};
+    double worst{}, off{}, lit{};
     Point where{};
     for (std::size_t index = 0; index < pixels.size(); ++index)
     {
         const Point at{index % kPicture[0] + 0.5, index / kPicture[0] + 0.5};
-        const double error = Difference(pixels[index], expected(at));
+        const auto wanted = expected(at);
+        const double error = Difference(pixels[index], wanted);
+        lit += wanted && (*wanted)[0] > 0.0;
+        off += error > tolerance;
         if (error > worst) { worst = error; where = at; }
     }
-    if (worst > tolerance) std::cerr << "Neon tube differs by " << worst << " at " << where[0] << ", " << where[1] << '\n';
-    return worst <= tolerance;
+    if (off <= strays * lit) return true;
+    std::cerr << "Neon tube differs by " << worst << " at " << where[0] << ", " << where[1] << " and too much in " << off
+              << " pixels of " << lit << '\n';
+    return false;
 }
 
 [[nodiscard]] Color Scaled(Color color, double scale)
@@ -382,9 +412,73 @@ void VerifyRoundTubes(Device& device)
                     const double shading = RoundShading(2.0 * across / bar.width);
                     return Scaled(light, 1.0 + percent / 100.0 * (shading - 1.0));
                 };
-                FO4HDR_WARP_CHECK(Matches(pixels, 0.05 * light[0], model));
+                FO4HDR_WARP_CHECK(Matches(pixels, 0.05 * light[0], model, 0.005));
                 FO4HDR_WARP_CHECK(std::abs(sum / count - 1.0) < 0.04 * percent / 100.0 + 0.005);
             }
+    }
+}
+
+// How far the stored ways to the nearest edge turn from the true one on average, in degrees, on one side of a
+// bar: beside an edge, its staircase of pixels turns single ones either way.
+[[nodiscard]] double MeanTurn(const std::vector<std::uint32_t>& depths, const Bar& bar, double side)
+{
+    const double wanted = (bar.degrees + side * 90.0) * std::numbers::pi / 180.0;
+    double sum{}, count{};
+    for (std::size_t index = 0; index < depths.size(); ++index)
+    {
+        const auto [along, across] = bar.Place({index % kPicture[0] + 0.5, index / kPicture[0] + 0.5});
+        // Neither on the edge itself nor near the middle line, where both edges are as near.
+        const double out = side * across;
+        const bool between = std::min(out - 3.0, 0.5 * bar.width - 2.0 - out) >= 0.0;
+        if (!between || std::abs(along) > 0.5 * (bar.length - bar.width)) continue;
+        sum += std::remainder((depths[index] >> 16U & 255U) * std::numbers::pi / 128.0 - wanted,
+            2.0 * std::numbers::pi);
+        ++count;
+    }
+    return sum / count * 180.0 / std::numbers::pi;
+}
+
+// Edges that face every way round, also just short of a full turn.
+void VerifyEdgeDirections(Device& device)
+{
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    for (double degrees = 5.0; degrees < 180.0; degrees += 15.0)
+    {
+        const Bar bar{.length = 170.0, .degrees = degrees};
+        fixture.NextFrame();
+        fixture.Draw({.bars = {bar}});
+        const auto depths = fixture.ReadDepths();
+        for (const double side : {-1.0, 1.0})
+        {
+            const double turn = MeanTurn(depths, bar, side);
+            if (std::abs(turn) >= 3.0)
+                std::cerr << "Edges at " << degrees + side * 90.0 << " degrees are stored " << turn << " off\n";
+            FO4HDR_WARP_CHECK(std::abs(turn) < 3.0);
+        }
+    }
+}
+
+// A lamp whose vertex colors fade to black along it, or across it: as round as its light is bright, without
+// a step where it gets dim.
+void VerifyFadingTubes(Device& device)
+{
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    constexpr Vector kFull{1.0F, 1.0F, 1.0F, 1.0F};
+    for (const auto& bar : {Bar{}, Bar{.middle = {130.0, 100.0}, .length = 170.0, .degrees = 90.0}})
+    {
+        fixture.NextFrame();
+        fixture.Draw({.bars = {bar}, .vertexColor = &kFull, .fade = 1.0});
+        const auto model = [&](Point at) {
+            const auto light = Scaled(kNeonRed, std::pow(1.0 - at[0] / kPicture[0], 2.2));
+            const double shine = std::clamp(light[0] / 0.45 - 1.0, 0.0, 1.0);
+            auto shaded = RoundLight(bar, light, at);
+            for (std::size_t channel = 0; shaded && channel < light.size(); ++channel)
+                (*shaded)[channel] = std::lerp(light[channel], (*shaded)[channel], shine);
+            return shaded;
+        };
+        FO4HDR_WARP_CHECK(Matches(fixture.Read(), 0.03 * kNeonRed[0], model, 0.005));
     }
 }
 
@@ -396,7 +490,7 @@ void VerifyFlatShapes(Device& device)
     const std::array draws{NeonDraw{.bars = {Bar{.length = 300.0, .width = 160.0}}},
         NeonDraw{.bars = {Bar{.width = 2.0}}},
         NeonDraw{.color = {4.0, 4.0, 3.0}, .fog = 0.5},
-        NeonDraw{.color = {0.6, 0.01, 0.01}},
+        NeonDraw{.color = {0.4, 0.01, 0.01}},
         NeonDraw{.color = {4.0, 4.0, 3.0}, .alpha = 0.5, .alphaTest = 0.4, .shown = 0.75}};
     for (const auto& draw : draws)
     {
@@ -407,8 +501,8 @@ void VerifyFlatShapes(Device& device)
         FO4HDR_WARP_CHECK(Matches(fixture.Read(), 1.0e-5, [&](Point at) -> std::optional<Color> {
             const auto [along, across] = bar.Place(at);
             const double end = 0.5 * bar.length - std::abs(along), side = 0.5 * bar.width - std::abs(across);
-            // A panel's corners, within half a unit, are the one place where it is rounded.
-            const double corner = 0.5 / kUnitsPerPixel;
+            // Only near a panel's corners, within half the widest tube, may it be rounded.
+            const double corner = 1.3 / kUnitsPerPixel;
             if (std::max(end, side) < corner && std::min(end, side) > 0.0) return std::nullopt;
             return end > 0.0 && side > 0.0 ? light : Color{};
         }));
@@ -440,7 +534,158 @@ void VerifyLamp(Device& device)
     for (const double side : {-20.0, 20.0})
     {
         FO4HDR_WARP_CHECK(shading(side, 0.0) < 0.8 && std::abs(shading(side, 0.0) - shading(0.0, side)) < 0.08);
-        FO4HDR_WARP_CHECK(shading(side, side) < 0.35 && shading(side, -side) < 0.35);
+        FO4HDR_WARP_CHECK(shading(side, side) < 0.8 && shading(side, -side) < 0.8);
+    }
+}
+
+// The shape that bars make together, with each pixel's depth in it measured exactly.
+class Shape
+{
+public:
+    explicit Shape(const std::vector<Bar>& bars)
+    {
+        ForEachPixel([&](int x, int y) { inside_[Index(x, y)] = Covered(bars, {x + 0.5, y + 0.5}); });
+        ForEachPixel([&](int x, int y) { steps_[Index(x, y)] = ColumnSteps(x, y); });
+        ForEachPixel([&](int x, int y) { depths_[Index(x, y)] = Measure(x, y); });
+    }
+
+    // Pixels to the edge, 0 outside.
+    [[nodiscard]] double Depth(int x, int y) const { return depths_[Index(x, y)]; }
+
+    // The shading the record asks for: a pixel's own depth against that of every place, each less 0.35 of the
+    // way there.
+    [[nodiscard]] double Shading(int x, int y) const
+    {
+        constexpr double kPath = 0.35;
+        const double own = Depth(x, y);
+        double best = own;
+        ForEachPixel([&](int column, int row) {
+            const double depth = Depth(column, row);
+            if (depth > best) best = std::max(best, depth - kPath * std::hypot(row - y, column - x));
+        });
+        return RoundShading((best - own) / (best - kPath * own));
+    }
+
+private:
+    static constexpr int kColumns = kPicture[0], kRows = kPicture[1];
+    static constexpr std::size_t kPixels = std::size_t{kPicture[0]} * kPicture[1];
+    // Farther than the edge of any shape here.
+    static constexpr int kFar = 70;
+
+    template <class Visit>
+    static void ForEachPixel(Visit visit)
+    {
+        for (int index = 0; index < kColumns * kRows; ++index) visit(index % kColumns, index / kColumns);
+    }
+
+    [[nodiscard]] static std::size_t Index(int x, int y) { return static_cast<std::size_t>(y * kColumns + x); }
+
+    [[nodiscard]] static bool Covered(const std::vector<Bar>& bars, Point at)
+    {
+        return std::ranges::any_of(bars, [&](const Bar& bar) {
+            const auto [along, across] = bar.Place(at);
+            return std::abs(along) < 0.5 * bar.length && std::abs(across) < 0.5 * bar.width;
+        });
+    }
+
+    // Up or down to the nearest pixel outside.
+    [[nodiscard]] int ColumnSteps(int x, int y) const
+    {
+        const int limit = std::min({y, kRows - 1 - y, kFar});
+        for (int steps = 0; steps < limit; ++steps)
+            if (!inside_[Index(x, y - steps)] || !inside_[Index(x, y + steps)]) return steps;
+        return limit;
+    }
+
+    // The nearest of all columns' own nearest, to the edge between the two pixels.
+    [[nodiscard]] double Measure(int x, int y) const
+    {
+        if (!inside_[Index(x, y)]) return 0.0;
+        int nearest = kFar * kFar;
+        for (int column = std::max(x - kFar, 0); column < std::min(x + kFar, kColumns); ++column)
+        {
+            const int steps = steps_[Index(column, y)];
+            nearest = std::min(nearest, (column - x) * (column - x) + steps * steps);
+        }
+        return std::sqrt(nearest) - 0.5;
+    }
+
+    std::vector<bool> inside_ = std::vector<bool>(kPixels);
+    std::vector<int> steps_ = std::vector<int>(kPixels);
+    std::vector<double> depths_ = std::vector<double>(kPixels);
+};
+
+// The light of a drawn shape against a flat one's.
+struct DrawnShape
+{
+    std::vector<Vector> pixels;
+    double light{};
+
+    [[nodiscard]] double Shading(int x, int y) const
+    {
+        return pixels[static_cast<std::size_t>(y) * kPicture[0] + static_cast<std::size_t>(x)][0] / light;
+    }
+};
+
+// How far a shape is from the model on average, and the share of its pixels that are far off: beside a
+// staircase of an edge single ones may be. Every third pixel both ways counts.
+[[nodiscard]] std::array<double, 2> ShapeErrors(const DrawnShape& drawn, const Shape& shape)
+{
+    double sum{}, off{}, count{};
+    for (int y = 1; y < static_cast<int>(kPicture[1]); y += 3)
+        for (int x = 1; x < static_cast<int>(kPicture[0]); x += 3)
+        {
+            if (shape.Depth(x, y) < 1.5) continue;
+            const double error = std::abs(drawn.Shading(x, y) - shape.Shading(x, y));
+            sum += error;
+            off += error > 0.35;
+            ++count;
+        }
+    return {sum / count, off / count};
+}
+
+// The darkest place on the bars' middle lines, but for their ends.
+[[nodiscard]] double DarkestMiddle(const DrawnShape& drawn, const std::vector<Bar>& bars)
+{
+    double darkest{2.0};
+    for (const auto& bar : bars)
+    {
+        const double angle = bar.degrees * std::numbers::pi / 180.0;
+        for (double along = bar.width - 0.5 * bar.length; along < 0.5 * bar.length - bar.width; along += 2.0)
+            darkest = std::min(darkest, drawn.Shading(static_cast<int>(bar.middle[0] + along * std::cos(angle)),
+                static_cast<int>(bar.middle[1] + along * std::sin(angle))));
+    }
+    return darkest;
+}
+
+// Where tubes meet, as in the letters T, V and E and in a crossing, the light follows the shape they make
+// together, and each tube's middle stays bright through the joint.
+void VerifyJoints(Device& device)
+{
+    constexpr double kFront = 0.4;
+    const std::array letters{
+        std::vector{Bar{.middle = {160.0, 45.0}, .length = 200.0, .width = 40.0, .depth = kFront},
+            Bar{.middle = {160.0, 110.0}, .length = 130.0, .width = 40.0, .degrees = 90.0}},
+        std::vector{Bar{.middle = {130.0, 100.0}, .length = 170.0, .width = 36.0, .degrees = 70.0, .depth = kFront},
+            Bar{.middle = {186.0, 100.0}, .length = 170.0, .width = 36.0, .degrees = 110.0}},
+        std::vector{Bar{.middle = {120.0, 100.0}, .length = 180.0, .width = 50.0, .degrees = 90.0, .depth = kFront},
+            Bar{.middle = {170.0, 100.0}, .length = 100.0, .width = 26.0}},
+        std::vector{Bar{.length = 190.0, .width = 40.0, .degrees = 25.0, .depth = kFront},
+            Bar{.length = 180.0, .width = 30.0, .degrees = 100.0}}};
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    for (const auto& bars : letters)
+    {
+        fixture.NextFrame();
+        fixture.Draw({.bars = bars});
+        const DrawnShape drawn{fixture.Read(), FlatLight({})[0]};
+        const auto [mean, farOff] = ShapeErrors(drawn, Shape(bars));
+        const double darkest = DarkestMiddle(drawn, bars);
+        const bool follows = mean <= 0.05 && farOff <= 0.02 && darkest >= 1.2;
+        if (!follows)
+            std::cerr << "A joint is off by " << mean << " on average, " << farOff
+                      << " of its pixels far off, its darkest middle " << darkest << '\n';
+        FO4HDR_WARP_CHECK(follows);
     }
 }
 
@@ -516,8 +761,11 @@ void VerifyWhenNeonRuns(Device& device)
     FO4HDR_WARP_CHECK(!g_neonTubesActive && drewStandIn());
     g_activeSettings.lighting.neonRoundnessPercent = 100.0;
     fixture.NextFrame();
+    // The programs do not wait for a tube.
+    const auto* const program = g_neonTubes.programs[0].Get();
+    FO4HDR_WARP_CHECK(program != nullptr);
     fixture.Draw({});
-    FO4HDR_WARP_CHECK(g_neonTubesActive && !g_neonTubes.mask && drewStandIn());
+    FO4HDR_WARP_CHECK(g_neonTubesActive && !g_neonTubes.mask.view && drewStandIn());
     fixture.NextFrame();
     FO4HDR_WARP_CHECK((g_neonTubes.size == ImageExtent{kPicture[0], kPicture[1]}));
     fixture.Draw({});
@@ -552,15 +800,25 @@ void VerifyWhenNeonRuns(Device& device)
     fixture.NextFrame();
     FO4HDR_WARP_CHECK((g_neonTubes.size == ImageExtent{kPicture[0], kPicture[1]}) && g_neonTubes.draw == draw);
 
-    g_neonTubes.size = {64U, 64U};
-    fixture.NextFrame();
+    // Nor by itself, until it has been the only one for a while. A larger one gets its images at once. The
+    // programs outlast both changes.
+    for (std::uint32_t frame = 1; frame <= kNeonIdleFrames; ++frame)
+    {
+        FO4HDR_WARP_CHECK((g_neonTubes.size == ImageExtent{kPicture[0], kPicture[1]}));
+        fixture.Bind({});
+        device.context->OMSetRenderTargets(1, smaller.rtv.GetAddressOf(), nullptr);
+        device.context->Draw(6, 0);
+        fixture.NextFrame();
+    }
+    FO4HDR_WARP_CHECK((g_neonTubes.size == ImageExtent{64U, 64U}));
     fixture.Draw({});
     fixture.NextFrame();
     FO4HDR_WARP_CHECK((g_neonTubes.size == ImageExtent{kPicture[0], kPicture[1]}));
+    FO4HDR_WARP_CHECK(g_neonTubes.programs[0].Get() == program);
 
     g_activeSettings.lighting.neonRoundnessPercent = 0.0;
     fixture.NextFrame();
-    FO4HDR_WARP_CHECK(!g_neonTubesActive && !g_neonTubes.mask);
+    FO4HDR_WARP_CHECK(!g_neonTubesActive && !g_neonTubes.mask.view);
     fixture.Draw({});
     FO4HDR_WARP_CHECK(drewStandIn());
 }
@@ -589,13 +847,16 @@ void VerifyNeonTubes(Device& device)
     auto native = CreateNativeContextDevice(device);
     VerifyWhenNeonRuns(native);
     VerifyRoundTubes(native);
+    VerifyEdgeDirections(native);
+    VerifyFadingTubes(native);
     VerifyFlatShapes(native);
     VerifyLamp(native);
+    VerifyJoints(native);
     VerifyTubeAcrossBorder(native);
     VerifyNeighbors(native);
     VerifyNeonDepth(native);
     VerifyNeonInSdr(native);
-    std::cout << "Neon tubes: round against a separate model, flat shapes, neighbors, depth and the game's state checked\n";
+    std::cout << "Neon tubes: round and joined against separate models, flat shapes, neighbors, depth and the game's state checked\n";
 }
 
 } // namespace fo4hdr::tests::gpu

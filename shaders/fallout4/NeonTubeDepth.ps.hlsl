@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
+// How deep each pixel of a neon draw lies in its shape, and which way its nearest edge is. Rays
+// find the edge, each only as far as the nearest one yet.
+
+#include "NeonTubeConstants.hlsli"
+
+Texture2D<uint> NeonMask : register(t8);
+
+static const uint kRays = 12u;
+
+// A tube that leaves the picture goes on beside it the way it crosses the border.
+bool InTube(float2 at)
+{
+    return NeonMask.Load(int3(clamp(at, 0.0f, NeonPicture - 1.0f), 0)) == NeonDraw;
+}
+
+// The span of a way that starts inside the shape and ends outside it, halved so often with the edge kept in it.
+float2 Halved(float2 here, float2 way, float2 span, uint times)
+{
+    [unroll]
+    for (uint index = 0u; index < times; ++index)
+    {
+        const float middle = 0.5f * (span.x + span.y);
+        span = InTube(here + way * middle) ? float2(middle, span.y) : float2(span.x, middle);
+    }
+    return span;
+}
+
+// The draw's number in the top 8 bits, the edge's direction in the next 8 as a share of a full turn, and its
+// distance in the rest, in 64ths of a pixel.
+uint main(float4 position : SV_POSITION0, float4 texcoord : TEXCOORD0
+#ifdef FO4HDR_VERTEX_COLOR
+    , float4 vertexColor : COLOR0
+#endif
+    ) : SV_Target0
+{
+#ifdef FO4HDR_VERTEX_COLOR
+    const float4 color = NeonColor(vertexColor);
+#else
+    const float4 color = BaseColor;
+#endif
+    const float reach = NeonReach(position.w);
+    // Every pixel closer than the first on this way is in the shape, and the second is not.
+    float2 edge = reach;
+    float turn = 0.0f;
+    // A lamp's dim part keeps its true depth, which the bright part beside it reads.
+    [branch]
+    if (IsColored(color.rgb) && Shine(BaseColor.rgb) > 0.0f)
+    {
+        // Thinner than any gap between the game's tubes.
+        const float stride = max(reach / 6.0f, 1.0f);
+        [loop]
+        for (uint ray = 0u; ray < kRays; ++ray)
+        {
+            // Far apart one after another, so that a near edge soon keeps the other rays short.
+            const float along = (ray * 5u % kRays) / float(kRays);
+            const float2 way = NeonWay(along);
+            float beyond = stride;
+            [loop]
+            while (beyond < edge.y && InTube(position.xy + way * beyond)) beyond += stride;
+            const float outside = min(beyond, edge.y);
+            [branch]
+            if (!InTube(position.xy + way * outside))
+            {
+                edge = Halved(position.xy, way, float2(beyond - stride, outside), 2u);
+                turn = along;
+            }
+        }
+        edge = Halved(position.xy, NeonWay(turn), edge, 4u);
+        // The edge's nearest point lies between rays, and a ray beside the best can win while spans are wide, so
+        // this starts with the neighbors.
+        [loop]
+        for (float between = 1.0f / kRays; between > 0.1f / kRays; between *= 0.5f)
+        {
+            const float start = turn;
+            [loop]
+            for (int side = -1; side <= 1; side += 2)
+            {
+                const float2 way = NeonWay(start + side * between);
+                [branch]
+                if (!InTube(position.xy + way * edge.x))
+                {
+                    edge = Halved(position.xy, way, float2(0.7f, 1.0f) * edge.x, 4u);
+                    turn = start + side * between;
+                }
+            }
+        }
+    }
+    const float nearest = 0.5f * (edge.x + edge.y);
+    // The turn can be negative, which only a signed whole number keeps.
+    const uint direction = uint(int(round(turn * 256.0f))) & 255u;
+    return NeonDraw << 24u | direction << 16u | min(uint(nearest * 64.0f + 0.5f), 65535u);
+}

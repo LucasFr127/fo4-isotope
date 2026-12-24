@@ -5,7 +5,6 @@
 #include "../LiveSettings.hpp"
 #include "../RendererLifetime.hpp"
 #include "../ShaderRegistry.hpp"
-#include "../d3d11/BorrowedComputeState.hpp"
 #include "../d3d11/ConstantBufferRanges.hpp"
 #include "../d3d11/ScopedD3D11PixelBindings.hpp"
 #include "../hooks/ContextHooks.hpp"
@@ -17,14 +16,16 @@
 #include <cstddef>
 #include <cstring>
 #include <optional>
+#include <span>
 
 namespace fo4hdr {
 namespace {
 using Microsoft::WRL::ComPtr;
 
-constexpr UINT kNeonMaskSlot{8};
+// Where the depth program reads the mask, and the tube's program the depths.
+constexpr UINT kNeonShapeSlot{8};
 constexpr UINT kFrameConstantSlot{12};
-// The mask's texels hold 1 to 255, and 0 is no tube.
+// The images hold draws 1 to 255, and 0 is no tube.
 constexpr std::uint32_t kLastDraw{255};
 
 // The size of a single-sample target's first mip, or nothing.
@@ -58,21 +59,16 @@ constexpr std::uint32_t kLastDraw{255};
     return ours ? index : std::nullopt;
 }
 
-[[nodiscard]] constexpr std::uint64_t Texels(ImageExtent size) noexcept
-{
-    return std::uint64_t{size[0]} * size[1];
-}
-
-// Whether the mask has the target's size. Present makes one for the frame's largest target, so that a
+// Whether the images have the target's size. Present makes them for the frame's largest target, so that a
 // reflection with neon in it does not take the scene's away.
-[[nodiscard]] bool MaskFits(ImageExtent target) noexcept
+[[nodiscard]] bool ImagesFit(ImageExtent target) noexcept
 {
     auto& requested = g_neonTubes.requested;
     if (Texels(target) > Texels(requested)) requested = target;
     return target != ImageExtent{} && target == g_neonTubes.size;
 }
 
-// Gives the draw its number in the mask.
+// Gives the draw its number in the images.
 [[nodiscard]] bool PublishConstants(ID3D11DeviceContext* context) noexcept
 {
     D3D11_VIEWPORT viewport{};
@@ -91,31 +87,73 @@ constexpr std::uint32_t kLastDraw{255};
     return true;
 }
 
-void DrawMask(ID3D11DeviceContext* context, ID3D11DepthStencilView* depth, const DrawInvocation& draw) noexcept
+// The game's targets, blend and depth states, put back at the end. Views for unordered writes beside the
+// targets stay bound throughout.
+class ScopedOutputs
+{
+public:
+    explicit ScopedOutputs(ID3D11DeviceContext* context) noexcept : context_(context)
+    {
+        context->OMGetRenderTargets(static_cast<UINT>(targets_.size()), targets_.data(), &depth_);
+        context->OMGetBlendState(&blend_, blendFactor_.data(), &sampleMask_);
+        context->OMGetDepthStencilState(&depthState_, &stencilReference_);
+    }
+
+    ~ScopedOutputs() noexcept
+    {
+        // Targets and unordered views share their slots, so an empty one must not take a view's.
+        const auto last = std::ranges::find_if(targets_.rbegin(), targets_.rend(),
+            [](const auto* target) { return target != nullptr; });
+        Set({targets_.data(), static_cast<std::size_t>(targets_.rend() - last)}, depth_.Get());
+        context_->OMSetBlendState(blend_.Get(), blendFactor_.data(), sampleMask_);
+        context_->OMSetDepthStencilState(depthState_.Get(), stencilReference_);
+        for (auto* target : targets_)
+            if (target != nullptr) target->Release();
+    }
+
+    ScopedOutputs(const ScopedOutputs&) = delete;
+    ScopedOutputs& operator=(const ScopedOutputs&) = delete;
+
+    void Set(std::span<ID3D11RenderTargetView* const> targets, ID3D11DepthStencilView* depth) const noexcept
+    {
+        context_->OMSetRenderTargetsAndUnorderedAccessViews(static_cast<UINT>(targets.size()), targets.data(), depth,
+            0, D3D11_KEEP_UNORDERED_ACCESS_VIEWS, nullptr, nullptr);
+    }
+
+private:
+    ID3D11DeviceContext* context_;
+    std::array<ID3D11RenderTargetView*, D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT> targets_{};
+    ComPtr<ID3D11DepthStencilView> depth_;
+    ComPtr<ID3D11BlendState> blend_;
+    std::array<FLOAT, 4> blendFactor_{};
+    UINT sampleMask_{};
+    ComPtr<ID3D11DepthStencilState> depthState_;
+    UINT stencilReference_{};
+};
+
+// Repeats the draw twice into images of our own: its pixels, then how deep each lies in their shape.
+void DrawShape(ID3D11DeviceContext* context, ID3D11DepthStencilView* depth, std::size_t index,
+    const DrawInvocation& draw) noexcept
 {
     const auto& tubes = g_neonTubes;
-    const BorrowedComputeState outputs(context, g_rendererDevice.activeContext1.Get());
-    ComPtr<ID3D11BlendState> blend;
-    std::array<FLOAT, 4> blendFactor{};
-    UINT sampleMask{};
-    context->OMGetBlendState(&blend, blendFactor.data(), &sampleMask);
-    ComPtr<ID3D11DepthStencilState> depthState;
-    UINT stencilReference{};
-    context->OMGetDepthStencilState(&depthState, &stencilReference);
-
     constexpr std::array<FLOAT, 4> kNoTube{};
-    if (tubes.draw == 1U) context->ClearRenderTargetView(tubes.maskTarget.Get(), kNoTube.data());
-    context->OMSetRenderTargets(1, tubes.maskTarget.GetAddressOf(), depth);
+    if (tubes.draw == 1U)
+        for (const auto* image : {&tubes.mask, &tubes.depth})
+            context->ClearRenderTargetView(image->target.Get(), kNoTube.data());
+    const ScopedOutputs outputs(context);
     context->OMSetBlendState(nullptr, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
     context->OMSetDepthStencilState(tubes.depthTest.Get(), 0);
+    outputs.Set({tubes.mask.target.GetAddressOf(), 1}, depth);
     BindOriginalPixelShader(context, tubes.maskProgram.Get());
     draw();
-
-    context->OMSetBlendState(blend.Get(), blendFactor.data(), sampleMask);
-    context->OMSetDepthStencilState(depthState.Get(), stencilReference);
+    // The mask can be read once it is no target any more.
+    outputs.Set({tubes.depth.target.GetAddressOf(), 1}, depth);
+    context->PSSetShaderResources(kNeonShapeSlot, 1, tubes.mask.view.GetAddressOf());
+    BindOriginalPixelShader(context, tubes.depthPrograms[index].Get());
+    draw();
 }
 
-// Our program, the mask and the frame's constants take the game's place at the pixel stage for one draw.
+// Our program, the depths and the frame's constants take the game's place at the pixel stage for one draw.
 class ScopedNeonTubeDraw
 {
 public:
@@ -127,10 +165,12 @@ public:
         ComPtr<ID3D11RenderTargetView> target;
         ComPtr<ID3D11DepthStencilView> depth;
         context->OMGetRenderTargets(1, &target, &depth);
-        if (!MaskFits(TargetSize(target.Get()))) return;
+        if (!ImagesFit(TargetSize(target.Get()))) return;
         const ScopedPresentationContext presentation(context, PresentationScope::midFrame);
-        if (presentation.Ready() && PublishConstants(context))
-            Draw(context, record, {g_neonTubes.programs[*index].Get(), depth.Get(), draw});
+        if (!presentation.Ready() || !Borrow(context, record)) return;
+        DrawShape(context, depth.Get(), *index, draw);
+        context->PSSetShaderResources(kNeonShapeSlot, 1, g_neonTubes.depth.view.GetAddressOf());
+        BindOriginalPixelShader(context, g_neonTubes.programs[*index].Get());
     }
 
     ~ScopedNeonTubeDraw() noexcept
@@ -144,46 +184,31 @@ public:
     ScopedNeonTubeDraw& operator=(const ScopedNeonTubeDraw&) = delete;
 
 private:
-    struct Tube
-    {
-        ID3D11PixelShader* program;
-        ID3D11DepthStencilView* depth;
-        const DrawInvocation& draw;
-    };
-
     [[nodiscard]] static ConstantBufferRangeSlot PixelFrameConstants() noexcept
     {
         return {g_rendererDevice.activeContext1.Get(), ConstantBufferStage::pixel, kFrameConstantSlot};
     }
 
-    void Draw(ID3D11DeviceContext* context, const DrawObservation& record, const Tube& tube) noexcept
+    [[nodiscard]] bool Borrow(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
     {
-        auto* const constants = g_neonTubes.constants.Get();
         auto* const context1 = g_rendererDevice.activeContext1.Get();
         // The game binds the frame's constants for its vertex shader; its own pixel shader needs none.
         ComPtr<ID3D11Buffer> frame;
         UINT first{}, count{};
         const ConstantBufferRangeSlot vertex(context1, ConstantBufferStage::vertex, kFrameConstantSlot);
         vertex.Get(&frame, &first, &count);
-        if (!frame) return;
-        {
-            ScopedD3D11PixelBindings mask;
-            if (!mask.Bind(context, context1,
-                    {.constantBufferSlot = kProductionOperatorConstantSlot, .constantBuffer = constants}))
-                return;
-            game_ = record.expectedBoundShader;
-            DrawMask(context, tube.depth, tube.draw);
-            BindOriginalPixelShader(context, game_.Get());
-        }
+        if (!frame || !PublishConstants(context)) return false;
         if (!bindings_.Bind(context, context1,
-                {.constantBufferSlot = kProductionOperatorConstantSlot, .constantBuffer = constants,
-                .extraShaderResourceSlot = kNeonMaskSlot, .extraShaderResource = g_neonTubes.mask.Get(),
+                {.constantBufferSlot = kProductionOperatorConstantSlot,
+                .constantBuffer = g_neonTubes.constants.Get(),
+                .extraShaderResourceSlot = kNeonShapeSlot, .extraShaderResource = g_neonTubes.depth.view.Get(),
                 .rejectExtraShaderResourceCollision = false}))
-            return;
+            return false;
         PixelFrameConstants().Get(&frame_, &firstConstant_, &constantCount_);
         PixelFrameConstants().Set(frame.GetAddressOf(), &first, &count);
-        BindOriginalPixelShader(context, tube.program);
+        game_ = record.expectedBoundShader;
         context_ = context;
+        return true;
     }
 
     // Set while the game's shader and constants are away.

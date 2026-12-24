@@ -17,21 +17,21 @@ std::atomic<bool> g_neonTubesActive{};
 namespace {
 using Microsoft::WRL::ComPtr;
 
-[[nodiscard]] bool CreateMask(ID3D11Device* device, NeonTubeResources& resources) noexcept
+[[nodiscard]] bool CreateImage(ID3D11Device* device, ImageExtent size, DXGI_FORMAT format, NeonImage& image) noexcept
 {
     D3D11_TEXTURE2D_DESC description{};
-    description.Width = resources.size[0];
-    description.Height = resources.size[1];
+    description.Width = size[0];
+    description.Height = size[1];
     description.MipLevels = 1;
     description.ArraySize = 1;
-    description.Format = DXGI_FORMAT_R8_UINT;
+    description.Format = format;
     description.SampleDesc.Count = 1;
     description.Usage = D3D11_USAGE_DEFAULT;
     description.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
     ComPtr<ID3D11Texture2D> texture;
     return SUCCEEDED(device->CreateTexture2D(&description, nullptr, &texture)) &&
-        SUCCEEDED(device->CreateRenderTargetView(texture.Get(), nullptr, &resources.maskTarget)) &&
-        SUCCEEDED(device->CreateShaderResourceView(texture.Get(), nullptr, &resources.mask));
+        SUCCEEDED(device->CreateRenderTargetView(texture.Get(), nullptr, image.target.ReleaseAndGetAddressOf())) &&
+        SUCCEEDED(device->CreateShaderResourceView(texture.Get(), nullptr, image.view.ReleaseAndGetAddressOf()));
 }
 
 [[nodiscard]] bool CreateDepthTest(ID3D11Device* device, NeonTubeResources& resources) noexcept
@@ -52,27 +52,57 @@ using Microsoft::WRL::ComPtr;
 [[nodiscard]] bool CreatePrograms(ID3D11Device* device, NeonTubeResources& resources) noexcept
 {
     return CreateProgram(device, generated::kNeonTubeMask, resources.maskProgram) &&
+        CreateProgram(device, generated::kNeonTubeDepth, resources.depthPrograms[0]) &&
+        CreateProgram(device, generated::kNeonTubeDepthVertexColor, resources.depthPrograms[1]) &&
         CreateProgram(device, generated::kNeonTube, resources.programs[0]) &&
         CreateProgram(device, generated::kNeonTubeVertexColor, resources.programs[1]);
 }
 
-[[nodiscard]] bool Create(ID3D11Device* device, NeonTubeResources& resources) noexcept
+[[nodiscard]] NeonTubeResources CreatePipeline(ID3D11Device* device) noexcept
 {
-    return CreateMask(device, resources) && CreateDepthTest(device, resources) &&
-        CreatePrograms(device, resources) &&
+    NeonTubeResources resources{.device = device};
+    resources.ready = CreateDepthTest(device, resources) && CreatePrograms(device, resources) &&
         CreateDynamicConstants(device, sizeof(NeonTubeConstants), resources.constants);
+    return resources;
 }
 
-// Makes everything at the size of the frame's largest target, unless it is there or was refused.
+void CreateImages(ID3D11Device* device, ImageExtent size) noexcept
+{
+    auto& tubes = g_neonTubes;
+    const bool made = CreateImage(device, size, DXGI_FORMAT_R8_UINT, tubes.mask) &&
+        CreateImage(device, size, DXGI_FORMAT_R32_UINT, tubes.depth);
+    if (!made)
+    {
+        tubes.mask = {};
+        tubes.depth = {};
+        tubes.refused = size;
+    }
+    tubes.size = made ? size : ImageExtent{};
+    tubes.draw = 0;
+    tubes.idleFrames = 0;
+}
+
+// Whether the images stay after a frame whose largest target had this size.
+[[nodiscard]] bool KeepsImages(ImageExtent requested) noexcept
+{
+    auto& tubes = g_neonTubes;
+    if (requested == tubes.size)
+    {
+        tubes.idleFrames = 0;
+        return true;
+    }
+    return Texels(requested) < Texels(tubes.size) && ++tubes.idleFrames < kNeonIdleFrames;
+}
+
+// Makes the images at the size of the frame's largest target, unless they are there or were refused. The rest
+// comes before any tube is in view, because the driver compiles the programs, which would hold up that frame.
 void FitResources(ID3D11Device* device) noexcept
 {
-    const auto requested = std::exchange(g_neonTubes.requested, ImageExtent{});
-    const bool current = g_neonTubes.device.Get() == device && g_neonTubes.size == requested;
-    if (current || requested == ImageExtent{} || requested == g_neonTubes.refused) return;
-    NeonTubeResources candidate;
-    candidate.device = device;
-    candidate.size = requested;
-    g_neonTubes = Create(device, candidate) ? std::move(candidate) : NeonTubeResources{.refused = requested};
+    auto& tubes = g_neonTubes;
+    if (tubes.device.Get() != device) tubes = CreatePipeline(device);
+    const auto requested = std::exchange(tubes.requested, ImageExtent{});
+    if (requested == ImageExtent{} || requested == tubes.refused) return;
+    if (tubes.ready && !KeepsImages(requested)) CreateImages(device, requested);
 }
 
 } // namespace

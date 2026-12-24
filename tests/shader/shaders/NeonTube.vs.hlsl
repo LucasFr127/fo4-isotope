@@ -4,7 +4,8 @@
 
 cbuffer NeonShapes : register(b2)
 {
-    // xy is the picture's size in pixels, z the fog's share.
+    // xy is the picture's size in pixels, z the fog's share, w how much of the vertex color is gone at the
+    // picture's right border.
     float4 Picture;
     float4 VertexColor;
     // Each in reading order: xy in pixels, z the depth, w the view depth.
@@ -50,6 +51,7 @@ NeonColorVertex mainVertexColor(uint vertexId : SV_VertexID)
     output.position = Place(vertexId);
     output.texcoord = 0.5f;
     output.color = VertexColor;
+    output.color.rgb *= 1.0f - Picture.w * (0.5f * output.position.x / output.position.w + 0.5f);
     output.fog = float4(0.0f, 0.0f, 0.0f, Picture.z);
     return output;
 }
