@@ -23,8 +23,10 @@ namespace {
 using Microsoft::WRL::ComPtr;
 
 // Seconds over which the measured light follows the scene. Faster, and the contrast would pump
-// with the view; slower, and a new room would keep the last one's for long.
+// with the view; slower, and a new room would keep the last one's for long. A change of color shows
+// more, so it takes longer.
 constexpr double kFollowSeconds = 1.0;
+constexpr double kColorFollowSeconds = 3.0;
 
 // The slots the game's composites read. The first reads the albedo, the second the depth.
 constexpr UINT kAlbedoSlot = 0;
@@ -138,16 +140,16 @@ void Remember(SceneSurface surface, const ComPtr<ID3D11ShaderResourceView>& view
     return counter.QuadPart;
 }
 
-// How far this frame moves the measurement: all the way after a restart, otherwise by the time since
-// the last one, whatever the frame rate.
-[[nodiscard]] float Blend(std::int64_t now) noexcept
+// How far this frame moves a measurement that follows over some seconds: all the way after a restart,
+// otherwise by the time since the last one, whatever the frame rate.
+[[nodiscard]] float Blend(std::int64_t now, double followSeconds) noexcept
 {
     if (!g_sceneLight.follows) return 1.0F;
     LARGE_INTEGER frequency{};
     QueryPerformanceFrequency(&frequency);
     const auto elapsed = static_cast<double>(now - g_sceneLight.measuredCounter);
     return static_cast<float>(1.0 - std::exp(-std::max(elapsed, 0.0) /
-        (static_cast<double>(frequency.QuadPart) * kFollowSeconds)));
+        (static_cast<double>(frequency.QuadPart) * followSeconds)));
 }
 
 [[nodiscard]] bool PublishConstants(ID3D11DeviceContext* context, const SceneLightConstants& values) noexcept
@@ -216,7 +218,9 @@ bool MeasureSceneLight(ID3D11DeviceContext* context, const std::array<std::uint3
     const SceneLightConstants values{
         .region = {static_cast<std::uint32_t>(drawn[0]), static_cast<std::uint32_t>(drawn[1])},
         .scale = {drawn[0] / static_cast<float>(region[0]), drawn[1] / static_cast<float>(region[1])},
-        .blend = Blend(now)};
+        .blend = Blend(now, kFollowSeconds),
+        .colorBlend = Blend(now, kColorFollowSeconds),
+        .whiteBalance = static_cast<float>(g_activeSettings.autoWhiteBalancePercent / 100.0)};
     if (!PublishConstants(context, values)) return false;
     context->CSSetConstantBuffers(0, 1, light.constants.GetAddressOf());
     context->CSSetUnorderedAccessViews(0, 1, light.uav.GetAddressOf(), nullptr);

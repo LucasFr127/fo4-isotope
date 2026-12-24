@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 #include "LocalToneMappingTests.hpp"
+#include "OperatorConstants.hpp"
 #include "ShaderTestSuite.hpp"
 #include "resources/LocalToneMappingResources.hpp"
 #include "resources/SceneLightResources.hpp"
@@ -12,6 +13,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <iostream>
 #include <limits>
 #include <optional>
@@ -65,6 +67,8 @@ struct SurfaceBinding
     UINT scale{1};
     // Whether the renderer found the surfaces and measured their light.
     bool found{true};
+    // Auto White Balance's gains.
+    Color balance{1.0F, 1.0F, 1.0F};
 };
 
 // What a draw may change from the game's own.
@@ -77,6 +81,9 @@ struct DrawState
     std::optional<SurfaceBinding> surfaces;
 };
 constexpr float kPipBoyScreen = 4.0F / 255.0F;
+
+// What the measuring pass keeps: the level, Auto White Balance's gains and the light's color.
+using MeasuredValues = std::array<Float4, kSceneLightValues>;
 
 // Draws a row of pixels through a tone map at exposure 1, without bloom or a scene filter.
 class SceneRow
@@ -169,15 +176,17 @@ private:
             Surface(binding, scale, [](const LitPixel& pixel) { return Color{pixel.depth, pixel.depth, pixel.depth}; }),
             Surface(binding, 1U, [](const LitPixel& pixel) { return pixel.scene; })};
         const auto texelsPerPixel = static_cast<float>(scale);
-        return binding.found ? CreateMeasuredLight({binding.usualLight, texelsPerPixel, texelsPerPixel, 1.0F}) : nullptr;
+        const MeasuredValues values{Float4{binding.usualLight, texelsPerPixel, texelsPerPixel, 1.0F},
+            Float4{binding.balance[0], binding.balance[1], binding.balance[2], 0.0F}};
+        return binding.found ? CreateMeasuredLight(values) : nullptr;
     }
 
-    [[nodiscard]] ComPtr<ID3D11ShaderResourceView> CreateMeasuredLight(const Float4& value)
+    [[nodiscard]] ComPtr<ID3D11ShaderResourceView> CreateMeasuredLight(const MeasuredValues& values)
     {
         constexpr UINT kStride = sizeof(Float4);
-        const D3D11_BUFFER_DESC description{kStride, D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE, 0,
+        const D3D11_BUFFER_DESC description{sizeof(values), D3D11_USAGE_IMMUTABLE, D3D11_BIND_SHADER_RESOURCE, 0,
             D3D11_RESOURCE_MISC_BUFFER_STRUCTURED, kStride};
-        const D3D11_SUBRESOURCE_DATA data{&value, 0, 0};
+        const D3D11_SUBRESOURCE_DATA data{values.data(), 0, 0};
         ComPtr<ID3D11Buffer> buffer;
         ComPtr<ID3D11ShaderResourceView> view;
         CheckHresult(gpu_.CreateBuffer(&description, &data, &buffer), "Create the measured light");
@@ -323,7 +332,7 @@ struct LightControls
 [[nodiscard]] DrawState Controlled(const LitRow& pixels, const LightControls& controls)
 {
     DrawState state;
-    state.settings.surfaceControls = 1U;
+    state.settings.surfaceControls = kSurfaceLights;
     state.settings.lampBrightnessChange = controls.lamps;
     state.settings.highlightStrengthChange = controls.highlights;
     state.settings.lightContrast = controls.contrast;
@@ -476,10 +485,10 @@ public:
     explicit LightMeter(Device& device) : device_(device), shader_(CreateShader(*device.device.Get(), generated::kSceneLightMeasureCs))
     {
         constexpr UINT kStride = sizeof(Float4);
-        const D3D11_BUFFER_DESC description{kStride, D3D11_USAGE_DEFAULT, D3D11_BIND_UNORDERED_ACCESS, 0,
+        const D3D11_BUFFER_DESC description{sizeof(MeasuredValues), D3D11_USAGE_DEFAULT, D3D11_BIND_UNORDERED_ACCESS, 0,
             D3D11_RESOURCE_MISC_BUFFER_STRUCTURED, kStride};
-        constexpr Float4 kNone{};
-        const D3D11_SUBRESOURCE_DATA data{&kNone, 0, 0};
+        constexpr MeasuredValues kNone{};
+        const D3D11_SUBRESOURCE_DATA data{kNone.data(), 0, 0};
         auto& gpu = *device.device.Get();
         CheckHresult(gpu.CreateBuffer(&description, &data, &light_), "Create the light meter");
         CheckHresult(gpu.CreateUnorderedAccessView(light_.Get(), nullptr, &output_), "View the light meter");
@@ -490,7 +499,7 @@ public:
         CheckHresult(gpu.CreateBuffer(&staging, nullptr, &staging_), "Create the light meter's readback");
     }
 
-    [[nodiscard]] Float4 Measure(const Texture& diffuse, const SceneLightConstants& constants)
+    [[nodiscard]] MeasuredValues Measure(const Texture& diffuse, const SceneLightConstants& constants)
     {
         auto& context = *device_.context.Get();
         const auto buffer = CreateConstantBuffer(*device_.device.Get(), constants);
@@ -503,9 +512,9 @@ public:
         context.CopyResource(staging_.Get(), light_.Get());
         D3D11_MAPPED_SUBRESOURCE mapped{};
         CheckHresult(context.Map(staging_.Get(), 0, D3D11_MAP_READ, 0, &mapped), "Read the light meter");
-        const auto value = *static_cast<const Float4*>(mapped.pData);
+        const auto values = *static_cast<const MeasuredValues*>(mapped.pData);
         context.Unmap(staging_.Get(), 0);
-        return value;
+        return values;
     }
 
 private:
@@ -519,18 +528,27 @@ private:
 constexpr UINT kMeteredSide = 96, kMeterWidth = 110, kMeterHeight = 101;
 
 template <class Get>
-[[nodiscard]] Texture LightImage(Device& device, Get level)
+[[nodiscard]] Texture ColoredLightImage(Device& device, Get light)
 {
     std::vector<Float4> texels(std::size_t{kMeterWidth} * kMeterHeight, Float4{900.0F, 900.0F, 900.0F, 1.0F});
     for (UINT y = 0; y < kMeteredSide; ++y)
         for (UINT x = 0; x < kMeteredSide; ++x)
         {
-            const float value = level(x, y) / 3.0F;
-            texels[std::size_t{y} * kMeterWidth + x] = {value, value, value, 1.0F};
+            const Color value = light(x, y);
+            texels[std::size_t{y} * kMeterWidth + x] = {value[0] / 3.0F, value[1] / 3.0F, value[2] / 3.0F, 1.0F};
         }
     const D3D11_SUBRESOURCE_DATA data{texels.data(), kMeterWidth * static_cast<UINT>(sizeof(Float4)), 0};
     return CreateSizedTexture(*device.device.Get(),
         {kMeterWidth, kMeterHeight, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &data});
+}
+
+template <class Get>
+[[nodiscard]] Texture LightImage(Device& device, Get level)
+{
+    return ColoredLightImage(device, [level](UINT x, UINT y) {
+        const float value = level(x, y);
+        return Color{value, value, value};
+    });
 }
 
 // Light over eight stops with unlit rows and a few columns of broken values.
@@ -565,20 +583,95 @@ void VerifySceneLightMeasure(Device& device)
     const SceneLightConstants fresh{.region = {kMeteredSide, kMeteredSide}, .scale = {0.5F, 0.75F}};
     const auto picture = LightImage(device, MixedLight);
     LightMeter meter(device);
-    const auto first = meter.Measure(picture, fresh);
+    const auto first = meter.Measure(picture, fresh)[0];
     FO4HDR_WARP_CHECK(std::abs(first.red - MeanMixedLight()) <= 1.0e-3);
     FO4HDR_WARP_CHECK(first.green == 0.5F && first.blue == 0.75F && first.alpha == 1.0F);
 
     auto quarter = fresh;
     quarter.blend = 0.25F;
     const auto brighter = LightImage(device, [](UINT, UINT) { return 4.0F; });
-    const auto second = meter.Measure(brighter, quarter);
+    const auto second = meter.Measure(brighter, quarter)[0];
     FO4HDR_WARP_CHECK(std::abs(second.red - (0.75 * first.red + 0.25 * 2.0)) <= 1.0e-3);
 
     const auto dark = LightImage(device, [](UINT x, UINT y) { return y == 0U && x < 40U ? 1.0F : 0.0F; });
-    FO4HDR_WARP_CHECK(std::abs(meter.Measure(dark, quarter).red - second.red) <= 1.0e-6F);
+    FO4HDR_WARP_CHECK(std::abs(meter.Measure(dark, quarter)[0].red - second.red) <= 1.0e-6F);
     LightMeter unlit(device);
-    FO4HDR_WARP_CHECK(std::abs(unlit.Measure(dark, fresh).red - std::log2(0.18F)) <= 1.0e-5F);
+    FO4HDR_WARP_CHECK(std::abs(unlit.Measure(dark, fresh)[0].red - std::log2(0.18F)) <= 1.0e-5F);
+}
+
+using Rgb = std::array<double, 3>;
+
+[[nodiscard]] double Luma(const Rgb& color) { return 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]; }
+
+// Light of one color, and the gains that turn it toward white: each channel gains what white has over the
+// light, by the strength in stops and bending toward one stop, and gray in it keeps its luminance.
+void CheckWhiteBalanceGains(Device& device, const Color& light, float strength)
+{
+    LightMeter meter(device);
+    const auto image = ColoredLightImage(device, [&light](UINT, UINT) { return light; });
+    const auto values = meter.Measure(image, {.region = {kMeteredSide, kMeteredSide}, .whiteBalance = strength});
+    const double luma = Luma({light[0], light[1], light[2]});
+    const std::array gains{values[1].red, values[1].green, values[1].blue};
+    const std::array measured{values[2].red, values[2].green, values[2].blue};
+    Rgb expected{};
+    Rgb balanced{};
+    for (std::size_t channel = 0; channel < expected.size(); ++channel)
+    {
+        const double color = light[channel] / luma;
+        FO4HDR_WARP_CHECK(std::abs(measured[channel] - color) <= 1.0e-3);
+        expected[channel] = std::exp2(-std::tanh(strength * std::log2(color)));
+        balanced[channel] = color * expected[channel];
+    }
+    for (std::size_t channel = 0; channel < expected.size(); ++channel)
+        FO4HDR_WARP_CHECK(std::abs(std::log2(gains[channel] * Luma(balanced) / expected[channel])) <= 2.0e-3);
+}
+
+// Auto White Balance measures the mean color of the light, in which a fire beside the camera counts for
+// little more than the room, follows it apart from the level, and leaves white light alone.
+void VerifyAutoWhiteBalanceMeasure(Device& device)
+{
+    for (const auto& light : {Color{0.5F, 0.5F, 0.5F}, Color{0.42F, 0.5F, 0.66F}, Color{0.8F, 0.5F, 0.2F}, Color{0.9F, 0.05F, 0.05F}})
+        for (const float strength : {0.0F, 0.5F, 1.0F}) CheckWhiteBalanceGains(device, light, strength);
+
+    const auto room = ColoredLightImage(device, [](UINT, UINT) { return Color{0.2F, 0.2F, 0.2F}; });
+    const auto fire = ColoredLightImage(device, [](UINT x, UINT) {
+        return x < 5U ? Color{90.0F, 30.0F, 3.0F} : Color{0.2F, 0.2F, 0.2F};
+    });
+    SceneLightConstants constants{.region = {kMeteredSide, kMeteredSide}, .whiteBalance = 1.0F};
+    LightMeter meter(device);
+    const auto white = meter.Measure(room, constants);
+    FO4HDR_WARP_CHECK(std::abs(white[2].red - 1.0F) <= 1.0e-5F && std::abs(white[1].red - 1.0F) <= 1.0e-4F);
+    const auto lit = meter.Measure(fire, constants);
+    // Its light counts for eight times the room's at most, which makes red 1.37; unbounded, it would be 2.1.
+    FO4HDR_WARP_CHECK(std::abs(lit[2].red - 1.37F) <= 0.02F);
+    constants.colorBlend = 0.25F;
+    const auto followed = meter.Measure(room, constants);
+    FO4HDR_WARP_CHECK(std::abs(followed[2].red - (0.75F * lit[2].red + 0.25F)) <= 1.0e-3F);
+}
+
+// The tone maps apply the gains to the whole picture but the Pip-Boy's screen, and none without the light.
+void VerifyAutoWhiteBalance(Device& device)
+{
+    constexpr Color kCooler{0.8F, 0.95F, 1.4F};
+    auto balanced = kLitRow;
+    for (auto& pixel : balanced)
+        std::ranges::transform(pixel.scene, kCooler, pixel.scene.begin(), std::multiplies{});
+    SceneRow row(device);
+    for (const auto& program : EveryToneMap(*device.device.Get()))
+    {
+        const auto game = row.Draw(program, {.surfaces = SurfaceBinding{kLitRow}});
+        auto state = Controlled(kLitRow, {});
+        state.settings.surfaceControls = kSurfaceWhiteBalance;
+        state.surfaces->balance = kCooler;
+        const auto expected = row.Draw(program, {.surfaces = SurfaceBinding{balanced}});
+        FO4HDR_WARP_CHECK(Difference(row.Draw(program, state), expected) <= 2.0e-4);
+        state.surfaces->found = false;
+        FO4HDR_WARP_CHECK(SamePixels(row.Draw(program, state), game));
+        state.surfaces->found = true;
+        state.tag = kPipBoyScreen;
+        const auto screen = row.Draw(program, state);
+        FO4HDR_WARP_CHECK(screen[0].red == kLitRow[0].scene[0] && screen[0].blue == kLitRow[0].scene[2]);
+    }
 }
 
 }  // namespace
@@ -592,6 +685,8 @@ void VerifySceneLight(Device& device)
     VerifyLightControlsLeaveTheRest(device);
     VerifyOverflowedLight(device);
     VerifySceneLightMeasure(device);
+    VerifyAutoWhiteBalanceMeasure(device);
+    VerifyAutoWhiteBalance(device);
     VerifySceneLightContext(device);
     std::cout << "Scene light: the image-space fade, Pip-Boy Brightness, the light controls, their measured light and hooked draws checked\n";
 }

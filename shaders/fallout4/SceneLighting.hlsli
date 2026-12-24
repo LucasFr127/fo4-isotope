@@ -6,10 +6,12 @@
 
 // Lamp Brightness, Highlight Strength or Light Contrast is off its default.
 static const uint kFo4HdrSurfaceLights = 1u;
+// Auto White Balance is above 0%.
+static const uint kFo4HdrSurfaceWhiteBalance = 2u;
 
 // SceneLightMeasure.cs.hlsl's results: the log2 of the scene's usual light, the surface texels per
-// pixel each way, then 1. Every view here is null, and so reads 0, where the renderer did not find
-// this frame's surfaces.
+// pixel each way, then 1; and Auto White Balance's gains. Every view here is null, and so reads 0, where
+// the renderer did not find this frame's surfaces.
 StructuredBuffer<float4> Fo4HdrSceneLight : register(t8);
 // What the game's deferred composites make the lit surfaces from. The diffuse light is a third of
 // what the paint gets.
@@ -53,6 +55,16 @@ float3 Fo4HdrApplyLightControls(float3 scene, float2 pixel, float tag)
             (level * (1.0f + Fo4HdrHighlightStrengthChange) - 1.0f) * specular + (level - 1.0f) * paint);
     }
     return changed;
+}
+
+// Auto White Balance, over everything the scene holds by now.
+float3 Fo4HdrApplyAutoWhiteBalance(float3 color)
+{
+    float3 balanced = color;
+    [branch]
+    if (Fo4HdrSceneLight[0].w != 0.0f)
+        balanced = min(color * Fo4HdrSceneLight[1].rgb, 65504.0f);
+    return balanced;
 }
 
 #endif

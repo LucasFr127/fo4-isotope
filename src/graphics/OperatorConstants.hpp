@@ -363,6 +363,8 @@ template <class Constants>
 
 // Lamp Brightness, Highlight Strength or Light Contrast is off its default.
 inline constexpr std::uint32_t kSurfaceLights{1U};
+// Auto White Balance is above 0%.
+inline constexpr std::uint32_t kSurfaceWhiteBalance{2U};
 
 // What the settings need the game's surface textures for (Fo4HdrSurfaceControls).
 [[nodiscard]] inline std::uint32_t SurfaceControls(const HdrSettings& values) noexcept
@@ -370,7 +372,8 @@ inline constexpr std::uint32_t kSurfaceLights{1U};
     const auto& lighting = values.lighting;
     const std::array changes{lighting.lampBrightnessPercent != 100.0,
         lighting.highlightStrengthPercent != 100.0, lighting.lightContrastPercent != 0.0};
-    return std::ranges::find(changes, true) != changes.end() ? kSurfaceLights : 0U;
+    return (std::ranges::find(changes, true) != changes.end() ? kSurfaceLights : 0U) |
+        (values.autoWhiteBalancePercent > 0.0 ? kSurfaceWhiteBalance : 0U);
 }
 
 // The Lighting page's lanes.

@@ -878,6 +878,8 @@ struct HdrSettings
     double filmSaturationPercent{};
     // Turns and dims saturated colors above diffuse white.
     double neonLightsPercent{};
+    // How far the measured color of the scene's light is brought to white.
+    double autoWhiteBalancePercent{};
     double densityPercent{};
     // -100 limits Density to the darks, 100 to the brights.
     double densityRange{};
@@ -1040,6 +1042,7 @@ enum class HdrSettingsValidationError : std::uint8_t
     colorBoostOutOfRange,
     filmSaturationOutOfRange,
     neonLightsOutOfRange,
+    autoWhiteBalanceOutOfRange,
     densityOutOfRange,
     densityRangeOutOfRange,
     splitToneOutOfRange,

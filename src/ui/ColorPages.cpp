@@ -61,6 +61,13 @@ constexpr std::array kHighlightsShadowsControls{
     ImageControl{{"blacks", "Blacks", "Brightness of the darkest detail. True black stays black."},
         &HdrSettings::blacks, kSignedAdjustment}};
 
+// Before the manual controls, which act on its result.
+constexpr ImageControl kAutoWhiteBalance{{"auto-white-balance", "Auto White Balance",
+    "Removes the color of the scene's light, such as a blue or orange room's, as eyes get used to it. "
+    "Strong colors stay partly. 0% keeps the game's."},
+    &HdrSettings::autoWhiteBalancePercent,
+    {kMinimumColorPercent, kMaximumColorPercent, "%.0f%%", 1.0, Publish::whileDragging}};
+
 constexpr std::array kWhiteBalanceControls{
     ImageControl{{"light-temperature", "Light Temperature",
         "The color of the light to make neutral. Lower values are warmer light, so the image "
@@ -617,6 +624,9 @@ void BuildColorsPage(SettingsPageBuilder& page)
 {
     page.Status(ColorSettingsMessages);
     page.Group("white-balance", "White Balance", "lightbulb");
+    AddImageControl(page, kAutoWhiteBalance).resolveFeedback = [] {
+        return Draft().autoWhiteBalancePercent > 0.0 ? SceneLightFeedback() : std::nullopt;
+    };
     AddLightSource(page);
     AddImageControls(page, kWhiteBalanceControls);
     page.Group("saturation", "Saturation", "drop-half-bottom");

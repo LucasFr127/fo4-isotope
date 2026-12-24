@@ -235,6 +235,9 @@ void main(
     Fo4HdrApplyLocalStages(
         controlled, position.xy, scene, exposure, exposure * Fo4HdrSceneExposureMultiplier);
 #endif
+    [branch]
+    if ((Fo4HdrSurfaceControls & kFo4HdrSurfaceWhiteBalance) != 0u)
+        controlled = Fo4HdrApplyAutoWhiteBalance(controlled);
     controlled = Fo4HdrApplyPerHue(Fo4HdrApplyImageControls(controlled));
     const float3 filtered = Fo4HdrApplySceneFilter(
         Fo4HdrApplySdrToneCurve(controlled), measuredExposure);
@@ -259,6 +262,9 @@ void main(
     // measured exposure, so in HDR the change is close to, not exactly, a pure exposure.
     Fo4HdrApplyLocalStages(exposedScene, position.xy, scene, exposure, exposure);
 #endif
+    [branch]
+    if ((Fo4HdrSurfaceControls & kFo4HdrSurfaceWhiteBalance) != 0u)
+        exposedScene = Fo4HdrApplyAutoWhiteBalance(exposedScene);
     float3 targetColor =
         Fo4HdrApplySceneFilter(exposedScene, measuredExposure) *
             Fo4HdrSceneExposureMultiplier;

@@ -2,7 +2,8 @@
 
 // Measures the light on the scene's surfaces once a frame, before the tone map reads it. Light
 // Contrast turns around the level this finds, the mean in stops over every lit surface alike, so
-// that neither a lamp nor a dark corner decides it alone.
+// that neither a lamp nor a dark corner decides it alone. Auto White Balance takes the mean color of
+// the light, which the paint of a brown street or a blue room cannot mislead.
 Texture2D<float4> Fo4HdrSurfaceDiffuse : register(t0);
 RWStructuredBuffer<float4> Fo4HdrSceneLight : register(u0);
 
@@ -12,9 +13,12 @@ cbuffer Fo4HdrSceneLightConstants : register(b0)
     // them there are per pixel the tone map draws.
     uint2 Fo4HdrSceneLightRegion;
     float2 Fo4HdrSceneLightScale;
-    // How far this frame moves the measurement; 1 replaces it.
+    // How far this frame moves the measured level, then the color; 1 replaces it.
     float Fo4HdrSceneLightBlend;
-    float3 Fo4HdrSceneLightPadding;
+    float Fo4HdrSceneLightColorBlend;
+    // Auto White Balance as a fraction.
+    float Fo4HdrWhiteBalanceStrength;
+    float Fo4HdrSceneLightPadding;
 }
 
 // One group of 32 by 32 threads takes 3 by 3 pixels a thread, spread evenly over the picture.
@@ -22,45 +26,81 @@ static const uint kSide = 32u;
 static const uint kTaps = 3u;
 // The sky and unlit surfaces get less light than this.
 static const float kUnlit = 0.003f;
+static const float3 kLuminance = float3(0.2126f, 0.7152f, 0.0722f);
 // With fewer lit pixels, a hundredth of all, the last measurement stays.
 static const float kEnough = 92.0f;
 
+// A pixel counts for the color as at most this much brighter than the usual light, so that the ground
+// beside one fire or lamp does not decide it.
+static const float kBrightest = 8.0f;
+
 // The sum of the lit pixels' log2 light, then their number.
 groupshared float2 gs_light[kSide * kSide];
+groupshared float3 gs_color[kSide * kSide];
+
+// Stores the gains that bring light of this color, at luminance 1, toward white by the strength, then
+// the color. The game multiplies a surface by its light per channel, so dividing by the light gives the
+// surface its own color back. Each gain bends toward one stop at most: eyes do not take strongly colored
+// light for white either, so a red-lit room stays red. Gray in that light keeps its luminance.
+void WriteWhiteBalance(float3 color)
+{
+    const float3 gains = exp2(-tanh(log2(max(color, 1.0e-4f)) * Fo4HdrWhiteBalanceStrength));
+    Fo4HdrSceneLight[1] = float4(gains / dot(color * gains, kLuminance), 0.0f);
+    Fo4HdrSceneLight[2] = float4(color, 0.0f);
+}
 
 [numthreads(kSide, kSide, 1)]
 void main(uint3 id : SV_GroupThreadID, uint index : SV_GroupIndex)
 {
+    const float4 last = Fo4HdrSceneLight[0];
+    const float brightest = last.w != 0.0f ? kBrightest * exp2(last.x) : 65504.0f;
     float2 sum = 0.0f;
+    float3 color = 0.0f;
     [unroll]
     for (uint tap = 0u; tap < kTaps * kTaps; ++tap)
     {
         const uint2 cell = id.xy * kTaps + uint2(tap % kTaps, tap / kTaps);
         const uint2 texel = (2u * cell + 1u) * Fo4HdrSceneLightRegion / (2u * kSide * kTaps);
-        const float level = 3.0f *
-            dot(Fo4HdrSurfaceDiffuse.Load(int3(texel, 0)).rgb, float3(0.2126f, 0.7152f, 0.0722f));
+        const float3 light = 3.0f * Fo4HdrSurfaceDiffuse.Load(int3(texel, 0)).rgb;
+        const float level = dot(light, kLuminance);
         // Infinity and NaN fail the second test.
-        sum += level > kUnlit && level < 65504.0f ? float2(log2(level), 1.0f) : 0.0f;
+        const bool lit = level > kUnlit && level < 65504.0f;
+        sum += lit ? float2(log2(level), 1.0f) : 0.0f;
+        color += lit ? max(light, 0.0f) * min(1.0f, brightest / level) : 0.0f;
     }
     gs_light[index] = sum;
+    gs_color[index] = color;
     GroupMemoryBarrierWithGroupSync();
 
     [branch]
     if (id.x == 0u)
     {
-        for (uint column = 1u; column < kSide; ++column) sum += gs_light[index + column];
+        for (uint column = 1u; column < kSide; ++column)
+        {
+            sum += gs_light[index + column];
+            color += gs_color[index + column];
+        }
         gs_light[index] = sum;
+        gs_color[index] = color;
     }
     GroupMemoryBarrierWithGroupSync();
 
     [branch]
     if (index == 0u)
     {
-        for (uint row = 1u; row < kSide; ++row) sum += gs_light[row * kSide];
-        const float4 last = Fo4HdrSceneLight[0];
-        const float held = last.w != 0.0f ? last.x : log2(0.18f);
-        const float level = sum.y >= kEnough ? sum.x / sum.y : held;
-        Fo4HdrSceneLight[0] = float4(
-            last.w != 0.0f ? lerp(held, level, Fo4HdrSceneLightBlend) : level, Fo4HdrSceneLightScale, 1.0f);
+        for (uint row = 1u; row < kSide; ++row)
+        {
+            sum += gs_light[row * kSide];
+            color += gs_color[row * kSide];
+        }
+        const bool measured = last.w != 0.0f;
+        const bool enough = sum.y >= kEnough;
+        const float held = measured ? last.x : log2(0.18f);
+        const float level = enough ? sum.x / sum.y : held;
+        const float3 heldColor = measured ? Fo4HdrSceneLight[2].rgb : 1.0f;
+        const float3 lightColor = enough ? color / dot(color, kLuminance) : heldColor;
+        Fo4HdrSceneLight[0] =
+            float4(measured ? lerp(held, level, Fo4HdrSceneLightBlend) : level, Fo4HdrSceneLightScale, 1.0f);
+        WriteWhiteBalance(measured ? lerp(heldColor, lightColor, Fo4HdrSceneLightColorBlend) : lightColor);
     }
 }

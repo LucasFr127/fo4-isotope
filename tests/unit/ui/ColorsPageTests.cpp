@@ -27,7 +27,7 @@ void TestLightSource()
 {
     TestPage colors(BuildColorsPage);
     FO4HDR_CHECK((colors.RowIds("white-balance") ==
-        Ids{"light-source", "light-temperature", "light-tint", "temperature", "tint"}));
+        Ids{"auto-white-balance", "light-source", "light-temperature", "light-tint", "temperature", "tint"}));
     const auto& source = colors.Row("light-source");
     const auto& control = std::get<dmui::ChoiceSettingControl>(source.control);
     Ids lights;
@@ -60,8 +60,20 @@ void TestLightSourceValues()
     FO4HDR_CHECK(colors.commitRequested);
 }
 
+// Auto White Balance says that the game's light is missing only while it is used.
+void TestAutoWhiteBalanceRow()
+{
+    TestPage colors(BuildColorsPage);
+    colors.view.sceneLightStatus = {"Not found.", StatusSeverity::warning};
+    FO4HDR_CHECK(colors.Enabled("auto-white-balance") && !colors.Noted("auto-white-balance"));
+    (void)colors.Row("auto-white-balance").binding.set(40.0);
+    FO4HDR_CHECK(colors.draft.autoWhiteBalancePercent == 40.0 && colors.Noted("auto-white-balance"));
+    colors.view.sceneLightStatus = {};
+    FO4HDR_CHECK(!colors.Noted("auto-white-balance"));
+}
+
 // Light Source's own Reset returns to Daylight and leaves Temperature, White Balance's takes all
-// five rows, and Reset all the page.
+// six rows, and Reset all the page.
 void TestLightSourceResets()
 {
     for (const bool sdr : {false, true})
@@ -70,6 +82,7 @@ void TestLightSourceResets()
         const auto defaults = colors.draft;
         colors.draft.lightTint = 1.0;
         colors.draft.temperature = 30.0;
+        colors.draft.autoWhiteBalancePercent = 50.0;
         colors.ResetRows({"light-source"});
         FO4HDR_CHECK(Choice(colors, "light-source") == "daylight" && colors.draft.temperature == 30.0);
         colors.draft.lightTemperatureKelvin = 3000.0;
@@ -165,6 +178,7 @@ void TestColorsPage()
     TestLightSource();
     TestLightSourceValues();
     TestLightSourceResets();
+    TestAutoWhiteBalanceRow();
     TestSplitToneRows();
     TestTablePanelResets();
     TestColorSliders();

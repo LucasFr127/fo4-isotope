@@ -2,6 +2,7 @@
 
 #include "../UnitTestSuite.hpp"
 #include "HdrSettingsTestSupport.hpp"
+#include "OperatorConstants.hpp"
 #include "TestHarness.hpp"
 
 #include "FO4Isotope/config/HdrSettings.hpp"
@@ -160,10 +161,35 @@ void CheckLightConfiguration()
     FO4HDR_CHECK(ParsePluginConfiguration("[Image]\nLightTemperature=6500\nLightTint=0\n").text.empty());
 }
 
+// Auto White Balance is off by default, keeps each profile's share, clamps and repairs it, and asks the
+// tone maps for the game's light only above 0%.
+void CheckAutoWhiteBalance()
+{
+    FO4HDR_CHECK(HdrSettings{}.autoWhiteBalancePercent == 0.0 && SurfaceControls(HdrSettings{}) == 0U);
+    const auto parsed = ParseWith("[Image]\nAutoWhiteBalance=60\n[SdrImage]\nAutoWhiteBalance=101\n");
+    FO4HDR_CHECK(parsed.value.autoWhiteBalancePercent == 60.0);
+    FO4HDR_CHECK(parsed.value.sdrSettings.autoWhiteBalancePercent == 100.0);
+    FO4HDR_CHECK(SurfaceControls(parsed.value) == kSurfaceWhiteBalance);
+    FO4HDR_CHECK(ParseWith("[Image]\nAutoWhiteBalance=nan\n").value.autoWhiteBalancePercent == 0.0);
+    for (const auto percent : {-0.01, 100.01, std::numeric_limits<double>::quiet_NaN()})
+    {
+        HdrSettings settings{};
+        settings.autoWhiteBalancePercent = percent;
+        FO4HDR_CHECK(ValidateHdrSettings(settings) == HdrSettingsValidationError::autoWhiteBalanceOutOfRange);
+    }
+    auto sdr = DefaultSdrSettings();
+    sdr.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+    sdr.localToneMapping.enabled = false;
+    FO4HDR_CHECK(SdrSceneControlsNeutral(sdr));
+    sdr.autoWhiteBalancePercent = 1.0;
+    FO4HDR_CHECK(!SdrSceneControlsNeutral(sdr));
+}
+
 }  // namespace
 
 void TestWhiteBalanceLight()
 {
+    CheckAutoWhiteBalance();
     CheckPublishedLights();
     CheckLightVectors();
     CheckLightWithTemperature();

@@ -53,14 +53,18 @@ struct SceneLightConstants
 {
     std::array<std::uint32_t, 2> region{};
     std::array<float, 2> scale{1.0F, 1.0F};
-    // How far this frame moves the measurement; 1 replaces it.
+    // How far this frame moves the measured level, then the color; 1 replaces it.
     float blend{1.0F};
-    std::array<float, 3> padding{};
+    float colorBlend{1.0F};
+    // Auto White Balance as a fraction.
+    float whiteBalance{};
+    float padding{};
 };
 static_assert(sizeof(SceneLightConstants) == 32);
 
-// The float4s SceneLightMeasure.cs.hlsl writes and the tone maps read.
-inline constexpr UINT kSceneLightValues{1};
+// The float4s SceneLightMeasure.cs.hlsl keeps: the level and Auto White Balance's gains, which the tone
+// maps read, then the light's color.
+inline constexpr UINT kSceneLightValues{3};
 
 // What the tone maps need for the settings that read the surfaces. It exists while one of them is on.
 struct SceneLightResources
