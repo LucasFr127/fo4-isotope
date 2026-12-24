@@ -52,7 +52,8 @@ struct LocalToneMappingConstants
     std::array<float, 3> halationRedLayer{};
     std::uint32_t halationBlock{1};
     std::array<float, 3> halationGreenLayer{};
-    float halationPadding{};
+    // Pip-Boy Brightness as a factor, for the light its screen gives.
+    float pipBoyBrightness{1.0F};
     std::array<HalationReading, kHalationReadings> halationReadings{};
 };
 static_assert(sizeof(LocalToneMappingConstants) == 128);

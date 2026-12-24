@@ -414,6 +414,14 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
     settings.perHueValueMask = static_cast<float>(perHue.valueMask);
 }
 
+// The lanes of the distance blur, temporal AA and the Lighting page.
+void SetSceneLanes(const HdrSettings& values, const HdrSettingsMath& math, OperatorConstants& settings) noexcept
+{
+    settings.distanceBlurChange = static_cast<float>(math.distanceBlurChange);
+    settings.thinLineThreshold = static_cast<float>(TemporalThinLineThreshold(values.displayPeakNits));
+    SetLightingLanes(values.lighting, settings);
+}
+
 } // namespace
 
 [[nodiscard]] bool BuildOperatorSettings(
@@ -468,8 +476,7 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
     SetPerHueLanes(perHue, math, settings);
     SetColorLanes(math, settings);
     SetColorProcessingLanes(values.colorProcessing, settings);
-    settings.distanceBlurChange = static_cast<float>(math.distanceBlurChange);
-    settings.thinLineThreshold = static_cast<float>(TemporalThinLineThreshold(values.displayPeakNits));
+    SetSceneLanes(values, math, settings);
     if (!ApplyHalationLanes(values, settings)) return false;
     // SDR replacements read the scene, grade and operator lanes; the native
     // curve keeps mode 0 and needs no operator LUT.

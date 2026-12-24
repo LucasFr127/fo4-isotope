@@ -231,7 +231,8 @@ void SetHalationConstants(LocalToneMappingConstants& values) noexcept
         .highlightThresholdEv = static_cast<float>(settings.highlightThresholdEv),
         .regionalShare = depth.share,
         .contrastBoost = depth.boost,
-        .region = g_localToneMapping.region};
+        .region = g_localToneMapping.region,
+        .pipBoyBrightness = 1.0F + g_replacements.configurationKey.pipBoyBrightnessChange};
     if (stages.halation) SetHalationConstants(values);
     auto* buffer = g_localToneMapping.constants.Get();
     D3D11_MAPPED_SUBRESOURCE mapped{};

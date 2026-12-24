@@ -30,6 +30,7 @@ void RunHdrSettingsTests()
     TestOutputPage();
     TestLibreDtLabSettingsPages();
     TestLocalToneMappingPage();
+    TestLightingPage();
     TestColorProcessingPage();
     TestChoiceOrder();
     TestConfigurationValues();
@@ -59,6 +60,7 @@ void RunHdrSettingsTests()
     TestFlimLookConfiguration();
     TestFlimLookSettings();
     TestLocalToneMappingConfiguration();
+    TestLightingConfiguration();
     TestDisplayPeakAuto();
     TestWhiteBalanceLight();
     TestColorProcessingConfiguration();

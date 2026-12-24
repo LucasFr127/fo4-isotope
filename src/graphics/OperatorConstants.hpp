@@ -149,8 +149,12 @@ struct alignas(16) OperatorConstants
     // c221-c224: Halation's film while it is on. A tone map reads them only where the light that
     // came back is bound at its t11.
     HalationShaderConstants halation{};
+    // c225: Pip-Boy Brightness less 100%, as a fraction; 0, as in a zero buffer, keeps the game's.
+    std::array<float, 3> lightingPadding{};
+    float pipBoyBrightnessChange{};
 };
-static_assert(sizeof(OperatorConstants) == 3600);
+static_assert(sizeof(OperatorConstants) == 3616);
+static_assert(offsetof(OperatorConstants, pipBoyBrightnessChange) == 3612);
 static_assert(offsetof(OperatorConstants, halation) == 3536);
 static_assert(offsetof(OperatorConstants, filmGrainOffset) == 3520);
 static_assert(offsetof(OperatorConstants, filmGrainScale) == 3528);
@@ -349,6 +353,12 @@ template <class Constants>
 [[nodiscard]] inline bool ApplyHalationLanes(const HdrSettings& values, OperatorConstants& settings) noexcept
 {
     return !HalationActive(values) || StoreLanes(ComputeHalationShaderConstants(values), settings.halation);
+}
+
+// The Lighting page's lanes.
+inline void SetLightingLanes(const LightingSettings& lighting, OperatorConstants& settings) noexcept
+{
+    settings.pipBoyBrightnessChange = static_cast<float>(lighting.pipBoyBrightnessPercent / 100.0 - 1.0);
 }
 
 // Color Processing's lanes; with Tone Mapper or a zero Amount the shaders skip it.

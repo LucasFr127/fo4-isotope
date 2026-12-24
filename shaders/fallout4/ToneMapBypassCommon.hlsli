@@ -206,10 +206,10 @@ void main(
     const float depthMask = t3.Sample(s3_s, texcoord).w;
 
     // Fallout 4 uses the raw alpha tag 4/255 for a branch that bypasses
-    // exposure, bloom, the display curve, and the scene filter.
+    // exposure, bloom, the display curve, and the scene filter: the Pip-Boy's screen.
     if (abs(depthMask * 255.0f - 4.0f) < 0.25f)
     {
-        output = float4(scene, 1.0f);
+        output = float4(scene * (1.0f + Fo4HdrPipBoyBrightnessChange), 1.0f);
         return;
     }
 

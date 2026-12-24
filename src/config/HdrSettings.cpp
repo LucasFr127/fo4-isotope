@@ -1024,6 +1024,12 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
     return HdrSettingsValidationError::none;
 }
 
+[[nodiscard]] bool LightingInRange(const LightingSettings& lighting, bool sdrProfile) noexcept
+{
+    return InRange(lighting.pipBoyBrightnessPercent, kMinimumPipBoyBrightnessPercent,
+        sdrProfile ? kMaximumSdrPipBoyBrightnessPercent : kMaximumPipBoyBrightnessPercent);
+}
+
 }  // namespace
 
 HdrSettingsValidationError ValidateHdrSettings(const HdrSettings& settings) noexcept
@@ -1044,7 +1050,8 @@ HdrSettingsValidationError ValidateProfileSettings(
         error != HdrSettingsValidationError::none) return error;
     if (const auto error = ValidateHdrGrading(settings);
         error != HdrSettingsValidationError::none) return error;
-    return HdrSettingsValidationError::none;
+    return LightingInRange(settings.lighting, sdrProfile) ? HdrSettingsValidationError::none :
+        HdrSettingsValidationError::lightingOutOfRange;
 }
 
 HdrSettingsMath DeriveHdrSettingsMath(
@@ -1119,7 +1126,7 @@ bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
         SplitToneNeutral(settings.splitTone),
         settings.colorBalance == HdrSettings{}.colorBalance,
         !IsPerHueEffective(settings.perHue), !LocalToneMappingActive(settings.localToneMapping),
-        !HalationActive(settings)};
+        !HalationActive(settings), settings.lighting == LightingSettings{}};
     return std::ranges::find(neutral, false) == neutral.end();
 }
 

@@ -111,6 +111,8 @@ struct RigOptions
     HalationGrid frame{2560U, 4U};
     // The pixels the tone map draws.
     Extent region{kPictureWidth, kPictureHeight};
+    // Pip-Boy Brightness as a factor.
+    float pipBoyBrightness{1.0F};
 };
 
 struct ToneMapProgram
@@ -312,11 +314,12 @@ private:
         toneMap.halationGreenLayer = lane(film_.greenLayer);
         toneMap.halationRedReturn = lane(film_.redReturn);
         toneMap.halationGreenReturn = lane(film_.greenReturn);
+        toneMap.pipBoyBrightnessChange = options_.pipBoyBrightness - 1.0F;
         toneMap_ = CreateConstantBuffer(gpu_, toneMap);
 
         fo4hdr::LocalToneMappingConstants passes{.sceneExposure = kSceneExposure, .highlightExposureEv = 2.0F,
             .shadowExposureEv = 2.0F, .middleGrayScale = 1.0F, .reachBlend = 1.0F, .highlightWeight = 1.0F,
-            .region = options_.region};
+            .region = options_.region, .pipBoyBrightness = options_.pipBoyBrightness};
         std::copy_n(film_.redLayer.begin(), 3, passes.halationRedLayer.begin());
         std::copy_n(film_.greenLayer.begin(), 3, passes.halationGreenLayer.begin());
         passes.halationBlock = options_.frame.pointSpacing;
@@ -569,7 +572,7 @@ void VerifyHalationLocalGain(Device& device, float stops)
 }
 
 // Light from the Pip-Boy's screen, which the tone map shows unexposed, counts as bright as it is
-// shown.
+// shown, Pip-Boy Brightness included.
 void VerifyHalationPipBoy(Device& device)
 {
     constexpr Area kLamp{60, 50, 70, 60};
@@ -585,6 +588,15 @@ void VerifyHalationPipBoy(Device& device)
     FO4HDR_WARP_CHECK(At(plain, 74, 55).red > 0.35F);
     // The screen itself draws as it is.
     FO4HDR_WARP_CHECK(std::abs(At(glow, 65, 55).red - 8.0F) <= 1.0e-3F);
+    auto dim = picture;
+    Paint(dim, kLamp, {4.0F * kExposure, 3.0F * kExposure, 2.0F * kExposure, 1.0F}, kPipBoyTag);
+    RigOptions doubled{FilmSettings(true)};
+    doubled.pipBoyBrightness = 2.0F;
+    HalationRig brightened(device, dim, doubled);
+    const auto same = [](const Float4& first, const Float4& second) {
+        return first.red == second.red && first.green == second.green && first.blue == second.blue;
+    };
+    FO4HDR_WARP_CHECK(std::ranges::equal(brightened.Halated(), glow, same));
 }
 
 [[nodiscard]] bool SameTexels(Device& device, const Texture& first, const Texture& second)

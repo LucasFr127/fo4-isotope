@@ -122,9 +122,9 @@ float BlockBase(uint2 texel)
     float4 upper = 0.0f;
     float4 lower = 0.0f;
     float squares = 0.0f;
-    // The tone map exposes this light, but shows the tagged pixels unexposed.
+    // The tone map exposes this light, but shows the tagged pixels unexposed, at Pip-Boy Brightness.
     const float exposure = GameExposure();
-    const float unexposed = exposure > 0.0f ? 1.0f / exposure : 0.0f;
+    const float unexposed = exposure > 0.0f ? Fo4HdrPipBoyBrightness / exposure : 0.0f;
 #endif
     [unroll]
     for (uint dy = 0u; dy < FO4HDR_LOCAL_TONE_MAPPING_BLOCK; ++dy)
@@ -165,7 +165,7 @@ float BlockBase(uint2 texel)
 #endif
     // The tone map leaves tagged pixels unexposed, so a block of nothing else reads at their
     // own luminance rather than as black.
-    float base = taggedCount > 0.0f ? taggedSum / taggedCount : 0.0f;
+    float base = taggedCount > 0.0f ? taggedSum / taggedCount * Fo4HdrPipBoyBrightness : 0.0f;
     if (count > 0.0f)
         base = sum / count * GameExposure();
     return base;

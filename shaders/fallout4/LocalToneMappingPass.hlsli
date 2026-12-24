@@ -36,7 +36,8 @@ cbuffer Fo4HdrLocalToneMappingConstants : register(b0)
     // The side of a guide block in pixels.
     uint Fo4HdrHalationBlock;
     float3 Fo4HdrHalationGreenLayer;
-    float Fo4HdrHalationPadding;
+    // Pip-Boy Brightness as a factor.
+    float Fo4HdrPipBoyBrightness;
     // Half of Halation's blur from its middle outward, two readings to a register: an offset in
     // grid points, then a weight.
     float4 Fo4HdrHalationReadings[3];

@@ -280,6 +280,7 @@ enum class SettingField : std::size_t
     basecurveWeatherResponse,
     dcfLook,
     dcfNumber,
+    lightingNumber,
     dcfPreserveColor,
     dcfWeatherResponse,
     dithering,
@@ -326,6 +327,8 @@ struct SettingKey
     double BasecurveParameters::* basecurveNumber{};
     double DcfParameters::* dcfNumber{};
     std::array<double, 2> range{};
+    // A [Lighting] number, whose range each profile's key gives.
+    double LightingSettings::* lightingNumber{};
 };
 
 // The file's keys in order. The Sdr twins follow the HDR sections,
@@ -782,6 +785,14 @@ constexpr SettingKey kSettingKeys[]{
         SettingProfile::shared},
     {"PerHue", "MagentaBrightness", SettingField::perHueMagentaBrightness,
         SettingProfile::shared},
+#define FO4HDR_LIGHTING_NUMBER(name, member, profile, minimum, maximum) \
+    {"Lighting", name, SettingField::lightingNumber, SettingProfile::profile, {}, {}, {}, {}, {}, {}, {}, \
+        {minimum, maximum}, &LightingSettings::member}
+    FO4HDR_LIGHTING_NUMBER("PipBoyBrightness", pipBoyBrightnessPercent, hdr, kMinimumPipBoyBrightnessPercent,
+        kMaximumPipBoyBrightnessPercent),
+    FO4HDR_LIGHTING_NUMBER("PipBoyBrightness", pipBoyBrightnessPercent, sdr, kMinimumPipBoyBrightnessPercent,
+        kMaximumSdrPipBoyBrightnessPercent),
+#undef FO4HDR_LIGHTING_NUMBER
     {"Effects", "VanillaColorGradingLuminance", SettingField::vanillaColorGradingLuminance,
         SettingProfile::shared, "VanillaColorGradingStrength"},
     {"Effects", "VanillaColorGradingColor", SettingField::vanillaColorGradingColor,
@@ -874,6 +885,7 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrLocalToneMapping", "LocalToneMapping"},
     SdrProfileSection{"SdrImage", "Image"},
     SdrProfileSection{"SdrPerHue", "PerHue"},
+    SdrProfileSection{"SdrLighting", "Lighting"},
     SdrProfileSection{"SdrEffects", "Effects"},
     SdrProfileSection{"SdrWeatherLutResponse", "WeatherLutResponse"}};
 
@@ -1590,7 +1602,9 @@ bool* BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
         return SigmoidFieldTarget(SigmoidLookParameters(Profile(stored, sdr).toneMapperParameters, key.sigmoidLook),
             key.field);
     if (key.flimLook != FlimLook::standard) return FlimFieldTarget(FlimLookSettings(stored, key, sdr), key.field);
-    auto& parameters = Profile(stored, sdr).toneMapperParameters;
+    auto& profile = Profile(stored, sdr);
+    auto& parameters = profile.toneMapperParameters;
+    if (key.field == SettingField::lightingNumber) return &(profile.lighting.*key.lightingNumber);
     if (key.field == SettingField::basecurveNumber) return &(parameters.baseCurve.*key.basecurveNumber);
     if (key.field == SettingField::dcfNumber) return &(parameters.dcf.*key.dcfNumber);
     return sdr ? ProfileNumericTarget(stored.sdrSettings, key.field) : NumericTarget(stored, key.field);

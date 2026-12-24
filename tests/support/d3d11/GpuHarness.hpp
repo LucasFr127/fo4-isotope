@@ -322,8 +322,12 @@ struct ToneMapConstants
     Float4 halationGreenLayer{};
     Float4 halationRedReturn{};
     Float4 halationGreenReturn{};
+    // Pip-Boy Brightness less 100%, as a fraction (c225).
+    std::array<float, 3> lightingPadding{};
+    float pipBoyBrightnessChange{};
 };
-static_assert(sizeof(ToneMapConstants) == 3600);
+static_assert(sizeof(ToneMapConstants) == 3616);
+static_assert(offsetof(ToneMapConstants, pipBoyBrightnessChange) == 3612);
 static_assert(offsetof(ToneMapConstants, halationRedLayer) == 3536);
 static_assert(offsetof(ToneMapConstants, filmGrainOffset) == 3520);
 static_assert(offsetof(ToneMapConstants, splitToneMidtoneGain) == 3488);
