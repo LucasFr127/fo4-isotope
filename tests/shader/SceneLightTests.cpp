@@ -701,6 +701,41 @@ void VerifyOverflowedLight(Device& device)
         FO4HDR_WARP_CHECK(std::isfinite(pixel.red) && std::isfinite(pixel.green) && std::isfinite(pixel.blue));
 }
 
+// The game's mist leaves a pixel here and there that is no number. No setting may show one, or an infinite
+// one, as light: at 65504 the game's distance blur would spread it into a white square.
+void VerifyBrokenPixelsStayDark(Device& device)
+{
+    constexpr float kNoNumber = std::numeric_limits<float>::quiet_NaN();
+    constexpr float kInfinity = std::numeric_limits<float>::infinity();
+    auto pixels = kLitRow;
+    for (auto& pixel : pixels) pixel.scene = {0.2F, 0.2F, 0.2F};
+    pixels[0].scene = {kNoNumber, kNoNumber, kNoNumber};
+    pixels[1].scene[1] = kNoNumber;
+    pixels[2].scene = {kInfinity, kInfinity, kInfinity};
+    pixels[3].scene[0] = kInfinity;
+    pixels[4].scene = {-kInfinity, -kInfinity, -kInfinity};
+    const auto dark = [](const Float4& pixel) {
+        return std::ranges::none_of(
+            std::array{pixel.red, pixel.green, pixel.blue}, [](float channel) { return channel > 1.0F; });
+    };
+    SceneRow row(device);
+    for (const auto& program : EveryToneMap(*device.device.Get()))
+        for (const std::uint32_t controls : {0U, kSurfaceWhiteBalance, kSurfaceLights, kSurfaceLights | kSurfaceWhiteBalance})
+        {
+            auto state = Controlled(pixels, {.lamps = 1.0F, .contrast = 0.5F});
+            state.settings.surfaceControls = controls;
+            state.surfaces->balance = {1.2F, 1.0F, 0.8F};
+            const auto shown = row.Draw(program, state);
+            for (std::size_t index = 0; index < 5U; ++index)
+            {
+                if (!dark(shown[index]))
+                    std::cerr << program.name << " controls " << controls << ": broken pixel " << index << " shows "
+                              << shown[index].green << '\n';
+                FO4HDR_WARP_CHECK(dark(shown[index]));
+            }
+        }
+}
+
 // The measuring pass on a texture, one run after another.
 class LightMeter
 {
@@ -915,6 +950,7 @@ void VerifySceneLight(Device& device)
     VerifyLightControlsInFog(device);
     VerifyLightControlsLeaveTheRest(device);
     VerifyOverflowedLight(device);
+    VerifyBrokenPixelsStayDark(device);
     VerifySceneLightMeasure(device);
     VerifyAutoWhiteBalanceMeasure(device);
     VerifyAutoWhiteBalance(device);

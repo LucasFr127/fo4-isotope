@@ -158,13 +158,14 @@ float3 Fo4HdrApplyLightControls(float3 scene, float2 pixel, float tag)
     return result;
 }
 
-// Auto White Balance, over everything the scene holds by now.
+// Auto White Balance, over everything the scene holds by now. Not capped: the game's mist leaves a pixel
+// here and there that is no number, which min() would turn into the cap, the brightest white.
 float3 Fo4HdrApplyAutoWhiteBalance(float3 color)
 {
     float3 balanced = color;
     [branch]
     if (Fo4HdrSceneLight[0].w != 0.0f)
-        balanced = min(color * Fo4HdrSceneLight[1].rgb, 65504.0f);
+        balanced = color * Fo4HdrSceneLight[1].rgb;
     return balanced;
 }
 
