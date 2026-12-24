@@ -35,6 +35,7 @@ struct ReplacementShaderSet
     // The sky's gradient without the game's dither: HDR, hosted and SDR alike.
     Microsoft::WRL::ComPtr<ID3D11PixelShader> skyDome;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> skyDomeTextured;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> bloomBright;
     // SDR-mode set; it holds no HDR programs, and only a selected operator
     // needs the table and sampler below.
     Microsoft::WRL::ComPtr<ID3D11PixelShader> toneMapASdr;

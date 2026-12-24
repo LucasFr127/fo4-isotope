@@ -43,6 +43,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "sky-dome",
     "scene-light",
     "halation",
+    "soft-glow",
     "film-grain",
     "scoped-pixel-binding-restoration",
     "shipping-pixel-shaders",
@@ -152,6 +153,7 @@ struct ShippingShaderRun
         RunSection(options.filter, "sky-dome", [&] { VerifySkyDome(device); });
         RunSection(options.filter, "scene-light", [&] { VerifySceneLight(device); });
         RunSection(options.filter, "halation", [&] { VerifyHalation(device); });
+        RunSection(options.filter, "soft-glow", [&] { VerifySoftGlow(device); });
         RunSection(options.filter, "film-grain", [&] { VerifyFilmGrain(device); });
     }
     void RunDefault(Device& device)

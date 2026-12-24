@@ -23,23 +23,6 @@ using Microsoft::WRL::ComPtr;
     return std::ranges::all_of(conditions, [](bool value) { return value; });
 }
 
-[[nodiscard]] bool CreateImage(
-    ID3D11Device* device, LocalToneMappingExtent size, DXGI_FORMAT format, LocalToneMappingImage& image) noexcept
-{
-    D3D11_TEXTURE2D_DESC description{};
-    description.Width = size[0];
-    description.Height = size[1];
-    description.MipLevels = 1;
-    description.ArraySize = 1;
-    description.Format = format;
-    description.SampleDesc.Count = 1;
-    description.Usage = D3D11_USAGE_DEFAULT;
-    description.BindFlags = D3D11_BIND_UNORDERED_ACCESS | D3D11_BIND_SHADER_RESOURCE;
-    return SUCCEEDED(device->CreateTexture2D(&description, nullptr, &image.texture)) &&
-        SUCCEEDED(device->CreateShaderResourceView(image.texture.Get(), nullptr, &image.srv)) &&
-        SUCCEEDED(device->CreateUnorderedAccessView(image.texture.Get(), nullptr, &image.uav));
-}
-
 [[nodiscard]] constexpr LocalToneMappingExtent Divided(LocalToneMappingExtent size, std::uint32_t by) noexcept
 {
     return {(size[0] + by - 1U) / by, (size[1] + by - 1U) / by};
@@ -60,23 +43,23 @@ using Microsoft::WRL::ComPtr;
     {
         resources.sizes[level] = size;
         const std::array created{
-            CreateImage(device, size, DXGI_FORMAT_R16G16B16A16_FLOAT, resources.exposures[level]),
-            CreateImage(device, size, DXGI_FORMAT_R16G16B16A16_FLOAT, resources.weights[level]),
-            CreateImage(device, size, DXGI_FORMAT_R32_FLOAT, resources.fused[level])};
+            CreateComputeImage(device, size, DXGI_FORMAT_R16G16B16A16_FLOAT, resources.exposures[level]),
+            CreateComputeImage(device, size, DXGI_FORMAT_R16G16B16A16_FLOAT, resources.weights[level]),
+            CreateComputeImage(device, size, DXGI_FORMAT_R32_FLOAT, resources.fused[level])};
         if (!AllOf(created)) return false;
         size = {Halved(size[0]), Halved(size[1])};
     }
     const auto atBase = [&](DXGI_FORMAT format, LocalToneMappingImage& image) {
-        return CreateImage(device, base, format, image);
+        return CreateComputeImage(device, base, format, image);
     };
     // The tone map places a pixel in blocks over the whole scene, so the coefficients cover it.
     return atBase(DXGI_FORMAT_R32_FLOAT, resources.base) &&
         atBase(DXGI_FORMAT_R32_FLOAT, resources.logGain) &&
-        CreateImage(device, Divided(resources.scene, resources.block), DXGI_FORMAT_R32G32_FLOAT,
+        CreateComputeImage(device, Divided(resources.scene, resources.block), DXGI_FORMAT_R32G32_FLOAT,
             resources.coefficients) &&
-        CreateImage(device, {kLocalToneMappingBins, 2U}, DXGI_FORMAT_R32_UINT, resources.statistics) &&
-        CreateImage(device, tiles, DXGI_FORMAT_R32_UINT, resources.tiles) &&
-        CreateImage(device, {tiles[0], tiles[1] + 1U}, DXGI_FORMAT_R32_FLOAT, resources.brackets);
+        CreateComputeImage(device, {kLocalToneMappingBins, 2U}, DXGI_FORMAT_R32_UINT, resources.statistics) &&
+        CreateComputeImage(device, tiles, DXGI_FORMAT_R32_UINT, resources.tiles) &&
+        CreateComputeImage(device, {tiles[0], tiles[1] + 1U}, DXGI_FORMAT_R32_FLOAT, resources.brackets);
 }
 
 [[nodiscard]] bool CreateShader(
@@ -115,21 +98,9 @@ constexpr LocalShader kShaders[]{
         return CreateShader(device, shader.bytecode, resources.*shader.destination);
     };
     const LocalShader prepare{kPrepareShaders[resources.block - 1U], &LocalToneMappingResources::prepare};
-    D3D11_BUFFER_DESC constants{};
-    constants.ByteWidth = sizeof(LocalToneMappingConstants);
-    constants.Usage = D3D11_USAGE_DYNAMIC;
-    constants.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-    constants.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
-    D3D11_SAMPLER_DESC sampler{};
-    sampler.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
-    sampler.AddressU = D3D11_TEXTURE_ADDRESS_CLAMP;
-    sampler.AddressV = D3D11_TEXTURE_ADDRESS_CLAMP;
-    sampler.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
-    sampler.ComparisonFunc = D3D11_COMPARISON_NEVER;
-    sampler.MaxLOD = D3D11_FLOAT32_MAX;
     return create(prepare) && std::ranges::all_of(kShaders, create) &&
-        SUCCEEDED(device->CreateBuffer(&constants, nullptr, &resources.constants)) &&
-        SUCCEEDED(device->CreateSamplerState(&sampler, &resources.sampler));
+        CreateDynamicConstants(device, sizeof(LocalToneMappingConstants), resources.constants) &&
+        CreateLinearClampSampler(device, resources.sampler);
 }
 
 // The guide pass that also collects Halation's light, per block side, from 1 pixel.
@@ -145,11 +116,11 @@ constexpr std::array<std::span<const std::byte>, kLocalToneMappingMaximumBlock> 
     const auto blocks = Divided(stage.scene, stage.block);
     const LocalToneMappingExtent points{blocks[0] + 1U, blocks[1] + 1U};
     const std::array created{
-        CreateImage(device, stage.sizes[0], DXGI_FORMAT_R16G16B16A16_FLOAT, halation.upper),
-        CreateImage(device, stage.sizes[0], DXGI_FORMAT_R16G16B16A16_FLOAT, halation.lower),
-        CreateImage(device, stage.sizes[0], DXGI_FORMAT_R16G16_FLOAT, halation.source),
-        CreateImage(device, points, DXGI_FORMAT_R16G16_FLOAT, halation.light),
-        CreateImage(device, points, DXGI_FORMAT_R16G16_FLOAT, halation.rows),
+        CreateComputeImage(device, stage.sizes[0], DXGI_FORMAT_R16G16B16A16_FLOAT, halation.upper),
+        CreateComputeImage(device, stage.sizes[0], DXGI_FORMAT_R16G16B16A16_FLOAT, halation.lower),
+        CreateComputeImage(device, stage.sizes[0], DXGI_FORMAT_R16G16_FLOAT, halation.source),
+        CreateComputeImage(device, points, DXGI_FORMAT_R16G16_FLOAT, halation.light),
+        CreateComputeImage(device, points, DXGI_FORMAT_R16G16_FLOAT, halation.rows),
         CreateShader(device, kHalationGuideShaders[stage.block - 1U], halation.guide),
         CreateShader(device, generated::kHalationGatherCs, halation.gather),
         CreateShader(device, generated::kHalationBlurRowsCs, halation.blurRows),

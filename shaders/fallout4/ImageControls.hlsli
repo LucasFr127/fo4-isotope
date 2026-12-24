@@ -124,7 +124,7 @@ float3 Fo4HdrApplyColorAdaptation(float3 color)
     return clamp(float3(
         dot(Fo4HdrColorAdaptationRow0, color),
         dot(Fo4HdrColorAdaptationRow1, color),
-        dot(Fo4HdrColorAdaptationRow2.xyz, color)), 0.0f, kFo4HdrMaximumFiniteFp16);
+        dot(Fo4HdrColorAdaptationRow2, color)), 0.0f, kFo4HdrMaximumFiniteFp16);
 }
 
 // Color Balance: OpenColorIO's no-clamp ASC CDL per channel, slope and offset,

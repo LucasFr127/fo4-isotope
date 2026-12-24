@@ -1129,6 +1129,15 @@
       "targets": ["scene-color", "motion-vectors"],
       "role": "sky-gradient",
       "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-22: the plain gradient's program with one texture multiply. No capture draws it."
+    },
+    {
+      "name": "bloom-bright-pass",
+      "stage": "pixel",
+      "dxbcHash": "611c54f4-5f8750c4-3a1503ca-2ba89e02",
+      "signal": "linear-scene-rgb",
+      "targets": ["bloom"],
+      "role": "bloom-threshold-and-vertical-blur",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24. An OG interior capture, replayed the same day, draws it once in the frame, into a 640x360 target of a 2560x1440 picture, before the tone map."
     }
   ],
   "resourceRules": [],

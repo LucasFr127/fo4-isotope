@@ -138,6 +138,8 @@ void VerifyGameDepthOfField(Device& device);
 void VerifySkyDome(Device& device);
 // What the tone maps do to the scene's light itself (SceneLightTests.cpp).
 void VerifySceneLight(Device& device);
+// Bloom's bright pass and the levels Soft Glow spreads it over (SoftGlowTests.cpp).
+void VerifySoftGlow(Device& device);
 // Halation's passes and the tone maps with its light (HalationTests.cpp).
 void VerifyHalation(Device& device);
 void VerifyFilmGrain(Device& device);

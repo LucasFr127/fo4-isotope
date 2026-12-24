@@ -687,6 +687,7 @@ void TestHalationAndFilmGrainRanges()
         Error error{Error::filmGrainOutOfRange};
     };
     for (const auto& range : {Range{&HdrSettings::halationAmountPercent, 0.0, 400.0, Error::halationOutOfRange},
+             Range{&HdrSettings::softGlowPercent, 0.0, 100.0, Error::softGlowOutOfRange},
              Range{&HdrSettings::filmGrainAmountPercent, 0.0, 200.0},
              Range{&HdrSettings::filmGrainSizePercent, 50.0, 300.0},
              Range{&HdrSettings::filmGrainColorPercent, 0.0, 100.0}})

@@ -52,7 +52,7 @@ struct RuntimeProfile
     std::array<std::uint32_t, 4> lateGameUiCompositeHash{};
     std::array<std::uint32_t, 4> lateGameUiBackdropHash{};
     // The replaced shaders the manifest identifies, in the order of kManifestShaders.
-    std::array<std::array<std::uint32_t, 4>, 2> manifestShaderHashes{};
+    std::array<std::array<std::uint32_t, 4>, 3> manifestShaderHashes{};
     const RenderTargetRegistrationProfile* nativeUi{};
     // The slot-33/34 lighting-accumulation registrations.
     const RenderTargetRegistrationProfile* lightingTargets{};

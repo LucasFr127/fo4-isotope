@@ -2,6 +2,7 @@
 
 #pragma once
 
+#include "ComputeImage.hpp"
 #include "FO4Isotope/config/HdrSettings.hpp"
 #include "FO4Isotope/tonemap/Halation.hpp"
 #include "FO4Isotope/ui/SettingsMenu.hpp"
@@ -14,16 +15,8 @@
 
 namespace fo4hdr {
 
-// A width and height in texels.
-using LocalToneMappingExtent = std::array<std::uint32_t, 2>;
-
-// An image of Local Tone Mapping with its shader and unordered-access views.
-struct LocalToneMappingImage
-{
-    Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
-    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> srv;
-    Microsoft::WRL::ComPtr<ID3D11UnorderedAccessView> uav;
-};
+using LocalToneMappingExtent = ImageExtent;
+using LocalToneMappingImage = ComputeImage;
 
 // LocalToneMappingPass.hlsli's per-frame constants.
 struct LocalToneMappingConstants

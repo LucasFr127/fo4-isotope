@@ -144,7 +144,11 @@ constexpr std::array kBloomControls{
     ImageControl{{"bloom", "Bloom Strength", "Strength of the game's bloom. 0% removes it."},
         &HdrSettings::bloomStrengthPercent,
         {kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent, "%.0f%%", 1.0,
-            Publish::whileDragging}}};
+            Publish::whileDragging}},
+    ImageControl{{"soft-glow", "Soft Glow",
+        "Spreads part of the bloom wide and soft, in the light's own color, the same at every resolution. "
+        "0% keeps the game's bloom."},
+        &HdrSettings::softGlowPercent, {0.0, 100.0, "%.0f%%", 1.0, Publish::whileDragging}}};
 
 constexpr ImageControl kDistanceBlurControl{{"distance-blur", "Distance Blur Strength",
     "Strength of the game's distance blur, also behind the Pip-Boy. 0% removes it."},

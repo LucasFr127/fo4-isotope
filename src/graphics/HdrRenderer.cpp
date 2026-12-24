@@ -36,6 +36,7 @@
 #include "resources/DeveloperExposureResources.hpp"
 #include "resources/LocalToneMappingResources.hpp"
 #include "resources/SceneLightResources.hpp"
+#include "resources/SoftGlowResources.hpp"
 #include "resources/ArmorCompositionResources.hpp"
 #include "LutProfileBindings.hpp"
 #include "DrawObservation.hpp"
@@ -138,6 +139,7 @@ void ResetResources(bool retainColorControl, bool retainPresentationBuffer) noex
     ResetDeveloperExposureResources();
     ResetLocalToneMappingResources();
     ResetSceneLightResources();
+    ResetSoftGlowResources();
     ResetFilmGrainResources();
     g_presentation.presentationRedirectedThisFrame = false;
     ResetArmorCompositionResources();
@@ -417,12 +419,13 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
     settings.perHueValueMask = static_cast<float>(perHue.valueMask);
 }
 
-// The lanes of the distance blur, temporal AA and the Lighting page.
+// The lanes of the distance blur, temporal AA, the Lighting page and Soft Glow, which takes a spare one.
 void SetSceneLanes(const HdrSettings& values, const HdrSettingsMath& math, OperatorConstants& settings) noexcept
 {
     settings.distanceBlurChange = static_cast<float>(math.distanceBlurChange);
     settings.thinLineThreshold = static_cast<float>(TemporalThinLineThreshold(values.displayPeakNits));
     SetLightingLanes(values, settings);
+    settings.colorAdaptationRow2[3] = static_cast<float>(values.softGlowPercent / 100.0);
 }
 
 } // namespace

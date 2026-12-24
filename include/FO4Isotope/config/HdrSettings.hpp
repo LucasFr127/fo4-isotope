@@ -896,6 +896,8 @@ struct HdrSettings
     double fallbackGradeColorPercent{87.0};
     WeatherGradeResponseSettings weatherGradeResponse{};
     double bloomStrengthPercent{100.0};
+    // The share of the bloom that spreads wide; 0 keeps the game's.
+    double softGlowPercent{};
     double distanceBlurStrengthPercent{100.0};
     bool halation{};
     double halationAmountPercent{100.0};
@@ -921,6 +923,12 @@ struct HdrSettings
     ColorProcessingSettings colorProcessing{};
     bool operator==(const HdrSettings&) const = default;
 };
+
+// Soft Glow shows nothing while Bloom Strength removes the bloom it spreads.
+[[nodiscard]] constexpr bool SoftGlowActive(const HdrSettings& settings) noexcept
+{
+    return settings.softGlowPercent > 0.0 && settings.bloomStrengthPercent > 0.0;
+}
 
 // Halation changes the image only while it is on and stronger than 0%.
 [[nodiscard]] constexpr bool HalationActive(const HdrSettings& settings) noexcept
@@ -1052,6 +1060,7 @@ enum class HdrSettingsValidationError : std::uint8_t
     vanillaColorGradingOutOfRange,
     weatherGradeResponseInvalid,
     bloomStrengthOutOfRange,
+    softGlowOutOfRange,
     localToneMappingOutOfRange,
     colorProcessingOutOfRange,
     distanceBlurStrengthOutOfRange,

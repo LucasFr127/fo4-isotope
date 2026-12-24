@@ -17,6 +17,7 @@
 #include "resources/DeveloperExposureResources.hpp"
 #include "resources/LocalToneMappingResources.hpp"
 #include "resources/SceneLightResources.hpp"
+#include "resources/SoftGlowResources.hpp"
 #include "resources/ArmorCompositionResources.hpp"
 #include "resources/HdrResourcePolicy.hpp"
 #include <FO4Isotope/output/HdrActivationPolicy.hpp>
@@ -1074,6 +1075,7 @@ struct PresentFrame
             CommitLocalToneMappingAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings,
                 {g_presentation.width, g_presentation.height}, g_frame);
             CommitSceneLightAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
+            CommitSoftGlowAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             CommitFilmGrainAtEndPresent(g_rendererDevice.activeDevice, g_rendererDevice.activeContext);
             CommitDeveloperExposureAtEndPresent(g_rendererDevice.activeDevice,
                 g_rendererDevice.activeContext, rendered);

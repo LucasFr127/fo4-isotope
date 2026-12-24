@@ -26,9 +26,11 @@ enum class RenoDxShaderPass : std::uint8_t
     dofBlender,
     gameDof,
     vignette,
-    // The sky's gradient, which the runtime manifest identifies rather than RenoDX.
+    // The runtime manifest identifies these rather than RenoDX: the sky's gradient, and the pass that
+    // takes the light over bloom's threshold.
     skyDome,
-    skyDomeTextured
+    skyDomeTextured,
+    bloomBright
 };
 
 enum class PipelinePassGroup : std::uint8_t
@@ -177,11 +179,13 @@ inline constexpr std::array<RenoDxShaderDescriptor, 15>
     }};
 
 // In the order of RuntimeProfile::manifestShaderHashes, which identify them in place of a CRC-32.
-inline constexpr std::array<RenoDxShaderDescriptor, 2> kManifestShaders{{
+inline constexpr std::array<RenoDxShaderDescriptor, 3> kManifestShaders{{
     {RenoDxShaderPass::skyDome, 0, "sky-dome",
      PipelinePassGroup::scene, PipelinePassRequirement::optional, 0, 0x04},
     {RenoDxShaderPass::skyDomeTextured, 0, "sky-dome-textured",
-     PipelinePassGroup::scene, PipelinePassRequirement::optional, 0, 0x05}
+     PipelinePassGroup::scene, PipelinePassRequirement::optional, 0, 0x05},
+    {RenoDxShaderPass::bloomBright, 0, "bloom-bright-pass",
+     PipelinePassGroup::scene, PipelinePassRequirement::optional, 0, 0x04}
 }};
 
 [[nodiscard]] constexpr const RenoDxShaderDescriptor*
@@ -361,18 +365,18 @@ enum class HostedDrawAction : std::uint8_t
     replaceContained
 };
 
-// Hosted HDR replaces only the sky, the tone-map family and the LUT that follows it in
+// Hosted HDR replaces only passes before the tone map, that family and the LUT that follows it in
 // the same frame; every later pass belongs to the host.
 [[nodiscard]] constexpr HostedDrawAction DecideHostedDraw(RenoDxShaderPass pass,
     HostedTarget target, const PipelineHeartbeatEvaluation& heartbeat) noexcept
 {
-    constexpr auto sky = RenoDxShaderBit(RenoDxShaderPass::skyDome) |
-        RenoDxShaderBit(RenoDxShaderPass::skyDomeTextured);
+    constexpr auto scene = RenoDxShaderBit(RenoDxShaderPass::skyDome) |
+        RenoDxShaderBit(RenoDxShaderPass::skyDomeTextured) | RenoDxShaderBit(RenoDxShaderPass::bloomBright);
     constexpr auto toneMaps = RenoDxShaderBit(RenoDxShaderPass::toneMapA) |
         RenoDxShaderBit(RenoDxShaderPass::toneMapB) | RenoDxShaderBit(RenoDxShaderPass::toneMapNewA) |
         RenoDxShaderBit(RenoDxShaderPass::toneMapNewB);
-    // The sky keeps the game's scene format and range, so any target holds it.
-    if ((RenoDxShaderBit(pass) & sky) != 0) return HostedDrawAction::replace;
+    // These keep the game's formats and range, so any target holds them.
+    if ((RenoDxShaderBit(pass) & scene) != 0) return HostedDrawAction::replace;
     if ((RenoDxShaderBit(pass) & toneMaps) != 0)
         return target == HostedTarget::other ? HostedDrawAction::native : HostedDrawAction::replace;
     if (pass != RenoDxShaderPass::lut || !SceneReplacementAllowed(pass, heartbeat))

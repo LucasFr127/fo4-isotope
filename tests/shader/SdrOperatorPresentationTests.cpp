@@ -423,6 +423,10 @@ void CheckHostedModeFollowsHost(Device& device)
     FO4HDR_WARP_CHECK(g_activeSettings.productionAlgorithm == aces2);
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::skyDome) == g_replacements.skyDome.Get());
     fixture.CheckDitheredSceneDraw(g_replacements.skyDome.Get());
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == game);
+    g_activeSettings.softGlowPercent = 30.0;
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == g_replacements.bloomBright.Get());
+    g_activeSettings.softGlowPercent = 0.0;
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapA) == g_replacements.toneMapA.Get());
     PlayedHost::Show(device, false);
     FO4HDR_WARP_CHECK(!g_hostedHdrActive.load() && g_sdrModeActive.load());

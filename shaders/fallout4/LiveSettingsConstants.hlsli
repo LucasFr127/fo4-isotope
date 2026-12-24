@@ -41,13 +41,14 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float Fo4HdrBlacksStrength;
 
     // c4-c6: White Balance's matrix, as rows so CPU/HLSL layout does not depend on matrix
-    // packing. The first w lane carries Film Saturation and the second Neon Lights, 0 to 1,
-    // and the last is padding.
+    // packing. The first w lane carries Film Saturation, the second Neon Lights and the last Soft
+    // Glow, 0 to 1.
     float3 Fo4HdrColorAdaptationRow0;
     float Fo4HdrFilmSaturation;
     float3 Fo4HdrColorAdaptationRow1;
     float Fo4HdrNeonLights;
-    float4 Fo4HdrColorAdaptationRow2;
+    float3 Fo4HdrColorAdaptationRow2;
+    float Fo4HdrSoftGlow;
 
     // c7: activity, grading curve and prepared shaper center/logarithmic gain.
     uint Fo4HdrPerHueActive;

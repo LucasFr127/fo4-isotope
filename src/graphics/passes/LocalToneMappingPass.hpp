@@ -5,6 +5,7 @@
 #include "../resources/LocalToneMappingResources.hpp"
 
 #include <d3d11.h>
+#include <wrl/client.h>
 #include <array>
 
 namespace fo4hdr {
@@ -14,8 +15,9 @@ namespace fo4hdr {
 // tone map they run on that draw's own scene, exposure fusion first, and bind the coefficients
 // at t10 and the light the film sends back at t11, with one sampler at s4. While a setting reads the
 // game's surfaces, their light is measured there too and bound at t8, with the surfaces at
-// t9 and from t12. Every other draw of those programs, bypass settings included, binds none, so the
-// program leaves the scene exactly as it was. After the draw the slots are restored. Production health and hosted or SDR
+// t9 and from t12, and while Soft Glow is on, its bloom takes the game's slot. Every other
+// draw of those programs, bypass settings included, binds none, so the program leaves the scene exactly
+// as it was. After the draw the slots are restored. Production health and hosted or SDR
 // substitution are never touched.
 class ScopedLocalToneMappingDraw
 {
@@ -31,6 +33,9 @@ public:
 private:
     ID3D11DeviceContext* context_{};
     std::array<ID3D11ShaderResourceView*, kToneMapStageSlots> previousViews_{};
+    // The game's bloom and its slot, while another is bound there.
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> previousBloom_;
+    UINT bloomSlot_{};
     ID3D11SamplerState* previousSampler_{};
 };
 

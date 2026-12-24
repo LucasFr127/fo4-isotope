@@ -2,6 +2,7 @@
 
 #include "SceneLightResources.hpp"
 
+#include "ComputeImage.hpp"
 #include "../OperatorConstants.hpp"
 #include <FO4Isotope/ShippingShaders.generated.hpp>
 
@@ -30,14 +31,9 @@ namespace {
 [[nodiscard]] bool Create(ID3D11Device* device, SceneLightResources& resources) noexcept
 {
     resources.device = device;
-    D3D11_BUFFER_DESC constants{};
-    constants.ByteWidth = sizeof(SceneLightConstants);
-    constants.Usage = D3D11_USAGE_DYNAMIC;
-    constants.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-    constants.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
     const auto& bytecode = generated::kSceneLightMeasureCs;
     return CreateLight(device, resources) &&
-        SUCCEEDED(device->CreateBuffer(&constants, nullptr, &resources.constants)) &&
+        CreateDynamicConstants(device, sizeof(SceneLightConstants), resources.constants) &&
         SUCCEEDED(device->CreateComputeShader(bytecode.data(), bytecode.size(), nullptr, &resources.measure));
 }
 

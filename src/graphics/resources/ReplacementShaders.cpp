@@ -53,7 +53,8 @@ constexpr ReplacementProgram kReplacementPrograms[]{
     {RenoDxShaderPass::video, generated::kVideo, &ReplacementShaderSet::video},
     {RenoDxShaderPass::gameDof, generated::kGameDepthOfField, &ReplacementShaderSet::gameDepthOfField},
     {RenoDxShaderPass::skyDome, generated::kSkyDome, &ReplacementShaderSet::skyDome},
-    {RenoDxShaderPass::skyDomeTextured, generated::kSkyDomeTextured, &ReplacementShaderSet::skyDomeTextured}
+    {RenoDxShaderPass::skyDomeTextured, generated::kSkyDomeTextured, &ReplacementShaderSet::skyDomeTextured},
+    {RenoDxShaderPass::bloomBright, generated::kBloomBrightPass, &ReplacementShaderSet::bloomBright}
 };
 
 constexpr ReplacementProgram kSdrReplacementPrograms[]{
@@ -65,13 +66,19 @@ constexpr ReplacementProgram kSdrReplacementPrograms[]{
     {RenoDxShaderPass::taa2, generated::kTemporalAa2SdrGrain, &ReplacementShaderSet::temporalAa2Grain},
     {RenoDxShaderPass::gameDof, generated::kGameDepthOfField, &ReplacementShaderSet::gameDepthOfField},
     {RenoDxShaderPass::skyDome, generated::kSkyDome, &ReplacementShaderSet::skyDome},
-    {RenoDxShaderPass::skyDomeTextured, generated::kSkyDomeTextured, &ReplacementShaderSet::skyDomeTextured}
+    {RenoDxShaderPass::skyDomeTextured, generated::kSkyDomeTextured, &ReplacementShaderSet::skyDomeTextured},
+    {RenoDxShaderPass::bloomBright, generated::kBloomBrightPass, &ReplacementShaderSet::bloomBright}
 };
 
-// At 100% Distance Blur Strength the game's own distance blur draws.
-[[nodiscard]] bool DistanceBlurReplaced() noexcept
+// A pass of one setting, whose game shader draws the same picture while that is at its default.
+[[nodiscard]] bool OptionalPassNeutral(RenoDxShaderPass pass) noexcept
 {
-    return g_activeSettings.distanceBlurStrengthPercent != 100.0;
+    switch (pass)
+    {
+    case RenoDxShaderPass::gameDof: return g_activeSettings.distanceBlurStrengthPercent == 100.0;
+    case RenoDxShaderPass::bloomBright: return !SoftGlowActive(g_activeSettings);
+    default: return false;
+    }
 }
 
 constexpr ReplacementProgram kHostedReplacementPrograms[]{
@@ -83,7 +90,8 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
     {RenoDxShaderPass::lut, generated::kCreativeGradeLutHostedContained,
         &ReplacementShaderSet::lutHostedContained},
     {RenoDxShaderPass::skyDome, generated::kSkyDome, &ReplacementShaderSet::skyDome},
-    {RenoDxShaderPass::skyDomeTextured, generated::kSkyDomeTextured, &ReplacementShaderSet::skyDomeTextured}
+    {RenoDxShaderPass::skyDomeTextured, generated::kSkyDomeTextured, &ReplacementShaderSet::skyDomeTextured},
+    {RenoDxShaderPass::bloomBright, generated::kBloomBrightPass, &ReplacementShaderSet::bloomBright}
 };
 
 [[nodiscard]] ID3D11PixelShader* FindReplacement(RenoDxShaderPass pass) noexcept
@@ -94,7 +102,7 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
     if (!resourcesReady) return nullptr;
     const auto program = std::ranges::find(kReplacementPrograms, pass, &ReplacementProgram::pass);
     if (program == std::end(kReplacementPrograms)) return nullptr;
-    if (pass == RenoDxShaderPass::gameDof && !DistanceBlurReplaced()) return nullptr;
+    if (OptionalPassNeutral(pass)) return nullptr;
     if (pass == RenoDxShaderPass::taa2 && g_filmGrain.sheet) return g_replacements.temporalAa2Grain.Get();
     return (g_replacements.*program->destination).Get();
 }
@@ -128,7 +136,8 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
     switch (pass)
     {
     case RenoDxShaderPass::lut: return SdrGradeControlsNeutral(g_activeSettings);
-    case RenoDxShaderPass::gameDof: return !DistanceBlurReplaced();
+    case RenoDxShaderPass::gameDof:
+    case RenoDxShaderPass::bloomBright: return OptionalPassNeutral(pass);
     case RenoDxShaderPass::taa2: return !SdrGrainReady();
     default: return SdrSceneControlsNeutral(g_activeSettings);
     }
@@ -155,7 +164,7 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
 
 [[nodiscard]] ID3D11PixelShader* FindHostedReplacement(RenoDxShaderPass pass) noexcept
 {
-    if (!HostedReplacementsReady()) return nullptr;
+    if (!HostedReplacementsReady() || OptionalPassNeutral(pass)) return nullptr;
     const auto program = std::ranges::find(kHostedReplacementPrograms, pass, &ReplacementProgram::pass);
     if (program == std::end(kHostedReplacementPrograms)) return nullptr;
     return (g_replacements.*program->destination).Get();
@@ -187,6 +196,7 @@ void ResetReplacementShaders() noexcept
     g_replacements.gameDepthOfField.Reset();
     g_replacements.skyDome.Reset();
     g_replacements.skyDomeTextured.Reset();
+    g_replacements.bloomBright.Reset();
     g_replacements.toneMapASdr.Reset();
     g_replacements.toneMapBSdr.Reset();
     g_replacements.toneMapNewASdr.Reset();

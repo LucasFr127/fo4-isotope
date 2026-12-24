@@ -1001,6 +1001,7 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
     const std::array strengths{
         Strength{settings.bloomStrengthPercent, kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent,
             HdrSettingsValidationError::bloomStrengthOutOfRange},
+        Strength{settings.softGlowPercent, 0.0, 100.0, HdrSettingsValidationError::softGlowOutOfRange},
         Strength{settings.distanceBlurStrengthPercent, kMinimumDistanceBlurStrengthPercent,
             kMaximumDistanceBlurStrengthPercent, HdrSettingsValidationError::distanceBlurStrengthOutOfRange},
         Strength{settings.halationAmountPercent, 0.0, kMaximumHalationAmountPercent,
@@ -1133,7 +1134,7 @@ bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
         SplitToneNeutral(settings.splitTone),
         settings.colorBalance == HdrSettings{}.colorBalance,
         !IsPerHueEffective(settings.perHue), !LocalToneMappingActive(settings.localToneMapping),
-        !HalationActive(settings), settings.lighting == LightingSettings{}};
+        !HalationActive(settings), !SoftGlowActive(settings), settings.lighting == LightingSettings{}};
     return std::ranges::find(neutral, false) == neutral.end();
 }
 

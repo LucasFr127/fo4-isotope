@@ -509,8 +509,8 @@ struct ProductionDrawKind
     bool toneMap{};
     bool temporal{};
     bool video{};
-    // Passes outside the tone-map chain that read b13: the distance blur its strength, and
-    // the sky its target's dither.
+    // Passes outside the tone-map chain that read b13: the distance blur its strength, the sky its
+    // target's dither and bloom's bright pass Soft Glow.
     bool effect{};
     [[nodiscard]] bool Supported() const noexcept { return toneMap || lut || temporal || video || effect; }
 };
@@ -520,7 +520,7 @@ struct ProductionDrawKind
     constexpr std::array tonePasses{RenoDxShaderPass::toneMapA, RenoDxShaderPass::toneMapB,
         RenoDxShaderPass::toneMapNewA, RenoDxShaderPass::toneMapNewB};
     constexpr std::array effects{RenoDxShaderPass::gameDof, RenoDxShaderPass::skyDome,
-        RenoDxShaderPass::skyDomeTextured};
+        RenoDxShaderPass::skyDomeTextured, RenoDxShaderPass::bloomBright};
     return {pass == RenoDxShaderPass::lut,
         std::ranges::find(tonePasses, pass) != tonePasses.end(),
         pass == RenoDxShaderPass::taa || pass == RenoDxShaderPass::taa2,
@@ -562,8 +562,8 @@ struct ProductionDrawKind
         // may undo and restore production UI-relative transport around history.
         return IsProductionTemporal(context, record, heartbeat);
     }
-    // Video, the distance blur and the sky use the fixed b13 layout without claiming the
-    // gameplay heartbeat.
+    // Video and the passes outside the chain use the fixed b13 layout without claiming the gameplay
+    // heartbeat.
     return true;
 }
 

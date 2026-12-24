@@ -97,6 +97,7 @@ $lateGameUiBackdropHashWords = @(
 $replacedShaders = @(
     @{ Name = "sky-dome"; Signal = "linear-scene-rgb-with-8x8-dither"; Role = "sky-gradient" }
     @{ Name = "sky-dome-textured"; Signal = "linear-scene-rgb-with-8x8-dither"; Role = "sky-gradient" }
+    @{ Name = "bloom-bright-pass"; Signal = "linear-scene-rgb"; Role = "bloom-threshold-and-vertical-blur" }
 )
 $replacedShaderHashRows = foreach ($expected in $replacedShaders) {
     $shaders = @($manifest.shaders | Where-Object { [string]$_.name -eq $expected.Name })

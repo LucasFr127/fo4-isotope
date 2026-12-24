@@ -2,6 +2,7 @@
 
 #include "LocalToneMappingPass.hpp"
 #include "SceneLightPass.hpp"
+#include "SoftGlowPass.hpp"
 #include "../GraphicsDiagnostics.hpp"
 #include "../LiveSettings.hpp"
 #include "../RendererLifetime.hpp"
@@ -46,13 +47,14 @@ constexpr StatusMessage kInputsStatus{
 }
 
 // A tone-map program this renderer owns in HDR and hosted presentation or in SDR, with
-// the pixel slot its scene arrives in.
+// the pixel slot its scene arrives in. Its bloom takes the other of the first two.
 struct ToneMapProgram
 {
     RenoDxShaderPass pass;
     ComPtr<ID3D11PixelShader> ReplacementShaderSet::*hdr;
     ComPtr<ID3D11PixelShader> ReplacementShaderSet::*sdr;
     UINT sceneSlot;
+    [[nodiscard]] constexpr UINT BloomSlot() const noexcept { return 1U - sceneSlot; }
 };
 
 constexpr ToneMapProgram kToneMapPrograms[]{
@@ -479,6 +481,38 @@ void PauseWhileLocked(Stages& stages) noexcept
         MeasureSceneLight(context, region);
 }
 
+// Whether Soft Glow is on and may run for this draw. Present's thread owns the settings and the images.
+[[nodiscard]] bool SoftGlowSafe(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
+{
+    if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return false;
+    return SoftGlowActive(g_activeSettings) && OwnedWorkSafe(context, record);
+}
+
+// The game's bloom and constants for a tone map, as Soft Glow reads them.
+[[nodiscard]] bool ReadBloom(
+    ID3D11DeviceContext* context, const ToneMapProgram& program, SoftGlowInput& input) noexcept
+{
+    input.scaleFirst = program.sceneSlot == 0U;
+    context->PSGetShaderResources(program.BloomSlot(), 1, &input.bloom);
+    ConstantBufferRangeSlot(g_rendererDevice.activeContext1.Get(), ConstantBufferStage::pixel, 2)
+        .Get(&input.constants, &input.first, &input.count);
+    D3D11_TEXTURE2D_DESC description{};
+    // Five registers, down to the bloom's scale.
+    const std::array valid{ViewTexture(input.bloom.Get(), description), input.constants != nullptr, input.count >= 5U};
+    input.size.bloom = {description.Width, description.Height};
+    return AllOf(valid);
+}
+
+// The bloom that takes the game's place in this draw; null keeps the game's.
+[[nodiscard]] ID3D11ShaderResourceView* PrepareSoftGlow(
+    ID3D11DeviceContext* context, const DrawObservation& record, const ToneMapProgram& program) noexcept
+{
+    if (!SoftGlowSafe(context, record)) return nullptr;
+    SoftGlowInput input;
+    const bool drawn = DrawRegion(context, record, input.size.picture);
+    return drawn && ReadBloom(context, program, input) ? RunSoftGlow(context, input) : nullptr;
+}
+
 using StageViews = std::array<ID3D11ShaderResourceView*, kToneMapStageSlots>;
 
 // The views in slot order, null for each stage that did not run.
@@ -513,6 +547,12 @@ ScopedLocalToneMappingDraw::ScopedLocalToneMappingDraw(
     auto* sampler = ran.Any() ? g_localToneMapping.sampler.Get() : nullptr;
     context_->PSSetShaderResources(kSceneLightSlot, static_cast<UINT>(views.size()), views.data());
     context_->PSSetSamplers(kLocalToneMappingSamplerSlot, 1, &sampler);
+    if (auto* glow = replacementDraws ? PrepareSoftGlow(context, record, *program) : nullptr)
+    {
+        bloomSlot_ = program->BloomSlot();
+        context_->PSGetShaderResources(bloomSlot_, 1, &previousBloom_);
+        context_->PSSetShaderResources(bloomSlot_, 1, &glow);
+    }
 }
 
 ScopedLocalToneMappingDraw::~ScopedLocalToneMappingDraw() noexcept
@@ -521,6 +561,7 @@ ScopedLocalToneMappingDraw::~ScopedLocalToneMappingDraw() noexcept
     context_->PSSetShaderResources(
         kSceneLightSlot, static_cast<UINT>(previousViews_.size()), previousViews_.data());
     context_->PSSetSamplers(kLocalToneMappingSamplerSlot, 1, &previousSampler_);
+    if (previousBloom_) context_->PSSetShaderResources(bloomSlot_, 1, previousBloom_.GetAddressOf());
     for (auto* view : previousViews_)
         if (view != nullptr) view->Release();
     if (previousSampler_ != nullptr) previousSampler_->Release();

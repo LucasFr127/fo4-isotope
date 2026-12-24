@@ -1459,6 +1459,15 @@
       "targets": ["scene-color", "motion-vectors"],
       "role": "sky-gradient",
       "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-22, byte-identical to 1.10.163's. No capture on this runtime draws it."
+    },
+    {
+      "name": "bloom-bright-pass",
+      "stage": "pixel",
+      "dxbcHash": "611c54f4-5f8750c4-3a1503ca-2ba89e02",
+      "signal": "linear-scene-rgb",
+      "targets": ["bloom"],
+      "role": "bloom-threshold-and-vertical-blur",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24, byte-identical to 1.10.163's. No capture on this runtime was checked for it."
     }
   ],
   "nativeUiResources": {

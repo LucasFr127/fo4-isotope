@@ -946,6 +946,14 @@ void CheckSdrReplacements(Device& device)
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::gameDof) == original);
     g_activeSettings.distanceBlurStrengthPercent = 50.0;
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::gameDof) == g_replacements.gameDepthOfField.Get());
+    // Bloom's bright pass is replaced only while Soft Glow spreads the bloom.
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == original);
+    g_activeSettings.softGlowPercent = 30.0;
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == g_replacements.bloomBright.Get());
+    g_activeSettings.bloomStrengthPercent = 0.0;
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == original);
+    g_activeSettings.softGlowPercent = 0.0;
+    g_activeSettings.bloomStrengthPercent = 100.0;
     g_activeSettings.exposureEv = 1.0;
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::skyDome) == g_replacements.skyDome.Get());
     fixture.CheckDitheredSceneDraw(g_replacements.skyDome.Get());
