@@ -40,6 +40,10 @@ private:
     ID3D11DeviceContext* context_{};
 };
 
+// Owned work runs on the active immediate context, outside query scopes and command-list
+// replay, without a predicate. The caller has checked Present's thread.
+[[nodiscard]] bool OwnedWorkSafe(ID3D11DeviceContext* context, const DrawObservation& record) noexcept;
+
 // Marks the current thread as inside the captured lower Present. Overlays
 // detouring DXGI Present draw there on the game's context; that work is
 // foreign and is never observed, replaced or redirected.

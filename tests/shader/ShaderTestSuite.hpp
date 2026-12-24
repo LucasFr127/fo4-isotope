@@ -140,6 +140,8 @@ void VerifySkyDome(Device& device);
 void VerifySceneLight(Device& device);
 // Bloom's bright pass and the levels Soft Glow spreads it over (SoftGlowTests.cpp).
 void VerifySoftGlow(Device& device);
+// Neon tubes shaded round in a hooked context (NeonTubeTests.cpp).
+void VerifyNeonTubes(Device& device);
 // Halation's passes and the tone maps with its light (HalationTests.cpp).
 void VerifyHalation(Device& device);
 void VerifyFilmGrain(Device& device);

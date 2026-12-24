@@ -77,19 +77,6 @@ constexpr ToneMapProgram kToneMapPrograms[]{
     return owned ? program : nullptr;
 }
 
-// Owned work runs on the active immediate context, outside query scopes and command-list
-// replay, without a predicate. The caller has checked Present's thread.
-[[nodiscard]] bool OwnedWorkSafe(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
-{
-    const std::array safe{context == g_rendererDevice.activeContext, record.immediate,
-        g_rendererDevice.activeContext1 != nullptr, record.computeQueries.CanDispatch()};
-    if (!AllOf(safe)) return false;
-    ComPtr<ID3D11Predicate> predicate;
-    BOOL value{};
-    context->GetPredication(&predicate, &value);
-    return !predicate;
-}
-
 // The single-sample 2D texture behind a view of its first mip.
 [[nodiscard]] bool ViewTexture(ID3D11ShaderResourceView* view, D3D11_TEXTURE2D_DESC& description) noexcept
 {

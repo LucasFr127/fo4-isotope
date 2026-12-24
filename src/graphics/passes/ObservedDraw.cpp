@@ -15,6 +15,7 @@
 #include "ArmorCompositionPass.hpp"
 #include "AffineGradePass.hpp"
 #include "LocalToneMappingPass.hpp"
+#include "NeonTubePass.hpp"
 #include "SceneLightPass.hpp"
 #include "../resources/SceneResources.hpp"
 #include "../resources/PresentationResources.hpp"
@@ -23,6 +24,7 @@
 #include "../resources/DeveloperExposureResources.hpp"
 #include "../resources/FilmGrainResources.hpp"
 #include "../resources/HdrResourcePolicy.hpp"
+#include "../resources/NeonTubeResources.hpp"
 #include "../RendererLifetime.hpp"
 #include "../HostedPresentation.hpp"
 #include "../GraphicsDiagnostics.hpp"
@@ -1061,6 +1063,13 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
     return context != g_rendererDevice.activeContext || OrdinaryDraw(record, draw.indexedTriangle);
 }
 
+void DrawWithoutObservation(
+    const DrawObservation& record, ID3D11DeviceContext* context, const DrawInvocation& draw) noexcept
+{
+    if (g_neonTubesActive.load(std::memory_order_acquire)) DrawNeonTube(context, record, draw);
+    else draw();
+}
+
 void ExecuteObservedDraw(
     DrawObservation& record,
     ID3D11DeviceContext* context,
@@ -1068,7 +1077,7 @@ void ExecuteObservedDraw(
 {
     if (DrawNeedsNoObservation(record, context, draw))
     {
-        draw();
+        DrawWithoutObservation(record, context, draw);
         return;
     }
     ObserveSceneSurfaces(context, draw.indexedTriangle);

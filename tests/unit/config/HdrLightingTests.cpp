@@ -7,6 +7,7 @@
 
 #include "FO4Isotope/config/HdrSettings.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <format>
@@ -38,6 +39,7 @@ constexpr std::array kLightingNumbers{
     LightingNumber{"LightContrast", &LightingSettings::lightContrastPercent, {-50.0, 100.0}, {-50.0, 100.0}, 0.0},
     LightingNumber{"PipBoyBrightness", &LightingSettings::pipBoyBrightnessPercent, {25.0, 400.0}, {25.0, 100.0}},
     LightingNumber{"LightEffectsBrightness", &LightingSettings::lightEffectsPercent, {0.0, 400.0}, {0.0, 400.0}},
+    LightingNumber{"NeonRoundness", &LightingSettings::neonRoundnessPercent, {0.0, 100.0}, {0.0, 100.0}, 0.0},
     LightingNumber{"CharacterLight", &LightingSettings::characterLightPercent, {0.0, 200.0}, {0.0, 200.0}}};
 
 [[nodiscard]] LightingSettings Parsed(const PluginConfigurationResult& result, bool sdr)
@@ -89,10 +91,12 @@ void CheckSdrNeutrality()
     for (const auto& number : kLightingNumbers)
     {
         auto changed = neutral;
-        changed.lighting.*number.value = number.sdr.minimum;
-        const bool drawnByGame = number.value == &LightingSettings::lightEffectsPercent ||
-            number.value == &LightingSettings::characterLightPercent;
-        FO4HDR_CHECK(SdrSceneControlsNeutral(changed) == drawnByGame);
+        changed.lighting.*number.value =
+            number.neutral == number.sdr.minimum ? number.sdr.maximum : number.sdr.minimum;
+        const std::array outsideToneMap{&LightingSettings::lightEffectsPercent,
+            &LightingSettings::neonRoundnessPercent, &LightingSettings::characterLightPercent};
+        FO4HDR_CHECK(SdrSceneControlsNeutral(changed) ==
+            (std::ranges::find(outsideToneMap, number.value) != outsideToneMap.end()));
     }
 }
 

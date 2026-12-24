@@ -44,6 +44,8 @@ std::array<ShaderRecord, kMaximumShaders> g_shaders{};
 std::atomic<std::size_t> g_shaderCount{};
 std::array<std::atomic<ID3D11PixelShader*>, kMaximumObjects> g_lateGameUiShaders{};
 std::array<std::atomic<ID3D11PixelShader*>, kMaximumObjects> g_lateGameUiBackdropShaders{};
+std::array<std::array<std::atomic<ID3D11PixelShader*>, kMaximumObjects>,
+    std::tuple_size_v<decltype(RuntimeProfile::neonTubeShaderHashes)>> g_neonTubeShaders{};
 std::atomic_flag g_shaderLock = ATOMIC_FLAG_INIT;
 thread_local NativeImageSpacePass g_imageSpacePass{};
 
@@ -155,7 +157,7 @@ enum class LateGameUiShaderKind { composite, backdrop };
 }
 
 template <std::size_t Count>
-[[nodiscard]] bool ContainsLateGameUiShader(
+[[nodiscard]] bool ContainsShader(
     const std::array<std::atomic<ID3D11PixelShader*>, Count>& registry,
     ID3D11PixelShader* shader) noexcept
 {
@@ -167,14 +169,33 @@ template <std::size_t Count>
     ID3D11PixelShader* shader) noexcept
 {
     if (shader == nullptr) return false;
-    return ContainsLateGameUiShader(g_lateGameUiShaders, shader);
+    return ContainsShader(g_lateGameUiShaders, shader);
 }
 
 [[nodiscard]] bool IsLateGameUiBackdropShader(
     ID3D11PixelShader* shader) noexcept
 {
     if (shader == nullptr) return false;
-    return ContainsLateGameUiShader(g_lateGameUiBackdropShaders, shader);
+    return ContainsShader(g_lateGameUiBackdropShaders, shader);
+}
+
+std::optional<std::size_t> FindNeonTubeShader(ID3D11PixelShader* shader) noexcept
+{
+    if (shader == nullptr) return std::nullopt;
+    for (std::size_t index = 0; index < g_neonTubeShaders.size(); ++index)
+        if (ContainsShader(g_neonTubeShaders[index], shader)) return index;
+    return std::nullopt;
+}
+
+// Which neon tube shader the running game's manifest calls this bytecode.
+[[nodiscard]] std::optional<std::size_t> MatchNeonTubeBytecode(
+    const void* bytecode, std::size_t bytecodeLength) noexcept
+{
+    const auto* profile = ActiveRuntimeProfile();
+    if (!profile) return std::nullopt;
+    for (std::size_t index = 0; index < profile->neonTubeShaderHashes.size(); ++index)
+        if (MatchesDxbcHash(bytecode, bytecodeLength, profile->neonTubeShaderHashes[index])) return index;
+    return std::nullopt;
 }
 
 [[nodiscard]] bool IsNativeSceneCompositeShader(ID3D11PixelShader* shader) noexcept
@@ -225,7 +246,7 @@ void RegisterShader(
 }
 
 template <std::size_t Count>
-void RegisterLateGameUiShader(
+void RegisterRoleShader(
     std::array<std::atomic<ID3D11PixelShader*>, Count>& registry,
     ID3D11PixelShader* shader) noexcept
 {
@@ -236,7 +257,7 @@ void RegisterLateGameUiShader(
         RecordFailure(GraphicsObservationFailure::registryBusy);
         return;
     }
-    if (ContainsLateGameUiShader(registry, shader)) return;
+    if (ContainsShader(registry, shader)) return;
     for (auto& entry : registry)
     {
         auto* expected = static_cast<ID3D11PixelShader*>(nullptr);
@@ -263,6 +284,8 @@ void ResetShaderRegistry() noexcept
         entry.store(nullptr, std::memory_order_release);
     for (auto& entry : g_lateGameUiBackdropShaders)
         entry.store(nullptr, std::memory_order_release);
+    for (auto& objects : g_neonTubeShaders)
+        for (auto& entry : objects) entry.store(nullptr, std::memory_order_release);
 }
 
 bool CreatedShaderIdentity::PipboyHashMismatch(PipboyScreenShader role,
@@ -304,6 +327,7 @@ void CreatedShaderIdentity::Observe(const void* bytecode, std::size_t length, bo
     const auto* profile = ActiveRuntimeProfile();
     nativeSceneComposite = profile && profile->hasNativeSceneComposite && MatchesDxbcHash(
         bytecode, length, profile->nativeSceneCompositeHash);
+    neonTube = MatchNeonTubeBytecode(bytecode, length);
     const auto crc32 = ComputeRenoDxShaderCrc32(
         std::span<const std::byte>(static_cast<const std::byte*>(bytecode), length));
     descriptor = FindRenoDxFallout4Shader(crc32);
@@ -346,9 +370,10 @@ void CreatedShaderIdentity::Register(HRESULT result, ID3D11PixelShader** shader)
     if (descriptor != nullptr)
         RegisterShader(*shader, descriptor->pass);
     if (lateGameUiComposite)
-        RegisterLateGameUiShader(g_lateGameUiShaders, *shader);
+        RegisterRoleShader(g_lateGameUiShaders, *shader);
     if (lateGameUiBackdrop)
-        RegisterLateGameUiShader(g_lateGameUiBackdropShaders, *shader);
+        RegisterRoleShader(g_lateGameUiBackdropShaders, *shader);
+    if (neonTube) RegisterRoleShader(g_neonTubeShaders[*neonTube], *shader);
 }
 
 }  // namespace fo4hdr

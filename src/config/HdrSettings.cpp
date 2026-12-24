@@ -1033,6 +1033,7 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
         InRange(lighting.highlightStrengthPercent, 0.0, kMaximumHighlightStrengthPercent),
         InRange(lighting.lightContrastPercent, kMinimumLightContrastPercent, kMaximumLightContrastPercent),
         InRange(lighting.lightEffectsPercent, 0.0, kMaximumLightEffectsPercent),
+        InRange(lighting.neonRoundnessPercent, 0.0, 100.0),
         InRange(lighting.characterLightPercent, 0.0, kMaximumCharacterLightPercent),
         InRange(lighting.pipBoyBrightnessPercent, kMinimumPipBoyBrightnessPercent,
             sdrProfile ? kMaximumSdrPipBoyBrightnessPercent : kMaximumPipBoyBrightnessPercent)};
@@ -1118,10 +1119,11 @@ HdrSettings DefaultSdrSettings() noexcept
 
 namespace {
 
-// Whether the tone map has nothing to change for the Lighting page; the game's own drawing applies the rest.
+// Whether the tone map has nothing to change for the Lighting page; the rest applies as the game draws.
 [[nodiscard]] bool ToneMapLightingNeutral(LightingSettings lighting) noexcept
 {
     lighting.lightEffectsPercent = LightingSettings{}.lightEffectsPercent;
+    lighting.neonRoundnessPercent = LightingSettings{}.neonRoundnessPercent;
     lighting.characterLightPercent = LightingSettings{}.characterLightPercent;
     return lighting == LightingSettings{};
 }

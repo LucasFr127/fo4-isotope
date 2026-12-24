@@ -16,6 +16,7 @@
 #include <d3d11.h>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace fo4hdr {
 
@@ -37,6 +38,8 @@ struct BoundShaderIdentity
 [[nodiscard]] bool IsLateGameUiShader(ID3D11PixelShader* shader) noexcept;
 [[nodiscard]] bool IsLateGameUiBackdropShader(ID3D11PixelShader* shader) noexcept;
 [[nodiscard]] bool IsNativeSceneCompositeShader(ID3D11PixelShader* shader) noexcept;
+// Which of the game's neon tube shaders this is, in the order of RuntimeProfile::neonTubeShaderHashes.
+[[nodiscard]] std::optional<std::size_t> FindNeonTubeShader(ID3D11PixelShader* shader) noexcept;
 void ResetShaderRegistry() noexcept;
 
 struct CreatedShaderIdentity
@@ -45,6 +48,7 @@ struct CreatedShaderIdentity
     bool lateGameUiComposite{};
     bool lateGameUiBackdrop{};
     bool nativeSceneComposite{};
+    std::optional<std::size_t> neonTube;
     PipboyScreenShader pipboyRole{};
     std::uint32_t diagnosticCrc{};
 

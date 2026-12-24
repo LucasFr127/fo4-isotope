@@ -71,6 +71,8 @@ void TestCompiledRuntimeProvenance()
         FO4HDR_CHECK(profile->manifestShaderHashes ==
             FindRuntimeProfile(RuntimeFamily::og)->manifestShaderHashes);
         FO4HDR_CHECK(profile->manifestShaderHashes[0] != profile->manifestShaderHashes[1]);
+        FO4HDR_CHECK(profile->neonTubeShaderHashes ==
+            FindRuntimeProfile(RuntimeFamily::og)->neonTubeShaderHashes);
         // Both registration sections name the same registrar and initializer.
         if (profile->nativeUi && profile->lightingTargets)
         {

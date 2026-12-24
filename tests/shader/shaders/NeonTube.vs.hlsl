@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
+// Quadrilaterals with the outputs of the game's untextured effect vertex shaders, and a stand-in for the
+// game's own pixel shader.
+
+cbuffer NeonShapes : register(b2)
+{
+    // xy is the picture's size in pixels, z the fog's share.
+    float4 Picture;
+    float4 VertexColor;
+    // Each in reading order: xy in pixels, z the depth, w the view depth.
+    float4 Corners[16];
+};
+
+static const uint kQuad[6] = {0u, 1u, 2u, 2u, 1u, 3u};
+
+float4 Place(uint vertexId)
+{
+    const float4 corner = Corners[4u * (vertexId / 6u) + kQuad[vertexId % 6u]];
+    const float2 clip = float2(2.0f * corner.x / Picture.x - 1.0f, 1.0f - 2.0f * corner.y / Picture.y);
+    return float4(clip, corner.z, 1.0f) * corner.w;
+}
+
+struct NeonVertex
+{
+    float4 position : SV_POSITION0;
+    float4 texcoord : TEXCOORD0;
+    float4 fog : COLOR1;
+};
+
+NeonVertex main(uint vertexId : SV_VertexID)
+{
+    NeonVertex output;
+    output.position = Place(vertexId);
+    output.texcoord = 0.5f;
+    output.fog = float4(0.0f, 0.0f, 0.0f, Picture.z);
+    return output;
+}
+
+struct NeonColorVertex
+{
+    float4 position : SV_POSITION0;
+    float4 texcoord : TEXCOORD0;
+    float4 color : COLOR0;
+    float4 fog : COLOR1;
+};
+
+NeonColorVertex mainVertexColor(uint vertexId : SV_VertexID)
+{
+    NeonColorVertex output;
+    output.position = Place(vertexId);
+    output.texcoord = 0.5f;
+    output.color = VertexColor;
+    output.fog = float4(0.0f, 0.0f, 0.0f, Picture.z);
+    return output;
+}
+
+// Green, which no test's neon is.
+float4 mainStandIn() : SV_Target0
+{
+    return float4(0.0f, 8.0f, 0.0f, 1.0f);
+}

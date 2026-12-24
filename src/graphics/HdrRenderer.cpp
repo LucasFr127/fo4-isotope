@@ -35,6 +35,7 @@
 #include "resources/ReplacementShaders.hpp"
 #include "resources/DeveloperExposureResources.hpp"
 #include "resources/LocalToneMappingResources.hpp"
+#include "resources/NeonTubeResources.hpp"
 #include "resources/SceneLightResources.hpp"
 #include "resources/SoftGlowResources.hpp"
 #include "resources/ArmorCompositionResources.hpp"
@@ -140,6 +141,7 @@ void ResetResources(bool retainColorControl, bool retainPresentationBuffer) noex
     ResetLocalToneMappingResources();
     ResetSceneLightResources();
     ResetSoftGlowResources();
+    ResetNeonTubeResources();
     ResetFilmGrainResources();
     g_presentation.presentationRedirectedThisFrame = false;
     ResetArmorCompositionResources();

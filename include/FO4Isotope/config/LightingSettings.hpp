@@ -33,6 +33,8 @@ struct LightingSettings
     // Effects that give light, such as neon, lasers and sparks, as the game draws them, so that its bloom
     // and its exposure follow.
     double lightEffectsPercent{100.0};
+    // How far neon tubes are shaded like lit glass, bright along the middle, instead of in one flat color.
+    double neonRoundnessPercent{};
     // The outline light the game puts on actors.
     double characterLightPercent{100.0};
     bool operator==(const LightingSettings&) const = default;

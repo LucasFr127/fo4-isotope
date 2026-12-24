@@ -17,6 +17,7 @@
 #include "resources/ReplacementShaders.hpp"
 #include "resources/DeveloperExposureResources.hpp"
 #include "resources/LocalToneMappingResources.hpp"
+#include "resources/NeonTubeResources.hpp"
 #include "resources/SceneLightResources.hpp"
 #include "resources/SoftGlowResources.hpp"
 #include "resources/ArmorCompositionResources.hpp"
@@ -1077,6 +1078,7 @@ struct PresentFrame
                 {g_presentation.width, g_presentation.height}, g_frame);
             CommitSceneLightAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             CommitSoftGlowAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
+            CommitNeonTubesAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             PublishGameLightGains(g_activeSettings);
             CommitFilmGrainAtEndPresent(g_rendererDevice.activeDevice, g_rendererDevice.activeContext);
             CommitDeveloperExposureAtEndPresent(g_rendererDevice.activeDevice,

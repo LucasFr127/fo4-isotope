@@ -99,7 +99,12 @@ $replacedShaders = @(
     @{ Name = "sky-dome-textured"; Signal = "linear-scene-rgb-with-8x8-dither"; Role = "sky-gradient" }
     @{ Name = "bloom-bright-pass"; Signal = "linear-scene-rgb"; Role = "bloom-threshold-and-vertical-blur" }
 )
-$replacedShaderHashRows = foreach ($expected in $replacedShaders) {
+# In the order of NeonTubeResources::programs.
+$neonTubeShaders = @(
+    @{ Name = "untextured-effect-light"; Signal = "linear-scene-rgb"; Role = "neon-tube" }
+    @{ Name = "untextured-effect-light-vertex-color"; Signal = "linear-scene-rgb"; Role = "neon-tube" }
+)
+$manifestShaderHashRows = foreach ($expected in $replacedShaders + $neonTubeShaders) {
     $shaders = @($manifest.shaders | Where-Object { [string]$_.name -eq $expected.Name })
     if ($shaders.Count -ne 1 -or $shaders[0].stage -ne "pixel" -or
         $shaders[0].signal -ne $expected.Signal -or $shaders[0].role -ne $expected.Role -or
@@ -522,7 +527,10 @@ $lines = @(
     "    $($lateGameUiBackdropHashWords -join ', ')",
     "}};",
     "inline constexpr std::array<std::array<std::uint32_t, 4>, $($replacedShaders.Count)> kManifestShaderDxbcHashes{{",
-    ($replacedShaderHashRows -join ",`n"),
+    (($manifestShaderHashRows | Select-Object -First $replacedShaders.Count) -join ",`n"),
+    "}};",
+    "inline constexpr std::array<std::array<std::uint32_t, 4>, $($neonTubeShaders.Count)> kNeonTubeShaderDxbcHashes{{",
+    (($manifestShaderHashRows | Select-Object -Last $neonTubeShaders.Count) -join ",`n"),
     "}};",
     ($imageSpaceDiagnosticLines -join "`n"),
     "",
@@ -541,6 +549,7 @@ $lines = @(
     '    .lateGameUiCompositeHash = kLateGameUiCompositeDxbcHash,',
     '    .lateGameUiBackdropHash = kLateGameUiBackdropDxbcHash,',
     '    .manifestShaderHashes = kManifestShaderDxbcHashes,',
+    '    .neonTubeShaderHashes = kNeonTubeShaderDxbcHashes,',
     "    .nativeUi = $nativeUiProfile,",
     "    .lightingTargets = $lightingProfile,",
     "    .effectMaterial = $effectProfile,",

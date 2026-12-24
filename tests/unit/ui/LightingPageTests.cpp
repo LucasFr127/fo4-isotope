@@ -24,6 +24,7 @@ struct LightingRow
 constexpr std::array kLightingRows{
     LightingRow{"lamp-brightness", &LightingSettings::lampBrightnessPercent, 400.0, 400.0},
     LightingRow{"light-effects-brightness", &LightingSettings::lightEffectsPercent, 400.0, 400.0},
+    LightingRow{"neon-roundness", &LightingSettings::neonRoundnessPercent, 100.0, 100.0},
     LightingRow{"light-contrast", &LightingSettings::lightContrastPercent, 100.0, 100.0},
     LightingRow{"highlight-strength", &LightingSettings::highlightStrengthPercent, 400.0, 400.0},
     LightingRow{"character-light", &LightingSettings::characterLightPercent, 200.0, 200.0},
@@ -40,7 +41,7 @@ void TestLightingPage()
         TestPage page(BuildLightingPage, sdr);
         FO4HDR_CHECK((page.GroupIds() == Ids{"scene-light", "pip-boy"}));
         FO4HDR_CHECK((page.RowIds("scene-light") == Ids{"lamp-brightness", "light-effects-brightness",
-            "light-contrast", "highlight-strength", "character-light"}));
+            "neon-roundness", "light-contrast", "highlight-strength", "character-light"}));
         FO4HDR_CHECK((page.RowIds("pip-boy") == Ids{"pip-boy-brightness"}));
         for (const auto& row : kLightingRows)
         {

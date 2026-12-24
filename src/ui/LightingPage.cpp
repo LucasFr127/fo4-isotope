@@ -32,6 +32,10 @@ constexpr std::array kSceneLightControls{
         "around them. 100% is the game's own."},
         &LightingSettings::lightEffectsPercent,
         {0.0, kMaximumLightEffectsPercent, "%.0f%%", 1.0, Publish::whileDragging}},
+    LightingControl{{"neon-roundness", "Neon Roundness",
+        "Shades neon tubes like lit glass, bright along the middle and deeper at the edges, instead of in one "
+        "flat color. Their light as a whole stays the same."},
+        &LightingSettings::neonRoundnessPercent, {0.0, 100.0, "%.0f%%", 1.0, Publish::whileDragging}},
     LightingControl{{"light-contrast", "Light Contrast",
         "Makes bright light brighter and dim light dimmer, while surfaces keep their own color and "
         "contrast. Negative values even the light out."},

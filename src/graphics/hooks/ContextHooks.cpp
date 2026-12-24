@@ -87,6 +87,17 @@ ScopedPresentationContext::~ScopedPresentationContext() noexcept
     if (context_) ownedPresentationContext = nullptr;
 }
 
+bool OwnedWorkSafe(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
+{
+    const std::array safe{context == g_rendererDevice.activeContext, record.immediate,
+        g_rendererDevice.activeContext1 != nullptr, record.computeQueries.CanDispatch()};
+    if (std::ranges::find(safe, false) != safe.end()) return false;
+    ComPtr<ID3D11Predicate> predicate;
+    BOOL value{};
+    context->GetPredication(&predicate, &value);
+    return !predicate;
+}
+
 ULONG STDMETHODCALLTYPE HookContextRelease(
     ID3D11DeviceContext* context) noexcept
 {
