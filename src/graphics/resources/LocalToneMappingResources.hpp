@@ -165,6 +165,9 @@ inline constexpr unsigned kSceneLightSlot = 8;
 inline constexpr unsigned kLocalToneMappingSlot = 10;
 inline constexpr unsigned kHalationSlot = 11;
 inline constexpr unsigned kToneMapStageSlots = 8;
+// Beside them the light and the highlights of the game's lamp pass, null in a frame without it.
+inline constexpr unsigned kTiledLightSlot = 18;
+inline constexpr unsigned kTiledLightSlots = 2;
 inline constexpr unsigned kLocalToneMappingSamplerSlot = 4;
 static_assert(kLocalToneMappingSlot == kSceneLightSlot + 2U && kHalationSlot == kLocalToneMappingSlot + 1U);
 

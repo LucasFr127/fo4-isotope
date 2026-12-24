@@ -24,6 +24,7 @@
 #include "../ShaderRegistry.hpp"
 #include "../passes/ArmorCompositionPass.hpp"
 #include "../passes/ObservedDraw.hpp"
+#include "../passes/SceneLightPass.hpp"
 #include "../resources/ArmorCompositionResources.hpp"
 #include "../resources/PresentationResources.hpp"
 #include "../resources/ReplacementShaders.hpp"
@@ -710,6 +711,7 @@ void ForwardComputeCall(ID3D11DeviceContext* context, Arguments... arguments) no
         return ForwardUnrecordedCall<ContextNext<NextMember>>(HookAt(Slot, Hook),
             context, arguments...);
     ObserveComputeWrites(context);
+    if (ObserveGameContext(context)) ObserveTiledLight(context);
     try { InvokeCapturedNext(record->*NextMember, context, arguments...); }
     catch (...) { RecordAbiException(); }
 }

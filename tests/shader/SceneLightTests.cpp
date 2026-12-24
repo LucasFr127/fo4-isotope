@@ -71,6 +71,8 @@ struct SurfaceBinding
     bool found{true};
     // Whether the game drew its fog apart from its composites.
     bool fogApart{};
+    // The share of the light and highlights that the game's lamp pass wrote.
+    float tiledShare{};
     // Auto White Balance's gains.
     Color balance{1.0F, 1.0F, 1.0F};
 };
@@ -124,7 +126,7 @@ public:
         ComPtr<ID3D11ShaderResourceView> light;
         if (state.surfaces) light = CreateSurfaces(*state.surfaces, surfaces);
         const auto& scene = state.surfaces ? surfaces.back() : scene_;
-        std::array<ID3D11ShaderResourceView*, kSceneLightSlot + kToneMapStageSlots> resources{
+        std::array<ID3D11ShaderResourceView*, kTiledLightSlot + kTiledLightSlots> resources{
             bloom_.srv.Get(), scene.srv.Get(), exposure_.srv.Get(), tag.srv.Get()};
         if (program.newLayout) std::swap(resources[0], resources[1]);
         if (light)
@@ -132,6 +134,9 @@ public:
             resources[kSceneLightSlot] = light.Get();
             resources[kSceneLightSlot + 1U] = surfaces[static_cast<std::size_t>(SceneSurface::depth)].srv.Get();
             for (std::size_t slot = 0; slot < 4U; ++slot) resources[12U + slot] = surfaces[slot].srv.Get();
+            for (std::size_t slot = 0; slot < kTiledLightSlots; ++slot)
+                resources[kTiledLightSlot + slot] =
+                    surfaces[static_cast<std::size_t>(SceneSurface::tiledDiffuse) + slot].srv.Get();
         }
         const std::array samplers{sampler_.Get(), sampler_.Get(), sampler_.Get(), sampler_.Get()};
         const D3D11_VIEWPORT viewport{0.0F, 0.0F, static_cast<float>(kPixels), 1.0F, 0.0F, 1.0F};
@@ -179,13 +184,21 @@ private:
         const SurfaceBinding& binding, std::array<Texture, kSceneSurfaceCount + 1>& textures)
     {
         const auto scale = binding.scale;
+        const float tiled = binding.tiledShare;
+        const auto times = [](const Color& color, float share) {
+            return Color{color[0] * share, color[1] * share, color[2] * share};
+        };
+        const auto light = [times](float share) {
+            return [times, share](const LitPixel& pixel) { return times(pixel.light, share / 3.0F); };
+        };
+        const auto highlights = [times](float share) {
+            return [times, share](const LitPixel& pixel) { return times(pixel.highlights, share); };
+        };
         textures = {Surface(binding, scale, [](const LitPixel& pixel) { return pixel.albedo; }),
-            Surface(binding, scale, [](const LitPixel& pixel) {
-                return Color{pixel.light[0] / 3.0F, pixel.light[1] / 3.0F, pixel.light[2] / 3.0F};
-            }),
-            Surface(binding, scale, [](const LitPixel& pixel) { return pixel.highlights; }),
+            Surface(binding, scale, light(1.0F - tiled)), Surface(binding, scale, highlights(1.0F - tiled)),
             Surface(binding, scale, [](const LitPixel& pixel) { return pixel.emitted; }),
             Surface(binding, scale, [](const LitPixel& pixel) { return Color{pixel.depth, pixel.depth, pixel.depth}; }),
+            Surface(binding, scale, light(tiled)), Surface(binding, scale, highlights(tiled)),
             Surface(binding, 1U, [](const LitPixel& pixel) { return pixel.scene; })};
         const auto texelsPerPixel = static_cast<float>(scale);
         const MeasuredValues values{
@@ -449,6 +462,11 @@ void VerifyLightControls(Device& device)
     {
         for (const auto& controls : kControls) CheckLightControls(row, program, controls, 1U);
         CheckLightControls(row, program, kControls.back(), 3U);
+        // The light of the game's lamp pass counts like the rest.
+        auto state = Controlled(kLitRow, kControls.back());
+        const auto whole = row.Draw(program, state);
+        state.surfaces->tiledShare = 0.75F;
+        FO4HDR_WARP_CHECK(Difference(row.Draw(program, state), whole) <= 1.0e-5);
     }
 }
 
@@ -704,13 +722,16 @@ public:
         CheckHresult(gpu.CreateBuffer(&staging, nullptr, &staging_), "Create the light meter's readback");
     }
 
-    [[nodiscard]] MeasuredValues Measure(const Texture& diffuse, const SceneLightConstants& constants)
+    // tiled: the light of the game's lamp pass, in a frame with one.
+    [[nodiscard]] MeasuredValues Measure(
+        const Texture& diffuse, const SceneLightConstants& constants, const Texture& tiled = {})
     {
         auto& context = *device_.context.Get();
         const auto buffer = CreateConstantBuffer(*device_.device.Get(), constants);
         context.CSSetShader(shader_.Get(), nullptr, 0);
         context.CSSetConstantBuffers(0, 1, buffer.GetAddressOf());
-        context.CSSetShaderResources(0, 1, diffuse.srv.GetAddressOf());
+        const std::array inputs{diffuse.srv.Get(), tiled.srv.Get()};
+        context.CSSetShaderResources(0, static_cast<UINT>(inputs.size()), inputs.data());
         context.CSSetUnorderedAccessViews(0, 1, output_.GetAddressOf(), nullptr);
         context.Dispatch(1, 1, 1);
         context.ClearState();
@@ -802,6 +823,10 @@ void VerifySceneLightMeasure(Device& device)
     FO4HDR_WARP_CHECK(std::abs(meter.Measure(dark, quarter)[0].red - second.red) <= 1.0e-6F);
     LightMeter unlit(device);
     FO4HDR_WARP_CHECK(std::abs(unlit.Measure(dark, fresh)[0].red - std::log2(0.18F)) <= 1.0e-5F);
+    const auto quarterOf = LightImage(device, [](UINT x, UINT y) { return 0.25F * MixedLight(x, y); });
+    const auto restOf = LightImage(device, [](UINT x, UINT y) { return 0.75F * MixedLight(x, y); });
+    LightMeter tiled(device);
+    FO4HDR_WARP_CHECK(std::abs(tiled.Measure(quarterOf, fresh, restOf)[0].red - MeanMixedLight()) <= 1.0e-3);
     const auto wide = unlit.Measure(dark, {.region = {64U, 32U}});
     FO4HDR_WARP_CHECK(wide[1].alpha == 1.0F / 64.0F && wide[2].alpha == 1.0F / 32.0F);
 }

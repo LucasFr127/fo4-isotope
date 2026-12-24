@@ -513,7 +513,13 @@ void SetSceneLightStatus(bool found) noexcept
     return drawn && ReadBloom(context, program, input) ? RunSoftGlow(context, input) : nullptr;
 }
 
-using StageViews = std::array<ID3D11ShaderResourceView*, kToneMapStageSlots>;
+using StageViews = std::array<ID3D11ShaderResourceView*, kToneMapStageSlots + kTiledLightSlots>;
+
+void BindStageViews(ID3D11DeviceContext* context, const StageViews& views) noexcept
+{
+    context->PSSetShaderResources(kSceneLightSlot, kToneMapStageSlots, views.data());
+    context->PSSetShaderResources(kTiledLightSlot, kTiledLightSlots, views.data() + kToneMapStageSlots);
+}
 
 // The views in slot order, null for each stage that did not run.
 [[nodiscard]] StageViews ViewsFor(const Stages& ran, bool sceneLight) noexcept
@@ -525,7 +531,8 @@ using StageViews = std::array<ID3D11ShaderResourceView*, kToneMapStageSlots>;
     return {sceneLight ? g_sceneLight.srv.Get() : nullptr, surface(SceneSurface::depth),
         ran.fusion ? resources.coefficients.srv.Get() : nullptr,
         ran.halation ? resources.halation.light.srv.Get() : nullptr, surface(SceneSurface::albedo),
-        surface(SceneSurface::diffuse), surface(SceneSurface::specular), surface(SceneSurface::emissive)};
+        surface(SceneSurface::diffuse), surface(SceneSurface::specular), surface(SceneSurface::emissive),
+        surface(SceneSurface::tiledDiffuse), surface(SceneSurface::tiledSpecular)};
 }
 } // namespace
 
@@ -536,16 +543,15 @@ ScopedLocalToneMappingDraw::ScopedLocalToneMappingDraw(
     const auto* program = BoundToneMap(context, record.currentPass);
     if (program == nullptr) return;
     context_ = context;
-    context_->PSGetShaderResources(
-        kSceneLightSlot, static_cast<UINT>(previousViews_.size()), previousViews_.data());
+    context_->PSGetShaderResources(kSceneLightSlot, kToneMapStageSlots, previousViews_.data());
+    context_->PSGetShaderResources(kTiledLightSlot, kTiledLightSlots, previousViews_.data() + kToneMapStageSlots);
     context_->PSGetSamplers(kLocalToneMappingSamplerSlot, 1, &previousSampler_);
     // Our programs read t10 and t11 on every draw, bypass settings included, so a draw a stage
     // does not run for binds nothing there rather than whatever the game left.
     const bool sceneLight = replacementDraws && PrepareSceneLight(context, record);
     const auto ran = replacementDraws ? PrepareToneMap(context, record, *program) : Stages{};
-    const auto views = ViewsFor(ran, sceneLight);
+    BindStageViews(context_, ViewsFor(ran, sceneLight));
     auto* sampler = ran.Any() ? g_localToneMapping.sampler.Get() : nullptr;
-    context_->PSSetShaderResources(kSceneLightSlot, static_cast<UINT>(views.size()), views.data());
     context_->PSSetSamplers(kLocalToneMappingSamplerSlot, 1, &sampler);
     if (auto* glow = replacementDraws ? PrepareSoftGlow(context, record, *program) : nullptr)
     {
@@ -558,8 +564,7 @@ ScopedLocalToneMappingDraw::ScopedLocalToneMappingDraw(
 ScopedLocalToneMappingDraw::~ScopedLocalToneMappingDraw() noexcept
 {
     if (context_ == nullptr) return;
-    context_->PSSetShaderResources(
-        kSceneLightSlot, static_cast<UINT>(previousViews_.size()), previousViews_.data());
+    BindStageViews(context_, previousViews_);
     context_->PSSetSamplers(kLocalToneMappingSamplerSlot, 1, &previousSampler_);
     if (previousBloom_) context_->PSSetShaderResources(bloomSlot_, 1, previousBloom_.GetAddressOf());
     for (auto* view : previousViews_)

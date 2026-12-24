@@ -32,7 +32,7 @@ public:
 
 private:
     ID3D11DeviceContext* context_{};
-    std::array<ID3D11ShaderResourceView*, kToneMapStageSlots> previousViews_{};
+    std::array<ID3D11ShaderResourceView*, kToneMapStageSlots + kTiledLightSlots> previousViews_{};
     // The game's bloom and its slot, while another is bound there.
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> previousBloom_;
     UINT bloomSlot_{};

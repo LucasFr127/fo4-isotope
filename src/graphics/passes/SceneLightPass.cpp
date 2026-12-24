@@ -34,6 +34,8 @@ constexpr UINT kEmissiveSlot = 4;
 constexpr UINT kDiffuseSlot = 5;
 constexpr UINT kSpecularSlot = 6;
 constexpr UINT kDepthSlot = 7;
+constexpr UINT kTiledDiffuseSlot = 11;
+constexpr UINT kTiledSpecularSlot = 12;
 
 // The formats of the light buffers and the scene: the game's own, or FP16 where they are promoted.
 constexpr std::array kLightFormats{DXGI_FORMAT_R11G11B10_FLOAT, DXGI_FORMAT_R16G16B16A16_FLOAT};
@@ -84,6 +86,16 @@ struct Extent
         TextureSize(target.Get()) == size;
 }
 
+// Whether a compute output is a texture in a format of the game's light buffers.
+[[nodiscard]] bool HoldsLight(ID3D11UnorderedAccessView* output) noexcept
+{
+    if (output == nullptr) return false;
+    D3D11_UNORDERED_ACCESS_VIEW_DESC description{};
+    output->GetDesc(&description);
+    return description.ViewDimension == D3D11_UAV_DIMENSION_TEXTURE2D &&
+        std::ranges::find(kLightFormats, description.Format) != kLightFormats.end();
+}
+
 // Whether a draw mixes into the target by its own alpha, as the game's fog does.
 [[nodiscard]] bool BlendsByAlpha(ID3D11DeviceContext* context) noexcept
 {
@@ -107,7 +119,7 @@ struct Extent
     return anchored ? std::array{viewport.Width, viewport.Height} : std::array<float, 2>{};
 }
 
-using BoundViews = std::array<ComPtr<ID3D11ShaderResourceView>, kDepthSlot + 1>;
+using BoundViews = std::array<ComPtr<ID3D11ShaderResourceView>, kTiledSpecularSlot + 1>;
 
 [[nodiscard]] BoundViews PixelViews(ID3D11DeviceContext* context) noexcept
 {
@@ -141,8 +153,29 @@ void Remember(SceneSurface surface, const ComPtr<ID3D11ShaderResourceView>& view
     g_sceneLight.surfaces.views[static_cast<std::size_t>(surface)] = view;
 }
 
+[[nodiscard]] bool Shows(ID3D11ShaderResourceView* view, const ID3D11Resource* texture) noexcept
+{
+    ComPtr<ID3D11Resource> resource;
+    view->GetResource(&resource);
+    return texture != nullptr && resource.Get() == texture;
+}
+
+void RememberTiledLight(const Composite& composite, const BoundViews& views) noexcept
+{
+    const auto& diffuse = views[kTiledDiffuseSlot];
+    const auto& specular = views[kTiledSpecularSlot];
+    const auto& written = g_sceneLight.surfaces.tiledTargets;
+    if (SurfaceSize(diffuse.Get(), kLightFormats) != composite.size ||
+        SurfaceSize(specular.Get(), kLightFormats) != composite.size)
+        return;
+    if (!Shows(diffuse.Get(), written[0]) || !Shows(specular.Get(), written[1])) return;
+    Remember(SceneSurface::tiledDiffuse, diffuse);
+    Remember(SceneSurface::tiledSpecular, specular);
+}
+
 void RememberComposite(const Composite& composite, const BoundViews& views) noexcept
 {
+    RememberTiledLight(composite, views);
     g_sceneLight.surfaces.region = composite.region;
     Remember(SceneSurface::diffuse, views[kDiffuseSlot]);
     Remember(SceneSurface::specular, views[kSpecularSlot]);
@@ -198,7 +231,8 @@ void RememberComposite(const Composite& composite, const BoundViews& views) noex
     auto& surfaces = g_sceneLight.surfaces;
     const auto generation = Generation();
     if (surfaces.frame != g_frame || surfaces.generation != generation)
-        surfaces = {.views = {}, .region = {}, .fogApart = false, .frame = g_frame, .generation = generation};
+        surfaces = {.views = {}, .region = {}, .fogApart = false, .tiledTargets = {}, .frame = g_frame,
+            .generation = generation};
     return true;
 }
 
@@ -228,6 +262,21 @@ void ObserveSceneSurfaces(ID3D11DeviceContext* context, bool indexedTriangle) no
     if (!surfaces.Complete()) RememberComposite(*composite, views);
 }
 
+void ObserveTiledLight(ID3D11DeviceContext* context) noexcept
+{
+    if (!SurfacesWanted()) return;
+    std::array<ComPtr<ID3D11UnorderedAccessView>, 2> outputs;
+    std::array<ID3D11UnorderedAccessView*, 2> bound{};
+    context->CSGetUnorderedAccessViews(0, static_cast<UINT>(bound.size()), bound.data());
+    for (std::size_t slot = 0; slot < bound.size(); ++slot) outputs[slot].Attach(bound[slot]);
+    if (!std::ranges::all_of(outputs, [](const auto& output) { return HoldsLight(output.Get()); })) return;
+    std::ranges::transform(outputs, g_sceneLight.surfaces.tiledTargets.begin(), [](const auto& output) {
+        ComPtr<ID3D11Resource> resource;
+        output->GetResource(&resource);
+        return resource.Get();
+    });
+}
+
 bool MeasureSceneLight(ID3D11DeviceContext* context, const std::array<std::uint32_t, 2>& region) noexcept
 {
     if (!SurfacesWaiting()) return false;
@@ -248,8 +297,9 @@ bool MeasureSceneLight(ID3D11DeviceContext* context, const std::array<std::uint3
     if (!PublishConstants(context, values)) return false;
     context->CSSetConstantBuffers(0, 1, light.constants.GetAddressOf());
     context->CSSetUnorderedAccessViews(0, 1, light.uav.GetAddressOf(), nullptr);
-    auto* diffuse = light.surfaces.View(SceneSurface::diffuse);
-    context->CSSetShaderResources(0, 1, &diffuse);
+    const std::array inputs{
+        light.surfaces.View(SceneSurface::diffuse), light.surfaces.View(SceneSurface::tiledDiffuse)};
+    context->CSSetShaderResources(0, static_cast<UINT>(inputs.size()), inputs.data());
     context->CSSetShader(light.measure.Get(), nullptr, 0);
     context->Dispatch(1, 1, 1);
     light.follows = true;

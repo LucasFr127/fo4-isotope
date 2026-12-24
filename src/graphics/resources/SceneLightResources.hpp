@@ -12,6 +12,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace fo4hdr {
 
@@ -24,12 +25,18 @@ enum class SceneSurface : std::uint8_t
     specular,
     // What surfaces give off themselves. The game never clears it.
     emissive,
-    depth
+    depth,
+    // The light and the highlights of plain lamps where the game lights them together in a compute pass, as
+    // it does with 40 or more in view. The composites add them to the other two.
+    tiledDiffuse,
+    tiledSpecular
 };
-inline constexpr std::size_t kSceneSurfaceCount{static_cast<std::size_t>(SceneSurface::depth) + 1};
+inline constexpr std::size_t kSceneSurfaceCount{static_cast<std::size_t>(SceneSurface::tiledSpecular) + 1};
+// Those that every frame with composites has.
+inline constexpr std::size_t kSteadySurfaceCount{static_cast<std::size_t>(SceneSurface::depth) + 1};
 
-// This frame's surfaces, borrowed from the draws that read them until Present. Nothing writes to them
-// between those draws and the tone map.
+// This frame's surfaces, borrowed from the draws that read them until Present. In captured frames nothing
+// writes to the steady ones between those draws and the tone map; no captured frame has the tiled ones.
 struct SceneSurfaces
 {
     std::array<Microsoft::WRL::ComPtr<ID3D11ShaderResourceView>, kSceneSurfaceCount> views;
@@ -38,6 +45,9 @@ struct SceneSurfaces
     // Whether the game blended its fog over the scene in a draw of its own, as it does with water in view.
     // Otherwise its last composite mixes the fog in.
     bool fogApart{};
+    // The textures the game's lamp pass wrote in this frame, by identity only. An earlier frame's can stay
+    // bound where the composites would read them.
+    std::array<const ID3D11Resource*, 2> tiledTargets{};
     std::uint64_t frame{};
     std::uint64_t generation{};
 
@@ -47,7 +57,8 @@ struct SceneSurfaces
     }
     [[nodiscard]] bool Complete() const noexcept
     {
-        return std::ranges::all_of(views, [](const auto& view) { return view != nullptr; });
+        return std::ranges::all_of(
+            std::span{views}.first<kSteadySurfaceCount>(), [](const auto& view) { return view != nullptr; });
     }
 };
 

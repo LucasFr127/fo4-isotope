@@ -5,6 +5,8 @@
 // that neither a lamp nor a dark corner decides it alone. Auto White Balance takes the mean color of
 // the light, which the paint of a brown street or a blue room cannot mislead.
 Texture2D<float4> Fo4HdrSurfaceDiffuse : register(t0);
+// The light of the game's lamp pass, null in a frame without it.
+Texture2D<float4> Fo4HdrTiledDiffuse : register(t1);
 RWStructuredBuffer<float4> Fo4HdrSceneLight : register(u0);
 
 cbuffer Fo4HdrSceneLightConstants : register(b0)
@@ -64,7 +66,8 @@ void main(uint3 id : SV_GroupThreadID, uint index : SV_GroupIndex)
     {
         const uint2 cell = id.xy * kTaps + uint2(tap % kTaps, tap / kTaps);
         const uint2 texel = (2u * cell + 1u) * Fo4HdrSceneLightRegion / (2u * kSide * kTaps);
-        const float3 light = 3.0f * Fo4HdrSurfaceDiffuse.Load(int3(texel, 0)).rgb;
+        const float3 light =
+            3.0f * (Fo4HdrSurfaceDiffuse.Load(int3(texel, 0)).rgb + Fo4HdrTiledDiffuse.Load(int3(texel, 0)).rgb);
         const float level = dot(light, kLuminance);
         // Infinity and NaN fail the second test.
         const bool lit = level > kUnlit && level < 65504.0f;

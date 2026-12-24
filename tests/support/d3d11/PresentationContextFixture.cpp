@@ -108,10 +108,12 @@ void PresentationContextFixture::InstallHooks()
     FO4HDR_WARP_CHECK(record->shadow.header == header);
     FO4HDR_WARP_CHECK(OriginalContextTable(g_rendererDevice.activeContext1.Get()) ==
         record->originalVtable);
+    // The light settings need these in every mode.
+    FO4HDR_WARP_CHECK(record->shadow[kContextDispatch] == reinterpret_cast<void*>(&HookDispatch));
+    FO4HDR_WARP_CHECK(record->shadow[kContextDispatchIndirect] == reinterpret_cast<void*>(&HookDispatchIndirect));
     if (!g_configuration.productionRequested)
     {
-        for (const auto slot : {kContextDispatch, kContextDispatchIndirect,
-                 kContextClearUnorderedAccessViewUint, kContextClearUnorderedAccessViewFloat})
+        for (const auto slot : {kContextClearUnorderedAccessViewUint, kContextClearUnorderedAccessViewFloat})
             FO4HDR_WARP_CHECK(record->shadow[slot] == record->originalVtable[slot]);
         if (!FrameTraceRequested())
         {

@@ -348,15 +348,11 @@ template <std::size_t Count>
     if (g_configuration.productionRequested)
     {
         const std::array patches{
-            VtablePatch{kContextDispatch, reinterpret_cast<void*>(&HookDispatch)},
-            VtablePatch{kContextDispatchIndirect, reinterpret_cast<void*>(&HookDispatchIndirect)},
             VtablePatch{kContextClearUnorderedAccessViewUint, reinterpret_cast<void*>(&HookClearUnorderedAccessViewUint)},
             VtablePatch{kContextClearUnorderedAccessViewFloat, reinterpret_cast<void*>(&HookClearUnorderedAccessViewFloat)}};
         if (!ValidateShadowPredecessors(current, patches)) return false;
         for (const auto& patch : patches) record->shadow[patch.index] = patch.replacement;
     }
-    record->nextDispatch = reinterpret_cast<Dispatch>(current[kContextDispatch]);
-    record->nextDispatchIndirect = reinterpret_cast<DispatchIndirect>(current[kContextDispatchIndirect]);
     record->nextClearUnorderedAccessViewUint =
         reinterpret_cast<ClearUnorderedAccessViewUint>(current[kContextClearUnorderedAccessViewUint]);
     record->nextClearUnorderedAccessViewFloat =
@@ -375,6 +371,8 @@ template <std::size_t Count>
         VtablePatch{kContextDrawIndexed,
             reinterpret_cast<void*>(&HookDrawIndexed)},
         VtablePatch{kContextDraw, reinterpret_cast<void*>(&HookDraw)},
+        VtablePatch{kContextDispatch, reinterpret_cast<void*>(&HookDispatch)},
+        VtablePatch{kContextDispatchIndirect, reinterpret_cast<void*>(&HookDispatchIndirect)},
         VtablePatch{kContextDrawIndexedInstanced,
             reinterpret_cast<void*>(&HookDrawIndexedInstanced)},
         VtablePatch{kContextDrawInstanced,
@@ -409,6 +407,8 @@ template <std::size_t Count>
     record->nextDrawIndexed =
         reinterpret_cast<DrawIndexed>(current[kContextDrawIndexed]);
     record->nextDraw = reinterpret_cast<Draw>(current[kContextDraw]);
+    record->nextDispatch = reinterpret_cast<Dispatch>(current[kContextDispatch]);
+    record->nextDispatchIndirect = reinterpret_cast<DispatchIndirect>(current[kContextDispatchIndirect]);
     record->nextDrawIndexedInstanced =
         reinterpret_cast<DrawIndexedInstanced>(
             current[kContextDrawIndexedInstanced]);

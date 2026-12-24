@@ -14,6 +14,10 @@ namespace fo4hdr {
 // and while no setting needs them.
 void ObserveSceneSurfaces(ID3D11DeviceContext* context, bool indexedTriangle) noexcept;
 
+// Remembers the two light textures a compute pass of the game is about to write, for the composites to
+// be told from ones that still have an earlier frame's bound. Returns at once while no setting needs them.
+void ObserveTiledLight(ID3D11DeviceContext* context) noexcept;
+
 // Measures the light on this frame's surfaces for a tone map that draws `region` pixels; false when
 // the frame's surfaces are not all known or the pass could not run. The caller has checked that
 // owned work is safe on this draw.

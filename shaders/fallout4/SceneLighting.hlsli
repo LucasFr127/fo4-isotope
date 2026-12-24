@@ -21,6 +21,10 @@ Texture2D<float4> Fo4HdrSurfaceAlbedo : register(t12);
 Texture2D<float4> Fo4HdrSurfaceDiffuse : register(t13);
 Texture2D<float4> Fo4HdrSurfaceSpecular : register(t14);
 Texture2D<float4> Fo4HdrSurfaceEmissive : register(t15);
+// More diffuse light and highlights, of plain lamps, in a frame where the game lights those in a compute
+// pass; else null.
+Texture2D<float4> Fo4HdrTiledDiffuse : register(t18);
+Texture2D<float4> Fo4HdrTiledSpecular : register(t19);
 
 // The game's frame constants, which it leaves bound after its composites.
 cbuffer Fallout4FrameConstants : register(b12)
@@ -103,13 +107,15 @@ float3 Fo4HdrLightChange(float3 scene, float2 pixel, float4 measured)
     const float2 surfacePixel = pixel * measured.yz;
     const int3 texel = int3(surfacePixel, 0);
     // The bound keeps an overflowed light finite where its control is at the default.
-    const float3 light = 3.0f * min(Fo4HdrSurfaceDiffuse.Load(texel).rgb, 65504.0f);
+    const float3 light =
+        3.0f * min(Fo4HdrSurfaceDiffuse.Load(texel).rgb + Fo4HdrTiledDiffuse.Load(texel).rgb, 65504.0f);
     // Two stops at most, so that a lamp's own surroundings and a pitch-dark corner stay in range.
     const float level = clamp(exp2(Fo4HdrLightContrast *
         (log2(max(dot(light, float3(0.2126f, 0.7152f, 0.0722f)), 1.0e-4f)) - measured.x)), 0.25f, 4.0f);
     const float shine = level * (1.0f + Fo4HdrHighlightStrengthChange);
     const float3 paint = Fo4HdrSurfaceAlbedo.Load(texel).rgb * light;
-    const float3 specular = min(Fo4HdrSurfaceSpecular.Load(texel).rgb, 65504.0f);
+    const float3 specular =
+        min(Fo4HdrSurfaceSpecular.Load(texel).rgb + Fo4HdrTiledSpecular.Load(texel).rgb, 65504.0f);
     const float depth = Fo4HdrSurfaceDepth.Load(texel);
     // The game never clears what surfaces emit, so in the sky the texture still holds the lamps of
     // earlier frames.
