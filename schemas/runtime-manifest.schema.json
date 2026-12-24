@@ -57,7 +57,7 @@
     },
     "sceneCompositeObserver": {
       "type": "object",
-      "required": ["status", "scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "call"],
+      "required": ["status", "scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "calls"],
       "properties": {
         "status": { "enum": ["unvalidated", "runtime-validated"] },
         "scope": { "const": "deferred-scene-composite-pass" },
@@ -66,16 +66,19 @@
         "evidenceQualification": { "type": "string", "minLength": 1 },
         "lifetime": { "type": "string", "minLength": 1 },
         "thread": { "type": "string", "minLength": 1 },
-        "call": {
-          "type": "object", "required": ["offset", "expectedBytes"],
-          "properties": {
-            "offset": { "type": "string", "pattern": "^0x[0-9A-Fa-f]{4}$" },
-            "expectedBytes": {
-              "type": "array", "minItems": 5, "maxItems": 5,
-              "items": { "type": "integer", "minimum": 0, "maximum": 255 }
-            }
-          },
-          "additionalProperties": false
+        "calls": {
+          "type": "array", "minItems": 2, "maxItems": 2,
+          "items": {
+            "type": "object", "required": ["offset", "expectedBytes"],
+            "properties": {
+              "offset": { "type": "string", "pattern": "^0x[0-9A-Fa-f]{4}$" },
+              "expectedBytes": {
+                "type": "array", "minItems": 5, "maxItems": 5,
+                "items": { "type": "integer", "minimum": 0, "maximum": 255 }
+              }
+            },
+            "additionalProperties": false
+          }
         }
       },
       "additionalProperties": false

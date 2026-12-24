@@ -320,12 +320,17 @@ $composite = $manifest.sceneCompositeObserver
 if ($composite.status -notin @('unvalidated', 'runtime-validated') -or
     $composite.scope -ne 'deferred-scene-composite-pass' -or
     $composite.abi -ne 'void(BSRenderPass*,uint32_t,bool)' -or
-    @($composite.call.expectedBytes).Count -ne 5 -or $composite.call.expectedBytes[0] -ne 232) {
+    @($composite.calls).Count -ne 2) {
     throw 'The deferred scene composite pass contract is incomplete.'
 }
-# Pinned CommonLibF4 maps the caller and target; only the call's offset is a runtime fact.
+foreach ($call in $composite.calls) {
+    if (@($call.expectedBytes).Count -ne 5 -or $call.expectedBytes[0] -ne 232) {
+        throw 'The deferred scene composite pass requires two exact direct CALL fingerprints.'
+    }
+}
+# Pinned CommonLibF4 maps the caller and target; only the calls' offsets are runtime facts.
 $compositeLines = @(
-    "inline constexpr std::uintptr_t kSceneCompositeCallOffset = $($composite.call.offset);"
+    "inline constexpr std::array<std::uintptr_t, 2> kSceneCompositeCallOffsets{{ $($composite.calls.offset -join ', ') }};"
 )
 
 $nativeUiLines = @()

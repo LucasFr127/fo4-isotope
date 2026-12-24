@@ -247,13 +247,22 @@ try {
         param($profile) $profile.abi = 'void(BSRenderPass*,uint32_t)'
     }
     Assert-ManifestProfileRejected $fixture 'sceneCompositeObserver' 'scene composite missing offset' {
-        param($profile) $profile.call.PSObject.Properties.Remove('offset')
+        param($profile) $profile.calls[0].PSObject.Properties.Remove('offset')
     }
     Assert-ManifestProfileRejected $fixture 'sceneCompositeObserver' 'scene composite zero offset' {
-        param($profile) $profile.call.offset = '0x0000'
+        param($profile) $profile.calls[0].offset = '0x0000'
     }
     Assert-ManifestProfileRejected $fixture 'sceneCompositeObserver' 'scene composite not a CALL' {
-        param($profile) $profile.call.expectedBytes[0] = 233
+        param($profile) $profile.calls[1].expectedBytes[0] = 233
+    }
+    Assert-ManifestProfileRejected $fixture 'sceneCompositeObserver' 'scene composite missing CALL' {
+        param($profile) $profile.calls = @($profile.calls[1])
+    }
+    Assert-ManifestProfileRejected $fixture 'sceneCompositeObserver' 'scene composite wrong CALL target' {
+        param($profile) $profile.calls[0].expectedBytes[1] = $profile.calls[0].expectedBytes[1] -bxor 1
+    }
+    Assert-ManifestProfileRejected $fixture 'sceneCompositeObserver' 'scene composite duplicate CALL' {
+        param($profile) $profile.calls[0] = $profile.calls[1]
     }
 
     Assert-ManifestProfileRejected $fixture 'nativeLutObserver' 'FXAA target missing' {

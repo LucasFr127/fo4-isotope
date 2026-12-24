@@ -211,6 +211,15 @@ $otherOffset = Copy-Profile $effect
 $otherOffset.techniqueOffset += 8
 Assert-Rejected { Assert-Fo4HdrEffectMaterialContract $otherOffset } "effect-material technique offset"
 
+# The calls that can draw the scene: a frame's only composite, then the second of two.
+function Assert-SceneCompositeCalls {
+    param([string]$Runtime, [string]$Generated)
+    $calls = if ($Runtime -eq '1.10.163') { '0x01F4, 0x08DC' } else { '0x01F5, 0x0915' }
+    if (-not $Generated.Contains("kSceneCompositeCallOffsets{{ $calls }};")) {
+        throw "$Runtime generated output names other scene composite calls."
+    }
+}
+
 function Test-RuntimeIdentityGeneration {
     param([string]$Runtime, [string]$First, [string]$Second)
     & (Join-Path $repoRoot "scripts\generate-runtime-identity.ps1") `
@@ -238,6 +247,7 @@ function Test-RuntimeIdentityGeneration {
     if ($generated -notmatch 'kHasNativeSceneComposite = true;') {
         throw "$runtime generated output omitted the qualified scene-clear identity."
     }
+    Assert-SceneCompositeCalls $runtime $generated
     if ($generated -notmatch 'kNativeFxaaRenderId = [1-9][0-9]*;') {
         throw "$runtime generated output omitted the FXAA Render identity."
     }

@@ -241,19 +241,31 @@
     "scope": "deferred-scene-composite-pass",
     "abi": "void(BSRenderPass*,uint32_t,bool)",
     "authorityGap": "Pinned CommonLibF4 maps DrawWorld::DeferredComposite and BSBatchRenderer::RenderPassImmediately but has no call-site mapping or typed method for the composite pass submission.",
-    "evidenceQualification": "Static review of the exact on-disk Fallout4.exe 1.11.240.0 and its version-1-11-240-0 Address Library. DrawWorld::DeferredComposite (RVA0x021F82A0) makes three direct calls to BSBatchRenderer::RenderPassImmediately (RVA0x0221FB60), at +0x1F5, +0x915 and +0x9DE. Each passes a stack-local render pass in RCX, a 32-bit value in EDX and zero in R8D, and the caller ignores RAX; the callee prologue consumes RCX, EDX and R8B. Community Shaders 0.4.0 identifies +0x915 as the BSDFComposite pass. The live call is rechecked before mutation; In game the boundary installed and, since commit 07543ce, the bright square has stayed gone on OG, NG and AE with and without F4R DLSS.",
+    "evidenceQualification": "Static review of the exact on-disk Fallout4.exe 1.11.240.0 and its version-1-11-240-0 Address Library. DrawWorld::DeferredComposite (RVA0x021F82A0) makes three direct calls to BSBatchRenderer::RenderPassImmediately (RVA0x0221FB60), at +0x1F5, +0x915 and +0x9DE. Each passes a stack-local render pass in RCX, a 32-bit value in EDX and zero in R8D, and the caller ignores RAX; the callee prologue consumes RCX, EDX and R8B. Community Shaders 0.4.0 identifies +0x915 as the BSDFComposite pass. The value in EDX is the pass's technique. While BSShaderManager::State has screenSpaceReflectionsEnabled (+0x61) clear or forceDisableSSR (+0x3E6) set, and screenSpaceSubsurfaceScatteringEnabled (+0x62) clear, the function skips +0x915 and +0x1F5 draws into render target 1 with technique bit 0x20. Otherwise +0x1F5 fills render target 2 without that bit, and +0x915 draws render target 1 with it. On 2026-12-25 an interpretation of the decoded instructions agreed for all 128 combinations of the function's seven inputs. The two settings are bScreenSpaceReflections and bScreenSpaceSubsurfaceScattering in [LightingShader], and the game's Low.ini turns both off. Each live call is rechecked before mutation. In game the +0x915 boundary installed and, since commit 07543ce, the bright square has stayed gone on OG, NG and AE with and without F4R DLSS. The +0x1F5 boundary has not run in game.",
     "lifetime": "The callee renders the caller's stack-local pass immediately and returns. The shim forwards all three arguments once and retains no engine pointer.",
     "thread": "Synchronous on the calling render thread inside DrawWorld::DeferredComposite. Graphics independently requires the active immediate context and the observed Present thread before initializing a scene target.",
-    "call": {
-      "offset": "0x0915",
-      "expectedBytes": [
-        232,
-        166,
-        111,
-        2,
-        0
-      ]
-    }
+    "calls": [
+      {
+        "offset": "0x01F5",
+        "expectedBytes": [
+          232,
+          198,
+          118,
+          2,
+          0
+        ]
+      },
+      {
+        "offset": "0x0915",
+        "expectedBytes": [
+          232,
+          166,
+          111,
+          2,
+          0
+        ]
+      }
+    ]
   },
   "experimentalArmorUiObserver": {
     "status": "unvalidated",

@@ -435,6 +435,61 @@ struct NativeSceneInitializationFixture : SharedPresentationContextFixture
         Bind();
     }
 
+    void DrawEngineComposite(std::uint32_t technique, Texture& target)
+    {
+        auto* view = target.rtv.Get();
+        device.context->OMSetRenderTargets(1, &view, depthView.Get());
+        const NativeSceneCompositeScope scope(technique);
+        device.context->DrawIndexed(3, 0, 0);
+    }
+
+    // The techniques and targets of the engine's composites, alike on OG, NG and AE. The
+    // unregistered shader leaves the bracket as the only way to qualify a draw.
+    void CheckEngineComposites()
+    {
+        const auto unregistered =
+            CreatePixelShader(*device.device.Get(), generated::test::kSharedUiSyntheticPs);
+        device.context->PSSetShader(unregistered.Get(), nullptr, 0);
+        CheckOneComposite();
+        CheckTwoComposites();
+        Bind();
+    }
+
+    // Reflections and subsurface scattering off. The engine gives this draw the whole depth range.
+    void CheckOneComposite()
+    {
+        const D3D11_VIEWPORT wholeDepth{0, 0, kWidth, kHeight, 0, 1};
+        device.context->RSSetViewports(1, &wholeDepth);
+        for (const std::uint32_t technique : {0x28U, 0x68U, 0x268U, 0x30228U})
+        {
+            CompletePresentFrame(false, false);
+            Seed(scene);
+            DrawEngineComposite(technique, scene);
+            CheckPixels(scene, 0, true);
+            Seed(scene);
+            DrawEngineComposite(technique, scene);
+            CheckPixels(scene, stale[0], true);
+        }
+    }
+
+    // Either setting on: the first composite's intermediate target keeps its earlier pixels.
+    void CheckTwoComposites()
+    {
+        auto intermediate = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
+            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        for (const auto [first, second] :
+            {std::pair{0x8U, 0x860U}, std::pair{0x88U, 0x120U}, std::pair{0x30088U, 0xB60U}})
+        {
+            CompletePresentFrame(false, false);
+            Seed(intermediate);
+            Seed(scene);
+            DrawEngineComposite(first, intermediate);
+            CheckPixels(intermediate, stale[0], true);
+            DrawEngineComposite(second, scene);
+            CheckPixels(scene, 0, true);
+        }
+    }
+
     // F4R on OG draws the composite into a proxy target smaller than the presentation.
     void CheckReducedTarget()
     {
@@ -541,6 +596,7 @@ void VerifyNativeSceneInitialization(Device& device)
     fixture.CheckRejections();
     fixture.CheckReducedViewport();
     fixture.CheckCompositePassShader();
+    fixture.CheckEngineComposites();
     fixture.CheckReducedTarget();
     fixture.CheckGameFormatTarget();
 }

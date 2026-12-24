@@ -224,26 +224,17 @@ void ScreenUiSubmitHook(RE::UI* ui) noexcept
     }
 }
 
-class CompositePassScope
-{
-public:
-    CompositePassScope() noexcept { fo4hdr::EnterNativeSceneCompositePass(); }
-    ~CompositePassScope() { fo4hdr::ExitNativeSceneCompositePass(); }
-    CompositePassScope(const CompositePassScope&) = delete;
-    CompositePassScope& operator=(const CompositePassScope&) = delete;
-};
-
-void CompositePassHook(RE::BSRenderPass* pass, std::uint32_t argument, bool flag) noexcept
+void CompositePassHook(RE::BSRenderPass* pass, std::uint32_t technique, bool flag) noexcept
 {
     const auto next = g_compositeObserver.next.load(std::memory_order_acquire);
     if (!next || next == &CompositePassHook) return;
     try {
         if (g_compositeObserver.installed.load(std::memory_order_acquire)) {
             // Marks the native composite pass whatever pixel shader another plugin binds.
-            const CompositePassScope scope;
-            next(pass, argument, flag);
+            const fo4hdr::NativeSceneCompositeScope scope(technique);
+            next(pass, technique, flag);
         } else {
-            next(pass, argument, flag);
+            next(pass, technique, flag);
         }
     } catch (...) {
         g_compositeObserver.installed.store(false, std::memory_order_release);
@@ -262,7 +253,7 @@ struct BoundaryIdentity
     const REL::VariantID* targetMapping{};
     const REL::VariantID* callerMapping{};
 };
-// Each runtime supplies only the composite call's offset inside DeferredComposite.
+// Each runtime supplies only the composite calls' offsets inside DeferredComposite.
 constexpr BoundaryIdentity<1> CompositeBoundary(std::uintptr_t callOffset) noexcept
 {
     return {.callRvas = {callOffset},
@@ -278,7 +269,6 @@ constexpr BoundaryIdentity<kArmorUiCallRvas.size()> kArmor{kArmorUiTargetId,
     kArmorUiCallerRvas, kArmorUiCallerIds, kArmorUiCallRvas, &kKeyIds};
 constexpr BoundaryIdentity<kScreenUiCallRvas.size()> kScreen{kScreenUiTargetId,
     kScreenUiCallerRvas, kScreenUiCallerIds, kScreenUiCallRvas};
-constexpr auto kComposite = CompositeBoundary(kSceneCompositeCallOffset);
 }
 namespace ng {
 using namespace fo4hdr::generated::ng;
@@ -289,7 +279,6 @@ constexpr BoundaryIdentity<kArmorUiCallRvas.size()> kArmor{kArmorUiTargetId,
     kArmorUiCallerRvas, kArmorUiCallerIds, kArmorUiCallRvas, &kKeyIds};
 constexpr BoundaryIdentity<kScreenUiCallRvas.size()> kScreen{kScreenUiTargetId,
     kScreenUiCallerRvas, kScreenUiCallerIds, kScreenUiCallRvas};
-constexpr auto kComposite = CompositeBoundary(kSceneCompositeCallOffset);
 }
 namespace ae {
 using namespace fo4hdr::generated::ae;
@@ -300,7 +289,6 @@ constexpr BoundaryIdentity<kArmorUiCallRvas.size()> kArmor{kArmorUiTargetId,
     kArmorUiCallerRvas, kArmorUiCallerIds, kArmorUiCallRvas, &kKeyIds};
 constexpr BoundaryIdentity<kScreenUiCallRvas.size()> kScreen{kScreenUiTargetId,
     kScreenUiCallerRvas, kScreenUiCallerIds, kScreenUiCallRvas};
-constexpr auto kComposite = CompositeBoundary(kSceneCompositeCallOffset);
 }
 template<std::size_t N, class Submit>
 class ObserverInstallation
@@ -439,6 +427,20 @@ public:
         return PrepareSites(handle) && Publish();
     }
 };
+
+// Separate installations: another plugin's patch on one call must not cost the other its bracket.
+bool InstallCompositeCalls(const std::array<std::uintptr_t, 2>& callOffsets,
+    const void* trampolineInterface, std::uint32_t pluginHandle)
+{
+    bool installed = true;
+    for (const auto callOffset : callOffsets) {
+        const auto boundary = CompositeBoundary(callOffset);
+        ObserverInstallation installation(boundary, g_compositeObserver,
+            static_cast<CompositePass>(&CompositePassHook));
+        installed = installation.Install(trampolineInterface, pluginHandle) && installed;
+    }
+    return installed;
+}
 }
 
 namespace fo4hdr::game {
@@ -487,11 +489,10 @@ bool InitializeSceneCompositeObserver(bool requested, const void* trampolineInte
     try {
         const auto* profile = ActiveRuntimeProfile();
         if (!profile) return false;
-        const auto& boundary = IsOriginalRuntime() ? og::kComposite :
-            (profile->key == "1.10.984" ? ng::kComposite : ae::kComposite);
-        ObserverInstallation installation(boundary, g_compositeObserver,
-            static_cast<CompositePass>(&CompositePassHook));
-        return installation.Install(trampolineInterface, pluginHandle);
+        const auto& callOffsets = IsOriginalRuntime() ? og::kSceneCompositeCallOffsets :
+            (profile->key == "1.10.984" ? ng::kSceneCompositeCallOffsets :
+                ae::kSceneCompositeCallOffsets);
+        return InstallCompositeCalls(callOffsets, trampolineInterface, pluginHandle);
     } catch (...) { return false; }
 }
 }

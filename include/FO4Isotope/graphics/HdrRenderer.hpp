@@ -176,6 +176,23 @@ void PublishLightingTargetSites(std::span<const std::uintptr_t, 2> returns) noex
 // shader, such as a Community Shaders replacement, under its other checks.
 void EnterNativeSceneCompositePass() noexcept;
 void ExitNativeSceneCompositePass() noexcept;
+// Brackets one engine composite if it draws the scene. With screen-space reflections or
+// subsurface scattering the game draws two, and the first fills an intermediate target. With
+// neither, the first draws the scene itself. The composite that draws the scene always has
+// the environment-map technique bit; the other never does.
+class NativeSceneCompositeScope
+{
+public:
+    explicit NativeSceneCompositeScope(std::uint32_t technique) noexcept :
+        drawsScene_((technique & 0x20U) != 0)
+    { if (drawsScene_) EnterNativeSceneCompositePass(); }
+    ~NativeSceneCompositeScope() { if (drawsScene_) ExitNativeSceneCompositePass(); }
+    NativeSceneCompositeScope(const NativeSceneCompositeScope&) = delete;
+    NativeSceneCompositeScope& operator=(const NativeSceneCompositeScope&) = delete;
+
+private:
+    bool drawsScene_;
+};
 // The game observer scopes the native tone-map, LUT, TAA, depth-of-field and FXAA
 // effect Render calls on their calling thread. The first pixel-shader bind inside
 // one, if no stock identity matches, takes that pass. Exit restores the previous pass.

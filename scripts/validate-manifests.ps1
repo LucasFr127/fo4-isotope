@@ -203,18 +203,27 @@ function Assert-ScreenUiRuntime {
     }
 }
 
-function Test-SceneCompositeCall {
+# The call's target relative to its caller, whose address only pinned CommonLibF4 maps.
+function Get-SceneCompositeCallTarget {
     param($Call)
     # The schema fixes the five-byte shape; the site needs an offset and a rel32 CALL opcode.
-    return [Convert]::ToInt64($Call.offset.Substring(2), 16) -gt 0 -and $Call.expectedBytes[0] -eq 232
+    $offset = [Convert]::ToInt64($Call.offset.Substring(2), 16)
+    if ($offset -le 0 -or $Call.expectedBytes[0] -ne 232) {
+        throw 'Deferred scene composite CALL offset or fingerprint is invalid.'
+    }
+    return $offset + 5 + [BitConverter]::ToInt32([byte[]]@($Call.expectedBytes), 1)
 }
 
 function Assert-SceneCompositeRuntime {
     param($Manifest)
     $profileProperty = $Manifest.PSObject.Properties['sceneCompositeObserver']
     if ($null -eq $profileProperty) { return }
-    if (-not (Test-SceneCompositeCall $profileProperty.Value.call)) {
-        throw 'Deferred scene composite CALL offset or fingerprint is invalid.'
+    $first, $second = $profileProperty.Value.calls
+    if ((Get-SceneCompositeCallTarget $first) -ne (Get-SceneCompositeCallTarget $second)) {
+        throw 'The deferred scene composite CALLs reach different targets.'
+    }
+    if ([Convert]::ToInt64($first.offset.Substring(2), 16) -ge [Convert]::ToInt64($second.offset.Substring(2), 16)) {
+        throw 'The deferred scene composite CALLs are repeated or out of order.'
     }
 }
 
