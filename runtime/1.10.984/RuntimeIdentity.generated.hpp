@@ -170,7 +170,7 @@ inline constexpr std::array<std::uint32_t, 4> kLateGameUiCompositeDxbcHash{{
 inline constexpr std::array<std::uint32_t, 4> kLateGameUiBackdropDxbcHash{{
     0xb939134cu, 0xc0f28bacu, 0x1a7e28c1u, 0xf4aff2feu
 }};
-inline constexpr std::array<std::array<std::uint32_t, 4>, 2> kSkyDomeDxbcHashes{{
+inline constexpr std::array<std::array<std::uint32_t, 4>, 2> kManifestShaderDxbcHashes{{
     {0xb39dc005u, 0x01e7f95fu, 0x6fba6f61u, 0xfe55cacdu},
     {0x73d28144u, 0x43694ef2u, 0xba5db88cu, 0x614aa927u}
 }};
@@ -190,7 +190,7 @@ inline constexpr RuntimeProfile kProfile{
     .nativeSceneCompositeHash = kNativeSceneCompositeDxbcHash,
     .lateGameUiCompositeHash = kLateGameUiCompositeDxbcHash,
     .lateGameUiBackdropHash = kLateGameUiBackdropDxbcHash,
-    .skyDomeHashes = kSkyDomeDxbcHashes,
+    .manifestShaderHashes = kManifestShaderDxbcHashes,
     .nativeUi = &kNativeUiProfile,
     .lightingTargets = &kLightingProfile,
     .imageSpace = &kImageSpaceProfile

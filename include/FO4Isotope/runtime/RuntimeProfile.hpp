@@ -51,8 +51,8 @@ struct RuntimeProfile
     std::array<std::uint32_t, 4> nativeSceneCompositeHash{};
     std::array<std::uint32_t, 4> lateGameUiCompositeHash{};
     std::array<std::uint32_t, 4> lateGameUiBackdropHash{};
-    // The sky's gradient, plain and multiplied by a texture.
-    std::array<std::array<std::uint32_t, 4>, 2> skyDomeHashes{};
+    // The replaced shaders the manifest identifies, in the order of kManifestShaders.
+    std::array<std::array<std::uint32_t, 4>, 2> manifestShaderHashes{};
     const RenderTargetRegistrationProfile* nativeUi{};
     // The slot-33/34 lighting-accumulation registrations.
     const RenderTargetRegistrationProfile* lightingTargets{};

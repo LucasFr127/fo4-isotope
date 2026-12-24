@@ -173,14 +173,14 @@ void CheckSkyDither(Device& device)
 // The runtime manifest's checksum identifies each program; one word off stays the game's.
 void CheckSkyIdentity()
 {
-    for (std::size_t index = 0; index < kSkyDomeShaders.size(); ++index)
+    for (std::size_t index = 0; index < kManifestShaders.size(); ++index)
     {
         std::array<std::uint32_t, 5> header{0x43425844};
-        std::ranges::copy(ActiveRuntimeProfile()->skyDomeHashes[index], header.begin() + 1);
+        std::ranges::copy(ActiveRuntimeProfile()->manifestShaderHashes[index], header.begin() + 1);
         CreatedShaderIdentity identity;
         identity.Observe(header.data(), sizeof(header), false);
-        FO4HDR_WARP_CHECK(identity.descriptor == &kSkyDomeShaders[index]);
-        FO4HDR_WARP_CHECK(FindShaderDescriptor(kSkyDomeShaders[index].pass) == identity.descriptor);
+        FO4HDR_WARP_CHECK(identity.descriptor == &kManifestShaders[index]);
+        FO4HDR_WARP_CHECK(FindShaderDescriptor(kManifestShaders[index].pass) == identity.descriptor);
         ++header[4];
         CreatedShaderIdentity unknown;
         unknown.Observe(header.data(), sizeof(header), false);

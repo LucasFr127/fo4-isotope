@@ -25,6 +25,7 @@
 #include <cstring>
 #include <limits>
 #include <span>
+#include <tuple>
 #include <utility>
 
 namespace fo4hdr {
@@ -77,7 +78,7 @@ void ExitNativeImageSpacePass(NativeImageSpacePass previous) noexcept { g_imageS
         return found == descriptors.end() ? nullptr : &*found;
     };
     const auto* known = find(kRenoDxFallout4Shaders);
-    return known != nullptr ? known : find(kSkyDomeShaders);
+    return known != nullptr ? known : find(kManifestShaders);
 }
 
 [[nodiscard]] const RenoDxShaderDescriptor* FindShader(
@@ -127,14 +128,15 @@ BoundShaderIdentity IdentifyBoundShader(ID3D11PixelShader* shader) noexcept
             expectedHash.data(), sizeof(expectedHash)) == 0;
 }
 
-[[nodiscard]] const RenoDxShaderDescriptor* FindSkyDomeShader(
+[[nodiscard]] const RenoDxShaderDescriptor* FindManifestShader(
     const void* bytecode, std::size_t bytecodeLength) noexcept
 {
     const auto* profile = ActiveRuntimeProfile();
     if (!profile) return nullptr;
-    for (std::size_t index = 0; index < kSkyDomeShaders.size(); ++index)
-        if (MatchesDxbcHash(bytecode, bytecodeLength, profile->skyDomeHashes[index]))
-            return &kSkyDomeShaders[index];
+    static_assert(std::tuple_size_v<decltype(profile->manifestShaderHashes)> == kManifestShaders.size());
+    for (std::size_t index = 0; index < kManifestShaders.size(); ++index)
+        if (MatchesDxbcHash(bytecode, bytecodeLength, profile->manifestShaderHashes[index]))
+            return &kManifestShaders[index];
     return nullptr;
 }
 
@@ -305,7 +307,7 @@ void CreatedShaderIdentity::Observe(const void* bytecode, std::size_t length, bo
     const auto crc32 = ComputeRenoDxShaderCrc32(
         std::span<const std::byte>(static_cast<const std::byte*>(bytecode), length));
     descriptor = FindRenoDxFallout4Shader(crc32);
-    if (descriptor == nullptr) descriptor = FindSkyDomeShader(bytecode, length);
+    if (descriptor == nullptr) descriptor = FindManifestShader(bytecode, length);
     if (developerMode)
     {
         diagnosticCrc = crc32;

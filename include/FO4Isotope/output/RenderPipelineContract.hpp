@@ -176,8 +176,8 @@ inline constexpr std::array<RenoDxShaderDescriptor, 15>
          PipelinePassRequirement::optional, 0, 0x03}
     }};
 
-// In the order of RuntimeProfile::skyDomeHashes, which identify them in place of a CRC-32.
-inline constexpr std::array<RenoDxShaderDescriptor, 2> kSkyDomeShaders{{
+// In the order of RuntimeProfile::manifestShaderHashes, which identify them in place of a CRC-32.
+inline constexpr std::array<RenoDxShaderDescriptor, 2> kManifestShaders{{
     {RenoDxShaderPass::skyDome, 0, "sky-dome",
      PipelinePassGroup::scene, PipelinePassRequirement::optional, 0, 0x04},
     {RenoDxShaderPass::skyDomeTextured, 0, "sky-dome-textured",

@@ -702,7 +702,7 @@ void ReportNewPasses(std::uint32_t mask, std::atomic<std::uint32_t>& reported, R
             if ((newlyObserved & fo4hdr::RenoDxShaderBit(descriptor.pass)) != 0) report(descriptor);
     };
     reportFrom(fo4hdr::kRenoDxFallout4Shaders);
-    reportFrom(fo4hdr::kSkyDomeShaders);
+    reportFrom(fo4hdr::kManifestShaders);
 }
 
 void ReportNewShaders(const fo4hdr::GraphicsObservationSnapshot& graphics, GraphicsDiagnosticSink sink)
