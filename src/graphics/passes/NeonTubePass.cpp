@@ -160,6 +160,12 @@ private:
     {
         auto* const constants = g_neonTubes.constants.Get();
         auto* const context1 = g_rendererDevice.activeContext1.Get();
+        // The game binds the frame's constants for its vertex shader; its own pixel shader needs none.
+        ComPtr<ID3D11Buffer> frame;
+        UINT first{}, count{};
+        const ConstantBufferRangeSlot vertex(context1, ConstantBufferStage::vertex, kFrameConstantSlot);
+        vertex.Get(&frame, &first, &count);
+        if (!frame) return;
         {
             ScopedD3D11PixelBindings mask;
             if (!mask.Bind(context, context1,
@@ -169,17 +175,12 @@ private:
             DrawMask(context, tube.depth, tube.draw);
             BindOriginalPixelShader(context, game_.Get());
         }
-        // The game binds the frame's constants for its vertex shader; its own pixel shader needs none.
         if (!bindings_.Bind(context, context1,
                 {.constantBufferSlot = kProductionOperatorConstantSlot, .constantBuffer = constants,
                 .extraShaderResourceSlot = kNeonMaskSlot, .extraShaderResource = g_neonTubes.mask.Get(),
                 .rejectExtraShaderResourceCollision = false}))
             return;
         PixelFrameConstants().Get(&frame_, &firstConstant_, &constantCount_);
-        ComPtr<ID3D11Buffer> frame;
-        UINT first{}, count{};
-        const ConstantBufferRangeSlot vertex(context1, ConstantBufferStage::vertex, kFrameConstantSlot);
-        vertex.Get(&frame, &first, &count);
         PixelFrameConstants().Set(frame.GetAddressOf(), &first, &count);
         BindOriginalPixelShader(context, tube.program);
         context_ = context;

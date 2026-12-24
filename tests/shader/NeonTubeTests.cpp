@@ -532,6 +532,14 @@ void VerifyWhenNeonRuns(Device& device)
     device.context->End(query.Get());
     FO4HDR_WARP_CHECK(drewStandIn());
 
+    // The tube's width takes the frame's constants.
+    fixture.NextFrame();
+    fixture.Bind({});
+    ID3D11Buffer* const none = nullptr;
+    device.context->VSSetConstantBuffers(12, 1, &none);
+    device.context->Draw(6, 0);
+    FO4HDR_WARP_CHECK(drewStandIn());
+
     // A smaller target beside the scene draws the game's shader and does not take its mask away.
     const auto smaller = CreateSizedTexture(*device.device.Get(),
         {64U, 64U, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_RENDER_TARGET});
@@ -557,6 +565,23 @@ void VerifyWhenNeonRuns(Device& device)
     FO4HDR_WARP_CHECK(drewStandIn());
 }
 
+void VerifyNeonInSdr(Device& device)
+{
+    NeonFixture fixture(device);
+    SetSdrModeActive(true);
+    // The game's own SDR curve, which needs no operator table.
+    g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+    FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
+    TurnOn(fixture);
+    const Bar bar{};
+    fixture.NextFrame();
+    fixture.Draw({.bars = {bar}});
+    const auto light = FlatLight({});
+    FO4HDR_WARP_CHECK(
+        Matches(fixture.Read(), 0.05 * light[0], [&](Point at) { return RoundLight(bar, light, at); }));
+    SetSdrModeActive(false);
+}
+
 } // namespace
 
 void VerifyNeonTubes(Device& device)
@@ -569,6 +594,7 @@ void VerifyNeonTubes(Device& device)
     VerifyTubeAcrossBorder(native);
     VerifyNeighbors(native);
     VerifyNeonDepth(native);
+    VerifyNeonInSdr(native);
     std::cout << "Neon tubes: round against a separate model, flat shapes, neighbors, depth and the game's state checked\n";
 }
 
