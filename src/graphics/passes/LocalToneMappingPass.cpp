@@ -454,16 +454,30 @@ void PauseWhileLocked(Stages& stages) noexcept
     return stages;
 }
 
+// Whether an earlier tone map of this frame had the light.
+[[nodiscard]] bool SceneLightTaken() noexcept
+{
+    return g_sceneLight.ranFrame == g_frame &&
+        g_sceneLight.ranGeneration == g_evidence.resourceGeneration.load(std::memory_order_acquire);
+}
+
+// Menus have no surfaces, so only a gameplay picture without them is worth a note.
+void SetSceneLightStatus(bool found) noexcept
+{
+    if (g_gameplayReadyApplied.load(std::memory_order_acquire))
+        g_sceneLightStatus = found ? StatusMessage{} : kSceneLightMissingStatus;
+}
+
 // Whether the frame's surfaces and the light measured on them are ready for this draw.
 [[nodiscard]] bool PrepareSceneLight(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
 {
     // Present's thread owns the settings and the surfaces, so nothing is read before this check.
     if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return false;
-    if (g_sceneLight.measure == nullptr) return false;
+    // A frame's later tone maps go without the light, which says nothing about the first.
+    if (g_sceneLight.measure == nullptr || SceneLightTaken()) return false;
     LocalToneMappingExtent region{};
     const bool found = g_sceneLight.surfaces.Complete() && DrawRegion(context, record, region);
-    if (g_gameplayReadyApplied.load(std::memory_order_acquire))
-        g_sceneLightStatus = found ? StatusMessage{} : kSceneLightMissingStatus;
+    SetSceneLightStatus(found);
     return found && OwnedWorkSafe(context, record) && MeasureSceneLight(context, region);
 }
 

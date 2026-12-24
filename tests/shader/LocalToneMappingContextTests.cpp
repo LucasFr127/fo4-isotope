@@ -12,12 +12,14 @@
 #include "resources/LocalToneMappingResources.hpp"
 #include "resources/ReplacementShaders.hpp"
 #include "resources/SceneLightResources.hpp"
+#include "resources/SoftGlowResources.hpp"
 
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -67,7 +69,7 @@ struct LocalToneMappingDrawProbe
     ContextRecord& record;
     Draw next;
     ComPtr<ID3D11PixelShader> shader;
-    ComPtr<ID3D11ShaderResourceView> view, light;
+    ComPtr<ID3D11ShaderResourceView> view, light, bloom;
     std::array<ComPtr<ID3D11ShaderResourceView>, kToneMapStageSlots> slots;
     ComPtr<ID3D11SamplerState> sampler;
     UINT calls{};
@@ -101,6 +103,9 @@ struct LocalToneMappingDrawProbe
         probe.view = probe.slots[kLocalToneMappingSlot - kSceneLightSlot];
         probe.light = probe.slots[kHalationSlot - kSceneLightSlot];
         context->PSGetSamplers(kLocalToneMappingSamplerSlot, 1, &probe.sampler);
+        // Tone map A's bloom.
+        probe.bloom.Reset();
+        context->PSGetShaderResources(0, 1, &probe.bloom);
         ++probe.calls;
         probe.next(context, count, start);
     }
@@ -1030,6 +1035,12 @@ void CheckSurfacedDraws(LocalToneMappingDrawFixture& fixture, DXGI_FORMAT light,
     FO4HDR_WARP_CHECK(std::abs(measured.red - std::log2(0.75F)) <= 0.02F);
     FO4HDR_WARP_CHECK(measured.green == 1.0F && measured.blue == 1.0F && measured.alpha == 1.0F);
     FO4HDR_WARP_CHECK(fixture.DrawUnbound());
+    // Nor does the menu take a later tone map into a smaller target for one without the light.
+    const auto smaller = CreateSizedTexture(*fixture.device.device.Get(),
+        {kWidth / 2, kHeight, DXGI_FORMAT_R16G16B16A16_FLOAT, D3D11_BIND_RENDER_TARGET});
+    context.OMSetRenderTargets(1, smaller.rtv.GetAddressOf(), nullptr);
+    context.Draw(3, 0);
+    FO4HDR_WARP_CHECK(g_sceneLightStatus.text == nullptr);
     // Present gives the game its textures back.
     fixture.Commit();
     FO4HDR_WARP_CHECK(!g_sceneLight.surfaces.Complete() && References(game.depth.Get()) == references - 1U);
@@ -1060,6 +1071,94 @@ void VerifySceneLightDraws(Device& device)
     fixture.Commit();
     CheckSurfacedDraws(fixture, DXGI_FORMAT_R11G11B10_FLOAT, true);
     SetSdrModeActive(false);
+}
+
+// What each stage left for a frame's tone map, as bits.
+struct StageResults
+{
+    std::vector<std::array<std::uint32_t, 2>> fit;
+    std::vector<std::uint32_t> halation;
+    std::vector<std::array<std::uint16_t, 4>> glow;
+    Float4 light;
+
+    StageResults() = default;
+    StageResults(Device& device, const LocalToneMappingDrawProbe& probe)
+    {
+        auto& context = *device.context.Get();
+        if (probe.view) fit = ReadTexels<std::array<std::uint32_t, 2>>(
+            context, g_localToneMapping.coefficients.texture.Get(), {kWidth, kHeight});
+        if (probe.light) halation = ReadTexels<std::uint32_t>(
+            context, g_localToneMapping.halation.light.texture.Get(), {kWidth + 1U, kHeight + 1U});
+        if (g_softGlow.bloom.texture) glow = ReadTexels<std::array<std::uint16_t, 4>>(
+            context, g_softGlow.bloom.texture.Get(), {kWidth, kHeight});
+        if (probe.slots[0]) light = MeasuredLight(device);
+    }
+};
+
+// A frame with composites, then the tone map, in which the stages of these settings all reach the draw and
+// the game finds its state as it left it.
+[[nodiscard]] StageResults RunEveryStage(Device& device, const HdrSettings& settings)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    const SoftGlowResources savedGlow{g_softGlow};
+    auto& context = *device.context.Get();
+    g_activeSettings = settings;
+    SetHalation(settings.halation);
+    g_replacements.configurationKey.surfaceControls = SurfaceControls(settings);
+    const GameSurfaces game(*device.device.Get(), DXGI_FORMAT_R11G11B10_FLOAT);
+    const auto bloom = CreatePixels(*device.device.Get(), kDrawScene);
+    StageResults results;
+    // The first frame asks Present for the glow's images.
+    for (const bool complete : {false, true})
+    {
+        g_localToneMapping.measured = false;
+        fixture.Commit();
+        CommitSoftGlowAtEndPresent(device.device.Get(), settings);
+        fixture.NextFrame();
+        game.Light(context, 0.75F);
+        game.Composite(context);
+        fixture.BindToneMap();
+        fixture.BindSentinels();
+        context.PSSetShaderResources(0, 1, bloom.srv.GetAddressOf());
+        LocalToneMappingDrawProbe probe(*fixture.record);
+        context.Draw(3, 0);
+        fixture.CheckSentinels();
+        ComPtr<ID3D11ShaderResourceView> after;
+        context.PSGetShaderResources(0, 1, &after);
+        FO4HDR_WARP_CHECK(after.Get() == bloom.srv.Get());
+        if (!complete) continue;
+        const auto* read = SoftGlowActive(settings) ? g_softGlow.bloom.srv.Get() : bloom.srv.Get();
+        FO4HDR_WARP_CHECK(probe.bloom.Get() == read);
+        FO4HDR_WARP_CHECK(probe.Surfaced() == (SurfaceControls(settings) != 0U));
+        results = StageResults(device, probe);
+    }
+    g_softGlow = savedGlow;
+    return results;
+}
+
+// With every stage in one frame, each leaves what it leaves without the others.
+void VerifyEveryStageTogether(Device& device)
+{
+    auto together = g_activeSettings;
+    together.localToneMapping = DrawStageSettings();
+    together.lighting = {.lampBrightnessPercent = 200.0, .highlightStrengthPercent = 150.0,
+        .lightContrastPercent = 35.0, .pipBoyBrightnessPercent = 150.0};
+    together.autoWhiteBalancePercent = 50.0;
+    together.halation = true;
+    together.softGlowPercent = 60.0;
+    auto withoutGlow = together;
+    withoutGlow.softGlowPercent = 0.0;
+    HdrSettings onlyGlow;
+    onlyGlow.softGlowPercent = 60.0;
+    onlyGlow.localToneMapping.enabled = false;
+    const auto all = RunEveryStage(device, together);
+    const auto stages = RunEveryStage(device, withoutGlow);
+    const auto glow = RunEveryStage(device, onlyGlow);
+    FO4HDR_WARP_CHECK(!all.fit.empty() && all.fit == stages.fit);
+    FO4HDR_WARP_CHECK(!all.halation.empty() && all.halation == stages.halation);
+    FO4HDR_WARP_CHECK(!all.glow.empty() && all.glow == glow.glow);
+    FO4HDR_WARP_CHECK(all.light.alpha == 1.0F && all.light.red == stages.light.red);
+    FO4HDR_WARP_CHECK(stages.glow.empty() && glow.fit.empty() && glow.halation.empty());
 }
 
 // The surfaces come from the composites alone: not from a draw into another kind of target that still
@@ -1114,6 +1213,7 @@ void VerifySceneLightContext(Device& device)
 {
     auto native = CreateNativeContextDevice(device);
     VerifySceneLightDraws(native);
+    VerifyEveryStageTogether(native);
     VerifySceneLightWithoutSurfaces(native);
 }
 
