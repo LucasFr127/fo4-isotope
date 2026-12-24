@@ -1026,8 +1026,12 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
 
 [[nodiscard]] bool LightingInRange(const LightingSettings& lighting, bool sdrProfile) noexcept
 {
-    return InRange(lighting.pipBoyBrightnessPercent, kMinimumPipBoyBrightnessPercent,
-        sdrProfile ? kMaximumSdrPipBoyBrightnessPercent : kMaximumPipBoyBrightnessPercent);
+    const std::array inRange{InRange(lighting.lampBrightnessPercent, 0.0, kMaximumLampBrightnessPercent),
+        InRange(lighting.highlightStrengthPercent, 0.0, kMaximumHighlightStrengthPercent),
+        InRange(lighting.lightContrastPercent, kMinimumLightContrastPercent, kMaximumLightContrastPercent),
+        InRange(lighting.pipBoyBrightnessPercent, kMinimumPipBoyBrightnessPercent,
+            sdrProfile ? kMaximumSdrPipBoyBrightnessPercent : kMaximumPipBoyBrightnessPercent)};
+    return std::ranges::find(inRange, false) == inRange.end();
 }
 
 }  // namespace

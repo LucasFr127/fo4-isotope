@@ -27,6 +27,7 @@
 #include "../resources/ArmorCompositionResources.hpp"
 #include "../resources/DeveloperExposureResources.hpp"
 #include "../resources/LocalToneMappingResources.hpp"
+#include "../resources/SceneLightResources.hpp"
 #include "../resources/ReplacementShaders.hpp"
 #include <FO4Isotope/output/ArmorUiComposition.hpp>
 #include "../d3d11/BorrowedComputeState.hpp"
@@ -156,6 +157,7 @@ SettingsMenuView UiSettingsSnapshot() noexcept
     result.pendingPeakNits = g_pendingLutRequest.displayPeakNits;
     result.affineStatus = g_affineStatus;
     result.localToneMappingStatus = g_localToneMappingStatus;
+    result.sceneLightStatus = g_sceneLightStatus;
     result.armorEncodedStatus = g_armor.armorEncodedStatus;
     result.rendererFailure = GraphicsObservationFailureName(static_cast<GraphicsObservationFailure>(g_evidence.failure.load()));
     result.resourceGeneration = g_evidence.resourceGeneration.load();

@@ -15,6 +15,7 @@
 #include "ArmorCompositionPass.hpp"
 #include "AffineGradePass.hpp"
 #include "LocalToneMappingPass.hpp"
+#include "SceneLightPass.hpp"
 #include "../resources/SceneResources.hpp"
 #include "../resources/PresentationResources.hpp"
 #include "../resources/ArmorCompositionResources.hpp"
@@ -1070,6 +1071,7 @@ void ExecuteObservedDraw(
         draw();
         return;
     }
+    ObserveSceneSurfaces(context, draw.indexedTriangle);
     const bool expectedShader = ValidateExpectedShaderBinding(context, record);
     const bool unpaired = WithholdUnpairedReplacement(context, record, expectedShader);
     ObserveSharedSdrDrawEntry(context);

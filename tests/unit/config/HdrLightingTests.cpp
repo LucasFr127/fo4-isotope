@@ -33,6 +33,9 @@ struct LightingNumber
 };
 
 constexpr std::array kLightingNumbers{
+    LightingNumber{"LampBrightness", &LightingSettings::lampBrightnessPercent, {0.0, 400.0}, {0.0, 400.0}},
+    LightingNumber{"HighlightStrength", &LightingSettings::highlightStrengthPercent, {0.0, 400.0}, {0.0, 400.0}},
+    LightingNumber{"LightContrast", &LightingSettings::lightContrastPercent, {-50.0, 100.0}, {-50.0, 100.0}, 0.0},
     LightingNumber{"PipBoyBrightness", &LightingSettings::pipBoyBrightnessPercent, {25.0, 400.0}, {25.0, 100.0}}};
 
 [[nodiscard]] LightingSettings Parsed(const PluginConfigurationResult& result, bool sdr)
@@ -89,6 +92,30 @@ void CheckSdrNeutrality()
     }
 }
 
+// Only the controls that read the game's surfaces ask the tone maps for them.
+void CheckLightingLanes()
+{
+    const auto lanes = [](const LightingSettings& lighting) {
+        HdrSettings values{};
+        values.lighting = lighting;
+        OperatorConstants result{};
+        SetLightingLanes(values, result);
+        return result;
+    };
+    const auto neutral = lanes({});
+    FO4HDR_CHECK(neutral.surfaceControls == 0U && neutral.lampBrightnessChange == 0.0F);
+    FO4HDR_CHECK(neutral.highlightStrengthChange == 0.0F && neutral.lightContrast == 0.0F);
+    FO4HDR_CHECK(neutral.pipBoyBrightnessChange == 0.0F);
+    const auto screen = lanes({.pipBoyBrightnessPercent = 250.0});
+    FO4HDR_CHECK(screen.surfaceControls == 0U && screen.pipBoyBrightnessChange == 1.5F);
+    const auto lamps = lanes({.lampBrightnessPercent = 300.0});
+    FO4HDR_CHECK(lamps.surfaceControls == kSurfaceLights && lamps.lampBrightnessChange == 2.0F);
+    const auto shine = lanes({.highlightStrengthPercent = 0.0});
+    FO4HDR_CHECK(shine.surfaceControls == kSurfaceLights && shine.highlightStrengthChange == -1.0F);
+    const auto contrast = lanes({.lightContrastPercent = -50.0});
+    FO4HDR_CHECK(contrast.surfaceControls == kSurfaceLights && contrast.lightContrast == -0.5F);
+}
+
 }  // namespace
 
 // The Lighting page's settings load from [Lighting] and [SdrLighting] apart, clamped to each
@@ -102,11 +129,7 @@ void TestLightingConfiguration()
         for (const bool sdr : {false, true}) CheckLightingNumber(number, sdr);
     }
     CheckSdrNeutrality();
-    OperatorConstants lanes{};
-    SetLightingLanes({}, lanes);
-    FO4HDR_CHECK(lanes.pipBoyBrightnessChange == 0.0F);
-    SetLightingLanes({.pipBoyBrightnessPercent = 250.0}, lanes);
-    FO4HDR_CHECK(lanes.pipBoyBrightnessChange == 1.5F);
+    CheckLightingLanes();
 }
 
 }  // namespace fo4hdr::tests

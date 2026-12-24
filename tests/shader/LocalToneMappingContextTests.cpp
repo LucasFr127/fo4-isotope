@@ -11,6 +11,7 @@
 #include "resources/DeveloperExposureResources.hpp"
 #include "resources/LocalToneMappingResources.hpp"
 #include "resources/ReplacementShaders.hpp"
+#include "resources/SceneLightResources.hpp"
 
 #include <algorithm>
 #include <array>
@@ -60,13 +61,14 @@ template <class View, std::size_t Count>
     return matches;
 }
 
-// What the hooked draw forwards to the device at t10, t11 and s4.
+// What the hooked draw forwards to the device at t8 to t15 and s4.
 struct LocalToneMappingDrawProbe
 {
     ContextRecord& record;
     Draw next;
     ComPtr<ID3D11PixelShader> shader;
     ComPtr<ID3D11ShaderResourceView> view, light;
+    std::array<ComPtr<ID3D11ShaderResourceView>, kToneMapStageSlots> slots;
     ComPtr<ID3D11SamplerState> sampler;
     UINT calls{};
     static inline thread_local LocalToneMappingDrawProbe* active{};
@@ -93,8 +95,11 @@ struct LocalToneMappingDrawProbe
         probe.light.Reset();
         probe.sampler.Reset();
         context->PSGetShader(&probe.shader, nullptr, nullptr);
-        context->PSGetShaderResources(kLocalToneMappingSlot, 1, &probe.view);
-        context->PSGetShaderResources(kHalationSlot, 1, &probe.light);
+        std::array<ID3D11ShaderResourceView*, kToneMapStageSlots> views{};
+        context->PSGetShaderResources(kSceneLightSlot, static_cast<UINT>(views.size()), views.data());
+        for (std::size_t slot = 0; slot < views.size(); ++slot) probe.slots[slot].Attach(views[slot]);
+        probe.view = probe.slots[kLocalToneMappingSlot - kSceneLightSlot];
+        probe.light = probe.slots[kHalationSlot - kSceneLightSlot];
         context->PSGetSamplers(kLocalToneMappingSamplerSlot, 1, &probe.sampler);
         ++probe.calls;
         probe.next(context, count, start);
@@ -110,7 +115,20 @@ struct LocalToneMappingDrawProbe
         return calls == 1 && light && light.Get() == g_localToneMapping.halation.light.srv.Get() &&
             sampler.Get() == g_localToneMapping.sampler.Get();
     }
-    [[nodiscard]] bool Unbound() const { return calls == 1 && !view && !light && !sampler; }
+    [[nodiscard]] bool Unbound() const
+    {
+        return calls == 1 && !sampler && std::ranges::none_of(slots, [](const auto& slot) { return slot != nullptr; });
+    }
+    // The measured light, the frame's surfaces and nothing of the other stages.
+    [[nodiscard]] bool Surfaced() const
+    {
+        const auto& surfaces = g_sceneLight.surfaces;
+        const std::array expected{g_sceneLight.srv.Get(), surfaces.View(SceneSurface::depth), view.Get(), light.Get(),
+            surfaces.View(SceneSurface::albedo), surfaces.View(SceneSurface::diffuse),
+            surfaces.View(SceneSurface::specular), surfaces.View(SceneSurface::emissive)};
+        return calls == 1 && surfaces.Complete() && expected[0] != nullptr &&
+            std::ranges::equal(slots, expected, [](const auto& slot, auto* value) { return slot.Get() == value; });
+    }
 };
 
 constexpr std::array<Float4, kWidth> kDrawScene{{
@@ -142,6 +160,7 @@ constexpr CpuSettings kDrawSettings{.shadowExposureEv = kMaximumLocalToneMapping
 struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
 {
     LocalToneMappingResources savedResources{g_localToneMapping};
+    SceneLightResources savedLight{g_sceneLight};
     StatusMessage savedStatus{g_localToneMappingStatus};
     DeveloperExposureResources savedExposure{g_developerExposure};
     ComPtr<ID3D11Buffer> nativeConstants, imageSpace, computeConstants, computeRange;
@@ -177,6 +196,7 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
         ResetShaderRegistry();
         g_developerExposure = savedExposure;
         g_localToneMapping = savedResources;
+        g_sceneLight = savedLight;
         g_localToneMappingStatus = savedStatus;
     }
 
@@ -186,6 +206,7 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
     void Commit()
     {
         CommitLocalToneMappingAtEndPresent(device.device.Get(), g_activeSettings, {kWidth, kHeight}, g_frame);
+        CommitSceneLightAtEndPresent(device.device.Get(), g_activeSettings);
     }
 
     // The measured luminance and ImageSpace constants the tone map reads.
@@ -228,14 +249,15 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
         FO4HDR_WARP_CHECK(record->currentReplacementActive);
     }
 
-    // The game's own state in every slot the stages borrow: t10, t11 and s4, and compute's
+    // The game's own state in every slot the stages borrow: t8 to t15 and s4, and compute's
     // shader inputs, sampler, outputs and constants, with a D3D11.1 range at b2.
     void BindSentinels()
     {
         auto* view = sentinel.srv.Get();
         auto* sampler = sentinelSampler.Get();
-        const std::array slots{view, view};
-        device.context->PSSetShaderResources(kLocalToneMappingSlot, static_cast<UINT>(slots.size()), slots.data());
+        std::array<ID3D11ShaderResourceView*, kToneMapStageSlots> slots{};
+        slots.fill(view);
+        device.context->PSSetShaderResources(kSceneLightSlot, static_cast<UINT>(slots.size()), slots.data());
         device.context->PSSetSamplers(kLocalToneMappingSamplerSlot, 1, &sampler);
         // Every compute input the passes bind: t0 to t3.
         const std::array<ID3D11ShaderResourceView*, 4> views{view, view, view, view};
@@ -251,9 +273,9 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
 
     void CheckSentinels()
     {
-        std::array<ID3D11ShaderResourceView*, 2> views{};
+        std::array<ID3D11ShaderResourceView*, kToneMapStageSlots> views{};
         ComPtr<ID3D11SamplerState> sampler;
-        device.context->PSGetShaderResources(kLocalToneMappingSlot, static_cast<UINT>(views.size()), views.data());
+        device.context->PSGetShaderResources(kSceneLightSlot, static_cast<UINT>(views.size()), views.data());
         device.context->PSGetSamplers(kLocalToneMappingSamplerSlot, 1, &sampler);
         FO4HDR_WARP_CHECK(ReleaseAndMatch(views, sentinel.srv.Get()) && sampler.Get() == sentinelSampler.Get());
         std::array<ID3D11ShaderResourceView*, 4> computeViews{};
@@ -300,6 +322,13 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
         LocalToneMappingDrawProbe probe(*record);
         device.context->Draw(3, 0);
         return probe.Bound() && probe.Lit();
+    }
+    // The light and surfaces reached the draw, with no other stage or with both.
+    [[nodiscard]] bool DrawSurfaced(bool stages = false)
+    {
+        LocalToneMappingDrawProbe probe(*record);
+        device.context->Draw(3, 0);
+        return probe.Surfaced() && (probe.view != nullptr) == stages && (probe.light != nullptr) == stages;
     }
     [[nodiscard]] bool DrawUnbound()
     {
@@ -906,7 +935,187 @@ void VerifyLocalToneMappingCreationFailure(Device& device)
     g_localToneMapping = saved;
 }
 
+// The textures the game's deferred composites read, at the screen's size and in its formats.
+struct GameSurfaces
+{
+    Texture albedo, emissive, diffuse, specular, scene, menu;
+    ComPtr<ID3D11ShaderResourceView> depth;
+    ComPtr<ID3D11Buffer> indices;
+
+    GameSurfaces(ID3D11Device& gpu, DXGI_FORMAT light, UINT width = kWidth)
+    {
+        constexpr UINT kDrawn = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+        const auto create = [&gpu, width](DXGI_FORMAT format) {
+            return CreateSizedTexture(gpu, {width, kHeight, format, kDrawn});
+        };
+        albedo = create(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
+        emissive = create(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
+        diffuse = create(light);
+        specular = create(light);
+        scene = create(light);
+        menu = create(DXGI_FORMAT_R8G8B8A8_UNORM);
+        D3D11_TEXTURE2D_DESC description{};
+        diffuse.texture->GetDesc(&description);
+        description.Format = DXGI_FORMAT_R24G8_TYPELESS;
+        description.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_DEPTH_STENCIL;
+        ComPtr<ID3D11Texture2D> texture;
+        CheckHresult(gpu.CreateTexture2D(&description, nullptr, &texture), "Create the game's depth");
+        const CD3D11_SHADER_RESOURCE_VIEW_DESC view(
+            D3D11_SRV_DIMENSION_TEXTURE2D, DXGI_FORMAT_R24_UNORM_X8_TYPELESS, 0, 1);
+        CheckHresult(gpu.CreateShaderResourceView(texture.Get(), &view, &depth), "View the game's depth");
+        constexpr std::array<std::uint16_t, 3> kTriangle{0, 1, 2};
+        const D3D11_SUBRESOURCE_DATA data{kTriangle.data(), 0, 0};
+        const CD3D11_BUFFER_DESC buffer(sizeof(kTriangle), D3D11_BIND_INDEX_BUFFER);
+        CheckHresult(gpu.CreateBuffer(&buffer, &data, &indices), "Create the composites' triangle");
+    }
+
+    void Light(ID3D11DeviceContext& context, float level) const
+    {
+        const std::array<FLOAT, 4> third{level / 3.0F, level / 3.0F, level / 3.0F, 1.0F};
+        context.ClearRenderTargetView(diffuse.rtv.Get(), third.data());
+    }
+
+    // A full-screen triangle with the inputs both composites read, into the scene or another target.
+    // The first composite also reads the albedo, the second the depth.
+    void Draw(ID3D11DeviceContext& context, bool first, const Texture& target, float width = kWidth) const
+    {
+        const std::array<ID3D11ShaderResourceView*, 8> views{first ? albedo.srv.Get() : nullptr, nullptr, nullptr,
+            nullptr, emissive.srv.Get(), diffuse.srv.Get(), specular.srv.Get(), first ? nullptr : depth.Get()};
+        const D3D11_VIEWPORT viewport{0.0F, 0.0F, width, kHeight, 0.0F, 1.0F};
+        context.OMSetRenderTargets(1, target.rtv.GetAddressOf(), nullptr);
+        context.RSSetViewports(1, &viewport);
+        context.IASetIndexBuffer(indices.Get(), DXGI_FORMAT_R16_UINT, 0);
+        context.PSSetShader(nullptr, nullptr, 0);
+        context.PSSetShaderResources(0, static_cast<UINT>(views.size()), views.data());
+        context.DrawIndexed(3, 0, 0);
+    }
+    void Composite(ID3D11DeviceContext& context, float width = kWidth) const
+    {
+        Draw(context, true, scene, width);
+        Draw(context, false, scene, width);
+    }
+};
+
+// The values the measuring pass left for the tone map.
+[[nodiscard]] Float4 MeasuredLight(Device& device)
+{
+    const CD3D11_BUFFER_DESC description(sizeof(Float4), 0, D3D11_USAGE_STAGING, D3D11_CPU_ACCESS_READ);
+    ComPtr<ID3D11Buffer> staging;
+    CheckHresult(device.device->CreateBuffer(&description, nullptr, &staging), "Create the light's readback");
+    const D3D11_BOX box{0, 0, 0, sizeof(Float4), 1, 1};
+    device.context->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, g_sceneLight.light.Get(), 0, &box);
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    CheckHresult(device.context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped), "Read the light");
+    const auto value = *static_cast<const Float4*>(mapped.pData);
+    device.context->Unmap(staging.Get(), 0);
+    return value;
+}
+
+// A tone map after the frame's composites reads the light they drew with and the textures they read,
+// once a frame, beside both other stages and in SDR, and every borrowed slot returns.
+void CheckSurfacedDraws(LocalToneMappingDrawFixture& fixture, DXGI_FORMAT light, bool stages)
+{
+    auto& context = *fixture.device.context.Get();
+    const GameSurfaces game(*fixture.device.device.Get(), light);
+    fixture.NextFrame();
+    game.Light(context, 0.75F);
+    game.Composite(context);
+    fixture.BindToneMap();
+    fixture.BindSentinels();
+    const auto references = References(game.depth.Get());
+    FO4HDR_WARP_CHECK(fixture.DrawSurfaced(stages));
+    fixture.CheckSentinels();
+    FO4HDR_WARP_CHECK(References(game.depth.Get()) == references && g_sceneLightStatus.text == nullptr);
+    const auto measured = MeasuredLight(fixture.device);
+    FO4HDR_WARP_CHECK(std::abs(measured.red - std::log2(0.75F)) <= 0.02F);
+    FO4HDR_WARP_CHECK(measured.green == 1.0F && measured.blue == 1.0F && measured.alpha == 1.0F);
+    FO4HDR_WARP_CHECK(fixture.DrawUnbound());
+    // Present gives the game its textures back.
+    fixture.Commit();
+    FO4HDR_WARP_CHECK(!g_sceneLight.surfaces.Complete() && References(game.depth.Get()) == references - 1U);
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(!fixture.DrawSurfaced(stages));
+    RestartSceneLight();
+}
+
+void VerifySceneLightDraws(Device& device)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    g_activeSettings.localToneMapping.enabled = false;
+    g_activeSettings.lighting.lampBrightnessPercent = 200.0;
+    fixture.Commit();
+    CheckSurfacedDraws(fixture, DXGI_FORMAT_R16G16B16A16_FLOAT, false);
+    CheckSurfacedDraws(fixture, DXGI_FORMAT_R11G11B10_FLOAT, false);
+    g_activeSettings.localToneMapping.enabled = true;
+    SetHalation(true);
+    fixture.Commit();
+    CheckSurfacedDraws(fixture, DXGI_FORMAT_R11G11B10_FLOAT, true);
+    // SDR mode brings its own profile.
+    SetSdrModeActive(true);
+    g_activeSettings.localToneMapping = DrawStageSettings();
+    g_activeSettings.lighting.lampBrightnessPercent = 200.0;
+    g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+    FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
+    SetHalation(true);
+    fixture.Commit();
+    CheckSurfacedDraws(fixture, DXGI_FORMAT_R11G11B10_FLOAT, true);
+    SetSdrModeActive(false);
+}
+
+// The surfaces come from the composites alone: not from a draw into another kind of target that still
+// has their textures bound, nor from textures of different sizes. Without the second composite, or
+// while no setting needs them, a tone map goes without, and says so only in the first case.
+void VerifySceneLightWithoutSurfaces(Device& device)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    auto& context = *device.context.Get();
+    g_activeSettings.localToneMapping.enabled = false;
+    const GameSurfaces game(*device.device.Get(), DXGI_FORMAT_R11G11B10_FLOAT);
+    const auto toneMapUnbound = [&] {
+        fixture.BindToneMap();
+        const D3D11_VIEWPORT screen{0.0F, 0.0F, kWidth, kHeight, 0.0F, 1.0F};
+        context.RSSetViewports(1, &screen);
+        const bool unbound = fixture.DrawUnbound();
+        fixture.NextFrame();
+        return unbound;
+    };
+    fixture.Commit();
+    game.Composite(context);
+    FO4HDR_WARP_CHECK(!g_sceneLight.measure && !g_sceneLight.surfaces.Complete());
+    FO4HDR_WARP_CHECK(toneMapUnbound() && g_sceneLightStatus.text == nullptr);
+
+    g_activeSettings.lighting.lightContrastPercent = 50.0;
+    fixture.Commit();
+    game.Draw(context, true, game.scene);
+    FO4HDR_WARP_CHECK(toneMapUnbound() && g_sceneLightStatus.text == kSceneLightMissingStatus.text);
+    game.Draw(context, true, game.scene);
+    game.Draw(context, false, game.menu);
+    FO4HDR_WARP_CHECK(toneMapUnbound());
+    const GameSurfaces half(*device.device.Get(), DXGI_FORMAT_R11G11B10_FLOAT, kWidth / 2);
+    auto mixed = game;
+    mixed.emissive = half.emissive;
+    mixed.Composite(context);
+    FO4HDR_WARP_CHECK(toneMapUnbound());
+
+    // Composites drawn at half the tone map's size, which another mod then enlarged.
+    game.Composite(context, kWidth / 2.0F);
+    fixture.BindToneMap();
+    const D3D11_VIEWPORT screen{0.0F, 0.0F, kWidth, kHeight, 0.0F, 1.0F};
+    context.RSSetViewports(1, &screen);
+    FO4HDR_WARP_CHECK(fixture.DrawSurfaced() && MeasuredLight(device).green == 0.5F);
+    g_activeSettings.lighting = {};
+    fixture.Commit();
+    FO4HDR_WARP_CHECK(!g_sceneLight.measure);
+}
+
 }  // namespace
+
+void VerifySceneLightContext(Device& device)
+{
+    auto native = CreateNativeContextDevice(device);
+    VerifySceneLightDraws(native);
+    VerifySceneLightWithoutSurfaces(native);
+}
 
 void VerifyLocalToneMappingContext(Device& device)
 {

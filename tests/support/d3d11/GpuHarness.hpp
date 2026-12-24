@@ -312,21 +312,25 @@ struct ToneMapConstants
     // fade by stops from the pivot (c218-c219).
     Float4 splitToneMidtoneGain{1.0F, 1.0F, 1.0F, 0.0F};
     Float4 splitToneFades{0.5F, 0.5F, 0.5F, 0.25F};
-    // Where film grain's tile starts, its scale and padding (c220), for temporal AA's grain
-    // programs.
+    // Where film grain's tile starts and its scale, for temporal AA's grain programs, then what the
+    // tone maps read the game's surface textures for (c220).
     std::array<std::uint32_t, 2> filmGrainOffset{};
     float filmGrainScale{};
-    float filmGrainPadding{};
+    std::uint32_t surfaceControls{};
     // What Halation's film layers see of a color and the light each returns (c221-c224).
     Float4 halationRedLayer{};
     Float4 halationGreenLayer{};
     Float4 halationRedReturn{};
     Float4 halationGreenReturn{};
-    // Pip-Boy Brightness less 100%, as a fraction (c225).
-    std::array<float, 3> lightingPadding{};
+    // The Lighting page's controls as changes from the game's (c225).
+    float lampBrightnessChange{};
+    float highlightStrengthChange{};
+    float lightContrast{};
     float pipBoyBrightnessChange{};
 };
 static_assert(sizeof(ToneMapConstants) == 3616);
+static_assert(offsetof(ToneMapConstants, surfaceControls) == 3532);
+static_assert(offsetof(ToneMapConstants, lampBrightnessChange) == 3600);
 static_assert(offsetof(ToneMapConstants, pipBoyBrightnessChange) == 3612);
 static_assert(offsetof(ToneMapConstants, halationRedLayer) == 3536);
 static_assert(offsetof(ToneMapConstants, filmGrainOffset) == 3520);

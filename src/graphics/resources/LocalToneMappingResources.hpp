@@ -164,12 +164,16 @@ inline constexpr StatusMessage kLocalToneMappingWaitingStatus{"Waiting for a sce
 inline constexpr StatusMessage kLocalToneMappingFailedStatus{
     "Local Tone Mapping's images could not be created, so it cannot run.", StatusSeverity::error};
 
-// The pixel slots of the coefficients and their sampler in the eight tone-map programs.
+// The pixel slots of the stages before the tone mapper in the eight tone-map programs, bound
+// together: the measured scene light and the game's depth (SceneLightResources.hpp), the
+// coefficients, Halation's light, then the game's albedo, diffuse light, highlights and emitted light.
+// One sampler reads the coefficients and Halation's light.
+inline constexpr unsigned kSceneLightSlot = 8;
 inline constexpr unsigned kLocalToneMappingSlot = 10;
-inline constexpr unsigned kLocalToneMappingSamplerSlot = 4;
-// Halation's light, bound together with the coefficients and read through the same sampler.
 inline constexpr unsigned kHalationSlot = 11;
-static_assert(kHalationSlot == kLocalToneMappingSlot + 1U);
+inline constexpr unsigned kToneMapStageSlots = 8;
+inline constexpr unsigned kLocalToneMappingSamplerSlot = 4;
+static_assert(kLocalToneMappingSlot == kSceneLightSlot + 2U && kHalationSlot == kLocalToneMappingSlot + 1U);
 
 // Pyramid levels below the base, at most: Regional Contrast blends the exposures one to three
 // levels under it. One level, an eighth of a 1440-row frame's size, is where RTX Remix blends

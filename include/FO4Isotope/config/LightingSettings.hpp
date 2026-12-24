@@ -10,8 +10,21 @@ inline constexpr double kMaximumPipBoyBrightnessPercent{400.0};
 // SDR has nothing above the game's own screen, whose text is already at white.
 inline constexpr double kMaximumSdrPipBoyBrightnessPercent{100.0};
 
+// Four times is two stops: past it a lamp or a highlight is only a white blot.
+inline constexpr double kMaximumLampBrightnessPercent{400.0};
+inline constexpr double kMaximumHighlightStrengthPercent{400.0};
+inline constexpr double kMinimumLightContrastPercent{-50.0};
+inline constexpr double kMaximumLightContrastPercent{100.0};
+
 struct LightingSettings
 {
+    // The light lamps, signs and screens give off themselves, not the light they cast.
+    double lampBrightnessPercent{100.0};
+    // The scene's highlights: light mirrored by metal, wet ground and gloss.
+    double highlightStrengthPercent{100.0};
+    // How much further the light on surfaces is from the scene's usual light, in stops: at 100% twice
+    // as far, at -50% half as far.
+    double lightContrastPercent{};
     // The Pip-Boy's screen while the player holds it up. The game draws the one inside power armor
     // and the full-screen one some mods add after its tone map, where this cannot reach.
     double pipBoyBrightnessPercent{100.0};

@@ -788,6 +788,11 @@ constexpr SettingKey kSettingKeys[]{
 #define FO4HDR_LIGHTING_NUMBER(name, member, profile, minimum, maximum) \
     {"Lighting", name, SettingField::lightingNumber, SettingProfile::profile, {}, {}, {}, {}, {}, {}, {}, \
         {minimum, maximum}, &LightingSettings::member}
+    FO4HDR_LIGHTING_NUMBER("LampBrightness", lampBrightnessPercent, shared, 0.0, kMaximumLampBrightnessPercent),
+    FO4HDR_LIGHTING_NUMBER("HighlightStrength", highlightStrengthPercent, shared, 0.0,
+        kMaximumHighlightStrengthPercent),
+    FO4HDR_LIGHTING_NUMBER("LightContrast", lightContrastPercent, shared, kMinimumLightContrastPercent,
+        kMaximumLightContrastPercent),
     FO4HDR_LIGHTING_NUMBER("PipBoyBrightness", pipBoyBrightnessPercent, hdr, kMinimumPipBoyBrightnessPercent,
         kMaximumPipBoyBrightnessPercent),
     FO4HDR_LIGHTING_NUMBER("PipBoyBrightness", pipBoyBrightnessPercent, sdr, kMinimumPipBoyBrightnessPercent,

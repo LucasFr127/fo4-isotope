@@ -161,10 +161,12 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float4 Fo4HdrSplitToneFades;
 
     // c220: where the film grain's tile starts in this film frame, and the grain's scale. Only
-    // the copy that temporal AA's grain programs read sets them.
+    // the copy that temporal AA's grain programs read sets them. Then what the tone maps read the
+    // game's surface textures for, one bit each (SurfaceControls in
+    // src/graphics/OperatorConstants.hpp); 0 for nothing.
     uint2 Fo4HdrFilmGrainOffset;
     float Fo4HdrFilmGrainScale;
-    float Fo4HdrFilmGrainPadding;
+    uint Fo4HdrSurfaceControls;
 
     // c221-c224: Halation's film while it is on: what its red and green layers see of a color, 1
     // for white, and the color that light returning to each layer adds. The w lanes are padding.
@@ -173,8 +175,11 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float4 Fo4HdrHalationRedReturn;
     float4 Fo4HdrHalationGreenReturn;
 
-    // c225: Pip-Boy Brightness less 100%, as a fraction; 0 keeps the game's screen.
-    float3 Fo4HdrLightingPadding;
+    // c225: the Lighting page's Lamp Brightness and Highlight Strength less 100%, Light Contrast,
+    // then Pip-Boy Brightness less 100%, as fractions; 0 keeps the game's.
+    float Fo4HdrLampBrightnessChange;
+    float Fo4HdrHighlightStrengthChange;
+    float Fo4HdrLightContrast;
     float Fo4HdrPipBoyBrightnessChange;
 }
 

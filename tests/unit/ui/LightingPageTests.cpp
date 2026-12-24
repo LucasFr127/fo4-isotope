@@ -5,23 +5,49 @@
 #include "SettingsTestPage.hpp"
 #include "TestHarness.hpp"
 
+#include <array>
+#include <string_view>
 #include <variant>
 
 namespace fo4hdr::tests {
 
-// The Lighting page in both profiles, with free sliders. Only HDR can brighten the Pip-Boy.
+namespace {
+
+struct LightingRow
+{
+    std::string_view id;
+    double LightingSettings::* value;
+    double hdrMaximum;
+    double sdrMaximum;
+};
+
+constexpr std::array kLightingRows{
+    LightingRow{"lamp-brightness", &LightingSettings::lampBrightnessPercent, 400.0, 400.0},
+    LightingRow{"light-contrast", &LightingSettings::lightContrastPercent, 100.0, 100.0},
+    LightingRow{"highlight-strength", &LightingSettings::highlightStrengthPercent, 400.0, 400.0},
+    LightingRow{"pip-boy-brightness", &LightingSettings::pipBoyBrightnessPercent, 400.0, 100.0}};
+
+}  // namespace
+
+// The Lighting page in both profiles, with free sliders that no other row greys out. Only HDR can
+// brighten the Pip-Boy.
 void TestLightingPage()
 {
     for (const bool sdr : {false, true})
     {
         TestPage page(BuildLightingPage, sdr);
-        FO4HDR_CHECK((page.GroupIds() == Ids{"pip-boy"}));
+        FO4HDR_CHECK((page.GroupIds() == Ids{"scene-light", "pip-boy"}));
+        FO4HDR_CHECK((page.RowIds("scene-light") == Ids{"lamp-brightness", "light-contrast", "highlight-strength"}));
         FO4HDR_CHECK((page.RowIds("pip-boy") == Ids{"pip-boy-brightness"}));
-        const auto* slider = std::get_if<dmui::DoubleSettingControl>(&page.Row("pip-boy-brightness").control);
-        FO4HDR_CHECK(slider != nullptr && !slider->quantization.has_value());
-        FO4HDR_CHECK(slider != nullptr && slider->range.has_value() && slider->range->maximum == (sdr ? 100.0 : 400.0));
-        page.Row("pip-boy-brightness").binding.set(50.0);
-        FO4HDR_CHECK(page.draft.lighting.pipBoyBrightnessPercent == 50.0);
+        for (const auto& row : kLightingRows)
+        {
+            const auto* slider = std::get_if<dmui::DoubleSettingControl>(&page.Row(row.id).control);
+            FO4HDR_CHECK(slider != nullptr && !slider->quantization.has_value() && page.Enabled(row.id));
+            FO4HDR_CHECK(slider != nullptr && slider->range.has_value() &&
+                slider->range->maximum == (sdr ? row.sdrMaximum : row.hdrMaximum));
+            page.Row(row.id).binding.set(50.0);
+            FO4HDR_CHECK(page.draft.lighting.*row.value == 50.0);
+        }
         page.ResetAll();
         FO4HDR_CHECK(page.draft.lighting == LightingSettings{});
     }

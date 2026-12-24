@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 #include "LocalToneMappingPass.hpp"
+#include "SceneLightPass.hpp"
 #include "../GraphicsDiagnostics.hpp"
 #include "../LiveSettings.hpp"
 #include "../RendererLifetime.hpp"
@@ -12,6 +13,7 @@
 #include "../resources/LocalToneMappingResources.hpp"
 #include "../resources/PresentationResources.hpp"
 #include "../resources/ReplacementShaders.hpp"
+#include "../resources/SceneLightResources.hpp"
 #include <wrl/client.h>
 #include <algorithm>
 #include <array>
@@ -462,6 +464,35 @@ void PauseWhileLocked(Stages& stages) noexcept
     SetStatus(stages, kActiveStatus);
     return stages;
 }
+
+// Whether the frame's surfaces and the light measured on them are ready for this draw.
+[[nodiscard]] bool PrepareSceneLight(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
+{
+    // Present's thread owns the settings and the surfaces, so nothing is read before this check.
+    if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return false;
+    if (g_sceneLight.measure == nullptr) return false;
+    const bool found = g_sceneLight.surfaces.Complete();
+    if (g_gameplayReadyApplied.load(std::memory_order_acquire))
+        g_sceneLightStatus = found ? StatusMessage{} : kSceneLightMissingStatus;
+    LocalToneMappingExtent region{};
+    return found && OwnedWorkSafe(context, record) && DrawRegion(context, record, region) &&
+        MeasureSceneLight(context, region);
+}
+
+using StageViews = std::array<ID3D11ShaderResourceView*, kToneMapStageSlots>;
+
+// The views in slot order, null for each stage that did not run.
+[[nodiscard]] StageViews ViewsFor(const Stages& ran, bool sceneLight) noexcept
+{
+    const auto& resources = g_localToneMapping;
+    const auto surface = [sceneLight](SceneSurface which) {
+        return sceneLight ? g_sceneLight.surfaces.View(which) : nullptr;
+    };
+    return {sceneLight ? g_sceneLight.srv.Get() : nullptr, surface(SceneSurface::depth),
+        ran.fusion ? resources.coefficients.srv.Get() : nullptr,
+        ran.halation ? resources.halation.light.srv.Get() : nullptr, surface(SceneSurface::albedo),
+        surface(SceneSurface::diffuse), surface(SceneSurface::specular), surface(SceneSurface::emissive)};
+}
 } // namespace
 
 ScopedLocalToneMappingDraw::ScopedLocalToneMappingDraw(
@@ -472,16 +503,15 @@ ScopedLocalToneMappingDraw::ScopedLocalToneMappingDraw(
     if (program == nullptr) return;
     context_ = context;
     context_->PSGetShaderResources(
-        kLocalToneMappingSlot, static_cast<UINT>(previousViews_.size()), previousViews_.data());
+        kSceneLightSlot, static_cast<UINT>(previousViews_.size()), previousViews_.data());
     context_->PSGetSamplers(kLocalToneMappingSamplerSlot, 1, &previousSampler_);
     // Our programs read t10 and t11 on every draw, bypass settings included, so a draw a stage
     // does not run for binds nothing there rather than whatever the game left.
+    const bool sceneLight = replacementDraws && PrepareSceneLight(context, record);
     const auto ran = replacementDraws ? PrepareToneMap(context, record, *program) : Stages{};
-    const auto& resources = g_localToneMapping;
-    const std::array views{ran.fusion ? resources.coefficients.srv.Get() : nullptr,
-        ran.halation ? resources.halation.light.srv.Get() : nullptr};
-    auto* sampler = ran.Any() ? resources.sampler.Get() : nullptr;
-    context_->PSSetShaderResources(kLocalToneMappingSlot, static_cast<UINT>(views.size()), views.data());
+    const auto views = ViewsFor(ran, sceneLight);
+    auto* sampler = ran.Any() ? g_localToneMapping.sampler.Get() : nullptr;
+    context_->PSSetShaderResources(kSceneLightSlot, static_cast<UINT>(views.size()), views.data());
     context_->PSSetSamplers(kLocalToneMappingSamplerSlot, 1, &sampler);
 }
 
@@ -489,7 +519,7 @@ ScopedLocalToneMappingDraw::~ScopedLocalToneMappingDraw() noexcept
 {
     if (context_ == nullptr) return;
     context_->PSSetShaderResources(
-        kLocalToneMappingSlot, static_cast<UINT>(previousViews_.size()), previousViews_.data());
+        kSceneLightSlot, static_cast<UINT>(previousViews_.size()), previousViews_.data());
     context_->PSSetSamplers(kLocalToneMappingSamplerSlot, 1, &previousSampler_);
     for (auto* view : previousViews_)
         if (view != nullptr) view->Release();

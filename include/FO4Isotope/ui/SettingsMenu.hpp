@@ -123,6 +123,8 @@ struct SettingsMenuView
     StatusMessage affineStatus{};
     // Local Tone Mapping: waiting, active, or why the frame's scene went without it.
     StatusMessage localToneMappingStatus{};
+    // Why the settings that read the game's light do nothing; no text while they work or are off.
+    StatusMessage sceneLightStatus{};
     const char* armorEncodedStatus{"Off"};
     const char* rendererFailure{"none"};
     std::uint64_t resourceGeneration{}, frame{}, settingsGeneration{}, desiredSettingsGeneration{}, lutRequestGeneration{};

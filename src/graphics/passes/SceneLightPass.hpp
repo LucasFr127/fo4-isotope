@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
+#pragma once
+
+#include <d3d11.h>
+
+#include <array>
+#include <cstdint>
+
+namespace fo4hdr {
+
+// Remembers the textures the game's deferred composites read, from any full-screen indexed triangle
+// that binds them as a composite does: by slot, format and size, which holds on every runtime, for
+// another mod's composite shaders and under dynamic resolution. Returns at once for any other draw
+// and while no setting needs them.
+void ObserveSceneSurfaces(ID3D11DeviceContext* context, bool indexedTriangle) noexcept;
+
+// Measures the light on this frame's surfaces for a tone map that draws `region` pixels; false when
+// the frame's surfaces are not all known or the pass could not run. The caller has checked that
+// owned work is safe on this draw.
+[[nodiscard]] bool MeasureSceneLight(
+    ID3D11DeviceContext* context, const std::array<std::uint32_t, 2>& region) noexcept;
+
+} // namespace fo4hdr

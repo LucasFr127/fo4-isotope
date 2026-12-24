@@ -14,6 +14,7 @@
 #define FO4HDR_TONEMAP_BYPASS_COMMON_HLSLI
 
 #include "LiveSettingsConstants.hlsli"
+#include "SceneLighting.hlsli"
 #include "../output/Dithering.hlsli"
 
 #ifndef FO4HDR_SDR_SCENE_CONTROLS
@@ -213,6 +214,13 @@ void main(
         return;
     }
 
+    // Local Tone Mapping and Halation keep reading the game's scene, which their passes measured, so
+    // neither takes back what the light controls add.
+    float3 lit = scene;
+    [branch]
+    if ((Fo4HdrSurfaceControls & kFo4HdrSurfaceLights) != 0u)
+        lit = Fo4HdrApplyLightControls(scene, position.xy, depthMask);
+
     const float2 bloomUv = FO4HDR_BLOOM_UV;
     const float3 bloom = FO4HDR_BLOOM_TEXTURE;
     float measuredExposure = t2.Sample(s2_s, texcoord).x;
@@ -221,7 +229,7 @@ void main(
 #if FO4HDR_SDR_SCENE_CONTROLS
     // Scene controls act in scene-linear light before the curve; the
     // ImageSpace filter then runs on display-referred values, as in vanilla.
-    float3 controlled = (scene + bloom * Fo4HdrBloomStrength) *
+    float3 controlled = (lit + bloom * Fo4HdrBloomStrength) *
         (exposure * Fo4HdrSceneExposureMultiplier);
 #if FO4HDR_LOCAL_TONE_MAPPING
     Fo4HdrApplyLocalStages(
@@ -245,7 +253,7 @@ void main(
     }
 
     // Retain bloom and bounded exposure; the destructive normalized Hable curve is absent.
-    float3 exposedScene = (scene + bloom * Fo4HdrBloomStrength) * exposure;
+    float3 exposedScene = (lit + bloom * Fo4HdrBloomStrength) * exposure;
 #if FO4HDR_LOCAL_TONE_MAPPING
     // Like exposure, the local gain precedes the scene filter, whose contrast pivots on the
     // measured exposure, so in HDR the change is close to, not exactly, a pure exposure.

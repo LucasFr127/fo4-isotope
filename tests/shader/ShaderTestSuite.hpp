@@ -90,6 +90,8 @@ void VerifyLocalToneMappingModel();
 // The stage around a hooked draw, and its resources when creation fails, through the
 // production context hooks (LocalToneMappingContextTests.cpp).
 void VerifyLocalToneMappingContext(Device& device);
+// The game's composites and the tone map that reads their textures, through the same hooks.
+void VerifySceneLightContext(Device& device);
 
 void VerifyCalibrationPatterns(Device& device);
 

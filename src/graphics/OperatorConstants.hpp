@@ -145,15 +145,21 @@ struct alignas(16) OperatorConstants
     // temporal AA's grain programs.
     std::array<std::uint32_t, 2> filmGrainOffset{};
     float filmGrainScale{};
-    float filmGrainPadding{};
+    // What the tone maps read the game's surface textures for, one bit each (SurfaceControls).
+    std::uint32_t surfaceControls{};
     // c221-c224: Halation's film while it is on. A tone map reads them only where the light that
     // came back is bound at its t11.
     HalationShaderConstants halation{};
-    // c225: Pip-Boy Brightness less 100%, as a fraction; 0, as in a zero buffer, keeps the game's.
-    std::array<float, 3> lightingPadding{};
+    // c225: Lamp Brightness and Highlight Strength less 100%, Light Contrast, then Pip-Boy Brightness
+    // less 100%, as fractions; 0, as in a zero buffer, keeps the game's.
+    float lampBrightnessChange{};
+    float highlightStrengthChange{};
+    float lightContrast{};
     float pipBoyBrightnessChange{};
 };
 static_assert(sizeof(OperatorConstants) == 3616);
+static_assert(offsetof(OperatorConstants, surfaceControls) == 3532);
+static_assert(offsetof(OperatorConstants, lampBrightnessChange) == 3600);
 static_assert(offsetof(OperatorConstants, pipBoyBrightnessChange) == 3612);
 static_assert(offsetof(OperatorConstants, halation) == 3536);
 static_assert(offsetof(OperatorConstants, filmGrainOffset) == 3520);
@@ -355,10 +361,27 @@ template <class Constants>
     return !HalationActive(values) || StoreLanes(ComputeHalationShaderConstants(values), settings.halation);
 }
 
-// The Lighting page's lanes.
-inline void SetLightingLanes(const LightingSettings& lighting, OperatorConstants& settings) noexcept
+// Lamp Brightness, Highlight Strength or Light Contrast is off its default.
+inline constexpr std::uint32_t kSurfaceLights{1U};
+
+// What the settings need the game's surface textures for (Fo4HdrSurfaceControls).
+[[nodiscard]] inline std::uint32_t SurfaceControls(const HdrSettings& values) noexcept
 {
-    settings.pipBoyBrightnessChange = static_cast<float>(lighting.pipBoyBrightnessPercent / 100.0 - 1.0);
+    const auto& lighting = values.lighting;
+    const std::array changes{lighting.lampBrightnessPercent != 100.0,
+        lighting.highlightStrengthPercent != 100.0, lighting.lightContrastPercent != 0.0};
+    return std::ranges::find(changes, true) != changes.end() ? kSurfaceLights : 0U;
+}
+
+// The Lighting page's lanes.
+inline void SetLightingLanes(const HdrSettings& values, OperatorConstants& settings) noexcept
+{
+    const auto change = [](double percent) { return static_cast<float>(percent / 100.0 - 1.0); };
+    settings.surfaceControls = SurfaceControls(values);
+    settings.lampBrightnessChange = change(values.lighting.lampBrightnessPercent);
+    settings.highlightStrengthChange = change(values.lighting.highlightStrengthPercent);
+    settings.lightContrast = static_cast<float>(values.lighting.lightContrastPercent / 100.0);
+    settings.pipBoyBrightnessChange = change(values.lighting.pipBoyBrightnessPercent);
 }
 
 // Color Processing's lanes; with Tone Mapper or a zero Amount the shaders skip it.

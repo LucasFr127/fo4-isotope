@@ -35,6 +35,7 @@
 #include "resources/ReplacementShaders.hpp"
 #include "resources/DeveloperExposureResources.hpp"
 #include "resources/LocalToneMappingResources.hpp"
+#include "resources/SceneLightResources.hpp"
 #include "resources/ArmorCompositionResources.hpp"
 #include "LutProfileBindings.hpp"
 #include "DrawObservation.hpp"
@@ -104,6 +105,7 @@ void ResetSceneTracking() noexcept
     g_developerExposure.state.Reset();
     g_developerExposure.observedFrame = 0;
     RestartLocalToneMappingReach();
+    RestartSceneLight();
     ResetSceneResources();
 }
 void UnbindPresentationProxy() noexcept
@@ -135,6 +137,7 @@ void ResetResources(bool retainColorControl, bool retainPresentationBuffer) noex
     ResetSharedUiResources(retainPresentationBuffer);
     ResetDeveloperExposureResources();
     ResetLocalToneMappingResources();
+    ResetSceneLightResources();
     ResetFilmGrainResources();
     g_presentation.presentationRedirectedThisFrame = false;
     ResetArmorCompositionResources();
@@ -419,7 +422,7 @@ void SetSceneLanes(const HdrSettings& values, const HdrSettingsMath& math, Opera
 {
     settings.distanceBlurChange = static_cast<float>(math.distanceBlurChange);
     settings.thinLineThreshold = static_cast<float>(TemporalThinLineThreshold(values.displayPeakNits));
-    SetLightingLanes(values.lighting, settings);
+    SetLightingLanes(values, settings);
 }
 
 } // namespace
