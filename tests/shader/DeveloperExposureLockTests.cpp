@@ -196,12 +196,17 @@ void CheckDeveloperExposurePixels(const std::array<Float4,kWidth>& actual,
 {
     const std::array source{kExposureSceneColor.red,kExposureSceneColor.green,kExposureSceneColor.blue};
     const std::array bloomChannels{kExposureBloomColor.red,kExposureBloomColor.green,kExposureBloomColor.blue};
-    const std::array affine{0.2F,0.3F,0.4F};
+    const std::array fade{0.2F,0.3F,0.4F};
+    constexpr float kFade = 0.25F;
     for (const auto& pixel : actual) {
         const std::array channels{pixel.red,pixel.green,pixel.blue};
         for (std::size_t c = 0; c < 3; ++c) {
             float expected = ((source[c]+bloomChannels[c]*0.5F)*expectedState.effective)*0.5F + expectedState.filterMeasured*0.5F;
-            if ((expectedState.variant&1U) != 0) expected += 0.25F*(affine[c]-expected);
+            if ((expectedState.variant&1U) != 0) {
+                // The fade counts for as much as it does in the game's curve, less as it nears a full one.
+                const float shown = 0.725129407F*(0.6F*expected*expected+expected+0.06F)/(0.56F*expected+0.0333333333F);
+                expected = (1-kFade)*expected + kFade*fade[c]*(shown+kFade*kFade*(1-shown));
+            }
             expected *= expectedState.compensation;
             FO4HDR_WARP_CHECK(std::isfinite(channels[c]));
             FO4HDR_WARP_CHECK(std::abs(channels[c]-expected) <= 3.0e-5F);

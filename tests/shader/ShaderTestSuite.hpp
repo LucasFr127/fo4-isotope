@@ -134,6 +134,8 @@ void VerifyStoreDither(Device& device);
 void VerifyColorProcessingSites(Device& device);
 void VerifyGameDepthOfField(Device& device);
 void VerifySkyDome(Device& device);
+// What the tone maps do to the scene's light itself (SceneLightTests.cpp).
+void VerifySceneLight(Device& device);
 // Halation's passes and the tone maps with its light (HalationTests.cpp).
 void VerifyHalation(Device& device);
 void VerifyFilmGrain(Device& device);

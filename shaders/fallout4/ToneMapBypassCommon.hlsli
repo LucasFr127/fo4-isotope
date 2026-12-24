@@ -122,6 +122,25 @@ void Fo4HdrApplyLocalStages(
 }
 #endif
 
+#if FO4HDR_HAS_FINAL_AFFINE
+// The image-space modifier's fade: white flashes, teleports and fades to black. The game mixes
+// it into its curve's output, where white is the brightest thing shown, so a white flash
+// brightens even the sky. Mixed into open scene light it would darken everything above white
+// instead. Here it adds as much light, for what the pixel had, as it adds to the game's picture:
+// the pixel over the curve's value for it, at the toe most ImageSpaces share, which leaves that
+// ratio smooth down to black. A full fade still ends in one even color.
+float3 Fo4HdrApplyFade(float3 color, float3 fade, float amount)
+{
+#if FO4HDR_SDR_SCENE_CONTROLS
+    return color + amount * (fade - color);
+#else
+    const float3 light = max(color, 0.0f);
+    const float3 shown = 0.725129407f * (0.6f * light * light + light + 0.06f) / (0.56f * light + 0.0333333333f);
+    return (1.0f - amount) * color + amount * fade * lerp(shown, 1.0f, amount * amount);
+#endif
+}
+#endif
+
 float3 Fo4HdrApplySceneFilter(
     float3 inputColor,
     float measuredExposure)
@@ -139,7 +158,7 @@ float3 Fo4HdrApplySceneFilter(
         cb2[2].zzzz * filtered + measuredExposure.xxxx;
 
 #if FO4HDR_HAS_FINAL_AFFINE
-    filtered += cb2[5].wwww * (cb2[5].xyzw - filtered);
+    filtered.rgb = Fo4HdrApplyFade(filtered.rgb, cb2[5].rgb, cb2[5].w);
 #endif
 
     return filtered.rgb;

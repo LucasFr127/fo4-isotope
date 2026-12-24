@@ -41,6 +41,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "color-processing",
     "game-depth-of-field",
     "sky-dome",
+    "scene-light",
     "halation",
     "film-grain",
     "scoped-pixel-binding-restoration",
@@ -145,6 +146,14 @@ struct ShippingShaderRun
                         {options.operatorName, options.film, options.print});
                 });
     }
+    // What changes the scene's light around the tone maps.
+    void RunSceneLight(Device& device)
+    {
+        RunSection(options.filter, "sky-dome", [&] { VerifySkyDome(device); });
+        RunSection(options.filter, "scene-light", [&] { VerifySceneLight(device); });
+        RunSection(options.filter, "halation", [&] { VerifyHalation(device); });
+        RunSection(options.filter, "film-grain", [&] { VerifyFilmGrain(device); });
+    }
     void RunDefault(Device& device)
     {
         RunSection(options.filter, "operator-lut", [&] {
@@ -171,9 +180,7 @@ struct ShippingShaderRun
         RunSection(options.filter, "store-dither", [&] { VerifyStoreDither(device); });
         RunSection(options.filter, "color-processing", [&] { VerifyColorProcessingSites(device); });
         RunSection(options.filter, "game-depth-of-field", [&] { VerifyGameDepthOfField(device); });
-        RunSection(options.filter, "sky-dome", [&] { VerifySkyDome(device); });
-        RunSection(options.filter, "halation", [&] { VerifyHalation(device); });
-        RunSection(options.filter, "film-grain", [&] { VerifyFilmGrain(device); });
+        RunSceneLight(device);
         RunSection(options.filter, "presentation-state", [&] {
             VerifyPresentationState(device);
             VerifyAffineState(device);
