@@ -181,6 +181,16 @@ void ExitNativeSceneCompositePass() noexcept;
 // one, if no stock identity matches, takes that pass. Exit restores the previous pass.
 [[nodiscard]] NativeImageSpacePass EnterNativeImageSpacePass(NativeImageSpacePass pass) noexcept;
 void ExitNativeImageSpacePass(NativeImageSpacePass previous) noexcept;
+// How many times brighter the game is to draw its own light; 1 while FO4Isotope draws nothing itself.
+struct GameLightGains
+{
+    float effects{1.0F};
+    float characters{1.0F};
+};
+// Published at the end of Present; any thread may read it.
+[[nodiscard]] GameLightGains ReadGameLightGains() noexcept;
+// Whether the effect gain has its hook, for the menu.
+void SetLightEffectsHooked(bool hooked) noexcept;
 [[nodiscard]] GraphicsObservationSnapshot ReadGraphicsObservation() noexcept;
 // Whether Windows reports HDR on any attached display, or null when one could not be
 // read. Startup asks before the game window exists, so no monitor is known yet.

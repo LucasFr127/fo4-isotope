@@ -36,6 +36,14 @@ struct ImageSpaceRuntimeProfile
     std::array<std::uint8_t, 3> colorShifts{};
 };
 
+// The effect shader's SetupMaterial, whose first bytes also read the shader's technique.
+struct EffectMaterialProfile
+{
+    std::uint64_t targetId{};
+    std::array<std::uint8_t, 20> targetBytes{};
+    std::size_t techniqueOffset{};
+};
+
 struct RuntimeProfile
 {
     std::string_view key;
@@ -56,6 +64,7 @@ struct RuntimeProfile
     const RenderTargetRegistrationProfile* nativeUi{};
     // The slot-33/34 lighting-accumulation registrations.
     const RenderTargetRegistrationProfile* lightingTargets{};
+    const EffectMaterialProfile* effectMaterial{};
     const ImageSpaceRuntimeProfile* imageSpace{};
 };
 

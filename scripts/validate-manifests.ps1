@@ -182,6 +182,12 @@ function Get-RegistrationAnchor {
     return "$($Profile.target.addressLibraryId)|$($Profile.target.rva)|$($Profile.calls[0].callerRva)"
 }
 
+function Assert-EffectMaterialRuntime {
+    param($Manifest)
+    $profileProperty = $Manifest.PSObject.Properties['effectMaterial']
+    if ($null -ne $profileProperty) { Assert-Fo4HdrEffectMaterialContract $profileProperty.Value }
+}
+
 function Assert-ScreenUiRuntime {
     param($Manifest)
     $profileProperty = $Manifest.PSObject.Properties['experimentalScreenUiObserver']
@@ -311,6 +317,7 @@ foreach ($runtime in @(
     Assert-ImageSpaceRuntime $manifest
     Assert-NativeUiResourcesRuntime $manifest
     Assert-LightingTargetsRuntime $manifest
+    Assert-EffectMaterialRuntime $manifest
     Assert-ScreenUiRuntime $manifest
     Assert-SceneCompositeRuntime $manifest
     Assert-NativeLutRuntime $manifest

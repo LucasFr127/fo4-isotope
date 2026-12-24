@@ -83,6 +83,7 @@ constexpr Section kSections[]{
     {"bounded-wait-release", fo4hdr::tests::RunBoundedWaitReleaseTests},
     {"armor-ui-composition", fo4hdr::tests::RunArmorUiCompositionTests},
     {"armor-ui-observer-hook", fo4hdr::tests::RunDirectCallPatchTests},
+    {"game-lights", fo4hdr::tests::RunGameLightsTests},
     {"native-ui-resources", fo4hdr::tests::RunNativeUiResourcesTests},
     {"hooks", fo4hdr::tests::RunHookTests},
     {"frame-trace-buffer", fo4hdr::tests::RunFrameTraceBufferTests},

@@ -27,6 +27,11 @@ constexpr std::array kSceneLightControls{
         "stay the same. 100% is the game's own."},
         &LightingSettings::lampBrightnessPercent,
         {0.0, kMaximumLampBrightnessPercent, "%.0f%%", 1.0, Publish::whileDragging}},
+    LightingControl{{"light-effects-brightness", "Light Effects Brightness",
+        "Brightness of neon, lasers, sparks, muzzle flashes and other effects that give light, with the glow "
+        "around them. 100% is the game's own."},
+        &LightingSettings::lightEffectsPercent,
+        {0.0, kMaximumLightEffectsPercent, "%.0f%%", 1.0, Publish::whileDragging}},
     LightingControl{{"light-contrast", "Light Contrast",
         "Makes bright light brighter and dim light dimmer, while surfaces keep their own color and "
         "contrast. Negative values even the light out."},
@@ -35,7 +40,12 @@ constexpr std::array kSceneLightControls{
     LightingControl{{"highlight-strength", "Highlight Strength",
         "Strength of the shine on metal, wet ground and glossy paint. 100% is the game's own."},
         &LightingSettings::highlightStrengthPercent,
-        {0.0, kMaximumHighlightStrengthPercent, "%.0f%%", 1.0, Publish::whileDragging}}};
+        {0.0, kMaximumHighlightStrengthPercent, "%.0f%%", 1.0, Publish::whileDragging}},
+    LightingControl{{"character-light", "Character Light",
+        "Strength of the outline light the game adds to people and creatures, which can glow in the dark. "
+        "100% is the game's own, 0% turns it off."},
+        &LightingSettings::characterLightPercent,
+        {0.0, kMaximumCharacterLightPercent, "%.0f%%", 1.0, Publish::whileDragging}}};
 
 constexpr auto kPipBoyText = "Brightness of the Pip-Boy's screen. 100% is the game's own. The Pip-Boy inside power "
     "armor stays as it is.";
@@ -55,6 +65,7 @@ constexpr auto kSdrPipBoyText = "Dims the Pip-Boy's screen. 100% is the game's o
 {
     auto messages = ColorSettingsMessages();
     messages[1] = CurrentSettingsFrame().view->sceneLightStatus;
+    messages[2] = CurrentSettingsFrame().view->lightEffectsStatus;
     return messages;
 }
 

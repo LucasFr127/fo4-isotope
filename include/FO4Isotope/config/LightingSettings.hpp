@@ -13,6 +13,8 @@ inline constexpr double kMaximumSdrPipBoyBrightnessPercent{100.0};
 // Four times is two stops: past it a lamp or a highlight is only a white blot.
 inline constexpr double kMaximumLampBrightnessPercent{400.0};
 inline constexpr double kMaximumHighlightStrengthPercent{400.0};
+inline constexpr double kMaximumLightEffectsPercent{400.0};
+inline constexpr double kMaximumCharacterLightPercent{200.0};
 inline constexpr double kMinimumLightContrastPercent{-50.0};
 inline constexpr double kMaximumLightContrastPercent{100.0};
 
@@ -28,6 +30,11 @@ struct LightingSettings
     // The Pip-Boy's screen while the player holds it up. The game draws the one inside power armor
     // and the full-screen one some mods add after its tone map, where this cannot reach.
     double pipBoyBrightnessPercent{100.0};
+    // Effects that give light, such as neon, lasers and sparks, as the game draws them, so that its bloom
+    // and its exposure follow.
+    double lightEffectsPercent{100.0};
+    // The outline light the game puts on actors.
+    double characterLightPercent{100.0};
     bool operator==(const LightingSettings&) const = default;
 };
 

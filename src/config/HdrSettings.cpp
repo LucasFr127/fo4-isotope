@@ -1032,6 +1032,8 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
     const std::array inRange{InRange(lighting.lampBrightnessPercent, 0.0, kMaximumLampBrightnessPercent),
         InRange(lighting.highlightStrengthPercent, 0.0, kMaximumHighlightStrengthPercent),
         InRange(lighting.lightContrastPercent, kMinimumLightContrastPercent, kMaximumLightContrastPercent),
+        InRange(lighting.lightEffectsPercent, 0.0, kMaximumLightEffectsPercent),
+        InRange(lighting.characterLightPercent, 0.0, kMaximumCharacterLightPercent),
         InRange(lighting.pipBoyBrightnessPercent, kMinimumPipBoyBrightnessPercent,
             sdrProfile ? kMaximumSdrPipBoyBrightnessPercent : kMaximumPipBoyBrightnessPercent)};
     return std::ranges::find(inRange, false) == inRange.end();
@@ -1114,6 +1116,18 @@ HdrSettings DefaultSdrSettings() noexcept
     return settings;
 }
 
+namespace {
+
+// Whether the tone map has nothing to change for the Lighting page; the game's own drawing applies the rest.
+[[nodiscard]] bool ToneMapLightingNeutral(LightingSettings lighting) noexcept
+{
+    lighting.lightEffectsPercent = LightingSettings{}.lightEffectsPercent;
+    lighting.characterLightPercent = LightingSettings{}.characterLightPercent;
+    return lighting == LightingSettings{};
+}
+
+}  // namespace
+
 bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
 {
     // Contrast Midpoint, Preserve Color, the Saturation method, Film Saturation, Density
@@ -1134,7 +1148,7 @@ bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
         SplitToneNeutral(settings.splitTone),
         settings.colorBalance == HdrSettings{}.colorBalance,
         !IsPerHueEffective(settings.perHue), !LocalToneMappingActive(settings.localToneMapping),
-        !HalationActive(settings), !SoftGlowActive(settings), settings.lighting == LightingSettings{}};
+        !HalationActive(settings), !SoftGlowActive(settings), ToneMapLightingNeutral(settings.lighting)};
     return std::ranges::find(neutral, false) == neutral.end();
 }
 

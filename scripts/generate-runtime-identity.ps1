@@ -351,6 +351,19 @@ if ($null -ne $manifest.PSObject.Properties['lightingTargets']) {
     $lightingProfile = '&kLightingProfile'
 }
 
+$effectLines = @()
+$effectProfile = 'nullptr'
+if ($null -ne $manifest.PSObject.Properties['effectMaterial']) {
+    $effect = $manifest.effectMaterial
+    Assert-Fo4HdrEffectMaterialContract $effect
+    $effectLines = @(
+        "inline constexpr EffectMaterialProfile kEffectMaterialProfile{",
+        "    $($effect.target.addressLibraryId), {{ $($effect.target.expectedBytes -join ', ') }},",
+        "    $($effect.techniqueOffset)};"
+    )
+    $effectProfile = '&kEffectMaterialProfile'
+}
+
 $lut = $manifest.nativeLutObserver
 if ($lut.status -notin @('unvalidated', 'runtime-validated') -or
     $lut.scope -ne 'synchronous-gamma-correct-lut-render' -or
@@ -481,6 +494,7 @@ $lines = @(
     ($compositeLines -join "`n"),
     ($nativeUiLines -join "`n"),
     ($lightingLines -join "`n"),
+    ($effectLines -join "`n"),
     ($lutLines -join "`n"),
     ($imageSpaceLines -join "`n"),
     ($weatherGradeLines -join "`n"),
@@ -529,6 +543,7 @@ $lines = @(
     '    .manifestShaderHashes = kManifestShaderDxbcHashes,',
     "    .nativeUi = $nativeUiProfile,",
     "    .lightingTargets = $lightingProfile,",
+    "    .effectMaterial = $effectProfile,",
     "    .imageSpace = $imageSpaceRuntimeProfile",
     '};',
     "}  // namespace fo4hdr::generated::$profileNamespace",

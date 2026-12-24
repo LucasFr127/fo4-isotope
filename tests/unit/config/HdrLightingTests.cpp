@@ -36,7 +36,9 @@ constexpr std::array kLightingNumbers{
     LightingNumber{"LampBrightness", &LightingSettings::lampBrightnessPercent, {0.0, 400.0}, {0.0, 400.0}},
     LightingNumber{"HighlightStrength", &LightingSettings::highlightStrengthPercent, {0.0, 400.0}, {0.0, 400.0}},
     LightingNumber{"LightContrast", &LightingSettings::lightContrastPercent, {-50.0, 100.0}, {-50.0, 100.0}, 0.0},
-    LightingNumber{"PipBoyBrightness", &LightingSettings::pipBoyBrightnessPercent, {25.0, 400.0}, {25.0, 100.0}}};
+    LightingNumber{"PipBoyBrightness", &LightingSettings::pipBoyBrightnessPercent, {25.0, 400.0}, {25.0, 100.0}},
+    LightingNumber{"LightEffectsBrightness", &LightingSettings::lightEffectsPercent, {0.0, 400.0}, {0.0, 400.0}},
+    LightingNumber{"CharacterLight", &LightingSettings::characterLightPercent, {0.0, 200.0}, {0.0, 200.0}}};
 
 [[nodiscard]] LightingSettings Parsed(const PluginConfigurationResult& result, bool sdr)
 {
@@ -77,7 +79,7 @@ void CheckLightingNumber(const LightingNumber& number, bool sdr)
     FO4HDR_CHECK(Validated(number, std::nan(""), sdr) == HdrSettingsValidationError::lightingOutOfRange);
 }
 
-// SDR replaces the game's tone map only for a control that changes the picture.
+// SDR replaces the game's tone map only for a control that the tone map applies.
 void CheckSdrNeutrality()
 {
     HdrSettings neutral{};
@@ -88,7 +90,9 @@ void CheckSdrNeutrality()
     {
         auto changed = neutral;
         changed.lighting.*number.value = number.sdr.minimum;
-        FO4HDR_CHECK(!SdrSceneControlsNeutral(changed));
+        const bool drawnByGame = number.value == &LightingSettings::lightEffectsPercent ||
+            number.value == &LightingSettings::characterLightPercent;
+        FO4HDR_CHECK(SdrSceneControlsNeutral(changed) == drawnByGame);
     }
 }
 

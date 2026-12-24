@@ -80,6 +80,10 @@ ID3D11PixelShader* FindReplacement(RenoDxShaderPass) noexcept;
 ID3D11PixelShader* FindSdrReplacement(RenoDxShaderPass) noexcept;
 // Tone-map family and LUT only, in gameplay, while the host still reports HDR.
 ID3D11PixelShader* FindHostedReplacement(RenoDxShaderPass) noexcept;
+// Production HDR in gameplay, on a display that still shows it.
+[[nodiscard]] bool HdrReplacementsReady() noexcept;
+// Whether the active mode's replacements draw the picture, so that the settings apply.
+[[nodiscard]] bool SettingsShapePicture() noexcept;
 void DisableSdrSubstitution() noexcept;
 void ResetReplacementShaders() noexcept;
 bool BuildReplacementShaders(ID3D11Device*) noexcept;

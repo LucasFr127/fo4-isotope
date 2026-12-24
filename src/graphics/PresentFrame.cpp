@@ -5,6 +5,7 @@
 #include "SharedSdrFrame.hpp"
 #include "RendererLifetime.hpp"
 #include "HostedPresentation.hpp"
+#include "GameLightGains.hpp"
 #include "GraphicsDiagnostics.hpp"
 #include "LiveSettings.hpp"
 #include "OperatorConstants.hpp"
@@ -1076,6 +1077,7 @@ struct PresentFrame
                 {g_presentation.width, g_presentation.height}, g_frame);
             CommitSceneLightAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             CommitSoftGlowAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
+            PublishGameLightGains(g_activeSettings);
             CommitFilmGrainAtEndPresent(g_rendererDevice.activeDevice, g_rendererDevice.activeContext);
             CommitDeveloperExposureAtEndPresent(g_rendererDevice.activeDevice,
                 g_rendererDevice.activeContext, rendered);

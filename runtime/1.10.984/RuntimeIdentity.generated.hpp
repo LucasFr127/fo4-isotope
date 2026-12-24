@@ -97,6 +97,9 @@ inline constexpr std::array<std::array<std::uint8_t, 5>, 2> kLightingCallBytes{{
 inline constexpr RenderTargetRegistrationProfile kLightingProfile{
     kLightingTargetRva, kLightingTargetId, kLightingTargetBytes,
     kLightingCallerRvas, kLightingCallerIds, kLightingCallRvas, kLightingCallBytes};
+inline constexpr EffectMaterialProfile kEffectMaterialProfile{
+    2318784, {{ 64, 83, 85, 86, 87, 65, 85, 72, 129, 236, 128, 0, 0, 0, 139, 129, 144, 1, 0, 0 }},
+    400};
 inline constexpr std::uintptr_t kNativeLutRenderRva = 0x020F1710;
 inline constexpr std::uint64_t kNativeLutRenderId = 2319297;
 inline constexpr std::size_t kNativeLutEffectSubobjectOffset = 400;
@@ -158,7 +161,7 @@ inline constexpr std::string_view kF4seRuntimeFile = "f4se_1_10_984.dll";
 inline constexpr std::string_view kF4seRuntimeSha256 = "39f9134f6ec80adac731103dff1c84febf621ff58d0ccaafed7f39a2362e5cfe";
 inline constexpr std::string_view kAddressLibraryFile = "version-1-10-984-0.bin";
 inline constexpr std::string_view kAddressLibrarySha256 = "c13545f2dab806b7d19c5aa83a0d7524337b5afc89af79460f9915020e049d75";
-inline constexpr std::string_view kManifestSha256 = "719c71226d415fb37226108bd996f411fdbd66f68f2151d8302d95375284e7a1";
+inline constexpr std::string_view kManifestSha256 = "fda95beb2955885a984d24f2029a2bcac8c585cf54988e48590218cc916069c3";
 inline constexpr std::string_view kCommonLibCommit = "2ac026b6b31a6ef517641be081b2a7b6b585a125";
 inline constexpr bool kHasNativeSceneComposite = true;
 inline constexpr std::array<std::uint32_t, 4> kNativeSceneCompositeDxbcHash{{
@@ -194,6 +197,7 @@ inline constexpr RuntimeProfile kProfile{
     .manifestShaderHashes = kManifestShaderDxbcHashes,
     .nativeUi = &kNativeUiProfile,
     .lightingTargets = &kLightingProfile,
+    .effectMaterial = &kEffectMaterialProfile,
     .imageSpace = &kImageSpaceProfile
 };
 }  // namespace fo4hdr::generated::ng

@@ -14,6 +14,7 @@
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "FilmGrainResources.hpp"
 #include "PresentationResources.hpp"
+#include "../DisplayDiscovery.hpp"
 #include "../GraphicsDiagnostics.hpp"
 #include "../RendererLifetime.hpp"
 #include "../HostedPresentation.hpp"
@@ -168,6 +169,18 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
     const auto program = std::ranges::find(kHostedReplacementPrograms, pass, &ReplacementProgram::pass);
     if (program == std::end(kHostedReplacementPrograms)) return nullptr;
     return (g_replacements.*program->destination).Get();
+}
+
+bool HdrReplacementsReady() noexcept
+{
+    return HdrPathRequested() && g_referenceHealthy && g_productionHealthy &&
+        g_gameplayReadyApplied.load(std::memory_order_acquire) && ReferenceDisplayStillEligible();
+}
+
+bool SettingsShapePicture() noexcept
+{
+    if (g_hostedHdrActive.load(std::memory_order_acquire)) return HostedReplacementsReady();
+    return g_sdrModeActive.load(std::memory_order_acquire) ? SdrReplacementsReady() : HdrReplacementsReady();
 }
 
 void DisableSdrSubstitution() noexcept

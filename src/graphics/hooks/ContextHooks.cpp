@@ -249,11 +249,7 @@ void CloseConflictingArmorScope(ID3D11DeviceContext* context)
 
 bool PixelReplacementEligible()
 {
-    if (SharedUiFrameEncoded()) return false;
-    return !g_armor.armorEncodedActive && HdrPathRequested() &&
-        g_referenceHealthy && g_productionHealthy &&
-        g_gameplayReadyApplied.load(std::memory_order_acquire) &&
-        ReferenceDisplayStillEligible();
+    return !SharedUiFrameEncoded() && !g_armor.armorEncodedActive && HdrReplacementsReady();
 }
 
 // SDR mode and hosted HDR have their own replacement sets and never take the HDR path.

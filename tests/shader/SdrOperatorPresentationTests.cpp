@@ -3,6 +3,8 @@
 #include "ShaderTestSuite.hpp"
 #include "d3d11/PresentationContextFixture.hpp"
 #include "d3d11/BorrowedFullscreenState.hpp"
+#include "FO4Isotope/graphics/HdrRenderer.hpp"
+#include "GameLightGains.hpp"
 #include "HostedPresentation.hpp"
 #include "LiveSettings.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
@@ -495,6 +497,40 @@ void CheckGamutExpansionLane(Device& device)
     g_hostedHdrActive.store(false, std::memory_order_release);
 }
 
+// The game draws its own light with the active profile's settings only while FO4Isotope draws the picture.
+void CheckGameLightGains(Device& device)
+{
+    const SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::native);
+    const auto published = [](float effects, float characters) {
+        g_activeSettings.lighting = {.lightEffectsPercent = 250.0, .characterLightPercent = 50.0};
+        PublishGameLightGains(g_activeSettings);
+        const auto gains = ReadGameLightGains();
+        return gains.effects == effects && gains.characters == characters;
+    };
+    FO4HDR_WARP_CHECK(published(1.0F, 1.0F));
+    FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
+    FO4HDR_WARP_CHECK(published(2.5F, 0.5F));
+    DisableSdrSubstitution();
+    FO4HDR_WARP_CHECK(published(1.0F, 1.0F));
+    SetSdrModeActive(false);
+    FO4HDR_WARP_CHECK(published(2.5F, 0.5F));
+    g_gameplayReadyApplied = false;
+    FO4HDR_WARP_CHECK(published(1.0F, 1.0F));
+    g_gameplayReadyApplied = true;
+    g_hostedHdrActive = true;
+    FO4HDR_WARP_CHECK(published(1.0F, 1.0F));
+    g_hostedHdrActive = false;
+
+    // The menu says when the effects have no hook, once the setting would need it.
+    FO4HDR_WARP_CHECK(LightEffectsStatus().text == kLightEffectsMissingStatus.text);
+    SetLightEffectsHooked(true);
+    FO4HDR_WARP_CHECK(LightEffectsStatus().text == nullptr);
+    SetLightEffectsHooked(false);
+    g_activeSettings.lighting = {};
+    FO4HDR_WARP_CHECK(LightEffectsStatus().text == nullptr);
+    PublishGameLightGains(g_activeSettings);
+}
+
 // ID3D11DeviceContext declaration order.
 constexpr std::size_t kContextPsGetShader{74};
 constexpr std::size_t kContextVsGetShader{76};
@@ -619,6 +655,7 @@ void VerifySdrOperatorPresentation(Device& device)
     CheckHostHdrKeepsGameShaders(device);
     CheckHostedModeFollowsHost(device);
     CheckGamutExpansionLane(device);
+    CheckGameLightGains(device);
     CheckClassInstanceOverrun(device);
 }
 

@@ -1534,6 +1534,42 @@
       }
     ]
   },
+  "effectMaterial": {
+    "status": "unvalidated",
+    "scope": "light-effect-brightness",
+    "abi": "void(BSEffectShader*,const BSShaderMaterial*)",
+    "authorityGap": "Pinned CommonLibF4 names the BSEffectShader vtable, SetupMaterial at slot 4 and the material's layout. It has no mapping for the function and no member for the technique that the shader keeps after its BSShader part.",
+    "evidenceQualification": "Static review of the exact 1.11.240 executable and Address Library mapping: slot 4 of vtable ID 1203179, RVA 0x02916940, holds this function and nothing else refers to it. SetupTechnique stores the technique at techniqueOffset, and the function's first instructions load it from there. It reads the material up to offset 0xB6 and neither stores nor passes on its pointer. Only two other shader classes record command buffers, so every effect draw calls it. Native validation pending.",
+    "lifetime": "The slot is swapped once, while it holds this function, before rendering starts. The game's function then runs with the caller's material or with a copy that lives for the call.",
+    "thread": "Runs on whichever thread draws. The hook reads one atomic value and writes no shared state.",
+    "techniqueOffset": 400,
+    "target": {
+      "addressLibraryId": 2318784,
+      "rva": "0x02225650",
+      "expectedBytes": [
+        64,
+        83,
+        85,
+        86,
+        87,
+        65,
+        85,
+        72,
+        129,
+        236,
+        128,
+        0,
+        0,
+        0,
+        139,
+        129,
+        144,
+        1,
+        0,
+        0
+      ]
+    }
+  },
   "lightingTargets": {
     "status": "unvalidated",
     "scope": "vanilla-precision-lighting-accumulation",

@@ -21,6 +21,7 @@
 #include "../PresentFrame.hpp"
 #include "../SharedUiFrame.hpp"
 #include "../SharedSdrFrame.hpp"
+#include "../GameLightGains.hpp"
 #include "../GraphicsDiagnostics.hpp"
 #include "../LutProfileBindings.hpp"
 #include "../DisplayDiscovery.hpp"
@@ -158,6 +159,7 @@ SettingsMenuView UiSettingsSnapshot() noexcept
     result.affineStatus = g_affineStatus;
     result.localToneMappingStatus = g_localToneMappingStatus;
     result.sceneLightStatus = g_sceneLightStatus;
+    result.lightEffectsStatus = LightEffectsStatus();
     result.armorEncodedStatus = g_armor.armorEncodedStatus;
     result.rendererFailure = GraphicsObservationFailureName(static_cast<GraphicsObservationFailure>(g_evidence.failure.load()));
     result.resourceGeneration = g_evidence.resourceGeneration.load();

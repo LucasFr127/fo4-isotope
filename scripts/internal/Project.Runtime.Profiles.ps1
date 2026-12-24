@@ -332,6 +332,22 @@ function Get-Fo4HdrRegistrationProfileLines {
     return $result
 }
 
+# The effect-material section's fixed contract. The recorded code must load the technique, MOV EAX,[RCX+disp32],
+# from the recorded offset.
+function Assert-Fo4HdrEffectMaterialContract {
+    param($Section)
+    $code = [BitConverter]::ToString([byte[]]@($Section.target.expectedBytes))
+    $load = [BitConverter]::ToString([byte[]]@(0x8B, 0x81) + [BitConverter]::GetBytes([int]$Section.techniqueOffset))
+    $valid = @(
+        $Section.status -eq 'unvalidated'
+        $Section.scope -eq 'light-effect-brightness'
+        $Section.abi -eq 'void(BSEffectShader*,const BSShaderMaterial*)'
+        @($Section.target.expectedBytes).Count -eq 20
+        $code.Contains($load)
+    )
+    if ($valid -contains $false) { throw "The effect-material contract is incomplete." }
+}
+
 # The lighting-target section's fixed contract; its calls are checked when their
 # profile lines are generated.
 function Assert-Fo4HdrLightingTargetsContract {

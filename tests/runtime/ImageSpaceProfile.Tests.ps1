@@ -205,6 +205,12 @@ Assert-Rejected {
     $null = Get-Fo4HdrRegistrationProfileLines $reversed 'Lighting' 33 'lighting calls'
 } "lighting registration slot order"
 
+$effect = $manifest.effectMaterial
+Assert-Fo4HdrEffectMaterialContract $effect
+$otherOffset = Copy-Profile $effect
+$otherOffset.techniqueOffset += 8
+Assert-Rejected { Assert-Fo4HdrEffectMaterialContract $otherOffset } "effect-material technique offset"
+
 function Test-RuntimeIdentityGeneration {
     param([string]$Runtime, [string]$First, [string]$Second)
     & (Join-Path $repoRoot "scripts\generate-runtime-identity.ps1") `
@@ -225,6 +231,9 @@ function Test-RuntimeIdentityGeneration {
     }
     if ($generated -notmatch '\.lightingTargets = &kLightingProfile') {
         throw "$runtime generated output omitted the lighting-target profile."
+    }
+    if ($generated -notmatch '\.effectMaterial = &kEffectMaterialProfile') {
+        throw "$runtime generated output omitted the effect-material profile."
     }
     if ($generated -notmatch 'kHasNativeSceneComposite = true;') {
         throw "$runtime generated output omitted the qualified scene-clear identity."

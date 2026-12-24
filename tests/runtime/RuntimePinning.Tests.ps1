@@ -214,6 +214,19 @@ try {
         param($profile) $profile.calls[0].callerRva = $profile.calls[0].rva
     }
 
+    Assert-ManifestProfileRejected $fixture 'effectMaterial' 'effect material ABI changed' {
+        param($profile) $profile.abi = 'void()'
+    }
+    Assert-ManifestProfileRejected $fixture 'effectMaterial' 'effect material missing mapping' {
+        param($profile) $profile.target.PSObject.Properties.Remove('addressLibraryId')
+    }
+    Assert-ManifestProfileRejected $fixture 'effectMaterial' 'effect material incomplete fingerprint' {
+        param($profile) $profile.target.expectedBytes = @($profile.target.expectedBytes[0..18])
+    }
+    Assert-ManifestProfileRejected $fixture 'effectMaterial' 'effect material code loads another offset' {
+        param($profile) $profile.techniqueOffset = $profile.techniqueOffset + 8
+    }
+
     Assert-ManifestProfileRejected $fixture 'experimentalScreenUiObserver' 'screen UI ABI changed' {
         param($profile) $profile.abi = 'void(UI*,uint32_t)'
     }

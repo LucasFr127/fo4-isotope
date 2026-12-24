@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
+#include "../UnitTestSuite.hpp"
+#include "GameLights.hpp"
+#include "TestHarness.hpp"
+
+#include <array>
+#include <cmath>
+#include <limits>
+
+namespace fo4hdr::tests {
+namespace {
+
+using namespace game::detail;
+
+constexpr std::uint32_t kTextured{0x2};  // Any bit the rule does not read.
+
+// The brightness the game's effect shader draws for a strongest color of 1: its own decode, written out again.
+[[nodiscard]] double DrawnPeak(std::uint32_t technique, const EffectColor& effect)
+{
+    if ((technique & kPaletteEffect) != 0) return effect.scale;
+    return std::pow(static_cast<double>(effect.color[1]) * effect.scale, 2.2);
+}
+
+void CheckWhatGivesLight()
+{
+    FO4HDR_CHECK(GivesLight(kAdditiveEffect) && GivesLight(kAdditiveEffect | kPaletteEffect | kTextured));
+    // Smoke, a lit fog beam, glass and no effect at all.
+    for (const auto technique : {kTextured, kAdditiveEffect | kLitEffect, kAdditiveEffect | kReflectingEffect, 0U})
+        FO4HDR_CHECK(!GivesLight(technique));
+}
+
+// The gain reaches the drawn picture whole from a peak of 2, in part from 1 and not below it, with and
+// without a palette.
+void CheckEffectScale()
+{
+    struct Case
+    {
+        double peak;
+        double expected;
+    };
+    for (const auto technique : {kAdditiveEffect, kAdditiveEffect | kPaletteEffect})
+    {
+        const bool palette = (technique & kPaletteEffect) != 0;
+        const auto check = [&](float gain, const Case& effect) {
+            const auto scale = [&](double peak) {
+                return static_cast<float>(palette ? peak : std::pow(peak, 1.0 / 2.2) / 0.5);
+            };
+            EffectColor color{{0.1F, 0.5F, 0.25F}, scale(effect.peak)};
+            color.scale = LightEffectScale(technique, color, gain);
+            FO4HDR_CHECK(std::abs(DrawnPeak(technique, color) / effect.expected - 1.0) < 1.0e-4);
+        };
+        for (const auto& effect : {Case{0.5, 0.5}, Case{1.0, 1.0}, Case{1.5, 3.0}, Case{2.0, 6.0}, Case{20.0, 60.0}})
+            check(3.0F, effect);
+        // Dimming stops at white paper's brightness, so no effect falls under a weaker one.
+        for (const auto& effect : {Case{0.5, 0.5}, Case{1.5, 1.0}, Case{4.0, 1.0}, Case{20.0, 5.0}})
+            check(0.25F, effect);
+        check(0.0F, {20.0, 1.0});
+    }
+}
+
+void CheckOddEffects()
+{
+    constexpr float infinity = std::numeric_limits<float>::infinity();
+    const EffectColor dark{{0.0F, 0.0F, 0.0F}, 8.0F}, negative{{0.5F, 0.5F, 0.5F}, -4.0F};
+    FO4HDR_CHECK(LightEffectScale(kAdditiveEffect, dark, 4.0F) == 8.0F);
+    FO4HDR_CHECK(LightEffectScale(kAdditiveEffect, negative, 4.0F) == -4.0F);
+    FO4HDR_CHECK(LightEffectScale(kAdditiveEffect, {{1.0F, 1.0F, 1.0F}, infinity}, 0.5F) == infinity);
+    FO4HDR_CHECK(LightEffectScale(kAdditiveEffect, {{1.0F, 1.0F, 1.0F}, 7.25F}, 1.0F) == 7.25F);
+}
+
+// The console may change the game's value at any time; the setting then scales the new one, and 100% gives
+// the game's own back.
+void CheckScaledValue()
+{
+    ScaledValue value;
+    float game = 0.02F;
+    const auto frame = [&](float scale) { game = value.Scale(game, scale); };
+    frame(1.0F);
+    FO4HDR_CHECK(game == 0.02F);
+    frame(0.5F);
+    frame(0.5F);
+    FO4HDR_CHECK(game == 0.01F);
+    frame(0.0F);
+    FO4HDR_CHECK(game == 0.0F);
+    frame(2.0F);
+    FO4HDR_CHECK(game == 0.04F);
+    game = 0.5F;
+    frame(2.0F);
+    FO4HDR_CHECK(game == 1.0F);
+    frame(1.0F);
+    FO4HDR_CHECK(game == 0.5F);
+}
+
+}  // namespace
+
+void RunGameLightsTests()
+{
+    CheckWhatGivesLight();
+    CheckEffectScale();
+    CheckOddEffects();
+    CheckScaledValue();
+}
+
+}  // namespace fo4hdr::tests

@@ -796,6 +796,8 @@ constexpr SettingKey kSettingKeys[]{
         kMaximumHighlightStrengthPercent),
     FO4HDR_LIGHTING_NUMBER("LightContrast", lightContrastPercent, shared, kMinimumLightContrastPercent,
         kMaximumLightContrastPercent),
+    FO4HDR_LIGHTING_NUMBER("LightEffectsBrightness", lightEffectsPercent, shared, 0.0, kMaximumLightEffectsPercent),
+    FO4HDR_LIGHTING_NUMBER("CharacterLight", characterLightPercent, shared, 0.0, kMaximumCharacterLightPercent),
     FO4HDR_LIGHTING_NUMBER("PipBoyBrightness", pipBoyBrightnessPercent, hdr, kMinimumPipBoyBrightnessPercent,
         kMaximumPipBoyBrightnessPercent),
     FO4HDR_LIGHTING_NUMBER("PipBoyBrightness", pipBoyBrightnessPercent, sdr, kMinimumPipBoyBrightnessPercent,

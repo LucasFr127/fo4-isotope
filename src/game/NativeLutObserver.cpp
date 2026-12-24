@@ -2,7 +2,9 @@
 #include "NativeLutObserver.hpp"
 #include "AddressLibrary.hpp"
 #include "DirectCallPatch.hpp"
+#include "GameLights.hpp"
 #include "ImageSpaceObserver.hpp"
+#include "VtableSlot.hpp"
 #include "FO4Isotope/config/HdrSettings.hpp"
 #include "FO4Isotope/graphics/HdrRenderer.hpp"
 #include "FO4Isotope/output/NativeLutObservation.hpp"
@@ -22,6 +24,7 @@
 namespace {
 using Render = void (*)(RE::ImageSpaceEffect*, RE::BSTriShape*, RE::ImageSpaceEffectParam*);
 using fo4hdr::NativeImageSpacePass;
+namespace vtable_slot = fo4hdr::game::vtable_slot;
 std::atomic<bool> g_attempted{};
 std::atomic<Render> g_next{};
 // FXAA overrides the shared image-space Render with its own.
@@ -71,32 +74,6 @@ static_assert(offsetof(RE::ImageSpaceManager, overrideLUTData) == 0x1A0);
 static_assert(offsetof(RE::ImageSpaceLUTData, texture) == 0x50);
 static_assert(offsetof(RE::NiTexture, name) == 0x10);
 static_assert(offsetof(RE::NiTexture, rendererTexture) == 0x38);
-
-bool ReadableRegion(const MEMORY_BASIC_INFORMATION& info) noexcept
-{
-    return info.State == MEM_COMMIT && !(info.Protect & (PAGE_GUARD | PAGE_NOACCESS));
-}
-
-bool ContainsBytes(std::uintptr_t base, std::size_t extent, std::uintptr_t address, std::size_t size) noexcept
-{
-    return address >= base && address - base < extent && size <= extent - (address - base);
-}
-bool Region(const void* address, std::size_t size, MEMORY_BASIC_INFORMATION& info) noexcept
-{
-    if (!address || !size) return false;
-    if (!::VirtualQuery(address, &info, sizeof(info))) return false;
-    if (!ReadableRegion(info)) return false;
-    const auto start = reinterpret_cast<std::uintptr_t>(address);
-    const auto base = reinterpret_cast<std::uintptr_t>(info.BaseAddress);
-    return ContainsBytes(base, info.RegionSize, start, size);
-}
-
-bool Read(const void* source, void* destination, std::size_t size) noexcept
-{
-    SIZE_T copied{};
-    return source && ::ReadProcessMemory(::GetCurrentProcess(), source, destination,
-        size, &copied) && copied == size;
-}
 
 // The draw owns the texture lifetime. Copy strings immediately and require both
 // native representations to agree; a pending asset replacement uses the Fallback Grade.
@@ -212,6 +189,7 @@ void RenderHook(RE::ImageSpaceEffect* effect, RE::BSTriShape* geometry,
         fo4hdr::NativeLutObservation observation{};
         if (fo4hdr::GetNativeLutObserverStatus() == fo4hdr::NativeLutObserverStatus::ready &&
             !Observe(effect, observation)) observation = {};
+        fo4hdr::game::ApplyCharacterLight();
         fo4hdr::NativeLutScope scope(observation);
         const PassScope pass(NativeImageSpacePass::lut);
         next(effect, geometry, parameters);
@@ -226,16 +204,6 @@ std::uintptr_t Resolve(Mappings mappings, std::uintptr_t base, std::uint64_t id)
     const auto rva = fo4hdr::game::direct_call_patch::FindMapping(mappings, id);
     return rva ? base + rva : 0;
 }
-bool InSection(const REX::FModule& module, const char* name,
-    std::uintptr_t address, std::size_t size)
-{
-    const auto section = module.GetSection(name);
-    if (!ContainsBytes(section.GetAddress(), section.GetSize(), address, size)) return false;
-    MEMORY_BASIC_INFORMATION info{};
-    return Region(reinterpret_cast<void*>(address), size, info) &&
-        info.AllocationBase == reinterpret_cast<void*>(module.GetBaseAddress()) && info.Type == MEM_IMAGE;
-}
-
 struct LutIdentity
 {
     std::uint64_t renderId{};
@@ -256,65 +224,24 @@ const LutIdentity& RuntimeLutIdentity(const fo4hdr::RuntimeProfile& profile) noe
     return kAeLut;
 }
 
-// The installed slot must still hold this ID's function; see InstallQualifiedTarget.
-bool ValidRenderTarget(const REX::FModule& module, std::uintptr_t target)
-{
-    if (!target || !InSection(module, ".text", target, 1)) return false;
-    MEMORY_BASIC_INFORMATION codeInfo{};
-    if (!Region(reinterpret_cast<void*>(target), 1, codeInfo)) return false;
-    return (codeInfo.Protect & 0xFF) == PAGE_EXECUTE_READ;
-}
-
 bool ValidLocator(const REX::FModule& module, std::uintptr_t table, const LutIdentity& identity)
 {
     std::uintptr_t locator{};
     std::uint32_t subobjectOffset{};
-    if (!Read(reinterpret_cast<void*>(table - sizeof(void*)), &locator, sizeof(locator))) return false;
-    if (!InSection(module, ".rdata", locator, 12)) return false;
-    return Read(reinterpret_cast<void*>(locator + 4), &subobjectOffset, sizeof(subobjectOffset)) &&
+    if (!vtable_slot::Read(reinterpret_cast<void*>(table - sizeof(void*)), &locator, sizeof(locator))) return false;
+    if (!vtable_slot::InSection(module, ".rdata", locator, 12)) return false;
+    return vtable_slot::Read(reinterpret_cast<void*>(locator + 4), &subobjectOffset, sizeof(subobjectOffset)) &&
         subobjectOffset == identity.subobjectOffset;
-}
-
-bool ReadRenderSlot(void** slot, void*& original)
-{
-    MEMORY_BASIC_INFORMATION slotInfo{};
-    if (!Region(slot, sizeof(void*), slotInfo)) return false;
-    if (reinterpret_cast<std::uintptr_t>(slot) % alignof(void*) != 0) return false;
-    return Read(slot, &original, sizeof(original));
-}
-void RestoreRenderSlot(void** slot, void* original, void* hook, bool replaced)
-{
-    DWORD writablePrior{};
-    if (!replaced || !::VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &writablePrior)) return;
-    ::InterlockedCompareExchangePointer(slot, original, hook);
-    DWORD ignored{};
-    ::VirtualProtect(slot, sizeof(void*), writablePrior, &ignored);
-}
-
-enum class SlotSwap { installed, conflicting, failed };
-
-SlotSwap SwapRenderSlot(void** slot, void* original, void* hook)
-{
-    DWORD prior{};
-    if (!::VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &prior)) return SlotSwap::failed;
-    // F4SE startup precedes render dispatch. The process-lifetime callback
-    // remains callable on rollback failure; never overwrite a foreign owner.
-    const auto replaced = ::InterlockedCompareExchangePointer(slot, hook, original) == original;
-    DWORD ignored{};
-    const auto restored = ::VirtualProtect(slot, sizeof(void*), prior, &ignored) != FALSE;
-    if (replaced && restored) return SlotSwap::installed;
-    RestoreRenderSlot(slot, original, hook, replaced);
-    if (!restored) ::VirtualProtect(slot, sizeof(void*), prior, &ignored);
-    return replaced ? SlotSwap::failed : SlotSwap::conflicting;
 }
 
 bool InstallRenderSlot(void** slot, void* original)
 {
     using fo4hdr::SetNativeLutObserverStatus;
     using Status = fo4hdr::NativeLutObserverStatus;
-    const auto swapped = SwapRenderSlot(slot, original, reinterpret_cast<void*>(&RenderHook));
-    if (swapped == SlotSwap::installed) return true;
-    SetNativeLutObserverStatus(swapped == SlotSwap::conflicting ? Status::conflictingHook : Status::invalidTarget);
+    const auto swapped = vtable_slot::SwapSlot(slot, original, reinterpret_cast<void*>(&RenderHook));
+    if (swapped == vtable_slot::Swap::installed) return true;
+    SetNativeLutObserverStatus(
+        swapped == vtable_slot::Swap::conflicting ? Status::conflictingHook : Status::invalidTarget);
     return false;
 }
 
@@ -363,22 +290,23 @@ struct SlotContext
 bool QualifyPassSlot(const SlotContext& context, PassSlot& entry, void* expected)
 {
     const auto table = Resolve(context.mappings, context.module.GetBaseAddress(), entry.vtableId);
-    if (!InSection(context.module, ".rdata", table - sizeof(void*), 3 * sizeof(void*))) return false;
+    if (!vtable_slot::InSection(context.module, ".rdata", table - sizeof(void*), 3 * sizeof(void*))) return false;
     if (!ValidLocator(context.module, table, context.identity)) return false;
     entry.slot = reinterpret_cast<void**>(table + sizeof(void*));
     void* original{};
-    return ReadRenderSlot(entry.slot, original) && original == expected;
+    return vtable_slot::ReadSlot(entry.slot, original) && original == expected;
 }
 
 void RestorePassSlots(std::span<PassSlot> slots, void* expected)
 {
-    for (const auto& entry : slots) RestoreRenderSlot(entry.slot, expected, entry.hook, true);
+    for (const auto& entry : slots) vtable_slot::RestoreSlot(entry.slot, expected, entry.hook);
 }
 
 bool SwapPassSlots(std::span<PassSlot> slots, void* expected)
 {
     for (std::size_t index = 0; index < slots.size(); ++index) {
-        if (SwapRenderSlot(slots[index].slot, expected, slots[index].hook) == SlotSwap::installed) continue;
+        if (vtable_slot::SwapSlot(slots[index].slot, expected, slots[index].hook) == vtable_slot::Swap::installed)
+            continue;
         RestorePassSlots(slots.first(index), expected);
         return false;
     }
@@ -402,7 +330,7 @@ bool InstallFxaaScope(const SlotContext& context, std::uintptr_t sharedTarget)
     const auto rva = fo4hdr::game::direct_call_patch::ResolveMapping(
         context.mappings, base, context.identity.fxaaRenderId);
     const auto target = rva ? base + rva : 0;
-    if (target == sharedTarget || !ValidRenderTarget(context.module, target)) return false;
+    if (target == sharedTarget || !vtable_slot::IsGameCode(context.module, target)) return false;
     g_nextFxaa.store(reinterpret_cast<Render>(target), std::memory_order_release);
     std::array slots{ScopeSlot<NativeImageSpacePass::fxaa>(RE::VTABLE::BSImagespaceShaderFXAA[2].id())};
     return InstallPassGroup(context, slots, target);
@@ -434,7 +362,7 @@ bool InstallQualifiedTarget(std::uintptr_t table, std::uintptr_t manager, std::u
     using Status = fo4hdr::NativeLutObserverStatus;
     auto* slot = reinterpret_cast<void**>(table + sizeof(void*));
     void* original{};
-    if (!ReadRenderSlot(slot, original)) return false;
+    if (!vtable_slot::ReadSlot(slot, original)) return false;
     if (original != reinterpret_cast<void*>(target) || original == reinterpret_cast<void*>(&RenderHook)) {
         SetNativeLutObserverStatus(Status::conflictingHook);
         return false;
@@ -455,9 +383,9 @@ bool ResolveAndInstall(const REX::FModule& module, const LutIdentity& identity)
     const auto targetRva = fo4hdr::game::direct_call_patch::ResolveMapping(
         mappings, base, identity.renderId);
     const auto target = targetRva ? base + targetRva : 0;
-    if (!InSection(module, ".rdata", table - sizeof(void*), 3 * sizeof(void*))) return false;
-    if (!InSection(module, ".data", manager, sizeof(void*))) return false;
-    if (!ValidRenderTarget(module, target)) return false;
+    if (!vtable_slot::InSection(module, ".rdata", table - sizeof(void*), 3 * sizeof(void*))) return false;
+    if (!vtable_slot::InSection(module, ".data", manager, sizeof(void*))) return false;
+    if (!vtable_slot::IsGameCode(module, target)) return false;
     if (!ValidLocator(module, table, identity)) return false;
     if (!InstallQualifiedTarget(table, manager, target)) return false;
     g_readyScopes.store(InstallPassScopes({module, mappings, identity}, target), std::memory_order_release);

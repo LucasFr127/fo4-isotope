@@ -8,6 +8,7 @@ void RunApproximateComparisonTests();
 void RunBoundedWaitReleaseTests();
 void RunHdrSettingsTests();
 void RunDirectCallPatchTests();
+void RunGameLightsTests();
 void RunNativeUiResourcesTests();
 void RunSnapshotTests();
 void RunSnapshotLifecycleInvalidationTests();

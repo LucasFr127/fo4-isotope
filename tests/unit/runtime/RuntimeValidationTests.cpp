@@ -44,6 +44,15 @@ void TestNextGenerationRuntimeSelection()
     FO4HDR_CHECK(!ValidateRuntimeIdentity(og->identity, ng->identity).valid);
 }
 
+// The shader object is larger in the newer versions, so its technique lies further in.
+void CheckEffectMaterial(const RuntimeProfile& profile)
+{
+    const auto* effect = profile.effectMaterial;
+    FO4HDR_CHECK(effect != nullptr && effect->targetId != 0);
+    if (effect == nullptr) return;
+    FO4HDR_CHECK(effect->techniqueOffset == (profile.key == "1.10.163" ? 0x118U : 0x190U));
+}
+
 void TestCompiledRuntimeProvenance()
 {
     for (const auto* profile : {
@@ -57,6 +66,7 @@ void TestCompiledRuntimeProvenance()
         FO4HDR_CHECK(profile->manifestSha256.find_first_not_of("0123456789abcdef") ==
             std::string_view::npos);
         FO4HDR_CHECK(profile->nativeUi && profile->lightingTargets && profile->imageSpace);
+        CheckEffectMaterial(*profile);
         // The three runtimes ship the same two sky programs.
         FO4HDR_CHECK(profile->manifestShaderHashes ==
             FindRuntimeProfile(RuntimeFamily::og)->manifestShaderHashes);
