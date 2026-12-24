@@ -27,9 +27,10 @@ float4 main(float4 position : SV_POSITION0, float2 texcoord : TEXCOORD0) : SV_Ta
     [unroll]
     for (uint index = 0u; index < 15u; ++index)
     {
-        // Infinite light would make the color below NaN, which bloom spreads.
+        // Infinite light would make the color below NaN, which bloom spreads. Negative light, which some
+        // glass over bright light leaves, would divide it by nearly nothing.
         const float3 light =
-            min(Source.Sample(SourceSampler, texcoord + BrightSamples[index].xy).rgb, 65504.0f);
+            clamp(Source.Sample(SourceSampler, texcoord + BrightSamples[index].xy).rgb, 0.0f, 65504.0f);
         const float3 bright = max(light - BrightThreshold.x, 0.0f) * BrightThreshold.y;
         const float3 own =
             light * (dot(bright, kBrightLuminance) / max(dot(light, kBrightLuminance), 1.0e-6f));

@@ -361,7 +361,8 @@ struct BrightConstants
 // The light the game's threshold leaves of a color, moved toward the light's own color.
 [[nodiscard]] std::array<double, 3> Bright(const Float4& light, double amount)
 {
-    const auto source = Channels(light);
+    auto source = Channels(light);
+    for (auto& channel : source) channel = std::max(channel, 0.0);
     std::array<double, 3> bright{};
     std::ranges::transform(source, bright.begin(), [](double channel) { return std::max(channel - 0.5, 0.0) * 0.2; });
     const double share = BloomLuminance(bright) / std::max(BloomLuminance(source), 1.0e-6);
@@ -383,14 +384,16 @@ struct BrightConstants
     return sum;
 }
 
-// The bright pass is the game's at 0%, keeps the light's own color at 100% with the same luminance, and
-// stays finite under infinite light.
+// The bright pass is the game's at 0%, keeps the light's own color at 100% with the same luminance, takes
+// negative light for none, and stays finite under light that is not.
 void VerifyBloomBrightPass(Device& device)
 {
     std::vector<Float4> light(40, Float4{0.3F, 0.2F, 0.1F, 1.0F});
     light[9] = {6.0F, 2.4F, 0.7F, 1.0F};
     light[21] = {0.4F, 0.9F, 3.0F, 1.0F};
     light[30] = {1.5F, 1.5F, 1.5F, 1.0F};
+    // Red neon over glass that went negative: hardly any luminance is left.
+    light[36] = {2.09F, -0.59F, -0.65F, 1.0F};
     for (const float amount : {0.0F, 0.4F, 1.0F})
     {
         const auto pixels = DrawBrightPass(device, light, amount);
@@ -405,6 +408,7 @@ void VerifyBloomBrightPass(Device& device)
     }
     const float infinity = std::numeric_limits<float>::infinity();
     light[9] = {infinity, infinity, 1.0F, 1.0F};
+    light[21].red = std::numeric_limits<float>::quiet_NaN();
     for (const auto& pixel : DrawBrightPass(device, light, 1.0F))
         FO4HDR_WARP_CHECK(std::isfinite(pixel.red) && std::isfinite(pixel.green) && std::isfinite(pixel.blue));
 }

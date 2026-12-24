@@ -367,13 +367,13 @@ struct LightControls
     const double share = std::clamp(shown / std::max(Largest(surface), 1.0e-6), 0.0, 1.0);
     Color result{};
     for (std::size_t channel = 0; channel < result.size(); ++channel)
-        result[channel] = static_cast<float>(pixel.scene[channel] + share * change[channel]);
+        result[channel] = static_cast<float>(std::max(pixel.scene[channel] + share * change[channel], 0.0));
     return result;
 }
 
 // A wall in even light, a lamp in the dark, metal, a spot brighter than the contrast's reach, a
 // dark corner under it, the sky with a lamp of an earlier frame still in the texture, a wall half
-// hidden in fog, and a lamp behind smoke darker than itself.
+// hidden in fog, and a red lamp behind blue smoke darker than itself.
 constexpr LitRow kLitRow{{
     {.scene = {0.25F, 0.2F, 0.1F}, .albedo = {0.5F, 0.4F, 0.2F}, .light = {0.5F, 0.5F, 0.5F}},
     {.scene = {1.01F, 0.81F, 0.31F}, .albedo = {0.1F, 0.1F, 0.1F}, .light = {0.1F, 0.1F, 0.1F},
@@ -384,7 +384,7 @@ constexpr LitRow kLitRow{{
     {.scene = {0.002F, 0.002F, 0.004F}, .albedo = {0.4F, 0.4F, 0.4F}, .light = {0.005F, 0.005F, 0.01F}},
     {.scene = {3.0F, 3.5F, 5.0F}, .albedo = {0.9F, 0.9F, 0.9F}, .emitted = {1.0F, 0.1F, 0.1F}, .depth = 1.0F},
     {.scene = {0.7F, 0.72F, 0.75F}, .albedo = {0.8F, 0.8F, 0.8F}, .light = {0.5F, 0.5F, 0.5F}},
-    {.scene = {0.3F, 0.1F, 0.1F}, .albedo = {0.1F, 0.1F, 0.1F}, .emitted = {1.0F, 0.2F, 0.2F}},
+    {.scene = {0.28F, 0.18F, 0.41F}, .albedo = {0.1F, 0.1F, 0.1F}, .emitted = {1.0F, 0.1F, 0.05F}},
 }};
 
 [[nodiscard]] bool SamePixels(const std::vector<Float4>& first, const std::vector<Float4>& second)
