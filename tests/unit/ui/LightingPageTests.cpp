@@ -30,6 +30,20 @@ constexpr std::array kLightingRows{
     LightingRow{"character-light", &LightingSettings::characterLightPercent, 200.0, 200.0},
     LightingRow{"pip-boy-brightness", &LightingSettings::pipBoyBrightnessPercent, 400.0, 100.0}};
 
+// Each warning about a setting that cannot act shows by itself.
+void TestLightingPageWarnings()
+{
+    TestPage page(BuildLightingPage);
+    FO4HDR_CHECK(page.RowIds("status").empty());
+    for (const auto status : {&SettingsMenuView::sceneLightStatus, &SettingsMenuView::lightEffectsStatus,
+             &SettingsMenuView::characterLightStatus})
+    {
+        page.view.*status = {"Not found.", StatusSeverity::warning};
+        FO4HDR_CHECK((page.RowIds("status") == Ids{"status-messages"}));
+        page.view.*status = {};
+    }
+}
+
 }  // namespace
 
 // The Lighting page in both profiles, with free sliders that no other row greys out. Only HDR can
@@ -55,6 +69,7 @@ void TestLightingPage()
         page.ResetAll();
         FO4HDR_CHECK(page.draft.lighting == LightingSettings{});
     }
+    TestLightingPageWarnings();
 }
 
 }  // namespace fo4hdr::tests

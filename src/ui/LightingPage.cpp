@@ -29,7 +29,7 @@ constexpr std::array kSceneLightControls{
         {0.0, kMaximumLampBrightnessPercent, "%.0f%%", 1.0, Publish::whileDragging}},
     LightingControl{{"light-effects-brightness", "Light Effects Brightness",
         "Brightness of neon, lasers, sparks, muzzle flashes and other effects that give light, with the glow "
-        "around them. 100% is the game's own."},
+        "around them. 100% is the game's own, and 0% still leaves them lit."},
         &LightingSettings::lightEffectsPercent,
         {0.0, kMaximumLightEffectsPercent, "%.0f%%", 1.0, Publish::whileDragging}},
     LightingControl{{"neon-roundness", "Neon Roundness",
