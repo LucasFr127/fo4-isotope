@@ -1149,7 +1149,7 @@ HRESULT STDMETHODCALLTYPE HookCreateRtv(
     }, []() noexcept { RecordAbiException(); });
 }
 
-// The copy of a composite with fog that HDR draws in its place, or null.
+// The copy of a composite with fog that draws in its place (ScopedFogLimit), or null.
 [[nodiscard]] ComPtr<ID3D11PixelShader> CreateFogLimitedCopy(
     ID3D11Device* device, CreatePixelShader create, std::span<const std::byte> bytecode) noexcept
 {

@@ -320,7 +320,7 @@ StatusMessage HostedSwitchStatus(bool hosted, const SettingsMenuView& view) noex
 
 namespace {
 
-// With every SDR control at vanilla, the game's own shaders draw, so Isotope writes nothing.
+// With every SDR control at vanilla, the game's own tone map and LUT draw, so Isotope has nothing to dither.
 [[nodiscard]] bool SdrDrawsVanilla(const SettingsMenuView& view) noexcept
 {
     if (!view.sdrMode) return false;

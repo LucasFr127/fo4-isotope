@@ -180,8 +180,8 @@ void CheckOrdinarySurfaces(std::span<const Light> limited, std::span<const Light
     FO4HDR_WARP_CHECK(std::memcmp(limited.data(), game.data(), ordinary * sizeof(Light)) == 0);
 }
 
-// HDR draws the limited copy of each composite the running game's manifest names, only for a full-screen
-// triangle. SDR and frames outside gameplay keep the game's own.
+// HDR and SDR draw the limited copy of each composite the running game's manifest names, only for a full-screen
+// triangle. Where neither draws the picture, the game's own does.
 void VerifyFogDraws(Device& device)
 {
     FogCompositeFixture fixture(device);
@@ -199,17 +199,24 @@ void VerifyFogDraws(Device& device)
     g_gameplayReadyApplied = false;
     FO4HDR_WARP_CHECK(FogHoldsTo(fixture.Draw(composite.Get()), kNoLimit));
     g_gameplayReadyApplied = true;
-    {
-        const ContextAtomicRestore<bool, 1> mode{std::array{&g_sdrModeActive}};
-        g_sdrModeActive = true;
-        FO4HDR_WARP_CHECK(FogHoldsTo(fixture.Draw(composite.Get()), kNoLimit));
-    }
     FO4HDR_WARP_CHECK(FogHoldsTo(fixture.Draw(composite.Get()), 2.0));
 
     auto unknown = ActiveRuntimeProfile()->fogCompositeHashes.front();
     ++unknown.back();
     const auto foreign = fixture.Create(generated::test::kFogCompositePs, unknown);
     FO4HDR_WARP_CHECK(FogHoldsTo(fixture.Draw(foreign.Get()), kNoLimit));
+
+    // SDR mode, here with the game's own curve.
+    SetSdrModeActive(true);
+    g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+    FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(fixture.device.device.Get()));
+    FO4HDR_WARP_CHECK(FogHoldsTo(fixture.Draw(composite.Get()), 2.0));
+    g_replacements.sdrSubstitutionDisabled = true;
+    FO4HDR_WARP_CHECK(FogHoldsTo(fixture.Draw(composite.Get()), kNoLimit));
+    SetSdrModeActive(false);
+    // Neither mode, as with SDR mode switched off and HDR not asked for.
+    g_configuration.productionRequested = false;
+    FO4HDR_WARP_CHECK(FogHoldsTo(fixture.Draw(composite.Get()), kNoLimit));
 }
 
 void VerifyWhatTheToneMapHears()
@@ -242,7 +249,7 @@ void VerifyFogComposites(Device& device)
     auto native = CreateNativeContextDevice(device);
     VerifyFogDraws(native);
     CheckDebugMessages(device);
-    std::cout << "Fog composites: every one of the game's limited in HDR, unchanged up to twice white, and SDR's own\n";
+    std::cout << "Fog composites: every one of the game's limited in HDR and SDR, and unchanged up to twice white\n";
 }
 
 }  // namespace fo4hdr::tests::gpu

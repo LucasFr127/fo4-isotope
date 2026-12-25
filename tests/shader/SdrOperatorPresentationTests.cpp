@@ -396,15 +396,6 @@ void CheckHostedSwitchHolds(Device& device, SdrOperatorFixture& fixture)
     g_observedQualifiedDrawThread.store(0, std::memory_order_release);
 }
 
-// The averages of the game's blurs wait for the frame's tone map.
-void CheckHostedAverages(SdrOperatorFixture& fixture)
-{
-    g_heartbeat.BeginFrame(g_evidence.resourceGeneration.load(), g_frame);
-    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::sceneDownsample) == fixture.hudShader.Get());
-    g_heartbeat.Observe(RenoDxShaderPass::toneMapA);
-    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::sceneDownsample) == g_replacements.sceneDownsample.Get());
-}
-
 // Whether the limited copy of a composite with fog draws a full-screen triangle in its place.
 [[nodiscard]] bool DrawsLimitedFog(SdrOperatorFixture& fixture)
 {
@@ -425,6 +416,17 @@ void CheckHostedAverages(SdrOperatorFixture& fixture)
     KeepFogLimitedCopy(composite, nullptr);
     FO4HDR_WARP_CHECK(probe.drawn.Get() == copy || probe.drawn.Get() == composite);
     return probe.drawn.Get() == copy;
+}
+
+// Composites with fog draw their limited copies, and the averages of the game's blurs wait for the frame's
+// tone map.
+void CheckHostedScene(SdrOperatorFixture& fixture)
+{
+    FO4HDR_WARP_CHECK(DrawsLimitedFog(fixture));
+    g_heartbeat.BeginFrame(g_evidence.resourceGeneration.load(), g_frame);
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::sceneDownsample) == fixture.hudShader.Get());
+    g_heartbeat.Observe(RenoDxShaderPass::toneMapA);
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::sceneDownsample) == g_replacements.sceneDownsample.Get());
 }
 
 // An available session follows the host's HDR setting at the end of Present: hosted
@@ -462,11 +464,10 @@ void CheckHostedModeFollowsHost(Device& device)
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == g_replacements.bloomBright.Get());
     g_activeSettings.softGlowPercent = 0.0;
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapA) == g_replacements.toneMapA.Get());
-    CheckHostedAverages(fixture);
-    FO4HDR_WARP_CHECK(DrawsLimitedFog(fixture));
+    CheckHostedScene(fixture);
     PlayedHost::Show(device, false);
     FO4HDR_WARP_CHECK(!g_hostedHdrActive.load() && g_sdrModeActive.load());
-    FO4HDR_WARP_CHECK(!DrawsLimitedFog(fixture));
+    FO4HDR_WARP_CHECK(DrawsLimitedFog(fixture));
     FO4HDR_WARP_CHECK(g_activeSettings.productionAlgorithm == agX);
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapA) == g_replacements.toneMapASdr.Get());
 

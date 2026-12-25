@@ -19,7 +19,7 @@ namespace fo4hdr {
 // Ties such a copy to the game's shader, which keeps it alive.
 void KeepFogLimitedCopy(ID3D11PixelShader* composite, ID3D11PixelShader* limited) noexcept;
 
-// Draws a composite's copy in its place while HDR shows light past white.
+// Draws a composite's copy in its place while the active mode, HDR or SDR, draws the picture.
 class ScopedFogLimit
 {
 public:

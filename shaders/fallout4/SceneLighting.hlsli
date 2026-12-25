@@ -88,7 +88,7 @@ float Fo4HdrMean(float3 color)
 }
 
 // What a surface's mean counts for where it resists the fog: at most 2 where the composites drew with that
-// limit. SDR's and another mod's have none.
+// limit. Another mod's have none.
 float Fo4HdrFogMean(float mean, bool limited)
 {
     return limited ? min(mean, 2.0f) : mean;

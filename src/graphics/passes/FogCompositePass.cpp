@@ -4,8 +4,6 @@
 
 #include "../DrawObservation.hpp"
 #include "../DxbcChecksum.hpp"
-#include "../HostedPresentation.hpp"
-#include "../RendererLifetime.hpp"
 #include "../resources/ReplacementShaders.hpp"
 #include "SceneLightPass.hpp"
 
@@ -118,14 +116,6 @@ struct MeanPlace
         kMoveIf | 9U << 24, written, mean, kReadRegister, spare, kOneNumber, kLimit, read, mean};
 }
 
-// HDR and hosted HDR tone map in the LUT pass, so the composites' light is shown past white.
-[[nodiscard]] bool ShowsLightPastWhite() noexcept
-{
-    const bool hosted = g_hostedHdrActive.load(std::memory_order_acquire);
-    if (!hosted && g_sdrModeActive.load(std::memory_order_acquire)) return false;
-    return SettingsShapePicture();
-}
-
 [[nodiscard]] ComPtr<ID3D11PixelShader> FogLimitedCopy(ID3D11PixelShader* composite) noexcept
 {
     ComPtr<ID3D11PixelShader> limited;
@@ -168,7 +158,7 @@ void KeepFogLimitedCopy(ID3D11PixelShader* composite, ID3D11PixelShader* limited
 
 ScopedFogLimit::ScopedFogLimit(ID3D11DeviceContext* context, bool indexedTriangle) noexcept
 {
-    if (!indexedTriangle || !ShowsLightPastWhite()) return;
+    if (!indexedTriangle || !SettingsShapePicture()) return;
     ComPtr<ID3D11PixelShader> bound;
     context->PSGetShader(&bound, nullptr, nullptr);
     const auto limited = FogLimitedCopy(bound.Get());
