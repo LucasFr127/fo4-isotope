@@ -285,6 +285,7 @@ enum class SettingField : std::size_t
     dcfLook,
     dcfNumber,
     lightingNumber,
+    skyNumber,
     characterLightFade,
     dcfPreserveColor,
     dcfWeatherResponse,
@@ -334,6 +335,8 @@ struct SettingKey
     std::array<double, 2> range{};
     // A [Lighting] number, whose range each profile's key gives.
     double LightingSettings::* lightingNumber{};
+    // A [Sky] number.
+    double SkySettings::* skyNumber{};
 };
 
 // The file's keys in order. The Sdr twins follow the HDR sections,
@@ -809,6 +812,18 @@ constexpr SettingKey kSettingKeys[]{
     FO4HDR_LIGHTING_NUMBER("PipBoyBrightness", pipBoyBrightnessPercent, sdr, kMinimumPipBoyBrightnessPercent,
         kMaximumSdrPipBoyBrightnessPercent),
 #undef FO4HDR_LIGHTING_NUMBER
+#define FO4HDR_SKY_NUMBER(name, member, minimum, maximum) \
+    {"Sky", name, SettingField::skyNumber, SettingProfile::shared, {}, {}, {}, {}, {}, {}, {}, {minimum, maximum}, {}, \
+        &SkySettings::member}
+    FO4HDR_SKY_NUMBER("SkyBrightnessEV", brightnessEv, kMinimumSceneExposureEv, kMaximumSceneExposureEv),
+    FO4HDR_SKY_NUMBER("SkySaturation", saturationPercent, kMinimumSaturationPercent, kMaximumSaturationPercent),
+    FO4HDR_SKY_NUMBER("SkyTemperature", temperature, kMinimumImageAdjustment, kMaximumImageAdjustment),
+    FO4HDR_SKY_NUMBER("SkyTint", tint, kMinimumImageAdjustment, kMaximumImageAdjustment),
+    FO4HDR_SKY_NUMBER("Fog", fogPercent, 0.0, kMaximumFogPercent),
+    FO4HDR_SKY_NUMBER("WaterBrightnessEV", waterBrightnessEv, kMinimumSceneExposureEv, kMaximumSceneExposureEv),
+    FO4HDR_SKY_NUMBER("WaterTemperature", waterTemperature, kMinimumImageAdjustment, kMaximumImageAdjustment),
+    FO4HDR_SKY_NUMBER("WaterTint", waterTint, kMinimumImageAdjustment, kMaximumImageAdjustment),
+#undef FO4HDR_SKY_NUMBER
     {"Effects", "VanillaColorGradingLuminance", SettingField::vanillaColorGradingLuminance,
         SettingProfile::shared, "VanillaColorGradingStrength"},
     {"Effects", "VanillaColorGradingColor", SettingField::vanillaColorGradingColor,
@@ -903,6 +918,7 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrImage", "Image"},
     SdrProfileSection{"SdrPerHue", "PerHue"},
     SdrProfileSection{"SdrLighting", "Lighting"},
+    SdrProfileSection{"SdrSky", "Sky"},
     SdrProfileSection{"SdrEffects", "Effects"},
     SdrProfileSection{"SdrWeatherLutResponse", "WeatherLutResponse"}};
 
@@ -1605,6 +1621,13 @@ bool* BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
     return FlimLookParameters(Profile(stored, sdr).toneMapperParameters, key.flimLook);
 }
 
+// A number that its key points at itself, or null.
+[[nodiscard]] double* MemberNumber(HdrSettings& profile, const SettingKey& key) noexcept
+{
+    if (key.field == SettingField::lightingNumber) return &(profile.lighting.*key.lightingNumber);
+    return key.field == SettingField::skyNumber ? &(profile.sky.*key.skyNumber) : nullptr;
+}
+
 [[nodiscard]] double* KeyNumber(PluginConfiguration& stored, const SettingKey& key, bool sdr) noexcept
 {
     if (key.openDrtLook != OpenDrtLook::standard)
@@ -1615,7 +1638,7 @@ bool* BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
     if (key.flimLook != FlimLook::standard) return FlimFieldTarget(FlimLookSettings(stored, key, sdr), key.field);
     auto& profile = Profile(stored, sdr);
     auto& parameters = profile.toneMapperParameters;
-    if (key.field == SettingField::lightingNumber) return &(profile.lighting.*key.lightingNumber);
+    if (auto* const member = MemberNumber(profile, key)) return member;
     if (key.field == SettingField::basecurveNumber) return &(parameters.baseCurve.*key.basecurveNumber);
     if (key.field == SettingField::dcfNumber) return &(parameters.dcf.*key.dcfNumber);
     return sdr ? ProfileNumericTarget(stored.sdrSettings, key.field) : NumericTarget(stored, key.field);
@@ -1877,7 +1900,7 @@ template <typename Stock, std::size_t Count>
 [[nodiscard]] constexpr bool InScenes(const SettingKey& key) noexcept
 {
     using enum SettingField;
-    constexpr std::array<std::string_view, 4> sections{"Image", "PerHue", "Lighting", "Effects"};
+    constexpr std::array<std::string_view, 5> sections{"Image", "PerHue", "Lighting", "Sky", "Effects"};
     constexpr std::array grading{colorGradingMethod, colorGradingCurve, vanillaColorGradingLuminance,
         vanillaColorGradingColor, fallbackGradeLuminance, fallbackGradeColor};
     return key.profile != SettingProfile::sdr && std::ranges::contains(sections, key.section) &&
@@ -1904,8 +1927,8 @@ constexpr auto kSceneKeys = [] {
 
 [[nodiscard]] double* SceneNumber(HdrSettings& profile, const SettingKey& key) noexcept
 {
-    if (key.field == SettingField::lightingNumber) return &(profile.lighting.*key.lightingNumber);
-    return ProfileNumericTarget(profile, key.field);
+    auto* const member = MemberNumber(profile, key);
+    return member ? member : ProfileNumericTarget(profile, key.field);
 }
 
 // Missing or invalid keys keep these: production HDR and SDR mode requested, diagnostics off.

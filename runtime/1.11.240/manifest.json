@@ -1709,6 +1709,47 @@
       ]
     }
   },
+  "skyUpdate": {
+    "status": "unvalidated",
+    "scope": "sky-fog-and-water-colors",
+    "abi": "void(Atmosphere*,Sky*,float)",
+    "authorityGap": "Pinned CommonLibF4 names the Atmosphere vtable and the Sky's colors, fog distances, mode and objects. It has no layout for Atmosphere and Clouds, no mapping for Update and no names for the places in the color table.",
+    "evidenceQualification": "Static review of the exact 1.11.240 executable and Address Library mapping: slot 2 of vtable ID 627676, RVA 0x024DB1E8, holds this function and nothing else refers to it. Its first instruction tests the Sky in its second argument. It copies color entries 0, 7 and 8 for the dome, and entries 1, 12, 17 and 18 with the distances for the fog. Each update of the sky first fills the color table, the cloud colors at cloudColorsOffset and the distances, and then calls it. The clouds' own Update, in the same slot of their vtable, later reads a color for each of the layers counted at cloudCountOffset, 32 at most. Drawing the water reads entries 0, 7, 8 and 14. Native validation pending.",
+    "lifetime": "The slot is swapped once, while it holds this function, before rendering starts. The hook changes the Sky it is given and its clouds during the call and keeps no pointer to either.",
+    "thread": "Runs in the game's update of its sky: in play a job that starts after a frame is drawn and ends before the next one, and on the main thread when the game places the player, lets time pass or closes some menus. The hook also runs its change from the LUT pass, only on the main thread and only while the game does not update its sky.",
+    "cloudColorsOffset": 784,
+    "cloudCountOffset": 1296,
+    "target": {
+      "addressLibraryId": 2208790,
+      "rva": "0x006B4250",
+      "expectedBytes": [
+        72,
+        133,
+        210,
+        15,
+        132,
+        104,
+        4,
+        0,
+        0,
+        72,
+        139,
+        196,
+        72,
+        137,
+        112,
+        16,
+        87,
+        72,
+        129,
+        236,
+        176,
+        0,
+        0,
+        0
+      ]
+    }
+  },
   "lightingTargets": {
     "status": "unvalidated",
     "scope": "vanilla-precision-lighting-accumulation",

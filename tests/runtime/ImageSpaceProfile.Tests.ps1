@@ -211,12 +211,28 @@ $otherOffset = Copy-Profile $effect
 $otherOffset.techniqueOffset += 8
 Assert-Rejected { Assert-Fo4HdrEffectMaterialContract $otherOffset } "effect-material technique offset"
 
+$sky = $manifest.skyUpdate
+Assert-Fo4HdrSkyUpdateContract $sky
+$otherClouds = Copy-Profile $sky
+$otherClouds.cloudCountOffset += 2
+Assert-Rejected { Assert-Fo4HdrSkyUpdateContract $otherClouds } "sky-update cloud count offset"
+
 # The calls that can draw the scene: a frame's only composite, then the second of two.
 function Assert-SceneCompositeCalls {
     param([string]$Runtime, [string]$Generated)
     $calls = if ($Runtime -eq '1.10.163') { '0x01F4, 0x08DC' } else { '0x01F5, 0x0915' }
     if (-not $Generated.Contains("kSceneCompositeCallOffsets{{ $calls }};")) {
         throw "$Runtime generated output names other scene composite calls."
+    }
+}
+
+function Assert-GeneratedProfiles {
+    param([string]$Runtime, [string]$Generated)
+    $profiles = '.imageSpace = &kImageSpaceProfile', '.nativeUi = &kNativeUiProfile',
+        '.lightingTargets = &kLightingProfile', '.effectMaterial = &kEffectMaterialProfile',
+        '.skyUpdate = &kSkyUpdateProfile'
+    foreach ($entry in $profiles) {
+        if (-not $Generated.Contains($entry)) { throw "$Runtime generated output omitted '$entry'." }
     }
 }
 
@@ -234,16 +250,7 @@ function Test-RuntimeIdentityGeneration {
     }
 
     $generated = Get-Content -LiteralPath $first -Raw
-    if ($generated -notmatch '\.imageSpace = &kImageSpaceProfile' -or
-        $generated -notmatch '\.nativeUi = &kNativeUiProfile') {
-        throw "$runtime generated output omitted a qualified native adapter."
-    }
-    if ($generated -notmatch '\.lightingTargets = &kLightingProfile') {
-        throw "$runtime generated output omitted the lighting-target profile."
-    }
-    if ($generated -notmatch '\.effectMaterial = &kEffectMaterialProfile') {
-        throw "$runtime generated output omitted the effect-material profile."
-    }
+    Assert-GeneratedProfiles $runtime $generated
     if ($generated -notmatch 'kHasNativeSceneComposite = true;') {
         throw "$runtime generated output omitted the qualified scene-clear identity."
     }

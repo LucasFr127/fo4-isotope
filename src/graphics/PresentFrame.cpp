@@ -9,6 +9,7 @@
 #include "GraphicsDiagnostics.hpp"
 #include "LiveSettings.hpp"
 #include "OperatorConstants.hpp"
+#include "SkyChanges.hpp"
 #include "LutProfileBindings.hpp"
 #include "passes/PresentationPass.hpp"
 #include "passes/ArmorCompositionPass.hpp"
@@ -1082,6 +1083,7 @@ struct PresentFrame
             CommitNeonTubesAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             CommitCharacterLightLevelAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             PublishGameLightGains(g_activeSettings);
+            PublishSkyChanges(g_activeSettings);
             CommitFilmGrainAtEndPresent(g_rendererDevice.activeDevice, g_rendererDevice.activeContext);
             CommitDeveloperExposureAtEndPresent(g_rendererDevice.activeDevice,
                 g_rendererDevice.activeContext, rendered);

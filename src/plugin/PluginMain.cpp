@@ -13,6 +13,7 @@
 #include "../game/NativeLutObserver.hpp"
 #include "../game/NativeUiResources.hpp"
 #include "../game/SceneObserver.hpp"
+#include "../game/SkyColors.hpp"
 #include "../game/ImageSpaceObserver.hpp"
 #include "../game/DirectCallPatch.hpp"
 
@@ -705,6 +706,8 @@ void InitializeObserverBoundaries(bool observerActive,
     (void)ReportBoundary("native FXAA pass", NativeImageSpacePassInstalled(NativeImageSpacePass::fxaa));
     (void)ReportBoundary("light effects",
         fo4hdr::game::InitializeLightEffects(LutObservationRequested(diagnosticsConfiguration)));
+    (void)ReportBoundary("sky colors",
+        fo4hdr::game::InitializeSkyColors(LutObservationRequested(diagnosticsConfiguration)));
     // The LUT pass scales it, once a frame.
     (void)ReportBoundary("character light", fo4hdr::game::InitializeCharacterLight(nativeLut));
     // The LUT pass reads it, once a frame.

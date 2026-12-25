@@ -395,6 +395,19 @@ if ($null -ne $manifest.PSObject.Properties['effectMaterial']) {
     $effectProfile = '&kEffectMaterialProfile'
 }
 
+$skyLines = @()
+$skyProfile = 'nullptr'
+if ($null -ne $manifest.PSObject.Properties['skyUpdate']) {
+    $sky = $manifest.skyUpdate
+    Assert-Fo4HdrSkyUpdateContract $sky
+    $skyLines = @(
+        "inline constexpr SkyUpdateProfile kSkyUpdateProfile{",
+        "    $($sky.target.addressLibraryId), {{ $($sky.target.expectedBytes -join ', ') }},",
+        "    $($sky.cloudColorsOffset), $($sky.cloudCountOffset)};"
+    )
+    $skyProfile = '&kSkyUpdateProfile'
+}
+
 $lut = $manifest.nativeLutObserver
 if ($lut.status -notin @('unvalidated', 'runtime-validated') -or
     $lut.scope -ne 'synchronous-gamma-correct-lut-render' -or
@@ -526,6 +539,7 @@ $lines = @(
     ($nativeUiLines -join "`n"),
     ($lightingLines -join "`n"),
     ($effectLines -join "`n"),
+    ($skyLines -join "`n"),
     ($lutLines -join "`n"),
     ($imageSpaceLines -join "`n"),
     ($weatherGradeLines -join "`n"),
@@ -583,6 +597,7 @@ $lines = @(
     "    .nativeUi = $nativeUiProfile,",
     "    .lightingTargets = $lightingProfile,",
     "    .effectMaterial = $effectProfile,",
+    "    .skyUpdate = $skyProfile,",
     "    .imageSpace = $imageSpaceRuntimeProfile",
     '};',
     "}  // namespace fo4hdr::generated::$profileNamespace",

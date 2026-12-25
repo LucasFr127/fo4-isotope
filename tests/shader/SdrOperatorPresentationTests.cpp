@@ -7,6 +7,7 @@
 #include "GameLightGains.hpp"
 #include "HostedPresentation.hpp"
 #include "LiveSettings.hpp"
+#include "SkyChanges.hpp"
 #include "passes/CharacterLightPass.hpp"
 #include "passes/FogCompositePass.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
@@ -592,7 +593,7 @@ void CheckCharacterLightNote()
     }
 }
 
-// The game draws its own light with the active profile's settings only while FO4Isotope draws the picture.
+// The game draws its own light and sky with the active profile's settings only while FO4Isotope draws the picture.
 void CheckGameLightGains(Device& device)
 {
     const SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::native);
@@ -600,10 +601,13 @@ void CheckGameLightGains(Device& device)
     const auto published = [&] {
         g_activeSettings.lighting = {.lightEffectsPercent = 250.0, .rimLightPercent = 50.0, .fillLightPercent = 75.0};
         CommitCharacterLightLevelAtEndPresent(device.device.Get(), g_activeSettings);
+        g_activeSettings.sky = {.brightnessEv = 1.0, .fogPercent = 50.0};
         PublishGameLightGains(g_activeSettings);
+        PublishSkyChanges(g_activeSettings);
         const auto [effects, rim, fill] = ReadGameLightGains();
         const bool own = effects == 1.0F && rim == 1.0F && fill == 0.0F;
         FO4HDR_WARP_CHECK(own || (effects == 2.5F && rim == 0.5F && fill == 0.75F));
+        FO4HDR_WARP_CHECK(ReadSkyChanges() == (own ? SkyChanges{} : DeriveSkyChanges(g_activeSettings.sky)));
         return !own;
     };
     FO4HDR_WARP_CHECK(!published());
@@ -632,8 +636,15 @@ void CheckGameLightGains(Device& device)
     SetLightEffectsHooked(false);
     g_activeSettings.lighting = {};
     FO4HDR_WARP_CHECK(LightEffectsStatus().text == nullptr);
+    FO4HDR_WARP_CHECK(SkyStatus().text == kSkyMissingStatus.text);
+    SetSkyHooked(true);
+    FO4HDR_WARP_CHECK(SkyStatus().text == nullptr);
+    SetSkyHooked(false);
+    g_activeSettings.sky = {};
+    FO4HDR_WARP_CHECK(SkyStatus().text == nullptr);
     ResetCharacterLightLevel();
     PublishGameLightGains(g_activeSettings);
+    PublishSkyChanges(g_activeSettings);
 }
 
 // ID3D11DeviceContext declaration order.

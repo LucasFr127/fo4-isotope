@@ -299,29 +299,35 @@ constexpr std::array<double, 5> kKrystekV{
     return gains;
 }
 
+struct WhiteShift
+{
+    double temperature;
+    double tint;
+};
+
 // The white Temperature and Tint adapt D65 to. Temperature moves along the daylight locus
 // evenly in mired, to 4000 K at +100 and 10000 K at -100, with its 6504 K point on D65, which
 // keeps 0 exact. Tint is positive toward magenta.
-[[nodiscard]] std::array<double, 3> AdaptedWhiteXyz(const HdrSettings& settings) noexcept
+[[nodiscard]] std::array<double, 3> AdaptedWhiteXyz(const WhiteShift& shift) noexcept
 {
     constexpr double d65Mired = 1.0e6 / kD65Kelvin;
-    const auto endMired = 1.0e6 / (settings.temperature >= 0.0 ? 4000.0 : 10000.0);
+    const auto endMired = 1.0e6 / (shift.temperature >= 0.0 ? 4000.0 : 10000.0);
     const auto kelvin =
-        1.0e6 / std::lerp(d65Mired, endMired, std::abs(settings.temperature) / 100.0);
+        1.0e6 / std::lerp(d65Mired, endMired, std::abs(shift.temperature) / 100.0);
     return LocusWhiteXyz(DaylightXy(kelvin), DaylightXy(kD65Kelvin), kelvin,
-        -settings.tint * kTintDuvPerUnit);
+        -shift.tint * kTintDuvPerUnit);
 }
 
 // A von Kries adaptation in CAT16 cone space from D65 to the adapted white, both at
 // luminance 1, as one BT.709 matrix. It changes the white point, never applying
 // independent RGB gains.
-[[nodiscard]] Matrix3 BuildColorAdaptationMatrix(const HdrSettings& settings) noexcept
+[[nodiscard]] Matrix3 BuildColorAdaptationMatrix(const WhiteShift& shift) noexcept
 {
-    if (settings.temperature == 0.0 && settings.tint == 0.0)
+    if (shift.temperature == 0.0 && shift.tint == 0.0)
         return {1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0};
 
     const auto sourceCone = Multiply(kCat16, kD65Xyz);
-    const auto targetCone = Multiply(kCat16, AdaptedWhiteXyz(settings));
+    const auto targetCone = Multiply(kCat16, AdaptedWhiteXyz(shift));
     Matrix3 coneScale{
         targetCone[0] / sourceCone[0], 0.0, 0.0,
         0.0, targetCone[1] / sourceCone[1], 0.0,
@@ -335,7 +341,7 @@ constexpr std::array<double, 5> kKrystekV{
 // White Balance as one matrix: the light's gains, then Temperature and Tint.
 [[nodiscard]] Matrix3 BuildWhiteBalanceMatrix(const HdrSettings& settings) noexcept
 {
-    auto matrix = BuildColorAdaptationMatrix(settings);
+    auto matrix = BuildColorAdaptationMatrix({settings.temperature, settings.tint});
     const auto gains = LightGains(settings);
     for (std::size_t entry = 0; entry < matrix.size(); ++entry) matrix[entry] *= gains[entry % 3];
     return matrix;
@@ -1041,7 +1047,42 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
     return std::ranges::find(inRange, false) == inRange.end();
 }
 
+[[nodiscard]] bool SkyInRange(const SkySettings& sky) noexcept
+{
+    const auto brightness = [](double value) {
+        return InRange(value, kMinimumSceneExposureEv, kMaximumSceneExposureEv);
+    };
+    const auto adjustment = [](double value) {
+        return InRange(value, kMinimumImageAdjustment, kMaximumImageAdjustment);
+    };
+    const std::array inRange{brightness(sky.brightnessEv), brightness(sky.waterBrightnessEv),
+        InRange(sky.saturationPercent, kMinimumSaturationPercent, kMaximumSaturationPercent),
+        adjustment(sky.temperature), adjustment(sky.tint), InRange(sky.fogPercent, 0.0, kMaximumFogPercent),
+        adjustment(sky.waterTemperature), adjustment(sky.waterTint)};
+    return std::ranges::find(inRange, false) == inRange.end();
+}
+
 }  // namespace
+
+SkyChanges DeriveSkyChanges(const SkySettings& settings) noexcept
+{
+    SkyChanges changes{.fog = static_cast<float>(settings.fogPercent / 100.0)};
+    const double saturation = settings.saturationPercent / 100.0;
+    const double gain = std::exp2(settings.brightnessEv);
+    Matrix3 saturate{};
+    for (std::size_t entry = 0; entry < saturate.size(); ++entry)
+        saturate[entry] = std::lerp(kImageLuma[entry % 3], entry % 4 == 0 ? 1.0 : 0.0, saturation);
+    const auto sky = Multiply(saturate, BuildColorAdaptationMatrix({settings.temperature, settings.tint}));
+    std::ranges::transform(
+        sky, changes.sky.begin(), [gain](double weight) { return static_cast<float>(weight * gain); });
+
+    // The color that Temperature and Tint give white, since the water has only a gain per channel.
+    const double waterGain = std::exp2(settings.waterBrightnessEv);
+    const auto water = Multiply(BuildColorAdaptationMatrix({settings.waterTemperature, settings.waterTint}),
+        std::array{waterGain, waterGain, waterGain});
+    std::ranges::transform(water, changes.water.begin(), [](double weight) { return static_cast<float>(weight); });
+    return changes;
+}
 
 HdrSettingsValidationError ValidateHdrSettings(const HdrSettings& settings) noexcept
 {
@@ -1061,8 +1102,8 @@ HdrSettingsValidationError ValidateProfileSettings(
         error != HdrSettingsValidationError::none) return error;
     if (const auto error = ValidateHdrGrading(settings);
         error != HdrSettingsValidationError::none) return error;
-    return LightingInRange(settings.lighting, sdrProfile) ? HdrSettingsValidationError::none :
-        HdrSettingsValidationError::lightingOutOfRange;
+    if (!LightingInRange(settings.lighting, sdrProfile)) return HdrSettingsValidationError::lightingOutOfRange;
+    return SkyInRange(settings.sky) ? HdrSettingsValidationError::none : HdrSettingsValidationError::skyOutOfRange;
 }
 
 HdrSettingsMath DeriveHdrSettingsMath(

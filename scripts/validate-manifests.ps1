@@ -188,6 +188,12 @@ function Assert-EffectMaterialRuntime {
     if ($null -ne $profileProperty) { Assert-Fo4HdrEffectMaterialContract $profileProperty.Value }
 }
 
+function Assert-SkyUpdateRuntime {
+    param($Manifest)
+    $profileProperty = $Manifest.PSObject.Properties['skyUpdate']
+    if ($null -ne $profileProperty) { Assert-Fo4HdrSkyUpdateContract $profileProperty.Value }
+}
+
 function Assert-ScreenUiRuntime {
     param($Manifest)
     $profileProperty = $Manifest.PSObject.Properties['experimentalScreenUiObserver']
@@ -327,6 +333,7 @@ foreach ($runtime in @(
     Assert-NativeUiResourcesRuntime $manifest
     Assert-LightingTargetsRuntime $manifest
     Assert-EffectMaterialRuntime $manifest
+    Assert-SkyUpdateRuntime $manifest
     Assert-ScreenUiRuntime $manifest
     Assert-SceneCompositeRuntime $manifest
     Assert-NativeLutRuntime $manifest

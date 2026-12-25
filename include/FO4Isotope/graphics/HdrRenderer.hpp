@@ -3,6 +3,7 @@
 
 #include "FO4Isotope/config/PluginConfiguration.hpp"
 #include "FO4Isotope/config/SceneSettings.hpp"
+#include "FO4Isotope/config/SkySettings.hpp"
 #include "FO4Isotope/output/HdrActivationPolicy.hpp"
 #include "FO4Isotope/output/RenderPipelineContract.hpp"
 
@@ -222,6 +223,10 @@ enum class CharacterLightState : std::uint8_t
 };
 // For the menu.
 void SetCharacterLightState(CharacterLightState state) noexcept;
+// What the game's sky, fog and water get. Published at the end of Present; any thread may read it.
+[[nodiscard]] SkyChanges ReadSkyChanges() noexcept;
+// Whether the game layer reaches the sky, for the menu.
+void SetSkyHooked(bool hooked) noexcept;
 // Where the player is, for the settings that scenes change, from one thread at a time.
 void PublishGameScene(GameScene scene) noexcept;
 // Whether the game layer can tell, for the menu.

@@ -25,6 +25,7 @@
 #include "../GraphicsDiagnostics.hpp"
 #include "../LutProfileBindings.hpp"
 #include "../SceneState.hpp"
+#include "../SkyChanges.hpp"
 #include "../DisplayDiscovery.hpp"
 #include "../resources/ArmorCompositionResources.hpp"
 #include "../resources/DeveloperExposureResources.hpp"
@@ -162,6 +163,7 @@ SettingsMenuView UiSettingsSnapshot() noexcept
     result.sceneLightStatus = g_sceneLightStatus;
     result.lightEffectsStatus = LightEffectsStatus();
     result.characterLightStatus = CharacterLightStatus();
+    result.skyStatus = SkyStatus();
     result.gameScene = &ReadGameScene();
     result.gameSceneStatus = GameSceneStatus();
     result.armorEncodedStatus = g_armor.armorEncodedStatus;

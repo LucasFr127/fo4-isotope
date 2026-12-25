@@ -129,6 +129,8 @@ struct SettingsMenuView
     StatusMessage lightEffectsStatus{};
     // The same for Character Light.
     StatusMessage characterLightStatus{};
+    // And for the Sky & Water page.
+    StatusMessage skyStatus{};
     // Where the player is, on Present's thread, and why Isotope cannot tell; no text while it can.
     const GameScene* gameScene{};
     StatusMessage gameSceneStatus{};

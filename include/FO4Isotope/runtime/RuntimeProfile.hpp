@@ -44,6 +44,16 @@ struct EffectMaterialProfile
     std::size_t techniqueOffset{};
 };
 
+// The atmosphere's Update, with which the game hands its sky's colors to the renderer, and where its clouds keep
+// theirs, 32 at most, and how many of them count.
+struct SkyUpdateProfile
+{
+    std::uint64_t targetId{};
+    std::array<std::uint8_t, 24> targetBytes{};
+    std::size_t cloudColorsOffset{};
+    std::size_t cloudCountOffset{};
+};
+
 struct RuntimeProfile
 {
     std::string_view key;
@@ -69,6 +79,7 @@ struct RuntimeProfile
     // The slot-33/34 lighting-accumulation registrations.
     const RenderTargetRegistrationProfile* lightingTargets{};
     const EffectMaterialProfile* effectMaterial{};
+    const SkyUpdateProfile* skyUpdate{};
     const ImageSpaceRuntimeProfile* imageSpace{};
 };
 

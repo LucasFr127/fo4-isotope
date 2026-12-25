@@ -406,6 +406,7 @@ void BuildLuminancePage(SettingsPageBuilder& page);
 void BuildColorsPage(SettingsPageBuilder& page);
 void BuildPerHuePage(SettingsPageBuilder& page);
 void BuildLightingPage(SettingsPageBuilder& page);
+void BuildSkyPage(SettingsPageBuilder& page);
 void BuildEffectsPage(SettingsPageBuilder& page);
 void BuildGradePage(SettingsPageBuilder& page);
 void BuildWeatherResponsePage(SettingsPageBuilder& page);

@@ -348,6 +348,22 @@ function Assert-Fo4HdrEffectMaterialContract {
     if ($valid -contains $false) { throw "The effect-material contract is incomplete." }
 }
 
+# The sky-update section's fixed contract. The recorded code must begin with a test of its second argument, the Sky,
+# TEST RDX,RDX, and the clouds keep 32 colors and 32 opacities, both as floats, in front of their count.
+function Assert-Fo4HdrSkyUpdateContract {
+    param($Section)
+    $code = [BitConverter]::ToString([byte[]]@($Section.target.expectedBytes))
+    $valid = @(
+        $Section.status -eq 'unvalidated'
+        $Section.scope -eq 'sky-fog-and-water-colors'
+        $Section.abi -eq 'void(Atmosphere*,Sky*,float)'
+        @($Section.target.expectedBytes).Count -eq 24
+        $code.StartsWith('48-85-D2-')
+        $Section.cloudCountOffset - $Section.cloudColorsOffset -eq 32 * 4 * 4
+    )
+    if ($valid -contains $false) { throw "The sky-update contract is incomplete." }
+}
+
 # The lighting-target section's fixed contract; its calls are checked when their
 # profile lines are generated.
 function Assert-Fo4HdrLightingTargetsContract {

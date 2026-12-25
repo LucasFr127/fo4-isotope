@@ -31,6 +31,7 @@ void RunHdrSettingsTests()
     TestLibreDtLabSettingsPages();
     TestLocalToneMappingPage();
     TestLightingPage();
+    TestSkyPage();
     TestColorProcessingPage();
     TestSceneSwitch();
     TestChoiceOrder();
@@ -62,6 +63,7 @@ void RunHdrSettingsTests()
     TestFlimLookSettings();
     TestLocalToneMappingConfiguration();
     TestLightingConfiguration();
+    TestSkyConfiguration();
     TestScenes();
     TestDisplayPeakAuto();
     TestWhiteBalanceLight();
@@ -86,6 +88,7 @@ constexpr Section kSections[]{
     {"armor-ui-composition", fo4hdr::tests::RunArmorUiCompositionTests},
     {"armor-ui-observer-hook", fo4hdr::tests::RunDirectCallPatchTests},
     {"game-lights", fo4hdr::tests::RunGameLightsTests},
+    {"sky-colors", fo4hdr::tests::RunSkyColorsTests},
     {"native-ui-resources", fo4hdr::tests::RunNativeUiResourcesTests},
     {"hooks", fo4hdr::tests::RunHookTests},
     {"frame-trace-buffer", fo4hdr::tests::RunFrameTraceBufferTests},

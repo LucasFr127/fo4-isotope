@@ -227,6 +227,22 @@ try {
         param($profile) $profile.techniqueOffset = $profile.techniqueOffset + 8
     }
 
+    Assert-ManifestProfileRejected $fixture 'skyUpdate' 'sky update ABI changed' {
+        param($profile) $profile.abi = 'void()'
+    }
+    Assert-ManifestProfileRejected $fixture 'skyUpdate' 'sky update missing mapping' {
+        param($profile) $profile.target.PSObject.Properties.Remove('addressLibraryId')
+    }
+    Assert-ManifestProfileRejected $fixture 'skyUpdate' 'sky update incomplete fingerprint' {
+        param($profile) $profile.target.expectedBytes = @($profile.target.expectedBytes[0..22])
+    }
+    Assert-ManifestProfileRejected $fixture 'skyUpdate' 'sky update code of another function' {
+        param($profile) $profile.target.expectedBytes[2] = 0xC9
+    }
+    Assert-ManifestProfileRejected $fixture 'skyUpdate' 'sky update clouds of another size' {
+        param($profile) $profile.cloudColorsOffset = $profile.cloudColorsOffset + 12
+    }
+
     Assert-ManifestProfileRejected $fixture 'experimentalScreenUiObserver' 'screen UI ABI changed' {
         param($profile) $profile.abi = 'void(UI*,uint32_t)'
     }
