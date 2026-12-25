@@ -75,7 +75,7 @@ struct SceneSwitchView
     // How many settings the scene changes, on this page and in all.
     std::size_t changedHere{};
     std::size_t changed{};
-    // Night greys some rows of this page.
+    // Night greys some rows of this page, and with their switches off also those that depend on them.
     bool holdsRows{};
 };
 // The line under the switch: why scenes do nothing, what the page edits, or where the player is.

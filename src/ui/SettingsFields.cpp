@@ -183,7 +183,7 @@ std::array<char, 256> ResetTooltip(const char* part, bool enabled) noexcept
             enabled ? "Restores this %s's settings to their defaults." : "This %s already uses its defaults.", part);
     else
         std::snprintf(text.data(), text.size(),
-            enabled ? "Sets this %s back to what %s uses." : "This %s already follows %s.", part, followed);
+            enabled ? "Sets this %s back to what %s uses." : "This %s already uses what %s uses.", part, followed);
     return text;
 }
 

@@ -95,6 +95,7 @@ void CheckSceneRepairs()
     FO4HDR_CHECK(ExtraRepairs("[Night]\nShadows=-900\n", ConfigurationRepairKind::clamped) == 1);
     FO4HDR_CHECK(ExtraRepairs("[Interior]\nShadows=dark\n", ConfigurationRepairKind::defaulted) == 1);
     FO4HDR_CHECK(Scenes("[Interior]\nShadows=dark\n") == SceneSettings{});
+    FO4HDR_CHECK(ExtraRepairs("[Place1]\nRecord=Mod.esp|1\nWithin=nowhere\n", ConfigurationRepairKind::defaulted) == 1);
     // SDR cannot brighten the Pip-Boy, in a scene either.
     const auto pipBoy = Scenes("[Interior]\nPipBoyBrightness=300\n[SdrInterior]\nPipBoyBrightness=300\n");
     FO4HDR_CHECK(pipBoy.interior.hdr.front().value == 300.0 && pipBoy.interior.sdr.front().value == 100.0);

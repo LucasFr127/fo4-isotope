@@ -356,7 +356,8 @@ void CheckSwitchCommands()
     // The INI has a line for a name.
     vault.room.number = 0x3;
     vault.roomName = "Vault\r\nShadows=-80";
-    FO4HDR_CHECK(SceneName(scenes, Add(scenes, SceneAction::addRoom, vault)) == "Vault  Shadows=-80");
+    vault.placeName = "Hills\nContrast=9";
+    FO4HDR_CHECK(SceneName(scenes, Add(scenes, SceneAction::addRoom, vault)) == "Vault  Shadows=-80, Hills Contrast=9");
 }
 
 void CheckSwitchText()
@@ -378,7 +379,7 @@ void CheckSwitchText()
     const GameScene game{};
     FO4HDR_CHECK(SceneSwitchText({scenes, kNight, game, {}, 0, 0, true})
         == "You are changing only Night: 0 settings here, 0 on other pages. "
-           "Gray settings cannot fade, so they stay the same at night.");
+           "Gray settings stay the same as on Everywhere, where you can also turn switches on.");
     FO4HDR_CHECK(SceneSwitchText({scenes, everywhere, game, {"No clock.", StatusSeverity::warning}})
         == "Warning: No clock.");
 }

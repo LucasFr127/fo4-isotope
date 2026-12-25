@@ -52,7 +52,8 @@ constexpr auto kRemovePopup = "##remove-place";
 {
     const auto room = PlaceName(game.roomName);
     if (game.placeName.empty()) return room;
-    return room == game.placeName ? room + ", one room" : room + ", " + game.placeName;
+    const auto place = PlaceName(game.placeName);
+    return room == place ? room + ", one room" : room + ", " + place;
 }
 
 [[nodiscard]] SceneSelection AddPlace(SceneSettings& scenes, ScenePlace place)
@@ -327,7 +328,7 @@ std::string SceneSwitchText(const SceneSwitchView& view)
     const auto elsewhere = view.changed - std::min(view.changedHere, view.changed);
     return std::format("You are changing only {}: {} here, {} on other pages.{}",
         SceneName(view.scenes, view.selection), SettingsText(view.changedHere), elsewhere,
-        view.holdsRows ? " Gray settings cannot fade, so they stay the same at night." : "");
+        view.holdsRows ? " Gray settings stay the same as on Everywhere, where you can also turn switches on." : "");
 }
 
 SceneCommand DrawSceneSwitch(dmui::Client& client, const SceneSwitchView& view)

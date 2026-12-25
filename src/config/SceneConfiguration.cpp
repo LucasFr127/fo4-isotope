@@ -104,7 +104,10 @@ private:
         if (!record || FindScenePlace(read_.scenes, *record)) return;
         (void)Take(section, "Record");
         ScenePlace place{.record = *record};
-        place.within = ParseGameRecord(TakeText(section, "Within")).value_or(GameRecord{});
+        const auto within = TakeText(section, "Within");
+        place.within = ParseGameRecord(within).value_or(GameRecord{});
+        if (!within.empty() && !place.within.Known())
+            read_.repairs.push_back({ConfigurationRepairKind::defaulted, section, "Within", std::string(within)});
         place.name = TakeText(section, "Name");
         ReadValues(place.values.hdr, {section});
         const auto sdrName = std::string("Sdr").append(section);
