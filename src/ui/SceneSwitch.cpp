@@ -19,6 +19,7 @@ namespace {
 
 constexpr std::array<std::pair<SceneLevel, const char*>, 3> kLevelNames{{{SceneLevel::everywhere, "Everywhere"},
     {SceneLevel::night, "Night"}, {SceneLevel::interior, "Interior"}}};
+constexpr auto kRemove = "Remove";
 constexpr auto kRemovePopup = "##remove-place";
 
 [[nodiscard]] bool Selected(const SceneSettings& scenes, const SceneSelection& selection) noexcept
@@ -74,15 +75,27 @@ constexpr auto kRemovePopup = "##remove-place";
     return game.night >= 1.0 ? "It is night." : std::format("It is {:.0f}% night.", game.night * 100.0);
 }
 
+// Every button of the host has the accent's color. Only the chosen scene keeps it, and the others are as gray as the
+// list of places beside them.
 [[nodiscard]] bool DrawChoice(const char* label, bool chosen)
 {
     namespace ui = dmui::ui;
-    if (chosen)
-        for (const auto part : {ui::Color::kButton, ui::Color::kButtonHovered})
-            ui::PushStyleColor(part, ui::GetColorU32(&DMUI_ThemeColors::accentMuted, 1.0F));
+    using enum ui::Color;
+    constexpr std::array<std::pair<ui::Color, ui::Color>, 3> grays{
+        {{kButton, kFrameBg}, {kButtonHovered, kFrameBgHovered}, {kButtonActive, kFrameBgActive}}};
+    if (!chosen)
+        for (const auto& [part, gray] : grays) ui::PushStyleColor(part, ui::GetColorU32(gray));
     const bool pressed = ui::Button(label);
-    if (chosen) ui::PopStyleColor(2);
+    if (!chosen) ui::PopStyleColor(static_cast<std::int32_t>(grays.size()));
     return pressed;
+}
+
+// What the button that removes a chosen place takes up beside the list.
+[[nodiscard]] float RemovalWidth(dmui::Client& client)
+{
+    const auto style = client.GetStyleMetrics();
+    const auto text = dmui::ui::CalcTextSize(kRemove).x;
+    return style ? text + 2.0F * style->framePadding.x + style->itemSpacing.x : text;
 }
 
 struct PlaceChoice
@@ -123,7 +136,7 @@ void DrawPlaceList(const SceneSwitchView& view, SceneCommand& command)
         (void)ui::Selectable("Go into an interior to add it.", false, ui::SelectableFlags::kDisabled);
 }
 
-void DrawPlaces(const SceneSwitchView& view, SceneCommand& command)
+void DrawPlaces(dmui::Client& client, const SceneSwitchView& view, SceneCommand& command)
 {
     namespace ui = dmui::ui;
     const bool chosen = view.selection.level == SceneLevel::place;
@@ -131,7 +144,8 @@ void DrawPlaces(const SceneSwitchView& view, SceneCommand& command)
     if (chosen)
         for (const auto part : {ui::Color::kFrameBg, ui::Color::kFrameBgHovered})
             ui::PushStyleColor(part, ui::GetColorU32(&DMUI_ThemeColors::accentMuted, 1.0F));
-    ui::SetNextItemWidth(std::min(ui::GetFontSize() * 16.0F, ui::GetContentRegionAvail().x));
+    const auto space = ui::GetContentRegionAvail().x - (chosen ? RemovalWidth(client) : 0.0F);
+    ui::SetNextItemWidth(std::clamp(space, ui::GetFontSize() * 4.0F, ui::GetFontSize() * 16.0F));
     const bool open = ui::BeginCombo("##places", shown.c_str());
     if (chosen) ui::PopStyleColor(2);
     if (!open) return;
@@ -147,7 +161,7 @@ void DrawRemoval(const SceneSwitchView& view, SceneCommand& command)
     const auto& values = view.scenes.places[view.selection.place].values;
     const auto count = values.hdr.size() + values.sdr.size();
     ui::SameLine();
-    if (ui::Button("Remove"))
+    if (ui::Button(kRemove))
     {
         if (count == 0) command.action = SceneAction::remove;
         else ui::OpenPopup(kRemovePopup);
@@ -342,7 +356,7 @@ SceneCommand DrawSceneSwitch(dmui::Client& client, const SceneSwitchView& view)
         if (DrawChoice(name, view.selection.level == level)) command = {SceneAction::select, {level}};
         ui::SameLine();
     }
-    DrawPlaces(view, command);
+    DrawPlaces(client, view, command);
     DrawRemoval(view, command);
     const auto calm = view.selection.level == SceneLevel::everywhere ? dmui::TextTone::kMuted : dmui::TextTone::kInfo;
     (void)dmui::DrawStyledText(client, SceneSwitchText(view).c_str(),
