@@ -231,8 +231,8 @@ void RememberComposite(const Composite& composite, const BoundViews& views) noex
     auto& surfaces = g_sceneLight.surfaces;
     const auto generation = Generation();
     if (surfaces.frame != g_frame || surfaces.generation != generation)
-        surfaces = {.views = {}, .region = {}, .fogApart = false, .tiledTargets = {}, .frame = g_frame,
-            .generation = generation};
+        surfaces = {.views = {}, .region = {}, .fogApart = false, .fogLimited = false, .tiledTargets = {},
+            .frame = g_frame, .generation = generation};
     return true;
 }
 
@@ -260,6 +260,11 @@ void ObserveSceneSurfaces(ID3D11DeviceContext* context, bool indexedTriangle) no
     if (!composite) return;
     surfaces.fogApart = surfaces.fogApart || blended;
     if (!surfaces.Complete()) RememberComposite(*composite, views);
+}
+
+void ObserveLimitedFog() noexcept
+{
+    if (SurfacesWanted()) g_sceneLight.surfaces.fogLimited = true;
 }
 
 void ObserveTiledLight(ID3D11DeviceContext* context) noexcept
@@ -293,7 +298,7 @@ bool MeasureSceneLight(ID3D11DeviceContext* context, const std::array<std::uint3
         .blend = Blend(now, kFollowSeconds),
         .colorBlend = Blend(now, kColorFollowSeconds),
         .whiteBalance = static_cast<float>(g_activeSettings.autoWhiteBalancePercent / 100.0),
-        .fogApart = light.surfaces.fogApart ? 1.0F : 0.0F};
+        .fog = light.surfaces.Fog()};
     if (!PublishConstants(context, values)) return false;
     context->CSSetConstantBuffers(0, 1, light.constants.GetAddressOf());
     context->CSSetUnorderedAccessViews(0, 1, light.uav.GetAddressOf(), nullptr);

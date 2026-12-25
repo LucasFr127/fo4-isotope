@@ -69,8 +69,9 @@ struct SurfaceBinding
     UINT scale{1};
     // Whether the renderer found the surfaces and measured their light.
     bool found{true};
-    // Whether the game drew its fog apart from its composites.
-    bool fogApart{};
+    // Whether the game drew its fog apart from its composites, and whether that fog had a limit on what bright
+    // surfaces resist it by.
+    bool fogApart{}, fogLimited{};
     // The share of the light and highlights that the game's lamp pass wrote.
     float tiledShare{};
     // Auto White Balance's gains.
@@ -201,8 +202,9 @@ private:
             Surface(binding, scale, light(tiled)), Surface(binding, scale, highlights(tiled)),
             Surface(binding, 1U, [](const LitPixel& pixel) { return pixel.scene; })};
         const auto texelsPerPixel = static_cast<float>(scale);
+        const float fog = (binding.fogApart ? 2.0F : 1.0F) * (binding.fogLimited ? -1.0F : 1.0F);
         const MeasuredValues values{
-            Float4{binding.usualLight, texelsPerPixel, texelsPerPixel, binding.fogApart ? 2.0F : 1.0F},
+            Float4{binding.usualLight, texelsPerPixel, texelsPerPixel, fog},
             Float4{binding.balance[0], binding.balance[1], binding.balance[2], 1.0F / (texelsPerPixel * kPixels)},
             Float4{1.0F, 1.0F, 1.0F, 1.0F / (texelsPerPixel * kPictureRows)}};
         return binding.found ? CreateMeasuredLight(values) : nullptr;
@@ -579,7 +581,7 @@ struct Relit
 }
 
 // A near wall, one in the shade, a lamp on a dark wall, metal in the sun, a sunlit wall, a dim corner, a far
-// lamp and a far wall.
+// lamp and far metal that mirrors the sun.
 constexpr LitRow kFoggedRow{{
     {.albedo = {0.5F, 0.4F, 0.2F}, .light = {0.5F, 0.5F, 0.5F}},
     {.albedo = {0.4F, 0.4F, 0.4F}, .light = {0.1F, 0.1F, 0.12F}},
@@ -588,19 +590,31 @@ constexpr LitRow kFoggedRow{{
     {.albedo = {0.5F, 0.5F, 0.45F}, .light = {1.1F, 1.0F, 0.9F}},
     {.albedo = {0.3F, 0.3F, 0.3F}, .light = {0.05F, 0.05F, 0.05F}},
     {.albedo = {0.1F, 0.1F, 0.1F}, .light = {0.1F, 0.1F, 0.1F}, .emitted = {1.0F, 0.1F, 0.05F}},
-    {.albedo = {0.4F, 0.4F, 0.4F}, .light = {0.8F, 0.8F, 0.8F}},
+    {.albedo = {0.4F, 0.4F, 0.4F}, .light = {0.8F, 0.8F, 0.8F}, .highlights = {6.0F, 4.5F, 2.0F}},
 }};
 
-// The game's picture of these surfaces in the fog with their light changed. The game lets a surface brighten
-// with distance past a mean of 1; the controls add nothing to that.
-[[nodiscard]] LitRow RowInFog(const DistanceFog& fog, const LightControls& controls, bool fogApart)
+struct FogCase
 {
+    DistanceFog fog;
+    bool fogApart{};
+    UINT scale{1};
+    // Whether the composites count no surface's mean for more than 2.
+    bool limited{};
+};
+
+// The composites' picture of these surfaces in the fog with their light changed. Past a mean of 1 a surface
+// brightens with distance; the controls add nothing to that.
+[[nodiscard]] LitRow RowInFog(const FogCase& test, const LightControls& controls)
+{
+    const auto& [fog, fogApart, scale, limited] = test;
+    const double meanLimit = limited ? 2.0 : std::numeric_limits<double>::infinity();
     auto pixels = kFoggedRow;
     for (UINT column = 0; column < kPixels; ++column)
     {
         auto& pixel = pixels[column];
-        const auto [surface, mean] = ChangeLight(pixel, controls, fogApart);
-        const double limit = std::max(ChangeLight(pixel, {}, fogApart).mean, 1.0);
+        const auto [surface, whole] = ChangeLight(pixel, controls, fogApart);
+        const double mean = std::min(whole, meanLimit);
+        const double limit = std::max(std::min(ChangeLight(pixel, {}, fogApart).mean, meanLimit), 1.0);
         const auto shown = FogAt(fog, column);
         for (std::size_t channel = 0; channel < surface.size(); ++channel)
         {
@@ -613,13 +627,6 @@ constexpr LitRow kFoggedRow{{
     return pixels;
 }
 
-struct FogCase
-{
-    DistanceFog fog;
-    bool fogApart{};
-    UINT scale{1};
-};
-
 void CheckLightControlsInFog(SceneRow& row, const ToneMap& program, const FogCase& test)
 {
     constexpr std::array kControls{LightControls{.lamps = -1.0F}, LightControls{.lamps = 2.0F},
@@ -627,15 +634,17 @@ void CheckLightControlsInFog(SceneRow& row, const ToneMap& program, const FogCas
         LightControls{.contrast = -0.5F}};
     for (const auto& controls : kControls)
     {
-        auto state = Controlled(RowInFog(test.fog, {}, test.fogApart), controls);
+        auto state = Controlled(RowInFog(test, {}), controls);
         state.surfaces->scale = test.scale;
         state.surfaces->fogApart = test.fogApart;
+        state.surfaces->fogLimited = test.limited;
         state.frame = FogConstants(test.fog);
-        const SurfaceBinding changed{RowInFog(test.fog, controls, test.fogApart)};
+        const SurfaceBinding changed{RowInFog(test, controls)};
         const auto error = Difference(row.Draw(program, state), row.Draw(program, {.surfaces = changed}));
         if (!(error <= 1.0e-3))
-            std::cerr << program.name << " in fog to " << test.fog.farEnd << ", lamps " << controls.lamps << " highlights "
-                      << controls.highlights << " contrast " << controls.contrast << ": off by " << error << '\n';
+            std::cerr << program.name << " in fog to " << test.fog.farEnd << (test.limited ? " with a limit" : "")
+                      << ", lamps " << controls.lamps << " highlights " << controls.highlights << " contrast "
+                      << controls.contrast << ": off by " << error << '\n';
         FO4HDR_WARP_CHECK(error <= 1.0e-3);
     }
 }
@@ -647,14 +656,15 @@ void VerifyLightControlsInFog(Device& device)
 {
     constexpr DistanceFog kMist{0.0, 6000.0, 0.6, 0.85, 0.5};
     constexpr std::array kCases{FogCase{kMist}, FogCase{kMist, true}, FogCase{kMist, false, 3U},
-        FogCase{{400.0, 250'000.0, 0.3, 0.95, 1.0}}, FogCase{{100.0, 2500.0, 1.0, 1.0, 1.0}}};
+        FogCase{{400.0, 250'000.0, 0.3, 0.95, 1.0}}, FogCase{{100.0, 2500.0, 1.0, 1.0, 1.0}},
+        FogCase{kMist, false, 1U, true}, FogCase{kMist, true, 1U, true}};
     constexpr LightControls kStrong{.lamps = 3.0F, .highlights = 3.0F, .contrast = 1.0F};
     constexpr DistanceFog kWall{0.0, 50.0};
     SceneRow row(device);
     for (const auto& program : EveryToneMap(*device.device.Get()))
     {
         for (const auto& test : kCases) CheckLightControlsInFog(row, program, test);
-        auto hidden = Controlled(RowInFog(kWall, {}, false), kStrong);
+        auto hidden = Controlled(RowInFog({kWall}, {}), kStrong);
         hidden.frame = FogConstants(kWall);
         const auto game = row.Draw(program, {.surfaces = hidden.surfaces});
         FO4HDR_WARP_CHECK(SamePixels(row.Draw(program, hidden), game));
@@ -847,6 +857,13 @@ void VerifySceneLightMeasure(Device& device)
     const auto first = meter.Measure(picture, fresh)[0];
     FO4HDR_WARP_CHECK(std::abs(first.red - MeanMixedLight()) <= 1.0e-3);
     FO4HDR_WARP_CHECK(first.green == 0.5F && first.blue == 0.75F && first.alpha == 1.0F);
+    LightMeter limited(device);
+    auto apart = fresh;
+    apart.fog = -2.0F;
+    FO4HDR_WARP_CHECK(limited.Measure(picture, apart)[0].alpha == -2.0F);
+    // The next measurement still follows this one.
+    apart.blend = 0.0F;
+    FO4HDR_WARP_CHECK(limited.Measure(LightImage(device, [](UINT, UINT) { return 4.0F; }), apart)[0].red == first.red);
 
     auto quarter = fresh;
     quarter.blend = 0.25F;

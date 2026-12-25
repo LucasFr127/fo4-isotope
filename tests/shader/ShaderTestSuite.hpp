@@ -137,6 +137,8 @@ void VerifyColorProcessingSites(Device& device);
 void VerifyGameDepthOfField(Device& device);
 // The averages of the game's blurs between the tone map and the LUT (SceneBlurTests.cpp).
 void VerifySceneBlur(Device& device);
+// The game's composites, whose fog brightens what is past white (FogCompositeTests.cpp).
+void VerifyFogComposites(Device& device);
 void VerifySkyDome(Device& device);
 // What the tone maps do to the scene's light itself (SceneLightTests.cpp).
 void VerifySceneLight(Device& device);

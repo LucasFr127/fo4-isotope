@@ -14,6 +14,10 @@ namespace fo4hdr {
 // and while no setting needs them.
 void ObserveSceneSurfaces(ID3D11DeviceContext* context, bool indexedTriangle) noexcept;
 
+// Remembers that this frame's fog draws with a limit on what bright surfaces resist it by, which
+// the tone map reckons with. Returns at once while no setting needs it.
+void ObserveLimitedFog() noexcept;
+
 // Remembers the two light textures a compute pass of the game is about to write, for the composites to
 // be told from ones that still have an earlier frame's bound. Returns at once while no setting needs them.
 void ObserveTiledLight(ID3D11DeviceContext* context) noexcept;

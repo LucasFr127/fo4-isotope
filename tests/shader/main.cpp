@@ -41,6 +41,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "color-processing",
     "game-depth-of-field",
     "scene-blur",
+    "fog-composites",
     "sky-dome",
     "scene-light",
     "halation",
@@ -152,6 +153,7 @@ struct ShippingShaderRun
     // What changes the scene's light around the tone maps.
     void RunSceneLight(Device& device)
     {
+        RunSection(options.filter, "fog-composites", [&] { VerifyFogComposites(device); });
         RunSection(options.filter, "sky-dome", [&] { VerifySkyDome(device); });
         RunSection(options.filter, "scene-light", [&] { VerifySceneLight(device); });
         RunSection(options.filter, "halation", [&] { VerifyHalation(device); });

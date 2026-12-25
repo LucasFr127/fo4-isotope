@@ -10,9 +10,10 @@ static const uint kFo4HdrSurfaceLights = 1u;
 static const uint kFo4HdrSurfaceWhiteBalance = 2u;
 
 // SceneLightMeasure.cs.hlsl's results: the log2 of the scene's usual light, the surface texels per
-// pixel each way, then 1, or 2 where the game drew its fog apart from its composites; Auto White Balance's
-// gains; the light's color. The last two end in a surface texel's width and height as shares of the
-// picture. Every view here is null, and so reads 0, where the renderer did not find this frame's surfaces.
+// pixel each way, then 1, or 2 where the game drew its fog apart from its composites, below zero where that
+// fog was limited (Fo4HdrFogMean); Auto White Balance's gains; the light's color. The last two end in a
+// surface texel's width and height as shares of the picture. Every view here is null, and so reads 0, where
+// the renderer did not find this frame's surfaces.
 StructuredBuffer<float4> Fo4HdrSceneLight : register(t8);
 // What the game's deferred composites make the lit surfaces from. The diffuse light is a third of
 // what the paint gets.
@@ -86,8 +87,15 @@ float Fo4HdrMean(float3 color)
     return dot(color, 0.333333f);
 }
 
-// A surface of this color as the game draws it in the fog. The higher its mean, the more it resists. The
-// game sets no limit to that, so past a mean of 1 its surfaces brighten with distance.
+// What a surface's mean counts for where it resists the fog: at most 2 where the composites drew with that
+// limit. SDR's and another mod's have none.
+float Fo4HdrFogMean(float mean, bool limited)
+{
+    return limited ? min(mean, 2.0f) : mean;
+}
+
+// A surface of this color as the game draws it in the fog. The higher its mean, the more it resists, and past
+// a mean of 1 it brightens with distance.
 float3 Fo4HdrInFog(Fo4HdrFog fog, float3 color, float mean, float limit)
 {
     return (1.0f - fog.amount) * color + fog.amount * fog.color +
@@ -130,12 +138,13 @@ float3 Fo4HdrLightChange(float3 scene, float2 pixel, float4 measured)
     {
         const Fo4HdrFog fog = Fo4HdrFogAt(depth, surfacePixel);
         // The fog that the game draws apart from its composites does not read the highlights.
-        const float unread = measured.w > 1.5f ? Fo4HdrMean(specular) : 0.0f;
-        const float mean = Fo4HdrMean(surface) - unread;
+        const float unread = abs(measured.w) > 1.5f ? Fo4HdrMean(specular) : 0.0f;
+        const bool limited = measured.w < 0.0f;
+        const float mean = Fo4HdrFogMean(Fo4HdrMean(surface) - unread, limited);
         // More light may not brighten with distance beyond what the game's own does here.
         const float limit = max(mean, 1.0f);
-        const float3 changed =
-            Fo4HdrInFog(fog, surface + change, Fo4HdrMean(surface + change) - shine * unread, limit);
+        const float3 changed = Fo4HdrInFog(fog, surface + change,
+            Fo4HdrFogMean(Fo4HdrMean(surface + change) - shine * unread, limited), limit);
         surface = Fo4HdrInFog(fog, surface, mean, limit);
         change = changed - surface;
     }

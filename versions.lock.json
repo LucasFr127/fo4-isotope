@@ -94,7 +94,7 @@
       "addressLibrarySha256": "d849ae8989c54a2ceebbc587c2a77f62a44f74d0c42a42e0bed30d65118d3395",
       "shaderManifestSha256": "FILL_AFTER_CAPTURE",
       "observedAtUtc": "2026-11-05T19:19:47.0633774Z",
-      "runtimeManifestCanonicalSha256": "9819ee466004d1ab9142919dd7ed3729c925476110365fe205f453961b1d9612"
+      "runtimeManifestCanonicalSha256": "49f1b2057e47be12050cb3926c149b03dc0881e96ca2049c9cfa92d779b07199"
     },
     "1.10.984": {
       "platform": "steam",
@@ -106,7 +106,7 @@
       "addressLibrarySha256": "c13545f2dab806b7d19c5aa83a0d7524337b5afc89af79460f9915020e049d75",
       "shaderManifestSha256": "UNVALIDATED",
       "observedAtUtc": "2026-11-05T19:19:48.1380788Z",
-      "runtimeManifestCanonicalSha256": "aa973e9a63764c50bc316b9f7afdf24b5a9709d59c277ab38b9a044e8537d3fa"
+      "runtimeManifestCanonicalSha256": "2402adf51584523c4c86320b537ea7f4a7c7c0b44e6fa11afea33d25214e7745"
     },
     "1.11.240": {
       "platform": "steam",
@@ -118,7 +118,7 @@
       "addressLibrarySha256": "65985cc2259384a13cffb538d74776e422e62b0cd3766485a000620242b72b06",
       "shaderManifestSha256": "UNVALIDATED",
       "observedAtUtc": "2026-11-05T19:19:49.0305483Z",
-      "runtimeManifestCanonicalSha256": "a9454a6fcd594a6b0518d379695e10663b48d7403d38a11a72bc5b30fa0c2aff"
+      "runtimeManifestCanonicalSha256": "5cdc83aa674177c3c50cf8ca716395acc394f17a4af7d8208b54a35eae3b96bf"
     }
   },
   "aces2": {

@@ -198,6 +198,14 @@ std::optional<std::size_t> FindNeonTubeShader(ID3D11PixelShader* shader) noexcep
     return std::nullopt;
 }
 
+// Whether the running game's manifest calls this bytecode a composite with fog.
+[[nodiscard]] bool MatchesFogComposite(const void* bytecode, std::size_t bytecodeLength) noexcept
+{
+    const auto* profile = ActiveRuntimeProfile();
+    return profile != nullptr && std::ranges::any_of(profile->fogCompositeHashes,
+        [=](const auto& hash) { return MatchesDxbcHash(bytecode, bytecodeLength, hash); });
+}
+
 [[nodiscard]] bool IsNativeSceneCompositeShader(ID3D11PixelShader* shader) noexcept
 {
     BOOL role{};
@@ -328,6 +336,7 @@ void CreatedShaderIdentity::Observe(const void* bytecode, std::size_t length, bo
     nativeSceneComposite = profile && profile->hasNativeSceneComposite && MatchesDxbcHash(
         bytecode, length, profile->nativeSceneCompositeHash);
     neonTube = MatchNeonTubeBytecode(bytecode, length);
+    fogComposite = MatchesFogComposite(bytecode, length);
     const auto crc32 = ComputeRenoDxShaderCrc32(
         std::span<const std::byte>(static_cast<const std::byte*>(bytecode), length));
     descriptor = FindRenoDxFallout4Shader(crc32);
@@ -345,6 +354,11 @@ void CreatedShaderIdentity::Observe(const void* bytecode, std::size_t length, bo
 bool CreatedShaderIdentity::CreatedSuccessfully(HRESULT result, ID3D11PixelShader** shader)
 {
     return SUCCEEDED(result) && shader != nullptr && *shader != nullptr;
+}
+
+ID3D11PixelShader* CreatedShaderIdentity::CreatedFogComposite(HRESULT result, ID3D11PixelShader** shader) const
+{
+    return fogComposite && CreatedSuccessfully(result, shader) ? *shader : nullptr;
 }
 
 void CreatedShaderIdentity::AttachPipboyRole(HRESULT result, ID3D11PixelShader** shader) const

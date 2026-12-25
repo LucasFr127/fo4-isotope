@@ -63,6 +63,8 @@ struct RuntimeProfile
     std::array<std::array<std::uint32_t, 4>, 11> manifestShaderHashes{};
     // The two shaders that draw neon tubes: one flat color, and with the mesh's vertex colors.
     std::array<std::array<std::uint32_t, 4>, 2> neonTubeShaderHashes{};
+    // The game's deferred composites that draw its distance fog.
+    std::array<std::array<std::uint32_t, 4>, 38> fogCompositeHashes{};
     const RenderTargetRegistrationProfile* nativeUi{};
     // The slot-33/34 lighting-accumulation registrations.
     const RenderTargetRegistrationProfile* lightingTargets{};

@@ -45,6 +45,9 @@ struct SceneSurfaces
     // Whether the game blended its fog over the scene in a draw of its own, as it does with water in view.
     // Otherwise its last composite mixes the fog in.
     bool fogApart{};
+    // Whether that fog drew with the limit on what bright surfaces resist it by. Another mod's
+    // composites have none.
+    bool fogLimited{};
     // The textures the game's lamp pass wrote in this frame, by identity only. An earlier frame's can stay
     // bound where the composites would read them.
     std::array<const ID3D11Resource*, 2> tiledTargets{};
@@ -54,6 +57,12 @@ struct SceneSurfaces
     [[nodiscard]] ID3D11ShaderResourceView* View(SceneSurface surface) const noexcept
     {
         return views[static_cast<std::size_t>(surface)].Get();
+    }
+    // What the tone map hears of the fog: 1, or 2 where it had a draw of its own, and below zero with the limit.
+    [[nodiscard]] float Fog() const noexcept
+    {
+        const float drawn = fogApart ? 2.0F : 1.0F;
+        return fogLimited ? -drawn : drawn;
     }
     [[nodiscard]] bool Complete() const noexcept
     {
@@ -72,8 +81,8 @@ struct SceneLightConstants
     float colorBlend{1.0F};
     // Auto White Balance as a fraction.
     float whiteBalance{};
-    // 1 for SceneSurfaces::fogApart.
-    float fogApart{};
+    // SceneSurfaces::Fog.
+    float fog{1.0F};
 };
 static_assert(sizeof(SceneLightConstants) == 32);
 

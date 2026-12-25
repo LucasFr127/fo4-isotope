@@ -7,6 +7,7 @@
 #include "GameLightGains.hpp"
 #include "HostedPresentation.hpp"
 #include "LiveSettings.hpp"
+#include "passes/FogCompositePass.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 #include "FO4Isotope/ui/SettingsMenu.hpp"
 
@@ -404,6 +405,28 @@ void CheckHostedAverages(SdrOperatorFixture& fixture)
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::sceneDownsample) == g_replacements.sceneDownsample.Get());
 }
 
+// Whether the limited copy of a composite with fog draws a full-screen triangle in its place.
+[[nodiscard]] bool DrawsLimitedFog(SdrOperatorFixture& fixture)
+{
+    ResetShaderRegistry();
+    auto* const composite = fixture.hudShader.Get();
+    auto* const copy = g_presentation.presentShader.Get();
+    KeepFogLimitedCopy(composite, copy);
+    struct Probe
+    {
+        ID3D11DeviceContext* context{};
+        ComPtr<ID3D11PixelShader> drawn;
+    } probe{fixture.device.context.Get()};
+    probe.context->PSSetShader(composite, nullptr, 0);
+    ExecuteObservedDraw(*fixture.record, probe.context, {[](void* value) {
+        auto& seen = *static_cast<Probe*>(value);
+        seen.context->PSGetShader(&seen.drawn, nullptr, nullptr);
+    }, &probe, true});
+    KeepFogLimitedCopy(composite, nullptr);
+    FO4HDR_WARP_CHECK(probe.drawn.Get() == copy || probe.drawn.Get() == composite);
+    return probe.drawn.Get() == copy;
+}
+
 // An available session follows the host's HDR setting at the end of Present: hosted
 // HDR with the HDR profile while it reports HDR, SDR mode with the SDR profile while it
 // reports SDR, and a retained HDR table of another key, or sigmoid without one, until
@@ -440,8 +463,10 @@ void CheckHostedModeFollowsHost(Device& device)
     g_activeSettings.softGlowPercent = 0.0;
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapA) == g_replacements.toneMapA.Get());
     CheckHostedAverages(fixture);
+    FO4HDR_WARP_CHECK(DrawsLimitedFog(fixture));
     PlayedHost::Show(device, false);
     FO4HDR_WARP_CHECK(!g_hostedHdrActive.load() && g_sdrModeActive.load());
+    FO4HDR_WARP_CHECK(!DrawsLimitedFog(fixture));
     FO4HDR_WARP_CHECK(g_activeSettings.productionAlgorithm == agX);
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapA) == g_replacements.toneMapASdr.Get());
 

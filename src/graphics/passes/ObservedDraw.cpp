@@ -14,6 +14,7 @@
 #include "../FrameTrace.hpp"
 #include "ArmorCompositionPass.hpp"
 #include "AffineGradePass.hpp"
+#include "FogCompositePass.hpp"
 #include "LocalToneMappingPass.hpp"
 #include "NeonTubePass.hpp"
 #include "SceneLightPass.hpp"
@@ -1116,6 +1117,7 @@ void ExecuteObservedDraw(
                 operatorBindings.UsesProductionSettings());
             const ScopedLocalToneMappingDraw local(context, record, operatorBindings.UsesProductionSettings());
             const ScopedUiBackdropDraw backdrop(context, record);
+            const ScopedFogLimit fog(context, draw.indexedTriangle);
             draw();
         }
         ObserveCompletedNativeDraw(context, record, unpaired);

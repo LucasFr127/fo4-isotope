@@ -20,8 +20,9 @@ cbuffer Fo4HdrSceneLightConstants : register(b0)
     float Fo4HdrSceneLightColorBlend;
     // Auto White Balance as a fraction.
     float Fo4HdrWhiteBalanceStrength;
-    // 1 where the game drew its fog apart from its composites, else 0.
-    float Fo4HdrFogApart;
+    // 1, or 2 where the game drew its fog apart from its composites. Below zero where that fog had a limit on
+    // what bright surfaces resist it by.
+    float Fo4HdrFogDrawn;
 }
 
 // One group of 32 by 32 threads takes 3 by 3 pixels a thread, spread evenly over the picture.
@@ -106,7 +107,7 @@ void main(uint3 id : SV_GroupThreadID, uint index : SV_GroupIndex)
         const float3 heldColor = measured ? Fo4HdrSceneLight[2].rgb : 1.0f;
         const float3 lightColor = enough ? color / dot(color, kLuminance) : heldColor;
         Fo4HdrSceneLight[0] = float4(measured ? lerp(held, level, Fo4HdrSceneLightBlend) : level,
-            Fo4HdrSceneLightScale, 1.0f + Fo4HdrFogApart);
+            Fo4HdrSceneLightScale, Fo4HdrFogDrawn);
         WriteWhiteBalance(measured ? lerp(heldColor, lightColor, Fo4HdrSceneLightColorBlend) : lightColor);
     }
 }

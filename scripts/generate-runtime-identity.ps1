@@ -122,6 +122,19 @@ $manifestShaderHashRows = foreach ($expected in $replacedShaders + $neonTubeShad
     $words = @($shaders[0].dxbcHash.Split("-") | ForEach-Object { "0x$($_)u" })
     "    {$($words -join ', ')}"
 }
+$fogComposites = @($manifest.shaders | Where-Object { [string]$_.name -eq "fog-composites" })
+$fogCompositeHashes = @($fogComposites | ForEach-Object { $_.dxbcHashes })
+if ($fogComposites.Count -ne 1 -or $fogComposites[0].stage -ne "pixel" -or
+    $fogComposites[0].signal -ne "linear-scene-rgb" -or
+    $fogComposites[0].role -ne "deferred-composite-with-fog" -or
+    @($fogCompositeHashes | Select-Object -Unique).Count -ne 38 -or $fogCompositeHashes.Count -ne 38 -or
+    @($fogCompositeHashes -notmatch '^[0-9a-f]{8}(-[0-9a-f]{8}){3}$').Count -ne 0) {
+    throw "Runtime manifest must contain the 38 composites with fog."
+}
+$fogCompositeHashRows = foreach ($hash in $fogCompositeHashes) {
+    $words = @($hash.Split("-") | ForEach-Object { "0x$($_)u" })
+    "    {$($words -join ', ')}"
+}
 
 if (-not $OutputPath) {
     $OutputPath = Join-Path `
@@ -545,6 +558,9 @@ $lines = @(
     "inline constexpr std::array<std::array<std::uint32_t, 4>, $($neonTubeShaders.Count)> kNeonTubeShaderDxbcHashes{{",
     (($manifestShaderHashRows | Select-Object -Last $neonTubeShaders.Count) -join ",`n"),
     "}};",
+    "inline constexpr std::array<std::array<std::uint32_t, 4>, $($fogCompositeHashes.Count)> kFogCompositeDxbcHashes{{",
+    ($fogCompositeHashRows -join ",`n"),
+    "}};",
     ($imageSpaceDiagnosticLines -join "`n"),
     "",
     'inline constexpr RuntimeProfile kProfile{',
@@ -563,6 +579,7 @@ $lines = @(
     '    .lateGameUiBackdropHash = kLateGameUiBackdropDxbcHash,',
     '    .manifestShaderHashes = kManifestShaderDxbcHashes,',
     '    .neonTubeShaderHashes = kNeonTubeShaderDxbcHashes,',
+    '    .fogCompositeHashes = kFogCompositeDxbcHashes,',
     "    .nativeUi = $nativeUiProfile,",
     "    .lightingTargets = $lightingProfile,",
     "    .effectMaterial = $effectProfile,",

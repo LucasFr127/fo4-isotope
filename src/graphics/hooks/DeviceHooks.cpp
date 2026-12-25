@@ -18,6 +18,7 @@
 #include "ContextHooks.hpp"
 #include "SwapChainHooks.hpp"
 #include "../DisplayDiscovery.hpp"
+#include "../passes/FogCompositePass.hpp"
 #include "../resources/ReplacementShaders.hpp"
 #include "FO4Isotope/hooks/PeIat.hpp"
 #include "FO4Isotope/output/HdrActivationPolicy.hpp"
@@ -1148,7 +1149,21 @@ HRESULT STDMETHODCALLTYPE HookCreateRtv(
     }, []() noexcept { RecordAbiException(); });
 }
 
-
+// The copy of a composite with fog that HDR draws in its place, or null.
+[[nodiscard]] ComPtr<ID3D11PixelShader> CreateFogLimitedCopy(
+    ID3D11Device* device, CreatePixelShader create, std::span<const std::byte> bytecode) noexcept
+{
+    ComPtr<ID3D11PixelShader> copy;
+    try
+    {
+        const auto limited = LimitFogMean(bytecode);
+        if (!limited.empty())
+            (void)InvokeCapturedNext(create, device, limited.data(), limited.size() * sizeof(limited.front()),
+                nullptr, copy.GetAddressOf());
+    }
+    catch (...) { RecordAbiException(); }
+    return copy;
+}
 
 HRESULT STDMETHODCALLTYPE HookCreatePixelShader(
     ID3D11Device* device, const void* bytecode, SIZE_T bytecodeLength,
@@ -1178,6 +1193,14 @@ HRESULT STDMETHODCALLTYPE HookCreatePixelShader(
         g_evidence.lastPixelShaderResult.store(result,
             std::memory_order_release);
         identity.Register(result, shader);
+        if (auto* composite = identity.CreatedFogComposite(result, shader))
+        {
+            auto copy = CreateFogLimitedCopy(device, record->nextCreatePixelShader,
+                {static_cast<const std::byte*>(bytecode), bytecodeLength});
+            // A frame trace then names the copy like the game's shader.
+            identity.Register(S_OK, copy.GetAddressOf());
+            KeepFogLimitedCopy(composite, copy.Get());
+        }
         return result;
     }, []() noexcept { RecordAbiException(); });
 }

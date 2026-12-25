@@ -162,7 +162,7 @@ inline constexpr std::string_view kF4seRuntimeFile = "f4se_1_10_163.dll";
 inline constexpr std::string_view kF4seRuntimeSha256 = "cd3a371db1542fe5d25ed1d6751f88396800110fd90669b4b2a5ca8fef45bcfd";
 inline constexpr std::string_view kAddressLibraryFile = "version-1-10-163-0.bin";
 inline constexpr std::string_view kAddressLibrarySha256 = "d849ae8989c54a2ceebbc587c2a77f62a44f74d0c42a42e0bed30d65118d3395";
-inline constexpr std::string_view kManifestSha256 = "9819ee466004d1ab9142919dd7ed3729c925476110365fe205f453961b1d9612";
+inline constexpr std::string_view kManifestSha256 = "49f1b2057e47be12050cb3926c149b03dc0881e96ca2049c9cfa92d779b07199";
 inline constexpr std::string_view kCommonLibCommit = "2ac026b6b31a6ef517641be081b2a7b6b585a125";
 inline constexpr bool kHasNativeSceneComposite = true;
 inline constexpr std::array<std::uint32_t, 4> kNativeSceneCompositeDxbcHash{{
@@ -190,6 +190,46 @@ inline constexpr std::array<std::array<std::uint32_t, 4>, 11> kManifestShaderDxb
 inline constexpr std::array<std::array<std::uint32_t, 4>, 2> kNeonTubeShaderDxbcHashes{{
     {0x7971347cu, 0x2def41d5u, 0xe83733c6u, 0x780b8aa0u},
     {0x2ce23b0du, 0x4e538bfcu, 0xd1212baau, 0x04a710beu}
+}};
+inline constexpr std::array<std::array<std::uint32_t, 4>, 38> kFogCompositeDxbcHashes{{
+    {0x0268aaf5u, 0x8a9da5b5u, 0xecaea638u, 0x59cbcc15u},
+    {0x037a77a7u, 0x52b55a8fu, 0x189204beu, 0x42b8c877u},
+    {0x0e26aefdu, 0xdc9ef9a0u, 0x01b432bbu, 0x8d2de6e3u},
+    {0x0f2bd520u, 0x81bb8d1fu, 0x98909f49u, 0x8f2479c2u},
+    {0x0ff862fdu, 0x9cb20d4eu, 0xa5a0b3a6u, 0x057258e2u},
+    {0x16b8160cu, 0x069c6fc9u, 0xdf3631a1u, 0xef3e9c20u},
+    {0x17f9547cu, 0x236828c2u, 0xd53e88c5u, 0xac433dd2u},
+    {0x1a152a0du, 0x78314e64u, 0x65b20c0bu, 0xbfb4d03cu},
+    {0x28f46eb6u, 0x912b0cadu, 0x7ddd4afau, 0x31b57678u},
+    {0x2b61ca8bu, 0x423d8a47u, 0x4c0bdf7fu, 0x3169743bu},
+    {0x2c20083cu, 0xb6446584u, 0x8e15f125u, 0x5e1c7f69u},
+    {0x2c6c1aeeu, 0x2265df05u, 0x081366b9u, 0x150c834fu},
+    {0x2da6dc85u, 0x457cfe3du, 0xe1c845d5u, 0x1bc14cc7u},
+    {0x3b0a885du, 0xc8c26227u, 0x25eba7fau, 0x10b461c9u},
+    {0x3c386ee2u, 0x422e8269u, 0xa00eefceu, 0x7a288a56u},
+    {0x3d24e767u, 0x4face70cu, 0x5fcbd8a1u, 0x0fd8dbbeu},
+    {0x3f864508u, 0x27381ec8u, 0x39486562u, 0xb644b29fu},
+    {0x45b73478u, 0x532901e4u, 0x1e805ae6u, 0x61952220u},
+    {0x4ad44e0du, 0x383c7cddu, 0x8db11396u, 0x67eec110u},
+    {0x52ef8ef4u, 0xaf656d52u, 0xf6c1763du, 0x5ce94d78u},
+    {0x6d747e06u, 0xb6dab220u, 0xb2b49455u, 0x267f6ef9u},
+    {0x6e9ec540u, 0x7567b925u, 0xbb487ec3u, 0xe17bddf8u},
+    {0x7c21827bu, 0x1869a5a5u, 0x7882f6f7u, 0xd212bd51u},
+    {0x83b32206u, 0x761444f0u, 0xefada062u, 0xc9749020u},
+    {0x90e973b8u, 0xcc580a82u, 0x199dad81u, 0x155083bbu},
+    {0x94787a45u, 0x57f90c43u, 0x7d96b1e6u, 0xaae3669cu},
+    {0x97e5f5f6u, 0x6bdd50afu, 0x17bfbe28u, 0x95ba6bf3u},
+    {0x9df6036cu, 0xbfd06738u, 0x1095414fu, 0xc5f3383fu},
+    {0xa096ebf0u, 0x51d2de99u, 0xa1b5b49eu, 0x09267d23u},
+    {0xad0bc242u, 0x557d1b1eu, 0xf66a9b05u, 0x4f3fac67u},
+    {0xbb0f0ea0u, 0xc3d30af8u, 0xd14e1e31u, 0x2d0919b7u},
+    {0xc15876e6u, 0x9b1a4dedu, 0x6c1d8425u, 0xbc3b5580u},
+    {0xc7cb4d7cu, 0x8081dd5au, 0x9d285df7u, 0x8d709ed0u},
+    {0xcd1ad70eu, 0xa521b2bcu, 0xdaa85de5u, 0x201b6da0u},
+    {0xe8573d83u, 0x889be2b0u, 0x8c5cd363u, 0x534a2837u},
+    {0xe93eec9au, 0x1e964bb2u, 0xec7f08c5u, 0x69f82232u},
+    {0xebee958eu, 0x1e97da6bu, 0x909ddfcbu, 0x54ebdeecu},
+    {0xf97c127cu, 0xd49c4526u, 0x1a87d341u, 0x2a3edc35u}
 }};
 struct ImageSpaceActiveDataSemantic
 {
@@ -235,6 +275,7 @@ inline constexpr RuntimeProfile kProfile{
     .lateGameUiBackdropHash = kLateGameUiBackdropDxbcHash,
     .manifestShaderHashes = kManifestShaderDxbcHashes,
     .neonTubeShaderHashes = kNeonTubeShaderDxbcHashes,
+    .fogCompositeHashes = kFogCompositeDxbcHashes,
     .nativeUi = &kNativeUiProfile,
     .lightingTargets = &kLightingProfile,
     .effectMaterial = &kEffectMaterialProfile,
