@@ -10,6 +10,7 @@
 #include <RE/Fallout.h>
 #include <REX/FModule.h>
 
+#include <array>
 #include <atomic>
 #include <cstddef>
 #include <cstring>
@@ -28,8 +29,6 @@ constexpr std::size_t kSetupMaterialSlot{4};
 // light's strengths, the rim's and then the fill's.
 constexpr std::size_t kCharacterLightEnabled{0x60};
 constexpr std::size_t kCharacterLightParams{0x3D0};
-// What the game starts the rim's strength with. The fill starts at 0, so its setting counts in this.
-constexpr float kOwnRimStrength{0.02F};
 static_assert(sizeof(ShaderState) == 0x3F0);
 
 std::atomic<bool> g_effectsAttempted{}, g_effectsInstalled{};
@@ -38,7 +37,7 @@ std::size_t g_techniqueOffset{};
 const ShaderState* g_state{};
 
 std::atomic<std::byte*> g_characterLightState{};
-fo4hdr::game::detail::ChangedValue g_rim{}, g_fill{};
+fo4hdr::game::detail::CharacterLightStrengths g_strengths;
 
 // Menus draw their items, and power armor its Pip-Boy, with the same shader over a finished picture.
 [[nodiscard]] bool DrawsWorld() noexcept
@@ -165,16 +164,14 @@ void ApplyCharacterLight() noexcept
 {
     auto* const state = g_characterLightState.load(std::memory_order_acquire);
     if (!state) return;
+    auto* const stored = reinterpret_cast<float*>(state + kCharacterLightParams);
+    const std::array current{std::atomic_ref{stored[0]}.load(std::memory_order_relaxed),
+        std::atomic_ref{stored[1]}.load(std::memory_order_relaxed)};
     const auto gains = ReadGameLightGains();
-    const auto change = [](float& strength, detail::ChangedValue& value, float scale, float added) {
-        std::atomic_ref stored{strength};
-        const float current = stored.load(std::memory_order_relaxed);
-        const float changed = value.Change(current, scale, added);
-        if (changed != current) stored.store(changed, std::memory_order_relaxed);
-    };
-    auto* const strengths = reinterpret_cast<float*>(state + kCharacterLightParams);
-    change(strengths[0], g_rim, gains.rim, 0.0F);
-    change(strengths[1], g_fill, 1.0F, gains.fill * kOwnRimStrength);
+    const auto changed = g_strengths.Change(current, gains.rim, gains.fill);
+    for (std::size_t index = 0; index < changed.size(); ++index)
+        if (changed[index] != current[index])
+            std::atomic_ref{stored[index]}.store(changed[index], std::memory_order_relaxed);
     const std::atomic_ref enabled{*reinterpret_cast<bool*>(state + kCharacterLightEnabled)};
     SetCharacterLightState(enabled.load(std::memory_order_relaxed) ? CharacterLightState::drawn :
         CharacterLightState::switchedOff);

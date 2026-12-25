@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <memory>
+#include <set>
 #include <utility>
 
 namespace fo4hdr::tests::gpu {
@@ -450,9 +451,19 @@ void CheckHostedScene(SdrOperatorFixture& fixture)
     FO4HDR_WARP_CHECK(DrawsLimitedFog(fixture));
     FO4HDR_WARP_CHECK(FadesCharacterLight(fixture));
     g_heartbeat.BeginFrame(g_evidence.resourceGeneration.load(), g_frame);
-    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::sceneDownsample) == fixture.hudShader.Get());
-    g_heartbeat.Observe(RenoDxShaderPass::toneMapA);
-    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::sceneDownsample) == g_replacements.sceneDownsample.Get());
+    using enum RenoDxShaderPass;
+    constexpr std::array kAverages{sceneDownsample, sceneBlur3, sceneBlur5, sceneBlur7, sceneBlur9, sceneBlur11,
+        sceneBlur13, sceneBlur15};
+    const auto bound = [&] {
+        std::set<ID3D11PixelShader*> programs;
+        for (const auto pass : kAverages) programs.insert(fixture.Bind(pass));
+        return programs;
+    };
+    auto* const game = fixture.hudShader.Get();
+    FO4HDR_WARP_CHECK(bound() == std::set{game});
+    g_heartbeat.Observe(toneMapA);
+    const auto replacements = bound();
+    FO4HDR_WARP_CHECK(replacements.size() == kAverages.size() && !replacements.contains(game));
 }
 
 // An available session follows the host's HDR setting at the end of Present: hosted

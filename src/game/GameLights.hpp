@@ -76,5 +76,23 @@ private:
     float stored_{std::numeric_limits<float>::quiet_NaN()};
 };
 
+// What the game starts the rim's strength with. The fill starts at 0, so its setting counts in this.
+inline constexpr float kOwnRimStrength{0.02F};
+
+// The two strengths of the game's character light, in its order: the rim's and then the fill's.
+class CharacterLightStrengths
+{
+public:
+    [[nodiscard]] std::array<float, 2> Change(
+        const std::array<float, 2>& current, float rimGain, float fillGain) noexcept
+    {
+        return {rim_.Change(current[0], rimGain), fill_.Change(current[1], 1.0F, fillGain * kOwnRimStrength)};
+    }
+
+private:
+    ChangedValue rim_;
+    ChangedValue fill_;
+};
+
 }  // namespace detail
 }  // namespace fo4hdr::game

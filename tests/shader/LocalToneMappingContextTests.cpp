@@ -1083,26 +1083,27 @@ void CheckSurfacedDraws(LocalToneMappingDrawFixture& fixture, DXGI_FORMAT light,
     RestartSceneLight();
 }
 
-// The tone map learns whether this frame's fog had a draw of its own. The light of the game's lamp pass
-// counts in the frames that had one, and not where only an earlier frame's textures are still bound.
+// The tone map hears of this frame's fog: 2 where it had a draw of its own, else 1, and below zero where it drew with
+// the limit. The light of the game's lamp pass counts in the frames that had one, and not where only an earlier
+// frame's textures are still bound.
 void CheckFogAndLamps(LocalToneMappingDrawFixture& fixture, bool stages)
 {
     auto& context = *fixture.device.context.Get();
     GameSurfaces game(*fixture.device.device.Get(), DXGI_FORMAT_R11G11B10_FLOAT);
     game.tiled = true;
-    for (const auto& [apart, lamps] : {std::pair{true, true}, std::pair{false, false}, std::pair{false, true}})
+    for (const auto& [fog, lamps] : {std::pair{2.0F, true}, std::pair{-1.0F, false}, std::pair{1.0F, true}})
     {
         fixture.NextFrame();
         game.Light(context, 0.25F);
         if (lamps) game.LightLamps(context, 0.5F);
         game.Composite(context);
-        if (apart) game.Fog(*fixture.device.device.Get(), context);
-        const auto* highlights = g_sceneLight.surfaces.View(SceneSurface::tiledSpecular);
-        FO4HDR_WARP_CHECK((highlights == game.tiledSpecular.srv.Get()) == lamps);
+        if (fog == 2.0F) game.Fog(*fixture.device.device.Get(), context);
+        g_sceneLight.surfaces.fogLimited = fog < 0.0F;
+        FO4HDR_WARP_CHECK((g_sceneLight.surfaces.View(SceneSurface::tiledSpecular) == game.tiledSpecular.srv.Get()) == lamps);
         fixture.BindToneMap();
         FO4HDR_WARP_CHECK(fixture.DrawSurfaced(stages));
         const auto light = MeasuredLight(fixture.device);
-        FO4HDR_WARP_CHECK(std::abs(light.red - std::log2(lamps ? 0.75 : 0.25)) <= 0.02 && light.alpha == (apart ? 2.0F : 1.0F));
+        FO4HDR_WARP_CHECK(std::abs(light.red - std::log2(lamps ? 0.75 : 0.25)) <= 0.02 && light.alpha == fog);
         fixture.Commit();
         RestartSceneLight();
     }

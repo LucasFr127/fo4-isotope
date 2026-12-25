@@ -104,6 +104,20 @@ void CheckChangedValue()
     FO4HDR_CHECK(game == 0.25F);
 }
 
+// The game keeps the rim's strength before the fill's. The settings must not change places.
+void CheckCharacterLightStrengths()
+{
+    CharacterLightStrengths strengths;
+    std::array game{0.02F, 0.0F};
+    const auto frame = [&](float rimGain, float fillGain) { game = strengths.Change(game, rimGain, fillGain); };
+    frame(4.0F, 0.0F);
+    FO4HDR_CHECK((game == std::array{0.08F, 0.0F}));
+    frame(0.0F, 2.0F);
+    FO4HDR_CHECK((game == std::array{0.0F, 0.04F}));
+    frame(1.0F, 0.0F);
+    FO4HDR_CHECK((game == std::array{0.02F, 0.0F}));
+}
+
 }  // namespace
 
 void RunGameLightsTests()
@@ -112,6 +126,7 @@ void RunGameLightsTests()
     CheckEffectScale();
     CheckOddEffects();
     CheckChangedValue();
+    CheckCharacterLightStrengths();
 }
 
 }  // namespace fo4hdr::tests
