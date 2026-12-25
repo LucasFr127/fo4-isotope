@@ -1,15 +1,28 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 // The INI's text for numbers and for the base curve's points, which PluginConfiguration.cpp
-// reads and writes.
+// reads and writes, and how it compares names. The names of its choices, the ToString
+// functions of PluginConfiguration.hpp, are defined beside them.
 #pragma once
 
 #include "FO4Isotope/config/BasecurveSettings.hpp"
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <string_view>
 
 namespace fo4hdr {
+
+[[nodiscard]] constexpr char AsciiLower(char value) noexcept
+{
+    return value >= 'A' && value <= 'Z' ? static_cast<char>(value - 'A' + 'a') : value;
+}
+
+[[nodiscard]] constexpr bool EqualsIgnoreCase(std::string_view left, std::string_view right) noexcept
+{
+    return std::ranges::equal(left, right,
+        [](char first, char second) { return AsciiLower(first) == AsciiLower(second); });
+}
 
 // A number as the file holds it: every digit while precise, else the menu's 0.001 steps
 // without trailing zeros; empty past fixed notation's reach.

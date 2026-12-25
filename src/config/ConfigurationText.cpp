@@ -3,6 +3,7 @@
 #include "ConfigurationText.hpp"
 
 #include "FO4Isotope/config/HdrSettings.hpp"
+#include "FO4Isotope/config/PluginConfiguration.hpp"
 
 #include <algorithm>
 #include <array>
@@ -10,6 +11,7 @@
 #include <cmath>
 #include <iterator>
 #include <ranges>
+#include <string_view>
 #include <system_error>
 
 namespace fo4hdr {
@@ -81,6 +83,50 @@ std::string FormatBasecurveCurve(const BasecurveParameters& parameters)
         text += (text.empty() ? "" : ", ") + FormatNumber(point.inputPercent, true) + ':' +
             FormatNumber(point.outputPercent, true);
     return text;
+}
+
+namespace {
+
+// The name of a choice from a list in enumeration order.
+template <class Choice, std::size_t Count>
+[[nodiscard]] std::string_view NameOf(const std::string_view (&names)[Count], Choice choice) noexcept
+{
+    const auto index = static_cast<std::size_t>(choice);
+    return index < Count ? names[index] : "unknown";
+}
+
+}  // namespace
+
+std::string_view ToString(ProductionToneMapperAlgorithm algorithm) noexcept
+{
+    // Basecurve's three workflows share one token, and its Workflow key selects among them.
+    static constexpr std::string_view names[kProductionToneMapperAlgorithmCount]{"ACES2", "AgX", "GT7", "Vanilla",
+        "OpenDRT", "spektrafilm", "Sigmoid", "flim", "Basecurve", "Basecurve", "Basecurve", "3DCF"};
+    return NameOf(names, algorithm);
+}
+
+std::string_view ToString(ColorGradingMethod method) noexcept { return NameOf({"RgbRatio", "Affine"}, method); }
+std::string_view ToString(ColorGradingCurve curve) noexcept { return NameOf({"Gamma22", "sRGB"}, curve); }
+std::string_view ToString(SaturationMethod method) noexcept { return NameOf({"Luminance", "Perceptual"}, method); }
+std::string_view ToString(AgxLook look) noexcept { return NameOf({"Standard", "Punchy"}, look); }
+std::string_view ToString(OpenDrtLook look) noexcept
+{
+    return NameOf({"Standard", "Arriba", "Sylvan", "Colorful", "Aery", "Dystopic", "Umbra"}, look);
+}
+std::string_view ToString(SigmoidLook look) noexcept
+{
+    return NameOf({"Standard", "Aces100NitLike", "NeutralGray", "Reinhard", "Smooth"}, look);
+}
+std::string_view ToString(FlimLook look) noexcept { return NameOf({"Standard", "Nostalgia", "Silver"}, look); }
+std::string_view ToString(SigmoidChannelMode mode) noexcept { return NameOf({"PerChannel", "RgbRatio"}, mode); }
+std::string_view ToString(RenderPrecision precision) noexcept { return NameOf({"High", "Medium", "Low"}, precision); }
+std::string_view ToString(PluginConfigurationError error) noexcept
+{
+    return NameOf({"none", "file-unavailable"}, error);
+}
+std::string_view ToString(ConfigurationRepairKind kind) noexcept
+{
+    return NameOf({"renamed", "defaulted", "clamped", "dropped", "updated"}, kind);
 }
 
 }  // namespace fo4hdr
