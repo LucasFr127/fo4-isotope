@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <utility>
 #include <vector>
@@ -107,18 +108,9 @@ struct GameSurfaces
 };
 
 // The values the measuring pass left for the tone map.
-[[nodiscard]] Float4 MeasuredLight(Device& device)
+[[nodiscard]] Float4 MeasuredLight(Device& device, std::size_t value = 0)
 {
-    const CD3D11_BUFFER_DESC description(sizeof(Float4), 0, D3D11_USAGE_STAGING, D3D11_CPU_ACCESS_READ);
-    ComPtr<ID3D11Buffer> staging;
-    CheckHresult(device.device->CreateBuffer(&description, nullptr, &staging), "Create the light's readback");
-    const D3D11_BOX box{0, 0, 0, sizeof(Float4), 1, 1};
-    device.context->CopySubresourceRegion(staging.Get(), 0, 0, 0, 0, g_sceneLight.light.Get(), 0, &box);
-    D3D11_MAPPED_SUBRESOURCE mapped{};
-    CheckHresult(device.context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped), "Read the light");
-    const auto value = *static_cast<const Float4*>(mapped.pData);
-    device.context->Unmap(staging.Get(), 0);
-    return value;
+    return ReadBuffer<std::array<Float4, kSceneLightValues>>(device, g_sceneLight.light.Get())[value];
 }
 
 // A tone map after the frame's composites reads the light they drew with and the textures they read,
@@ -294,6 +286,28 @@ void VerifyEveryStageTogether(Device& device)
     FO4HDR_WARP_CHECK(stages.glow.empty() && glow.fit.empty() && glow.halation.empty());
 }
 
+// Composites drawn at half the tone map's size, which an upscaler then enlarged. Into the game's own depth, whose
+// texture has the full size, it drew the full picture; a smaller copy for the composites keeps their size.
+void VerifySceneLightAtHalfSize(Device& device)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    auto& context = *device.context.Get();
+    g_activeSettings.localToneMapping.enabled = false;
+    g_activeSettings.lighting.lightContrastPercent = 50.0;
+    fixture.Commit();
+    for (const auto& [width, depthScale] : {std::pair{kWidth, 1.0F}, std::pair{kWidth / 2, 0.5F}})
+    {
+        const GameSurfaces game(*device.device.Get(), DXGI_FORMAT_R11G11B10_FLOAT, width);
+        game.Composite(context, kWidth / 2.0F);
+        fixture.BindToneMap();
+        const D3D11_VIEWPORT screen{0.0F, 0.0F, kWidth, kHeight, 0.0F, 1.0F};
+        context.RSSetViewports(1, &screen);
+        FO4HDR_WARP_CHECK(fixture.DrawSurfaced() && MeasuredLight(device).green == 0.5F);
+        FO4HDR_WARP_CHECK(MeasuredLight(device, 3).red == depthScale);
+        fixture.NextFrame();
+    }
+}
+
 // The surfaces come from the composites alone: not from a draw into another kind of target that still
 // has their textures bound, nor from textures of different sizes. Without the second composite, or
 // while no setting needs them, a tone map goes without, and says so only in the first case.
@@ -328,13 +342,6 @@ void VerifySceneLightWithoutSurfaces(Device& device)
     mixed.emissive = half.emissive;
     mixed.Composite(context);
     FO4HDR_WARP_CHECK(toneMapUnbound());
-
-    // Composites drawn at half the tone map's size, which another mod then enlarged.
-    game.Composite(context, kWidth / 2.0F);
-    fixture.BindToneMap();
-    const D3D11_VIEWPORT screen{0.0F, 0.0F, kWidth, kHeight, 0.0F, 1.0F};
-    context.RSSetViewports(1, &screen);
-    FO4HDR_WARP_CHECK(fixture.DrawSurfaced() && MeasuredLight(device).green == 0.5F);
     g_activeSettings.lighting = {};
     fixture.Commit();
     FO4HDR_WARP_CHECK(!g_sceneLight.measure);
@@ -347,6 +354,7 @@ void VerifySceneLightContext(Device& device)
     auto native = CreateNativeContextDevice(device);
     VerifySceneLightDraws(native);
     VerifyEveryStageTogether(native);
+    VerifySceneLightAtHalfSize(native);
     VerifySceneLightWithoutSurfaces(native);
 }
 

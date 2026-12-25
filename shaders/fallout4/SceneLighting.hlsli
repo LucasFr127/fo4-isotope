@@ -12,8 +12,8 @@ static const uint kFo4HdrSurfaceWhiteBalance = 2u;
 // SceneLightMeasure.cs.hlsl's results: the log2 of the scene's usual light, the surface texels per
 // pixel each way, then 1, or 2 where the game drew its fog apart from its composites, below zero where that
 // fog was limited (Fo4HdrFogMean); Auto White Balance's gains; the light's color. The last two end in a
-// surface texel's width and height as shares of the picture. Every view here is null, and so reads 0, where
-// the renderer did not find this frame's surfaces.
+// surface texel's width and height as shares of the picture. Then the depth's texels per pixel each way. Every
+// view here is null, and so reads 0, where the renderer did not find this frame's surfaces.
 StructuredBuffer<float4> Fo4HdrSceneLight : register(t8);
 // What the game's deferred composites make the lit surfaces from. The diffuse light is a third of
 // what the paint gets.
@@ -60,6 +60,12 @@ struct Fo4HdrFog
     // The same where bright surfaces resist it, and 0 where it hides them like any other.
     float resisted;
 };
+
+// The depth at a pixel, whose texture an upscaler may have redrawn at another size than the other surfaces.
+float Fo4HdrDepthAt(float2 pixel)
+{
+    return Fo4HdrSurfaceDepth.Load(int3(pixel * Fo4HdrSceneLight[3].xy, 0));
+}
 
 Fo4HdrFog Fo4HdrFogAt(float depth, float2 surfacePixel)
 {
@@ -124,7 +130,7 @@ float3 Fo4HdrLightChange(float3 scene, float2 pixel, float4 measured)
     const float3 paint = Fo4HdrSurfaceAlbedo.Load(texel).rgb * light;
     const float3 specular =
         min(Fo4HdrSurfaceSpecular.Load(texel).rgb + Fo4HdrTiledSpecular.Load(texel).rgb, 65504.0f);
-    const float depth = Fo4HdrSurfaceDepth.Load(texel);
+    const float depth = Fo4HdrDepthAt(pixel);
     // The game never clears what surfaces emit, so in the sky the texture still holds the lamps of
     // earlier frames.
     float3 emitted = 0.0f;

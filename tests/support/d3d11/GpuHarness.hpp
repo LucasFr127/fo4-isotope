@@ -170,6 +170,21 @@ template <class Pixel>
     return result;
 }
 
+// What a buffer of this size holds.
+template <class Content>
+[[nodiscard]] Content ReadBuffer(Device& device, ID3D11Buffer* buffer)
+{
+    const CD3D11_BUFFER_DESC description(sizeof(Content), 0, D3D11_USAGE_STAGING, D3D11_CPU_ACCESS_READ);
+    ComPtr<ID3D11Buffer> staging;
+    CheckHresult(device.device->CreateBuffer(&description, nullptr, &staging), "Create a buffer's readback");
+    device.context->CopyResource(staging.Get(), buffer);
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    CheckHresult(device.context->Map(staging.Get(), 0, D3D11_MAP_READ, 0, &mapped), "Read a buffer");
+    const auto content = *static_cast<const Content*>(mapped.pData);
+    device.context->Unmap(staging.Get(), 0);
+    return content;
+}
+
 [[nodiscard]] Texture3D CreateIdentityLut(ID3D11Device& device);
 
 [[nodiscard]] ComPtr<ID3D11SamplerState> CreateClampSampler(

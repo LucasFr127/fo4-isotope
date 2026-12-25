@@ -83,12 +83,15 @@ struct SceneLightConstants
     float whiteBalance{};
     // SceneSurfaces::Fog.
     float fog{1.0F};
+    // As scale, for the depth.
+    std::array<float, 2> depthScale{1.0F, 1.0F};
+    std::array<float, 2> unused{};
 };
-static_assert(sizeof(SceneLightConstants) == 32);
+static_assert(sizeof(SceneLightConstants) == 48);
 
 // The float4s SceneLightMeasure.cs.hlsl keeps: the level, then Auto White Balance's gains and the light's
-// color, which end in the width and height of a pixel as shares of the picture.
-inline constexpr UINT kSceneLightValues{3};
+// color, which end in the width and height of a pixel as shares of the picture, and the depth's scale.
+inline constexpr UINT kSceneLightValues{4};
 
 // What the tone maps need for the settings that read the surfaces. It exists while one of them is on.
 struct SceneLightResources

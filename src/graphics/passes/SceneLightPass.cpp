@@ -246,6 +246,15 @@ void RememberComposite(const Composite& composite, const BoundViews& views) noex
     return std::ranges::find(waiting, false) == waiting.end();
 }
 
+// Whether the depth the composites read has a texel for each pixel of the tone map. An upscaler that runs in
+// between draws the depth at full size into the game's own texture and leaves the light as it was. Community
+// Shaders, and F4R Upscaling on 1.10.163, give the composites a smaller copy, which stays.
+[[nodiscard]] bool DepthFillsPicture(const std::array<std::uint32_t, 2>& region) noexcept
+{
+    const auto size = TextureSize(g_sceneLight.surfaces.View(SceneSurface::depth));
+    return size.width >= region[0] && size.height >= region[1];
+}
+
 } // namespace
 
 void ObserveSceneSurfaces(ID3D11DeviceContext* context, bool indexedTriangle) noexcept
@@ -287,6 +296,7 @@ bool MeasureSceneLight(ID3D11DeviceContext* context, const std::array<std::uint3
     if (!SurfacesWaiting()) return false;
     auto& light = g_sceneLight;
     const auto& drawn = light.surfaces.region;
+    const std::array scale{drawn[0] / static_cast<float>(region[0]), drawn[1] / static_cast<float>(region[1])};
     // Owned calls bypass observation, and the context stays owned until the borrowed state is back.
     const ScopedPresentationContext presentation(context, PresentationScope::midFrame);
     if (!presentation.Ready()) return false;
@@ -294,11 +304,12 @@ bool MeasureSceneLight(ID3D11DeviceContext* context, const std::array<std::uint3
     const auto now = Counter();
     const SceneLightConstants values{
         .region = {static_cast<std::uint32_t>(drawn[0]), static_cast<std::uint32_t>(drawn[1])},
-        .scale = {drawn[0] / static_cast<float>(region[0]), drawn[1] / static_cast<float>(region[1])},
+        .scale = scale,
         .blend = Blend(now, kFollowSeconds),
         .colorBlend = Blend(now, kColorFollowSeconds),
         .whiteBalance = static_cast<float>(g_activeSettings.autoWhiteBalancePercent / 100.0),
-        .fog = light.surfaces.Fog()};
+        .fog = light.surfaces.Fog(),
+        .depthScale = DepthFillsPicture(region) ? std::array{1.0F, 1.0F} : scale};
     if (!PublishConstants(context, values)) return false;
     context->CSSetConstantBuffers(0, 1, light.constants.GetAddressOf());
     context->CSSetUnorderedAccessViews(0, 1, light.uav.GetAddressOf(), nullptr);

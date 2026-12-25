@@ -65,8 +65,10 @@ struct SurfaceBinding
     LitRow pixels;
     // The scene's usual light in stops.
     float usualLight{};
-    // Surface texels per pixel each way; the texels no pixel should read hold garbage.
+    // Surface texels per pixel each way, and the depth's where they differ; the texels no pixel should read hold
+    // garbage.
     UINT scale{1};
+    std::optional<UINT> depthScale;
     // Whether the renderer found the surfaces and measured their light.
     bool found{true};
     // Whether the game drew its fog apart from its composites, and whether that fog had a limit on what bright
@@ -95,7 +97,7 @@ struct DrawState
 constexpr float kPipBoyScreen = 4.0F / 255.0F;
 
 // What the measuring pass keeps: the level, Auto White Balance's gains and the light's color, which end in a
-// pixel's width and height as shares of the picture.
+// pixel's width and height as shares of the picture, and the depth's scale.
 using MeasuredValues = std::array<Float4, kSceneLightValues>;
 
 // Draws a row of pixels through a tone map at exposure 1, without bloom or a scene filter.
@@ -185,6 +187,7 @@ private:
         const SurfaceBinding& binding, std::array<Texture, kSceneSurfaceCount + 1>& textures)
     {
         const auto scale = binding.scale;
+        const auto depthScale = binding.depthScale.value_or(scale);
         const float tiled = binding.tiledShare;
         const auto times = [](const Color& color, float share) {
             return Color{color[0] * share, color[1] * share, color[2] * share};
@@ -198,7 +201,8 @@ private:
         textures = {Surface(binding, scale, [](const LitPixel& pixel) { return pixel.albedo; }),
             Surface(binding, scale, light(1.0F - tiled)), Surface(binding, scale, highlights(1.0F - tiled)),
             Surface(binding, scale, [](const LitPixel& pixel) { return pixel.emitted; }),
-            Surface(binding, scale, [](const LitPixel& pixel) { return Color{pixel.depth, pixel.depth, pixel.depth}; }),
+            Surface(binding, depthScale,
+                [](const LitPixel& pixel) { return Color{pixel.depth, pixel.depth, pixel.depth}; }),
             Surface(binding, scale, light(tiled)), Surface(binding, scale, highlights(tiled)),
             Surface(binding, 1U, [](const LitPixel& pixel) { return pixel.scene; })};
         const auto texelsPerPixel = static_cast<float>(scale);
@@ -206,7 +210,8 @@ private:
         const MeasuredValues values{
             Float4{binding.usualLight, texelsPerPixel, texelsPerPixel, fog},
             Float4{binding.balance[0], binding.balance[1], binding.balance[2], 1.0F / (texelsPerPixel * kPixels)},
-            Float4{1.0F, 1.0F, 1.0F, 1.0F / (texelsPerPixel * kPictureRows)}};
+            Float4{1.0F, 1.0F, 1.0F, 1.0F / (texelsPerPixel * kPictureRows)},
+            Float4{static_cast<float>(depthScale), static_cast<float>(depthScale), 0.0F, 0.0F}};
         return binding.found ? CreateMeasuredLight(values) : nullptr;
     }
 
@@ -600,14 +605,17 @@ struct FogCase
     UINT scale{1};
     // Whether the composites count no surface's mean for more than 2.
     bool limited{};
+    // The depth's own scale, where an upscaler redrew it.
+    std::optional<UINT> depthScale;
 };
 
 // The composites' picture of these surfaces in the fog with their light changed. Past a mean of 1 a surface
 // brightens with distance; the controls add nothing to that.
 [[nodiscard]] LitRow RowInFog(const FogCase& test, const LightControls& controls)
 {
-    const auto& [fog, fogApart, scale, limited] = test;
-    const double meanLimit = limited ? 2.0 : std::numeric_limits<double>::infinity();
+    const auto& fog = test.fog;
+    const bool fogApart = test.fogApart;
+    const double meanLimit = test.limited ? 2.0 : std::numeric_limits<double>::infinity();
     auto pixels = kFoggedRow;
     for (UINT column = 0; column < kPixels; ++column)
     {
@@ -636,6 +644,7 @@ void CheckLightControlsInFog(SceneRow& row, const ToneMap& program, const FogCas
     {
         auto state = Controlled(RowInFog(test, {}), controls);
         state.surfaces->scale = test.scale;
+        state.surfaces->depthScale = test.depthScale;
         state.surfaces->fogApart = test.fogApart;
         state.surfaces->fogLimited = test.limited;
         state.frame = FogConstants(test.fog);
@@ -657,7 +666,7 @@ void VerifyLightControlsInFog(Device& device)
     constexpr DistanceFog kMist{0.0, 6000.0, 0.6, 0.85, 0.5};
     constexpr std::array kCases{FogCase{kMist}, FogCase{kMist, true}, FogCase{kMist, false, 3U},
         FogCase{{400.0, 250'000.0, 0.3, 0.95, 1.0}}, FogCase{{100.0, 2500.0, 1.0, 1.0, 1.0}},
-        FogCase{kMist, false, 1U, true}, FogCase{kMist, true, 1U, true}};
+        FogCase{kMist, false, 1U, true}, FogCase{kMist, true, 1U, true}, FogCase{kMist, false, 3U, false, 1U}};
     constexpr LightControls kStrong{.lamps = 3.0F, .highlights = 3.0F, .contrast = 1.0F};
     constexpr DistanceFog kWall{0.0, 50.0};
     SceneRow row(device);
@@ -881,6 +890,10 @@ void VerifySceneLightMeasure(Device& device)
     FO4HDR_WARP_CHECK(std::abs(tiled.Measure(quarterOf, fresh, restOf)[0].red - MeanMixedLight()) <= 1.0e-3);
     const auto wide = unlit.Measure(dark, {.region = {64U, 32U}});
     FO4HDR_WARP_CHECK(wide[1].alpha == 1.0F / 64.0F && wide[2].alpha == 1.0F / 32.0F);
+    auto redrawn = fresh;
+    redrawn.depthScale = {0.25F, 2.0F};
+    const auto depth = meter.Measure(picture, redrawn)[3];
+    FO4HDR_WARP_CHECK(depth.red == 0.25F && depth.green == 2.0F);
 }
 
 [[nodiscard]] double Luma(const Rgb& color) { return 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]; }
