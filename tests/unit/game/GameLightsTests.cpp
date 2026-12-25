@@ -72,9 +72,9 @@ void CheckOddEffects()
 // gives the game's own back.
 void CheckChangedValue()
 {
-    ChangedValue value;
+    ChangedValue<float> value;
     float game = 0.02F;
-    const auto frame = [&](float scale, float added = 0.0F) { game = value.Change(game, scale, added); };
+    const auto frame = [&](float scale) { game = value.Next(game, [scale](float own) { return own * scale; }); };
     frame(1.0F);
     FO4HDR_CHECK(game == 0.02F);
     frame(0.5F);
@@ -91,9 +91,9 @@ void CheckChangedValue()
     FO4HDR_CHECK(game == 0.5F);
 
     // A value the game leaves at 0 has nothing to scale.
-    ChangedValue fill;
+    ChangedValue<float> fill;
     game = 0.0F;
-    const auto fillFrame = [&](float added) { game = fill.Change(game, 1.0F, added); };
+    const auto fillFrame = [&](float added) { game = fill.Next(game, [added](float own) { return own + added; }); };
     fillFrame(0.01F);
     fillFrame(0.01F);
     FO4HDR_CHECK(game == 0.01F);

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "GameLights.hpp"
 
-#include "AddressLibrary.hpp"
 #include "DirectCallPatch.hpp"
 #include "FO4Isotope/graphics/HdrRenderer.hpp"
 #include "FO4Isotope/runtime/RuntimeProfile.hpp"
@@ -69,65 +68,27 @@ void SetupMaterialHook(RE::BSEffectShader* shader, const RE::BSShaderMaterial* m
     next(shader, &copy);
 }
 
-// The place in the game if it qualified, otherwise null, with its address in the startup log.
-template <class Place>
-[[nodiscard]] Place* Qualified(Place* place, bool qualifies) noexcept
-{
-    if (!qualifies) patch::RecordSiteMismatch(reinterpret_cast<std::uintptr_t>(place), {});
-    return qualifies ? place : nullptr;
-}
-
-// The shader manager's state, or null when it lies outside the game's data.
+// The shader manager's state, or null when it lies outside the game's data, with its address in the startup log.
 [[nodiscard]] ShaderState* FindShaderState(const REX::FModule& module)
 {
     auto* const state = ShaderState::GetSingleton();
-    return Qualified(state,
-        vtable_slot::InSection(module, ".data", reinterpret_cast<std::uintptr_t>(state), sizeof(*state)));
-}
-
-// The function SetupMaterial's slot must hold, or null. Its first instructions read the technique, so they
-// prove the offset the hook takes it from.
-[[nodiscard]] void* FindSetupMaterial(const REX::FModule& module, const fo4hdr::EffectMaterialProfile& profile)
-{
-    const auto base = module.GetBaseAddress();
-    const auto rva = patch::ResolveMapping(fo4hdr::game::AddressLibrary::Entries(), base, profile.targetId);
-    if (rva == 0) return nullptr;
-    return Qualified(reinterpret_cast<void*>(base + rva), vtable_slot::IsGameCode(module, base + rva) &&
-        patch::MatchesNativeCode(base + rva, profile.targetBytes, vtable_slot::Read));
-}
-
-[[nodiscard]] void** FindSetupMaterialSlot(const REX::FModule& module)
-{
-    const auto base = module.GetBaseAddress();
-    const auto rva = patch::ResolveMapping(
-        fo4hdr::game::AddressLibrary::Entries(), base, RE::VTABLE::BSEffectShader[0].id());
-    if (rva == 0) return nullptr;
-    const auto slot = base + rva + kSetupMaterialSlot * sizeof(void*);
-    return Qualified(reinterpret_cast<void**>(slot), vtable_slot::InSection(module, ".rdata", slot, sizeof(void*)));
-}
-
-[[nodiscard]] bool SlotHolds(void** slot, void* expected)
-{
-    if (!slot || !expected) return false;
-    void* found{};
-    if (vtable_slot::ReadSlot(slot, found) && found == expected) return true;
-    // The address found there tells whose hook it is.
-    patch::RecordSiteMismatch(reinterpret_cast<std::uintptr_t>(slot),
-        {reinterpret_cast<const std::uint8_t*>(&found), sizeof(found)});
-    return false;
+    const auto address = reinterpret_cast<std::uintptr_t>(state);
+    if (vtable_slot::InSection(module, ".data", address, sizeof(*state))) return state;
+    patch::RecordSiteMismatch(address, {});
+    return nullptr;
 }
 
 [[nodiscard]] bool InstallEffectHook(const fo4hdr::EffectMaterialProfile& profile)
 {
     const auto module = REX::FModule::GetExecutingModule();
-    auto* const target = FindSetupMaterial(module, profile);
-    auto** const slot = FindSetupMaterialSlot(module);
+    // The function's first instructions read the technique, so they prove the offset the hook takes it from.
+    const auto setup = vtable_slot::Find(module,
+        {RE::VTABLE::BSEffectShader[0].id(), kSetupMaterialSlot, profile.targetId, profile.targetBytes});
     g_state = FindShaderState(module);
-    if (!g_state || !SlotHolds(slot, target)) return false;
+    if (!g_state || !setup.slot) return false;
     g_techniqueOffset = profile.techniqueOffset;
-    g_next.store(reinterpret_cast<SetupMaterial>(target), std::memory_order_release);
-    const auto swap = vtable_slot::SwapSlot(slot, target, reinterpret_cast<void*>(&SetupMaterialHook));
-    return Qualified(slot, swap == vtable_slot::Swap::installed) != nullptr;
+    g_next.store(reinterpret_cast<SetupMaterial>(setup.function), std::memory_order_release);
+    return vtable_slot::Install(setup, reinterpret_cast<void*>(&SetupMaterialHook));
 }
 
 }  // namespace

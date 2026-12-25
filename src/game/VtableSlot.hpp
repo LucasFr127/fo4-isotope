@@ -5,6 +5,7 @@
 #include <REX/FModule.h>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace fo4hdr::game::vtable_slot {
 
@@ -21,5 +22,24 @@ enum class Swap { installed, conflicting, failed };
 [[nodiscard]] Swap SwapSlot(void** slot, void* original, void* hook);
 // Puts the original back while the slot still holds the hook.
 void RestoreSlot(void** slot, void* original, void* hook);
+
+// A virtual function of the game by its table and place there, and the function that must be in it, with its first
+// bytes.
+struct VirtualFunction
+{
+    std::uint64_t tableId{};
+    std::size_t index{};
+    std::uint64_t functionId{};
+    std::span<const std::uint8_t> functionBytes;
+};
+struct FoundSlot
+{
+    void** slot{};
+    void* function{};
+};
+// Nothing unless the slot holds exactly that function; the startup log then gets the first place that is wrong.
+[[nodiscard]] FoundSlot Find(const REX::FModule& module, const VirtualFunction& expected);
+// SwapSlot for a found one, with the slot's address in the startup log where that fails.
+[[nodiscard]] bool Install(const FoundSlot& found, void* hook);
 
 }  // namespace fo4hdr::game::vtable_slot

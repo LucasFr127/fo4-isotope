@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "VtableSlot.hpp"
 
+#include "AddressLibrary.hpp"
+#include "DirectCallPatch.hpp"
+
 #include <Windows.h>
 
 namespace fo4hdr::game::vtable_slot {
@@ -24,6 +27,42 @@ bool Region(const void* address, std::size_t size, MEMORY_BASIC_INFORMATION& inf
     const auto start = reinterpret_cast<std::uintptr_t>(address);
     const auto base = reinterpret_cast<std::uintptr_t>(info.BaseAddress);
     return ContainsBytes(base, info.RegionSize, start, size);
+}
+
+// The place in the game if it qualified, otherwise null, with its address in the startup log.
+template <class Place>
+[[nodiscard]] Place* Qualified(Place* place, bool qualifies) noexcept
+{
+    if (!qualifies) direct_call_patch::RecordSiteMismatch(reinterpret_cast<std::uintptr_t>(place), {});
+    return qualifies ? place : nullptr;
+}
+
+[[nodiscard]] void* FindFunction(const REX::FModule& module, const VirtualFunction& expected)
+{
+    const auto base = module.GetBaseAddress();
+    const auto rva = direct_call_patch::ResolveMapping(AddressLibrary::Entries(), base, expected.functionId);
+    if (rva == 0) return nullptr;
+    return Qualified(reinterpret_cast<void*>(base + rva), IsGameCode(module, base + rva) &&
+        direct_call_patch::MatchesNativeCode(base + rva, expected.functionBytes, Read));
+}
+
+[[nodiscard]] void** FindPlace(const REX::FModule& module, const VirtualFunction& expected)
+{
+    const auto base = module.GetBaseAddress();
+    const auto rva = direct_call_patch::ResolveMapping(AddressLibrary::Entries(), base, expected.tableId);
+    if (rva == 0) return nullptr;
+    const auto slot = base + rva + expected.index * sizeof(void*);
+    return Qualified(reinterpret_cast<void**>(slot), InSection(module, ".rdata", slot, sizeof(void*)));
+}
+
+[[nodiscard]] bool SlotHolds(void** slot, void* expected)
+{
+    void* found{};
+    if (ReadSlot(slot, found) && found == expected) return true;
+    // The address found there tells whose hook it is.
+    direct_call_patch::RecordSiteMismatch(reinterpret_cast<std::uintptr_t>(slot),
+        {reinterpret_cast<const std::uint8_t*>(&found), sizeof(found)});
+    return false;
 }
 
 }  // namespace
@@ -80,6 +119,18 @@ Swap SwapSlot(void** slot, void* original, void* hook)
     if (replaced) RestoreSlot(slot, original, hook);
     if (!restored) ::VirtualProtect(slot, sizeof(void*), prior, &ignored);
     return replaced ? Swap::failed : Swap::conflicting;
+}
+
+FoundSlot Find(const REX::FModule& module, const VirtualFunction& expected)
+{
+    auto* const function = FindFunction(module, expected);
+    auto** const slot = function ? FindPlace(module, expected) : nullptr;
+    return slot && SlotHolds(slot, function) ? FoundSlot{slot, function} : FoundSlot{};
+}
+
+bool Install(const FoundSlot& found, void* hook)
+{
+    return Qualified(found.slot, SwapSlot(found.slot, found.function, hook) == Swap::installed) != nullptr;
 }
 
 }  // namespace fo4hdr::game::vtable_slot
