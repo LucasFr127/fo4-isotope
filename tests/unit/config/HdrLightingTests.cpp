@@ -40,7 +40,8 @@ constexpr std::array kLightingNumbers{
     LightingNumber{"PipBoyBrightness", &LightingSettings::pipBoyBrightnessPercent, {25.0, 400.0}, {25.0, 100.0}},
     LightingNumber{"LightEffectsBrightness", &LightingSettings::lightEffectsPercent, {0.0, 400.0}, {0.0, 400.0}},
     LightingNumber{"NeonRoundness", &LightingSettings::neonRoundnessPercent, {0.0, 100.0}, {0.0, 100.0}, 0.0},
-    LightingNumber{"CharacterLight", &LightingSettings::characterLightPercent, {0.0, 200.0}, {0.0, 200.0}}};
+    LightingNumber{"CharacterRimLight", &LightingSettings::rimLightPercent, {0.0, 400.0}, {0.0, 400.0}},
+    LightingNumber{"CharacterFillLight", &LightingSettings::fillLightPercent, {0.0, 200.0}, {0.0, 200.0}, 0.0}};
 
 [[nodiscard]] LightingSettings Parsed(const PluginConfigurationResult& result, bool sdr)
 {
@@ -81,6 +82,23 @@ void CheckLightingNumber(const LightingNumber& number, bool sdr)
     FO4HDR_CHECK(Validated(number, std::nan(""), sdr) == HdrSettingsValidationError::lightingOutOfRange);
 }
 
+// The switch loads into its own profile, off by default, and leaves SDR's tone map to the game.
+void CheckCharacterLightFade()
+{
+    FO4HDR_CHECK(!LightingSettings{}.characterLightFades);
+    for (const bool sdr : {false, true})
+    {
+        const auto parsed = ParseWith(std::format("[{}Lighting]\nCharacterLightFade=1\n", sdr ? "Sdr" : ""));
+        FO4HDR_CHECK((Parsed(parsed, sdr) == LightingSettings{.characterLightFades = true}));
+        FO4HDR_CHECK(Parsed(parsed, !sdr) == LightingSettings{});
+    }
+    HdrSettings settings{};
+    settings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+    settings.localToneMapping.enabled = false;
+    settings.lighting.characterLightFades = true;
+    FO4HDR_CHECK(SdrSceneControlsNeutral(settings));
+}
+
 // SDR replaces the game's tone map only for a control that the tone map applies.
 void CheckSdrNeutrality()
 {
@@ -94,7 +112,8 @@ void CheckSdrNeutrality()
         changed.lighting.*number.value =
             number.neutral == number.sdr.minimum ? number.sdr.maximum : number.sdr.minimum;
         const std::array outsideToneMap{&LightingSettings::lightEffectsPercent,
-            &LightingSettings::neonRoundnessPercent, &LightingSettings::characterLightPercent};
+            &LightingSettings::neonRoundnessPercent, &LightingSettings::rimLightPercent,
+            &LightingSettings::fillLightPercent};
         FO4HDR_CHECK(SdrSceneControlsNeutral(changed) ==
             (std::ranges::find(outsideToneMap, number.value) != outsideToneMap.end()));
     }
@@ -136,6 +155,7 @@ void TestLightingConfiguration()
         FO4HDR_CHECK(LightingSettings{}.*number.value == number.neutral);
         for (const bool sdr : {false, true}) CheckLightingNumber(number, sdr);
     }
+    CheckCharacterLightFade();
     CheckSdrNeutrality();
     CheckLightingLanes();
 }

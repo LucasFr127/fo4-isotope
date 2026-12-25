@@ -198,18 +198,29 @@ private:
 // one, if no stock identity matches, takes that pass. Exit restores the previous pass.
 [[nodiscard]] NativeImageSpacePass EnterNativeImageSpacePass(NativeImageSpacePass pass) noexcept;
 void ExitNativeImageSpacePass(NativeImageSpacePass previous) noexcept;
-// How many times brighter the game is to draw its own light; 1 while FO4Isotope draws nothing itself.
+// How the game is to draw its own light; as it does by itself while FO4Isotope draws nothing.
 struct GameLightGains
 {
+    // How many times brighter the effects that give light are, and the character light's rim.
     float effects{1.0F};
-    float characters{1.0F};
+    float rim{1.0F};
+    // The character light from the front, as a share of the game's own number for the rim.
+    float fill{};
 };
 // Published at the end of Present; any thread may read it.
 [[nodiscard]] GameLightGains ReadGameLightGains() noexcept;
 // Whether the effect gain has its hook, for the menu.
 void SetLightEffectsHooked(bool hooked) noexcept;
-// The game layer scales the character light from now on; the menu says so while it does not.
-void SetCharacterLightFound() noexcept;
+// Whether the game layer reaches the character light, and whether the game draws it, which the console's
+// `cl off` stops.
+enum class CharacterLightState : std::uint8_t
+{
+    missing,
+    switchedOff,
+    drawn
+};
+// For the menu.
+void SetCharacterLightState(CharacterLightState state) noexcept;
 [[nodiscard]] GraphicsObservationSnapshot ReadGraphicsObservation() noexcept;
 // Whether Windows reports HDR on any attached display, or null when one could not be
 // read. Startup asks before the game window exists, so no monitor is known yet.

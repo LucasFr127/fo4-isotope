@@ -18,6 +18,7 @@
 #include "HostedPresentation.hpp"
 #include "hooks/DeviceHooks.hpp"
 #include "passes/ArmorCompositionPass.hpp"
+#include "passes/CharacterLightPass.hpp"
 #include "passes/PresentationPass.hpp"
 #include "FO4Isotope/ui/SettingsMenu.hpp"
 #include <FO4Isotope/output/ArmorUiComposition.hpp>
@@ -142,6 +143,7 @@ void ResetResources(bool retainColorControl, bool retainPresentationBuffer) noex
     ResetSceneLightResources();
     ResetSoftGlowResources();
     ResetNeonTubeResources();
+    ResetCharacterLightFade();
     ResetFilmGrainResources();
     g_presentation.presentationRedirectedThisFrame = false;
     ResetArmorCompositionResources();

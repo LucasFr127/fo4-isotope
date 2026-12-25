@@ -14,6 +14,7 @@
 #include "../FrameTrace.hpp"
 #include "ArmorCompositionPass.hpp"
 #include "AffineGradePass.hpp"
+#include "CharacterLightPass.hpp"
 #include "FogCompositePass.hpp"
 #include "LocalToneMappingPass.hpp"
 #include "NeonTubePass.hpp"
@@ -1076,6 +1077,7 @@ void ExecuteObservedDraw(
     ID3D11DeviceContext* context,
     const DrawInvocation& draw) noexcept
 {
+    const ScopedCharacterLightFade fade(context, record, draw.sixIndices);
     if (DrawNeedsNoObservation(record, context, draw))
     {
         DrawWithoutObservation(record, context, draw);

@@ -10,7 +10,10 @@ struct DrawInvocation
 {
     void (*invoke)(void*);
     void* arguments;
+    // DrawIndexed of three indices from the start, as the game draws its full-screen passes.
     bool indexedTriangle{};
+    // DrawIndexed of six indices.
+    bool sixIndices{};
     void operator()() const { invoke(arguments); }
 };
 void ExecuteObservedDraw(DrawObservation&, ID3D11DeviceContext*, const DrawInvocation&) noexcept;

@@ -7,6 +7,7 @@
 #include "GameLightGains.hpp"
 #include "HostedPresentation.hpp"
 #include "LiveSettings.hpp"
+#include "passes/CharacterLightPass.hpp"
 #include "passes/FogCompositePass.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 #include "FO4Isotope/ui/SettingsMenu.hpp"
@@ -418,11 +419,36 @@ void CheckHostedSwitchHolds(Device& device, SdrOperatorFixture& fixture)
     return probe.drawn.Get() == copy;
 }
 
-// Composites with fog draw their limited copies, and the averages of the game's blurs wait for the frame's
-// tone map.
+// Whether the game's character light reads another light level than its own while it draws.
+[[nodiscard]] bool FadesCharacterLight(SdrOperatorFixture& fixture)
+{
+    constexpr float kDark{0.0025F};
+    const D3D11_SUBRESOURCE_DATA texel{&kDark, sizeof(kDark), 0};
+    const auto level = CreateSizedTexture(
+        *fixture.device.device.Get(), {1, 1, DXGI_FORMAT_R32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &texel});
+    g_activeSettings.lighting.characterLightFades = true;
+    CommitCharacterLightFadeAtEndPresent(fixture.device.device.Get(), g_activeSettings);
+    struct Probe
+    {
+        ID3D11DeviceContext* context{};
+        ComPtr<ID3D11ShaderResourceView> read;
+    } probe{fixture.device.context.Get()};
+    probe.context->PSSetShaderResources(8, 1, level.srv.GetAddressOf());
+    ExecuteObservedDraw(*fixture.record, probe.context, {[](void* value) {
+        auto& seen = *static_cast<Probe*>(value);
+        seen.context->PSGetShaderResources(8, 1, &seen.read);
+    }, &probe, false, true});
+    g_activeSettings.lighting.characterLightFades = false;
+    ResetCharacterLightFade();
+    return probe.read != level.srv;
+}
+
+// Composites with fog draw their limited copies, the character light can fade, and the averages of the game's
+// blurs wait for the frame's tone map.
 void CheckHostedScene(SdrOperatorFixture& fixture)
 {
     FO4HDR_WARP_CHECK(DrawsLimitedFog(fixture));
+    FO4HDR_WARP_CHECK(FadesCharacterLight(fixture));
     g_heartbeat.BeginFrame(g_evidence.resourceGeneration.load(), g_frame);
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::sceneDownsample) == fixture.hudShader.Get());
     g_heartbeat.Observe(RenoDxShaderPass::toneMapA);
@@ -533,42 +559,67 @@ void CheckGamutExpansionLane(Device& device)
     g_hostedHdrActive.store(false, std::memory_order_release);
 }
 
+// The menu says why the character light's settings do nothing, once one of them is used: the game layer has not
+// found the light, or the console has switched it off.
+void CheckCharacterLightNote()
+{
+    const auto note = [](const LightingSettings& used) {
+        g_activeSettings.lighting = used;
+        return CharacterLightStatus().text;
+    };
+    for (const LightingSettings& used : {LightingSettings{.rimLightPercent = 50.0},
+             LightingSettings{.fillLightPercent = 50.0}, LightingSettings{.characterLightFades = true}})
+    {
+        SetCharacterLightState(CharacterLightState::drawn);
+        FO4HDR_WARP_CHECK(note(used) == nullptr);
+        SetCharacterLightState(CharacterLightState::switchedOff);
+        FO4HDR_WARP_CHECK(note(used) == kCharacterLightOffStatus.text && note({}) == nullptr);
+        // The fade needs nothing from the game layer.
+        SetCharacterLightState(CharacterLightState::missing);
+        FO4HDR_WARP_CHECK(note(used) == (used.characterLightFades ? nullptr : kCharacterLightMissingStatus.text));
+        FO4HDR_WARP_CHECK(note({}) == nullptr);
+    }
+}
+
 // The game draws its own light with the active profile's settings only while FO4Isotope draws the picture.
 void CheckGameLightGains(Device& device)
 {
     const SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::native);
-    const auto published = [](float effects, float characters) {
-        g_activeSettings.lighting = {.lightEffectsPercent = 250.0, .characterLightPercent = 50.0};
+    // The settings reach the game together, or its own light stays.
+    const auto published = [] {
+        g_activeSettings.lighting = {.lightEffectsPercent = 250.0, .rimLightPercent = 50.0, .fillLightPercent = 75.0};
         PublishGameLightGains(g_activeSettings);
-        const auto gains = ReadGameLightGains();
-        return gains.effects == effects && gains.characters == characters;
+        const auto [effects, rim, fill] = ReadGameLightGains();
+        const bool own = effects == 1.0F && rim == 1.0F && fill == 0.0F;
+        FO4HDR_WARP_CHECK(own || (effects == 2.5F && rim == 0.5F && fill == 0.75F));
+        return !own;
     };
-    FO4HDR_WARP_CHECK(published(1.0F, 1.0F));
+    FO4HDR_WARP_CHECK(!published());
     FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
-    FO4HDR_WARP_CHECK(published(2.5F, 0.5F));
+    FO4HDR_WARP_CHECK(published());
     DisableSdrSubstitution();
-    FO4HDR_WARP_CHECK(published(1.0F, 1.0F));
+    FO4HDR_WARP_CHECK(!published());
     SetSdrModeActive(false);
     // HDR without its resources, as after a failed attempt.
-    FO4HDR_WARP_CHECK(published(1.0F, 1.0F));
+    FO4HDR_WARP_CHECK(!published());
     PrepareObservedProductionBindings(device);
     g_presentation.colorDomainGeneration = g_evidence.resourceGeneration.load();
-    FO4HDR_WARP_CHECK(published(2.5F, 0.5F));
+    FO4HDR_WARP_CHECK(published());
     g_gameplayReadyApplied = false;
-    FO4HDR_WARP_CHECK(published(1.0F, 1.0F));
+    FO4HDR_WARP_CHECK(!published());
     g_gameplayReadyApplied = true;
     g_hostedHdrActive = true;
-    FO4HDR_WARP_CHECK(published(1.0F, 1.0F));
+    FO4HDR_WARP_CHECK(!published());
     g_hostedHdrActive = false;
 
     // The menu says when the game layer has not found what a setting changes, once the setting is used.
     FO4HDR_WARP_CHECK(LightEffectsStatus().text == kLightEffectsMissingStatus.text);
-    FO4HDR_WARP_CHECK(CharacterLightStatus().text == kCharacterLightMissingStatus.text);
+    CheckCharacterLightNote();
     SetLightEffectsHooked(true);
     FO4HDR_WARP_CHECK(LightEffectsStatus().text == nullptr);
     SetLightEffectsHooked(false);
     g_activeSettings.lighting = {};
-    FO4HDR_WARP_CHECK(LightEffectsStatus().text == nullptr && CharacterLightStatus().text == nullptr);
+    FO4HDR_WARP_CHECK(LightEffectsStatus().text == nullptr);
     PublishGameLightGains(g_activeSettings);
 }
 

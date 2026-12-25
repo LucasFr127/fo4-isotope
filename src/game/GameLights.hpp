@@ -12,7 +12,7 @@ namespace fo4hdr::game {
 
 // Takes the effect shader's SetupMaterial slot, where Light Effects Brightness acts.
 [[nodiscard]] bool InitializeLightEffects(bool requested) noexcept;
-// Finds the strengths Character Light scales.
+// Finds the light the game puts on actors, whose strengths Rim Light and Fill Light change.
 [[nodiscard]] bool InitializeCharacterLight(bool requested) noexcept;
 // Once a frame, from an engine pass on the thread that draws.
 void ApplyCharacterLight() noexcept;
@@ -59,15 +59,15 @@ struct EffectColor
     return effect.scale * std::pow(change, 1.0F / exponent);
 }
 
-// One of the game's values, scaled where it lies. The console can set it at any time, so a value other than
+// One of the game's values, changed where it lies. The console can set it at any time, so a value other than
 // the last one stored is the game's new own.
-class ScaledValue
+class ChangedValue
 {
 public:
-    [[nodiscard]] float Scale(float current, float scale) noexcept
+    [[nodiscard]] float Change(float current, float scale, float added = 0.0F) noexcept
     {
         if (current != stored_) own_ = current;
-        stored_ = own_ * scale;
+        stored_ = own_ * scale + added;
         return stored_;
     }
 

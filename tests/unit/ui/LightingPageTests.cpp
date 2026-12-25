@@ -27,7 +27,8 @@ constexpr std::array kLightingRows{
     LightingRow{"neon-roundness", &LightingSettings::neonRoundnessPercent, 100.0, 100.0},
     LightingRow{"light-contrast", &LightingSettings::lightContrastPercent, 100.0, 100.0},
     LightingRow{"highlight-strength", &LightingSettings::highlightStrengthPercent, 400.0, 400.0},
-    LightingRow{"character-light", &LightingSettings::characterLightPercent, 200.0, 200.0},
+    LightingRow{"rim-light", &LightingSettings::rimLightPercent, 400.0, 400.0},
+    LightingRow{"fill-light", &LightingSettings::fillLightPercent, 200.0, 200.0},
     LightingRow{"pip-boy-brightness", &LightingSettings::pipBoyBrightnessPercent, 400.0, 100.0}};
 
 // Each warning about a setting that cannot act shows by itself.
@@ -53,9 +54,10 @@ void TestLightingPage()
     for (const bool sdr : {false, true})
     {
         TestPage page(BuildLightingPage, sdr);
-        FO4HDR_CHECK((page.GroupIds() == Ids{"scene-light", "pip-boy"}));
+        FO4HDR_CHECK((page.GroupIds() == Ids{"scene-light", "character-light", "pip-boy"}));
         FO4HDR_CHECK((page.RowIds("scene-light") == Ids{"lamp-brightness", "light-effects-brightness",
-            "neon-roundness", "light-contrast", "highlight-strength", "character-light"}));
+            "neon-roundness", "light-contrast", "highlight-strength"}));
+        FO4HDR_CHECK((page.RowIds("character-light") == Ids{"rim-light", "fill-light", "fade-in-the-dark"}));
         FO4HDR_CHECK((page.RowIds("pip-boy") == Ids{"pip-boy-brightness"}));
         for (const auto& row : kLightingRows)
         {
@@ -66,6 +68,9 @@ void TestLightingPage()
             page.Row(row.id).binding.set(50.0);
             FO4HDR_CHECK(page.draft.lighting.*row.value == 50.0);
         }
+        FO4HDR_CHECK(page.Enabled("fade-in-the-dark"));
+        page.Row("fade-in-the-dark").binding.set(true);
+        FO4HDR_CHECK(page.draft.lighting.characterLightFades);
         page.ResetAll();
         FO4HDR_CHECK(page.draft.lighting == LightingSettings{});
     }

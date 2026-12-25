@@ -68,13 +68,13 @@ void CheckOddEffects()
     FO4HDR_CHECK(LightEffectScale(kAdditiveEffect, {{1.0F, 1.0F, 1.0F}, 7.25F}, 1.0F) == 7.25F);
 }
 
-// The console may change the game's value at any time; the setting then scales the new one, and 100% gives
-// the game's own back.
-void CheckScaledValue()
+// The console may change the game's value at any time; the setting then changes the new one, and its default
+// gives the game's own back.
+void CheckChangedValue()
 {
-    ScaledValue value;
+    ChangedValue value;
     float game = 0.02F;
-    const auto frame = [&](float scale) { game = value.Scale(game, scale); };
+    const auto frame = [&](float scale, float added = 0.0F) { game = value.Change(game, scale, added); };
     frame(1.0F);
     FO4HDR_CHECK(game == 0.02F);
     frame(0.5F);
@@ -89,6 +89,19 @@ void CheckScaledValue()
     FO4HDR_CHECK(game == 1.0F);
     frame(1.0F);
     FO4HDR_CHECK(game == 0.5F);
+
+    // A value the game leaves at 0 has nothing to scale.
+    ChangedValue fill;
+    game = 0.0F;
+    const auto fillFrame = [&](float added) { game = fill.Change(game, 1.0F, added); };
+    fillFrame(0.01F);
+    fillFrame(0.01F);
+    FO4HDR_CHECK(game == 0.01F);
+    game = 0.25F;
+    fillFrame(0.5F);
+    FO4HDR_CHECK(game == 0.75F);
+    fillFrame(0.0F);
+    FO4HDR_CHECK(game == 0.25F);
 }
 
 }  // namespace
@@ -98,7 +111,7 @@ void RunGameLightsTests()
     CheckWhatGivesLight();
     CheckEffectScale();
     CheckOddEffects();
-    CheckScaledValue();
+    CheckChangedValue();
 }
 
 }  // namespace fo4hdr::tests

@@ -11,15 +11,26 @@ namespace fo4hdr {
 namespace {
 
 std::atomic<float> g_effectGain{1.0F};
-std::atomic<float> g_characterGain{1.0F};
+std::atomic<float> g_rimGain{1.0F};
+std::atomic<float> g_fillGain{};
 std::atomic<bool> g_effectsHooked{};
-std::atomic<bool> g_characterLightFound{};
+std::atomic<CharacterLightState> g_characterLight{};
+
+[[nodiscard]] StatusMessage CharacterLightNote(CharacterLightState state, const LightingSettings& lighting) noexcept
+{
+    const bool strengths = lighting.rimLightPercent != 100.0 || lighting.fillLightPercent != 0.0;
+    // The fade works on what the light's draw reads, without the game layer.
+    if (state == CharacterLightState::missing) return strengths ? kCharacterLightMissingStatus : StatusMessage{};
+    const bool unlit = state == CharacterLightState::switchedOff && (strengths || lighting.characterLightFades);
+    return unlit ? kCharacterLightOffStatus : StatusMessage{};
+}
 
 }  // namespace
 
 GameLightGains ReadGameLightGains() noexcept
 {
-    return {g_effectGain.load(std::memory_order_relaxed), g_characterGain.load(std::memory_order_relaxed)};
+    return {g_effectGain.load(std::memory_order_relaxed), g_rimGain.load(std::memory_order_relaxed),
+        g_fillGain.load(std::memory_order_relaxed)};
 }
 
 void SetLightEffectsHooked(bool hooked) noexcept
@@ -27,13 +38,17 @@ void SetLightEffectsHooked(bool hooked) noexcept
     g_effectsHooked.store(hooked, std::memory_order_release);
 }
 
-void SetCharacterLightFound() noexcept { g_characterLightFound.store(true, std::memory_order_release); }
+void SetCharacterLightState(CharacterLightState state) noexcept
+{
+    g_characterLight.store(state, std::memory_order_release);
+}
 
 void PublishGameLightGains(const HdrSettings& active) noexcept
 {
     const auto lighting = SettingsShapePicture() ? active.lighting : LightingSettings{};
     g_effectGain.store(static_cast<float>(lighting.lightEffectsPercent / 100.0), std::memory_order_relaxed);
-    g_characterGain.store(static_cast<float>(lighting.characterLightPercent / 100.0), std::memory_order_relaxed);
+    g_rimGain.store(static_cast<float>(lighting.rimLightPercent / 100.0), std::memory_order_relaxed);
+    g_fillGain.store(static_cast<float>(lighting.fillLightPercent / 100.0), std::memory_order_relaxed);
 }
 
 StatusMessage LightEffectsStatus() noexcept
@@ -45,9 +60,7 @@ StatusMessage LightEffectsStatus() noexcept
 
 StatusMessage CharacterLightStatus() noexcept
 {
-    const bool working = g_characterLightFound.load(std::memory_order_acquire) ||
-        g_activeSettings.lighting.characterLightPercent == 100.0;
-    return working ? StatusMessage{} : kCharacterLightMissingStatus;
+    return CharacterLightNote(g_characterLight.load(std::memory_order_acquire), g_activeSettings.lighting);
 }
 
 }  // namespace fo4hdr

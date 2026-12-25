@@ -14,7 +14,8 @@ inline constexpr double kMaximumSdrPipBoyBrightnessPercent{100.0};
 inline constexpr double kMaximumLampBrightnessPercent{400.0};
 inline constexpr double kMaximumHighlightStrengthPercent{400.0};
 inline constexpr double kMaximumLightEffectsPercent{400.0};
-inline constexpr double kMaximumCharacterLightPercent{200.0};
+inline constexpr double kMaximumRimLightPercent{400.0};
+inline constexpr double kMaximumFillLightPercent{200.0};
 inline constexpr double kMinimumLightContrastPercent{-50.0};
 inline constexpr double kMaximumLightContrastPercent{100.0};
 
@@ -35,8 +36,12 @@ struct LightingSettings
     double lightEffectsPercent{100.0};
     // How far neon tubes are shaded like lit glass, bright along the middle, instead of in one flat color.
     double neonRoundnessPercent{};
-    // The outline light the game puts on actors.
-    double characterLightPercent{100.0};
+    // The game's light on actors: on their edges from behind, and on their front from the camera's side. The
+    // game leaves the second at 0, and 100% is as strong a number as it gives the first.
+    double rimLightPercent{100.0};
+    double fillLightPercent{};
+    // Whether both weaken in dark places, where a fixed part of them outshines all else.
+    bool characterLightFades{};
     bool operator==(const LightingSettings&) const = default;
 };
 

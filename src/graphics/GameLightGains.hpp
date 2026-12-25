@@ -12,7 +12,11 @@ inline constexpr StatusMessage kLightEffectsMissingStatus{
     StatusSeverity::warning};
 
 inline constexpr StatusMessage kCharacterLightMissingStatus{
-    "Isotope could not reach the game's outline light, so Character Light does nothing. The log says why.",
+    "Isotope could not reach the game's light on people, so Rim Light and Fill Light do nothing. The log says why.",
+    StatusSeverity::warning};
+inline constexpr StatusMessage kCharacterLightOffStatus{
+    "The game's light on people is switched off, so the Character Light settings do nothing. Type cl on in the "
+    "console to switch it on.",
     StatusSeverity::warning};
 
 // At the end of Present: the settings while they shape the picture, the game's own light otherwise.

@@ -1034,7 +1034,8 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
         InRange(lighting.lightContrastPercent, kMinimumLightContrastPercent, kMaximumLightContrastPercent),
         InRange(lighting.lightEffectsPercent, 0.0, kMaximumLightEffectsPercent),
         InRange(lighting.neonRoundnessPercent, 0.0, 100.0),
-        InRange(lighting.characterLightPercent, 0.0, kMaximumCharacterLightPercent),
+        InRange(lighting.rimLightPercent, 0.0, kMaximumRimLightPercent),
+        InRange(lighting.fillLightPercent, 0.0, kMaximumFillLightPercent),
         InRange(lighting.pipBoyBrightnessPercent, kMinimumPipBoyBrightnessPercent,
             sdrProfile ? kMaximumSdrPipBoyBrightnessPercent : kMaximumPipBoyBrightnessPercent)};
     return std::ranges::find(inRange, false) == inRange.end();
@@ -1124,7 +1125,9 @@ namespace {
 {
     lighting.lightEffectsPercent = LightingSettings{}.lightEffectsPercent;
     lighting.neonRoundnessPercent = LightingSettings{}.neonRoundnessPercent;
-    lighting.characterLightPercent = LightingSettings{}.characterLightPercent;
+    lighting.rimLightPercent = LightingSettings{}.rimLightPercent;
+    lighting.fillLightPercent = LightingSettings{}.fillLightPercent;
+    lighting.characterLightFades = LightingSettings{}.characterLightFades;
     return lighting == LightingSettings{};
 }
 

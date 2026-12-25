@@ -12,6 +12,7 @@
 #include "LutProfileBindings.hpp"
 #include "passes/PresentationPass.hpp"
 #include "passes/ArmorCompositionPass.hpp"
+#include "passes/CharacterLightPass.hpp"
 #include "resources/PresentationResources.hpp"
 #include "resources/SceneResources.hpp"
 #include "resources/ReplacementShaders.hpp"
@@ -1079,6 +1080,7 @@ struct PresentFrame
             CommitSceneLightAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             CommitSoftGlowAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             CommitNeonTubesAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
+            CommitCharacterLightFadeAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             PublishGameLightGains(g_activeSettings);
             CommitFilmGrainAtEndPresent(g_rendererDevice.activeDevice, g_rendererDevice.activeContext);
             CommitDeveloperExposureAtEndPresent(g_rendererDevice.activeDevice,

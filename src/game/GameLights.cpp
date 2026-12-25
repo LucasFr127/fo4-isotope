@@ -24,8 +24,12 @@ using SetupMaterial = void (*)(RE::BSEffectShader*, const RE::BSShaderMaterial*)
 
 // BSShader::SetupMaterial.
 constexpr std::size_t kSetupMaterialSlot{4};
-// CommonLib keeps State::characterLightParams private; its first two values are the rim and the fill.
+// CommonLib keeps these of State's members private: whether the game draws the character light, and that
+// light's strengths, the rim's and then the fill's.
+constexpr std::size_t kCharacterLightEnabled{0x60};
 constexpr std::size_t kCharacterLightParams{0x3D0};
+// What the game starts the rim's strength with. The fill starts at 0, so its setting counts in this.
+constexpr float kOwnRimStrength{0.02F};
 static_assert(sizeof(ShaderState) == 0x3F0);
 
 std::atomic<bool> g_effectsAttempted{}, g_effectsInstalled{};
@@ -33,8 +37,8 @@ std::atomic<SetupMaterial> g_next{};
 std::size_t g_techniqueOffset{};
 const ShaderState* g_state{};
 
-std::atomic<float*> g_characterLight{};
-std::array<fo4hdr::game::detail::ScaledValue, 2> g_characterScales{};
+std::atomic<std::byte*> g_characterLightState{};
+fo4hdr::game::detail::ChangedValue g_rim{}, g_fill{};
 
 // Menus draw their items, and power armor its Pip-Boy, with the same shader over a finished picture.
 [[nodiscard]] bool DrawsWorld() noexcept
@@ -150,9 +154,8 @@ bool InitializeCharacterLight(bool requested) noexcept
     {
         auto* const state = FindShaderState(REX::FModule::GetExecutingModule());
         if (!state) return false;
-        auto* const params = reinterpret_cast<std::byte*>(state) + kCharacterLightParams;
-        g_characterLight.store(reinterpret_cast<float*>(params), std::memory_order_release);
-        SetCharacterLightFound();
+        g_characterLightState.store(reinterpret_cast<std::byte*>(state), std::memory_order_release);
+        SetCharacterLightState(CharacterLightState::drawn);
         return true;
     }
     catch (...) { return false; }
@@ -160,16 +163,21 @@ bool InitializeCharacterLight(bool requested) noexcept
 
 void ApplyCharacterLight() noexcept
 {
-    auto* const strengths = g_characterLight.load(std::memory_order_acquire);
-    if (!strengths) return;
-    const float gain = ReadGameLightGains().characters;
-    for (std::size_t index = 0; index < g_characterScales.size(); ++index)
-    {
-        std::atomic_ref strength{strengths[index]};
-        const float current = strength.load(std::memory_order_relaxed);
-        const float scaled = g_characterScales[index].Scale(current, gain);
-        if (scaled != current) strength.store(scaled, std::memory_order_relaxed);
-    }
+    auto* const state = g_characterLightState.load(std::memory_order_acquire);
+    if (!state) return;
+    const auto gains = ReadGameLightGains();
+    const auto change = [](float& strength, detail::ChangedValue& value, float scale, float added) {
+        std::atomic_ref stored{strength};
+        const float current = stored.load(std::memory_order_relaxed);
+        const float changed = value.Change(current, scale, added);
+        if (changed != current) stored.store(changed, std::memory_order_relaxed);
+    };
+    auto* const strengths = reinterpret_cast<float*>(state + kCharacterLightParams);
+    change(strengths[0], g_rim, gains.rim, 0.0F);
+    change(strengths[1], g_fill, 1.0F, gains.fill * kOwnRimStrength);
+    const std::atomic_ref enabled{*reinterpret_cast<bool*>(state + kCharacterLightEnabled)};
+    SetCharacterLightState(enabled.load(std::memory_order_relaxed) ? CharacterLightState::drawn :
+        CharacterLightState::switchedOff);
 }
 
 }  // namespace fo4hdr::game

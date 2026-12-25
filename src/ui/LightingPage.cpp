@@ -44,12 +44,18 @@ constexpr std::array kSceneLightControls{
     LightingControl{{"highlight-strength", "Highlight Strength",
         "Strength of the shine on metal, wet ground and glossy paint. 100% is the game's own."},
         &LightingSettings::highlightStrengthPercent,
-        {0.0, kMaximumHighlightStrengthPercent, "%.0f%%", 1.0, Publish::whileDragging}},
-    LightingControl{{"character-light", "Character Light",
-        "Strength of the outline light the game adds to people and creatures, which can glow in the dark. "
-        "100% is the game's own, 0% turns it off."},
-        &LightingSettings::characterLightPercent,
-        {0.0, kMaximumCharacterLightPercent, "%.0f%%", 1.0, Publish::whileDragging}}};
+        {0.0, kMaximumHighlightStrengthPercent, "%.0f%%", 1.0, Publish::whileDragging}}};
+
+constexpr std::array kCharacterLightControls{
+    LightingControl{{"rim-light", "Rim Light",
+        "Light along the edges of people and creatures. In the dark it can make them glow. 100% is the game's own, "
+        "and 0% turns it off."},
+        &LightingSettings::rimLightPercent, {0.0, kMaximumRimLightPercent, "%.0f%%", 1.0, Publish::whileDragging}},
+    LightingControl{{"fill-light", "Fill Light",
+        "Light on the side of people and creatures that faces you, which brightens faces in shade. The game leaves "
+        "it at 0%."},
+        &LightingSettings::fillLightPercent,
+        {0.0, kMaximumFillLightPercent, "%.0f%%", 1.0, Publish::whileDragging}}};
 
 constexpr auto kPipBoyText = "Brightness of the Pip-Boy's screen. 100% is the game's own. The Pip-Boy inside power "
     "armor stays as it is.";
@@ -81,6 +87,12 @@ void BuildLightingPage(SettingsPageBuilder& page)
     page.Status(Messages);
     page.Group("scene-light", "Scene Light", "lightbulb");
     for (const auto& control : kSceneLightControls) AddLightingControl(page, control);
+    page.Group("character-light", "Character Light", "user");
+    for (const auto& control : kCharacterLightControls) AddLightingControl(page, control);
+    (void)page.Toggle({"fade-in-the-dark", "Fade in the Dark",
+        "Weakens Rim Light and Fill Light in dark places, where they make people glow. In ordinary light nothing "
+        "changes."},
+        [](HdrSettings& settings) -> bool& { return settings.lighting.characterLightFades; });
     page.Group("pip-boy", "Pip-Boy", "monitor");
     AddLightingControl(page, PipBoyControl(page.Sdr()));
 }
