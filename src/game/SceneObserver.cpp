@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "SceneObserver.hpp"
 
+#include "DirectCallPatch.hpp"
 #include "FO4Isotope/config/SceneSettings.hpp"
 #include "FO4Isotope/graphics/HdrRenderer.hpp"
 #include "VtableSlot.hpp"
@@ -26,9 +27,11 @@ constexpr double kNightSteps{256.0};
 constexpr int kDeepestPlace{16};
 
 std::atomic<bool> g_ready{};
-// What was published last, and the room it names. Only the thread that draws touches them.
+// What was published last, and the room it names, with whether that had loaded. Only the thread that draws touches
+// them, which during a loading screen is another one than in play.
 fo4hdr::GameScene g_scene;
 const RE::TESObjectCELL* g_room{};
+bool g_roomLoaded{};
 bool g_published{};
 
 struct SkyCopy
@@ -39,6 +42,7 @@ struct SkyCopy
     bool climate{};
     bool lightsScene{};
     RE::TESObjectCELL* room{};
+    bool roomLoaded{};
 };
 
 struct RecordCopy
@@ -52,12 +56,13 @@ struct RecordCopy
 {
     __try
     {
-        const auto* sky = RE::Sky::GetSingleton();
         const auto* world = RE::TES::GetSingleton();
-        if (!sky || !world) return false;
+        const auto* sky = world ? world->sky : nullptr;
+        if (!sky) return false;
         copy.hour = sky->currentGameHour;
         copy.lightsScene = sky->mode.get() == RE::Sky::Mode::kFull;
         copy.room = world->interiorCell;
+        copy.roomLoaded = copy.room && copy.room->IsAttached();
         const auto* climate = sky->currentClimate;
         copy.climate = climate != nullptr;
         if (climate) std::memcpy(copy.sunTimes.data(), climate->data, sizeof(copy.sunTimes));
@@ -147,28 +152,36 @@ void NameRoom(fo4hdr::GameScene& scene, RE::TESObjectCELL* room)
 void Publish(const SkyCopy& sky)
 {
     const auto light = SceneLight(sky);
-    const bool entered = !g_published || sky.room != g_room;
+    // A room can have another place while it loads.
+    const bool entered = !g_published || std::pair{sky.room, sky.roomLoaded} != std::pair{g_room, g_roomLoaded};
     if (!entered && light == std::pair{g_scene.interior, g_scene.night}) return;
+    // Until the end, so that the next frame tries again where memory runs out on the way.
+    g_published = false;
     if (entered) NameRoom(g_scene, sky.room);
     std::tie(g_scene.interior, g_scene.night) = light;
-    g_room = sky.room;
+    std::tie(g_room, g_roomLoaded) = std::pair{sky.room, sky.roomLoaded};
     fo4hdr::PublishGameScene(g_scene);
     g_published = true;
 }
 
-// Whether all this reads and calls lies where the game keeps such things. The sky's singleton is a function.
+// Whether all this reads and calls lies where the game keeps such things. The startup log gives the first that
+// does not.
 [[nodiscard]] bool Mapped()
 {
     namespace vtable_slot = fo4hdr::game::vtable_slot;
     const auto module = REX::FModule::GetExecutingModule();
-    const std::array pointers{RE::ID::TES::Singleton.address(), RE::ID::TESDataHandler::Singleton.address()};
-    const std::array functions{RE::ID::Sky::Singleton.address(), RE::ID::TESObjectCELL::GetLocation.address(),
-        RE::ID::TESForm::GetFile.address()};
-    return std::ranges::all_of(pointers, [&](std::uintptr_t address) {
-        return vtable_slot::InSection(module, ".data", address, sizeof(void*));
-    }) && std::ranges::all_of(functions, [&](std::uintptr_t address) {
-        return vtable_slot::IsGameCode(module, address);
-    });
+    const auto lies = [](std::uintptr_t address, bool right) {
+        if (!right) fo4hdr::game::direct_call_patch::RecordSiteMismatch(address, {});
+        return right;
+    };
+    const auto pointer = [&](std::uintptr_t address) {
+        return lies(address, vtable_slot::InSection(module, ".data", address, sizeof(void*)));
+    };
+    const auto function = [&](std::uintptr_t address) {
+        return lies(address, vtable_slot::IsGameCode(module, address));
+    };
+    return pointer(RE::ID::TES::Singleton.address()) && pointer(RE::ID::TESDataHandler::Singleton.address()) &&
+        function(RE::ID::TESObjectCELL::GetLocation.address()) && function(RE::ID::TESForm::GetFile.address());
 }
 
 }  // namespace
@@ -190,7 +203,6 @@ void ObserveScene() noexcept
     if (!g_ready.load(std::memory_order_acquire)) return;
     SkyCopy sky;
     if (!ReadSky(sky)) return;
-    // Without memory for the names, the next frame tries again.
     try { Publish(sky); }
     catch (...) {}
 }

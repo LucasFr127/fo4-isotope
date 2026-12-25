@@ -15,7 +15,9 @@
 namespace fo4hdr {
 namespace {
 
+// The game widens its climate's sunrise and sunset by this, but neither past midnight.
 constexpr double kColorChangeMargin{0.5};
+constexpr double kLastHour{23.99};
 constexpr double kDegrees{std::numbers::pi / 180.0};
 
 struct Span
@@ -29,12 +31,6 @@ struct Span
 {
     // A span without length is a step.
     return std::clamp((hour - hours.begin) / std::max(hours.end - hours.begin, 1.0e-6), 0.0, 1.0);
-}
-
-[[nodiscard]] double DayShare(const std::array<double, 4>& sun, double hour) noexcept
-{
-    return Passed({sun[0] - kColorChangeMargin, sun[1]}, hour) *
-        (1.0 - Passed({sun[2], sun[3] + kColorChangeMargin}, hour));
 }
 
 void Apply(HdrSettings& settings, const SceneValueList& values) noexcept
@@ -111,9 +107,10 @@ bool GameRecord::Matches(const GameRecord& other) const noexcept
 
 double NightShare(double hour, const std::array<double, 4>& sunTimes) noexcept
 {
-    // A long day can run past midnight at either end.
-    return 1.0 - std::ranges::max({DayShare(sunTimes, hour), DayShare(sunTimes, hour + 24.0),
-        DayShare(sunTimes, hour - 24.0)});
+    const auto [riseBegins, riseEnds, setBegins, setEnds] = sunTimes;
+    const double risen = Passed({std::max(riseBegins - kColorChangeMargin, 0.0), riseEnds}, hour);
+    const double set = Passed({setBegins, std::min(setEnds + kColorChangeMargin, kLastHour)}, hour);
+    return 1.0 - risen * (1.0 - set);
 }
 
 std::optional<std::size_t> FindScenePlace(const SceneSettings& scenes, const GameRecord& record) noexcept
@@ -126,10 +123,13 @@ std::optional<std::size_t> FindScenePlace(const SceneSettings& scenes, const Gam
 
 ActiveScene FindActiveScene(const SceneSettings& scenes, const GameScene& game) noexcept
 {
-    ActiveScene scene{.place = FindScenePlace(scenes, game.place), .room = FindScenePlace(scenes, game.room)};
+    ActiveScene scene{.room = FindScenePlace(scenes, game.room)};
+    // A room keeps the place it was added with, by which the menu shows it too.
+    scene.place = FindScenePlace(scenes, scene.room ? scenes.places[*scene.room].within : game.place);
     const bool chosen = scene.place || scene.room;
     scene.interior = game.interior || chosen;
-    if (!scene.interior) scene.night = game.night;
+    // Where Night sets nothing, its steps would only publish the same settings again.
+    if (!scene.interior && scenes.night != SceneValues{}) scene.night = game.night;
     return scene;
 }
 

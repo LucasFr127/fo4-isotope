@@ -179,9 +179,12 @@ void CheckValuesAboveCatchesUpWith()
 // The nearest chosen place decides, in any case of its plugin's name, and Night only counts outdoors.
 void CheckActiveScene()
 {
-    const auto scenes = Scenes(kPlaces);
+    auto scenes = Scenes(kPlaces);
     const GameRecord institute{"fallout4.ESM", 0x21A0F5}, reactor{"Fallout4.esm", 0xB36AE};
     const GameRecord other{"Fallout4.esm", 0x153797};
+    // The hour changes nothing while Night holds nothing, in either profile.
+    FO4HDR_CHECK(FindActiveScene(scenes, {.night = 0.25}) == ActiveScene{});
+    scenes.night.sdr = {{0, 1.0}};
     FO4HDR_CHECK((FindActiveScene(scenes, {.night = 0.25}) == ActiveScene{.night = 0.25}));
     FO4HDR_CHECK((FindActiveScene(scenes, {.interior = true, .night = 1.0}) == ActiveScene{.interior = true}));
     FO4HDR_CHECK((FindActiveScene(scenes, {.interior = true, .room = other, .place = institute}) ==
@@ -198,6 +201,10 @@ void CheckActiveScene()
     FO4HDR_CHECK((SceneInPicture(scenes, {SceneLevel::night}, outdoors) == ActiveScene{.night = 1.0}));
     FO4HDR_CHECK((SceneInPicture(scenes, {SceneLevel::place, 1}, outdoors) ==
         ActiveScene{.interior = true, .place = 0, .room = 1}));
+    // Without the place it was added with, a room follows Interior in the game as it does in the menu.
+    scenes.places[1].within = {};
+    FO4HDR_CHECK((FindActiveScene(scenes, {.interior = true, .room = reactor, .place = institute}) ==
+        ActiveScene{.interior = true, .room = 1}));
     // A place that is gone changes nothing.
     FO4HDR_CHECK(SettingsInScene({}, scenes, {.interior = true, .room = 9}, false) == HdrSettings{});
 }
@@ -304,7 +311,8 @@ void CheckSceneSettingsAreApart()
     }
 }
 
-// The hours of the game's default climate, 5 to 9 and 17 to 21, and of ones that run past midnight.
+// The hours of the game's default climate, 5 to 9 and 17 to 21, and of ones whose half hour would pass midnight,
+// where the game stops.
 void CheckNightShare()
 {
     constexpr std::array sun{5.0, 9.0, 17.0, 21.0};
@@ -312,9 +320,11 @@ void CheckNightShare()
              {17.0, 0.0}, {19.25, 0.5}, {21.5, 1.0}, {23.9, 1.0}})
         FO4HDR_CHECK(test::Approx(NightShare(hour, sun), share, 1.0e-9));
     constexpr std::array late{5.0, 9.0, 21.0, 24.0};
-    FO4HDR_CHECK(NightShare(0.25, late) > 0.9 && NightShare(0.25, late) < 1.0);
+    FO4HDR_CHECK(test::Approx(NightShare(22.495, late), 0.5, 1.0e-9) && NightShare(23.99, late) == 1.0);
+    FO4HDR_CHECK(NightShare(0.25, late) == 1.0);
     constexpr std::array early{0.0, 3.0, 17.0, 21.0};
-    FO4HDR_CHECK(NightShare(23.75, early) > 0.9 && NightShare(23.75, early) < 1.0);
+    FO4HDR_CHECK(NightShare(23.75, early) == 1.0 && NightShare(0.0, early) == 1.0);
+    FO4HDR_CHECK(test::Approx(NightShare(1.5, early), 0.5, 1.0e-9));
 }
 
 }  // namespace

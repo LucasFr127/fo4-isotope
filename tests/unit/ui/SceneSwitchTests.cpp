@@ -340,7 +340,7 @@ void CheckSwitchCommands()
     FO4HDR_CHECK(SelectionAbove(scenes, kNight) == SceneSelection{} && SceneName(scenes, {}) == "Everywhere");
     FO4HDR_CHECK(SelectionOf(FindActiveScene(scenes, game)) == room);
     FO4HDR_CHECK(SelectionOf(FindActiveScene({}, game)) == kInterior);
-    FO4HDR_CHECK(SelectionOf(FindActiveScene({}, {.night = 0.1})) == kNight);
+    FO4HDR_CHECK(SelectionOf(FindActiveScene({.night = {.hdr = {{0, 1.0}}}}, {.night = 0.1})) == kNight);
     FO4HDR_CHECK(RunSceneCommand(scenes, {}, {SceneAction::select, kNight}, game) == kNight);
     FO4HDR_CHECK(RunSceneCommand(scenes, room, {}, game) == room);
     FO4HDR_CHECK(RunSceneCommand(scenes, room, {SceneAction::remove}, game) == SceneSelection{});
