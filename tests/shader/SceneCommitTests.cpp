@@ -9,13 +9,14 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <string_view>
 
 namespace fo4hdr::tests::gpu {
 namespace {
 
 constexpr std::string_view kScenes =
-    "[Night]\nExposureEV=-2\n[Interior]\nExposureEV=-1\n[SdrInterior]\nExposureEV=1\n"
+    "[Night]\nExposureEV=-2\n[Interior]\nExposureEV=-1\n[SdrNight]\nExposureEV=0.5\n[SdrInterior]\nExposureEV=1\n"
     "[Place1]\nRecord=Fallout4.esm|21A0F5\nShadows=50\n";
 
 // A production HDR session with settings for night, interiors and a place.
@@ -51,11 +52,29 @@ struct SceneFixture : SharedPresentationContextFixture
     }
 };
 
+// The settings of a whole night, which decide by day too what is kept ready for it, are there from the start and
+// follow each commit and the switch between HDR and SDR.
+void VerifyNightRemembered(Device& device)
+{
+    SceneFixture fixture(device);
+    const auto remembers = [](double exposureEv) { return g_outdoorSettings[1].exposureEv == exposureEv; };
+    FO4HDR_WARP_CHECK(remembers(-2.0));
+    g_outdoorSettings = {};
+    PublishGameScene({.night = 0.5});
+    fixture.EndPresent();
+    FO4HDR_WARP_CHECK(remembers(-2.0));
+    SetSdrModeActive(true);
+    FO4HDR_WARP_CHECK(remembers(0.5));
+    SetSdrModeActive(false);
+    FO4HDR_WARP_CHECK(remembers(-2.0));
+}
+
 }  // namespace
 
 // The game's hour and place reach the constants, and SDR takes its own values at the switch.
 void VerifySceneCommits(Device& device)
 {
+    VerifyNightRemembered(device);
     const GameRecord institute{"Fallout4.esm", 0x21A0F5};
     SceneFixture fixture(device);
     FO4HDR_WARP_CHECK(fixture.Settles(0.0));

@@ -7,6 +7,8 @@
 #include "OperatorConstants.hpp"
 #include <Windows.h>
 #include <d3d11.h>
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <memory>
 
@@ -14,6 +16,17 @@ namespace fo4hdr {
 
 extern PluginConfiguration g_configuration;
 extern HdrSettings g_activeSettings;
+// The everyday settings and those of Night in full, as last committed.
+extern std::array<HdrSettings, 2> g_outdoorSettings;
+
+// Whether an effect is on now, by day or at night. What it needs stays as long, because making programs at dusk
+// or dawn would hold up the frame. Going indoors, a loading screen hides that.
+template <class IsOn>
+[[nodiscard]] bool OnByDayOrNight(const HdrSettings& active, const IsOn& isOn) noexcept
+{
+    return isOn(active) || std::ranges::any_of(g_outdoorSettings, isOn);
+}
+
 // [Precision] Dithering as last committed; the menu changes it live in every mode.
 extern bool g_activeDithering;
 extern std::uint64_t g_settingsGeneration;

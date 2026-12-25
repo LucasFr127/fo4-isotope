@@ -212,9 +212,10 @@ void VerifyFogDraws(Device& device)
     const auto foreign = fixture.Create(generated::test::kFogCompositePs, unknown);
     FO4HDR_WARP_CHECK(FogHoldsTo(fixture.Draw(foreign.Get()), kNoLimit));
 
-    // SDR mode, here with the game's own curve.
+    // SDR mode, here with the game's own curve, and light controls of its own.
     SetSdrModeActive(true);
     g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+    g_activeSettings.lighting.lampBrightnessPercent = 200.0;
     FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(fixture.device.device.Get()));
     FO4HDR_WARP_CHECK(FogHoldsTo(fixture.Draw(composite.Get()), 2.0));
     g_replacements.sdrSubstitutionDisabled = true;

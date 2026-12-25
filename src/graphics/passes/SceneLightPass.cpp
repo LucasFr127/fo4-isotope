@@ -227,7 +227,7 @@ void RememberComposite(const Composite& composite, const BoundViews& views) noex
 {
     // Present's thread owns the settings and what follows from them.
     if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return false;
-    if (g_sceneLight.measure == nullptr) return false;
+    if (g_sceneLight.measure == nullptr || SurfaceControls(g_activeSettings) == 0U) return false;
     auto& surfaces = g_sceneLight.surfaces;
     const auto generation = Generation();
     if (surfaces.frame != g_frame || surfaces.generation != generation)

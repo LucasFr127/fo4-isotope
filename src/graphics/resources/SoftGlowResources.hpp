@@ -39,8 +39,8 @@ struct SoftGlowSize
     bool operator==(const SoftGlowSize&) const = default;
 };
 
-// Soft Glow's images and programs. They exist while it is above 0%, at the size the last
-// tone map asked for, so the first frame after a change draws the game's bloom.
+// Soft Glow's images and programs. They exist while it is above 0% by day or at night, at
+// the size the last tone map asked for, so the first frame after a change draws the game's bloom.
 struct SoftGlowResources
 {
     Microsoft::WRL::ComPtr<ID3D11Device> device;

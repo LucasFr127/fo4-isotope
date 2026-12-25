@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 #include "LocalToneMappingResources.hpp"
+#include "../LiveSettings.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include <FO4Isotope/ShippingShaders.generated.hpp>
 #include <algorithm>
@@ -151,7 +152,7 @@ void Name(ID3D11DeviceChild* object, const char (&name)[Size]) noexcept
 // The stage or Halation is on, with a device and a presentation to size its images from.
 [[nodiscard]] bool Wanted(const ID3D11Device* device, const HdrSettings& active, LocalToneMappingExtent scene) noexcept
 {
-    const bool on = LocalToneMappingActive(active.localToneMapping) || HalationActive(active);
+    const bool on = LocalToneMappingActive(active.localToneMapping) || OnByDayOrNight(active, HalationActive);
     const std::array wanted{device != nullptr, on, scene[0] != 0U, scene[1] != 0U};
     return AllOf(wanted);
 }
@@ -193,7 +194,7 @@ void Name(ID3D11DeviceChild* object, const char (&name)[Size]) noexcept
 void CommitHalation(const HdrSettings& active) noexcept
 {
     auto& halation = g_localToneMapping.halation;
-    const bool wanted = HalationActive(active);
+    const bool wanted = OnByDayOrNight(active, HalationActive);
     if (halation.wanted == wanted) return;
     halation = {};
     HalationResources candidate;

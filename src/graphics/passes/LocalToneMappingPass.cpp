@@ -390,8 +390,9 @@ void SetStatus(Stages stages, const StatusMessage& status) noexcept
     if (stages.fusion) SetLocalToneMappingStatus(status, g_frame);
 }
 
-// The stages that are on, when neither has run this frame, Present has made their images and
-// owned work is safe on this draw. Nothing here sets the status.
+// The stages whose images Present has made, when neither has run this frame and owned work is safe
+// on this draw. Halation may wait among them for the other half of the day. Nothing here sets the
+// status.
 [[nodiscard]] Stages EligibleStages(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
 {
     // Present's thread owns the settings and images, so nothing is read before this check.
@@ -447,6 +448,7 @@ void PauseWhileLocked(Stages& stages) noexcept
         resources.requested = inputs.region;
         return {};
     }
+    stages.halation = stages.halation && HalationActive(g_activeSettings);
     if (!stages.Any() || !RunStages(context, inputs, stages)) return {};
     resources.ranFrame = g_frame;
     resources.ranGeneration = g_evidence.resourceGeneration.load(std::memory_order_acquire);
@@ -473,6 +475,7 @@ void SetSceneLightStatus(bool found) noexcept
 {
     // Present's thread owns the settings and the surfaces, so nothing is read before this check.
     if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return false;
+    if (SurfaceControls(g_activeSettings) == 0U) return false;
     // A frame's later tone maps go without the light, which says nothing about the first.
     if (g_sceneLight.measure == nullptr || SceneLightTaken()) return false;
     LocalToneMappingExtent region{};
@@ -481,11 +484,12 @@ void SetSceneLightStatus(bool found) noexcept
     return found && OwnedWorkSafe(context, record) && MeasureSceneLight(context, region);
 }
 
-// Whether Soft Glow is on and may run for this draw. Present's thread owns the settings and the images.
+// Whether Soft Glow is on by day or at night and may run for this draw. Present's thread owns the settings and the
+// images.
 [[nodiscard]] bool SoftGlowSafe(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
 {
     if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return false;
-    return SoftGlowActive(g_activeSettings) && OwnedWorkSafe(context, record);
+    return OnByDayOrNight(g_activeSettings, SoftGlowActive) && OwnedWorkSafe(context, record);
 }
 
 // The game's bloom and constants for a tone map, as Soft Glow reads them.
@@ -509,8 +513,11 @@ void SetSceneLightStatus(bool found) noexcept
 {
     if (!SoftGlowSafe(context, record)) return nullptr;
     SoftGlowInput input;
-    const bool drawn = DrawRegion(context, record, input.size.picture);
-    return drawn && ReadBloom(context, program, input) ? RunSoftGlow(context, input) : nullptr;
+    if (!DrawRegion(context, record, input.size.picture) || !ReadBloom(context, program, input)) return nullptr;
+    if (SoftGlowActive(g_activeSettings)) return RunSoftGlow(context, input);
+    // Present makes the images for the other half of the day.
+    g_softGlow.requested = input.size;
+    return nullptr;
 }
 
 using StageViews = std::array<ID3D11ShaderResourceView*, kToneMapStageSlots + kTiledLightSlots>;

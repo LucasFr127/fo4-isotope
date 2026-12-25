@@ -57,8 +57,8 @@ static_assert(sizeof(LocalToneMappingConstants) == 128);
 // scale their gain with headroom. A lift always applies whole.
 [[nodiscard]] float LocalToneMappingHighlightWeight(bool sdrMode, double displayPeakNits) noexcept;
 
-// Halation's images and shaders. They exist while Halation is on and share Local Tone
-// Mapping's size, guide pass and constants.
+// Halation's images and shaders. They exist while Halation is on, by day or at night, and
+// share Local Tone Mapping's size, guide pass and constants.
 struct HalationResources
 {
     // What each guide block gives the grid points at its corners, in two film layers: the ends of
@@ -81,8 +81,8 @@ struct HalationResources
     bool wanted{};
 };
 
-// Local Tone Mapping's images and shaders. They exist while the committed
-// settings turn the stage or Halation on, at the presentation's size and the region its tone
+// Local Tone Mapping's images and shaders. They exist while the committed settings turn
+// the stage on, or Halation by day or at night, at the presentation's size and the region its tone
 // map draws. Present creates and releases them, so the first frame after a change draws
 // without the stage.
 // shortcut: Halation alone keeps the fusion's images too, about 10 MB at 1440p; split them if

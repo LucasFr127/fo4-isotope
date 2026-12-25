@@ -2,6 +2,7 @@
 
 #include "SoftGlowResources.hpp"
 
+#include "../LiveSettings.hpp"
 #include <FO4Isotope/ShippingShaders.generated.hpp>
 
 #include <algorithm>
@@ -82,7 +83,7 @@ SoftGlowResources g_softGlow;
 
 void CommitSoftGlowAtEndPresent(ID3D11Device* device, const HdrSettings& active) noexcept
 {
-    if (device == nullptr || !SoftGlowActive(active))
+    if (device == nullptr || !OnByDayOrNight(active, SoftGlowActive))
     {
         ResetSoftGlowResources();
         return;

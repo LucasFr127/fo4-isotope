@@ -177,14 +177,15 @@ void ScopedCharacterLightLevel::End() noexcept
 
 void CommitCharacterLightLevelAtEndPresent(ID3D11Device* device, const HdrSettings& active) noexcept
 {
-    if (device == nullptr || !NeedsOwnLevel(active.lighting))
+    const auto needed = [](const HdrSettings& settings) { return NeedsOwnLevel(settings.lighting); };
+    if (device == nullptr || !OnByDayOrNight(active, needed))
     {
         ResetCharacterLightLevel();
         return;
     }
     if (g_level.device.Get() != device) g_level = Create(device);
     // Owned work in the middle of a frame needs the second context interface.
-    const bool runs = g_level.program && g_rendererDevice.activeContext1;
+    const bool runs = g_level.program && g_rendererDevice.activeContext1 && needed(active);
     g_replacesLevel.store(runs && SettingsShapePicture(), std::memory_order_release);
 }
 

@@ -93,7 +93,8 @@ static_assert(sizeof(SceneLightConstants) == 48);
 // color, which end in the width and height of a pixel as shares of the picture, and the depth's scale.
 inline constexpr UINT kSceneLightValues{4};
 
-// What the tone maps need for the settings that read the surfaces. It exists while one of them is on.
+// What the tone maps need for the settings that read the surfaces. It exists while one of them is on, by day or
+// at night.
 struct SceneLightResources
 {
     Microsoft::WRL::ComPtr<ID3D11Device> device;

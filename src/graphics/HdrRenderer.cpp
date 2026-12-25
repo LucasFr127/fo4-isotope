@@ -306,6 +306,7 @@ void RetireLostDeviceGeneration() noexcept
 
 PluginConfiguration g_configuration{};
 HdrSettings g_activeSettings{};
+std::array<HdrSettings, 2> g_outdoorSettings{};
 bool g_activeDithering{true};
 std::uint64_t g_settingsGeneration{1};
 std::uint64_t g_desiredSettingsGeneration{1};
@@ -549,6 +550,13 @@ std::optional<double> g_committedReportedPeakNits;
 // The scene the last commit rendered.
 ActiveScene g_activeScene;
 
+void RememberOutdoorSettings() noexcept
+{
+    const auto& everyday = ReadSettingsDraft();
+    const ActiveScene wholeNight{.night = 1.0};
+    g_outdoorSettings = {everyday, SettingsInScene(everyday, ReadSceneSettings(), wholeNight, g_sdrProfileSelected)};
+}
+
 // Neither the Vanilla curve nor the operators that run per pixel has a table.
 [[nodiscard]] bool NeedsOperatorLut(const HdrSettings& settings) noexcept
 {
@@ -576,6 +584,7 @@ void InitializeLiveSettings(const PluginConfiguration& configuration) noexcept
         configuration.interfaceSettings, configuration.developerMode);
     // The menu's draft keeps the INI's white levels, which on Auto may pass the peak.
     g_activeSettings = RenderedSettings(g_activeSettings);
+    RememberOutdoorSettings();
     g_settingsGeneration = 1;
     g_desiredSettingsGeneration = 1;
     // Request generations never restart: the process-lifetime worker skips one it already built.
@@ -814,6 +823,7 @@ void CommitUiDraft(ID3D11Device* device, ID3D11DeviceContext* context) noexcept
         return;
     }
     ++g_desiredSettingsGeneration;
+    RememberOutdoorSettings();
     auto desired = RenderedSettings(ReadSettingsDraft());
     // An operator publishes with its table; the native curve needs none.
     const auto deferOperator =
@@ -858,6 +868,7 @@ void SetSdrModeActive(bool active) noexcept
         SelectSettingsMenuProfile(active);
         g_sdrProfileSelected = active;
         g_activeSettings = RenderedSettings(ReadSettingsDraft());
+        RememberOutdoorSettings();
     }
     g_sdrModeActive.store(active, std::memory_order_release);
 }

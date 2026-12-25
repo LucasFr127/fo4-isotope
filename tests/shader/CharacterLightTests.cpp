@@ -322,6 +322,31 @@ void CheckForeignQueries(CharacterLightFixture& fixture)
     FO4HDR_WARP_CHECK(fixture.Fades());
 }
 
+constexpr std::size_t kDeviceCreateComputeShader{18};
+
+HRESULT STDMETHODCALLTYPE RefuseComputeShader(
+    ID3D11Device*, const void*, SIZE_T, ID3D11ClassLinkage*, ID3D11ComputeShader** shader) noexcept
+{
+    if (shader != nullptr) *shader = nullptr;
+    return E_OUTOFMEMORY;
+}
+
+// What only the night needs is there by day without running, so that dusk makes no program.
+void CheckReadyForNight(CharacterLightFixture& fixture)
+{
+    ResetCharacterLightLevel();
+    g_outdoorSettings[1].lighting.characterLightFades = true;
+    fixture.EndPresent(false);
+    FO4HDR_WARP_CHECK(!fixture.Fades());
+    {
+        const FailingDeviceCreation refusal(fixture.device.device.Get(), kDeviceCreateComputeShader,
+            reinterpret_cast<void*>(&RefuseComputeShader));
+        fixture.EndPresent(true);
+    }
+    FO4HDR_WARP_CHECK(fixture.Fades());
+    g_outdoorSettings = {};
+}
+
 // The light fades in HDR and SDR while the settings shape the picture, and never in another thread's draws.
 void CheckWhenItFades(CharacterLightFixture& fixture)
 {
@@ -359,6 +384,7 @@ void VerifyCharacterLight(Device& device)
     CheckLightSettles(fixture);
     CheckEndOfFrame(fixture);
     CheckOtherDraws(fixture);
+    CheckReadyForNight(fixture);
     CheckWhenItFades(fixture);
     CheckDebugMessages(device);
     std::cout << "Character light: fades below a light level of 0.02 in HDR and SDR, and is the game's from there up\n";

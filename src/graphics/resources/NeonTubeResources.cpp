@@ -3,6 +3,7 @@
 #include "NeonTubeResources.hpp"
 
 #include "ReplacementShaders.hpp"
+#include "../LiveSettings.hpp"
 
 #include <FO4Isotope/ShippingShaders.generated.hpp>
 
@@ -109,12 +110,13 @@ void FitResources(ID3D11Device* device) noexcept
 
 void CommitNeonTubesAtEndPresent(ID3D11Device* device, const HdrSettings& active) noexcept
 {
-    if (device == nullptr || active.lighting.neonRoundnessPercent <= 0.0)
+    const auto rounds = [](const HdrSettings& settings) { return settings.lighting.neonRoundnessPercent > 0.0; };
+    if (device == nullptr || !OnByDayOrNight(active, rounds))
     {
         ResetNeonTubeResources();
         return;
     }
-    g_neonTubesActive.store(SettingsShapePicture(), std::memory_order_release);
+    g_neonTubesActive.store(rounds(active) && SettingsShapePicture(), std::memory_order_release);
     FitResources(device);
 }
 

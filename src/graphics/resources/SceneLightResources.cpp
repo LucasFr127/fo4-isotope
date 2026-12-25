@@ -3,6 +3,7 @@
 #include "SceneLightResources.hpp"
 
 #include "ComputeImage.hpp"
+#include "../LiveSettings.hpp"
 #include "../OperatorConstants.hpp"
 #include <FO4Isotope/ShippingShaders.generated.hpp>
 
@@ -46,21 +47,26 @@ void CommitSceneLightAtEndPresent(ID3D11Device* device, const HdrSettings& activ
 {
     auto& resources = g_sceneLight;
     resources.surfaces = {};
-    if (device == nullptr || SurfaceControls(active) == 0U)
+    const auto readsSurfaces = [](const HdrSettings& settings) { return SurfaceControls(settings) != 0U; };
+    if (device == nullptr || !OnByDayOrNight(active, readsSurfaces))
     {
         ResetSceneLightResources();
         return;
     }
-    if (resources.device.Get() == device || resources.refusedBy == device) return;
-    ResetSceneLightResources();
-    SceneLightResources candidate;
-    if (Create(device, candidate))
+    if (resources.device.Get() != device && resources.refusedBy != device)
     {
-        resources = std::move(candidate);
-        return;
+        ResetSceneLightResources();
+        SceneLightResources candidate;
+        if (Create(device, candidate))
+            resources = std::move(candidate);
+        else
+            resources.refusedBy = device;
     }
-    resources.refusedBy = device;
-    g_sceneLightStatus = kSceneLightMissingStatus;
+    // The menu's note is about settings that are on now. With a meter, the tone map keeps it up to date.
+    if (!readsSurfaces(active))
+        g_sceneLightStatus = {};
+    else if (resources.refusedBy == device)
+        g_sceneLightStatus = kSceneLightMissingStatus;
 }
 
 void ResetSceneLightResources() noexcept

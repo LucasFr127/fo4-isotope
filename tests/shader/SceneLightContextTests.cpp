@@ -204,10 +204,14 @@ struct StageResults
     std::vector<std::array<std::uint32_t, 2>> fit;
     std::vector<std::uint32_t> halation;
     std::vector<std::array<std::uint16_t, 4>> glow;
-    Float4 light;
+    Float4 light{};
+    // Whether Halation, the light meter and the glow have what they need.
+    std::array<bool, 3> ready{};
 
     StageResults() = default;
-    StageResults(Device& device, const LocalToneMappingDrawProbe& probe)
+    StageResults(Device& device, const LocalToneMappingDrawProbe& probe) :
+        ready{g_localToneMapping.halation.light.srv != nullptr, g_sceneLight.measure != nullptr,
+            g_softGlow.bloom.srv != nullptr}
     {
         auto& context = *device.context.Get();
         if (probe.view) fit = ReadTexels<std::array<std::uint32_t, 2>>(
@@ -286,6 +290,22 @@ void VerifyEveryStageTogether(Device& device)
     FO4HDR_WARP_CHECK(stages.glow.empty() && glow.fit.empty() && glow.halation.empty());
 }
 
+// What only the night uses is there by day, when no draw runs it, so that dusk has nothing to make.
+void VerifyStagesReadyForNight(Device& device)
+{
+    HdrSettings day;
+    day.localToneMapping.enabled = false;
+    g_outdoorSettings.fill(day);
+    auto& night = g_outdoorSettings[1];
+    night.lighting.lightContrastPercent = night.softGlowPercent = 60.0;
+    night.halation = true;
+    const auto byDay = RunEveryStage(device, day);
+    g_outdoorSettings = {};
+    FO4HDR_WARP_CHECK(byDay.ready == (std::array{true, true, true}));
+    FO4HDR_WARP_CHECK(byDay.halation.empty() && byDay.light.alpha == 0.0F);
+    FO4HDR_WARP_CHECK(RunEveryStage(device, day).ready == (std::array<bool, 3>{}));
+}
+
 // Composites drawn at half the tone map's size, which an upscaler then enlarged. Into the game's own depth, whose
 // texture has the full size, it drew the full picture; a smaller copy for the composites keeps their size.
 void VerifySceneLightAtHalfSize(Device& device)
@@ -342,7 +362,14 @@ void VerifySceneLightWithoutSurfaces(Device& device)
     mixed.emissive = half.emissive;
     mixed.Composite(context);
     FO4HDR_WARP_CHECK(toneMapUnbound());
-    g_activeSettings.lighting = {};
+
+    // The note goes when the settings it is about are on at night alone, though the light meter stays.
+    game.Draw(context, true, game.scene);
+    FO4HDR_WARP_CHECK(toneMapUnbound() && g_sceneLightStatus.text == kSceneLightMissingStatus.text);
+    g_outdoorSettings[1].lighting = std::exchange(g_activeSettings.lighting, {});
+    fixture.Commit();
+    FO4HDR_WARP_CHECK(g_sceneLight.measure && g_sceneLightStatus.text == nullptr);
+    g_outdoorSettings = {};
     fixture.Commit();
     FO4HDR_WARP_CHECK(!g_sceneLight.measure);
 }
@@ -354,6 +381,7 @@ void VerifySceneLightContext(Device& device)
     auto native = CreateNativeContextDevice(device);
     VerifySceneLightDraws(native);
     VerifyEveryStageTogether(native);
+    VerifyStagesReadyForNight(native);
     VerifySceneLightAtHalfSize(native);
     VerifySceneLightWithoutSurfaces(native);
 }

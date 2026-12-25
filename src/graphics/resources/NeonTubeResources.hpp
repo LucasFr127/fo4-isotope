@@ -39,9 +39,9 @@ struct NeonImage
 // now in the scene and now only in a reflection would otherwise make them again and again.
 inline constexpr std::uint32_t kNeonIdleFrames{600};
 
-// What Neon Roundness needs to draw a neon tube round. It exists while the setting is above 0%.
-// The images have the size of the target the tubes are drawn to, so the first frame after a change draws the
-// game's.
+// What Neon Roundness needs to draw a neon tube round. It exists while the setting is above 0% by day
+// or at night. The images have the size of the target the tubes are drawn to, so the first frame after a change
+// draws the game's.
 struct NeonTubeResources
 {
     Microsoft::WRL::ComPtr<ID3D11Device> device;

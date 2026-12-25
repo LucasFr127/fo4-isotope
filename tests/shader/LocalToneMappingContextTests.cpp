@@ -548,6 +548,30 @@ void VerifyHalationSdrRegion(Device& device)
     SetSdrModeActive(false);
 }
 
+// By day, Halation that only the night uses runs for no draw, but its images take the region the tone map draws.
+void VerifyHalationWaitsAtRegion(Device& device)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    constexpr LocalToneMappingExtent kHalf{kWidth / 2, kHeight};
+    g_activeSettings.localToneMapping.enabled = g_activeSettings.halation = false;
+    g_outdoorSettings[1].halation = true;
+    fixture.Commit();
+    fixture.BindToneMap();
+    const D3D11_VIEWPORT viewport{0.0F, 0.0F, static_cast<float>(kHalf[0]), static_cast<float>(kHalf[1]), 0.0F, 1.0F};
+    device.context->RSSetViewports(1, &viewport);
+    for (int frame = 0; frame < 2; ++frame)
+    {
+        FO4HDR_WARP_CHECK(fixture.DrawUnbound());
+        fixture.Commit();
+        fixture.NextFrame();
+        FO4HDR_WARP_CHECK(g_localToneMapping.region == kHalf && g_localToneMapping.halation.light.srv);
+    }
+    // At dusk it runs in the first frame.
+    SetHalation(true);
+    FO4HDR_WARP_CHECK(fixture.DrawLit());
+    g_outdoorSettings = {};
+}
+
 // Halation's images refused, Local Tone Mapping keeps its own, and the switch tries again.
 void VerifyHalationCreationFailure(Device& device)
 {
@@ -622,6 +646,7 @@ void VerifyLocalToneMappingContext(Device& device)
         VerifyHalationFrame(native, {61U, 360U * block - 1U});
     VerifyHalationFrame(native, {689U, 719U});
     VerifyHalationSdrRegion(native);
+    VerifyHalationWaitsAtRegion(native);
     VerifyHalationCreationFailure(native);
 }
 

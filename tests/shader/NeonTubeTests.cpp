@@ -746,6 +746,18 @@ void VerifyNeonDepth(Device& device)
     }));
 }
 
+// The night's setting has the programs made by day, when no draw takes them yet.
+void VerifyNeonReadyForNight(Device& device)
+{
+    NeonFixture fixture(device);
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(!g_neonTubes.ready);
+    g_outdoorSettings[1].lighting.neonRoundnessPercent = 100.0;
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(g_neonTubes.ready && !g_neonTubesActive);
+    g_outdoorSettings = {};
+}
+
 // The game's own shader draws while the setting is off, before the mask exists, in another size's target and
 // inside an occlusion query.
 void VerifyWhenNeonRuns(Device& device)
@@ -845,6 +857,7 @@ void VerifyNeonInSdr(Device& device)
 void VerifyNeonTubes(Device& device)
 {
     auto native = CreateNativeContextDevice(device);
+    VerifyNeonReadyForNight(native);
     VerifyWhenNeonRuns(native);
     VerifyRoundTubes(native);
     VerifyEdgeDirections(native);
