@@ -8,6 +8,7 @@
 #include "FO4Isotope/config/FlimSettings.hpp"
 #include "FO4Isotope/config/LightingSettings.hpp"
 #include "FO4Isotope/config/LocalToneMappingSettings.hpp"
+#include "FO4Isotope/config/SceneSettings.hpp"
 #include "FO4Isotope/output/PerHue.hpp"
 #include "FO4Isotope/output/WeatherGradeResponse.hpp"
 
@@ -1172,11 +1173,12 @@ void LimitWhiteLevelsToPeak(HdrSettings& settings, double peakNits) noexcept;
 // Peak Brightness as it renders: the display's peak on Auto, while it has a usable one.
 [[nodiscard]] double PeakNitsInUse(const HdrSettings& settings, std::optional<double> usablePeakNits) noexcept;
 
-// Both persisted creative profiles; Interface settings stay shared.
+// Both persisted creative profiles and what scenes change in them; Interface settings stay shared.
 struct HdrSettingsProfiles
 {
     HdrSettings hdr{};
     HdrSettings sdr{DefaultSdrSettings()};
+    SceneSettings scenes{};
     bool operator==(const HdrSettingsProfiles&) const = default;
 };
 

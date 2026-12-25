@@ -15,6 +15,7 @@
 #include "GraphicsDiagnostics.hpp"
 #include "FrameTrace.hpp"
 #include "LiveSettings.hpp"
+#include "SceneState.hpp"
 #include "HostedPresentation.hpp"
 #include "hooks/DeviceHooks.hpp"
 #include "passes/ArmorCompositionPass.hpp"
@@ -545,6 +546,8 @@ namespace {
 bool g_sdrProfileSelected{};
 // The reported peak the last commit rendered Auto with.
 std::optional<double> g_committedReportedPeakNits;
+// The scene the last commit rendered.
+ActiveScene g_activeScene;
 
 // Neither the Vanilla curve nor the operators that run per pixel has a table.
 [[nodiscard]] bool NeedsOperatorLut(const HdrSettings& settings) noexcept
@@ -565,10 +568,11 @@ void InitializeLiveSettings(const PluginConfiguration& configuration) noexcept
 {
     g_activeSettings = static_cast<const HdrSettings&>(configuration);
     g_committedReportedPeakNits.reset();
+    g_activeScene = {};
     g_sdrProfileSelected = false;
     g_activeDithering = configuration.interfaceSettings.dithering;
     ConnectSettingsMenuRenderer(PresentationSettingsMenuRenderer());
-    InitializeSettingsMenu({g_activeSettings, configuration.sdrSettings},
+    InitializeSettingsMenu({g_activeSettings, configuration.sdrSettings, configuration.scenes},
         configuration.interfaceSettings, configuration.developerMode);
     // The menu's draft keeps the INI's white levels, which on Auto may pass the peak.
     g_activeSettings = RenderedSettings(g_activeSettings);
@@ -582,8 +586,14 @@ void InitializeLiveSettings(const PluginConfiguration& configuration) noexcept
     g_liveSettingsError = false;
 }
 
+HdrSettings SettingsInActiveScene(const HdrSettings& everyday) noexcept
+{
+    return SettingsInScene(everyday, ReadSceneSettings(), g_activeScene, g_sdrProfileSelected);
+}
+
 HdrSettings RenderedSettings(HdrSettings draft) noexcept
 {
+    draft = SettingsInActiveScene(draft);
     draft.displayPeakNits = PeakNitsInUse(draft, UsableReportedPeakNits());
     LimitWhiteLevelsToPeak(draft, draft.displayPeakNits);
     return draft;
@@ -793,6 +803,7 @@ void CommitUiDraft(ID3D11Device* device, ID3D11DeviceContext* context) noexcept
 {
     (void)ConsumeSettingsCommitRequest();
     g_committedReportedPeakNits = UsableReportedPeakNits();
+    g_activeScene = SceneToShow();
     // Dithering is global, so it applies even when the profile draft is invalid.
     g_activeDithering = ReadInterfaceSettingsDraft().dithering;
     g_liveSettingsError = false;
@@ -845,8 +856,8 @@ void SetSdrModeActive(bool active) noexcept
         RetirePendingOperatorLutBuild();
         g_liveSettingsError = false;
         SelectSettingsMenuProfile(active);
-        g_activeSettings = RenderedSettings(ReadSettingsDraft());
         g_sdrProfileSelected = active;
+        g_activeSettings = RenderedSettings(ReadSettingsDraft());
     }
     g_sdrModeActive.store(active, std::memory_order_release);
 }
@@ -928,8 +939,15 @@ namespace {
 // Another display, or the same one after a change in Windows, moves Auto's peak without an edit.
 [[nodiscard]] bool ReportedPeakMoved() noexcept
 {
-    return ReadSettingsDraft().displayPeakAuto && ReplacementConstantBuffersReady() &&
-        UsableReportedPeakNits() != g_committedReportedPeakNits;
+    return ReadSettingsDraft().displayPeakAuto && UsableReportedPeakNits() != g_committedReportedPeakNits;
+}
+
+// What the settings come to can change without an edit: the display's peak, or the scene, as night falls, the
+// player goes through a door or the menu turns to another one.
+[[nodiscard]] bool SurroundingsMoved() noexcept
+{
+    if (!ReplacementConstantBuffersReady()) return false;
+    return ReportedPeakMoved() || SceneToShow() != g_activeScene;
 }
 
 }  // namespace
@@ -945,7 +963,7 @@ void CommitLiveSettingsAtEndPresent(ID3D11Device* device,
         return;
     }
     if (g_lutSubmissionNeeded) SubmitPendingOperatorLutBuild();
-    if (SettingsCommitRequested() || ReportedPeakMoved()) CommitUiDraft(device, context);
+    if (SettingsCommitRequested() || SurroundingsMoved()) CommitUiDraft(device, context);
     CommitCompletedOperatorLut(device, context);
     RefreshWeatherGradeResponses();
 }

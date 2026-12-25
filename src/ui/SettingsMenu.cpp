@@ -2,6 +2,7 @@
 // Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
 #include "FO4Isotope/ui/SettingsMenu.hpp"
 
+#include "SceneSwitch.hpp"
 #include "SettingsPages.hpp"
 #include "SettingsStatus.hpp"
 #include "FO4Isotope/config/SettingsPersistence.hpp"
@@ -24,14 +25,17 @@ namespace {
 // draws pages and runs frame observers on that thread too.
 struct SettingsMenuState
 {
-    // The draft edits the renderer's active profile; the other profile is kept for saving.
-    HdrSettings draft{};
-    HdrSettings inactiveSettings{DefaultSdrSettings()};
+    // Both profiles as edited; the menu shows the one the renderer draws.
+    HdrSettingsProfiles draft{};
     bool sdrProfile{};
     HdrInterfaceSettings interfaceDraft{};
     // Each page's Revert restores the values from when the menu opened.
-    HdrSettings sessionSettings{};
+    HdrSettingsProfiles session{};
     HdrInterfaceSettings sessionInterfaceSettings{};
+    // The scene the color pages edit. A page built for another one is built again.
+    SceneSelection scene{};
+    std::uint32_t sceneTurn{};
+    std::vector<DMUI_PageHandle> colorPages;
     bool commitRequested{};
     bool developerMode{};
     bool menuActive{};
@@ -52,10 +56,16 @@ dmui::Client& Client() noexcept
     return client;
 }
 
-[[nodiscard]] HdrSettingsProfiles PersistedProfiles() noexcept
+[[nodiscard]] HdrSettings& ShownProfile(HdrSettingsProfiles& profiles) noexcept
 {
-    return g_state.sdrProfile ? HdrSettingsProfiles{g_state.inactiveSettings, g_state.draft} :
-        HdrSettingsProfiles{g_state.draft, g_state.inactiveSettings};
+    return g_state.sdrProfile ? profiles.sdr : profiles.hdr;
+}
+
+void EditScene(const SceneSelection& scene) noexcept
+{
+    if (scene == g_state.scene) return;
+    g_state.scene = scene;
+    ++g_state.sceneTurn;
 }
 
 [[nodiscard]] const char* SaveProblemText() noexcept
@@ -290,13 +300,17 @@ struct PageActionRow
     return true;
 }
 
-// dmui::SettingsPage::Draw with each group framed, subsections on their panel's.
-void DrawFramedPage(dmui::Client& client, BuiltSettingsPage& built)
+// dmui::SettingsPage::Draw with each group framed, subsections on their panel's, and anything
+// the page draws under its header.
+void DrawFramedPage(
+    dmui::Client& client, BuiltSettingsPage& built, const std::function<void()>& underHeader = {})
 {
     auto& page = built.page;
     if (page.prepare) page.prepare();
     if (page.prepareView) page.prepareView(page);
-    if (!DrawPageActions(client, built) || !declarative::DrawPageNotes(client, page)) return;
+    if (!DrawPageActions(client, built)) return;
+    if (underHeader) underHeader();
+    if (!declarative::DrawPageNotes(client, page)) return;
     const std::span groups{page.groups};
     for (std::size_t first = 0; first < groups.size();)
     {
@@ -304,6 +318,34 @@ void DrawFramedPage(dmui::Client& client, BuiltSettingsPage& built)
         if (!DrawFramedGroups(client, built, groups.subspan(first, count))) return;
         first += count;
     }
+}
+
+// Refreshes the view; false after drawing why no page can edit.
+[[nodiscard]] bool PrepareView(SettingsMenuView& view)
+{
+    if (g_renderer.refreshView != nullptr) g_renderer.refreshView(view);
+    ApplyHdrRequest(view, g_state.interfaceDraft.hdrEnabled);
+    const auto unavailable = UnavailableMessage(view);
+    if (unavailable.text == nullptr) return true;
+    const bool warning = unavailable.severity == StatusSeverity::warning;
+    std::array<char, 256> text{};
+    std::snprintf(text.data(), text.size(), "%s%s", warning ? "Warning: " : "Error: ",
+        unavailable.text);
+    (void)dmui::DrawStyledText(Client(), text.data(),
+        {.tone = warning ? dmui::TextTone::kWarning : dmui::TextTone::kError, .wrapped = true});
+    return false;
+}
+
+[[nodiscard]] SettingsFrame FrameFor(const SettingsMenuView& view, HdrSettings& draft, HdrSettings& session)
+{
+    return {.client = &Client(), .draft = &draft, .session = &session, .interfaceDraft = &g_state.interfaceDraft,
+        .sessionInterface = g_state.sessionInterfaceSettings, .view = &view, .renderer = &g_renderer,
+        .commitRequested = &g_state.commitRequested, .problems = PageProblems(view)};
+}
+
+[[nodiscard]] HdrSettings ProfileDefaults()
+{
+    return g_state.sdrProfile ? DefaultSdrSettings() : HdrSettings{};
 }
 
 // A page is built for the profile the renderer draws and rebuilt when that changes.
@@ -318,34 +360,116 @@ void DrawPage()
 {
     static ProfilePage profilePage;
     auto& built = profilePage.built;
-    auto& client = Client();
     SettingsMenuView view;
-    if (g_renderer.refreshView != nullptr) g_renderer.refreshView(view);
-    ApplyHdrRequest(view, g_state.interfaceDraft.hdrEnabled);
-    if (const auto unavailable = UnavailableMessage(view); unavailable.text != nullptr)
-    {
-        const bool warning = unavailable.severity == StatusSeverity::warning;
-        std::array<char, 256> text{};
-        std::snprintf(text.data(), text.size(), "%s%s", warning ? "Warning: " : "Error: ",
-            unavailable.text);
-        (void)dmui::DrawStyledText(client, text.data(),
-            {.tone = warning ? dmui::TextTone::kWarning : dmui::TextTone::kError, .wrapped = true});
-        return;
-    }
+    if (!PrepareView(view)) return;
     auto& frame = CurrentSettingsFrame();
-    frame = {&client, &g_state.draft, &g_state.sessionSettings, &g_state.interfaceDraft,
-        g_state.sessionInterfaceSettings, &view, &g_renderer, &g_state.commitRequested,
-        PageProblems(view)};
+    frame = FrameFor(view, ShownProfile(g_state.draft), ShownProfile(g_state.session));
     if (profilePage.sdr != g_state.sdrProfile)
     {
         built = {};
-        const auto defaults = g_state.sdrProfile ? DefaultSdrSettings() : HdrSettings{};
-        SettingsPageBuilder builder{built, defaults, g_state.sdrProfile};
+        SettingsPageBuilder builder{built, ProfileDefaults(), g_state.sdrProfile};
         Build(builder);
         profilePage.sdr = g_state.sdrProfile;
     }
-    DrawFramedPage(client, built);
+    DrawFramedPage(Client(), built);
     frame.view = nullptr;
+}
+
+// A color page is built for a scene too, whose Resets return to what that scene follows.
+struct ColorPage
+{
+    void (*build)(SettingsPageBuilder&);
+    BuiltSettingsPage built;
+    // Night greys some of its rows.
+    bool holdsRows{};
+    std::optional<std::pair<bool, std::uint32_t>> key;
+};
+
+void BuildColorPage(ColorPage& page, const HdrSettings& above)
+{
+    const std::pair key{g_state.sdrProfile, g_state.sceneTurn};
+    if (page.key == key) return;
+    const auto earlier = std::exchange(page.built, {});
+    SettingsPageBuilder builder{page.built, above, g_state.sdrProfile};
+    page.build(builder);
+    AddSceneNotes(page.built, above);
+    page.holdsRows = g_state.scene.level == SceneLevel::night && HoldRowsAtNight(page.built);
+    if (const auto& followed = CurrentSettingsFrame().followed; !followed.empty())
+        page.built.page.actionTooltips.reset = "Sets everything on this page back to what " + followed + " uses.";
+    // Turning to another scene folds and unfolds nothing.
+    for (auto& group : page.built.page.groups)
+    {
+        const auto was = std::ranges::find(earlier.page.groups, group.id, &dmui::SettingGroup::id);
+        if (was != earlier.page.groups.end()) group.expanded = was->expanded;
+    }
+    page.key = key;
+}
+
+[[nodiscard]] SceneCommand DrawPageSwitch(const ColorPage& page, const GameScene& game)
+{
+    const auto& scenes = g_state.draft.scenes;
+    const auto& scene = g_state.scene;
+    return DrawSceneSwitch(Client(), {scenes, scene, game, CurrentSettingsFrame().view->gameSceneStatus,
+        ChangedSettingCount(page.built), ChangedValueCount(g_state.draft, scene, g_state.sdrProfile),
+        page.holdsRows});
+}
+
+// Draws the page and returns what the switch over it asks for, to be done once no row is in use.
+[[nodiscard]] SceneCommand DrawSwitchedPage(ColorPage& page, const HdrSettings& above, const GameScene& game)
+{
+    BuildColorPage(page, above);
+    SceneCommand command{};
+    DrawFramedPage(Client(), page.built, [&] { command = DrawPageSwitch(page, game); });
+    CurrentSettingsFrame().view = nullptr;
+    return command;
+}
+
+// Everywhere edits the everyday settings. Its rows say where the scene the player is in uses others.
+[[nodiscard]] SceneCommand DrawEverywhere(ColorPage& page, const SettingsMenuView& view, const GameScene& game)
+{
+    auto& everyday = ShownProfile(g_state.draft);
+    const auto& scenes = g_state.draft.scenes;
+    const auto here = SelectionOf(FindActiveScene(scenes, game));
+    auto shown = SettingsInScene(everyday, scenes, SceneOf(scenes, here), g_state.sdrProfile);
+    auto& frame = CurrentSettingsFrame();
+    frame = FrameFor(view, everyday, ShownProfile(g_state.session));
+    if (here.level != SceneLevel::everywhere)
+    {
+        frame.shown = &shown;
+        frame.shownName = SceneName(scenes, here);
+    }
+    const auto command = DrawSwitchedPage(page, ProfileDefaults(), game);
+    frame.shown = nullptr;
+    return command;
+}
+
+[[nodiscard]] SceneCommand DrawScene(ColorPage& page, const SettingsMenuView& view, const GameScene& game)
+{
+    auto& scenes = g_state.draft.scenes;
+    auto opened = OpenScenePage(g_state.draft, g_state.session.scenes, g_state.scene, g_state.sdrProfile);
+    auto drawn = opened.draft;
+    auto& frame = CurrentSettingsFrame();
+    frame = FrameFor(view, drawn, opened.session);
+    frame.followed = SceneName(scenes, SelectionAbove(scenes, g_state.scene));
+    const auto command = DrawSwitchedPage(page, opened.above, game);
+    KeepScenePage(scenes, opened, drawn);
+    return command;
+}
+
+template <void (*Build)(SettingsPageBuilder&)>
+void DrawColorPage()
+{
+    static ColorPage page{.build = Build};
+    SettingsMenuView view;
+    if (!PrepareView(view)) return;
+    const GameScene unknown{};
+    const auto& game = view.gameScene ? *view.gameScene : unknown;
+    const auto command = g_state.scene.level == SceneLevel::everywhere ? DrawEverywhere(page, view, game) :
+                                                                         DrawScene(page, view, game);
+    if (command.action == SceneAction::none) return;
+    EditScene(RunSceneCommand(g_state.draft.scenes, g_state.scene, command, game));
+    // A place taken out moves those after it, which the picture may be showing.
+    g_state.commitRequested = true;
 }
 
 void ObservePageActivity(const dmui::PageActivity& activity) noexcept
@@ -353,9 +477,10 @@ void ObservePageActivity(const dmui::PageActivity& activity) noexcept
     const auto opening = activity.kind == dmui::PageActivityKind::kActivated;
     if (opening)
     {
-        g_state.sessionSettings = g_state.draft;
+        g_state.session = g_state.draft;
         g_state.sessionInterfaceSettings = g_state.interfaceDraft;
     }
+    if (!KeepsScene(activity, g_state.colorPages)) EditScene({});
     g_state.menuActive = activity.kind != dmui::PageActivityKind::kDeactivated;
     // No slider drag outlasts its page.
     EndBasecurveCurveDrag();
@@ -399,8 +524,9 @@ void ObserveFrame() noexcept
     SettingsMenuView view;
     if (g_renderer.refreshView != nullptr) g_renderer.refreshView(view);
     ApplyHdrRequest(view, g_state.interfaceDraft.hdrEnabled);
-    const auto applied = g_renderer.draftApplied == nullptr || g_renderer.draftApplied(g_state.draft);
-    g_state.autosave.Update(PersistedProfiles(), g_state.interfaceDraft,
+    const auto applied =
+        g_renderer.draftApplied == nullptr || g_renderer.draftApplied(ShownProfile(g_state.draft));
+    g_state.autosave.Update(g_state.draft, g_state.interfaceDraft,
         {GetTickCount64(), applied, g_state.menuActive});
     UpdateHostStatus(view);
     if (g_state.developerMode) UpdateExposureOverlay(view);
@@ -410,6 +536,8 @@ struct PageEntry
 {
     dmui::PageDescriptor descriptor;
     void (*draw)();
+    // The page has the switch between scenes.
+    bool scenes{};
 };
 
 // Four sidebar categories, and Diagnostics in developer mode; within each, pages sort by key.
@@ -446,23 +574,23 @@ const std::array kPages{
     PageEntry{{.id = "luminance", .displayName = "Luminance", .categoryId = "color-management",
                   .summary = "Exposure, contrast, highlights and shadows.", .sortKey = 100,
                   .iconName = "circle-half"},
-        &DrawPage<BuildLuminancePage>},
+        &DrawColorPage<BuildLuminancePage>, true},
     PageEntry{{.id = "colors", .displayName = "Colors", .categoryId = "color-management",
                   .summary = "White balance, saturation, density, split tone and color balance.",
                   .sortKey = 200,
                   .iconName = "palette"},
-        &DrawPage<BuildColorsPage>},
+        &DrawColorPage<BuildColorsPage>, true},
     PageEntry{{.id = "per-hue", .displayName = "Per Hue", .categoryId = "color-management",
                   .summary = "Hue, saturation and brightness per color.", .sortKey = 300,
                   .iconName = "swatches"},
-        &DrawPage<BuildPerHuePage>},
+        &DrawColorPage<BuildPerHuePage>, true},
     PageEntry{{.id = "lighting", .displayName = "Lighting", .categoryId = "color-management",
                   .summary = "Lamps, light, highlights and the Pip-Boy's screen.", .sortKey = 350,
                   .iconName = "lamp"},
-        &DrawPage<BuildLightingPage>},
+        &DrawColorPage<BuildLightingPage>, true},
     PageEntry{{.id = "effects", .displayName = "Effects", .categoryId = "color-management",
                   .summary = "Bloom, distance blur, halation and film grain.", .sortKey = 400, .iconName = "sparkle"},
-        &DrawPage<BuildEffectsPage>},
+        &DrawColorPage<BuildEffectsPage>, true},
     PageEntry{{.id = "grade", .displayName = "Grade", .categoryId = "game-grading",
                   .summary = "How the game's color grading applies.", .sortKey = 0,
                   .iconName = "film-reel"},
@@ -479,7 +607,9 @@ const std::array kPages{
         return client.AddCategory(category);
     };
     const auto addPage = [&client](const PageEntry& page) {
-        return client.AddPage(page.descriptor, page.draw).has_value();
+        const auto handle = client.AddPage(page.descriptor, page.draw);
+        if (handle && page.scenes) g_state.colorPages.push_back(*handle);
+        return handle.has_value();
     };
     return std::ranges::all_of(kCategories, addCategory) && std::ranges::all_of(kPages, addPage);
 }
@@ -522,9 +652,9 @@ const char* SettingsMenuRegistrationName(SettingsMenuRegistration result) noexce
 void InitializeSettingsMenu(const HdrSettingsProfiles& settings,
     const HdrInterfaceSettings& interfaceSettings, bool developerMode) noexcept
 {
-    g_state.draft = g_state.sessionSettings = settings.hdr;
-    g_state.inactiveSettings = settings.sdr;
+    g_state.draft = g_state.session = settings;
     g_state.sdrProfile = false;
+    EditScene({});
     g_state.interfaceDraft = g_state.sessionInterfaceSettings = interfaceSettings;
     g_state.developerMode = developerMode;
     g_state.autosave.Initialize(settings, interfaceSettings);
@@ -533,8 +663,7 @@ void InitializeSettingsMenu(const HdrSettingsProfiles& settings,
 void SelectSettingsMenuProfile(bool sdr) noexcept
 {
     if (sdr == g_state.sdrProfile) return;
-    std::swap(g_state.draft, g_state.inactiveSettings);
-    g_state.sessionSettings = g_state.draft;
+    g_state.session = g_state.draft;
     g_state.sdrProfile = sdr;
 }
 
@@ -567,7 +696,9 @@ const char* SettingsMenuHostUnavailableReason() noexcept
     }
 }
 
-const HdrSettings& ReadSettingsDraft() noexcept { return g_state.draft; }
+const HdrSettings& ReadSettingsDraft() noexcept { return ShownProfile(g_state.draft); }
+const SceneSettings& ReadSceneSettings() noexcept { return g_state.draft.scenes; }
+SceneSelection EditedScene() noexcept { return g_state.scene; }
 const HdrInterfaceSettings& ReadInterfaceSettingsDraft() noexcept { return g_state.interfaceDraft; }
 bool SettingsCommitRequested() noexcept { return g_state.commitRequested; }
 bool ConsumeSettingsCommitRequest() noexcept { return std::exchange(g_state.commitRequested, false); }

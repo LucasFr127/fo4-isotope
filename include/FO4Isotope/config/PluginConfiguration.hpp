@@ -33,6 +33,7 @@ struct PluginConfiguration : HdrSettings
     // runs as if it were 0; interfaceSettings keeps the saved 1.
     bool hostedPresentationIgnored{};
     HdrSettings sdrSettings{DefaultSdrSettings()};
+    SceneSettings scenes{};
     bool productionRequested{};
     // Latched with scene promotion when a device generation is published.
     RenderPrecision renderPrecision{RenderPrecision::high};

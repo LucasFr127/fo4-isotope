@@ -4,6 +4,8 @@
 #include "ConfigurationText.hpp"
 #include "FO4Isotope/config/HdrSettings.hpp"
 #include "ReleasedDefaults.hpp"
+#include "SceneConfiguration.hpp"
+#include "SceneKeys.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 
 #pragma warning(push, 0)
@@ -1870,6 +1872,42 @@ template <typename Stock, std::size_t Count>
     return FormatFlag(stored, key, sdr);
 }
 
+// Whether scenes can change a key: those of the Color Management pages, not the grading keys that share
+// their sections. An SDR-only key repeats an HDR one with SDR's range.
+[[nodiscard]] constexpr bool InScenes(const SettingKey& key) noexcept
+{
+    using enum SettingField;
+    constexpr std::array<std::string_view, 4> sections{"Image", "PerHue", "Lighting", "Effects"};
+    constexpr std::array grading{colorGradingMethod, colorGradingCurve, vanillaColorGradingLuminance,
+        vanillaColorGradingColor, fallbackGradeLuminance, fallbackGradeColor};
+    return key.profile != SettingProfile::sdr && std::ranges::contains(sections, key.section) &&
+        !std::ranges::contains(grading, key.field);
+}
+
+constexpr auto kSceneKeys = [] {
+    std::array<const SettingKey*, std::ranges::count_if(kSettingKeys, InScenes)> keys{};
+    std::ranges::transform(kSettingKeys | std::views::filter(InScenes), keys.begin(),
+        [](const SettingKey& key) { return &key; });
+    return keys;
+}();
+
+// The key with the profile's own range.
+[[nodiscard]] const SettingKey& SceneKey(std::size_t setting, bool sdr) noexcept
+{
+    const auto& key = *kSceneKeys[setting];
+    if (key.profile == SettingProfile::shared || !sdr) return key;
+    const auto twin = std::ranges::find_if(kSettingKeys, [&key](const SettingKey& other) {
+        return other.profile == SettingProfile::sdr && other.section == key.section && other.name == key.name;
+    });
+    return twin == std::end(kSettingKeys) ? key : *twin;
+}
+
+[[nodiscard]] double* SceneNumber(HdrSettings& profile, const SettingKey& key) noexcept
+{
+    if (key.field == SettingField::lightingNumber) return &(profile.lighting.*key.lightingNumber);
+    return ProfileNumericTarget(profile, key.field);
+}
+
 // Missing or invalid keys keep these: production HDR and SDR mode requested, diagnostics off.
 [[nodiscard]] PluginConfiguration StoredDefaults() noexcept
 {
@@ -1908,6 +1946,7 @@ public:
             stored.displayPeakAuto = stored.displayPeakNits == defaults_.displayPeakNits;
         KeepWhiteLevelsAtPeak(stored);
         for (const bool sdr : {false, true}) FollowBasecurveWorkflow(Profile(stored, sdr));
+        ResolveScenes(stored);
         RecordDroppedEntries();
     }
 
@@ -2021,12 +2060,27 @@ private:
         }
     }
 
-    void RecordDroppedEntries()
+    void ResolveScenes(PluginConfiguration& stored)
+    {
+        IniText ini{.find = [this](const char* section, const char* key) { return ini_.GetValue(section, key, nullptr); }};
+        for (const auto& section : Sections()) ini.sections.push_back(section.pItem);
+        auto read = ReadSceneSections(ini);
+        stored.scenes = std::move(read.scenes);
+        std::ranges::copy(read.taken, std::back_inserter(consumed_));
+        for (const auto& [kind, section, key, text] : read.repairs) Record(kind, section, key, text);
+    }
+
+    [[nodiscard]] CSimpleIniA::TNamesDepend Sections() const
     {
         CSimpleIniA::TNamesDepend sections;
         ini_.GetAllSections(sections);
         sections.sort(CSimpleIniA::Entry::LoadOrder());
-        for (const auto& section : sections)
+        return sections;
+    }
+
+    void RecordDroppedEntries()
+    {
+        for (const auto& section : Sections())
         {
             CSimpleIniA::TNamesDepend keys;
             ini_.GetAllKeys(section.pItem, keys);
@@ -2115,6 +2169,73 @@ void AddKeys(
 
 }  // namespace
 
+std::size_t SceneSettingCount() noexcept { return kSceneKeys.size(); }
+
+SceneFade SceneSettingFade(std::size_t setting) noexcept
+{
+    static const auto fades = [] {
+        using enum SettingField;
+        constexpr std::array tints{splitToneShadowHue, splitToneShadowStrength, splitToneMidtoneHue,
+            splitToneMidtoneStrength, splitToneHighlightHue, splitToneHighlightStrength};
+        constexpr std::array grain{filmGrainSize, filmGrainColor};
+        std::array<SceneFade, kSceneKeys.size()> list{};
+        HdrSettings profile{};
+        std::ranges::transform(kSceneKeys, list.begin(), [&](const SettingKey* key) {
+            const bool held = std::ranges::contains(grain, key->field);
+            if (held || SceneNumber(profile, *key) == nullptr) return SceneFade::fixed;
+            if (std::ranges::contains(tints, key->field)) return SceneFade::tint;
+            return key->field == lightTemperature ? SceneFade::mired : SceneFade::even;
+        });
+        return list;
+    }();
+    return fades[setting];
+}
+
+double SceneSettingValue(const HdrSettings& settings, std::size_t setting) noexcept
+{
+    // The accessors hand out mutable pointers, which this only reads.
+    auto& profile = const_cast<HdrSettings&>(settings);
+    const auto& key = *kSceneKeys[setting];
+    if (const auto* number = SceneNumber(profile, key)) return *number;
+    if (const auto* flag = ProfileBooleanTarget(profile, key.field)) return *flag ? 1.0 : 0.0;
+    return static_cast<double>(profile.saturationMethod);
+}
+
+void SetSceneSettingValue(HdrSettings& settings, std::size_t setting, double value) noexcept
+{
+    const auto& key = *kSceneKeys[setting];
+    if (auto* number = SceneNumber(settings, key)) *number = value;
+    else if (auto* flag = ProfileBooleanTarget(settings, key.field)) *flag = value != 0.0;
+    else settings.saturationMethod = static_cast<SaturationMethod>(value);
+}
+
+const std::string& SceneSettingName(std::size_t setting)
+{
+    static const auto names = [] {
+        std::array<std::string, kSceneKeys.size()> list;
+        std::ranges::transform(kSceneKeys, list.begin(), [](const SettingKey* key) {
+            return std::string(key->section == "PerHue" ? "PerHue" : "").append(key->name);
+        });
+        return list;
+    }();
+    return names[setting];
+}
+
+SceneSettingRead ReadSceneSetting(std::size_t setting, bool sdr, std::string_view text)
+{
+    PluginConfiguration parsed{};
+    const auto applied = ApplySetting(parsed, SceneKey(setting, sdr), sdr, text);
+    if (!applied.accepted) return {};
+    return {SceneSettingValue(Profile(parsed, sdr), setting), applied.clamped};
+}
+
+std::string FormatSceneSetting(const SceneValue& value, bool sdr)
+{
+    PluginConfiguration values{};
+    SetSceneSettingValue(Profile(values, sdr), value.setting, value.value);
+    return FormatSetting(values, SceneKey(value.setting, sdr), sdr);
+}
+
 PluginConfiguration FallbackPluginConfiguration() noexcept
 {
     PluginConfiguration fallback{};
@@ -2134,7 +2255,12 @@ std::string RenderPluginConfiguration(const PluginConfiguration& stored, bool ev
     ini.SetUnicode(true);
     ini.SetSpaces(false);
     for (const auto pass : {RenderPass::hdr, RenderPass::sdr, RenderPass::debug})
+    {
         AddKeys(ini, values, everyKey ? nullptr : &defaults, pass);
+        if (pass == RenderPass::debug) continue;
+        for (const auto& [section, key, text] : SceneEntries(values.scenes, pass == RenderPass::sdr))
+            Require(ini.SetValue(section.c_str(), key.c_str(), text.c_str()));
+    }
     std::string text;
     Require(ini.Save(text, false));
     return text;

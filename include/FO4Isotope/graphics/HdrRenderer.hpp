@@ -2,6 +2,7 @@
 #pragma once
 
 #include "FO4Isotope/config/PluginConfiguration.hpp"
+#include "FO4Isotope/config/SceneSettings.hpp"
 #include "FO4Isotope/output/HdrActivationPolicy.hpp"
 #include "FO4Isotope/output/RenderPipelineContract.hpp"
 
@@ -221,6 +222,10 @@ enum class CharacterLightState : std::uint8_t
 };
 // For the menu.
 void SetCharacterLightState(CharacterLightState state) noexcept;
+// Where the player is, for the settings that scenes change, from one thread at a time.
+void PublishGameScene(GameScene scene) noexcept;
+// Whether the game layer can tell, for the menu.
+void SetGameSceneKnown(bool known) noexcept;
 [[nodiscard]] GraphicsObservationSnapshot ReadGraphicsObservation() noexcept;
 // Whether Windows reports HDR on any attached display, or null when one could not be
 // read. Startup asks before the game window exists, so no monitor is known yet.

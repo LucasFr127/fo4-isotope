@@ -12,6 +12,7 @@
 #include "../game/GameLights.hpp"
 #include "../game/NativeLutObserver.hpp"
 #include "../game/NativeUiResources.hpp"
+#include "../game/SceneObserver.hpp"
 #include "../game/ImageSpaceObserver.hpp"
 #include "../game/DirectCallPatch.hpp"
 
@@ -706,6 +707,8 @@ void InitializeObserverBoundaries(bool observerActive,
         fo4hdr::game::InitializeLightEffects(LutObservationRequested(diagnosticsConfiguration)));
     // The LUT pass scales it, once a frame.
     (void)ReportBoundary("character light", fo4hdr::game::InitializeCharacterLight(nativeLut));
+    // The LUT pass reads it, once a frame.
+    (void)ReportBoundary("scene observation", fo4hdr::game::InitializeSceneObserver(nativeLut));
     fo4hdr::EnableImageSpaceCopyCounts(
         diagnosticsConfiguration.valid && diagnosticsConfiguration.value.developerMode);
     (void)ReportBoundary("ImageSpace provenance",

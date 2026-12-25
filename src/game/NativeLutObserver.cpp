@@ -4,6 +4,7 @@
 #include "DirectCallPatch.hpp"
 #include "GameLights.hpp"
 #include "ImageSpaceObserver.hpp"
+#include "SceneObserver.hpp"
 #include "VtableSlot.hpp"
 #include "FO4Isotope/config/HdrSettings.hpp"
 #include "FO4Isotope/graphics/HdrRenderer.hpp"
@@ -190,6 +191,7 @@ void RenderHook(RE::ImageSpaceEffect* effect, RE::BSTriShape* geometry,
         if (fo4hdr::GetNativeLutObserverStatus() == fo4hdr::NativeLutObserverStatus::ready &&
             !Observe(effect, observation)) observation = {};
         fo4hdr::game::ApplyCharacterLight();
+        fo4hdr::game::ObserveScene();
         fo4hdr::NativeLutScope scope(observation);
         const PassScope pass(NativeImageSpacePass::lut);
         next(effect, geometry, parameters);

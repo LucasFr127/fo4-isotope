@@ -174,6 +174,19 @@ bool DrawCategoryHeading(const CategoryTitle& title, bool& expanded, std::size_t
     return drawn;
 }
 
+std::array<char, 256> ResetTooltip(const char* part, bool enabled) noexcept
+{
+    const auto* const followed = g_frame.followed.c_str();
+    std::array<char, 256> text{};
+    if (g_frame.followed.empty())
+        std::snprintf(text.data(), text.size(),
+            enabled ? "Restores this %s's settings to their defaults." : "This %s already uses its defaults.", part);
+    else
+        std::snprintf(text.data(), text.size(),
+            enabled ? "Sets this %s back to what %s uses." : "This %s already follows %s.", part, followed);
+    return text;
+}
+
 // The host's settings table puts each row's Reset at its right, inside the
 // table's outer cell padding, and each row's label as far in at its left.
 bool DrawCategoryReset(const char* key, bool enabled, std::string_view notice) noexcept
@@ -185,9 +198,8 @@ bool DrawCategoryReset(const char* key, bool enabled, std::string_view notice) n
     const auto right = start.x + ui::GetContentRegionAvail().x - style->cellPadding.x;
     // Every Reset button's id is "##reset"; the key keeps those on one panel apart.
     ui::PushID(key);
-    const auto pressed = DrawResetButton({right - ResetButtonWidth(), start.y}, enabled,
-        enabled ? "Restores this section's settings to their defaults." :
-                  "This section already uses its defaults.");
+    const auto pressed = DrawResetButton(
+        {right - ResetButtonWidth(), start.y}, enabled, ResetTooltip("section", enabled).data());
     ui::PopID();
     if (!notice.empty())
     {
@@ -416,6 +428,11 @@ dmui::SettingDescriptor& SettingsPageBuilder::Number(const FieldText& text,
     setting.isDirty = [field] { return field(*g_frame.draft) != field(*g_frame.session); };
     setting.onEdit = range.publish == Publish::whileDragging ? PublishWhileDragging : PublishOnRelease;
     reverts_.push_back([field] { field(*g_frame.draft) = field(*g_frame.session); });
+    built_.sceneRows.push_back({text.id, [field, scale, format = range.format](HdrSettings& settings) {
+        std::array<char, 32> value{};
+        std::snprintf(value.data(), value.size(), format, field(settings) * scale);
+        return std::string("uses ").append(value.data());
+    }, range.publish == Publish::whileDragging});
     return Add(std::move(setting));
 }
 
@@ -432,6 +449,9 @@ dmui::SettingDescriptor& SettingsPageBuilder::Toggle(const FieldText& text, Sett
     setting.isDirty = [field] { return field(*g_frame.draft) != field(*g_frame.session); };
     setting.onEdit = PublishOnRelease;
     reverts_.push_back([field] { field(*g_frame.draft) = field(*g_frame.session); });
+    built_.sceneRows.push_back({text.id, [field](HdrSettings& settings) {
+        return std::string(field(settings) ? "has this on" : "has this off");
+    }});
     return Add(std::move(setting));
 }
 

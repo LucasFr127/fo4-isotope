@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
+// The settings a scene can change, as the INI schema in PluginConfiguration.cpp orders them.
+#pragma once
+
+#include "FO4Isotope/config/SceneSettings.hpp"
+
+#include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <string>
+#include <string_view>
+
+namespace fo4hdr {
+
+// How a setting moves between day and night.
+enum class SceneFade : std::uint8_t
+{
+    even,
+    // Evenly in mired, as Temperature's slider moves.
+    mired,
+    // A tint's hue and strength fade together, as the color they make.
+    tint,
+    // Night leaves it alone: a switch would jump in the middle of dusk, and each step of the grain's size or
+    // color would rebuild its texture.
+    fixed
+};
+
+[[nodiscard]] std::size_t SceneSettingCount() noexcept;
+[[nodiscard]] SceneFade SceneSettingFade(std::size_t setting) noexcept;
+[[nodiscard]] double SceneSettingValue(const HdrSettings& settings, std::size_t setting) noexcept;
+void SetSceneSettingValue(HdrSettings& settings, std::size_t setting, double value) noexcept;
+
+// Its key in a scene's section, where Per Hue's own names would say too little.
+[[nodiscard]] const std::string& SceneSettingName(std::size_t setting);
+
+// A key's text as one profile reads it.
+struct SceneSettingRead
+{
+    // None for text that is no value.
+    std::optional<double> value;
+    // It was past the range's end.
+    bool clamped{};
+};
+[[nodiscard]] SceneSettingRead ReadSceneSetting(std::size_t setting, bool sdr, std::string_view text);
+[[nodiscard]] std::string FormatSceneSetting(const SceneValue& value, bool sdr);
+
+}  // namespace fo4hdr

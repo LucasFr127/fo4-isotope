@@ -35,6 +35,11 @@ struct SettingsFrame
     bool* commitRequested{};
     // Problems that affect every page; each page's Status group shows them.
     std::array<StatusMessage, 2> problems{};
+    // The level that the scene on a color page follows, by name; empty on Everywhere.
+    std::string followed{};
+    // On Everywhere, the settings of the scene the player is in, and its name; null where none changes any.
+    HdrSettings* shown{};
+    std::string shownName{};
 };
 
 // Valid only while the menu draws one of its pages.
@@ -105,6 +110,16 @@ struct GroupTable
     std::function<void()> draw;
 };
 
+// A row whose setting a scene can change.
+struct SceneRow
+{
+    std::string id;
+    // What these settings do there, such as "uses -40", after a scene's name.
+    std::function<std::string(HdrSettings&)> text;
+    // Night can change it: a number that is cheap to change in small steps.
+    bool fades{};
+};
+
 // One page as its builder made it: the part the host draws, how Revert restores
 // it, its groups' tables and notices, when its Reset all takes a press, always
 // while empty, and the groups it draws as subsections on the previous group's panel.
@@ -116,6 +131,7 @@ struct BuiltSettingsPage
     std::vector<GroupNotice> notices;
     std::function<bool()> resetEnabled;
     std::vector<std::string> joinedGroups;
+    std::vector<SceneRow> sceneRows;
 };
 
 // The notice a page's group shows now; empty while it has none.
@@ -203,6 +219,9 @@ private:
 // themselves: its width, and drawing it at origin; true when pressed.
 [[nodiscard]] float ResetButtonWidth() noexcept;
 [[nodiscard]] bool DrawResetButton(dmui::ui::Vec2 origin, bool enabled, const char* tooltip) noexcept;
+// Its tooltip for a part of a page, such as a section or row: back to the defaults, or on a scene's page to what
+// the scene follows.
+[[nodiscard]] std::array<char, 256> ResetTooltip(const char* part, bool enabled) noexcept;
 // What a category's heading names: its key, title and icon.
 struct CategoryTitle
 {
@@ -282,6 +301,10 @@ dmui::SettingDescriptor& SettingsPageBuilder::Choice(const FieldText& text,
         const auto& frame = CurrentSettingsFrame();
         field(*frame.draft) = field(*frame.session);
     });
+    built_.sceneRows.push_back({text.id, [field, entries](HdrSettings& settings) {
+        const auto found = std::ranges::find(entries, field(settings), &ChoiceEntry<Option>::value);
+        return std::string("uses ").append(found == entries.end() ? "" : found->label);
+    }});
     return Add(std::move(setting));
 }
 

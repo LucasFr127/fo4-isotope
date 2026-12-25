@@ -129,6 +129,9 @@ struct SettingsMenuView
     StatusMessage lightEffectsStatus{};
     // The same for Character Light.
     StatusMessage characterLightStatus{};
+    // Where the player is, on Present's thread, and why Isotope cannot tell; no text while it can.
+    const GameScene* gameScene{};
+    StatusMessage gameSceneStatus{};
     const char* armorEncodedStatus{"Off"};
     const char* rendererFailure{"none"};
     std::uint64_t resourceGeneration{}, frame{}, settingsGeneration{}, desiredSettingsGeneration{}, lutRequestGeneration{};
@@ -171,6 +174,9 @@ void ConnectSettingsMenuRenderer(const SettingsMenuRenderer& renderer) noexcept;
 // Safe from any thread.
 [[nodiscard]] const char* SettingsMenuHostUnavailableReason() noexcept;
 [[nodiscard]] const HdrSettings& ReadSettingsDraft() noexcept;
+// What scenes change in both profiles, and the scene the color pages edit, which the picture then shows.
+[[nodiscard]] const SceneSettings& ReadSceneSettings() noexcept;
+[[nodiscard]] SceneSelection EditedScene() noexcept;
 // The menu's HdrEnabled, HostedPresentation, RenderPrecision and Dithering; only
 // Dithering applies before the next start.
 [[nodiscard]] const HdrInterfaceSettings& ReadInterfaceSettingsDraft() noexcept;

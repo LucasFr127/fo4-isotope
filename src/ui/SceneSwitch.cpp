@@ -1,0 +1,383 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+#include "SceneSwitch.hpp"
+#include "SettingsPages.hpp"
+
+#include <algorithm>
+#include <array>
+#include <format>
+#include <iterator>
+#include <memory>
+#include <optional>
+#include <span>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace fo4hdr {
+namespace {
+
+constexpr std::array<std::pair<SceneLevel, const char*>, 3> kLevelNames{{{SceneLevel::everywhere, "Everywhere"},
+    {SceneLevel::night, "Night"}, {SceneLevel::interior, "Interior"}}};
+constexpr auto kRemovePopup = "##remove-place";
+
+[[nodiscard]] bool Selected(const SceneSettings& scenes, const SceneSelection& selection) noexcept
+{
+    return selection.level == SceneLevel::place && selection.place < scenes.places.size();
+}
+
+// A selected level's own values, or null for Everywhere, which has none.
+[[nodiscard]] auto* OwnValues(auto& scenes, const SceneSelection& selection, bool sdr) noexcept
+{
+    if (selection.level == SceneLevel::night) return &scenes.night.Of(sdr);
+    if (selection.level == SceneLevel::interior) return &scenes.interior.Of(sdr);
+    return Selected(scenes, selection) ? &scenes.places[selection.place].values.Of(sdr) : nullptr;
+}
+
+[[nodiscard]] std::string PlaceName(std::string_view name)
+{
+    std::string text{name.empty() ? "Unnamed place" : name};
+    // A line break would end the name's line in the INI.
+    std::ranges::replace_if(text, [](unsigned char letter) { return letter < ' '; }, ' ');
+    return text;
+}
+
+[[nodiscard]] std::string SettingsText(std::size_t count)
+{
+    return std::format("{} {}", count, count == 1 ? "setting" : "settings");
+}
+
+// With its place, as many rooms are only called Warehouse or Basement.
+[[nodiscard]] std::string RoomName(const GameScene& game)
+{
+    const auto room = PlaceName(game.roomName);
+    if (game.placeName.empty()) return room;
+    return room == game.placeName ? room + ", one room" : room + ", " + game.placeName;
+}
+
+[[nodiscard]] SceneSelection AddPlace(SceneSettings& scenes, ScenePlace place)
+{
+    if (const auto known = FindScenePlace(scenes, place.record)) return {SceneLevel::place, *known};
+    scenes.places.push_back(std::move(place));
+    return {SceneLevel::place, scenes.places.size() - 1};
+}
+
+[[nodiscard]] std::string WhereText(const GameScene& game)
+{
+    if (game.room.Known())
+        return game.placeName.empty() || game.placeName == game.roomName ?
+            std::format("You are in {}.", PlaceName(game.roomName)) :
+            std::format("You are in {}, {}.", PlaceName(game.roomName), game.placeName);
+    if (game.interior) return "You are in an interior.";
+    if (game.night <= 0.0) return "It is day.";
+    return game.night >= 1.0 ? "It is night." : std::format("It is {:.0f}% night.", game.night * 100.0);
+}
+
+[[nodiscard]] bool DrawChoice(const char* label, bool chosen)
+{
+    namespace ui = dmui::ui;
+    if (chosen)
+        for (const auto part : {ui::Color::kButton, ui::Color::kButtonHovered})
+            ui::PushStyleColor(part, ui::GetColorU32(&DMUI_ThemeColors::accentMuted, 1.0F));
+    const bool pressed = ui::Button(label);
+    if (chosen) ui::PopStyleColor(2);
+    return pressed;
+}
+
+struct PlaceChoice
+{
+    const std::string& label;
+    const GameRecord& record;
+    SceneAction action;
+};
+
+// Offers to add the room or place the player is in, unless it is there already or the list is full.
+void DrawAddition(const SceneSwitchView& view, const PlaceChoice& choice, SceneCommand& command)
+{
+    namespace ui = dmui::ui;
+    if (!choice.record.Known()) return;
+    if (ui::Selectable(choice.label.c_str(), false,
+            OffersPlace(view.scenes, choice.record) ? ui::SelectableFlags::kNone : ui::SelectableFlags::kDisabled))
+        command.action = choice.action;
+}
+
+void DrawPlaceList(const SceneSwitchView& view, SceneCommand& command)
+{
+    namespace ui = dmui::ui;
+    const auto here = SelectionOf(FindActiveScene(view.scenes, view.game));
+    for (std::size_t index = 0; index < view.scenes.places.size(); ++index)
+    {
+        const SceneSelection place{SceneLevel::place, index};
+        const auto label = SceneName(view.scenes, place) + (place == here ? " (you are here)" : "");
+        ui::PushID(static_cast<std::int32_t>(index));
+        if (ui::Selectable(label.c_str(), place == view.selection)) command = {SceneAction::select, place};
+        ui::PopID();
+    }
+    if (!view.scenes.places.empty()) ui::Separator();
+    const auto room = std::format("Add only {}", PlaceName(view.game.roomName));
+    const auto place = std::format("Add all rooms of {}", PlaceName(view.game.placeName));
+    DrawAddition(view, {room, view.game.room, SceneAction::addRoom}, command);
+    DrawAddition(view, {place, view.game.place, SceneAction::addPlace}, command);
+    if (!view.game.room.Known())
+        (void)ui::Selectable("Go into an interior to add it.", false, ui::SelectableFlags::kDisabled);
+}
+
+void DrawPlaces(const SceneSwitchView& view, SceneCommand& command)
+{
+    namespace ui = dmui::ui;
+    const bool chosen = view.selection.level == SceneLevel::place;
+    const auto shown = chosen ? SceneName(view.scenes, view.selection) : std::string{"Places"};
+    if (chosen)
+        for (const auto part : {ui::Color::kFrameBg, ui::Color::kFrameBgHovered})
+            ui::PushStyleColor(part, ui::GetColorU32(&DMUI_ThemeColors::accentMuted, 1.0F));
+    ui::SetNextItemWidth(std::min(ui::GetFontSize() * 16.0F, ui::GetContentRegionAvail().x));
+    const bool open = ui::BeginCombo("##places", shown.c_str());
+    if (chosen) ui::PopStyleColor(2);
+    if (!open) return;
+    DrawPlaceList(view, command);
+    ui::EndCombo();
+}
+
+// Removing a place loses its settings, so one that has any asks first.
+void DrawRemoval(const SceneSwitchView& view, SceneCommand& command)
+{
+    namespace ui = dmui::ui;
+    if (!Selected(view.scenes, view.selection)) return;
+    const auto& values = view.scenes.places[view.selection.place].values;
+    const auto count = values.hdr.size() + values.sdr.size();
+    ui::SameLine();
+    if (ui::Button("Remove"))
+    {
+        if (count == 0) command.action = SceneAction::remove;
+        else ui::OpenPopup(kRemovePopup);
+    }
+    const ui::PopupScope popup{kRemovePopup};
+    if (!popup) return;
+    ui::TextUnformatted(std::format("Removes {} and the {} it changes in HDR and SDR.",
+        SceneName(view.scenes, view.selection), SettingsText(count)).c_str());
+    if (!ui::Button("Remove##confirmed")) return;
+    command.action = SceneAction::remove;
+    ui::CloseCurrentPopup();
+}
+
+[[nodiscard]] dmui::SettingDescriptor* FindRow(BuiltSettingsPage& built, std::string_view id)
+{
+    for (auto& group : built.page.groups)
+    {
+        const auto found = std::ranges::find(group.settings, id, &dmui::SettingDescriptor::id);
+        if (found != group.settings.end()) return &*found;
+    }
+    return nullptr;
+}
+
+// What the page's rows are compared with: on a scene's page what the scene follows, on Everywhere the scene the
+// player is in, or null where none changes anything.
+struct OtherScene
+{
+    const std::string& name;
+    HdrSettings* settings;
+};
+
+[[nodiscard]] OtherScene ComparedScene(HdrSettings& above) noexcept
+{
+    auto& frame = CurrentSettingsFrame();
+    if (!frame.followed.empty()) return {frame.followed, &above};
+    return {frame.shownName, frame.shown};
+}
+
+[[nodiscard]] bool Differs(const SceneRow& row, HdrSettings& other)
+{
+    return row.text(other) != row.text(*CurrentSettingsFrame().draft);
+}
+
+[[nodiscard]] std::optional<dmui::FieldFeedback> SceneNote(const SceneRow& row, HdrSettings& above)
+{
+    const auto other = ComparedScene(above);
+    if (other.settings == nullptr || !Differs(row, *other.settings)) return std::nullopt;
+    return dmui::FieldFeedback{
+        dmui::FieldFeedbackSeverity::kInfo, std::format("{} {}.", other.name, row.text(*other.settings))};
+}
+
+// A row's own message comes before the note.
+void AddRowNote(dmui::SettingDescriptor& setting, const SceneRow& row, const std::shared_ptr<HdrSettings>& above)
+{
+    setting.resolveFeedback = [own = std::move(setting.resolveFeedback), row, above] {
+        auto feedback = own ? own() : std::nullopt;
+        return feedback ? feedback : SceneNote(row, *above);
+    };
+}
+
+// A table's cells have no room for notes, so its group counts them.
+[[nodiscard]] std::string TableNote(const std::vector<SceneRow>& cells, HdrSettings& above)
+{
+    const auto other = ComparedScene(above);
+    if (other.settings == nullptr) return {};
+    const auto count =
+        std::ranges::count_if(cells, [&](const SceneRow& cell) { return Differs(cell, *other.settings); });
+    if (count == 0) return {};
+    return std::format("{} {} in {}", count, count == 1 ? "value is different" : "values are different", other.name);
+}
+
+void AddTableNotes(BuiltSettingsPage& built, const std::shared_ptr<HdrSettings>& above)
+{
+    for (const auto& table : built.tables)
+    {
+        const auto group = std::ranges::find(built.page.groups, table.group, &dmui::SettingGroup::id);
+        if (group == built.page.groups.end()) continue;
+        std::vector<SceneRow> cells;
+        for (const auto& cell : std::span{group->settings}.first(table.cells))
+            std::ranges::copy_if(built.sceneRows, std::back_inserter(cells),
+                [&cell](const SceneRow& row) { return row.id == cell.id; });
+        built.notices.push_back({table.group, [cells, above] { return TableNote(cells, *above); }});
+    }
+}
+
+}  // namespace
+
+ScenePage OpenScenePage(const HdrSettingsProfiles& draft, const SceneSettings& session,
+    const SceneSelection& selection, bool sdr)
+{
+    const auto& everyday = sdr ? draft.sdr : draft.hdr;
+    const auto shown = [&](const SceneSettings& scenes, const ActiveScene& scene) {
+        return SettingsInScene(everyday, scenes, scene, sdr);
+    };
+    // Places added or removed since then move the others in the list.
+    auto earlier = selection;
+    if (Selected(draft.scenes, selection))
+        earlier.place = FindScenePlace(session, draft.scenes.places[selection.place].record)
+                            .value_or(session.places.size());
+    const auto* const own = OwnValues(session, earlier, sdr);
+    auto reverted = draft.scenes;
+    if (auto* const values = OwnValues(reverted, selection, sdr)) *values = own ? *own : SceneValueList{};
+    const auto scene = SceneOf(draft.scenes, selection);
+    return {.selection = selection, .sdr = sdr, .draft = shown(draft.scenes, scene), .session = shown(reverted, scene),
+        .sessionValues = own ? *own : SceneValueList{},
+        .above = shown(draft.scenes, SceneAbove(draft.scenes, selection))};
+}
+
+void KeepScenePage(SceneSettings& scenes, const ScenePage& opened, const HdrSettings& drawn)
+{
+    auto* const values = OwnValues(scenes, opened.selection, opened.sdr);
+    if (values == nullptr || drawn == opened.draft) return;
+    KeepSceneEdit(*values, {opened.draft, drawn, opened.above, opened.sessionValues});
+}
+
+std::size_t ChangedValueCount(const HdrSettingsProfiles& profiles, const SceneSelection& selection, bool sdr) noexcept
+{
+    const auto& scenes = profiles.scenes;
+    const auto* const values = OwnValues(scenes, selection, sdr);
+    if (values == nullptr) return 0;
+    return DifferingValueCount(
+        *values, SettingsInScene(sdr ? profiles.sdr : profiles.hdr, scenes, SceneAbove(scenes, selection), sdr));
+}
+
+SceneSelection SelectionAbove(const SceneSettings& scenes, const SceneSelection& selection) noexcept
+{
+    if (selection.level != SceneLevel::place) return {};
+    const auto above = SceneAbove(scenes, selection);
+    return above.place ? SceneSelection{SceneLevel::place, *above.place} : SceneSelection{SceneLevel::interior};
+}
+
+SceneSelection SelectionOf(const ActiveScene& scene) noexcept
+{
+    if (scene.room || scene.place) return {SceneLevel::place, scene.room ? *scene.room : *scene.place};
+    if (scene.interior) return {SceneLevel::interior};
+    return {scene.night > 0.0 ? SceneLevel::night : SceneLevel::everywhere};
+}
+
+std::string SceneName(const SceneSettings& scenes, const SceneSelection& selection)
+{
+    if (Selected(scenes, selection)) return PlaceName(scenes.places[selection.place].name);
+    const auto found = std::ranges::find(kLevelNames, selection.level, &std::pair<SceneLevel, const char*>::first);
+    return found == kLevelNames.end() ? std::string{} : found->second;
+}
+
+bool KeepsScene(const dmui::PageActivity& activity, std::span<const DMUI_PageHandle> colorPages) noexcept
+{
+    return activity.kind == dmui::PageActivityKind::kChanged && std::ranges::contains(colorPages, activity.activePage);
+}
+
+bool OffersPlace(const SceneSettings& scenes, const GameRecord& record) noexcept
+{
+    if (!record.Known() || scenes.places.size() >= kMaximumScenePlaces) return false;
+    return !FindScenePlace(scenes, record);
+}
+
+SceneSelection RunSceneCommand(
+    SceneSettings& scenes, const SceneSelection& current, const SceneCommand& command, const GameScene& game)
+{
+    switch (command.action)
+    {
+    case SceneAction::select: return command.selection;
+    case SceneAction::addRoom:
+        return AddPlace(scenes, {.record = game.room, .within = game.place, .name = RoomName(game)});
+    case SceneAction::addPlace: return AddPlace(scenes, {.record = game.place, .name = PlaceName(game.placeName)});
+    case SceneAction::remove:
+        if (Selected(scenes, current))
+            scenes.places.erase(scenes.places.begin() + static_cast<std::ptrdiff_t>(current.place));
+        return {};
+    default: return current;
+    }
+}
+
+std::string SceneSwitchText(const SceneSwitchView& view)
+{
+    if (view.status.text != nullptr) return std::string{"Warning: "}.append(view.status.text);
+    if (view.selection.level == SceneLevel::everywhere) return WhereText(view.game);
+    const auto elsewhere = view.changed - std::min(view.changedHere, view.changed);
+    return std::format("You are changing only {}: {} here, {} on other pages.{}",
+        SceneName(view.scenes, view.selection), SettingsText(view.changedHere), elsewhere,
+        view.holdsRows ? " Gray settings cannot fade, so they stay the same at night." : "");
+}
+
+SceneCommand DrawSceneSwitch(dmui::Client& client, const SceneSwitchView& view)
+{
+    namespace ui = dmui::ui;
+    SceneCommand command{};
+    const ui::PanelScope panel{"scene-switch"};
+    if (!panel) return command;
+    for (const auto& [level, name] : kLevelNames)
+    {
+        if (DrawChoice(name, view.selection.level == level)) command = {SceneAction::select, {level}};
+        ui::SameLine();
+    }
+    DrawPlaces(view, command);
+    DrawRemoval(view, command);
+    const auto calm = view.selection.level == SceneLevel::everywhere ? dmui::TextTone::kMuted : dmui::TextTone::kInfo;
+    (void)dmui::DrawStyledText(client, SceneSwitchText(view).c_str(),
+        {.tone = view.status.text != nullptr ? dmui::TextTone::kWarning : calm, .wrapped = true});
+    return command;
+}
+
+void AddSceneNotes(BuiltSettingsPage& built, const HdrSettings& above)
+{
+    const auto followed = std::make_shared<HdrSettings>(above);
+    for (const auto& row : built.sceneRows)
+        if (auto* const setting = FindRow(built, row.id)) AddRowNote(*setting, row, followed);
+    AddTableNotes(built, followed);
+}
+
+bool HoldRowsAtNight(BuiltSettingsPage& built)
+{
+    bool holds = false;
+    for (const auto& row : built.sceneRows)
+    {
+        auto* const setting = row.fades ? nullptr : FindRow(built, row.id);
+        if (setting == nullptr) continue;
+        setting->isEnabled = [] { return false; };
+        holds = true;
+    }
+    return holds;
+}
+
+std::size_t ChangedSettingCount(const BuiltSettingsPage& built)
+{
+    std::size_t count = 0;
+    for (const auto& group : built.page.groups)
+        count += static_cast<std::size_t>(std::ranges::count_if(group.settings, [&built](const auto& setting) {
+            return std::ranges::contains(built.sceneRows, setting.id, &SceneRow::id) && setting.isModified();
+        }));
+    return count;
+}
+
+}  // namespace fo4hdr

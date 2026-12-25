@@ -24,6 +24,7 @@
 #include "../GameLightGains.hpp"
 #include "../GraphicsDiagnostics.hpp"
 #include "../LutProfileBindings.hpp"
+#include "../SceneState.hpp"
 #include "../DisplayDiscovery.hpp"
 #include "../resources/ArmorCompositionResources.hpp"
 #include "../resources/DeveloperExposureResources.hpp"
@@ -161,6 +162,8 @@ SettingsMenuView UiSettingsSnapshot() noexcept
     result.sceneLightStatus = g_sceneLightStatus;
     result.lightEffectsStatus = LightEffectsStatus();
     result.characterLightStatus = CharacterLightStatus();
+    result.gameScene = &ReadGameScene();
+    result.gameSceneStatus = GameSceneStatus();
     result.armorEncodedStatus = g_armor.armorEncodedStatus;
     result.rendererFailure = GraphicsObservationFailureName(static_cast<GraphicsObservationFailure>(g_evidence.failure.load()));
     result.resourceGeneration = g_evidence.resourceGeneration.load();
@@ -186,7 +189,7 @@ bool SettingsDraftApplied(const HdrSettings& draft) noexcept
     if (!HdrOperatorActive() && !g_sdrModeActive.load(std::memory_order_acquire))
         return true;
     // On Auto the display's peak renders. No INI stores it, so saving never waits for it.
-    auto held = draft;
+    auto held = SettingsInActiveScene(draft);
     if (draft.displayPeakAuto) held.displayPeakNits = g_activeSettings.displayPeakNits;
     LimitWhiteLevelsToPeak(held, held.displayPeakNits);
     return !g_lutPending && SettingsHoldDraft(g_activeSettings, held);

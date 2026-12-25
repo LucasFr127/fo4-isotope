@@ -40,8 +40,10 @@ bool RequiresOperatorLut(std::uint32_t mode) noexcept;
 void ObserveQualifiedSettingsDrawThread() noexcept;
 bool HdrPathRequested() noexcept;
 void InitializeLiveSettings(const PluginConfiguration&) noexcept;
-// A draft as the window's display shows it: on Auto at the peak that display reports, with
-// both white levels at or under the peak.
+// Everyday settings with those of the scene the active settings hold.
+[[nodiscard]] HdrSettings SettingsInActiveScene(const HdrSettings& everyday) noexcept;
+// A draft as the window's display shows it: in the active scene, on Auto at the peak that display
+// reports, and with both white levels at or under the peak.
 [[nodiscard]] HdrSettings RenderedSettings(HdrSettings draft) noexcept;
 // Latches SDR mode and selects the live profile it renders.
 void SetSdrModeActive(bool active) noexcept;

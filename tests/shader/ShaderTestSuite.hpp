@@ -167,6 +167,8 @@ void VerifySharedSdrFrame(Device& device);
 void VerifyUiBackdrop(Device& device);
 void VerifySkyDomeContext(Device& device);
 void VerifyAutoPeak(Device& device);
+// The settings of night, interiors and places in the renderer (SceneCommitTests.cpp).
+void VerifySceneCommits(Device& device);
 void VerifyArmorWithoutTypedUav(Device& device);
 
 void VerifyUiRelativeTemporalTransport(TestedToneMapper toneMapper);

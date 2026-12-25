@@ -9,6 +9,7 @@
 #include <cstdio>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace fo4hdr {
@@ -211,14 +212,14 @@ void AddImageControls(SettingsPageBuilder& page, const std::array<ImageControl, 
     for (const auto& control : controls) (void)AddImageControl(page, control);
 }
 
-// The key of the light both sliders match, empty for none.
-[[nodiscard]] std::string MatchingLightSource()
+// The light the two sliders are at. Its key is the one of kLightSources that both match, or empty.
+[[nodiscard]] LightSource LightInUse(const HdrSettings& settings)
 {
-    const auto& draft = Draft();
-    const auto found = std::ranges::find_if(kLightSources, [&draft](const LightSource& light) {
-        return light.temperatureKelvin == draft.lightTemperatureKelvin && light.tint == draft.lightTint;
+    const LightSource custom{"", "", settings.lightTemperatureKelvin, settings.lightTint};
+    const auto found = std::ranges::find_if(kLightSources, [&custom](const LightSource& light) {
+        return light.temperatureKelvin == custom.temperatureKelvin && light.tint == custom.tint;
     });
-    return found == kLightSources.end() ? std::string{} : std::string{found->key};
+    return found == kLightSources.end() ? custom : *found;
 }
 
 // Light Source stores nothing: a choice sets the two sliders, and Revert restores them
@@ -227,20 +228,25 @@ void AddLightSource(SettingsPageBuilder& page)
 {
     dmui::ChoiceSettingControl control{.options = {}, .unmatchedLabel = "Custom"};
     for (const auto& light : kLightSources) control.options.push_back({light.key, light.label});
-    const std::string daylight{"daylight"};
+    // On a scene's page its Reset returns to the light of the level above, which may have no key of its own.
+    auto reset = LightInUse(page.Defaults());
+    if (std::string_view{reset.key}.empty()) reset.key = "followed";
+    const auto key = [reset] {
+        const auto light = LightInUse(Draft());
+        const bool atReset = light.temperatureKelvin == reset.temperatureKelvin && light.tint == reset.tint;
+        return std::string{atReset ? reset.key : light.key};
+    };
     dmui::SettingDescriptor setting{.id = "light-source", .label = "Light Source",
         .description = "Sets Light Temperature and Light Tint for a common light.",
-        .control = std::move(control), .defaultValue = daylight};
-    setting.binding = dmui::BindSetting(MatchingLightSource, [](std::string selected) {
-        const auto light = std::ranges::find(kLightSources, selected, &LightSource::key);
-        if (light != kLightSources.end())
-        {
-            Draft().lightTemperatureKelvin = light->temperatureKelvin;
-            Draft().lightTint = light->tint;
-        }
-        return MatchingLightSource();
+        .control = std::move(control), .defaultValue = std::string{reset.key}};
+    setting.binding = dmui::BindSetting(key, [key, reset](std::string selected) {
+        const auto found = std::ranges::find(kLightSources, selected, &LightSource::key);
+        const auto& light = found == kLightSources.end() ? reset : *found;
+        Draft().lightTemperatureKelvin = light.temperatureKelvin;
+        Draft().lightTint = light.tint;
+        return key();
     });
-    setting.isModified = [daylight] { return MatchingLightSource() != daylight; };
+    setting.isModified = [key, reset] { return key() != reset.key; };
     setting.isDirty = [] {
         const auto& frame = CurrentSettingsFrame();
         return frame.draft->lightTemperatureKelvin != frame.session->lightTemperatureKelvin ||
@@ -472,9 +478,7 @@ template <class Row, std::size_t Rows, std::size_t Columns>
     }
     (void)ui::TableNextColumn();
     const auto enabled = row != defaults;
-    if (DrawResetButton(ui::GetCursorScreenPos(), enabled,
-            enabled ? "Restores this row's settings to their defaults." :
-                      "This row already uses its defaults."))
+    if (DrawResetButton(ui::GetCursorScreenPos(), enabled, ResetTooltip("row", enabled).data()))
     {
         row = defaults;
         changed = true;

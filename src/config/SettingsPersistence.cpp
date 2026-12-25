@@ -244,6 +244,7 @@ std::string RewriteHdrSettingsIni(
     auto& stored = parsed.stored;
     static_cast<HdrSettings&>(stored) = settings.hdr;
     stored.sdrSettings = settings.sdr;
+    stored.scenes = settings.scenes;
     stored.enabled = interfaceSettings.hdrEnabled;
     stored.hostedPresentation = interfaceSettings.hostedPresentation;
     stored.renderPrecision = interfaceSettings.renderPrecision;
