@@ -162,7 +162,7 @@ inline constexpr std::string_view kF4seRuntimeFile = "f4se_1_10_163.dll";
 inline constexpr std::string_view kF4seRuntimeSha256 = "cd3a371db1542fe5d25ed1d6751f88396800110fd90669b4b2a5ca8fef45bcfd";
 inline constexpr std::string_view kAddressLibraryFile = "version-1-10-163-0.bin";
 inline constexpr std::string_view kAddressLibrarySha256 = "d849ae8989c54a2ceebbc587c2a77f62a44f74d0c42a42e0bed30d65118d3395";
-inline constexpr std::string_view kManifestSha256 = "c0633cd24699c5552ba23644e4fc612e6bb0678b16cf373b1888c6e7f9aef9b8";
+inline constexpr std::string_view kManifestSha256 = "9819ee466004d1ab9142919dd7ed3729c925476110365fe205f453961b1d9612";
 inline constexpr std::string_view kCommonLibCommit = "2ac026b6b31a6ef517641be081b2a7b6b585a125";
 inline constexpr bool kHasNativeSceneComposite = true;
 inline constexpr std::array<std::uint32_t, 4> kNativeSceneCompositeDxbcHash{{
@@ -174,10 +174,18 @@ inline constexpr std::array<std::uint32_t, 4> kLateGameUiCompositeDxbcHash{{
 inline constexpr std::array<std::uint32_t, 4> kLateGameUiBackdropDxbcHash{{
     0xb939134cu, 0xc0f28bacu, 0x1a7e28c1u, 0xf4aff2feu
 }};
-inline constexpr std::array<std::array<std::uint32_t, 4>, 3> kManifestShaderDxbcHashes{{
+inline constexpr std::array<std::array<std::uint32_t, 4>, 11> kManifestShaderDxbcHashes{{
     {0xb39dc005u, 0x01e7f95fu, 0x6fba6f61u, 0xfe55cacdu},
     {0x73d28144u, 0x43694ef2u, 0xba5db88cu, 0x614aa927u},
-    {0x611c54f4u, 0x5f8750c4u, 0x3a1503cau, 0x2ba89e02u}
+    {0x611c54f4u, 0x5f8750c4u, 0x3a1503cau, 0x2ba89e02u},
+    {0xa8c2404fu, 0xf326b2e3u, 0x48e4523fu, 0x1791e9e3u},
+    {0xf4cec4fdu, 0x824c6002u, 0xd00c1c0au, 0xfb897e81u},
+    {0x44fa6163u, 0xde78df7bu, 0x7f0c0211u, 0x5fa02ddau},
+    {0xbfa8841eu, 0x8c895819u, 0x50783dedu, 0x27f15cafu},
+    {0x8aa615dau, 0x7a0ced3fu, 0xa94dd262u, 0xf231d6cdu},
+    {0x7578810bu, 0x98eb2203u, 0x22269f5bu, 0x25371d42u},
+    {0x885302d9u, 0x3c3770c4u, 0xb771664du, 0x24a6bf8bu},
+    {0xfb9ed39cu, 0xa7f48697u, 0xd7a01032u, 0xa5b78440u}
 }};
 inline constexpr std::array<std::array<std::uint32_t, 4>, 2> kNeonTubeShaderDxbcHashes{{
     {0x7971347cu, 0x2def41d5u, 0xe83733c6u, 0x780b8aa0u},

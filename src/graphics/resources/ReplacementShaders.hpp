@@ -36,6 +36,15 @@ struct ReplacementShaderSet
     Microsoft::WRL::ComPtr<ID3D11PixelShader> skyDome;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> skyDomeTextured;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> bloomBright;
+    // HDR's and hosted HDR's averages of the picture before the LUT.
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> sceneDownsample;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> sceneBlur3;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> sceneBlur5;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> sceneBlur7;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> sceneBlur9;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> sceneBlur11;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> sceneBlur13;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> sceneBlur15;
     // SDR-mode set; it holds no HDR programs, and only a selected operator
     // needs the table and sampler below.
     Microsoft::WRL::ComPtr<ID3D11PixelShader> toneMapASdr;
@@ -78,7 +87,7 @@ bool ReplacementSetMatchesConfiguration() noexcept;
 ID3D11PixelShader* FindReplacement(RenoDxShaderPass) noexcept;
 // Null for a neutral pass, so its original shader draws.
 ID3D11PixelShader* FindSdrReplacement(RenoDxShaderPass) noexcept;
-// Tone-map family and LUT only, in gameplay, while the host still reports HDR.
+// The passes DecideHostedDraw replaces, in gameplay, while the host still reports HDR.
 ID3D11PixelShader* FindHostedReplacement(RenoDxShaderPass) noexcept;
 // Production HDR in gameplay, on a display that still shows it.
 [[nodiscard]] bool HdrReplacementsReady() noexcept;

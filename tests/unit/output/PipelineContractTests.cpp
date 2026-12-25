@@ -157,7 +157,33 @@ void TestSceneReplacementAllowed()
         FO4HDR_CHECK(SceneReplacementAllowed(pass, empty));
 }
 
-// Hosted HDR replaces the tone map and the LUT that follows it, and nothing else.
+// The averages of the game's blurs hold scene light only between a tone map and its LUT.
+void TestSceneAwaitsLut()
+{
+    using enum RenoDxShaderPass;
+    PipelineHeartbeat heartbeat;
+    heartbeat.Reset(3);
+    heartbeat.BeginFrame(3, 5);
+    FO4HDR_CHECK(!SceneAwaitsLut(heartbeat.Evaluate(3, 5)));
+    heartbeat.Observe(toneMapNewB);
+    FO4HDR_CHECK(SceneAwaitsLut(heartbeat.Evaluate(3, 5)));
+    FO4HDR_CHECK(!SceneAwaitsLut(heartbeat.Evaluate(3, 6)));
+    FO4HDR_CHECK(!SceneAwaitsLut(heartbeat.Evaluate(4, 5)));
+    heartbeat.Observe(lut);
+    FO4HDR_CHECK(!SceneAwaitsLut(heartbeat.Evaluate(3, 5)));
+    // A second picture in the frame, such as the hidden one of a save, has its own pair.
+    heartbeat.Observe(toneMapNewA);
+    FO4HDR_CHECK(SceneAwaitsLut(heartbeat.Evaluate(3, 5)));
+    heartbeat.Observe(lut);
+    FO4HDR_CHECK(!SceneAwaitsLut(heartbeat.Evaluate(3, 5)));
+    for (const auto pass : {sceneDownsample, sceneBlur3, sceneBlur5, sceneBlur7, sceneBlur9, sceneBlur11,
+             sceneBlur13, sceneBlur15})
+        FO4HDR_CHECK(IsSceneAverage(pass));
+    for (const auto pass : {toneMapA, lut, gameDof, vignette, skyDome, bloomBright})
+        FO4HDR_CHECK(!IsSceneAverage(pass));
+}
+
+// Hosted HDR replaces the tone map, the LUT that follows it and the averages between them.
 void TestHostedDrawDecision()
 {
     using enum RenoDxShaderPass;
@@ -186,9 +212,9 @@ void TestHostedDrawDecision()
     FO4HDR_CHECK(DecideHostedDraw(lut, Target::workingR11g11b10, toneMapped) ==
         Action::replaceContained);
     FO4HDR_CHECK(DecideHostedDraw(lut, Target::other, toneMapped) == Action::replaceContained);
-    // The sky and bloom's bright pass keep the game's format and range, before the tone map and whatever
-    // their target.
-    for (const auto pass : {skyDome, skyDomeTextured, bloomBright})
+    // The sky, bloom's bright pass and the averages keep their source's format and range, whatever their
+    // target.
+    for (const auto pass : {skyDome, skyDomeTextured, bloomBright, sceneDownsample, sceneBlur15})
         for (const auto target : {Target::other, Target::workingR11g11b10, Target::rgba16Float})
             FO4HDR_CHECK(DecideHostedDraw(pass, target, empty) == Action::replace);
     // Everything after the LUT belongs to the host.
@@ -486,6 +512,7 @@ void RunPipelineContractTests()
     TestUnknownOutcomes();
     TestHeartbeat();
     TestSceneReplacementAllowed();
+    TestSceneAwaitsLut();
     TestHostedDrawDecision();
     TestHostedSceneEncoding();
     TestHostOutput();

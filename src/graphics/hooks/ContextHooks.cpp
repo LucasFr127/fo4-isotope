@@ -272,12 +272,21 @@ ID3D11PixelShader* SelectReplacement(RenoDxShaderPass pass)
     return PixelReplacementEligible() ? FindReplacement(pass) : nullptr;
 }
 
+// The averages of the game's blurs stay the game's outside the interval they are replaced in, where the UI
+// draws some of them inside an armor scope.
+bool OutOfPlace(ID3D11DeviceContext* context, RenoDxShaderPass pass)
+{
+    if (!IsSceneAverage(pass)) return false;
+    return context != g_rendererDevice.activeContext || !SceneAwaitsLut(g_heartbeat.Evaluate(
+        g_evidence.resourceGeneration.load(std::memory_order_acquire), g_frame));
+}
+
 void SelectPixelShader(ID3D11DeviceContext* context, ID3D11PixelShader* shader,
     DrawObservation& record, ID3D11PixelShader*& selectedShader)
 {
     const auto identity = IdentifyBoundShader(shader);
     const auto* descriptor = identity.descriptor;
-    if (!descriptor)
+    if (!descriptor || OutOfPlace(context, descriptor->pass))
     {
         record.currentPassKnown = false;
         record.currentPassForeign = false;

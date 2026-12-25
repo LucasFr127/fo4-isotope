@@ -395,6 +395,15 @@ void CheckHostedSwitchHolds(Device& device, SdrOperatorFixture& fixture)
     g_observedQualifiedDrawThread.store(0, std::memory_order_release);
 }
 
+// The averages of the game's blurs wait for the frame's tone map.
+void CheckHostedAverages(SdrOperatorFixture& fixture)
+{
+    g_heartbeat.BeginFrame(g_evidence.resourceGeneration.load(), g_frame);
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::sceneDownsample) == fixture.hudShader.Get());
+    g_heartbeat.Observe(RenoDxShaderPass::toneMapA);
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::sceneDownsample) == g_replacements.sceneDownsample.Get());
+}
+
 // An available session follows the host's HDR setting at the end of Present: hosted
 // HDR with the HDR profile while it reports HDR, SDR mode with the SDR profile while it
 // reports SDR, and a retained HDR table of another key, or sigmoid without one, until
@@ -430,6 +439,7 @@ void CheckHostedModeFollowsHost(Device& device)
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == g_replacements.bloomBright.Get());
     g_activeSettings.softGlowPercent = 0.0;
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapA) == g_replacements.toneMapA.Get());
+    CheckHostedAverages(fixture);
     PlayedHost::Show(device, false);
     FO4HDR_WARP_CHECK(!g_hostedHdrActive.load() && g_sdrModeActive.load());
     FO4HDR_WARP_CHECK(g_activeSettings.productionAlgorithm == agX);

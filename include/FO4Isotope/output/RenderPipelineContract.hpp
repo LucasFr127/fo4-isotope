@@ -30,7 +30,17 @@ enum class RenoDxShaderPass : std::uint8_t
     // takes the light over bloom's threshold.
     skyDome,
     skyDomeTextured,
-    bloomBright
+    bloomBright,
+    // The averaging steps of the game's blurs: the quarter-size one, then one direction of 3 to 15 samples.
+    // They draw for bloom, the light meter and menus as well, so they count only where SceneAwaitsLut.
+    sceneDownsample,
+    sceneBlur3,
+    sceneBlur5,
+    sceneBlur7,
+    sceneBlur9,
+    sceneBlur11,
+    sceneBlur13,
+    sceneBlur15
 };
 
 enum class PipelinePassGroup : std::uint8_t
@@ -179,14 +189,35 @@ inline constexpr std::array<RenoDxShaderDescriptor, 15>
     }};
 
 // In the order of RuntimeProfile::manifestShaderHashes, which identify them in place of a CRC-32.
-inline constexpr std::array<RenoDxShaderDescriptor, 3> kManifestShaders{{
+inline constexpr std::array<RenoDxShaderDescriptor, 11> kManifestShaders{{
     {RenoDxShaderPass::skyDome, 0, "sky-dome",
      PipelinePassGroup::scene, PipelinePassRequirement::optional, 0, 0x04},
     {RenoDxShaderPass::skyDomeTextured, 0, "sky-dome-textured",
      PipelinePassGroup::scene, PipelinePassRequirement::optional, 0, 0x05},
     {RenoDxShaderPass::bloomBright, 0, "bloom-bright-pass",
-     PipelinePassGroup::scene, PipelinePassRequirement::optional, 0, 0x04}
+     PipelinePassGroup::scene, PipelinePassRequirement::optional, 0, 0x04},
+    {RenoDxShaderPass::sceneDownsample, 0, "scene-downsample",
+     PipelinePassGroup::postEffect, PipelinePassRequirement::optional, 0, 0x01},
+    {RenoDxShaderPass::sceneBlur3, 0, "scene-blur-3",
+     PipelinePassGroup::postEffect, PipelinePassRequirement::optional, 0, 0x01},
+    {RenoDxShaderPass::sceneBlur5, 0, "scene-blur-5",
+     PipelinePassGroup::postEffect, PipelinePassRequirement::optional, 0, 0x01},
+    {RenoDxShaderPass::sceneBlur7, 0, "scene-blur-7",
+     PipelinePassGroup::postEffect, PipelinePassRequirement::optional, 0, 0x01},
+    {RenoDxShaderPass::sceneBlur9, 0, "scene-blur-9",
+     PipelinePassGroup::postEffect, PipelinePassRequirement::optional, 0, 0x01},
+    {RenoDxShaderPass::sceneBlur11, 0, "scene-blur-11",
+     PipelinePassGroup::postEffect, PipelinePassRequirement::optional, 0, 0x01},
+    {RenoDxShaderPass::sceneBlur13, 0, "scene-blur-13",
+     PipelinePassGroup::postEffect, PipelinePassRequirement::optional, 0, 0x01},
+    {RenoDxShaderPass::sceneBlur15, 0, "scene-blur-15",
+     PipelinePassGroup::postEffect, PipelinePassRequirement::optional, 0, 0x01}
 }};
+
+[[nodiscard]] constexpr bool IsSceneAverage(RenoDxShaderPass pass) noexcept
+{
+    return pass >= RenoDxShaderPass::sceneDownsample && pass <= RenoDxShaderPass::sceneBlur15;
+}
 
 [[nodiscard]] constexpr const RenoDxShaderDescriptor*
 FindRenoDxFallout4Shader(std::uint32_t crc32) noexcept
@@ -237,6 +268,8 @@ struct PipelineHeartbeatEvaluation
     bool currentFrame{};
     bool toneMapFamilyObserved{};
     bool lutObserved{};
+    // The latest tone map's LUT is still to come. A frame can hold more than one such pair.
+    bool lutPending{};
     bool ordered{};
     enum class Outcome : std::uint8_t
     {
@@ -324,6 +357,7 @@ private:
     std::uint64_t frame_{};
     bool toneMapFamilyObserved_{};
     bool lutObserved_{};
+    bool lutPending_{};
     bool orderedPairObserved_{};
 };
 
@@ -348,6 +382,14 @@ private:
     return current && heartbeat.toneMapFamilyObserved;
 }
 
+// Between a tone map and its LUT the picture is as bright as the scene, which the game's own tone map never
+// leaves it.
+[[nodiscard]] constexpr bool SceneAwaitsLut(const PipelineHeartbeatEvaluation& heartbeat) noexcept
+{
+    const bool current = heartbeat.currentGeneration && heartbeat.currentFrame;
+    return current && heartbeat.lutPending;
+}
+
 // What a hosted-HDR draw writes: the game's unpromoted working format, the
 // host's FP16 scene texture, or a target the hosted scene cannot use.
 enum class HostedTarget : std::uint8_t
@@ -365,8 +407,8 @@ enum class HostedDrawAction : std::uint8_t
     replaceContained
 };
 
-// Hosted HDR replaces only passes before the tone map, that family and the LUT that follows it in
-// the same frame; every later pass belongs to the host.
+// Hosted HDR replaces only passes before the tone map, that family, the LUT that follows it in the same
+// frame and the averages between the two; every later pass belongs to the host.
 [[nodiscard]] constexpr HostedDrawAction DecideHostedDraw(RenoDxShaderPass pass,
     HostedTarget target, const PipelineHeartbeatEvaluation& heartbeat) noexcept
 {
@@ -375,8 +417,8 @@ enum class HostedDrawAction : std::uint8_t
     constexpr auto toneMaps = RenoDxShaderBit(RenoDxShaderPass::toneMapA) |
         RenoDxShaderBit(RenoDxShaderPass::toneMapB) | RenoDxShaderBit(RenoDxShaderPass::toneMapNewA) |
         RenoDxShaderBit(RenoDxShaderPass::toneMapNewB);
-    // These keep the game's formats and range, so any target holds them.
-    if ((RenoDxShaderBit(pass) & scene) != 0) return HostedDrawAction::replace;
+    // These keep their source's format and range, so any target holds them.
+    if (IsSceneAverage(pass) || (RenoDxShaderBit(pass) & scene) != 0) return HostedDrawAction::replace;
     if ((RenoDxShaderBit(pass) & toneMaps) != 0)
         return target == HostedTarget::other ? HostedDrawAction::native : HostedDrawAction::replace;
     if (pass != RenoDxShaderPass::lut || !SceneReplacementAllowed(pass, heartbeat))

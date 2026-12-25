@@ -55,7 +55,15 @@ constexpr ReplacementProgram kReplacementPrograms[]{
     {RenoDxShaderPass::gameDof, generated::kGameDepthOfField, &ReplacementShaderSet::gameDepthOfField},
     {RenoDxShaderPass::skyDome, generated::kSkyDome, &ReplacementShaderSet::skyDome},
     {RenoDxShaderPass::skyDomeTextured, generated::kSkyDomeTextured, &ReplacementShaderSet::skyDomeTextured},
-    {RenoDxShaderPass::bloomBright, generated::kBloomBrightPass, &ReplacementShaderSet::bloomBright}
+    {RenoDxShaderPass::bloomBright, generated::kBloomBrightPass, &ReplacementShaderSet::bloomBright},
+    {RenoDxShaderPass::sceneDownsample, generated::kSceneDownsample, &ReplacementShaderSet::sceneDownsample},
+    {RenoDxShaderPass::sceneBlur3, generated::kSceneBlur3, &ReplacementShaderSet::sceneBlur3},
+    {RenoDxShaderPass::sceneBlur5, generated::kSceneBlur5, &ReplacementShaderSet::sceneBlur5},
+    {RenoDxShaderPass::sceneBlur7, generated::kSceneBlur7, &ReplacementShaderSet::sceneBlur7},
+    {RenoDxShaderPass::sceneBlur9, generated::kSceneBlur9, &ReplacementShaderSet::sceneBlur9},
+    {RenoDxShaderPass::sceneBlur11, generated::kSceneBlur11, &ReplacementShaderSet::sceneBlur11},
+    {RenoDxShaderPass::sceneBlur13, generated::kSceneBlur13, &ReplacementShaderSet::sceneBlur13},
+    {RenoDxShaderPass::sceneBlur15, generated::kSceneBlur15, &ReplacementShaderSet::sceneBlur15}
 };
 
 constexpr ReplacementProgram kSdrReplacementPrograms[]{
@@ -92,7 +100,15 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
         &ReplacementShaderSet::lutHostedContained},
     {RenoDxShaderPass::skyDome, generated::kSkyDome, &ReplacementShaderSet::skyDome},
     {RenoDxShaderPass::skyDomeTextured, generated::kSkyDomeTextured, &ReplacementShaderSet::skyDomeTextured},
-    {RenoDxShaderPass::bloomBright, generated::kBloomBrightPass, &ReplacementShaderSet::bloomBright}
+    {RenoDxShaderPass::bloomBright, generated::kBloomBrightPass, &ReplacementShaderSet::bloomBright},
+    {RenoDxShaderPass::sceneDownsample, generated::kSceneDownsample, &ReplacementShaderSet::sceneDownsample},
+    {RenoDxShaderPass::sceneBlur3, generated::kSceneBlur3, &ReplacementShaderSet::sceneBlur3},
+    {RenoDxShaderPass::sceneBlur5, generated::kSceneBlur5, &ReplacementShaderSet::sceneBlur5},
+    {RenoDxShaderPass::sceneBlur7, generated::kSceneBlur7, &ReplacementShaderSet::sceneBlur7},
+    {RenoDxShaderPass::sceneBlur9, generated::kSceneBlur9, &ReplacementShaderSet::sceneBlur9},
+    {RenoDxShaderPass::sceneBlur11, generated::kSceneBlur11, &ReplacementShaderSet::sceneBlur11},
+    {RenoDxShaderPass::sceneBlur13, generated::kSceneBlur13, &ReplacementShaderSet::sceneBlur13},
+    {RenoDxShaderPass::sceneBlur15, generated::kSceneBlur15, &ReplacementShaderSet::sceneBlur15}
 };
 
 [[nodiscard]] ID3D11PixelShader* FindReplacement(RenoDxShaderPass pass) noexcept
@@ -195,28 +211,11 @@ void ResetReplacementShaders() noexcept
     g_replacements.configurationReady = false;
     g_replacements.configurationGeneration = 0;
     g_affineStatus = kAffineWaitingStatus;
-    g_replacements.toneMapA.Reset();
-    g_replacements.toneMapB.Reset();
-    g_replacements.toneMapNewA.Reset();
-    g_replacements.toneMapNewB.Reset();
-    g_replacements.lut.Reset();
+    for (const auto programs : {std::span<const ReplacementProgram>(kReplacementPrograms),
+             std::span<const ReplacementProgram>(kSdrReplacementPrograms),
+             std::span<const ReplacementProgram>(kHostedReplacementPrograms)})
+        for (const auto& program : programs) (g_replacements.*program.destination).Reset();
     ResetAffineResources(g_replacements.affine);
-    g_replacements.temporalAa.Reset();
-    g_replacements.temporalAa2.Reset();
-    g_replacements.temporalAa2Grain.Reset();
-    g_replacements.fxaa.Reset();
-    g_replacements.video.Reset();
-    g_replacements.gameDepthOfField.Reset();
-    g_replacements.skyDome.Reset();
-    g_replacements.skyDomeTextured.Reset();
-    g_replacements.bloomBright.Reset();
-    g_replacements.toneMapASdr.Reset();
-    g_replacements.toneMapBSdr.Reset();
-    g_replacements.toneMapNewASdr.Reset();
-    g_replacements.toneMapNewBSdr.Reset();
-    g_replacements.lutSdr.Reset();
-    g_replacements.lutHosted.Reset();
-    g_replacements.lutHostedContained.Reset();
     g_replacements.sdrSubstitutionDisabled = false;
     g_replacements.bypassConstants.Reset();
     g_replacements.operatorConstants.Reset();

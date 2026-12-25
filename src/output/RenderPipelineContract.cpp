@@ -60,6 +60,7 @@ void PipelineHeartbeat::Reset(std::uint64_t generation) noexcept
     frame_ = 0;
     toneMapFamilyObserved_ = false;
     lutObserved_ = false;
+    lutPending_ = false;
     orderedPairObserved_ = false;
 }
 
@@ -83,9 +84,11 @@ void PipelineHeartbeat::Observe(RenoDxShaderPass pass) noexcept
         // A later tone variant is another candidate branch, not proof that a
         // previously completed tone-to-LUT branch ran backwards.
         toneMapFamilyObserved_ = true;
+        lutPending_ = true;
         break;
     case RenoDxShaderPass::lut:
         lutObserved_ = true;
+        lutPending_ = false;
         orderedPairObserved_ |= toneMapFamilyObserved_;
         break;
     default:
@@ -111,6 +114,7 @@ PipelineHeartbeatEvaluation PipelineHeartbeat::Evaluate(
         .currentFrame = currentFrame,
         .toneMapFamilyObserved = toneMapFamilyObserved_,
         .lutObserved = lutObserved_,
+        .lutPending = lutPending_,
         .ordered = orderedPairObserved_,
         .outcome = outcome,
         .ready = outcome == PipelineHeartbeatEvaluation::Outcome::ready

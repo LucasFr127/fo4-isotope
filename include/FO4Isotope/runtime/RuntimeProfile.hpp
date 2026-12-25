@@ -60,7 +60,7 @@ struct RuntimeProfile
     std::array<std::uint32_t, 4> lateGameUiCompositeHash{};
     std::array<std::uint32_t, 4> lateGameUiBackdropHash{};
     // The replaced shaders the manifest identifies, in the order of kManifestShaders.
-    std::array<std::array<std::uint32_t, 4>, 3> manifestShaderHashes{};
+    std::array<std::array<std::uint32_t, 4>, 11> manifestShaderHashes{};
     // The two shaders that draw neon tubes: one flat color, and with the mesh's vertex colors.
     std::array<std::array<std::uint32_t, 4>, 2> neonTubeShaderHashes{};
     const RenderTargetRegistrationProfile* nativeUi{};

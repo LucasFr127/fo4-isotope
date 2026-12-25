@@ -1188,6 +1188,70 @@
       "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24. An OG interior capture, replayed the same day, draws it once in the frame, into a 640x360 target of a 2560x1440 picture, before the tone map."
     },
     {
+      "name": "scene-downsample",
+      "stage": "pixel",
+      "dxbcHash": "a8c2404f-f326b2e3-48e4523f-1791e9e3",
+      "signal": "linear-scene-rgb",
+      "role": "quarter-size-average",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. The game draws it for several blurs; only draws between the tone map and the LUT hold scene light."
+    },
+    {
+      "name": "scene-blur-3",
+      "stage": "pixel",
+      "dxbcHash": "f4cec4fd-824c6002-d00c1c0a-fb897e81",
+      "signal": "linear-scene-rgb",
+      "role": "gaussian-blur-step",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. The game draws it for several blurs; only draws between the tone map and the LUT hold scene light."
+    },
+    {
+      "name": "scene-blur-5",
+      "stage": "pixel",
+      "dxbcHash": "44fa6163-de78df7b-7f0c0211-5fa02dda",
+      "signal": "linear-scene-rgb",
+      "role": "gaussian-blur-step",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. The game draws it for several blurs; only draws between the tone map and the LUT hold scene light."
+    },
+    {
+      "name": "scene-blur-7",
+      "stage": "pixel",
+      "dxbcHash": "bfa8841e-8c895819-50783ded-27f15caf",
+      "signal": "linear-scene-rgb",
+      "role": "gaussian-blur-step",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. The game draws it for several blurs; only draws between the tone map and the LUT hold scene light."
+    },
+    {
+      "name": "scene-blur-9",
+      "stage": "pixel",
+      "dxbcHash": "8aa615da-7a0ced3f-a94dd262-f231d6cd",
+      "signal": "linear-scene-rgb",
+      "role": "gaussian-blur-step",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. The game draws it for several blurs; only draws between the tone map and the LUT hold scene light."
+    },
+    {
+      "name": "scene-blur-11",
+      "stage": "pixel",
+      "dxbcHash": "7578810b-98eb2203-22269f5b-25371d42",
+      "signal": "linear-scene-rgb",
+      "role": "gaussian-blur-step",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. The game draws it for several blurs; only draws between the tone map and the LUT hold scene light."
+    },
+    {
+      "name": "scene-blur-13",
+      "stage": "pixel",
+      "dxbcHash": "885302d9-3c3770c4-b771664d-24a6bf8b",
+      "signal": "linear-scene-rgb",
+      "role": "gaussian-blur-step",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. The game draws it for several blurs; only draws between the tone map and the LUT hold scene light."
+    },
+    {
+      "name": "scene-blur-15",
+      "stage": "pixel",
+      "dxbcHash": "fb9ed39c-a7f48697-d7a01032-a5b78440",
+      "signal": "linear-scene-rgb",
+      "role": "gaussian-blur-step",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. The game draws it for several blurs; only draws between the tone map and the LUT hold scene light."
+    },
+    {
       "name": "untextured-effect-light",
       "stage": "pixel",
       "dxbcHash": "7971347c-2def41d5-e83733c6-780b8aa0",

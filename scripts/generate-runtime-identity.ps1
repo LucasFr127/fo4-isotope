@@ -98,6 +98,14 @@ $replacedShaders = @(
     @{ Name = "sky-dome"; Signal = "linear-scene-rgb-with-8x8-dither"; Role = "sky-gradient" }
     @{ Name = "sky-dome-textured"; Signal = "linear-scene-rgb-with-8x8-dither"; Role = "sky-gradient" }
     @{ Name = "bloom-bright-pass"; Signal = "linear-scene-rgb"; Role = "bloom-threshold-and-vertical-blur" }
+    @{ Name = "scene-downsample"; Signal = "linear-scene-rgb"; Role = "quarter-size-average" }
+    @{ Name = "scene-blur-3"; Signal = "linear-scene-rgb"; Role = "gaussian-blur-step" }
+    @{ Name = "scene-blur-5"; Signal = "linear-scene-rgb"; Role = "gaussian-blur-step" }
+    @{ Name = "scene-blur-7"; Signal = "linear-scene-rgb"; Role = "gaussian-blur-step" }
+    @{ Name = "scene-blur-9"; Signal = "linear-scene-rgb"; Role = "gaussian-blur-step" }
+    @{ Name = "scene-blur-11"; Signal = "linear-scene-rgb"; Role = "gaussian-blur-step" }
+    @{ Name = "scene-blur-13"; Signal = "linear-scene-rgb"; Role = "gaussian-blur-step" }
+    @{ Name = "scene-blur-15"; Signal = "linear-scene-rgb"; Role = "gaussian-blur-step" }
 )
 # In the order of NeonTubeResources::programs.
 $neonTubeShaders = @(

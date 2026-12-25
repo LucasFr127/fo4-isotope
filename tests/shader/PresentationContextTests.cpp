@@ -946,6 +946,9 @@ void CheckSdrReplacements(Device& device)
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::gameDof) == original);
     g_activeSettings.distanceBlurStrengthPercent = 50.0;
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::gameDof) == g_replacements.gameDepthOfField.Get());
+    // The game's curve has bounded the picture by then, so its blurs stay the game's.
+    g_heartbeat.Observe(RenoDxShaderPass::toneMapA);
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::sceneDownsample) == original);
     // Bloom's bright pass is replaced only while Soft Glow spreads the bloom.
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == original);
     g_activeSettings.softGlowPercent = 30.0;

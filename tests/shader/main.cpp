@@ -40,6 +40,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "store-dither",
     "color-processing",
     "game-depth-of-field",
+    "scene-blur",
     "sky-dome",
     "scene-light",
     "halation",
@@ -184,6 +185,7 @@ struct ShippingShaderRun
         RunSection(options.filter, "store-dither", [&] { VerifyStoreDither(device); });
         RunSection(options.filter, "color-processing", [&] { VerifyColorProcessingSites(device); });
         RunSection(options.filter, "game-depth-of-field", [&] { VerifyGameDepthOfField(device); });
+        RunSection(options.filter, "scene-blur", [&] { VerifySceneBlur(device); });
         RunSceneLight(device);
         RunSection(options.filter, "presentation-state", [&] {
             VerifyPresentationState(device);
