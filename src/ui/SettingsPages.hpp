@@ -129,6 +129,8 @@ struct BuiltSettingsPage
     std::vector<std::function<void()>> reverts;
     std::vector<GroupTable> tables;
     std::vector<GroupNotice> notices;
+    // Rows of text, which a group's heading does not count.
+    std::vector<std::string> notes;
     std::function<bool()> resetEnabled;
     std::vector<std::string> joinedGroups;
     std::vector<SceneRow> sceneRows;
@@ -141,7 +143,7 @@ struct BuiltSettingsPage
 // The rows the host draws in a group: those it shows, without its table's cells.
 [[nodiscard]] std::vector<dmui::setting_detail::EvaluatedRow> HostRows(
     const BuiltSettingsPage& built, const dmui::SettingGroup& group);
-// The lines a group shows, its table's and the host's.
+// The settings a group shows, by the lines of its table and of the host.
 [[nodiscard]] std::size_t ShownLineCount(const BuiltSettingsPage& built, const dmui::SettingGroup& group);
 // How many groups from first share first's panel: first and each subsection after it.
 [[nodiscard]] std::size_t PanelGroupCount(const BuiltSettingsPage& built, std::size_t first);

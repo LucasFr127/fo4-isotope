@@ -56,6 +56,8 @@ void TestSkyPage()
         FO4HDR_CHECK((page.GroupIds() == Ids{"sky", "fog", "water"}));
         FO4HDR_CHECK((page.RowIds("sky") ==
             Ids{"sky-note", "sky-brightness", "sky-saturation", "sky-temperature", "sky-tint"}));
+        // The heading counts settings, not the note.
+        FO4HDR_CHECK(page.LineCount("sky") == 4);
         FO4HDR_CHECK((page.RowIds("fog") == Ids{"fog"}));
         FO4HDR_CHECK((page.RowIds("water") == Ids{"water-brightness", "water-temperature", "water-tint"}));
         for (const auto& row : kSkyRows)

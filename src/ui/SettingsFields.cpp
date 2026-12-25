@@ -355,8 +355,11 @@ std::vector<dmui::setting_detail::EvaluatedRow> HostRows(
 std::size_t ShownLineCount(const BuiltSettingsPage& built, const dmui::SettingGroup& group)
 {
     const auto* table = FindGroupTable(built, group.id);
-    return dmui::setting_detail::MatchingContentCount(HostRows(built, group)) +
-        (table != nullptr ? table->lines : 0U);
+    const auto notes = std::ranges::count_if(group.settings, [&built](const dmui::SettingDescriptor& row) {
+        return std::ranges::contains(built.notes, row.id);
+    });
+    return dmui::setting_detail::MatchingContentCount(HostRows(built, group)) -
+        static_cast<std::size_t>(notes) + (table != nullptr ? table->lines : 0U);
 }
 
 std::size_t PanelGroupCount(const BuiltSettingsPage& built, std::size_t first)
@@ -477,6 +480,7 @@ void SettingsPageBuilder::Note(const char* id, const char* text)
     });
     note.presentation = {dmui::RowPresentation::LabelMode::kHidden,
         dmui::RowPresentation::Layout::kFullSpan};
+    built_.notes.emplace_back(id);
 }
 
 void SettingsPageBuilder::Messages(std::function<StatusList()> messages)

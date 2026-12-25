@@ -727,6 +727,8 @@ void TestWeatherResponseDependents()
             if (std::holds_alternative<dmui::DoubleSettingControl>(row.control))
                 response.push_back(row.id);
     FO4HDR_CHECK(response.size() == 18);
+    // The note on the formula does not count.
+    FO4HDR_CHECK(weather.LineCount("advanced-luminance") == 6 && weather.LineCount("advanced-color") == 6);
     FO4HDR_CHECK(std::ranges::all_of(response,
         [&](const auto& id) { return weather.Enabled(id); }));
     weather.draft.weatherGradeResponse.enabled = false;
