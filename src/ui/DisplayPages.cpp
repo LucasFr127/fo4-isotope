@@ -1073,11 +1073,11 @@ void ResetLooks(ProductionToneMapperAlgorithm algorithm, ToneMapperParameters& p
     }
 }
 
-// The selected tone mapper's settings, every look's, its SDR Weather Response and
-// spektrafilm's Grade Share included, back at the profile's defaults; Method stays.
-void ResetSelectedToneMapper(const HdrSettings& defaults)
+// The draft with the selected tone mapper's settings, every look's, its SDR Weather Response
+// and spektrafilm's Grade Share included, back at the profile's defaults; Method stays.
+[[nodiscard]] HdrSettings WithSelectedToneMapperReset(const HdrSettings& defaults)
 {
-    auto& draft = Draft();
+    auto draft = Draft();
     auto& parameters = draft.toneMapperParameters;
     const auto& initial = defaults.toneMapperParameters;
     switch (draft.productionAlgorithm)
@@ -1100,17 +1100,16 @@ void ResetSelectedToneMapper(const HdrSettings& defaults)
         draft.spektrafilmGradeSharePercent = defaults.spektrafilmGradeSharePercent;
         break;
     case native:
-        return;
+        return draft;
     default:
         ResetLooks(draft.productionAlgorithm, parameters, initial);
         break;
     }
-    // Basecurve's Workflow resets with its settings, and its curve's selection with its
-    // curve, as Point's own Reset does.
+    // Basecurve's Workflow resets with its settings.
     FollowBasecurveWorkflow(draft);
-    if (IsBasecurveWorkflow(draft.productionAlgorithm)) ResetBasecurveCurveSelection();
     const auto slot = WeatherResponseSlot(draft.productionAlgorithm);
     draft.sdrOperatorWeatherResponse[slot] = defaults.sdrOperatorWeatherResponse[slot];
+    return draft;
 }
 
 constexpr std::array<ChoiceEntry<RenderPrecision>, 3> kRenderPrecisions{{
@@ -1191,11 +1190,14 @@ void BuildCompatibilityPage(SettingsPageBuilder& page)
 void BuildGlobalToneMappingPage(SettingsPageBuilder& page)
 {
     page.Status(ColorSettingsMessages);
-    // Vanilla has no settings of its own, so its Reset all is greyed out.
     page.ResetOnly(
         "Restores every setting of the selected tone mapper, its looks included, to its default.",
-        [defaults = page.Defaults()] { ResetSelectedToneMapper(defaults); },
-        [] { return Draft().productionAlgorithm != native; });
+        [defaults = page.Defaults()] {
+            Draft() = WithSelectedToneMapperReset(defaults);
+            // The curve's selection goes with the curve, as with Point's own Reset.
+            if (IsBasecurveWorkflow(Draft().productionAlgorithm)) ResetBasecurveCurveSelection();
+        },
+        [defaults = page.Defaults()] { return WithSelectedToneMapperReset(defaults) != Draft(); });
     AddToneMapper(page);
     AddToneMapperLook(page);
     AddToneMapperSettings(page);

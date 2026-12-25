@@ -201,7 +201,7 @@ struct PageAction
     bool pressed{};
 };
 
-// The buttons the header shows: Reset all, greyed out while the page says so,
+// The buttons the header shows: Reset all, enabled while it would change something,
 // and Revert, enabled while the page differs from when the menu opened.
 [[nodiscard]] std::vector<PageAction> PageActions(const BuiltSettingsPage& built)
 {
@@ -209,7 +209,7 @@ struct PageAction
     std::vector<PageAction> actions;
     if (page.actions.showReset || page.actions.reset)
         actions.push_back({DMUI_SETTINGS_ACTION_RESET, "##dmui.settings.reset", "Reset all",
-            &page.actionTooltips.reset, !built.resetEnabled || built.resetEnabled()});
+            &page.actionTooltips.reset, ResetAllEnabled(built)});
     if (page.actions.revert)
         actions.push_back({DMUI_SETTINGS_ACTION_REVERT, "##dmui.settings.revert", "Revert",
             &page.actionTooltips.revert, page.IsDirty()});

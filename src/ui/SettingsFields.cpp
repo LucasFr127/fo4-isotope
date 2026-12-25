@@ -362,6 +362,19 @@ std::size_t ShownLineCount(const BuiltSettingsPage& built, const dmui::SettingGr
         static_cast<std::size_t>(notes) + (table != nullptr ? table->lines : 0U);
 }
 
+bool ResetAllEnabled(const BuiltSettingsPage& built)
+{
+    if (built.resetEnabled) return built.resetEnabled();
+    // The host's own Reset all passes over disabled rows, and a page with a reset of its own does not.
+    const bool everyRow = static_cast<bool>(built.page.actions.reset);
+    return std::ranges::any_of(built.page.groups, [everyRow](const dmui::SettingGroup& group) {
+        return std::ranges::any_of(group.settings, [everyRow](const dmui::SettingDescriptor& row) {
+            return row.binding.get && row.binding.set && RowModified(row) &&
+                (everyRow || !row.isEnabled || row.isEnabled());
+        });
+    });
+}
+
 std::size_t PanelGroupCount(const BuiltSettingsPage& built, std::size_t first)
 {
     const auto& groups = built.page.groups;

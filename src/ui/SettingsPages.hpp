@@ -121,7 +121,7 @@ struct SceneRow
 };
 
 // One page as its builder made it: the part the host draws, how Revert restores
-// it, its groups' tables and notices, when its Reset all takes a press, always
+// it, its groups' tables and notices, when its Reset all takes a press, by its rows
 // while empty, and the groups it draws as subsections on the previous group's panel.
 struct BuiltSettingsPage
 {
@@ -145,6 +145,8 @@ struct BuiltSettingsPage
     const BuiltSettingsPage& built, const dmui::SettingGroup& group);
 // The settings a group shows, by the lines of its table and of the host.
 [[nodiscard]] std::size_t ShownLineCount(const BuiltSettingsPage& built, const dmui::SettingGroup& group);
+// Whether the page's Reset all would change anything.
+[[nodiscard]] bool ResetAllEnabled(const BuiltSettingsPage& built);
 // How many groups from first share first's panel: first and each subsection after it.
 [[nodiscard]] std::size_t PanelGroupCount(const BuiltSettingsPage& built, std::size_t first);
 
@@ -162,7 +164,7 @@ public:
     // Reset all also runs this, after every row is back at its default.
     void AlsoOnReset(std::function<void()> reset);
     // Reset all runs only reset, which tooltip describes, and is greyed out while
-    // enabled returns false.
+    // enabled returns false, which it does when reset would change nothing.
     void ResetOnly(std::string tooltip, std::function<void()> reset, std::function<bool()> enabled);
     // Draws the settings the current group has so far as a table of this many lines, above
     // the rows added next.

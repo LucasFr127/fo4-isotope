@@ -94,7 +94,7 @@ public:
     [[nodiscard]] bool ResetAllEnabled()
     {
         Activate();
-        return !built.resetEnabled || built.resetEnabled();
+        return fo4hdr::ResetAllEnabled(built);
     }
 
     [[nodiscard]] bool Enabled(std::string_view id)

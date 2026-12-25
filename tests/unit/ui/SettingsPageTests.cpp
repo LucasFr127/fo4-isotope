@@ -857,6 +857,7 @@ void TestToneMappingResetAll()
     parameters.spektrafilm.filmExposureEv = 1.5;
     FO4HDR_CHECK(hdr.ResetAllEnabled());
     hdr.ResetAll();
+    FO4HDR_CHECK(!hdr.ResetAllEnabled());
     FO4HDR_CHECK(hdr.draft.productionAlgorithm == ProductionToneMapperAlgorithm::agX);
     FO4HDR_CHECK(hdr.draft.colorProcessing.method == ColorProcessingMethod::maxRgb);
     FO4HDR_CHECK(parameters.agxLook == AgxLook::standard);
@@ -879,6 +880,27 @@ void TestToneMappingResetAll()
     FO4HDR_CHECK(OperatorWeatherResponse(sdr.draft, gt7) && !OperatorWeatherResponse(sdr.draft, agX));
     sdr.draft.productionAlgorithm = native;
     FO4HDR_CHECK(!sdr.ResetAllEnabled());
+}
+
+// Reset all takes a press only while it would change something, a row another one disables included.
+void TestResetAllEnabled()
+{
+    for (const auto build : {BuildOutputPage, BuildPrecisionPage, BuildCompatibilityPage, BuildGlobalToneMappingPage,
+             BuildColorProcessingPage, BuildLocalToneMappingPage, BuildLuminancePage, BuildColorsPage, BuildPerHuePage,
+             BuildLightingPage, BuildSkyPage, BuildEffectsPage, BuildGradePage, BuildWeatherResponsePage})
+        for (const bool sdr : {false, true}) FO4HDR_CHECK(!TestPage(build, sdr).ResetAllEnabled());
+
+    TestPage colors(BuildColorsPage);
+    colors.draft.colorBalance[1].slope = 1.1;
+    FO4HDR_CHECK(colors.ResetAllEnabled());
+    colors.ResetAll();
+    FO4HDR_CHECK(!colors.ResetAllEnabled() && colors.draft == HdrSettings{});
+
+    TestPage perHue(BuildPerHuePage);
+    perHue.draft.perHue.strengthPercent = 40.0;
+    FO4HDR_CHECK(!perHue.Enabled("per-hue-strength") && perHue.ResetAllEnabled());
+    perHue.ResetAll();
+    FO4HDR_CHECK(!perHue.ResetAllEnabled());
 }
 
 // Reset all with ACES 2.0, then with OpenDRT, restores only that tone mapper, every
@@ -1120,6 +1142,7 @@ void TestSettingsPages()
     TestFilmGrainRows();
     TestResetAllReachesDisabledRows();
     TestToneMappingResetAll();
+    TestResetAllEnabled();
     TestToneMappingResetAllOtherOperators();
     TestSigmoidResetAll();
     TestFlimResetAll();
