@@ -3,6 +3,7 @@
 
 #include "FO4Isotope/graphics/HdrRenderer.hpp"
 #include "LiveSettings.hpp"
+#include "passes/CharacterLightPass.hpp"
 #include "resources/ReplacementShaders.hpp"
 
 #include <atomic>
@@ -46,9 +47,10 @@ void SetCharacterLightState(CharacterLightState state) noexcept
 void PublishGameLightGains(const HdrSettings& active) noexcept
 {
     const auto lighting = SettingsShapePicture() ? active.lighting : LightingSettings{};
+    const auto character = CharacterLightSettles(lighting) ? lighting : LightingSettings{};
     g_effectGain.store(static_cast<float>(lighting.lightEffectsPercent / 100.0), std::memory_order_relaxed);
-    g_rimGain.store(static_cast<float>(lighting.rimLightPercent / 100.0), std::memory_order_relaxed);
-    g_fillGain.store(static_cast<float>(lighting.fillLightPercent / 100.0), std::memory_order_relaxed);
+    g_rimGain.store(static_cast<float>(character.rimLightPercent / 100.0), std::memory_order_relaxed);
+    g_fillGain.store(static_cast<float>(character.fillLightPercent / 100.0), std::memory_order_relaxed);
 }
 
 StatusMessage LightEffectsStatus() noexcept

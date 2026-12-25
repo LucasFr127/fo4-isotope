@@ -143,7 +143,7 @@ void ResetResources(bool retainColorControl, bool retainPresentationBuffer) noex
     ResetSceneLightResources();
     ResetSoftGlowResources();
     ResetNeonTubeResources();
-    ResetCharacterLightFade();
+    ResetCharacterLightLevel();
     ResetFilmGrainResources();
     g_presentation.presentationRedirectedThisFrame = false;
     ResetArmorCompositionResources();

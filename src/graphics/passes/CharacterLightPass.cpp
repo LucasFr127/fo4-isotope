@@ -4,6 +4,7 @@
 
 #include "../LiveSettings.hpp"
 #include "../RendererLifetime.hpp"
+#include "../d3d11/ScopedD3D11ComputeConstantBuffer.hpp"
 #include "../hooks/ContextHooks.hpp"
 #include "../resources/ComputeImage.hpp"
 #include "../resources/ReplacementShaders.hpp"
@@ -12,6 +13,8 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cstring>
+#include <limits>
 #include <span>
 #include <utility>
 
@@ -22,25 +25,67 @@ using Microsoft::WRL::ComPtr;
 // Where the game's character light reads the light level.
 constexpr UINT kLightLevelSlot{8};
 
-struct CharacterLightFade
+// CharacterLightLevel.cs.hlsl's constants.
+struct CharacterLightConstants
+{
+    float highestLevel;
+    float fades;
+    std::array<float, 2> unused;
+};
+
+struct CharacterLightLevel
 {
     // Set without the rest where the device refused it, which is not tried again.
     ComPtr<ID3D11Device> device;
     ComPtr<ID3D11ComputeShader> program;
-    ComputeImage level;
+    ComPtr<ID3D11Buffer> constants;
+    ComputeImage image;
 };
 
-CharacterLightFade g_fade;
+CharacterLightLevel g_level;
 // Whether draws need a look at all; any thread's draws read it.
-std::atomic<bool> g_fades{};
+std::atomic<bool> g_replacesLevel{};
 
-[[nodiscard]] CharacterLightFade Create(ID3D11Device* device) noexcept
+[[nodiscard]] CharacterLightLevel Create(ID3D11Device* device) noexcept
 {
-    CharacterLightFade fade{.device = device, .program = {}, .level = {}};
-    const auto& bytecode = generated::kCharacterLightFadeCs;
-    const bool made = CreateComputeImage(device, {1U, 1U}, DXGI_FORMAT_R32_FLOAT, fade.level) &&
-        SUCCEEDED(device->CreateComputeShader(bytecode.data(), bytecode.size(), nullptr, &fade.program));
-    return made ? fade : CharacterLightFade{.device = device, .program = {}, .level = {}};
+    CharacterLightLevel level{.device = device, .program = {}, .constants = {}, .image = {}};
+    const auto& bytecode = generated::kCharacterLightLevelCs;
+    const bool made = CreateComputeImage(device, {1U, 1U}, DXGI_FORMAT_R32_FLOAT, level.image) &&
+        CreateDynamicConstants(device, sizeof(CharacterLightConstants), level.constants) &&
+        SUCCEEDED(device->CreateComputeShader(bytecode.data(), bytecode.size(), nullptr, &level.program));
+    return made ? level : CharacterLightLevel{.device = device, .program = {}, .constants = {}, .image = {}};
+}
+
+// How strong the settings make the light on a whole person, 1 as in the game. A body seen from the front catches
+// three times as much of the fill as of the rims.
+[[nodiscard]] double Strength(const LightingSettings& lighting) noexcept
+{
+    return (lighting.rimLightPercent + 3.0 * lighting.fillLightPercent) / 100.0;
+}
+
+// The level up to which the light grows. The game's light meter sees people too, so a much stronger light would raise
+// its own level without end while someone in white fills the view. With this it stays about as strong as the game's own
+// at a level of 1.5. The Institute's is 0.18.
+[[nodiscard]] float HighestLevel(double strength) noexcept
+{
+    return strength > 1.0 ? static_cast<float>(1.5 / strength) : std::numeric_limits<float>::max();
+}
+
+[[nodiscard]] bool NeedsOwnLevel(const LightingSettings& lighting) noexcept
+{
+    return lighting.characterLightFades || Strength(lighting) > 1.0;
+}
+
+[[nodiscard]] bool PublishConstants(ID3D11DeviceContext* context, const LightingSettings& lighting) noexcept
+{
+    const CharacterLightConstants values{.highestLevel = HighestLevel(Strength(lighting)),
+        .fades = lighting.characterLightFades ? 1.0F : 0.0F, .unused = {}};
+    auto* buffer = g_level.constants.Get();
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(context->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) return false;
+    std::memcpy(mapped.pData, &values, sizeof(values));
+    context->Unmap(buffer, 0);
+    return true;
 }
 
 // The game's other textures of one texel are plain colors, which no floating-point format holds.
@@ -61,18 +106,19 @@ std::atomic<bool> g_fades{};
     return texels.Width == 1U && texels.Height == 1U;
 }
 
-// The compute bindings the fade takes, put back at its end. The game's targets stay bound, for this runs in the
+// The compute bindings this takes, put back at its end. The game's targets stay bound, for this runs in the
 // middle of its light pass.
-class ScopedFadeBindings
+class ScopedLevelBindings
 {
 public:
-    explicit ScopedFadeBindings(ID3D11DeviceContext* context) noexcept : context_(context)
+    explicit ScopedLevelBindings(ID3D11DeviceContext* context) noexcept : context_(context)
     {
+        constants_.Capture(context_, g_rendererDevice.activeContext1.Get(), 0);
         context_->CSGetShader(&shader_, classes_.data(), &classCount_);
         context_->CSGetShaderResources(0, 1, &input_);
         context_->CSGetUnorderedAccessViews(0, 1, &output_);
     }
-    ~ScopedFadeBindings() noexcept
+    ~ScopedLevelBindings() noexcept
     {
         constexpr UINT kKeepCounter{UINT(-1)};
         context_->CSSetUnorderedAccessViews(0, 1, output_.GetAddressOf(), &kKeepCounter);
@@ -81,8 +127,8 @@ public:
         for (auto* instance : std::span{classes_}.first(classCount_))
             if (instance != nullptr) instance->Release();
     }
-    ScopedFadeBindings(const ScopedFadeBindings&) = delete;
-    ScopedFadeBindings& operator=(const ScopedFadeBindings&) = delete;
+    ScopedLevelBindings(const ScopedLevelBindings&) = delete;
+    ScopedLevelBindings& operator=(const ScopedLevelBindings&) = delete;
 
 private:
     ID3D11DeviceContext* context_{};
@@ -91,57 +137,66 @@ private:
     UINT classCount_{D3D11_SHADER_MAX_INTERFACES};
     ComPtr<ID3D11ShaderResourceView> input_;
     ComPtr<ID3D11UnorderedAccessView> output_;
+    ScopedD3D11ComputeConstantBuffer constants_;
 };
 
-[[nodiscard]] bool RunFade(ID3D11DeviceContext* context, ID3D11ShaderResourceView* level) noexcept
+[[nodiscard]] bool WriteLevel(ID3D11DeviceContext* context, ID3D11ShaderResourceView* gameLevel) noexcept
 {
     // Owned calls bypass observation, and the context stays owned until the bindings are back.
     const ScopedPresentationContext presentation(context, PresentationScope::midFrame);
-    if (!presentation.Ready()) return false;
-    const ScopedFadeBindings bindings(context);
-    context->CSSetUnorderedAccessViews(0, 1, g_fade.level.uav.GetAddressOf(), nullptr);
-    context->CSSetShaderResources(0, 1, &level);
-    context->CSSetShader(g_fade.program.Get(), nullptr, 0);
+    if (!presentation.Ready() || !PublishConstants(context, g_activeSettings.lighting)) return false;
+    const ScopedLevelBindings bindings(context);
+    context->CSSetConstantBuffers(0, 1, g_level.constants.GetAddressOf());
+    context->CSSetUnorderedAccessViews(0, 1, g_level.image.uav.GetAddressOf(), nullptr);
+    context->CSSetShaderResources(0, 1, &gameLevel);
+    context->CSSetShader(g_level.program.Get(), nullptr, 0);
     context->Dispatch(1, 1, 1);
     return true;
 }
 
 } // namespace
 
-void ScopedCharacterLightFade::Begin(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
+void ScopedCharacterLightLevel::Begin(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
 {
-    if (!g_fades.load(std::memory_order_acquire)) return;
-    // Present's thread owns the fade, so nothing else is read before this check.
+    if (!g_replacesLevel.load(std::memory_order_acquire)) return;
+    // Present's thread owns the rest, so nothing else is read before this check.
     if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return;
     ComPtr<ID3D11ShaderResourceView> level;
     context->PSGetShaderResources(kLightLevelSlot, 1, &level);
     if (!HoldsLightLevel(level.Get()) || !OwnedWorkSafe(context, record)) return;
-    if (!RunFade(context, level.Get())) return;
-    context->PSSetShaderResources(kLightLevelSlot, 1, g_fade.level.srv.GetAddressOf());
+    if (!WriteLevel(context, level.Get())) return;
+    context->PSSetShaderResources(kLightLevelSlot, 1, g_level.image.srv.GetAddressOf());
     context_ = context;
     level_ = std::move(level);
 }
 
-void ScopedCharacterLightFade::End() noexcept
+void ScopedCharacterLightLevel::End() noexcept
 {
     context_->PSSetShaderResources(kLightLevelSlot, 1, level_.GetAddressOf());
 }
 
-void CommitCharacterLightFadeAtEndPresent(ID3D11Device* device, const HdrSettings& active) noexcept
+void CommitCharacterLightLevelAtEndPresent(ID3D11Device* device, const HdrSettings& active) noexcept
 {
-    if (device == nullptr || !active.lighting.characterLightFades)
+    if (device == nullptr || !NeedsOwnLevel(active.lighting))
     {
-        ResetCharacterLightFade();
+        ResetCharacterLightLevel();
         return;
     }
-    if (g_fade.device.Get() != device) g_fade = Create(device);
-    g_fades.store(g_fade.program && SettingsShapePicture(), std::memory_order_release);
+    if (g_level.device.Get() != device) g_level = Create(device);
+    // Owned work in the middle of a frame needs the second context interface.
+    const bool runs = g_level.program && g_rendererDevice.activeContext1;
+    g_replacesLevel.store(runs && SettingsShapePicture(), std::memory_order_release);
 }
 
-void ResetCharacterLightFade() noexcept
+bool CharacterLightSettles(const LightingSettings& lighting) noexcept
 {
-    g_fades.store(false, std::memory_order_release);
-    g_fade = {};
+    return Strength(lighting) <= 1.0 || g_replacesLevel.load(std::memory_order_acquire);
+}
+
+void ResetCharacterLightLevel() noexcept
+{
+    g_replacesLevel.store(false, std::memory_order_release);
+    g_level = {};
 }
 
 } // namespace fo4hdr

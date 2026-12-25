@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 #include "ShaderTestSuite.hpp"
+#include "GameLightGains.hpp"
+#include "PresentFrame.hpp"
+#include "d3d11/ConstantBufferRanges.hpp"
 #include "d3d11/PresentationContextFixture.hpp"
 #include "passes/CharacterLightPass.hpp"
 #include "resources/ComputeImage.hpp"
@@ -42,6 +45,7 @@ struct CharacterLightFixture : SharedPresentationContextFixture
     ComPtr<ID3D11ShaderResourceView> depth;
     // What the game's own compute passes leave bound.
     ComPtr<ID3D11ComputeShader> tiled;
+    ComPtr<ID3D11Buffer> tiledConstants;
     ComputeImage tiledInput, tiledOutput;
 
     explicit CharacterLightFixture(Device& source) : SharedPresentationContextFixture(source)
@@ -61,12 +65,13 @@ struct CharacterLightFixture : SharedPresentationContextFixture
         CreateDepth(gpu);
         const auto& program = generated::kSceneLightMeasureCs;
         CheckHresult(gpu.CreateComputeShader(program.data(), program.size(), nullptr, &tiled), "Create tiled lights");
+        FO4HDR_WARP_CHECK(CreateDynamicConstants(&gpu, 32U * sizeof(Float4), tiledConstants));
         for (auto* image : {&tiledInput, &tiledOutput})
             FO4HDR_WARP_CHECK(CreateComputeImage(&gpu, {1U, 1U}, DXGI_FORMAT_R32_FLOAT, *image));
     }
     ~CharacterLightFixture()
     {
-        ResetCharacterLightFade();
+        ResetCharacterLightLevel();
         ResetShaderRegistry();
     }
     CharacterLightFixture(const CharacterLightFixture&) = delete;
@@ -89,10 +94,16 @@ struct CharacterLightFixture : SharedPresentationContextFixture
     void EndPresent(bool fades) const
     {
         g_activeSettings.lighting.characterLightFades = fades;
-        CommitCharacterLightFadeAtEndPresent(device.device.Get(), g_activeSettings);
+        CommitCharacterLightLevelAtEndPresent(device.device.Get(), g_activeSettings);
     }
 
-    // Everything the fade borrows or could disturb is the game's.
+    // A range of a larger buffer, as mods bind them.
+    [[nodiscard]] static ConstantBufferRangeSlot TiledConstants()
+    {
+        return {g_rendererDevice.activeContext1.Get(), ConstantBufferStage::compute, 0};
+    }
+
+    // Everything the pass borrows or could disturb is the game's.
     void CheckBindings(const Texture& level) const
     {
         auto& context = *device.context.Get();
@@ -105,6 +116,10 @@ struct CharacterLightFixture : SharedPresentationContextFixture
         context.PSGetShaderResources(kLightLevelSlot, 1, &readLevel);
         context.CSGetShaderResources(0, 1, &input);
         FO4HDR_WARP_CHECK(readDepth == depth && readLevel == level.srv && input == tiledInput.srv);
+        ComPtr<ID3D11Buffer> constants;
+        UINT first{}, count{};
+        TiledConstants().Get(&constants, &first, &count);
+        FO4HDR_WARP_CHECK(constants == tiledConstants && first == 16U && count == 16U);
         ComPtr<ID3D11UnorderedAccessView> written;
         ComPtr<ID3D11ComputeShader> program;
         context.CSGetUnorderedAccessViews(0, 1, &written);
@@ -126,6 +141,8 @@ struct CharacterLightFixture : SharedPresentationContextFixture
         context.PSSetShaderResources(kDepthSlot, 1, depth.GetAddressOf());
         context.PSSetShaderResources(kLightLevelSlot, 1, level.srv.GetAddressOf());
         context.CSSetShader(tiled.Get(), nullptr, 0);
+        constexpr UINT kSecondHalf{16};
+        TiledConstants().Set(tiledConstants.GetAddressOf(), &kSecondHalf, &kSecondHalf);
         context.CSSetShaderResources(0, 1, tiledInput.srv.GetAddressOf());
         context.CSSetUnorderedAccessViews(0, 1, tiledOutput.uav.GetAddressOf(), nullptr);
         context.DrawIndexed(indexCount, 0, 0);
@@ -176,6 +193,87 @@ void CheckLevels(CharacterLightFixture& fixture)
     FO4HDR_WARP_CHECK(std::abs(fixture.Draw(own) - FadedStrength(1.28125 / 512.0)) < 1.0e-5);
 }
 
+// Settings that make the light stronger than the game's, and the level up to which it then grows.
+struct StrongLight
+{
+    double rim{};
+    double fill{};
+    double highestLevel{};
+};
+
+constexpr std::array kStrongLights{StrongLight{101.0, 0.0, 1.5 / 1.01}, StrongLight{50.0, 50.0, 0.75},
+    StrongLight{400.0, 0.0, 0.375}, StrongLight{0.0, 200.0, 0.25}, StrongLight{400.0, 200.0, 0.15}};
+
+// A stronger light grows with the level only so far, whether it fades in the dark or not. Below that, and at every
+// level while it is no stronger than the game's, it is as without the limit.
+void CheckHighestLevel(CharacterLightFixture& fixture)
+{
+    auto& lighting = g_activeSettings.lighting;
+    const auto holdsTo = [&](double highest, bool fades) {
+        fixture.EndPresent(fades);
+        const auto strength = fades ? FadedStrength : GameStrength;
+        const auto matches = [&](float value) {
+            const double expected = strength(std::min<double>(value, highest));
+            return std::abs(fixture.Draw(fixture.Level(value)) - expected) <= 1.0e-5 * expected;
+        };
+        return std::ranges::all_of(kLevels, matches) && matches(1000.0F);
+    };
+    for (const auto& [rim, fill, highest] : kStrongLights)
+    {
+        lighting.rimLightPercent = rim;
+        lighting.fillLightPercent = fill;
+        FO4HDR_WARP_CHECK(holdsTo(highest, false) && holdsTo(highest, true));
+        const auto endless = fixture.Draw(fixture.Level(std::numeric_limits<float>::infinity()));
+        FO4HDR_WARP_CHECK(std::abs(endless - FadedStrength(highest)) <= 1.0e-5 * FadedStrength(highest));
+    }
+    lighting.rimLightPercent = 70.0;
+    lighting.fillLightPercent = 10.0;
+    FO4HDR_WARP_CHECK(holdsTo(1000.0, false) && holdsTo(1000.0, true));
+    lighting = {};
+}
+
+// The game's meter sees the light on people, so the light raises the level it follows. With someone in a white coat
+// who fills the view it still settles, at the ends of both sliders.
+void CheckLightSettles(CharacterLightFixture& fixture)
+{
+    constexpr double kRoom{0.03};
+    // What such a person adds to the level for each unit of the light's strength.
+    constexpr double kWhiteCoat{0.004};
+    auto& lighting = g_activeSettings.lighting;
+    for (const auto& [rim, fill, highest] : kStrongLights)
+    {
+        lighting.rimLightPercent = rim;
+        lighting.fillLightPercent = fill;
+        fixture.EndPresent(false);
+        double level{kRoom};
+        for (int frame = 0; frame < 32; ++frame)
+            level = kRoom + kWhiteCoat * (rim + 3.0 * fill) / 100.0 * fixture.Draw(fixture.Level(static_cast<float>(level)));
+        FO4HDR_WARP_CHECK(level < 0.75);
+    }
+    lighting = {};
+}
+
+// The end of a frame hands the settings to the light's draw and to the game.
+void CheckEndOfFrame(CharacterLightFixture& fixture)
+{
+    fixture.EndPresent(false);
+    g_activeSettings.lighting = {.rimLightPercent = 50.0, .fillLightPercent = 10.0, .characterLightFades = true};
+    CompletePresentFrame(true, true);
+    FO4HDR_WARP_CHECK(fixture.Fades());
+    const auto gains = ReadGameLightGains();
+    FO4HDR_WARP_CHECK(gains.rim == 0.5F && gains.fill == 0.1F);
+    // A light stronger than the game's does not reach the game while nothing would end its growth.
+    g_activeSettings.lighting.fillLightPercent = 200.0;
+    CompletePresentFrame(true, true);
+    FO4HDR_WARP_CHECK(ReadGameLightGains().fill == 2.0F);
+    ResetCharacterLightLevel();
+    PublishGameLightGains(g_activeSettings);
+    FO4HDR_WARP_CHECK(ReadGameLightGains().rim == 1.0F && ReadGameLightGains().fill == 0.0F);
+    g_activeSettings.lighting = {};
+    CompletePresentFrame(true, true);
+    FO4HDR_WARP_CHECK(!fixture.Fades() && ReadGameLightGains().rim == 1.0F);
+}
+
 // Only a draw of six indices that reads one floating-point texel is the character light.
 void CheckOtherDraws(CharacterLightFixture& fixture)
 {
@@ -183,6 +281,7 @@ void CheckOtherDraws(CharacterLightFixture& fixture)
         return std::abs(fixture.Draw(texture, indexCount) - GameStrength(level)) < 1.0e-5;
     };
     const auto dark = fixture.Level(kDark);
+    fixture.EndPresent(true);
     FO4HDR_WARP_CHECK(!drawsAsTheGame(dark, kLightIndices));
     FO4HDR_WARP_CHECK(drawsAsTheGame(dark, 3) && drawsAsTheGame(dark, 12));
 
@@ -232,7 +331,7 @@ void CheckWhenItFades(CharacterLightFixture& fixture)
     FO4HDR_WARP_CHECK(!fixture.Fades());
     g_observedPresentThread = GetCurrentThreadId();
     CheckForeignQueries(fixture);
-    ResetCharacterLightFade();
+    ResetCharacterLightLevel();
     FO4HDR_WARP_CHECK(!fixture.Fades());
     g_gameplayReadyApplied = false;
     fixture.EndPresent(true);
@@ -256,6 +355,9 @@ void VerifyCharacterLight(Device& device)
     auto native = CreateNativeContextDevice(device);
     CharacterLightFixture fixture(native);
     CheckLevels(fixture);
+    CheckHighestLevel(fixture);
+    CheckLightSettles(fixture);
+    CheckEndOfFrame(fixture);
     CheckOtherDraws(fixture);
     CheckWhenItFades(fixture);
     CheckDebugMessages(device);

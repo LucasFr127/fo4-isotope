@@ -1080,7 +1080,7 @@ struct PresentFrame
             CommitSceneLightAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             CommitSoftGlowAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             CommitNeonTubesAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
-            CommitCharacterLightFadeAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
+            CommitCharacterLightLevelAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             PublishGameLightGains(g_activeSettings);
             CommitFilmGrainAtEndPresent(g_rendererDevice.activeDevice, g_rendererDevice.activeContext);
             CommitDeveloperExposureAtEndPresent(g_rendererDevice.activeDevice,

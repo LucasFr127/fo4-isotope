@@ -1077,7 +1077,7 @@ void ExecuteObservedDraw(
     ID3D11DeviceContext* context,
     const DrawInvocation& draw) noexcept
 {
-    const ScopedCharacterLightFade fade(context, record, draw.sixIndices);
+    const ScopedCharacterLightLevel lightLevel(context, record, draw.sixIndices);
     if (DrawNeedsNoObservation(record, context, draw))
     {
         DrawWithoutObservation(record, context, draw);

@@ -427,7 +427,7 @@ void CheckHostedSwitchHolds(Device& device, SdrOperatorFixture& fixture)
     const auto level = CreateSizedTexture(
         *fixture.device.device.Get(), {1, 1, DXGI_FORMAT_R32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &texel});
     g_activeSettings.lighting.characterLightFades = true;
-    CommitCharacterLightFadeAtEndPresent(fixture.device.device.Get(), g_activeSettings);
+    CommitCharacterLightLevelAtEndPresent(fixture.device.device.Get(), g_activeSettings);
     struct Probe
     {
         ID3D11DeviceContext* context{};
@@ -439,7 +439,7 @@ void CheckHostedSwitchHolds(Device& device, SdrOperatorFixture& fixture)
         seen.context->PSGetShaderResources(8, 1, &seen.read);
     }, &probe, false, true});
     g_activeSettings.lighting.characterLightFades = false;
-    ResetCharacterLightFade();
+    ResetCharacterLightLevel();
     return probe.read != level.srv;
 }
 
@@ -586,8 +586,9 @@ void CheckGameLightGains(Device& device)
 {
     const SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::native);
     // The settings reach the game together, or its own light stays.
-    const auto published = [] {
+    const auto published = [&] {
         g_activeSettings.lighting = {.lightEffectsPercent = 250.0, .rimLightPercent = 50.0, .fillLightPercent = 75.0};
+        CommitCharacterLightLevelAtEndPresent(device.device.Get(), g_activeSettings);
         PublishGameLightGains(g_activeSettings);
         const auto [effects, rim, fill] = ReadGameLightGains();
         const bool own = effects == 1.0F && rim == 1.0F && fill == 0.0F;
@@ -620,6 +621,7 @@ void CheckGameLightGains(Device& device)
     SetLightEffectsHooked(false);
     g_activeSettings.lighting = {};
     FO4HDR_WARP_CHECK(LightEffectsStatus().text == nullptr);
+    ResetCharacterLightLevel();
     PublishGameLightGains(g_activeSettings);
 }
 
