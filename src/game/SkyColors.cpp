@@ -21,6 +21,9 @@ using fo4hdr::game::detail::Color;
 using UpdateSkyObject = void (*)(void* object, RE::Sky* sky, float seconds);
 
 constexpr std::size_t kUpdateSlot{2};
+// Among the sky's flags while the game fades from the sky it saved before a door moved the player. The time of the
+// fade cannot tell, since every change of rooms runs it too.
+constexpr std::uint32_t kFadesFromSavedSky{1U << 23U};
 static_assert(sizeof(RE::NiColor) == sizeof(Color));
 
 std::atomic<bool> g_attempted{}, g_installed{};
@@ -57,7 +60,8 @@ void ChangeSky(RE::Sky& sky, const fo4hdr::SkyChanges& changes) noexcept
     g_colors.Change({.colors = std::span<Color, fo4hdr::game::detail::kSkyColorCount>(colors, std::size(sky.skyColor)),
         .clouds = CloudColors(sky), .fogNear = distance(RE::Sky::FogDistance::kNear),
         .fogFar = &distance(RE::Sky::FogDistance::kFar), .fogPower = &sky.fogPower, .visible = Visible(sky),
-        .lightsScene = LightsScene(sky), .fogFades = LightsScene(sky) && sky.lightingTransition > 0.0F}, changes);
+        .lightsScene = LightsScene(sky),
+        .fogFades = LightsScene(sky) && (sky.flags.underlying() & kFadesFromSavedSky) != 0}, changes);
     g_applied = changes;
 }
 
