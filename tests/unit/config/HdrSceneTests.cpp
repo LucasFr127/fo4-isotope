@@ -206,6 +206,10 @@ void CheckActiveScene()
     scenes.places[1].within = {};
     FO4HDR_CHECK((FindActiveScene(scenes, {.interior = true, .room = reactor, .place = institute}) ==
         ActiveScene{.interior = true, .room = 1}));
+    // Night's values stay outdoors.
+    scenes.night.hdr = {{0, 1.0}};
+    FO4HDR_CHECK(SettingsInScene({}, scenes, {.night = 1.0}, false) != HdrSettings{});
+    FO4HDR_CHECK(SettingsInScene({}, scenes, {.night = 1.0, .interior = true}, false) == HdrSettings{});
     // A place that is gone changes nothing.
     FO4HDR_CHECK(SettingsInScene({}, scenes, {.interior = true, .room = 9}, false) == HdrSettings{});
 }
