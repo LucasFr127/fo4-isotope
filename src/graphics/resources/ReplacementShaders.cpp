@@ -111,12 +111,16 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
     {RenoDxShaderPass::sceneBlur15, generated::kSceneBlur15, &ReplacementShaderSet::sceneBlur15}
 };
 
-[[nodiscard]] ID3D11PixelShader* FindReplacement(RenoDxShaderPass pass) noexcept
+[[nodiscard]] bool HdrResourcesReady() noexcept
 {
-    const auto resourcesReady = IsWideGamutGenerationReady(
+    return IsWideGamutGenerationReady(
         CurrentWideGamutReadiness(), g_presentation.colorDomainGeneration,
         g_evidence.resourceGeneration.load(std::memory_order_acquire));
-    if (!resourcesReady) return nullptr;
+}
+
+[[nodiscard]] ID3D11PixelShader* FindReplacement(RenoDxShaderPass pass) noexcept
+{
+    if (!HdrResourcesReady()) return nullptr;
     const auto program = std::ranges::find(kReplacementPrograms, pass, &ReplacementProgram::pass);
     if (program == std::end(kReplacementPrograms)) return nullptr;
     if (OptionalPassNeutral(pass)) return nullptr;
@@ -196,7 +200,9 @@ bool HdrReplacementsReady() noexcept
 bool SettingsShapePicture() noexcept
 {
     if (g_hostedHdrActive.load(std::memory_order_acquire)) return HostedReplacementsReady();
-    return g_sdrModeActive.load(std::memory_order_acquire) ? SdrReplacementsReady() : HdrReplacementsReady();
+    if (g_sdrModeActive.load(std::memory_order_acquire)) return SdrReplacementsReady();
+    // A failed HDR attempt leaves no resources, but the next loaded save sets the health flags again.
+    return HdrReplacementsReady() && HdrResourcesReady();
 }
 
 void DisableSdrSubstitution() noexcept

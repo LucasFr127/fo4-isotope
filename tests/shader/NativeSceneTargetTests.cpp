@@ -3,6 +3,7 @@
 #include "ShaderTestSuite.hpp"
 #include "d3d11/PresentationContextFixture.hpp"
 #include "hooks/ContextHooks.hpp"
+#include "passes/FogCompositePass.hpp"
 #include "passes/ObservedDraw.hpp"
 #include "resources/ScenePromotionPolicy.hpp"
 #include "resources/SceneResources.hpp"
@@ -490,6 +491,21 @@ struct NativeSceneInitializationFixture : SharedPresentationContextFixture
         }
     }
 
+    // The clear looks for the game's composite, so it must come before the fog's limited copy is bound.
+    void CheckLimitedComposite()
+    {
+        PrepareObservedProductionBindings(device);
+        g_presentation.colorDomainGeneration = g_evidence.resourceGeneration.load();
+        const auto composite = CreatePixelShader(*device.device.Get(), generated::test::kFogCompositePs);
+        KeepFogLimitedCopy(composite.Get(), hudShader.Get());
+        device.context->PSSetShader(composite.Get(), nullptr, 0);
+        CompletePresentFrame(false, false);
+        Seed(scene);
+        DrawEngineComposite(0x68, scene);
+        CheckPixels(scene, 0, true);
+        Bind();
+    }
+
     // F4R on OG draws the composite into a proxy target smaller than the presentation.
     void CheckReducedTarget()
     {
@@ -597,6 +613,7 @@ void VerifyNativeSceneInitialization(Device& device)
     fixture.CheckReducedViewport();
     fixture.CheckCompositePassShader();
     fixture.CheckEngineComposites();
+    fixture.CheckLimitedComposite();
     fixture.CheckReducedTarget();
     fixture.CheckGameFormatTarget();
 }

@@ -549,6 +549,10 @@ void CheckGameLightGains(Device& device)
     DisableSdrSubstitution();
     FO4HDR_WARP_CHECK(published(1.0F, 1.0F));
     SetSdrModeActive(false);
+    // HDR without its resources, as after a failed attempt.
+    FO4HDR_WARP_CHECK(published(1.0F, 1.0F));
+    PrepareObservedProductionBindings(device);
+    g_presentation.colorDomainGeneration = g_evidence.resourceGeneration.load();
     FO4HDR_WARP_CHECK(published(2.5F, 0.5F));
     g_gameplayReadyApplied = false;
     FO4HDR_WARP_CHECK(published(1.0F, 1.0F));

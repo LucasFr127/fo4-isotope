@@ -810,6 +810,7 @@ struct SharedSdrContextFixture : SharedPresentationContextFixture
         DrawHud(false);
         PresentEncodedUi(0.5);
         FO4HDR_WARP_CHECK(g_referenceHealthy.load() && g_evidence.productionActive.load());
+        FO4HDR_WARP_CHECK(SettingsShapePicture());
     }
 
     void CheckMenuFallback(SdrMenuPattern pattern)

@@ -18,6 +18,7 @@
 #include <iostream>
 #include <limits>
 #include <span>
+#include <utility>
 #include <vector>
 
 namespace fo4hdr::tests::gpu {
@@ -95,6 +96,7 @@ struct FogCompositeFixture : SharedPresentationContextFixture
     {
         BindHud();
         PrepareObservedProductionBindings(device);
+        g_presentation.colorDomainGeneration = g_evidence.resourceGeneration.load();
         auto& gpu = *device.device.Get();
         g_createPixelShader =
             reinterpret_cast<fo4hdr::CreatePixelShader>((*reinterpret_cast<void***>(&gpu))[kDeviceCreatePixelShader]);
@@ -199,6 +201,10 @@ void VerifyFogDraws(Device& device)
     g_gameplayReadyApplied = false;
     FO4HDR_WARP_CHECK(FogHoldsTo(fixture.Draw(composite.Get()), kNoLimit));
     g_gameplayReadyApplied = true;
+    // HDR that was asked for but has no resources, as after a failed attempt with SDR mode switched off.
+    const auto generation = std::exchange(g_presentation.colorDomainGeneration, 0);
+    FO4HDR_WARP_CHECK(FogHoldsTo(fixture.Draw(composite.Get()), kNoLimit));
+    g_presentation.colorDomainGeneration = generation;
     FO4HDR_WARP_CHECK(FogHoldsTo(fixture.Draw(composite.Get()), 2.0));
 
     auto unknown = ActiveRuntimeProfile()->fogCompositeHashes.front();

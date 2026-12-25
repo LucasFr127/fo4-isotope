@@ -20,7 +20,7 @@ using Microsoft::WRL::ComPtr;
 
 constexpr GUID kFogLimitedCopy{0x5b0d3c1e, 0x2f64, 0x4c0b, {0x9d, 0x1a, 0x6e, 0x53, 0x8f, 0x27, 0xb4, 0xc9}};
 
-// The game's sunlit walls end at a mean of 2, so up to there the picture stays the game's.
+// Pale walls in the sun reach a mean of about 2, so up to there the picture stays the game's.
 constexpr float kFogMeanLimit{2.0F};
 
 // A container's words: its tag, four of checksum, one, its size in bytes, the number of its chunks and where
@@ -158,11 +158,11 @@ void KeepFogLimitedCopy(ID3D11PixelShader* composite, ID3D11PixelShader* limited
 
 ScopedFogLimit::ScopedFogLimit(ID3D11DeviceContext* context, bool indexedTriangle) noexcept
 {
-    if (!indexedTriangle || !SettingsShapePicture()) return;
+    if (!indexedTriangle) return;
     ComPtr<ID3D11PixelShader> bound;
     context->PSGetShader(&bound, nullptr, nullptr);
     const auto limited = FogLimitedCopy(bound.Get());
-    if (!limited) return;
+    if (!limited || !SettingsShapePicture()) return;
     BindOriginalPixelShader(context, limited.Get());
     context_ = context;
     composite_ = std::move(bound);
