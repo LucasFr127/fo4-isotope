@@ -44,7 +44,8 @@ std::atomic<ApplyShafts> g_nextApply{};
     return g_installed.load(std::memory_order_acquire) ? fo4hdr::ReadGameLightGains().godRays : 1.0F;
 }
 
-// The game makes neither call where its own strength is 0, so without them the library is in a state it knows.
+// The game makes neither call where its own strength is 0. This one can also be left out alone, since the library
+// clears its shafts at the start of each picture.
 std::int32_t DrawShaftsHook(void* library, void* context, const void* shadowMap, void* shadows, const void* light,
     float first, float second, std::uint32_t third, float fourth) noexcept
 {
@@ -60,7 +61,7 @@ std::int32_t ApplyShaftsHook(void* library, void* context, void* target, void* d
     const auto next = g_nextApply.load(std::memory_order_acquire);
     if (!next || next == &ApplyShaftsHook) return kSucceeded;
     const float gain = Gain();
-    if (gain == 0.0F) return kSucceeded;
+    if (fo4hdr::game::detail::CanSkipGodRays(gain, blending)) return kSucceeded;
     if (gain == 1.0F || !look) return next(library, context, target, depth, look, quality, share, blending);
     const auto changed = fo4hdr::game::detail::ChangeGodRays(look, gain);
     return next(library, context, target, depth, &changed, quality, share, blending);

@@ -29,5 +29,12 @@ static_assert(sizeof(GodRaysLook) == 0x60);
     return look;
 }
 
+// The game passes no blending. A mod that does, such as Faster Lighting, keeps the shafts in an image of its own, which
+// would go on showing the last ones. With a strength of 0 the library blends in black.
+[[nodiscard]] constexpr bool CanSkipGodRays(float gain, const void* blending) noexcept
+{
+    return gain == 0.0F && !blending;
+}
+
 }  // namespace detail
 }  // namespace fo4hdr::game

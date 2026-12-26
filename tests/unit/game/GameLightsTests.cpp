@@ -143,6 +143,10 @@ void CheckGodRays()
     const auto stronger = ChangeGodRays(&own, 2.5F);
     FO4HDR_CHECK(stronger.first == own.first && stronger.strength == 10.0F && stronger.rest == own.rest);
     FO4HDR_CHECK(own.strength == 4.0F);
+    // At 0% nothing is drawn, except into the image of a mod that passes its blending.
+    FO4HDR_CHECK(CanSkipGodRays(0.0F, nullptr) && !CanSkipGodRays(0.0F, &own));
+    FO4HDR_CHECK(!CanSkipGodRays(0.01F, nullptr) && !CanSkipGodRays(1.0F, nullptr));
+    FO4HDR_CHECK(ChangeGodRays(&own, 0.0F).strength == 0.0F);
 }
 
 }  // namespace
