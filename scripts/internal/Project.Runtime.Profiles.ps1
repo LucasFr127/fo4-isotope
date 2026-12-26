@@ -348,6 +348,21 @@ function Assert-Fo4HdrEffectMaterialContract {
     if ($valid -contains $false) { throw "The effect-material contract is incomplete." }
 }
 
+# The character-light section's fixed contract. The recorded code must begin by storing its two arguments,
+# MOV RAX,RSP, MOV [RAX+10h],RDX and MOV [RAX+8],RCX.
+function Assert-Fo4HdrCharacterLightContract {
+    param($Section)
+    $code = [BitConverter]::ToString([byte[]]@($Section.target.expectedBytes))
+    $valid = @(
+        $Section.status -eq 'unvalidated'
+        $Section.scope -eq 'character-light-strengths'
+        $Section.abi -eq 'void(BSDFLightShader*,BSRenderPass*)'
+        @($Section.target.expectedBytes).Count -eq 24
+        $code.StartsWith('48-8B-C4-48-89-50-10-48-89-48-08-')
+    )
+    if ($valid -contains $false) { throw "The character-light contract is incomplete." }
+}
+
 # The sky-update section's fixed contract. The recorded code must begin with a test of its second argument, the Sky,
 # TEST RDX,RDX, and the clouds keep 32 colors and 32 opacities, both as floats, in front of their count.
 function Assert-Fo4HdrSkyUpdateContract {

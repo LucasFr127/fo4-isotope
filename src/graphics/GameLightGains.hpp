@@ -5,6 +5,8 @@
 #include "FO4Isotope/config/HdrSettings.hpp"
 #include "FO4Isotope/ui/SettingsMenu.hpp"
 
+#include <array>
+
 namespace fo4hdr {
 
 inline constexpr StatusMessage kLightEffectsMissingStatus{
@@ -16,7 +18,7 @@ inline constexpr StatusMessage kCharacterLightMissingStatus{
     StatusSeverity::warning};
 inline constexpr StatusMessage kCharacterLightOffStatus{
     "The game's light on people is switched off, so the Character Light settings do nothing. Type cl on in the "
-    "console to switch it on.",
+    "console, or turn on Enable Character Lighting in Community Shaders' Subsurface Scattering.",
     StatusSeverity::warning};
 
 inline constexpr StatusMessage kMistMissingStatus{
@@ -25,6 +27,8 @@ inline constexpr StatusMessage kGodRaysMissingStatus{
     "Isotope could not hook the game's god rays, so God Rays does nothing. The log says why.",
     StatusSeverity::warning};
 
+// What the game last took over for a light, or zeros before the first.
+[[nodiscard]] std::array<float, 2> ReadCharacterLightStrengths() noexcept;
 // At the end of Present: the settings while they shape the picture, the game's own light otherwise.
 void PublishGameLightGains(const HdrSettings& active) noexcept;
 // No text while the setting works or is at its default.

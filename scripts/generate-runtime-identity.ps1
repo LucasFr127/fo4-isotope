@@ -383,6 +383,18 @@ if ($null -ne $manifest.PSObject.Properties['effectMaterial']) {
     $effectProfile = '&kEffectMaterialProfile'
 }
 
+$characterLightLines = @()
+$characterLightProfile = 'nullptr'
+if ($null -ne $manifest.PSObject.Properties['characterLight']) {
+    $characterLight = $manifest.characterLight
+    Assert-Fo4HdrCharacterLightContract $characterLight
+    $characterLightLines = @(
+        "inline constexpr CharacterLightProfile kCharacterLightProfile{",
+        "    $($characterLight.target.addressLibraryId), {{ $($characterLight.target.expectedBytes -join ', ') }}};"
+    )
+    $characterLightProfile = '&kCharacterLightProfile'
+}
+
 $skyLines = @()
 $skyProfile = 'nullptr'
 if ($null -ne $manifest.PSObject.Properties['skyUpdate']) {
@@ -527,6 +539,7 @@ $lines = @(
     ($nativeUiLines -join "`n"),
     ($lightingLines -join "`n"),
     ($effectLines -join "`n"),
+    ($characterLightLines -join "`n"),
     ($skyLines -join "`n"),
     ($lutLines -join "`n"),
     ($imageSpaceLines -join "`n"),
@@ -583,6 +596,7 @@ $lines = @(
     "    .nativeUi = $nativeUiProfile,",
     "    .lightingTargets = $lightingProfile,",
     "    .effectMaterial = $effectProfile,",
+    "    .characterLight = $characterLightProfile,",
     "    .skyUpdate = $skyProfile,",
     "    .imageSpace = $imageSpaceRuntimeProfile",
     '};',

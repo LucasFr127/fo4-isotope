@@ -20,23 +20,33 @@ namespace patch = fo4hdr::game::direct_call_patch;
 namespace vtable_slot = fo4hdr::game::vtable_slot;
 using Material = RE::BSEffectShaderMaterial;
 using ShaderState = RE::BSShaderManager::State;
+using Strengths = fo4hdr::game::detail::CharacterLightStrengths;
 using SetupMaterial = void (*)(RE::BSEffectShader*, const RE::BSShaderMaterial*);
+using SetupGeometry = void (*)(RE::BSDFLightShader*, RE::BSRenderPass*);
 
-// BSShader::SetupMaterial.
+// BSShader::SetupMaterial and SetupGeometry.
 constexpr std::size_t kSetupMaterialSlot{4};
+constexpr std::size_t kSetupGeometrySlot{7};
 // CommonLib keeps these of State's members private: whether the game draws the character light, and that
 // light's strengths, the rim's and then the fill's.
 constexpr std::size_t kCharacterLightEnabled{0x60};
 constexpr std::size_t kCharacterLightParams{0x3D0};
 static_assert(sizeof(ShaderState) == 0x3F0);
 
-std::atomic<bool> g_effectsAttempted{}, g_effectsInstalled{};
+// A hook is tried once, and the answer stays.
+struct HookState
+{
+    std::atomic<bool> attempted{}, installed{};
+};
+
+HookState g_effects;
 std::atomic<SetupMaterial> g_next{};
 std::size_t g_techniqueOffset{};
 const ShaderState* g_state{};
 
-std::atomic<std::byte*> g_characterLightState{};
-fo4hdr::game::detail::CharacterLightStrengths g_strengths;
+HookState g_light;
+std::atomic<SetupGeometry> g_nextGeometry{};
+std::byte* g_characterLight{};
 fo4hdr::game::detail::SceneFreeze g_sceneFreeze;
 
 // Menus draw their items, and power armor its Pip-Boy, with the same shader over a finished picture.
@@ -98,6 +108,19 @@ void SetupMaterialHook(RE::BSEffectShader* shader, const RE::BSShaderMaterial* m
     next(shader, &copy);
 }
 
+// The light shader takes the strengths over for each light that has a use for them.
+void SetupGeometryHook(RE::BSDFLightShader* shader, RE::BSRenderPass* pass) noexcept
+{
+    const auto next = g_nextGeometry.load(std::memory_order_acquire);
+    if (!next || next == &SetupGeometryHook) return;
+    auto& stored = *reinterpret_cast<Strengths*>(g_characterLight + kCharacterLightParams);
+    const auto gains = fo4hdr::ReadGameLightGains();
+    const auto changed = fo4hdr::game::detail::ChangeStrengths(stored, gains.rim, gains.fill);
+    constexpr auto kOwn = fo4hdr::game::detail::kOwnRimStrength;
+    fo4hdr::SetCharacterLightStrengths({changed[0] / kOwn, changed[1] / kOwn});
+    fo4hdr::game::detail::LendStrengths(stored, changed, [&] { next(shader, pass); });
+}
+
 // The shader manager's state, or null when it lies outside the game's data, with its address in the startup log.
 [[nodiscard]] ShaderState* FindShaderState(const REX::FModule& module)
 {
@@ -121,6 +144,27 @@ void SetupMaterialHook(RE::BSEffectShader* shader, const RE::BSShaderMaterial* m
     return vtable_slot::Install(setup, reinterpret_cast<void*>(&SetupMaterialHook));
 }
 
+template <class Profile>
+[[nodiscard]] bool InstallOnce(HookState& hook, const Profile* profile, bool (*install)(const Profile&)) noexcept
+{
+    if (!profile) return false;
+    if (hook.attempted.exchange(true)) return hook.installed;
+    try { hook.installed = install(*profile); }
+    catch (...) {}
+    return hook.installed;
+}
+
+[[nodiscard]] bool InstallLightHook(const fo4hdr::CharacterLightProfile& profile)
+{
+    const auto module = REX::FModule::GetExecutingModule();
+    const auto setup = vtable_slot::Find(module,
+        {RE::VTABLE::BSDFLightShader[0].id(), kSetupGeometrySlot, profile.targetId, profile.targetBytes});
+    g_characterLight = reinterpret_cast<std::byte*>(FindShaderState(module));
+    if (!g_characterLight || !setup.slot) return false;
+    g_nextGeometry.store(reinterpret_cast<SetupGeometry>(setup.function), std::memory_order_release);
+    return vtable_slot::Install(setup, reinterpret_cast<void*>(&SetupGeometryHook));
+}
+
 }  // namespace
 
 namespace fo4hdr::game {
@@ -128,42 +172,25 @@ namespace fo4hdr::game {
 bool InitializeLightEffects(bool requested) noexcept
 {
     const auto* runtime = ActiveRuntimeProfile();
-    const auto* profile = runtime ? runtime->effectMaterial : nullptr;
-    if (!requested || !profile) return false;
-    if (g_effectsAttempted.exchange(true)) return g_effectsInstalled;
-    try { g_effectsInstalled = InstallEffectHook(*profile); }
-    catch (...) {}
-    SetLightEffectsHooked(g_effectsInstalled);
-    return g_effectsInstalled;
+    if (!requested || !runtime) return false;
+    const bool installed = InstallOnce(g_effects, runtime->effectMaterial, &InstallEffectHook);
+    SetLightEffectsHooked(installed);
+    return installed;
 }
 
 bool InitializeCharacterLight(bool requested) noexcept
 {
-    if (!requested) return false;
-    try
-    {
-        auto* const state = FindShaderState(REX::FModule::GetExecutingModule());
-        if (!state) return false;
-        g_characterLightState.store(reinterpret_cast<std::byte*>(state), std::memory_order_release);
-        SetCharacterLightState(CharacterLightState::drawn);
-        return true;
-    }
-    catch (...) { return false; }
+    const auto* runtime = ActiveRuntimeProfile();
+    if (!requested || !runtime) return false;
+    const bool installed = InstallOnce(g_light, runtime->characterLight, &InstallLightHook);
+    if (installed) SetCharacterLightState(CharacterLightState::drawn);
+    return installed;
 }
 
-void ApplyCharacterLight() noexcept
+void ObserveCharacterLight() noexcept
 {
-    auto* const state = g_characterLightState.load(std::memory_order_acquire);
-    if (!state) return;
-    auto* const stored = reinterpret_cast<float*>(state + kCharacterLightParams);
-    const std::array current{std::atomic_ref{stored[0]}.load(std::memory_order_relaxed),
-        std::atomic_ref{stored[1]}.load(std::memory_order_relaxed)};
-    const auto gains = ReadGameLightGains();
-    const auto changed = g_strengths.Change(current, gains.rim, gains.fill);
-    for (std::size_t index = 0; index < changed.size(); ++index)
-        if (changed[index] != current[index])
-            std::atomic_ref{stored[index]}.store(changed[index], std::memory_order_relaxed);
-    const std::atomic_ref enabled{*reinterpret_cast<bool*>(state + kCharacterLightEnabled)};
+    if (!g_light.installed) return;
+    const std::atomic_ref enabled{*reinterpret_cast<bool*>(g_characterLight + kCharacterLightEnabled)};
     SetCharacterLightState(enabled.load(std::memory_order_relaxed) ? CharacterLightState::drawn :
         CharacterLightState::switchedOff);
 }

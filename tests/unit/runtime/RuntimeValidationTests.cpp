@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 namespace fo4hdr::tests {
@@ -56,6 +57,17 @@ void CheckEffectMaterial(const RuntimeProfile& profile)
     FO4HDR_CHECK(effect->techniqueOffset == (profile.key == "1.10.163" ? 0x118U : 0x190U));
 }
 
+// The newer versions share the light shader's function, which begins with the same instructions in all.
+void CheckCharacterLight(const RuntimeProfile& profile)
+{
+    const auto* light = profile.characterLight;
+    FO4HDR_CHECK(light != nullptr);
+    if (light == nullptr) return;
+    FO4HDR_CHECK(light->targetId == (profile.key == "1.10.163" ? 976849U : 2319150U));
+    FO4HDR_CHECK(std::ranges::equal(std::span{light->targetBytes}.first(12),
+        std::span{FindRuntimeProfile(RuntimeFamily::og)->characterLight->targetBytes}.first(12)));
+}
+
 // Every version keeps its clouds' 32 colors and opacities in one place and has their count behind them. The setting for
 // the sun's glow has one ID in all of them.
 void CheckSkyUpdate(const RuntimeProfile& profile)
@@ -81,6 +93,7 @@ void TestCompiledRuntimeProvenance()
             std::string_view::npos);
         FO4HDR_CHECK(profile->nativeUi && profile->lightingTargets && profile->imageSpace);
         CheckEffectMaterial(*profile);
+        CheckCharacterLight(*profile);
         CheckSkyUpdate(*profile);
         // The three runtimes ship the same two sky programs.
         FO4HDR_CHECK(profile->manifestShaderHashes ==

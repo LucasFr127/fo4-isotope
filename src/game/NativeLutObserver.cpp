@@ -191,7 +191,7 @@ void RenderHook(RE::ImageSpaceEffect* effect, RE::BSTriShape* geometry,
         fo4hdr::NativeLutObservation observation{};
         if (fo4hdr::GetNativeLutObserverStatus() == fo4hdr::NativeLutObserverStatus::ready &&
             !Observe(effect, observation)) observation = {};
-        fo4hdr::game::ApplyCharacterLight();
+        fo4hdr::game::ObserveCharacterLight();
         fo4hdr::game::DrawSceneBehindMenus();
         fo4hdr::game::RefreshPausedSky();
         fo4hdr::game::ObserveScene();

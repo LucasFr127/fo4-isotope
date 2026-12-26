@@ -2,6 +2,7 @@
 
 #include "CharacterLightPass.hpp"
 
+#include "../GameLightGains.hpp"
 #include "../LiveSettings.hpp"
 #include "../RendererLifetime.hpp"
 #include "../d3d11/ScopedD3D11ComputeConstantBuffer.hpp"
@@ -56,11 +57,22 @@ std::atomic<bool> g_replacesLevel{};
     return made ? level : CharacterLightLevel{.device = device, .program = {}, .constants = {}, .image = {}};
 }
 
-// How strong the settings make the light on a whole person, 1 as in the game. A body seen from the front catches
-// three times as much of the fill as of the rims.
+// How strong the light is on a whole person, 1 as in the game. A body seen from the front catches three times as much
+// of the fill as of the rims.
+[[nodiscard]] double Strength(double rim, double fill) noexcept { return rim + 3.0 * fill; }
+
 [[nodiscard]] double Strength(const LightingSettings& lighting) noexcept
 {
-    return (lighting.rimLightPercent + 3.0 * lighting.fillLightPercent) / 100.0;
+    return Strength(lighting.rimLightPercent / 100.0, lighting.fillLightPercent / 100.0);
+}
+
+// The strength to end the growth of, which another mod or the console can raise further. While the settings do not
+// make the light stronger than the game's, it is not for them to limit.
+[[nodiscard]] double StrengthToLimit(const LightingSettings& lighting) noexcept
+{
+    const double chosen = Strength(lighting);
+    const auto [rim, fill] = ReadCharacterLightStrengths();
+    return chosen > 1.0 ? std::max(chosen, Strength(rim, fill)) : chosen;
 }
 
 // The level up to which the light grows. The game's light meter sees people too, so a much stronger light would raise
@@ -78,7 +90,7 @@ std::atomic<bool> g_replacesLevel{};
 
 [[nodiscard]] bool PublishConstants(ID3D11DeviceContext* context, const LightingSettings& lighting) noexcept
 {
-    const CharacterLightConstants values{.highestLevel = HighestLevel(Strength(lighting)),
+    const CharacterLightConstants values{.highestLevel = HighestLevel(StrengthToLimit(lighting)),
         .fades = lighting.characterLightFades ? 1.0F : 0.0F, .unused = {}};
     auto* buffer = g_level.constants.Get();
     D3D11_MAPPED_SUBRESOURCE mapped{};

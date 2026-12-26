@@ -105,18 +105,28 @@ void CheckChangedValue()
     FO4HDR_CHECK(game == 0.25F);
 }
 
-// The game keeps the rim's strength before the fill's. The settings must not change places.
+// The game keeps the rim's strength before the fill's. The settings must not change places, and they work on what the
+// console or another mod has set.
 void CheckCharacterLightStrengths()
 {
-    CharacterLightStrengths strengths;
-    std::array game{0.02F, 0.0F};
-    const auto frame = [&](float rimGain, float fillGain) { game = strengths.Change(game, rimGain, fillGain); };
-    frame(4.0F, 0.0F);
-    FO4HDR_CHECK((game == std::array{0.08F, 0.0F}));
-    frame(0.0F, 2.0F);
-    FO4HDR_CHECK((game == std::array{0.0F, 0.04F}));
-    frame(1.0F, 0.0F);
-    FO4HDR_CHECK((game == std::array{0.02F, 0.0F}));
+    constexpr CharacterLightStrengths own{0.02F, 0.0F};
+    FO4HDR_CHECK((ChangeStrengths(own, 4.0F, 0.0F) == CharacterLightStrengths{0.08F, 0.0F}));
+    FO4HDR_CHECK((ChangeStrengths(own, 0.0F, 2.0F) == CharacterLightStrengths{0.0F, 0.04F}));
+    FO4HDR_CHECK(ChangeStrengths(own, 1.0F, 0.0F) == own);
+    FO4HDR_CHECK((ChangeStrengths({0.04F, 0.01F}, 2.0F, 0.5F) == CharacterLightStrengths{0.08F, 0.02F}));
+}
+
+// Every light takes over the same strengths, and the game's own are back after each.
+void CheckLentStrengths()
+{
+    CharacterLightStrengths stored{0.02F, 0.0F};
+    for (int light = 0; light < 3; ++light)
+    {
+        CharacterLightStrengths taken{};
+        LendStrengths(stored, ChangeStrengths(stored, 4.0F, 1.0F), [&] { taken = stored; });
+        FO4HDR_CHECK((taken == CharacterLightStrengths{0.08F, 0.02F}));
+        FO4HDR_CHECK((stored == CharacterLightStrengths{0.02F, 0.0F}));
+    }
 }
 
 // The game may freeze the scene behind a book only while no setting needs it drawn, and then as the player had it.
@@ -184,6 +194,7 @@ void RunGameLightsTests()
     CheckOddEffects();
     CheckChangedValue();
     CheckCharacterLightStrengths();
+    CheckLentStrengths();
     CheckSceneFreeze();
     CheckMist();
     CheckGodRays();

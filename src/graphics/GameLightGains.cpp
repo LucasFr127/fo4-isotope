@@ -7,6 +7,7 @@
 #include "passes/CharacterLightPass.hpp"
 #include "resources/ReplacementShaders.hpp"
 
+#include <array>
 #include <atomic>
 
 namespace fo4hdr {
@@ -21,6 +22,7 @@ std::atomic<bool> g_behindMenus{};
 std::atomic<bool> g_effectsHooked{};
 std::atomic<bool> g_godRaysHooked{};
 std::atomic<CharacterLightState> g_characterLight{};
+std::atomic<std::array<float, 2>> g_characterLightStrengths{};
 
 [[nodiscard]] StatusMessage CharacterLightNote(CharacterLightState state, const LightingSettings& lighting) noexcept
 {
@@ -53,6 +55,16 @@ void SetGodRaysHooked(bool hooked) noexcept
 void SetCharacterLightState(CharacterLightState state) noexcept
 {
     g_characterLight.store(state, std::memory_order_release);
+}
+
+void SetCharacterLightStrengths(const std::array<float, 2>& strengths) noexcept
+{
+    g_characterLightStrengths.store(strengths, std::memory_order_relaxed);
+}
+
+std::array<float, 2> ReadCharacterLightStrengths() noexcept
+{
+    return g_characterLightStrengths.load(std::memory_order_relaxed);
 }
 
 void PublishGameLightGains(const HdrSettings& active) noexcept

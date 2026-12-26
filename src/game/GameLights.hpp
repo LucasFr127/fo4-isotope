@@ -10,15 +10,17 @@
 #include <cmath>
 #include <cstdint>
 #include <string_view>
+#include <utility>
 
 namespace fo4hdr::game {
 
 // Takes the effect shader's SetupMaterial slot, where Light Effects Brightness and Mist act.
 [[nodiscard]] bool InitializeLightEffects(bool requested) noexcept;
-// Finds the light the game puts on actors, whose strengths Rim Light and Fill Light change.
+// Takes the light shader's SetupGeometry slot, where Rim Light and Fill Light change the strengths of the light the
+// game puts on actors.
 [[nodiscard]] bool InitializeCharacterLight(bool requested) noexcept;
-// Once a frame, from an engine pass on the thread that draws.
-void ApplyCharacterLight() noexcept;
+// Once a frame, from an engine pass on the thread that draws: whether the game draws that light.
+void ObserveCharacterLight() noexcept;
 // As often. Behind a book or a lock the game draws the scene once and then only shows that picture, for which the
 // light settings have no surfaces. While one of them is on, it draws the scene there as behind its other menus.
 void DrawSceneBehindMenus() noexcept;
@@ -91,20 +93,23 @@ struct EffectColor
 inline constexpr float kOwnRimStrength{0.02F};
 
 // The two strengths of the game's character light, in its order: the rim's and then the fill's.
-class CharacterLightStrengths
-{
-public:
-    [[nodiscard]] std::array<float, 2> Change(
-        const std::array<float, 2>& current, float rimGain, float fillGain) noexcept
-    {
-        return {rim_.Next(current[0], [rimGain](float own) { return own * rimGain; }),
-            fill_.Next(current[1], [fillGain](float own) { return own + fillGain * kOwnRimStrength; })};
-    }
+using CharacterLightStrengths = std::array<float, 2>;
 
-private:
-    ChangedValue<float> rim_;
-    ChangedValue<float> fill_;
-};
+[[nodiscard]] constexpr CharacterLightStrengths ChangeStrengths(
+    const CharacterLightStrengths& own, float rimGain, float fillGain) noexcept
+{
+    return {own[0] * rimGain, own[1] + fillGain * kOwnRimStrength};
+}
+
+// Has the game take over the changed strengths from where its own lie. Its console and other mods set them there too,
+// so its own are back after the call.
+template <class TakeOver>
+void LendStrengths(CharacterLightStrengths& stored, const CharacterLightStrengths& changed, TakeOver takeOver)
+{
+    const auto own = std::exchange(stored, changed);
+    takeOver();
+    stored = own;
+}
 
 // Whether the game may show a picture of the scene behind some menus instead of drawing it.
 class SceneFreeze

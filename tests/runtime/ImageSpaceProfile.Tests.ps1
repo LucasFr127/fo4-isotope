@@ -211,6 +211,12 @@ $otherOffset = Copy-Profile $effect
 $otherOffset.techniqueOffset += 8
 Assert-Rejected { Assert-Fo4HdrEffectMaterialContract $otherOffset } "effect-material technique offset"
 
+$characterLight = $manifest.characterLight
+Assert-Fo4HdrCharacterLightContract $characterLight
+$otherCode = Copy-Profile $characterLight
+$otherCode.target.expectedBytes[0] = 0x4C
+Assert-Rejected { Assert-Fo4HdrCharacterLightContract $otherCode } "character-light code of another function"
+
 $sky = $manifest.skyUpdate
 Assert-Fo4HdrSkyUpdateContract $sky
 $otherClouds = Copy-Profile $sky
@@ -230,7 +236,7 @@ function Assert-GeneratedProfiles {
     param([string]$Runtime, [string]$Generated)
     $profiles = '.imageSpace = &kImageSpaceProfile', '.nativeUi = &kNativeUiProfile',
         '.lightingTargets = &kLightingProfile', '.effectMaterial = &kEffectMaterialProfile',
-        '.skyUpdate = &kSkyUpdateProfile'
+        '.characterLight = &kCharacterLightProfile', '.skyUpdate = &kSkyUpdateProfile'
     foreach ($entry in $profiles) {
         if (-not $Generated.Contains($entry)) { throw "$Runtime generated output omitted '$entry'." }
     }

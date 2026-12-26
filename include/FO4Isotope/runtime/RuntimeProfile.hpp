@@ -44,6 +44,13 @@ struct EffectMaterialProfile
     std::size_t techniqueOffset{};
 };
 
+// The light shader's SetupGeometry, which hands the character light's strengths to the graphics card.
+struct CharacterLightProfile
+{
+    std::uint64_t targetId{};
+    std::array<std::uint8_t, 24> targetBytes{};
+};
+
 // The atmosphere's Update, with which the game hands its sky's colors to the renderer, and where its clouds keep
 // theirs, 32 at most, and how many of them count.
 struct SkyUpdateProfile
@@ -80,6 +87,7 @@ struct RuntimeProfile
     // The slot-33/34 lighting-accumulation registrations.
     const RenderTargetRegistrationProfile* lightingTargets{};
     const EffectMaterialProfile* effectMaterial{};
+    const CharacterLightProfile* characterLight{};
     const SkyUpdateProfile* skyUpdate{};
     const ImageSpaceRuntimeProfile* imageSpace{};
 };

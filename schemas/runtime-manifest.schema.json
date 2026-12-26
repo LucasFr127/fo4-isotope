@@ -155,6 +155,32 @@
         }
       }, "additionalProperties": false
     },
+    "characterLight": {
+      "type": "object",
+      "required": ["status", "scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "target"],
+      "properties": {
+        "status": { "const": "unvalidated" },
+        "scope": { "const": "character-light-strengths" },
+        "abi": { "const": "void(BSDFLightShader*,BSRenderPass*)" },
+        "authorityGap": { "type": "string", "minLength": 1 },
+        "evidenceQualification": { "type": "string", "minLength": 1 },
+        "lifetime": { "type": "string", "minLength": 1 },
+        "thread": { "type": "string", "minLength": 1 },
+        "target": {
+          "type": "object",
+          "required": ["addressLibraryId", "rva", "expectedBytes"],
+          "properties": {
+            "addressLibraryId": { "type": "integer", "minimum": 1 },
+            "rva": { "type": "string", "pattern": "^0x[0-9A-Fa-f]{8}$" },
+            "expectedBytes": {
+              "type": "array", "minItems": 24, "maxItems": 24,
+              "items": { "type": "integer", "minimum": 0, "maximum": 255 }
+            }
+          },
+          "additionalProperties": false
+        }
+      }, "additionalProperties": false
+    },
     "skyUpdate": {
       "type": "object",
       "required": ["status", "scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "cloudColorsOffset", "cloudCountOffset", "sunGlowSettingId", "target"],

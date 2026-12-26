@@ -229,6 +229,16 @@ void CheckHighestLevel(CharacterLightFixture& fixture)
     lighting.rimLightPercent = 70.0;
     lighting.fillLightPercent = 10.0;
     FO4HDR_WARP_CHECK(holdsTo(1000.0, false) && holdsTo(1000.0, true));
+    // Another mod's own strength counts only beside settings that make the light stronger.
+    SetCharacterLightStrengths({4.0F, 0.0F});
+    FO4HDR_WARP_CHECK(holdsTo(1000.0, true));
+    lighting = {.rimLightPercent = 200.0};
+    FO4HDR_WARP_CHECK(holdsTo(0.375, false));
+    SetCharacterLightStrengths({1.0F, 1.0F});
+    FO4HDR_WARP_CHECK(holdsTo(0.375, false));
+    SetCharacterLightStrengths({1.0F, 0.0F});
+    FO4HDR_WARP_CHECK(holdsTo(0.75, false));
+    SetCharacterLightStrengths({});
     lighting = {};
 }
 

@@ -719,8 +719,8 @@ void InitializeObserverBoundaries(bool observerActive,
     (void)ReportBoundary("sun glow", fo4hdr::game::InitializeSunGlow(skyColors));
     (void)ReportBoundary("god rays",
         fo4hdr::game::InitializeGodRays(LutObservationRequested(diagnosticsConfiguration)));
-    // The LUT pass scales it, once a frame.
-    (void)ReportBoundary("character light", fo4hdr::game::InitializeCharacterLight(nativeLut));
+    (void)ReportBoundary("character light",
+        fo4hdr::game::InitializeCharacterLight(LutObservationRequested(diagnosticsConfiguration)));
     // The LUT pass reads it, once a frame.
     (void)ReportBoundary("scene observation", fo4hdr::game::InitializeSceneObserver(nativeLut));
     fo4hdr::EnableImageSpaceCopyCounts(

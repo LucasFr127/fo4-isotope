@@ -242,6 +242,16 @@ try {
         param($profile) $profile.techniqueOffset = $profile.techniqueOffset + 8
     }
 
+    Assert-ManifestProfileRejected $fixture 'characterLight' 'character light ABI changed' {
+        param($profile) $profile.abi = 'void()'
+    }
+    Assert-ManifestProfileRejected $fixture 'characterLight' 'character light missing mapping' {
+        param($profile) $profile.target.PSObject.Properties.Remove('addressLibraryId')
+    }
+    Assert-ManifestProfileRejected $fixture 'characterLight' 'character light incomplete fingerprint' {
+        param($profile) $profile.target.expectedBytes = @($profile.target.expectedBytes[0..22])
+    }
+
     Assert-ManifestProfileRejected $fixture 'skyUpdate' 'sky update ABI changed' {
         param($profile) $profile.abi = 'void()'
     }

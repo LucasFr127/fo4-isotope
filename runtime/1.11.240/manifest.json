@@ -1670,6 +1670,45 @@
       ]
     }
   },
+  "characterLight": {
+    "status": "unvalidated",
+    "scope": "character-light-strengths",
+    "abi": "void(BSDFLightShader*,BSRenderPass*)",
+    "authorityGap": "Pinned CommonLibF4 names the BSDFLightShader vtable and SetupGeometry at slot 7. It has no mapping for the function and keeps the strengths, at 0x3D0 in the shader manager's state, private.",
+    "evidenceQualification": "Static review of the exact 1.11.240 executable and Address Library mapping: slot 7 of vtable ID 65824, RVA 0x029191B8, holds this function, and nothing else refers to it or calls it directly. Where the light's program has a constant for them, it copies the two strengths there at its end. Only the console's cl command reads them besides. Native validation pending.",
+    "lifetime": "The slot is swapped once, while it holds this function, before rendering starts. The strengths are changed for the call and put back after it.",
+    "thread": "Runs on the thread that draws, for it fills the light's constants through the immediate context. The hook reads atomic values.",
+    "target": {
+      "addressLibraryId": 2319150,
+      "rva": "0x02246C20",
+      "expectedBytes": [
+        72,
+        139,
+        196,
+        72,
+        137,
+        80,
+        16,
+        72,
+        137,
+        72,
+        8,
+        85,
+        83,
+        65,
+        84,
+        65,
+        85,
+        65,
+        86,
+        72,
+        141,
+        168,
+        24,
+        254
+      ]
+    }
+  },
   "skyUpdate": {
     "status": "unvalidated",
     "scope": "sky-fog-and-water-colors",
