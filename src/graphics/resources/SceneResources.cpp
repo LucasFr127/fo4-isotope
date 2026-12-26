@@ -11,6 +11,7 @@
 // display output are project implementations of the Fallout 4 and DXGI contracts.
 
 #include "SceneResources.hpp"
+#include "../HostedPresentation.hpp"
 #include "FO4Isotope/graphics/HdrRenderer.hpp"
 #include "PresentationResources.hpp"
 #include "HdrResourcePolicy.hpp"
@@ -38,13 +39,16 @@ void ExitNativeSceneCompositePass() noexcept
     if (g_sceneCompositePassDepth != 0) --g_sceneCompositePassDepth;
 }
 
-bool SceneTextureLayoutMatches(const D3D11_TEXTURE2D_DESC& description) noexcept
+bool DrawnAndRead(const D3D11_TEXTURE2D_DESC& description) noexcept
 {
-    return IsSceneTargetFormat(description.Format) &&
-        description.Width != 0 && description.Height != 0 &&
+    return description.Width != 0 && description.Height != 0 &&
         description.ArraySize == 1 && description.SampleDesc.Count == 1 &&
         (description.BindFlags & D3D11_BIND_RENDER_TARGET) != 0 &&
         (description.BindFlags & D3D11_BIND_SHADER_RESOURCE) != 0;
+}
+bool SceneTextureLayoutMatches(const D3D11_TEXTURE2D_DESC& description) noexcept
+{
+    return IsSceneTargetFormat(description.Format) && DrawnAndRead(description);
 }
 bool QualifiedSceneDescription(const D3D11_TEXTURE2D_DESC& description) noexcept
 {
@@ -325,11 +329,19 @@ bool NativeSceneViewportMatches(ID3D11DeviceContext* context) noexcept
     return count == 1 && AnchoredSceneScissor(scissor);
 }
 
-// F4R Upscaling on OG draws the composite into its own reduced-size proxy targets.
+// A hosted scene stays in the game's own format.
+bool HoldsNativeScene(DXGI_FORMAT format) noexcept
+{
+    return IsSceneTargetFormat(format) || (format == DXGI_FORMAT_R11G11B10_FLOAT &&
+        g_hostedHdrActive.load(std::memory_order_acquire));
+}
+
+// F4R Upscaling on OG, and Community Shaders, draw the composite into reduced-size proxy targets of their own.
 bool NativeSceneTargetLayout(const D3D11_TEXTURE2D_DESC& description) noexcept
 {
-    const std::array matches{SceneTextureLayoutMatches(description), description.MipLevels == 1,
-        description.Width <= g_presentation.width, description.Height <= g_presentation.height};
+    const std::array matches{HoldsNativeScene(description.Format), DrawnAndRead(description),
+        description.MipLevels == 1, description.Width <= g_presentation.width,
+        description.Height <= g_presentation.height};
     return std::ranges::all_of(matches, [](bool value) { return value; });
 }
 
@@ -346,7 +358,7 @@ ComPtr<ID3D11RenderTargetView> NativeSceneTarget(ID3D11DeviceContext* context) n
         otherTarget |= views[index] != nullptr;
         if (views[index]) views[index]->Release();
     }
-    const std::array rejected{!depth, otherTarget, !IsFirstSceneRenderTarget(target.Get()),
+    const std::array rejected{!depth, otherTarget, !HoldsNativeScene(FirstMipTargetFormat(target.Get())),
         IsPresentationProxyTarget(target.Get()),
         RenderTargetMatchesResource(target.Get(), g_presentation.presentationBackBuffer.Get())};
     if (std::ranges::any_of(rejected, [](bool value) { return value; }))

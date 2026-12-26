@@ -621,11 +621,17 @@ void ReportGameObserverStatus(bool observerActive) noexcept
         configuration.value.hostedHdrRequested;
 }
 
-// Matches the renderer's HDR path request, which gates scene-target initialization.
+// Matches the renderer's HDR path request, which hosted HDR does not make.
 [[nodiscard]] bool HdrPathRequested(const fo4hdr::PluginConfigurationResult& configuration) noexcept
 {
     return ProductionRequested(configuration) || (configuration.valid &&
         configuration.value.enabled && configuration.value.developerHdr10Reference);
+}
+
+// Only HDR, hosted or not, leaves light past white in the scene's texture.
+[[nodiscard]] bool SceneClearRequested(const fo4hdr::PluginConfigurationResult& configuration) noexcept
+{
+    return HdrPathRequested(configuration) || configuration.value.hostedHdrRequested;
 }
 
 [[nodiscard]] std::string FormatBytes(const fo4hdr::game::direct_call_patch::SiteMismatch& mismatch)
@@ -736,7 +742,7 @@ void InitializeObserverBoundaries(bool observerActive,
         fo4hdr::game::InitializeScreenUiObserver(
             sharedUiRequested, services.trampoline, services.pluginHandle));
     (void)ReportBoundary("deferred scene composite",
-        fo4hdr::game::InitializeSceneCompositeObserver(HdrPathRequested(diagnosticsConfiguration),
+        fo4hdr::game::InitializeSceneCompositeObserver(SceneClearRequested(diagnosticsConfiguration),
             services.trampoline, services.pluginHandle));
 }
 

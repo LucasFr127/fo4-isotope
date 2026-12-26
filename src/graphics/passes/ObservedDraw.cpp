@@ -265,10 +265,17 @@ using Microsoft::WRL::ComPtr;
         g_gameplayReadyApplied.load(std::memory_order_acquire);
 }
 
+// Only HDR leaves light past white in the scene's texture, which the next frame would expose again.
+[[nodiscard]] bool SceneTargetNeedsClear() noexcept
+{
+    return HdrFrameReadyForDraw() ||
+        (g_hostedHdrActive.load(std::memory_order_acquire) && SettingsShapePicture());
+}
+
 void PrepareNativeSceneDraw(ID3D11DeviceContext* context, const DrawObservation& record,
     bool indexedTriangle) noexcept
 {
-    if (indexedTriangle && HdrFrameReadyForDraw()) InitializeNativeSceneTarget(context, record);
+    if (indexedTriangle && SceneTargetNeedsClear()) InitializeNativeSceneTarget(context, record);
 }
 
 class ScopedExposureCaptureState

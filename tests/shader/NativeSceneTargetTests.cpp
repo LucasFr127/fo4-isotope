@@ -5,12 +5,14 @@
 #include "hooks/ContextHooks.hpp"
 #include "passes/FogCompositePass.hpp"
 #include "passes/ObservedDraw.hpp"
+#include "resources/ReplacementShaders.hpp"
 #include "resources/ScenePromotionPolicy.hpp"
 #include "resources/SceneResources.hpp"
 #include "ShaderRegistry.hpp"
 #include "PresentFrame.hpp"
 #include "RendererLifetime.hpp"
 #include "GraphicsDiagnostics.hpp"
+#include "HostedPresentation.hpp"
 #include "LiveSettings.hpp"
 #include "FO4Isotope/graphics/HdrRenderer.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
@@ -142,7 +144,7 @@ struct NativeSceneInitializationFixture : SharedPresentationContextFixture
         FO4HDR_WARP_CHECK(IsNativeSceneCompositeShader(native));
     }
 
-    void Seed(Texture& target)
+    void Seed(const Texture& target)
     {
         device.context->ClearRenderTargetView(target.rtv.Get(), stale);
     }
@@ -436,7 +438,7 @@ struct NativeSceneInitializationFixture : SharedPresentationContextFixture
         Bind();
     }
 
-    void DrawEngineComposite(std::uint32_t technique, Texture& target)
+    void DrawEngineComposite(std::uint32_t technique, const Texture& target)
     {
         auto* view = target.rtv.Get();
         device.context->OMSetRenderTargets(1, &view, depthView.Get());
@@ -516,7 +518,7 @@ struct NativeSceneInitializationFixture : SharedPresentationContextFixture
     }
 
     // One packed texel of a game-format target; black is zero.
-    std::uint32_t GameTexel(Texture& target, UINT index)
+    std::uint32_t GameTexel(const Texture& target, UINT index)
     {
         device.context->CopyResource(target.staging.Get(), target.texture.Get());
         D3D11_MAPPED_SUBRESOURCE mapped{};
@@ -572,6 +574,39 @@ struct NativeSceneInitializationFixture : SharedPresentationContextFixture
         Bind();
     }
 
+    // Hosted HDR keeps the game's format. While its shaders draw the picture, the composite that draws the scene gets the
+    // clear, also in a host's smaller copy of the scene.
+    void CheckHostedHdr()
+    {
+        const auto game = CreateTexture(*device.device.Get(), DXGI_FORMAT_R11G11B10_FLOAT,
+            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        const auto unregistered =
+            CreatePixelShader(*device.device.Get(), generated::test::kSharedUiSyntheticPs);
+        device.context->PSSetShader(unregistered.Get(), nullptr, 0);
+        const bool production = std::exchange(g_configuration.productionRequested, false);
+        g_hostedState.matches = true;
+        const auto cleared = [&](std::uint32_t technique) {
+            ResetSceneTargetInitialization();
+            Seed(game);
+            DrawEngineComposite(technique, game);
+            return GameTexel(game, 1) == 0U;
+        };
+        FO4HDR_WARP_CHECK(!cleared(0x120U));
+        g_hostedHdrActive = true;
+        FO4HDR_WARP_CHECK(BuildHostedReplacementShaders(device.device.Get()));
+        FO4HDR_WARP_CHECK(cleared(0x120U) && !cleared(0x88U));
+        const auto width = std::exchange(g_presentation.width, g_presentation.width * 2);
+        FO4HDR_WARP_CHECK(cleared(0x120U));
+        g_presentation.width = width;
+        g_replacements.sdrSubstitutionDisabled = true;
+        FO4HDR_WARP_CHECK(!cleared(0x120U));
+        g_hostedHdrActive = false;
+        g_hostedState.matches = false;
+        g_configuration.productionRequested = production;
+        ResetReplacementShaders();
+        Bind();
+    }
+
     void CheckReducedViewport()
     {
         CheckReducedDraw();
@@ -616,6 +651,7 @@ void VerifyNativeSceneInitialization(Device& device)
     fixture.CheckLimitedComposite();
     fixture.CheckReducedTarget();
     fixture.CheckGameFormatTarget();
+    fixture.CheckHostedHdr();
 }
 
 } // namespace fo4hdr::tests::gpu
