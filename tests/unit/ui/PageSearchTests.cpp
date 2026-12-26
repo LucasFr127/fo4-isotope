@@ -188,6 +188,60 @@ void CheckNamedPage()
     FO4HDR_CHECK(FoundCount(lighting.built) == 0);
 }
 
+// What other programs call a setting or a group finds it, but only on a page whose own texts do not have the words.
+void CheckOtherNames()
+{
+    TestPage colors(BuildColorsPage);
+    const Ids splitTone{"split-tone-amount", "split-tone-balance", "split-tone-smoothness", "split-tone-colorize",
+        "split-tone-preserve-luminance"};
+    Search(colors, "vibrance", false, kColors);
+    FO4HDR_CHECK((LeftRows(colors) == Ids{"color-boost"}));
+    for (const auto* text : {"split toning", "color toning"})
+    {
+        Search(colors, text, false, kColors);
+        FO4HDR_CHECK(LeftRows(colors) == splitTone && FoundCount(colors.built) == 14);
+    }
+    for (const auto* text : {"lift", "gamma", "gain"})
+    {
+        Search(colors, text, false, kColors);
+        FO4HDR_CHECK(LeftRows(colors).empty() && FoundCount(colors.built) == 9);
+    }
+    Search(colors, "color", false, kColors);
+    FO4HDR_CHECK(!std::ranges::contains(LeftRows(colors), "split-tone-amount"));
+
+    TestPage perHue(BuildPerHuePage);
+    for (const auto* text : {"HSL", "hsv", "color mixer"})
+    {
+        Search(perHue, text);
+        FO4HDR_CHECK((LeftRows(perHue) == Ids{"per-hue-enabled", "per-hue-strength"}));
+        FO4HDR_CHECK(ShownTable(perHue.built, perHue.Group("hues")) != nullptr);
+    }
+    TestPage effects(BuildEffectsPage);
+    for (const auto* text : {"depth of field", "DOF"})
+    {
+        Search(effects, text);
+        FO4HDR_CHECK((LeftRows(effects) == Ids{"distance-blur"}));
+    }
+    Search(effects, "glare");
+    FO4HDR_CHECK((LeftRows(effects) == Ids{"bloom", "soft-glow"}));
+    TestPage sky(BuildSkyPage);
+    for (const auto* text : {"haze", "dehaze"})
+    {
+        Search(sky, text);
+        FO4HDR_CHECK((LeftRows(sky) == Ids{"fog"}));
+    }
+
+    TestPage toneMapping(BuildGlobalToneMappingPage);
+    for (const auto* text : {"view transform", "look", "profile", "film simulation"})
+    {
+        Search(toneMapping, text);
+        FO4HDR_CHECK((LeftRows(toneMapping) == Ids{"method"}));
+    }
+    toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::agX;
+    Search(toneMapping, "look");
+    FO4HDR_CHECK((LeftRows(toneMapping) == Ids{"look", "look-intensity-standard"}));
+}
+
 // Explanations are no settings, and problems stay on the page whatever is asked for.
 void CheckOtherRows()
 {
@@ -231,6 +285,7 @@ void TestPageSearch()
     CheckDraggedRow();
     CheckPageNames();
     CheckNamedPage();
+    CheckOtherNames();
     CheckOtherRows();
     CheckFoundPagesText();
 }

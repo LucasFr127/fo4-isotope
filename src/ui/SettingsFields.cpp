@@ -352,6 +352,11 @@ void SettingsPageBuilder::Notice(std::function<std::string()> text)
     built_.notices.push_back({CurrentGroup().id, std::move(text)});
 }
 
+void SettingsPageBuilder::AlsoCalled(const char* id, const char* names)
+{
+    built_.otherNames.push_back({id, names});
+}
+
 std::string GroupNoticeText(const BuiltSettingsPage& built, std::string_view group)
 {
     const auto found = std::ranges::find(built.notices, group, &GroupNotice::group);

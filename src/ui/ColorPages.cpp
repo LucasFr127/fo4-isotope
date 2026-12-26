@@ -599,6 +599,7 @@ void AddDensity(SettingsPageBuilder& page)
 void AddSplitTone(SettingsPageBuilder& page)
 {
     AddSettingsTable(page, kSplitToneTable, "circle-half-tilt");
+    page.AlsoCalled("split-tone", "split toning, color toning, color wheels");
     (void)page.Number({"split-tone-amount", "Amount",
         "Strength of all three tints. Negative values swap the shadow and highlight tints. 0% "
         "removes them."},
@@ -686,9 +687,11 @@ void BuildColorsPage(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> SaturationMethod& { return settings.saturationMethod; },
         std::span<const ChoiceEntry<SaturationMethod>>{kSaturationMethods});
     AddImageControls(page, kSaturationControls);
+    page.AlsoCalled("color-boost", "vibrance");
     AddSplitTone(page);
     AddDensity(page);
     AddSettingsTable(page, kColorBalanceTable, "intersect-three");
+    page.AlsoCalled("color-balance", "lift, gamma, gain, color wheels");
     // The row Colorize disables skips the host's Reset all, so reset it here.
     page.AlsoOnReset([preserve = page.Defaults().splitTone.preserveLuminance] {
         Draft().splitTone.preserveLuminance = preserve;
@@ -700,9 +703,11 @@ void BuildEffectsPage(SettingsPageBuilder& page)
     page.Status(ColorSettingsMessages);
     page.Group("bloom", "Bloom", "sparkle");
     AddImageControls(page, kBloomControls);
+    page.AlsoCalled("bloom", "glare");
     page.Group("distance-blur", "Distance Blur", "mountains");
     NeedsOwnPass(AddImageControl(page, kDistanceBlurControl),
         "Hosted Presentation keeps the game's distance blur.");
+    page.AlsoCalled("distance-blur", "depth of field, DOF");
     page.Group("film-grain", "Film Grain", "film-strip");
     NeedsOwnPass(page.Toggle({"film-grain", "Film Grain", page.Sdr() ? kSdrFilmGrainText : kFilmGrainText},
                      [](HdrSettings& settings) -> bool& { return settings.filmGrain; }),
@@ -749,6 +754,8 @@ void BuildPerHuePage(SettingsPageBuilder& page)
         .isEnabled = PerHueEnabled;
     AddPerHueSelection(page);
     AddSettingsTable(page, kHueTable, "eyedropper-sample", PerHueEnabled);
+    for (const auto* group : {"master", "hues"})
+        page.AlsoCalled(group, "HSL, HSV, color mixer, color equalizer");
     // Rows disabled while Per Hue is off skip the host's Reset all, so reset them here.
     page.AlsoOnReset([defaults = page.Defaults().perHue] {
         Draft().perHue = defaults;

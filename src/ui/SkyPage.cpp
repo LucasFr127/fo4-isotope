@@ -76,6 +76,7 @@ void BuildSkyPage(SettingsPageBuilder& page)
     for (const auto& control : kSkyControls) AddSkyControl(page, control);
     page.Group("fog", "Fog", "cloud-fog");
     AddSkyControl(page, kFog);
+    page.AlsoCalled("fog", "haze, dehaze, mist");
     page.Group("water", "Water", "drop");
     for (const auto& control : kWaterControls) AddSkyControl(page, control);
 }

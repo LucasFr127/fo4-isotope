@@ -68,9 +68,18 @@ constexpr std::size_t kMaximumSearchBytes{64};
     return false;
 }
 
-// What a row can be found by: its label, text and unit, its group's title and its options.
+void AppendOtherNames(std::vector<std::string>& texts, const BuiltSettingsPage& built, const std::string& group,
+    const std::string& row)
+{
+    if (!built.searchesOtherNames) return;
+    for (const auto& [id, names] : built.otherNames)
+        if (id == row || id == group) texts.emplace_back(names);
+}
+
+// What a row can be found by: its label, text and unit, its group's title and its options, and what other programs
+// call it.
 [[nodiscard]] std::vector<std::string> RowTexts(
-    const dmui::SettingGroup& group, const declarative::EvaluatedRow& row)
+    const BuiltSettingsPage& built, const dmui::SettingGroup& group, const declarative::EvaluatedRow& row)
 {
     if (const auto* const action = std::get_if<declarative::EvaluatedAction>(&row))
         return {action->label, action->action->description, group.label};
@@ -83,6 +92,7 @@ constexpr std::size_t kMaximumSearchBytes{64};
         texts.push_back(number->format.substr(number->format.find('f') + 1));
     if (const auto* const choice = std::get_if<dmui::ChoiceSettingControl>(&setting.control))
         std::ranges::transform(choice->options, std::back_inserter(texts), dmui::ResolveChoiceOptionLabel);
+    AppendOtherNames(texts, built, group.id, setting.id);
     return texts;
 }
 
@@ -107,7 +117,7 @@ constexpr std::size_t kMaximumSearchBytes{64};
     // Problems stay whatever is asked for.
     if (group.id == "status") return true;
     if (built.page.filter.modifiedOnly && !Changed(built, row)) return false;
-    return built.searchTerms.empty() || TermsIn(RowTexts(group, row), built.searchTerms) == built.termsInRow;
+    return built.searchTerms.empty() || TermsIn(RowTexts(built, group, row), built.searchTerms) == built.termsInRow;
 }
 
 // A group's rows that the filter leaves, a table's cells among them.
@@ -176,7 +186,7 @@ constexpr std::size_t kMaximumSearchBytes{64};
     for (const auto& group : built.page.groups)
         for (const auto& row : declarative::MatchingRows(group, {}))
             if (CountsAsSetting(built, row))
-                most = std::max(most, TermsIn(RowTexts(group, row), built.searchTerms));
+                most = std::max(most, TermsIn(RowTexts(built, group, row), built.searchTerms));
     return most;
 }
 
@@ -202,6 +212,12 @@ void ChooseTerms(BuiltSettingsPage& built, const PageTexts& page, const std::str
     if (built.termsInRow == 0) terms.clear();
 }
 
+// Whether the chosen words leave the page a row. Without any, nothing is asked for.
+[[nodiscard]] bool FindsRow(const BuiltSettingsPage& built)
+{
+    return built.searchTerms.empty() || MostTerms(built) >= built.termsInRow;
+}
+
 }  // namespace
 
 bool Filtering(const dmui::SettingFilter& filter) noexcept
@@ -216,7 +232,14 @@ bool Filtering(const BuiltSettingsPage& built) noexcept
 
 void ApplyFilter(BuiltSettingsPage& built, const PageTexts& page, const dmui::SettingFilter& filter)
 {
+    built.searchesOtherNames = false;
     ChooseTerms(built, page, filter.search);
+    // Other names only count where that finds nothing, or "color mixer" would add rows to a search for "color".
+    if (!built.otherNames.empty() && !FindsRow(built))
+    {
+        built.searchesOtherNames = true;
+        ChooseTerms(built, page, filter.search);
+    }
     built.page.filter = filter;
     // A slider dragged through its default would otherwise vanish under the pointer.
     if (filter.modifiedOnly && !SliderHeld()) built.changedRows = ChangedRows(built);

@@ -1051,6 +1051,7 @@ void AddToneMapper(SettingsPageBuilder& page)
         };
     method.resolveFeedback = ColorProcessingFeedback;
     GroupBasecurveWorkflows(method, ChoiceKey<ProductionToneMapperAlgorithm>(kOperators, cinematicDrt));
+    page.AlsoCalled("method", "view transform, look, profile, film simulation");
     if (!sdr) return;
     for (const auto& entry : kOperators) AddSdrWeatherResponse(page, entry);
 }

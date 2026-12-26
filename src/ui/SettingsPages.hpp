@@ -116,6 +116,13 @@ struct GroupNotice
     std::function<std::string()> text;
 };
 
+// What other programs call a row, or the rows of a group. Only the search knows it.
+struct OtherNames
+{
+    std::string id;
+    const char* names;
+};
+
 // An editable table above a group's rows. It draws the group's first settings, its cells,
 // which are ordinary settings to Reset, Reset all and Revert, on this many lines.
 struct GroupTable
@@ -153,6 +160,9 @@ struct BuiltSettingsPage
     std::vector<std::string> searchTerms;
     std::size_t termsInRow{};
     std::vector<std::string> changedRows;
+    std::vector<OtherNames> otherNames;
+    // The searched words are not in the page's own texts, so the other names count too.
+    bool searchesOtherNames{};
     std::function<bool()> resetEnabled;
     std::vector<std::string> joinedGroups;
     std::vector<SceneRow> sceneRows;
@@ -202,6 +212,8 @@ public:
     void BeforeEachDraw(std::function<void(dmui::SettingsPage&)> prepare);
     // Text the current group shows left of its Reset while it returns any.
     void Notice(std::function<std::string()> text);
+    // Other programs' names for a row or a whole group, by its id, set apart by commas.
+    void AlsoCalled(const char* id, const char* names);
 
     // Starts a group; the rows added next belong to it.
     void Group(const char* id, const char* label, const char* icon, bool expanded = true);
