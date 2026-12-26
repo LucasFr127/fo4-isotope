@@ -46,8 +46,8 @@ constexpr std::array kAmountControls{
         "own fog. Works outdoors."},
         &FogSettings::groundFogPercent, Percent(kMaximumFogPercent), "height fog, valley fog, low fog"},
     FogControl{{"ground-fog-height", "Ground Fog Height",
-        "How far above the sea the ground fog reaches. In the Commonwealth, Boston lies up to 17 m above it, Concord "
-        "82 m and Sanctuary 111 m."},
+        "Ground fog thins out around this height above the sea. In the Commonwealth, Boston lies up to 17 m above it, "
+        "Concord 82 m and Sanctuary 111 m."},
         &FogSettings::groundFogHeightMeters,
         {kMinimumGroundFogHeightMeters, kMaximumGroundFogHeightMeters, "%.0f m", 1.0, Publish::whileDragging}},
     FogControl{{"fog-on-the-sky", "Fog on the Sky",
@@ -80,8 +80,8 @@ constexpr std::array kColorControls{
 constexpr std::array kMistControls{
     FogControl{{"mist", "Mist",
         "Density of the sheets of mist and the dusty light beams that stand in many rooms and some places outside. "
-        "100% is the game's own, and 0% removes them."},
-        &FogSettings::mistPercent, Percent(kMaximumMistPercent), "dust, smoke, light beams"},
+        "100% is the game's own, and 0% removes most of them."},
+        &FogSettings::mistPercent, Percent(kMaximumMistPercent)},
     FogControl{{"god-rays", "God Rays",
         "Strength of the shafts of light in the air, if the game's own Godrays option is on. 100% is the game's own. "
         "At 0% they are not drawn, which spares the graphics card."},
@@ -94,8 +94,8 @@ constexpr std::array kMistControls{
     auto messages = ColorSettingsMessages();
     const auto next = std::ranges::copy(view.fogStatus, messages.begin() + 1).out;
     if (view.gameScene && view.gameScene->interior)
-        *next = {"You are in an interior. Ground Fog, Fog on the Sky and Sun Glow work only outdoors.",
-            StatusSeverity::info};
+        *next = {"You are in an interior. Ground Fog works only outdoors. Fog on the Sky and Sun Glow also work in the "
+                 "few interiors that the sky lights.", StatusSeverity::info};
     return messages;
 }
 
