@@ -259,10 +259,9 @@ float LocalToneMappingHighlightWeight(bool sdrMode, double displayPeakNits) noex
 {
     // Headroom over the reference white, in stops, where pull-downs start and stop fading.
     constexpr double kFadeStartStops = 1.0;
-    constexpr double kFadeEndNits = 1000.0;
     if (sdrMode || !(displayPeakNits > 0.0)) return 1.0F;
     const double headroom = std::log2(displayPeakNits / kSceneReferenceWhiteNits);
-    const double fadeEnd = std::log2(kFadeEndNits / kSceneReferenceWhiteNits);
+    const double fadeEnd = std::log2(kLocalToneMappingHighlightEndNits / kSceneReferenceWhiteNits);
     const double faded = std::clamp((headroom - kFadeStartStops) / (fadeEnd - kFadeStartStops), 0.0, 1.0);
     return static_cast<float>(1.0 - faded);
 }

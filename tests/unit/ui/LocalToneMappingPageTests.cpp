@@ -26,6 +26,31 @@ constexpr std::array<std::string_view, 6> kSliders{"local-tone-mapping-shadow-ex
     return page.Row(kSwitch).resolveFeedback()->message;
 }
 
+// In HDR the two highlight sliders, and no other row, say that they do nothing from the peak in use of
+// 1000 nits, which on Auto is the display's.
+void CheckHighlightNote(TestPage& page, bool sdr)
+{
+    const auto noted = [&page] {
+        Ids ids;
+        for (const auto id : kSliders)
+            if (page.Noted(id)) ids.emplace_back(id);
+        return ids;
+    };
+    const auto both = sdr ? Ids{} : Ids{std::string(kSliders[2]), std::string(kSliders[3])};
+    page.draft.displayPeakAuto = false;
+    page.draft.displayPeakNits = 999.0;
+    FO4HDR_CHECK(noted().empty());
+    page.draft.displayPeakNits = 1000.0;
+    FO4HDR_CHECK(noted() == both);
+    page.draft.displayPeakAuto = true;
+    page.view.display.usablePeakNits = 460.0;
+    FO4HDR_CHECK(noted().empty());
+    page.view.display.usablePeakNits = 1500.0;
+    FO4HDR_CHECK(noted() == both);
+    page.draft.localToneMapping.enabled = false;
+    FO4HDR_CHECK(noted().empty());
+}
+
 }  // namespace
 
 // Local Tone Mapping's page in both profiles: its switch, then Shadow Exposure and Threshold,
@@ -68,6 +93,7 @@ void TestLocalToneMappingPage()
         FO4HDR_CHECK(!page.Noted(kSwitch));
         page.view.enbDetected = true;
         FO4HDR_CHECK(!page.Noted(kSwitch));
+        CheckHighlightNote(page, sdr);
     }
 }
 

@@ -17,6 +17,7 @@ struct LocalToneMappingControl
     FieldText text;
     double LocalToneMappingSettings::* value;
     SliderRange range;
+    bool darkensHighlights{};
 };
 
 // Highlight Exposure says that HDR's headroom scales it; SDR darkens highlights
@@ -24,7 +25,7 @@ struct LocalToneMappingControl
 constexpr auto kHighlightExposureText = "Limit on how far highlights darken. Each frame uses only what its "
     "brightest areas need.";
 constexpr auto kHdrHighlightExposureText = "Limit on how far highlights darken. Each frame uses only what its "
-    "brightest areas need. A higher Peak Brightness darkens them less.";
+    "brightest areas need. A higher Peak Brightness darkens them less, and from 1000 nits not at all.";
 
 [[nodiscard]] std::array<LocalToneMappingControl, 6> Controls(bool sdr) noexcept
 {
@@ -41,12 +42,12 @@ constexpr auto kHdrHighlightExposureText = "Limit on how far highlights darken. 
         {{"local-tone-mapping-highlight-exposure", "Highlight Exposure",
              sdr ? kHighlightExposureText : kHdrHighlightExposureText},
             &LocalToneMappingSettings::highlightExposureEv,
-            {0.0, kMaximumLocalToneMappingHighlightExposureEv, "%.1f EV", 1.0, Publish::whileDragging}},
+            {0.0, kMaximumLocalToneMappingHighlightExposureEv, "%.1f EV", 1.0, Publish::whileDragging}, true},
         {{"local-tone-mapping-highlight-threshold", "Highlight Threshold",
              "How much brighter than Middle Gray an area must be before it darkens. Higher values leave "
              "soft highlights as they are."},
             &LocalToneMappingSettings::highlightThresholdEv,
-            {0.0, kMaximumLocalToneMappingThresholdEv, "%.2f EV", 1.0, Publish::whileDragging}},
+            {0.0, kMaximumLocalToneMappingThresholdEv, "%.2f EV", 1.0, Publish::whileDragging}, true},
         {{"local-tone-mapping-middle-gray", "Middle Gray",
              "Brightness that stays as it is. Darker areas brighten and brighter ones darken, so "
              "higher values brighten the picture."},
@@ -71,6 +72,15 @@ constexpr auto kHdrHighlightExposureText = "Limit on how far highlights darken. 
     return dmui::FieldFeedback{FeedbackSeverity(status.severity), status.text};
 }
 
+// HDR's highlight sliders while no highlight is darkened.
+[[nodiscard]] std::optional<dmui::FieldFeedback> HighlightFeedback()
+{
+    static_assert(kLocalToneMappingHighlightEndNits == 1000.0);
+    if (!LocalToneMappingEnabled() || DisplayPeakInUse() < kLocalToneMappingHighlightEndNits) return std::nullopt;
+    return dmui::FieldFeedback{
+        dmui::FieldFeedbackSeverity::kInfo, "Does nothing from a Peak Brightness of 1000 nits."};
+}
+
 }  // namespace
 
 void BuildLocalToneMappingPage(SettingsPageBuilder& page)
@@ -83,10 +93,12 @@ void BuildLocalToneMappingPage(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> bool& { return settings.localToneMapping.enabled; });
     enabled.resolveFeedback = EnabledFeedback;
     for (const auto& control : Controls(page.Sdr()))
-        page.Number(control.text, control.range,
-            [value = control.value](HdrSettings& settings) -> double& {
-                return settings.localToneMapping.*value;
-            }).isEnabled = LocalToneMappingEnabled;
+    {
+        auto& row = page.Number(control.text, control.range,
+            [value = control.value](HdrSettings& settings) -> double& { return settings.localToneMapping.*value; });
+        row.isEnabled = LocalToneMappingEnabled;
+        if (control.darkensHighlights && !page.Sdr()) row.resolveFeedback = HighlightFeedback;
+    }
     // Rows disabled while the stage is off skip the host's Reset all, so reset them here.
     page.AlsoOnReset([defaults = page.Defaults().localToneMapping] { Draft().localToneMapping = defaults; });
 }

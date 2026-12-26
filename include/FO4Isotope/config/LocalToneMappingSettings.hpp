@@ -7,6 +7,8 @@ namespace fo4hdr {
 // Both exposures stop at the gain's own ±4 EV bound, past which a larger cap changes nothing.
 inline constexpr double kMaximumLocalToneMappingShadowExposureEv{4.0};
 inline constexpr double kMaximumLocalToneMappingHighlightExposureEv{4.0};
+// In HDR the stage darkens highlights less the higher Peak Brightness is, and from here not at all.
+inline constexpr double kLocalToneMappingHighlightEndNits{1000.0};
 inline constexpr double kMinimumLocalToneMappingMiddleGrayEv{-2.0};
 inline constexpr double kMaximumLocalToneMappingMiddleGrayEv{2.0};
 inline constexpr double kMaximumLocalToneMappingThresholdEv{4.0};
