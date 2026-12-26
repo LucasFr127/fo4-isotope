@@ -195,7 +195,7 @@ void CheckSceneTakenOver()
     { ScenePageVisit(profiles, {}, kNight, BuildColorsPage).Set("temperature", -20.0); }
     { ScenePageVisit(profiles, {{}, true}, kNight, BuildLuminancePage).Set("blacks", 15.0); }
     FO4HDR_CHECK(TakeOver(profiles, true, kNight, BuildLuminancePage) ==
-        "Copies this page's settings from HDR. Revert undoes it.");
+        "Copies this page's settings from HDR. Revert restores the values from when the menu opened.");
     const auto night = SettingsInScene(profiles.sdr, profiles.scenes, SceneOf(profiles.scenes, kNight), true);
     FO4HDR_CHECK(night.shadows == -40.0 && night.blacks == 0.0);
     FO4HDR_CHECK(night.contrast == 0.0 && night.contrastPreserveColor && night.exposureEv == 0.5);
@@ -230,6 +230,22 @@ void CheckPageTakenOver()
     FO4HDR_CHECK(TakeOver(profiles, false, BuildColorsPage) && !TakeOver(profiles, false, BuildColorsPage));
     FO4HDR_CHECK(profiles.hdr.saturationPercent == 120.0 && profiles.hdr.splitTone == profiles.sdr.splitTone);
     FO4HDR_CHECK(profiles.hdr.saturationMethod == SaturationMethod::perceptual && profiles.hdr.exposureEv == 0.0);
+}
+
+// Revert returns the page to when the menu opened, and with it loses what was changed there before the copy.
+void CheckTakenOverReverts()
+{
+    HdrSettingsProfiles profiles{};
+    profiles.hdr.contrast = 20.0;
+    TestPage page(BuildLuminancePage, true);
+    auto& opened = *CurrentSettingsFrame().session;
+    opened.shadows = 10.0;
+    page.draft = opened;
+    page.draft.exposureEv = 2.5;
+    page.draft = CopyFromOtherOutput(page.built, page.draft, OtherOutputOf(profiles, {}, true)).settings;
+    FO4HDR_CHECK(page.draft.contrast == 20.0 && page.draft.exposureEv == 0.0 && page.draft.shadows == 0.0);
+    page.built.page.actions.revert();
+    FO4HDR_CHECK(page.draft == opened);
 }
 
 // SDR's Pip-Boy goes no higher than 100%.
@@ -398,6 +414,23 @@ void CheckEverywhereNotes()
     FO4HDR_CHECK(!page.Row("highlights").resolveFeedback());
 }
 
+// A place without values of its own still uses Interior's, which the line on Everywhere counts.
+void CheckPlaceUsesInterior()
+{
+    HdrSettingsProfiles profiles{};
+    { ScenePageVisit(profiles, {}, kInterior, BuildLuminancePage).Set("shadows", -40.0); }
+    const auto game = InstituteBioScience();
+    const auto place = Add(profiles.scenes, SceneAction::addPlace, game);
+    TestPage page(BuildLuminancePage);
+    AddSceneNotes(page.built);
+    auto shown = SettingsInScene(page.draft, profiles.scenes, SceneOf(profiles.scenes, place), false);
+    CurrentSettingsFrame().compared = {&shown, SceneName(profiles.scenes, place)};
+    const std::array<PageCount, 1> changed{{{"Luminance", ChangedSettingCount(page.built)}}};
+    const SceneSelection everywhere{};
+    FO4HDR_CHECK(SceneSwitchText({profiles.scenes, everywhere, game, {}, changed}) ==
+        "You are in Institute BioScience, The Institute. The Institute uses other values for 1 setting here.");
+}
+
 // The switch adds the room or its place once, names both, and forgets a removed one.
 void CheckSwitchCommands()
 {
@@ -466,8 +499,8 @@ void CheckSwitchCountText()
         return SceneSwitchText({scenes, selection, night, {}, pages, holdsRows});
     };
     FO4HDR_CHECK(text({}, {2, 0, 1}) ==
-        "It is night. Night has its own values for 2 settings here and 1 on Sky & Water.");
-    FO4HDR_CHECK(text({}, {0, 1, 0}) == "It is night. Night has its own values for 1 setting on Colors.");
+        "It is night. Night uses other values for 2 settings here and 1 on Sky & Water.");
+    FO4HDR_CHECK(text({}, {0, 1, 0}) == "It is night. Night uses other values for 1 setting on Colors.");
     FO4HDR_CHECK(text({}, {}) == "It is night. Night, Interior and Places can have settings of their own.");
     FO4HDR_CHECK(text(kNight, {1, 3, 2}, true) == "You are changing Night, and the picture shows it now. It differs in "
         "1 setting here, 3 on Colors and 2 on Sky & Water. Gray settings can only be changed on Everywhere.");
@@ -504,6 +537,7 @@ void TestSceneSwitch()
     CheckSceneRevert();
     CheckSceneTakenOver();
     CheckPageTakenOver();
+    CheckTakenOverReverts();
     CheckLimitTakenOver();
     CheckNightRows();
     for (const bool sdr : {false, true}) CheckEveryRow(sdr);
@@ -512,6 +546,7 @@ void TestSceneSwitch()
     CheckSdrScene();
     CheckTableNotes();
     CheckEverywhereNotes();
+    CheckPlaceUsesInterior();
     CheckSwitchCommands();
     CheckSwitchPlaceText();
     CheckSwitchCountText();

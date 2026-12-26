@@ -78,7 +78,8 @@ constexpr auto kHdrHighlightExposureText = "Limit on how far highlights darken. 
     static_assert(kLocalToneMappingHighlightEndNits == 1000.0);
     if (!LocalToneMappingEnabled() || DisplayPeakInUse() < kLocalToneMappingHighlightEndNits) return std::nullopt;
     return dmui::FieldFeedback{
-        dmui::FieldFeedbackSeverity::kInfo, "Does nothing from a Peak Brightness of 1000 nits."};
+        dmui::FieldFeedbackSeverity::kInfo,
+        "With a Peak Brightness of 1000 nits or more, highlights are not darkened."};
 }
 
 }  // namespace

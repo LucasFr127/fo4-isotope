@@ -105,7 +105,8 @@ constexpr auto kRemovePopup = "##remove-place";
     const auto where = WhereText(view.game);
     if (changed.empty()) return std::format("{} {} can have settings of their own.", where, kSceneNames);
     const auto here = SceneName(view.scenes, SelectionOf(FindActiveScene(view.scenes, view.game)));
-    return std::format("{} {} has its own values for {}.", where, here, changed);
+    // Not its own values: a place also uses those of Interior and of the place it lies in.
+    return std::format("{} {} uses other values for {}.", where, here, changed);
 }
 
 [[nodiscard]] std::string ChosenSceneText(const SceneSwitchView& view, const std::string& changed)
@@ -325,7 +326,9 @@ PageCopy CopyFromOtherOutput(const BuiltSettingsPage& built, const HdrSettings& 
     const bool differs = copy.settings != draft;
     copy.offered = changedThere && differs;
     if (!changedThere) copy.text = std::format("{} has no changed settings on this page.", other.name);
-    else if (differs) copy.text = std::format("Copies this page's settings from {}. Revert undoes it.", other.name);
+    else if (differs)
+        copy.text = std::format(
+            "Copies this page's settings from {}. Revert restores the values from when the menu opened.", other.name);
     else copy.text = std::format("{} has nothing else for this page.", other.name);
     return copy;
 }

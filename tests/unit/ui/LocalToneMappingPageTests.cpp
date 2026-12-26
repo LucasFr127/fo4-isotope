@@ -26,8 +26,8 @@ constexpr std::array<std::string_view, 6> kSliders{"local-tone-mapping-shadow-ex
     return page.Row(kSwitch).resolveFeedback()->message;
 }
 
-// In HDR the two highlight sliders, and no other row, say that they do nothing from the peak in use of
-// 1000 nits, which on Auto is the display's.
+// In HDR the two highlight sliders, and no other row, say that no highlight is darkened from the peak in use
+// of 1000 nits, which on Auto is the display's.
 void CheckHighlightNote(TestPage& page, bool sdr)
 {
     const auto noted = [&page] {

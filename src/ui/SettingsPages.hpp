@@ -28,7 +28,6 @@ struct OtherOutput
     const char* name{};
 };
 
-// What the page bindings read and edit while the host draws a page.
 // The settings a color page's rows are compared with: on a scene's page what the scene follows, to which its Resets
 // return, and on Everywhere the scene the player is in. Without settings nothing is compared.
 struct ComparedScene
@@ -38,6 +37,7 @@ struct ComparedScene
     bool followed{};
 };
 
+// What the page bindings read and edit while the host draws a page.
 struct SettingsFrame
 {
     dmui::Client* client{};
