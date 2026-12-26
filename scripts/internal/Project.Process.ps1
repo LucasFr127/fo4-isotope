@@ -53,6 +53,34 @@ function Get-Fo4HdrParallelLimit {
     return [Math]::Max(1, [int]([Environment]::ProcessorCount / 2))
 }
 
+# Runs independent steps side by side. Every step finishes, so one run reports every failure.
+function Invoke-Fo4HdrTestSteps {
+    param(
+        [Parameter(Mandatory = $true)][hashtable[]]$Steps,
+        [Parameter(Mandatory = $true)][string]$WorkingDirectory,
+        [Parameter(Mandatory = $true)]
+        [ValidateRange(1, 2147483)][int]$TimeoutSeconds
+    )
+
+    $failures = [Collections.Concurrent.ConcurrentQueue[string]]::new()
+    $processScript = $PSCommandPath
+    $Steps | ForEach-Object -ThrottleLimit (Get-Fo4HdrParallelLimit) -Parallel {
+        . $using:processScript
+        $step = $_
+        # One string per step keeps its output and diagnostics together.
+        $log = [Text.StringBuilder]::new()
+        try {
+            Invoke-Fo4HdrTestProcess @step -WorkingDirectory $using:WorkingDirectory `
+                -TimeoutSeconds $using:TimeoutSeconds *>&1 |
+                ForEach-Object { [void]$log.AppendLine("$_".TrimEnd()) }
+        }
+        catch { ($using:failures).Enqueue($_.Exception.Message) }
+        $log.ToString()
+    }
+    foreach ($failure in $failures) { Write-Host "FAILED: $failure" }
+    if ($failures.Count) { throw "$($failures.Count) of $($Steps.Count) test steps failed." }
+}
+
 function Stop-Fo4HdrTestProcess {
     param([Diagnostics.Process]$Process, [string]$Label)
 

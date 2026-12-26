@@ -62,7 +62,10 @@ function Start-TestTarget {
         [string]$ExecutablePath,
 
         [Parameter(Mandatory)]
-        [int]$ExitCode
+        [int]$ExitCode,
+
+        # A few seconds, so that a monitor on a busy computer still finds the target alive.
+        [int]$Pings = 6
     )
 
     $startInfo = [Diagnostics.ProcessStartInfo]::new()
@@ -72,7 +75,7 @@ function Start-TestTarget {
     foreach ($argument in @(
         "/d",
         "/c",
-        "ping -n 3 127.0.0.1 > nul & exit /b $ExitCode"
+        "ping -n $Pings 127.0.0.1 > nul & exit /b $ExitCode"
     )) {
         $null = $startInfo.ArgumentList.Add($argument)
     }
@@ -284,9 +287,11 @@ try {
     $runningName = "Fo4Hdr$runningToken"
     $runningExecutable = Join-Path $resolvedTemporaryRoot "$runningName.exe"
     Copy-Item -LiteralPath $env:ComSpec -Destination $runningExecutable
+    # Killed below; it only has to outlive the monitor's start.
     $runningTarget = Start-TestTarget `
         -ExecutablePath $runningExecutable `
-        -ExitCode 0
+        -ExitCode 0 `
+        -Pings 60
     $runningEvidence = Join-Path $resolvedTemporaryRoot "running.jsonl"
     try {
         $runningMonitor = Start-MonitorProcess `

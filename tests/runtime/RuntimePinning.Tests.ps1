@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 [CmdletBinding()]
-param()
+param(
+    [ValidateSet('1.10.163', '1.10.984', '1.11.240')]
+    [string[]]$Runtimes = @('1.10.163', '1.10.984', '1.11.240')
+)
 
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
@@ -12,9 +15,21 @@ function Assert-Rejected {
     throw "Runtime pinning policy accepted a forbidden case: $Case"
 }
 
+# This script has the helpers already. Loading them again took most of each of the hundreds of
+# validator runs below.
+function Get-ValidatorWithoutHelpers {
+    $loadHelpers = '. (Join-Path $PSScriptRoot "internal/Project.Common.ps1")'
+    $text = (Get-Content -LiteralPath (
+        Join-Path $repoRoot 'scripts\validate-manifests.ps1') -Raw).Replace($loadHelpers, '')
+    if ($text.Contains('$PSScriptRoot')) {
+        throw 'validate-manifests.ps1 uses $PSScriptRoot again, which is empty in a script block.'
+    }
+    return [scriptblock]::Create($text)
+}
+
 function Assert-ManifestProfileRejected {
     param([string]$Fixture, [string]$Profile, [string]$Case, [scriptblock]$Mutate)
-    foreach ($runtime in @('1.10.163', '1.10.984', '1.11.240')) {
+    foreach ($runtime in $Runtimes) {
         $manifestPath = Join-Path $Fixture "runtime\$runtime\manifest.json"
         $sourcePath = Join-Path $repoRoot "runtime\$runtime\manifest.json"
         $identityManifest = Get-Content -LiteralPath $sourcePath -Raw | ConvertFrom-Json
@@ -134,7 +149,7 @@ try {
             Join-Path $repoRoot "runtime\$runtime\manifest.json"
         ) -Destination $runtimeRoot
     }
-    $validator = Join-Path $repoRoot "scripts\validate-manifests.ps1"
+    $validator = Get-ValidatorWithoutHelpers
     & $validator -RepoRoot $fixture
 
     Assert-ManifestProfileRejected $fixture 'imageSpaceObserver' 'ImageSpace wrong CALL target' {

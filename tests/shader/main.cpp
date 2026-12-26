@@ -10,12 +10,14 @@
 #include <exception>
 #include <format>
 #include <iostream>
+#include <stdexcept>
 #include <string_view>
 #include <tuple>
 #include <utility>
 
 namespace fo4hdr::tests::gpu {
 
+// scripts/test.ps1 runs every section --list prints without "(opt-in)", each in its own process.
 constexpr auto kSectionNames = std::to_array<std::string_view>({
     "operator-lut",
     "sdr-operator-recommendations",
@@ -31,6 +33,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "libre-dt-lab-operators",
     "local-tone-mapping",
     "context-query-safety",
+    "module-exports",
     "frame-trace",
     "presentation-proxy",
     "shared-ui-composition",
@@ -62,6 +65,8 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "gt7-official-reference",
 });
 
+int g_sectionsRun = 0;
+
 // LUT-size qualification runs; --operator limits them to one operator's tables, and
 // --film and --print spektrafilm's to one film's or print's pairs.
 using QualificationRun = int (*)(ID3D11Device&, ID3D11DeviceContext&, const QualificationScope&);
@@ -86,6 +91,23 @@ constexpr std::array kLookSweeps{LookSweep{"agx-look-recommendations", "AgX"},
     LookSweep{"opendrt-look-recommendations", "OpenDRT"},
     LookSweep{"spektrafilm-pair-recommendations", "spektrafilm"}};
 
+bool IsQualificationRun(std::string_view name)
+{
+    return std::ranges::contains(kQualificationRuns, name, &std::pair<std::string_view, QualificationRun>::first);
+}
+
+// Sections a plain run leaves out.
+bool IsOptIn(std::string_view name)
+{
+    return name == "lut-grade-profiles" || IsQualificationRun(name);
+}
+
+int ListSections()
+{
+    for (const auto name : kSectionNames) std::cout << name << (IsOptIn(name) ? " (opt-in)\n" : "\n");
+    return 0;
+}
+
 const char* SectionOutcome(int failuresBefore, int skipsBefore)
 {
     if (g_failures != failuresBefore) return "failed";
@@ -99,9 +121,12 @@ bool RunSection(
     std::string_view name,
     Function&& function)
 {
+    if (!filter.empty() && !std::ranges::contains(kSectionNames, name))
+        throw std::logic_error(std::format("Section {} is missing from kSectionNames", name));
     if (!filter.empty() && filter != name) return false;
     const auto failuresBefore = g_failures;
     const auto skipsBefore = g_skips;
+    ++g_sectionsRun;
     std::cout << "[ RUN ] " << name << std::endl;
     const auto start = std::chrono::steady_clock::now();
     try {
@@ -136,10 +161,9 @@ struct ShippingShaderRun
     bool OperatorSelectionApplies() const
     {
         if (options.operatorName.empty()) return true;
-        const auto qualification = std::ranges::find(kQualificationRuns, options.filter,
-            &std::pair<std::string_view, QualificationRun>::first) != kQualificationRuns.end();
         const auto sweep = std::ranges::find(kLookSweeps, options.filter, &LookSweep::filter);
-        return qualification && (sweep == kLookSweeps.end() || sweep->operatorName == options.operatorName);
+        return IsQualificationRun(options.filter) &&
+            (sweep == kLookSweeps.end() || sweep->operatorName == options.operatorName);
     }
     // LUT-size qualification runs only when named.
     void RunQualification(Device& device)
@@ -235,6 +259,8 @@ struct ShippingShaderRun
         try {
             auto device = CreateDevice(options.hardware, options.debugLayer, options.AdapterIndex());
             RunSelected(device);
+            if (options.filtering && g_sectionsRun == 0)
+                throw std::logic_error(std::format("Section {} is listed but has no tests", options.filter));
             if (options.debugLayer) CheckDebugMessages(device);
         } catch (const std::exception& error) {
             ++g_failures;
@@ -353,10 +379,7 @@ int main(int argumentCount, char** arguments)
     ShippingShaderRun run;
     if (!run.options.Parse(argumentCount, arguments) || !run.options.ValidateModes()) return 2;
     if (!run.InitializeRuntime()) return 2;
-    if (run.options.list) {
-        for (const auto name : kSectionNames) std::cout << name << '\n';
-        return 0;
-    }
+    if (run.options.list) return ListSections();
     if (!run.KnownFilter()) {
         std::cerr << "Unknown test section: " << run.options.filter << '\n';
         return 2;

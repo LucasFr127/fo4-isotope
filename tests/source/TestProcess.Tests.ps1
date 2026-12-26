@@ -38,11 +38,11 @@ $logPath = $pidPath + '.log'
 $arguments = @('-NoProfile', '-NonInteractive', '-File', $PSCommandPath, '-Fixture')
 try {
     foreach ($case in @(
-        @{ Name = 'success'; Timeout = 10; AllowSkip = $false; Expected = '' },
-        @{ Name = 'failure'; Timeout = 10; AllowSkip = $true; Expected = 'Test failed with exit code 23:*' },
-        @{ Name = 'skip'; Timeout = 10; AllowSkip = $false; Expected = 'Test failed with exit code 77:*' },
-        @{ Name = 'skip'; Timeout = 10; AllowSkip = $true; Expected = '' },
-        @{ Name = 'hang'; Timeout = 5; AllowSkip = $false; Expected = 'Test timed out after 5 seconds:*' }
+        @{ Name = 'success'; Timeout = 60; AllowSkip = $false; Expected = '' },
+        @{ Name = 'failure'; Timeout = 60; AllowSkip = $true; Expected = 'Test failed with exit code 23:*' },
+        @{ Name = 'skip'; Timeout = 60; AllowSkip = $false; Expected = 'Test failed with exit code 77:*' },
+        @{ Name = 'skip'; Timeout = 60; AllowSkip = $true; Expected = '' },
+        @{ Name = 'hang'; Timeout = 15; AllowSkip = $false; Expected = 'Test timed out after 15 seconds:*' }
     )) {
         $message = ''
         try {
@@ -66,6 +66,20 @@ try {
             (-not $log.Contains(('o' * 131072)) -or -not $log.Contains(('e' * 131072)))) {
             throw 'Large redirected test output was truncated.'
         }
+    }
+
+    $message = ''
+    $steps = foreach ($name in @('failure', 'success', 'skip')) {
+        @{ FilePath = $powerShell; Arguments = $arguments + $name; AllowSkip = $true }
+    }
+    try {
+        Invoke-Fo4HdrTestSteps -Steps $steps -WorkingDirectory $repoRoot -TimeoutSeconds 60 *> $logPath
+    }
+    catch { $message = $_.Exception.Message }
+    $log = Get-Content -LiteralPath $logPath -Raw
+    if ($message -ne '1 of 3 test steps failed.' -or -not $log.Contains('FAILED: Test failed with exit code 23:') -or
+        -not $log.Contains('SKIP:') -or [regex]::Matches($log, 'Test fixture stdout\.\s').Count -ne 3) {
+        throw "A failing step stopped or hid the others: '$message'"
     }
 
     if (-not (Test-Path -LiteralPath $pidPath)) { throw 'Hang fixture did not start.' }
