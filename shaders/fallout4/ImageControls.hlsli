@@ -8,7 +8,7 @@
 // Retains the origin and notices of the containing creative-grade adaptation.
 // Modification: extract its project-authored image controls for both grade methods.
 // Upstream: the same commit's src/shaders/colorcorrect.hlsl HueOKLab() and src/shaders/tonemap.hlsl
-// ExponentialRollOff(). Modification: Neon Lights turns only colors above diffuse white, by
+// ExponentialRollOff(). Modification: Neon Colors turns only colors above diffuse white, by
 // their brightness and saturation and less the more green leads, toward the hue of a roll-off
 // from 1 to 4 of the color scaled to at most 32, brings the result into BT.709 by mixing in the
 // gray of its luminance in place of the AP1 clamp, and dims it.
@@ -48,7 +48,7 @@ static const uint kFo4HdrDensityControl = 16u;
 static const uint kFo4HdrSaturationControl = 32u;
 static const uint kFo4HdrSplitToneControl = 64u;
 static const uint kFo4HdrColorAdaptationControl = 128u;
-static const uint kFo4HdrNeonLightsControl = 256u;
+static const uint kFo4HdrNeonColorsControl = 256u;
 static const uint kFo4HdrAllImageControls = 511u;
 // The Shadows mask in stops of luminance, from 0.18 / 16 to 0.18, the four-stop band of
 // RenoDX's Shadows(); as wide as the Highlights band, it keeps Shadows +100 rising at a
@@ -464,20 +464,20 @@ float3 Fo4HdrApplySplitTone(float3 color)
     return toned;
 }
 
-// Neon Lights turns a saturated color above diffuse white toward the hue a per-channel curve
+// Neon Colors turns a saturated color above diffuse white toward the hue a per-channel curve
 // gives it, yellow, cyan or magenta, at its own Oklab lightness and chroma. The largest channel
 // fades it in over Highlight Saturation's band. The curve is RenoDX's exponential roll-off,
 // from 1 toward 4. A tone mapper takes color out of a light the brighter it is, so the turned
 // color also dims, by at most half a stop on a pure one, which is little enough that a
 // brightening light never comes out darker.
-float3 Fo4HdrApplyNeonLights(float3 color)
+float3 Fo4HdrApplyNeonColors(float3 color)
 {
     const float largest = max(color.r, max(color.g, color.b));
     float3 result = color;
     [branch] if (largest > 1.0f)
     {
         const float saturation = 1.0f - Fo4HdrSmallestChannel(color) / largest;
-        const float band = Fo4HdrNeonLights * smoothstep(1.0f, 4.0f, largest);
+        const float band = Fo4HdrNeonColors * smoothstep(1.0f, 4.0f, largest);
         // BT.709 holds more color at its green than at the cyan and yellow beside it, so a green
         // light that turned would fade sooner, for all its dimming.
         const float greenLead = saturate((color.g - max(color.r, color.b)) / largest);
@@ -536,8 +536,8 @@ float3 Fo4HdrApplyImageControls(float3 color)
         [branch] if (Fo4HdrImageControlChanged(kFo4HdrSplitToneControl))
             color = Fo4HdrApplySplitTone(color);
         // After Highlight Saturation, which would otherwise fade the turned color.
-        [branch] if (Fo4HdrImageControlChanged(kFo4HdrNeonLightsControl))
-            color = Fo4HdrApplyNeonLights(color);
+        [branch] if (Fo4HdrImageControlChanged(kFo4HdrNeonColorsControl))
+            color = Fo4HdrApplyNeonColors(color);
         controlled = Fo4HdrSanitizeImage(color);
     }
     return controlled;

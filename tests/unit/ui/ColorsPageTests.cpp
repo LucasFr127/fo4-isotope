@@ -150,7 +150,7 @@ void TestColorSliders()
     struct Slider { std::string_view id; double minimum; double maximum; };
     for (const auto& [id, minimum, maximum] : {Slider{"light-temperature", 1800.0, 20000.0},
              Slider{"light-tint", -100.0, 100.0}, Slider{"film-saturation", 0.0, 100.0},
-             Slider{"neon-lights", 0.0, 100.0}, Slider{"split-tone-amount", -100.0, 100.0},
+             Slider{"neon-colors", 0.0, 100.0}, Slider{"split-tone-amount", -100.0, 100.0},
              Slider{"split-tone-midtones-hue", 0.0, 360.0},
              Slider{"split-tone-midtones-strength", 0.0, 100.0},
              Slider{"split-tone-midtones-range", -2.0, 4.0}})

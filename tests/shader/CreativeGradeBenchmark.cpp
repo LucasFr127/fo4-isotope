@@ -113,7 +113,7 @@ void AddPerHue(ToneMapConstants& settings)
 // Contrast per channel after the range contrasts, and Split Tone's and Density's
 // Preserve Luminance in the last lanes of the highlight gain and Power. Slope's last
 // lane holds Shadow Saturation at 125%, and the first two adaptation rows' Film Saturation
-// and Neon Lights at 50%.
+// and Neon Colors at 50%.
 [[nodiscard]] ToneMapConstants AllControlsConstants()
 {
     auto settings = DefaultGradeConstants();

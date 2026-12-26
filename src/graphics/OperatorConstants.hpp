@@ -54,7 +54,7 @@ struct alignas(16) OperatorConstants
     std::uint32_t liveSettingsReserved{}; // Developer exposure lock in diagnostic copy only.
     float blacksStrength{};
     // xyz are White Balance's matrix, by rows. The first w lane carries Film Saturation and the
-    // second Neon Lights, 0 to 1; the last is padding.
+    // second Neon Colors, 0 to 1; the last is padding.
     std::array<float, 4> colorAdaptationRow0{1.0F, 0.0F, 0.0F, 0.0F};
     std::array<float, 4> colorAdaptationRow1{0.0F, 1.0F, 0.0F, 0.0F};
     std::array<float, 4> colorAdaptationRow2{0.0F, 0.0F, 1.0F, 0.0F};
@@ -236,14 +236,14 @@ inline constexpr std::uint32_t kDensityControl = 16U;
 inline constexpr std::uint32_t kSaturationControl = 32U;
 inline constexpr std::uint32_t kSplitToneControl = 64U;
 inline constexpr std::uint32_t kColorAdaptationControl = 128U;
-inline constexpr std::uint32_t kNeonLightsControl = 256U;
+inline constexpr std::uint32_t kNeonColorsControl = 256U;
 inline constexpr std::uint32_t kAllImageControls = 511U;
 
 // The image controls at their neutral values. Blacks has no bit: a pixel tests it alone.
 // The Contrast Midpoint, the Saturation method, Film Saturation, Density Range, the Split Tone
 // pivot, fades and Colorize, both Preserve Luminance switches and Preserve Color
 // only shape another control, so they are left out. Color Balance's slope carries Shadow
-// Saturation in its spare lane, and White Balance's second row Neon Lights.
+// Saturation in its spare lane, and White Balance's second row Neon Colors.
 [[nodiscard]] inline std::uint32_t NeutralImageControls(const OperatorConstants& settings) noexcept
 {
     using Lanes = OperatorConstants;
@@ -269,7 +269,7 @@ inline constexpr std::uint32_t kAllImageControls = 511U;
             sameRgb(&Lanes::splitToneShadowGain, &Lanes::splitToneMidtoneGain, &Lanes::splitToneHighlightGain)},
         std::pair{kColorAdaptationControl,
             sameRgb(&Lanes::colorAdaptationRow0, &Lanes::colorAdaptationRow1, &Lanes::colorAdaptationRow2)},
-        std::pair{kNeonLightsControl, settings.colorAdaptationRow1[3] == neutral.colorAdaptationRow1[3]}};
+        std::pair{kNeonColorsControl, settings.colorAdaptationRow1[3] == neutral.colorAdaptationRow1[3]}};
     std::uint32_t bits{};
     for (const auto& [control, unchanged] : controls) bits |= unchanged ? control : 0U;
     return bits;

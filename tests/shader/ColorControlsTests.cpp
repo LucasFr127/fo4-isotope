@@ -560,11 +560,11 @@ void CheckRampNeverFalls(const ColorTarget& target, const ToneMapConstants& sett
     }
 }
 
-// Neon Lights leaves every color at or below diffuse white and every gray exactly alone.
+// Neon Colors leaves every color at or below diffuse white and every gray exactly alone.
 // Brighter lights match the double model within 0.05% of their largest channel and turn toward
 // yellow, cyan or magenta. They include a pale green one, which turns less, and two whose every
 // channel the roll-off flattens to the same value, one of them at FP16's largest.
-void CheckNeonLights(const ColorTarget& target)
+void CheckNeonColors(const ColorTarget& target)
 {
     constexpr std::array<Float4, kWidth> untouched{{
         {1, 0, 0, 1}, {1, 0.5F, 0, 1}, {0, 0.25F, 1, 1}, {0.5F, 0.125F, 0.0625F, 1}, {1, 1, 1, 1},
@@ -579,7 +579,7 @@ void CheckNeonLights(const ColorTarget& target)
     for (const double strength : {0.5, 1.0})
     {
         ImageControlChain chain{};
-        chain.neonLights = strength;
+        chain.neonColors = strength;
         settings.colorAdaptationRow1.alpha = static_cast<float>(strength);
         const auto row = RenderColorRow(target, lights, settings);
         for (std::size_t i = 0; i < kWidth; ++i)
@@ -590,7 +590,7 @@ void CheckNeonLights(const ColorTarget& target)
             {
                 const double error = std::abs(row.actual[i][channel] - expected[channel]);
                 if (error > 5.0e-4 * largest)
-                    std::cerr << "Neon Lights: pixel=" << i << " channel=" << channel << " expected="
+                    std::cerr << "Neon Colors: pixel=" << i << " channel=" << channel << " expected="
                               << expected[channel] << " actual=" << row.actual[i][channel] << '\n';
                 FO4HDR_WARP_CHECK(error <= 5.0e-4 * largest && row.actual[i][channel] >= 0.0);
             }
@@ -606,9 +606,9 @@ void CheckNeonLights(const ColorTarget& target)
     }
 }
 
-// Neon Lights lets a green light keep its color, the Oklab chroma for its lightness, where a
+// Neon Colors lets a green light keep its color, the Oklab chroma for its lightness, where a
 // turn toward cyan or yellow would cost it up to a third.
-void CheckNeonLightsKeepsGreen(const ColorTarget& target)
+void CheckNeonColorsKeepsGreen(const ColorTarget& target)
 {
     constexpr std::array<Float4, kWidth> greens{{{0.25F, 4, 0.5F, 1}, {0.5F, 8, 1, 1}, {2, 16, 1, 1},
         {0.5F, 32, 4, 1}, {4, 32, 0.5F, 1}, {8, 64, 8, 1}, {1, 128, 16, 1}, {512, 8192, 1024, 1}}};
@@ -623,9 +623,9 @@ void CheckNeonLightsKeepsGreen(const ColorTarget& target)
         FO4HDR_WARP_CHECK(vividness(row.actual[i]) > 0.95 * vividness(row.source[i]));
 }
 
-// A light brightening through Neon Lights' band never comes out darker, blue and the near
+// A light brightening through Neon Colors' band never comes out darker, blue and the near
 // blues included, where one lightness and hue have two chromas on BT.709's edge.
-void CheckNeonLightsRises(const ColorTarget& target)
+void CheckNeonColorsRises(const ColorTarget& target)
 {
     auto settings = ImageOnlySettings();
     settings.colorAdaptationRow1.alpha = 1.0F;
@@ -634,7 +634,7 @@ void CheckNeonLightsRises(const ColorTarget& target)
     for (const auto& color : colors) CheckRampNeverFalls(target, settings, color);
 }
 
-// White Balance, Color Balance, the contrasts, Density, Saturation, Split Tone and Neon Lights
+// White Balance, Color Balance, the contrasts, Density, Saturation, Split Tone and Neon Colors
 // together match the double model of the shaders' order on each grade pass.
 void CheckCombinedOrder(const ColorTarget& target, std::string_view pass)
 {
@@ -811,7 +811,7 @@ void CheckLargeValues(const ColorTarget& target)
     values.saturationMethod = SaturationMethod::perceptual;
     values.colorBoostPercent = 35.0;
     values.filmSaturationPercent = 40.0;
-    values.neonLightsPercent = 65.0;
+    values.neonColorsPercent = 65.0;
     values.densityPercent = 45.0;
     values.densityRange = -60.0;
     values.densityPreserveLuminance = true;
@@ -861,7 +861,7 @@ void CheckLargeValues(const ColorTarget& target)
         {packed.perHuePlaneB[3], math.fallbackGradeColorRemoval},
         {packed.colorBoost, math.colorBoost},
         {packed.colorAdaptationRow0[3], math.filmSaturation},
-        {packed.colorAdaptationRow1[3], math.neonLights},
+        {packed.colorAdaptationRow1[3], math.neonColors},
         {packed.densityExponent, math.densityExponent},
         {packed.densityRange, math.densityRange},
         {packed.splitTonePivot, math.splitTonePivot},
@@ -944,7 +944,7 @@ constexpr std::array<ControlChange, 20> kControlChanges{{
     {kColorAdaptationControl, [](OperatorConstants& values) { values.colorAdaptationRow1[1] = 0.9F; }},
     {kColorAdaptationControl, [](OperatorConstants& values) { values.colorAdaptationRow2[0] = 0.1F; }},
     {kDensityControl, [](OperatorConstants& values) { values.densityExponent = 1.1F; }},
-    {kNeonLightsControl, [](OperatorConstants& values) { values.colorAdaptationRow1[3] = 0.5F; }},
+    {kNeonColorsControl, [](OperatorConstants& values) { values.colorAdaptationRow1[3] = 0.5F; }},
     {kSplitToneControl, [](OperatorConstants& values) { values.splitToneShadowGain[2] = 1.1F; }},
     {kSplitToneControl, [](OperatorConstants& values) { values.splitToneMidtoneGain[1] = 1.1F; }},
     {kSplitToneControl, [](OperatorConstants& values) { values.splitToneHighlightGain[0] = 1.1F; }},
@@ -1057,9 +1057,9 @@ void VerifyColorControls(Device& device, ID3D11VertexShader* vertexShader,
     CheckPerceptualEdgeReduction(target);
     CheckColorBoost(target);
     CheckPerceptualColorBoost(target);
-    CheckNeonLights(target);
-    CheckNeonLightsKeepsGreen(target);
-    CheckNeonLightsRises(target);
+    CheckNeonColors(target);
+    CheckNeonColorsKeepsGreen(target);
+    CheckNeonColorsRises(target);
     CheckPerceptualShadowSaturation(target);
     CheckFilmSaturation(target);
     CheckDensity(target);

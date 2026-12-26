@@ -383,14 +383,14 @@ namespace {
 }
 
 // The last image-control lanes, then one bit for each neutral control. The spare lanes carry
-// Film Saturation, Neon Lights, Shadow Saturation, Preserve Color and Density's Preserve
+// Film Saturation, Neon Colors, Shadow Saturation, Preserve Color and Density's Preserve
 // Luminance.
 void SetColorLanes(const HdrSettingsMath& math, OperatorConstants& settings) noexcept
 {
     settings.saturationMethod = static_cast<std::uint32_t>(math.saturationMethod);
     settings.colorBoost = static_cast<float>(math.colorBoost);
     settings.colorAdaptationRow0[3] = static_cast<float>(math.filmSaturation);
-    settings.colorAdaptationRow1[3] = static_cast<float>(math.neonLights);
+    settings.colorAdaptationRow1[3] = static_cast<float>(math.neonColors);
     settings.densityExponent = static_cast<float>(math.densityExponent);
     settings.densityRange = static_cast<float>(math.densityRange);
     settings.splitTonePivot = static_cast<float>(math.splitTonePivot);

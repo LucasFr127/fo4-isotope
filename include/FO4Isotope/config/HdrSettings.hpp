@@ -306,7 +306,7 @@ inline constexpr double kMinimumRangeContrast{-100.0};
 inline constexpr double kMaximumRangeContrast{100.0};
 inline constexpr double kMinimumContrastMidpointEv{-3.0};
 inline constexpr double kMaximumContrastMidpointEv{3.0};
-// Color Boost, Film Saturation, Neon Lights, Density and the Split Tone strengths.
+// Color Boost, Film Saturation, Neon Colors, Density and the Split Tone strengths.
 inline constexpr double kMinimumColorPercent{0.0};
 inline constexpr double kMaximumColorPercent{100.0};
 inline constexpr double kMaximumHueDegrees{360.0};
@@ -879,7 +879,7 @@ struct HdrSettings
     // How much of any raise in saturation deepens the color as Density does.
     double filmSaturationPercent{};
     // Turns and dims saturated colors above diffuse white.
-    double neonLightsPercent{};
+    double neonColorsPercent{};
     // How far the measured color of the scene's light is brought to white.
     double autoWhiteBalancePercent{};
     double densityPercent{};
@@ -1052,7 +1052,7 @@ enum class HdrSettingsValidationError : std::uint8_t
     unsupportedSaturationMethod,
     colorBoostOutOfRange,
     filmSaturationOutOfRange,
-    neonLightsOutOfRange,
+    neonColorsOutOfRange,
     autoWhiteBalanceOutOfRange,
     densityOutOfRange,
     densityRangeOutOfRange,
@@ -1108,7 +1108,7 @@ struct HdrSettingsMath
     SaturationMethod saturationMethod{SaturationMethod::luminance};
     double colorBoost{};
     double filmSaturation{};
-    double neonLights{};
+    double neonColors{};
     double densityExponent{1.0};
     // -1 to 1: how far Density Range limits Density to the darks or the brights.
     double densityRange{};

@@ -30,7 +30,7 @@ void TestColorPageStructure()
     FO4HDR_CHECK((colors.GroupIds() ==
         Ids{"white-balance", "saturation", "density", "split-tone", "color-balance"}));
     FO4HDR_CHECK((colors.RowIds("saturation") == Ids{"saturation-method", "saturation",
-        "color-boost", "highlight-saturation", "shadow-saturation", "film-saturation", "neon-lights"}));
+        "color-boost", "highlight-saturation", "shadow-saturation", "film-saturation", "neon-colors"}));
     FO4HDR_CHECK((colors.RowIds("density") ==
         Ids{"density", "density-range", "density-preserve-luminance"}));
     // The tints' table leads Split Tone's panel, above the rows the host draws.

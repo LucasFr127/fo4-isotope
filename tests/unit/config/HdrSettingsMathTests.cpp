@@ -573,7 +573,7 @@ void TestDefaultSettingsMath()
     FO4HDR_CHECK(derived.colorAdaptationBt709 == identity);
     const HdrSettingsMath neutral{};
     FO4HDR_CHECK(derived.saturationMethod == SaturationMethod::luminance);
-    FO4HDR_CHECK(derived.colorBoost == 0.0 && derived.filmSaturation == 0.0 && derived.neonLights == 0.0);
+    FO4HDR_CHECK(derived.colorBoost == 0.0 && derived.filmSaturation == 0.0 && derived.neonColors == 0.0);
     FO4HDR_CHECK(derived.densityExponent == 1.0);
     FO4HDR_CHECK(derived.densityRange == 0.0 && !derived.densityPreserveLuminance);
     FO4HDR_CHECK(derived.splitTonePivot == 0.18);
