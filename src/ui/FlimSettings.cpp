@@ -192,8 +192,8 @@ constexpr std::array<FlimSection, 6> kFlimSections{{
     {"flim-pre-formation", "Pre-Formation", false, kPreFormationControls},
     {"flim-extended-gamut", "Extended Gamut", false, kExtendedGamutControls},
     {"flim-film", "Film", true, kFilmControls},
-    {"flim-print", "Print", false, kPrintControls},
-    {"flim-curve", "Curve", false, kCurveControls},
+    {"flim-print", "Print", true, kPrintControls},
+    {"flim-curve", "Curve", true, kCurveControls},
     {"flim-post-formation", "Post-Formation", false, kPostFormationControls}}};
 
 // Standard's ids keep the plain "flim-" prefix; the other looks add their key.

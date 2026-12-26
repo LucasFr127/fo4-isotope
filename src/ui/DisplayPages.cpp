@@ -697,7 +697,7 @@ constexpr std::array<SpektrafilmSection, 5> kSpektrafilmSections{{
     {"couplers", "Couplers", false, kCouplerRows},
     {"print", "Print", true, kPrintRows},
     {"print-chemistry", "Advanced Print Chemistry", false, kChemistryRows},
-    {"scanner", "Scanner", false, kScannerRows}}};
+    {"scanner", "Scanner", true, kScannerRows}}};
 
 // A greyed row still resets: a section's Reset and Reset all restore it too.
 void AddSpektrafilmRow(SettingsPageBuilder& page, const SpektrafilmRow& row)

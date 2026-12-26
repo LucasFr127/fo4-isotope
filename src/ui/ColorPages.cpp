@@ -564,9 +564,9 @@ void DrawSettingsTable(const SettingsTable<Row, Rows, Columns>& table,
 // Starts the table's section, with a setting per cell; the table edits them while enabled.
 template <class Row, std::size_t Rows, std::size_t Columns>
 void AddSettingsTable(SettingsPageBuilder& page, const SettingsTable<Row, Rows, Columns>& table,
-    const char* icon, bool expanded, bool (*enabled)() noexcept = [] () noexcept { return true; })
+    const char* icon, bool (*enabled)() noexcept = [] () noexcept { return true; })
 {
-    page.Group(table.section, table.label, icon, expanded);
+    page.Group(table.section, table.label, icon);
     for (std::size_t row = 0; row < Rows; ++row)
         for (const auto& column : table.columns)
         {
@@ -588,7 +588,7 @@ void AddSettingsTable(SettingsPageBuilder& page, const SettingsTable<Row, Rows, 
 // Density and Split Tone stay enabled at 0% and can be set before it moves.
 void AddDensity(SettingsPageBuilder& page)
 {
-    page.Group("density", "Density", "drop-half", false);
+    page.Group("density", "Density", "drop-half");
     (void)AddImageControl(page, kDensity);
     (void)AddImageControl(page, kDensityRange);
     (void)page.Toggle({"density-preserve-luminance", "Preserve Luminance",
@@ -598,7 +598,7 @@ void AddDensity(SettingsPageBuilder& page)
 
 void AddSplitTone(SettingsPageBuilder& page)
 {
-    AddSettingsTable(page, kSplitToneTable, "circle-half-tilt", false);
+    AddSettingsTable(page, kSplitToneTable, "circle-half-tilt");
     (void)page.Number({"split-tone-amount", "Amount",
         "Strength of all three tints. Negative values swap the shadow and highlight tints. 0% "
         "removes them."},
@@ -688,7 +688,7 @@ void BuildColorsPage(SettingsPageBuilder& page)
     AddImageControls(page, kSaturationControls);
     AddDensity(page);
     AddSplitTone(page);
-    AddSettingsTable(page, kColorBalanceTable, "intersect-three", false);
+    AddSettingsTable(page, kColorBalanceTable, "intersect-three");
     // The row Colorize disables skips the host's Reset all, so reset it here.
     page.AlsoOnReset([preserve = page.Defaults().splitTone.preserveLuminance] {
         Draft().splitTone.preserveLuminance = preserve;
@@ -748,7 +748,7 @@ void BuildPerHuePage(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> double& { return settings.perHue.strengthPercent; })
         .isEnabled = PerHueEnabled;
     AddPerHueSelection(page);
-    AddSettingsTable(page, kHueTable, "eyedropper-sample", true, PerHueEnabled);
+    AddSettingsTable(page, kHueTable, "eyedropper-sample", PerHueEnabled);
     // Rows disabled while Per Hue is off skip the host's Reset all, so reset them here.
     page.AlsoOnReset([defaults = page.Defaults().perHue] {
         Draft().perHue = defaults;
