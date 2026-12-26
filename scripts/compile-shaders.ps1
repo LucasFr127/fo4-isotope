@@ -220,7 +220,9 @@ $fxcVersion = (Get-Item -LiteralPath $fxc).VersionInfo.FileVersion
 function Write-ShaderDependencyInfo {
     $outputs = @(
         (Join-Path $generatedIncludeRoot "ShippingShaders.generated.hpp")
+        (Join-Path $generatedIncludeRoot "ShippingShaders.generated.cpp")
         (Join-Path $generatedIncludeRoot "TestShaders.generated.hpp")
+        (Join-Path $generatedIncludeRoot "TestShaders.generated.cpp")
         (Join-Path $generatedBinaryRoot "manifest.json")
         (Join-Path $generatedTestBinaryRoot "manifest.json")
     )
@@ -291,20 +293,17 @@ function Publish-CompiledShader {
     }
 }
 
-function Add-ShaderBytecodeDeclaration {
-    param([Text.StringBuilder]$Header, [psobject]$Item)
-    $symbol = $item.Specification.Symbol
-    [void]$header.AppendLine(
-        "inline constexpr std::array<std::byte, $($item.Bytes.Length)> $symbol = {")
-    for ($offset = 0; $offset -lt $item.Bytes.Length; $offset += 12) {
-        $count = [Math]::Min(12, $item.Bytes.Length - $offset)
-        $values = for ($index = 0; $index -lt $count; ++$index) {
-            "std::byte{0x$($item.Bytes[$offset + $index].ToString('X2'))}"
-        }
-        [void]$header.AppendLine("    " + ($values -join ", ") + ",")
+$byteLiterals = 0..255 | ForEach-Object { "std::byte{0x$($_.ToString('X2'))}" }
+
+function Add-ShaderBytecodeDefinition {
+    param([Text.StringBuilder]$Source, [psobject]$Item)
+    $bytes = $Item.Bytes
+    $lines = for ($offset = 0; $offset -lt $bytes.Length; $offset += 12) {
+        $last = [Math]::Min($offset + 11, $bytes.Length - 1)
+        "    " + ($byteLiterals[$bytes[$offset..$last]] -join ", ") + ",`n"
     }
-    [void]$header.AppendLine("};")
-    [void]$header.AppendLine()
+    [void]$Source.Append("const std::array<std::byte, $($bytes.Length)> $($Item.Specification.Symbol) = {`n")
+    [void]$Source.Append(-join $lines).Append("};`n`n")
 }
 
 function Assert-ShaderReflection {
@@ -351,7 +350,7 @@ function Get-FxcArguments {
     return $arguments
 }
 
-function Invoke-ShaderCompilation {
+function New-ShaderCompilation {
     param([System.Collections.IDictionary]$Specification)
     $sourcePath = Join-Path $repoRoot $specification.Source
     if (-not (Test-Path -LiteralPath $sourcePath -PathType Leaf)) {
@@ -360,25 +359,56 @@ function Invoke-ShaderCompilation {
 
     $temporaryCso = Join-Path $temporaryRoot (
         $specification.Name + ".cso")
-    $arguments = Get-FxcArguments $specification $sourcePath $temporaryCso
-    $compilerOutput = @(& $fxc @arguments 2>&1)
-    if ($LASTEXITCODE -ne 0) {
+    return @{
+        Specification = $specification
+        SourcePath = $sourcePath
+        TemporaryCso = $temporaryCso
+        Arguments = Get-FxcArguments $specification $sourcePath $temporaryCso
+        Reflection = @()
+        ReflectionExitCode = 1
+    }
+}
+
+# FXC uses one core, so several shaders compile and disassemble at once. A shader that fails stops
+# those not started yet and comes first in the result, so its error is the one reported.
+function Invoke-ShaderCompilations {
+    $compilations = @(foreach ($specification in $allSpecifications) { New-ShaderCompilation $specification })
+    $failed = [Collections.Concurrent.ConcurrentQueue[hashtable]]::new()
+    $compilations | ForEach-Object -ThrottleLimit (Get-Fo4HdrParallelLimit) -Parallel {
+        if (-not ($using:failed).IsEmpty) { return }
+        $fxc = $using:fxc
+        $arguments = $_.Arguments
+        $_.CompilerOutput = @(& $fxc @arguments 2>&1)
+        $_.CompilerExitCode = $LASTEXITCODE
+        if ($_.CompilerExitCode -ne 0) {
+            ($using:failed).Enqueue($_)
+            return
+        }
+        $_.Reflection = @(& $fxc /dumpbin /nologo $_.TemporaryCso 2>&1)
+        $_.ReflectionExitCode = $LASTEXITCODE
+    }
+    return @($failed) + $compilations
+}
+
+function Complete-ShaderCompilation {
+    param([hashtable]$Compilation)
+    $specification = $Compilation.Specification
+    if ($Compilation.CompilerExitCode -ne 0) {
         throw (
             "FXC failed for $($specification.Source):`n" +
-            ($compilerOutput -join "`n")
+            ($Compilation.CompilerOutput -join "`n")
         )
     }
-    if (-not (Test-Path -LiteralPath $temporaryCso -PathType Leaf)) {
+    if (-not (Test-Path -LiteralPath $Compilation.TemporaryCso -PathType Leaf)) {
         throw "FXC produced no bytecode for $($specification.Source)."
     }
 
-    $reflection = @(& $fxc /dumpbin /nologo $temporaryCso 2>&1)
-    if ($LASTEXITCODE -ne 0 -or $reflection.Count -eq 0) {
+    if ($Compilation.ReflectionExitCode -ne 0 -or $Compilation.Reflection.Count -eq 0) {
         throw "FXC reflection failed for $($specification.Source)."
     }
-    $reflectionText = (($reflection -join "`n").Replace("`r", "")) + "`n"
+    $reflectionText = (($Compilation.Reflection -join "`n").Replace("`r", "")) + "`n"
     Assert-ShaderReflection $specification $reflectionText
-    return Publish-CompiledShader $specification $sourcePath $temporaryCso $reflectionText
+    return Publish-CompiledShader $specification $Compilation.SourcePath $Compilation.TemporaryCso $reflectionText
 }
 
 function Get-ShaderManifestEntry {
@@ -444,11 +474,13 @@ function Write-IfChanged {
     }
 }
 
-function Write-ShaderHeader {
+# The header declares the shaders and one source file defines them. Dozens of files include the
+# header, and with the bytes in it each took about 1.5 GB of memory to compile.
+function Write-ShaderSources {
     param(
         [Parameter(Mandatory = $true)][object[]]$Items,
         [Parameter(Mandatory = $true)][string]$Namespace,
-        [Parameter(Mandatory = $true)][string]$OutputPath
+        [Parameter(Mandatory = $true)][string]$Name
     )
 
     $header = [Text.StringBuilder]::new()
@@ -460,12 +492,22 @@ function Write-ShaderHeader {
     [void]$header.AppendLine()
     [void]$header.AppendLine("namespace $Namespace")
     [void]$header.AppendLine("{")
+    $source = [Text.StringBuilder]::new()
+    [void]$source.AppendLine("// Generated by scripts/compile-shaders.ps1. Do not edit.")
+    [void]$source.AppendLine("#include `"$Name.generated.hpp`"")
+    [void]$source.AppendLine()
+    [void]$source.AppendLine("namespace $Namespace")
+    [void]$source.AppendLine("{")
     foreach ($item in $Items) {
-        Add-ShaderBytecodeDeclaration $header $item
+        [void]$header.AppendLine(
+            "extern const std::array<std::byte, $($item.Bytes.Length)> $($item.Specification.Symbol);")
+        Add-ShaderBytecodeDefinition $source $item
     }
-    [void]$header.AppendLine("}  // namespace $Namespace")
-    $headerText = $header.ToString().Replace("`r", "")
-    Write-IfChanged -Path $OutputPath -Bytes $utf8.GetBytes($headerText)
+    foreach ($output in @(@{ Text = $header; Extension = "hpp" }, @{ Text = $source; Extension = "cpp" })) {
+        [void]$output.Text.AppendLine("}  // namespace $Namespace")
+        Write-IfChanged -Path (Join-Path $generatedIncludeRoot "$Name.generated.$($output.Extension)") `
+            -Bytes $utf8.GetBytes($output.Text.ToString().Replace("`r", ""))
+    }
 }
 
 try {
@@ -489,25 +531,19 @@ try {
         Out-Null
 
     $compiled = [Collections.Generic.List[object]]::new()
-    foreach ($specification in $allSpecifications) {
-        $compiled.Add((Invoke-ShaderCompilation $specification))
+    foreach ($compilation in Invoke-ShaderCompilations) {
+        $compiled.Add((Complete-ShaderCompilation $compilation))
     }
 
     $shippingItems = @($compiled | Where-Object {
         -not ((Test-ShaderSpecificationTestOnly $_.Specification))
     })
-    Write-ShaderHeader -Items $shippingItems `
-        -Namespace "fo4hdr::generated" `
-        -OutputPath (Join-Path $generatedIncludeRoot `
-            "ShippingShaders.generated.hpp")
+    Write-ShaderSources -Items $shippingItems -Namespace "fo4hdr::generated" -Name "ShippingShaders"
 
     $testItems = @($compiled | Where-Object {
         (Test-ShaderSpecificationTestOnly $_.Specification)
     })
-    Write-ShaderHeader -Items $testItems `
-        -Namespace "fo4hdr::generated::test" `
-        -OutputPath (Join-Path $generatedIncludeRoot `
-            "TestShaders.generated.hpp")
+    Write-ShaderSources -Items $testItems -Namespace "fo4hdr::generated::test" -Name "TestShaders"
 
     Write-ShaderManifest $compiled.ToArray()
     Write-ShaderManifest $compiled.ToArray() -TestOnly

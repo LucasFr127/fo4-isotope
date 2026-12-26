@@ -137,6 +137,13 @@ target("fo4hdr-shaders")
             files,
             os.files(path.join(
                 os.projectdir(), "tests", "shader", "**.hlsli")))
+        -- Contents as well as dates: a shader saved while this step runs looks older than
+        -- the marker written after it.
+        table.sort(files)
+        local contents = {}
+        for _, file in ipairs(files) do
+            table.insert(contents, hash.sha256(file))
+        end
         -- Treat outputs as dependencies so deleting any artifact regenerates it.
         table.join2(files, dependency.outputs)
         table.sort(files)
@@ -153,9 +160,10 @@ target("fo4hdr-shaders")
                 dependency.compilerPath
             })
         end, {
-            dependfile = path.join(target:dependir(), "shaders.d"),
+            -- Both build modes use this output, so whichever builds second skips it.
+            dependfile = path.join(outputdir, "shaders.d"),
             files = files,
-            values = { compiler_identity }
+            values = { compiler_identity, table.concat(contents) }
         })
     end)
 target_end()
@@ -200,6 +208,7 @@ target("fo4hdr-renderer")
     add_deps("fo4hdr-core", "fo4hdr-shaders", "dearmoddingui-api")
     add_files("src/graphics/**.cpp")
     add_files("src/ui/**.cpp")
+    add_files("build/generated/FO4Isotope/ShippingShaders.generated.cpp", {always_added = true})
     add_headerfiles("include/FO4Isotope/**.hpp")
     add_includedirs("include", { public = true })
     add_includedirs(path.join(os.projectdir(), "build", "generated"))
@@ -263,6 +272,7 @@ if has_config("fo4hdr_build_tests") then
         add_files("tests/support/**.cpp")
         remove_files("tests/support/reference/Aces2LmtSourceOracle.cpp",
             "tests/support/reference/PerHueSourceOracle.cpp")
+        add_files("build/generated/FO4Isotope/TestShaders.generated.cpp", {always_added = true})
         add_files("src/graphics/d3d11/**.cpp")
         add_files("src/graphics/passes/AffineGradePass.cpp",
             "src/graphics/passes/ArmorEncodedComposition.cpp",

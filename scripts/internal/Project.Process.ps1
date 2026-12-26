@@ -47,6 +47,12 @@ function Invoke-Fo4HdrTestProcess {
     }
 }
 
+# Half the processors keep a computer in use responsive; a hosted CI machine does nothing else.
+function Get-Fo4HdrParallelLimit {
+    if ($env:CI) { return [Environment]::ProcessorCount }
+    return [Math]::Max(1, [int]([Environment]::ProcessorCount / 2))
+}
+
 function Stop-Fo4HdrTestProcess {
     param([Diagnostics.Process]$Process, [string]$Label)
 
