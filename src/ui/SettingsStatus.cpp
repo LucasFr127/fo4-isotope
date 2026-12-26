@@ -32,8 +32,8 @@ constexpr std::array<const char*, 13> kSdrModeReasonTexts{
         "example under another graphics mod. FO4Isotope.log names the failure.",
     "SDR is shown because Community Shaders presents the game and Enable HDR is off.",
     "SDR is shown because Community Shaders reports SDR output. On an SDR display, turn off "
-        "Enable HDR here. On an HDR display, turn on HDR in Community Shaders' HDR Display "
-        "settings, in borderless or windowed mode, then restart the game.",
+        "Enable HDR here. On an HDR display, turn on HDR in Windows and in Community Shaders' HDR "
+        "Display settings, then restart the game in borderless or windowed mode.",
     "SDR is shown because Community Shaders did not report its HDR output. Load its HDR "
         "Display in a version that supports Isotope, or turn off Hosted Presentation, then "
         "restart the game.",
@@ -387,8 +387,8 @@ const char* SdrModeReasonText(const SettingsMenuView& view) noexcept
 {
     // A session that follows the host switches to HDR without a restart.
     if (FollowsHostSdr(view))
-        return "SDR is shown because Community Shaders reports SDR output. Turn on HDR in its "
-               "HDR Display settings to switch to HDR.";
+        return "SDR is shown because Community Shaders reports SDR output. Turn on HDR in Windows "
+               "and in its HDR Display settings to switch to HDR.";
     const auto index = static_cast<std::size_t>(view.sdrModeReason);
     return index < kSdrModeReasonTexts.size() ? kSdrModeReasonTexts[index] : nullptr;
 }
