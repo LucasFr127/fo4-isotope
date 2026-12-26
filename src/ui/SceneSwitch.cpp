@@ -7,7 +7,6 @@
 #include <array>
 #include <format>
 #include <iterator>
-#include <memory>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -48,6 +47,32 @@ constexpr auto kRemovePopup = "##remove-place";
     return std::format("{} {}", count, count == 1 ? "setting" : "settings");
 }
 
+// "one, two and three".
+[[nodiscard]] std::string ListText(const std::vector<std::string>& parts)
+{
+    std::string text;
+    for (std::size_t index = 0; index < parts.size(); ++index)
+    {
+        if (index != 0) text += index + 1 == parts.size() ? " and " : ", ";
+        text += parts[index];
+    }
+    return text;
+}
+
+// "2 settings here, 3 on Colors and 1 on Sky & Water", with this page the first of them; empty where none has any.
+[[nodiscard]] std::string CountsText(std::span<const PageCount> pages)
+{
+    std::vector<std::string> parts;
+    for (const auto& page : pages)
+    {
+        if (page.count == 0) continue;
+        const auto where = &page == pages.data() ? std::string{"here"} : std::format("on {}", page.page);
+        const auto count = parts.empty() ? SettingsText(page.count) : std::to_string(page.count);
+        parts.push_back(std::format("{} {}", count, where));
+    }
+    return ListText(parts);
+}
+
 // With its place, as many rooms are only called Warehouse or Basement.
 [[nodiscard]] std::string RoomName(const GameScene& game)
 {
@@ -73,6 +98,22 @@ constexpr auto kRemovePopup = "##remove-place";
     if (game.interior) return "You are in an interior.";
     if (game.night <= 0.0) return "It is day.";
     return game.night >= 1.0 ? "It is night." : std::format("It is {:.0f}% night.", game.night * 100.0);
+}
+
+[[nodiscard]] std::string EverywhereText(const SceneSwitchView& view, const std::string& changed)
+{
+    const auto where = WhereText(view.game);
+    if (changed.empty()) return where + " Night, Interior and Places can have settings of their own.";
+    const auto here = SceneName(view.scenes, SelectionOf(FindActiveScene(view.scenes, view.game)));
+    return std::format("{} {} has its own values for {}.", where, here, changed);
+}
+
+[[nodiscard]] std::string ChosenSceneText(const SceneSwitchView& view, const std::string& changed)
+{
+    return std::format("You are changing {}, and the picture shows it now. {}{}",
+        SceneName(view.scenes, view.selection),
+        changed.empty() ? "It has no settings of its own yet." : std::format("It differs in {}.", changed),
+        view.holdsRows ? " Gray settings can only be changed on Everywhere." : "");
 }
 
 // Every button of the host has the accent's color. Only the chosen scene keeps it, and the others are as gray as the
@@ -185,55 +226,40 @@ void DrawRemoval(const SceneSwitchView& view, SceneCommand& command)
     return nullptr;
 }
 
-// What the page's rows are compared with: on a scene's page what the scene follows, on Everywhere the scene the
-// player is in, or null where none changes anything.
-struct OtherScene
+[[nodiscard]] bool Differs(const SceneRow& row)
 {
-    const std::string& name;
-    HdrSettings* settings;
-};
-
-[[nodiscard]] OtherScene ComparedScene(HdrSettings& above) noexcept
-{
-    auto& frame = CurrentSettingsFrame();
-    if (!frame.followed.empty()) return {frame.followed, &above};
-    return {frame.shownName, frame.shown};
+    const auto& frame = CurrentSettingsFrame();
+    auto* const other = frame.compared.settings;
+    return other != nullptr && row.text(*other) != row.text(*frame.draft);
 }
 
-[[nodiscard]] bool Differs(const SceneRow& row, HdrSettings& other)
+[[nodiscard]] std::optional<dmui::FieldFeedback> SceneNote(const SceneRow& row)
 {
-    return row.text(other) != row.text(*CurrentSettingsFrame().draft);
-}
-
-[[nodiscard]] std::optional<dmui::FieldFeedback> SceneNote(const SceneRow& row, HdrSettings& above)
-{
-    const auto other = ComparedScene(above);
-    if (other.settings == nullptr || !Differs(row, *other.settings)) return std::nullopt;
+    if (!Differs(row)) return std::nullopt;
+    const auto& other = CurrentSettingsFrame().compared;
     return dmui::FieldFeedback{
         dmui::FieldFeedbackSeverity::kInfo, std::format("{} {}.", other.name, row.text(*other.settings))};
 }
 
 // A row's own message comes before the note.
-void AddRowNote(dmui::SettingDescriptor& setting, const SceneRow& row, const std::shared_ptr<HdrSettings>& above)
+void AddRowNote(dmui::SettingDescriptor& setting, const SceneRow& row)
 {
-    setting.resolveFeedback = [own = std::move(setting.resolveFeedback), row, above] {
+    setting.resolveFeedback = [own = std::move(setting.resolveFeedback), row] {
         auto feedback = own ? own() : std::nullopt;
-        return feedback ? feedback : SceneNote(row, *above);
+        return feedback ? feedback : SceneNote(row);
     };
 }
 
 // A table's cells have no room for notes, so its group counts them.
-[[nodiscard]] std::string TableNote(const std::vector<SceneRow>& cells, HdrSettings& above)
+[[nodiscard]] std::string TableNote(const std::vector<SceneRow>& cells)
 {
-    const auto other = ComparedScene(above);
-    if (other.settings == nullptr) return {};
-    const auto count =
-        std::ranges::count_if(cells, [&](const SceneRow& cell) { return Differs(cell, *other.settings); });
+    const auto count = std::ranges::count_if(cells, Differs);
     if (count == 0) return {};
-    return std::format("{} {} in {}", count, count == 1 ? "value is different" : "values are different", other.name);
+    return std::format("{} {} in {}", count, count == 1 ? "value is different" : "values are different",
+        CurrentSettingsFrame().compared.name);
 }
 
-void AddTableNotes(BuiltSettingsPage& built, const std::shared_ptr<HdrSettings>& above)
+void AddTableNotes(BuiltSettingsPage& built)
 {
     for (const auto& table : built.tables)
     {
@@ -243,7 +269,7 @@ void AddTableNotes(BuiltSettingsPage& built, const std::shared_ptr<HdrSettings>&
         for (const auto& cell : std::span{group->settings}.first(table.cells))
             std::ranges::copy_if(built.sceneRows, std::back_inserter(cells),
                 [&cell](const SceneRow& row) { return row.id == cell.id; });
-        built.notices.push_back({table.group, [cells, above] { return TableNote(cells, *above); }});
+        built.notices.push_back({table.group, [cells] { return TableNote(cells); }});
     }
 }
 
@@ -304,15 +330,6 @@ PageCopy CopyFromOtherOutput(const BuiltSettingsPage& built, const HdrSettings& 
     return copy;
 }
 
-std::size_t ChangedValueCount(const HdrSettingsProfiles& profiles, const SceneSelection& selection, bool sdr) noexcept
-{
-    const auto& scenes = profiles.scenes;
-    const auto* const values = OwnValues(scenes, selection, sdr);
-    if (values == nullptr) return 0;
-    return DifferingValueCount(
-        *values, SettingsInScene(sdr ? profiles.sdr : profiles.hdr, scenes, SceneAbove(scenes, selection), sdr));
-}
-
 SceneSelection SelectionAbove(const SceneSettings& scenes, const SceneSelection& selection) noexcept
 {
     if (selection.level != SceneLevel::place) return {};
@@ -365,11 +382,9 @@ SceneSelection RunSceneCommand(
 std::string SceneSwitchText(const SceneSwitchView& view)
 {
     if (view.status.text != nullptr) return std::string{"Warning: "}.append(view.status.text);
-    if (view.selection.level == SceneLevel::everywhere) return WhereText(view.game);
-    const auto elsewhere = view.changed - std::min(view.changedHere, view.changed);
-    return std::format("You are changing only {}: {} here, {} on other pages.{}",
-        SceneName(view.scenes, view.selection), SettingsText(view.changedHere), elsewhere,
-        view.holdsRows ? " Gray settings stay the same as on Everywhere, where you can also turn switches on." : "");
+    const auto changed = CountsText(view.changed);
+    const bool everywhere = view.selection.level == SceneLevel::everywhere;
+    return everywhere ? EverywhereText(view, changed) : ChosenSceneText(view, changed);
 }
 
 SceneCommand DrawSceneSwitch(dmui::Client& client, const SceneSwitchView& view)
@@ -391,12 +406,11 @@ SceneCommand DrawSceneSwitch(dmui::Client& client, const SceneSwitchView& view)
     return command;
 }
 
-void AddSceneNotes(BuiltSettingsPage& built, const HdrSettings& above)
+void AddSceneNotes(BuiltSettingsPage& built)
 {
-    const auto followed = std::make_shared<HdrSettings>(above);
     for (const auto& row : built.sceneRows)
-        if (auto* const setting = FindRow(built, row.id)) AddRowNote(*setting, row, followed);
-    AddTableNotes(built, followed);
+        if (auto* const setting = FindRow(built, row.id)) AddRowNote(*setting, row);
+    AddTableNotes(built);
 }
 
 bool HoldRowsAtNight(BuiltSettingsPage& built)
@@ -414,12 +428,7 @@ bool HoldRowsAtNight(BuiltSettingsPage& built)
 
 std::size_t ChangedSettingCount(const BuiltSettingsPage& built)
 {
-    std::size_t count = 0;
-    for (const auto& group : built.page.groups)
-        count += static_cast<std::size_t>(std::ranges::count_if(group.settings, [&built](const auto& setting) {
-            return std::ranges::contains(built.sceneRows, setting.id, &SceneRow::id) && setting.isModified();
-        }));
-    return count;
+    return static_cast<std::size_t>(std::ranges::count_if(built.sceneRows, Differs));
 }
 
 }  // namespace fo4hdr

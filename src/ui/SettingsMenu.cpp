@@ -467,12 +467,12 @@ void RunPressed(std::vector<PageAction>& actions)
         ShownProfile(g_state.draft), scenes, SceneAbove(scenes, g_state.scene), g_state.sdrProfile);
 }
 
-void PrepareForScenes(MenuPage& page, const HdrSettings& above)
+void PrepareForScenes(MenuPage& page)
 {
-    AddSceneNotes(page.built, above);
+    AddSceneNotes(page.built);
     page.holdsRows = g_state.scene.level == SceneLevel::night && HoldRowsAtNight(page.built);
-    if (const auto& followed = CurrentSettingsFrame().followed; !followed.empty())
-        page.built.page.actionTooltips.reset = "Sets everything on this page back to what " + followed + " uses.";
+    if (const auto& compared = CurrentSettingsFrame().compared; compared.followed)
+        page.built.page.actionTooltips.reset = "Sets everything on this page back to what " + compared.name + " uses.";
 }
 
 void BuildPage(MenuPage& page)
@@ -483,7 +483,7 @@ void BuildPage(MenuPage& page)
     const auto earlier = std::exchange(page.built, {});
     SettingsPageBuilder builder{page.built, above, g_state.sdrProfile};
     page.build(builder);
-    if (page.scenes) PrepareForScenes(page, above);
+    if (page.scenes) PrepareForScenes(page);
     // Turning to another scene folds nothing, and unfolds only what that scene changes.
     for (auto& group : page.built.page.groups)
     {
@@ -555,13 +555,24 @@ void DrawFramedPage(MenuPage& menuPage, const std::function<void()>& underHeader
     }
 }
 
+// How many settings the scene changes on each color page, the current one first.
+[[nodiscard]] std::vector<PageCount> ChangedSettingCounts(const MenuPage& current)
+{
+    std::vector<PageCount> counts{{current.descriptor.displayName, ChangedSettingCount(current.built)}};
+    for (auto& page : g_pages)
+    {
+        if (!page.scenes || &page == &current) continue;
+        BuildPage(page);
+        counts.push_back({page.descriptor.displayName, ChangedSettingCount(page.built)});
+    }
+    return counts;
+}
+
 [[nodiscard]] SceneCommand DrawPageSwitch(const MenuPage& page, const GameScene& game)
 {
-    const auto& scenes = g_state.draft.scenes;
-    const auto& scene = g_state.scene;
-    return DrawSceneSwitch(Client(), {scenes, scene, game, CurrentSettingsFrame().view->gameSceneStatus,
-        ChangedSettingCount(page.built), ChangedValueCount(g_state.draft, scene, g_state.sdrProfile),
-        page.holdsRows});
+    const auto changed = ChangedSettingCounts(page);
+    return DrawSceneSwitch(Client(), {g_state.draft.scenes, g_state.scene, game,
+        CurrentSettingsFrame().view->gameSceneStatus, changed, page.holdsRows});
 }
 
 // Draws the page and returns what the switch over it asks for, to be done once no row is in use.
@@ -583,11 +594,7 @@ void DrawFramedPage(MenuPage& menuPage, const std::function<void()>& underHeader
     auto& frame = CurrentSettingsFrame();
     frame = FrameFor(view, everyday, ShownProfile(g_state.session));
     frame.other = &other;
-    if (here.level != SceneLevel::everywhere)
-    {
-        frame.shown = &shown;
-        frame.shownName = SceneName(scenes, here);
-    }
+    if (here.level != SceneLevel::everywhere) frame.compared = {&shown, SceneName(scenes, here)};
     const auto command = DrawSwitchedPage(page, game);
     frame = {};
     return command;
@@ -602,7 +609,7 @@ void DrawFramedPage(MenuPage& menuPage, const std::function<void()>& underHeader
     auto& frame = CurrentSettingsFrame();
     frame = FrameFor(view, drawn, opened.session);
     frame.other = &other;
-    frame.followed = SceneName(scenes, SelectionAbove(scenes, g_state.scene));
+    frame.compared = {&opened.above, SceneName(scenes, SelectionAbove(scenes, g_state.scene)), true};
     const auto command = DrawSwitchedPage(page, game);
     frame = {};
     KeepScenePage(scenes, opened, drawn);

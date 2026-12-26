@@ -143,8 +143,6 @@ struct SceneEdit
 // Takes over what the edit changed. A setting put back to what it follows loses its own value, except the one it
 // had when the menu opened, which Revert would lose where the level above has come to hold the same.
 void KeepSceneEdit(SceneValueList& values, const SceneEdit& edit);
-// How many of a scene's values differ from what it follows.
-[[nodiscard]] std::size_t DifferingValueCount(const SceneValueList& values, const HdrSettings& above) noexcept;
 
 // "Plugin.esm|1A2B3C", the record's number in hexadecimal; empty for an unknown one.
 [[nodiscard]] std::string FormatGameRecord(const GameRecord& record);

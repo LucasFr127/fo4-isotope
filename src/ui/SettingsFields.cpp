@@ -192,14 +192,15 @@ bool DrawCategoryHeading(const CategoryTitle& title, bool& expanded, std::size_t
 
 std::array<char, 256> ResetTooltip(const char* part, bool enabled) noexcept
 {
-    const auto* const followed = g_frame.followed.c_str();
+    const auto& compared = g_frame.compared;
     std::array<char, 256> text{};
-    if (g_frame.followed.empty())
+    if (!compared.followed)
         std::snprintf(text.data(), text.size(),
             enabled ? "Restores this %s's settings to their defaults." : "This %s already uses its defaults.", part);
     else
         std::snprintf(text.data(), text.size(),
-            enabled ? "Sets this %s back to what %s uses." : "This %s already uses what %s uses.", part, followed);
+            enabled ? "Sets this %s back to what %s uses." : "This %s already uses what %s uses.", part,
+            compared.name.c_str());
     return text;
 }
 

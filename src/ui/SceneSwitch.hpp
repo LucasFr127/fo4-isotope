@@ -47,9 +47,6 @@ struct PageCopy
 [[nodiscard]] PageCopy CopyFromOtherOutput(
     const BuiltSettingsPage& built, const HdrSettings& draft, const OtherOutput& other);
 
-// How many settings a selected level changes in one profile.
-[[nodiscard]] std::size_t ChangedValueCount(
-    const HdrSettingsProfiles& profiles, const SceneSelection& selection, bool sdr) noexcept;
 // The level a selected one follows, and the one the player is in.
 [[nodiscard]] SceneSelection SelectionAbove(const SceneSettings& scenes, const SceneSelection& selection) noexcept;
 [[nodiscard]] SceneSelection SelectionOf(const ActiveScene& scene) noexcept;
@@ -86,22 +83,21 @@ struct SceneSwitchView
     const SceneSelection& selection;
     const GameScene& game;
     StatusMessage status;
-    // How many settings the scene changes, on this page and in all.
-    std::size_t changedHere{};
-    std::size_t changed{};
+    // How many settings the scene changes on each color page, this one first.
+    std::span<const PageCount> changed{};
     // Night greys some rows of this page, and with their switches off also those that depend on them.
     bool holdsRows{};
 };
-// The line under the switch: why scenes do nothing, what the page edits, or where the player is.
+// The line under the switch: why scenes do nothing, what the page edits, or where the player is and what is different
+// there.
 [[nodiscard]] std::string SceneSwitchText(const SceneSwitchView& view);
 [[nodiscard]] SceneCommand DrawSceneSwitch(dmui::Client& client, const SceneSwitchView& view);
 
-// Lets each row say what the scene it follows, or the one the player is in, uses in its place, and counts such cells
-// beside a table's Reset. `above` is what the page's Resets return to.
-void AddSceneNotes(BuiltSettingsPage& built, const HdrSettings& above);
+// Lets each row say what the scene it is compared with uses in its place, and counts such cells beside a table's Reset.
+void AddSceneNotes(BuiltSettingsPage& built);
 // Greys the rows that Night leaves alone; false when the page has none.
 [[nodiscard]] bool HoldRowsAtNight(BuiltSettingsPage& built);
-// The page's settings that differ from what the scene follows.
+// The page's settings that are different in the scene it is compared with.
 [[nodiscard]] std::size_t ChangedSettingCount(const BuiltSettingsPage& built);
 
 }  // namespace fo4hdr

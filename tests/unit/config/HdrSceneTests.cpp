@@ -167,10 +167,10 @@ void CheckValuesAboveCatchesUpWith()
     EditedScenes edited{.selection = {SceneLevel::night}};
     constexpr auto exposure = &HdrSettings::exposureEv;
     edited.Set(exposure, -1.0);
-    FO4HDR_CHECK(DifferingValueCount(edited.Values(), edited.Above()) == 1);
+    FO4HDR_CHECK(edited.Shown() != edited.Above());
     edited.opened = edited.Values();
     edited.everyday.exposureEv = -1.0;
-    FO4HDR_CHECK(DifferingValueCount(edited.Values(), edited.Above()) == 0);
+    FO4HDR_CHECK(edited.Shown() == edited.Above());
     edited.Set(exposure, -2.0);
     edited.Set(exposure, -1.0);
     edited.everyday.exposureEv = 0.0;

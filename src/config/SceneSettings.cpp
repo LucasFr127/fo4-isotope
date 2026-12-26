@@ -182,13 +182,6 @@ void KeepSceneEdit(SceneValueList& values, const SceneEdit& edit)
     }
 }
 
-std::size_t DifferingValueCount(const SceneValueList& values, const HdrSettings& above) noexcept
-{
-    return static_cast<std::size_t>(std::ranges::count_if(values, [&above](const SceneValue& value) {
-        return value.value != SceneSettingValue(above, value.setting);
-    }));
-}
-
 std::string FormatGameRecord(const GameRecord& record)
 {
     return record.Known() ? std::format("{}|{:X}", record.plugin, record.number) : std::string{};

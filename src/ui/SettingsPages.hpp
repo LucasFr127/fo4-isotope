@@ -29,6 +29,15 @@ struct OtherOutput
 };
 
 // What the page bindings read and edit while the host draws a page.
+// The settings a color page's rows are compared with: on a scene's page what the scene follows, to which its Resets
+// return, and on Everywhere the scene the player is in. Without settings nothing is compared.
+struct ComparedScene
+{
+    HdrSettings* settings{};
+    std::string name{};
+    bool followed{};
+};
+
 struct SettingsFrame
 {
     dmui::Client* client{};
@@ -44,11 +53,7 @@ struct SettingsFrame
     bool* commitRequested{};
     // Problems that affect every page; each page's Status group shows them.
     std::array<StatusMessage, 2> problems{};
-    // The level that the scene on a color page follows, by name; empty on Everywhere.
-    std::string followed{};
-    // On Everywhere, the settings of the scene the player is in, and its name; null where none changes any.
-    HdrSettings* shown{};
-    std::string shownName{};
+    ComparedScene compared{};
     // On a color page, what it can take over from the other output.
     const OtherOutput* other{};
 };

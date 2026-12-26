@@ -53,10 +53,11 @@ public:
         frame.session = &opened_.session;
         frame.view = &view_;
         frame.commitRequested = &commitRequested_;
-        frame.followed = SceneName(profiles.scenes, SelectionAbove(profiles.scenes, scene));
+        frame.compared = {
+            &opened_.above, SceneName(profiles.scenes, SelectionAbove(profiles.scenes, scene)), true};
         SettingsPageBuilder builder{built, opened_.above, session.sdr};
         build(builder);
-        AddSceneNotes(built, opened_.above);
+        AddSceneNotes(built);
         holdsRows = scene.level == SceneLevel::night && HoldRowsAtNight(built);
     }
     ScenePageVisit(const ScenePageVisit&) = delete;
@@ -120,6 +121,7 @@ void CheckScenePages()
     profiles.hdr.contrast = 10.0;
     { ScenePageVisit(profiles, {}, kInterior, BuildLuminancePage).Set("shadows", -40.0); }
     const auto place = Add(profiles.scenes, SceneAction::addPlace, InstituteBioScience());
+    const auto& values = profiles.scenes.places[place.place].values;
     {
         ScenePageVisit luminance(profiles, {}, place, BuildLuminancePage);
         FO4HDR_CHECK(std::get<double>(luminance.Row("shadows").binding.get()) == -40.0);
@@ -141,12 +143,11 @@ void CheckScenePages()
         FO4HDR_CHECK(ChangedSettingCount(colors.built) == 3);
         FO4HDR_CHECK(colors.Note("saturation-method") == "Interior uses Luminance.");
     }
-    FO4HDR_CHECK(ChangedValueCount(profiles, place, false) == 6 && ChangedValueCount(profiles, place, true) == 0);
+    FO4HDR_CHECK(values.hdr.size() == 6 && values.sdr.empty());
     { ScenePageVisit(profiles, {}, place, BuildColorsPage).ResetAll(); }
-    FO4HDR_CHECK(ChangedValueCount(profiles, place, false) == 3);
+    FO4HDR_CHECK(values.hdr.size() == 3);
     { ScenePageVisit(profiles, {}, place, BuildLuminancePage).ResetAll(); }
-    FO4HDR_CHECK(ChangedValueCount(profiles, place, false) == 0);
-    FO4HDR_CHECK(ChangedValueCount(profiles, kInterior, false) == 1);
+    FO4HDR_CHECK(values.hdr.empty() && profiles.scenes.interior.hdr.size() == 1);
 }
 
 // Revert restores what the scene changed when the menu opened, also for a place that moved in the list since.
@@ -168,7 +169,7 @@ void CheckSceneRevert()
     const auto added = Add(profiles.scenes, SceneAction::addRoom, game);
     { ScenePageVisit(profiles, session, added, BuildLuminancePage).Set("blacks", 30.0); }
     { ScenePageVisit(profiles, session, added, BuildLuminancePage).built.page.actions.revert(); }
-    FO4HDR_CHECK(ChangedValueCount(profiles, added, false) == 0);
+    FO4HDR_CHECK(profiles.scenes.places[added.place].values.hdr.empty());
 }
 
 // Takes a scene's page over from the other output, as its button does, and returns what the button says.
@@ -199,7 +200,7 @@ void CheckSceneTakenOver()
     FO4HDR_CHECK(night.shadows == -40.0 && night.blacks == 0.0);
     FO4HDR_CHECK(night.contrast == 0.0 && night.contrastPreserveColor && night.exposureEv == 0.5);
     // Another page's settings stay where they are.
-    FO4HDR_CHECK(night.temperature == 0.0 && ChangedValueCount(profiles, kNight, true) == 1);
+    FO4HDR_CHECK(night.temperature == 0.0 && profiles.scenes.night.sdr.size() == 1);
     FO4HDR_CHECK(TakeOver(profiles, true, kNight, BuildLuminancePage) == "HDR has nothing else for this page.");
     FO4HDR_CHECK(TakeOver(profiles, true, kNight, BuildEffectsPage) == "HDR has no changed settings on this page.");
 }
@@ -350,7 +351,7 @@ void CheckLightSourceFollows()
             FO4HDR_CHECK(!source.isModified());
             FO4HDR_CHECK(std::get<double>(colors.Row("light-temperature").binding.get()) == kelvin);
         }
-        FO4HDR_CHECK(ChangedValueCount(profiles, kInterior, false) == 0);
+        FO4HDR_CHECK(profiles.scenes.interior.hdr.empty());
     }
 }
 
@@ -366,7 +367,7 @@ void CheckSdrScene()
         effects.Set("bloom", 40.0);
         FO4HDR_CHECK(effects.Note("bloom") == "Everywhere uses 80%.");
     }
-    FO4HDR_CHECK(ChangedValueCount(profiles, kInterior, true) == 1 && profiles.scenes.interior.hdr.empty());
+    FO4HDR_CHECK(profiles.scenes.interior.sdr.size() == 1 && profiles.scenes.interior.hdr.empty());
 }
 
 // A table's cells have no notes, so its group counts those that differ from what the scene follows.
@@ -388,13 +389,12 @@ void CheckEverywhereNotes()
     HdrSettingsProfiles profiles{};
     { ScenePageVisit(profiles, {}, kNight, BuildLuminancePage).Set("shadows", -80.0); }
     TestPage page(BuildLuminancePage);
-    AddSceneNotes(page.built, HdrSettings{});
+    AddSceneNotes(page.built);
     auto shown = SettingsInScene(page.draft, profiles.scenes, SceneOf(profiles.scenes, kNight), false);
-    FO4HDR_CHECK(!page.Noted("shadows"));
-    CurrentSettingsFrame().shown = &shown;
-    CurrentSettingsFrame().shownName = "Night";
+    FO4HDR_CHECK(!page.Noted("shadows") && ChangedSettingCount(page.built) == 0);
+    CurrentSettingsFrame().compared = {&shown, "Night"};
     const auto note = page.Row("shadows").resolveFeedback();
-    FO4HDR_CHECK(note && note->message == "Night uses -80.");
+    FO4HDR_CHECK(note && note->message == "Night uses -80." && ChangedSettingCount(page.built) == 1);
     FO4HDR_CHECK(!page.Row("highlights").resolveFeedback());
 }
 
@@ -432,28 +432,47 @@ void CheckSwitchCommands()
     FO4HDR_CHECK(SceneName(scenes, Add(scenes, SceneAction::addRoom, vault)) == "Vault  Shadows=-80, Hills Contrast=9");
 }
 
-void CheckSwitchText()
+// On Everywhere the line under the switch says where the player is, and that scenes can have settings.
+void CheckSwitchPlaceText()
 {
     const SceneSettings scenes{};
-    const auto text = [&](const SceneSelection& selection, const GameScene& game, std::size_t here = 0,
-                          std::size_t all = 0) {
-        return SceneSwitchText({scenes, selection, game, {}, here, all});
+    const SceneSelection everywhere{};
+    const auto where = [&](const GameScene& game) {
+        const auto text = SceneSwitchText({scenes, everywhere, game});
+        constexpr std::string_view rest{" Night, Interior and Places can have settings of their own."};
+        FO4HDR_CHECK(text.ends_with(rest));
+        return text.substr(0, text.size() - rest.size());
     };
-    FO4HDR_CHECK(text({}, InstituteBioScience()) == "You are in Institute BioScience, The Institute.");
+    FO4HDR_CHECK(where(InstituteBioScience()) == "You are in Institute BioScience, The Institute.");
     auto vault = InstituteBioScience();
     vault.roomName = vault.placeName = "Vault 81";
-    FO4HDR_CHECK(text({}, vault) == "You are in Vault 81.");
-    FO4HDR_CHECK(text({}, {}) == "It is day." && text({}, {.night = 1.0}) == "It is night.");
-    FO4HDR_CHECK(text({}, {.night = 0.63}) == "It is 63% night.");
-    FO4HDR_CHECK(text({}, {.interior = true}) == "You are in an interior.");
-    FO4HDR_CHECK(text(kNight, {}, 1, 3) == "You are changing only Night: 1 setting here, 2 on other pages.");
-    const SceneSelection everywhere{};
+    FO4HDR_CHECK(where(vault) == "You are in Vault 81.");
+    FO4HDR_CHECK(where({}) == "It is day." && where({.night = 1.0}) == "It is night.");
+    FO4HDR_CHECK(where({.night = 0.63}) == "It is 63% night.");
+    FO4HDR_CHECK(where({.interior = true}) == "You are in an interior.");
     const GameScene game{};
-    FO4HDR_CHECK(SceneSwitchText({scenes, kNight, game, {}, 0, 0, true})
-        == "You are changing only Night: 0 settings here, 0 on other pages. "
-           "Gray settings stay the same as on Everywhere, where you can also turn switches on.");
     FO4HDR_CHECK(SceneSwitchText({scenes, everywhere, game, {"No clock.", StatusSeverity::warning}})
         == "Warning: No clock.");
+}
+
+// It counts what the scene changes, this page's first, and points to Everywhere for what Night cannot change.
+void CheckSwitchCountText()
+{
+    const SceneSettings scenes{.night = {.hdr = {{0, 1.0}}}};
+    const GameScene night{.night = 1.0};
+    const auto text = [&](const SceneSelection& selection, std::array<std::size_t, 3> counts, bool holdsRows = false) {
+        const std::array<PageCount, 3> pages{
+            {{"Luminance", counts[0]}, {"Colors", counts[1]}, {"Sky & Water", counts[2]}}};
+        return SceneSwitchText({scenes, selection, night, {}, pages, holdsRows});
+    };
+    FO4HDR_CHECK(text({}, {2, 0, 1}) ==
+        "It is night. Night has its own values for 2 settings here and 1 on Sky & Water.");
+    FO4HDR_CHECK(text({}, {0, 1, 0}) == "It is night. Night has its own values for 1 setting on Colors.");
+    FO4HDR_CHECK(text({}, {}) == "It is night. Night, Interior and Places can have settings of their own.");
+    FO4HDR_CHECK(text(kNight, {1, 3, 2}, true) == "You are changing Night, and the picture shows it now. It differs in "
+        "1 setting here, 3 on Colors and 2 on Sky & Water. Gray settings can only be changed on Everywhere.");
+    FO4HDR_CHECK(text(kInterior, {}) ==
+        "You are changing Interior, and the picture shows it now. It has no settings of its own yet.");
 }
 
 // The switch stays on a scene only from one color page to another, and the list ends at its limit.
@@ -494,7 +513,8 @@ void TestSceneSwitch()
     CheckTableNotes();
     CheckEverywhereNotes();
     CheckSwitchCommands();
-    CheckSwitchText();
+    CheckSwitchPlaceText();
+    CheckSwitchCountText();
     CheckSwitchLimits();
 }
 
