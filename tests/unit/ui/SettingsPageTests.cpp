@@ -406,19 +406,9 @@ void TestSpektrafilmSectionResets()
     }
 }
 
-// A category with more than one row Reset has its own Reset; it restores the rows another row
-// disables too, and only the shown rows, each from its stored value: greyed
-// under Auto Print, Print shows the recommended paper, the default here, but
-// still resets its own. Status and read-only categories have none.
-void TestCategoryResets()
+// A category that shows more than one row Reset has its own Reset. Status and read-only categories have none.
+void TestCategoriesWithReset()
 {
-    TestPage spektrafilm(BuildGlobalToneMappingPage);
-    spektrafilm.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
-    auto& film = spektrafilm.draft.toneMapperParameters.spektrafilm;
-    film.print = SpektrafilmPrint::kodak2383;
-    spektrafilm.ResetRows({"spektrafilm-print"});
-    FO4HDR_CHECK(film.printAuto && film.print == SpektrafilmParameters{}.print);
-
     TestPage output(BuildOutputPage);
     FO4HDR_CHECK((output.RowIds("presentation") == Ids{"hdr-enabled"}));
     FO4HDR_CHECK(!output.HasReset("status") && !output.HasReset("display-info"));
@@ -432,6 +422,19 @@ void TestCategoryResets()
     FO4HDR_CHECK(panel()[0].id == "master" && panel()[1].id == "tone-mapper-look" && !HasCategoryReset(panel()));
     method.draft.productionAlgorithm = ProductionToneMapperAlgorithm::flim;
     FO4HDR_CHECK(HasCategoryReset(panel()) && !method.HasReset("tone-mapper-look"));
+}
+
+// A category's Reset restores the rows another row disables too, and only the shown rows, each from
+// its stored value: greyed under Auto Print, Print shows the recommended paper, the default here, but
+// still resets its own.
+void TestCategoryResets()
+{
+    TestPage spektrafilm(BuildGlobalToneMappingPage);
+    spektrafilm.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
+    auto& film = spektrafilm.draft.toneMapperParameters.spektrafilm;
+    film.print = SpektrafilmPrint::kodak2383;
+    spektrafilm.ResetRows({"spektrafilm-print"});
+    FO4HDR_CHECK(film.printAuto && film.print == SpektrafilmParameters{}.print);
 
     TestPage perHue(BuildPerHuePage);
     const HdrSettings defaults{};
@@ -1169,6 +1172,7 @@ void TestSettingsPages()
     TestPendingOperatorNotice();
     TestSpektrafilmSectionResets();
     TestFlimSectionResets();
+    TestCategoriesWithReset();
     TestCategoryResets();
     TestPrecisionPage();
     TestDisabledDependents();
