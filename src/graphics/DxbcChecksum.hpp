@@ -22,4 +22,14 @@ using DxbcChecksum = std::array<std::uint32_t, 4>;
 [[nodiscard]] std::optional<DxbcChecksum> ComputeDxbcProgramChecksum(
     std::span<const std::byte> container) noexcept;
 
+// Tells which program a container holds, also in a recompile that added such chunks, as other mods' copies of the
+// game's shaders do.
+struct DxbcIdentity
+{
+    std::optional<DxbcChecksum> stored, program;
+
+    [[nodiscard]] bool Is(const DxbcChecksum& known) const noexcept { return stored == known || program == known; }
+};
+[[nodiscard]] DxbcIdentity IdentifyDxbc(std::span<const std::byte> container) noexcept;
+
 }  // namespace fo4hdr

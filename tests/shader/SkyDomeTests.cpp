@@ -170,22 +170,122 @@ void CheckSkyDither(Device& device)
     FO4HDR_WARP_CHECK(std::memcmp(exact.motion.data(), dithered.motion.data(), sizeof(Row)) == 0);
 }
 
-// The runtime manifest's checksum identifies each program; one word off stays the game's.
-void CheckSkyIdentity()
+[[nodiscard]] const RenoDxShaderDescriptor* Identified(const DxbcChecksum& checksum)
 {
+    std::array<std::uint32_t, 5> header{0x43425844};
+    std::ranges::copy(checksum, header.begin() + 1);
+    CreatedShaderIdentity identity;
+    identity.Observe(header.data(), sizeof(header), false);
+    return identity.descriptor;
+}
+
+// The runtime manifest's checksum identifies each program; one word off stays the game's.
+void CheckManifestIdentity()
+{
+    const auto& profile = *ActiveRuntimeProfile();
     for (std::size_t index = 0; index < kManifestShaders.size(); ++index)
     {
-        std::array<std::uint32_t, 5> header{0x43425844};
-        std::ranges::copy(ActiveRuntimeProfile()->manifestShaderHashes[index], header.begin() + 1);
-        CreatedShaderIdentity identity;
-        identity.Observe(header.data(), sizeof(header), false);
-        FO4HDR_WARP_CHECK(identity.descriptor == &kManifestShaders[index]);
-        FO4HDR_WARP_CHECK(FindShaderDescriptor(kManifestShaders[index].pass) == identity.descriptor);
-        ++header[4];
-        CreatedShaderIdentity unknown;
-        unknown.Observe(header.data(), sizeof(header), false);
-        FO4HDR_WARP_CHECK(unknown.descriptor == nullptr);
+        auto checksum = profile.manifestShaderHashes[index];
+        FO4HDR_WARP_CHECK(Identified(checksum) == &kManifestShaders[index]);
+        FO4HDR_WARP_CHECK(FindShaderDescriptor(kManifestShaders[index].pass) == &kManifestShaders[index]);
+        ++checksum.back();
+        FO4HDR_WARP_CHECK(Identified(checksum) == nullptr);
     }
+    FO4HDR_WARP_CHECK(Identified(profile.distanceBlurHash) == FindShaderDescriptor(RenoDxShaderPass::gameDof));
+}
+
+// A recompile that keeps reflection data takes each role that the manifest gives the program without it.
+void CheckRecompiledIdentity()
+{
+    const auto game = IdentifyDxbc(generated::test::kUiBackdropStrippedPs).stored.value();
+    const auto matched = [&](auto name) {
+        auto profile = *ActiveRuntimeProfile();
+        name(profile) = game;
+        CreatedShaderIdentity identity;
+        identity.MatchManifest(profile, IdentifyDxbc(generated::kUiBackdrop));
+        return identity;
+    };
+    for (std::size_t index = 0; index < kManifestShaders.size(); ++index)
+        FO4HDR_WARP_CHECK(matched([index](auto& profile) -> auto& { return profile.manifestShaderHashes[index]; })
+                              .descriptor == &kManifestShaders[index]);
+    FO4HDR_WARP_CHECK(matched([](auto& profile) -> auto& { return profile.distanceBlurHash; }).descriptor ==
+        FindShaderDescriptor(RenoDxShaderPass::gameDof));
+    for (const std::size_t index : {0U, 1U})
+        FO4HDR_WARP_CHECK(
+            matched([index](auto& profile) -> auto& { return profile.neonTubeShaderHashes[index]; }).neonTube == index);
+    FO4HDR_WARP_CHECK(
+        matched([](auto& profile) -> auto& { return profile.lateGameUiCompositeHash; }).lateGameUiComposite);
+    FO4HDR_WARP_CHECK(
+        matched([](auto& profile) -> auto& { return profile.lateGameUiBackdropHash; }).lateGameUiBackdrop);
+    FO4HDR_WARP_CHECK(
+        matched([](auto& profile) -> auto& { return profile.nativeSceneCompositeHash; }).nativeSceneComposite);
+}
+
+// The lists that hold a shader's address: its pass, both late UI roles and the neon tubes.
+[[nodiscard]] std::array<bool, 4> Lists(ID3D11PixelShader* shader)
+{
+    return {FindShader(shader) != nullptr, IsLateGameUiShader(shader), IsLateGameUiBackdropShader(shader),
+        FindNeonTubeShader(shader).has_value()};
+}
+
+// What another mod does as it rebuilds its copies: they are freed, and an address returns for a shader of another kind.
+void CheckFreedShaders(Device& device)
+{
+    ResetShaderRegistry();
+    const auto create = [&] { return CreatePixelShader(*device.device.Get(), generated::kVideo); };
+    const std::array identities{CreatedShaderIdentity{.descriptor = &kManifestShaders.front()},
+        CreatedShaderIdentity{.lateGameUiComposite = true}, CreatedShaderIdentity{.lateGameUiBackdrop = true},
+        CreatedShaderIdentity{.neonTube = 1}};
+    int returned{};
+    for (std::size_t list = 0; list < identities.size(); ++list)
+    {
+        // One stays while others come and go, in the first list more than any has places.
+        const int rounds = list == 0 ? 300 : 10;
+        const auto kept = create();
+        auto first = create();
+        std::array<bool, 4> listed{};
+        listed[list] = true;
+        identities[list].Register(S_OK, first.GetAddressOf());
+        auto* lasting = kept.Get();
+        identities[list].Register(S_OK, &lasting);
+        first.Reset();
+        for (int round = 0; round < rounds; ++round)
+        {
+            device.context->Flush();
+            auto copy = create();
+            auto* const address = copy.Get();
+            FO4HDR_WARP_CHECK(Lists(address) == (std::array<bool, 4>{}));
+            identities[list].Register(S_OK, copy.GetAddressOf());
+            FO4HDR_WARP_CHECK(Lists(address) == listed && Lists(kept.Get()) == listed);
+            copy.Reset();
+            device.context->Flush();
+            const auto other = create();
+            FO4HDR_WARP_CHECK(Lists(other.Get()) == (std::array<bool, 4>{}));
+            returned += other.Get() == address;
+        }
+    }
+    FO4HDR_WARP_CHECK(returned > 0);
+    ResetShaderRegistry();
+}
+
+// The game's own shader for a pass may be gone. That the device has had it is enough for another mod's to take the pass.
+void CheckPassOutlivesItsShader(Device& device)
+{
+    const auto* const distanceBlur = FindShaderDescriptor(RenoDxShaderPass::gameDof);
+    auto stock = CreatePixelShader(*device.device.Get(), generated::kVideo);
+    CreatedShaderIdentity{.descriptor = distanceBlur}.Register(S_OK, stock.GetAddressOf());
+    stock.Reset();
+    device.context->Flush();
+    const auto foreign = CreatePixelShader(*device.device.Get(), generated::kVideo);
+    const auto scoped = [&] {
+        const auto previous = EnterNativeImageSpacePass(NativeImageSpacePass::distantBlur);
+        const auto identity = IdentifyBoundShader(foreign.Get());
+        ExitNativeImageSpacePass(previous);
+        return identity;
+    };
+    FO4HDR_WARP_CHECK(scoped().foreign && scoped().descriptor == distanceBlur);
+    ResetShaderRegistry();
+    FO4HDR_WARP_CHECK(!scoped().foreign);
 }
 
 // In production HDR the game's sky program gives way to ours, whose draw reads the operator
@@ -239,7 +339,10 @@ void VerifySkyDome(Device& device)
         for (const float scale : {0.0F, 0.002F, 0.01F, 3.0F})
             CheckSky(device, {textured ? "textured sky" : "sky", textured, scale});
     CheckSkyDither(device);
-    CheckSkyIdentity();
+    CheckManifestIdentity();
+    CheckRecompiledIdentity();
+    CheckFreedShaders(device);
+    CheckPassOutlivesItsShader(device);
     CheckDebugMessages(device);
 }
 

@@ -1294,6 +1294,14 @@
       "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. The game draws it for several blurs; only draws between the tone map and the LUT hold scene light."
     },
     {
+      "name": "distance-blur",
+      "stage": "pixel",
+      "dxbcHash": "1fffa92a-c595ac75-b6831eb3-7b0b7333",
+      "signal": "linear-scene-rgb",
+      "role": "distant-blur-blend",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. It is the file RenoDX knows by CRC-32 0x83660755. A recompile that keeps reflection data has another CRC-32, but this checksum once that data is left out."
+    },
+    {
       "name": "untextured-effect-light",
       "stage": "pixel",
       "dxbcHash": "7971347c-2def41d5-e83733c6-780b8aa0",

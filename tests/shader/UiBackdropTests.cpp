@@ -417,9 +417,13 @@ void CheckProgramChecksums()
     FO4HDR_WARP_CHECK(EmbeddedChecksum(full) != EmbeddedChecksum(stripped));
     FO4HDR_WARP_CHECK(!ComputeDxbcProgramChecksum(stripped));
     FO4HDR_WARP_CHECK(!ComputeDxbcProgramChecksum(full.first(31)));
+    const auto game = EmbeddedChecksum(stripped);
+    FO4HDR_WARP_CHECK(IdentifyDxbc(stripped).Is(game) && IdentifyDxbc(full).Is(game));
+    FO4HDR_WARP_CHECK(!IdentifyDxbc(generated::kVideo).Is(game) && !IdentifyDxbc(stripped.first(19)).Is(game));
     std::vector<std::byte> damaged(full.begin(), full.end());
     damaged[0] = std::byte{'X'};
     FO4HDR_WARP_CHECK(!ComputeDxbcProgramChecksum(damaged));
+    FO4HDR_WARP_CHECK(!IdentifyDxbc(damaged).Is(EmbeddedChecksum(full)));
     damaged.assign(full.begin(), full.end());
     const auto past = static_cast<std::uint32_t>(full.size());
     std::memcpy(damaged.data() + 32, &past, sizeof(past));

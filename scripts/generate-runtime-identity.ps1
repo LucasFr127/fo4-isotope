@@ -112,7 +112,8 @@ $neonTubeShaders = @(
     @{ Name = "untextured-effect-light"; Signal = "linear-scene-rgb"; Role = "neon-tube" }
     @{ Name = "untextured-effect-light-vertex-color"; Signal = "linear-scene-rgb"; Role = "neon-tube" }
 )
-$manifestShaderHashRows = foreach ($expected in $replacedShaders + $neonTubeShaders) {
+$distanceBlurShader = @{ Name = "distance-blur"; Signal = "linear-scene-rgb"; Role = "distant-blur-blend" }
+$manifestShaderHashRows = foreach ($expected in $replacedShaders + $neonTubeShaders + $distanceBlurShader) {
     $shaders = @($manifest.shaders | Where-Object { [string]$_.name -eq $expected.Name })
     if ($shaders.Count -ne 1 -or $shaders[0].stage -ne "pixel" -or
         $shaders[0].signal -ne $expected.Signal -or $shaders[0].role -ne $expected.Role -or
@@ -570,11 +571,12 @@ $lines = @(
     (($manifestShaderHashRows | Select-Object -First $replacedShaders.Count) -join ",`n"),
     "}};",
     "inline constexpr std::array<std::array<std::uint32_t, 4>, $($neonTubeShaders.Count)> kNeonTubeShaderDxbcHashes{{",
-    (($manifestShaderHashRows | Select-Object -Last $neonTubeShaders.Count) -join ",`n"),
+    (($manifestShaderHashRows | Select-Object -Skip $replacedShaders.Count -First $neonTubeShaders.Count) -join ",`n"),
     "}};",
     "inline constexpr std::array<std::array<std::uint32_t, 4>, $($fogCompositeHashes.Count)> kFogCompositeDxbcHashes{{",
     ($fogCompositeHashRows -join ",`n"),
     "}};",
+    "inline constexpr std::array<std::uint32_t, 4> kDistanceBlurDxbcHash{$($manifestShaderHashRows[-1].Trim())};",
     ($imageSpaceDiagnosticLines -join "`n"),
     "",
     'inline constexpr RuntimeProfile kProfile{',
@@ -594,6 +596,7 @@ $lines = @(
     '    .manifestShaderHashes = kManifestShaderDxbcHashes,',
     '    .neonTubeShaderHashes = kNeonTubeShaderDxbcHashes,',
     '    .fogCompositeHashes = kFogCompositeDxbcHashes,',
+    '    .distanceBlurHash = kDistanceBlurDxbcHash,',
     "    .nativeUi = $nativeUiProfile,",
     "    .lightingTargets = $lightingProfile,",
     "    .effectMaterial = $effectProfile,",

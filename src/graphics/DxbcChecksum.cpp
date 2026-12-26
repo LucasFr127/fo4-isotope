@@ -195,6 +195,14 @@ DxbcChecksum ComputeDxbcChecksum(std::span<const std::byte> container) noexcept
     return state;
 }
 
+DxbcIdentity IdentifyDxbc(std::span<const std::byte> container) noexcept
+{
+    DxbcIdentity identity{.stored = std::nullopt, .program = ComputeDxbcProgramChecksum(container)};
+    if (container.size() < kChecksumEnd || ReadWord(container, 0) != Tag("DXBC")) return identity;
+    std::memcpy(identity.stored.emplace().data(), container.data() + sizeof(std::uint32_t), sizeof(DxbcChecksum));
+    return identity;
+}
+
 std::optional<DxbcChecksum> ComputeDxbcProgramChecksum(
     std::span<const std::byte> container) noexcept
 {

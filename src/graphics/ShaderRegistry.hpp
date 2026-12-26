@@ -11,6 +11,7 @@
 // display output are project implementations of the Fallout 4 and DXGI contracts.
 #pragma once
 
+#include "DxbcChecksum.hpp"
 #include "PipboyScreenObservation.hpp"
 #include "FO4Isotope/output/RenderPipelineContract.hpp"
 #include <d3d11.h>
@@ -19,6 +20,7 @@
 #include <optional>
 
 namespace fo4hdr {
+struct RuntimeProfile;
 
 inline constexpr GUID kPipboyScreenShaderRole{0x626617e9, 0x64b7, 0x4725,
     {0xaa, 0x26, 0x94, 0xf4, 0x62, 0x95, 0x13, 0x72}};
@@ -54,15 +56,19 @@ struct CreatedShaderIdentity
     std::uint32_t diagnosticCrc{};
 
     void Observe(const void* bytecode, std::size_t length, bool developerMode);
+    // Takes the roles that a runtime's manifest gives this program.
+    void MatchManifest(const RuntimeProfile& profile, const DxbcIdentity& program);
     void Register(HRESULT result, ID3D11PixelShader** shader) const;
-    // The created shader where it is one of the game's composites with fog, else null.
+    // The shader that a creation returned, or null if it failed.
+    [[nodiscard]] static ID3D11PixelShader* Created(HRESULT result, ID3D11PixelShader** shader) noexcept;
+    // The same where it is one of the game's composites with fog, else null.
     [[nodiscard]] ID3D11PixelShader* CreatedFogComposite(HRESULT result, ID3D11PixelShader** shader) const;
 
 private:
-    static bool PipboyHashMismatch(PipboyScreenShader role, const void* bytecode, std::size_t length);
-    static bool CreatedSuccessfully(HRESULT result, ID3D11PixelShader** shader);
+    static bool PipboyHashMismatch(PipboyScreenShader role, const DxbcIdentity& program);
+    [[nodiscard]] bool Listed() const noexcept;
     void RecordKnownShader(std::uint32_t crc32) const;
-    void AttachPipboyRole(HRESULT result, ID3D11PixelShader** shader) const;
+    void AttachPipboyRole(ID3D11PixelShader* shader) const;
     void AttachNativeSceneRole(ID3D11PixelShader* shader) const;
 };
 
