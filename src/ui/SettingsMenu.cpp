@@ -123,7 +123,7 @@ std::array g_pages{
                   .summary = "The sky's color, fog and water.", .sortKey = 375, .iconName = "cloud"},
         &BuildSkyPage, true},
     MenuPage{{.id = "effects", .displayName = "Effects", .categoryId = "color-management",
-                  .summary = "Bloom, soft glow, distance blur, halation and film grain.", .sortKey = 400,
+                  .summary = "Bloom, soft glow, distance blur, film grain and halation.", .sortKey = 400,
                   .iconName = "sparkle"},
         &BuildEffectsPage, true},
     MenuPage{{.id = "grade", .displayName = "Grade", .categoryId = "game-grading",

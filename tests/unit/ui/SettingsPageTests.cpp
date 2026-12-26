@@ -49,7 +49,7 @@ void TestColorPageStructure()
     FO4HDR_CHECK(perHue.RowIds("hues").size() == 21);
 
     const TestPage effects(BuildEffectsPage);
-    FO4HDR_CHECK((effects.GroupIds() == Ids{"bloom", "distance-blur", "halation", "film-grain"}));
+    FO4HDR_CHECK((effects.GroupIds() == Ids{"bloom", "distance-blur", "film-grain", "halation"}));
     FO4HDR_CHECK((effects.RowIds("distance-blur") == Ids{"distance-blur"}));
     const TestPage grade(BuildGradePage);
     FO4HDR_CHECK((grade.GroupIds() == Ids{"master", "fallback-grade", "hdr-conversion"}));

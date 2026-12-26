@@ -703,13 +703,13 @@ void BuildEffectsPage(SettingsPageBuilder& page)
     page.Group("distance-blur", "Distance Blur", "mountains");
     NeedsOwnPass(AddImageControl(page, kDistanceBlurControl),
         "Hosted Presentation keeps the game's distance blur.");
-    AddHalation(page);
     page.Group("film-grain", "Film Grain", "film-strip");
     NeedsOwnPass(page.Toggle({"film-grain", "Film Grain", page.Sdr() ? kSdrFilmGrainText : kFilmGrainText},
                      [](HdrSettings& settings) -> bool& { return settings.filmGrain; }),
         "Hosted Presentation has no film grain.");
     for (const auto& control : kFilmGrainControls)
         AddImageControl(page, control).isEnabled = [] { return OwnsEffectPasses() && Draft().filmGrain; };
+    AddHalation(page);
     // Disabled rows skip the host's Reset all, so reset them here.
     page.AlsoOnReset([defaults = page.Defaults()] {
         Draft().distanceBlurStrengthPercent = defaults.distanceBlurStrengthPercent;
