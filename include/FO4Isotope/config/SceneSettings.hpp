@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
-// The Color Management settings that differ at night, in interiors and in places the user chose.
+// The Color Management and World settings that differ at night, in interiors and in places the user chose.
 #pragma once
 
 #include <array>

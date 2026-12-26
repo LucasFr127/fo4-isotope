@@ -69,11 +69,12 @@ struct MenuPage
     bool holdsRows{};
 };
 
-// Four sidebar categories, and Diagnostics in developer mode; within each, pages sort by key.
+// Five sidebar categories, and Diagnostics in developer mode; within each, pages sort by key.
 const std::array kCategories{
     dmui::CategoryDescriptor{"display", "Display", 0, "monitor"},
     dmui::CategoryDescriptor{"tone-mapping", "Tone Mapping", 50, "vector-two"},
     dmui::CategoryDescriptor{"color-management", "Color Management", 100, "palette"},
+    dmui::CategoryDescriptor{"world", "World", 150, "globe-hemisphere-west"},
     dmui::CategoryDescriptor{"game-grading", "Game Grading", 200, "frame-corners"}};
 std::array g_pages{
     MenuPage{{.id = "output", .displayName = "Output", .categoryId = "display",
@@ -115,17 +116,17 @@ std::array g_pages{
                   .summary = "Hue, saturation and brightness per color.", .sortKey = 300,
                   .iconName = "swatches"},
         &BuildPerHuePage, true},
-    MenuPage{{.id = "lighting", .displayName = "Lighting", .categoryId = "color-management",
-                  .summary = "Lamps, neon, light contrast, highlights, rim light and fill light.",
-                  .sortKey = 350, .iconName = "lamp"},
-        &BuildLightingPage, true},
-    MenuPage{{.id = "sky", .displayName = "Sky & Water", .categoryId = "color-management",
-                  .summary = "The sky's color, fog and water.", .sortKey = 375, .iconName = "cloud"},
-        &BuildSkyPage, true},
     MenuPage{{.id = "effects", .displayName = "Effects", .categoryId = "color-management",
                   .summary = "Bloom, soft glow, distance blur, film grain and halation.", .sortKey = 400,
                   .iconName = "sparkle"},
         &BuildEffectsPage, true},
+    MenuPage{{.id = "lighting", .displayName = "Lighting", .categoryId = "world",
+                  .summary = "Lamps, neon, light contrast, highlights, rim light and fill light.",
+                  .sortKey = 0, .iconName = "lamp"},
+        &BuildLightingPage, true},
+    MenuPage{{.id = "sky", .displayName = "Sky & Water", .categoryId = "world",
+                  .summary = "The sky's color, fog and water.", .sortKey = 100, .iconName = "cloud"},
+        &BuildSkyPage, true},
     MenuPage{{.id = "grade", .displayName = "Grade", .categoryId = "game-grading",
                   .summary = "How the game's color grading applies.", .sortKey = 0,
                   .iconName = "film-reel"},

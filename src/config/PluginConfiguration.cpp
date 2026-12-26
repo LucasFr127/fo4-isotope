@@ -1897,7 +1897,7 @@ template <typename Stock, std::size_t Count>
     return FormatFlag(stored, key, sdr);
 }
 
-// Whether scenes can change a key: those of the Color Management pages, not the grading keys that share
+// Whether scenes can change a key: those of the Color Management and World pages, not the grading keys that share
 // their sections.
 [[nodiscard]] constexpr bool InScenes(const SettingKey& key) noexcept
 {
