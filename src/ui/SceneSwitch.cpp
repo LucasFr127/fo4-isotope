@@ -277,6 +277,33 @@ void KeepScenePage(SceneSettings& scenes, const ScenePage& opened, const HdrSett
     KeepSceneEdit(*values, {opened.draft, drawn, opened.above, opened.sessionValues});
 }
 
+OtherOutput OtherOutputOf(const HdrSettingsProfiles& profiles, const SceneSelection& selection, bool sdr)
+{
+    const char* const name = sdr ? "HDR" : "SDR";
+    auto scenes = profiles.scenes;
+    auto* const own = OwnValues(scenes, selection, sdr);
+    if (own == nullptr)
+        return {sdr ? profiles.hdr : profiles.sdr, sdr ? HdrSettings{} : DefaultSdrSettings(), name};
+    *own = *OwnValues(profiles.scenes, selection, !sdr);
+    const auto& everyday = sdr ? profiles.sdr : profiles.hdr;
+    return {SettingsInScene(everyday, scenes, SceneOf(scenes, selection), sdr),
+        SettingsInScene(everyday, scenes, SceneAbove(scenes, selection), sdr), name};
+}
+
+PageCopy CopyFromOtherOutput(const BuiltSettingsPage& built, const HdrSettings& draft, const OtherOutput& other)
+{
+    PageCopy copy{.settings = WithPageCopied(built, draft, other.settings)};
+    for (const auto& row : built.sceneRows)
+        if (row.limit) row.limit(copy.settings);
+    const bool changedThere = WithPageCopied(built, other.unchanged, other.settings) != other.unchanged;
+    const bool differs = copy.settings != draft;
+    copy.offered = changedThere && differs;
+    if (!changedThere) copy.text = std::format("{} has no changed settings on this page.", other.name);
+    else if (differs) copy.text = std::format("Copies this page's settings from {}. Revert undoes it.", other.name);
+    else copy.text = std::format("{} has nothing else for this page.", other.name);
+    return copy;
+}
+
 std::size_t ChangedValueCount(const HdrSettingsProfiles& profiles, const SceneSelection& selection, bool sdr) noexcept
 {
     const auto& scenes = profiles.scenes;

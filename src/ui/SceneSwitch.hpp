@@ -33,6 +33,20 @@ struct ScenePage
 // Keeps in the scene what the page changed since it was opened.
 void KeepScenePage(SceneSettings& scenes, const ScenePage& opened, const HdrSettings& drawn);
 
+// What a color page takes over for a selected level: on Everywhere the other output's settings, and in a scene only
+// what that scene changes there, over what it follows here.
+[[nodiscard]] OtherOutput OtherOutputOf(const HdrSettingsProfiles& profiles, const SceneSelection& selection, bool sdr);
+struct PageCopy
+{
+    // The draft with the page's settings as the other output has them.
+    HdrSettings settings;
+    // Something is changed there that is different here.
+    bool offered{};
+    std::string text;
+};
+[[nodiscard]] PageCopy CopyFromOtherOutput(
+    const BuiltSettingsPage& built, const HdrSettings& draft, const OtherOutput& other);
+
 // How many settings a selected level changes in one profile.
 [[nodiscard]] std::size_t ChangedValueCount(
     const HdrSettingsProfiles& profiles, const SceneSelection& selection, bool sdr) noexcept;

@@ -171,6 +171,77 @@ void CheckSceneRevert()
     FO4HDR_CHECK(ChangedValueCount(profiles, added, false) == 0);
 }
 
+// Takes a scene's page over from the other output, as its button does, and returns what the button says.
+std::string TakeOver(HdrSettingsProfiles& profiles, bool sdr, SceneSelection scene, void (*build)(SettingsPageBuilder&))
+{
+    const auto other = OtherOutputOf(profiles, scene, sdr);
+    ScenePageVisit visit(profiles, {{}, sdr}, scene, build);
+    auto& draft = *CurrentSettingsFrame().draft;
+    const auto copy = CopyFromOtherOutput(visit.built, draft, other);
+    if (copy.offered) draft = copy.settings;
+    return copy.text;
+}
+
+// On a scene's page only what the scene itself changes in the other output comes over; the rest follows as before,
+// and so do the rows Night cannot change.
+void CheckSceneTakenOver()
+{
+    HdrSettingsProfiles profiles{};
+    profiles.hdr.contrast = 25.0;
+    profiles.hdr.contrastPreserveColor = false;
+    profiles.sdr.exposureEv = 0.5;
+    { ScenePageVisit(profiles, {}, kNight, BuildLuminancePage).Set("shadows", -40.0); }
+    { ScenePageVisit(profiles, {}, kNight, BuildColorsPage).Set("temperature", -20.0); }
+    { ScenePageVisit(profiles, {{}, true}, kNight, BuildLuminancePage).Set("blacks", 15.0); }
+    FO4HDR_CHECK(TakeOver(profiles, true, kNight, BuildLuminancePage) ==
+        "Copies this page's settings from HDR. Revert undoes it.");
+    const auto night = SettingsInScene(profiles.sdr, profiles.scenes, SceneOf(profiles.scenes, kNight), true);
+    FO4HDR_CHECK(night.shadows == -40.0 && night.blacks == 0.0);
+    FO4HDR_CHECK(night.contrast == 0.0 && night.contrastPreserveColor && night.exposureEv == 0.5);
+    // Another page's settings stay where they are.
+    FO4HDR_CHECK(night.temperature == 0.0 && ChangedValueCount(profiles, kNight, true) == 1);
+    FO4HDR_CHECK(TakeOver(profiles, true, kNight, BuildLuminancePage) == "HDR has nothing else for this page.");
+    FO4HDR_CHECK(TakeOver(profiles, true, kNight, BuildEffectsPage) == "HDR has no changed settings on this page.");
+}
+
+// The same on Everywhere; false where the button is disabled.
+bool TakeOver(HdrSettingsProfiles& profiles, bool sdr, void (*build)(SettingsPageBuilder&))
+{
+    auto& draft = sdr ? profiles.sdr : profiles.hdr;
+    TestPage page(build, sdr);
+    const auto copy = CopyFromOtherOutput(page.built, draft, OtherOutputOf(profiles, {}, sdr));
+    if (copy.offered) draft = copy.settings;
+    return copy.offered;
+}
+
+// On Everywhere the page takes every setting over, within its own output's limits, and leaves other pages alone.
+void CheckPageTakenOver()
+{
+    HdrSettingsProfiles profiles{};
+    for (const auto build : kColorPages)
+        FO4HDR_CHECK(!TakeOver(profiles, false, build) && !TakeOver(profiles, true, build));
+    profiles.sdr.saturationPercent = 120.0;
+    profiles.sdr.splitTone.tints[1].strengthPercent = 12.0;
+    profiles.sdr.saturationMethod = SaturationMethod::perceptual;
+    profiles.sdr.exposureEv = 1.0;
+    // Nothing is changed in HDR, so SDR keeps what it has.
+    FO4HDR_CHECK(!TakeOver(profiles, true, BuildColorsPage) && profiles.sdr.saturationPercent == 120.0);
+    FO4HDR_CHECK(TakeOver(profiles, false, BuildColorsPage) && !TakeOver(profiles, false, BuildColorsPage));
+    FO4HDR_CHECK(profiles.hdr.saturationPercent == 120.0 && profiles.hdr.splitTone == profiles.sdr.splitTone);
+    FO4HDR_CHECK(profiles.hdr.saturationMethod == SaturationMethod::perceptual && profiles.hdr.exposureEv == 0.0);
+}
+
+// SDR's Pip-Boy goes no higher than 100%.
+void CheckLimitTakenOver()
+{
+    HdrSettingsProfiles profiles{};
+    auto& brightness = profiles.sdr.lighting.pipBoyBrightnessPercent;
+    profiles.hdr.lighting.pipBoyBrightnessPercent = 250.0;
+    FO4HDR_CHECK(!TakeOver(profiles, true, BuildLightingPage));
+    brightness = 60.0;
+    FO4HDR_CHECK(TakeOver(profiles, true, BuildLightingPage) && brightness == 100.0);
+}
+
 // Night greys exactly the settings that cannot fade, on every page, whatever switches are on.
 void CheckNightRows()
 {
@@ -412,6 +483,9 @@ void TestSceneSwitch()
 {
     CheckScenePages();
     CheckSceneRevert();
+    CheckSceneTakenOver();
+    CheckPageTakenOver();
+    CheckLimitTakenOver();
     CheckNightRows();
     for (const bool sdr : {false, true}) CheckEveryRow(sdr);
     CheckResetAllOnEveryPage();

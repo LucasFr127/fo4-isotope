@@ -19,6 +19,15 @@
 
 namespace fo4hdr {
 
+// What the color pages edit, as the output that is not in use has it.
+struct OtherOutput
+{
+    HdrSettings settings;
+    // The same without any change made there.
+    HdrSettings unchanged;
+    const char* name{};
+};
+
 // What the page bindings read and edit while the host draws a page.
 struct SettingsFrame
 {
@@ -40,6 +49,8 @@ struct SettingsFrame
     // On Everywhere, the settings of the scene the player is in, and its name; null where none changes any.
     HdrSettings* shown{};
     std::string shownName{};
+    // On a color page, what it can take over from the other output.
+    const OtherOutput* other{};
 };
 
 // Valid only while the menu draws one of its pages.
@@ -118,6 +129,9 @@ struct SceneRow
     std::function<std::string(HdrSettings&)> text;
     // Night can change it: a number that is cheap to change in small steps.
     bool fades{};
+    std::function<void(HdrSettings& to, HdrSettings& from)> copy;
+    // Brings the setting into the range its row gives it; empty where every value has a place.
+    std::function<void(HdrSettings&)> limit{};
 };
 
 // One page as its builder made it: the part the host draws, how Revert restores
@@ -147,6 +161,8 @@ struct BuiltSettingsPage
 [[nodiscard]] std::size_t ShownLineCount(const BuiltSettingsPage& built, const dmui::SettingGroup& group);
 // Opens the folded groups in which a setting is changed. Folded, they would look untouched.
 void OpenChangedGroups(BuiltSettingsPage& built);
+// Settings with every row of the page as `from` has it, also beyond the range the row gives it.
+[[nodiscard]] HdrSettings WithPageCopied(const BuiltSettingsPage& built, HdrSettings to, HdrSettings from);
 // Whether the page's Reset all would change anything.
 [[nodiscard]] bool ResetAllEnabled(const BuiltSettingsPage& built);
 // How many groups from first share first's panel: first and each subsection after it.
@@ -225,6 +241,15 @@ private:
 // themselves: its width, and drawing it at origin; true when pressed.
 [[nodiscard]] float ResetButtonWidth() noexcept;
 [[nodiscard]] bool DrawResetButton(dmui::ui::Vec2 origin, bool enabled, const char* tooltip) noexcept;
+struct IconButton
+{
+    const char* id;
+    char32_t glyph;
+    const char* tooltip;
+    bool enabled;
+};
+// A button that looks like the host's Reset with another of the host's icons; true when pressed.
+[[nodiscard]] bool DrawIconButton(const IconButton& button, dmui::ui::Vec2 origin, dmui::ui::Vec2 size) noexcept;
 // Its tooltip for a part of a page, such as a section or row: back to the defaults, or on a scene's page to what
 // the scene follows.
 [[nodiscard]] std::array<char, 256> ResetTooltip(const char* part, bool enabled) noexcept;
@@ -311,6 +336,8 @@ dmui::SettingDescriptor& SettingsPageBuilder::Choice(const FieldText& text,
     built_.sceneRows.push_back({text.id, [field, entries](HdrSettings& settings) {
         const auto found = std::ranges::find(entries, field(settings), &ChoiceEntry<Option>::value);
         return std::string("uses ").append(found == entries.end() ? "" : found->label);
+    }, false, [field, entries](HdrSettings& to, HdrSettings& from) {
+        if (std::ranges::contains(entries, field(from), &ChoiceEntry<Option>::value)) field(to) = field(from);
     }});
     return Add(std::move(setting));
 }

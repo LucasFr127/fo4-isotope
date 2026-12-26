@@ -86,7 +86,8 @@ void AddPresentation(SettingsPageBuilder& page)
 {
     page.Group("presentation", "Presentation", "monitor-play");
     AddInterfaceSwitch(page, {{"hdr-enabled", "Enable HDR",
-        "Uses HDR10 output on an HDR display with Windows HDR on. Applies after a restart."},
+        "Uses HDR10 output on an HDR display with Windows HDR on. HDR and SDR keep their own settings. "
+        "Applies after a restart."},
         &HdrInterfaceSettings::hdrEnabled, true, &HdrSwitchStatus});
 }
 

@@ -151,6 +151,22 @@ bool DrawResetButton(dmui::ui::Vec2 origin, bool enabled, const char* tooltip) n
         tooltip, enabled).value_or(false);
 }
 
+bool DrawIconButton(const IconButton& button, dmui::ui::Vec2 origin, dmui::ui::Vec2 size) noexcept
+{
+    namespace ui = dmui::ui;
+    const dmui::DisabledScope off{!button.enabled};
+    ui::SetCursorScreenPos(origin);
+    ui::PushStyleColor(ui::Color::kButton, ui::Vec4{});
+    ui::PushStyleColor(ui::Color::kBorder, ui::Vec4{});
+    const auto pressed = ui::Button(button.id, size);
+    ui::PopStyleColor(2);
+    if (ui::IsItemHovered(ui::HoveredFlags::kForTooltip | ui::HoveredFlags::kAllowWhenDisabled))
+        ui::SetTooltip("%s", button.tooltip);
+    // Drawn over the button, whose own text would be cut at its padding.
+    DrawCategoryIcon(button.glyph, origin, size, true);
+    return pressed;
+}
+
 // The heading is drawn first, so its hover fill stays under the icon.
 bool DrawCategoryHeading(const CategoryTitle& title, bool& expanded, std::size_t count) noexcept
 {
@@ -377,6 +393,12 @@ void OpenChangedGroups(BuiltSettingsPage& built)
         group.expanded = group.expanded || std::ranges::any_of(group.settings, SettingChanged);
 }
 
+HdrSettings WithPageCopied(const BuiltSettingsPage& built, HdrSettings to, HdrSettings from)
+{
+    for (const auto& row : built.sceneRows) row.copy(to, from);
+    return to;
+}
+
 bool ResetAllEnabled(const BuiltSettingsPage& built)
 {
     if (built.resetEnabled) return built.resetEnabled();
@@ -462,7 +484,11 @@ dmui::SettingDescriptor& SettingsPageBuilder::Number(const FieldText& text,
         std::array<char, 32> value{};
         std::snprintf(value.data(), value.size(), format, field(settings) * scale);
         return std::string("uses ").append(value.data());
-    }, range.publish == Publish::whileDragging});
+    }, range.publish == Publish::whileDragging,
+        [field](HdrSettings& to, HdrSettings& from) { field(to) = field(from); },
+        [field, minimum = range.minimum, maximum = range.maximum](HdrSettings& settings) {
+            field(settings) = std::clamp(field(settings), minimum, maximum);
+        }});
     return Add(std::move(setting));
 }
 
@@ -481,7 +507,7 @@ dmui::SettingDescriptor& SettingsPageBuilder::Toggle(const FieldText& text, Sett
     reverts_.push_back([field] { field(*g_frame.draft) = field(*g_frame.session); });
     built_.sceneRows.push_back({text.id, [field](HdrSettings& settings) {
         return std::string(field(settings) ? "has this on" : "has this off");
-    }});
+    }, false, [field](HdrSettings& to, HdrSettings& from) { field(to) = field(from); }});
     return Add(std::move(setting));
 }
 

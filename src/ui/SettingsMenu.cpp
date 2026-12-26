@@ -192,38 +192,47 @@ namespace declarative = dmui::setting_detail;
 
 struct PageAction
 {
-    DMUI_SettingsAction kind;
     const char* id;
     const char* label;
-    const std::string* tooltip;
+    std::string tooltip;
     bool enabled;
+    std::function<void()> run;
+    // One of the host's own, or none for a button with this icon.
+    std::optional<DMUI_SettingsAction> kind;
+    char32_t glyph{};
     float width{};
     bool pressed{};
 };
 
-// The buttons the header shows: Reset all, enabled while it would change something,
-// and Revert, enabled while the page differs from when the menu opened.
+// Takes a color page's settings over from the other output.
+[[nodiscard]] PageAction CopyAction(const BuiltSettingsPage& built, const OtherOutput& other)
+{
+    static const auto glyph = Client().ResolveIconGlyph("Copy", "copy").value_or(0);
+    const auto copy = CopyFromOtherOutput(built, *CurrentSettingsFrame().draft, other);
+    return {.id = "##isotope.settings.copy", .label = "Copy", .tooltip = copy.text, .enabled = copy.offered,
+        .run = [settings = copy.settings] {
+            *CurrentSettingsFrame().draft = settings;
+            RequestSettingsCommit();
+        }, .glyph = glyph};
+}
+
+// The buttons the header shows: on a color page the copy from the other output; Reset all, enabled while
+// it would change something; and Revert, enabled while the page differs from when the menu opened.
 [[nodiscard]] std::vector<PageAction> PageActions(const BuiltSettingsPage& built)
 {
     const auto& page = built.page;
     std::vector<PageAction> actions;
+    if (const auto* const other = CurrentSettingsFrame().other) actions.push_back(CopyAction(built, *other));
     if (page.actions.showReset || page.actions.reset)
-        actions.push_back({DMUI_SETTINGS_ACTION_RESET, "##dmui.settings.reset", "Reset all",
-            &page.actionTooltips.reset, ResetAllEnabled(built)});
+        actions.push_back({"##dmui.settings.reset", "Reset all", page.actionTooltips.reset, ResetAllEnabled(built),
+            [&page] {
+                if (page.actions.reset) page.actions.reset();
+                else page.ResetToDefaults();
+            }, DMUI_SETTINGS_ACTION_RESET});
     if (page.actions.revert)
-        actions.push_back({DMUI_SETTINGS_ACTION_REVERT, "##dmui.settings.revert", "Revert",
-            &page.actionTooltips.revert, page.IsDirty()});
+        actions.push_back({"##dmui.settings.revert", "Revert", page.actionTooltips.revert, page.IsDirty(),
+            page.actions.revert, DMUI_SETTINGS_ACTION_REVERT});
     return actions;
-}
-
-void RunPageAction(const dmui::SettingsPage& page, DMUI_SettingsAction action)
-{
-    if (action == DMUI_SETTINGS_ACTION_REVERT)
-        page.actions.revert();
-    else if (page.actions.reset)
-        page.actions.reset();
-    else
-        page.ResetToDefaults();
 }
 
 // Each button's width at the host's extent, and their sum; nullopt when the host
@@ -234,7 +243,7 @@ void RunPageAction(const dmui::SettingsPage& page, DMUI_SettingsAction action)
     auto sum = 0.0F;
     for (auto& action : actions)
     {
-        const auto width = client.SettingsActionButtonWidth(action.kind, action.label, extent);
+        const auto width = action.kind ? client.SettingsActionButtonWidth(*action.kind, action.label, extent) : extent;
         if (!width) return std::nullopt;
         action.width = *width;
         sum += std::max(*width, 0.0F);
@@ -257,9 +266,12 @@ struct PageActionRow
 {
     for (auto& action : actions)
     {
-        const auto selected = client.DrawSettingsActionButton(action.id, row.origin,
-            {action.width, row.extent}, action.kind, action.label, action.tooltip->c_str(),
-            action.enabled);
+        const dmui::ui::Vec2 size{action.width, row.extent};
+        const auto* const tooltip = action.tooltip.c_str();
+        const auto selected = action.kind ?
+            client.DrawSettingsActionButton(
+                action.id, row.origin, size, *action.kind, action.label, tooltip, action.enabled) :
+            DrawIconButton({action.id, action.glyph, tooltip, action.enabled}, row.origin, size);
         if (!selected) return false;
         action.pressed = *selected;
         row.origin.x += action.width + row.spacing;
@@ -296,7 +308,7 @@ struct PageActionRow
     ui::Dummy({available, rowHeight});
     if (!declarative::SectionSpacing(client)) return false;
     const auto pressed = std::ranges::find(actions, true, &PageAction::pressed);
-    if (pressed != actions.end()) RunPageAction(built.page, pressed->kind);
+    if (pressed != actions.end()) pressed->run();
     return true;
 }
 
@@ -433,8 +445,10 @@ void BuildColorPage(ColorPage& page, const HdrSettings& above)
     const auto& scenes = g_state.draft.scenes;
     const auto here = SelectionOf(FindActiveScene(scenes, game));
     auto shown = SettingsInScene(everyday, scenes, SceneOf(scenes, here), g_state.sdrProfile);
+    const auto other = OtherOutputOf(g_state.draft, g_state.scene, g_state.sdrProfile);
     auto& frame = CurrentSettingsFrame();
     frame = FrameFor(view, everyday, ShownProfile(g_state.session));
+    frame.other = &other;
     if (here.level != SceneLevel::everywhere)
     {
         frame.shown = &shown;
@@ -442,6 +456,7 @@ void BuildColorPage(ColorPage& page, const HdrSettings& above)
     }
     const auto command = DrawSwitchedPage(page, ProfileDefaults(), game);
     frame.shown = nullptr;
+    frame.other = nullptr;
     return command;
 }
 
@@ -450,10 +465,13 @@ void BuildColorPage(ColorPage& page, const HdrSettings& above)
     auto& scenes = g_state.draft.scenes;
     auto opened = OpenScenePage(g_state.draft, g_state.session.scenes, g_state.scene, g_state.sdrProfile);
     auto drawn = opened.draft;
+    const auto other = OtherOutputOf(g_state.draft, g_state.scene, g_state.sdrProfile);
     auto& frame = CurrentSettingsFrame();
     frame = FrameFor(view, drawn, opened.session);
+    frame.other = &other;
     frame.followed = SceneName(scenes, SelectionAbove(scenes, g_state.scene));
     const auto command = DrawSwitchedPage(page, opened.above, game);
+    frame.other = nullptr;
     KeepScenePage(scenes, opened, drawn);
     return command;
 }
