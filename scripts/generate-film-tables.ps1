@@ -18,6 +18,25 @@ if (-not $OutputRoot) {
 }
 $upstream = Join-Path $repoRoot "third_party/spektrafilm/upstream/src/spektrafilm/data"
 $derived = Join-Path $repoRoot "third_party/spektrafilm/derived"
+
+# Every configuration checks the tables, which takes much longer than hashing them. A check that
+# passed is repeated only after its data, its output or the scripts change.
+$passedCheck = Join-Path $repoRoot "build/film-tables-check.sha256"
+
+# Keeps the state from before the check, so an edit made during it is checked next time.
+function Test-CheckPassed {
+    $files = Get-ChildItem -LiteralPath $upstream, $derived, $OutputRoot, $PSCommandPath,
+        (Join-Path $PSScriptRoot "internal") -Recurse -File
+    $script:checkedState = ($files | Get-FileHash | ForEach-Object { "$($_.Hash) $($_.Path)" }) -join "`n"
+    return (Test-Path -LiteralPath $passedCheck) -and
+        [IO.File]::ReadAllText($passedCheck) -ceq $checkedState
+}
+
+if ($Check -and (Test-CheckPassed)) {
+    Write-Host "Generated film tables are unchanged since their last check."
+    return
+}
+
 $pin = "andreavolpato/spektrafilm@3bb2c2d2801ff68b92019cf1dbcbb133d60832bc"
 # The stocks in SpektrafilmFilm's and SpektrafilmPrint's order
 # (include/FO4Isotope/config/HdrSettings.hpp).
@@ -413,6 +432,8 @@ function Assert-FilmTablesCurrent($Outputs) {
     if ($stale.Count -gt 0) {
         throw "Generated film tables are stale: $($stale.Name -join ', '). Run scripts/generate-film-tables.ps1."
     }
+    New-Item -ItemType Directory -Force (Split-Path $passedCheck) | Out-Null
+    [IO.File]::WriteAllText($passedCheck, $checkedState)
     Write-Host "Generated film tables are current."
 }
 
