@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -364,6 +365,8 @@ struct SettingsTable
     std::array<const char*, Rows> rowNames;
     std::array<TableColumn<Row>, Columns> columns;
     std::array<Row, Rows>& (*rows)(HdrSettings&);
+    // The hue in degrees that a row is about, shown beside its name; null where the names say enough.
+    double (*hue)(const Row& row, std::size_t index){};
 };
 
 constexpr SettingsTable<PerHueRegionSettings, kPerHueRegionCount, 3> kHueTable{
@@ -383,6 +386,10 @@ constexpr SettingsTable<PerHueRegionSettings, kPerHueRegionCount, 3> kHueTable{
             {-100.0, 100.0, "%+.0f", 1.0, Publish::whileDragging}, 0.1F}}},
     [](HdrSettings& settings) -> std::array<PerHueRegionSettings, kPerHueRegionCount>& {
         return settings.perHue.regions;
+    },
+    [](const PerHueRegionSettings&, std::size_t index) {
+        constexpr std::array<double, kPerHueRegionCount> hues{0.0, 30.0, 60.0, 120.0, 180.0, 240.0, 300.0};
+        return hues[index];
     }};
 
 constexpr SettingsTable<ColorBalanceChannelSettings, kColorBalanceChannelCount, 3>
@@ -421,7 +428,8 @@ constexpr SettingsTable<SplitToneTintSettings, kSplitToneTintCount, 3> kSplitTon
                 Publish::whileDragging}, 0.02F}}},
     [](HdrSettings& settings) -> std::array<SplitToneTintSettings, kSplitToneTintCount>& {
         return settings.splitTone.tints;
-    }};
+    },
+    [](const SplitToneTintSettings& tint, std::size_t) { return tint.hueDegrees; }};
 
 [[nodiscard]] bool PerHueEnabled() noexcept { return Draft().perHue.enabled; }
 
@@ -460,6 +468,34 @@ void AddPerHueSelection(SettingsPageBuilder& page)
             }).isEnabled = PerHueEnabled;
 }
 
+// The HSV color of a hue at full strength, which Split Tone's tints start from.
+[[nodiscard]] dmui::ui::Vec4 HueColor(double degrees) noexcept
+{
+    const auto channel = [sextant = degrees / 60.0](double offset) {
+        const auto place = std::fmod(offset + sextant, 6.0);
+        return static_cast<float>(1.0 - std::clamp(std::min(place, 4.0 - place), 0.0, 1.0));
+    };
+    return {channel(5.0), channel(3.0), channel(1.0), 1.0F};
+}
+
+// A row's name on the line of its numbers, with a square in its hue at the end of the cell.
+void DrawRowName(const char* name, const double* hue) noexcept
+{
+    namespace ui = dmui::ui;
+    const auto corner = ui::GetCursorScreenPos();
+    const auto height = ui::GetFrameHeight();
+    if (hue != nullptr)
+    {
+        const auto size = ui::GetFontSize() * 0.6F;
+        const auto right = corner.x + ui::GetContentRegionAvail().x;
+        const auto top = corner.y + (height - size) * 0.5F;
+        ui::WindowDrawList().AddRectFilled(
+            {right - size, top}, {right, top + size}, ui::GetColorU32(HueColor(*hue)), size * 0.2F);
+    }
+    ui::SetCursorScreenPos({corner.x, corner.y + (height - ui::CalcTextSize(name).y) * 0.5F});
+    ui::TextUnformatted(name);
+}
+
 template <class Row, std::size_t Rows, std::size_t Columns>
 [[nodiscard]] bool DrawTableRow(const SettingsTable<Row, Rows, Columns>& table, std::size_t index,
     Row& row, const Row& defaults) noexcept
@@ -469,7 +505,8 @@ template <class Row, std::size_t Rows, std::size_t Columns>
     ui::PushID(static_cast<std::int32_t>(index));
     ui::TableNextRow();
     (void)ui::TableNextColumn();
-    ui::TextUnformatted(table.rowNames[index]);
+    const auto hue = table.hue != nullptr ? table.hue(row, index) : 0.0;
+    DrawRowName(table.rowNames[index], table.hue != nullptr ? &hue : nullptr);
     for (const auto& column : table.columns)
     {
         (void)ui::TableNextColumn();
