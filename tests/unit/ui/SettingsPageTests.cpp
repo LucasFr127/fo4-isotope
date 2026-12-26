@@ -61,14 +61,14 @@ void TestColorPageStructure()
 }
 
 // Weather Response's Master group holds its switch and, while the response is
-// on or the grading is bypassed, Current Scene; its Reset covers the switch.
+// on or the grading is bypassed, Current Scene.
 void TestWeatherResponseStructure()
 {
     TestPage weather(BuildWeatherResponsePage);
     FO4HDR_CHECK((weather.GroupIds() == Ids{"master", "luminance", "color", "advanced-luminance",
         "advanced-color", "contributors"}));
     FO4HDR_CHECK((weather.RowIds("master") == Ids{"weather-enabled", "current-scene"}));
-    FO4HDR_CHECK(weather.HasReset("master") && !weather.HasReset("contributors"));
+    FO4HDR_CHECK(weather.HasReset("luminance") && !weather.HasReset("contributors"));
     weather.draft.weatherGradeResponse.enabled = false;
     FO4HDR_CHECK((weather.RowIds("master") == Ids{"weather-enabled"}));
     weather.view.weatherLutResponse.gradingBypassed = true;
@@ -372,7 +372,7 @@ void TestSpektrafilmRows()
     }
 }
 
-// Each section has a category Reset and no reset row. A reset returns its own
+// Each section but Film, which has one row, has a category Reset and no reset row. A reset returns its own
 // rows to the profile's defaults, greyed ones included, enabled only while one
 // differs; Film, Print and the other sections keep their values.
 void TestSpektrafilmSectionResets()
@@ -381,7 +381,8 @@ void TestSpektrafilmSectionResets()
     {
         TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
-        for (const auto* section : {"film", "couplers", "print", "print-chemistry", "scanner"})
+        FO4HDR_CHECK(!toneMapping.HasReset("film"));
+        for (const auto* section : {"couplers", "print", "print-chemistry", "scanner"})
         {
             FO4HDR_CHECK(toneMapping.HasReset(section) && !toneMapping.ResetEnabled(section));
             FO4HDR_CHECK(toneMapping.Group(section).actionRows.empty());
@@ -404,7 +405,7 @@ void TestSpektrafilmSectionResets()
     }
 }
 
-// A category with a row Reset has its own Reset; it restores the rows another row
+// A category with more than one row Reset has its own Reset; it restores the rows another row
 // disables too, and only the shown rows, each from its stored value: greyed
 // under Auto Print, Print shows the recommended paper, the default here, but
 // still resets its own. Status and read-only categories have none.
@@ -420,10 +421,16 @@ void TestCategoryResets()
     TestPage output(BuildOutputPage);
     FO4HDR_CHECK((output.RowIds("presentation") == Ids{"hdr-enabled"}));
     FO4HDR_CHECK(!output.HasReset("status") && !output.HasReset("display-info"));
-    FO4HDR_CHECK(output.HasReset("presentation") && output.HasReset("brightness"));
+    FO4HDR_CHECK(!output.HasReset("presentation") && output.HasReset("brightness"));
     TestPage compatibility(BuildCompatibilityPage);
     FO4HDR_CHECK((compatibility.RowIds("community-shaders") == Ids{"hosted-presentation"}));
-    FO4HDR_CHECK(compatibility.HasReset("community-shaders") && !compatibility.HasReset("status"));
+    FO4HDR_CHECK(!compatibility.HasReset("community-shaders") && !compatibility.HasReset("status"));
+    // What a group shows decides: GT7 has no look, and with one Method is no longer alone.
+    TestPage method(BuildGlobalToneMappingPage);
+    const auto panel = [&method] { return std::span{method.built.page.groups}.subspan(1, 2); };
+    FO4HDR_CHECK(panel()[0].id == "master" && panel()[1].id == "tone-mapper-look" && !HasCategoryReset(panel()));
+    method.draft.productionAlgorithm = ProductionToneMapperAlgorithm::flim;
+    FO4HDR_CHECK(HasCategoryReset(panel()) && !method.HasReset("tone-mapper-look"));
 
     TestPage perHue(BuildPerHuePage);
     const HdrSettings defaults{};

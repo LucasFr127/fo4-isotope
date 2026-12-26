@@ -247,7 +247,8 @@ struct CategoryTitle
     std::string_view notice = {}) noexcept;
 
 // A category's Reset restores every shown row that has its own Reset, rows
-// another row disables included, as Reset all restores them.
+// another row disables included, as Reset all restores them. A category that shows
+// only one such row has none beside that row's.
 [[nodiscard]] bool HasCategoryReset(const dmui::SettingGroup& group);
 [[nodiscard]] bool CategoryModified(const dmui::SettingGroup& group);
 void ResetCategory(const dmui::SettingGroup& group);

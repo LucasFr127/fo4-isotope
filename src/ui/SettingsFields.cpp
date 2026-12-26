@@ -218,7 +218,7 @@ bool DrawCategoryReset(const char* key, bool enabled, std::string_view notice) n
 
 bool HasCategoryReset(const dmui::SettingGroup& group)
 {
-    return std::ranges::any_of(group.settings, HasRowReset);
+    return HasCategoryReset(std::span{&group, 1});
 }
 
 bool CategoryModified(const dmui::SettingGroup& group)
@@ -235,7 +235,10 @@ void ResetCategory(const dmui::SettingGroup& group)
 
 bool HasCategoryReset(std::span<const dmui::SettingGroup> groups)
 {
-    return std::ranges::any_of(groups, [](const dmui::SettingGroup& group) { return HasCategoryReset(group); });
+    std::ptrdiff_t rows = 0;
+    for (const auto& group : groups) rows += std::ranges::count_if(group.settings, HasRowReset);
+    // A single row's own Reset does the same.
+    return rows > 1;
 }
 
 bool CategoryModified(std::span<const dmui::SettingGroup> groups)
