@@ -634,7 +634,7 @@ void DrawColorPage(MenuPage& page, const SettingsMenuView& view)
 void DrawPage(MenuPage& page)
 {
     SettingsMenuView view;
-    if (!PrepareView(view)) return;
+    if (!PrepareView(view)) return EndSliderHold();
     if (page.scenes) return DrawColorPage(page, view);
     auto& frame = CurrentSettingsFrame();
     frame = FrameFor(view, ShownProfile(g_state.draft), ShownProfile(g_state.session));
@@ -774,6 +774,7 @@ void SelectSettingsMenuProfile(bool sdr) noexcept
     if (sdr == g_state.sdrProfile) return;
     g_state.session = g_state.draft;
     g_state.sdrProfile = sdr;
+    EndSliderHold();
 }
 
 void ConnectSettingsMenuRenderer(const SettingsMenuRenderer& renderer) noexcept

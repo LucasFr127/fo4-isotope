@@ -302,7 +302,7 @@ void PublishOnRelease(const dmui::SettingEditEvent& edit);
 // Commits each change while a slider moves.
 void PublishWhileDragging(const dmui::SettingEditEvent& edit);
 // Whether a slider that has moved is still held. The host reports its release only while its row draws, so a page that
-// closes ends the hold too.
+// closes or draws other rows ends the hold too.
 [[nodiscard]] bool SliderHeld() noexcept;
 void EndSliderHold() noexcept;
 
