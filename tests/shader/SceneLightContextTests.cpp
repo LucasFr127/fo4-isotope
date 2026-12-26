@@ -59,15 +59,26 @@ struct GameSurfaces
         context.ClearRenderTargetView(diffuse.rtv.Get(), third.data());
     }
 
-    // The game's compute pass for many lamps. No program is needed for the hook to see it.
-    void LightLamps(ID3D11DeviceContext& context, float level) const
+    // A compute pass that writes two textures. No program is needed for the hook to see it.
+    static void Compute(ID3D11DeviceContext& context, const std::array<ID3D11UnorderedAccessView*, 2>& outputs)
     {
-        const std::array outputs{tiledDiffuse.uav.Get(), tiledSpecular.uav.Get()};
         const std::array<ID3D11UnorderedAccessView*, 2> none{};
-        const std::array<FLOAT, 4> third{level / 3.0F, level / 3.0F, level / 3.0F, 1.0F};
         context.CSSetUnorderedAccessViews(0, static_cast<UINT>(outputs.size()), outputs.data(), nullptr);
         context.Dispatch(1, 1, 1);
         context.CSSetUnorderedAccessViews(0, static_cast<UINT>(none.size()), none.data(), nullptr);
+    }
+
+    // The game's compute pass for many lamps, between two of another mod's that write light in many steps.
+    void LightLamps(ID3D11Device& gpu, ID3D11DeviceContext& context, float level) const
+    {
+        const auto create = [&gpu] {
+            return CreateSizedTexture(gpu, {kWidth, kHeight, DXGI_FORMAT_R16G16B16A16_FLOAT, D3D11_BIND_UNORDERED_ACCESS});
+        };
+        const auto first = create(), second = create();
+        const std::array<FLOAT, 4> third{level / 3.0F, level / 3.0F, level / 3.0F, 1.0F};
+        for (int step = 0; step < 12; ++step) Compute(context, {first.uav.Get(), second.uav.Get()});
+        Compute(context, {tiledDiffuse.uav.Get(), tiledSpecular.uav.Get()});
+        Compute(context, {second.uav.Get(), first.uav.Get()});
         context.ClearUnorderedAccessViewFloat(tiledDiffuse.uav.Get(), third.data());
     }
 
@@ -147,8 +158,8 @@ void CheckSurfacedDraws(LocalToneMappingDrawFixture& fixture, DXGI_FORMAT light,
 }
 
 // The tone map hears of this frame's fog: 2 where it had a draw of its own, else 1, and below zero where it drew with
-// the limit. The light of the game's lamp pass counts in the frames that had one, and not where only an earlier
-// frame's textures are still bound.
+// the limit. The light of the game's lamp pass counts in the frames that had one, whatever else computed light in them,
+// and not where only an earlier frame's textures are still bound.
 void CheckFogAndLamps(LocalToneMappingDrawFixture& fixture, bool stages)
 {
     auto& context = *fixture.device.context.Get();
@@ -158,7 +169,7 @@ void CheckFogAndLamps(LocalToneMappingDrawFixture& fixture, bool stages)
     {
         fixture.NextFrame();
         game.Light(context, 0.25F);
-        if (lamps) game.LightLamps(context, 0.5F);
+        if (lamps) game.LightLamps(*fixture.device.device.Get(), context, 0.5F);
         game.Composite(context);
         if (fog == 2.0F) game.Fog(*fixture.device.device.Get(), context);
         g_sceneLight.surfaces.fogLimited = fog < 0.0F;
@@ -172,6 +183,25 @@ void CheckFogAndLamps(LocalToneMappingDrawFixture& fixture, bool stages)
     }
 }
 
+// Eight pairs of textures count in a frame, the first ones, and more do no harm.
+void CheckManyLightPasses(LocalToneMappingDrawFixture& fixture)
+{
+    std::array<Texture, 10> images;
+    for (auto& image : images)
+        image = CreateSizedTexture(*fixture.device.device.Get(),
+            {kWidth, kHeight, DXGI_FORMAT_R11G11B10_FLOAT, D3D11_BIND_UNORDERED_ACCESS});
+    fixture.NextFrame();
+    for (std::size_t index = 0; index < images.size(); ++index)
+        GameSurfaces::Compute(*fixture.device.context.Get(),
+            {images[index].uav.Get(), images[(index + 1) % images.size()].uav.Get()});
+    const auto pairs = g_sceneLight.surfaces.WrittenPairs();
+    FO4HDR_WARP_CHECK(pairs.size() == 8);
+    for (std::size_t index = 0; index < pairs.size(); ++index)
+        FO4HDR_WARP_CHECK(pairs[index][0] == images[index].texture.Get());
+    fixture.Commit();
+    RestartSceneLight();
+}
+
 void VerifySceneLightDraws(Device& device)
 {
     LocalToneMappingDrawFixture fixture(device);
@@ -181,6 +211,7 @@ void VerifySceneLightDraws(Device& device)
     CheckSurfacedDraws(fixture, DXGI_FORMAT_R16G16B16A16_FLOAT, false);
     CheckSurfacedDraws(fixture, DXGI_FORMAT_R11G11B10_FLOAT, false);
     CheckFogAndLamps(fixture, false);
+    CheckManyLightPasses(fixture);
     g_activeSettings.localToneMapping.enabled = true;
     SetHalation(true);
     fixture.Commit();

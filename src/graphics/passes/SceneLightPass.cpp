@@ -157,18 +157,20 @@ void Remember(SceneSurface surface, const ComPtr<ID3D11ShaderResourceView>& view
 {
     ComPtr<ID3D11Resource> resource;
     view->GetResource(&resource);
-    return texture != nullptr && resource.Get() == texture;
+    return resource.Get() == texture;
 }
 
 void RememberTiledLight(const Composite& composite, const BoundViews& views) noexcept
 {
     const auto& diffuse = views[kTiledDiffuseSlot];
     const auto& specular = views[kTiledSpecularSlot];
-    const auto& written = g_sceneLight.surfaces.tiledTargets;
     if (SurfaceSize(diffuse.Get(), kLightFormats) != composite.size ||
         SurfaceSize(specular.Get(), kLightFormats) != composite.size)
         return;
-    if (!Shows(diffuse.Get(), written[0]) || !Shows(specular.Get(), written[1])) return;
+    const auto shown = [&](const auto& pair) {
+        return Shows(diffuse.Get(), pair[0]) && Shows(specular.Get(), pair[1]);
+    };
+    if (std::ranges::none_of(g_sceneLight.surfaces.WrittenPairs(), shown)) return;
     Remember(SceneSurface::tiledDiffuse, diffuse);
     Remember(SceneSurface::tiledSpecular, specular);
 }
@@ -231,8 +233,8 @@ void RememberComposite(const Composite& composite, const BoundViews& views) noex
     auto& surfaces = g_sceneLight.surfaces;
     const auto generation = Generation();
     if (surfaces.frame != g_frame || surfaces.generation != generation)
-        surfaces = {.views = {}, .region = {}, .fogApart = false, .fogLimited = false, .tiledTargets = {},
-            .frame = g_frame, .generation = generation};
+        surfaces = {.views = {}, .region = {}, .fogApart = false, .fogLimited = false, .writtenPairs = {},
+            .writtenPairCount = 0, .frame = g_frame, .generation = generation};
     return true;
 }
 
@@ -279,16 +281,21 @@ void ObserveLimitedFog() noexcept
 void ObserveTiledLight(ID3D11DeviceContext* context) noexcept
 {
     if (!SurfacesWanted()) return;
+    auto& surfaces = g_sceneLight.surfaces;
+    if (surfaces.writtenPairCount == surfaces.writtenPairs.size()) return;
     std::array<ComPtr<ID3D11UnorderedAccessView>, 2> outputs;
     std::array<ID3D11UnorderedAccessView*, 2> bound{};
     context->CSGetUnorderedAccessViews(0, static_cast<UINT>(bound.size()), bound.data());
     for (std::size_t slot = 0; slot < bound.size(); ++slot) outputs[slot].Attach(bound[slot]);
     if (!std::ranges::all_of(outputs, [](const auto& output) { return HoldsLight(output.Get()); })) return;
-    std::ranges::transform(outputs, g_sceneLight.surfaces.tiledTargets.begin(), [](const auto& output) {
+    std::array<const ID3D11Resource*, 2> pair{};
+    std::ranges::transform(outputs, pair.begin(), [](const auto& output) {
         ComPtr<ID3D11Resource> resource;
         output->GetResource(&resource);
         return resource.Get();
     });
+    const auto written = surfaces.WrittenPairs();
+    if (std::ranges::find(written, pair) == written.end()) surfaces.writtenPairs[surfaces.writtenPairCount++] = pair;
 }
 
 bool MeasureSceneLight(ID3D11DeviceContext* context, const std::array<std::uint32_t, 2>& region) noexcept

@@ -47,15 +47,20 @@ struct SceneSurfaces
     bool fogApart{};
     // Whether that fog drew with the limit on what bright surfaces resist it by.
     bool fogLimited{};
-    // The textures the game's lamp pass wrote in this frame, by identity only. An earlier frame's can stay
-    // bound where the composites would read them.
-    std::array<const ID3D11Resource*, 2> tiledTargets{};
+    // The pairs of textures that compute passes wrote in this frame, by identity only: the game's lamp pass, and other
+    // mods' passes before or after it. An earlier frame's can stay bound where the composites would read them.
+    std::array<std::array<const ID3D11Resource*, 2>, 8> writtenPairs{};
+    std::size_t writtenPairCount{};
     std::uint64_t frame{};
     std::uint64_t generation{};
 
     [[nodiscard]] ID3D11ShaderResourceView* View(SceneSurface surface) const noexcept
     {
         return views[static_cast<std::size_t>(surface)].Get();
+    }
+    [[nodiscard]] std::span<const std::array<const ID3D11Resource*, 2>> WrittenPairs() const noexcept
+    {
+        return std::span{writtenPairs}.first(writtenPairCount);
     }
     // What the tone map hears of the fog: 1, or 2 where it had a draw of its own, and below zero with the limit.
     [[nodiscard]] float Fog() const noexcept
