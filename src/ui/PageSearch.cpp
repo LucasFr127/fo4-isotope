@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
 #include "PageSearch.hpp"
+#include "SettingsPages.hpp"
 
 #include <algorithm>
 #include <array>
