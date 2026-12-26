@@ -772,8 +772,6 @@ void PrepareBasecurveCurve(dmui::SettingsPage& view)
     // A profile switch or Revert can shorten the curve; keep the selection on a point it has.
     const auto& curve = BaseCurve(Draft());
     g_selectedPoint = SelectedPoint(curve);
-    // A folded section draws no rows; the first draw after it opens shows the last limits.
-    if (!found->expanded) return;
     for (auto& setting : found->settings) PrepareCurveRow(setting, curve);
 }
 

@@ -454,7 +454,7 @@ void SetCurveOpen(TestPage& page, bool open)
 
 // While a drag moves Output, its range stays as the drag found it, so it can't shift under the
 // pointer; the release, or a page opening or closing, which ends any drag, brings it up to
-// date. A folded section keeps its last limits until it opens.
+// date. A folded section's limits stay current too, as a search shows its rows.
 void CheckDragHoldsRange(TestPage& page)
 {
     auto& curve = page.draft.toneMapperParameters.baseCurve;
@@ -481,7 +481,7 @@ void CheckDragHoldsRange(TestPage& page)
     FO4HDR_CHECK(Maximum(page, "base-curve-point-output") == found);
     SetCurveOpen(page, false);
     bend(80.0);
-    FO4HDR_CHECK(Maximum(page, "base-curve-point-output") == found);
+    FO4HDR_CHECK(Maximum(page, "base-curve-point-output") != found);
     SetCurveOpen(page, true);
 }
 
