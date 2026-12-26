@@ -27,7 +27,7 @@ void TestLightSource()
 {
     TestPage colors(BuildColorsPage);
     FO4HDR_CHECK((colors.RowIds("white-balance") ==
-        Ids{"auto-white-balance", "light-source", "light-temperature", "light-tint", "temperature", "tint"}));
+        Ids{"temperature", "tint", "auto-white-balance", "light-source", "light-temperature", "light-tint"}));
     const auto& source = colors.Row("light-source");
     const auto& control = std::get<dmui::ChoiceSettingControl>(source.control);
     Ids lights;

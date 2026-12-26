@@ -36,16 +36,20 @@ constexpr std::array kExposureContrastControls{
     ImageControl{{"exposure", "Exposure", "Scene brightness before grading. +1 EV doubles it."},
         &HdrSettings::exposureEv,
         {kMinimumSceneExposureEv, kMaximumSceneExposureEv, "%+.2f EV", 1.0, Publish::whileDragging}},
-    ImageControl{{"contrast", "Contrast", "Tonal separation around the Contrast Midpoint."},
+    ImageControl{{"contrast", "Contrast",
+        "Darkens what is below the Contrast Midpoint and brightens what is above it. 0 leaves both "
+        "unchanged."},
         &HdrSettings::contrast, kSignedAdjustment}};
 
 // After Contrast's Preserve Color switch.
 constexpr std::array kRangeContrastControls{
     ImageControl{{"shadow-contrast", "Shadow Contrast",
-        "Tonal separation in the shadows, below the Contrast Midpoint."},
+        "Contrast below the Contrast Midpoint only. Positive values darken shadows. 0 leaves them "
+        "unchanged."},
         &HdrSettings::shadowContrast, kRangeContrast},
     ImageControl{{"highlight-contrast", "Highlight Contrast",
-        "Tonal separation in the highlights, above the Contrast Midpoint."},
+        "Contrast above the Contrast Midpoint only. Positive values brighten highlights. 0 leaves them "
+        "unchanged."},
         &HdrSettings::highlightContrast, kRangeContrast},
     ImageControl{{"contrast-midpoint", "Contrast Midpoint",
         "The brightness the contrasts pivot around. 0 EV is middle gray."},
@@ -62,32 +66,32 @@ constexpr std::array kHighlightsShadowsControls{
     ImageControl{{"blacks", "Blacks", "Brightness of the darkest detail. True black stays black."},
         &HdrSettings::blacks, kSignedAdjustment}};
 
-// Before the manual controls, which act on its result.
+// The whole image's own, before what corrects the light in the scene.
+constexpr std::array kWhiteBalanceControls{
+    ImageControl{{"temperature", "Temperature",
+        "Warms or cools the image. Positive values are warmer. 0 leaves it unchanged."},
+        &HdrSettings::temperature, kSignedAdjustment},
+    ImageControl{{"tint", "Tint",
+        "Turns the image magenta or green. Positive values are more magenta. 0 leaves it unchanged."},
+        &HdrSettings::tint, kSignedAdjustment}};
+
 constexpr ImageControl kAutoWhiteBalance{{"auto-white-balance", "Auto White Balance",
     "Removes the color of the scene's light, such as a blue or orange room's, as eyes get used to it. "
     "Strong colors stay partly. 0% keeps the game's."},
     &HdrSettings::autoWhiteBalancePercent,
     {kMinimumColorPercent, kMaximumColorPercent, "%.0f%%", 1.0, Publish::whileDragging}};
 
-constexpr std::array kWhiteBalanceControls{
+constexpr std::array kLightControls{
     ImageControl{{"light-temperature", "Light Temperature",
-        "The color of the light to make neutral. Lower values are warmer light, so the image "
-        "turns cooler."},
+        "The light to correct for. Higher values warm the image, lower values cool it. 6500 K leaves "
+        "it unchanged."},
         &HdrSettings::lightTemperatureKelvin,
         {kMinimumLightTemperatureKelvin, kMaximumLightTemperatureKelvin, "%.0f K", 1.0,
             Publish::whileDragging}},
     ImageControl{{"light-tint", "Light Tint",
-        "Green or magenta in the light to make neutral. Positive values remove green, negative "
-        "values magenta."},
-        &HdrSettings::lightTint, kSignedAdjustment},
-    ImageControl{{"temperature", "Temperature",
-        "Cools or warms the whole image after the light is made neutral. Positive values are "
-        "warmer."},
-        &HdrSettings::temperature, kSignedAdjustment},
-    ImageControl{{"tint", "Tint",
-        "Turns the whole image green or magenta after the light is made neutral. Positive values "
-        "are more magenta."},
-        &HdrSettings::tint, kSignedAdjustment}};
+        "The tint to correct for. Positive values make the image more magenta, negative values "
+        "greener. 0 leaves it unchanged."},
+        &HdrSettings::lightTint, kSignedAdjustment}};
 
 struct LightSource
 {
@@ -632,11 +636,12 @@ void BuildColorsPage(SettingsPageBuilder& page)
 {
     page.Status(ColorSettingsMessages);
     page.Group("white-balance", "White Balance", "lightbulb");
+    AddImageControls(page, kWhiteBalanceControls);
     AddImageControl(page, kAutoWhiteBalance).resolveFeedback = [] {
         return Draft().autoWhiteBalancePercent > 0.0 ? SceneLightFeedback() : std::nullopt;
     };
     AddLightSource(page);
-    AddImageControls(page, kWhiteBalanceControls);
+    AddImageControls(page, kLightControls);
     page.Group("saturation", "Saturation", "drop-half-bottom");
     (void)page.Choice<SaturationMethod>({"saturation-method", "Method",
         "What Saturation, Color Boost, Highlight Saturation and Shadow Saturation keep: "
