@@ -613,15 +613,15 @@ void AddSplitTone(SettingsPageBuilder& page)
         "How gradually the shadow tint gives way to the highlight tint."},
         kColorPercent,
         [](HdrSettings& settings) -> double& { return settings.splitTone.smoothnessPercent; });
+    (void)page.Toggle({"split-tone-colorize", "Colorize",
+        "Moves every color toward the tint and keeps its luminance. When off, the tints multiply "
+        "the image."},
+        [](HdrSettings& settings) -> bool& { return settings.splitTone.colorize; });
     // Colorize keeps luminance by itself.
     page.Toggle({"split-tone-preserve-luminance", "Preserve Luminance",
         "Keeps each color's luminance, so the tints change only hue and saturation."},
         [](HdrSettings& settings) -> bool& { return settings.splitTone.preserveLuminance; })
         .isEnabled = [] { return !Draft().splitTone.colorize; };
-    (void)page.Toggle({"split-tone-colorize", "Colorize",
-        "Moves every color toward the tint and keeps its luminance. When off, the tints multiply "
-        "the image."},
-        [](HdrSettings& settings) -> bool& { return settings.splitTone.colorize; });
 }
 
 [[nodiscard]] bool HalationEnabled() noexcept { return Draft().halation; }
@@ -686,8 +686,8 @@ void BuildColorsPage(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> SaturationMethod& { return settings.saturationMethod; },
         std::span<const ChoiceEntry<SaturationMethod>>{kSaturationMethods});
     AddImageControls(page, kSaturationControls);
-    AddDensity(page);
     AddSplitTone(page);
+    AddDensity(page);
     AddSettingsTable(page, kColorBalanceTable, "intersect-three");
     // The row Colorize disables skips the host's Reset all, so reset it here.
     page.AlsoOnReset([preserve = page.Defaults().splitTone.preserveLuminance] {

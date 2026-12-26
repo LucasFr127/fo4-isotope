@@ -106,7 +106,7 @@ std::array g_pages{
                   .iconName = "circle-half"},
         &BuildLuminancePage, true},
     MenuPage{{.id = "colors", .displayName = "Colors", .categoryId = "color-management",
-                  .summary = "White balance (warmer or cooler), saturation, density, split tone and color balance.",
+                  .summary = "White balance (warmer or cooler), saturation, split tone, density and color balance.",
                   .sortKey = 200,
                   .iconName = "palette"},
         &BuildColorsPage, true},

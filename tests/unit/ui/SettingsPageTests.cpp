@@ -28,14 +28,15 @@ void TestColorPageStructure()
 
     const TestPage colors(BuildColorsPage);
     FO4HDR_CHECK((colors.GroupIds() ==
-        Ids{"white-balance", "saturation", "density", "split-tone", "color-balance"}));
+        Ids{"white-balance", "saturation", "split-tone", "density", "color-balance"}));
     FO4HDR_CHECK((colors.RowIds("saturation") == Ids{"saturation-method", "saturation",
         "color-boost", "highlight-saturation", "shadow-saturation", "film-saturation", "neon-colors"}));
     FO4HDR_CHECK((colors.RowIds("density") ==
         Ids{"density", "density-range", "density-preserve-luminance"}));
-    // The tints' table leads Split Tone's panel, above the rows the host draws.
+    // The tints' table leads Split Tone's panel, above the rows the host draws, and Colorize stands
+    // above the row it disables.
     FO4HDR_CHECK((colors.HostRowIds("split-tone") == Ids{"split-tone-amount", "split-tone-balance",
-        "split-tone-smoothness", "split-tone-preserve-luminance", "split-tone-colorize"}));
+        "split-tone-smoothness", "split-tone-colorize", "split-tone-preserve-luminance"}));
     FO4HDR_CHECK(colors.RowIds("split-tone").size() == 14 && colors.LineCount("split-tone") == 8);
     FO4HDR_CHECK(colors.HostRowIds("color-balance").empty() && colors.LineCount("color-balance") == 3);
     FO4HDR_CHECK(colors.RowIds("color-balance").size() == 9);
