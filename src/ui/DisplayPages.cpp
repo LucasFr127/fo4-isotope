@@ -140,10 +140,10 @@ void AddDisplayBrightness(SettingsPageBuilder& page)
         .isVisible = [] { return View().hostedHdr; };
 }
 
-constexpr auto kPipBoyText = "Brightness of the Pip-Boy's screen. 100% is the game's own. The Pip-Boy inside power "
-    "armor stays as it is.";
-constexpr auto kSdrPipBoyText = "Dims the Pip-Boy's screen. 100% is the game's own, which SDR cannot exceed. The "
-    "Pip-Boy inside power armor stays as it is.";
+constexpr auto kPipBoyText = "Brightness of the Pip-Boy's screen. 100% is the game's own. A fullscreen Pip-Boy, such "
+    "as the one inside power armor, stays as it is.";
+constexpr auto kSdrPipBoyText = "Dims the Pip-Boy's screen. 100% is the game's own, which SDR cannot exceed. A "
+    "fullscreen Pip-Boy, such as the one inside power armor, stays as it is.";
 
 // The one row here that Isotope's tone map applies, so it says itself when another's is shown.
 void AddPipBoyBrightness(SettingsPageBuilder& page)
