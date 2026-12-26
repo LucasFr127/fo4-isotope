@@ -10,6 +10,7 @@
 #include "SkyChanges.hpp"
 #include "passes/CharacterLightPass.hpp"
 #include "passes/FogCompositePass.hpp"
+#include "passes/PresentationPass.hpp"
 #include "FO4Isotope/tonemap/OperatorLut.hpp"
 #include "FO4Isotope/ui/SettingsMenu.hpp"
 
@@ -629,14 +630,37 @@ void CheckSkyNotes()
     SetSunGlowFound(true);
     FO4HDR_WARP_CHECK(SunGlowStatus().text == nullptr);
     SetSunGlowFound(false);
+    const auto used = g_activeSettings;
+    g_activeSettings.fog.sunGlowPercent = 100.0;
+    FO4HDR_WARP_CHECK(SunGlowStatus().text == nullptr);
     SetSkyHooked(false);
     // Mist and God Rays act elsewhere.
-    const auto used = g_activeSettings;
     g_activeSettings.sky = {};
     g_activeSettings.fog = {.mistPercent = 25.0, .godRaysPercent = 150.0};
     FO4HDR_WARP_CHECK(SkyStatus().text == nullptr);
     FO4HDR_WARP_CHECK(FogStatus().text == nullptr);
     g_activeSettings = used;
+}
+
+// The menu shows each message in its place: the sky's on its page, and on the fog's its own, the glow's, the mist's and
+// the light shafts'.
+void CheckNotesInMenu()
+{
+    const auto shown = [] {
+        SettingsMenuView view;
+        PresentationSettingsMenuRenderer().refreshView(view);
+        return view;
+    };
+    auto view = shown();
+    FO4HDR_WARP_CHECK(view.skyStatus.text == kSkyMissingStatus.text);
+    FO4HDR_WARP_CHECK(view.fogStatus[0].text == kFogMissingStatus.text && view.fogStatus[1].text == nullptr);
+    FO4HDR_WARP_CHECK(view.fogStatus[2].text == kMistMissingStatus.text);
+    FO4HDR_WARP_CHECK(view.fogStatus[3].text == kGodRaysMissingStatus.text);
+    SetSkyHooked(true);
+    view = shown();
+    FO4HDR_WARP_CHECK(view.skyStatus.text == nullptr && view.fogStatus[0].text == nullptr);
+    FO4HDR_WARP_CHECK(view.fogStatus[1].text == kSunGlowMissingStatus.text);
+    SetSkyHooked(false);
 }
 
 // Whether the settings reach the game, all of them together, or its own light, sky and fog stay.
@@ -682,6 +706,7 @@ void CheckGameLightGains(Device& device)
     CheckEffectNotes();
     CheckCharacterLightNote();
     CheckSkyNotes();
+    CheckNotesInMenu();
     g_activeSettings.lighting = {};
     g_activeSettings.sky = {};
     g_activeSettings.fog = {};

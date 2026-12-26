@@ -185,6 +185,11 @@ void CheckFogColor()
     const auto unchanged = DeriveSkyChanges(sky, {});
     FO4HDR_CHECK(unchanged.horizon == unchanged.sky && unchanged.fog.outdoors == unchanged.sky);
     FO4HDR_CHECK(unchanged.fog.rooms == kSameColors);
+    // Each setting does to the fog what its namesake does to the sky.
+    FO4HDR_CHECK(DeriveSkyChanges({}, {.temperature = 40.0, .tint = -30.0}).fog.rooms ==
+        DeriveSkyChanges({.temperature = 40.0, .tint = -30.0}, {}).sky);
+    FO4HDR_CHECK(DeriveSkyChanges({}, {.brightnessEv = 1.0, .saturationPercent = 30.0}).fog.rooms ==
+        DeriveSkyChanges({.brightnessEv = 1.0, .saturationPercent = 30.0}, {}).sky);
 }
 
 // Temperature and Tint turn the sky as the picture's own do, and white water with it.

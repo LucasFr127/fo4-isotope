@@ -59,6 +59,9 @@ void TestFogPageMessages()
         FO4HDR_CHECK((page.RowIds("status") == Ids{"status-messages"}));
         status = {};
     }
+    page.view.gameScene = &room;
+    page.view.fogStatus.fill({"Not found.", StatusSeverity::warning});
+    FO4HDR_CHECK((page.RowIds("status") == Ids{"status-messages"}));
 }
 
 }  // namespace
