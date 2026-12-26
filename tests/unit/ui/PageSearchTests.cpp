@@ -85,6 +85,7 @@ void CheckModifiedOnly()
     colors.draft.temperature = 12.0;
     colors.draft.colorBoostPercent = 20.0;
     colors.draft.colorBalance[2].slope = 1.2;
+    Search(colors, "", true);
     FO4HDR_CHECK((LeftRows(colors) == Ids{"temperature", "color-boost"}) && FoundCount(colors.built) == 3);
     Search(colors, "boost", true);
     FO4HDR_CHECK((LeftRows(colors) == Ids{"color-boost"}));
@@ -93,6 +94,22 @@ void CheckModifiedOnly()
     perHue.draft.perHue.strengthPercent = 50.0;
     Search(perHue, "", true);
     FO4HDR_CHECK((LeftRows(perHue) == Ids{"per-hue-strength"}));
+}
+
+// A slider dragged through its default stays on the page until it is released.
+void CheckDraggedRow()
+{
+    TestPage colors(BuildColorsPage);
+    const auto& temperature = colors.Row("temperature");
+    colors.draft.temperature = 12.0;
+    Search(colors, "", true);
+    temperature.onEdit({0.0, true, false});
+    colors.draft.temperature = 0.0;
+    Search(colors, "", true);
+    FO4HDR_CHECK((LeftRows(colors) == Ids{"temperature"}));
+    temperature.onEdit({0.0, false, true});
+    Search(colors, "", true);
+    FO4HDR_CHECK(LeftRows(colors).empty());
 }
 
 // Where only the page's own name or summary has the text, all its rows are found; Modified only still counts.
@@ -104,6 +121,7 @@ void CheckNamedPage()
     Search(sky, "haze", true, kSky);
     FO4HDR_CHECK(FoundCount(sky.built) == 0);
     sky.draft.sky.fogPercent = 50.0;
+    Search(sky, "haze", true, kSky);
     FO4HDR_CHECK((LeftRows(sky) == Ids{"fog"}));
     TestPage colors(BuildColorsPage);
     Search(colors, "warmer", false, kColors);
@@ -146,6 +164,7 @@ void TestPageSearch()
     CheckFoundRows();
     CheckFoundTables();
     CheckModifiedOnly();
+    CheckDraggedRow();
     CheckNamedPage();
     CheckOtherRows();
     CheckFoundPagesText();

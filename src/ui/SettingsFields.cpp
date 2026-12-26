@@ -18,6 +18,7 @@ namespace fo4hdr {
 namespace {
 
 SettingsFrame g_frame;
+bool g_sliderHeld{};
 
 [[nodiscard]] bool HasText(const StatusMessage& message) noexcept
 {
@@ -282,13 +283,18 @@ void ResetCategory(std::span<const dmui::SettingGroup> groups)
 
 void PublishOnRelease(const dmui::SettingEditEvent& edit)
 {
+    g_sliderHeld = !edit.completed;
     if (edit.completed) RequestSettingsCommit();
 }
 
 void PublishWhileDragging(const dmui::SettingEditEvent& edit)
 {
+    g_sliderHeld = !edit.completed;
     if (edit.changed || edit.completed) RequestSettingsCommit();
 }
+
+bool SliderHeld() noexcept { return g_sliderHeld; }
+void EndSliderHold() noexcept { g_sliderHeld = false; }
 
 SettingsPageBuilder::SettingsPageBuilder(BuiltSettingsPage& built,
     const HdrSettings& defaults, bool sdr) :

@@ -66,10 +66,11 @@ constexpr auto kModifiedOnly = "Modified only";
 }
 
 // Whether the filter leaves a row of this group. A table's cells have their row's name only in their id.
-[[nodiscard]] bool Finds(const dmui::SettingFilter& filter, const dmui::SettingGroup& group,
+[[nodiscard]] bool Finds(const BuiltSettingsPage& built, const dmui::SettingGroup& group,
     const dmui::SettingDescriptor& setting, std::string_view label)
 {
-    if (filter.modifiedOnly && !SettingChanged(setting)) return false;
+    const auto& filter = built.page.filter;
+    if (filter.modifiedOnly && !std::ranges::contains(built.changedRows, setting.id)) return false;
     if (filter.search.empty()) return true;
     const std::array<std::string_view, 4> texts{setting.id, label, setting.description, group.label};
     return std::ranges::any_of(texts, [&](std::string_view text) { return HasText(text, filter.search); }) ||
@@ -77,12 +78,13 @@ constexpr auto kModifiedOnly = "Modified only";
 }
 
 [[nodiscard]] bool Finds(
-    const dmui::SettingFilter& filter, const dmui::SettingGroup& group, const declarative::EvaluatedRow& row)
+    const BuiltSettingsPage& built, const dmui::SettingGroup& group, const declarative::EvaluatedRow& row)
 {
+    const auto& filter = built.page.filter;
     // Problems stay whatever is asked for.
     if (!Filtering(filter) || group.id == "status") return true;
     if (const auto* const setting = std::get_if<declarative::EvaluatedSetting>(&row))
-        return Finds(filter, group, *setting->setting, setting->label);
+        return Finds(built, group, *setting->setting, setting->label);
     const auto* const action = std::get_if<declarative::EvaluatedAction>(&row);
     return action != nullptr && !filter.modifiedOnly &&
         (HasText(action->label, filter.search) || HasText(action->action->description, filter.search));
@@ -93,8 +95,17 @@ constexpr auto kModifiedOnly = "Modified only";
     const BuiltSettingsPage& built, const dmui::SettingGroup& group)
 {
     auto rows = declarative::MatchingRows(group, {});
-    std::erase_if(rows, [&](const auto& row) { return !Finds(built.page.filter, group, row); });
+    std::erase_if(rows, [&](const auto& row) { return !Finds(built, group, row); });
     return rows;
+}
+
+[[nodiscard]] std::vector<std::string> ChangedRows(const BuiltSettingsPage& built)
+{
+    std::vector<std::string> ids;
+    for (const auto& group : built.page.groups)
+        for (const auto& setting : group.settings)
+            if (SettingChanged(setting)) ids.push_back(setting.id);
+    return ids;
 }
 
 [[nodiscard]] std::size_t SettingCount(
@@ -131,6 +142,8 @@ void ApplyFilter(BuiltSettingsPage& built, const dmui::PageDescriptor& page, con
 {
     auto& applied = built.page.filter;
     applied = filter;
+    // A slider dragged through its default would otherwise vanish under the pointer.
+    if (filter.modifiedOnly && !SliderHeld()) built.changedRows = ChangedRows(built);
     if (filter.search.empty() || FoundCount(built) != 0) return;
     const std::array<const char*, 2> texts{page.displayName, page.summary};
     const bool named = std::ranges::any_of(
@@ -175,7 +188,7 @@ bool DrawSearch(dmui::Client& client, dmui::SettingFilter& filter, float width)
     if (!style) return false;
     const auto modified = ui::GetFrameHeight() + style->itemInnerSpacing.x + ui::CalcTextSize(kModifiedOnly).x;
     const auto em = ui::GetFontSize();
-    ui::SetNextItemWidth(std::clamp(width - modified - 2.0F * style->itemSpacing.x, 6.0F * em, 24.0F * em));
+    ui::SetNextItemWidth(std::clamp(width - modified - 2.0F * style->itemSpacing.x, 2.0F * em, 24.0F * em));
     if (!client.DrawSearchInput("##isotope.settings.search", "Search Isotope's settings...", filter.search))
         return false;
     ui::SameLine();

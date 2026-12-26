@@ -150,6 +150,8 @@ struct BuiltSettingsPage
     std::vector<GroupNotice> notices;
     // Rows of text, which a group's heading does not count.
     std::vector<std::string> notes;
+    // The rows that Modified only leaves.
+    std::vector<std::string> changedRows;
     std::function<bool()> resetEnabled;
     std::vector<std::string> joinedGroups;
     std::vector<SceneRow> sceneRows;
@@ -296,6 +298,10 @@ void ResetCategory(std::span<const dmui::SettingGroup> groups);
 void PublishOnRelease(const dmui::SettingEditEvent& edit);
 // Commits each change while a slider moves.
 void PublishWhileDragging(const dmui::SettingEditEvent& edit);
+// Whether a slider that has moved is still held. The host reports its release only while its row draws, so a page that
+// closes ends the hold too.
+[[nodiscard]] bool SliderHeld() noexcept;
+void EndSliderHold() noexcept;
 
 template <class Option>
 [[nodiscard]] std::string ChoiceKey(std::span<const ChoiceEntry<Option>> entries, Option value)

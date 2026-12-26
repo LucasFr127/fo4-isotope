@@ -650,6 +650,7 @@ void ObservePageActivity(const dmui::PageActivity& activity) noexcept
     g_state.menuActive = activity.kind != dmui::PageActivityKind::kDeactivated;
     if (!g_state.menuActive) g_state.filter = {};
     // No slider drag outlasts its page.
+    EndSliderHold();
     EndBasecurveCurveDrag();
 }
 

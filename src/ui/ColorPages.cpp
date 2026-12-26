@@ -497,11 +497,10 @@ void DrawRowName(const char* name, const double* hue) noexcept
 }
 
 template <class Row, std::size_t Rows, std::size_t Columns>
-[[nodiscard]] bool DrawTableRow(const SettingsTable<Row, Rows, Columns>& table, std::size_t index,
+void DrawTableRow(const SettingsTable<Row, Rows, Columns>& table, std::size_t index,
     Row& row, const Row& defaults) noexcept
 {
     namespace ui = dmui::ui;
-    bool changed{};
     ui::PushID(static_cast<std::int32_t>(index));
     ui::TableNextRow();
     (void)ui::TableNextColumn();
@@ -512,9 +511,12 @@ template <class Row, std::size_t Rows, std::size_t Columns>
         (void)ui::TableNextColumn();
         ui::SetNextItemWidth(-1.0F);
         const auto& range = column.range;
+        auto& value = row.*column.value;
         ui::PushID(column.suffix);
-        changed |= ui::DragScalar("##value", &(row.*column.value), column.dragSpeed,
+        const bool changed = ui::DragScalar("##value", &value, column.dragSpeed,
             &range.minimum, &range.maximum, range.format, ui::SliderFlags::kAlwaysClamp);
+        const bool released = ui::IsItemDeactivatedAfterEdit();
+        if (changed || released) PublishWhileDragging({value, changed, released});
         ui::PopID();
     }
     (void)ui::TableNextColumn();
@@ -522,15 +524,14 @@ template <class Row, std::size_t Rows, std::size_t Columns>
     if (DrawResetButton(ui::GetCursorScreenPos(), enabled, ResetTooltip("row", enabled).data()))
     {
         row = defaults;
-        changed = true;
+        RequestSettingsCommit();
     }
     ui::PopID();
-    return changed;
 }
 
-// The table's column headers and one row each; true when a row changed.
+// The table's column headers and one row each.
 template <class Row, std::size_t Rows, std::size_t Columns>
-[[nodiscard]] bool DrawTableRows(const SettingsTable<Row, Rows, Columns>& table,
+void DrawTableRows(const SettingsTable<Row, Rows, Columns>& table,
     std::array<Row, Rows>& rows, const std::array<Row, Rows>& defaults) noexcept
 {
     namespace ui = dmui::ui;
@@ -539,17 +540,14 @@ template <class Row, std::size_t Rows, std::size_t Columns>
     // Reset lines up with the Resets of the page's other rows.
     constexpr auto flags = ui::TableFlags::kRowBg | ui::TableFlags::kBordersInnerH |
         ui::TableFlags::kSizingStretchProp | ui::TableFlags::kPadOuterX;
-    if (!ui::BeginTable(table.tableId, static_cast<int>(Columns + 2), flags)) return false;
+    if (!ui::BeginTable(table.tableId, static_cast<int>(Columns + 2), flags)) return;
     ui::TableSetupColumn(table.rowHeader, TableColumnFlags::kWidthFixed, ui::GetFontSize() * 5.0F);
     for (const auto& column : table.columns)
         ui::TableSetupColumn(column.label, TableColumnFlags::kWidthStretch, 1.0F);
     ui::TableSetupColumn("##reset", TableColumnFlags::kWidthFixed, ResetButtonWidth());
     ui::TableHeadersRow();
-    bool changed{};
-    for (std::size_t index = 0; index < Rows; ++index)
-        changed |= DrawTableRow(table, index, rows[index], defaults[index]);
+    for (std::size_t index = 0; index < Rows; ++index) DrawTableRow(table, index, rows[index], defaults[index]);
     ui::EndTable();
-    return changed;
 }
 
 // Every row in one table, so the rows compare at a glance.
@@ -560,7 +558,7 @@ void DrawSettingsTable(const SettingsTable<Row, Rows, Columns>& table,
     (void)dmui::DrawStyledText(*CurrentSettingsFrame().client, table.note,
         {.tone = dmui::TextTone::kMuted, .wrapped = true});
     const dmui::DisabledScope off{!enabled};
-    if (DrawTableRows(table, table.rows(Draft()), defaults)) RequestSettingsCommit();
+    DrawTableRows(table, table.rows(Draft()), defaults);
 }
 
 // Starts the table's section, with a setting per cell; the table edits them while enabled.
