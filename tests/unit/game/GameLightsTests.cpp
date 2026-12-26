@@ -119,6 +119,32 @@ void CheckCharacterLightStrengths()
     FO4HDR_CHECK((game == std::array{0.02F, 0.0F}));
 }
 
+// The game may freeze the scene behind a book only while no setting needs it drawn, and then as the player had it.
+void CheckSceneFreeze()
+{
+    for (const bool players : {true, false})
+    {
+        SceneFreeze freeze;
+        bool game = players;
+        const auto frame = [&](bool behindMenus) { game = freeze.Change(game, behindMenus); };
+        frame(false);
+        FO4HDR_CHECK(game == players);
+        frame(true);
+        FO4HDR_CHECK(!game);
+        frame(true);
+        FO4HDR_CHECK(!game);
+        frame(false);
+        FO4HDR_CHECK(game == players);
+        // The console can switch it on at any time.
+        frame(true);
+        game = true;
+        frame(true);
+        FO4HDR_CHECK(!game);
+        frame(false);
+        FO4HDR_CHECK(game);
+    }
+}
+
 // Mist is lit and soft, and its texture has it in the name.
 void CheckMist()
 {
@@ -158,6 +184,7 @@ void RunGameLightsTests()
     CheckOddEffects();
     CheckChangedValue();
     CheckCharacterLightStrengths();
+    CheckSceneFreeze();
     CheckMist();
     CheckGodRays();
 }

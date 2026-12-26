@@ -211,6 +211,8 @@ struct GameLightGains
     // Times the opacity of mist, and the strength of the light shafts.
     float mist{1.0F};
     float godRays{1.0F};
+    // Whether the game has to draw the scene behind every menu, for the settings that read its surfaces.
+    bool behindMenus{};
 };
 // Published at the end of Present; any thread may read it.
 [[nodiscard]] GameLightGains ReadGameLightGains() noexcept;

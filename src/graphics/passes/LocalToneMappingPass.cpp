@@ -463,7 +463,7 @@ void PauseWhileLocked(Stages& stages) noexcept
         g_sceneLight.ranGeneration == g_evidence.resourceGeneration.load(std::memory_order_acquire);
 }
 
-// Menus have no surfaces, so only a gameplay picture without them is worth a note.
+// The main menu and loading screens have no surfaces, so only a gameplay picture without them is worth a note.
 void SetSceneLightStatus(bool found) noexcept
 {
     if (g_gameplayReadyApplied.load(std::memory_order_acquire))

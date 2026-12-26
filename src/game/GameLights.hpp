@@ -19,6 +19,9 @@ namespace fo4hdr::game {
 [[nodiscard]] bool InitializeCharacterLight(bool requested) noexcept;
 // Once a frame, from an engine pass on the thread that draws.
 void ApplyCharacterLight() noexcept;
+// As often. Behind a book or a lock the game draws the scene once and then only shows that picture, for which the
+// light settings have no surfaces. While one of them is on, it draws the scene there as behind its other menus.
+void DrawSceneBehindMenus() noexcept;
 
 namespace detail {
 
@@ -101,6 +104,19 @@ public:
 private:
     ChangedValue<float> rim_;
     ChangedValue<float> fill_;
+};
+
+// Whether the game may show a picture of the scene behind some menus instead of drawing it.
+class SceneFreeze
+{
+public:
+    [[nodiscard]] bool Change(bool current, bool behindMenus) noexcept
+    {
+        return allowed_.Next(current, [behindMenus](bool own) { return own && !behindMenus; });
+    }
+
+private:
+    ChangedValue<bool> allowed_;
 };
 
 }  // namespace detail

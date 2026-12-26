@@ -666,19 +666,40 @@ void CheckNotesInMenu()
 // Whether the settings reach the game, all of them together, or its own light, sky and fog stay.
 [[nodiscard]] bool GameTakesSettings(Device& device)
 {
+    g_activeSettings.autoWhiteBalancePercent = 20.0;
     g_activeSettings.lighting = {.lightEffectsPercent = 250.0, .rimLightPercent = 50.0, .fillLightPercent = 75.0};
     CommitCharacterLightLevelAtEndPresent(device.device.Get(), g_activeSettings);
     g_activeSettings.sky = {.brightnessEv = 1.0};
     g_activeSettings.fog = {.fogPercent = 50.0, .sunGlowPercent = 200.0, .mistPercent = 25.0, .godRaysPercent = 150.0};
     PublishGameLightGains(g_activeSettings);
     PublishSkyChanges(g_activeSettings);
-    const auto [effects, rim, fill, mist, godRays] = ReadGameLightGains();
+    const auto [effects, rim, fill, mist, godRays, behindMenus] = ReadGameLightGains();
     const std::array gains{effects, rim, fill, mist, godRays};
     const bool own = gains == std::array{1.0F, 1.0F, 0.0F, 1.0F, 1.0F};
     FO4HDR_WARP_CHECK(own || (gains == std::array{2.5F, 0.5F, 0.75F, 0.25F, 1.5F}));
+    FO4HDR_WARP_CHECK(behindMenus == !own);
     FO4HDR_WARP_CHECK(
         ReadSkyChanges() == (own ? SkyChanges{} : DeriveSkyChanges(g_activeSettings.sky, g_activeSettings.fog)));
     return !own;
+}
+
+// Each setting that reads the scene's surfaces has the game draw it behind every menu, unlike the page's others.
+void CheckSceneBehindMenus()
+{
+    const auto drawn = [](double autoWhiteBalance, const LightingSettings& lighting) {
+        HdrSettings settings;
+        settings.autoWhiteBalancePercent = autoWhiteBalance;
+        settings.lighting = lighting;
+        PublishGameLightGains(settings);
+        return ReadGameLightGains().behindMenus;
+    };
+    FO4HDR_WARP_CHECK(!drawn(0.0, {}));
+    FO4HDR_WARP_CHECK(drawn(20.0, {}));
+    FO4HDR_WARP_CHECK(drawn(0.0, {.lampBrightnessPercent = 200.0}));
+    FO4HDR_WARP_CHECK(drawn(0.0, {.lightContrastPercent = -25.0}));
+    FO4HDR_WARP_CHECK(drawn(0.0, {.highlightStrengthPercent = 50.0}));
+    FO4HDR_WARP_CHECK(!drawn(0.0, {.lightEffectsPercent = 250.0, .neonRoundnessPercent = 100.0,
+        .rimLightPercent = 50.0, .fillLightPercent = 75.0, .characterLightFades = true}));
 }
 
 // The game draws its own light, sky and fog with the active profile's settings only while FO4Isotope draws the picture.
@@ -696,6 +717,7 @@ void CheckGameLightGains(Device& device)
     PrepareObservedProductionBindings(device);
     g_presentation.colorDomainGeneration = g_evidence.resourceGeneration.load();
     FO4HDR_WARP_CHECK(GameTakesSettings(device));
+    CheckSceneBehindMenus();
     g_gameplayReadyApplied = false;
     FO4HDR_WARP_CHECK(!GameTakesSettings(device));
     g_gameplayReadyApplied = true;
@@ -707,6 +729,7 @@ void CheckGameLightGains(Device& device)
     CheckCharacterLightNote();
     CheckSkyNotes();
     CheckNotesInMenu();
+    g_activeSettings.autoWhiteBalancePercent = 0.0;
     g_activeSettings.lighting = {};
     g_activeSettings.sky = {};
     g_activeSettings.fog = {};

@@ -37,6 +37,7 @@ const ShaderState* g_state{};
 
 std::atomic<std::byte*> g_characterLightState{};
 fo4hdr::game::detail::CharacterLightStrengths g_strengths;
+fo4hdr::game::detail::SceneFreeze g_sceneFreeze;
 
 // Menus draw their items, and power armor its Pip-Boy, with the same shader over a finished picture.
 [[nodiscard]] bool DrawsWorld() noexcept
@@ -165,6 +166,16 @@ void ApplyCharacterLight() noexcept
     const std::atomic_ref enabled{*reinterpret_cast<bool*>(state + kCharacterLightEnabled)};
     SetCharacterLightState(enabled.load(std::memory_order_relaxed) ? CharacterLightState::drawn :
         CharacterLightState::switchedOff);
+}
+
+void DrawSceneBehindMenus() noexcept
+{
+    // On unless the player's INI file says otherwise. The game asks it anew in every frame behind such a menu.
+    static auto* const setting = RE::GetINISetting("bPauseMenuDrawOptimization:Display");
+    if (!setting) return;
+    const bool current = setting->GetBinary();
+    const bool allowed = g_sceneFreeze.Change(current, ReadGameLightGains().behindMenus);
+    if (allowed != current) setting->SetBinary(allowed);
 }
 
 }  // namespace fo4hdr::game
