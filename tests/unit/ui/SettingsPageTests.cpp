@@ -893,7 +893,7 @@ void TestToneMappingResetAll()
     FO4HDR_CHECK(!sdr.ResetAllEnabled());
 }
 
-// A folded group opens with the page when one of its settings is changed, shown or not, and an open one stays open.
+// A folded group opens with the page when one of its settings is changed, and an open one stays open.
 void TestChangedGroupsOpen()
 {
     TestPage colors(BuildColorsPage);
@@ -913,7 +913,11 @@ void TestChangedGroupsOpen()
     colors.draft.saturationPercent = 80.0;
     OpenChangedGroups(colors.built);
     FO4HDR_CHECK(folded().size() == 2);
+}
 
+// The same for a group whose rows are hidden, as flim's are while another tone mapper is selected.
+void TestHiddenChangedGroupsOpen()
+{
     TestPage flim(BuildGlobalToneMappingPage);
     flim.draft.toneMapperParameters.flim.printDensity = 45.0;
     FO4HDR_CHECK(flim.RowIds("flim-print").empty());
@@ -1184,6 +1188,7 @@ void TestSettingsPages()
     TestToneMappingResetAll();
     TestResetAllEnabled();
     TestChangedGroupsOpen();
+    TestHiddenChangedGroupsOpen();
     TestToneMappingResetAllOtherOperators();
     TestSigmoidResetAll();
     TestFlimResetAll();
