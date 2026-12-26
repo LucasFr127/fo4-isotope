@@ -171,6 +171,9 @@ target_end()
 target("fo4hdr-core")
     set_kind("static")
     set_default(true)
+    -- Optimized in Debug too, because the tests run this math millions of times. The
+    -- debug runtime still checks its containers and the heap.
+    set_optimize("fastest")
     add_files("src/tonemap/**.cpp")
     add_files("src/runtime/**.cpp")
     add_files(
@@ -238,15 +241,20 @@ target("FO4Isotope")
 target_end()
 
 if has_config("fo4hdr_build_tests") then
+    -- The CPU references both test programs compare against, optimized like the core.
+    target("fo4hdr-test-references")
+        set_kind("static")
+        set_optimize("fastest")
+        add_deps("fo4hdr-core")
+        add_files("tests/support/reference/**.cpp")
+    target_end()
+
     target("fo4hdr-tests")
         set_kind("binary")
         set_rundir("$(projectdir)")
         set_default(true)
-        add_deps("fo4hdr-core", "dearmoddingui-api")
+        add_deps("fo4hdr-core", "fo4hdr-test-references", "dearmoddingui-api")
         add_files("tests/unit/**.cpp")
-        add_files("tests/support/reference/OperatorLutTestSupport.cpp",
-            "tests/support/reference/Aces2LmtSourceOracle.cpp",
-            "tests/support/reference/PerHueSourceOracle.cpp")
         add_files("tests/shader/ShaderTestOptions.cpp")
         add_files("src/game/ImageSpaceState.cpp")
         add_syslinks("bcrypt", "d3d11", "user32")
@@ -267,11 +275,9 @@ if has_config("fo4hdr_build_tests") then
     target("fo4hdr-shader-tests")
         set_kind("binary")
         set_default(true)
-        add_deps("fo4hdr-core", "fo4hdr-shaders", "fo4hdr-renderer")
+        add_deps("fo4hdr-core", "fo4hdr-test-references", "fo4hdr-shaders", "fo4hdr-renderer")
         add_files("tests/shader/**.cpp")
-        add_files("tests/support/**.cpp")
-        remove_files("tests/support/reference/Aces2LmtSourceOracle.cpp",
-            "tests/support/reference/PerHueSourceOracle.cpp")
+        add_files("tests/support/d3d11/**.cpp")
         add_files("build/generated/FO4Isotope/TestShaders.generated.cpp", {always_added = true})
         add_files("src/graphics/d3d11/**.cpp")
         add_files("src/graphics/passes/AffineGradePass.cpp",
