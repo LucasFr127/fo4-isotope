@@ -225,12 +225,14 @@ struct TemporalUiSeedFixture : SharedPresentationContextFixture
         g_activeSettings.displayPeakNits = 1000;
         auto settings = g_replacements.configurationKey;
         settings.ditherTarget = static_cast<std::uint32_t>(DitherTarget::sharedUi);
+        settings.filmGrainOffset = kLiftingOffset;
         settings.filmGrainScale = lift;
         const auto plainEncoding = std::exchange(Encoding(), CreateConstantBuffer(gpu, settings));
         const auto plainProgram = std::exchange(temporal, CreatePixelShader(gpu, generated::kTemporalAa2Grain));
         g_replacements.temporalAa2Grain = temporal;
         FO4HDR_WARP_CHECK(FindReplacement(RenoDxShaderPass::taa2) == g_replacements.temporalAa2.Get());
         g_filmGrain.sheet = LiftingSheet(gpu);
+        g_filmGrain.offset = kLiftingOffset;
         g_filmGrain.scale = lift;
         FO4HDR_WARP_CHECK(FindReplacement(RenoDxShaderPass::taa2) == temporal.Get());
         FO4HDR_WARP_CHECK(FindReplacement(RenoDxShaderPass::taa) == g_replacements.temporalAa.Get());

@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
+#include <numbers>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -31,6 +32,14 @@ constexpr std::size_t kPicturePixels = std::size_t{kPictureWidth} * kPictureHeig
 constexpr std::array<std::uint32_t, 2> kOffset{201, 77};
 constexpr float kScale = 0.1F;
 constexpr float kPeakNits = 1000.0F;
+
+// How far FilmGrain.hlsli moves one copy of the noise tile, by the copy's column and row.
+[[nodiscard]] constexpr std::array<std::uint32_t, 2> CopyShift(std::uint32_t column, std::uint32_t row)
+{
+    auto mixed = column * 0x9E3779B1U + row * 0x85EBCA77U;
+    mixed = (mixed ^ (mixed >> 15U)) * 0xC2B2AE3DU;
+    return {mixed >> 24U, (mixed >> 16U) % 256U};
+}
 
 // A sheet in which neighboring texels and channels all differ, so reading a wrong one shows. Like
 // a film's, it has no strength at black and from entry 224 up.
@@ -59,16 +68,57 @@ struct TestSheet
         return (row * 256U + column) * 4U + channel;
     }
 
+    // The noise at a position of the moved picture: its copy's own, and over a copy's first 8
+    // pixels a mix with the copies before it.
+    [[nodiscard]] double Noise(std::uint32_t x, std::uint32_t y, std::size_t channel) const
+    {
+        const auto weights = [](std::uint32_t position) {
+            const auto angle = std::min((position % 256U + 0.5) / 8.0, 1.0) * std::numbers::pi / 2.0;
+            return std::array{std::sin(angle), std::cos(angle)};
+        };
+        const auto across = weights(x), down = weights(y);
+        double noise{};
+        for (std::uint32_t left = 0; left < 2U; ++left)
+            for (std::uint32_t up = 0; up < 2U; ++up)
+            {
+                const auto shift = CopyShift(x / 256U - left, y / 256U - up);
+                noise += across[left] * down[up] *
+                    (texels[At((y + shift[1]) % 256U, (x + shift[0]) % 256U, channel)] / 127.0);
+            }
+        return noise;
+    }
+
     // FilmGrain.hlsli's sum. Where the code lies on the line between two strengths, `nudge` picks
     // the lower or the upper one.
     [[nodiscard]] double Grained(double code, std::size_t pixel, std::size_t channel, double nudge) const
     {
-        const auto x = pixel % kPictureWidth + kOffset[0], y = pixel / kPictureWidth + kOffset[1];
+        const auto x = static_cast<std::uint32_t>(pixel % kPictureWidth) + kOffset[0];
+        const auto y = static_cast<std::uint32_t>(pixel / kPictureWidth) + kOffset[1];
         const auto entry = static_cast<std::size_t>(std::clamp(code + nudge, 0.0, 1.0) * 255.0 + 0.5);
-        const auto noise = texels[At(y % 256U, x % 256U, channel)] / 127.0;
-        return std::clamp(code + noise * (texels[At(256U, entry, channel)] / 127.0) * kScale, 0.0, 1.0);
+        return std::clamp(
+            code + Noise(x, y, channel) * (texels[At(256U, entry, channel)] / 127.0) * kScale, 0.0, 1.0);
     }
 };
+
+// Large grain would show a repeat where a copy is moved almost like the one beside or above it. Over
+// 32 x 18 copies, an 8K picture, one pair in a hundred may be.
+void CheckCopies()
+{
+    const auto alike = [](std::uint32_t one, std::uint32_t other) {
+        const auto apart = (one - other) % 256U;
+        return std::min(apart, 256U - apart) < 6U;
+    };
+    int close{}, pairs{};
+    for (std::uint32_t row = 1; row < 18U; ++row)
+        for (std::uint32_t column = 1; column < 32U; ++column)
+            for (const auto& before : {CopyShift(column - 1U, row), CopyShift(column, row - 1U)})
+            {
+                const auto shift = CopyShift(column, row);
+                close += alike(shift[0], before[0]) && alike(shift[1], before[1]) ? 1 : 0;
+                ++pairs;
+            }
+    FO4HDR_WARP_CHECK(close * 100 <= pairs);
+}
 
 struct GrainCase
 {
@@ -498,6 +548,7 @@ void CheckSdrFrames(Device& device)
     FO4HDR_WARP_CHECK(g_filmGrain.sheet && !g_filmGrain.source->displayPeakNits && fixture.Replaced());
     // A sheet that raises every code by the scale shows which constants and texture a draw read.
     g_filmGrain.sheet = LiftingSheet(*device.device.Get());
+    g_filmGrain.offset = kLiftingOffset;
     g_filmGrain.scale = 0.1F;
     FO4HDR_WARP_CHECK(PublishReplacementSettings(device.context.Get(), g_activeSettings, g_settingsGeneration));
     FO4HDR_WARP_CHECK(fixture.Replaced());
@@ -529,6 +580,7 @@ ComPtr<ID3D11ShaderResourceView> LiftingSheet(ID3D11Device& gpu)
 void VerifyFilmGrain(Device& device)
 {
     const TestSheet sheet(*device.device.Get());
+    CheckCopies();
     CheckHdrProgram(device, sheet);
     CheckSdrProgram(device, sheet);
     CheckUiSeed(device, sheet);
