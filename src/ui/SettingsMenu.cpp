@@ -502,10 +502,8 @@ void PreparePage(MenuPage& page)
     if (view.prepare) view.prepare();
     if (view.prepareView) view.prepareView(view);
     if (!page.searched) return;
-    // Who looks for "night" wants the switch, which all pages with scenes have.
-    const std::array<const char*, 3> texts{
-        page.descriptor.displayName, page.descriptor.summary, page.scenes ? kSceneNames : nullptr};
-    ApplyFilter(page.built, texts, g_state.filter);
+    ApplyFilter(page.built,
+        {page.descriptor.displayName, page.descriptor.summary, page.scenes ? kSceneNames : ""}, g_state.filter);
 }
 
 // Whether the header's filter can find something on another page. What a scene has changed is only on pages that have
@@ -534,8 +532,9 @@ void DrawFoundElsewhere(const MenuPage& current)
 {
     if (!current.searched || !Filtering(g_state.filter)) return;
     const auto found = FoundElsewhere(current);
-    const auto* const text = FoundPagesText(g_state.filter, FoundCount(current.built) != 0, !found.empty());
-    if (text == nullptr) return;
+    const auto text = FoundPagesText({FoundCount(current.built) != 0, !found.empty(), !g_state.filter.search.empty(),
+        EditsScene(current) ? SceneName(g_state.draft.scenes, g_state.scene) : std::string{}});
+    if (text.empty()) return;
     auto& client = Client();
     if (const auto pressed = DrawFoundPages(client, text, found)) (void)client.SelectPage(found[*pressed].handle);
 }

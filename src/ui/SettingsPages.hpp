@@ -139,13 +139,6 @@ struct SceneRow
     std::function<void(HdrSettings&)> limit{};
 };
 
-// A searched word, and whether the page's own name or summary has it.
-struct SearchTerm
-{
-    std::string text;
-    bool onPage{};
-};
-
 // One page as its builder made it: the part the host draws, how Revert restores
 // it, its groups' tables and notices, when its Reset all takes a press, by its rows
 // while empty, and the groups it draws as subsections on the previous group's panel.
@@ -159,7 +152,7 @@ struct BuiltSettingsPage
     std::vector<std::string> notes;
     // What the header's filter leaves: rows with this many of the searched words, and with Modified only the changed
     // ones among them.
-    std::vector<SearchTerm> searchTerms;
+    std::vector<std::string> searchTerms;
     std::size_t termsInRow{};
     std::vector<std::string> changedRows;
     std::function<bool()> resetEnabled;
