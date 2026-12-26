@@ -114,6 +114,8 @@ function Assert-Fo4HdrProductionSourceLicense {
     $snippets = [Collections.Generic.Stack[object]]::new()
     $fileExpressions = [Collections.Generic.List[string]]::new()
     foreach ($line in [regex]::Split($Text, '\r?\n')) {
+        # Outside a snippet only SPDX lines matter, and the film tables hold most of the audit's lines.
+        if ($snippets.Count -eq 0 -and -not $line.Contains('SPDX-', [StringComparison]::OrdinalIgnoreCase)) { continue }
         Add-Fo4HdrLicenseLine $RelativePath $line $snippets $fileExpressions
     }
     if ($snippets.Count -gt 0) { throw "Unclosed SPDX snippet: $RelativePath" }
