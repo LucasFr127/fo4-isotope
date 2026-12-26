@@ -36,6 +36,7 @@ struct GameSky
     // The game's own, and after an update what the renderer got.
     FogShape fog{};
     float sunGlowPower{8.0F};
+    float scale{2.0F};
     std::optional<float> ground{kSea};
     bool visible{true};
     bool lightsScene{true};
@@ -65,7 +66,7 @@ struct GameSky
         auto inSky = own;
         const auto places = PlacesOf(inSky);
         const SkyView view{.colors = colors, .clouds = clouds, .cloudOpacities = opacities, .fog = places,
-            .sunGlowPower = &sunGlowPower, .scale = 2.0F, .ground = ground, .eyeHeight = kSea + 100.0F,
+            .sunGlowPower = &sunGlowPower, .scale = scale, .ground = ground, .eyeHeight = kSea + 100.0F,
             .visible = visible, .lightsScene = lightsScene};
         int times{};
         changer.Change(view, changes, [&] {
@@ -448,6 +449,9 @@ void CheckGroundFogOverThinFog(const FogShape& own)
                 FO4HDR_CHECK(more < 0.25 && more > -0.42);
             }
     }
+    // As much ground fog as there is fog above has a layer already.
+    FO4HDR_CHECK(ChangeFog(own, FogChanges{.amount = 0.1F, .ground = 0.1F, .groundHeight = 2800.0F}, kSea).layerShare ==
+        1.0);
     const auto alone = Changed(own, {.amount = 0.0F, .ground = 1.0F, .groundHeight = 2800.0F});
     FO4HDR_CHECK(Hidden(alone, {70000.0, kSea}) > 0.3 && Hidden(alone, {70000.0, kSea + 4200.0}) < 1.0e-3);
 }
@@ -665,6 +669,16 @@ void CheckFogOnSky(const FogShape& weather)
             FO4HDR_CHECK(std::abs(light(partly) - 0.5 * (light(before) + light(after))) < 1.0e-5);
         }
     FO4HDR_CHECK(after.clouds == own.clouds && after.colors[14] == own.colors[14]);
+
+    // At a sky scale of 0 the game draws its sky as at 1.
+    std::array scaled{own, own};
+    for (std::size_t scale = 0; scale < scaled.size(); ++scale)
+    {
+        scaled[scale].scale = static_cast<float>(scale);
+        SkyColors changer;
+        scaled[scale].Update(changer, {.fog = {.amount = 4.0F, .onSky = 1.0F}});
+    }
+    FO4HDR_CHECK(scaled[0].colors == scaled[1].colors);
 }
 
 // A cloud layer that the game clears while the fog hides all of the sky stays gone when the setting goes back.
