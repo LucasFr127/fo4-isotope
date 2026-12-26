@@ -30,9 +30,6 @@ using fo4hdr::game::detail::FogShape;
 using UpdateSkyObject = void (*)(void* object, RE::Sky* sky, float seconds);
 
 constexpr std::size_t kUpdateSlot{2};
-// Among the sky's flags while the game fades from the sky it saved before a door moved the player. The time of the
-// fade cannot tell, since every change of rooms runs it too.
-constexpr std::uint32_t kFadesFromSavedSky{1U << 23U};
 static_assert(sizeof(RE::NiColor) == sizeof(Color));
 // CommonLib keeps a setting's value private.
 constexpr std::size_t kSettingValue{0x8};
@@ -72,7 +69,6 @@ template <class Value>
 // Where the game keeps its fog.
 [[nodiscard]] auto FogPlaces(RE::Sky& sky) noexcept
 {
-    static float none{};
     using enum RE::Sky::FogDistance;
     struct Place
     {
@@ -86,8 +82,19 @@ template <class Value>
         Place{&FogShape::middle, distance(kHeightMid)}, Place{&FogShape::halfRange, distance(kHeightRange)},
         Place{&FogShape::farMiddle, distance(kFarHeightMid)}, Place{&FogShape::farHalfRange, distance(kFarHeightRange)},
         Place{&FogShape::power, &sky.fogPower}, Place{&FogShape::limit, &sky.fogClamp},
-        Place{&FogShape::density, &sky.fogHighDensityScale},
-        Place{&FogShape::sunGlowPower, g_sunGlowPower ? g_sunGlowPower : &none}};
+        Place{&FogShape::density, &sky.fogHighDensityScale}};
+}
+
+[[nodiscard]] FogShape ReadFog(RE::Sky& sky) noexcept
+{
+    FogShape fog;
+    for (const auto& [number, stored] : FogPlaces(sky)) fog.*number = *stored;
+    return fog;
+}
+
+void WriteFog(RE::Sky& sky, const FogShape& fog) noexcept
+{
+    for (const auto& [number, stored] : FogPlaces(sky)) *stored = fog.*number;
 }
 
 // The level that ground fog counts from. The game finds a world's sea by the same rule.
@@ -112,35 +119,37 @@ template <class Value>
     return imageSpaces ? imageSpaces->currentEOFData.baseData.hdrData.skyScale : 1.0F;
 }
 
-void ChangeSky(RE::Sky& sky, const fo4hdr::SkyChanges& changes) noexcept
+// Has the game hand its sky to the renderer with the changes. The colors stay changed, since the clouds, the moon and
+// the water read theirs later. Nothing else reads the fog's numbers but the game's fade from one fog to another, which
+// has to find its own.
+void HandOver(void* atmosphere, RE::Sky& sky, float seconds, const fo4hdr::SkyChanges& changes) noexcept
 {
-    if (g_colors.Idle(changes)) return;
+    const auto next = g_next.load(std::memory_order_acquire);
+    if (g_colors.Idle(changes)) return next(atmosphere, &sky, seconds);
     auto* const colors = reinterpret_cast<Color*>(sky.skyColor);
     const bool lightsScene = LightsScene(sky);
-    const auto places = FogPlaces(sky);
-    FogShape fog;
-    for (const auto& [number, stored] : places) fog.*number = *stored;
+    const auto own = ReadFog(sky);
+    auto fog = own;
     g_colors.Change(
         {.colors = std::span<Color, fo4hdr::game::detail::kSkyColorCount>(colors, std::size(sky.skyColor)),
             .clouds = CloudTable<Color>(sky, g_profile->cloudColorsOffset),
             .cloudOpacities = CloudTable<float>(sky, g_profile->cloudColorsOffset + kCloudColorBytes), .fog = &fog,
-            .scale = SkyScale(), .ground = lightsScene ? Ground() : std::nullopt, .eyeHeight = EyeHeight(),
-            .visible = Visible(sky), .lightsScene = lightsScene,
-            .fogFades = lightsScene && (sky.flags.underlying() & kFadesFromSavedSky) != 0}, changes);
-    for (const auto& [number, stored] : places)
-        if (*stored != fog.*number) *stored = fog.*number;
+            .sunGlowPower = g_sunGlowPower, .scale = SkyScale(), .ground = lightsScene ? Ground() : std::nullopt,
+            .eyeHeight = EyeHeight(), .visible = Visible(sky), .lightsScene = lightsScene}, changes);
     g_applied = changes;
+    WriteFog(sky, fog);
+    next(atmosphere, &sky, seconds);
+    WriteFog(sky, own);
 }
 
-// The game has just worked out the sky's colors and fog, and nothing has read them yet. The clouds, the moon and
-// the water read theirs later.
+// The game has just worked out the sky's colors and fog, and nothing has read them yet.
 void UpdateAtmosphereHook(void* atmosphere, RE::Sky* sky, float seconds) noexcept
 {
     const auto next = g_next.load(std::memory_order_acquire);
     if (!next || next == &UpdateAtmosphereHook) return;
-    if (sky) ChangeSky(*sky, fo4hdr::ReadSkyChanges());
     g_updated.store(true, std::memory_order_relaxed);
-    next(atmosphere, sky, seconds);
+    if (!sky) return next(atmosphere, sky, seconds);
+    HandOver(atmosphere, *sky, seconds, fo4hdr::ReadSkyChanges());
 }
 
 // The number of one of the game's settings, or null where another lies, with its address in the startup log.
@@ -224,8 +233,7 @@ void RefreshPausedSky() noexcept
     auto* const sky = changes == g_applied ? nullptr : CurrentSky();
     if (!sky) return;
     const bool foggedSky = changes.fog.onSky > 0.0F || g_applied.fog.onSky > 0.0F;
-    ChangeSky(*sky, changes);
-    g_next.load(std::memory_order_acquire)(sky->atmosphere, sky, 0.0F);
+    HandOver(sky->atmosphere, *sky, 0.0F, changes);
     if (!Visible(*sky)) return;
     UpdateSkyObjects(*sky, {sky->clouds});
     // Without fog over them only the moon's dark side has changed, which follows when the game goes on, as does the

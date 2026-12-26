@@ -25,11 +25,12 @@ struct GameSky
     std::array<Color, kSkyColorCount> colors{};
     std::array<Color, 40> clouds{};
     std::array<float, 40> opacities{};
+    // The game's own, and after an update what the renderer gets. The game then has its own back.
     FogShape fog{};
+    float sunGlowPower{8.0F};
     std::optional<float> ground{kSea};
     bool visible{true};
     bool lightsScene{true};
-    bool fogFades{};
 
     GameSky() { Fill(0.2F); }
 
@@ -46,14 +47,14 @@ struct GameSky
         fill(colors, 0.01F);
         fill(clouds, 0.005F);
         opacities.fill(first);
-        fog = {500.0F, 250000.0F, first, 0.85F, 0.0F, 10000.0F, 0.0F, 10000.0F, 1.0F, 8.0F};
+        fog = {500.0F, 250000.0F, first, 0.85F, 0.0F, 10000.0F, 0.0F, 10000.0F, 1.0F};
     }
 
     void Update(SkyColors& changer, const SkyChanges& changes)
     {
         changer.Change({.colors = colors, .clouds = clouds, .cloudOpacities = opacities, .fog = &fog,
-            .scale = 2.0F, .ground = ground, .eyeHeight = kSea + 100.0F, .visible = visible,
-            .lightsScene = lightsScene, .fogFades = fogFades}, changes);
+            .sunGlowPower = &sunGlowPower, .scale = 2.0F, .ground = ground, .eyeHeight = kSea + 100.0F,
+            .visible = visible, .lightsScene = lightsScene}, changes);
     }
 
     bool operator==(const GameSky&) const = default;
@@ -171,7 +172,11 @@ void CheckNothingAddsUp()
     auto once = own;
     once.Update(changer, changes);
     auto sky = once;
-    for (int update = 0; update < 3; ++update) sky.Update(changer, changes);
+    for (int update = 0; update < 3; ++update)
+    {
+        sky.fog = own.fog;
+        sky.Update(changer, changes);
+    }
     FO4HDR_CHECK(sky == once);
     for (int update = 0; update < 3; ++update)
     {
@@ -180,19 +185,11 @@ void CheckNothingAddsUp()
     }
     FO4HDR_CHECK(sky == once);
 
-    // The game sets some of the fog's numbers and leaves the others.
-    sky.fog.end = own.fog.end;
-    sky.Update(changer, changes);
-    FO4HDR_CHECK(sky == once);
-    sky.fog.power = own.fog.power;
-    sky.fog.density = own.fog.density;
-    sky.Update(changer, changes);
-    FO4HDR_CHECK(sky == once);
-
     // New weather, while the settings stay, and then a slider moved in a paused game.
     own.Fill(0.3F);
     sky = own;
     sky.Update(changer, changes);
+    sky.fog = own.fog;
     sky.Update(changer, Brighter(4.0F));
     auto brighter = own;
     SkyColors fresh;
@@ -202,57 +199,45 @@ void CheckNothingAddsUp()
     FO4HDR_CHECK(sky == own);
 }
 
-// After it moves the player through some doors the game fades from the fog it saved to the one in the sky, which it
-// then does not work out anew.
-void CheckFogFade()
+// A fade between two fogs can pass through any numbers, also those that an earlier update handed over. Each update
+// takes them for the game's own and does the same as a first one.
+void CheckFadingFog()
 {
     auto changes = Brighter(2.0F);
     changes.fog.amount = 0.5F;
-    SkyColors changer;
-    GameSky sky;
-    sky.Update(changer, changes);
-    const auto changed = sky;
-    sky.fogFades = true;
-    changes.fog.amount = 4.0F;
     changes.fog.ground = 1.0F;
     changes.fog.groundHeight = 2800.0F;
+    changes.fog.sunGlow = 2.0F;
+    SkyColors changer;
+    GameSky sky;
     for (int update = 0; update < 3; ++update)
     {
-        sky.colors = GameSky{}.colors;
+        SkyColors fresh;
+        GameSky first;
+        first.fog = sky.fog;
+        first.Update(fresh, changes);
+        FO4HDR_CHECK(first.fog != sky.fog);
         sky.Update(changer, changes);
-        FO4HDR_CHECK(sky.fog == changed.fog && sky.colors == changed.colors);
+        FO4HDR_CHECK(sky == first);
     }
-    GameSky after;
-    after.Update(changer, changes);
-    FO4HDR_CHECK(after.fog.end < GameSky{}.fog.end && after.fog.power < GameSky{}.fog.power);
-
-    // Back at the defaults during the fade. The game works the fog out anew afterwards, but not how the sun glows in
-    // it.
-    changes.fog.sunGlow = 2.0F;
-    after.Update(changer, changes);
-    after.fogFades = true;
-    after.Update(changer, {});
-    const float glow = after.fog.sunGlowPower;
-    after = {};
-    after.fog.sunGlowPower = glow;
-    after.Update(changer, {});
-    FO4HDR_CHECK(after == GameSky{} && changer.Idle({}));
 }
 
-// The settings go back to their defaults in a room, where most of the sky is out of reach.
+// The settings go back to their defaults in a room, where most of the sky is out of reach. The sun's glow goes back
+// there, too, although a room shows none.
 void CheckResetInRoom()
 {
     auto changes = Brighter(2.0F);
-    changes.fog.amount = 0.5F;
     changes.fog.rooms = Gain(0.5F);
+    changes.fog.sunGlow = 2.0F;
     SkyColors changer;
     GameSky sky;
     sky.Update(changer, changes);
     GameSky room;
+    room.sunGlowPower = sky.sunGlowPower;
     room.visible = room.lightsScene = false;
     room.Update(changer, changes);
     room.Update(changer, {});
-    FO4HDR_CHECK(room.fog == GameSky{}.fog && room.colors == GameSky{}.colors);
+    FO4HDR_CHECK(room.colors == GameSky{}.colors && room.sunGlowPower == 8.0F);
     GameSky outdoors;
     outdoors.Update(changer, {});
     FO4HDR_CHECK(outdoors == GameSky{});
@@ -508,7 +493,6 @@ struct MixedLight
 {
     GameSky sky;
     sky.fog = fog;
-    sky.fog.sunGlowPower = 8.0F;
     sky.colors[1] = {0.3F, 0.4F, 0.5F};
     sky.colors[12] = {0.8F, 0.7F, 0.6F};
     sky.colors[17] = {0.2F, 0.15F, 0.35F};
@@ -667,7 +651,7 @@ void CheckClearedCloudsStayGone()
     const auto thick = [&](float share) {
         sky.Update(changer, {.fog = {.amount = 4.0F, .closeBy = 4.0F, .onSky = share}});
     };
-    sky.fog = {0.0F, 50000.0F, 0.1F, 1.0F, 0.0F, 10000.0F, 0.0F, 10000.0F, 1.0F, 8.0F};
+    sky.fog = {0.0F, 50000.0F, 0.1F, 1.0F, 0.0F, 10000.0F, 0.0F, 10000.0F, 1.0F};
     thick(1.0F);
     FO4HDR_CHECK(sky.opacities[3] < 1.0e-5F && sky.opacities[3] > 0.0F);
     sky.opacities[3] = 0.0F;
@@ -690,7 +674,8 @@ void CheckClearSky()
     }
 }
 
-// The exponent falls as the glow widens, so 0% leaves almost none of it.
+// The exponent falls as the glow widens, so 0% leaves almost none of it. The fog changes also in a game where the
+// setting was not found.
 void CheckSunGlow()
 {
     for (const auto& [glow, power] : {std::pair{2.0F, 4.0F}, {0.5F, 16.0F}, {1.0F, 8.0F}})
@@ -699,14 +684,16 @@ void CheckSunGlow()
         SkyColors changer;
         sky.Update(changer, {.fog = {.sunGlow = glow}});
         sky.Update(changer, {.fog = {.sunGlow = glow}});
-        FO4HDR_CHECK(sky.fog.sunGlowPower == power);
+        FO4HDR_CHECK(sky.sunGlowPower == power);
     }
     GameSky sky;
     SkyColors changer;
     sky.Update(changer, {.fog = {.sunGlow = 0.0F}});
-    FO4HDR_CHECK(std::isfinite(sky.fog.sunGlowPower) && std::pow(0.999, sky.fog.sunGlowPower) < 1.0e-6);
+    FO4HDR_CHECK(std::isfinite(sky.sunGlowPower) && std::pow(0.999, sky.sunGlowPower) < 1.0e-6);
     sky.Update(changer, {});
     FO4HDR_CHECK(sky == GameSky{});
+    changer.Change({.colors = sky.colors, .fog = &sky.fog}, {.fog = {.amount = 0.5F, .sunGlow = 2.0F}});
+    FO4HDR_CHECK(sky.fog.end > GameSky{}.fog.end && sky.sunGlowPower == 8.0F);
 }
 
 }  // namespace
@@ -717,7 +704,7 @@ void RunSkyColorsTests()
     CheckInteriors();
     CheckFogColor();
     CheckNothingAddsUp();
-    CheckFogFade();
+    CheckFadingFog();
     CheckResetInRoom();
     CheckDefaults();
     CheckChangedColors();

@@ -98,8 +98,6 @@ struct FogShape
     float farMiddle{};
     float farHalfRange{};
     float density{1.0F};
-    // Toward the sun it takes the color of its light by max(0, dot(view, sun)) ^ this.
-    float sunGlowPower{};
     bool operator==(const FogShape&) const = default;
 };
 
@@ -265,22 +263,20 @@ struct ChangedFog
 };
 
 // The fog with the settings' changes, over a ground if any may lie on it.
-[[nodiscard]] inline ChangedFog ChangeFog(const FogShape& game, FogChanges changes, std::optional<float> ground,
+[[nodiscard]] inline ChangedFog ChangeFog(const FogShape& own, FogChanges changes, std::optional<float> ground,
     const FarLight& light = {}) noexcept
 {
     // Less than this would push all of the fog out to its end within the last percent of the setting.
     changes.closeBy = (std::max)(changes.closeBy, 0.005F);
-    auto own = game;
-    own.sunGlowPower /= (std::max)(changes.sunGlow, 1.0e-4F);
     const auto above = ChangeFog(own, {changes.amount, static_cast<double>(changes.amount) * changes.closeBy});
     const bool added = ground && changes.ground > 0.0F;
-    if (!added || !HasCurve(own)) return {.own = game, .shape = above};
+    if (!added || !HasCurve(own)) return {.own = own, .shape = above};
 
     const auto layer = ThinOut(LowGroundFog(own, above, changes, *ground), own, above, light);
     // At once they would change the colors of the whole view with the first trace of ground fog.
     const double share =
         (std::min)(static_cast<double>(changes.ground) / (std::min)(changes.amount, 0.3F), 1.0);
-    return {game, TowardLayer(own, layer, share), layer, share};
+    return {own, TowardLayer(own, layer, share), layer, share};
 }
 
 // What the settings change in the game's sky, and what else of it that takes.
@@ -289,7 +285,10 @@ struct SkyView
     std::span<Color, kSkyColorCount> colors;
     std::span<Color> clouds;
     std::span<float> cloudOpacities;
+    // Every time the game's own. The colors may still be the ones stored last.
     FogShape* fog{};
+    // Toward the sun the fog takes the color of its light by max(0, dot(view, sun)) ^ this, a setting of the game.
+    float* sunGlowPower{};
     // The game brightens the sky by this, but not the fog.
     float scale{1.0F};
     // Outdoors only.
@@ -299,9 +298,6 @@ struct SkyView
     // through a window, have a color of their own for it.
     bool visible{};
     bool lightsScene{};
-    // Whether the game fades to the fog from what it saved before it moved the player. It reads the fog back from
-    // the sky for that, so a change would add up with every update.
-    bool fogFades{};
 };
 
 class SkyColors
@@ -313,17 +309,13 @@ public:
     void Change(const SkyView& sky, const SkyChanges& changes) noexcept
     {
         if (Idle(changes)) return;
-        // During that fade the fog does not get its own numbers back, and the game never sets the glow's again.
-        changed_ = changes != SkyChanges{} || (changed_ && sky.fogFades);
+        changed_ = changes != SkyChanges{};
+        ChangeSunGlow(sky, changes.fog.sunGlow);
         ChangeFogColors(sky, changes.fog, ChangeFogShape(sky, changes.fog));
         if (sky.visible) ChangeColors(sky, changes);
     }
 
 private:
-    // Each apart, since the game may set some of them and leave the others.
-    static constexpr std::array kChangedFog{&FogShape::end, &FogShape::power, &FogShape::middle, &FogShape::halfRange,
-        &FogShape::farMiddle, &FogShape::farHalfRange, &FogShape::density, &FogShape::sunGlowPower};
-
     // Two of the fog's colors, and the heights at which it has them.
     struct FogColors
     {
@@ -346,17 +338,19 @@ private:
     static constexpr DomePart kLowerSky{7, 1000.0F * kMeter, 140.0F * kMeter};
     static constexpr DomePart kUpperSky{0, 200.0F * kMeter, 200.0F * kMeter};
 
+    void ChangeSunGlow(const SkyView& sky, float glow) noexcept
+    {
+        if (!sky.sunGlowPower) return;
+        *sky.sunGlowPower = sunGlowPower_.Next(
+            *sky.sunGlowPower, [glow](float own) { return own / (std::max)(glow, 1.0e-4F); });
+    }
+
     ChangedFog ChangeFogShape(const SkyView& sky, const FogChanges& changes) noexcept
     {
-        auto own = *sky.fog;
-        if (sky.fogFades) return {.own = own, .shape = own};
-        for (std::size_t number = 0; number < kChangedFog.size(); ++number)
-            own.*kChangedFog[number] = fog_[number].Own(own.*kChangedFog[number]);
         const auto brightness = [&](std::size_t place) { return Brightness(colors_[place].Own(sky.colors[place])); };
         const auto changed =
-            ChangeFog(own, changes, sky.ground, {brightness(kFarColors.low), brightness(kFarColors.high)});
-        for (std::size_t number = 0; number < kChangedFog.size(); ++number)
-            sky.fog->*kChangedFog[number] = fog_[number].Store(changed.shape.*kChangedFog[number]);
+            ChangeFog(*sky.fog, changes, sky.ground, {brightness(kFarColors.low), brightness(kFarColors.high)});
+        *sky.fog = changed.shape;
         return changed;
     }
 
@@ -450,7 +444,7 @@ private:
     std::array<ChangedValue<Color>, kSkyColorCount> colors_;
     std::array<ChangedValue<Color>, kMaximumCloudLayers> clouds_;
     std::array<ChangedValue<float>, kMaximumCloudLayers> cloudOpacities_;
-    std::array<ChangedValue<float>, kChangedFog.size()> fog_;
+    ChangedValue<float> sunGlowPower_;
     bool changed_{};
 };
 
