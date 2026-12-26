@@ -906,8 +906,8 @@ void TestToneMappingResetAll()
 // The groups of the color pages all start open.
 void TestOpenColorPages()
 {
-    for (const auto build : {BuildLuminancePage, BuildColorsPage, BuildPerHuePage, BuildLightingPage, BuildSkyPage,
-             BuildEffectsPage})
+    for (const auto build : {BuildLuminancePage, BuildColorsPage, BuildPerHuePage, BuildLightingPage, BuildFogPage,
+             BuildSkyPage, BuildEffectsPage})
         FO4HDR_CHECK(FoldedGroups(TestPage(build)).empty());
 }
 
@@ -933,7 +933,8 @@ void TestResetAllEnabled()
 {
     for (const auto build : {BuildOutputPage, BuildPrecisionPage, BuildCompatibilityPage, BuildGlobalToneMappingPage,
              BuildColorProcessingPage, BuildLocalToneMappingPage, BuildLuminancePage, BuildColorsPage, BuildPerHuePage,
-             BuildLightingPage, BuildSkyPage, BuildEffectsPage, BuildGradePage, BuildWeatherResponsePage})
+             BuildLightingPage, BuildFogPage, BuildSkyPage, BuildEffectsPage, BuildGradePage,
+             BuildWeatherResponsePage})
         for (const bool sdr : {false, true}) FO4HDR_CHECK(!TestPage(build, sdr).ResetAllEnabled());
 
     TestPage colors(BuildColorsPage);

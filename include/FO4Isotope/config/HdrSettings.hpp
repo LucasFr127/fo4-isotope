@@ -6,6 +6,7 @@
 #include "FO4Isotope/config/ColorProcessingSettings.hpp"
 #include "FO4Isotope/config/DcfSettings.hpp"
 #include "FO4Isotope/config/FlimSettings.hpp"
+#include "FO4Isotope/config/FogSettings.hpp"
 #include "FO4Isotope/config/LightingSettings.hpp"
 #include "FO4Isotope/config/LocalToneMappingSettings.hpp"
 #include "FO4Isotope/config/SkySettings.hpp"
@@ -928,6 +929,7 @@ struct HdrSettings
     double spektrafilmGradeSharePercent{50.0};
     LocalToneMappingSettings localToneMapping{};
     LightingSettings lighting{};
+    FogSettings fog{};
     SkySettings sky{};
     // The Tone Mapper group's Color Processing, in each profile. Outside toneMapperParameters,
     // so changing it never rebuilds the tone mapper's table.
@@ -1079,7 +1081,8 @@ enum class HdrSettingsValidationError : std::uint8_t
     halationOutOfRange,
     filmGrainOutOfRange,
     lightingOutOfRange,
-    skyOutOfRange
+    skyOutOfRange,
+    fogOutOfRange
 };
 
 struct HdrSettingsMath

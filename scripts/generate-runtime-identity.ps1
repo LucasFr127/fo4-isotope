@@ -403,7 +403,7 @@ if ($null -ne $manifest.PSObject.Properties['skyUpdate']) {
     $skyLines = @(
         "inline constexpr SkyUpdateProfile kSkyUpdateProfile{",
         "    $($sky.target.addressLibraryId), {{ $($sky.target.expectedBytes -join ', ') }},",
-        "    $($sky.cloudColorsOffset), $($sky.cloudCountOffset)};"
+        "    $($sky.cloudColorsOffset), $($sky.cloudCountOffset), $($sky.sunGlowSettingId)};"
     )
     $skyProfile = '&kSkyUpdateProfile'
 }

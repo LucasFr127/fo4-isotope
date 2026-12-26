@@ -40,11 +40,6 @@ constexpr std::array kSkyControls{
         "Turns the sky and its clouds green or magenta. Positive values are more magenta."},
         &SkySettings::tint, kAdjustment}};
 
-constexpr SkyControl kFog{{"fog", "Fog",
-    "How much fog is in the air, also inside. 100% is the game's own, and 200% is twice as much. Low values can "
-    "show where the land ends."},
-    &SkySettings::fogPercent, {0.0, kMaximumFogPercent, "%.0f%%", 1.0, Publish::whileDragging}};
-
 constexpr std::array kWaterControls{
     SkyControl{{"water-brightness", "Water Brightness",
         "Brightness of the water's own color, which deep water shows most. +1 EV doubles it. What it mirrors stays."},
@@ -62,7 +57,7 @@ constexpr std::array kWaterControls{
     auto messages = ColorSettingsMessages();
     messages[1] = view.skyStatus;
     if (view.gameScene && view.gameScene->interior)
-        messages[2] = {"You are in an interior. Where no sky shows, only Fog works.", StatusSeverity::info};
+        messages[2] = {"You are in an interior. Where no sky shows, these settings do nothing.", StatusSeverity::info};
     return messages;
 }
 
@@ -74,9 +69,6 @@ void BuildSkyPage(SettingsPageBuilder& page)
     page.Group("sky", "Sky", "cloud");
     page.Note("sky-note", "The fog outdoors and the sky that water mirrors take on these colors too.");
     for (const auto& control : kSkyControls) AddSkyControl(page, control);
-    page.Group("fog", "Fog", "cloud-fog");
-    AddSkyControl(page, kFog);
-    page.AlsoCalled("fog", "haze, dehaze, mist");
     page.Group("water", "Water", "drop");
     for (const auto& control : kWaterControls) AddSkyControl(page, control);
 }

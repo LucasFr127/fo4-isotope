@@ -22,7 +22,7 @@ namespace {
 constexpr SceneSelection kNight{SceneLevel::night};
 constexpr SceneSelection kInterior{SceneLevel::interior};
 constexpr std::array kColorPages{
-    BuildLuminancePage, BuildColorsPage, BuildPerHuePage, BuildLightingPage, BuildSkyPage,
+    BuildLuminancePage, BuildColorsPage, BuildPerHuePage, BuildLightingPage, BuildFogPage, BuildSkyPage,
     BuildEffectsPage};
 
 [[nodiscard]] GameScene InstituteBioScience()
@@ -269,7 +269,7 @@ void CheckNightRows()
         held += greyed(night);
         FO4HDR_CHECK(night.holdsRows == (greyed(night) != 0) && greyed(interior) == 0);
     }
-    FO4HDR_CHECK(rows == 99 && held == 12);
+    FO4HDR_CHECK(rows == 110 && held == 12);
 }
 
 // Another value the row takes than the one it has.

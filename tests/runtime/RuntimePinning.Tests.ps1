@@ -242,6 +242,9 @@ try {
     Assert-ManifestProfileRejected $fixture 'skyUpdate' 'sky update clouds of another size' {
         param($profile) $profile.cloudColorsOffset = $profile.cloudColorsOffset + 12
     }
+    Assert-ManifestProfileRejected $fixture 'skyUpdate' 'sky update without the sun glow setting' {
+        param($profile) $profile.PSObject.Properties.Remove('sunGlowSettingId')
+    }
 
     Assert-ManifestProfileRejected $fixture 'experimentalScreenUiObserver' 'screen UI ABI changed' {
         param($profile) $profile.abi = 'void(UI*,uint32_t)'

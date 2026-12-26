@@ -51,20 +51,49 @@ fo4hdr::game::detail::CharacterLightStrengths g_strengths;
     return technique;
 }
 
+[[nodiscard]] bool IsMist(std::uint32_t technique, const Material& material) noexcept
+{
+    if (!fo4hdr::game::detail::MayBeMist(technique)) return false;
+    const auto* texture = material.sourceTexturePath.c_str();
+    return texture && fo4hdr::game::detail::NamesMist(texture);
+}
+
+// The two numbers of an effect that the settings change.
+struct EffectLook
+{
+    float colorScale;
+    float opacity;
+    bool operator==(const EffectLook&) const = default;
+};
+
+[[nodiscard]] EffectLook ChangeEffect(const EffectLook& own, std::uint32_t technique, const Material& material) noexcept
+{
+    const auto gains = fo4hdr::ReadGameLightGains();
+    const auto& color = material.baseColor;
+    auto look = own;
+    if (gains.effects != 1.0F && fo4hdr::game::detail::GivesLight(technique))
+        look.colorScale = fo4hdr::game::detail::LightEffectScale(
+            technique, {{color.r, color.g, color.b}, own.colorScale}, gains.effects);
+    if (gains.mist != 1.0F && IsMist(technique, material))
+        look.opacity = fo4hdr::game::detail::MistOpacity(own.opacity, gains.mist);
+    return look;
+}
+
 void SetupMaterialHook(RE::BSEffectShader* shader, const RE::BSShaderMaterial* material) noexcept
 {
     const auto next = g_next.load(std::memory_order_acquire);
     if (!next || next == &SetupMaterialHook) return;
-    const float gain = fo4hdr::ReadGameLightGains().effects;
-    const auto technique = gain == 1.0F ? 0U : Technique(shader);
-    if (!fo4hdr::game::detail::GivesLight(technique) || !DrawsWorld()) return next(shader, material);
+    const auto& effect = static_cast<const Material&>(*material);
+    const EffectLook own{effect.baseColorScale, effect.baseColor.a};
+    const auto look = ChangeEffect(own, Technique(shader), effect);
+    if (look == own || !DrawsWorld()) return next(shader, material);
 
     // Other threads may be reading the material, so the game gets a changed copy. It keeps no pointer to it.
     alignas(Material) std::array<std::byte, sizeof(Material)> bytes;
     std::memcpy(bytes.data(), material, bytes.size());
     auto& copy = *reinterpret_cast<Material*>(bytes.data());
-    copy.baseColorScale = fo4hdr::game::detail::LightEffectScale(technique,
-        {{copy.baseColor.r, copy.baseColor.g, copy.baseColor.b}, copy.baseColorScale}, gain);
+    copy.baseColorScale = look.colorScale;
+    copy.baseColor.a = look.opacity;
     next(shader, &copy);
 }
 

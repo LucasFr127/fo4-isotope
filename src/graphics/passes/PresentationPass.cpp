@@ -164,6 +164,7 @@ SettingsMenuView UiSettingsSnapshot() noexcept
     result.lightEffectsStatus = LightEffectsStatus();
     result.characterLightStatus = CharacterLightStatus();
     result.skyStatus = SkyStatus();
+    result.fogStatus = {FogStatus(), SunGlowStatus(), MistStatus(), GodRaysStatus()};
     result.gameScene = &ReadGameScene();
     result.gameSceneStatus = GameSceneStatus();
     result.armorEncodedStatus = g_armor.armorEncodedStatus;

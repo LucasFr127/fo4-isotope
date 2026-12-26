@@ -31,6 +31,7 @@ void RunHdrSettingsTests()
     TestLibreDtLabSettingsPages();
     TestLocalToneMappingPage();
     TestLightingPage();
+    TestFogPage();
     TestSkyPage();
     TestColorProcessingPage();
     TestSceneSwitch();

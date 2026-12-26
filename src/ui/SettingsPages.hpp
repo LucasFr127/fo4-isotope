@@ -68,8 +68,8 @@ void RequestSettingsCommit() noexcept;
 template <class Value>
 using SettingField = std::function<Value&(HdrSettings&)>;
 
-// Up to four page-specific messages; null entries draw nothing.
-using StatusList = std::array<StatusMessage, 4>;
+// Up to six page-specific messages; null entries draw nothing.
+using StatusList = std::array<StatusMessage, 6>;
 // The Status messages of every page whose settings act through FO4Isotope's tone map and LUT.
 [[nodiscard]] StatusList ColorSettingsMessages() noexcept;
 
@@ -467,6 +467,7 @@ void BuildLuminancePage(SettingsPageBuilder& page);
 void BuildColorsPage(SettingsPageBuilder& page);
 void BuildPerHuePage(SettingsPageBuilder& page);
 void BuildLightingPage(SettingsPageBuilder& page);
+void BuildFogPage(SettingsPageBuilder& page);
 void BuildSkyPage(SettingsPageBuilder& page);
 void BuildEffectsPage(SettingsPageBuilder& page);
 void BuildGradePage(SettingsPageBuilder& page);

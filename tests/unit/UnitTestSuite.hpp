@@ -97,6 +97,7 @@ void TestOutputPage();
 void TestLibreDtLabSettingsPages();
 void TestLocalToneMappingPage();
 void TestLightingPage();
+void TestFogPage();
 void TestSkyPage();
 void TestColorProcessingPage();
 void TestSceneSwitch();

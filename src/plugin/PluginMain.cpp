@@ -10,6 +10,7 @@
 #include "../game/GameStateObserver.hpp"
 #include "../game/ArmorUiObserver.hpp"
 #include "../game/GameLights.hpp"
+#include "../game/GodRays.hpp"
 #include "../game/NativeLutObserver.hpp"
 #include "../game/NativeUiResources.hpp"
 #include "../game/SceneObserver.hpp"
@@ -706,8 +707,12 @@ void InitializeObserverBoundaries(bool observerActive,
     (void)ReportBoundary("native FXAA pass", NativeImageSpacePassInstalled(NativeImageSpacePass::fxaa));
     (void)ReportBoundary("light effects",
         fo4hdr::game::InitializeLightEffects(LutObservationRequested(diagnosticsConfiguration)));
-    (void)ReportBoundary("sky colors",
+    const bool skyColors = ReportBoundary("sky colors",
         fo4hdr::game::InitializeSkyColors(LutObservationRequested(diagnosticsConfiguration)));
+    // The sky's update scales it.
+    (void)ReportBoundary("sun glow", fo4hdr::game::InitializeSunGlow(skyColors));
+    (void)ReportBoundary("god rays",
+        fo4hdr::game::InitializeGodRays(LutObservationRequested(diagnosticsConfiguration)));
     // The LUT pass scales it, once a frame.
     (void)ReportBoundary("character light", fo4hdr::game::InitializeCharacterLight(nativeLut));
     // The LUT pass reads it, once a frame.

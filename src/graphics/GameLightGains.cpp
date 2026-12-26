@@ -14,7 +14,10 @@ namespace {
 std::atomic<float> g_effectGain{1.0F};
 std::atomic<float> g_rimGain{1.0F};
 std::atomic<float> g_fillGain{};
+std::atomic<float> g_mistGain{1.0F};
+std::atomic<float> g_godRaysGain{1.0F};
 std::atomic<bool> g_effectsHooked{};
+std::atomic<bool> g_godRaysHooked{};
 std::atomic<CharacterLightState> g_characterLight{};
 
 [[nodiscard]] StatusMessage CharacterLightNote(CharacterLightState state, const LightingSettings& lighting) noexcept
@@ -31,12 +34,18 @@ std::atomic<CharacterLightState> g_characterLight{};
 GameLightGains ReadGameLightGains() noexcept
 {
     return {g_effectGain.load(std::memory_order_relaxed), g_rimGain.load(std::memory_order_relaxed),
-        g_fillGain.load(std::memory_order_relaxed)};
+        g_fillGain.load(std::memory_order_relaxed), g_mistGain.load(std::memory_order_relaxed),
+        g_godRaysGain.load(std::memory_order_relaxed)};
 }
 
 void SetLightEffectsHooked(bool hooked) noexcept
 {
     g_effectsHooked.store(hooked, std::memory_order_release);
+}
+
+void SetGodRaysHooked(bool hooked) noexcept
+{
+    g_godRaysHooked.store(hooked, std::memory_order_release);
 }
 
 void SetCharacterLightState(CharacterLightState state) noexcept
@@ -48,9 +57,12 @@ void PublishGameLightGains(const HdrSettings& active) noexcept
 {
     const auto lighting = SettingsShapePicture() ? active.lighting : LightingSettings{};
     const auto character = CharacterLightSettles(lighting) ? lighting : LightingSettings{};
+    const auto fog = SettingsShapePicture() ? active.fog : FogSettings{};
     g_effectGain.store(static_cast<float>(lighting.lightEffectsPercent / 100.0), std::memory_order_relaxed);
     g_rimGain.store(static_cast<float>(character.rimLightPercent / 100.0), std::memory_order_relaxed);
     g_fillGain.store(static_cast<float>(character.fillLightPercent / 100.0), std::memory_order_relaxed);
+    g_mistGain.store(static_cast<float>(fog.mistPercent / 100.0), std::memory_order_relaxed);
+    g_godRaysGain.store(static_cast<float>(fog.godRaysPercent / 100.0), std::memory_order_relaxed);
 }
 
 StatusMessage LightEffectsStatus() noexcept
@@ -63,6 +75,19 @@ StatusMessage LightEffectsStatus() noexcept
 StatusMessage CharacterLightStatus() noexcept
 {
     return CharacterLightNote(g_characterLight.load(std::memory_order_acquire), g_activeSettings.lighting);
+}
+
+StatusMessage MistStatus() noexcept
+{
+    const bool working = g_effectsHooked.load(std::memory_order_acquire) || g_activeSettings.fog.mistPercent == 100.0;
+    return working ? StatusMessage{} : kMistMissingStatus;
+}
+
+StatusMessage GodRaysStatus() noexcept
+{
+    const bool working =
+        g_godRaysHooked.load(std::memory_order_acquire) || g_activeSettings.fog.godRaysPercent == 100.0;
+    return working ? StatusMessage{} : kGodRaysMissingStatus;
 }
 
 }  // namespace fo4hdr

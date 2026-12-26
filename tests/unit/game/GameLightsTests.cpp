@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "../UnitTestSuite.hpp"
 #include "GameLights.hpp"
+#include "GodRays.hpp"
 #include "TestHarness.hpp"
 
 #include <array>
@@ -118,6 +119,32 @@ void CheckCharacterLightStrengths()
     FO4HDR_CHECK((game == std::array{0.02F, 0.0F}));
 }
 
+// Mist is lit and soft, and its texture has it in the name.
+void CheckMist()
+{
+    constexpr auto mist = kLitEffect | kSoftEffect | kTextured;
+    FO4HDR_CHECK(MayBeMist(mist) && MayBeMist(mist | kPaletteEffect) && MayBeMist(mist | kAdditiveEffect));
+    for (const auto technique : {kLitEffect, kSoftEffect, kAdditiveEffect | kSoftEffect, mist | kReflectingEffect, 0U})
+        FO4HDR_CHECK(!MayBeMist(technique));
+    for (const auto* texture : {"textures\\effects\\MistRolling01_d.dds", "mist", "Data/Textures/FXgroundMIST.dds"})
+        FO4HDR_CHECK(NamesMist(texture));
+    for (const auto* texture : {"textures\\effects\\smoke01.dds", "", "mis"}) FO4HDR_CHECK(!NamesMist(texture));
+    // Denser mist hides no more than everything, unless the game's own number asks for it.
+    FO4HDR_CHECK(MistOpacity(0.4F, 0.0F) == 0.0F && MistOpacity(0.4F, 2.0F) == 0.8F);
+    FO4HDR_CHECK(MistOpacity(0.8F, 2.0F) == 1.0F);
+    FO4HDR_CHECK(MistOpacity(1.5F, 2.0F) == 1.5F && MistOpacity(1.5F, 0.5F) == 0.75F);
+}
+
+// Only the strength of the game's description changes, and only in the copy.
+void CheckGodRays()
+{
+    GodRaysLook own{.first = {1.0F, 2.0F, 3.0F}, .strength = 4.0F};
+    own.rest.fill(5.0F);
+    const auto stronger = ChangeGodRays(&own, 2.5F);
+    FO4HDR_CHECK(stronger.first == own.first && stronger.strength == 10.0F && stronger.rest == own.rest);
+    FO4HDR_CHECK(own.strength == 4.0F);
+}
+
 }  // namespace
 
 void RunGameLightsTests()
@@ -127,6 +154,8 @@ void RunGameLightsTests()
     CheckOddEffects();
     CheckChangedValue();
     CheckCharacterLightStrengths();
+    CheckMist();
+    CheckGodRays();
 }
 
 }  // namespace fo4hdr::tests

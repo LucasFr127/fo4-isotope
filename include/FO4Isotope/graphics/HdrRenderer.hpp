@@ -200,7 +200,7 @@ private:
 // one, if no stock identity matches, takes that pass. Exit restores the previous pass.
 [[nodiscard]] NativeImageSpacePass EnterNativeImageSpacePass(NativeImageSpacePass pass) noexcept;
 void ExitNativeImageSpacePass(NativeImageSpacePass previous) noexcept;
-// How the game is to draw its own light; as it does by itself while FO4Isotope draws nothing.
+// How the game is to draw its own light, mist and light shafts; as it does by itself while FO4Isotope draws nothing.
 struct GameLightGains
 {
     // How many times brighter the effects that give light are, and the character light's rim.
@@ -208,11 +208,15 @@ struct GameLightGains
     float rim{1.0F};
     // The character light from the front, as a share of the game's own number for the rim.
     float fill{};
+    // Times the opacity of mist, and the strength of the light shafts.
+    float mist{1.0F};
+    float godRays{1.0F};
 };
 // Published at the end of Present; any thread may read it.
 [[nodiscard]] GameLightGains ReadGameLightGains() noexcept;
-// Whether the effect gain has its hook, for the menu.
+// Whether the gains of effects and mist have their hook, for the menu, and the light shafts theirs.
 void SetLightEffectsHooked(bool hooked) noexcept;
+void SetGodRaysHooked(bool hooked) noexcept;
 // Whether the game layer reaches the character light, and whether the game draws it, which the console's
 // `cl off` stops.
 enum class CharacterLightState : std::uint8_t
@@ -225,8 +229,9 @@ enum class CharacterLightState : std::uint8_t
 void SetCharacterLightState(CharacterLightState state) noexcept;
 // What the game's sky, fog and water get. Published at the end of Present; any thread may read it.
 [[nodiscard]] SkyChanges ReadSkyChanges() noexcept;
-// Whether the game layer reaches the sky, for the menu.
+// Whether the game layer reaches the sky, for the menu, and the setting that narrows the sun's glow in the fog.
 void SetSkyHooked(bool hooked) noexcept;
+void SetSunGlowFound(bool found) noexcept;
 // Where the player is, for the settings that scenes change, from one thread at a time.
 void PublishGameScene(GameScene scene) noexcept;
 // Whether the game layer can tell, for the menu.

@@ -286,6 +286,7 @@ enum class SettingField : std::size_t
     dcfLook,
     dcfNumber,
     lightingNumber,
+    fogNumber,
     skyNumber,
     characterLightFade,
     dcfPreserveColor,
@@ -336,6 +337,8 @@ struct SettingKey
     std::array<double, 2> range{};
     // A [Lighting] number.
     double LightingSettings::* lightingNumber{};
+    // A [Fog] number.
+    double FogSettings::* fogNumber{};
     // A [Sky] number.
     double SkySettings::* skyNumber{};
 };
@@ -809,14 +812,30 @@ constexpr SettingKey kSettingKeys[]{
     FO4HDR_LIGHTING_NUMBER("CharacterFillLight", fillLightPercent, 0.0, kMaximumFillLightPercent),
     {"Lighting", "CharacterLightFade", SettingField::characterLightFade, SettingProfile::shared},
 #undef FO4HDR_LIGHTING_NUMBER
+#define FO4HDR_FOG_NUMBER(name, member, minimum, maximum) \
+    {"Fog", name, SettingField::fogNumber, SettingProfile::shared, {}, {}, {}, {}, {}, {}, {}, {minimum, maximum}, {}, \
+        &FogSettings::member}
+    FO4HDR_FOG_NUMBER("Fog", fogPercent, 0.0, kMaximumFogPercent),
+    FO4HDR_FOG_NUMBER("NearFog", nearFogPercent, 0.0, kMaximumFogPercent),
+    FO4HDR_FOG_NUMBER("GroundFog", groundFogPercent, 0.0, kMaximumFogPercent),
+    FO4HDR_FOG_NUMBER("GroundFogHeight", groundFogHeightMeters, kMinimumGroundFogHeightMeters,
+        kMaximumGroundFogHeightMeters),
+    FO4HDR_FOG_NUMBER("FogOnSky", fogOnSkyPercent, 0.0, 100.0),
+    FO4HDR_FOG_NUMBER("FogBrightnessEV", brightnessEv, kMinimumSceneExposureEv, kMaximumSceneExposureEv),
+    FO4HDR_FOG_NUMBER("FogSaturation", saturationPercent, kMinimumSaturationPercent, kMaximumSaturationPercent),
+    FO4HDR_FOG_NUMBER("FogTemperature", temperature, kMinimumImageAdjustment, kMaximumImageAdjustment),
+    FO4HDR_FOG_NUMBER("FogTint", tint, kMinimumImageAdjustment, kMaximumImageAdjustment),
+    FO4HDR_FOG_NUMBER("SunGlow", sunGlowPercent, 0.0, kMaximumSunGlowPercent),
+    FO4HDR_FOG_NUMBER("Mist", mistPercent, 0.0, kMaximumMistPercent),
+    FO4HDR_FOG_NUMBER("GodRays", godRaysPercent, 0.0, kMaximumGodRaysPercent),
+#undef FO4HDR_FOG_NUMBER
 #define FO4HDR_SKY_NUMBER(name, member, minimum, maximum) \
     {"Sky", name, SettingField::skyNumber, SettingProfile::shared, {}, {}, {}, {}, {}, {}, {}, {minimum, maximum}, {}, \
-        &SkySettings::member}
+        {}, &SkySettings::member}
     FO4HDR_SKY_NUMBER("SkyBrightnessEV", brightnessEv, kMinimumSceneExposureEv, kMaximumSceneExposureEv),
     FO4HDR_SKY_NUMBER("SkySaturation", saturationPercent, kMinimumSaturationPercent, kMaximumSaturationPercent),
     FO4HDR_SKY_NUMBER("SkyTemperature", temperature, kMinimumImageAdjustment, kMaximumImageAdjustment),
     FO4HDR_SKY_NUMBER("SkyTint", tint, kMinimumImageAdjustment, kMaximumImageAdjustment),
-    FO4HDR_SKY_NUMBER("Fog", fogPercent, 0.0, kMaximumFogPercent),
     FO4HDR_SKY_NUMBER("WaterBrightnessEV", waterBrightnessEv, kMinimumSceneExposureEv, kMaximumSceneExposureEv),
     FO4HDR_SKY_NUMBER("WaterTemperature", waterTemperature, kMinimumImageAdjustment, kMaximumImageAdjustment),
     FO4HDR_SKY_NUMBER("WaterTint", waterTint, kMinimumImageAdjustment, kMaximumImageAdjustment),
@@ -916,6 +935,7 @@ constexpr std::array kSdrProfileSections{
     SdrProfileSection{"SdrImage", "Image"},
     SdrProfileSection{"SdrPerHue", "PerHue"},
     SdrProfileSection{"SdrLighting", "Lighting"},
+    SdrProfileSection{"SdrFog", "Fog"},
     SdrProfileSection{"SdrSky", "Sky"},
     SdrProfileSection{"SdrEffects", "Effects"},
     SdrProfileSection{"SdrWeatherLutResponse", "WeatherLutResponse"}};
@@ -1627,6 +1647,7 @@ bool* BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
 [[nodiscard]] double* MemberNumber(HdrSettings& profile, const SettingKey& key) noexcept
 {
     if (key.field == SettingField::lightingNumber) return &(profile.lighting.*key.lightingNumber);
+    if (key.field == SettingField::fogNumber) return &(profile.fog.*key.fogNumber);
     return key.field == SettingField::skyNumber ? &(profile.sky.*key.skyNumber) : nullptr;
 }
 
@@ -1902,7 +1923,7 @@ template <typename Stock, std::size_t Count>
 [[nodiscard]] constexpr bool InScenes(const SettingKey& key) noexcept
 {
     using enum SettingField;
-    constexpr std::array<std::string_view, 5> sections{"Image", "PerHue", "Lighting", "Sky", "Effects"};
+    constexpr std::array<std::string_view, 6> sections{"Image", "PerHue", "Lighting", "Fog", "Sky", "Effects"};
     constexpr std::array grading{colorGradingMethod, colorGradingCurve, vanillaColorGradingLuminance,
         vanillaColorGradingColor, fallbackGradeLuminance, fallbackGradeColor};
     return std::ranges::contains(sections, key.section) && !std::ranges::contains(grading, key.field);

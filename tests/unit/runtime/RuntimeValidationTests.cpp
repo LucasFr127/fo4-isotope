@@ -57,13 +57,15 @@ void CheckEffectMaterial(const RuntimeProfile& profile)
     FO4HDR_CHECK(effect->techniqueOffset == (profile.key == "1.10.163" ? 0x118U : 0x190U));
 }
 
-// Every version keeps its clouds' 32 colors and opacities in one place and has their count behind them.
+// Every version keeps its clouds' 32 colors and opacities in one place and has their count behind them. The setting for
+// the sun's glow has one ID in all of them.
 void CheckSkyUpdate(const RuntimeProfile& profile)
 {
     const auto* sky = profile.skyUpdate;
     FO4HDR_CHECK(sky != nullptr && sky->targetId != 0);
     if (sky == nullptr) return;
     FO4HDR_CHECK(sky->cloudColorsOffset == 0x310U && sky->cloudCountOffset == 0x510U);
+    FO4HDR_CHECK(sky->sunGlowSettingId == 1122535U);
 }
 
 // The newer versions share the composites with fog, and the original has others of its own.

@@ -23,7 +23,6 @@ struct SkyRow
 constexpr std::array kSkyRows{SkyRow{"sky-brightness", &SkySettings::brightnessEv, 4.0},
     SkyRow{"sky-saturation", &SkySettings::saturationPercent, 200.0},
     SkyRow{"sky-temperature", &SkySettings::temperature, 100.0}, SkyRow{"sky-tint", &SkySettings::tint, 100.0},
-    SkyRow{"fog", &SkySettings::fogPercent, 400.0},
     SkyRow{"water-brightness", &SkySettings::waterBrightnessEv, 4.0},
     SkyRow{"water-temperature", &SkySettings::waterTemperature, 100.0},
     SkyRow{"water-tint", &SkySettings::waterTint, 100.0}};
@@ -53,12 +52,11 @@ void TestSkyPage()
     for (const bool sdr : {false, true})
     {
         TestPage page(BuildSkyPage, sdr);
-        FO4HDR_CHECK((page.GroupIds() == Ids{"sky", "fog", "water"}));
+        FO4HDR_CHECK((page.GroupIds() == Ids{"sky", "water"}));
         FO4HDR_CHECK((page.RowIds("sky") ==
             Ids{"sky-note", "sky-brightness", "sky-saturation", "sky-temperature", "sky-tint"}));
         // The heading counts settings, not the note.
         FO4HDR_CHECK(page.LineCount("sky") == 4);
-        FO4HDR_CHECK((page.RowIds("fog") == Ids{"fog"}));
         FO4HDR_CHECK((page.RowIds("water") == Ids{"water-brightness", "water-temperature", "water-tint"}));
         for (const auto& row : kSkyRows)
         {

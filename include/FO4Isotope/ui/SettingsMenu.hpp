@@ -131,6 +131,8 @@ struct SettingsMenuView
     StatusMessage characterLightStatus{};
     // And for the Sky & Water page.
     StatusMessage skyStatus{};
+    // The same for the Fog page's parts: the fog, the sun's glow in it, mist and god rays.
+    std::array<StatusMessage, 4> fogStatus{};
     // Where the player is, on Present's thread, and why Isotope cannot tell; no text while it can.
     const GameScene* gameScene{};
     StatusMessage gameSceneStatus{};

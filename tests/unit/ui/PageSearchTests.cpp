@@ -12,12 +12,14 @@
 #include <cstddef>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace fo4hdr::tests {
 namespace {
 
 constexpr PageTexts kColors{"Colors", "White balance (warmer or cooler) and more.", kSceneNames};
-constexpr PageTexts kSky{"Sky & Water", "The sky's color, fog or haze, and water.", kSceneNames};
+constexpr PageTexts kSky{"Sky & Water", "The sky's color and the water.", kSceneNames};
+constexpr PageTexts kFog{"Fog", "The game's fog or haze, and its color.", kSceneNames};
 constexpr PageTexts kLighting{"Lighting", "Lamps, neon and light contrast."};
 constexpr PageTexts kLocal{"Local Tone Mapping", "Dynamic range compression per area of the scene."};
 
@@ -163,16 +165,17 @@ void CheckPageNames()
 // setting into a named one.
 void CheckNamedPage()
 {
+    TestPage fog(BuildFogPage);
+    Search(fog, "haze", false, kFog);
+    FO4HDR_CHECK(FoundCount(fog.built) == 12);
+    Search(fog, "haze", true, kFog);
+    FO4HDR_CHECK(FoundCount(fog.built) == 0);
+    fog.draft.fog.fogPercent = 50.0;
+    Search(fog, "haze", true, kFog);
+    FO4HDR_CHECK((LeftRows(fog) == Ids{"fog"}));
     TestPage sky(BuildSkyPage);
-    Search(sky, "haze", false, kSky);
-    FO4HDR_CHECK(FoundCount(sky.built) == 8);
-    Search(sky, "haze", true, kSky);
-    FO4HDR_CHECK(FoundCount(sky.built) == 0);
-    sky.draft.sky.fogPercent = 50.0;
-    Search(sky, "haze", true, kSky);
-    FO4HDR_CHECK((LeftRows(sky) == Ids{"fog"}));
-    Search(sky, "night fog", false, kSky);
-    FO4HDR_CHECK((LeftRows(sky) == Ids{"fog"}));
+    Search(sky, "night water", false, kSky);
+    FO4HDR_CHECK((LeftRows(sky) == Ids{"water-brightness", "water-temperature", "water-tint"}));
     Search(sky, "color temperature", false, kSky);
     FO4HDR_CHECK((LeftRows(sky) == Ids{"sky-temperature", "water-temperature"}));
     TestPage colors(BuildColorsPage);
@@ -224,11 +227,12 @@ void CheckOtherNames()
     }
     Search(effects, "glare");
     FO4HDR_CHECK((LeftRows(effects) == Ids{"bloom", "soft-glow"}));
-    TestPage sky(BuildSkyPage);
-    for (const auto* text : {"haze", "dehaze"})
+    TestPage fog(BuildFogPage);
+    for (const auto& [text, row] : {std::pair{"haze", "fog"}, {"dehaze", "fog"}, {"volumetric", "god-rays"},
+             {"light shafts", "god-rays"}, {"sunbeams", "god-rays"}})
     {
-        Search(sky, text);
-        FO4HDR_CHECK((LeftRows(sky) == Ids{"fog"}));
+        Search(fog, text);
+        FO4HDR_CHECK((LeftRows(fog) == Ids{row}));
     }
 
     TestPage toneMapping(BuildGlobalToneMappingPage);
@@ -247,7 +251,6 @@ void CheckOtherRows()
 {
     TestPage sky(BuildSkyPage);
     sky.view.skyStatus = {"Not hooked.", StatusSeverity::warning};
-    sky.draft.sky.fogPercent = 50.0;
     Search(sky, "mirrors");
     FO4HDR_CHECK(FoundCount(sky.built) == 1 && sky.HostRowIds("water") == Ids{"water-brightness"});
     Search(sky, "no such setting");

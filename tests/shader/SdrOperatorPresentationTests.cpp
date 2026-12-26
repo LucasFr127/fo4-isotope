@@ -593,55 +593,98 @@ void CheckCharacterLightNote()
     }
 }
 
-// The game draws its own light and sky with the active profile's settings only while FO4Isotope draws the picture.
+// The menu says when the game layer has not found what a setting changes, once the setting is used.
+void CheckEffectNotes()
+{
+    FO4HDR_WARP_CHECK(LightEffectsStatus().text == kLightEffectsMissingStatus.text);
+    FO4HDR_WARP_CHECK(MistStatus().text == kMistMissingStatus.text);
+    FO4HDR_WARP_CHECK(GodRaysStatus().text == kGodRaysMissingStatus.text);
+    const auto silent = [] {
+        FO4HDR_WARP_CHECK(LightEffectsStatus().text == nullptr);
+        FO4HDR_WARP_CHECK(MistStatus().text == nullptr);
+        FO4HDR_WARP_CHECK(GodRaysStatus().text == nullptr);
+    };
+    SetLightEffectsHooked(true);
+    SetGodRaysHooked(true);
+    silent();
+    SetLightEffectsHooked(false);
+    SetGodRaysHooked(false);
+    const auto used = g_activeSettings;
+    g_activeSettings.lighting = {};
+    g_activeSettings.fog = {};
+    silent();
+    g_activeSettings = used;
+}
+
+void CheckSkyNotes()
+{
+    FO4HDR_WARP_CHECK(SkyStatus().text == kSkyMissingStatus.text);
+    FO4HDR_WARP_CHECK(FogStatus().text == kFogMissingStatus.text);
+    // Without the sky's hook that message stands for the glow, too.
+    FO4HDR_WARP_CHECK(SunGlowStatus().text == nullptr);
+    SetSkyHooked(true);
+    FO4HDR_WARP_CHECK(SkyStatus().text == nullptr);
+    FO4HDR_WARP_CHECK(FogStatus().text == nullptr);
+    FO4HDR_WARP_CHECK(SunGlowStatus().text == kSunGlowMissingStatus.text);
+    SetSunGlowFound(true);
+    FO4HDR_WARP_CHECK(SunGlowStatus().text == nullptr);
+    SetSunGlowFound(false);
+    SetSkyHooked(false);
+    // Mist and God Rays act elsewhere.
+    const auto used = g_activeSettings;
+    g_activeSettings.sky = {};
+    g_activeSettings.fog = {.mistPercent = 25.0, .godRaysPercent = 150.0};
+    FO4HDR_WARP_CHECK(SkyStatus().text == nullptr);
+    FO4HDR_WARP_CHECK(FogStatus().text == nullptr);
+    g_activeSettings = used;
+}
+
+// Whether the settings reach the game, all of them together, or its own light, sky and fog stay.
+[[nodiscard]] bool GameTakesSettings(Device& device)
+{
+    g_activeSettings.lighting = {.lightEffectsPercent = 250.0, .rimLightPercent = 50.0, .fillLightPercent = 75.0};
+    CommitCharacterLightLevelAtEndPresent(device.device.Get(), g_activeSettings);
+    g_activeSettings.sky = {.brightnessEv = 1.0};
+    g_activeSettings.fog = {.fogPercent = 50.0, .sunGlowPercent = 200.0, .mistPercent = 25.0, .godRaysPercent = 150.0};
+    PublishGameLightGains(g_activeSettings);
+    PublishSkyChanges(g_activeSettings);
+    const auto [effects, rim, fill, mist, godRays] = ReadGameLightGains();
+    const std::array gains{effects, rim, fill, mist, godRays};
+    const bool own = gains == std::array{1.0F, 1.0F, 0.0F, 1.0F, 1.0F};
+    FO4HDR_WARP_CHECK(own || (gains == std::array{2.5F, 0.5F, 0.75F, 0.25F, 1.5F}));
+    FO4HDR_WARP_CHECK(
+        ReadSkyChanges() == (own ? SkyChanges{} : DeriveSkyChanges(g_activeSettings.sky, g_activeSettings.fog)));
+    return !own;
+}
+
+// The game draws its own light, sky and fog with the active profile's settings only while FO4Isotope draws the picture.
 void CheckGameLightGains(Device& device)
 {
     const SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::native);
-    // The settings reach the game together, or its own light stays.
-    const auto published = [&] {
-        g_activeSettings.lighting = {.lightEffectsPercent = 250.0, .rimLightPercent = 50.0, .fillLightPercent = 75.0};
-        CommitCharacterLightLevelAtEndPresent(device.device.Get(), g_activeSettings);
-        g_activeSettings.sky = {.brightnessEv = 1.0, .fogPercent = 50.0};
-        PublishGameLightGains(g_activeSettings);
-        PublishSkyChanges(g_activeSettings);
-        const auto [effects, rim, fill] = ReadGameLightGains();
-        const bool own = effects == 1.0F && rim == 1.0F && fill == 0.0F;
-        FO4HDR_WARP_CHECK(own || (effects == 2.5F && rim == 0.5F && fill == 0.75F));
-        FO4HDR_WARP_CHECK(ReadSkyChanges() == (own ? SkyChanges{} : DeriveSkyChanges(g_activeSettings.sky)));
-        return !own;
-    };
-    FO4HDR_WARP_CHECK(!published());
+    FO4HDR_WARP_CHECK(!GameTakesSettings(device));
     FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
-    FO4HDR_WARP_CHECK(published());
+    FO4HDR_WARP_CHECK(GameTakesSettings(device));
     DisableSdrSubstitution();
-    FO4HDR_WARP_CHECK(!published());
+    FO4HDR_WARP_CHECK(!GameTakesSettings(device));
     SetSdrModeActive(false);
     // HDR without its resources, as after a failed attempt.
-    FO4HDR_WARP_CHECK(!published());
+    FO4HDR_WARP_CHECK(!GameTakesSettings(device));
     PrepareObservedProductionBindings(device);
     g_presentation.colorDomainGeneration = g_evidence.resourceGeneration.load();
-    FO4HDR_WARP_CHECK(published());
+    FO4HDR_WARP_CHECK(GameTakesSettings(device));
     g_gameplayReadyApplied = false;
-    FO4HDR_WARP_CHECK(!published());
+    FO4HDR_WARP_CHECK(!GameTakesSettings(device));
     g_gameplayReadyApplied = true;
     g_hostedHdrActive = true;
-    FO4HDR_WARP_CHECK(!published());
+    FO4HDR_WARP_CHECK(!GameTakesSettings(device));
     g_hostedHdrActive = false;
 
-    // The menu says when the game layer has not found what a setting changes, once the setting is used.
-    FO4HDR_WARP_CHECK(LightEffectsStatus().text == kLightEffectsMissingStatus.text);
+    CheckEffectNotes();
     CheckCharacterLightNote();
-    SetLightEffectsHooked(true);
-    FO4HDR_WARP_CHECK(LightEffectsStatus().text == nullptr);
-    SetLightEffectsHooked(false);
+    CheckSkyNotes();
     g_activeSettings.lighting = {};
-    FO4HDR_WARP_CHECK(LightEffectsStatus().text == nullptr);
-    FO4HDR_WARP_CHECK(SkyStatus().text == kSkyMissingStatus.text);
-    SetSkyHooked(true);
-    FO4HDR_WARP_CHECK(SkyStatus().text == nullptr);
-    SetSkyHooked(false);
     g_activeSettings.sky = {};
-    FO4HDR_WARP_CHECK(SkyStatus().text == nullptr);
+    g_activeSettings.fog = {};
     ResetCharacterLightLevel();
     PublishGameLightGains(g_activeSettings);
     PublishSkyChanges(g_activeSettings);

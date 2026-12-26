@@ -52,6 +52,7 @@ struct SkyUpdateProfile
     std::array<std::uint8_t, 24> targetBytes{};
     std::size_t cloudColorsOffset{};
     std::size_t cloudCountOffset{};
+    std::uint64_t sunGlowSettingId{};
 };
 
 struct RuntimeProfile

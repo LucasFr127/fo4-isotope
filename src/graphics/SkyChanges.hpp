@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
-// The Sky & Water settings on their way to the game's own sky, as the game layer reads them.
+// The settings of the sky, the fog and the water on their way to the game's own sky, as the game layer reads them.
 #pragma once
 
 #include "FO4Isotope/config/HdrSettings.hpp"
@@ -11,9 +11,18 @@ inline constexpr StatusMessage kSkyMissingStatus{
     "Isotope could not hook the game's sky, so the settings on this page do nothing. The log says why.",
     StatusSeverity::warning};
 
+inline constexpr StatusMessage kFogMissingStatus{
+    "Isotope could not hook the game's sky, so only Mist and God Rays work on this page. The log says why.",
+    StatusSeverity::warning};
+inline constexpr StatusMessage kSunGlowMissingStatus{
+    "Isotope could not find the game's setting for it, so Sun Glow does nothing. The log says why.",
+    StatusSeverity::warning};
+
 // At the end of Present: the settings while they shape the picture, the game's own colors otherwise.
 void PublishSkyChanges(const HdrSettings& active) noexcept;
 // No text while the settings work or are at their defaults.
 [[nodiscard]] StatusMessage SkyStatus() noexcept;
+[[nodiscard]] StatusMessage FogStatus() noexcept;
+[[nodiscard]] StatusMessage SunGlowStatus() noexcept;
 
 }  // namespace fo4hdr

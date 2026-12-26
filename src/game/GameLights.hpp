@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
-// The two light settings the game's own drawing applies.
+// The light settings that the game's own drawing applies, and Mist, whose sheets it draws with the same
+// shader as its lights.
 #pragma once
 
 #include "ChangedValue.hpp"
@@ -8,10 +9,11 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <string_view>
 
 namespace fo4hdr::game {
 
-// Takes the effect shader's SetupMaterial slot, where Light Effects Brightness acts.
+// Takes the effect shader's SetupMaterial slot, where Light Effects Brightness and Mist act.
 [[nodiscard]] bool InitializeLightEffects(bool requested) noexcept;
 // Finds the light the game puts on actors, whose strengths Rim Light and Fill Light change.
 [[nodiscard]] bool InitializeCharacterLight(bool requested) noexcept;
@@ -23,6 +25,7 @@ namespace detail {
 // Technique bits of the game's effect shader.
 inline constexpr std::uint32_t kAdditiveEffect{0x20};
 inline constexpr std::uint32_t kLitEffect{0x400};
+inline constexpr std::uint32_t kSoftEffect{0x1000};
 inline constexpr std::uint32_t kPaletteEffect{0x2000};
 inline constexpr std::uint32_t kReflectingEffect{0x80000};
 
@@ -31,6 +34,27 @@ inline constexpr std::uint32_t kReflectingEffect{0x80000};
 [[nodiscard]] constexpr bool GivesLight(std::uint32_t technique) noexcept
 {
     return (technique & (kAdditiveEffect | kLitEffect | kReflectingEffect)) == kAdditiveEffect;
+}
+
+// Whether an effect is lit by the scene and fades out where it cuts into something, as mist is. So are smoke and dust,
+// which only their textures tell from it.
+[[nodiscard]] constexpr bool MayBeMist(std::uint32_t technique) noexcept
+{
+    return (technique & (kLitEffect | kSoftEffect | kReflectingEffect)) == (kLitEffect | kSoftEffect);
+}
+
+[[nodiscard]] inline bool NamesMist(std::string_view texture) noexcept
+{
+    constexpr std::string_view name{"mist"};
+    return !std::ranges::search(texture, name, {}, [](char letter) {
+        return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
+    }).empty();
+}
+
+// An opacity past 1 would take away more than all of what lies behind.
+[[nodiscard]] inline float MistOpacity(float own, float gain) noexcept
+{
+    return (std::min)(own * gain, (std::max)(own, 1.0F));
 }
 
 // How many times brighter an effect of this peak gets. Up to white paper's brightness, 1, nothing

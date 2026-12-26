@@ -1048,38 +1048,84 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
     return std::ranges::find(inRange, false) == inRange.end();
 }
 
+[[nodiscard]] bool WorldBrightnessInRange(double value) noexcept
+{
+    return InRange(value, kMinimumSceneExposureEv, kMaximumSceneExposureEv);
+}
+
+[[nodiscard]] bool WorldAdjustmentInRange(double value) noexcept
+{
+    return InRange(value, kMinimumImageAdjustment, kMaximumImageAdjustment);
+}
+
 [[nodiscard]] bool SkyInRange(const SkySettings& sky) noexcept
 {
-    const auto brightness = [](double value) {
-        return InRange(value, kMinimumSceneExposureEv, kMaximumSceneExposureEv);
-    };
-    const auto adjustment = [](double value) {
-        return InRange(value, kMinimumImageAdjustment, kMaximumImageAdjustment);
-    };
-    const std::array inRange{brightness(sky.brightnessEv), brightness(sky.waterBrightnessEv),
+    const std::array inRange{WorldBrightnessInRange(sky.brightnessEv), WorldBrightnessInRange(sky.waterBrightnessEv),
         InRange(sky.saturationPercent, kMinimumSaturationPercent, kMaximumSaturationPercent),
-        adjustment(sky.temperature), adjustment(sky.tint), InRange(sky.fogPercent, 0.0, kMaximumFogPercent),
-        adjustment(sky.waterTemperature), adjustment(sky.waterTint)};
+        WorldAdjustmentInRange(sky.temperature), WorldAdjustmentInRange(sky.tint),
+        WorldAdjustmentInRange(sky.waterTemperature), WorldAdjustmentInRange(sky.waterTint)};
     return std::ranges::find(inRange, false) == inRange.end();
+}
+
+[[nodiscard]] bool FogInRange(const FogSettings& fog) noexcept
+{
+    const std::array inRange{InRange(fog.fogPercent, 0.0, kMaximumFogPercent),
+        InRange(fog.nearFogPercent, 0.0, kMaximumFogPercent), InRange(fog.groundFogPercent, 0.0, kMaximumFogPercent),
+        InRange(fog.groundFogHeightMeters, kMinimumGroundFogHeightMeters, kMaximumGroundFogHeightMeters),
+        InRange(fog.fogOnSkyPercent, 0.0, 100.0), WorldBrightnessInRange(fog.brightnessEv),
+        InRange(fog.saturationPercent, kMinimumSaturationPercent, kMaximumSaturationPercent),
+        WorldAdjustmentInRange(fog.temperature), WorldAdjustmentInRange(fog.tint),
+        InRange(fog.sunGlowPercent, 0.0, kMaximumSunGlowPercent), InRange(fog.mistPercent, 0.0, kMaximumMistPercent),
+        InRange(fog.godRaysPercent, 0.0, kMaximumGodRaysPercent)};
+    return std::ranges::find(inRange, false) == inRange.end();
+}
+
+[[nodiscard]] HdrSettingsValidationError ValidateWorld(const HdrSettings& settings) noexcept
+{
+    if (!LightingInRange(settings.lighting)) return HdrSettingsValidationError::lightingOutOfRange;
+    if (!SkyInRange(settings.sky)) return HdrSettingsValidationError::skyOutOfRange;
+    return FogInRange(settings.fog) ? HdrSettingsValidationError::none : HdrSettingsValidationError::fogOutOfRange;
+}
+
+[[nodiscard]] Matrix3 BuildHueMatrix(double saturationPercent, const WhiteShift& white) noexcept
+{
+    Matrix3 saturate{};
+    for (std::size_t entry = 0; entry < saturate.size(); ++entry)
+        saturate[entry] = std::lerp(kImageLuma[entry % 3], entry % 4 == 0 ? 1.0 : 0.0, saturationPercent / 100.0);
+    return Multiply(saturate, BuildColorAdaptationMatrix(white));
+}
+
+[[nodiscard]] ColorMatrix Brightened(const Matrix3& matrix, double ev) noexcept
+{
+    ColorMatrix brightened;
+    std::ranges::transform(matrix, brightened.begin(),
+        [gain = std::exp2(ev)](double weight) { return static_cast<float>(weight * gain); });
+    return brightened;
 }
 
 }  // namespace
 
-SkyChanges DeriveSkyChanges(const SkySettings& settings) noexcept
+SkyChanges DeriveSkyChanges(const SkySettings& sky, const FogSettings& fog) noexcept
 {
-    SkyChanges changes{.fog = static_cast<float>(settings.fogPercent / 100.0)};
-    const double saturation = settings.saturationPercent / 100.0;
-    const double gain = std::exp2(settings.brightnessEv);
-    Matrix3 saturate{};
-    for (std::size_t entry = 0; entry < saturate.size(); ++entry)
-        saturate[entry] = std::lerp(kImageLuma[entry % 3], entry % 4 == 0 ? 1.0 : 0.0, saturation);
-    const auto sky = Multiply(saturate, BuildColorAdaptationMatrix({settings.temperature, settings.tint}));
-    std::ranges::transform(
-        sky, changes.sky.begin(), [gain](double weight) { return static_cast<float>(weight * gain); });
+    const auto share = [](double percent) { return static_cast<float>(percent / 100.0); };
+    // In the game's units, 70 a meter. Without ground fog no height must tell the defaults from no change.
+    const double groundHeight = fog.groundFogPercent > 0.0 ? fog.groundFogHeightMeters * 70.0 : 0.0;
+    SkyChanges changes{.fog = {.amount = share(fog.fogPercent), .closeBy = share(fog.nearFogPercent),
+        .ground = share(fog.groundFogPercent), .groundHeight = static_cast<float>(groundHeight),
+        .onSky = share(fog.fogOnSkyPercent), .sunGlow = share(fog.sunGlowPercent)}};
+
+    const auto skyHue = BuildHueMatrix(sky.saturationPercent, {sky.temperature, sky.tint});
+    const auto fogHue = BuildHueMatrix(fog.saturationPercent, {fog.temperature, fog.tint});
+    const auto fogUnderSky = Multiply(fogHue, skyHue);
+    changes.sky = Brightened(skyHue, sky.brightnessEv);
+    // Not the fog's brightness: a darker horizon would be a dirty band across the sky.
+    changes.horizon = Brightened(fogUnderSky, sky.brightnessEv);
+    changes.fog.outdoors = Brightened(fogUnderSky, sky.brightnessEv + fog.brightnessEv);
+    changes.fog.rooms = Brightened(fogHue, fog.brightnessEv);
 
     // The color that Temperature and Tint give white, since the water has only a gain per channel.
-    const double waterGain = std::exp2(settings.waterBrightnessEv);
-    const auto water = Multiply(BuildColorAdaptationMatrix({settings.waterTemperature, settings.waterTint}),
+    const double waterGain = std::exp2(sky.waterBrightnessEv);
+    const auto water = Multiply(BuildColorAdaptationMatrix({sky.waterTemperature, sky.waterTint}),
         std::array{waterGain, waterGain, waterGain});
     std::ranges::transform(water, changes.water.begin(), [](double weight) { return static_cast<float>(weight); });
     return changes;
@@ -1103,8 +1149,7 @@ HdrSettingsValidationError ValidateProfileSettings(
         error != HdrSettingsValidationError::none) return error;
     if (const auto error = ValidateHdrGrading(settings);
         error != HdrSettingsValidationError::none) return error;
-    if (!LightingInRange(settings.lighting)) return HdrSettingsValidationError::lightingOutOfRange;
-    return SkyInRange(settings.sky) ? HdrSettingsValidationError::none : HdrSettingsValidationError::skyOutOfRange;
+    return ValidateWorld(settings);
 }
 
 HdrSettingsMath DeriveHdrSettingsMath(

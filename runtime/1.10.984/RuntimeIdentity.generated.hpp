@@ -102,7 +102,7 @@ inline constexpr EffectMaterialProfile kEffectMaterialProfile{
     400};
 inline constexpr SkyUpdateProfile kSkyUpdateProfile{
     2208790, {{ 72, 133, 210, 15, 132, 104, 4, 0, 0, 72, 139, 196, 72, 137, 112, 16, 87, 72, 129, 236, 176, 0, 0, 0 }},
-    784, 1296};
+    784, 1296, 1122535};
 inline constexpr std::uintptr_t kNativeLutRenderRva = 0x020F1710;
 inline constexpr std::uint64_t kNativeLutRenderId = 2319297;
 inline constexpr std::size_t kNativeLutEffectSubobjectOffset = 400;
@@ -164,7 +164,7 @@ inline constexpr std::string_view kF4seRuntimeFile = "f4se_1_10_984.dll";
 inline constexpr std::string_view kF4seRuntimeSha256 = "39f9134f6ec80adac731103dff1c84febf621ff58d0ccaafed7f39a2362e5cfe";
 inline constexpr std::string_view kAddressLibraryFile = "version-1-10-984-0.bin";
 inline constexpr std::string_view kAddressLibrarySha256 = "c13545f2dab806b7d19c5aa83a0d7524337b5afc89af79460f9915020e049d75";
-inline constexpr std::string_view kManifestSha256 = "d584a17b8c7c8d7beada6882eaa3e7e16ac971c387d7b92a536bd9a05dff856f";
+inline constexpr std::string_view kManifestSha256 = "79db686c559b92d9bc0fc84deb3c4ae301a3cf82632c9d82d9d890e2d5c0cd7d";
 inline constexpr std::string_view kCommonLibCommit = "2ac026b6b31a6ef517641be081b2a7b6b585a125";
 inline constexpr bool kHasNativeSceneComposite = true;
 inline constexpr std::array<std::uint32_t, 4> kNativeSceneCompositeDxbcHash{{
