@@ -35,6 +35,9 @@ constexpr std::uint32_t kDotProduct3{16U}, kLess{49U}, kCustomData{53U}, kMoveIf
 constexpr std::uint32_t kWrittenRegister{0x00100002U}, kWriteMask{0xF0U}, kFirstChannel{0x10U};
 constexpr std::uint32_t kReadRegister{0x00100006U}, kOneNumber{0x00004001U}, kFourNumbers{0x00004002U};
 
+// The row of the game's constants of the frame that holds the most its fog may hide.
+constexpr std::uint32_t kFogLimitRow{43U};
+
 struct Program
 {
     std::size_t chunk{}, end{};
@@ -82,6 +85,16 @@ struct MeanPlace
     if (custom && rest.size() < 2) return 0;
     const std::size_t length = custom ? rest[1] : rest[0] >> 24 & 0x7FU;
     return length <= rest.size() ? length : 0;
+}
+
+// Whether a program knows the game's fog. The first word on the constants of the frame declares how many rows of them
+// it knows.
+[[nodiscard]] bool KnowsFog(std::span<const std::uint32_t> words, const Program& program) noexcept
+{
+    constexpr std::array kFrameConstants{0x00208E46U, 12U};
+    const auto instructions = words.subspan(program.chunk, program.end - program.chunk);
+    const auto rest = std::ranges::search(instructions, kFrameConstants).end();
+    return rest != instructions.end() && *rest > kFogLimitRow;
 }
 
 // The place of the only such instruction.
@@ -133,7 +146,8 @@ std::vector<std::uint32_t> LimitFogMean(std::span<const std::byte> composite)
     std::vector<std::uint32_t> words(composite.size() / sizeof(std::uint32_t));
     std::memcpy(words.data(), composite.data(), words.size() * sizeof(std::uint32_t));
     const auto program = FindProgram(words);
-    const auto place = program ? FindMean(words, *program) : std::nullopt;
+    // No shader has both but the game's composites with fog and other mods' versions of them.
+    const auto place = program && KnowsFog(words, *program) ? FindMean(words, *program) : std::nullopt;
     if (!place) return {};
 
     // The first register past the program's own is free.

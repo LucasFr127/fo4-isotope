@@ -45,8 +45,7 @@ struct SceneSurfaces
     // Whether the game blended its fog over the scene in a draw of its own, as it does with water in view.
     // Otherwise its last composite mixes the fog in.
     bool fogApart{};
-    // Whether that fog drew with the limit on what bright surfaces resist it by. Another mod's
-    // composites have none.
+    // Whether that fog drew with the limit on what bright surfaces resist it by.
     bool fogLimited{};
     // The textures the game's lamp pass wrote in this frame, by identity only. An earlier frame's can stay
     // bound where the composites would read them.

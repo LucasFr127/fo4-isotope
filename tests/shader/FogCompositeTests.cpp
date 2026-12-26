@@ -2,12 +2,10 @@
 
 #include "ShaderTestSuite.hpp"
 #include "d3d11/PresentationContextFixture.hpp"
-#include "DxbcChecksum.hpp"
 #include "hooks/DeviceHooks.hpp"
 #include "hooks/HookRecords.hpp"
 #include "passes/FogCompositePass.hpp"
 #include "resources/SceneLightResources.hpp"
-#include "FO4Isotope/runtime/RuntimeProfile.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
 
 #include <algorithm>
@@ -73,17 +71,6 @@ constexpr double kNoLimit{std::numeric_limits<double>::infinity()};
     return true;
 }
 
-// The device's own creation, and one before it that gives a stand-in with one of the game's checksums its own back.
-fo4hdr::CreatePixelShader g_createPixelShader{};
-constexpr fo4hdr::CreatePixelShader kCreateStandIn = [](ID3D11Device* device, const void* bytecode, SIZE_T length,
-                                                         ID3D11ClassLinkage* linkage, ID3D11PixelShader** shader) {
-    const auto* bytes = static_cast<const std::byte*>(bytecode);
-    std::vector<std::byte> container(bytes, bytes + length);
-    const auto checksum = ComputeDxbcChecksum(container);
-    std::memcpy(container.data() + sizeof(std::uint32_t), checksum.data(), sizeof(checksum));
-    return g_createPixelShader(device, container.data(), container.size(), linkage, shader);
-};
-
 struct FogCompositeFixture : SharedPresentationContextFixture
 {
     DeviceRecord& hooks{g_devices.front()};
@@ -98,10 +85,9 @@ struct FogCompositeFixture : SharedPresentationContextFixture
         PrepareObservedProductionBindings(device);
         g_presentation.colorDomainGeneration = g_evidence.resourceGeneration.load();
         auto& gpu = *device.device.Get();
-        g_createPixelShader =
-            reinterpret_cast<fo4hdr::CreatePixelShader>((*reinterpret_cast<void***>(&gpu))[kDeviceCreatePixelShader]);
         FO4HDR_WARP_CHECK(FindDevice(&gpu) == nullptr && hooks.identity.Publish(&gpu, 1));
-        hooks.nextCreatePixelShader = kCreateStandIn;
+        hooks.nextCreatePixelShader =
+            reinterpret_cast<fo4hdr::CreatePixelShader>((*reinterpret_cast<void***>(&gpu))[kDeviceCreatePixelShader]);
         // The light controls need to know the fog's limit.
         g_activeSettings.lighting.lampBrightnessPercent = 200.0;
         g_observedPresentThread = GetCurrentThreadId();
@@ -112,7 +98,9 @@ struct FogCompositeFixture : SharedPresentationContextFixture
         surfaces = CreateSizedTexture(
             gpu, {kSurfaces, 1, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &texels});
         vertexShader = CreateVertexShader(gpu, generated::test::kFullscreenVs);
-        fog = CreateConstantBuffer(gpu, kFogColor);
+        std::array<Light, 44> frame{};
+        frame.back() = kFogColor;
+        fog = CreateConstantBuffer(gpu, frame);
         constexpr std::array<std::uint16_t, 6> kTwoTriangles{0, 1, 2, 0, 1, 2};
         const D3D11_BUFFER_DESC description{sizeof(kTwoTriangles), D3D11_USAGE_IMMUTABLE, D3D11_BIND_INDEX_BUFFER};
         const D3D11_SUBRESOURCE_DATA data{kTwoTriangles.data(), 0, 0};
@@ -128,14 +116,11 @@ struct FogCompositeFixture : SharedPresentationContextFixture
     FogCompositeFixture(const FogCompositeFixture&) = delete;
     FogCompositeFixture& operator=(const FogCompositeFixture&) = delete;
 
-    // What the game gets for this program while its container carries this checksum.
-    [[nodiscard]] ComPtr<ID3D11PixelShader> Create(
-        std::span<const std::byte> program, const std::array<std::uint32_t, 4>& checksum) const
+    // What the game or another mod gets for this program.
+    [[nodiscard]] ComPtr<ID3D11PixelShader> Create(std::span<const std::byte> program) const
     {
-        std::vector<std::byte> container(program.begin(), program.end());
-        std::memcpy(container.data() + sizeof(std::uint32_t), checksum.data(), sizeof(checksum));
         ComPtr<ID3D11PixelShader> shader;
-        CheckHresult(HookCreatePixelShader(device.device.Get(), container.data(), container.size(), nullptr, &shader),
+        CheckHresult(HookCreatePixelShader(device.device.Get(), program.data(), program.size(), nullptr, &shader),
             "Create composite stand-in");
         return shader;
     }
@@ -149,7 +134,7 @@ struct FogCompositeFixture : SharedPresentationContextFixture
         context.IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         context.IASetIndexBuffer(indices.Get(), DXGI_FORMAT_R16_UINT, 0);
         context.VSSetShader(vertexShader.Get(), nullptr, 0);
-        context.PSSetConstantBuffers(0, 1, fog.GetAddressOf());
+        context.PSSetConstantBuffers(12, 1, fog.GetAddressOf());
         context.PSSetShaderResources(0, 1, surfaces.srv.GetAddressOf());
         context.PSSetShader(shader, nullptr, 0);
         ++g_frame;
@@ -182,19 +167,14 @@ void CheckOrdinarySurfaces(std::span<const Light> limited, std::span<const Light
     FO4HDR_WARP_CHECK(std::memcmp(limited.data(), game.data(), ordinary * sizeof(Light)) == 0);
 }
 
-// HDR and SDR draw the limited copy of each composite the running game's manifest names, only for a full-screen
-// triangle. Where neither draws the picture, the game's own does.
+// HDR and SDR draw the limited copy of a composite, whoever made it, only for a full-screen triangle. Where neither
+// draws the picture, the composite itself does.
 void VerifyFogDraws(Device& device)
 {
     FogCompositeFixture fixture(device);
-    for (const auto& checksum : ActiveRuntimeProfile()->fogCompositeHashes)
-    {
-        const auto composite = fixture.Create(generated::test::kFogCompositePs, checksum);
-        FO4HDR_WARP_CHECK(FogHoldsTo(fixture.Draw(composite.Get()), 2.0));
-    }
-    const auto composite =
-        fixture.Create(generated::test::kFogCompositePs, ActiveRuntimeProfile()->fogCompositeHashes.front());
+    const auto composite = fixture.Create(generated::test::kFogCompositePs);
     const auto limited = fixture.Draw(composite.Get());
+    FO4HDR_WARP_CHECK(FogHoldsTo(limited, 2.0));
     const auto game = fixture.Draw(composite.Get(), 6);
     FO4HDR_WARP_CHECK(FogHoldsTo(game, kNoLimit));
     CheckOrdinarySurfaces(limited, game);
@@ -207,10 +187,8 @@ void VerifyFogDraws(Device& device)
     g_presentation.colorDomainGeneration = generation;
     FO4HDR_WARP_CHECK(FogHoldsTo(fixture.Draw(composite.Get()), 2.0));
 
-    auto unknown = ActiveRuntimeProfile()->fogCompositeHashes.front();
-    ++unknown.back();
-    const auto foreign = fixture.Create(generated::test::kFogCompositePs, unknown);
-    FO4HDR_WARP_CHECK(FogHoldsTo(fixture.Draw(foreign.Get()), kNoLimit));
+    const auto other = fixture.Create(generated::test::kFogCompositeSecondMeanPs);
+    FO4HDR_WARP_CHECK(FogHoldsTo(fixture.Draw(other.Get()), kNoLimit));
 
     // SDR mode, here with the game's own curve, and light controls of its own.
     SetSdrModeActive(true);
@@ -242,6 +220,7 @@ void VerifyOtherPrograms()
     const std::span<const std::byte> composite{generated::test::kFogCompositePs};
     FO4HDR_WARP_CHECK(!LimitFogMean(composite).empty());
     FO4HDR_WARP_CHECK(LimitFogMean(generated::test::kFogCompositeSecondMeanPs).empty());
+    FO4HDR_WARP_CHECK(LimitFogMean(generated::test::kFogCompositeWithoutFogPs).empty());
     FO4HDR_WARP_CHECK(LimitFogMean(generated::test::kFullscreenStatePs).empty());
     for (std::size_t size = 0; size < composite.size(); ++size)
         FO4HDR_WARP_CHECK(LimitFogMean(composite.first(size)).empty());
@@ -256,7 +235,7 @@ void VerifyFogComposites(Device& device)
     auto native = CreateNativeContextDevice(device);
     VerifyFogDraws(native);
     CheckDebugMessages(device);
-    std::cout << "Fog composites: every one of the game's limited in HDR and SDR, and unchanged up to twice white\n";
+    std::cout << "Fog composites: limited in HDR and SDR, and unchanged up to twice white\n";
 }
 
 }  // namespace fo4hdr::tests::gpu

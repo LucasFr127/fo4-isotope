@@ -74,8 +74,6 @@ struct RuntimeProfile
     std::array<std::array<std::uint32_t, 4>, 11> manifestShaderHashes{};
     // The two shaders that draw neon tubes: one flat color, and with the mesh's vertex colors.
     std::array<std::array<std::uint32_t, 4>, 2> neonTubeShaderHashes{};
-    // The game's deferred composites that draw its distance fog.
-    std::array<std::array<std::uint32_t, 4>, 38> fogCompositeHashes{};
     // The distance blur, which RenoDX knows by the CRC-32 of the game's own file.
     std::array<std::uint32_t, 4> distanceBlurHash{};
     const RenderTargetRegistrationProfile* nativeUi{};

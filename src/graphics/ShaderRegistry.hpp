@@ -51,7 +51,6 @@ struct CreatedShaderIdentity
     bool lateGameUiBackdrop{};
     bool nativeSceneComposite{};
     std::optional<std::size_t> neonTube;
-    bool fogComposite{};
     PipboyScreenShader pipboyRole{};
     std::uint32_t diagnosticCrc{};
 
@@ -61,8 +60,6 @@ struct CreatedShaderIdentity
     void Register(HRESULT result, ID3D11PixelShader** shader) const;
     // The shader that a creation returned, or null if it failed.
     [[nodiscard]] static ID3D11PixelShader* Created(HRESULT result, ID3D11PixelShader** shader) noexcept;
-    // The same where it is one of the game's composites with fog, else null.
-    [[nodiscard]] ID3D11PixelShader* CreatedFogComposite(HRESULT result, ID3D11PixelShader** shader) const;
 
 private:
     static bool PipboyHashMismatch(PipboyScreenShader role, const DxbcIdentity& program);

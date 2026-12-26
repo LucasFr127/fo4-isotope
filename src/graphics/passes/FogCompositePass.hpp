@@ -11,12 +11,12 @@
 
 namespace fo4hdr {
 
-// The game's deferred composites let bright surfaces resist the fog by the square of their mean light, which
-// brightens them without end past white. This is a copy of such a program that takes no mean for more than
-// twice white, or empty where the program is not of that form.
+// The game's deferred composites, and another mod's versions of them, let bright surfaces resist the fog by the square
+// of their mean light, which brightens them without end past white. This is a copy of such a program that takes no mean
+// for more than twice white, or empty where the program is not of that form.
 [[nodiscard]] std::vector<std::uint32_t> LimitFogMean(std::span<const std::byte> composite);
 
-// Ties such a copy to the game's shader, which keeps it alive.
+// Ties such a copy to the shader it stands in for, which keeps it alive.
 void KeepFogLimitedCopy(ID3D11PixelShader* composite, ID3D11PixelShader* limited) noexcept;
 
 // Draws a composite's copy in its place while the active mode, HDR or SDR, draws the picture.

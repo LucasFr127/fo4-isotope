@@ -11,7 +11,6 @@
 #include <array>
 #include <cstdint>
 #include <string_view>
-#include <vector>
 
 namespace fo4hdr::tests {
 
@@ -66,26 +65,6 @@ void CheckSkyUpdate(const RuntimeProfile& profile)
     if (sky == nullptr) return;
     FO4HDR_CHECK(sky->cloudColorsOffset == 0x310U && sky->cloudCountOffset == 0x510U);
     FO4HDR_CHECK(sky->sunGlowSettingId == 1122535U);
-}
-
-// The newer versions share the composites with fog, and the original has others of its own.
-void TestFogComposites()
-{
-    const auto* og = FindRuntimeProfile(RuntimeFamily::og);
-    const auto* ng = FindRuntimeProfile(RuntimeFamily::ng);
-    const auto* ae = FindRuntimeProfile(RuntimeFamily::ae);
-    const std::array profiles{og, ng, ae};
-    const bool found = std::ranges::find(profiles, nullptr) == profiles.end();
-    FO4HDR_CHECK(found);
-    if (!found) return;
-    FO4HDR_CHECK(ng->fogCompositeHashes == ae->fogCompositeHashes);
-    std::vector<std::array<std::uint32_t, 4>> hashes(og->fogCompositeHashes.begin(), og->fogCompositeHashes.end());
-    hashes.insert(hashes.end(), ae->fogCompositeHashes.begin(), ae->fogCompositeHashes.end());
-    std::ranges::sort(hashes);
-    FO4HDR_CHECK(std::ranges::adjacent_find(hashes) == hashes.end());
-    // The composite that prepares the native scene target draws fog.
-    for (const auto* profile : profiles)
-        FO4HDR_CHECK(std::ranges::count(profile->fogCompositeHashes, profile->nativeSceneCompositeHash) == 1);
 }
 
 void TestCompiledRuntimeProvenance()
@@ -320,7 +299,6 @@ void RunRuntimeValidationTests()
     TestSharedRuntimeSelection();
     TestNextGenerationRuntimeSelection();
     TestCompiledRuntimeProvenance();
-    TestFogComposites();
     TestMatchingIdentity();
     TestExecutableIdentity();
     TestRuntimeAndF4seIdentity();

@@ -1149,7 +1149,7 @@ HRESULT STDMETHODCALLTYPE HookCreateRtv(
     }, []() noexcept { RecordAbiException(); });
 }
 
-// The copy of a composite with fog that draws in its place (ScopedFogLimit), or null.
+// The copy of a composite with fog that draws in its place (ScopedFogLimit), or null for any other shader.
 [[nodiscard]] ComPtr<ID3D11PixelShader> CreateFogLimitedCopy(
     ID3D11Device* device, CreatePixelShader create, std::span<const std::byte> bytecode) noexcept
 {
@@ -1193,13 +1193,14 @@ HRESULT STDMETHODCALLTYPE HookCreatePixelShader(
         g_evidence.lastPixelShaderResult.store(result,
             std::memory_order_release);
         identity.Register(result, shader);
-        if (auto* composite = identity.CreatedFogComposite(result, shader))
+        auto* const created = CreatedShaderIdentity::Created(result, shader);
+        if (created == nullptr) return result;
+        if (auto copy = CreateFogLimitedCopy(device, record->nextCreatePixelShader,
+                {static_cast<const std::byte*>(bytecode), bytecodeLength}))
         {
-            auto copy = CreateFogLimitedCopy(device, record->nextCreatePixelShader,
-                {static_cast<const std::byte*>(bytecode), bytecodeLength});
-            // A frame trace then names the copy like the game's shader.
+            // A frame trace then names the copy like the shader it stands in for.
             identity.Register(S_OK, copy.GetAddressOf());
-            KeepFogLimitedCopy(composite, copy.Get());
+            KeepFogLimitedCopy(created, copy.Get());
         }
         return result;
     }, []() noexcept { RecordAbiException(); });

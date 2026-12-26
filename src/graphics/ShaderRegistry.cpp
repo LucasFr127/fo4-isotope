@@ -254,8 +254,6 @@ void CreatedShaderIdentity::MatchManifest(const RuntimeProfile& profile, const D
     lateGameUiBackdrop = program.Is(profile.lateGameUiBackdropHash);
     nativeSceneComposite = profile.hasNativeSceneComposite && program.Is(profile.nativeSceneCompositeHash);
     neonTube = MatchNeonTube(profile, program);
-    fogComposite = std::ranges::any_of(
-        profile.fogCompositeHashes, [&](const auto& hash) { return program.Is(hash); });
     if (descriptor == nullptr) descriptor = FindManifestShader(profile, program);
 }
 
@@ -279,11 +277,6 @@ void CreatedShaderIdentity::Observe(const void* bytecode, std::size_t length, bo
 ID3D11PixelShader* CreatedShaderIdentity::Created(HRESULT result, ID3D11PixelShader** shader) noexcept
 {
     return SUCCEEDED(result) && shader != nullptr ? *shader : nullptr;
-}
-
-ID3D11PixelShader* CreatedShaderIdentity::CreatedFogComposite(HRESULT result, ID3D11PixelShader** shader) const
-{
-    return fogComposite ? Created(result, shader) : nullptr;
 }
 
 void CreatedShaderIdentity::AttachPipboyRole(ID3D11PixelShader* shader) const
