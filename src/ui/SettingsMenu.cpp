@@ -233,7 +233,7 @@ struct GroupHeading
 [[nodiscard]] GroupHeading DrawGroupHeading(
     const BuiltSettingsPage& built, dmui::SettingGroup& group, std::size_t count)
 {
-    const bool filtering = Filtering(built.page.filter);
+    const bool filtering = Filtering(built);
     bool held = true;
     const bool drawn = DrawCategoryHeading(
         {group.id.c_str(), group.label.c_str(), group.glyph}, filtering ? held : group.expanded, count);
@@ -244,7 +244,7 @@ struct GroupHeading
 // that are not shown.
 void DrawGroupReset(const BuiltSettingsPage& built, std::span<const dmui::SettingGroup> groups)
 {
-    if (Filtering(built.page.filter) || !HasCategoryReset(groups)) return;
+    if (Filtering(built) || !HasCategoryReset(groups)) return;
     const auto& id = groups.front().id;
     if (DrawCategoryReset(id.c_str(), CategoryModified(groups), GroupNoticeText(built, id))) ResetCategory(groups);
 }
@@ -501,7 +501,11 @@ void PreparePage(MenuPage& page)
     auto& view = page.built.page;
     if (view.prepare) view.prepare();
     if (view.prepareView) view.prepareView(view);
-    if (page.searched) ApplyFilter(page.built, page.descriptor, g_state.filter);
+    if (!page.searched) return;
+    // Who looks for "night" wants the switch, which all pages with scenes have.
+    const std::array<const char*, 3> texts{
+        page.descriptor.displayName, page.descriptor.summary, page.scenes ? kSceneNames : nullptr};
+    ApplyFilter(page.built, texts, g_state.filter);
 }
 
 // Whether the header's filter can find something on another page. What a scene has changed is only on pages that have
@@ -530,9 +534,10 @@ void DrawFoundElsewhere(const MenuPage& current)
 {
     if (!current.searched || !Filtering(g_state.filter)) return;
     const auto found = FoundElsewhere(current);
+    const auto* const text = FoundPagesText(g_state.filter, FoundCount(current.built) != 0, !found.empty());
+    if (text == nullptr) return;
     auto& client = Client();
-    if (const auto pressed = DrawFoundPages(client, found, FoundCount(current.built) != 0))
-        (void)client.SelectPage(found[*pressed].handle);
+    if (const auto pressed = DrawFoundPages(client, text, found)) (void)client.SelectPage(found[*pressed].handle);
 }
 
 // dmui::SettingsPage::Draw with each group framed, subsections on their panel's, and anything

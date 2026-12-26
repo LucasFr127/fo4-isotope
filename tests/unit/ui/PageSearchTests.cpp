@@ -2,6 +2,7 @@
 // Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
 #include "../UnitTestSuite.hpp"
 #include "PageSearch.hpp"
+#include "SceneSwitch.hpp"
 #include "SettingsPages.hpp"
 #include "SettingsTestPage.hpp"
 #include "TestHarness.hpp"
@@ -15,12 +16,13 @@
 namespace fo4hdr::tests {
 namespace {
 
-constexpr dmui::PageDescriptor kColors{
-    .displayName = "Colors", .summary = "White balance (warmer or cooler) and more."};
-constexpr dmui::PageDescriptor kSky{
-    .displayName = "Sky & Water", .summary = "The sky's color, fog or haze, and water."};
+// A page's name and summary, and what the switch between scenes has.
+using PageTexts = std::array<const char*, 3>;
+constexpr PageTexts kColors{"Colors", "White balance (warmer or cooler) and more.", kSceneNames};
+constexpr PageTexts kSky{"Sky & Water", "The sky's color, fog or haze, and water.", kSceneNames};
+constexpr PageTexts kLighting{"Lighting", "Lamps, neon and light contrast.", nullptr};
 
-void Search(TestPage& page, std::string_view text, bool modifiedOnly = false, const dmui::PageDescriptor& named = {})
+void Search(TestPage& page, std::string_view text, bool modifiedOnly = false, const PageTexts& named = {})
 {
     ApplyFilter(page.built, named, {.search = std::string(text), .modifiedOnly = modifiedOnly});
 }
@@ -49,6 +51,8 @@ void CheckFoundRows()
     FO4HDR_CHECK((found("whitebalance") ==
         Ids{"temperature", "tint", "auto-white-balance", "light-source", "light-temperature", "light-tint"}));
     FO4HDR_CHECK((found("light temp") == Ids{"light-source", "light-temperature"}));
+    // Where no row has the words together, they may stand apart.
+    FO4HDR_CHECK((found("dull saturated") == Ids{"color-boost"}));
     // "ones" is only inside words such as tones.
     FO4HDR_CHECK(found("ones").empty() && found("no such setting").empty());
     FO4HDR_CHECK(FoundCount(colors.built) == 0);
@@ -63,6 +67,24 @@ void CheckFoundRows()
     FO4HDR_CHECK((LeftRows(lighting) == Ids{"pip-boy-brightness"}));
 }
 
+// What a row shows counts, such as its unit and the selected tone mapper's text, and an id, which it does not show,
+// counts nothing.
+void CheckShownTexts()
+{
+    TestPage output(BuildOutputPage);
+    Search(output, "nits");
+    FO4HDR_CHECK((LeftRows(output) == Ids{"display-peak", "ui-white", "video-white"}));
+    TestPage toneMapping(BuildGlobalToneMappingPage);
+    Search(toneMapping, "gran turismo");
+    FO4HDR_CHECK((LeftRows(toneMapping) == Ids{"method"}));
+    toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::flim;
+    Search(toneMapping, "gran turismo");
+    FO4HDR_CHECK(LeftRows(toneMapping).empty());
+    TestPage local(BuildLocalToneMappingPage);
+    Search(local, "local");
+    FO4HDR_CHECK((LeftRows(local) == Ids{"local-tone-mapping-enabled"}));
+}
+
 // A table stays whole while one of its cells is found, and each found cell counts.
 void CheckFoundTables()
 {
@@ -72,6 +94,8 @@ void CheckFoundTables()
     FO4HDR_CHECK(ShownTable(colors.built, tones) != nullptr && ShownLineCount(colors.built, tones) == 3);
     FO4HDR_CHECK(colors.HostRowIds("split-tone").empty() && FoundCount(colors.built) == 3);
     FO4HDR_CHECK(ShownTable(colors.built, colors.Group("color-balance")) == nullptr);
+    Search(colors, "midtones hue");
+    FO4HDR_CHECK(ShownTable(colors.built, tones) != nullptr && FoundCount(colors.built) == 1);
     Search(colors, "smoothness");
     FO4HDR_CHECK(ShownTable(colors.built, tones) == nullptr && ShownLineCount(colors.built, tones) == 1);
 }
@@ -112,7 +136,8 @@ void CheckDraggedRow()
     FO4HDR_CHECK(LeftRows(colors).empty());
 }
 
-// Where only the page's own name or summary has the text, all its rows are found; Modified only still counts.
+// The page's own texts answer for the words that no row has: with all of them every row is found, and with one the rows
+// that have the others. Modified only still counts, and does not turn a page that has the setting into a named one.
 void CheckNamedPage()
 {
     TestPage sky(BuildSkyPage);
@@ -123,9 +148,19 @@ void CheckNamedPage()
     sky.draft.sky.fogPercent = 50.0;
     Search(sky, "haze", true, kSky);
     FO4HDR_CHECK((LeftRows(sky) == Ids{"fog"}));
+    Search(sky, "night fog", false, kSky);
+    FO4HDR_CHECK((LeftRows(sky) == Ids{"fog"}));
     TestPage colors(BuildColorsPage);
     Search(colors, "warmer", false, kColors);
     FO4HDR_CHECK((LeftRows(colors) == Ids{"temperature"}));
+    Search(colors, "color temperature", false, kColors);
+    FO4HDR_CHECK((LeftRows(colors) == Ids{"temperature", "light-source", "light-temperature"}));
+    Search(colors, "night", false, kColors);
+    FO4HDR_CHECK(FoundCount(colors.built) == 39 && !Filtering(colors.built));
+    TestPage lighting(BuildLightingPage);
+    lighting.draft.lighting.lampBrightnessPercent = 150.0;
+    Search(lighting, "neon", true, kLighting);
+    FO4HDR_CHECK(FoundCount(lighting.built) == 0);
 }
 
 // Explanations are no settings, and problems stay on the page whatever is asked for.
@@ -151,10 +186,14 @@ void CheckOtherRows()
 
 void CheckFoundPagesText()
 {
-    FO4HDR_CHECK(std::string_view{FoundPagesText(true, true)} == "Also on these pages:");
-    FO4HDR_CHECK(std::string_view{FoundPagesText(false, true)} == "Only on these pages:");
-    FO4HDR_CHECK(std::string_view{FoundPagesText(true, false)} == "On no other page.");
-    FO4HDR_CHECK(std::string_view{FoundPagesText(false, false)} == "No setting matches.");
+    const dmui::SettingFilter search{.search = "neon"};
+    const dmui::SettingFilter modified{.modifiedOnly = true};
+    FO4HDR_CHECK(std::string_view{FoundPagesText(search, true, true)} == "Also on these pages:");
+    FO4HDR_CHECK(std::string_view{FoundPagesText(modified, false, true)} == "Only on these pages:");
+    FO4HDR_CHECK(FoundPagesText(search, true, false) == nullptr);
+    FO4HDR_CHECK(std::string_view{FoundPagesText(search, false, false)} ==
+        "No setting matches. Only the selected tone mapper's settings are searched.");
+    FO4HDR_CHECK(std::string_view{FoundPagesText(modified, false, false)} == "No setting is modified.");
 }
 
 }  // namespace
@@ -162,6 +201,7 @@ void CheckFoundPagesText()
 void TestPageSearch()
 {
     CheckFoundRows();
+    CheckShownTexts();
     CheckFoundTables();
     CheckModifiedOnly();
     CheckDraggedRow();

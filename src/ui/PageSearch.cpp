@@ -7,8 +7,11 @@
 #include <cctype>
 #include <cstddef>
 #include <format>
+#include <iterator>
+#include <ranges>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 
 namespace fo4hdr {
@@ -57,37 +60,51 @@ constexpr auto kModifiedOnly = "Modified only";
     return false;
 }
 
-[[nodiscard]] bool OffersOption(const dmui::SettingDescriptor& setting, std::string_view search)
+// What a row can be found by: its label, text and unit, its group's title and its options.
+[[nodiscard]] std::vector<std::string> RowTexts(
+    const dmui::SettingGroup& group, const declarative::EvaluatedRow& row)
 {
-    const auto* const choice = std::get_if<dmui::ChoiceSettingControl>(&setting.control);
-    return choice != nullptr && std::ranges::any_of(choice->options, [search](const dmui::ChoiceSettingOption& option) {
-        return HasText(dmui::ResolveChoiceOptionLabel(option), search);
-    });
+    if (const auto* const action = std::get_if<declarative::EvaluatedAction>(&row))
+        return {action->label, action->action->description, group.label};
+    const auto* const shown = std::get_if<declarative::EvaluatedSetting>(&row);
+    if (shown == nullptr) return {};
+    const auto& setting = *shown->setting;
+    std::vector<std::string> texts{shown->label, dmui::ResolveSettingDescription(setting), group.label};
+    if (const auto* const number = std::get_if<dmui::DoubleSettingControl>(&setting.control))
+        texts.push_back(number->format);
+    if (const auto* const choice = std::get_if<dmui::ChoiceSettingControl>(&setting.control))
+        std::ranges::transform(choice->options, std::back_inserter(texts), dmui::ResolveChoiceOptionLabel);
+    return texts;
 }
 
-// Whether the filter leaves a row of this group. A table's cells have their row's name only in their id.
-[[nodiscard]] bool Finds(const BuiltSettingsPage& built, const dmui::SettingGroup& group,
-    const dmui::SettingDescriptor& setting, std::string_view label)
+// How many of the searched words a row has, if the page's own texts have the others.
+[[nodiscard]] std::optional<std::size_t> TermsIn(
+    const std::vector<std::string>& texts, const std::vector<SearchTerm>& terms)
 {
-    const auto& filter = built.page.filter;
-    if (filter.modifiedOnly && !std::ranges::contains(built.changedRows, setting.id)) return false;
-    if (filter.search.empty()) return true;
-    const std::array<std::string_view, 4> texts{setting.id, label, setting.description, group.label};
-    return std::ranges::any_of(texts, [&](std::string_view text) { return HasText(text, filter.search); }) ||
-        OffersOption(setting, filter.search);
+    std::size_t count = 0;
+    for (const auto& term : terms)
+    {
+        const auto has = [&term](std::string_view text) { return HasText(text, term.text); };
+        if (std::ranges::any_of(texts, has)) ++count;
+        else if (!term.onPage) return std::nullopt;
+    }
+    return count;
 }
 
+[[nodiscard]] bool Changed(const BuiltSettingsPage& built, const declarative::EvaluatedRow& row)
+{
+    const auto* const setting = std::get_if<declarative::EvaluatedSetting>(&row);
+    return setting != nullptr && std::ranges::contains(built.changedRows, setting->setting->id);
+}
+
+// Whether the filter leaves a row of this group.
 [[nodiscard]] bool Finds(
     const BuiltSettingsPage& built, const dmui::SettingGroup& group, const declarative::EvaluatedRow& row)
 {
-    const auto& filter = built.page.filter;
     // Problems stay whatever is asked for.
-    if (!Filtering(filter) || group.id == "status") return true;
-    if (const auto* const setting = std::get_if<declarative::EvaluatedSetting>(&row))
-        return Finds(built, group, *setting->setting, setting->label);
-    const auto* const action = std::get_if<declarative::EvaluatedAction>(&row);
-    return action != nullptr && !filter.modifiedOnly &&
-        (HasText(action->label, filter.search) || HasText(action->action->description, filter.search));
+    if (group.id == "status") return true;
+    if (built.page.filter.modifiedOnly && !Changed(built, row)) return false;
+    return built.searchTerms.empty() || TermsIn(RowTexts(group, row), built.searchTerms) == built.termsInRow;
 }
 
 // A group's rows that the filter leaves, a table's cells among them.
@@ -108,13 +125,17 @@ constexpr auto kModifiedOnly = "Modified only";
     return ids;
 }
 
+[[nodiscard]] bool CountsAsSetting(const BuiltSettingsPage& built, const declarative::EvaluatedRow& row)
+{
+    const auto* const setting = std::get_if<declarative::EvaluatedSetting>(&row);
+    return setting == nullptr || !std::ranges::contains(built.notes, setting->setting->id);
+}
+
 [[nodiscard]] std::size_t SettingCount(
     const BuiltSettingsPage& built, const std::vector<declarative::EvaluatedRow>& rows)
 {
-    return static_cast<std::size_t>(std::ranges::count_if(rows, [&built](const auto& row) {
-        const auto* const setting = std::get_if<declarative::EvaluatedSetting>(&row);
-        return setting == nullptr || !std::ranges::contains(built.notes, setting->setting->id);
-    }));
+    return static_cast<std::size_t>(
+        std::ranges::count_if(rows, [&built](const auto& row) { return CountsAsSetting(built, row); }));
 }
 
 // Whether a row is one of the group's first settings, which its table draws.
@@ -131,6 +152,46 @@ constexpr auto kModifiedOnly = "Modified only";
     return found == built.tables.end() ? nullptr : &*found;
 }
 
+[[nodiscard]] std::vector<SearchTerm> Words(std::string_view search, std::span<const char* const> pageTexts)
+{
+    std::vector<SearchTerm> words;
+    for (const auto part : std::views::split(search, ' '))
+    {
+        const std::string_view word{part};
+        const auto has = [word](const char* text) { return text != nullptr && HasText(text, word); };
+        if (std::ranges::any_of(word, LetterOrDigit))
+            words.push_back({std::string{word}, std::ranges::any_of(pageTexts, has)});
+    }
+    return words;
+}
+
+// The most searched words that one setting of the page has.
+[[nodiscard]] std::size_t MostTerms(const BuiltSettingsPage& built)
+{
+    std::size_t most = 0;
+    for (const auto& group : built.page.groups)
+        for (const auto& row : declarative::MatchingRows(group, {}))
+            if (CountsAsSetting(built, row))
+                most = std::max(most, TermsIn(RowTexts(group, row), built.searchTerms).value_or(0));
+    return most;
+}
+
+// The search as it was typed where a row has it, or else its words, of which the rows with the most are the closest.
+// Where no row has any and the page's own texts have all, nothing is left to search for on this page.
+void ChooseTerms(BuiltSettingsPage& built, std::span<const char* const> pageTexts, const std::string& search)
+{
+    auto words = Words(search, pageTexts);
+    built.searchTerms.clear();
+    built.termsInRow = 1;
+    if (words.empty()) return;
+    built.searchTerms.push_back({search});
+    if (MostTerms(built) != 0) return;
+    built.searchTerms = std::move(words);
+    built.termsInRow = MostTerms(built);
+    if (built.termsInRow == 0 && std::ranges::all_of(built.searchTerms, &SearchTerm::onPage))
+        built.searchTerms.clear();
+}
+
 }  // namespace
 
 bool Filtering(const dmui::SettingFilter& filter) noexcept
@@ -138,17 +199,18 @@ bool Filtering(const dmui::SettingFilter& filter) noexcept
     return filter.modifiedOnly || std::ranges::any_of(filter.search, LetterOrDigit);
 }
 
-void ApplyFilter(BuiltSettingsPage& built, const dmui::PageDescriptor& page, const dmui::SettingFilter& filter)
+bool Filtering(const BuiltSettingsPage& built) noexcept
 {
-    auto& applied = built.page.filter;
-    applied = filter;
+    return built.page.filter.modifiedOnly || !built.searchTerms.empty();
+}
+
+void ApplyFilter(
+    BuiltSettingsPage& built, std::span<const char* const> pageTexts, const dmui::SettingFilter& filter)
+{
+    ChooseTerms(built, pageTexts, filter.search);
+    built.page.filter = filter;
     // A slider dragged through its default would otherwise vanish under the pointer.
     if (filter.modifiedOnly && !SliderHeld()) built.changedRows = ChangedRows(built);
-    if (filter.search.empty() || FoundCount(built) != 0) return;
-    const std::array<const char*, 2> texts{page.displayName, page.summary};
-    const bool named = std::ranges::any_of(
-        texts, [&](const char* text) { return text != nullptr && HasText(text, filter.search); });
-    if (named) applied.search.clear();
 }
 
 const GroupTable* ShownTable(const BuiltSettingsPage& built, const dmui::SettingGroup& group)
@@ -196,20 +258,22 @@ bool DrawSearch(dmui::Client& client, dmui::SettingFilter& filter, float width)
     return true;
 }
 
-const char* FoundPagesText(bool here, bool elsewhere) noexcept
+const char* FoundPagesText(const dmui::SettingFilter& filter, bool here, bool elsewhere) noexcept
 {
     if (elsewhere) return here ? "Also on these pages:" : "Only on these pages:";
-    return here ? "On no other page." : "No setting matches.";
+    if (here) return nullptr;
+    return filter.search.empty() ? "No setting is modified." :
+                                   "No setting matches. Only the selected tone mapper's settings are searched.";
 }
 
-std::optional<std::size_t> DrawFoundPages(dmui::Client& client, std::span<const PageCount> pages, bool here)
+std::optional<std::size_t> DrawFoundPages(
+    dmui::Client& client, const char* text, std::span<const PageCount> pages)
 {
     namespace ui = dmui::ui;
     std::optional<std::size_t> pressed;
     const ui::PanelScope panel{"found-pages"};
     if (!panel) return pressed;
-    (void)dmui::DrawStyledText(
-        client, FoundPagesText(here, !pages.empty()), {.tone = dmui::TextTone::kMuted, .wrapped = true});
+    (void)dmui::DrawStyledText(client, text, {.tone = dmui::TextTone::kMuted, .wrapped = true});
     const auto style = client.GetStyleMetrics();
     const auto padding = style ? 2.0F * style->framePadding.x : 0.0F;
     for (std::size_t index = 0; index < pages.size(); ++index)

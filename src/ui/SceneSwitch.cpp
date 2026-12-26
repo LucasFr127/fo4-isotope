@@ -103,7 +103,7 @@ constexpr auto kRemovePopup = "##remove-place";
 [[nodiscard]] std::string EverywhereText(const SceneSwitchView& view, const std::string& changed)
 {
     const auto where = WhereText(view.game);
-    if (changed.empty()) return where + " Night, Interior and Places can have settings of their own.";
+    if (changed.empty()) return std::format("{} {} can have settings of their own.", where, kSceneNames);
     const auto here = SceneName(view.scenes, SelectionOf(FindActiveScene(view.scenes, view.game)));
     return std::format("{} {} has its own values for {}.", where, here, changed);
 }

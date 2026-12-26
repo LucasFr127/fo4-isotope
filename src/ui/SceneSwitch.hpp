@@ -14,6 +14,7 @@
 namespace fo4hdr {
 
 inline constexpr std::size_t kMaximumScenePlaces{64};
+inline constexpr auto kSceneNames = "Night, Interior and Places";
 
 // A scene's settings in one profile, as a color page shows and edits them.
 struct ScenePage

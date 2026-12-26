@@ -572,7 +572,8 @@ void AddSettingsTable(SettingsPageBuilder& page, const SettingsTable<Row, Rows, 
         {
             std::array<char, 32> id{};
             std::snprintf(id.data(), id.size(), "%s-%s", table.rowIds[row], column.suffix);
-            (void)page.Number({id.data(), column.label, column.description}, column.range,
+            const auto label = std::string{table.rowNames[row]} + " " + column.label;
+            (void)page.Number({id.data(), label.c_str(), column.description}, column.range,
                 [row, value = column.value, rows = table.rows](HdrSettings& settings) -> double& {
                     return rows(settings)[row].*value;
                 });
