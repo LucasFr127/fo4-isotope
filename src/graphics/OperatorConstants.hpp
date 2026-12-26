@@ -54,7 +54,7 @@ struct alignas(16) OperatorConstants
     std::uint32_t liveSettingsReserved{}; // Developer exposure lock in diagnostic copy only.
     float blacksStrength{};
     // xyz are White Balance's matrix, by rows. The first w lane carries Film Saturation and the
-    // second Neon Colors, 0 to 1; the last is padding.
+    // second Neon Colors, 0 to 1; the last Soft Glow.
     std::array<float, 4> colorAdaptationRow0{1.0F, 0.0F, 0.0F, 0.0F};
     std::array<float, 4> colorAdaptationRow1{0.0F, 1.0F, 0.0F, 0.0F};
     std::array<float, 4> colorAdaptationRow2{0.0F, 0.0F, 1.0F, 0.0F};
