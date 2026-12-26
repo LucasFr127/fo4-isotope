@@ -408,12 +408,14 @@ enum class HostedDrawAction : std::uint8_t
 };
 
 // Hosted HDR replaces only passes before the tone map, that family, the LUT that follows it in the same
-// frame and the averages between the two; every later pass belongs to the host.
+// frame, the averages between the two, and the distance blur, which only weighs two pictures against each
+// other; every other later pass belongs to the host.
 [[nodiscard]] constexpr HostedDrawAction DecideHostedDraw(RenoDxShaderPass pass,
     HostedTarget target, const PipelineHeartbeatEvaluation& heartbeat) noexcept
 {
     constexpr auto scene = RenoDxShaderBit(RenoDxShaderPass::skyDome) |
-        RenoDxShaderBit(RenoDxShaderPass::skyDomeTextured) | RenoDxShaderBit(RenoDxShaderPass::bloomBright);
+        RenoDxShaderBit(RenoDxShaderPass::skyDomeTextured) | RenoDxShaderBit(RenoDxShaderPass::bloomBright) |
+        RenoDxShaderBit(RenoDxShaderPass::gameDof);
     constexpr auto toneMaps = RenoDxShaderBit(RenoDxShaderPass::toneMapA) |
         RenoDxShaderBit(RenoDxShaderPass::toneMapB) | RenoDxShaderBit(RenoDxShaderPass::toneMapNewA) |
         RenoDxShaderBit(RenoDxShaderPass::toneMapNewB);

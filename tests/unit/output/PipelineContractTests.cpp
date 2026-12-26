@@ -183,7 +183,7 @@ void TestSceneAwaitsLut()
         FO4HDR_CHECK(!IsSceneAverage(pass));
 }
 
-// Hosted HDR replaces the tone map, the LUT that follows it and the averages between them.
+// Hosted HDR replaces the tone map, the LUT that follows it, the averages between them and the distance blur.
 void TestHostedDrawDecision()
 {
     using enum RenoDxShaderPass;
@@ -212,13 +212,13 @@ void TestHostedDrawDecision()
     FO4HDR_CHECK(DecideHostedDraw(lut, Target::workingR11g11b10, toneMapped) ==
         Action::replaceContained);
     FO4HDR_CHECK(DecideHostedDraw(lut, Target::other, toneMapped) == Action::replaceContained);
-    // The sky, bloom's bright pass and the averages keep their source's format and range, whatever their
-    // target.
-    for (const auto pass : {skyDome, skyDomeTextured, bloomBright, sceneDownsample, sceneBlur15})
+    // The sky, bloom's bright pass, the averages and the distance blur keep their source's format and range,
+    // whatever their target.
+    for (const auto pass : {skyDome, skyDomeTextured, bloomBright, sceneDownsample, sceneBlur15, gameDof})
         for (const auto target : {Target::other, Target::workingR11g11b10, Target::rgba16Float})
             FO4HDR_CHECK(DecideHostedDraw(pass, target, empty) == Action::replace);
-    // Everything after the LUT belongs to the host.
-    for (const auto pass : {taa, taa2, fxaa, video, dofBlender, gameDof})
+    // Everything else after the LUT belongs to the host.
+    for (const auto pass : {taa, taa2, fxaa, video, dofBlender})
         FO4HDR_CHECK(DecideHostedDraw(pass, Target::rgba16Float, toneMapped) == Action::native);
 }
 

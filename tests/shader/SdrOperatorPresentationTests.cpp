@@ -468,6 +468,20 @@ void CheckHostedScene(SdrOperatorFixture& fixture)
     FO4HDR_WARP_CHECK(replacements.size() == kAverages.size() && !replacements.contains(game));
 }
 
+// A hosted frame draws the bright pass and the distance blur itself only while their settings are used.
+void CheckHostedEffects(SdrOperatorFixture& fixture)
+{
+    auto* game = fixture.hudShader.Get();
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == game);
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::gameDof) == game);
+    g_activeSettings.softGlowPercent = 30.0;
+    g_activeSettings.distanceBlurStrengthPercent = 50.0;
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == g_replacements.bloomBright.Get());
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::gameDof) == g_replacements.gameDepthOfField.Get());
+    g_activeSettings.softGlowPercent = 0.0;
+    g_activeSettings.distanceBlurStrengthPercent = 100.0;
+}
+
 // An available session follows the host's HDR setting at the end of Present: hosted
 // HDR with the HDR profile while it reports HDR, SDR mode with the SDR profile while it
 // reports SDR, and a retained HDR table of another key, or sigmoid without one, until
@@ -498,10 +512,7 @@ void CheckHostedModeFollowsHost(Device& device)
     FO4HDR_WARP_CHECK(g_activeSettings.productionAlgorithm == aces2);
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::skyDome) == g_replacements.skyDome.Get());
     fixture.CheckDitheredSceneDraw(g_replacements.skyDome.Get());
-    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == game);
-    g_activeSettings.softGlowPercent = 30.0;
-    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == g_replacements.bloomBright.Get());
-    g_activeSettings.softGlowPercent = 0.0;
+    CheckHostedEffects(fixture);
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapA) == g_replacements.toneMapA.Get());
     CheckHostedScene(fixture);
     PlayedHost::Show(device, false);

@@ -824,13 +824,10 @@ void TestResetAllReachesDisabledRows()
         defaults.vanillaColorGradingLuminancePercent);
     FO4HDR_CHECK(grade.draft.colorGradingMethod == defaults.colorGradingMethod);
 
-    // Hosted Presentation disables Distance Blur Strength and says why.
     TestPage effects(BuildEffectsPage);
-    FO4HDR_CHECK(!effects.Noted("distance-blur"));
     effects.view.hostedHdr = true;
     effects.draft.distanceBlurStrengthPercent = 40.0;
-    FO4HDR_CHECK(!effects.Enabled("distance-blur"));
-    FO4HDR_CHECK(effects.Noted("distance-blur"));
+    FO4HDR_CHECK(effects.Enabled("distance-blur"));
     effects.draft.halationAmountPercent = 150.0;
     effects.draft.antiHalationLayerRemoved = true;
     effects.draft.filmGrain = true;

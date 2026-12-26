@@ -98,6 +98,7 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
     {RenoDxShaderPass::lut, generated::kCreativeGradeLutHosted, &ReplacementShaderSet::lutHosted},
     {RenoDxShaderPass::lut, generated::kCreativeGradeLutHostedContained,
         &ReplacementShaderSet::lutHostedContained},
+    {RenoDxShaderPass::gameDof, generated::kGameDepthOfField, &ReplacementShaderSet::gameDepthOfField},
     {RenoDxShaderPass::skyDome, generated::kSkyDome, &ReplacementShaderSet::skyDome},
     {RenoDxShaderPass::skyDomeTextured, generated::kSkyDomeTextured, &ReplacementShaderSet::skyDomeTextured},
     {RenoDxShaderPass::bloomBright, generated::kBloomBrightPass, &ReplacementShaderSet::bloomBright},
