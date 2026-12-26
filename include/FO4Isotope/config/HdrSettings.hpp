@@ -347,6 +347,11 @@ inline constexpr double kMaximumFilmGrainSizePercent{300.0};
 inline constexpr double kMaximumFilmGrainColorPercent{100.0};
 inline constexpr double kDefaultUiPaperWhiteNits{203.0};
 inline constexpr double kDefaultVideoWhiteNits{203.0};
+// A dimmer Pip-Boy screen than this cannot be read.
+inline constexpr double kMinimumPipBoyBrightnessPercent{25.0};
+inline constexpr double kMaximumPipBoyBrightnessPercent{400.0};
+// SDR has nothing above the game's own screen, whose text is already at white.
+inline constexpr double kMaximumSdrPipBoyBrightnessPercent{100.0};
 inline constexpr double kMaximumSelectiveExposureEv{2.0};
 
 // A settings publication is safe when every qualified draw for the current
@@ -855,6 +860,9 @@ struct HdrSettings
     bool displayPeakAuto{true};
     double uiPaperWhiteNits{kDefaultUiPaperWhiteNits};
     double videoWhiteNits{kDefaultVideoWhiteNits};
+    // The Pip-Boy's screen while the player holds it up. The game draws the one inside power armor
+    // and the full-screen one some mods add after its tone map, where this cannot reach.
+    double pipBoyBrightnessPercent{100.0};
     double exposureEv{kDefaultProductionSceneExposureEv};
     double contrast{};
     // Off applies Contrast to each color channel instead of to luminance.
@@ -1034,6 +1042,7 @@ enum class HdrSettingsValidationError : std::uint8_t
     displayPeakOutOfRange,
     uiPaperWhiteOutOfRange,
     videoWhiteOutOfRange,
+    pipBoyBrightnessOutOfRange,
     exposureOutOfRange,
     contrastOutOfRange,
     shadowContrastOutOfRange,

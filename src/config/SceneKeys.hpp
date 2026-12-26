@@ -33,7 +33,6 @@ void SetSceneSettingValue(HdrSettings& settings, std::size_t setting, double val
 // Its key in a scene's section, where Per Hue's own names would say too little.
 [[nodiscard]] const std::string& SceneSettingName(std::size_t setting);
 
-// A key's text as one profile reads it.
 struct SceneSettingRead
 {
     // None for text that is no value.
@@ -41,7 +40,7 @@ struct SceneSettingRead
     // It was past the range's end.
     bool clamped{};
 };
-[[nodiscard]] SceneSettingRead ReadSceneSetting(std::size_t setting, bool sdr, std::string_view text);
-[[nodiscard]] std::string FormatSceneSetting(const SceneValue& value, bool sdr);
+[[nodiscard]] SceneSettingRead ReadSceneSetting(std::size_t setting, std::string_view text);
+[[nodiscard]] std::string FormatSceneSetting(const SceneValue& value);
 
 }  // namespace fo4hdr

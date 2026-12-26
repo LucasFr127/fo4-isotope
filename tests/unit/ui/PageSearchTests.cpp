@@ -63,9 +63,9 @@ void CheckFoundRows()
     // The host's rows, and with them the three lines each of two tables.
     FO4HDR_CHECK(found("").size() == 21 && FoundCount(colors.built) == 27);
 
-    TestPage lighting(BuildLightingPage);
-    Search(lighting, "pipboy");
-    FO4HDR_CHECK((LeftRows(lighting) == Ids{"pip-boy-brightness"}));
+    TestPage output(BuildOutputPage);
+    Search(output, "pipboy");
+    FO4HDR_CHECK((LeftRows(output) == Ids{"pip-boy-brightness"}));
 }
 
 // What a row shows counts, such as its unit and the selected tone mapper's text, and an id, which it does not show,

@@ -219,9 +219,11 @@ void TestMethodDescriptions()
 void TestHostedWhiteRows()
 {
     TestPage output(BuildOutputPage);
-    FO4HDR_CHECK((output.RowIds("brightness") == Ids{"display-peak-auto", "display-peak", "ui-white", "video-white"}));
+    FO4HDR_CHECK((output.RowIds("brightness") ==
+        Ids{"display-peak-auto", "display-peak", "ui-white", "video-white", "pip-boy-brightness"}));
     output.view.hostedHdr = true;
-    FO4HDR_CHECK((output.RowIds("brightness") == Ids{"display-peak-auto", "display-peak", "host-paper-white"}));
+    FO4HDR_CHECK((output.RowIds("brightness") ==
+        Ids{"display-peak-auto", "display-peak", "host-paper-white", "pip-boy-brightness"}));
 }
 
 // spektrafilm's five sections, in page order.

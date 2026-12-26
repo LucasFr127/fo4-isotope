@@ -271,7 +271,8 @@ void VerifyEveryStageTogether(Device& device)
     auto together = g_activeSettings;
     together.localToneMapping = DrawStageSettings();
     together.lighting = {.lampBrightnessPercent = 200.0, .highlightStrengthPercent = 150.0,
-        .lightContrastPercent = 35.0, .pipBoyBrightnessPercent = 150.0};
+        .lightContrastPercent = 35.0};
+    together.pipBoyBrightnessPercent = 150.0;
     together.autoWhiteBalancePercent = 50.0;
     together.halation = true;
     together.softGlowPercent = 60.0;

@@ -70,7 +70,7 @@ private:
         const auto& key = SceneSettingName(setting);
         const auto* text = Take(section.name, key.c_str());
         if (text == nullptr) return;
-        const auto [value, clamped] = ReadSceneSetting(setting, section.sdr, text);
+        const auto [value, clamped] = ReadSceneSetting(setting, text);
         const auto repaired = [&](ConfigurationRepairKind kind) {
             read_.repairs.push_back({kind, section.name, key, text});
         };
@@ -124,7 +124,7 @@ private:
 void AddValues(std::vector<SceneEntry>& entries, const std::string& section, const SceneValues& scene, bool sdr)
 {
     for (const auto& value : scene.Of(sdr))
-        entries.push_back({section, SceneSettingName(value.setting), FormatSceneSetting(value, sdr)});
+        entries.push_back({section, SceneSettingName(value.setting), FormatSceneSetting(value)});
 }
 
 void AddPlace(std::vector<SceneEntry>& entries, const std::string& section, const ScenePlace& place)

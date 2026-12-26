@@ -384,7 +384,7 @@ inline void SetLightingLanes(const HdrSettings& values, OperatorConstants& setti
     settings.lampBrightnessChange = change(values.lighting.lampBrightnessPercent);
     settings.highlightStrengthChange = change(values.lighting.highlightStrengthPercent);
     settings.lightContrast = static_cast<float>(values.lighting.lightContrastPercent / 100.0);
-    settings.pipBoyBrightnessChange = change(values.lighting.pipBoyBrightnessPercent);
+    settings.pipBoyBrightnessChange = change(values.pipBoyBrightnessPercent);
 }
 
 // Color Processing's lanes; with Tone Mapper or a zero Amount the shaders skip it.

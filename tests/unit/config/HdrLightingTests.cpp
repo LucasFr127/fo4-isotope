@@ -23,25 +23,23 @@ struct Range
     double maximum;
 };
 
-// A [Lighting] number, its range in each profile and its default, which leaves the game's light.
+// A [Lighting] number, its range and its default, which leaves the game's light.
 struct LightingNumber
 {
     std::string_view key;
     double LightingSettings::* value;
-    Range hdr;
-    Range sdr;
+    Range range;
     double neutral{100.0};
 };
 
 constexpr std::array kLightingNumbers{
-    LightingNumber{"LampBrightness", &LightingSettings::lampBrightnessPercent, {0.0, 400.0}, {0.0, 400.0}},
-    LightingNumber{"HighlightStrength", &LightingSettings::highlightStrengthPercent, {0.0, 400.0}, {0.0, 400.0}},
-    LightingNumber{"LightContrast", &LightingSettings::lightContrastPercent, {-50.0, 100.0}, {-50.0, 100.0}, 0.0},
-    LightingNumber{"PipBoyBrightness", &LightingSettings::pipBoyBrightnessPercent, {25.0, 400.0}, {25.0, 100.0}},
-    LightingNumber{"LightEffectsBrightness", &LightingSettings::lightEffectsPercent, {0.0, 400.0}, {0.0, 400.0}},
-    LightingNumber{"NeonRoundness", &LightingSettings::neonRoundnessPercent, {0.0, 100.0}, {0.0, 100.0}, 0.0},
-    LightingNumber{"CharacterRimLight", &LightingSettings::rimLightPercent, {0.0, 400.0}, {0.0, 400.0}},
-    LightingNumber{"CharacterFillLight", &LightingSettings::fillLightPercent, {0.0, 200.0}, {0.0, 200.0}, 0.0}};
+    LightingNumber{"LampBrightness", &LightingSettings::lampBrightnessPercent, {0.0, 400.0}},
+    LightingNumber{"HighlightStrength", &LightingSettings::highlightStrengthPercent, {0.0, 400.0}},
+    LightingNumber{"LightContrast", &LightingSettings::lightContrastPercent, {-50.0, 100.0}, 0.0},
+    LightingNumber{"LightEffectsBrightness", &LightingSettings::lightEffectsPercent, {0.0, 400.0}},
+    LightingNumber{"NeonRoundness", &LightingSettings::neonRoundnessPercent, {0.0, 100.0}, 0.0},
+    LightingNumber{"CharacterRimLight", &LightingSettings::rimLightPercent, {0.0, 400.0}},
+    LightingNumber{"CharacterFillLight", &LightingSettings::fillLightPercent, {0.0, 200.0}, 0.0}};
 
 [[nodiscard]] LightingSettings Parsed(const PluginConfigurationResult& result, bool sdr)
 {
@@ -57,7 +55,7 @@ constexpr std::array kLightingNumbers{
 
 void CheckLightingNumber(const LightingNumber& number, bool sdr)
 {
-    const auto [minimum, maximum] = sdr ? number.sdr : number.hdr;
+    const auto [minimum, maximum] = number.range;
     const auto line = [&](std::string_view value) {
         return std::format("[{}Lighting]\n{}={}\n", sdr ? "Sdr" : "", number.key, value);
     };
@@ -110,7 +108,7 @@ void CheckSdrNeutrality()
     {
         auto changed = neutral;
         changed.lighting.*number.value =
-            number.neutral == number.sdr.minimum ? number.sdr.maximum : number.sdr.minimum;
+            number.neutral == number.range.minimum ? number.range.maximum : number.range.minimum;
         const std::array outsideToneMap{&LightingSettings::lightEffectsPercent,
             &LightingSettings::neonRoundnessPercent, &LightingSettings::rimLightPercent,
             &LightingSettings::fillLightPercent};
@@ -119,12 +117,48 @@ void CheckSdrNeutrality()
     }
 }
 
+// Pip-Boy Brightness loads from [Output] and [SdrOutput] apart, SDR's up to the game's own screen.
+void CheckPipBoyKeys()
+{
+    const auto parsed = ParseWith("[Output]\nPipBoyBrightness=300\n[SdrOutput]\nPipBoyBrightness=300\n").value;
+    FO4HDR_CHECK(parsed.pipBoyBrightnessPercent == 300.0);
+    FO4HDR_CHECK(parsed.sdrSettings.pipBoyBrightnessPercent == 100.0);
+    constexpr std::string_view sdrText = "[SdrOutput]\nPipBoyBrightness=60\n";
+    const auto dimmed = ParseWith(sdrText).value;
+    FO4HDR_CHECK(dimmed.pipBoyBrightnessPercent == 100.0);
+    FO4HDR_CHECK(dimmed.sdrSettings.pipBoyBrightnessPercent == 60.0);
+    FO4HDR_CHECK(ExtraRepairs(sdrText, ConfigurationRepairKind::clamped) == 0);
+    FO4HDR_CHECK(ExtraRepairs("[Output]\nPipBoyBrightness=10\n", ConfigurationRepairKind::clamped) == 1);
+}
+
+void CheckPipBoyRange(bool sdr)
+{
+    const auto error = [sdr](double percent) {
+        auto settings = sdr ? DefaultSdrSettings() : HdrSettings{};
+        settings.pipBoyBrightnessPercent = percent;
+        return ValidateProfileSettings(settings, sdr);
+    };
+    using enum HdrSettingsValidationError;
+    FO4HDR_CHECK(error(25.0) == none && error(100.0) == none);
+    FO4HDR_CHECK(error(400.0) == (sdr ? pipBoyBrightnessOutOfRange : none));
+    for (const double percent : {24.0, 401.0, std::nan("")}) FO4HDR_CHECK(error(percent) == pipBoyBrightnessOutOfRange);
+}
+
+// SDR's tone map draws for it.
+void CheckPipBoyNeutrality()
+{
+    HdrSettings settings{};
+    settings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+    settings.localToneMapping.enabled = false;
+    FO4HDR_CHECK(SdrSceneControlsNeutral(settings));
+    settings.pipBoyBrightnessPercent = 60.0;
+    FO4HDR_CHECK(!SdrSceneControlsNeutral(settings));
+}
+
 // Only the controls that read the game's surfaces ask the tone maps for them.
 void CheckLightingLanes()
 {
-    const auto lanes = [](const LightingSettings& lighting) {
-        HdrSettings values{};
-        values.lighting = lighting;
+    const auto lanes = [](const HdrSettings& values) {
         OperatorConstants result{};
         SetLightingLanes(values, result);
         return result;
@@ -133,21 +167,21 @@ void CheckLightingLanes()
     FO4HDR_CHECK(neutral.surfaceControls == 0U && neutral.lampBrightnessChange == 0.0F);
     FO4HDR_CHECK(neutral.highlightStrengthChange == 0.0F && neutral.lightContrast == 0.0F);
     FO4HDR_CHECK(neutral.pipBoyBrightnessChange == 0.0F);
-    const auto screen = lanes({.pipBoyBrightnessPercent = 250.0});
+    const auto screen = lanes({.pipBoyBrightnessPercent = 250.0, .lighting = {}});
     FO4HDR_CHECK(screen.surfaceControls == 0U && screen.pipBoyBrightnessChange == 1.5F);
-    const auto lamps = lanes({.lampBrightnessPercent = 300.0});
+    const auto lamps = lanes({.lighting = {.lampBrightnessPercent = 300.0}});
     FO4HDR_CHECK(lamps.surfaceControls == kSurfaceLights && lamps.lampBrightnessChange == 2.0F);
-    const auto shine = lanes({.highlightStrengthPercent = 0.0});
+    const auto shine = lanes({.lighting = {.highlightStrengthPercent = 0.0}});
     FO4HDR_CHECK(shine.surfaceControls == kSurfaceLights && shine.highlightStrengthChange == -1.0F);
-    const auto contrast = lanes({.lightContrastPercent = -50.0});
+    const auto contrast = lanes({.lighting = {.lightContrastPercent = -50.0}});
     FO4HDR_CHECK(contrast.surfaceControls == kSurfaceLights && contrast.lightContrast == -0.5F);
 }
 
 }  // namespace
 
-// The Lighting page's settings load from [Lighting] and [SdrLighting] apart, clamped to each
-// profile's range, and their lanes hold the change from the default, so that a zeroed buffer
-// keeps the game's light.
+// The Lighting page's settings load from [Lighting] and [SdrLighting] apart, clamped to their
+// range, and their lanes, Pip-Boy Brightness's among them, hold the change from the default, so
+// that a zeroed buffer keeps the game's light.
 void TestLightingConfiguration()
 {
     for (const auto& number : kLightingNumbers)
@@ -157,6 +191,9 @@ void TestLightingConfiguration()
     }
     CheckCharacterLightFade();
     CheckSdrNeutrality();
+    CheckPipBoyKeys();
+    for (const bool sdr : {false, true}) CheckPipBoyRange(sdr);
+    CheckPipBoyNeutrality();
     CheckLightingLanes();
 }
 

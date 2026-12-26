@@ -56,6 +56,7 @@ enum class SettingField : std::size_t
     exposureEv,
     measurePerformance,
     videoWhiteNits,
+    pipBoyBrightness,
     contrast,
     contrastPreserveColor,
     shadowContrast,
@@ -333,7 +334,7 @@ struct SettingKey
     double BasecurveParameters::* basecurveNumber{};
     double DcfParameters::* dcfNumber{};
     std::array<double, 2> range{};
-    // A [Lighting] number, whose range each profile's key gives.
+    // A [Lighting] number.
     double LightingSettings::* lightingNumber{};
     // A [Sky] number.
     double SkySettings::* skyNumber{};
@@ -350,6 +351,7 @@ constexpr SettingKey kSettingKeys[]{
     {"Output", "DisplayPeakNits", SettingField::displayPeakNits, SettingProfile::hdr},
     {"Output", "UiPaperWhiteNits", SettingField::uiPaperWhiteNits, SettingProfile::hdr},
     {"Output", "VideoWhiteNits", SettingField::videoWhiteNits, SettingProfile::hdr},
+    {"Output", "PipBoyBrightness", SettingField::pipBoyBrightness, SettingProfile::shared},
     {"GlobalToneMapping", "Algorithm", SettingField::algorithm, SettingProfile::shared},
     {"ACES2", "LookIntensity", SettingField::acesLookIntensity, SettingProfile::shared,
         {"ContrastLookStrength"}},
@@ -794,23 +796,18 @@ constexpr SettingKey kSettingKeys[]{
         SettingProfile::shared},
     {"PerHue", "MagentaBrightness", SettingField::perHueMagentaBrightness,
         SettingProfile::shared},
-#define FO4HDR_LIGHTING_NUMBER(name, member, profile, minimum, maximum) \
-    {"Lighting", name, SettingField::lightingNumber, SettingProfile::profile, {}, {}, {}, {}, {}, {}, {}, \
+#define FO4HDR_LIGHTING_NUMBER(name, member, minimum, maximum) \
+    {"Lighting", name, SettingField::lightingNumber, SettingProfile::shared, {}, {}, {}, {}, {}, {}, {}, \
         {minimum, maximum}, &LightingSettings::member}
-    FO4HDR_LIGHTING_NUMBER("LampBrightness", lampBrightnessPercent, shared, 0.0, kMaximumLampBrightnessPercent),
-    FO4HDR_LIGHTING_NUMBER("HighlightStrength", highlightStrengthPercent, shared, 0.0,
-        kMaximumHighlightStrengthPercent),
-    FO4HDR_LIGHTING_NUMBER("LightContrast", lightContrastPercent, shared, kMinimumLightContrastPercent,
+    FO4HDR_LIGHTING_NUMBER("LampBrightness", lampBrightnessPercent, 0.0, kMaximumLampBrightnessPercent),
+    FO4HDR_LIGHTING_NUMBER("HighlightStrength", highlightStrengthPercent, 0.0, kMaximumHighlightStrengthPercent),
+    FO4HDR_LIGHTING_NUMBER("LightContrast", lightContrastPercent, kMinimumLightContrastPercent,
         kMaximumLightContrastPercent),
-    FO4HDR_LIGHTING_NUMBER("LightEffectsBrightness", lightEffectsPercent, shared, 0.0, kMaximumLightEffectsPercent),
-    FO4HDR_LIGHTING_NUMBER("NeonRoundness", neonRoundnessPercent, shared, 0.0, 100.0),
-    FO4HDR_LIGHTING_NUMBER("CharacterRimLight", rimLightPercent, shared, 0.0, kMaximumRimLightPercent),
-    FO4HDR_LIGHTING_NUMBER("CharacterFillLight", fillLightPercent, shared, 0.0, kMaximumFillLightPercent),
+    FO4HDR_LIGHTING_NUMBER("LightEffectsBrightness", lightEffectsPercent, 0.0, kMaximumLightEffectsPercent),
+    FO4HDR_LIGHTING_NUMBER("NeonRoundness", neonRoundnessPercent, 0.0, 100.0),
+    FO4HDR_LIGHTING_NUMBER("CharacterRimLight", rimLightPercent, 0.0, kMaximumRimLightPercent),
+    FO4HDR_LIGHTING_NUMBER("CharacterFillLight", fillLightPercent, 0.0, kMaximumFillLightPercent),
     {"Lighting", "CharacterLightFade", SettingField::characterLightFade, SettingProfile::shared},
-    FO4HDR_LIGHTING_NUMBER("PipBoyBrightness", pipBoyBrightnessPercent, hdr, kMinimumPipBoyBrightnessPercent,
-        kMaximumPipBoyBrightnessPercent),
-    FO4HDR_LIGHTING_NUMBER("PipBoyBrightness", pipBoyBrightnessPercent, sdr, kMinimumPipBoyBrightnessPercent,
-        kMaximumSdrPipBoyBrightnessPercent),
 #undef FO4HDR_LIGHTING_NUMBER
 #define FO4HDR_SKY_NUMBER(name, member, minimum, maximum) \
     {"Sky", name, SettingField::skyNumber, SettingProfile::shared, {}, {}, {}, {}, {}, {}, {}, {minimum, maximum}, {}, \
@@ -887,6 +884,7 @@ constexpr SettingKey kSettingKeys[]{
 // SDR profile sections reuse their HDR section's key names.
 struct SdrProfileSection { std::string_view sdr; std::string_view base; };
 constexpr std::array kSdrProfileSections{
+    SdrProfileSection{"SdrOutput", "Output"},
     SdrProfileSection{"SdrGlobalToneMapping", "GlobalToneMapping"},
     SdrProfileSection{"SdrACES2", "ACES2"},
     SdrProfileSection{"SdrAgX", "AgX"},
@@ -1241,6 +1239,7 @@ constexpr SplitToneField kSplitToneFields[]{
     auto& regions = configuration.perHue.regions;
     struct Target { SettingField key; double* value; };
     const Target targets[]{
+        {SettingField::pipBoyBrightness, &configuration.pipBoyBrightnessPercent},
         {SettingField::exposureEv, &configuration.exposureEv},
         {SettingField::contrast, &configuration.contrast},
         {SettingField::shadowContrast, &configuration.shadowContrast},
@@ -1335,6 +1334,7 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::displayPeakNits, {kMinimumDisplayPeakNits, kMaximumDisplayPeakNits}},
     {SettingField::uiPaperWhiteNits, {kMinimumUiPaperWhiteNits, kMaximumUiPaperWhiteNits}},
     {SettingField::videoWhiteNits, {kMinimumUiPaperWhiteNits, kMaximumUiPaperWhiteNits}},
+    {SettingField::pipBoyBrightness, {kMinimumPipBoyBrightnessPercent, kMaximumPipBoyBrightnessPercent}},
     {SettingField::exposureEv, {kMinimumSceneExposureEv, kMaximumSceneExposureEv}},
     {SettingField::shadowContrast, {kMinimumRangeContrast, kMaximumRangeContrast}},
     {SettingField::highlightContrast, {kMinimumRangeContrast, kMaximumRangeContrast}},
@@ -1525,8 +1525,8 @@ constexpr ConfigurationRange kConfigurationRanges[]{
         std::array{kMinimumImageAdjustment, kMaximumImageAdjustment} : found->range;
 }
 
-// A key's own range, else its field's, with the SDR AgX Middle Gray and GT7 Shoulder
-// Start limits in SDR.
+// A key's own range, else its field's, with SDR's limits of AgX Middle Gray, GT7 Shoulder
+// Start and Pip-Boy Brightness.
 [[nodiscard]] constexpr std::array<double, 2> KeyNumericRange(const SettingKey& key, bool sdr) noexcept
 {
     if (key.range[0] < key.range[1]) return key.range;
@@ -1535,6 +1535,8 @@ constexpr ConfigurationRange kConfigurationRanges[]{
         return {kMinimumAgxMiddleGrayEv, kMaximumSdrAgxMiddleGrayEv};
     if (sdr && key.field == SettingField::gt7ShoulderStart)
         return {kMinimumSdrGt7ShoulderStart, kMaximumGt7ShoulderStart};
+    if (sdr && key.field == SettingField::pipBoyBrightness)
+        return {kMinimumPipBoyBrightnessPercent, kMaximumSdrPipBoyBrightnessPercent};
     return NumericRange(key.field);
 }
 
@@ -1896,15 +1898,14 @@ template <typename Stock, std::size_t Count>
 }
 
 // Whether scenes can change a key: those of the Color Management pages, not the grading keys that share
-// their sections. An SDR-only key repeats an HDR one with SDR's range.
+// their sections.
 [[nodiscard]] constexpr bool InScenes(const SettingKey& key) noexcept
 {
     using enum SettingField;
     constexpr std::array<std::string_view, 5> sections{"Image", "PerHue", "Lighting", "Sky", "Effects"};
     constexpr std::array grading{colorGradingMethod, colorGradingCurve, vanillaColorGradingLuminance,
         vanillaColorGradingColor, fallbackGradeLuminance, fallbackGradeColor};
-    return key.profile != SettingProfile::sdr && std::ranges::contains(sections, key.section) &&
-        !std::ranges::contains(grading, key.field);
+    return std::ranges::contains(sections, key.section) && !std::ranges::contains(grading, key.field);
 }
 
 constexpr auto kSceneKeys = [] {
@@ -1914,16 +1915,9 @@ constexpr auto kSceneKeys = [] {
     return keys;
 }();
 
-// The key with the profile's own range.
-[[nodiscard]] const SettingKey& SceneKey(std::size_t setting, bool sdr) noexcept
-{
-    const auto& key = *kSceneKeys[setting];
-    if (key.profile == SettingProfile::shared || !sdr) return key;
-    const auto twin = std::ranges::find_if(kSettingKeys, [&key](const SettingKey& other) {
-        return other.profile == SettingProfile::sdr && other.section == key.section && other.name == key.name;
-    });
-    return twin == std::end(kSettingKeys) ? key : *twin;
-}
+static_assert(std::ranges::all_of(kSceneKeys, [](const SettingKey* key) {
+    return key->profile == SettingProfile::shared && KeyNumericRange(*key, false) == KeyNumericRange(*key, true);
+}), "a scene's text is read and written alike in both profiles");
 
 [[nodiscard]] double* SceneNumber(HdrSettings& profile, const SettingKey& key) noexcept
 {
@@ -2244,19 +2238,19 @@ const std::string& SceneSettingName(std::size_t setting)
     return names[setting];
 }
 
-SceneSettingRead ReadSceneSetting(std::size_t setting, bool sdr, std::string_view text)
+SceneSettingRead ReadSceneSetting(std::size_t setting, std::string_view text)
 {
     PluginConfiguration parsed{};
-    const auto applied = ApplySetting(parsed, SceneKey(setting, sdr), sdr, text);
+    const auto applied = ApplySetting(parsed, *kSceneKeys[setting], false, text);
     if (!applied.accepted) return {};
-    return {SceneSettingValue(Profile(parsed, sdr), setting), applied.clamped};
+    return {SceneSettingValue(parsed, setting), applied.clamped};
 }
 
-std::string FormatSceneSetting(const SceneValue& value, bool sdr)
+std::string FormatSceneSetting(const SceneValue& value)
 {
     PluginConfiguration values{};
-    SetSceneSettingValue(Profile(values, sdr), value.setting, value.value);
-    return FormatSetting(values, SceneKey(value.setting, sdr), sdr);
+    SetSceneSettingValue(values, value.setting, value.value);
+    return FormatSetting(values, *kSceneKeys[value.setting], false);
 }
 
 PluginConfiguration FallbackPluginConfiguration() noexcept

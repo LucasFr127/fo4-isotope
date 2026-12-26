@@ -876,15 +876,18 @@ HdrSettingsValidationError ValidateNumericRules(
             return rule.error;
     return HdrSettingsValidationError::none;
 }
-HdrSettingsValidationError ValidateHdrLuminance(const HdrSettings& settings) noexcept
+HdrSettingsValidationError ValidateHdrLuminance(const HdrSettings& settings, bool sdrProfile) noexcept
 {
-    constexpr HdrNumericRule rules[]{
+    const HdrNumericRule rules[]{
         {&HdrSettings::displayPeakNits, kMinimumDisplayPeakNits, kMaximumDisplayPeakNits,
             HdrSettingsValidationError::displayPeakOutOfRange},
         {&HdrSettings::uiPaperWhiteNits, kMinimumUiPaperWhiteNits, kMaximumUiPaperWhiteNits,
             HdrSettingsValidationError::uiPaperWhiteOutOfRange},
         {&HdrSettings::videoWhiteNits, kMinimumUiPaperWhiteNits, kMaximumUiPaperWhiteNits,
             HdrSettingsValidationError::videoWhiteOutOfRange},
+        {&HdrSettings::pipBoyBrightnessPercent, kMinimumPipBoyBrightnessPercent,
+            sdrProfile ? kMaximumSdrPipBoyBrightnessPercent : kMaximumPipBoyBrightnessPercent,
+            HdrSettingsValidationError::pipBoyBrightnessOutOfRange},
         {&HdrSettings::exposureEv, kMinimumSceneExposureEv, kMaximumSceneExposureEv,
             HdrSettingsValidationError::exposureOutOfRange},
     };
@@ -1033,7 +1036,7 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
     return HdrSettingsValidationError::none;
 }
 
-[[nodiscard]] bool LightingInRange(const LightingSettings& lighting, bool sdrProfile) noexcept
+[[nodiscard]] bool LightingInRange(const LightingSettings& lighting) noexcept
 {
     const std::array inRange{InRange(lighting.lampBrightnessPercent, 0.0, kMaximumLampBrightnessPercent),
         InRange(lighting.highlightStrengthPercent, 0.0, kMaximumHighlightStrengthPercent),
@@ -1041,9 +1044,7 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
         InRange(lighting.lightEffectsPercent, 0.0, kMaximumLightEffectsPercent),
         InRange(lighting.neonRoundnessPercent, 0.0, 100.0),
         InRange(lighting.rimLightPercent, 0.0, kMaximumRimLightPercent),
-        InRange(lighting.fillLightPercent, 0.0, kMaximumFillLightPercent),
-        InRange(lighting.pipBoyBrightnessPercent, kMinimumPipBoyBrightnessPercent,
-            sdrProfile ? kMaximumSdrPipBoyBrightnessPercent : kMaximumPipBoyBrightnessPercent)};
+        InRange(lighting.fillLightPercent, 0.0, kMaximumFillLightPercent)};
     return std::ranges::find(inRange, false) == inRange.end();
 }
 
@@ -1094,7 +1095,7 @@ HdrSettingsValidationError ValidateProfileSettings(
 {
     if (const auto error = ValidateToneMappers(settings, sdrProfile);
         error != HdrSettingsValidationError::none) return error;
-    if (const auto error = ValidateHdrLuminance(settings);
+    if (const auto error = ValidateHdrLuminance(settings, sdrProfile);
         error != HdrSettingsValidationError::none) return error;
     if (const auto error = ValidateHdrImage(settings);
         error != HdrSettingsValidationError::none) return error;
@@ -1102,7 +1103,7 @@ HdrSettingsValidationError ValidateProfileSettings(
         error != HdrSettingsValidationError::none) return error;
     if (const auto error = ValidateHdrGrading(settings);
         error != HdrSettingsValidationError::none) return error;
-    if (!LightingInRange(settings.lighting, sdrProfile)) return HdrSettingsValidationError::lightingOutOfRange;
+    if (!LightingInRange(settings.lighting)) return HdrSettingsValidationError::lightingOutOfRange;
     return SkyInRange(settings.sky) ? HdrSettingsValidationError::none : HdrSettingsValidationError::skyOutOfRange;
 }
 
@@ -1181,7 +1182,7 @@ bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
     // switches only shape another control, so alone they change nothing.
     const std::array neutral{
         settings.productionAlgorithm == ProductionToneMapperAlgorithm::native,
-        settings.exposureEv == 0.0,
+        settings.pipBoyBrightnessPercent == 100.0, settings.exposureEv == 0.0,
         settings.bloomStrengthPercent == 100.0, settings.contrast == 0.0,
         settings.shadowContrast == 0.0, settings.highlightContrast == 0.0,
         settings.blacks == 0.0, settings.highlights == 0.0,

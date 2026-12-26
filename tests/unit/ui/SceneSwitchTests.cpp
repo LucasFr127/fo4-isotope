@@ -248,17 +248,6 @@ void CheckTakenOverReverts()
     FO4HDR_CHECK(page.draft == opened);
 }
 
-// SDR's Pip-Boy goes no higher than 100%.
-void CheckLimitTakenOver()
-{
-    HdrSettingsProfiles profiles{};
-    auto& brightness = profiles.sdr.lighting.pipBoyBrightnessPercent;
-    profiles.hdr.lighting.pipBoyBrightnessPercent = 250.0;
-    FO4HDR_CHECK(!TakeOver(profiles, true, BuildLightingPage));
-    brightness = 60.0;
-    FO4HDR_CHECK(TakeOver(profiles, true, BuildLightingPage) && brightness == 100.0);
-}
-
 // Night greys exactly the settings that cannot fade, on every page, whatever switches are on.
 void CheckNightRows()
 {
@@ -280,7 +269,7 @@ void CheckNightRows()
         held += greyed(night);
         FO4HDR_CHECK(night.holdsRows == (greyed(night) != 0) && greyed(interior) == 0);
     }
-    FO4HDR_CHECK(rows == 100 && held == 12);
+    FO4HDR_CHECK(rows == 99 && held == 12);
 }
 
 // Another value the row takes than the one it has.
@@ -538,7 +527,6 @@ void TestSceneSwitch()
     CheckSceneTakenOver();
     CheckPageTakenOver();
     CheckTakenOverReverts();
-    CheckLimitTakenOver();
     CheckNightRows();
     for (const bool sdr : {false, true}) CheckEveryRow(sdr);
     CheckResetAllOnEveryPage();

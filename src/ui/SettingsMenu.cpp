@@ -77,7 +77,8 @@ const std::array kCategories{
     dmui::CategoryDescriptor{"game-grading", "Game Grading", 200, "frame-corners"}};
 std::array g_pages{
     MenuPage{{.id = "output", .displayName = "Output", .categoryId = "display",
-                  .summary = "HDR output, peak brightness, and the brightness of menus, the HUD and videos.",
+                  .summary = "HDR output, peak brightness, and the brightness of menus, the HUD, videos and the "
+                             "Pip-Boy.",
                   .sortKey = 0, .iconName = "sun"},
         &BuildOutputPage},
     MenuPage{{.id = "precision", .displayName = "Precision", .categoryId = "display",
@@ -115,8 +116,7 @@ std::array g_pages{
                   .iconName = "swatches"},
         &BuildPerHuePage, true},
     MenuPage{{.id = "lighting", .displayName = "Lighting", .categoryId = "color-management",
-                  .summary = "Lamps, neon, light contrast, highlights, rim light, fill light and the Pip-Boy's "
-                             "screen.",
+                  .summary = "Lamps, neon, light contrast, highlights, rim light and fill light.",
                   .sortKey = 350, .iconName = "lamp"},
         &BuildLightingPage, true},
     MenuPage{{.id = "sky", .displayName = "Sky & Water", .categoryId = "color-management",

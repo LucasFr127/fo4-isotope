@@ -320,8 +320,6 @@ OtherOutput OtherOutputOf(const HdrSettingsProfiles& profiles, const SceneSelect
 PageCopy CopyFromOtherOutput(const BuiltSettingsPage& built, const HdrSettings& draft, const OtherOutput& other)
 {
     PageCopy copy{.settings = WithPageCopied(built, draft, other.settings)};
-    for (const auto& row : built.sceneRows)
-        if (row.limit) row.limit(copy.settings);
     const bool changedThere = WithPageCopied(built, other.unchanged, other.settings) != other.unchanged;
     const bool differs = copy.settings != draft;
     copy.offered = changedThere && differs;

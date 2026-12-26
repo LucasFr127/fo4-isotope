@@ -96,9 +96,8 @@ void CheckSceneRepairs()
     FO4HDR_CHECK(ExtraRepairs("[Interior]\nShadows=dark\n", ConfigurationRepairKind::defaulted) == 1);
     FO4HDR_CHECK(Scenes("[Interior]\nShadows=dark\n") == SceneSettings{});
     FO4HDR_CHECK(ExtraRepairs("[Place1]\nRecord=Mod.esp|1\nWithin=nowhere\n", ConfigurationRepairKind::defaulted) == 1);
-    // SDR cannot brighten the Pip-Boy, in a scene either.
-    const auto pipBoy = Scenes("[Interior]\nPipBoyBrightness=300\n[SdrInterior]\nPipBoyBrightness=300\n");
-    FO4HDR_CHECK(pipBoy.interior.hdr.front().value == 300.0 && pipBoy.interior.sdr.front().value == 100.0);
+    // The Output page's settings are the same in every scene.
+    FO4HDR_CHECK(Scenes("[Interior]\nPipBoyBrightness=60\n") == SceneSettings{});
     // What cannot fade has no place in Night.
     constexpr std::string_view steps = "[Night]\nFilmGrain=1\nFilmGrainSize=200\nSplitToneColorize=1\n";
     FO4HDR_CHECK(Scenes(steps) == SceneSettings{});
@@ -304,7 +303,7 @@ void CheckEveryFade()
 // Every setting a scene can hold has a value of its own: writing one changes no other.
 void CheckSceneSettingsAreApart()
 {
-    FO4HDR_CHECK(SceneSettingCount() == 100);
+    FO4HDR_CHECK(SceneSettingCount() == 99);
     for (std::size_t setting = 0; setting < SceneSettingCount(); ++setting)
     {
         HdrSettings changed{};

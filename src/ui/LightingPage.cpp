@@ -57,20 +57,6 @@ constexpr std::array kCharacterLightControls{
         &LightingSettings::fillLightPercent,
         {0.0, kMaximumFillLightPercent, "%.0f%%", 1.0, Publish::whileDragging}}};
 
-constexpr auto kPipBoyText = "Brightness of the Pip-Boy's screen. 100% is the game's own. The Pip-Boy inside power "
-    "armor stays as it is.";
-constexpr auto kSdrPipBoyText = "Dims the Pip-Boy's screen. 100% is the game's own, which SDR cannot exceed. The "
-    "Pip-Boy inside power armor stays as it is.";
-
-[[nodiscard]] LightingControl PipBoyControl(bool sdr) noexcept
-{
-    return {{"pip-boy-brightness", "Pip-Boy Brightness", sdr ? kSdrPipBoyText : kPipBoyText},
-        &LightingSettings::pipBoyBrightnessPercent,
-        {kMinimumPipBoyBrightnessPercent,
-            sdr ? kMaximumSdrPipBoyBrightnessPercent : kMaximumPipBoyBrightnessPercent, "%.0f%%", 1.0,
-            Publish::whileDragging}};
-}
-
 [[nodiscard]] StatusList Messages() noexcept
 {
     auto messages = ColorSettingsMessages();
@@ -93,8 +79,6 @@ void BuildLightingPage(SettingsPageBuilder& page)
         "Weakens Rim Light and Fill Light in dark places, where they make people glow. In ordinary light nothing "
         "changes."},
         [](HdrSettings& settings) -> bool& { return settings.lighting.characterLightFades; });
-    page.Group("pip-boy", "Pip-Boy", "monitor");
-    AddLightingControl(page, PipBoyControl(page.Sdr()));
 }
 
 }  // namespace fo4hdr

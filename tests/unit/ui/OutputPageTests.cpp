@@ -90,6 +90,26 @@ void TestWhiteLevelsAtPeak()
     FO4HDR_CHECK(output.draft.uiPaperWhiteNits == 400.0);
 }
 
+// Pip-Boy Brightness ends the Brightness group in HDR and is all of it in SDR, which can only dim the screen. While
+// another's tone map is shown, the row says that it has no effect.
+void TestPipBoyRow(bool sdr)
+{
+    TestPage output(BuildOutputPage, sdr);
+    FO4HDR_CHECK((output.GroupIds() == (sdr ? Ids{"presentation", "brightness"} :
+                                              Ids{"presentation", "brightness", "display-info"})));
+    FO4HDR_CHECK(output.RowIds("brightness").back() == "pip-boy-brightness" &&
+        output.RowIds("brightness").size() == (sdr ? 1U : 5U));
+    const auto& row = output.Row("pip-boy-brightness");
+    const auto& range = std::get<dmui::DoubleSettingControl>(row.control).range;
+    FO4HDR_CHECK(range && *range->minimum == 25.0 && *range->maximum == (sdr ? 100.0 : 400.0));
+    (void)row.binding.set(60.0);
+    FO4HDR_CHECK(output.draft.pipBoyBrightnessPercent == 60.0);
+    output.ResetAll();
+    FO4HDR_CHECK(output.draft.pipBoyBrightnessPercent == 100.0 && !output.Noted("pip-boy-brightness"));
+    output.view.sdrModeReason = SdrModeReason::hostPresentsHdr;
+    FO4HDR_CHECK(output.Noted("pip-boy-brightness"));
+}
+
 }  // namespace
 
 void TestOutputPage()
@@ -98,6 +118,8 @@ void TestOutputPage()
     TestAutoPeakNote();
     TestUseReportedPeak();
     TestWhiteLevelsAtPeak();
+    TestPipBoyRow(false);
+    TestPipBoyRow(true);
 }
 
 }  // namespace fo4hdr::tests

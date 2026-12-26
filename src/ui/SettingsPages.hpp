@@ -135,8 +135,6 @@ struct SceneRow
     // Night can change it: a number that is cheap to change in small steps.
     bool fades{};
     std::function<void(HdrSettings& to, HdrSettings& from)> copy;
-    // Brings the setting into the range its row gives it; empty where every value has a place.
-    std::function<void(HdrSettings&)> limit{};
 };
 
 // One page as its builder made it: the part the host draws, how Revert restores
@@ -174,7 +172,7 @@ struct PageCount
 [[nodiscard]] bool SettingChanged(const dmui::SettingDescriptor& row);
 // Opens the folded groups in which a setting is changed. Folded, they would look untouched.
 void OpenChangedGroups(BuiltSettingsPage& built);
-// Settings with every row of the page as `from` has it, also beyond the range the row gives it.
+// Settings with every row of the page as `from` has it.
 [[nodiscard]] HdrSettings WithPageCopied(const BuiltSettingsPage& built, HdrSettings to, HdrSettings from);
 // Whether the page's Reset all would change anything.
 [[nodiscard]] bool ResetAllEnabled(const BuiltSettingsPage& built);

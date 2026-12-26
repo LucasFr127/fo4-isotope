@@ -461,10 +461,7 @@ dmui::SettingDescriptor& SettingsPageBuilder::Number(const FieldText& text,
         std::snprintf(value.data(), value.size(), format, field(settings) * scale);
         return std::string("uses ").append(value.data());
     }, range.publish == Publish::whileDragging,
-        [field](HdrSettings& to, HdrSettings& from) { field(to) = field(from); },
-        [field, minimum = range.minimum, maximum = range.maximum](HdrSettings& settings) {
-            field(settings) = std::clamp(field(settings), minimum, maximum);
-        }});
+        [field](HdrSettings& to, HdrSettings& from) { field(to) = field(from); }});
     return Add(std::move(setting));
 }
 

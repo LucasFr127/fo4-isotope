@@ -117,9 +117,8 @@ void AddWhiteLevel(SettingsPageBuilder& page, const FieldText& text, double HdrS
         [nits](double shown) { return Draft().*nits = std::min(shown, DisplayPeakInUse()); });
 }
 
-void AddBrightness(SettingsPageBuilder& page)
+void AddDisplayBrightness(SettingsPageBuilder& page)
 {
-    page.Group("brightness", "Brightness", "sun");
     page.Toggle({"display-peak-auto", "Auto Peak Brightness",
         "Uses the peak brightness your display reports to Windows."},
         [](HdrSettings& settings) -> bool& { return settings.displayPeakAuto; })
@@ -139,6 +138,27 @@ void AddBrightness(SettingsPageBuilder& page)
         "screens."},
         [] { dmui::ui::TextUnformatted(Nits(View().hostPaperWhiteNits).data()); })
         .isVisible = [] { return View().hostedHdr; };
+}
+
+constexpr auto kPipBoyText = "Brightness of the Pip-Boy's screen. 100% is the game's own. The Pip-Boy inside power "
+    "armor stays as it is.";
+constexpr auto kSdrPipBoyText = "Dims the Pip-Boy's screen. 100% is the game's own, which SDR cannot exceed. The "
+    "Pip-Boy inside power armor stays as it is.";
+
+// The one row here that Isotope's tone map applies, so it says itself when another's is shown.
+void AddPipBoyBrightness(SettingsPageBuilder& page)
+{
+    const bool sdr = page.Sdr();
+    page.Number({"pip-boy-brightness", "Pip-Boy Brightness", sdr ? kSdrPipBoyText : kPipBoyText},
+        {kMinimumPipBoyBrightnessPercent,
+            sdr ? kMaximumSdrPipBoyBrightnessPercent : kMaximumPipBoyBrightnessPercent, "%.0f%%", 1.0,
+            Publish::whileDragging},
+        [](HdrSettings& settings) -> double& { return settings.pipBoyBrightnessPercent; })
+        .resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
+        const auto status = ColorSettingsStatus(View());
+        if (status.text == nullptr) return std::nullopt;
+        return dmui::FieldFeedback{FeedbackSeverity(status.severity), status.text};
+    };
 }
 
 void DrawDisplayName() noexcept
@@ -1168,8 +1188,10 @@ void BuildOutputPage(SettingsPageBuilder& page)
 {
     page.Status();
     AddPresentation(page);
+    page.Group("brightness", "Brightness", "sun");
+    if (!page.Sdr()) AddDisplayBrightness(page);
+    AddPipBoyBrightness(page);
     if (page.Sdr()) return;
-    AddBrightness(page);
     AddInfo(page);
     // The row Auto greys skips the host's Reset all, so reset it here.
     page.AlsoOnReset([peak = page.Defaults().displayPeakNits] { Draft().displayPeakNits = peak; });

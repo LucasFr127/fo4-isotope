@@ -4,12 +4,6 @@
 
 namespace fo4hdr {
 
-// A dimmer screen than this cannot be read.
-inline constexpr double kMinimumPipBoyBrightnessPercent{25.0};
-inline constexpr double kMaximumPipBoyBrightnessPercent{400.0};
-// SDR has nothing above the game's own screen, whose text is already at white.
-inline constexpr double kMaximumSdrPipBoyBrightnessPercent{100.0};
-
 // Four times is two stops: past it a lamp or a highlight is only a white blot.
 inline constexpr double kMaximumLampBrightnessPercent{400.0};
 inline constexpr double kMaximumHighlightStrengthPercent{400.0};
@@ -28,9 +22,6 @@ struct LightingSettings
     // How much further the light on surfaces is from the scene's usual light, in stops: at 100% twice
     // as far, at -50% half as far.
     double lightContrastPercent{};
-    // The Pip-Boy's screen while the player holds it up. The game draws the one inside power armor
-    // and the full-screen one some mods add after its tone map, where this cannot reach.
-    double pipBoyBrightnessPercent{100.0};
     // Effects that give light, such as neon, lasers and sparks, as the game draws them, so that its bloom
     // and its exposure follow.
     double lightEffectsPercent{100.0};
