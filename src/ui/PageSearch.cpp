@@ -229,8 +229,9 @@ std::vector<declarative::EvaluatedRow> HostRows(const BuiltSettingsPage& built, 
     return rows;
 }
 
-std::size_t ShownLineCount(const BuiltSettingsPage& built, const dmui::SettingGroup& group)
+std::size_t HeadingCount(const BuiltSettingsPage& built, const dmui::SettingGroup& group)
 {
+    if (Filtering(built)) return SettingCount(built, FoundRows(built, group));
     const auto* const table = ShownTable(built, group);
     return SettingCount(built, HostRows(built, group)) + (table != nullptr ? table->lines : 0U);
 }

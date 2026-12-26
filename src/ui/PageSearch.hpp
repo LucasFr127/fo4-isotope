@@ -28,9 +28,10 @@ void ApplyFilter(
 // The rows the host draws in a group: those it shows, without its table's cells.
 [[nodiscard]] std::vector<dmui::setting_detail::EvaluatedRow> HostRows(
     const BuiltSettingsPage& built, const dmui::SettingGroup& group);
-// The settings a group shows, by the lines of its table and of the host.
-[[nodiscard]] std::size_t ShownLineCount(const BuiltSettingsPage& built, const dmui::SettingGroup& group);
-// The settings of the page that the filter finds, each cell of a table included.
+// The number in a group's heading: its lines, a table's and the host's, or the settings that the filter finds, each cell
+// of a table included, as the numbers beside the other pages count them.
+[[nodiscard]] std::size_t HeadingCount(const BuiltSettingsPage& built, const dmui::SettingGroup& group);
+// The settings of the page that the filter finds.
 [[nodiscard]] std::size_t FoundCount(const BuiltSettingsPage& built);
 
 // The search box and Modified only, in this width of the header's line; false when the host refused one.

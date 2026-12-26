@@ -91,13 +91,16 @@ void CheckFoundTables()
     TestPage colors(BuildColorsPage);
     Search(colors, "midtones");
     const auto& tones = colors.Group("split-tone");
-    FO4HDR_CHECK(ShownTable(colors.built, tones) != nullptr && ShownLineCount(colors.built, tones) == 3);
+    FO4HDR_CHECK(ShownTable(colors.built, tones) != nullptr && HeadingCount(colors.built, tones) == 3);
     FO4HDR_CHECK(colors.HostRowIds("split-tone").empty() && FoundCount(colors.built) == 3);
     FO4HDR_CHECK(ShownTable(colors.built, colors.Group("color-balance")) == nullptr);
     Search(colors, "midtones hue");
     FO4HDR_CHECK(ShownTable(colors.built, tones) != nullptr && FoundCount(colors.built) == 1);
+    FO4HDR_CHECK(HeadingCount(colors.built, tones) == 1);
+    Search(colors, "");
+    FO4HDR_CHECK(HeadingCount(colors.built, tones) == 8 && FoundCount(colors.built) == 39);
     Search(colors, "smoothness");
-    FO4HDR_CHECK(ShownTable(colors.built, tones) == nullptr && ShownLineCount(colors.built, tones) == 1);
+    FO4HDR_CHECK(ShownTable(colors.built, tones) == nullptr && HeadingCount(colors.built, tones) == 1);
 }
 
 // Modified only leaves what differs from its default, a disabled row included, and a search narrows it further.

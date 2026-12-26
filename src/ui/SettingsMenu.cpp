@@ -253,7 +253,7 @@ void DrawGroupReset(const BuiltSettingsPage& built, std::span<const dmui::Settin
 // shows no row.
 [[nodiscard]] bool DrawSubsection(dmui::Client& client, const BuiltSettingsPage& built, dmui::SettingGroup& group)
 {
-    const auto count = ShownLineCount(built, group);
+    const auto count = HeadingCount(built, group);
     if (count == 0) return true;
     if (!declarative::SectionSpacing(client)) return false;
     const auto heading = DrawGroupHeading(built, group, count);
@@ -285,7 +285,7 @@ void DrawGroupReset(const BuiltSettingsPage& built, std::span<const dmui::Settin
     std::span<dmui::SettingGroup> groups)
 {
     std::size_t count = 0;
-    for (const auto& group : groups) count += ShownLineCount(built, group);
+    for (const auto& group : groups) count += HeadingCount(built, group);
     if (count == 0) return true;
     auto& first = groups.front();
     const dmui::ui::PanelScope panel{first.id.c_str()};

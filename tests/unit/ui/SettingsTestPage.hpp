@@ -65,7 +65,7 @@ public:
     // How many lines the group's heading counts.
     [[nodiscard]] std::size_t LineCount(std::string_view groupId) const
     {
-        return ShownLineCount(built, Group(groupId));
+        return HeadingCount(built, Group(groupId));
     }
 
     [[nodiscard]] const dmui::SettingGroup& Group(std::string_view id) const
