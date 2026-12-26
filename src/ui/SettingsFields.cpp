@@ -71,6 +71,12 @@ void ForEachMessage(const StatusList& messages, Visit&& visit)
                                 !dmui::IsSettingDefault(setting, setting.binding.get());
 }
 
+// Shown or not, whether a row holds a setting that differs from its default.
+[[nodiscard]] bool SettingChanged(const dmui::SettingDescriptor& row)
+{
+    return row.binding.get && row.binding.set && RowModified(row);
+}
+
 // A category's icon centered in its box, dimmed like a collapsed heading.
 // shortcut: draws in the accent, the host's default icon color; follow the host's
 // icon color setting once the API reports it.
@@ -365,6 +371,12 @@ std::size_t ShownLineCount(const BuiltSettingsPage& built, const dmui::SettingGr
         static_cast<std::size_t>(notes) + (table != nullptr ? table->lines : 0U);
 }
 
+void OpenChangedGroups(BuiltSettingsPage& built)
+{
+    for (auto& group : built.page.groups)
+        group.expanded = group.expanded || std::ranges::any_of(group.settings, SettingChanged);
+}
+
 bool ResetAllEnabled(const BuiltSettingsPage& built)
 {
     if (built.resetEnabled) return built.resetEnabled();
@@ -372,8 +384,7 @@ bool ResetAllEnabled(const BuiltSettingsPage& built)
     const bool everyRow = static_cast<bool>(built.page.actions.reset);
     return std::ranges::any_of(built.page.groups, [everyRow](const dmui::SettingGroup& group) {
         return std::ranges::any_of(group.settings, [everyRow](const dmui::SettingDescriptor& row) {
-            return row.binding.get && row.binding.set && RowModified(row) &&
-                (everyRow || !row.isEnabled || row.isEnabled());
+            return SettingChanged(row) && (everyRow || !row.isEnabled || row.isEnabled());
         });
     });
 }

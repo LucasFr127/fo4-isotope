@@ -145,6 +145,8 @@ struct BuiltSettingsPage
     const BuiltSettingsPage& built, const dmui::SettingGroup& group);
 // The settings a group shows, by the lines of its table and of the host.
 [[nodiscard]] std::size_t ShownLineCount(const BuiltSettingsPage& built, const dmui::SettingGroup& group);
+// Opens the folded groups in which a setting is changed. Folded, they would look untouched.
+void OpenChangedGroups(BuiltSettingsPage& built);
 // Whether the page's Reset all would change anything.
 [[nodiscard]] bool ResetAllEnabled(const BuiltSettingsPage& built);
 // How many groups from first share first's panel: first and each subsection after it.

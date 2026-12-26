@@ -369,6 +369,7 @@ void DrawPage()
         built = {};
         SettingsPageBuilder builder{built, ProfileDefaults(), g_state.sdrProfile};
         Build(builder);
+        OpenChangedGroups(built);
         profilePage.sdr = g_state.sdrProfile;
     }
     DrawFramedPage(Client(), built);
@@ -396,12 +397,13 @@ void BuildColorPage(ColorPage& page, const HdrSettings& above)
     page.holdsRows = g_state.scene.level == SceneLevel::night && HoldRowsAtNight(page.built);
     if (const auto& followed = CurrentSettingsFrame().followed; !followed.empty())
         page.built.page.actionTooltips.reset = "Sets everything on this page back to what " + followed + " uses.";
-    // Turning to another scene folds and unfolds nothing.
+    // Turning to another scene folds nothing, and unfolds only what that scene changes.
     for (auto& group : page.built.page.groups)
     {
         const auto was = std::ranges::find(earlier.page.groups, group.id, &dmui::SettingGroup::id);
         if (was != earlier.page.groups.end()) group.expanded = was->expanded;
     }
+    OpenChangedGroups(page.built);
     page.key = key;
 }
 

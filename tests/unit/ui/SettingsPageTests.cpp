@@ -366,7 +366,8 @@ void TestSpektrafilmRows()
         FO4HDR_CHECK((toneMapping.RowIds("scanner") ==
             Ids{"white-correction", "white-level", "black-correction", "black-level"}));
         for (const auto& group : kSpektrafilmGroups)
-            FO4HDR_CHECK(toneMapping.Group(group).expanded == (group != "print-chemistry"));
+            FO4HDR_CHECK(toneMapping.Group(group).expanded ==
+                (group != "couplers" && group != "print-chemistry" && group != "scanner"));
         CheckSpektrafilmSlidersFree(toneMapping);
         CheckSpektrafilmGreyedRows(toneMapping);
     }
@@ -551,10 +552,10 @@ const std::array<FlimSection, 6> kFlimSections{{
         {"red-attenuation", "green-attenuation", "blue-attenuation", "red-rotation", "green-rotation",
             "blue-rotation", "red-multiplier", "green-multiplier", "blue-multiplier"}},
     {"flim-film", true, {"film-exposure", "film-density"}},
-    {"flim-print", true, {"print-exposure", "print-density", "backlight-red", "backlight-green", "backlight-blue"}},
-    {"flim-curve", true,
+    {"flim-print", false, {"print-exposure", "print-density", "backlight-red", "backlight-green", "backlight-blue"}},
+    {"flim-curve", false,
         {"contrast", "toe-x", "toe-y", "shoulder-x", "shoulder-y", "log2-minimum", "log2-maximum"}},
-    {"flim-post-formation", true,
+    {"flim-post-formation", false,
         {"target-black", "midtone-saturation", "post-filter-red", "post-filter-green", "post-filter-blue",
             "post-filter-strength", "luminance-weight-red", "luminance-weight-green", "luminance-weight-blue"}}}};
 
@@ -889,6 +890,34 @@ void TestToneMappingResetAll()
     FO4HDR_CHECK(!sdr.ResetAllEnabled());
 }
 
+// A folded group opens with the page when one of its settings is changed, shown or not, and an open one stays open.
+void TestChangedGroupsOpen()
+{
+    TestPage colors(BuildColorsPage);
+    const auto folded = [&colors] {
+        Ids ids;
+        for (const auto& group : colors.built.page.groups)
+            if (!group.expanded) ids.push_back(group.id);
+        return ids;
+    };
+    FO4HDR_CHECK((folded() == Ids{"density", "split-tone", "color-balance"}));
+    OpenChangedGroups(colors.built);
+    FO4HDR_CHECK(folded().size() == 3);
+    colors.draft.splitTone.tints[0].strengthPercent = 10.0;
+    OpenChangedGroups(colors.built);
+    FO4HDR_CHECK((folded() == Ids{"density", "color-balance"}));
+    colors.draft.splitTone.tints[0].strengthPercent = 0.0;
+    colors.draft.saturationPercent = 80.0;
+    OpenChangedGroups(colors.built);
+    FO4HDR_CHECK(folded().size() == 2);
+
+    TestPage flim(BuildGlobalToneMappingPage);
+    flim.draft.toneMapperParameters.flim.printDensity = 45.0;
+    FO4HDR_CHECK(flim.RowIds("flim-print").empty());
+    OpenChangedGroups(flim.built);
+    FO4HDR_CHECK(flim.Group("flim-print").expanded && !flim.Group("flim-curve").expanded);
+}
+
 // Reset all takes a press only while it would change something, a row another one disables included.
 void TestResetAllEnabled()
 {
@@ -1150,6 +1179,7 @@ void TestSettingsPages()
     TestResetAllReachesDisabledRows();
     TestToneMappingResetAll();
     TestResetAllEnabled();
+    TestChangedGroupsOpen();
     TestToneMappingResetAllOtherOperators();
     TestSigmoidResetAll();
     TestFlimResetAll();
