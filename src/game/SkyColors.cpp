@@ -168,6 +168,23 @@ void UpdateSkyObjects(RE::Sky& sky, std::initializer_list<void*> objects) noexce
         if (object) (*static_cast<UpdateSkyObject**>(object))[kUpdateSlot](object, &sky, 0.0F);
 }
 
+// Has a part of the sun take over its color alone. The sun's own update would also put it back in the game's place and
+// show its glare again, both of which another mod may have changed.
+void TakeColor(const RE::BSGeometry* part, const RE::NiColor& color) noexcept
+{
+    static const REL::Relocation<const RE::NiRTTI*> skyProperty{RE::Ni_RTTI::BSSkyShaderProperty};
+    auto* const property = part ? part->properties[1].get() : nullptr;
+    if (property && property->GetRTTI() == skyProperty.get())
+        std::memcpy(reinterpret_cast<std::byte*>(property) + g_profile->propertyColorOffset, &color, sizeof(color));
+}
+
+void ColorSun(const RE::Sky& sky) noexcept
+{
+    if (!sky.sun) return;
+    TakeColor(sky.sun->sunBase.get(), sky.skyColor[fo4hdr::game::detail::kSun]);
+    TakeColor(sky.sun->sunGlare.get(), sky.skyColor[fo4hdr::game::detail::kSunGlare]);
+}
+
 [[nodiscard]] bool Install(const fo4hdr::SkyUpdateProfile& profile)
 {
     const auto update = vtable_slot::Find(REX::FModule::GetExecutingModule(),
@@ -217,7 +234,9 @@ void RefreshPausedSky() noexcept
     UpdateSkyObjects(*sky, {sky->clouds});
     // Without fog over them only the moon's dark side has changed, which follows when the game goes on, as does the
     // color behind the world's edge.
-    if (foggedSky) UpdateSkyObjects(*sky, {sky->stars, sky->sun, sky->masser, sky->secunda});
+    if (!foggedSky) return;
+    UpdateSkyObjects(*sky, {sky->stars, sky->masser, sky->secunda});
+    ColorSun(*sky);
 }
 
 }  // namespace fo4hdr::game

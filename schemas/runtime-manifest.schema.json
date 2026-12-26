@@ -183,7 +183,7 @@
     },
     "skyUpdate": {
       "type": "object",
-      "required": ["status", "scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "cloudColorsOffset", "cloudCountOffset", "sunGlowSettingId", "target"],
+      "required": ["status", "scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "cloudColorsOffset", "cloudCountOffset", "propertyColorOffset", "sunGlowSettingId", "target"],
       "properties": {
         "status": { "const": "unvalidated" },
         "scope": { "const": "sky-fog-and-water-colors" },
@@ -194,6 +194,7 @@
         "thread": { "type": "string", "minLength": 1 },
         "cloudColorsOffset": { "type": "integer", "minimum": 1 },
         "cloudCountOffset": { "type": "integer", "minimum": 1 },
+        "propertyColorOffset": { "type": "integer", "minimum": 1 },
         "sunGlowSettingId": { "type": "integer", "minimum": 1 },
         "target": {
           "type": "object",

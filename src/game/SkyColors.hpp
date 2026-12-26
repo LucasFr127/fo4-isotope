@@ -29,8 +29,9 @@ using Color = std::array<float, 3>;
 
 // The game's table of the sky's colors has the order of its weather records.
 inline constexpr std::size_t kSkyColorCount{19};
-// Sun, stars, the sun's glare and the moon. The game adds each to the sky behind it.
-inline constexpr std::array<std::size_t, 4> kSkyLights{5, 6, 15, 16};
+inline constexpr std::size_t kSun{5}, kStars{6}, kSunGlare{15}, kMoon{16};
+// The game adds each to the sky behind it.
+inline constexpr std::array kSkyLights{kSun, kStars, kSunGlare, kMoon};
 // Over the water's own color, which is linear.
 inline constexpr std::size_t kWaterMultiplier{14};
 inline constexpr std::size_t kMaximumCloudLayers{32};

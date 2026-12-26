@@ -51,14 +51,15 @@ struct CharacterLightProfile
     std::array<std::uint8_t, 24> targetBytes{};
 };
 
-// The atmosphere's Update, with which the game hands its sky's colors to the renderer, and where its clouds keep
-// theirs, 32 at most, and how many of them count.
+// The atmosphere's Update, with which the game hands its sky's colors to the renderer, where its clouds keep theirs,
+// 32 at most, and how many of them count, and where the shader property of the sun and its glare keeps its color.
 struct SkyUpdateProfile
 {
     std::uint64_t targetId{};
     std::array<std::uint8_t, 24> targetBytes{};
     std::size_t cloudColorsOffset{};
     std::size_t cloudCountOffset{};
+    std::size_t propertyColorOffset{};
     std::uint64_t sunGlowSettingId{};
 };
 
