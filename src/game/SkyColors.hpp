@@ -36,6 +36,10 @@ inline constexpr std::size_t kWaterMultiplier{14};
 inline constexpr std::size_t kMaximumCloudLayers{32};
 // The game's lengths are in 70ths of a meter.
 inline constexpr float kMeter{70.0F};
+// Land beyond this is seldom seen.
+inline constexpr float kFarLand{3000.0F * kMeter};
+// The part of the way to the fog's end that the settings count as close by.
+inline constexpr double kCloseBy{0.05};
 
 // The game keeps these colors at gamma 2.2.
 [[nodiscard]] inline Color ToLight(const Color& code) noexcept
@@ -51,6 +55,12 @@ inline constexpr float kMeter{70.0F};
     std::ranges::transform(
         light, code.begin(), [](float value) { return std::pow((std::max)(value, 0.0F), 1.0F / 2.2F); });
     return code;
+}
+
+[[nodiscard]] inline double Brightness(const Color& code) noexcept
+{
+    const auto light = ToLight(code);
+    return 0.2126 * light[0] + 0.7152 * light[1] + 0.0722 * light[2];
 }
 
 [[nodiscard]] inline Color Mixed(const Color& first, const Color& second, double share) noexcept
@@ -133,17 +143,16 @@ struct FogAmount
 [[nodiscard]] inline FogShape ChangeFog(const FogShape& own, const FogAmount& amount) noexcept
 {
     if (!HasCurve(own) || amount == FogAmount{}) return own;
-    constexpr double reference{0.05};
     // No fog at all would leave nothing to take a logarithm of.
     constexpr double least{1.0e-8};
     const double stretch = std::sqrt((std::max)(amount.end, least));
     const double hidden = -std::expm1(
-        (std::max)(amount.closeBy, least) * std::log1p(-std::pow(reference, static_cast<double>(own.power))));
+        (std::max)(amount.closeBy, least) * std::log1p(-std::pow(kCloseBy, static_cast<double>(own.power))));
     if (!(hidden > 0.0)) return own;
     auto changed = own;
     changed.end = own.start + static_cast<float>((own.end - own.start) / stretch);
     // At a power of 0 the game's shaders have no number for the fog where it starts.
-    changed.power = (std::max)(static_cast<float>(std::log(hidden) / std::log(reference * stretch)), 1.0e-4F);
+    changed.power = (std::max)(static_cast<float>(std::log(hidden) / std::log(kCloseBy * stretch)), 1.0e-4F);
     return changed;
 }
 
@@ -153,47 +162,125 @@ struct FogAmount
     return land - sea > 30.0F * kMeter ? land : sea;
 }
 
-// The changed fog with more of it up to a height above the ground, thinning out around that height.
-[[nodiscard]] inline FogShape ChangeFog(
-    const FogShape& game, const FogChanges& changes, std::optional<float> ground) noexcept
+// Ground fog as thick as it is on low ground, and the heights over which it is to thin out.
+[[nodiscard]] inline FogShape LowGroundFog(
+    const FogShape& own, const FogShape& above, const FogChanges& changes, float ground) noexcept
 {
-    auto own = game;
-    own.sunGlowPower /= (std::max)(changes.sunGlow, 1.0e-4F);
     const double amount = changes.amount;
-    const auto above = ChangeFog(own, {amount, amount * changes.closeBy});
-    const bool added = ground && changes.ground > 0.0F;
-    if (!added || !HasCurve(own)) return above;
-
-    // The end stays where the fog above has it, or hills far away would lose theirs. Less than a quarter of the game's
-    // fog would put it too far off for the layer, which then ends first.
     const double whole = amount + changes.ground;
-    auto layer = ChangeFog(own, {(std::max)(amount, (std::min)(whole, 0.25)), whole * changes.closeBy});
+    // The end stays where the fog above has it, or hills far away would lose theirs. Thin fog has it too far off for
+    // the layer, which then ends where a quarter of the game's fog does, unless far land still disappears in the fog
+    // above.
+    const double thinnest = std::lerp(0.25, amount, HiddenShare(above, kFarLand, ground));
+    auto layer = ChangeFog(own, {(std::max)(amount, (std::min)(whole, thinnest)), whole * changes.closeBy});
     layer.density = 1.0F;
-    layer.middle = *ground + changes.groundHeight;
+    layer.middle = ground + changes.groundHeight;
     layer.halfRange = 0.5F * changes.groundHeight;
+    return layer;
+}
+
+// The brightness of the game's fog at its end, below the heights that it has there and above them.
+struct FarLight
+{
+    double low{1.0};
+    double high{1.0};
+};
+
+// Ground fog that thins out over its heights into the fog `above`.
+[[nodiscard]] inline FogShape ThinOut(
+    FogShape layer, const FogShape& own, const FogShape& above, const FarLight& light) noexcept
+{
     const double low = layer.middle - layer.halfRange;
     const double high = layer.middle + layer.halfRange;
-    // What the layer has to lose for the fog over it to be as it would without one.
-    const auto excess = [&](double distance) {
+    // What the layer has to lose at a height for the fog there to be as it would without one.
+    const auto excess = [&](double distance, double height) {
         const double hidden = (std::max)(HiddenShare(layer, distance, low), 1.0e-6);
-        return std::clamp(1.0 - HiddenShare(above, distance, high) / hidden, 0.0, 1.0);
+        return std::clamp(1.0 - HiddenShare(above, distance, height) / hidden, 0.0, 1.0);
     };
     // That is less at the end than close by, but the density is one. So the heights for the end lie further apart,
-    // and `high` is only a part of the way up between them. The shaders mix what the two pairs take off by how far
-    // along something lies, which makes the sum right a tenth of the way and at the end.
-    constexpr double tenth{0.1};
+    // and land over the layer is only a part of the way up between them. The shaders mix what the two pairs take off
+    // by how far along something lies, which makes the sum right close by and at the end.
+    const double ownTop = static_cast<double>(own.farMiddle) + own.farHalfRange;
+    const double land = (std::max)(high + 100.0F * kMeter, ownTop);
     // Past its end the layer takes off no more, while the fog above may still grow over the land that is seen.
-    const double atEnd = excess((std::max)(static_cast<double>(layer.end), double{3000.0F * kMeter}));
-    const double closeBy =
-        excess(std::lerp(static_cast<double>(layer.start), static_cast<double>(layer.end), tenth));
-    const double taken = std::clamp((closeBy - tenth * atEnd) / (1.0 - tenth), 1.0e-6, 1.0);
-    const double part = std::clamp(atEnd / taken, 1.0e-3, 1.0);
-    // The lower of them moves up, as its color then has to do for the hills over the layer, too.
-    const double farLow = std::lerp(static_cast<double>(layer.middle), low, part);
-    layer.farHalfRange = static_cast<float>(0.5 * (high - farLow) / part);
+    const double atEnd = excess((std::max)(layer.end, kFarLand), land);
+    const double closeBy = excess(std::lerp(double{layer.start}, double{layer.end}, kCloseBy), high);
+    const double exact = std::clamp((closeBy - kCloseBy * atEnd) / (1.0 - kCloseBy), 0.01, 1.0);
+    // But the fog changes its color between the same heights. Where the game's gets darker on the way up, mountains
+    // in the pale color of low land would vanish in the sky. The more it does, the more the heights for the end keep
+    // to the game's, and the less the layer loses at all, as mountains then lose it, too.
+    const auto lightAt = [&](double height) {
+        return std::lerp(light.low, light.high, HeightShare(own.farMiddle, own.farHalfRange, height));
+    };
+    const double below = lightAt(layer.middle);
+    const double darker = std::clamp((below - lightAt(land)) / (std::max)(below, 1.0e-6), 0.0, 1.0);
+    const double colored = darker * darker / (darker * darker + exact * exact);
+    const double least = std::clamp(atEnd / exact, 0.0, 1.0);
+    const double more = (1.0 - least) * colored;
+    const double taken = exact / (1.0 + 4.0 * more * more);
+    const double part = std::clamp((std::max)(atEnd / taken, least + more), 1.0e-3, 1.0);
+    // If land that far away has to lose as much as close by, they are the layer's own. Otherwise the lower is in its
+    // middle, as its color has to do for the hills over the layer, too.
+    const double alike = least * (1.0 - colored);
+    const double farLow = std::lerp(static_cast<double>(layer.middle), low, alike);
+    const double farHigh = std::lerp(land, high, alike);
+    layer.farHalfRange = static_cast<float>(0.5 * (farHigh - farLow) / part);
     layer.farMiddle = static_cast<float>(farLow) + layer.farHalfRange;
     layer.density = static_cast<float>(1.0 - taken);
     return layer;
+}
+
+// The layer's curve, with the heights and the density a share of the way from the game's own to the layer's.
+[[nodiscard]] inline FogShape TowardLayer(const FogShape& own, const FogShape& layer, double share) noexcept
+{
+    if (share == 1.0) return layer;
+    auto fog = layer;
+    // The density comes in later, or land between the game's heights and the layer's would lose fog on the way.
+    fog.density = std::lerp(own.density, layer.density, static_cast<float>(share * share));
+    // Heights would not go evenly: some of the layer's lie so far apart that the first bit of the way to them would
+    // be all of it. How much the fog changes with each step up, and how much it has changed at a height of 0, do.
+    const auto mix = [&](float FogShape::* middle, float FogShape::* halfRange) {
+        // Heights that nothing reaches have neither.
+        const auto rise = [&](const FogShape& of) { return of.*halfRange > 0.0F ? 0.5 / of.*halfRange : 0.0; };
+        const auto atZero = [&](const FogShape& of) {
+            return of.*halfRange > 0.0F ? 0.5 - of.*middle * rise(of) : 0.0;
+        };
+        const double mixedRise = std::lerp(rise(own), rise(layer), share);
+        fog.*halfRange = static_cast<float>(0.5 / mixedRise);
+        fog.*middle = static_cast<float>((0.5 - std::lerp(atZero(own), atZero(layer), share)) / mixedRise);
+    };
+    mix(&FogShape::middle, &FogShape::halfRange);
+    mix(&FogShape::farMiddle, &FogShape::farHalfRange);
+    return fog;
+}
+
+struct ChangedFog
+{
+    // As the game has it, and as the settings do.
+    FogShape own;
+    FogShape shape;
+    // Ground fog by itself, and how far its heights have replaced the game's.
+    FogShape layer;
+    double layerShare{};
+};
+
+// The fog with the settings' changes, over a ground if any may lie on it.
+[[nodiscard]] inline ChangedFog ChangeFog(const FogShape& game, FogChanges changes, std::optional<float> ground,
+    const FarLight& light = {}) noexcept
+{
+    // Less than this would push all of the fog out to its end within the last percent of the setting.
+    changes.closeBy = (std::max)(changes.closeBy, 0.005F);
+    auto own = game;
+    own.sunGlowPower /= (std::max)(changes.sunGlow, 1.0e-4F);
+    const auto above = ChangeFog(own, {changes.amount, static_cast<double>(changes.amount) * changes.closeBy});
+    const bool added = ground && changes.ground > 0.0F;
+    if (!added || !HasCurve(own)) return {.own = game, .shape = above};
+
+    const auto layer = ThinOut(LowGroundFog(own, above, changes, *ground), own, above, light);
+    // At once they would change the colors of the whole view with the first trace of ground fog.
+    const double share =
+        (std::min)(static_cast<double>(changes.ground) / (std::min)(changes.amount, 0.3F), 1.0);
+    return {game, TowardLayer(own, layer, share), layer, share};
 }
 
 // What the settings change in the game's sky, and what else of it that takes.
@@ -228,8 +315,7 @@ public:
         if (Idle(changes)) return;
         // During that fade the fog does not get its own numbers back, and the game never sets the glow's again.
         changed_ = changes != SkyChanges{} || (changed_ && sky.fogFades);
-        const auto own = ChangeFogShape(sky, changes.fog);
-        ChangeFogColors(sky, changes.fog, own);
+        ChangeFogColors(sky, changes.fog, ChangeFogShape(sky, changes.fog));
         if (sky.visible) ChangeColors(sky, changes);
     }
 
@@ -256,52 +342,51 @@ private:
         float distance;
         float rise;
     };
-    static constexpr DomePart kHorizon{8, 3000.0F * kMeter, 0.0F};
+    static constexpr DomePart kHorizon{8, kFarLand, 0.0F};
     static constexpr DomePart kLowerSky{7, 1000.0F * kMeter, 140.0F * kMeter};
     static constexpr DomePart kUpperSky{0, 200.0F * kMeter, 200.0F * kMeter};
 
-    // Returns the game's own.
-    FogShape ChangeFogShape(const SkyView& sky, const FogChanges& changes) noexcept
+    ChangedFog ChangeFogShape(const SkyView& sky, const FogChanges& changes) noexcept
     {
         auto own = *sky.fog;
-        if (sky.fogFades) return own;
+        if (sky.fogFades) return {.own = own, .shape = own};
         for (std::size_t number = 0; number < kChangedFog.size(); ++number)
             own.*kChangedFog[number] = fog_[number].Own(own.*kChangedFog[number]);
-        const auto changed = ChangeFog(own, changes, sky.ground);
+        const auto brightness = [&](std::size_t place) { return Brightness(colors_[place].Own(sky.colors[place])); };
+        const auto changed =
+            ChangeFog(own, changes, sky.ground, {brightness(kFarColors.low), brightness(kFarColors.high)});
         for (std::size_t number = 0; number < kChangedFog.size(); ++number)
-            sky.fog->*kChangedFog[number] = fog_[number].Store(changed.*kChangedFog[number]);
-        return own;
+            sky.fog->*kChangedFog[number] = fog_[number].Store(changed.shape.*kChangedFog[number]);
+        return changed;
     }
 
-    void ChangeFogColors(const SkyView& sky, const FogChanges& changes, const FogShape& own) noexcept
+    void ChangeFogColors(const SkyView& sky, const FogChanges& changes, const ChangedFog& fog) noexcept
     {
         const auto& matrix = sky.lightsScene ? changes.outdoors : changes.rooms;
         for (const auto& pair : {kNearColors, kFarColors})
         {
-            const auto [low, high] = ColorsAtHeights(
-                {colors_[pair.low].Own(sky.colors[pair.low]), colors_[pair.high].Own(sky.colors[pair.high])},
-                {own.*pair.middle, own.*pair.halfRange}, {sky.fog->*pair.middle, sky.fog->*pair.halfRange});
+            const auto [low, high] = ColorsTowardLayer(
+                {colors_[pair.low].Own(sky.colors[pair.low]), colors_[pair.high].Own(sky.colors[pair.high])}, pair,
+                fog);
             sky.colors[pair.low] = colors_[pair.low].Store(ChangeColor(low, matrix));
             sky.colors[pair.high] = colors_[pair.high].Store(ChangeColor(high, matrix));
         }
     }
 
-    struct Heights
+    // Ground fog has the colors that the game gives its fog at the same heights.
+    [[nodiscard]] static std::array<Color, 2> ColorsTowardLayer(
+        const std::array<Color, 2>& own, const FogColors& pair, const ChangedFog& fog) noexcept
     {
-        double middle;
-        double halfRange;
-        bool operator==(const Heights&) const = default;
-    };
-    // Fog that changes between other heights keeps the colors that the game gives it there.
-    [[nodiscard]] static std::array<Color, 2> ColorsAtHeights(
-        const std::array<Color, 2>& own, const Heights& ownHeights, const Heights& heights) noexcept
-    {
-        if (heights == ownHeights) return own;
+        if (fog.layerShare == 0.0) return own;
+        const auto low = ToLight(own[0]);
+        const auto high = ToLight(own[1]);
         const auto at = [&](double height) {
-            return ToCode(Mixed(ToLight(own[0]), ToLight(own[1]),
-                HeightShare(ownHeights.middle, ownHeights.halfRange, height)));
+            return Mixed(low, high, HeightShare(fog.own.*pair.middle, fog.own.*pair.halfRange, height));
         };
-        return {at(heights.middle - heights.halfRange), at(heights.middle + heights.halfRange)};
+        const double middle = fog.layer.*pair.middle;
+        const double halfRange = fog.layer.*pair.halfRange;
+        return {ToCode(Mixed(low, at(middle - halfRange), fog.layerShare)),
+            ToCode(Mixed(high, at(middle + halfRange), fog.layerShare))};
     }
 
     void ChangeColors(const SkyView& sky, const SkyChanges& changes) noexcept
@@ -320,7 +405,8 @@ private:
         change(kLowerSky, changes.sky);
         change(kHorizon, sky.lightsScene ? changes.horizon : changes.sky);
 
-        const auto shown = static_cast<float>(1.0 - covered * HiddenPart(sky, kLowerSky));
+        // Never quite nothing, or a layer of clouds that the game clears would pass for one that the fog hides.
+        const auto shown = (std::max)(static_cast<float>(1.0 - covered * HiddenPart(sky, kLowerSky)), 1.0e-6F);
         for (const auto place : kSkyLights)
             sky.colors[place] = colors_[place].Next(sky.colors[place],
                 [shown](const Color& own) { return shown == 1.0F ? own : ToCode(Mixed({}, ToLight(own), shown)); });

@@ -161,6 +161,8 @@ void CheckFogColor()
 void CheckNothingAddsUp()
 {
     GameSky own;
+    // Ground fog goes by how much darker the game's far fog gets on the way up.
+    own.colors[18] = {0.1F, 0.1F, 0.1F};
     SkyColors changer;
     auto changes = Brighter(0.5F);
     changes.fog = {.amount = 0.5F, .closeBy = 0.5F, .ground = 2.0F, .groundHeight = 2800.0F, .onSky = 0.5F,
@@ -287,12 +289,14 @@ void CheckChangedColors()
 }
 
 // By day, in the units the game measures lengths in: a clear day, fog, rain and an overcast day in the Glowing Sea,
-// whose heights change only the color of the fog, and a clear day in Far Harbor, whose fog lies low by itself.
+// whose heights change only the color of the fog, and a clear day in Far Harbor, whose fog lies low by itself. Its mist
+// ends after 100 m.
 constexpr std::array kWeathers{FogShape{3000.0F, 250000.0F, 0.35F, 0.85F, 0.0F, 10000.0F, 0.0F, 10000.0F, 1.0F},
     FogShape{550.0F, 180000.0F, 0.14F, 1.0F, 0.0F, 10000.0F, 0.0F, 10000.0F, 1.0F},
     FogShape{800.0F, 250000.0F, 0.19F, 0.95F, 0.0F, 10000.0F, 0.0F, 10000.0F, 1.0F},
     FogShape{600.0F, 12000.0F, 0.45F, 1.0F, 0.0F, 10000.0F, 0.0F, 10000.0F, 1.0F},
-    FogShape{3000.0F, 250000.0F, 0.35F, 0.85F, 600.0F, 800.0F, 2000.0F, 15000.0F, 0.25F}};
+    FogShape{3000.0F, 250000.0F, 0.35F, 0.85F, 600.0F, 800.0F, 2000.0F, 15000.0F, 0.25F},
+    FogShape{356.0F, 7000.0F, 0.5F, 0.9F, 600.0F, 2600.0F, 600.0F, 768.0F, 0.9F}};
 
 // Something seen through the fog.
 struct Place
@@ -308,6 +312,8 @@ struct Place
     const double along = std::clamp(way, 0.0, 1.0);
     const double limit = std::lerp(static_cast<double>(fog.limit), 1.0, std::clamp((way - 0.75) / 0.25, 0.0, 1.0));
     const auto ramp = [height = place.height](double middle, double halfRange) {
+        // The game takes two zeros for heights that nothing reaches.
+        if (middle == 0.0 && halfRange == 0.0) return 0.0;
         return std::clamp((height - (middle - halfRange)) / (2.0 * halfRange), 0.0, 1.0);
     };
     const double up = std::lerp(ramp(fog.middle, fog.halfRange), ramp(fog.farMiddle, fog.farHalfRange), along);
@@ -321,6 +327,11 @@ struct Place
     return 1.0 - std::pow(1.0 - Hidden(own, place), amount);
 }
 
+[[nodiscard]] FogShape Changed(const FogShape& own, const FogChanges& changes, std::optional<float> ground = kSea)
+{
+    return ChangeFog(own, changes, ground).shape;
+}
+
 constexpr std::array kDistances{7000.0, 14000.0, 35000.0, 70000.0, 140000.0};
 constexpr double kLow{-20000.0};
 
@@ -331,7 +342,7 @@ constexpr double kLow{-20000.0};
 // curve, and exactly so a twentieth of the way. Where the game's own hides everything, less of it may show more.
 void CheckFogAmount(const FogShape& own, const FogChanges& changes)
 {
-    const auto changed = ChangeFog(own, changes, std::nullopt);
+    const auto changed = Changed(own, changes, std::nullopt);
     const auto error = [&](const Place& place) {
         const double ideal = Ideal(own, place, changes.amount);
         return std::abs(Hidden(changed, place) - std::min(ideal, static_cast<double>(own.limit)));
@@ -341,21 +352,27 @@ void CheckFogAmount(const FogShape& own, const FogChanges& changes)
         FO4HDR_CHECK(error({distance, kLow}) < 0.14 || Hidden(own, {distance, kLow}) == 1.0);
 }
 
-// Near Fog does the same a twentieth of the way, on top of Fog, and leaves the end where Fog has it.
+// Near Fog does the same a twentieth of the way, on top of Fog, and leaves the end where Fog has it. Its last percent
+// takes away no more of the view than the one before.
 void CheckNearFog(const FogShape& own)
 {
-    for (const auto& changes : {FogChanges{.closeBy = 0.25F}, FogChanges{.closeBy = 2.0F},
-             FogChanges{.amount = 2.0F, .closeBy = 0.5F}, FogChanges{.amount = 0.5F, .closeBy = 0.0F}})
+    for (const float amount : {0.5F, 1.0F, 2.0F})
+        for (const float closeBy : {0.0F, 0.25F, 0.5F, 2.0F, 4.0F})
+        {
+            const auto changed = Changed(own, {.amount = amount, .closeBy = closeBy}, std::nullopt);
+            FO4HDR_CHECK(changed.end == Changed(own, {.amount = amount}, std::nullopt).end);
+            const double ideal = std::min(Ideal(own, CloseBy(own), amount * closeBy), static_cast<double>(own.limit));
+            FO4HDR_CHECK(std::abs(Hidden(changed, CloseBy(own)) - ideal) < (closeBy == 0.0F ? 0.012 : 1.0e-3));
+            FO4HDR_CHECK(Hidden(changed, {own.end * 3.0, kLow}) == 1.0);
+        }
+    for (const double distance : kDistances)
     {
-        const auto changed = ChangeFog(own, changes, std::nullopt);
-        FO4HDR_CHECK(changed.end == ChangeFog(own, FogChanges{.amount = changes.amount}, std::nullopt).end);
-        const double ideal = Ideal(own, CloseBy(own), changes.amount * changes.closeBy);
-        FO4HDR_CHECK(std::abs(Hidden(changed, CloseBy(own)) - ideal) < 1.0e-3);
-        FO4HDR_CHECK(Hidden(changed, {own.end * 3.0, kLow}) == 1.0);
+        const auto hidden = [&](float closeBy) { return Hidden(Changed(own, {.closeBy = closeBy}), {distance, kLow}); };
+        FO4HDR_CHECK(hidden(0.01F) - hidden(0.0F) < 0.06);
     }
 }
 
-// Each step up of `raised` hides more, on top of `changes`.
+// Each step up of `raised` hides more, on top of `changes`, or nearly as much where the game's fog hides everything.
 void CheckFogGrows(const FogShape& own, const FogChanges& changes, float FogChanges::* raised)
 {
     for (const double distance : {7000.0, 70000.0})
@@ -365,32 +382,41 @@ void CheckFogGrows(const FogShape& own, const FogChanges& changes, float FogChan
         {
             auto next = changes;
             next.*raised = amount;
-            const double now = Hidden(ChangeFog(own, next, kSea), {distance, kSea});
-            FO4HDR_CHECK(now >= before);
+            const double now = Hidden(Changed(own, next), {distance, kSea});
+            FO4HDR_CHECK(now >= before - (before > 0.98 ? 0.02 : 0.0));
             before = now;
         }
     }
 }
 
-// Up to half the height the air holds the added fog as well, and from one and a half times it the fog is as it was
-// without: exactly a tenth of the way and at the end, and nearly so between them.
+// What stands over ground fog of that height: right over it, and land up to 250 m higher.
+constexpr std::array kOverLayer{0.0, 100.0 * kMeter, 250.0 * kMeter};
+
+// Up to half the height the air holds the added fog as well. What rises out of it has about the fog it would have
+// without. If its color stays the same on the way up, that is exact right over the layer close by, and 100 m higher at
+// the end.
 void CheckGroundFog(const FogShape& own, const FogChanges& changes)
 {
-    const auto above = ChangeFog(own, FogChanges{.amount = changes.amount}, kSea);
-    const auto layered = ChangeFog(own, changes, kSea);
+    const auto above = Changed(own, {.amount = changes.amount, .closeBy = changes.closeBy});
+    const auto layered = Changed(own, changes);
+    const double top = kSea + 1.5 * changes.groundHeight;
     const auto hiddenAt = [&](double distance, double part) {
         return Hidden(layered, {distance, kSea + part * changes.groundHeight});
     };
     const double nearby = CloseBy(own).distance;
-    const double ideal = Ideal(own, CloseBy(own), changes.amount + changes.ground);
+    const double ideal = Ideal(own, CloseBy(own), (changes.amount + changes.ground) * changes.closeBy);
     FO4HDR_CHECK(std::abs(hiddenAt(nearby, 0.0) - std::min(ideal, static_cast<double>(own.limit))) < 1.0e-3);
     FO4HDR_CHECK(std::abs(hiddenAt(nearby, 0.5) - hiddenAt(nearby, 0.0)) < 1.0e-5);
-    const auto error = [&](double distance) {
-        return std::abs(hiddenAt(distance, 1.5) - Hidden(above, {distance, kSea + 1.5 * changes.groundHeight}));
+    // In Far Harbor the game's own fog thins out on the way up, too, which one density cannot follow as well.
+    const bool low = own.density < 1.0F;
+    const auto error = [&](double distance, double over) {
+        return std::abs(Hidden(layered, {distance, top + over}) - Hidden(above, {distance, top + over}));
     };
-    FO4HDR_CHECK(error(std::lerp(double{layered.start}, double{layered.end}, 0.1)) < 0.002);
-    FO4HDR_CHECK(error(layered.end) < 0.002);
-    for (const double distance : kDistances) FO4HDR_CHECK(error(distance) < (changes.ground > 1.0F ? 0.18 : 0.12));
+    FO4HDR_CHECK(error(std::lerp(double{layered.start}, double{layered.end}, 0.05), 0.0) < (low ? 0.02 : 0.002));
+    if (!low) FO4HDR_CHECK(error(layered.end, kOverLayer[1]) < 0.002);
+    for (const double distance : kDistances)
+        for (const double over : kOverLayer)
+            FO4HDR_CHECK(error(distance, over) < (low ? 0.24 : changes.ground > 1.0F ? 0.2 : 0.13));
     // It thins out on the way up.
     double below = 1.0;
     for (const double part : {0.0, 0.5, 0.75, 1.0, 1.25, 1.5, 3.0})
@@ -405,33 +431,38 @@ void CheckGroundFog(const FogShape& own, const FogChanges& changes)
 // clear air the layer is all there is.
 void CheckGroundFogOverThinFog(const FogShape& own)
 {
-    constexpr double hill{kSea + 4200.0};
-    for (const float amount : {0.05F, 0.1F, 0.2F})
+    for (const float amount : {0.01F, 0.05F, 0.1F, 0.2F})
     {
-        const auto above = ChangeFog(own, FogChanges{.amount = amount}, kSea);
-        const auto layered =
-            ChangeFog(own, FogChanges{.amount = amount, .ground = 1.0F, .groundHeight = 2800.0F}, kSea);
-        for (const double distance : {70000.0, 140000.0, 210000.0, 280000.0})
-            FO4HDR_CHECK(Hidden(above, {distance, hill}) - Hidden(layered, {distance, hill}) < 0.12);
+        const auto above = Changed(own, {.amount = amount});
+        const auto layered = Changed(own, {.amount = amount, .ground = 1.0F, .groundHeight = 2800.0F});
+        for (const double distance : {7000.0, 35000.0, 70000.0, 140000.0, 210000.0, 280000.0})
+            for (const double over : kOverLayer)
+            {
+                const Place hill{distance, kSea + 4200.0 + over};
+                const double more = Hidden(layered, hill) - Hidden(above, hill);
+                FO4HDR_CHECK(more < 0.25 && more > -0.42);
+            }
     }
-    const auto alone = ChangeFog(own, FogChanges{.amount = 0.0F, .ground = 1.0F, .groundHeight = 2800.0F}, kSea);
-    FO4HDR_CHECK(Hidden(alone, {70000.0, kSea}) > 0.3 && Hidden(alone, {70000.0, hill}) < 1.0e-3);
+    const auto alone = Changed(own, {.amount = 0.0F, .ground = 1.0F, .groundHeight = 2800.0F});
+    FO4HDR_CHECK(Hidden(alone, {70000.0, kSea}) > 0.3 && Hidden(alone, {70000.0, kSea + 4200.0}) < 1.0e-3);
 }
 
 void CheckFog()
 {
     for (const auto& weather : kWeathers)
     {
-        FO4HDR_CHECK(ChangeFog(weather, FogChanges{}, kSea) == weather);
+        FO4HDR_CHECK(Changed(weather, {}) == weather);
         for (const float amount : {0.25F, 0.5F, 2.0F}) CheckFogAmount(weather, {.amount = amount});
         CheckNearFog(weather);
         CheckFogGrows(weather, {}, &FogChanges::amount);
         CheckFogGrows(weather, {}, &FogChanges::closeBy);
         CheckFogGrows(weather, {.amount = 0.5F, .groundHeight = 2800.0F}, &FogChanges::ground);
-        FO4HDR_CHECK(Hidden(ChangeFog(weather, FogChanges{.amount = 0.0F}, kSea), {70000.0, kSea}) < 1.0e-3);
+        FO4HDR_CHECK(Hidden(Changed(weather, {.amount = 0.0F}), {70000.0, kSea}) < 1.0e-3);
         for (const float amount : {0.25F, 1.0F, 2.0F})
             for (const float ground : {0.5F, 1.0F, 4.0F})
-                CheckGroundFog(weather, {.amount = amount, .ground = ground, .groundHeight = 2800.0F});
+                for (const float closeBy : {0.25F, 1.0F})
+                    CheckGroundFog(weather,
+                        {.amount = amount, .closeBy = closeBy, .ground = ground, .groundHeight = 2800.0F});
         CheckGroundFogOverThinFog(weather);
     }
 }
@@ -442,12 +473,12 @@ void CheckOddFog()
     for (const auto& own : {FogShape{.end = 0.0F, .power = 1.0F}, FogShape{.end = -10.0F, .power = 1.0F},
              FogShape{.end = 5000.0F, .power = 0.0F}, FogShape{.end = 5000.0F, .power = 400.0F}})
         for (const float ground : {0.0F, 1.0F})
-            FO4HDR_CHECK(ChangeFog(own, FogChanges{.amount = 0.5F, .ground = ground}, kSea).power == own.power);
-    const auto steep = ChangeFog({.end = 5000.0F, .power = 20.0F}, FogChanges{.amount = 0.5F}, std::nullopt);
+            FO4HDR_CHECK(Changed(own, {.amount = 0.5F, .ground = ground}).power == own.power);
+    const auto steep = Changed({.end = 5000.0F, .power = 20.0F}, {.amount = 0.5F});
     FO4HDR_CHECK(std::isfinite(steep.power) && steep.power > 10.0F && steep.end > 5000.0F);
     // The shaders have no number for a power of 0, which the most fog there can be comes close to.
-    FO4HDR_CHECK(ChangeFog({.end = 5000.0F, .power = 0.01F},
-        FogChanges{.amount = 4.0F, .closeBy = 4.0F, .ground = 4.0F, .groundHeight = 700.0F}, kSea).power > 0.0F);
+    FO4HDR_CHECK(Changed({.end = 5000.0F, .power = 0.01F},
+        {.amount = 4.0F, .closeBy = 4.0F, .ground = 4.0F, .groundHeight = 700.0F}).power > 0.0F);
 }
 
 // Fog on the ground counts from the sea: in the Commonwealth and in London, whose land lies 24 m over it. In Diamond
@@ -458,43 +489,150 @@ void CheckGroundLevel()
     FO4HDR_CHECK(GroundLevel(-2048.0F, -10000.0F) == -2048.0F);
 }
 
-// The colors that the shaders mix at a height, for near fog and for its end.
+// The light that the shaders mix from the fog's colors at a height, for near fog and for its end, in one channel.
 struct MixedLight
 {
     double close;
     double end;
 };
-[[nodiscard]] MixedLight FogLight(const GameSky& sky, double height)
+[[nodiscard]] MixedLight FogLight(const GameSky& sky, double height, std::size_t channel = 1)
 {
     const auto& fog = sky.fog;
-    const auto light = [&sky](std::size_t place) { return Light(sky.colors[place][1]); };
+    const auto light = [&](std::size_t place) { return Light(sky.colors[place][channel]); };
     return {std::lerp(light(1), light(17), HeightShare(fog.middle, fog.halfRange, height)),
         std::lerp(light(12), light(18), HeightShare(fog.farMiddle, fog.farHalfRange, height))};
 }
 
-// Between its new heights ground fog has the colors that the game's own has there. At its end those heights lie far
-// apart, so there the color in the middle of the layer holds for all of them.
-void CheckGroundFogColors()
+// A sky whose fog has four colors that differ in each channel.
+[[nodiscard]] GameSky ColorfulFog(const FogShape& fog)
 {
-    GameSky own;
-    for (const std::size_t high : {17, 18}) own.colors[high] = {0.8F, 0.1F, 0.4F};
+    GameSky sky;
+    sky.fog = fog;
+    sky.fog.sunGlowPower = 8.0F;
+    sky.colors[1] = {0.3F, 0.4F, 0.5F};
+    sky.colors[12] = {0.8F, 0.7F, 0.6F};
+    sky.colors[17] = {0.2F, 0.15F, 0.35F};
+    sky.colors[18] = {0.5F, 0.25F, 0.45F};
+    return sky;
+}
+
+[[nodiscard]] GameSky WithGroundFog(const GameSky& own, float ground)
+{
     auto sky = own;
     SkyColors changer;
-    sky.Update(changer, {.fog = {.ground = 1.0F, .groundHeight = 2800.0F}});
+    sky.Update(changer, {.fog = {.ground = ground, .groundHeight = 2800.0F}});
+    return sky;
+}
+
+// Between its new heights ground fog has the colors that the game's own has there. At its end those heights lie far
+// apart, so there the color in the middle of the layer holds for low land.
+void CheckGroundFogColors()
+{
+    const auto own = ColorfulFog(kWeathers[0]);
+    const auto sky = WithGroundFog(own, 1.0F);
     FO4HDR_CHECK(sky.fog != own.fog && sky.colors[8] == own.colors[8]);
-    for (const double height : {kSea + 1400.0, kSea + 2800.0, kSea + 4200.0})
+    for (std::size_t channel = 0; channel < 3; ++channel)
     {
-        FO4HDR_CHECK(std::abs(FogLight(sky, height).close - FogLight(own, height).close) < 1.0e-5);
-        FO4HDR_CHECK(std::abs(FogLight(sky, height).end - FogLight(own, kSea + 2800.0).end) < 2.0e-3);
+        const auto close = [channel](const GameSky& of, double height) { return FogLight(of, height, channel).close; };
+        for (const double height : {kSea + 1400.0, kSea + 2800.0, kSea + 4200.0})
+            FO4HDR_CHECK(std::abs(close(sky, height) - close(own, height)) < 1.0e-5);
+        const double middle = FogLight(own, kSea + 2800.0, channel).end;
+        FO4HDR_CHECK(std::abs(FogLight(sky, kSea, channel).end - middle) < 2.0e-3);
+    }
+}
+
+// The picture that the fog makes of something dark: how much it hides, and in what light.
+[[nodiscard]] double Veil(const GameSky& sky, const Place& place, std::size_t channel)
+{
+    const auto [close, end] = FogLight(sky, place.height, channel);
+    const double way = std::clamp((place.distance - sky.fog.start) / (double{sky.fog.end} - sky.fog.start), 0.0, 1.0);
+    return Hidden(sky.fog, place) * std::lerp(close, end, std::pow(way, static_cast<double>(sky.fog.power)));
+}
+
+constexpr std::array kViews{7000.0, 35000.0, 70000.0, 140000.0, 210000.0, 280000.0};
+
+// The most that changes in what the fog makes of low land, hills and mountains.
+[[nodiscard]] double LargestStep(const GameSky& before, const GameSky& after)
+{
+    double most = 0.0;
+    for (const double distance : kViews)
+        for (const double height : {0.0, 1400.0, 4200.0, 21700.0})
+            for (std::size_t channel = 0; channel < 3; ++channel)
+            {
+                const Place place{distance, kSea + height};
+                most = (std::max)(most, std::abs(Veil(after, place, channel) - Veil(before, place, channel)));
+            }
+    return most;
+}
+
+[[nodiscard]] double LostOnLowLand(const FogShape& before, const FogShape& after)
+{
+    double most = 0.0;
+    for (const double distance : kViews)
+        for (const double height : {0.0, 1200.0})
+        {
+            const Place place{distance, kSea + height};
+            most = (std::max)(most, Hidden(before, place) - Hidden(after, place));
+        }
+    return most;
+}
+
+// The first trace of ground fog changes nothing that shows, and more of it goes on in even steps, also where the
+// game's own fog lies low. At its default height low land loses no fog on the way.
+void CheckGroundFogSetsIn(const FogShape& weather)
+{
+    const auto own = ColorfulFog(weather);
+    FO4HDR_CHECK(LargestStep(own, WithGroundFog(own, 0.001F)) < 0.004);
+    auto before = own;
+    for (float ground = 0.05F; ground < 1.01F; ground += 0.05F)
+    {
+        const auto after = WithGroundFog(own, ground);
+        FO4HDR_CHECK(LargestStep(before, after) < (weather.density < 1.0F ? 0.075 : 0.05));
+        FO4HDR_CHECK(LostOnLowLand(before.fog, after.fog) < 0.005);
+        before = after;
+    }
+}
+
+// The commonest weather by day, as the game has it: far away its fog is half as bright high up as over low land.
+// Mountains keep that color and most of their fog there, while towers still rise out of the layer.
+void CheckMountainsOverGroundFog()
+{
+    auto own = ColorfulFog({3000.0F, 250000.0F, 0.35F, 0.85F, 64.0F, 25000.0F, 64.0F, 15000.0F, 0.95F});
+    own.colors[1] = {0.306F, 0.486F, 0.694F};
+    own.colors[12] = {0.911F, 1.054F, 1.213F};
+    own.colors[17] = {0.224F, 0.29F, 0.365F};
+    own.colors[18] = {0.492F, 0.63F, 0.772F};
+    const auto thin = WithGroundFog(own, 0.3F), thick = WithGroundFog(own, 1.0F);
+    const Place hill{250000.0, kSea + 15000.0}, mountain{250000.0, kSea + 30000.0};
+    for (std::size_t channel = 0; channel < 3; ++channel)
+    {
+        const auto brighter = [&](const GameSky& sky, const Place& place) {
+            return FogLight(sky, place.height, channel).end / FogLight(own, place.height, channel).end;
+        };
+        FO4HDR_CHECK(std::abs(brighter(thin, hill) - 1.0) < 0.1 && std::abs(brighter(thin, mountain) - 1.0) < 0.02);
+        FO4HDR_CHECK(brighter(thick, hill) < 1.45 && std::abs(brighter(thick, mountain) - 1.0) < 0.02);
+    }
+    for (const auto& place : {hill, mountain})
+    {
+        FO4HDR_CHECK(Hidden(own.fog, place) - Hidden(thin.fog, place) < 0.05);
+        FO4HDR_CHECK(Hidden(own.fog, place) - Hidden(thick.fog, place) < 0.2);
+    }
+    for (const double distance : {14000.0, 35000.0})
+        FO4HDR_CHECK(Hidden(thick.fog, {distance, kSea}) > Hidden(thick.fog, {distance, kSea + 7000.0}) + 0.1);
+    // Far fog that keeps its color on the way up, or has none, asks for no such give and take.
+    for (const Color& far : {own.colors[12], Color{}})
+    {
+        own.colors[12] = own.colors[18] = far;
+        FO4HDR_CHECK(std::abs(Hidden(own.fog, hill) - Hidden(WithGroundFog(own, 1.0F).fog, hill)) < 0.01);
     }
 }
 
 // Covered wholly, each part of the dome comes as close to the color in which the fog ends over low land as the fog
-// hides something at its distance, without the brightening that the sky gets afterwards. Clouds turn clear and the
-// sky's lights weaker by as much.
-void CheckFogOnSky()
+// hides something at its distance and height, without the brightening that the sky gets afterwards. Clouds turn clear
+// and the sky's lights weaker by as much.
+void CheckFogOnSky(const FogShape& weather)
 {
-    const GameSky own;
+    const auto own = ColorfulFog(weather);
     SkyColors none, half, whole;
     const auto covered = [&](SkyColors& changer, float share) {
         auto sky = own;
@@ -502,25 +640,39 @@ void CheckFogOnSky()
         return sky;
     };
     const auto before = covered(none, 0.0F), partly = covered(half, 0.5F), after = covered(whole, 1.0F);
-    const double hidden = Hidden(after.fog, {70000.0, kSea + 100.0 + 9800.0});
-    FO4HDR_CHECK(hidden > 0.8);
+    constexpr double eye{kSea + 100.0};
+    const double hidden = Hidden(after.fog, {70000.0, eye + 9800.0});
+    FO4HDR_CHECK(hidden > 0.2);
     FO4HDR_CHECK(std::abs(after.opacities[3] / own.opacities[3] - (1.0 - hidden)) < 1.0e-3);
     FO4HDR_CHECK(std::abs(partly.opacities[3] / own.opacities[3] - (1.0 - 0.5 * hidden)) < 1.0e-3);
     for (const std::size_t light : {5, 6, 15, 16})
-        FO4HDR_CHECK(Times(after.colors[light], own.colors[light], Light(after.colors[light][1]) /
-            Light(own.colors[light][1])) && Light(after.colors[light][1]) / Light(own.colors[light][1]) < 0.2);
-    const double fog = FogLight(after, kSea + 1400.0).end / 2.0;
-    for (const auto& [part, place] : {std::pair{std::size_t{8}, Place{210000.0, kSea + 100.0}},
-             {7, {70000.0, kSea + 100.0 + 9800.0}}, {0, {14000.0, kSea + 100.0 + 14000.0}}})
-        FO4HDR_CHECK(std::abs(Light(after.colors[part][1]) -
-            std::lerp(Light(own.colors[part][1]), fog, Hidden(after.fog, place))) < 1.0e-4);
-    for (const std::size_t part : {0, 7, 8})
-    {
-        const auto light = [part](const GameSky& sky) { return Light(sky.colors[part][1]); };
-        FO4HDR_CHECK(std::abs(light(partly) - 0.5 * (light(before) + light(after))) < 1.0e-5);
-        FO4HDR_CHECK(light(after) < light(before));
-    }
+        FO4HDR_CHECK(Times(after.colors[light], own.colors[light], 1.0 - hidden));
+    for (const auto& [part, place] : {std::pair{std::size_t{8}, Place{210000.0, eye}},
+             {7, {70000.0, eye + 9800.0}}, {0, {14000.0, eye + 14000.0}}})
+        for (std::size_t channel = 0; channel < 3; ++channel)
+        {
+            const auto light = [part, channel](const GameSky& sky) { return Light(sky.colors[part][channel]); };
+            const double fog = FogLight(after, kSea + 1400.0, channel).end / 2.0;
+            FO4HDR_CHECK(std::abs(light(after) - std::lerp(light(own), fog, Hidden(after.fog, place))) < 1.0e-4);
+            FO4HDR_CHECK(std::abs(light(partly) - 0.5 * (light(before) + light(after))) < 1.0e-5);
+        }
     FO4HDR_CHECK(after.clouds == own.clouds && after.colors[14] == own.colors[14]);
+}
+
+// A cloud layer that the game clears while the fog hides all of the sky stays gone when the setting goes back.
+void CheckClearedCloudsStayGone()
+{
+    GameSky sky;
+    SkyColors changer;
+    const auto thick = [&](float share) {
+        sky.Update(changer, {.fog = {.amount = 4.0F, .closeBy = 4.0F, .onSky = share}});
+    };
+    sky.fog = {0.0F, 50000.0F, 0.1F, 1.0F, 0.0F, 10000.0F, 0.0F, 10000.0F, 1.0F, 8.0F};
+    thick(1.0F);
+    FO4HDR_CHECK(sky.opacities[3] < 1.0e-5F && sky.opacities[3] > 0.0F);
+    sky.opacities[3] = 0.0F;
+    thick(0.0F);
+    FO4HDR_CHECK(sky.opacities[3] == 0.0F && sky.opacities[4] == GameSky{}.opacities[4]);
 }
 
 // Where a weather has no fog, none covers its sky.
@@ -573,7 +725,13 @@ void RunSkyColorsTests()
     CheckOddFog();
     CheckGroundLevel();
     CheckGroundFogColors();
-    CheckFogOnSky();
+    for (const auto& weather : kWeathers) CheckGroundFogSetsIn(weather);
+    // In a mod's weather that has no heights, for near fog or at all.
+    for (const float halfRange : {0.0F, 10000.0F})
+        CheckGroundFogSetsIn({3000.0F, 250000.0F, 0.35F, 0.85F, 0.0F, halfRange, 0.0F, 0.0F, 0.9F});
+    CheckMountainsOverGroundFog();
+    for (const auto& weather : {kWeathers[0], kWeathers[4]}) CheckFogOnSky(weather);
+    CheckClearedCloudsStayGone();
     CheckClearSky();
     CheckSunGlow();
 }
