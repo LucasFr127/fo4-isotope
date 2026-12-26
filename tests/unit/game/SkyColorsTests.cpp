@@ -19,13 +19,21 @@ using namespace game::detail;
 
 constexpr float kSea{450.0F};
 
+[[nodiscard]] std::array<FogPlace, 9> PlacesOf(FogShape& fog)
+{
+    return {{{&FogShape::start, &fog.start}, {&FogShape::end, &fog.end}, {&FogShape::power, &fog.power},
+        {&FogShape::limit, &fog.limit}, {&FogShape::middle, &fog.middle}, {&FogShape::halfRange, &fog.halfRange},
+        {&FogShape::farMiddle, &fog.farMiddle}, {&FogShape::farHalfRange, &fog.farHalfRange},
+        {&FogShape::density, &fog.density}}};
+}
+
 // A sky with a color of its own in every place, as the game fills it before each update.
 struct GameSky
 {
     std::array<Color, kSkyColorCount> colors{};
     std::array<Color, 40> clouds{};
     std::array<float, 40> opacities{};
-    // The game's own, and after an update what the renderer gets. The game then has its own back.
+    // The game's own, and after an update what the renderer got.
     FogShape fog{};
     float sunGlowPower{8.0F};
     std::optional<float> ground{kSea};
@@ -50,11 +58,21 @@ struct GameSky
         fog = {500.0F, 250000.0F, first, 0.85F, 0.0F, 10000.0F, 0.0F, 10000.0F, 1.0F};
     }
 
+    // Each update hands the sky over once and leaves the game its own fog.
     void Update(SkyColors& changer, const SkyChanges& changes)
     {
-        changer.Change({.colors = colors, .clouds = clouds, .cloudOpacities = opacities, .fog = &fog,
+        const auto own = fog;
+        auto inSky = own;
+        const auto places = PlacesOf(inSky);
+        const SkyView view{.colors = colors, .clouds = clouds, .cloudOpacities = opacities, .fog = places,
             .sunGlowPower = &sunGlowPower, .scale = 2.0F, .ground = ground, .eyeHeight = kSea + 100.0F,
-            .visible = visible, .lightsScene = lightsScene}, changes);
+            .visible = visible, .lightsScene = lightsScene};
+        int times{};
+        changer.Change(view, changes, [&] {
+            fog = inSky;
+            ++times;
+        });
+        FO4HDR_CHECK(times == 1 && inSky == own);
     }
 
     bool operator==(const GameSky&) const = default;
@@ -243,14 +261,16 @@ void CheckResetInRoom()
     FO4HDR_CHECK(outdoors == GameSky{});
 }
 
-// With the defaults the sky is neither read nor written, so one without fog would do.
+// With the defaults the sky is handed over as it is. It is neither read nor written, so one without fog would do.
 void CheckDefaults()
 {
     GameSky sky;
     SkyColors changer;
     const auto untouched = [&] {
         FO4HDR_CHECK(changer.Idle({}));
-        changer.Change({.colors = sky.colors, .visible = true, .lightsScene = true}, {});
+        bool handedOver{};
+        changer.Change({.colors = sky.colors, .visible = true, .lightsScene = true}, {}, [&] { handedOver = true; });
+        FO4HDR_CHECK(handedOver);
     };
     untouched();
     sky.Update(changer, Brighter(2.0F));
@@ -696,8 +716,10 @@ void CheckSunGlow()
     FO4HDR_CHECK(std::isfinite(sky.sunGlowPower) && std::pow(0.999, sky.sunGlowPower) < 1.0e-6);
     sky.Update(changer, {});
     FO4HDR_CHECK(sky == GameSky{});
-    changer.Change({.colors = sky.colors, .fog = &sky.fog}, {.fog = {.amount = 0.5F, .sunGlow = 2.0F}});
-    FO4HDR_CHECK(sky.fog.end > GameSky{}.fog.end && sky.sunGlowPower == 8.0F);
+    const auto places = PlacesOf(sky.fog);
+    changer.Change({.colors = sky.colors, .fog = places}, {.fog = {.amount = 0.5F, .sunGlow = 2.0F}},
+        [&] { FO4HDR_CHECK(sky.fog.end > GameSky{}.fog.end); });
+    FO4HDR_CHECK(sky == GameSky{});
 }
 
 }  // namespace

@@ -70,11 +70,7 @@ template <class Value>
 [[nodiscard]] auto FogPlaces(RE::Sky& sky) noexcept
 {
     using enum RE::Sky::FogDistance;
-    struct Place
-    {
-        float FogShape::* number;
-        float* stored;
-    };
+    using Place = fo4hdr::game::detail::FogPlace;
     const auto distance = [&sky](RE::Sky::FogDistance which) {
         return &sky.fogDistances[static_cast<std::size_t>(which)];
     };
@@ -83,18 +79,6 @@ template <class Value>
         Place{&FogShape::farMiddle, distance(kFarHeightMid)}, Place{&FogShape::farHalfRange, distance(kFarHeightRange)},
         Place{&FogShape::power, &sky.fogPower}, Place{&FogShape::limit, &sky.fogClamp},
         Place{&FogShape::density, &sky.fogHighDensityScale}};
-}
-
-[[nodiscard]] FogShape ReadFog(RE::Sky& sky) noexcept
-{
-    FogShape fog;
-    for (const auto& [number, stored] : FogPlaces(sky)) fog.*number = *stored;
-    return fog;
-}
-
-void WriteFog(RE::Sky& sky, const FogShape& fog) noexcept
-{
-    for (const auto& [number, stored] : FogPlaces(sky)) *stored = fog.*number;
 }
 
 // The level that ground fog counts from. The game finds a world's sea by the same rule.
@@ -119,27 +103,22 @@ void WriteFog(RE::Sky& sky, const FogShape& fog) noexcept
     return imageSpaces ? imageSpaces->currentEOFData.baseData.hdrData.skyScale : 1.0F;
 }
 
-// Has the game hand its sky to the renderer with the changes. The colors stay changed, since the clouds, the moon and
-// the water read theirs later. Nothing else reads the fog's numbers but the game's fade from one fog to another, which
-// has to find its own.
+// Has the game hand its sky to the renderer with the changes.
 void HandOver(void* atmosphere, RE::Sky& sky, float seconds, const fo4hdr::SkyChanges& changes) noexcept
 {
     const auto next = g_next.load(std::memory_order_acquire);
     if (g_colors.Idle(changes)) return next(atmosphere, &sky, seconds);
     auto* const colors = reinterpret_cast<Color*>(sky.skyColor);
     const bool lightsScene = LightsScene(sky);
-    const auto own = ReadFog(sky);
-    auto fog = own;
+    const auto fog = FogPlaces(sky);
+    g_applied = changes;
     g_colors.Change(
         {.colors = std::span<Color, fo4hdr::game::detail::kSkyColorCount>(colors, std::size(sky.skyColor)),
             .clouds = CloudTable<Color>(sky, g_profile->cloudColorsOffset),
-            .cloudOpacities = CloudTable<float>(sky, g_profile->cloudColorsOffset + kCloudColorBytes), .fog = &fog,
+            .cloudOpacities = CloudTable<float>(sky, g_profile->cloudColorsOffset + kCloudColorBytes), .fog = fog,
             .sunGlowPower = g_sunGlowPower, .scale = SkyScale(), .ground = lightsScene ? Ground() : std::nullopt,
-            .eyeHeight = EyeHeight(), .visible = Visible(sky), .lightsScene = lightsScene}, changes);
-    g_applied = changes;
-    WriteFog(sky, fog);
-    next(atmosphere, &sky, seconds);
-    WriteFog(sky, own);
+            .eyeHeight = EyeHeight(), .visible = Visible(sky), .lightsScene = lightsScene}, changes,
+        [&] { next(atmosphere, &sky, seconds); });
 }
 
 // The game has just worked out the sky's colors and fog, and nothing has read them yet.

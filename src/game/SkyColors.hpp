@@ -280,6 +280,25 @@ struct ChangedFog
     return {own, TowardLayer(own, layer, share), layer, share};
 }
 
+// One of the fog's numbers, and where the game's sky has it.
+struct FogPlace
+{
+    float FogShape::* number;
+    float* stored;
+};
+
+[[nodiscard]] inline FogShape ReadFog(std::span<const FogPlace> places) noexcept
+{
+    FogShape fog;
+    for (const auto& [number, stored] : places) fog.*number = *stored;
+    return fog;
+}
+
+inline void WriteFog(std::span<const FogPlace> places, const FogShape& fog) noexcept
+{
+    for (const auto& [number, stored] : places) *stored = fog.*number;
+}
+
 // What the settings change in the game's sky, and what else of it that takes.
 struct SkyView
 {
@@ -287,7 +306,7 @@ struct SkyView
     std::span<Color> clouds;
     std::span<float> cloudOpacities;
     // Every time the game's own. The colors may still be the ones stored last.
-    FogShape* fog{};
+    std::span<const FogPlace> fog;
     // Toward the sun the fog takes the color of its light by max(0, dot(view, sun)) ^ this, a setting of the game.
     float* sunGlowPower{};
     // The game brightens the sky by this, but not the fog.
@@ -307,13 +326,21 @@ public:
     // Whether to leave the sky alone: nothing changes it, and it has its own colors back.
     [[nodiscard]] bool Idle(const SkyChanges& changes) const noexcept { return !changed_ && changes == SkyChanges{}; }
 
-    void Change(const SkyView& sky, const SkyChanges& changes) noexcept
+    // Has `handOver` give the renderer the sky with the changes. The colors stay changed, since the clouds, the moon and
+    // the water read theirs later. Nothing else reads the fog's numbers but the game's fade from one fog to another,
+    // which has to find its own.
+    template <class HandOver>
+    void Change(const SkyView& sky, const SkyChanges& changes, HandOver handOver) noexcept
     {
-        if (Idle(changes)) return;
+        if (Idle(changes)) return handOver();
         changed_ = changes != SkyChanges{};
         ChangeSunGlow(sky, changes.fog.sunGlow);
-        ChangeFogColors(sky, changes.fog, ChangeFogShape(sky, changes.fog));
-        if (sky.visible) ChangeColors(sky, changes);
+        const auto fog = ChangeFogShape(sky, changes.fog);
+        ChangeFogColors(sky, changes.fog, fog);
+        if (sky.visible) ChangeColors(sky, changes, fog.shape);
+        WriteFog(sky.fog, fog.shape);
+        handOver();
+        WriteFog(sky.fog, fog.own);
     }
 
 private:
@@ -346,13 +373,11 @@ private:
             *sky.sunGlowPower, [glow](float own) { return own / (std::max)(glow, 1.0e-4F); });
     }
 
-    ChangedFog ChangeFogShape(const SkyView& sky, const FogChanges& changes) noexcept
+    [[nodiscard]] ChangedFog ChangeFogShape(const SkyView& sky, const FogChanges& changes) noexcept
     {
         const auto brightness = [&](std::size_t place) { return Brightness(colors_[place].Own(sky.colors[place])); };
-        const auto changed =
-            ChangeFog(*sky.fog, changes, sky.ground, {brightness(kFarColors.low), brightness(kFarColors.high)});
-        *sky.fog = changed.shape;
-        return changed;
+        return ChangeFog(
+            ReadFog(sky.fog), changes, sky.ground, {brightness(kFarColors.low), brightness(kFarColors.high)});
     }
 
     void ChangeFogColors(const SkyView& sky, const FogChanges& changes, const ChangedFog& fog) noexcept
@@ -384,16 +409,19 @@ private:
             ToCode(Mixed(high, at(middle + halfRange), fog.layerShare))};
     }
 
-    void ChangeColors(const SkyView& sky, const SkyChanges& changes) noexcept
+    void ChangeColors(const SkyView& sky, const SkyChanges& changes, const FogShape& shape) noexcept
     {
         const double covered = sky.lightsScene ? changes.fog.onSky : 0.0;
-        const auto fog = LightOfSkyFog(sky);
+        const auto fog = LightOfSkyFog(sky, shape);
+        const auto hidden = [&](const DomePart& part) {
+            return HiddenShare(shape, part.distance, sky.eyeHeight + part.rise);
+        };
         const auto change = [&](const DomePart& part, const ColorMatrix& matrix) {
             auto& color = sky.colors[part.color];
             color = colors_[part.color].Next(color, [&](const Color& own) {
                 const auto changed = ChangeColor(own, matrix);
                 if (covered == 0.0) return changed;
-                return ToCode(Mixed(ToLight(changed), fog, covered * HiddenPart(sky, part)));
+                return ToCode(Mixed(ToLight(changed), fog, covered * hidden(part)));
             });
         };
         change(kUpperSky, changes.sky);
@@ -401,7 +429,7 @@ private:
         change(kHorizon, sky.lightsScene ? changes.horizon : changes.sky);
 
         // Never quite nothing, or a layer of clouds that the game clears would pass for one that the fog hides.
-        const auto shown = (std::max)(static_cast<float>(1.0 - covered * HiddenPart(sky, kLowerSky)), 1.0e-6F);
+        const auto shown = (std::max)(static_cast<float>(1.0 - covered * hidden(kLowerSky)), 1.0e-6F);
         for (const auto place : kSkyLights)
             sky.colors[place] = colors_[place].Next(sky.colors[place],
                 [shown](const Color& own) { return shown == 1.0F ? own : ToCode(Mixed({}, ToLight(own), shown)); });
@@ -425,18 +453,13 @@ private:
         }
     }
 
-    [[nodiscard]] static double HiddenPart(const SkyView& sky, const DomePart& part) noexcept
-    {
-        return HiddenShare(*sky.fog, part.distance, sky.eyeHeight + part.rise);
-    }
-
     // What covers all of the dome: the color in which the fog, changed by now, ends over low land. High up the game's
     // fog is darker, and in that color the sky would stand out from the land before it.
-    [[nodiscard]] static Color LightOfSkyFog(const SkyView& sky) noexcept
+    [[nodiscard]] static Color LightOfSkyFog(const SkyView& sky, const FogShape& shape) noexcept
     {
         const double height = sky.ground ? *sky.ground + 20.0F * kMeter : sky.eyeHeight;
         auto fog = Mixed(ToLight(sky.colors[kFarColors.low]), ToLight(sky.colors[kFarColors.high]),
-            HeightShare(sky.fog->farMiddle, sky.fog->farHalfRange, height));
+            HeightShare(shape.farMiddle, shape.farHalfRange, height));
         // At a scale of 0 the game draws the sky without one.
         for (auto& light : fog) light /= sky.scale > 0.0F ? sky.scale : 1.0F;
         return fog;
