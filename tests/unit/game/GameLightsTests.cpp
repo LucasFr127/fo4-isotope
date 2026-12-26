@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 namespace fo4hdr::tests {
 namespace {
@@ -129,29 +130,32 @@ void CheckLentStrengths()
     }
 }
 
-// The game may freeze the scene behind a book only while no setting needs it drawn, and then as the player had it.
+// The game may freeze the scene behind a book only while no setting needs it drawn, and then as the player had it. Drawn
+// in place of the game's picture, the scene goes without anti-aliasing. Where the player's INI file has it drawn, it is
+// the game's own.
 void CheckSceneFreeze()
 {
+    // The game's setting, and how many reasons against anti-aliasing were added.
+    using Game = std::pair<bool, int>;
     for (const bool players : {true, false})
     {
         SceneFreeze freeze;
-        bool game = players;
-        const auto frame = [&](bool behindMenus) { game = freeze.Change(game, behindMenus); };
-        frame(false);
-        FO4HDR_CHECK(game == players);
-        frame(true);
-        FO4HDR_CHECK(!game);
-        frame(true);
-        FO4HDR_CHECK(!game);
-        frame(false);
-        FO4HDR_CHECK(game == players);
+        Game game{players, 0};
+        const auto frame = [&](bool drawn) {
+            const auto step = freeze.Change(game.first, drawn);
+            return game = {step.allowed, game.second + step.unsmoothed};
+        };
+        const Game own{game};
+        const Game held{false, players ? 1 : 0};
+        FO4HDR_CHECK(frame(false) == own);
+        FO4HDR_CHECK(frame(true) == held);
+        FO4HDR_CHECK(frame(true) == held);
+        FO4HDR_CHECK(frame(false) == own);
         // The console can switch it on at any time.
-        frame(true);
-        game = true;
-        frame(true);
-        FO4HDR_CHECK(!game);
-        frame(false);
-        FO4HDR_CHECK(game);
+        (void)frame(true);
+        game.first = true;
+        FO4HDR_CHECK(frame(true) == Game(false, 1));
+        FO4HDR_CHECK(frame(false) == Game(true, 0));
     }
 }
 

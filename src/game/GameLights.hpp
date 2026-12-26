@@ -21,8 +21,9 @@ namespace fo4hdr::game {
 [[nodiscard]] bool InitializeCharacterLight(bool requested) noexcept;
 // Once a frame, from an engine pass on the thread that draws: whether the game draws that light.
 void ObserveCharacterLight() noexcept;
-// As often. Behind a book or a lock the game draws the scene once and then only shows that picture, for which the
-// light settings have no surfaces. While one of them is on, it draws the scene there as behind its other menus.
+// Behind a book or a lock the game draws the scene once and then only shows that picture, for which the light settings
+// have no surfaces. While one of them is on, it draws the scene there as behind its pause menu. Only for the tone map's
+// pass: when the later effects start, the game has settled which of them is the last and fills the screen.
 void DrawSceneBehindMenus() noexcept;
 
 namespace detail {
@@ -115,13 +116,23 @@ void LendStrengths(CharacterLightStrengths& stored, const CharacterLightStrength
 class SceneFreeze
 {
 public:
-    [[nodiscard]] bool Change(bool current, bool behindMenus) noexcept
+    struct Step
     {
-        return allowed_.Next(current, [behindMenus](bool own) { return own && !behindMenus; });
+        bool allowed;
+        // What to add to the game's count of reasons against temporal anti-aliasing. It has none behind its picture,
+        // where that would shift and blur the page or the lock, too.
+        int unsmoothed;
+    };
+    [[nodiscard]] Step Change(bool current, bool drawn) noexcept
+    {
+        const bool own = allowed_.Own(current);
+        const bool held = std::exchange(held_, own && drawn);
+        return {allowed_.Store(own && !drawn), held_ - held};
     }
 
 private:
     ChangedValue<bool> allowed_;
+    bool held_{};
 };
 
 }  // namespace detail

@@ -192,7 +192,6 @@ void RenderHook(RE::ImageSpaceEffect* effect, RE::BSTriShape* geometry,
         if (fo4hdr::GetNativeLutObserverStatus() == fo4hdr::NativeLutObserverStatus::ready &&
             !Observe(effect, observation)) observation = {};
         fo4hdr::game::ObserveCharacterLight();
-        fo4hdr::game::DrawSceneBehindMenus();
         fo4hdr::game::RefreshPausedSky();
         fo4hdr::game::ObserveScene();
         fo4hdr::NativeLutScope scope(observation);
@@ -264,6 +263,7 @@ void PassRenderHook(RE::ImageSpaceEffect* effect, RE::BSTriShape* geometry,
     const auto next = PassTarget<Pass>().load(std::memory_order_acquire);
     if (!next || next == &PassRenderHook<Pass>) return;
     try {
+        if constexpr ((ScopeBit(Pass) & kToneScopes) != 0U) fo4hdr::game::DrawSceneBehindMenus();
         const PassScope scope(Pass);
         next(effect, geometry, parameters);
     } catch (...) {

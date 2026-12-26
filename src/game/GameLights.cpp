@@ -12,6 +12,7 @@
 #include <array>
 #include <atomic>
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
 
 namespace {
@@ -48,6 +49,14 @@ HookState g_light;
 std::atomic<SetupGeometry> g_nextGeometry{};
 std::byte* g_characterLight{};
 fo4hdr::game::detail::SceneFreeze g_sceneFreeze;
+
+// The game's anti-aliasing runs only while this is 0. The pause menu raises it, too. CommonLibF4 can only read it, at
+// these offsets.
+[[nodiscard]] std::uint32_t& UnsmoothedCount() noexcept
+{
+    return RE::BSGraphics::detail::RuntimeField<std::uint32_t>(
+        RE::BSGraphics::State::GetSingleton(), REX::FModule::IsRuntimeOG() ? 0xAC : 0xB0);
+}
 
 // Menus draw their items, and power armor its Pip-Boy, with the same shader over a finished picture.
 [[nodiscard]] bool DrawsWorld() noexcept
@@ -199,10 +208,12 @@ void DrawSceneBehindMenus() noexcept
 {
     // On unless the player's INI file says otherwise. The game asks it anew in every frame behind such a menu.
     static auto* const setting = RE::GetINISetting("bPauseMenuDrawOptimization:Display");
-    if (!setting) return;
+    const auto* const ui = RE::UI::GetSingleton();
+    if (!setting || !ui) return;
     const bool current = setting->GetBinary();
-    const bool allowed = g_sceneFreeze.Change(current, ReadGameLightGains().behindMenus);
-    if (allowed != current) setting->SetBinary(allowed);
+    const auto step = g_sceneFreeze.Change(current, ReadGameLightGains().behindMenus && ui->freezeFrameMenuBG != 0U);
+    if (step.allowed != current) setting->SetBinary(step.allowed);
+    if (step.unsmoothed != 0) UnsmoothedCount() += static_cast<std::uint32_t>(step.unsmoothed);
 }
 
 }  // namespace fo4hdr::game
