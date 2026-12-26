@@ -206,13 +206,14 @@ struct FarLight
     const double exact = std::clamp((closeBy - kCloseBy * atEnd) / (1.0 - kCloseBy), 0.01, 1.0);
     // But the fog changes its color between the same heights. Where the game's gets darker on the way up, mountains
     // in the pale color of low land would vanish in the sky. The more it does, the more the heights for the end keep
-    // to the game's, and the less the layer loses at all, as mountains then lose it, too.
+    // to the game's, and the less the layer loses at all, as mountains then lose it, too. That leaves fog on hills
+    // close by, which fill far more of a view, so the color has a third of the weight.
     const auto lightAt = [&](double height) {
         return std::lerp(light.low, light.high, HeightShare(own.farMiddle, own.farHalfRange, height));
     };
     const double below = lightAt(layer.middle);
     const double darker = std::clamp((below - lightAt(land)) / (std::max)(below, 1.0e-6), 0.0, 1.0);
-    const double colored = darker * darker / (darker * darker + exact * exact);
+    const double colored = darker * darker / (darker * darker + 3.0 * exact * exact);
     const double least = std::clamp(atEnd / exact, 0.0, 1.0);
     const double more = (1.0 - least) * colored;
     const double taken = exact / (1.0 + 4.0 * more * more);

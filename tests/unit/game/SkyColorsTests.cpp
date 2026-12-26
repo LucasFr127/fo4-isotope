@@ -578,8 +578,8 @@ void CheckGroundFogSetsIn(const FogShape& weather)
 }
 
 // The commonest weather by day, as the game has it: far away its fog is half as bright high up as over low land.
-// Mountains keep that color and most of their fog there, while towers still rise out of the layer.
-void CheckMountainsOverGroundFog()
+// Mountains keep about that color and most of their fog, while towers and hills close by still rise out of the layer.
+void CheckHillsOverGroundFog()
 {
     auto own = ColorfulFog({3000.0F, 250000.0F, 0.35F, 0.85F, 64.0F, 25000.0F, 64.0F, 15000.0F, 0.95F});
     own.colors[1] = {0.306F, 0.486F, 0.694F};
@@ -593,16 +593,20 @@ void CheckMountainsOverGroundFog()
         const auto brighter = [&](const GameSky& sky, const Place& place) {
             return FogLight(sky, place.height, channel).end / FogLight(own, place.height, channel).end;
         };
-        FO4HDR_CHECK(std::abs(brighter(thin, hill) - 1.0) < 0.1 && std::abs(brighter(thin, mountain) - 1.0) < 0.02);
-        FO4HDR_CHECK(brighter(thick, hill) < 1.45 && std::abs(brighter(thick, mountain) - 1.0) < 0.02);
+        FO4HDR_CHECK(std::abs(brighter(thin, hill) - 1.0) < 0.3 && std::abs(brighter(thin, mountain) - 1.0) < 0.02);
+        FO4HDR_CHECK(brighter(thick, hill) < 1.75 && std::abs(brighter(thick, mountain) - 1.0) < 0.15);
     }
     for (const auto& place : {hill, mountain})
     {
-        FO4HDR_CHECK(Hidden(own.fog, place) - Hidden(thin.fog, place) < 0.05);
-        FO4HDR_CHECK(Hidden(own.fog, place) - Hidden(thick.fog, place) < 0.2);
+        FO4HDR_CHECK(Hidden(own.fog, place) - Hidden(thin.fog, place) < 0.08);
+        FO4HDR_CHECK(Hidden(own.fog, place) - Hidden(thick.fog, place) < 0.3);
     }
-    for (const double distance : {14000.0, 35000.0})
-        FO4HDR_CHECK(Hidden(thick.fog, {distance, kSea}) > Hidden(thick.fog, {distance, kSea + 7000.0}) + 0.1);
+    for (const double distance : {7000.0, 14000.0, 35000.0})
+    {
+        const Place over{distance, kSea + 7000.0};
+        FO4HDR_CHECK(Hidden(thick.fog, {distance, kSea}) - Hidden(thick.fog, over) > 0.15);
+        FO4HDR_CHECK(Hidden(thick.fog, over) - Hidden(own.fog, over) < 0.1);
+    }
     // Far fog that keeps its color on the way up, or has none, asks for no such give and take.
     for (const Color& far : {own.colors[12], Color{}})
     {
@@ -716,7 +720,7 @@ void RunSkyColorsTests()
     // In a mod's weather that has no heights, for near fog or at all.
     for (const float halfRange : {0.0F, 10000.0F})
         CheckGroundFogSetsIn({3000.0F, 250000.0F, 0.35F, 0.85F, 0.0F, halfRange, 0.0F, 0.0F, 0.9F});
-    CheckMountainsOverGroundFog();
+    CheckHillsOverGroundFog();
     for (const auto& weather : {kWeathers[0], kWeathers[4]}) CheckFogOnSky(weather);
     CheckClearedCloudsStayGone();
     CheckClearSky();
