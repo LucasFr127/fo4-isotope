@@ -2,6 +2,7 @@
 // Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
 #pragma once
 
+#include "PageSearch.hpp"
 #include "SettingsPages.hpp"
 
 #include <algorithm>

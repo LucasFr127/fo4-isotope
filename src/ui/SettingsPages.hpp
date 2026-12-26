@@ -150,15 +150,18 @@ struct BuiltSettingsPage
     std::vector<SceneRow> sceneRows;
 };
 
+// How many settings another page has of what a line names, and that page as the menu calls and finds it.
+struct PageCount
+{
+    const char* page;
+    std::size_t count;
+    DMUI_PageHandle handle{DMUI_INVALID_PAGE_HANDLE};
+};
+
 // The notice a page's group shows now; empty while it has none.
 [[nodiscard]] std::string GroupNoticeText(const BuiltSettingsPage& built, std::string_view group);
-// A group's table; null while it has none.
-[[nodiscard]] const GroupTable* FindGroupTable(const BuiltSettingsPage& built, std::string_view group);
-// The rows the host draws in a group: those it shows, without its table's cells.
-[[nodiscard]] std::vector<dmui::setting_detail::EvaluatedRow> HostRows(
-    const BuiltSettingsPage& built, const dmui::SettingGroup& group);
-// The settings a group shows, by the lines of its table and of the host.
-[[nodiscard]] std::size_t ShownLineCount(const BuiltSettingsPage& built, const dmui::SettingGroup& group);
+// Shown or not, whether a row holds a setting that differs from its default.
+[[nodiscard]] bool SettingChanged(const dmui::SettingDescriptor& row);
 // Opens the folded groups in which a setting is changed. Folded, they would look untouched.
 void OpenChangedGroups(BuiltSettingsPage& built);
 // Settings with every row of the page as `from` has it, also beyond the range the row gives it.

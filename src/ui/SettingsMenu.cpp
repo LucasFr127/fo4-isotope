@@ -2,6 +2,7 @@
 // Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
 #include "FO4Isotope/ui/SettingsMenu.hpp"
 
+#include "PageSearch.hpp"
 #include "SceneSwitch.hpp"
 #include "SettingsPages.hpp"
 #include "SettingsStatus.hpp"
@@ -40,6 +41,8 @@ struct SettingsMenuState
     bool developerMode{};
     bool menuActive{};
     bool overlayDemanded{};
+    // What the header's search box and Modified only ask for, on every page alike until the menu closes.
+    dmui::SettingFilter filter;
     // What the host's status line and Health page last received.
     SettingsMenuHealth health{};
     SettingsAutosave autosave;
@@ -48,6 +51,89 @@ struct SettingsMenuState
 SettingsMenuState g_state;
 SettingsMenuRenderer g_renderer{};
 std::optional<DMUI_PageHandle> g_exposureOverlay;
+
+// One of the menu's pages. It is built for the profile the renderer draws and, with the switch over it, for a scene,
+// whose Resets return to what that scene follows.
+struct MenuPage
+{
+    dmui::PageDescriptor descriptor;
+    void (*build)(SettingsPageBuilder&);
+    // The page has the switch between scenes.
+    bool scenes{};
+    // It has settings, and with them the header and its search.
+    bool searched{true};
+    DMUI_PageHandle handle{DMUI_INVALID_PAGE_HANDLE};
+    BuiltSettingsPage built{};
+    std::optional<std::pair<bool, std::uint32_t>> builtFor{};
+    // Night greys some of its rows.
+    bool holdsRows{};
+};
+
+// Four sidebar categories, and Diagnostics in developer mode; within each, pages sort by key.
+const std::array kCategories{
+    dmui::CategoryDescriptor{"display", "Display", 0, "monitor"},
+    dmui::CategoryDescriptor{"tone-mapping", "Tone Mapping", 50, "vector-two"},
+    dmui::CategoryDescriptor{"color-management", "Color Management", 100, "palette"},
+    dmui::CategoryDescriptor{"game-grading", "Game Grading", 200, "frame-corners"}};
+std::array g_pages{
+    MenuPage{{.id = "output", .displayName = "Output", .categoryId = "display",
+                  .summary = "HDR output, peak brightness, and the brightness of menus, the HUD and videos.",
+                  .sortKey = 0, .iconName = "sun"},
+        &BuildOutputPage},
+    MenuPage{{.id = "precision", .displayName = "Precision", .categoryId = "display",
+                  .summary = "Bit depth of the image and dithering to hide its steps.",
+                  .sortKey = 50, .iconName = "gauge"},
+        &BuildPrecisionPage},
+    MenuPage{{.id = "compatibility", .displayName = "Compatibility", .categoryId = "display",
+                  .summary = "Upscaling and Frame Generation from Community Shaders beside Isotope.", .sortKey = 100,
+                  .iconName = "plugs-connected"},
+        &BuildCompatibilityPage},
+    MenuPage{{.id = "global-tone-mapping", .displayName = "Global Tone Mapping",
+                  .categoryId = "tone-mapping", .summary = "Tone mapper and its settings.",
+                  .sortKey = 0, .iconName = "chart-line"},
+        &BuildGlobalToneMappingPage},
+    MenuPage{{.id = "color-processing", .displayName = "Color Processing",
+                  .categoryId = "tone-mapping", .summary = "Color handling around the tone mapper.",
+                  .sortKey = 50, .iconName = "drop-half"},
+        &BuildColorProcessingPage},
+    MenuPage{{.id = "local-tone-mapping", .displayName = "Local Tone Mapping",
+                  .categoryId = "tone-mapping",
+                  .summary = "Dynamic range compression per area of the scene.", .sortKey = 100,
+                  .iconName = "circle-half-tilt"},
+        &BuildLocalToneMappingPage},
+    MenuPage{{.id = "luminance", .displayName = "Luminance", .categoryId = "color-management",
+                  .summary = "Brightness (Exposure), contrast, highlights, shadows and blacks.", .sortKey = 100,
+                  .iconName = "circle-half"},
+        &BuildLuminancePage, true},
+    MenuPage{{.id = "colors", .displayName = "Colors", .categoryId = "color-management",
+                  .summary = "White balance (warmer or cooler), saturation, density, split tone and color balance.",
+                  .sortKey = 200,
+                  .iconName = "palette"},
+        &BuildColorsPage, true},
+    MenuPage{{.id = "per-hue", .displayName = "Per Hue", .categoryId = "color-management",
+                  .summary = "Hue, saturation and brightness per color.", .sortKey = 300,
+                  .iconName = "swatches"},
+        &BuildPerHuePage, true},
+    MenuPage{{.id = "lighting", .displayName = "Lighting", .categoryId = "color-management",
+                  .summary = "Lamps, neon, light contrast, highlights, rim light, fill light and the Pip-Boy's "
+                             "screen.",
+                  .sortKey = 350, .iconName = "lamp"},
+        &BuildLightingPage, true},
+    MenuPage{{.id = "sky", .displayName = "Sky & Water", .categoryId = "color-management",
+                  .summary = "The sky's color, fog and water.", .sortKey = 375, .iconName = "cloud"},
+        &BuildSkyPage, true},
+    MenuPage{{.id = "effects", .displayName = "Effects", .categoryId = "color-management",
+                  .summary = "Bloom, soft glow, distance blur, halation and film grain.", .sortKey = 400,
+                  .iconName = "sparkle"},
+        &BuildEffectsPage, true},
+    MenuPage{{.id = "grade", .displayName = "Grade", .categoryId = "game-grading",
+                  .summary = "How the game's color grading applies.", .sortKey = 0,
+                  .iconName = "film-reel"},
+        &BuildGradePage},
+    MenuPage{{.id = "weather-response", .displayName = "Weather Response",
+                  .categoryId = "game-grading", .summary = "Color grading response per weather.",
+                  .sortKey = 100, .iconName = "cloud-sun"},
+        &BuildWeatherResponsePage}};
 
 // Callbacks cannot be unregistered, so the client lives for the process.
 dmui::Client& Client() noexcept
@@ -132,9 +218,35 @@ namespace declarative = dmui::setting_detail;
 [[nodiscard]] bool DrawGroupLines(dmui::Client& client, const BuiltSettingsPage& built,
     const dmui::SettingGroup& group)
 {
-    if (const auto* table = FindGroupTable(built, group.id)) table->draw();
+    if (const auto* table = ShownTable(built, group)) table->draw();
     const auto rows = HostRows(built, group);
     return rows.empty() || DrawGroupTable(client, group.id, rows);
+}
+
+struct GroupHeading
+{
+    bool drawn{};
+    bool open{};
+};
+
+// A heading that folds its group, which stays open while the header's filter is in use.
+[[nodiscard]] GroupHeading DrawGroupHeading(
+    const BuiltSettingsPage& built, dmui::SettingGroup& group, std::size_t count)
+{
+    const bool filtering = Filtering(built.page.filter);
+    bool held = true;
+    const bool drawn = DrawCategoryHeading(
+        {group.id.c_str(), group.label.c_str(), group.glyph}, filtering ? held : group.expanded, count);
+    return {drawn, filtering || group.expanded};
+}
+
+// The Reset of these groups on a line of its own; none while the filter is in use, as it would take along the rows
+// that are not shown.
+void DrawGroupReset(const BuiltSettingsPage& built, std::span<const dmui::SettingGroup> groups)
+{
+    if (Filtering(built.page.filter) || !HasCategoryReset(groups)) return;
+    const auto& id = groups.front().id;
+    if (DrawCategoryReset(id.c_str(), CategoryModified(groups), GroupNoticeText(built, id))) ResetCategory(groups);
 }
 
 // A subsection after a section gap, with its own heading, Reset and rows; nothing while it
@@ -144,13 +256,10 @@ namespace declarative = dmui::setting_detail;
     const auto count = ShownLineCount(built, group);
     if (count == 0) return true;
     if (!declarative::SectionSpacing(client)) return false;
-    if (!DrawCategoryHeading({group.id.c_str(), group.label.c_str(), group.glyph}, group.expanded, count))
-        return false;
-    if (!group.expanded) return true;
-    const auto notice = GroupNoticeText(built, group.id);
-    if (HasCategoryReset(group) &&
-        DrawCategoryReset(group.id.c_str(), CategoryModified(group), notice))
-        ResetCategory(group);
+    const auto heading = DrawGroupHeading(built, group, count);
+    if (!heading.drawn) return false;
+    if (!heading.open) return true;
+    DrawGroupReset(built, std::span{&group, 1});
     return DrawGroupLines(client, built, group);
 }
 
@@ -159,12 +268,8 @@ namespace declarative = dmui::setting_detail;
 [[nodiscard]] bool DrawPanelBody(dmui::Client& client, const BuiltSettingsPage& built,
     std::span<dmui::SettingGroup> groups)
 {
-    auto& first = groups.front();
-    const auto notice = GroupNoticeText(built, first.id);
-    if (HasCategoryReset(groups) &&
-        DrawCategoryReset(first.id.c_str(), CategoryModified(groups), notice))
-        ResetCategory(groups);
-    if (!DrawGroupLines(client, built, first)) return false;
+    DrawGroupReset(built, groups);
+    if (!DrawGroupLines(client, built, groups.front())) return false;
     for (auto& group : groups.subspan(1))
         if (!DrawSubsection(client, built, group)) return false;
     return true;
@@ -185,9 +290,9 @@ namespace declarative = dmui::setting_detail;
     auto& first = groups.front();
     const dmui::ui::PanelScope panel{first.id.c_str()};
     if (!panel) return true;
-    if (!DrawCategoryHeading({first.id.c_str(), first.label.c_str(), first.glyph}, first.expanded, count))
-        return false;
-    return !first.expanded || DrawPanelBody(client, built, groups);
+    const auto heading = DrawGroupHeading(built, first, count);
+    if (!heading.drawn) return false;
+    return !heading.open || DrawPanelBody(client, built, groups);
 }
 
 struct PageAction
@@ -205,20 +310,21 @@ struct PageAction
 };
 
 // Takes a color page's settings over from the other output.
-[[nodiscard]] PageAction CopyAction(const BuiltSettingsPage& built, const OtherOutput& other)
+[[nodiscard]] PageAction CopyAction(BuiltSettingsPage& built, const OtherOutput& other)
 {
     static const auto glyph = Client().ResolveIconGlyph("Copy", "copy").value_or(0);
     const auto copy = CopyFromOtherOutput(built, *CurrentSettingsFrame().draft, other);
     return {.id = "##isotope.settings.copy", .label = "Copy", .tooltip = copy.text, .enabled = copy.offered,
-        .run = [settings = copy.settings] {
+        .run = [settings = copy.settings, &built] {
             *CurrentSettingsFrame().draft = settings;
+            OpenChangedGroups(built);
             RequestSettingsCommit();
         }, .glyph = glyph};
 }
 
 // The buttons the header shows: on a color page the copy from the other output; Reset all, enabled while
 // it would change something; and Revert, enabled while the page differs from when the menu opened.
-[[nodiscard]] std::vector<PageAction> PageActions(const BuiltSettingsPage& built)
+[[nodiscard]] std::vector<PageAction> PageActions(BuiltSettingsPage& built)
 {
     const auto& page = built.page;
     std::vector<PageAction> actions;
@@ -279,11 +385,17 @@ struct PageActionRow
     return true;
 }
 
+void RunPressed(std::vector<PageAction>& actions)
+{
+    const auto pressed = std::ranges::find(actions, true, &PageAction::pressed);
+    if (pressed != actions.end()) pressed->run();
+}
+
 // The host's page header, at its size and place, with the host's buttons. The
-// host's own header always enables Reset all. shortcut: repeats the API's header
-// draw without the search, Modified only and Apply these pages leave out; drop it
-// once the API lets a page grey out Reset all.
-[[nodiscard]] bool DrawPageActions(dmui::Client& client, const BuiltSettingsPage& built)
+// host's own header always enables Reset all and searches only its page. shortcut:
+// repeats the API's header draw without Apply, which these pages leave out; drop it
+// once the API lets a page grey out Reset all and add a button.
+[[nodiscard]] bool DrawPageHeader(dmui::Client& client, BuiltSettingsPage& built)
 {
     namespace ui = dmui::ui;
     namespace layout = DearModdingUI;
@@ -305,31 +417,12 @@ struct PageActionRow
     if (!DrawPageActionButtons(client, actions, {{row.actionsMinX, top}, *extent, spacing}))
         return false;
     ui::SetCursorScreenPos(start);
+    if (!DrawSearch(client, g_state.filter, row.actionsMinX - start.x)) return false;
+    ui::SetCursorScreenPos(start);
     ui::Dummy({available, rowHeight});
     if (!declarative::SectionSpacing(client)) return false;
-    const auto pressed = std::ranges::find(actions, true, &PageAction::pressed);
-    if (pressed != actions.end()) pressed->run();
+    RunPressed(actions);
     return true;
-}
-
-// dmui::SettingsPage::Draw with each group framed, subsections on their panel's, and anything
-// the page draws under its header.
-void DrawFramedPage(
-    dmui::Client& client, BuiltSettingsPage& built, const std::function<void()>& underHeader = {})
-{
-    auto& page = built.page;
-    if (page.prepare) page.prepare();
-    if (page.prepareView) page.prepareView(page);
-    if (!DrawPageActions(client, built)) return;
-    if (underHeader) underHeader();
-    if (!declarative::DrawPageNotes(client, page)) return;
-    const std::span groups{page.groups};
-    for (std::size_t first = 0; first < groups.size();)
-    {
-        const auto count = PanelGroupCount(built, first);
-        if (!DrawFramedGroups(client, built, groups.subspan(first, count))) return;
-        first += count;
-    }
 }
 
 // Refreshes the view; false after drawing why no page can edit.
@@ -360,55 +453,37 @@ void DrawFramedPage(
     return g_state.sdrProfile ? DefaultSdrSettings() : HdrSettings{};
 }
 
-// A page is built for the profile the renderer draws and rebuilt when that changes.
-struct ProfilePage
+[[nodiscard]] bool EditsScene(const MenuPage& page) noexcept
 {
-    BuiltSettingsPage built;
-    std::optional<bool> sdr;
-};
-
-template <void (*Build)(SettingsPageBuilder&)>
-void DrawPage()
-{
-    static ProfilePage profilePage;
-    auto& built = profilePage.built;
-    SettingsMenuView view;
-    if (!PrepareView(view)) return;
-    auto& frame = CurrentSettingsFrame();
-    frame = FrameFor(view, ShownProfile(g_state.draft), ShownProfile(g_state.session));
-    if (profilePage.sdr != g_state.sdrProfile)
-    {
-        built = {};
-        SettingsPageBuilder builder{built, ProfileDefaults(), g_state.sdrProfile};
-        Build(builder);
-        OpenChangedGroups(built);
-        profilePage.sdr = g_state.sdrProfile;
-    }
-    DrawFramedPage(Client(), built);
-    frame.view = nullptr;
+    return page.scenes && g_state.scene.level != SceneLevel::everywhere;
 }
 
-// A color page is built for a scene too, whose Resets return to what that scene follows.
-struct ColorPage
+// What the page's Resets return to.
+[[nodiscard]] HdrSettings ResetValues(const MenuPage& page)
 {
-    void (*build)(SettingsPageBuilder&);
-    BuiltSettingsPage built;
-    // Night greys some of its rows.
-    bool holdsRows{};
-    std::optional<std::pair<bool, std::uint32_t>> key;
-};
+    if (!EditsScene(page)) return ProfileDefaults();
+    const auto& scenes = g_state.draft.scenes;
+    return SettingsInScene(
+        ShownProfile(g_state.draft), scenes, SceneAbove(scenes, g_state.scene), g_state.sdrProfile);
+}
 
-void BuildColorPage(ColorPage& page, const HdrSettings& above)
+void PrepareForScenes(MenuPage& page, const HdrSettings& above)
 {
-    const std::pair key{g_state.sdrProfile, g_state.sceneTurn};
-    if (page.key == key) return;
-    const auto earlier = std::exchange(page.built, {});
-    SettingsPageBuilder builder{page.built, above, g_state.sdrProfile};
-    page.build(builder);
     AddSceneNotes(page.built, above);
     page.holdsRows = g_state.scene.level == SceneLevel::night && HoldRowsAtNight(page.built);
     if (const auto& followed = CurrentSettingsFrame().followed; !followed.empty())
         page.built.page.actionTooltips.reset = "Sets everything on this page back to what " + followed + " uses.";
+}
+
+void BuildPage(MenuPage& page)
+{
+    const std::pair key{g_state.sdrProfile, page.scenes ? g_state.sceneTurn : 0U};
+    if (page.builtFor == key) return;
+    const auto above = ResetValues(page);
+    const auto earlier = std::exchange(page.built, {});
+    SettingsPageBuilder builder{page.built, above, g_state.sdrProfile};
+    page.build(builder);
+    if (page.scenes) PrepareForScenes(page, above);
     // Turning to another scene folds nothing, and unfolds only what that scene changes.
     for (auto& group : page.built.page.groups)
     {
@@ -416,10 +491,71 @@ void BuildColorPage(ColorPage& page, const HdrSettings& above)
         if (was != earlier.page.groups.end()) group.expanded = was->expanded;
     }
     OpenChangedGroups(page.built);
-    page.key = key;
+    page.builtFor = key;
 }
 
-[[nodiscard]] SceneCommand DrawPageSwitch(const ColorPage& page, const GameScene& game)
+// The page as it stands for the draft, with what the header's filter leaves of it.
+void PreparePage(MenuPage& page)
+{
+    BuildPage(page);
+    auto& view = page.built.page;
+    if (view.prepare) view.prepare();
+    if (view.prepareView) view.prepareView(view);
+    if (page.searched) ApplyFilter(page.built, page.descriptor, g_state.filter);
+}
+
+// Whether the header's filter can find something on another page. What a scene has changed is only on pages that have
+// scenes.
+[[nodiscard]] bool SearchedFrom(const MenuPage& current, const MenuPage& page) noexcept
+{
+    const bool onlyScenes = g_state.filter.modifiedOnly && EditsScene(current);
+    return &page != &current && (page.scenes || !onlyScenes);
+}
+
+[[nodiscard]] std::vector<PageCount> FoundElsewhere(const MenuPage& current)
+{
+    std::vector<PageCount> found;
+    for (auto& page : g_pages)
+    {
+        if (!SearchedFrom(current, page)) continue;
+        PreparePage(page);
+        const auto count = FoundCount(page.built);
+        if (count != 0) found.push_back({page.descriptor.displayName, count, page.handle});
+    }
+    return found;
+}
+
+// Buttons to the other pages on which the header's filter finds something, while it is in use.
+void DrawFoundElsewhere(const MenuPage& current)
+{
+    if (!current.searched || !Filtering(g_state.filter)) return;
+    const auto found = FoundElsewhere(current);
+    auto& client = Client();
+    if (const auto pressed = DrawFoundPages(client, found, FoundCount(current.built) != 0))
+        (void)client.SelectPage(found[*pressed].handle);
+}
+
+// dmui::SettingsPage::Draw with each group framed, subsections on their panel's, and anything
+// the page draws under its header.
+void DrawFramedPage(MenuPage& menuPage, const std::function<void()>& underHeader = {})
+{
+    auto& client = Client();
+    PreparePage(menuPage);
+    auto& built = menuPage.built;
+    if (!DrawPageHeader(client, built)) return;
+    if (underHeader) underHeader();
+    DrawFoundElsewhere(menuPage);
+    if (!declarative::DrawPageNotes(client, built.page)) return;
+    const std::span groups{built.page.groups};
+    for (std::size_t first = 0; first < groups.size();)
+    {
+        const auto count = PanelGroupCount(built, first);
+        if (!DrawFramedGroups(client, built, groups.subspan(first, count))) return;
+        first += count;
+    }
+}
+
+[[nodiscard]] SceneCommand DrawPageSwitch(const MenuPage& page, const GameScene& game)
 {
     const auto& scenes = g_state.draft.scenes;
     const auto& scene = g_state.scene;
@@ -429,17 +565,15 @@ void BuildColorPage(ColorPage& page, const HdrSettings& above)
 }
 
 // Draws the page and returns what the switch over it asks for, to be done once no row is in use.
-[[nodiscard]] SceneCommand DrawSwitchedPage(ColorPage& page, const HdrSettings& above, const GameScene& game)
+[[nodiscard]] SceneCommand DrawSwitchedPage(MenuPage& page, const GameScene& game)
 {
-    BuildColorPage(page, above);
     SceneCommand command{};
-    DrawFramedPage(Client(), page.built, [&] { command = DrawPageSwitch(page, game); });
-    CurrentSettingsFrame().view = nullptr;
+    DrawFramedPage(page, [&] { command = DrawPageSwitch(page, game); });
     return command;
 }
 
 // Everywhere edits the everyday settings. Its rows say where the scene the player is in uses others.
-[[nodiscard]] SceneCommand DrawEverywhere(ColorPage& page, const SettingsMenuView& view, const GameScene& game)
+[[nodiscard]] SceneCommand DrawEverywhere(MenuPage& page, const SettingsMenuView& view, const GameScene& game)
 {
     auto& everyday = ShownProfile(g_state.draft);
     const auto& scenes = g_state.draft.scenes;
@@ -454,13 +588,12 @@ void BuildColorPage(ColorPage& page, const HdrSettings& above)
         frame.shown = &shown;
         frame.shownName = SceneName(scenes, here);
     }
-    const auto command = DrawSwitchedPage(page, ProfileDefaults(), game);
-    frame.shown = nullptr;
-    frame.other = nullptr;
+    const auto command = DrawSwitchedPage(page, game);
+    frame = {};
     return command;
 }
 
-[[nodiscard]] SceneCommand DrawScene(ColorPage& page, const SettingsMenuView& view, const GameScene& game)
+[[nodiscard]] SceneCommand DrawScene(MenuPage& page, const SettingsMenuView& view, const GameScene& game)
 {
     auto& scenes = g_state.draft.scenes;
     auto opened = OpenScenePage(g_state.draft, g_state.session.scenes, g_state.scene, g_state.sdrProfile);
@@ -470,26 +603,32 @@ void BuildColorPage(ColorPage& page, const HdrSettings& above)
     frame = FrameFor(view, drawn, opened.session);
     frame.other = &other;
     frame.followed = SceneName(scenes, SelectionAbove(scenes, g_state.scene));
-    const auto command = DrawSwitchedPage(page, opened.above, game);
-    frame.other = nullptr;
+    const auto command = DrawSwitchedPage(page, game);
+    frame = {};
     KeepScenePage(scenes, opened, drawn);
     return command;
 }
 
-template <void (*Build)(SettingsPageBuilder&)>
-void DrawColorPage()
+void DrawColorPage(MenuPage& page, const SettingsMenuView& view)
 {
-    static ColorPage page{.build = Build};
-    SettingsMenuView view;
-    if (!PrepareView(view)) return;
     const GameScene unknown{};
     const auto& game = view.gameScene ? *view.gameScene : unknown;
-    const auto command = g_state.scene.level == SceneLevel::everywhere ? DrawEverywhere(page, view, game) :
-                                                                         DrawScene(page, view, game);
+    const auto command = EditsScene(page) ? DrawScene(page, view, game) : DrawEverywhere(page, view, game);
     if (command.action == SceneAction::none) return;
     EditScene(RunSceneCommand(g_state.draft.scenes, g_state.scene, command, game));
     // A place taken out moves those after it, which the picture may be showing.
     g_state.commitRequested = true;
+}
+
+void DrawPage(MenuPage& page)
+{
+    SettingsMenuView view;
+    if (!PrepareView(view)) return;
+    if (page.scenes) return DrawColorPage(page, view);
+    auto& frame = CurrentSettingsFrame();
+    frame = FrameFor(view, ShownProfile(g_state.draft), ShownProfile(g_state.session));
+    DrawFramedPage(page);
+    frame = {};
 }
 
 void ObservePageActivity(const dmui::PageActivity& activity) noexcept
@@ -502,6 +641,7 @@ void ObservePageActivity(const dmui::PageActivity& activity) noexcept
     }
     if (!KeepsScene(activity, g_state.colorPages)) EditScene({});
     g_state.menuActive = activity.kind != dmui::PageActivityKind::kDeactivated;
+    if (!g_state.menuActive) g_state.filter = {};
     // No slider drag outlasts its page.
     EndBasecurveCurveDrag();
 }
@@ -552,92 +692,20 @@ void ObserveFrame() noexcept
     if (g_state.developerMode) UpdateExposureOverlay(view);
 }
 
-struct PageEntry
-{
-    dmui::PageDescriptor descriptor;
-    void (*draw)();
-    // The page has the switch between scenes.
-    bool scenes{};
-};
-
-// Four sidebar categories, and Diagnostics in developer mode; within each, pages sort by key.
-const std::array kCategories{
-    dmui::CategoryDescriptor{"display", "Display", 0, "monitor"},
-    dmui::CategoryDescriptor{"tone-mapping", "Tone Mapping", 50, "vector-two"},
-    dmui::CategoryDescriptor{"color-management", "Color Management", 100, "palette"},
-    dmui::CategoryDescriptor{"game-grading", "Game Grading", 200, "frame-corners"}};
-const std::array kPages{
-    PageEntry{{.id = "output", .displayName = "Output", .categoryId = "display",
-                  .summary = "HDR output, peak brightness, and the brightness of menus, the HUD and videos.",
-                  .sortKey = 0, .iconName = "sun"},
-        &DrawPage<BuildOutputPage>},
-    PageEntry{{.id = "precision", .displayName = "Precision", .categoryId = "display",
-                  .summary = "Bit depth of the image and dithering to hide its steps.",
-                  .sortKey = 50, .iconName = "gauge"},
-        &DrawPage<BuildPrecisionPage>},
-    PageEntry{{.id = "compatibility", .displayName = "Compatibility", .categoryId = "display",
-                  .summary = "Upscaling and Frame Generation from Community Shaders beside Isotope.", .sortKey = 100,
-                  .iconName = "plugs-connected"},
-        &DrawPage<BuildCompatibilityPage>},
-    PageEntry{{.id = "global-tone-mapping", .displayName = "Global Tone Mapping",
-                  .categoryId = "tone-mapping", .summary = "Tone mapper and its settings.",
-                  .sortKey = 0, .iconName = "chart-line"},
-        &DrawPage<BuildGlobalToneMappingPage>},
-    PageEntry{{.id = "color-processing", .displayName = "Color Processing",
-                  .categoryId = "tone-mapping", .summary = "Color handling around the tone mapper.",
-                  .sortKey = 50, .iconName = "drop-half"},
-        &DrawPage<BuildColorProcessingPage>},
-    PageEntry{{.id = "local-tone-mapping", .displayName = "Local Tone Mapping",
-                  .categoryId = "tone-mapping",
-                  .summary = "Dynamic range compression per area of the scene.", .sortKey = 100,
-                  .iconName = "circle-half-tilt"},
-        &DrawPage<BuildLocalToneMappingPage>},
-    PageEntry{{.id = "luminance", .displayName = "Luminance", .categoryId = "color-management",
-                  .summary = "Brightness (Exposure), contrast, highlights, shadows and blacks.", .sortKey = 100,
-                  .iconName = "circle-half"},
-        &DrawColorPage<BuildLuminancePage>, true},
-    PageEntry{{.id = "colors", .displayName = "Colors", .categoryId = "color-management",
-                  .summary = "White balance (warmer or cooler), saturation, density, split tone and color balance.",
-                  .sortKey = 200,
-                  .iconName = "palette"},
-        &DrawColorPage<BuildColorsPage>, true},
-    PageEntry{{.id = "per-hue", .displayName = "Per Hue", .categoryId = "color-management",
-                  .summary = "Hue, saturation and brightness per color.", .sortKey = 300,
-                  .iconName = "swatches"},
-        &DrawColorPage<BuildPerHuePage>, true},
-    PageEntry{{.id = "lighting", .displayName = "Lighting", .categoryId = "color-management",
-                  .summary = "Lamps, neon, light contrast, highlights, rim light, fill light and the Pip-Boy's "
-                             "screen.",
-                  .sortKey = 350, .iconName = "lamp"},
-        &DrawColorPage<BuildLightingPage>, true},
-    PageEntry{{.id = "sky", .displayName = "Sky & Water", .categoryId = "color-management",
-                  .summary = "The sky's color, fog and water.", .sortKey = 375, .iconName = "cloud"},
-        &DrawColorPage<BuildSkyPage>, true},
-    PageEntry{{.id = "effects", .displayName = "Effects", .categoryId = "color-management",
-                  .summary = "Bloom, soft glow, distance blur, halation and film grain.", .sortKey = 400,
-                  .iconName = "sparkle"},
-        &DrawColorPage<BuildEffectsPage>, true},
-    PageEntry{{.id = "grade", .displayName = "Grade", .categoryId = "game-grading",
-                  .summary = "How the game's color grading applies.", .sortKey = 0,
-                  .iconName = "film-reel"},
-        &DrawPage<BuildGradePage>},
-    PageEntry{{.id = "weather-response", .displayName = "Weather Response",
-                  .categoryId = "game-grading", .summary = "Color grading response per weather.",
-                  .sortKey = 100, .iconName = "cloud-sun"},
-        &DrawPage<BuildWeatherResponsePage>}};
-
 [[nodiscard]] bool RegisterPages() noexcept
 {
     auto& client = Client();
     const auto addCategory = [&client](const auto& category) {
         return client.AddCategory(category);
     };
-    const auto addPage = [&client](const PageEntry& page) {
-        const auto handle = client.AddPage(page.descriptor, page.draw);
-        if (handle && page.scenes) g_state.colorPages.push_back(*handle);
-        return handle.has_value();
+    const auto addPage = [&client](MenuPage& page) {
+        const auto handle = client.AddPage(page.descriptor, [&page] { DrawPage(page); });
+        if (!handle) return false;
+        page.handle = *handle;
+        if (page.scenes) g_state.colorPages.push_back(*handle);
+        return true;
     };
-    return std::ranges::all_of(kCategories, addCategory) && std::ranges::all_of(kPages, addPage);
+    return std::ranges::all_of(kCategories, addCategory) && std::ranges::all_of(g_pages, addPage);
 }
 
 // Developer pages: renderer status, temporary diagnostics and the exposure overlay.
@@ -647,7 +715,10 @@ const std::array kPages{
     if (!client.AddCategory({"diagnostics", "Diagnostics", 900, "pulse"})) return false;
     if (!client.AddPage({"renderer", "Renderer", "diagnostics",
             "Renderer state and temporary developer tools.", 0, DMUI_PAGE_KIND_SETTINGS, "cpu"},
-            &DrawPage<BuildRendererPage>)) return false;
+            [] {
+                static MenuPage page{.descriptor = {}, .build = &BuildRendererPage, .searched = false};
+                DrawPage(page);
+            })) return false;
     g_exposureOverlay = client.AddPage({"exposure-overlay", "Exposure Lock", nullptr, nullptr, 0,
         DMUI_PAGE_KIND_OVERLAY, "lock"}, [] {
             SettingsMenuView view;

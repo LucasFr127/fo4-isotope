@@ -100,6 +100,7 @@ void TestLightingPage();
 void TestSkyPage();
 void TestColorProcessingPage();
 void TestSceneSwitch();
+void TestPageSearch();
 void TestChoiceOrder();
 void TestDeveloperExposureLockFramePolicy();
 void TestWeatherResponseDrops();

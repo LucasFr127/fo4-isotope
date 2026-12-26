@@ -71,12 +71,6 @@ void ForEachMessage(const StatusList& messages, Visit&& visit)
                                 !dmui::IsSettingDefault(setting, setting.binding.get());
 }
 
-// Shown or not, whether a row holds a setting that differs from its default.
-[[nodiscard]] bool SettingChanged(const dmui::SettingDescriptor& row)
-{
-    return row.binding.get && row.binding.set && RowModified(row);
-}
-
 // A category's icon centered in its box, dimmed like a collapsed heading.
 // shortcut: draws in the accent, the host's default icon color; follow the host's
 // icon color setting once the API reports it.
@@ -299,8 +293,6 @@ SettingsPageBuilder::SettingsPageBuilder(BuiltSettingsPage& built,
     const HdrSettings& defaults, bool sdr) :
     built_(built), page_(built.page), reverts_(built.reverts), defaults_(defaults), sdr_(sdr)
 {
-    // The pages are short, so the header has no search or Modified only filter.
-    page_.filterOptions = {.showSearch = false, .showModifiedOnly = false};
     // Edits apply live and save automatically, so the header needs no Apply.
     page_.actions.showReset = true;
     page_.actions.revert = [&reverts = reverts_] {
@@ -359,32 +351,9 @@ std::string GroupNoticeText(const BuiltSettingsPage& built, std::string_view gro
     return found == built.notices.end() ? std::string{} : found->text();
 }
 
-const GroupTable* FindGroupTable(const BuiltSettingsPage& built, std::string_view group)
+bool SettingChanged(const dmui::SettingDescriptor& row)
 {
-    const auto found = std::ranges::find(built.tables, group, &GroupTable::group);
-    return found == built.tables.end() ? nullptr : &*found;
-}
-
-std::vector<dmui::setting_detail::EvaluatedRow> HostRows(
-    const BuiltSettingsPage& built, const dmui::SettingGroup& group)
-{
-    auto rows = dmui::setting_detail::MatchingRows(group, built.page.filter);
-    if (const auto* table = FindGroupTable(built, group.id))
-        std::erase_if(rows, [afterCells = group.settings.data() + table->cells](const auto& row) {
-            const auto* setting = std::get_if<dmui::setting_detail::EvaluatedSetting>(&row);
-            return setting != nullptr && setting->setting < afterCells;
-        });
-    return rows;
-}
-
-std::size_t ShownLineCount(const BuiltSettingsPage& built, const dmui::SettingGroup& group)
-{
-    const auto* table = FindGroupTable(built, group.id);
-    const auto notes = std::ranges::count_if(group.settings, [&built](const dmui::SettingDescriptor& row) {
-        return std::ranges::contains(built.notes, row.id);
-    });
-    return dmui::setting_detail::MatchingContentCount(HostRows(built, group)) -
-        static_cast<std::size_t>(notes) + (table != nullptr ? table->lines : 0U);
+    return row.binding.get && row.binding.set && RowModified(row);
 }
 
 void OpenChangedGroups(BuiltSettingsPage& built)

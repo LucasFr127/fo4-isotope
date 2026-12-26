@@ -247,7 +247,7 @@ if has_config("fo4hdr_build_tests") then
             "src/ui/SigmoidSettings.cpp", "src/ui/FlimSettings.cpp", "src/ui/BasecurveSettings.cpp",
             "src/ui/DcfSettings.cpp", "src/ui/WeatherResponsePage.cpp", "src/ui/LocalToneMappingPage.cpp",
             "src/ui/ColorProcessingPage.cpp", "src/ui/LightingPage.cpp", "src/ui/SkyPage.cpp",
-            "src/ui/SceneSwitch.cpp")
+            "src/ui/SceneSwitch.cpp", "src/ui/PageSearch.cpp")
         add_files("src/graphics/OperatorLutWorker.cpp")
         add_files("src/graphics/d3d11/ContextQuerySafety.cpp",
             "src/graphics/d3d11/ScopedD3D11ComputeConstantBuffer.cpp")
