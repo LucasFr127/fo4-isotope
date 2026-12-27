@@ -12,8 +12,9 @@ static const uint kFo4HdrSurfaceWhiteBalance = 2u;
 // SceneLightMeasure.cs.hlsl's results: the log2 of the scene's usual light, the surface texels per
 // pixel each way, then 1, or 2 where the game drew its fog apart from its composites, below zero where that
 // fog was limited (Fo4HdrFogMean); Auto White Balance's gains; the light's color. The last two end in a
-// surface texel's width and height as shares of the picture. Then the depth's texels per pixel each way. Every
-// view here is null, and so reads 0, where the renderer did not find this frame's surfaces.
+// surface texel's width and height as shares of the picture. Then the depth's texels per pixel each way, and 1 in
+// a frame with the lamp pass's textures. Every view here is null, and so reads 0, where the renderer did not find
+// this frame's surfaces.
 StructuredBuffer<float4> Fo4HdrSceneLight : register(t8);
 // What the game's deferred composites make the lit surfaces from. The diffuse light is a third of
 // what the paint gets.
@@ -113,30 +114,28 @@ float Fo4HdrMaximumChannel(float3 color)
     return max(color.r, max(color.g, color.b));
 }
 
-// What Lamp Brightness, Highlight Strength and Light Contrast change in the picture at a pixel. The game draws
-// glass, smoke and effects over the surfaces without a trace of how much they hide, so they are taken to hide
-// as much as the scene falls short of the surface in fog.
-float3 Fo4HdrLightChange(float3 scene, float2 pixel, float4 measured)
+// What the light controls change in the picture where a surface shows. The game draws glass, smoke and effects over
+// the surfaces without a trace of how much they hide, so they are taken to hide as much as the scene falls short of
+// the surface in fog.
+float3 Fo4HdrSurfaceChange(float3 scene, float2 surfacePixel, float depth, float3 emitted, float4 measured)
 {
-    const float2 surfacePixel = pixel * measured.yz;
     const int3 texel = int3(surfacePixel, 0);
-    // The bound keeps an overflowed light finite where its control is at the default.
-    const float3 light =
-        3.0f * min(Fo4HdrSurfaceDiffuse.Load(texel).rgb + Fo4HdrTiledDiffuse.Load(texel).rgb, 65504.0f);
+    float3 diffuse = Fo4HdrSurfaceDiffuse.Load(texel).rgb;
+    float3 specular = Fo4HdrSurfaceSpecular.Load(texel).rgb;
+    [branch]
+    if (Fo4HdrSceneLight[3].z != 0.0f)
+    {
+        diffuse += Fo4HdrTiledDiffuse.Load(texel).rgb;
+        specular += Fo4HdrTiledSpecular.Load(texel).rgb;
+    }
+    // The bounds keep an overflowed light finite where its control is at the default.
+    const float3 light = 3.0f * min(diffuse, 65504.0f);
+    specular = min(specular, 65504.0f);
     // Two stops at most, so that a lamp's own surroundings and a pitch-dark corner stay in range.
     const float level = clamp(exp2(Fo4HdrLightContrast *
         (log2(max(dot(light, float3(0.2126f, 0.7152f, 0.0722f)), 1.0e-4f)) - measured.x)), 0.25f, 4.0f);
     const float shine = level * (1.0f + Fo4HdrHighlightStrengthChange);
     const float3 paint = Fo4HdrSurfaceAlbedo.Load(texel).rgb * light;
-    const float3 specular =
-        min(Fo4HdrSurfaceSpecular.Load(texel).rgb + Fo4HdrTiledSpecular.Load(texel).rgb, 65504.0f);
-    const float depth = Fo4HdrDepthAt(pixel);
-    // The game never clears what surfaces emit, so in the sky the texture still holds the lamps of
-    // earlier frames.
-    float3 emitted = 0.0f;
-    [branch]
-    if (depth < 1.0f)
-        emitted = Fo4HdrSurfaceEmissive.Load(texel).rgb;
     float3 surface = paint + specular + emitted;
     float3 change = (level - 1.0f) * paint + (shine - 1.0f) * specular + Fo4HdrLampBrightnessChange * emitted;
     [branch]
@@ -155,6 +154,26 @@ float3 Fo4HdrLightChange(float3 scene, float2 pixel, float4 measured)
         change = changed - surface;
     }
     return saturate(Fo4HdrMaximumChannel(scene) / max(Fo4HdrMaximumChannel(surface), 1.0e-6f)) * change;
+}
+
+// What Lamp Brightness, Highlight Strength and Light Contrast change in the picture at a pixel.
+float3 Fo4HdrLightChange(float3 scene, float2 pixel, float4 measured)
+{
+    const float2 surfacePixel = pixel * measured.yz;
+    const float depth = Fo4HdrDepthAt(pixel);
+    float3 change = 0.0f;
+    // No light falls on the sky, and the game never clears what surfaces emit, so there the texture still holds
+    // the lamps of earlier frames.
+    [branch]
+    if (depth < 1.0f)
+    {
+        const float3 emitted = Fo4HdrSurfaceEmissive.Load(int3(surfacePixel, 0)).rgb;
+        // Lamp Brightness alone leaves whatever emits nothing as it is, which is nearly all of most pictures.
+        [branch]
+        if (any(emitted != 0.0f) || Fo4HdrLightContrast != 0.0f || Fo4HdrHighlightStrengthChange != 0.0f)
+            change = Fo4HdrSurfaceChange(scene, surfacePixel, depth, emitted, measured);
+    }
+    return change;
 }
 
 // The scene with the light controls. `tag` is the pixel's material tag, 0 to 1.

@@ -25,6 +25,8 @@ cbuffer Fo4HdrSceneLightConstants : register(b0)
     float Fo4HdrFogDrawn;
     // How many texels of the depth there are per pixel the tone map draws.
     float2 Fo4HdrDepthScale;
+    // 1 in a frame with the lamp pass's light, else 0.
+    float Fo4HdrLampPass;
 }
 
 // One group of 32 by 32 threads takes 3 by 3 pixels a thread, spread evenly over the picture.
@@ -111,6 +113,6 @@ void main(uint3 id : SV_GroupThreadID, uint index : SV_GroupIndex)
         Fo4HdrSceneLight[0] = float4(measured ? lerp(held, level, Fo4HdrSceneLightBlend) : level,
             Fo4HdrSceneLightScale, Fo4HdrFogDrawn);
         WriteWhiteBalance(measured ? lerp(heldColor, lightColor, Fo4HdrSceneLightColorBlend) : lightColor);
-        Fo4HdrSceneLight[3] = float4(Fo4HdrDepthScale, 0.0f, 0.0f);
+        Fo4HdrSceneLight[3] = float4(Fo4HdrDepthScale, Fo4HdrLampPass, 0.0f);
     }
 }

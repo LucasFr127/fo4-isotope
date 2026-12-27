@@ -316,7 +316,8 @@ bool MeasureSceneLight(ID3D11DeviceContext* context, const std::array<std::uint3
         .colorBlend = Blend(now, kColorFollowSeconds),
         .whiteBalance = static_cast<float>(g_activeSettings.autoWhiteBalancePercent / 100.0),
         .fog = light.surfaces.Fog(),
-        .depthScale = DepthFillsPicture(region) ? std::array{1.0F, 1.0F} : scale};
+        .depthScale = DepthFillsPicture(region) ? std::array{1.0F, 1.0F} : scale,
+        .lampPass = light.surfaces.View(SceneSurface::tiledDiffuse) ? 1.0F : 0.0F};
     if (!PublishConstants(context, values)) return false;
     context->CSSetConstantBuffers(0, 1, light.constants.GetAddressOf());
     context->CSSetUnorderedAccessViews(0, 1, light.uav.GetAddressOf(), nullptr);

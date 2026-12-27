@@ -178,6 +178,7 @@ void CheckFogAndLamps(LocalToneMappingDrawFixture& fixture, bool stages)
         FO4HDR_WARP_CHECK(fixture.DrawSurfaced(stages));
         const auto light = MeasuredLight(fixture.device);
         FO4HDR_WARP_CHECK(std::abs(light.red - std::log2(lamps ? 0.75 : 0.25)) <= 0.02 && light.alpha == fog);
+        FO4HDR_WARP_CHECK(MeasuredLight(fixture.device, 3).blue == (lamps ? 1.0F : 0.0F));
         fixture.Commit();
         RestartSceneLight();
     }

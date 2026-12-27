@@ -97,7 +97,7 @@ struct DrawState
 constexpr float kPipBoyScreen = 4.0F / 255.0F;
 
 // What the measuring pass keeps: the level, Auto White Balance's gains and the light's color, which end in a
-// pixel's width and height as shares of the picture, and the depth's scale.
+// pixel's width and height as shares of the picture, and the depth's scale with the lamp pass's mark.
 using MeasuredValues = std::array<Float4, kSceneLightValues>;
 
 // Draws a row of pixels through a tone map at exposure 1, without bloom or a scene filter.
@@ -211,7 +211,7 @@ private:
             Float4{binding.usualLight, texelsPerPixel, texelsPerPixel, fog},
             Float4{binding.balance[0], binding.balance[1], binding.balance[2], 1.0F / (texelsPerPixel * kPixels)},
             Float4{1.0F, 1.0F, 1.0F, 1.0F / (texelsPerPixel * kPictureRows)},
-            Float4{static_cast<float>(depthScale), static_cast<float>(depthScale), 0.0F, 0.0F}};
+            Float4{static_cast<float>(depthScale), static_cast<float>(depthScale), tiled > 0.0F ? 1.0F : 0.0F, 0.0F}};
         return binding.found ? CreateMeasuredLight(values) : nullptr;
     }
 
@@ -892,8 +892,9 @@ void VerifySceneLightMeasure(Device& device)
     FO4HDR_WARP_CHECK(wide[1].alpha == 1.0F / 64.0F && wide[2].alpha == 1.0F / 32.0F);
     auto redrawn = fresh;
     redrawn.depthScale = {0.25F, 2.0F};
+    redrawn.lampPass = 1.0F;
     const auto depth = meter.Measure(picture, redrawn)[3];
-    FO4HDR_WARP_CHECK(depth.red == 0.25F && depth.green == 2.0F);
+    FO4HDR_WARP_CHECK(depth.red == 0.25F && depth.green == 2.0F && depth.blue == 1.0F);
 }
 
 [[nodiscard]] double Luma(const Rgb& color) { return 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]; }

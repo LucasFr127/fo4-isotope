@@ -89,12 +89,15 @@ struct SceneLightConstants
     float fog{1.0F};
     // As scale, for the depth.
     std::array<float, 2> depthScale{1.0F, 1.0F};
-    std::array<float, 2> unused{};
+    // 1 with the lamp pass's textures, else 0.
+    float lampPass{};
+    float unused{};
 };
 static_assert(sizeof(SceneLightConstants) == 48);
 
 // The float4s SceneLightMeasure.cs.hlsl keeps: the level, then Auto White Balance's gains and the light's
-// color, which end in the width and height of a pixel as shares of the picture, and the depth's scale.
+// color, which end in the width and height of a pixel as shares of the picture, and the depth's scale with
+// lampPass.
 inline constexpr UINT kSceneLightValues{4};
 
 // What the tone maps need for the settings that read the surfaces. It exists while one of them is on, by day or
