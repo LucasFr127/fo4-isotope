@@ -1113,6 +1113,7 @@ void DrawAndObserve(DrawObservation& record, ID3D11DeviceContext* context, const
             const ScopedLocalToneMappingDraw local(context, record, operatorBindings.UsesProductionSettings());
             const ScopedUiBackdropDraw backdrop(context, record);
             const ScopedFogLimit fog(context, draw.indexedTriangle);
+            const ScopedHeldSceneRead scene(context, record, operatorBindings.UsesProductionOperator());
             if (!GradeSceneInPlace(context, record, operatorBindings.UsesProductionOperator())) draw();
         }
         ObserveCompletedNativeDraw(context, record, unpaired);

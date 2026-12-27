@@ -171,9 +171,11 @@ struct InPlaceFixture : SharedPresentationContextFixture
 
     void BindCopy() { BindFullScreen(copyShader.Get(), scene, copy); }
 
-    void BindLut()
+    void BindLut() { BindLut(copy, scene); }
+
+    void BindLut(const Texture& from, const Texture& to)
     {
-        BindFullScreen(lutShader.Get(), copy, scene);
+        BindFullScreen(lutShader.Get(), from, to);
         auto& context = *device.context.Get();
         std::array<ID3D11ShaderResourceView*, 4> views{};
         std::ranges::transform(looks, views.begin(), [](const auto& look) { return look.srv.Get(); });
@@ -433,22 +435,65 @@ void VerifyOtherWorkGetsTheCopy(InPlaceFixture& fixture)
     }
 }
 
-// A LUT that reads or writes something else than the copy's two textures needs the copy.
+// A LUT that writes another image, as the game's last effect does without temporal AA, reads the scene where it lies.
+// It draws the same picture, the copy is never made, and the game finds its own view after it.
+void VerifyLastLut(InPlaceFixture& fixture)
+{
+    const auto drawn = DrawnPicture(fixture);
+    const auto draw = [&fixture](const Texture& from) {
+        fixture.BindLut(from, fixture.other);
+        fixture.DrawFullScreen();
+        return fixture.Read(fixture.other);
+    };
+    for (const Extent region : {kSize, Extent{101U, 77U}})
+    {
+        fixture.region = region;
+        // The test's draws stretch their whole input over a smaller region, which a copy of that region cannot match.
+        fixture.BeginFrame();
+        const auto expected = draw(fixture.scene);
+        FO4HDR_WARP_CHECK(region != kSize || Compare(expected, drawn, kSize).differing == 0);
+        fixture.BeginFrame();
+        const auto stale = fixture.Read(fixture.copy);
+        CallProbe probe(*fixture.record);
+        fixture.BindCopy();
+        fixture.DrawFullScreen();
+        FO4HDR_WARP_CHECK(Compare(draw(fixture.copy), expected, kSize).differing == 0);
+        FO4HDR_WARP_CHECK(!g_sceneCopyHeld && probe.counts.draws == 1 && probe.counts.dispatches == 0);
+        ComPtr<ID3D11ShaderResourceView> input;
+        fixture.device.context->PSGetShaderResources(0, 1, &input);
+        FO4HDR_WARP_CHECK(input.Get() == fixture.copy.srv.Get());
+        FO4HDR_WARP_CHECK(fixture.Read(fixture.copy) == stale && fixture.Read(fixture.scene) == fixture.source);
+        FO4HDR_WARP_CHECK(g_scene.productionOperatorApplied);
+    }
+    fixture.region = kSize;
+}
+
+// Any other LUT needs the copy: one that reads something else and writes over the scene, one that also has the scene
+// as a target, and one that draws another part of the picture than was copied.
 void VerifyOtherLuts(InPlaceFixture& fixture)
 {
     const auto drawn = DrawnPicture(fixture);
-    fixture.BeginFrame();
-    fixture.BindCopy();
-    fixture.DrawFullScreen();
-    fixture.BindLut();
-    ID3D11ShaderResourceView* const none = nullptr;
-    fixture.device.context->PSSetShaderResources(0, 1, &none);
-    fixture.device.context->OMSetRenderTargets(1, fixture.other.rtv.GetAddressOf(), nullptr);
-    fixture.device.context->PSSetShaderResources(0, 1, fixture.copy.srv.GetAddressOf());
-    fixture.DrawFullScreen();
-    FO4HDR_WARP_CHECK(!g_sceneCopyHeld && fixture.Read(fixture.copy) == fixture.source);
-    FO4HDR_WARP_CHECK(fixture.Read(fixture.scene) == fixture.source);
+    const auto after = [&](const std::function<void()>& bind) {
+        fixture.BeginFrame();
+        fixture.BindCopy();
+        fixture.DrawFullScreen();
+        FO4HDR_WARP_CHECK(g_sceneCopyHeld);
+        bind();
+        fixture.DrawFullScreen();
+        fixture.region = kSize;
+        return !g_sceneCopyHeld && fixture.Read(fixture.copy) == fixture.source;
+    };
+    FO4HDR_WARP_CHECK(after([&] { fixture.BindLut(fixture.other, fixture.scene); }));
+    FO4HDR_WARP_CHECK(after([&] {
+        fixture.BindLut(fixture.copy, fixture.other);
+        const std::array targets{fixture.other.rtv.Get(), fixture.scene.rtv.Get()};
+        fixture.device.context->OMSetRenderTargets(static_cast<UINT>(targets.size()), targets.data(), nullptr);
+    }));
     FO4HDR_WARP_CHECK(Compare(fixture.Read(fixture.other), drawn, kSize).differing == 0);
+    FO4HDR_WARP_CHECK(after([&] {
+        fixture.region = {101U, 77U};
+        fixture.BindLut(fixture.copy, fixture.other);
+    }));
 }
 
 // The copy runs at once wherever the LUT pass may need it or leaves nothing certain.
@@ -525,6 +570,7 @@ void VerifyInPlaceGrade(Device& device)
         VerifySamePicture(fixture);
         VerifyBorrowedState(fixture);
         VerifyOtherWorkGetsTheCopy(fixture);
+        VerifyLastLut(fixture);
         VerifyOtherLuts(fixture);
         VerifyWhenTheCopyRuns(fixture);
     }

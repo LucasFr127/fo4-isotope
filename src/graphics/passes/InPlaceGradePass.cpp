@@ -38,6 +38,8 @@ constexpr UINT kGroupSize{8};
 // On Present's thread.
 struct HeldCopy
 {
+    // The game's own view of the source.
+    ComPtr<ID3D11ShaderResourceView> view;
     ComPtr<ID3D11Texture2D> source;
     ComPtr<ID3D11Texture2D> target;
     LocalToneMappingExtent region{};
@@ -63,11 +65,11 @@ HeldCopy g_held;
     return AllOf(plain) ? texture : nullptr;
 }
 
-[[nodiscard]] ComPtr<ID3D11Texture2D> SceneInput(ID3D11DeviceContext* context) noexcept
+[[nodiscard]] ComPtr<ID3D11ShaderResourceView> SceneInput(ID3D11DeviceContext* context) noexcept
 {
     ComPtr<ID3D11ShaderResourceView> input;
     context->PSGetShaderResources(0, 1, &input);
-    return Fp16Texture(input.Get());
+    return input;
 }
 
 [[nodiscard]] bool WritesEveryChannel(ID3D11DeviceContext* context) noexcept
@@ -145,16 +147,30 @@ HeldCopy g_held;
     return AllOf(fits);
 }
 
-// Whether the bound LUT draw reads the copy that waits and writes over what that takes, so that both are one texture
-// for it.
-[[nodiscard]] bool SwapsHeldTextures(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
+// Whether the draw is FO4Isotope's LUT pass and reads the copy that waits.
+[[nodiscard]] bool ReadsHeldCopy(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
+{
+    const std::array reads{record.expectedBoundShader == g_replacements.lut.Get(), OwnedWorkSafe(context, record),
+        SameResourceObjects(Fp16Texture(SceneInput(context).Get()).Get(), g_held.target.Get())};
+    return AllOf(reads);
+}
+
+// Whether that pass writes over what the copy takes, so that both are one texture for it.
+[[nodiscard]] bool WritesHeldSource(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
 {
     LocalToneMappingExtent region{};
-    const std::array swaps{record.expectedBoundShader == g_replacements.lut.Get(), OwnedWorkSafe(context, record),
-        FillsTarget(context, record, region), region == g_held.region,
-        RenderTargetMatchesResource(record.currentPrimaryRtv, g_held.source.Get()),
-        SameResourceObjects(SceneInput(context).Get(), g_held.target.Get())};
-    return AllOf(swaps);
+    const std::array writes{FillsTarget(context, record, region), region == g_held.region,
+        RenderTargetMatchesResource(record.currentPrimaryRtv, g_held.source.Get())};
+    return AllOf(writes);
+}
+
+// Whether that pass writes the same part of another image, so that it can read what the copy takes.
+[[nodiscard]] bool WritesElsewhere(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
+{
+    LocalToneMappingExtent region{};
+    const std::array writes{DrawRegion(context, record, region), region == g_held.region,
+        !RenderTargetMatchesResource(record.currentPrimaryRtv, g_held.source.Get())};
+    return AllOf(writes);
 }
 
 // The pixel stage's looks, table, samplers and constants at the compute stage, whose own come back at the end.
@@ -232,7 +248,8 @@ bool HoldSceneCopy(ID3D11DeviceContext* context, const DrawObservation& record, 
     // Present's thread owns the settings and programs, so nothing else is read before this check.
     if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return false;
     if (!AwaitsOwnLut()) return false;
-    HeldCopy copy{SceneInput(context), Fp16Texture(record.currentPrimaryRtv)};
+    HeldCopy copy{SceneInput(context), nullptr, Fp16Texture(record.currentPrimaryRtv)};
+    copy.source = Fp16Texture(copy.view.Get());
     if (!CanWait(context, record, copy)) return false;
     g_held = std::move(copy);
     g_sceneCopyHeld.store(true, std::memory_order_relaxed);
@@ -242,7 +259,7 @@ bool HoldSceneCopy(ID3D11DeviceContext* context, const DrawObservation& record, 
 bool GradeSceneInPlace(ID3D11DeviceContext* context, const DrawObservation& record, bool production) noexcept
 {
     if (!production || !g_sceneCopyHeld.load(std::memory_order_relaxed)) return false;
-    if (!SwapsHeldTextures(context, record)) return false;
+    if (!ReadsHeldCopy(context, record) || !WritesHeldSource(context, record)) return false;
     auto* const scene = AcquireSceneStore(record.currentPrimaryRtv);
     if (scene == nullptr) return false;
     const ScopedPresentationContext presentation(context, PresentationScope::midFrame);
@@ -256,6 +273,28 @@ bool GradeSceneInPlace(ID3D11DeviceContext* context, const DrawObservation& reco
     context->CSSetUnorderedAccessViews(0, 1, &scene, nullptr);
     context->Dispatch((region[0] + kGroupSize - 1U) / kGroupSize, (region[1] + kGroupSize - 1U) / kGroupSize, 1);
     return true;
+}
+
+ScopedHeldSceneRead::ScopedHeldSceneRead(
+    ID3D11DeviceContext* context, const DrawObservation& record, bool production) noexcept
+{
+    if (!production || !g_sceneCopyHeld.load(std::memory_order_relaxed)) return;
+    if (!ReadsHeldCopy(context, record) || !WritesElsewhere(context, record)) return;
+    game_ = SceneInput(context);
+    context->PSSetShaderResources(0, 1, g_held.view.GetAddressOf());
+    // Direct3D takes the view away again where the scene is bound as an output too. The pass then needs the copy.
+    if (SceneInput(context) != g_held.view)
+    {
+        context->PSSetShaderResources(0, 1, game_.GetAddressOf());
+        return;
+    }
+    ForgetHeldSceneCopy();
+    context_ = context;
+}
+
+ScopedHeldSceneRead::~ScopedHeldSceneRead() noexcept
+{
+    if (context_ != nullptr) context_->PSSetShaderResources(0, 1, game_.GetAddressOf());
 }
 
 void MakeHeldSceneCopy(ID3D11DeviceContext* context) noexcept
