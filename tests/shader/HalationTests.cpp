@@ -498,19 +498,26 @@ void VerifyHalationLamp(Device& device, float lamp)
     FO4HDR_WARP_CHECK(std::abs(TotalLight(rig, pixels) / TotalLight(rig, picture.pixels) - 1.0) < 1.0e-3);
 }
 
-// A lamp that touches the picture's edge, or its corner, keeps its light too.
+// A lamp that touches the picture's edge, or its corner, gives the picture as much light as it takes from it.
+// Where the last guide blocks overhang the picture, as here on the right and at the bottom, a lamp this small
+// may miss 8% of that light.
 void VerifyHalationAtEdges(Device& device)
 {
-    constexpr std::array<Area, 4> kLamps{{{0, 50, 3, 53}, {60, 0, 63, 3}, {0, 0, 4, 4}, {2, 60, 5, 63}}};
-    for (const auto& lamp : kLamps)
+    constexpr float kLevel = 30.0F;
+    constexpr std::array<std::pair<Area, double>, 8> kLamps{{{{0, 50, 3, 53}, 0.01}, {{60, 0, 63, 3}, 0.01},
+        {{0, 0, 4, 4}, 0.01}, {{2, 60, 5, 63}, 0.01}, {{128, 50, 131, 53}, 0.08}, {{60, 118, 63, 121}, 0.08},
+        {{127, 117, 131, 121}, 0.08}, {{124, 60, 127, 63}, 0.08}}};
+    for (const auto& [lamp, tolerance] : kLamps)
     {
         Picture picture;
-        Paint(picture, lamp, {50.0F, 50.0F, 50.0F, 1.0F});
+        Paint(picture, lamp, {kLevel, kLevel, kLevel, 1.0F});
         HalationRig rig(device, picture, {FilmSettings(true)});
-        const double before = TotalLight(rig, picture.pixels);
-        const double change = TotalLight(rig, rig.Halated()) / before - 1.0;
-        if (std::abs(change) > 1.0e-3) std::cerr << "Halation at the edge changed the light by " << change << '\n';
-        FO4HDR_WARP_CHECK(std::abs(change) <= 1.0e-3);
+        const double returned = (lamp.right - lamp.left) * (lamp.bottom - lamp.top) * (kLevel - 0.25) * Share(true, 0);
+        const double change = (TotalLight(rig, rig.Halated()) - TotalLight(rig, picture.pixels)) / returned;
+        if (std::abs(change) > tolerance)
+            std::cerr << "Halation of a lamp at " << lamp.left << ", " << lamp.top << " is off by " << change
+                      << " of the light that comes back\n";
+        FO4HDR_WARP_CHECK(std::abs(change) <= tolerance);
     }
 }
 

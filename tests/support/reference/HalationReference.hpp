@@ -49,8 +49,8 @@ using HalationLight = std::vector<std::array<double, 2>>;
     const HalationPicture& picture, const HalationShaderConstants& film, std::span<const double> gains);
 
 // That light after the blur along the rows and then the columns, with the picture mirrored past its
-// edges.
-[[nodiscard]] HalationLight HalationBlurred(const HalationLight& light, std::array<unsigned, 2> points,
+// edges, which the last blocks may overhang.
+[[nodiscard]] HalationLight HalationBlurred(const HalationPicture& picture, const HalationLight& light,
     std::span<const HalationReading, kHalationReadings> readings);
 
 }  // namespace fo4hdr::tests::gpu

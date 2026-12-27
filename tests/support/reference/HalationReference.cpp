@@ -32,18 +32,25 @@ struct CornerShare
         static_cast<double>(layer[2]) * color.blue;
 }
 
+// One way across the grid: its points, how far apart they lie in the light, and where the picture ends.
+struct Axis
+{
+    std::size_t count;
+    std::size_t step;
+    double edge;
+};
+
 // One line of the grid, which the blur reads between its points.
 struct Line
 {
     const HalationLight& light;
     std::size_t first;
-    std::size_t step;
-    std::size_t count;
+    Axis axis;
 
     void Add(double position, double weight, std::array<double, 2>& sum) const
     {
-        const auto last = static_cast<double>(count - 1U);
-        while (position < 0.0 || position > last) position = position < 0.0 ? -position : 2.0 * last - position;
+        const auto& [count, step, edge] = axis;
+        while (position < 0.0 || position > edge) position = position < 0.0 ? -position : 2.0 * edge - position;
         const auto low = static_cast<std::size_t>(position);
         const double share = position - static_cast<double>(low);
         const auto& before = light[first + low * step];
@@ -53,15 +60,14 @@ struct Line
     }
 };
 
-[[nodiscard]] HalationLight BlurredAlong(const HalationLight& light, std::array<std::size_t, 2> countAndStep,
-    std::span<const HalationReading, kHalationReadings> readings)
+[[nodiscard]] HalationLight BlurredAlong(
+    const HalationLight& light, const Axis& axis, std::span<const HalationReading, kHalationReadings> readings)
 {
-    const auto [count, step] = countAndStep;
     HalationLight blurred(light.size());
     for (std::size_t point = 0; point < light.size(); ++point)
     {
-        const auto along = point / step % count;
-        const Line line{light, point - along * step, step, count};
+        const auto along = point / axis.step % axis.count;
+        const Line line{light, point - along * axis.step, axis};
         const auto middle = static_cast<double>(along);
         line.Add(middle, readings[0].weight, blurred[point]);
         for (const auto& reading : readings.subspan(1))
@@ -136,10 +142,15 @@ HalationLight HalationGathered(
     return light;
 }
 
-HalationLight HalationBlurred(const HalationLight& light, std::array<unsigned, 2> points,
+HalationLight HalationBlurred(const HalationPicture& picture, const HalationLight& light,
     std::span<const HalationReading, kHalationReadings> readings)
 {
-    return BlurredAlong(BlurredAlong(light, {points[0], 1U}, readings), {points[1], points[0]}, readings);
+    const auto [blocksWide, blocksHigh] = picture.Blocks();
+    const auto edge = [&picture](std::size_t axis) {
+        return static_cast<double>(picture.size[axis]) / picture.block;
+    };
+    const auto rows = BlurredAlong(light, {blocksWide + 1U, 1U, edge(0)}, readings);
+    return BlurredAlong(rows, {blocksHigh + 1U, blocksWide + 1U, edge(1)}, readings);
 }
 
 }  // namespace fo4hdr::tests::gpu

@@ -501,7 +501,7 @@ void VerifyHalationFrame(Device& device, Extent size)
     FO4HDR_WARP_CHECK(std::ranges::max(gains) - std::ranges::min(gains) > 0.3);
     const Extent points{blocks[0] + 1U, blocks[1] + 1U};
     const auto film = ComputeHalationShaderConstants(g_activeSettings).value();
-    const auto expected = HalationBlurred(HalationGathered(picture, film, gains), points,
+    const auto expected = HalationBlurred(picture, HalationGathered(picture, film, gains),
         ComputeHalationBlur(g_activeSettings, {size[0], picture.block}));
     const auto drawn = ReadTexels<std::array<std::uint16_t, 2>>(
         context, g_localToneMapping.halation.light.texture.Get(), points);
