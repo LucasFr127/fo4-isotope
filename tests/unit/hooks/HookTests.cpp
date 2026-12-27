@@ -300,11 +300,13 @@ void TestImageHoldsPointer()
     cells.back() = &cells;
     FO4HDR_CHECK(ImageHoldsPointer(image, &cells));
 
+    // A module's variables lie behind its headers and code, each a region of its own.
+    const auto executable = LoadedPe32PlusImage(GetModuleHandleW(nullptr));
     std::memcpy(g_protectedData.data(), &cells.back(), sizeof(cells.back()));
-    FO4HDR_CHECK(ImageHoldsPointer(g_protectedData, &cells));
+    FO4HDR_CHECK(ImageHoldsPointer(executable, &cells));
     DWORD original{};
     FO4HDR_CHECK(VirtualProtect(g_protectedData.data(), g_protectedData.size(), PAGE_NOACCESS, &original));
-    FO4HDR_CHECK(!ImageHoldsPointer(g_protectedData, &cells));
+    FO4HDR_CHECK(!ImageHoldsPointer(executable, &cells));
     FO4HDR_CHECK(VirtualProtect(g_protectedData.data(), g_protectedData.size(), original, &original));
 }
 

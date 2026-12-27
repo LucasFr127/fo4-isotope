@@ -463,9 +463,12 @@ void TestMenuFrameworkRendererOffHealth()
     FO4HDR_CHECK(health.severity == HealthSeverity::error);
     FO4HDR_CHECK(std::string_view{health.status} == "F4SE Menu Framework blocks Isotope.");
     FO4HDR_CHECK(health.detail == MenuFrameworkRendererOffText(view));
+    FO4HDR_CHECK(std::string_view{health.detail}.contains("F4SE Menu Framework blocks it"));
     FO4HDR_CHECK(std::string_view{health.detail}.contains("Update or remove that mod"));
     view.presenting = true;
     FO4HDR_CHECK(MenuFrameworkRendererOffText(view) == nullptr);
+    FO4HDR_CHECK(std::string_view{DescribeSettingsMenuHealth(view, nullptr).status} ==
+        "Isotope leaves the image unchanged.");
 }
 
 // The most severe condition names the host status; only problems carry a diagnostic.
