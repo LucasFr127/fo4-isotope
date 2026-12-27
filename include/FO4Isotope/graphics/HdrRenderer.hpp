@@ -256,6 +256,9 @@ void PublishGameScene(GameScene scene) noexcept;
 // Whether the game layer can tell, for the menu.
 void SetGameSceneKnown(bool known) noexcept;
 [[nodiscard]] GraphicsObservationSnapshot ReadGraphicsObservation() noexcept;
+// Whether F4SE Menu Framework took the D3D11 import and calls d3d11.dll past it, so that
+// no device reaches this renderer. The first answer lasts, so ask after every plugin's Load.
+[[nodiscard]] bool SkippedByMenuFramework() noexcept;
 // Whether Windows reports HDR on any attached display, or null when one could not be
 // read. Startup asks before the game window exists, so no monitor is known yet.
 [[nodiscard]] std::optional<bool> AnyDisplayReportsHdr10() noexcept;

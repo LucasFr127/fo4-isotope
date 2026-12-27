@@ -183,6 +183,8 @@ void EditScene(const SceneSelection& scene) noexcept
 [[nodiscard]] StatusMessage UnavailableMessage(const SettingsMenuView& view) noexcept
 {
     if (const auto* enb = EnbRendererOffText(view)) return {enb, StatusSeverity::warning};
+    if (const auto* framework = MenuFrameworkRendererOffText(view))
+        return {framework, StatusSeverity::error};
     if (g_renderer.refreshView == nullptr || !view.presenting)
         return {"The Isotope renderer is not running this session. See FO4Isotope.log.",
             StatusSeverity::error};

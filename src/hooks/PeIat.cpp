@@ -445,6 +445,22 @@ std::string ModuleOffsetName(const void* address)
     return std::format("{}+{:#x}", utf8.data(), value - reinterpret_cast<std::uintptr_t>(module));
 }
 
+bool ImageHoldsPointer(std::span<const std::byte> image, const void* pointer) noexcept
+{
+    if (pointer == nullptr) return false;
+    const auto* end = image.data() + image.size();
+    for (const auto* cursor = image.data(); cursor < end;)
+    {
+        const auto readable = ReadableBytes(cursor, end);
+        if (readable == 0) return false;
+        const std::span cells{
+            reinterpret_cast<const void* const*>(cursor), readable / sizeof(pointer)};
+        if (std::ranges::find(cells, pointer) != cells.end()) return true;
+        cursor += readable;
+    }
+    return false;
+}
+
 PluginExportScan ScanPluginExports(
     const std::filesystem::path& directory, std::string_view symbol) noexcept
 {

@@ -239,6 +239,17 @@ GraphicsObservationSnapshot ReadGraphicsObservation() noexcept
     return snapshot;
 }
 
+bool SkippedByMenuFramework() noexcept
+{
+    // The framework keeps the function its hook calls next. Finding d3d11.dll's own export there
+    // tells a build that drops the hooks below it from one that calls them.
+    static const bool skipped = GraphicsImportHealth() == HookOwnershipState::ownershipLost &&
+        ImageHoldsPointer(LoadedPe32PlusImage(GetModuleHandleW(L"F4SEMenuFramework.dll")),
+            reinterpret_cast<const void*>(GetProcAddress(
+                GetModuleHandleW(L"d3d11.dll"), "D3D11CreateDeviceAndSwapChain")));
+    return skipped;
+}
+
 const char* GraphicsObservationFailureName(GraphicsObservationFailure value) noexcept
 {
     constexpr std::array names{

@@ -453,6 +453,21 @@ void TestEnbRendererOffHealth()
     FO4HDR_CHECK(EnbRendererOffText(view) == nullptr);
 }
 
+// F4SE Menu Framework keeps the device from the renderer, so the menu names it, not the log.
+void TestMenuFrameworkRendererOffHealth()
+{
+    SettingsMenuView view{};
+    FO4HDR_CHECK(MenuFrameworkRendererOffText(view) == nullptr);
+    view.skippedByMenuFramework = true;
+    const auto health = DescribeSettingsMenuHealth(view, "Saving failed.");
+    FO4HDR_CHECK(health.severity == HealthSeverity::error);
+    FO4HDR_CHECK(std::string_view{health.status} == "F4SE Menu Framework blocks Isotope.");
+    FO4HDR_CHECK(health.detail == MenuFrameworkRendererOffText(view));
+    FO4HDR_CHECK(std::string_view{health.detail}.contains("Update or remove that mod"));
+    view.presenting = true;
+    FO4HDR_CHECK(MenuFrameworkRendererOffText(view) == nullptr);
+}
+
 // The most severe condition names the host status; only problems carry a diagnostic.
 void TestSettingsMenuHealth()
 {
@@ -585,6 +600,7 @@ void TestSettingsStatus()
     TestSettingsMenuHealth();
     TestHostSdrHealth();
     TestEnbRendererOffHealth();
+    TestMenuFrameworkRendererOffHealth();
 }
 
 }  // namespace fo4hdr::tests

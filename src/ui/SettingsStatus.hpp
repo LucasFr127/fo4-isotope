@@ -32,12 +32,14 @@ struct SettingsMenuHealth
     bool operator==(const SettingsMenuHealth&) const = default;
 };
 
-// The most severe condition wins: renderer stopped, naming ENB when it kept the
-// renderer out, saving failed, a rejected change, then the output mode.
+// The most severe condition wins: renderer stopped, naming ENB or F4SE Menu Framework
+// when either kept the renderer out, saving failed, a rejected change, then the output mode.
 [[nodiscard]] SettingsMenuHealth DescribeSettingsMenuHealth(
     const SettingsMenuView& view, const char* saveProblem) noexcept;
 // Why nothing presents when ENB, found at startup, kept the renderer out; null otherwise.
 [[nodiscard]] const char* EnbRendererOffText(const SettingsMenuView& view) noexcept;
+// The same when the game's device skipped the renderer because of F4SE Menu Framework.
+[[nodiscard]] const char* MenuFrameworkRendererOffText(const SettingsMenuView& view) noexcept;
 
 [[nodiscard]] const char* SettingsOperatorDisplayName(ProductionToneMapperAlgorithm algorithm) noexcept;
 // With its look, such as "AgX (Punchy)", "OpenDRT (Umbra)" or "Sigmoid (Smooth)";

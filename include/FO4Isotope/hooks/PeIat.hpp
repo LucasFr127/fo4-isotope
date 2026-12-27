@@ -45,6 +45,11 @@ struct PeIatResult
 // the user's folders in a shared log.
 [[nodiscard]] std::string ModuleOffsetName(const void* address);
 
+// Whether an aligned cell of the loaded image holds pointer; a null one never counts.
+// The search ends at a page that cannot be read.
+[[nodiscard]] bool ImageHoldsPointer(
+    std::span<const std::byte> image, const void* pointer) noexcept;
+
 enum class PeExportStatus
 {
     found,

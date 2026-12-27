@@ -111,10 +111,13 @@ struct SettingsMenuView
     bool sdrControlsUnavailable{};
     // ENB is loaded, so SDR mode substitutes no shader and the controls have no effect.
     bool enbDetected{};
+    // F4SE Menu Framework keeps the game's device from reaching the renderer, so nothing presents.
+    bool skippedByMenuFramework{};
     bool exposureRequested{}, exposureActive{}, exposureFailed{}, threadCompatible{};
     // FO4Isotope presents, and the menu callback runs on that thread, so its
     // edits reach the end-of-Present commit without crossing threads. Without
-    // both, only these two fields and developerMode are filled.
+    // both, only these two fields, developerMode, enbDetected and
+    // skippedByMenuFramework are filled.
     bool presenting{}, drawOnPresentThread{};
     ProductionToneMapperAlgorithm pendingAlgorithm{};
     AgxLook pendingAgxLook{};

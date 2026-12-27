@@ -129,8 +129,10 @@ SettingsMenuView UiSettingsSnapshot() noexcept
     result.presenting = presentThread != 0;
     result.drawOnPresentThread = GetCurrentThreadId() == presentThread;
     result.developerMode = g_configuration.developerMode;
-    // ENB found at startup leaves no Present thread, so the menu reads it from any thread.
+    // ENB found at startup leaves no Present thread, nor does a device that skipped the
+    // renderer, so the menu reads both from any thread.
     result.enbDetected = g_evidence.enbDetected.load(std::memory_order_acquire);
+    result.skippedByMenuFramework = SkippedByMenuFramework();
     // Present-thread state is read only from that thread.
     if (!result.drawOnPresentThread) return result;
     result.activeSettings = g_activeSettings;

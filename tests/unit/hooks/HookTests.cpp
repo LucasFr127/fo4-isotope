@@ -289,6 +289,25 @@ void TestModuleOffsetName()
     FO4HDR_CHECK(ModuleOffsetName(reinterpret_cast<const void*>(std::uintptr_t{0x10})) == "0x10");
 }
 
+// A protected page ends the search instead of faulting it, and empty cells never match.
+void TestImageHoldsPointer()
+{
+    std::array<const void*, 4> cells{};
+    const auto image = std::as_bytes(std::span{cells});
+    FO4HDR_CHECK(!ImageHoldsPointer(image, &cells));
+    FO4HDR_CHECK(!ImageHoldsPointer(image, nullptr));
+    FO4HDR_CHECK(!ImageHoldsPointer({}, &cells));
+    cells.back() = &cells;
+    FO4HDR_CHECK(ImageHoldsPointer(image, &cells));
+
+    std::memcpy(g_protectedData.data(), &cells.back(), sizeof(cells.back()));
+    FO4HDR_CHECK(ImageHoldsPointer(g_protectedData, &cells));
+    DWORD original{};
+    FO4HDR_CHECK(VirtualProtect(g_protectedData.data(), g_protectedData.size(), PAGE_NOACCESS, &original));
+    FO4HDR_CHECK(!ImageHoldsPointer(g_protectedData, &cells));
+    FO4HDR_CHECK(VirtualProtect(g_protectedData.data(), g_protectedData.size(), original, &original));
+}
+
 // Real DLLs in a scratch folder: a found export wins, an unreadable file only
 // turns an absent result into unknown, and other extensions are skipped.
 void TestPluginExportScan()
@@ -565,6 +584,7 @@ void RunHookTests()
     TestPeProtectedPage();
     TestLoadedImage();
     TestModuleOffsetName();
+    TestImageHoldsPointer();
     TestPluginExportScan();
     TestPointerOwnershipAndChain();
     TestExactForwarding();

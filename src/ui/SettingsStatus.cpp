@@ -150,12 +150,22 @@ const char* EnbRendererOffText(const SettingsMenuView& view) noexcept
         "Isotope is off because ENB is installed. Remove ENB to use Isotope." : nullptr;
 }
 
+const char* MenuFrameworkRendererOffText(const SettingsMenuView& view) noexcept
+{
+    return view.skippedByMenuFramework && !view.presenting ?
+        "Isotope is off because F4SE Menu Framework blocks it on this version of Fallout 4. "
+        "Update or remove that mod to use Isotope." : nullptr;
+}
+
 SettingsMenuHealth DescribeSettingsMenuHealth(
     const SettingsMenuView& view, const char* saveProblem) noexcept
 {
     if (const auto* enb = EnbRendererOffText(view))
         return {HealthSeverity::warning, "ENB is installed, Isotope is off.", "Isotope unavailable",
             enb};
+    if (const auto* framework = MenuFrameworkRendererOffText(view))
+        return {HealthSeverity::error, "F4SE Menu Framework blocks Isotope.", "Isotope unavailable",
+            framework};
     if (!view.presenting)
         return {HealthSeverity::error, "Renderer not running, see FO4Isotope.log.",
             "Renderer not running", "Isotope is not presenting this session, so its settings "

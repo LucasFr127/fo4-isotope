@@ -356,26 +356,39 @@ void ReportHostedHdr() noexcept
     }
 }
 
+// F4SE Menu Framework is known before the game creates its device. Any other cause,
+// such as Community Shaders upscaling or frame generation creating the device itself,
+// shows only once the engine has one that never reached the import hook.
+void ReportBypassedCreation(const fo4hdr::GameHdrSnapshot& snapshot,
+    const fo4hdr::GraphicsObservationSnapshot& graphics) noexcept
+{
+    static std::atomic<bool> reported{};
+    if (fo4hdr::SkippedByMenuFramework())
+    {
+        WarnOnce(reported, "renderer active=false reason=device-creation-bypassed "
+                           "by=F4SEMenuFramework.dll hint=see-ki-0016");
+        return;
+    }
+    const bool engineDeviceReady =
+        snapshot.rendererInitialized && snapshot.rendererDeviceIdentity != 0;
+    if (fo4hdr::DeviceCreationBypassed(
+            graphics.initialized, graphics.deviceCreateCount, engineDeviceReady))
+    {
+        WarnOnce(reported, "renderer active=false reason=device-creation-bypassed "
+                           "hint=disable-community-shaders-upscaling-and-frame-generation");
+    }
+}
+
 // Names the otherwise silent cases that keep HDR off or hide another mod's UI:
-// a higher import interposer, such as Community Shaders upscaling or frame
-// generation, created the device itself; creation skipped or released the HDR
+// device creation passed the import hook by; creation skipped or released the HDR
 // candidate; or a foreign Present hook draws before final composition.
 void ReportRendererCompatibility(const fo4hdr::GameHdrSnapshot& snapshot) noexcept
 {
-    static std::atomic<bool> bypassReported{};
     static std::atomic<bool> rejectionReported{};
     static std::atomic<bool> hookConflictReported{};
     static std::atomic<bool> sdrModeReported{};
     const auto graphics = fo4hdr::ReadGraphicsObservation();
-    const bool engineDeviceReady =
-        snapshot.rendererInitialized && snapshot.rendererDeviceIdentity != 0;
-    const bool creationBypassed = fo4hdr::DeviceCreationBypassed(
-        graphics.initialized, graphics.deviceCreateCount, engineDeviceReady);
-    if (creationBypassed)
-    {
-        WarnOnce(bypassReported, "renderer active=false reason=device-creation-bypassed "
-                                 "hint=disable-community-shaders-upscaling-and-frame-generation");
-    }
+    ReportBypassedCreation(snapshot, graphics);
     ReportSkippedHdrCandidate(graphics);
     if (graphics.hostedHdrActive) ReportHostedHdr();
     if (SdrModeWarned(graphics))
