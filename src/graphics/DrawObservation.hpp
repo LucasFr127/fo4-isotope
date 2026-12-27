@@ -7,7 +7,9 @@
 #include "FO4Isotope/output/RenderPipelineContract.hpp"
 #include <d3d11.h>
 #include <wrl/client.h>
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 
 namespace fo4hdr {
 
@@ -27,6 +29,9 @@ struct DrawObservation
     bool averagesScene{};
     bool currentReplacementActive{};
     ID3D11PixelShader* expectedBoundShader{};
+    // Which neon tube shader this one is, asked at most once for each bind.
+    ID3D11PixelShader* neonShader{};
+    std::optional<std::size_t> neonTube{};
     // Retain the native binding only while substituted so production can disable between draws.
     Microsoft::WRL::ComPtr<ID3D11PixelShader> nativePixelShader;
     PipelinePassRequirement currentRequirement{PipelinePassRequirement::untracked};

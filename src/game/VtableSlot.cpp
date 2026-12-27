@@ -46,23 +46,26 @@ template <class Place>
         direct_call_patch::MatchesNativeCode(base + rva, expected.functionBytes, Read));
 }
 
-[[nodiscard]] void** FindPlace(const REX::FModule& module, const VirtualFunction& expected)
+[[nodiscard]] void** FindPlace(const REX::FModule& module, std::uint64_t tableId, std::size_t index)
 {
     const auto base = module.GetBaseAddress();
-    const auto rva = direct_call_patch::ResolveMapping(AddressLibrary::Entries(), base, expected.tableId);
+    const auto rva = direct_call_patch::ResolveMapping(AddressLibrary::Entries(), base, tableId);
     if (rva == 0) return nullptr;
-    const auto slot = base + rva + expected.index * sizeof(void*);
+    const auto slot = base + rva + index * sizeof(void*);
     return Qualified(reinterpret_cast<void**>(slot), InSection(module, ".rdata", slot, sizeof(void*)));
 }
 
-[[nodiscard]] bool SlotHolds(void** slot, void* expected)
+// The slot with its function, or nothing where another one is in it. The address found there, which the startup log
+// then gets, tells whose hook it is.
+template <class Expected>
+[[nodiscard]] FoundSlot SlotWith(void** slot, Expected expected)
 {
+    if (!slot) return {};
     void* found{};
-    if (ReadSlot(slot, found) && found == expected) return true;
-    // The address found there tells whose hook it is.
+    if (ReadSlot(slot, found) && expected(found)) return {slot, found};
     direct_call_patch::RecordSiteMismatch(reinterpret_cast<std::uintptr_t>(slot),
         {reinterpret_cast<const std::uint8_t*>(&found), sizeof(found)});
-    return false;
+    return {};
 }
 
 }  // namespace
@@ -124,8 +127,14 @@ Swap SwapSlot(void** slot, void* original, void* hook)
 FoundSlot Find(const REX::FModule& module, const VirtualFunction& expected)
 {
     auto* const function = FindFunction(module, expected);
-    auto** const slot = function ? FindPlace(module, expected) : nullptr;
-    return slot && SlotHolds(slot, function) ? FoundSlot{slot, function} : FoundSlot{};
+    if (!function) return {};
+    return SlotWith(FindPlace(module, expected.tableId, expected.index), [function](void* found) { return found == function; });
+}
+
+FoundSlot FindDeclared(const REX::FModule& module, std::uint64_t tableId, std::size_t index)
+{
+    return SlotWith(FindPlace(module, tableId, index),
+        [&module](void* found) { return IsGameCode(module, reinterpret_cast<std::uintptr_t>(found)); });
 }
 
 bool Install(const FoundSlot& found, void* hook)

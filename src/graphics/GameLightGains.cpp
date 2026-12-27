@@ -5,6 +5,7 @@
 #include "LiveSettings.hpp"
 #include "OperatorConstants.hpp"
 #include "passes/CharacterLightPass.hpp"
+#include "resources/NeonTubeResources.hpp"
 #include "resources/ReplacementShaders.hpp"
 
 #include <array>
@@ -39,7 +40,8 @@ GameLightGains ReadGameLightGains() noexcept
 {
     return {g_effectGain.load(std::memory_order_relaxed), g_rimGain.load(std::memory_order_relaxed),
         g_fillGain.load(std::memory_order_relaxed), g_mistGain.load(std::memory_order_relaxed),
-        g_godRaysGain.load(std::memory_order_relaxed), g_behindMenus.load(std::memory_order_relaxed)};
+        g_godRaysGain.load(std::memory_order_relaxed), g_behindMenus.load(std::memory_order_relaxed),
+        g_neonTubesActive.load(std::memory_order_relaxed)};
 }
 
 void SetLightEffectsHooked(bool hooked) noexcept

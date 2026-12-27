@@ -39,6 +39,9 @@ struct FoundSlot
 };
 // Nothing unless the slot holds exactly that function; the startup log then gets the first place that is wrong.
 [[nodiscard]] FoundSlot Find(const REX::FModule& module, const VirtualFunction& expected);
+// The slot of a function that CommonLibF4 declares, where nothing but that is taken from it: any code of the game's
+// will do.
+[[nodiscard]] FoundSlot FindDeclared(const REX::FModule& module, std::uint64_t tableId, std::size_t index);
 // SwapSlot for a found one, with the slot's address in the startup log where that fails.
 [[nodiscard]] bool Install(const FoundSlot& found, void* hook);
 

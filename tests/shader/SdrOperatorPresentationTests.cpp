@@ -684,11 +684,11 @@ void CheckNotesInMenu()
     g_activeSettings.fog = {.fogPercent = 50.0, .sunGlowPercent = 200.0, .mistPercent = 25.0, .godRaysPercent = 150.0};
     PublishGameLightGains(g_activeSettings);
     PublishSkyChanges(g_activeSettings);
-    const auto [effects, rim, fill, mist, godRays, behindMenus] = ReadGameLightGains();
+    const auto [effects, rim, fill, mist, godRays, behindMenus, neonTubes] = ReadGameLightGains();
     const std::array gains{effects, rim, fill, mist, godRays};
     const bool own = gains == std::array{1.0F, 1.0F, 0.0F, 1.0F, 1.0F};
     FO4HDR_WARP_CHECK(own || (gains == std::array{2.5F, 0.5F, 0.75F, 0.25F, 1.5F}));
-    FO4HDR_WARP_CHECK(behindMenus == !own);
+    FO4HDR_WARP_CHECK(behindMenus == !own && !neonTubes);
     FO4HDR_WARP_CHECK(
         ReadSkyChanges() == (own ? SkyChanges{} : DeriveSkyChanges(g_activeSettings.sky, g_activeSettings.fog)));
     return !own;

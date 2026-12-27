@@ -713,6 +713,8 @@ void InitializeObserverBoundaries(bool observerActive,
     (void)ReportBoundary("native FXAA pass", NativeImageSpacePassInstalled(NativeImageSpacePass::fxaa));
     (void)ReportBoundary("light effects",
         fo4hdr::game::InitializeLightEffects(LutObservationRequested(diagnosticsConfiguration)));
+    (void)ReportBoundary("effect distance",
+        fo4hdr::game::InitializeEffectDistance(LutObservationRequested(diagnosticsConfiguration)));
     const bool skyColors = ReportBoundary("sky colors",
         fo4hdr::game::InitializeSkyColors(LutObservationRequested(diagnosticsConfiguration)));
     // The sky's update scales it.

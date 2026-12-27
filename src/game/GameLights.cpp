@@ -24,6 +24,7 @@ using ShaderState = RE::BSShaderManager::State;
 using Strengths = fo4hdr::game::detail::CharacterLightStrengths;
 using SetupMaterial = void (*)(RE::BSEffectShader*, const RE::BSShaderMaterial*);
 using SetupGeometry = void (*)(RE::BSDFLightShader*, RE::BSRenderPass*);
+using SetupEffectGeometry = void (*)(RE::BSEffectShader*, RE::BSRenderPass*);
 
 // BSShader::SetupMaterial and SetupGeometry.
 constexpr std::size_t kSetupMaterialSlot{4};
@@ -49,6 +50,9 @@ HookState g_light;
 std::atomic<SetupGeometry> g_nextGeometry{};
 std::byte* g_characterLight{};
 fo4hdr::game::detail::SceneFreeze g_sceneFreeze;
+
+HookState g_distance;
+std::atomic<SetupEffectGeometry> g_nextEffectGeometry{};
 
 // The game's anti-aliasing runs only while this is 0. The pause menu raises it, too. CommonLibF4 can only read it, at
 // these offsets.
@@ -130,6 +134,37 @@ void SetupGeometryHook(RE::BSDFLightShader* shader, RE::BSRenderPass* pass) noex
     fo4hdr::game::detail::LendStrengths(stored, changed, [&] { next(shader, pass); });
 }
 
+// One draw shows several meshes in either kind of group.
+[[nodiscard]] bool DrawsOneMesh(const RE::BSRenderPass& pass) noexcept
+{
+    const bool grouped = pass.instanceGroupPass || pass.debrisInstanceGroupPass;
+    return pass.geometry && !grouped;
+}
+
+// By the camera and position the game's shader takes for this mesh, or 0.
+[[nodiscard]] float ViewWidthAt(const RE::BSRenderPass& pass) noexcept
+{
+    const auto* const context = RE::BSGraphics::GetGlobalContext();
+    if (!context || !DrawsOneMesh(pass)) return 0.0F;
+    const auto& view = context->shadowState;
+    fo4hdr::game::detail::ViewProjection matrix;
+    static_assert(sizeof(matrix) == sizeof(view.cameraData.viewProjMat));
+    std::memcpy(&matrix, view.cameraData.viewProjMat, sizeof(matrix));
+    const auto& bound = pass.geometry->worldBound;
+    const auto& eye = view.posAdjust;
+    return fo4hdr::game::detail::NearestViewWidth(
+        matrix, {bound.center.x - eye.x, bound.center.y - eye.y, bound.center.z - eye.z}, bound.fRadius);
+}
+
+// The game calls this right before it draws the geometry.
+void SetupEffectGeometryHook(RE::BSEffectShader* shader, RE::BSRenderPass* pass) noexcept
+{
+    const auto next = g_nextEffectGeometry.load(std::memory_order_acquire);
+    if (!next || next == &SetupEffectGeometryHook) return;
+    if (fo4hdr::ReadGameLightGains().neonTubes) fo4hdr::SetEffectViewWidth(ViewWidthAt(*pass));
+    next(shader, pass);
+}
+
 // The shader manager's state, or null when it lies outside the game's data, with its address in the startup log.
 [[nodiscard]] ShaderState* FindShaderState(const REX::FModule& module)
 {
@@ -174,6 +209,15 @@ template <class Profile>
     return vtable_slot::Install(setup, reinterpret_cast<void*>(&SetupGeometryHook));
 }
 
+[[nodiscard]] bool InstallDistanceHook()
+{
+    const auto setup = vtable_slot::FindDeclared(
+        REX::FModule::GetExecutingModule(), RE::VTABLE::BSEffectShader[0].id(), kSetupGeometrySlot);
+    if (!setup.slot) return false;
+    g_nextEffectGeometry.store(reinterpret_cast<SetupEffectGeometry>(setup.function), std::memory_order_release);
+    return vtable_slot::Install(setup, reinterpret_cast<void*>(&SetupEffectGeometryHook));
+}
+
 }  // namespace
 
 namespace fo4hdr::game {
@@ -194,6 +238,15 @@ bool InitializeCharacterLight(bool requested) noexcept
     const bool installed = InstallOnce(g_light, runtime->characterLight, &InstallLightHook);
     if (installed) SetCharacterLightState(CharacterLightState::drawn);
     return installed;
+}
+
+bool InitializeEffectDistance(bool requested) noexcept
+{
+    if (!requested) return false;
+    if (g_distance.attempted.exchange(true)) return g_distance.installed;
+    try { g_distance.installed = InstallDistanceHook(); }
+    catch (...) {}
+    return g_distance.installed;
 }
 
 void ObserveCharacterLight() noexcept

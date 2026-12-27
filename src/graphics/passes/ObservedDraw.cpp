@@ -1073,7 +1073,7 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
 }
 
 void DrawWithoutObservation(
-    const DrawObservation& record, ID3D11DeviceContext* context, const DrawInvocation& draw) noexcept
+    DrawObservation& record, ID3D11DeviceContext* context, const DrawInvocation& draw) noexcept
 {
     if (g_neonTubesActive.load(std::memory_order_acquire)) DrawNeonTube(context, record, draw);
     else draw();

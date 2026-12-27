@@ -335,6 +335,7 @@ void STDMETHODCALLTYPE HookPsSetShader(
         record->currentPassForeign = false;
         record->currentRequirement = PipelinePassRequirement::untracked;
         record->averagesScene = false;
+        record->neonShader = nullptr;
         if (classCount == 0) SelectPixelShader(context, shader, *record, selectedShader);
         record->currentReplacementActive = selectedShader != shader;
         record->expectedBoundShader = selectedShader;

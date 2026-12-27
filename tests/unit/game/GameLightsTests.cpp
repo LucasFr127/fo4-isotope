@@ -189,6 +189,32 @@ void CheckGodRays()
     FO4HDR_CHECK(ChangeGodRays(&own, 0.0F).strength == 0.0F);
 }
 
+// The picture's width at the nearest point of a ball, for cameras turned about the vertical axis. A ball that
+// reaches the camera has none, and a parallel view the same everywhere.
+void CheckNearestViewWidth()
+{
+    constexpr float kHalfWidth{0.84F};
+    for (const float turn : {0.0F, 0.7F, 2.5F})
+    {
+        const std::array<float, 3> right{std::cos(turn), std::sin(turn), 0.0F}, ahead{-right[1], right[0], 0.0F};
+        ViewProjection matrix{};
+        for (std::size_t axis = 0; axis < 3; ++axis)
+            matrix[axis] = {right[axis] / kHalfWidth, axis == 2 ? 1.8F : 0.0F, ahead[axis], ahead[axis]};
+        matrix[3][2] = -15.0F;
+        const auto at = [&](float aside, float distance) {
+            return std::array{aside * right[0] + distance * ahead[0], aside * right[1] + distance * ahead[1], 40.0F};
+        };
+        const auto width = NearestViewWidth(matrix, at(300.0F, 1100.0F), 100.0F);
+        FO4HDR_CHECK(std::abs(width / (2.0F * kHalfWidth * 1000.0F) - 1.0F) < 1.0e-5F);
+        FO4HDR_CHECK(NearestViewWidth(matrix, at(0.0F, 90.0F), 100.0F) == 0.0F);
+        FO4HDR_CHECK(NearestViewWidth(matrix, at(0.0F, -900.0F), 100.0F) == 0.0F);
+    }
+    ViewProjection parallel{};
+    parallel[0][0] = 0.01F;
+    parallel[3][3] = 1.0F;
+    FO4HDR_CHECK(std::abs(NearestViewWidth(parallel, {5.0F, 900.0F, 2.0F}, 100.0F) - 200.0F) < 1.0e-3F);
+}
+
 }  // namespace
 
 void RunGameLightsTests()
@@ -202,6 +228,7 @@ void RunGameLightsTests()
     CheckSceneFreeze();
     CheckMist();
     CheckGodRays();
+    CheckNearestViewWidth();
 }
 
 }  // namespace fo4hdr::tests

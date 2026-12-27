@@ -213,9 +213,13 @@ struct GameLightGains
     float godRays{1.0F};
     // Whether the game has to draw the scene behind every menu, for the settings that read its surfaces.
     bool behindMenus{};
+    // Whether the renderer rounds neon tubes, for which it asks how far each effect is.
+    bool neonTubes{};
 };
 // Published at the end of Present; any thread may read it.
 [[nodiscard]] GameLightGains ReadGameLightGains() noexcept;
+// How many game units the view spans at the nearest point of the effect that this thread draws next.
+void SetEffectViewWidth(float units) noexcept;
 // Whether the gains of effects and mist have their hook, for the menu, and the light shafts theirs.
 void SetLightEffectsHooked(bool hooked) noexcept;
 void SetGodRaysHooked(bool hooked) noexcept;

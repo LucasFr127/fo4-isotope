@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 #include <utility>
@@ -19,6 +20,8 @@ namespace fo4hdr::game {
 // Takes the light shader's SetupGeometry slot, where Rim Light and Fill Light change the strengths of the light the
 // game puts on actors.
 [[nodiscard]] bool InitializeCharacterLight(bool requested) noexcept;
+// Takes the effect shader's SetupGeometry slot, to tell the renderer how far a neon tube is.
+[[nodiscard]] bool InitializeEffectDistance(bool requested) noexcept;
 // Once a frame, from an engine pass on the thread that draws: whether the game draws that light.
 void ObserveCharacterLight() noexcept;
 // Behind a book or a lock the game draws the scene once and then only shows that picture, for which the light settings
@@ -110,6 +113,21 @@ void LendStrengths(CharacterLightStrengths& stored, const CharacterLightStrength
     const auto own = std::exchange(stored, changed);
     takeOver();
     stored = own;
+}
+
+// A matrix by rows that takes a point, as a row, into the picture: x across it and w its distance from the camera.
+using ViewProjection = std::array<std::array<float, 4>, 4>;
+
+// How many units the picture's width spans at the nearest point of a ball, or 0 where the ball reaches the camera.
+[[nodiscard]] inline float NearestViewWidth(
+    const ViewProjection& matrix, const std::array<float, 3>& center, float radius) noexcept
+{
+    const auto length = [&matrix](std::size_t column) {
+        return std::hypot(matrix[0][column], matrix[1][column], matrix[2][column]);
+    };
+    const float middle = center[0] * matrix[0][3] + center[1] * matrix[1][3] + center[2] * matrix[2][3] + matrix[3][3];
+    const float nearest = middle - radius * length(3);
+    return nearest > 0.0F ? 2.0F * nearest / length(0) : 0.0F;
 }
 
 // Whether the game may show a picture of the scene behind some menus instead of drawing it.

@@ -4,6 +4,7 @@
 #include "ShaderTestSuite.hpp"
 #include "d3d11/PresentationContextFixture.hpp"
 #include "resources/NeonTubeResources.hpp"
+#include "FO4Isotope/graphics/HdrRenderer.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
 
@@ -778,6 +779,7 @@ void VerifyWhenNeonRuns(Device& device)
     FO4HDR_WARP_CHECK(program != nullptr);
     fixture.Draw({});
     FO4HDR_WARP_CHECK(g_neonTubesActive && !g_neonTubes.mask.view && drewStandIn());
+    FO4HDR_WARP_CHECK(ReadGameLightGains().neonTubes);
     fixture.NextFrame();
     FO4HDR_WARP_CHECK((g_neonTubes.size == ImageExtent{kPicture[0], kPicture[1]}));
     fixture.Draw({});
@@ -835,6 +837,51 @@ void VerifyWhenNeonRuns(Device& device)
     FO4HDR_WARP_CHECK(drewStandIn());
 }
 
+// The widest tube in game units, and one of its widths in pixels at which rounding cannot show.
+constexpr double kWidest{2.6};
+constexpr double kFar{2.49};
+
+// From where the widest tube is at most 2.5 pixels wide, the game's shader draws alone. What the game layer says of the
+// distance counts for one draw.
+void VerifyFarTubes(Device& device)
+{
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    const auto rounds = [&](std::optional<double> widestPixels) {
+        fixture.NextFrame();
+        if (widestPixels) SetEffectViewWidth(static_cast<float>(kWidest * kPicture[0] / *widestPixels));
+        const auto before = g_neonTubes.draw;
+        fixture.Draw({});
+        return g_neonTubes.draw != before;
+    };
+    FO4HDR_WARP_CHECK(rounds(std::nullopt) && rounds(2.51) && !rounds(kFar) && !rounds(0.1) && rounds(std::nullopt));
+}
+
+// Our shader would draw every width flat there, too.
+void VerifyFarTubesAreFlat(Device& device)
+{
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    FrameConstants frame{};
+    frame.values[20][0] = static_cast<float>(0.5 * kWidest / kFar * kPicture[0] / kViewDepth);
+    fixture.frameConstants = CreateConstantBuffer(*device.device.Get(), frame);
+    for (const double width : {1.0, 2.0, 3.0, 4.0, 12.0})
+    {
+        // No pixel's center lies on an edge.
+        const Bar bar{.middle = {160.2, 100.3}, .width = width};
+        fixture.NextFrame();
+        const auto before = g_neonTubes.draw;
+        fixture.Draw({.bars = {bar}});
+        const auto light = FlatLight({});
+        FO4HDR_WARP_CHECK(g_neonTubes.draw != before);
+        FO4HDR_WARP_CHECK(Matches(fixture.Read(), 1.0e-5, [&](Point at) -> std::optional<Color> {
+            const auto [along, across] = bar.Place(at);
+            const bool inside = std::abs(along) < 0.5 * bar.length && std::abs(across) < 0.5 * bar.width;
+            return Scaled(light, inside ? 1.0 : 0.0);
+        }));
+    }
+}
+
 void VerifyNeonInSdr(Device& device)
 {
     NeonFixture fixture(device);
@@ -868,6 +915,8 @@ void VerifyNeonTubes(Device& device)
     VerifyTubeAcrossBorder(native);
     VerifyNeighbors(native);
     VerifyNeonDepth(native);
+    VerifyFarTubes(native);
+    VerifyFarTubesAreFlat(native);
     VerifyNeonInSdr(native);
     std::cout << "Neon tubes: round and joined against separate models, flat shapes, neighbors, depth and the game's state checked\n";
 }
