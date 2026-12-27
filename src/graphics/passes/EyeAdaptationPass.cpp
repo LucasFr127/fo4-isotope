@@ -50,7 +50,7 @@ std::atomic<bool> g_changesAdaptation{};
     EyeAdaptationResources resources{.device = device, .program = {}, .constants = {}, .level = {}, .state = {}};
     const auto& bytecode = generated::kEyeAdaptationCs;
     const bool made = CreateComputeImage(device, {1U, 1U}, DXGI_FORMAT_R32_FLOAT, resources.level) &&
-        CreateComputeImage(device, {4U, 1U}, DXGI_FORMAT_R32_FLOAT, resources.state) &&
+        CreateComputeImage(device, {5U, 1U}, DXGI_FORMAT_R32_FLOAT, resources.state) &&
         CreateDynamicConstants(device, sizeof(EyeAdaptationConstants), resources.constants) &&
         SUCCEEDED(device->CreateComputeShader(bytecode.data(), bytecode.size(), nullptr, &resources.program));
     if (!made) return {.device = device, .program = {}, .constants = {}, .level = {}, .state = {}};

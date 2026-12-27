@@ -30,11 +30,13 @@ RWTexture2D<float> Level : register(u0);
 RWTexture2D<float> State : register(u1);
 
 // Texels of State: what the game's own step would hold by now, our level in stops, what the game's texture keeps of
-// it, and how far a fresh start has settled, 1 once it has arrived. The zeros of a new texture are a fresh start.
+// it, how far a fresh start has settled, 1 once it has arrived, and the part of a step that is still due. The zeros of
+// a new texture are a fresh start.
 static const uint2 kGame = uint2(0, 0);
 static const uint2 kStops = uint2(1, 0);
 static const uint2 kStored = uint2(2, 0);
 static const uint2 kSettled = uint2(3, 0);
+static const uint2 kDue = uint2(4, 0);
 
 // The tone map adds this to the level, so darkness below it changes no exposure.
 static const float kBlack = 0.001f;
@@ -79,6 +81,7 @@ void main()
     float game = State[kGame];
     float stops = State[kStops];
     float settled = State[kSettled];
+    float due = State[kDue];
     const float stored = State[kStored];
     // After a load door the game leaves this step out for a frame and takes the plain reading. Its texture then holds
     // another level than ours, as it does when this pass begins. When the slider comes back from under 100%, the game's
@@ -89,21 +92,37 @@ void main()
         game = kept;
         stops = log2(kept + kBlack);
         settled = 0.0f;
+        due = 0.0f;
     }
 
     // A mod's adaptation speed past 100 can make the share more than the whole way.
     const float share = saturate(GameShare.z);
     const float left = 1.0f - share;
-    const float next = game + (reading - game) * (Speed > 1.0f ? ShareGone(left, Speed) : share);
-    game = Full > 0.0f ? next : Stored(next);
+    const float before = game;
+    [branch]
+    if (Full > 0.0f)
+    {
+        game += (reading - game) * (Speed > 1.0f ? ShareGone(left, Speed) : share);
+    }
+    else
+    {
+        // What the texture drops of each step makes the game faster into the dark and ends it short of a brighter
+        // level. One longer step would lose less, so above 100% the game's own runs that many times, on average where
+        // that is no whole number.
+        due += max(Speed, 1.0f);
+        [loop]
+        for (; due >= 1.0f; --due) game = Stored(game + (reading - game) * share);
+    }
     const float aim = log2(game + kBlack);
     // The first reading of a new place can be far off, so a slow level keeps to the game's speed until that has
-    // arrived, or has had the time to.
+    // arrived, comes no closer, or has had the time to.
     settled = 1.0f - (1.0f - settled) * left;
-    if (settled > 0.95f && abs(aim - log2(reading + kBlack)) < 0.25f) settled = 1.0f;
+    const bool arrived = abs(aim - log2(reading + kBlack)) < 0.25f;
+    const bool stuck = share > 0.0f && game == before;
+    if (settled > 0.95f && (arrived || stuck)) settled = 1.0f;
     float level = game;
     [branch]
-    if (Speed < 1.0f && settled > 0.998f)
+    if (Speed < 1.0f && settled > 0.9999f)
     {
         // A second adaptation after the game's, in stops, so that a flash counts for less. The two time constants add
         // up to the game's over Speed. Slowing the game's own step would lose it in the texture.
@@ -128,5 +147,6 @@ void main()
     State[kStops] = stops;
     State[kStored] = Stored(level);
     State[kSettled] = settled;
+    State[kDue] = due;
     Level[uint2(0, 0)] = level;
 }
