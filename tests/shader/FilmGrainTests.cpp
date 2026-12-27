@@ -685,14 +685,15 @@ void CheckSdrDitheredFrames(Device& device)
     FO4HDR_WARP_CHECK(fixture.Draws(temporal2));
     g_activeSettings.vanillaColorGradingLuminancePercent = 100.0;
     g_activeSettings.exposureEv = 0.5;
-    g_gameplayReadyApplied = false;
-    FO4HDR_WARP_CHECK(fixture.Draws(temporal, RenoDxShaderPass::taa) && fixture.Draws(temporal2));
-    g_gameplayReadyApplied = true;
     for (const auto pass : {RenoDxShaderPass::taa, RenoDxShaderPass::taa2})
     {
         const auto& ours = pass == RenoDxShaderPass::taa ? temporal : temporal2;
         FO4HDR_WARP_CHECK(fixture.Draws(ours, pass) && SpreadOver(fixture.DrawFlat(), 127U));
     }
+    // A loading screen. Before a frame's first draw, a bind would end it and leave Present a check.
+    g_gameplayReadyApplied = false;
+    FO4HDR_WARP_CHECK(fixture.Draws(temporal, RenoDxShaderPass::taa) && fixture.Draws(temporal2));
+    FO4HDR_WARP_CHECK(!g_gameplayReadyApplied.exchange(true));
     fixture.CommitDithering(false);
     FO4HDR_WARP_CHECK(fixture.Draws(nullptr, RenoDxShaderPass::taa) && fixture.Draws(nullptr));
     fixture.CommitDithering(true);
