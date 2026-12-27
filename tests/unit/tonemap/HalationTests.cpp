@@ -170,32 +170,44 @@ struct BlurShape
     double weight{};
     // In square grid points.
     double variance{};
+    // The mean fourth power of the distance, which tells a glow with a faint, wide foot from a plain bell curve.
+    double fourth{};
 };
 
 // What the readings give each grid point, where a filtered read splits its weight between two.
 [[nodiscard]] BlurShape MeasureBlur(std::span<const HalationReading, kHalationReadings> readings)
 {
-    BlurShape shape{readings[0].weight, 0.0};
+    BlurShape shape{readings[0].weight};
     for (std::size_t reading = 1; reading < readings.size(); ++reading)
     {
         const double first = 2.0 * static_cast<double>(reading) - 1.0;
         const double far = readings[reading].offset - first;
         FO4HDR_CHECK(far >= 0.0 && far <= 1.0);
         const double weight = 2.0 * readings[reading].weight;
+        const double near = first * first;
+        const double next = (first + 1.0) * (first + 1.0);
         shape.weight += weight;
-        shape.variance += weight * ((1.0 - far) * first * first + far * (first + 1.0) * (first + 1.0));
+        shape.variance += weight * ((1.0 - far) * near + far * next);
+        shape.fourth += weight * ((1.0 - far) * near * near + far * next * next);
     }
     return shape;
 }
 
-// The grid's two tents and the blur spread the light as far as spektrafilm's three Gaussians do on
-// average, with a 35 mm frame as wide as the picture, from 1080p to a 32:9 screen.
+struct BlurCase
+{
+    HalationGrid grid;
+    double tolerance;
+};
+
+// The grid's two tents and the blur spread the light as spektrafilm's three Gaussians do, with a 35 mm frame
+// as wide as the picture. A 4:3 screen's grid and a small one's hardly resolve a cinema film's first bounce, and
+// on a 32:9 screen the readings end before the last 0.2% of a still film's light.
 void TestHalationBlur()
 {
-    constexpr std::array<HalationGrid, 6> grids{{{1280U, 2U}, {1920U, 3U}, {2560U, 4U}, {3840U, 6U}, {3440U, 4U},
-        {5120U, 4U}}};
+    constexpr std::array<BlurCase, 8> cases{{{{1280U, 2U}, 0.01}, {{1920U, 3U}, 0.01}, {{2560U, 4U}, 0.01},
+        {{3840U, 6U}, 0.01}, {{3440U, 4U}, 0.01}, {{1280U, 3U}, 0.08}, {{960U, 2U}, 0.08}, {{5120U, 4U}, 0.14}}};
     for (std::size_t film = 0; film < kSpektrafilmFilmIds.size(); ++film)
-        for (const auto& grid : grids)
+        for (const auto& [grid, tolerance] : cases)
         {
             const auto selected = static_cast<SpektrafilmFilm>(film);
             const auto shape = MeasureBlur(ComputeHalationBlur(FilmSettings(selected), grid));
@@ -204,7 +216,11 @@ void TestHalationBlur()
             FO4HDR_CHECK(test::Approx(shape.weight, 1.0, 1.0e-6));
             // Weights 4:2:1 on variances 1:2:3.
             const double expected = first * first * (4.0 * 1.0 + 2.0 * 2.0 + 1.0 * 3.0) / 7.0;
-            FO4HDR_CHECK(std::abs(shape.variance + 1.0 / 3.0 - expected) <= 0.04 * expected);
+            FO4HDR_CHECK(std::abs(shape.variance + 1.0 / 3.0 - expected) <= tolerance * expected);
+            // The two tents add 2 variances and 0.3. One Gaussian of that variance would come to 0.82 of this.
+            const double spread = shape.fourth + 2.0 * shape.variance + 0.3;
+            const double three = 3.0 * std::pow(first, 4.0) * (4.0 * 1.0 + 2.0 * 4.0 + 1.0 * 9.0) / 7.0;
+            FO4HDR_CHECK(std::abs(spread - three) <= tolerance * three);
         }
     // A picture so small that the grid alone spreads the light further keeps a finite blur.
     for (const auto& grid : {HalationGrid{0U, 1U}, HalationGrid{8U, 1U}, HalationGrid{160U, 1U}})

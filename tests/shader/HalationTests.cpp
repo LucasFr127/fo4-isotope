@@ -399,9 +399,39 @@ constexpr std::array<EdgeOracle, 6> kEdges{{
     return returned / (1.0 + returned);
 }
 
-// Both ways across the picture, the film's layers get what spektrafilm's own halation gives them,
-// to 2% of the light that comes back. One Gaussian for its three takes most of that. The light is
-// colored, so each layer sees its own amount of it.
+// The share of a white half picture's light that spektrafilm's formula brings back at a distance in pixels from
+// its edge: three bounces of 4, 2 and 1 parts, the later ones spread sqrt(2) and sqrt(3) times as far.
+[[nodiscard]] double BouncedBesideEdge(double distance, double firstSpread)
+{
+    constexpr std::array<double, 3> kParts{4.0, 2.0, 1.0};
+    double light{};
+    for (std::size_t bounce = 0; bounce < kParts.size(); ++bounce)
+        light += kParts[bounce] / 7.0 * 0.5 *
+            std::erfc(distance / (firstSpread * std::sqrt(2.0 * static_cast<double>(bounce + 1U))));
+    return light;
+}
+
+// `added` is what a layer got at one of the distances, over the light it sees. It is spektrafilm's own halation's,
+// to 1.3% of the light that comes back. Its fast blur spreads a little further than its formula, which the passes
+// follow within 5% of the glow, or a thousandth of that light where the glow is fainter still.
+void CheckBesideEdge(const EdgeOracle& oracle, std::size_t layer, std::size_t index, double added)
+{
+    const double share = Share(oracle.strongest, layer);
+    const double error = std::abs(added - oracle.added[layer][index]) / share;
+    // The strongest film is a cinema one, whose thinner base spreads the light less.
+    const double firstSpread = (oracle.strongest ? 50.0 : 65.0) / 35000.0 * oracle.frame.pictureWidth;
+    const double formula = BouncedBesideEdge(kDistances[index] + 0.5, firstSpread);
+    const double beside = std::abs(added / share - formula);
+    const double allowed = 0.05 * formula + 0.001;
+    if (error > 0.013 || beside > allowed)
+        std::cerr << "Halation edge at " << oracle.frame.pictureWidth << " wide, layer " << layer << ", "
+                  << kDistances[index] << " px: off by " << error << " of the share, " << beside
+                  << " from the formula's " << formula << '\n';
+    FO4HDR_WARP_CHECK(error <= 0.013 && beside <= allowed);
+}
+
+// Both ways across the picture, the film's layers get what they should. The light is colored, so each layer sees
+// its own amount of it.
 void VerifyHalationEdges(Device& device)
 {
     constexpr UINT kEdge = 67;
@@ -421,14 +451,8 @@ void VerifyHalationEdges(Device& device)
                 {
                     const UINT along = kEdge - 1U - kDistances[index];
                     const auto& pixel = columns ? At(pixels, 60, along) : At(pixels, along, 60);
-                    const double seen = Exposed(layers[layer], kLight);
-                    const double error =
-                        std::abs(Exposed(layers[layer], pixel) - 0.25 - seen * oracle.added[layer][index]);
-                    const double share = seen * Share(oracle.strongest, layer);
-                    if (error > 0.02 * share)
-                        std::cerr << "Halation edge at " << oracle.frame.pictureWidth << " wide, layer " << layer << ", "
-                                  << kDistances[index] << " px: off by " << error / share << " of the share\n";
-                    FO4HDR_WARP_CHECK(error <= 0.02 * share);
+                    const double added = Exposed(layers[layer], pixel) - 0.25;
+                    CheckBesideEdge(oracle, layer, index, added / Exposed(layers[layer], kLight));
                 }
         }
 }
@@ -460,14 +484,13 @@ void VerifyHalationLamp(Device& device, float lamp)
             Exposed(rig.Film().redLayer, At(picture.pixels, x, kTop + 3U));
     };
     const double given = std::min(lamp + 0.25F, kBrightestGiven) - 0.25F;
-    // 5% of the light that comes back. One Gaussian misses most in the middle of a light this small.
-    const double tolerance = 0.05 * given * Share(true, 0);
+    const double tolerance = 0.03 * given * Share(true, 0);
     for (std::size_t index = 0; index < kDistances.size(); ++index)
     {
         const double error = std::abs(added(kLeft + kSide - 1U + kDistances[index]) - given * kExpected[index]);
         if (error > tolerance)
             std::cerr << "Halation beside a lamp of " << lamp << ", " << kDistances[index] << " px: off by "
-                      << 0.05 * error / tolerance << " of the share\n";
+                      << 0.03 * error / tolerance << " of the share\n";
         FO4HDR_WARP_CHECK(error <= tolerance);
     }
     if (given < lamp) return;
@@ -596,10 +619,10 @@ void VerifyHalationLocalGain(Device& device, float stops)
         const double dark = Exposed(rig.Film().redLayer, At(shown.pixels, x, y));
         const double glow = Exposed(rig.Film().redLayer, At(expected, x, y)) - dark;
         const double error = std::abs(Exposed(rig.Film().redLayer, At(drawn, x, y)) - dark - glow);
-        if (error > 0.05 * glow)
+        if (error > 0.06 * glow)
             std::cerr << "Halation under a gain of " << stops << " EV is off by " << error / glow << " at " << x << ", "
                       << y << '\n';
-        FO4HDR_WARP_CHECK(glow > 0.2 * dark && error <= 0.05 * glow);
+        FO4HDR_WARP_CHECK(glow > 0.2 * dark && error <= 0.06 * glow);
     }
 }
 

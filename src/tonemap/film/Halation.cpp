@@ -3,14 +3,14 @@
 // Upstream: andreavolpato/spektrafilm@3bb2c2d2801ff68b92019cf1dbcbb133d60832bc/src/spektrafilm/model/diffusion.py
 // Upstream: andreavolpato/spektrafilm@3bb2c2d2801ff68b92019cf1dbcbb133d60832bc/src/spektrafilm/runtime/params_builder.py
 // Upstream: andreavolpato/spektrafilm@3bb2c2d2801ff68b92019cf1dbcbb133d60832bc/src/spektrafilm/runtime/params_schema.py
-// Modified by FO4Isotope on 2026-12-24: spektrafilm's back-reflection halation
+// Modified by FO4Isotope on 2026-12-24 and 2026-12-28: spektrafilm's back-reflection halation
 // (apply_halation_um, with the strengths and sizes of _HALATION_PRESETS and HalationParams' three
 // bounces, each half as strong as the one before) reduced to constants a shader can apply in real
 // time. spektrafilm blurs each film layer's exposure three times at full
-// size. Here one Gaussian of the three's average size runs on a small grid, and a matrix stands
-// for how the layers see a scene color. The scatter inside the emulsion, which softens the whole
-// picture, and the highlight boost are left out. The CommonLib exceptions do not apply to this
-// file.
+// size. Here the sum of the three Gaussians runs once along the rows and once along the columns of
+// a small grid, and a matrix stands for how the layers see a scene color. The scatter inside the
+// emulsion, which softens the whole picture, and the highlight boost are left out. The CommonLib
+// exceptions do not apply to this file.
 
 #include "FO4Isotope/tonemap/Halation.hpp"
 
@@ -89,15 +89,32 @@ constexpr Vec3 kNoLayerShare{0.30, 0.10, 0.015};
     return {static_cast<float>(value[0]), static_cast<float>(value[1]), static_cast<float>(value[2]), 0.0F};
 }
 
-[[nodiscard]] HalationReading PairReading(double sigma, double first) noexcept
+// What the grid points along one axis get, from the light's own outward.
+using GridLight = std::array<double, 2U * kHalationReadings - 1U>;
+
+// Three bounces, the second and third spread sqrt(2) and sqrt(3) times as far as the first and each half
+// as strong as the one before. Every bounce is made to sum to its strength, since a narrow one falls
+// between the points.
+[[nodiscard]] GridLight BouncedLight(double firstVariance) noexcept
 {
-    const auto density = [sigma](double distance) {
-        return std::exp(-0.5 * distance * distance / (sigma * sigma));
-    };
-    const double near = density(first);
-    const double far = density(first + 1.0);
-    const double both = near + far;
-    return {static_cast<float>(both > 0.0 ? first + far / both : first), static_cast<float>(both)};
+    GridLight light{};
+    double strength = 4.0 / 7.0;
+    for (int bounce = 1; bounce <= 3; ++bounce)
+    {
+        // Filling the grid and reading it back are tents one point wide, a variance of 1/6 each.
+        const double variance = std::max(firstVariance * bounce - 1.0 / 3.0, 0.05);
+        GridLight bell{};
+        double sum{};
+        for (std::size_t point = 0; point < bell.size(); ++point)
+        {
+            const auto distance = static_cast<double>(point);
+            bell[point] = std::exp(-0.5 * distance * distance / variance);
+            sum += point == 0U ? bell[point] : 2.0 * bell[point];
+        }
+        for (std::size_t point = 0; point < light.size(); ++point) light[point] += strength * bell[point] / sum;
+        strength *= 0.5;
+    }
+    return light;
 }
 
 }  // namespace
@@ -138,19 +155,17 @@ std::array<HalationReading, kHalationReadings> ComputeHalationBlur(
     readings[0].weight = 1.0F;
     const auto* stock = StockFor(settings);
     if (stock == nullptr) return readings;
-    // Three bounces, each spread sqrt(k) times the first and half as strong as the one before:
-    // their variances average 11/7 of the first's.
     const double firstUm = stock->use == film::FilmUse::cine ? kCineSpreadUm : kStillSpreadUm;
     const double points = firstUm * grid.pictureWidth / (kFilmWidthUm * grid.pointSpacing);
-    // Filling the grid and reading it back are tents one point wide, a variance of 1/6 each.
-    const double sigma = std::sqrt(std::max(points * points * 11.0 / 7.0 - 1.0 / 3.0, 0.05));
-    double sum = 1.0;
+    const auto light = BouncedLight(points * points);
+    readings[0].weight = static_cast<float>(light[0]);
     for (std::size_t reading = 1; reading < kHalationReadings; ++reading)
     {
-        readings[reading] = PairReading(sigma, 2.0 * static_cast<double>(reading) - 1.0);
-        sum += 2.0 * readings[reading].weight;
+        const std::size_t first = 2U * reading - 1U;
+        const double both = light[first] + light[first + 1U];
+        const double far = both > 0.0 ? light[first + 1U] / both : 0.0;
+        readings[reading] = {static_cast<float>(static_cast<double>(first) + far), static_cast<float>(both)};
     }
-    for (auto& reading : readings) reading.weight = static_cast<float>(reading.weight / sum);
     return readings;
 }
 
