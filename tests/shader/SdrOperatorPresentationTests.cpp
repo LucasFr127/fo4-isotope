@@ -16,9 +16,13 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <set>
 #include <utility>
+#include <vector>
 
 namespace fo4hdr::tests::gpu {
 namespace {
@@ -135,6 +139,78 @@ void CheckRetainedOperatorBinding(Device& device)
     device.context->PSGetShaderResources(kProductionOperatorLutSlot, 1, &lut);
     device.context->PSGetSamplers(kProductionOperatorSamplerSlot, 1, &sampler);
     FO4HDR_WARP_CHECK(!constants && !lut && !sampler && g_productionHealthy.load());
+}
+
+// The red codes that the bound LUT pass stores in an 8-bit frame buffer, which it writes itself
+// where no anti-aliasing follows it. The look takes a flat 0.6 to 127.5, so a pass that weakens the
+// look stores others.
+std::vector<std::uint8_t> StoreFlatLut(SdrOperatorFixture& fixture)
+{
+    auto& context = *fixture.device.context.Get();
+    auto& gpu = *fixture.device.device.Get();
+    constexpr UINT bind = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    const auto scene = CreateTexture(gpu, DXGI_FORMAT_R16G16B16A16_FLOAT, bind);
+    auto frame = CreateTexture(gpu, DXGI_FORMAT_R8G8B8A8_UNORM, bind);
+    const auto light = std::pow(0.6F, 2.2F);
+    const std::array flat{light, light, light, 1.0F};
+    context.ClearRenderTargetView(scene.rtv.Get(), flat.data());
+    const auto look = CreateIdentityLut(gpu);
+    LutConstants weights{};
+    weights.values[1].red = 0.5F / 0.6F;
+    const auto constants = CreateConstantBuffer(gpu, weights);
+    const auto sampler = CreateClampLinearSampler(gpu);
+    const std::array<ID3D11ShaderResourceView*, 7> inputs{scene.srv.Get(), nullptr, nullptr,
+        look.srv.Get(), look.srv.Get(), look.srv.Get(), look.srv.Get()};
+    std::array<ID3D11SamplerState*, inputs.size()> samplers{};
+    samplers.fill(sampler.Get());
+    context.OMSetRenderTargets(1, frame.rtv.GetAddressOf(), nullptr);
+    context.PSSetShaderResources(0, static_cast<UINT>(inputs.size()), inputs.data());
+    context.PSSetSamplers(0, static_cast<UINT>(samplers.size()), samplers.data());
+    context.PSSetConstantBuffers(2, 1, constants.GetAddressOf());
+    context.Draw(3, 0);
+    context.OMSetRenderTargets(1, fixture.proxy.rtv.GetAddressOf(), nullptr);
+    std::vector<std::uint8_t> codes;
+    for (const auto& texel :
+        ReadTexturePixels<std::array<std::uint8_t, 4>>(fixture.device, frame))
+        codes.push_back(texel[0]);
+    return codes;
+}
+
+// With Dithering on, the LUT pass draws as soon as the tone map changes the picture, because an
+// upscaler turns off temporal AA, whose place the program that dithers after it takes.
+void CheckDitheredLutStore(Device& device)
+{
+    SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::gt7);
+    FO4HDR_WARP_CHECK(PrepareSdrMode({.requested = true}, device.device.Get()));
+    const auto savedDithering = std::exchange(g_activeDithering, true);
+    const auto drawsGame = [&fixture] {
+        return fixture.Bind(RenoDxShaderPass::lut) == fixture.hudShader.Get();
+    };
+    // The lowest and highest code that our pass stores, with constants of the settings in force.
+    using Range = std::array<unsigned, 2>;
+    const auto stored = [&device, &fixture]() -> Range {
+        FO4HDR_WARP_CHECK(PublishReplacementSettings(
+            device.context.Get(), g_activeSettings, g_settingsGeneration));
+        if (fixture.Bind(RenoDxShaderPass::lut) != g_replacements.lutSdr.Get()) return {};
+        const auto codes = StoreFlatLut(fixture);
+        return {std::ranges::min(codes), std::ranges::max(codes)};
+    };
+    // At the defaults the tone mapper's weather response already has the pass draw.
+    const auto defaults = stored();
+    FO4HDR_WARP_CHECK(defaults[0] < defaults[1]);
+    // From here on the grade is neutral, and the pass adds the dither alone.
+    constexpr Range kGameLook{127U, 128U};
+    g_activeSettings.sdrOperatorWeatherResponse.fill(false);
+    FO4HDR_WARP_CHECK(SdrGradeControlsNeutral(g_activeSettings) && stored() == kGameLook);
+    // Local Tone Mapping still changes the picture.
+    g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+    FO4HDR_WARP_CHECK(stored() == kGameLook);
+    g_activeDithering = false;
+    FO4HDR_WARP_CHECK(drawsGame());
+    g_activeDithering = true;
+    g_activeSettings.localToneMapping.enabled = false;
+    FO4HDR_WARP_CHECK(SdrSceneControlsNeutral(g_activeSettings) && drawsGame());
+    g_activeDithering = savedDithering;
 }
 
 // Drives end-Present commits until the worker's table publishes.
@@ -861,6 +937,7 @@ void CheckClassInstanceOverrun(Device& device)
 void VerifySdrOperatorPresentation(Device& device)
 {
     CheckRetainedOperatorBinding(device);
+    CheckDitheredLutStore(device);
     CheckDeferredOperator(device);
     CheckProfileSwitchRetiresPendingTable(device);
     CheckRetainedTableAfterNativeCurve(device);

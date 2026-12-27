@@ -155,11 +155,14 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
         g_gameplayReadyApplied.load(std::memory_order_acquire);
 }
 
-// Temporal AA usually writes the back buffer, and the game's rounds to its 8 bits without a
-// dither, which bands again what the passes before it dithered.
-[[nodiscard]] bool SdrTemporalDithers() noexcept
+// Temporal AA usually writes the back buffer, or the LUT pass where an upscaler or a setting leaves
+// no anti-aliasing. The game's own round to its 8 bits without a dither, which bands again what the
+// passes before them dithered.
+[[nodiscard]] bool SdrPassDithers(RenoDxShaderPass pass) noexcept
 {
-    return g_activeDithering &&
+    constexpr std::array lastPasses{
+        RenoDxShaderPass::lut, RenoDxShaderPass::taa, RenoDxShaderPass::taa2};
+    return g_activeDithering && std::ranges::contains(lastPasses, pass) &&
         !(SdrSceneControlsNeutral(g_activeSettings) && SdrGradeControlsNeutral(g_activeSettings));
 }
 
@@ -171,8 +174,8 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
     case RenoDxShaderPass::lut: return SdrGradeControlsNeutral(g_activeSettings);
     case RenoDxShaderPass::gameDof:
     case RenoDxShaderPass::bloomBright: return OptionalPassNeutral(pass);
-    case RenoDxShaderPass::taa: return !SdrTemporalDithers();
-    case RenoDxShaderPass::taa2: return !SdrGrainReady() && !SdrTemporalDithers();
+    case RenoDxShaderPass::taa: return true;
+    case RenoDxShaderPass::taa2: return !SdrGrainReady();
     default: return SdrSceneControlsNeutral(g_activeSettings);
     }
 }
@@ -181,7 +184,8 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
 {
     if (!SdrReplacementsReady()) return nullptr;
     const auto program = std::ranges::find(kSdrReplacementPrograms, pass, &ReplacementProgram::pass);
-    if (program == std::end(kSdrReplacementPrograms) || SdrPassNeutral(pass)) return nullptr;
+    if (program == std::end(kSdrReplacementPrograms)) return nullptr;
+    if (SdrPassNeutral(pass) && !SdrPassDithers(pass)) return nullptr;
     if (pass == RenoDxShaderPass::taa2 && SdrGrainReady())
         return g_replacements.temporalAa2Grain.Get();
     return (g_replacements.*program->destination).Get();

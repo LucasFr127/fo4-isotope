@@ -323,8 +323,8 @@ struct EnginePassScopeFixture : SharedPresentationContextFixture
     }
 };
 
-// SDR mode substitutes a scope-identified LUT exactly like the stock one, and so the temporal AA
-// that dithers what the LUT changed.
+// SDR mode substitutes a scope-identified LUT and temporal AA exactly like the stock ones, also
+// when they only dither what another pass changed.
 void CheckSdrReplacement(Device& device)
 {
     SharedPresentationContextFixture fixture(device);
@@ -334,26 +334,29 @@ void CheckSdrReplacement(Device& device)
     g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
     g_activeSettings.localToneMapping.enabled = false;
     g_activeSettings.vanillaColorGradingLuminancePercent = 50.0;
+    g_activeDithering = true;
     g_sdrModeActive = true;
     FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
-    {
-        const StockPassSet set(device, kUpdatedSet);
-        BindInScope(device, Scope::lut, set.foreign.Get());
-        ComPtr<ID3D11PixelShader> bound;
-        device.context->PSGetShader(&bound, nullptr, nullptr);
-        FO4HDR_WARP_CHECK(bound.Get() == g_replacements.lutSdr.Get());
-    }
+    const auto bound = [&device](Scope scope, const StockPassSet& set) {
+        BindInScope(device, scope, set.foreign.Get());
+        ComPtr<ID3D11PixelShader> shader;
+        device.context->PSGetShader(&shader, nullptr, nullptr);
+        return shader;
+    };
     {
         const StockPassSet set(device, {Pass::taa2});
-        const auto bound = [&device, &set] {
-            BindInScope(device, Scope::temporalAa, set.foreign.Get());
-            ComPtr<ID3D11PixelShader> shader;
-            device.context->PSGetShader(&shader, nullptr, nullptr);
-            return shader;
-        };
-        FO4HDR_WARP_CHECK(bound().Get() == g_replacements.temporalAa2.Get());
+        FO4HDR_WARP_CHECK(bound(Scope::temporalAa, set) == g_replacements.temporalAa2);
         g_activeSettings.vanillaColorGradingLuminancePercent = 100.0;
-        FO4HDR_WARP_CHECK(bound().Get() == set.foreign.Get());
+        FO4HDR_WARP_CHECK(bound(Scope::temporalAa, set) == set.foreign);
+    }
+    {
+        const StockPassSet set(device, kUpdatedSet);
+        FO4HDR_WARP_CHECK(bound(Scope::lut, set) == set.foreign);
+        g_activeSettings.exposureEv = 0.5;
+        FO4HDR_WARP_CHECK(bound(Scope::lut, set) == g_replacements.lutSdr);
+        g_activeSettings.exposureEv = 0.0;
+        g_activeSettings.vanillaColorGradingLuminancePercent = 50.0;
+        FO4HDR_WARP_CHECK(bound(Scope::lut, set) == g_replacements.lutSdr);
     }
     g_sdrModeActive = false;
 }

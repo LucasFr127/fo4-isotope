@@ -1187,7 +1187,7 @@ struct HdrSettingsMath
 // tone curve and kDefaultSdrToneMapperParameters. Its output and grading-method
 // fields keep HDR defaults and are unused.
 [[nodiscard]] HdrSettings DefaultSdrSettings() noexcept;
-// A neutral SDR pass reproduces vanilla, so its original shader draws.
+// A neutral SDR pass reproduces vanilla, so its original shader draws unless ours has to dither.
 [[nodiscard]] bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept;
 [[nodiscard]] bool SdrGradeControlsNeutral(const HdrSettings& settings) noexcept;
 // Lowers Menu & HUD White and Video White to this peak where they exceed it.
