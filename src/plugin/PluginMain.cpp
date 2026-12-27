@@ -11,6 +11,7 @@
 #include "../game/ArmorUiObserver.hpp"
 #include "../game/GameLights.hpp"
 #include "../game/GodRays.hpp"
+#include "../game/IdlePasses.hpp"
 #include "../game/NativeLutObserver.hpp"
 #include "../game/NativeUiResources.hpp"
 #include "../game/SceneObserver.hpp"
@@ -682,6 +683,15 @@ void InitializeVanillaLighting(const fo4hdr::PluginConfigurationResult& configur
     (void)ReportBoundary("vanilla lighting targets", fo4hdr::game::InitializeLightingTargets());
 }
 
+// Only the motion blur of 1.10.163 changes nothing in the picture, so the newer versions log no boundary for theirs.
+void InitializeIdlePasses(const fo4hdr::PluginConfigurationResult& configuration) noexcept
+{
+    const bool requested = LutObservationRequested(configuration);
+    (void)ReportBoundary("idle distance blur", fo4hdr::game::InitializeIdleDistanceBlur(requested));
+    if (fo4hdr::IsOriginalRuntime())
+        (void)ReportBoundary("idle motion blur", fo4hdr::game::InitializeIdleMotionBlur(requested));
+}
+
 void InitializeObserverBoundaries(bool observerActive,
     bool graphicsActive, const fo4hdr::PluginConfigurationResult& diagnosticsConfiguration,
     const F4seServices& services)
@@ -723,6 +733,7 @@ void InitializeObserverBoundaries(bool observerActive,
         fo4hdr::game::InitializeGodRays(LutObservationRequested(diagnosticsConfiguration)));
     (void)ReportBoundary("character light",
         fo4hdr::game::InitializeCharacterLight(LutObservationRequested(diagnosticsConfiguration)));
+    InitializeIdlePasses(diagnosticsConfiguration);
     // The LUT pass reads it, once a frame.
     (void)ReportBoundary("scene observation", fo4hdr::game::InitializeSceneObserver(nativeLut));
     fo4hdr::EnableImageSpaceCopyCounts(

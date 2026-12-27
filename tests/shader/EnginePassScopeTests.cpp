@@ -7,6 +7,7 @@
 #include "resources/ReplacementShaders.hpp"
 #include "DisplayDiscovery.hpp"
 #include "GraphicsDiagnostics.hpp"
+#include "IdleGamePasses.hpp"
 #include "LiveSettings.hpp"
 #include "OperatorConstants.hpp"
 #include "RendererLifetime.hpp"
@@ -256,6 +257,35 @@ struct EnginePassScopeFixture : SharedPresentationContextFixture
         FO4HDR_WARP_CHECK(g_scene.currentScene.Get() == proxy.srv.Get());
     }
 
+    // The game leaves its distance blur out at 0% and the empty motion blur of 1.10.163 always, each after it drew
+    // once with the game's own shader. Another mod's shader keeps the effect, and a loading screen starts over.
+    void CheckIdlePasses()
+    {
+        const auto idle = [] {
+            PublishIdleGamePasses(g_activeSettings);
+            const auto passes = ReadIdleGamePasses();
+            return std::pair{passes.distanceBlur, passes.motionBlur};
+        };
+        constexpr std::pair kNone{false, false}, kBoth{true, true}, kMotionBlur{false, true};
+        const StockPassSet set(device, {Pass::gameDof, Pass::vignette});
+        g_activeSettings.distanceBlurStrengthPercent = 0.0;
+        FO4HDR_WARP_CHECK(idle() == kNone);
+        for (const auto& shader : set.stock) device.context->PSSetShader(shader.Get(), nullptr, 0);
+        FO4HDR_WARP_CHECK(idle() == kBoth && idle() == kBoth);
+        g_activeSettings.distanceBlurStrengthPercent = 1.0;
+        FO4HDR_WARP_CHECK(idle() == kMotionBlur);
+        g_activeSettings.distanceBlurStrengthPercent = 0.0;
+        BindInScope(device, Scope::distantBlur, set.foreign.Get());
+        FO4HDR_WARP_CHECK(idle() == kMotionBlur);
+        BindInScope(device, Scope::distantBlur, set.stock.front().Get());
+        FO4HDR_WARP_CHECK(idle() == kBoth);
+        g_gameplayReadyApplied = false;
+        FO4HDR_WARP_CHECK(idle() == kNone);
+        g_gameplayReadyApplied = true;
+        FO4HDR_WARP_CHECK(idle() == kNone);
+        g_activeSettings.distanceBlurStrengthPercent = 100.0;
+    }
+
     void CompleteOriginalLut()
     {
         CreatedShaderIdentity identity{.descriptor = FindShaderDescriptor(Pass::taa)};
@@ -333,6 +363,7 @@ void VerifyEnginePassScopes(Device& device)
     {
         EnginePassScopeFixture fixture(native);
         fixture.CheckEffectScopes();
+        fixture.CheckIdlePasses();
         fixture.CheckScopeStockEvidence();
         fixture.CheckEffectSceneAdvance();
     }

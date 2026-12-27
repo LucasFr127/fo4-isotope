@@ -2,6 +2,7 @@
 #include "../UnitTestSuite.hpp"
 #include "GameLights.hpp"
 #include "GodRays.hpp"
+#include "IdlePasses.hpp"
 #include "TestHarness.hpp"
 
 #include <array>
@@ -189,6 +190,16 @@ void CheckGodRays()
     FO4HDR_CHECK(ChangeGodRays(&own, 0.0F).strength == 0.0F);
 }
 
+// Only one kind of depth of field blurs the distance alone, whatever else its number holds, and none under water.
+void CheckDistanceBlurMode()
+{
+    for (int number = 0; number < 64; ++number)
+    {
+        FO4HDR_CHECK(BlursDistanceAlone(static_cast<float>(number), false) == (number % 4 == 2));
+        FO4HDR_CHECK(!BlursDistanceAlone(static_cast<float>(number), true));
+    }
+}
+
 // The picture's width at the nearest point of a ball, for cameras turned about the vertical axis. A ball that
 // reaches the camera has none, and a parallel view the same everywhere.
 void CheckNearestViewWidth()
@@ -228,6 +239,7 @@ void RunGameLightsTests()
     CheckSceneFreeze();
     CheckMist();
     CheckGodRays();
+    CheckDistanceBlurMode();
     CheckNearestViewWidth();
 }
 

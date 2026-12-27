@@ -7,6 +7,7 @@
 #include "HostedPresentation.hpp"
 #include "GameLightGains.hpp"
 #include "GraphicsDiagnostics.hpp"
+#include "IdleGamePasses.hpp"
 #include "LiveSettings.hpp"
 #include "OperatorConstants.hpp"
 #include "SkyChanges.hpp"
@@ -1084,6 +1085,7 @@ struct PresentFrame
             CommitCharacterLightLevelAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             PublishGameLightGains(g_activeSettings);
             PublishSkyChanges(g_activeSettings);
+            PublishIdleGamePasses(g_activeSettings);
             CommitFilmGrainAtEndPresent(g_rendererDevice.activeDevice, g_rendererDevice.activeContext);
             CommitDeveloperExposureAtEndPresent(g_rendererDevice.activeDevice,
                 g_rendererDevice.activeContext, rendered);

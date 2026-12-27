@@ -236,6 +236,16 @@ void SetCharacterLightState(CharacterLightState state) noexcept;
 // The strengths of the character light's rim and fill, as multiples of the game's own for the rim, that the game has
 // just taken over for a light. The console and other mods change them too, besides the gains above.
 void SetCharacterLightStrengths(const std::array<float, 2>& strengths) noexcept;
+// The game's full-screen effects that would not change the picture, for the game to leave out.
+struct IdleGamePasses
+{
+    // The distance blur at a strength of 0%.
+    bool distanceBlur{};
+    // The motion blur of 1.10.163, whose shader blurs nothing.
+    bool motionBlur{};
+};
+// Published at the end of Present; any thread may read it.
+[[nodiscard]] IdleGamePasses ReadIdleGamePasses() noexcept;
 // What the game's sky, fog and water get. Published at the end of Present; any thread may read it.
 [[nodiscard]] SkyChanges ReadSkyChanges() noexcept;
 // Whether the game layer reaches the sky, for the menu, and the setting that narrows the sun's glow in the fog.

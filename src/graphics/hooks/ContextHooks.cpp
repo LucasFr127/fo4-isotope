@@ -17,6 +17,7 @@
 #include "../DisplayDiscovery.hpp"
 #include "../GraphicsDiagnostics.hpp"
 #include "../FrameTrace.hpp"
+#include "../IdleGamePasses.hpp"
 #include "../LiveSettings.hpp"
 #include "../PresentFrame.hpp"
 #include "../RendererLifetime.hpp"
@@ -303,6 +304,7 @@ void SelectPixelShader(ID3D11DeviceContext* context, ID3D11PixelShader* shader,
     }
     if (!g_armor.armorEncodedSharedUi) CloseConflictingArmorScope(context);
     if (identity.foreign) RecordForeignPass(descriptor->pass);
+    ObserveGamePass(descriptor->pass, identity.foreign);
     record.currentPass = descriptor->pass;
     record.currentPassKnown = true;
     record.currentPassForeign = identity.foreign;
