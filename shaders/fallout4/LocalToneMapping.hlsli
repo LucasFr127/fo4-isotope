@@ -89,6 +89,14 @@ float Fo4HdrLocalToneMappingBlockSide(uint sceneWidth, uint blocksWide)
     return ceil(float(sceneWidth) / float(blocksWide) - 1.0f / 256.0f);
 }
 
+// The scene light a pixel gives Halation: at most a hundred times white. The game's glints pass a thousand
+// and come and go with every frame, and each would blink as a red spot.
+float3 Fo4HdrHalationLimited(float3 scene, float exposure)
+{
+    const float brightest = max(scene.r, max(scene.g, scene.b)) * exposure;
+    return scene * (100.0f / max(brightest, 100.0f));
+}
+
 // The scalar gain for a pixel of exposed scene luminance, given its fitted (a, b).
 float Fo4HdrLocalToneMappingPixelGain(float2 coefficients, float luminance)
 {

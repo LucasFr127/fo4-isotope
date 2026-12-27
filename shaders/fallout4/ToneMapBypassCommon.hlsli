@@ -117,7 +117,7 @@ void Fo4HdrApplyLocalStages(
     FO4HDR_SCENE_IMAGE.GetDimensions(sceneWidth, sceneHeight);
     const float gain = Fo4HdrLocalToneMappingGainAt(pixel, sceneWidth, scene, exposure);
     color *= gain;
-    const Fo4HdrHalationPixel halated = {pixel, scene, lit, gain, colorExposure};
+    const Fo4HdrHalationPixel halated = {pixel, scene, lit, exposure, gain, colorExposure};
     Fo4HdrApplyHalation(color, sceneWidth, halated, Fo4HdrLocalToneMappingSampler);
 }
 #endif

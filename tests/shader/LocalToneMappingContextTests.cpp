@@ -423,7 +423,7 @@ void VerifyHalationDraw(Device& device)
 }
 
 // A frame of a game's size: a dim slope with a colored lamp off its middle, one smaller than a
-// guide block and the Pip-Boy's screen.
+// guide block, a glint brighter than Halation counts and the Pip-Boy's screen.
 [[nodiscard]] HalationPicture MakeHookedPicture(Extent size, double exposure)
 {
     HalationPicture picture{.size = size, .block = LocalToneMappingBlock(size[1]), .exposure = exposure};
@@ -439,8 +439,9 @@ void VerifyHalationDraw(Device& device)
         Float4 color;
         std::uint32_t tag;
     };
-    constexpr std::array<Patch, 3> kPatches{{{9, 40, 14, 17, {9.0F, 4.0F, 1.0F, 1.0F}, kPlainTag},
+    constexpr std::array<Patch, 4> kPatches{{{9, 40, 14, 17, {9.0F, 4.0F, 1.0F, 1.0F}, kPlainTag},
         {31, 101, 2, 2, {3.0F, 5.0F, 6.0F, 1.0F}, kPlainTag},
+        {50, 150, 1, 1, {900.0F, 700.0F, 300.0F, 1.0F}, kPlainTag},
         {20, 201, 30, 25, {0.2F, 0.9F, 0.3F, 1.0F}, kPipBoyTag}}};
     for (const auto& patch : kPatches)
         for (UINT row = patch.top; row < patch.top + patch.height; ++row)

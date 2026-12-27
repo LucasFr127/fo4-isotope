@@ -42,9 +42,9 @@ struct HalationPicture
 
 using HalationLight = std::vector<std::array<double, 2>>;
 
-// What the film's red and green layers get at the corners of the guide blocks: each pixel's light
-// times its block's gain, shared between the block's corners by distance and averaged over the
-// pixels a corner has.
+// What the film's red and green layers get at the corners of the guide blocks: each pixel's light, up
+// to a hundred times white, times its block's gain, shared between the block's corners by distance and
+// averaged over the pixels a corner has.
 [[nodiscard]] HalationLight HalationGathered(
     const HalationPicture& picture, const HalationShaderConstants& film, std::span<const double> gains);
 

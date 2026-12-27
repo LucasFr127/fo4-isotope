@@ -118,11 +118,16 @@ HalationLight HalationGathered(
     std::vector<double> weights(light.size());
     for (std::size_t index = 0; index < picture.pixels.size(); ++index)
     {
-        const double scale = gains[picture.BlockOf(index)] / (picture.PipBoy(index) ? picture.exposure : 1.0);
+        const auto& pixel = picture.pixels[index];
+        // The Pip-Boy's screen is shown as it is, and its light is held as the scene would hold it.
+        const double exposure = picture.PipBoy(index) ? 1.0 : picture.exposure;
+        const double shown = std::max({pixel.red, pixel.green, pixel.blue}) * exposure;
+        const double scale = gains[picture.BlockOf(index)] * exposure / picture.exposure *
+            (shown > 100.0 ? 100.0 / shown : 1.0);
         for (const auto& [point, weight] : Shares(picture, index))
         {
-            light[point][0] += weight * scale * Seen(film.redLayer, picture.pixels[index]);
-            light[point][1] += weight * scale * Seen(film.greenLayer, picture.pixels[index]);
+            light[point][0] += weight * scale * Seen(film.redLayer, pixel);
+            light[point][1] += weight * scale * Seen(film.greenLayer, pixel);
             weights[point] += weight;
         }
     }

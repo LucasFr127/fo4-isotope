@@ -425,7 +425,7 @@ void SetStatus(Stages stages, const StatusMessage& status) noexcept
 }
 
 // The developer lock replaces the exposure the shader applies, so the fusion's guide would not
-// match. Halation's light holds no exposure but the Pip-Boy's screen's.
+// match. Halation's light holds an exposure only for the Pip-Boy's screen and past its limit.
 void PauseWhileLocked(Stages& stages) noexcept
 {
     if (!g_developerExposure.state.Active()) return;

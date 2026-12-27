@@ -148,8 +148,9 @@ float PixelsBase(uint2 texel, uint2 first, float tags[kBlockPixels])
             taggedSum += kept * value;
             taggedCount += kept;
 #if FO4HDR_HALATION
+            const float3 given = Fo4HdrHalationLimited(color, tagged ? Fo4HdrPipBoyBrightness : exposure);
             const float2 layers = counted ? (tagged ? unexposed : 1.0f) *
-                float2(dot(color, Fo4HdrHalationRedLayer), dot(color, Fo4HdrHalationGreenLayer)) : 0.0f;
+                float2(dot(given, Fo4HdrHalationRedLayer), dot(given, Fo4HdrHalationGreenLayer)) : 0.0f;
             const float2 across = (float2(dx, dy) + 0.5f) / FO4HDR_LOCAL_TONE_MAPPING_BLOCK;
             const float4 shares = float4(layers * (1.0f - across.x), layers * across.x) / kBlockPixels;
             upper += shares * (1.0f - across.y);

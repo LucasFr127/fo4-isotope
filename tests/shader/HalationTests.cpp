@@ -441,9 +441,12 @@ void VerifyHalationEdges(Device& device)
     return total;
 }
 
+// The brightest light a pixel gives, a hundred times white, as the scene holds it.
+constexpr float kBrightestGiven = 100.0F / kExposure;
+
 // A small lamp glows round it and dims by as much, so the picture keeps its light. The values are
-// apply_halation_um's red layer for an 8x8 lamp of 1, in kDistances and then inside it. The
-// brightest lamp's own pixels pass what the tone map can store, so only its glow is checked.
+// apply_halation_um's red layer for an 8x8 lamp of 1, in kDistances and then inside it. A lamp
+// brighter than a pixel may give glows like the brightest that may, so only its glow is checked.
 void VerifyHalationLamp(Device& device, float lamp)
 {
     constexpr std::array<double, 5> kExpected{0.05970186, 0.02799483, 0.007347722, 0.0008870305, 0.8617971 - 1.0};
@@ -456,12 +459,18 @@ void VerifyHalationLamp(Device& device, float lamp)
         return Exposed(rig.Film().redLayer, At(pixels, x, kTop + 3U)) -
             Exposed(rig.Film().redLayer, At(picture.pixels, x, kTop + 3U));
     };
+    const double given = std::min(lamp + 0.25F, kBrightestGiven) - 0.25F;
     // 5% of the light that comes back. One Gaussian misses most in the middle of a light this small.
-    const double tolerance = 0.05 * lamp * Share(true, 0);
+    const double tolerance = 0.05 * given * Share(true, 0);
     for (std::size_t index = 0; index < kDistances.size(); ++index)
-        FO4HDR_WARP_CHECK(
-            std::abs(added(kLeft + kSide - 1U + kDistances[index]) - lamp * kExpected[index]) <= tolerance);
-    if (lamp * kExposure > 65504.0F) return;
+    {
+        const double error = std::abs(added(kLeft + kSide - 1U + kDistances[index]) - given * kExpected[index]);
+        if (error > tolerance)
+            std::cerr << "Halation beside a lamp of " << lamp << ", " << kDistances[index] << " px: off by "
+                      << 0.05 * error / tolerance << " of the share\n";
+        FO4HDR_WARP_CHECK(error <= tolerance);
+    }
+    if (given < lamp) return;
     FO4HDR_WARP_CHECK(std::abs(added(kLeft + 3U) - lamp * kExpected.back()) <= tolerance);
     FO4HDR_WARP_CHECK(std::abs(TotalLight(rig, pixels) / TotalLight(rig, picture.pixels) - 1.0) < 1.0e-3);
 }
@@ -482,6 +491,24 @@ void VerifyHalationAtEdges(Device& device)
     }
 }
 
+// The game's glints pass a thousand times white and come and go with every frame. One gives no more glow
+// than a pixel at a hundred times white, and up to that the glow follows the light.
+void VerifyHalationGlint(Device& device)
+{
+    const auto glow = [&device](float level) {
+        Picture picture;
+        Paint(picture, {60, 60, 61, 61}, {level, 0.8F * level, 0.5F * level, 1.0F});
+        HalationRig rig(device, picture, {FilmSettings(true)});
+        const auto& film = rig.Film().redLayer;
+        const double given = Exposed(film, {level, 0.8F * level, 0.5F * level, 1.0F}) - 0.25;
+        return std::pair{Exposed(film, At(rig.Halated(), 64, 60)) - 0.25, given};
+    };
+    const auto [most, mostGiven] = glow(kBrightestGiven);
+    const auto [less, lessGiven] = glow(0.5F * kBrightestGiven);
+    FO4HDR_WARP_CHECK(std::abs(glow(20000.0F).first / most - 1.0) <= 2.0e-3);
+    FO4HDR_WARP_CHECK(less > 0.0 && std::abs(most / less * lessGiven / mostGiven - 1.0) <= 5.0e-3);
+}
+
 [[nodiscard]] double LargestDifference(
     const std::vector<Float4>& actual, const std::vector<Float4>& expected, Extent region)
 {
@@ -498,12 +525,13 @@ void VerifyHalationAtEdges(Device& device)
 }
 
 // An even area keeps its color up to the picture's edges, and under dynamic resolution up to the
-// drawn region's, whatever the game left past it. The light's FP16 stores round it a little.
+// drawn region's, whatever the game left past it, also where it is brighter than a pixel may give. The
+// light's FP16 stores round it a little.
 void VerifyHalationFlat(Device& device)
 {
-    constexpr std::array<std::pair<UINT, Float4>, 5> kFlats{{{1U, {0.9F, 0.4F, 0.2F, 1.0F}},
+    constexpr std::array<std::pair<UINT, Float4>, 6> kFlats{{{1U, {0.9F, 0.4F, 0.2F, 1.0F}},
         {3U, {0.0F, 0.0F, 1.0F, 1.0F}}, {4U, {1.0F, 0.0F, 0.0F, 1.0F}}, {6U, {0.0F, 1.0F, 0.0F, 1.0F}},
-        {8U, {1.0F, 1.0F, 0.0F, 1.0F}}}};
+        {8U, {1.0F, 1.0F, 0.0F, 1.0F}}, {4U, {400.0F, 150.0F, 90.0F, 1.0F}}}};
     for (const auto& [block, color] : kFlats)
         for (const Extent region : {Extent{kPictureWidth, kPictureHeight}, Extent{97U, 83U}})
         {
@@ -511,7 +539,8 @@ void VerifyHalationFlat(Device& device)
             Paint(picture, kWhole, {900.0F, 900.0F, 900.0F, 1.0F});
             Paint(picture, {0, 0, region[0], region[1]}, color);
             HalationRig rig(device, picture, {FilmSettings(true), {block * 640U, block}, region});
-            const double error = LargestDifference(rig.Halated(), picture.pixels, region);
+            const double brightest = std::max({color.red, color.green, color.blue});
+            const double error = LargestDifference(rig.Halated(), picture.pixels, region) / brightest;
             if (error > 5.0e-4)
                 std::cerr << "Halation changed a flat picture by " << error << " at block " << block << '\n';
             FO4HDR_WARP_CHECK(error <= 5.0e-4);
@@ -700,6 +729,7 @@ void VerifyHalation(Device& device)
     VerifyHalationEdges(device);
     for (const float lamp : {10.0F, 50000.0F}) VerifyHalationLamp(device, lamp);
     VerifyHalationAtEdges(device);
+    VerifyHalationGlint(device);
     VerifyHalationFlat(device);
     for (const float stops : {1.7F, -1.0F}) VerifyHalationLocalGain(device, stops);
     VerifyHalationPipBoy(device);

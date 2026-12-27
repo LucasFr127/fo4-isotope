@@ -17,6 +17,7 @@ struct Fo4HdrHalationPixel
     float3 scene;
     // The scene with the light controls, which the grid does not know.
     float3 lit;
+    float exposure;
     float localGain;
     // Everything the scene was multiplied by in the tone map's color, except the local gain.
     float colorExposure;
@@ -40,7 +41,9 @@ void Fo4HdrApplyHalation(inout float3 color, uint sceneWidth, Fo4HdrHalationPixe
         const float block = Fo4HdrLocalToneMappingBlockSide(sceneWidth, pointsWide - 1u);
         const float2 light = Fo4HdrHalationLight.SampleLevel(
             bilinear, (pixel.position / block + 0.5f) / float2(pointsWide, pointsHigh), 0.0f);
-        float2 returned = pixel.colorExposure * (light - Fo4HdrHalationLayers(pixel.scene * pixel.localGain));
+        const float3 own =
+            Fo4HdrHalationLimited(pixel.scene, pixel.exposure * Fo4HdrSceneExposureMultiplier) * pixel.localGain;
+        float2 returned = pixel.colorExposure * (light - Fo4HdrHalationLayers(own));
         // A lamp the light controls dim gives up only a share of what it still shows, or it would lose its red.
         [branch]
         if ((Fo4HdrSurfaceControls & kFo4HdrSurfaceLights) != 0u)
