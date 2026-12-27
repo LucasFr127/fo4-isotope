@@ -335,13 +335,13 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## Filament
 
-Dithering's noise adapts `triangleNoise` and the channel offsets of
-`Dither_TriangleNoiseRGB` from `shaders/src/inline_dithering.fs`, and Color Processing's EVILS
-adapts `luminanceScaling` from `filament/src/details/ColorGrading.cpp`, of Filament
+Dithering's noise adapts `interleavedGradientNoise` from `shaders/src/common_math.glsl`, and
+Color Processing's EVILS adapts `luminanceScaling` from
+`filament/src/details/ColorGrading.cpp`, of Filament
 (<https://github.com/google/filament>) at commits
 `57d1760b7e6ec403304fa27baccdbd26be5f12a8` and
 `95f846f183181632922ebd81d78c853d46ffa649`. Filament has no NOTICE file, and
-`inline_dithering.fs` carries no notice of its own; Filament's sources name The Android
+`common_math.glsl` carries no notice of its own; Filament's sources name The Android
 Open Source Project as their copyright holder.
 
 Copyright (C) 2020 The Android Open Source Project

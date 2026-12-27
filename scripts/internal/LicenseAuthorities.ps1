@@ -379,7 +379,7 @@ $Fo4HdrToneMapperPins = @{
             "https://github.com/Christian-Bouhon/libre-dt-lab", "Christian Bouhon", "Copyright (c) 2016 MJP",
             "lib/Lib.Academy.Tonescale.ctl")
     }
-    # Filament's triangular noise, which Dithering adapts; not a tone mapper, but checked alike.
+    # Filament's gradient noise, which Dithering uses; not a tone mapper, but checked alike.
     filamentDithering = @{
         Name = "Filament dithering"
         Identity = [ordered]@{
@@ -391,8 +391,8 @@ $Fo4HdrToneMapperPins = @{
             licenseSha256 = "02d70b593dd8e9355dd8e1ca8d13c303bee5bcaf3065b66ff6e4f534e1e6a2c1"
         }
         Files = @(
-            @{ Path = "shaders/src/inline_dithering.fs"
-                Sha256 = "508df201537e952829f7830e3e2328ea6d75dfdbcadbc8c1beae3a9ae6f49549" })
+            @{ Path = "shaders/src/common_math.glsl"
+                Sha256 = "f15caab377d3af920707f24df5647b6bcfab42b8b08a090186841c5003d8e788" })
         Notices = @("google/filament", "Copyright (C) 2020 The Android Open Source Project")
     }
     # Filament's EVILS luminance scaling, which Color Processing adapts.
@@ -437,7 +437,7 @@ $Fo4HdrSourceSpdxPins = @{
         'src/tonemap/Flim.cpp'
     )
     'Apache-2.0' = @(
-        'shaders/output/TriangleNoise.hlsli'
+        'shaders/output/GradientNoise.hlsli'
         'shaders/tonemap/ColorProcessingEvils.hlsli'
         'src/tonemap/Aces2.cpp'
         'src/tonemap/aces2/Aces2ColorAppearance.cpp'

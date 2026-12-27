@@ -19,8 +19,8 @@ float4 main(float4 position : SV_Position) : SV_Target0
     [branch] if (OrdinaryFrame())
     {
         const float3 light = Fo4HdrExpandPrimaries(Fo4HdrDecodeSharedUi(FrameSource.Load(int3(pixel, 0)).rgb));
-        return float4(Fo4HdrDitherUnorm(Fo4HdrEncodeAbsoluteLight(light * MenuWhite), 1023.0f,
-            position.xy / float2(FrameSize)), 1.0f);
+        const float3 codes = Fo4HdrEncodeAbsoluteLight(light * MenuWhite);
+        return float4(Fo4HdrDitherUnorm(codes, 1023.0f, position.xy), 1.0f);
     }
     float3 value = EvaluateFrameLayers(pixel);
     if (FrameMode == 0u)
@@ -34,7 +34,7 @@ float4 main(float4 position : SV_Position) : SV_Target0
         value = Fo4HdrEncodeAbsoluteLight(value);
         // Only the scene modes: the ramp and calibration patterns stay exact.
         if (Dithering == 1u && (FrameMode == 1u || FrameMode == 3u))
-            value = Fo4HdrDitherUnorm(value, 1023.0f, position.xy / float2(FrameSize));
+            value = Fo4HdrDitherUnorm(value, 1023.0f, position.xy);
     }
     return float4(value, 1.0f);
 }

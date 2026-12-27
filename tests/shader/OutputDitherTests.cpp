@@ -67,7 +67,8 @@ CompositionConstants SceneConstants(UINT mode, bool dithering)
 struct ChannelErrors
 {
     double meanError{};
-    double correlation{};
+    double correlation{-1.0};
+    double blockError{};
 };
 
 // Within 1/256 code of black or the top the dither adds no noise.
@@ -95,7 +96,8 @@ double CheckChannel(const Codes& off, const Codes& on, std::size_t channel, doub
     return meanError;
 }
 
-// The red and green errors of a neutral frame, which separate noises keep apart.
+// The red and green errors of a neutral frame, which oppose each other, so that most of the
+// brightness they add cancels.
 double ChannelCorrelation(const Codes& on, double exact)
 {
     double red{}, green{}, product{};
@@ -107,6 +109,19 @@ double ChannelCorrelation(const Codes& on, double exact)
         product += r * g;
     }
     return red > 0.0 && green > 0.0 ? product / std::sqrt(red * green) : 0.0;
+}
+
+// How far 8x8 blocks stray from the exact code. White noise leaves 1/16 of a code, noise whose
+// energy lies in its finest detail, where the eye is weak, far less.
+double BlockError(const Codes& on, double exact)
+{
+    constexpr std::size_t kBlock = 8, kBlocks = kSize / kBlock;
+    std::array<double, kBlocks * kBlocks> sums{};
+    for (std::size_t index = 0; index < kPixels; ++index)
+        sums[index / kSize / kBlock * kBlocks + index % kSize / kBlock] += on[index][0];
+    double square{};
+    for (const auto sum : sums) square += std::pow(sum / (kBlock * kBlock) - exact, 2.0);
+    return std::sqrt(square / sums.size());
 }
 
 ChannelErrors VerifySceneDither(const DitherFrame& frame, UINT mode, float nits, bool neutral)
@@ -126,13 +141,16 @@ ChannelErrors VerifySceneDither(const DitherFrame& frame, UINT mode, float nits,
     // correlation.
     if (!neutral || ExactEnd(exact)) return errors;
     errors.correlation = ChannelCorrelation(on, exact);
-    FO4HDR_WARP_CHECK(std::abs(errors.correlation) <= 0.25);
+    FO4HDR_WARP_CHECK(errors.correlation <= -0.3);
+    FO4HDR_WARP_CHECK(std::ranges::all_of(on, [](const auto& code) { return code[0] == code[2]; }));
+    errors.blockError = BlockError(on, exact);
+    FO4HDR_WARP_CHECK(errors.blockError <= 0.04);
     return errors;
 }
 
 void VerifyScenesDither(const DitherFrame& frame)
 {
-    // 4e-6 nits is about a quarter code over black, where the noise blends to uniform.
+    // 4e-6 nits is about a quarter code over black, where the noise is uniform.
     constexpr std::array nits{0.0F, 4e-6F, 0.0001F, 0.001F, 0.01F, 0.1F, 1.0F, 203.0F, 400.0F,
         430.0F, 1000.0F, 2000.0F, 10000.0F, -1.0F, std::numeric_limits<float>::infinity(),
         std::numeric_limits<float>::quiet_NaN()};
@@ -146,11 +164,13 @@ void VerifyScenesDither(const DitherFrame& frame)
         {
             const auto errors = VerifySceneDither(frame, mode, level, neutral);
             worst.meanError = std::max(worst.meanError, errors.meanError);
-            worst.correlation = std::max(worst.correlation, std::abs(errors.correlation));
+            worst.correlation = std::max(worst.correlation, errors.correlation);
+            worst.blockError = std::max(worst.blockError, errors.blockError);
         }
     }
     std::cout << "HDR10 output dither: worst tile-mean error " << worst.meanError
-              << " codes, worst red-green correlation " << worst.correlation << '\n';
+              << " codes, 8x8 blocks " << worst.blockError << ", weakest red-green correlation "
+              << worst.correlation << '\n';
 }
 
 // The ramp, the SDR encodes and the calibration patterns never dither.

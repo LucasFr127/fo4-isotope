@@ -12,6 +12,7 @@
 #include "FO4Isotope/TestShaders.generated.hpp"
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -123,31 +124,56 @@ void VerifyFloat11Store(const StoreFrame& frame)
                 5.0 * 0.5 * step / std::sqrt(static_cast<double>(kPixels)));
         }
     }
+    // Green takes the noise with the other sign, so near a step it never rises where red does.
+    const auto gray = 0.5F + 0.3F / 128.0F;
+    const auto rises = [](std::uint32_t texel, std::uint32_t shift) {
+        return DecodeSmallFloat((texel >> shift) & 0x7FFU, 6U) > 0.5;
+    };
+    FO4HDR_WARP_CHECK(std::ranges::none_of(
+        DrawStore(frame, {gray, gray, gray, 1.0F}, DXGI_FORMAT_R11G11B10_FLOAT, 1U),
+        [&rises](std::uint32_t texel) { return rises(texel, 0U) && rises(texel, 11U); }));
     // Zero stays zero, with no noise to lift it.
     const auto black = DrawStore(frame, {0.0F, 0.0F, 0.0F, 1.0F}, DXGI_FORMAT_R11G11B10_FLOAT, 1U);
     FO4HDR_WARP_CHECK(std::ranges::all_of(black, [](std::uint32_t texel) { return texel == 0U; }));
 }
 
-// The 8-bit store rounds to nearest, so triangular noise keeps each code within one of
-// the value and averages to it, a quarter code from either end too; black and white stay
-// exact.
+// How far the codes of one 8-bit channel average from the exact one, which each stays within a
+// code of, and black and white keep.
+double Unorm8MeanError(const std::vector<std::uint32_t>& texels, std::uint32_t shift, double exact)
+{
+    double sum{};
+    for (const auto texel : texels)
+    {
+        const auto code = static_cast<double>((texel >> shift) & 0xFFU);
+        FO4HDR_WARP_CHECK(
+            std::abs(code - exact) <= 1.0 + D3D11_FLOAT32_TO_INTEGER_TOLERANCE_IN_ULP);
+        if (exact == 0.0 || exact == 255.0) FO4HDR_WARP_CHECK(code == exact);
+        sum += code;
+    }
+    return std::abs(sum / kPixels - exact);
+}
+
+// The 8-bit store rounds to nearest, so triangular noise averages to the value, a quarter code
+// from either end too. The API lets a store round a tenth of a code off, which would hide a small
+// bias of the noise, so a float target keeps the noise for rounding it here.
 void VerifyUnorm8Store(const StoreFrame& frame)
 {
+    double worst{};
     for (const auto value : {0.0F, 0.25F / 255.0F, 0.2037F, 0.5F, 0.81F, 254.75F / 255.0F, 1.0F})
     {
-        const auto on = DrawStore(frame, {value, value, value, 1.0F}, DXGI_FORMAT_R8G8B8A8_UNORM, 2U);
+        const Float4 light{value, value, value, 1.0F};
         const auto exact = 255.0 * value;
+        const auto on = DrawStore(frame, light, DXGI_FORMAT_R8G8B8A8_UNORM, 2U);
+        for (const std::uint32_t shift : {0U, 8U, 16U})
+            FO4HDR_WARP_CHECK(Unorm8MeanError(on, shift, exact) <=
+                5.0 * std::sqrt(0.25 / kPixels) + D3D11_FLOAT32_TO_INTEGER_TOLERANCE_IN_ULP - 0.5);
         double sum{};
-        for (const auto texel : on)
-        {
-            const auto code = static_cast<double>(texel & 0xFFU);
-            FO4HDR_WARP_CHECK(std::abs(code - exact) <= 1.0 + D3D11_FLOAT32_TO_INTEGER_TOLERANCE_IN_ULP);
-            if (value == 0.0F || value == 1.0F) FO4HDR_WARP_CHECK(code == exact);
-            sum += code;
-        }
-        FO4HDR_WARP_CHECK(std::abs(sum / kPixels - exact) <=
-            5.0 * std::sqrt(0.25 / kPixels) + D3D11_FLOAT32_TO_INTEGER_TOLERANCE_IN_ULP - 0.5);
+        for (const auto texel : DrawStore(frame, light, DXGI_FORMAT_R32_FLOAT, 2U))
+            sum += std::clamp(std::round(255.0 * std::bit_cast<float>(texel)), 0.0, 255.0);
+        worst = std::max(worst, std::abs(sum / kPixels - exact));
     }
+    std::cout << "8-bit store dither: worst tile-mean error " << worst << " codes\n";
+    FO4HDR_WARP_CHECK(worst <= 0.01);
 }
 
 [[nodiscard]] Texture TargetView(ID3D11Device& gpu, DXGI_FORMAT format)
