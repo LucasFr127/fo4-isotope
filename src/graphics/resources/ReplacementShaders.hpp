@@ -60,13 +60,17 @@ struct ReplacementShaderSet
     // scene format, plain or contained for a target without negative values.
     Microsoft::WRL::ComPtr<ID3D11PixelShader> lutHosted;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> lutHostedContained;
+    // SDR's or hosted HDR's LUT with film grain, and the contained one, for a pass after which
+    // nothing averages frames.
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> lutGrain;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> lutContainedGrain;
     // Ends SDR-mode or hosted substitution for the device generation.
     bool sdrSubstitutionDisabled{};
     Microsoft::WRL::ComPtr<ID3D11Buffer> bypassConstants;
     Microsoft::WRL::ComPtr<ID3D11Buffer> operatorConstants;
     // operatorConstants for each DitherTarget after none, in its order. Without one such
     // draws stay undithered, and temporal AA leaves the shared UI encoding and film grain to the
-    // seed pass; SDR, which has no seed pass, draws without grain.
+    // seed pass; SDR and hosted HDR, which have no seed pass, draw without grain.
     std::array<Microsoft::WRL::ComPtr<ID3D11Buffer>, 3> ditheredOperatorConstants;
     Microsoft::WRL::ComPtr<ID3D11Buffer> lutProfileConstants;
     OperatorConstants lutProfileKey{};
@@ -111,8 +115,8 @@ bool PublishReplacementLut(ID3D11Device*, ID3D11DeviceContext*,
     const OperatorLutBuildResult&, const HdrSettings&) noexcept;
 // Drops the table once no mode reads it; the sampler stays for the next one.
 void ReleaseReplacementLut() noexcept;
-// Moves Film Grain to the current film frame and publishes it for temporal AA. A changed source
-// rebuilds its sheet here, about 10 ms on the CPU.
+// Moves Film Grain to the current film frame and publishes it for the programs that add it. A
+// changed source rebuilds its sheet here, about 10 ms on the CPU.
 void CommitFilmGrainAtEndPresent(ID3D11Device*, ID3D11DeviceContext*) noexcept;
 // The store a replacement's color target rounds to while Dithering is on; TAA writes its
 // color to the second target.
@@ -121,8 +125,11 @@ void CommitFilmGrainAtEndPresent(ID3D11Device*, ID3D11DeviceContext*) noexcept;
 [[nodiscard]] ID3D11Buffer* OperatorConstantsFor(const DrawObservation&) noexcept;
 // Their copy for temporal AA that stores the shared UI encoding; may be null.
 [[nodiscard]] ID3D11Buffer* TemporalStoreConstants() noexcept;
-// SDR temporal AA's: the copy for its store, or for one without a dither the copy above, which
-// SDR stores exactly and which, unlike operatorConstants, holds film grain's place.
-[[nodiscard]] ID3D11Buffer* SdrTemporalConstants(const DrawObservation&) noexcept;
+// For SDR's temporal AA and a LUT pass with film grain: the copy for the store, or for one without
+// a dither the copy above, which both store exactly and which, unlike operatorConstants, holds the
+// grain's place.
+[[nodiscard]] ID3D11Buffer* FilmGrainConstantsFor(const DrawObservation&) noexcept;
+// Whether the draw binds a LUT pass with film grain.
+[[nodiscard]] bool LutDrawsGrain(const DrawObservation&) noexcept;
 
 } // namespace fo4hdr

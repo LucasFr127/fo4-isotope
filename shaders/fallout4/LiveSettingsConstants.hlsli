@@ -162,8 +162,8 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float4 Fo4HdrSplitToneFades;
 
     // c220: where the film grain's tile starts in this film frame, and the grain's scale. Only
-    // the copies with a dither target set them. Then what the tone maps read the
-    // game's surface textures for, one bit each (SurfaceControls in
+    // the copies with a dither target and the LUT pass's per-draw constants set them. Then what
+    // the tone maps read the game's surface textures for, one bit each (SurfaceControls in
     // src/graphics/OperatorConstants.hpp); 0 for nothing.
     uint2 Fo4HdrFilmGrainOffset;
     float Fo4HdrFilmGrainScale;

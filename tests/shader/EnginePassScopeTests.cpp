@@ -15,6 +15,7 @@
 #include "ShaderRegistry.hpp"
 #include "SharedSdrFrame.hpp"
 #include "FO4Isotope/graphics/HdrRenderer.hpp"
+#include "FO4Isotope/output/NativeLutObservation.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
 
 #include <array>
@@ -344,6 +345,8 @@ void CheckSdrReplacement(Device& device)
         device.context->PSGetShader(&shader, nullptr, nullptr);
         return shader;
     };
+    const auto sheet = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
+        D3D11_BIND_SHADER_RESOURCE);
     {
         const StockPassSet set(device, {Pass::taa2, Pass::taa});
         const auto& game = set.stock;
@@ -355,8 +358,6 @@ void CheckSdrReplacement(Device& device)
             FO4HDR_WARP_CHECK(bound(scope, set.foreign) == set.foreign);
             FO4HDR_WARP_CHECK(fixture.record->currentPassForeign && fixture.record->currentPass == pass);
         }
-        const auto sheet = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_SHADER_RESOURCE);
         g_filmGrain.sheet = sheet.srv;
         FO4HDR_WARP_CHECK(bound(Scope::temporalAa, set.foreign) == g_replacements.temporalAa2Grain);
         g_filmGrain.sheet.Reset();
@@ -366,6 +367,16 @@ void CheckSdrReplacement(Device& device)
     {
         const StockPassSet set(device, kUpdatedSet);
         FO4HDR_WARP_CHECK(bound(Scope::lut, set.foreign) == set.foreign);
+        {
+            SetNativeLutObserverStatus(NativeLutObserverStatus::ready);
+            NativeLutObservation settled{};
+            settled.pictureSettled = true;
+            const NativeLutScope observed(settled);
+            g_filmGrain.sheet = sheet.srv;
+            FO4HDR_WARP_CHECK(bound(Scope::lut, set.foreign) == g_replacements.lutGrain);
+            g_filmGrain.sheet.Reset();
+            SetNativeLutObserverStatus(NativeLutObserverStatus::unavailable);
+        }
         g_activeSettings.exposureEv = 0.5;
         FO4HDR_WARP_CHECK(bound(Scope::lut, set.foreign) == g_replacements.lutSdr);
         g_activeSettings.exposureEv = 0.0;

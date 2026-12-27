@@ -39,8 +39,8 @@ struct FilmGrainRequest
 
 extern FilmGrainResources g_filmGrain;
 
-// The pixel slot of the sheet in temporal AA's grain programs. The tone maps read the developer
-// exposure there.
+// The pixel slot of the sheet in temporal AA's and the LUT pass's grain programs. The tone maps
+// read the developer exposure there.
 inline constexpr unsigned kFilmGrainSlot = 17;
 
 // Builds the sheet when its source changes, on the calling thread, and moves the grain to the

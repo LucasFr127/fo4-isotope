@@ -52,6 +52,9 @@ struct NativeLutObservation
     std::uint64_t serial{};
     std::uint64_t generation{};
     std::uint64_t imageSpaceRevision{};
+    // Nothing after this LUT pass averages frames: neither the engine's temporal AA nor an upscaler that
+    // still has to run.
+    bool pictureSettled{};
 };
 
 void SetNativeLutObserverStatus(NativeLutObserverStatus status) noexcept;

@@ -13,6 +13,7 @@
 #include "ReplacementShaders.hpp"
 #include "ComputeImage.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
+#include "FO4Isotope/output/NativeLutObservation.hpp"
 #include "FilmGrainResources.hpp"
 #include "PresentationResources.hpp"
 #include "../DisplayDiscovery.hpp"
@@ -73,6 +74,7 @@ constexpr ReplacementProgram kSdrReplacementPrograms[]{
     {RenoDxShaderPass::toneMapNewA, generated::kToneMapNewASdr, &ReplacementShaderSet::toneMapNewASdr},
     {RenoDxShaderPass::toneMapNewB, generated::kToneMapNewBSdr, &ReplacementShaderSet::toneMapNewBSdr},
     {RenoDxShaderPass::lut, generated::kCreativeGradeLutSdr, &ReplacementShaderSet::lutSdr},
+    {RenoDxShaderPass::lut, generated::kCreativeGradeLutSdrGrain, &ReplacementShaderSet::lutGrain},
     {RenoDxShaderPass::taa, generated::kTemporalAaSdr, &ReplacementShaderSet::temporalAa},
     {RenoDxShaderPass::taa2, generated::kTemporalAa2Sdr, &ReplacementShaderSet::temporalAa2},
     {RenoDxShaderPass::taa2, generated::kTemporalAa2SdrGrain, &ReplacementShaderSet::temporalAa2Grain},
@@ -101,6 +103,9 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
     {RenoDxShaderPass::lut, generated::kCreativeGradeLutHosted, &ReplacementShaderSet::lutHosted},
     {RenoDxShaderPass::lut, generated::kCreativeGradeLutHostedContained,
         &ReplacementShaderSet::lutHostedContained},
+    {RenoDxShaderPass::lut, generated::kCreativeGradeLutHostedGrain, &ReplacementShaderSet::lutGrain},
+    {RenoDxShaderPass::lut, generated::kCreativeGradeLutHostedContainedGrain,
+        &ReplacementShaderSet::lutContainedGrain},
     {RenoDxShaderPass::gameDof, generated::kGameDepthOfField, &ReplacementShaderSet::gameDepthOfField},
     {RenoDxShaderPass::skyDome, generated::kSkyDome, &ReplacementShaderSet::skyDome},
     {RenoDxShaderPass::skyDomeTextured, generated::kSkyDomeTextured, &ReplacementShaderSet::skyDomeTextured},
@@ -149,10 +154,17 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
 }
 
 // Loading screens and the main menu have no grain, as in HDR, whose whole path waits for gameplay.
-[[nodiscard]] bool SdrGrainReady() noexcept
+[[nodiscard]] bool GrainReady() noexcept
 {
     return g_filmGrain.sheet && TemporalStoreConstants() != nullptr &&
         g_gameplayReadyApplied.load(std::memory_order_acquire);
+}
+
+// Behind an upscaler that ran before the tone map, and without anti-aliasing, the LUT pass is the last of
+// ours. An upscaler that still has to run would average the grain away, and detail of the scene with it.
+[[nodiscard]] bool LutAddsGrain(RenoDxShaderPass pass) noexcept
+{
+    return pass == RenoDxShaderPass::lut && GrainReady() && CurrentNativeLutObservation().pictureSettled;
 }
 
 // Temporal AA usually writes the back buffer, or the LUT pass where an upscaler or a setting leaves
@@ -175,7 +187,7 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
     case RenoDxShaderPass::gameDof:
     case RenoDxShaderPass::bloomBright: return OptionalPassNeutral(pass);
     case RenoDxShaderPass::taa: return true;
-    case RenoDxShaderPass::taa2: return !SdrGrainReady();
+    case RenoDxShaderPass::taa2: return !GrainReady();
     default: return SdrSceneControlsNeutral(g_activeSettings);
     }
 }
@@ -194,8 +206,9 @@ bool KeepsForeignShader(RenoDxShaderPass pass) noexcept
     if (!SdrReplacementsReady()) return nullptr;
     const auto program = std::ranges::find(kSdrReplacementPrograms, pass, &ReplacementProgram::pass);
     if (program == std::end(kSdrReplacementPrograms)) return nullptr;
+    if (LutAddsGrain(pass)) return g_replacements.lutGrain.Get();
     if (SdrPassNeutral(pass) && !SdrPassDithers(pass)) return nullptr;
-    if (pass == RenoDxShaderPass::taa2 && SdrGrainReady())
+    if (pass == RenoDxShaderPass::taa2 && GrainReady())
         return g_replacements.temporalAa2Grain.Get();
     return (g_replacements.*program->destination).Get();
 }
@@ -216,6 +229,7 @@ bool KeepsForeignShader(RenoDxShaderPass pass) noexcept
     if (!HostedReplacementsReady() || OptionalPassNeutral(pass)) return nullptr;
     const auto program = std::ranges::find(kHostedReplacementPrograms, pass, &ReplacementProgram::pass);
     if (program == std::end(kHostedReplacementPrograms)) return nullptr;
+    if (LutAddsGrain(pass)) return g_replacements.lutGrain.Get();
     return (g_replacements.*program->destination).Get();
 }
 
@@ -569,12 +583,11 @@ void ResetColorLanes(OperatorConstants& constants) noexcept
         PublishReplacementSet(device, candidate);
 }
 
-// Hosted HDR has no request: temporal AA and the UI seed, which add the grain, are the host's.
 [[nodiscard]] FilmGrainRequest DesiredFilmGrain() noexcept
 {
     const auto& settings = g_activeSettings;
     const bool sdr = g_sdrModeActive.load(std::memory_order_acquire);
-    const bool ours = sdr || g_configuration.productionRequested;
+    const bool ours = sdr || HdrOperatorActive();
     if (!settings.filmGrain || !ours) return {};
     LARGE_INTEGER counter{}, frequency{};
     QueryPerformanceCounter(&counter);
@@ -680,12 +693,19 @@ ID3D11Buffer* TemporalStoreConstants() noexcept
     return DitheredCopy(g_replacements, DitherTarget::sharedUi).Get();
 }
 
-ID3D11Buffer* SdrTemporalConstants(const DrawObservation& record) noexcept
+ID3D11Buffer* FilmGrainConstantsFor(const DrawObservation& record) noexcept
 {
     auto* constants = OperatorConstantsFor(record);
     auto* exact = TemporalStoreConstants();
     const bool undithered = constants == g_replacements.operatorConstants.Get();
     return undithered && exact != nullptr ? exact : constants;
+}
+
+bool LutDrawsGrain(const DrawObservation& record) noexcept
+{
+    const auto* program = record.expectedBoundShader;
+    return program != nullptr &&
+        (program == g_replacements.lutGrain.Get() || program == g_replacements.lutContainedGrain.Get());
 }
 
 } // namespace fo4hdr

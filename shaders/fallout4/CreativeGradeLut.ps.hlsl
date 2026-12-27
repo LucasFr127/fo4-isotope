@@ -15,7 +15,8 @@
 // publishes absolute linear BT.2020 and uses UI-white-relative BT.2020
 // transport so later native backbuffer UI may retain its own
 // paper white while temporal history keeps fixed scene units. The stored color is
-// dithered for its target's precision.
+// dithered for its target's precision. FO4HDR_FILM_GRAIN builds of the hosted entry
+// points add film grain to it first.
 // See THIRD_PARTY_NOTICES.md.
 // Direct Academy ACES 2.0 remains an internal component of the adapted ACES 2.0
 // source response and is not a selectable operator.
@@ -27,6 +28,11 @@
 #include "PerHue.hlsli"
 #include "ImageControls.hlsli"
 #include "GradeTransfer.hlsli"
+#ifdef FO4HDR_FILM_GRAIN
+#include "FilmGrain.hlsli"
+
+Texture2D<float4> Fo4HdrFilmGrainSheet : register(t17);
+#endif
 
 Texture2D<float4> SceneTexture : register(t0);
 Texture3D<float4> Lut0 : register(t3);
@@ -130,23 +136,31 @@ void main(
 
 // Hosted presentation: the transport white is the host's paper white, and the
 // result leaves in the host's scene format. Every later pass is the host's.
+float4 Fo4HdrHostedOutput(float2 position, float2 texcoord, bool contained)
+{
+    float4 scene = Fo4HdrGradeAndMapScene(SceneTexture.Sample(SceneSampler, texcoord));
+#ifdef FO4HDR_FILM_GRAIN
+    scene.rgb = Fo4HdrGrainLight(Fo4HdrFilmGrainSheet, scene.rgb,
+        Fo4HdrDisplayPeakNits / Fo4HdrUiTransportWhiteNits, uint2(position),
+        Fo4HdrFilmGrainOffset, Fo4HdrFilmGrainScale);
+#endif
+    return float4(Fo4HdrDitherStore(Fo4HdrEncodeHostedScene(scene.rgb, contained), position,
+        Fo4HdrDitherTarget), scene.a);
+}
+
 void mainHosted(
     float4 position : SV_POSITION0,
     float2 texcoord : TEXCOORD0,
     out float4 output : SV_Target0)
 {
-    const float4 scene = Fo4HdrGradeAndMapScene(SceneTexture.Sample(SceneSampler, texcoord));
-    output = float4(Fo4HdrDitherStore(Fo4HdrEncodeHostedScene(scene.rgb, false), position.xy,
-        Fo4HdrDitherTarget), scene.a);
+    output = Fo4HdrHostedOutput(position.xy, texcoord, false);
 }
 
-// The same for a target that stores no negative values.
+// For a target that stores no negative values.
 void mainHostedContained(
     float4 position : SV_POSITION0,
     float2 texcoord : TEXCOORD0,
     out float4 output : SV_Target0)
 {
-    const float4 scene = Fo4HdrGradeAndMapScene(SceneTexture.Sample(SceneSampler, texcoord));
-    output = float4(Fo4HdrDitherStore(Fo4HdrEncodeHostedScene(scene.rgb, true), position.xy,
-        Fo4HdrDitherTarget), scene.a);
+    output = Fo4HdrHostedOutput(position.xy, texcoord, true);
 }

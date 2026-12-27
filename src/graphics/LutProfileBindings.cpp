@@ -2,6 +2,7 @@
 // Copyright (c) 2025 Carlos Lopez Jr.
 #include "LutProfileBindings.hpp"
 #include "passes/AffineGradePass.hpp"
+#include "resources/FilmGrainResources.hpp"
 #include "resources/ReplacementShaders.hpp"
 #include "RendererLifetime.hpp"
 #include "LiveSettings.hpp"
@@ -50,11 +51,14 @@ struct LutProfileDraw
     LutDrawCheck check{};
 };
 
-// Each per-draw profile starts from the published key, with the draw's dither target.
+// Each per-draw profile starts from the published key, with the draw's dither target and the film
+// grain's place.
 [[nodiscard]] OperatorConstants LutDrawKey() noexcept
 {
     auto key = g_replacements.configurationKey;
     key.ditherTarget = static_cast<std::uint32_t>(g_lutDrawDitherTarget);
+    key.filmGrainOffset = g_filmGrain.offset;
+    key.filmGrainScale = g_filmGrain.scale;
     return key;
 }
 }

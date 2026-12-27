@@ -910,6 +910,12 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
     if (restoredProducer) ObserveRestoredSdrProducer(context, record);
 }
 
+// SDR's temporal AA takes the grain's constants and sheet with film grain or without, the LUT pass only with it.
+[[nodiscard]] bool TakesFilmGrain(const DrawObservation& record) noexcept
+{
+    return ClassifyProductionDraw(record.currentPass).temporal || LutDrawsGrain(record);
+}
+
 // An SDR replacement reads only b13 and writes its original's domain,
 // so a draw that cannot bind it draws the original shader instead.
 [[nodiscard]] bool DrawSdrReplacement(ID3D11DeviceContext* context, DrawObservation& record,
@@ -918,7 +924,8 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
     if (!record.currentReplacementActive || !g_sdrModeActive.load(std::memory_order_acquire))
         return false;
     const auto kind = ClassifyProductionDraw(record.currentPass);
-    auto* constants = kind.temporal ? SdrTemporalConstants(record) : OperatorConstantsFor(record);
+    const bool grain = TakesFilmGrain(record);
+    auto* constants = grain ? FilmGrainConstantsFor(record) : OperatorConstantsFor(record);
     if (kind.lut) constants = PrepareLutProfileDraw(context, record, constants);
     // A selected operator's SDR table replaces the curve in the tone-map passes.
     const bool bindOperatorLut = kind.toneMap && RequiresOperatorLut(g_replacements.configurationKey.mode);
@@ -930,7 +937,7 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
         .samplerSlot = kProductionOperatorSamplerSlot,
         .sampler = g_replacements.operatorLutSampler.Get(), .bindShaderResource = bindOperatorLut,
         .extraShaderResourceSlot = kFilmGrainSlot,
-        .extraShaderResource = kind.temporal ? g_filmGrain.sheet.Get() : nullptr,
+        .extraShaderResource = grain ? g_filmGrain.sheet.Get() : nullptr,
         .rejectExtraShaderResourceCollision = false});
     if (replaced)
     {
@@ -954,7 +961,8 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
     HostedDrawAction action) noexcept
 {
     if (action != HostedDrawAction::replaceContained) return true;
-    auto* contained = g_replacements.lutHostedContained.Get();
+    auto* contained = LutDrawsGrain(record) ? g_replacements.lutContainedGrain.Get() :
+        g_replacements.lutHostedContained.Get();
     if (contained == nullptr) return false;
     BindOriginalPixelShader(context, contained);
     ComPtr<ID3D11PixelShader> actual;
@@ -963,13 +971,15 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
     return actual.Get() == contained;
 }
 
-// Hosted HDR binds the operator constants on both passes and the operator table on the LUT.
+// Hosted HDR binds the operator constants on both passes, and on the LUT the operator table and the film
+// grain's sheet.
 [[nodiscard]] bool BindHostedDraw(ID3D11DeviceContext* context, DrawObservation& record,
     HostedDrawAction action, ScopedD3D11PixelBindings& bindings) noexcept
 {
     if (!SelectHostedProgram(context, record, action)) return false;
     const bool lutPass = record.currentPass == RenoDxShaderPass::lut;
-    auto* constants = OperatorConstantsFor(record);
+    const bool grain = LutDrawsGrain(record);
+    auto* constants = grain ? FilmGrainConstantsFor(record) : OperatorConstantsFor(record);
     if (lutPass) constants = PrepareLutProfileDraw(context, record, constants);
     const bool bindOperatorLut = lutPass && RequiresOperatorLut(g_replacements.configurationKey.mode);
     return bindings.Bind(context, g_rendererDevice.activeContext1.Get(),
@@ -977,7 +987,10 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
         .shaderResourceSlot = kProductionOperatorLutSlot,
         .shaderResource = g_replacements.operatorLutSrv.Get(),
         .samplerSlot = kProductionOperatorSamplerSlot,
-        .sampler = g_replacements.operatorLutSampler.Get(), .bindShaderResource = bindOperatorLut});
+        .sampler = g_replacements.operatorLutSampler.Get(), .bindShaderResource = bindOperatorLut,
+        .extraShaderResourceSlot = kFilmGrainSlot,
+        .extraShaderResource = grain ? g_filmGrain.sheet.Get() : nullptr,
+        .rejectExtraShaderResourceCollision = false});
 }
 
 // A hosted replacement writes the host's scene format. The LUT waits for the

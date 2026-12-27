@@ -2,10 +2,12 @@
 
 #include "ShaderTestSuite.hpp"
 #include "d3d11/PresentationContextFixture.hpp"
+#include "HostedPresentation.hpp"
 #include "resources/FilmGrainResources.hpp"
 #include "resources/SharedUiComposition.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
+#include "FO4Isotope/output/NativeLutObservation.hpp"
 #include "FO4Isotope/ui/SettingsMenu.hpp"
 
 #include <d3d11_1.h>
@@ -168,31 +170,38 @@ struct TemporalPicture
     return {ramp * texture(0), ramp * texture(1), ramp * texture(2)};
 }
 
+[[nodiscard]] Texture Picture(ID3D11Device& gpu, const std::vector<Pixel>& pixels)
+{
+    const D3D11_SUBRESOURCE_DATA data{pixels.data(), kPictureWidth * sizeof(Pixel), 0};
+    return CreateSizedTexture(
+        gpu, {kPictureWidth, kPictureHeight, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &data});
+}
+
+// The scene as light, which is `light` at display code 1, or as its codes.
+[[nodiscard]] Texture ScenePicture(ID3D11Device& gpu, double light, bool codes)
+{
+    std::vector<Pixel> scene(kPicturePixels);
+    for (std::size_t pixel = 0; pixel < scene.size(); ++pixel)
+    {
+        const auto source = SceneCodes(pixel);
+        for (std::size_t channel = 0; channel < 3; ++channel)
+            scene[pixel][channel] = static_cast<float>(
+                codes ? source[channel] : std::pow(source[channel], 2.2) * light);
+    }
+    return Picture(gpu, scene);
+}
+
 // Temporal AA over FP32 images, whose stores do not round the codes the grain is compared at.
 class TemporalDraws
 {
 public:
-    // `light` is the scene's light at display code 1.
     TemporalDraws(Device& device, ID3D11ShaderResourceView* sheet, double light, bool codes) :
         device_(device), sheet_(sheet)
     {
         auto& gpu = *device.device.Get();
-        std::vector<Pixel> scene(kPicturePixels);
-        for (std::size_t pixel = 0; pixel < scene.size(); ++pixel)
-        {
-            const auto source = SceneCodes(pixel);
-            for (std::size_t channel = 0; channel < 3; ++channel)
-                scene[pixel][channel] = static_cast<float>(
-                    codes ? source[channel] : std::pow(source[channel], 2.2) * light);
-        }
-        const auto texture = [&gpu](const std::vector<Pixel>& pixels) {
-            const D3D11_SUBRESOURCE_DATA data{pixels.data(), kPictureWidth * sizeof(Pixel), 0};
-            return CreateSizedTexture(gpu, {kPictureWidth, kPictureHeight, DXGI_FORMAT_R32G32B32A32_FLOAT,
-                D3D11_BIND_SHADER_RESOURCE, &data});
-        };
-        scene_ = texture(scene);
-        still_ = texture(std::vector<Pixel>(kPicturePixels));
-        depth_ = texture(std::vector<Pixel>(kPicturePixels, Pixel{0.5F, 0.0F, 0.0F, 1.0F}));
+        scene_ = ScenePicture(gpu, light, codes);
+        still_ = Picture(gpu, std::vector<Pixel>(kPicturePixels));
+        depth_ = Picture(gpu, std::vector<Pixel>(kPicturePixels, Pixel{0.5F, 0.0F, 0.0F, 1.0F}));
         color_ = CreateSizedTexture(gpu,
             {kPictureWidth, kPictureHeight, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_RENDER_TARGET});
         history_ = CreateSizedTexture(gpu,
@@ -239,6 +248,54 @@ private:
     ComPtr<ID3D11VertexShader> vertex_;
 };
 
+// The LUT pass over the same scene's light, with a look that changes nothing.
+class LutDraws
+{
+public:
+    LutDraws(Device& device, ID3D11ShaderResourceView* sheet, double light) : device_(device), sheet_(sheet)
+    {
+        auto& gpu = *device.device.Get();
+        scene_ = ScenePicture(gpu, light, false);
+        color_ = CreateSizedTexture(gpu,
+            {kPictureWidth, kPictureHeight, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_RENDER_TARGET});
+        look_ = CreateIdentityLut(gpu);
+        LutConstants weights{};
+        weights.values[1].red = 1.0F;
+        weights_ = CreateConstantBuffer(gpu, weights);
+        sampler_ = CreateClampLinearSampler(gpu);
+        vertex_ = CreateVertexShader(gpu, generated::test::kFullscreenVs);
+    }
+
+    template <std::size_t Size>
+    [[nodiscard]] std::vector<Pixel> Draw(
+        const std::array<std::byte, Size>& program, const ToneMapConstants& settings)
+    {
+        auto& gpu = *device_.device.Get();
+        auto& context = *device_.context.Get();
+        const auto shader = CreatePixelShader(gpu, program);
+        const auto constants = CreateConstantBuffer(gpu, settings);
+        const std::array<ID3D11ShaderResourceView*, 7> inputs{scene_.srv.Get(), nullptr, nullptr,
+            look_.srv.Get(), look_.srv.Get(), look_.srv.Get(), look_.srv.Get()};
+        std::array<ID3D11SamplerState*, inputs.size()> samplers{};
+        samplers.fill(sampler_.Get());
+        context.PSSetShaderResources(kFilmGrainSlot, 1, &sheet_);
+        DrawFullscreen(context, {vertex_.Get(), shader.Get(), weights_.Get(), constants.Get(), inputs.data(),
+            static_cast<UINT>(inputs.size()), samplers.data(), static_cast<UINT>(samplers.size()),
+            color_.rtv.GetAddressOf(), 1, kPictureWidth, kPictureHeight});
+        context.ClearState();
+        return ReadTexturePixels<Pixel>(device_, color_);
+    }
+
+private:
+    Device& device_;
+    ID3D11ShaderResourceView* sheet_;
+    Texture scene_, color_;
+    Texture3D look_;
+    ComPtr<ID3D11Buffer> weights_;
+    ComPtr<ID3D11SamplerState> sampler_;
+    ComPtr<ID3D11VertexShader> vertex_;
+};
+
 [[nodiscard]] ToneMapConstants TemporalSettings(DitherTarget target, float peakNits = kPeakNits)
 {
     ToneMapConstants settings{.productionMode = 3U, .displayPeakNits = peakNits,
@@ -250,10 +307,10 @@ private:
     return settings;
 }
 
-[[nodiscard]] std::vector<Codes> CodesOf(const TemporalPicture& picture, const auto& convert)
+[[nodiscard]] std::vector<Codes> CodesOf(const std::vector<Pixel>& picture, const auto& convert)
 {
-    std::vector<Codes> codes(picture.color.size());
-    std::ranges::transform(picture.color, codes.begin(), convert);
+    std::vector<Codes> codes(picture.size());
+    std::ranges::transform(picture, codes.begin(), convert);
     return codes;
 }
 
@@ -265,6 +322,8 @@ private:
     };
     return {code(light.red), code(light.green), code(light.blue)};
 }
+
+[[nodiscard]] Codes DisplayCodesOfLight(const Pixel& light) { return DisplayCodes({light[0], light[1], light[2]}); }
 
 // The presented image stores the UI's encoding: signed gamma 2.2 of BT.709 light.
 [[nodiscard]] Codes DisplayCodesOfUi(const Pixel& stored)
@@ -291,9 +350,8 @@ void CheckHdrProgram(Device& device, const TestSheet& sheet)
     const auto encoded = draws.Draw(plain.Get(), settings);
     const auto grained = draws.Draw(grain.Get(), settings);
     FO4HDR_WARP_CHECK(grained.history == encoded.history);
-    CheckGrain(sheet, {"HDR temporal AA", 2.0e-4}, CodesOf(linear, [](const Pixel& pixel) {
-        return DisplayCodes({pixel[0], pixel[1], pixel[2]});
-    }), CodesOf(grained, DisplayCodesOfUi));
+    CheckGrain(sheet, {"HDR temporal AA", 2.0e-4}, CodesOf(linear.color, DisplayCodesOfLight),
+        CodesOf(grained.color, DisplayCodesOfUi));
     settings.filmGrainScale = 0.0F;
     FO4HDR_WARP_CHECK(draws.Draw(grain.Get(), settings) == encoded);
 }
@@ -308,7 +366,7 @@ void CheckGameCodes(Device& device, std::string_view name, const ComPtr<ID3D11Pi
     TemporalDraws light(device, nullptr, 1.0, false);
     const auto reference =
         light.Draw(hdr.Get(), TemporalSettings(DitherTarget::none, kReferenceWhiteNits));
-    const auto expected = CodesOf(reference, [](const Pixel& pixel) {
+    const auto expected = CodesOf(reference.color, [](const Pixel& pixel) {
         const auto code = [](float value) { return std::pow(std::max(double{value}, 0.0), 1.0 / 2.2); };
         return Codes{code(pixel[0]), code(pixel[1]), code(pixel[2])};
     });
@@ -330,11 +388,11 @@ void CheckSdrProgram(Device& device, const TestSheet& sheet)
     const auto grained = codes.Draw(sdr.Get(), settings);
     settings.filmGrainScale = 0.0F;
     const auto clean = codes.Draw(sdr.Get(), settings);
-    const auto actual = CodesOf(clean, StoredCodes);
+    const auto actual = CodesOf(clean.color, StoredCodes);
     CheckGameCodes(device, "SDR temporal AA without grain",
         CreatePixelShader(gpu, generated::kTemporalAa2), actual);
     FO4HDR_WARP_CHECK(grained.history == clean.history);
-    CheckGrain(sheet, {"SDR temporal AA", 1.0e-5}, actual, CodesOf(grained, StoredCodes));
+    CheckGrain(sheet, {"SDR temporal AA", 1.0e-5}, actual, CodesOf(grained.color, StoredCodes));
     settings.displayPeakNits = kReferenceWhiteNits;
     settings.thinLineThreshold = 0.02F;
     FO4HDR_WARP_CHECK(codes.Draw(sdr.Get(), settings) == clean);
@@ -393,15 +451,45 @@ void CheckSdrDithers(Device& device, const TestSheet& sheet)
     const auto exact = codes.Draw(temporal.Get(), TemporalSettings(DitherTarget::none));
     const auto exact2 = codes.Draw(temporal2.Get(), TemporalSettings(DitherTarget::none));
     CheckGameCodes(device, "SDR temporal AA, power armor",
-        CreatePixelShader(gpu, generated::kTemporalAa), CodesOf(exact, StoredCodes));
+        CreatePixelShader(gpu, generated::kTemporalAa), CodesOf(exact.color, StoredCodes));
     CheckGameCodes(device, "SDR temporal AA", CreatePixelShader(gpu, generated::kTemporalAa2),
-        CodesOf(exact2, StoredCodes));
+        CodesOf(exact2.color, StoredCodes));
     const auto shared = TemporalSettings(DitherTarget::sharedUi);
     FO4HDR_WARP_CHECK(codes.Draw(temporal2.Get(), shared) == exact2);
     CheckSdrDither(codes, temporal.Get(), exact);
     CheckSdrDither(codes, temporal2.Get(), exact2);
     const auto grained = codes.Draw(grain.Get(), TemporalSettings(DitherTarget::none));
     CheckSdrDither(codes, grain.Get(), grained);
+}
+
+// The LUT pass adds the same grain once to what it stores without it: SDR's to the game's codes, and
+// hosted HDR's to the light, before that takes the host's format.
+void CheckLutPrograms(Device& device, const TestSheet& sheet)
+{
+    // Without an operator the light passes as it is.
+    auto settings = TemporalSettings(DitherTarget::none);
+    settings.productionMode = 0U;
+    LutDraws codes(device, sheet.srv.Get(), 1.0);
+    const auto sdr = codes.Draw(generated::kCreativeGradeLutSdr, settings);
+    CheckGrain(sheet, {"SDR LUT", 1.0e-5}, CodesOf(sdr, StoredCodes),
+        CodesOf(codes.Draw(generated::kCreativeGradeLutSdrGrain, settings), StoredCodes));
+    LutDraws light(device, sheet.srv.Get(), kPeakNits / kReferenceWhiteNits);
+    const auto hosted = light.Draw(generated::kCreativeGradeLutHostedGrain, settings);
+    CheckGrain(sheet, {"hosted LUT", 2.0e-4},
+        CodesOf(light.Draw(generated::kCreativeGradeLut, settings), DisplayCodesOfLight),
+        CodesOf(hosted, DisplayCodesOfUi));
+    // The contained program changes only the pixels whose grain leaves BT.709.
+    const auto contained = light.Draw(generated::kCreativeGradeLutHostedContainedGrain, settings);
+    std::size_t outside{}, wrong{};
+    for (std::size_t pixel = 0; pixel < hosted.size(); ++pixel)
+    {
+        const auto& stored = contained[pixel];
+        const bool leaves = std::ranges::min(hosted[pixel]) < 0.0F;
+        outside += leaves ? 1U : 0U;
+        wrong += leaves ? std::ranges::min(stored) < 0.0F : stored != hosted[pixel];
+    }
+    std::cout << "contained hosted LUT film grain: " << outside << " pixels outside BT.709, " << wrong << " wrong\n";
+    FO4HDR_WARP_CHECK(outside > 0U && outside < hosted.size() / 2U && wrong == 0U);
 }
 
 // The UI seed adds the same grain to a scene that temporal AA stored without it, in place and
@@ -539,44 +627,26 @@ void CheckFailedUpload(Device& device)
     ResetFilmGrainResources();
 }
 
-// SDR mode with the settings that leave every shader to the game.
-struct SdrTemporalFixture : SharedPresentationContextFixture
+struct FrameFixture : SharedPresentationContextFixture
 {
-    SdrTemporalFixture(Device& source, bool dithering) : SharedPresentationContextFixture(source)
+    explicit FrameFixture(Device& source) : SharedPresentationContextFixture(source)
     {
-        BindHud();
-        PluginConfiguration configuration{};
-        configuration.sdrSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-        configuration.sdrSettings.localToneMapping.enabled = false;
-        configuration.interfaceSettings.dithering = dithering;
-        InitializeLiveSettings(configuration);
-        SetSdrModeActive(true);
-        FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
+        SetNativeLutObserverStatus(NativeLutObserverStatus::ready);
     }
-    ~SdrTemporalFixture()
+    ~FrameFixture()
     {
+        SetNativeLutObserverStatus(NativeLutObserverStatus::unavailable);
         ResetFilmGrainResources();
-        SetSdrModeActive(false);
         ResetShaderRegistry();
         g_activeDithering = true;
     }
-    SdrTemporalFixture(const SdrTemporalFixture&) = delete;
-    SdrTemporalFixture& operator=(const SdrTemporalFixture&) = delete;
+    FrameFixture(const FrameFixture&) = delete;
+    FrameFixture& operator=(const FrameFixture&) = delete;
 
     void EndPresent() { CommitFilmGrainAtEndPresent(device.device.Get(), device.context.Get()); }
 
-    // Flips the menu's Dithering switch as end Present commits it.
-    void CommitDithering(bool on)
-    {
-        HdrInterfaceSettings draft{};
-        draft.dithering = on;
-        InitializeSettingsMenu({HdrSettings{}, g_activeSettings}, draft, false);
-        SelectSettingsMenuProfile(true);
-        CommitUiDraft(device.device.Get(), device.context.Get());
-    }
-
-    // Whether the game's temporal AA gives way to this program of ours when the game binds it, or
-    // stays when that is null.
+    // Whether the game's shader for the pass gives way to this program of ours when the game binds
+    // it, or stays when that is null.
     bool Draws(const ComPtr<ID3D11PixelShader>& ours,
         RenoDxShaderPass pass = RenoDxShaderPass::taa2)
     {
@@ -587,6 +657,52 @@ struct SdrTemporalFixture : SharedPresentationContextFixture
         ComPtr<ID3D11PixelShader> bound;
         device.context->PSGetShader(&bound, nullptr, nullptr);
         return bound.Get() == (ours ? ours.Get() : game);
+    }
+
+    // The same for the engine's LUT pass, after which nothing averages frames if the picture is settled.
+    bool DrawsLut(const ComPtr<ID3D11PixelShader>& ours, bool settled)
+    {
+        NativeLutObservation observation{};
+        observation.pictureSettled = settled;
+        const NativeLutScope scope(observation);
+        return Draws(ours, RenoDxShaderPass::lut);
+    }
+
+    // A draw gives the slot that the sheet borrows back.
+    void CheckBorrowedSlot()
+    {
+        ComPtr<ID3D11ShaderResourceView> borrowed;
+        device.context->PSGetShaderResources(kFilmGrainSlot, 1, &borrowed);
+        FO4HDR_WARP_CHECK(!borrowed);
+    }
+};
+
+// SDR mode with the settings that leave every shader to the game.
+struct SdrFrameFixture : FrameFixture
+{
+    SdrFrameFixture(Device& source, bool dithering) : FrameFixture(source)
+    {
+        BindHud();
+        PluginConfiguration configuration{};
+        configuration.sdrSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+        configuration.sdrSettings.localToneMapping.enabled = false;
+        configuration.interfaceSettings.dithering = dithering;
+        InitializeLiveSettings(configuration);
+        SetSdrModeActive(true);
+        FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
+    }
+    ~SdrFrameFixture() { SetSdrModeActive(false); }
+    SdrFrameFixture(const SdrFrameFixture&) = delete;
+    SdrFrameFixture& operator=(const SdrFrameFixture&) = delete;
+
+    // Flips the menu's Dithering switch as end Present commits it.
+    void CommitDithering(bool on)
+    {
+        HdrInterfaceSettings draft{};
+        draft.dithering = on;
+        InitializeSettingsMenu({HdrSettings{}, g_activeSettings}, draft, false);
+        SelectSettingsMenuProfile(true);
+        CommitUiDraft(device.device.Get(), device.context.Get());
     }
 
     // The stored red codes of a flat 0.5 that the bound shader filters in the game's own format.
@@ -613,14 +729,17 @@ struct SdrTemporalFixture : SharedPresentationContextFixture
         device.context->PSSetSamplers(0, static_cast<UINT>(samplers.size()), samplers.data());
         device.context->PSSetConstantBuffers(2, 1, filter.GetAddressOf());
         device.context->Draw(3, 0);
-        ComPtr<ID3D11ShaderResourceView> borrowed;
-        device.context->PSGetShaderResources(kFilmGrainSlot, 1, &borrowed);
-        FO4HDR_WARP_CHECK(!borrowed);
+        CheckBorrowedSlot();
         device.context->OMSetRenderTargets(1, proxy.rtv.GetAddressOf(), nullptr);
-        std::vector<std::uint8_t> codes;
-        for (const auto& texel : ReadTexturePixels<std::array<std::uint8_t, 4>>(device, color))
-            codes.push_back(texel[0]);
-        return codes;
+        return ReadRedCodes(device, color);
+    }
+
+    // Those that the bound LUT pass stores of the same code.
+    std::vector<std::uint8_t> DrawFlatLut()
+    {
+        auto frame = StoreFlatLut(CreateIdentityLut(*device.device.Get()).srv.Get());
+        CheckBorrowedSlot();
+        return ReadRedCodes(device, frame);
     }
 };
 
@@ -628,7 +747,7 @@ struct SdrTemporalFixture : SharedPresentationContextFixture
 // and the end of Present applies it.
 void CheckSdrFrames(Device& device)
 {
-    SdrTemporalFixture fixture(device, false);
+    SdrFrameFixture fixture(device, false);
     fixture.EndPresent();
     FO4HDR_WARP_CHECK(!g_filmGrain.sheet && fixture.Draws(nullptr));
     g_activeSettings.filmGrain = true;
@@ -641,10 +760,7 @@ void CheckSdrFrames(Device& device)
     FO4HDR_WARP_CHECK(g_filmGrain.sheet && !g_filmGrain.source->displayPeakNits);
     FO4HDR_WARP_CHECK(fixture.Draws(grain));
     // A sheet that raises every code by the scale shows which constants and texture a draw read.
-    g_filmGrain.sheet = LiftingSheet(*device.device.Get());
-    g_filmGrain.offset = kLiftingOffset;
-    g_filmGrain.scale = 0.1F;
-    FO4HDR_WARP_CHECK(PublishReplacementSettings(device.context.Get(), g_activeSettings, g_settingsGeneration));
+    LiftCodes(device, 0.1F);
     FO4HDR_WARP_CHECK(fixture.Draws(grain));
     const auto codes = fixture.DrawFlat();
     FO4HDR_WARP_CHECK(std::ranges::all_of(codes, [](std::uint8_t code) { return code == 153U; }));
@@ -676,7 +792,7 @@ void CheckSdrFrames(Device& device)
 // whatever the settings.
 void CheckSdrDitheredFrames(Device& device)
 {
-    SdrTemporalFixture fixture(device, true);
+    SdrFrameFixture fixture(device, true);
     const auto& temporal = g_replacements.temporalAa;
     const auto& temporal2 = g_replacements.temporalAa2;
     const auto& grain = g_replacements.temporalAa2Grain;
@@ -713,10 +829,124 @@ void CheckSdrDitheredFrames(Device& device)
     const auto placed = fixture.DrawFlat();
     FO4HDR_WARP_CHECK(std::ranges::min(placed) > 128U);
     g_activeSettings.exposureEv = 0.0;
-    g_filmGrain.scale = 26.0F / 255.0F;
-    FO4HDR_WARP_CHECK(PublishReplacementSettings(
-        device.context.Get(), g_activeSettings, g_settingsGeneration));
+    LiftCodes(device, 26.0F / 255.0F);
     FO4HDR_WARP_CHECK(fixture.Draws(grain) && SpreadOver(fixture.DrawFlat(), 153U));
+    FO4HDR_WARP_CHECK(!g_replacements.sdrSubstitutionDisabled);
+}
+
+// The LUT pass adds the grain where nothing after it averages frames, also while the settings leave
+// it to the game, and nowhere else.
+void CheckSdrLutFrames(Device& device)
+{
+    SdrFrameFixture fixture(device, false);
+    FO4HDR_WARP_CHECK(fixture.DrawsLut(nullptr, true));
+    g_activeSettings.filmGrain = true;
+    fixture.EndPresent();
+    LiftCodes(device, 0.1F);
+    const auto& grain = g_replacements.lutGrain;
+    // Outside the engine's pass nothing tells what follows.
+    FO4HDR_WARP_CHECK(fixture.DrawsLut(nullptr, false) && fixture.Draws(nullptr, RenoDxShaderPass::lut));
+    FO4HDR_WARP_CHECK(fixture.DrawsLut(grain, true));
+    const auto codes = fixture.DrawFlatLut();
+    FO4HDR_WARP_CHECK(std::ranges::all_of(codes, [](std::uint8_t code) { return code == 153U; }));
+    g_gameplayReadyApplied = false;
+    FO4HDR_WARP_CHECK(fixture.DrawsLut(nullptr, true));
+    g_gameplayReadyApplied = true;
+    // Dithering spreads the code with its grain, and without the grain our plain program dithers.
+    fixture.CommitDithering(true);
+    LiftCodes(device, 26.0F / 255.0F);
+    FO4HDR_WARP_CHECK(fixture.DrawsLut(grain, true) && SpreadOver(fixture.DrawFlatLut(), 153U));
+    g_activeSettings.exposureEv = 0.5;
+    FO4HDR_WARP_CHECK(fixture.DrawsLut(g_replacements.lutSdr, false) && fixture.DrawsLut(grain, true));
+    FO4HDR_WARP_CHECK(!g_replacements.sdrSubstitutionDisabled);
+}
+
+// Hosted HDR with GT7, which needs no table, for a host whose paper white is not the game's.
+struct HostedFrameFixture : FrameFixture
+{
+    explicit HostedFrameFixture(Device& source) : FrameFixture(source)
+    {
+        BindHud();
+        PluginConfiguration configuration{};
+        configuration.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+        InitializeLiveSettings(configuration);
+        g_configuration.productionRequested = false;
+        g_hostedState.matches = true;
+        g_hostedState.paperWhiteNits = 150.0F;
+        g_hostedHdrActive = true;
+        FO4HDR_WARP_CHECK(BuildHostedReplacementShaders(device.device.Get()));
+    }
+    ~HostedFrameFixture()
+    {
+        g_hostedHdrActive = false;
+        g_hostedState.matches = false;
+        g_hostedState.paperWhiteNits = 0.0F;
+    }
+    HostedFrameFixture(const HostedFrameFixture&) = delete;
+    HostedFrameFixture& operator=(const HostedFrameFixture&) = delete;
+
+    // The code that the bound LUT pass stores after the frame's tone map, drawn by this program.
+    double StoredCode(DXGI_FORMAT format, ID3D11PixelShader* program, ID3D11Buffer* constants)
+    {
+        const auto look = CreateIdentityLut(*device.device.Get());
+        g_heartbeat.BeginFrame(g_evidence.resourceGeneration.load(), g_frame);
+        g_heartbeat.Observe(RenoDxShaderPass::toneMapA);
+        Texture frame;
+        {
+            NativeReplacementDrawProbe probe(*record, program, constants);
+            frame = StoreFlatLut(look.srv.Get(), format);
+            FO4HDR_WARP_CHECK(probe.calls == 1);
+        }
+        CheckBorrowedSlot();
+        if (format == DXGI_FORMAT_R16G16B16A16_FLOAT)
+            return Binary16ToFloat(ReadTexturePixels<HalfPixel>(device, frame).front()[0]);
+        const auto red = ReadTexturePixels<std::uint32_t>(device, frame).front() & 0x7FFU;
+        return std::ldexp(1.0 + (red & 63U) / 64.0, static_cast<int>(red >> 6U) - 15);
+    }
+};
+
+// A store of hosted HDR's LUT pass, with the program and constants that write it without grain and with it.
+struct HostedStore
+{
+    DXGI_FORMAT format;
+    bool dithers;
+    double tolerance;
+    std::array<ID3D11PixelShader*, 2> programs;
+    std::array<ID3D11Buffer*, 2> constants;
+};
+
+// Hosted HDR's LUT pass stores the host's FP16 codes or, contained, the game's 11-bit ones, which
+// alone are dithered. They are relative to the host's paper white, and the grain moves codes that are
+// relative to the peak.
+void CheckHostedLutFrames(Device& device)
+{
+    HostedFrameFixture fixture(device);
+    const auto& plain = g_replacements.lutHosted;
+    const auto& grain = g_replacements.lutGrain;
+    FO4HDR_WARP_CHECK(fixture.DrawsLut(plain, true));
+    g_activeSettings.filmGrain = true;
+    fixture.EndPresent();
+    FO4HDR_WARP_CHECK(g_filmGrain.sheet && g_filmGrain.source->displayPeakNits);
+    LiftCodes(device, 0.1F);
+    const auto lift =
+        0.1 * std::pow(g_activeSettings.displayPeakNits / g_hostedState.paperWhiteNits, 1.0 / 2.2);
+    const std::array contained{
+        g_replacements.lutHostedContained.Get(), g_replacements.lutContainedGrain.Get()};
+    const std::array exact{g_replacements.operatorConstants.Get(), TemporalStoreConstants()};
+    auto* const dithered = g_replacements.ditheredOperatorConstants[0].Get();
+    for (const auto& [format, dithers, tolerance, programs, constants] :
+        {HostedStore{DXGI_FORMAT_R16G16B16A16_FLOAT, true, 0.002, {plain.Get(), grain.Get()}, exact},
+            HostedStore{DXGI_FORMAT_R11G11B10_FLOAT, false, 0.04, contained, exact},
+            HostedStore{DXGI_FORMAT_R11G11B10_FLOAT, true, 0.04, contained, {dithered, dithered}}})
+    {
+        g_activeDithering = dithers;
+        FO4HDR_WARP_CHECK(fixture.DrawsLut(plain, false));
+        const auto before = fixture.StoredCode(format, programs[0], constants[0]);
+        FO4HDR_WARP_CHECK(fixture.DrawsLut(grain, true));
+        const auto after = fixture.StoredCode(format, programs[1], constants[1]);
+        std::cout << "hosted LUT film grain: " << before << " to " << after << ", expected +" << lift << '\n';
+        FO4HDR_WARP_CHECK(std::abs(after - before - lift) < tolerance);
+    }
     FO4HDR_WARP_CHECK(!g_replacements.sdrSubstitutionDisabled);
 }
 
@@ -729,6 +959,14 @@ ComPtr<ID3D11ShaderResourceView> LiftingSheet(ID3D11Device& gpu)
     return CreateSizedTexture(gpu, {256, 257, DXGI_FORMAT_R8G8B8A8_SNORM, D3D11_BIND_SHADER_RESOURCE, &data}).srv;
 }
 
+void LiftCodes(Device& device, float scale)
+{
+    g_filmGrain.sheet = LiftingSheet(*device.device.Get());
+    g_filmGrain.offset = kLiftingOffset;
+    g_filmGrain.scale = scale;
+    FO4HDR_WARP_CHECK(PublishReplacementSettings(device.context.Get(), g_activeSettings, g_settingsGeneration));
+}
+
 void VerifyFilmGrain(Device& device)
 {
     const TestSheet sheet(*device.device.Get());
@@ -736,12 +974,15 @@ void VerifyFilmGrain(Device& device)
     CheckHdrProgram(device, sheet);
     CheckSdrProgram(device, sheet);
     CheckSdrDithers(device, sheet);
+    CheckLutPrograms(device, sheet);
     CheckUiSeed(device, sheet);
     CheckResource(device);
     CheckFailedUpload(device);
     CheckDebugMessages(device);
     CheckSdrFrames(device);
     CheckSdrDitheredFrames(device);
+    CheckSdrLutFrames(device);
+    CheckHostedLutFrames(device);
 }
 
 }  // namespace fo4hdr::tests::gpu

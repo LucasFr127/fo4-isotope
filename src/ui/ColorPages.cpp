@@ -188,7 +188,7 @@ constexpr ImageControl kHalationAmountControl{{"halation-amount", "Halation Amou
 constexpr auto kFilmGrainText = "Adds color film's grain to the scene. spektrafilm uses its own film; the other "
     "tone mappers use Kodak Portra 400.";
 constexpr auto kSdrFilmGrainText = "Adds color film's grain to the scene. spektrafilm uses its own film; the other "
-    "tone mappers use Kodak Portra 400. Needs the game's TAA.";
+    "tone mappers use Kodak Portra 400. No grain with doodlum's Upscaling or Upscaling Custom.";
 constexpr std::array kFilmGrainControls{
     ImageControl{{"film-grain-amount", "Grain Amount", "How strong the grain is. 100% is the film's own."},
         &HdrSettings::filmGrainAmountPercent,
@@ -659,16 +659,12 @@ void AddHalation(SettingsPageBuilder& page)
         .isEnabled = HalationEnabled;
 }
 
-[[nodiscard]] bool OwnsEffectPasses() noexcept { return !CurrentSettingsFrame().view->hostedHdr; }
-
-// Greys a row under Hosted Presentation, with the reason.
-void NeedsOwnPass(dmui::SettingDescriptor& row, const char* reason)
+// Hosted HDR's temporal AA is the host's and would average the LUT pass's grain away.
+[[nodiscard]] std::optional<dmui::FieldFeedback> FilmGrainFeedback()
 {
-    row.isEnabled = OwnsEffectPasses;
-    row.resolveFeedback = [reason]() -> std::optional<dmui::FieldFeedback> {
-        if (OwnsEffectPasses()) return std::nullopt;
-        return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo, reason};
-    };
+    if (!CurrentSettingsFrame().view->hostedHdr) return std::nullopt;
+    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
+        "Needs DLSS, FSR or Native AA in Community Shaders. With its TAA there is no grain."};
 }
 
 }  // namespace
@@ -733,17 +729,16 @@ void BuildEffectsPage(SettingsPageBuilder& page)
     AddImageControl(page, kDistanceBlurControl);
     page.AlsoCalled("distance-blur", "depth of field, DOF");
     page.Group("film-grain", "Film Grain", "film-strip");
-    NeedsOwnPass(page.Toggle({"film-grain", "Film Grain", page.Sdr() ? kSdrFilmGrainText : kFilmGrainText},
-                     [](HdrSettings& settings) -> bool& { return settings.filmGrain; }),
-        "Hosted Presentation has no film grain.");
+    page.Toggle({"film-grain", "Film Grain", page.Sdr() ? kSdrFilmGrainText : kFilmGrainText},
+        [](HdrSettings& settings) -> bool& { return settings.filmGrain; })
+        .resolveFeedback = FilmGrainFeedback;
     for (const auto& control : kFilmGrainControls)
-        AddImageControl(page, control).isEnabled = [] { return OwnsEffectPasses() && Draft().filmGrain; };
+        AddImageControl(page, control).isEnabled = [] { return Draft().filmGrain; };
     AddHalation(page);
     // Disabled rows skip the host's Reset all, so reset them here.
     page.AlsoOnReset([defaults = page.Defaults()] {
         Draft().halationAmountPercent = defaults.halationAmountPercent;
         Draft().antiHalationLayerRemoved = defaults.antiHalationLayerRemoved;
-        Draft().filmGrain = defaults.filmGrain;
         for (const auto& control : kFilmGrainControls) Draft().*control.value = defaults.*control.value;
     });
 }

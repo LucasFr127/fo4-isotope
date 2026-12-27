@@ -784,7 +784,7 @@ void TestHalationRows()
     }
 }
 
-// Only the switch greys the sliders, and Hosted Presentation greys the group and says why once.
+// Only the switch greys the sliders. In a hosted HDR session it notes what the grain needs there.
 void TestFilmGrainRows()
 {
     constexpr std::array sliders{"film-grain-amount", "film-grain-size", "film-grain-color"};
@@ -802,7 +802,9 @@ void TestFilmGrainRows()
         effects.draft.filmGrainAmountPercent = 0.0;
         FO4HDR_CHECK(std::ranges::all_of(sliders, enabled));
         effects.view.hostedHdr = true;
-        FO4HDR_CHECK(!effects.Enabled("film-grain") && effects.Noted("film-grain"));
+        FO4HDR_CHECK(effects.Enabled("film-grain") && effects.Noted("film-grain"));
+        FO4HDR_CHECK(std::ranges::all_of(sliders, enabled));
+        effects.draft.filmGrain = false;
         FO4HDR_CHECK(std::ranges::none_of(sliders, enabled));
     }
 }
@@ -833,7 +835,6 @@ void TestResetAllReachesDisabledRows()
     FO4HDR_CHECK(effects.Enabled("distance-blur"));
     effects.draft.halationAmountPercent = 150.0;
     effects.draft.antiHalationLayerRemoved = true;
-    effects.draft.filmGrain = true;
     effects.draft.filmGrainAmountPercent = 150.0;
     effects.draft.filmGrainSizePercent = 150.0;
     effects.draft.filmGrainColorPercent = 50.0;
@@ -841,7 +842,6 @@ void TestResetAllReachesDisabledRows()
     FO4HDR_CHECK(effects.draft.distanceBlurStrengthPercent == defaults.distanceBlurStrengthPercent);
     FO4HDR_CHECK(effects.draft.halationAmountPercent == defaults.halationAmountPercent);
     FO4HDR_CHECK(!effects.draft.antiHalationLayerRemoved);
-    FO4HDR_CHECK(!effects.draft.filmGrain);
     FO4HDR_CHECK(effects.draft.filmGrainAmountPercent == defaults.filmGrainAmountPercent);
     FO4HDR_CHECK(effects.draft.filmGrainSizePercent == defaults.filmGrainSizePercent);
     FO4HDR_CHECK(effects.draft.filmGrainColorPercent == defaults.filmGrainColorPercent);

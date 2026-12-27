@@ -144,6 +144,9 @@ struct SharedPresentationContextFixture : PresentationContextFixture
     // Draws the bound pass into the game's own 11-bit scene format. The draw must reach the
     // device with this shader and the constants that dither for that format.
     void CheckDitheredSceneDraw(ID3D11PixelShader* ours);
+    // The frame buffer that the bound LUT pass writes itself where no anti-aliasing follows it. The look
+    // takes a flat 0.6 to 127.5, so a pass that weakens the look stores other codes.
+    Texture StoreFlatLut(ID3D11ShaderResourceView* look, DXGI_FORMAT format = DXGI_FORMAT_R8G8B8A8_UNORM);
 };
 
 // Fails one device creation method while alive. Like a production shadow, the

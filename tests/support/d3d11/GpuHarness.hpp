@@ -73,6 +73,8 @@ struct FullscreenDraw
     UINT samplerCount;
     ID3D11RenderTargetView* const* targets;
     UINT targetCount;
+    UINT width{kWidth};
+    UINT height{kHeight};
 };
 
 struct ComputeDispatch
@@ -169,6 +171,9 @@ template <class Pixel>
     device.context->Unmap(image.staging.Get(), 0);
     return result;
 }
+
+// The red codes of an 8-bit image.
+[[nodiscard]] std::vector<std::uint8_t> ReadRedCodes(Device& device, Texture& image);
 
 // What a buffer of this size holds.
 template <class Content>

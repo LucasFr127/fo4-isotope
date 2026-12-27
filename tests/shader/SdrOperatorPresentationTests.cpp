@@ -8,6 +8,7 @@
 #include "HostedPresentation.hpp"
 #include "LiveSettings.hpp"
 #include "LutProfileBindings.hpp"
+#include "resources/FilmGrainResources.hpp"
 #include "SkyChanges.hpp"
 #include "passes/CharacterLightPass.hpp"
 #include "passes/FogCompositePass.hpp"
@@ -161,40 +162,6 @@ Texture3D CreateGameLook(ID3D11Device& device)
     return look;
 }
 
-// The red codes that the bound LUT pass stores in an 8-bit frame buffer, which it writes itself
-// where no anti-aliasing follows it. The look takes a flat 0.6 to 127.5, so a pass that weakens the
-// look stores others.
-std::vector<std::uint8_t> StoreFlatLut(SdrOperatorFixture& fixture, ID3D11ShaderResourceView* look)
-{
-    auto& context = *fixture.device.context.Get();
-    auto& gpu = *fixture.device.device.Get();
-    constexpr UINT bind = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-    const auto scene = CreateTexture(gpu, DXGI_FORMAT_R16G16B16A16_FLOAT, bind);
-    auto frame = CreateTexture(gpu, DXGI_FORMAT_R8G8B8A8_UNORM, bind);
-    const auto light = std::pow(0.6F, 2.2F);
-    const std::array flat{light, light, light, 1.0F};
-    context.ClearRenderTargetView(scene.rtv.Get(), flat.data());
-    LutConstants weights{};
-    weights.values[1].red = 0.5F / 0.6F;
-    const auto constants = CreateConstantBuffer(gpu, weights);
-    const auto sampler = CreateClampLinearSampler(gpu);
-    const std::array<ID3D11ShaderResourceView*, 7> inputs{
-        scene.srv.Get(), nullptr, nullptr, look, look, look, look};
-    std::array<ID3D11SamplerState*, inputs.size()> samplers{};
-    samplers.fill(sampler.Get());
-    context.OMSetRenderTargets(1, frame.rtv.GetAddressOf(), nullptr);
-    context.PSSetShaderResources(0, static_cast<UINT>(inputs.size()), inputs.data());
-    context.PSSetSamplers(0, static_cast<UINT>(samplers.size()), samplers.data());
-    context.PSSetConstantBuffers(2, 1, constants.GetAddressOf());
-    context.Draw(3, 0);
-    context.OMSetRenderTargets(1, fixture.proxy.rtv.GetAddressOf(), nullptr);
-    std::vector<std::uint8_t> codes;
-    for (const auto& texel :
-        ReadTexturePixels<std::array<std::uint8_t, 4>>(fixture.device, frame))
-        codes.push_back(texel[0]);
-    return codes;
-}
-
 // With Dithering on, the LUT pass draws as soon as the tone map changes the picture, because an
 // upscaler turns off temporal AA, whose place the program that dithers after it takes.
 void CheckDitheredLutStore(Device& device)
@@ -212,7 +179,8 @@ void CheckDitheredLutStore(Device& device)
         FO4HDR_WARP_CHECK(PublishReplacementSettings(
             device.context.Get(), g_activeSettings, g_settingsGeneration));
         if (fixture.Bind(RenoDxShaderPass::lut) != g_replacements.lutSdr.Get()) return {};
-        const auto codes = StoreFlatLut(fixture, look.srv.Get());
+        auto frame = fixture.StoreFlatLut(look.srv.Get());
+        const auto codes = ReadRedCodes(device, frame);
         return {std::ranges::min(codes), std::ranges::max(codes)};
     };
     // At the defaults the tone mapper's weather response already has the pass draw.
@@ -234,8 +202,8 @@ void CheckDitheredLutStore(Device& device)
 }
 
 // In gameplay the weather response usually gives the LUT draw constants of its own. They name the
-// draw's store too.
-void CheckDitheredWeatherResponse(Device& device)
+// draw's store and hold the film grain's place too.
+void CheckWeatherResponseConstants(Device& device)
 {
     SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::gt7);
     FO4HDR_WARP_CHECK(PrepareSdrMode({.requested = true}, device.device.Get()));
@@ -254,16 +222,27 @@ void CheckDitheredWeatherResponse(Device& device)
     native.luts[0].weight = 1.0F;
     native.expectedShaderViews[0] = reinterpret_cast<std::uintptr_t>(look.srv.Get());
     native.weatherGrades[0] = catalog[0];
+    const auto stored = [&](const ComPtr<ID3D11PixelShader>& program) {
+        const NativeLutScope observed(native);
+        FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::lut) == program.Get());
+        auto frame = fixture.StoreFlatLut(look.srv.Get());
+        return ReadRedCodes(device, frame);
+    };
     for (const bool dithers : {true, false})
     {
         g_activeDithering = dithers;
-        const NativeLutScope observed(native);
-        FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::lut) == g_replacements.lutSdr.Get());
-        const auto codes = StoreFlatLut(fixture, look.srv.Get());
+        const auto codes = stored(g_replacements.lutSdr);
         FO4HDR_WARP_CHECK(g_replacements.lutProfileKeyReady && g_replacements.lutProfileKey.ditherTarget ==
             static_cast<std::uint32_t>(dithers ? DitherTarget::unorm8 : DitherTarget::none));
         FO4HDR_WARP_CHECK((std::ranges::min(codes) < std::ranges::max(codes)) == dithers);
     }
+    const auto plain = stored(g_replacements.lutSdr).front();
+    native.pictureSettled = true;
+    LiftCodes(device, 0.1F);
+    const auto grained = stored(g_replacements.lutGrain).front();
+    FO4HDR_WARP_CHECK(g_replacements.lutProfileKey.filmGrainScale == 0.1F);
+    FO4HDR_WARP_CHECK(grained == plain + 25 || grained == plain + 26);
+    ResetFilmGrainResources();
     SetImageSpaceObservationReady(false);
     SetNativeLutObserverStatus(NativeLutObserverStatus::unavailable);
     g_activeDithering = savedDithering;
@@ -994,7 +973,7 @@ void VerifySdrOperatorPresentation(Device& device)
 {
     CheckRetainedOperatorBinding(device);
     CheckDitheredLutStore(device);
-    CheckDitheredWeatherResponse(device);
+    CheckWeatherResponseConstants(device);
     CheckDeferredOperator(device);
     CheckProfileSwitchRetiresPendingTable(device);
     CheckRetainedTableAfterNativeCurve(device);

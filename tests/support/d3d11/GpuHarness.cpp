@@ -191,6 +191,14 @@ namespace {
         device, {kWidth, kHeight, format, bindFlags, initialData});
 }
 
+[[nodiscard]] std::vector<std::uint8_t> ReadRedCodes(Device& device, Texture& image)
+{
+    const auto pixels = ReadTexturePixels<std::array<std::uint8_t, 4>>(device, image);
+    std::vector<std::uint8_t> codes(pixels.size());
+    std::ranges::transform(pixels, codes.begin(), [](const auto& pixel) { return pixel[0]; });
+    return codes;
+}
+
 [[nodiscard]] Texture3D CreateIdentityLut(ID3D11Device& device)
 {
     constexpr UINT size = 16;
@@ -310,10 +318,10 @@ namespace {
 void DrawFullscreen(ID3D11DeviceContext& context, const FullscreenDraw& draw)
 {
     const auto& [vertexShader, pixelShader, cb2, toneMapConstants, resources,
-        resourceCount, samplers, samplerCount, targets, targetCount] = draw;
+        resourceCount, samplers, samplerCount, targets, targetCount, width, height] = draw;
     D3D11_VIEWPORT viewport{};
-    viewport.Width = static_cast<float>(kWidth);
-    viewport.Height = static_cast<float>(kHeight);
+    viewport.Width = static_cast<float>(width);
+    viewport.Height = static_cast<float>(height);
     viewport.MinDepth = 0.0F;
     viewport.MaxDepth = 1.0F;
 

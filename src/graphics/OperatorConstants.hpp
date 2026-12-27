@@ -142,8 +142,8 @@ struct alignas(16) OperatorConstants
     // its tints fade by stops from the pivot (HdrSettingsMath::splitToneFades).
     std::array<float, 4> splitToneMidtoneGain{1.0F, 1.0F, 1.0F, 0.0F};
     std::array<float, 4> splitToneFades{0.5F, 0.5F, 0.5F, 0.25F};
-    // c220: g_filmGrain's offset and scale for temporal AA's grain programs, which only the copies
-    // with a DitherTarget carry.
+    // c220: g_filmGrain's offset and scale for the pixel programs with film grain, which only the copies
+    // with a DitherTarget and the LUT pass's per-draw constants carry.
     std::array<std::uint32_t, 2> filmGrainOffset{};
     float filmGrainScale{};
     // What the tone maps read the game's surface textures for, one bit each (SurfaceControls).

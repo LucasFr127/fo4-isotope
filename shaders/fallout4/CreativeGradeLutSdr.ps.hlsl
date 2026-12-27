@@ -5,11 +5,17 @@
 // 0x80802E60: keep the game's four weighted 16-cube lookup and display-code
 // output, and apply the project grade strength and luminance/color removal in
 // gamma-2.2 display light, then dither the stored codes for the target's
-// precision. See THIRD_PARTY_NOTICES.md.
+// precision. FO4HDR_FILM_GRAIN builds add film grain to them first. See
+// THIRD_PARTY_NOTICES.md.
 
 #include "LiveSettingsConstants.hlsli"
 #include "GradeTransfer.hlsli"
 #include "../output/Dithering.hlsli"
+#ifdef FO4HDR_FILM_GRAIN
+#include "FilmGrain.hlsli"
+
+Texture2D<float4> Fo4HdrFilmGrainSheet : register(t17);
+#endif
 
 Texture2D<float4> SceneTexture : register(t0);
 Texture3D<float4> Lut0 : register(t3);
@@ -63,5 +69,9 @@ void main(
         result = Fo4HdrGradeEncode(Fo4HdrApplyVanillaGradeRemoval(
             display, graded, luminanceRemoval, colorRemoval), Fo4HdrGradeCurveGamma22);
     }
+#ifdef FO4HDR_FILM_GRAIN
+    result = Fo4HdrGrainCodes(Fo4HdrFilmGrainSheet, result, uint2(position.xy),
+        Fo4HdrFilmGrainOffset, Fo4HdrFilmGrainScale);
+#endif
     output = float4(Fo4HdrDitherStore(result, position.xy, Fo4HdrDitherTarget), sceneSample.a);
 }

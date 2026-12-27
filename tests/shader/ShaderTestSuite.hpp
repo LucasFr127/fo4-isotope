@@ -162,6 +162,8 @@ void VerifyFilmGrain(Device& device);
 // copies of it mix in a small picture, where it would raise them by more.
 [[nodiscard]] ComPtr<ID3D11ShaderResourceView> LiftingSheet(ID3D11Device& gpu);
 inline constexpr std::array<std::uint32_t, 2> kLiftingOffset{8U, 8U};
+// Publishes that sheet as the film grain, with its place in the constants of the settings in force.
+void LiftCodes(Device& device, float scale);
 
 void VerifyPresentationState(Device& device);
 void VerifyPresentationContext(Device& device);

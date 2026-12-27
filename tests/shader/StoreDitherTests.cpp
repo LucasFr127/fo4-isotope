@@ -254,7 +254,7 @@ void VerifySdrTemporalConstants(const Texture& r11, const Texture& rgba8)
     record.currentPrimaryRtv = rgba8.rtv.Get();
     const auto bound = [&record](const Texture& view) {
         record.currentSecondaryRtv = view.rtv.Get();
-        return SdrTemporalConstants(record);
+        return FilmGrainConstantsFor(record);
     };
     FO4HDR_WARP_CHECK(bound(rgba8) == copies[1].Get() && bound(r11) == copies[0].Get());
     const auto dithered = std::exchange(copies[1], nullptr);
