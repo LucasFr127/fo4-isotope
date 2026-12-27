@@ -20,7 +20,7 @@ float2 Mirrored(float2 place, float2 last)
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
-    const uint2 last = Fo4HdrHalationLastPoint();
+    const uint2 last = Fo4HdrHalationLastPoint;
     if (any(id.xy > last))
         return;
     uint2 size;

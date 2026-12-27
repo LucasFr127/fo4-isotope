@@ -38,7 +38,7 @@ float GainOf(int2 block)
 [numthreads(8, 8, 1)]
 void main(uint3 id : SV_DispatchThreadID)
 {
-    if (any(id.xy > Fo4HdrHalationLastPoint()))
+    if (any(id.xy > Fo4HdrHalationLastPoint))
         return;
     // The four blocks round the corner. A read past them gives zero, also at -1.
     const int2 low = int2(id.xy) - 1;

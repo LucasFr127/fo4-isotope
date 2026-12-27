@@ -324,6 +324,9 @@ private:
         std::copy_n(film_.greenLayer.begin(), 3, passes.halationGreenLayer.begin());
         passes.halationBlock = options_.frame.pointSpacing;
         passes.halationReadings = ComputeHalationBlur(options_.settings, options_.frame);
+        for (std::size_t axis = 0; axis < passes.halationLastPoint.size(); ++axis)
+            passes.halationLastPoint[axis] =
+                (options_.region[axis] + passes.halationBlock - 1U) / passes.halationBlock;
         passConstants_ = CreateConstantBuffer(gpu_, passes);
     }
 

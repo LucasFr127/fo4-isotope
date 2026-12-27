@@ -41,6 +41,8 @@ cbuffer Fo4HdrLocalToneMappingConstants : register(b0)
     // Half of Halation's blur from its middle outward, two readings to a register: an offset in
     // grid points, then a weight.
     float4 Fo4HdrHalationReadings[3];
+    // The grid point at the far corner of the last guide block the tone map draws.
+    uint2 Fo4HdrHalationLastPoint;
 }
 
 #define FO4HDR_HALATION_READINGS 6u
@@ -49,12 +51,6 @@ float2 Fo4HdrHalationReading(uint index)
 {
     const float4 pair = Fo4HdrHalationReadings[index / 2u];
     return index % 2u == 0u ? pair.xy : pair.zw;
-}
-
-// The grid point at the far corner of the last guide block the tone map draws.
-uint2 Fo4HdrHalationLastPoint()
-{
-    return (Fo4HdrLocalToneMappingRegion + Fo4HdrHalationBlock - 1u) / Fo4HdrHalationBlock;
 }
 
 // The tone map's own constants, bound at b2 as the game's tone map reads them.

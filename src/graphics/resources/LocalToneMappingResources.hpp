@@ -48,8 +48,11 @@ struct LocalToneMappingConstants
     // Pip-Boy Brightness as a factor, for the light its screen gives.
     float pipBoyBrightness{1.0F};
     std::array<HalationReading, kHalationReadings> halationReadings{};
+    // The grid point at the far corner of the last guide block the tone map draws.
+    std::array<std::uint32_t, 2> halationLastPoint{};
+    std::array<std::uint32_t, 2> reserved{};
 };
-static_assert(sizeof(LocalToneMappingConstants) == 128);
+static_assert(sizeof(LocalToneMappingConstants) == 144);
 
 // The share of each pull-down the stage applies: all of it in SDR and on HDR
 // displays up to a stop over the 203-nit reference white, where the tone mapper's shoulder

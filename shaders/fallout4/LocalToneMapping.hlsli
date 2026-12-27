@@ -81,6 +81,14 @@ float3 Fo4HdrLocalToneMappingWeights(float3 lumas)
     return weights / (dot(weights, 1.0f) + 0.00001f);
 }
 
+// The side in pixels of the guide blocks that cover a scene: ceil(scene / blocks), for any scene
+// wider than the block squared. A GPU may divide through a reciprocal, which puts 1440 / 480 a hair
+// above 3, so a little comes off before the ceiling. An integer division took longer.
+float Fo4HdrLocalToneMappingBlockSide(uint sceneWidth, uint blocksWide)
+{
+    return ceil(float(sceneWidth) / float(blocksWide) - 1.0f / 256.0f);
+}
+
 // The scalar gain for a pixel of exposed scene luminance, given its fitted (a, b).
 float Fo4HdrLocalToneMappingPixelGain(float2 coefficients, float luminance)
 {

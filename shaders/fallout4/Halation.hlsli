@@ -3,6 +3,7 @@
 #define FO4HDR_HALATION_HLSLI
 
 #include "LiveSettingsConstants.hlsli"
+#include "LocalToneMapping.hlsli"
 
 // The light coming back from the film's base, in the red and green layers, with a point at every
 // corner of Local Tone Mapping's guide blocks. Null where Halation did not run.
@@ -19,11 +20,9 @@ void Fo4HdrApplyHalation(
     [branch]
     if (pointsWide > 1u)
     {
-        const uint blocksWide = pointsWide - 1u;
-        // In integers, for Fo4HdrLocalToneMappingGainAt's reason.
-        const uint block = (sceneWidth + blocksWide - 1u) / blocksWide;
+        const float block = Fo4HdrLocalToneMappingBlockSide(sceneWidth, pointsWide - 1u);
         const float2 light = Fo4HdrHalationLight.SampleLevel(
-            bilinear, (pixel / float(block) + 0.5f) / float2(pointsWide, pointsHigh), 0.0f);
+            bilinear, (pixel / block + 0.5f) / float2(pointsWide, pointsHigh), 0.0f);
         const float2 returned = exposure *
             (light - float2(dot(lit, Fo4HdrHalationRedLayer.rgb), dot(lit, Fo4HdrHalationGreenLayer.rgb)));
         color = max(color + returned.x * Fo4HdrHalationRedReturn.rgb + returned.y * Fo4HdrHalationGreenReturn.rgb,

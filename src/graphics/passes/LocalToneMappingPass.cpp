@@ -207,6 +207,7 @@ void SetHalationConstants(LocalToneMappingConstants& values) noexcept
     values.halationBlock = g_localToneMapping.block;
     values.halationReadings =
         ComputeHalationBlur(g_activeSettings, {g_localToneMapping.region[0], g_localToneMapping.block});
+    values.halationLastPoint = g_localToneMapping.sizes[0];
 }
 
 [[nodiscard]] bool PublishConstants(ID3D11DeviceContext* context, std::int64_t now, Stages stages) noexcept

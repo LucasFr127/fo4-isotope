@@ -91,17 +91,14 @@ cbuffer Fallout4ImageSpaceConstants : register(b2)
 // The pixel's local gain: 1 where the stage did not run, as the coefficients then read zero,
 // which leaves the colour exactly as it was. They hold one texel per guide block, and the
 // blocks overhang a scene the block does not divide, so the pixel is placed in blocks rather
-// than across the texture. The block is square, so the widths alone give its side, the whole
-// number of pixels ceil(scene / blocks), which holds for any scene wider than the block
-// squared. It is found in integers: a GPU may divide floats through a reciprocal, which puts
-// 1440 / 480 a hair above 3, and the ceiling then takes a block too many.
+// than across the texture. The block is square, so the widths alone give its side.
 float Fo4HdrLocalToneMappingGainAt(float2 pixel, uint sceneWidth, float3 scene, float exposure)
 {
     uint blocksWide, blocksHigh;
     Fo4HdrLocalToneMapping.GetDimensions(blocksWide, blocksHigh);
-    const uint block = (sceneWidth + blocksWide - 1u) / blocksWide;
+    const float block = Fo4HdrLocalToneMappingBlockSide(sceneWidth, blocksWide);
     const float2 coefficients = Fo4HdrLocalToneMapping.SampleLevel(
-        Fo4HdrLocalToneMappingSampler, pixel / float2(block * uint2(blocksWide, blocksHigh)), 0.0f);
+        Fo4HdrLocalToneMappingSampler, pixel / (block * float2(blocksWide, blocksHigh)), 0.0f);
     float gain = 1.0f;
     [branch]
     if (any(coefficients != 0.0f))
