@@ -99,6 +99,9 @@ constexpr LocalShader kShaders[]{
         return CreateShader(device, shader.bytecode, resources.*shader.destination);
     };
     const LocalShader prepare{kPrepareShaders[resources.block - 1U], &LocalToneMappingResources::prepare};
+    // Without it the guide reads the scene's pixels.
+    if (resources.block == kSceneAverageBlock)
+        (void)create({generated::kLocalToneMappingPrepareAverageCs, &LocalToneMappingResources::prepareAverage});
     return create(prepare) && std::ranges::all_of(kShaders, create) &&
         CreateDynamicConstants(device, sizeof(LocalToneMappingConstants), resources.constants) &&
         CreateLinearClampSampler(device, resources.sampler);
@@ -228,6 +231,8 @@ void CommitLocalToneMappingAtEndPresent(
     ID3D11Device* device, const HdrSettings& active, LocalToneMappingExtent scene, std::uint64_t frame) noexcept
 {
     auto& resources = g_localToneMapping;
+    // The game gets its textures back.
+    resources.average = {};
     // Off, everything goes, a refused size included.
     if (!Wanted(device, active, scene))
     {

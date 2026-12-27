@@ -39,4 +39,8 @@ private:
     ID3D11SamplerState* previousSampler_{};
 };
 
+// Follows the average that the game makes of its scene for the bloom, from the draw that makes it to the one that
+// reads it, both before the tone map. The guide pass takes it where it fits.
+void ObserveSceneAverage(ID3D11DeviceContext* context, const DrawObservation& record) noexcept;
+
 } // namespace fo4hdr

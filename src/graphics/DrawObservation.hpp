@@ -23,6 +23,8 @@ struct DrawObservation
     bool currentPassKnown{};
     // Known through an engine pass scope, not stock bytecode; never original SDR evidence.
     bool currentPassForeign{};
+    // The game's quarter-size average outside the interval in which it is a known pass, as before the tone map.
+    bool averagesScene{};
     bool currentReplacementActive{};
     ID3D11PixelShader* expectedBoundShader{};
     // Retain the native binding only while substituted so production can disable between draws.

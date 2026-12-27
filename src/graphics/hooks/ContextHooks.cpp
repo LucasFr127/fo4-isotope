@@ -55,6 +55,11 @@ bool ObserveGameContext(ID3D11DeviceContext* context) noexcept
     return context == g_rendererDevice.activeContext && context != ownedPresentationContext &&
         !insideLowerPresent;
 }
+
+[[nodiscard]] bool AveragesScene(const RenoDxShaderDescriptor* descriptor) noexcept
+{
+    return descriptor && descriptor->pass == RenoDxShaderPass::sceneDownsample;
+}
 } // namespace
 
 ScopedLowerPresent::ScopedLowerPresent() noexcept : previous_(insideLowerPresent)
@@ -197,6 +202,7 @@ void ResetCommandListObservation(DrawObservation& observation, bool retained) no
     observation.currentPass = {};
     observation.currentPassKnown = false;
     observation.currentPassForeign = false;
+    observation.averagesScene = false;
     observation.currentReplacementActive = false;
     observation.expectedBoundShader = nullptr;
     observation.nativePixelShader.Reset();
@@ -288,6 +294,7 @@ void SelectPixelShader(ID3D11DeviceContext* context, ID3D11PixelShader* shader,
     const auto* descriptor = identity.descriptor;
     if (!descriptor || OutOfPlace(context, descriptor->pass))
     {
+        record.averagesScene = AveragesScene(descriptor);
         record.currentPassKnown = false;
         record.currentPassForeign = false;
         record.currentRequirement =
@@ -327,6 +334,7 @@ void STDMETHODCALLTYPE HookPsSetShader(
         record->currentPassKnown = false;
         record->currentPassForeign = false;
         record->currentRequirement = PipelinePassRequirement::untracked;
+        record->averagesScene = false;
         if (classCount == 0) SelectPixelShader(context, shader, *record, selectedShader);
         record->currentReplacementActive = selectedShader != shader;
         record->expectedBoundShader = selectedShader;

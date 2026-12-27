@@ -15,6 +15,7 @@
 #include "../resources/PresentationResources.hpp"
 #include "../resources/ReplacementShaders.hpp"
 #include "../resources/SceneLightResources.hpp"
+#include "../resources/SceneResources.hpp"
 #include <wrl/client.h>
 #include <algorithm>
 #include <array>
@@ -28,6 +29,8 @@ using Microsoft::WRL::ComPtr;
 
 // LocalToneMapping*.cs.hlsl's thread groups.
 constexpr UINT kGroup = 8;
+// Where the guide pass reads the game's average.
+constexpr UINT kSceneAverageSlot = 4;
 // Seconds over which the reach follows its measurements, as auto-exposure adapts: a flash
 // of a frame or two barely moves it, and a lasting change settles in about half a second.
 constexpr double kReachSeconds = 0.25;
@@ -290,12 +293,38 @@ void DispatchPyramid(ID3D11DeviceContext* context, const LocalToneMappingResourc
     }
 }
 
+[[nodiscard]] ComPtr<ID3D11Resource> ResourceOf(ID3D11View* view) noexcept
+{
+    ComPtr<ID3D11Resource> resource;
+    if (view != nullptr) view->GetResource(&resource);
+    return resource;
+}
+
+// The game's average of this very scene in this frame, if it holds one texel for each guide block, or null.
+// Fewer than 16 bits a channel would show in the guide as steps.
+[[nodiscard]] ID3D11ShaderResourceView* BlockAverages(const GameInputs& inputs) noexcept
+{
+    const auto& resources = g_localToneMapping;
+    const auto& average = resources.average;
+    D3D11_TEXTURE2D_DESC image{};
+    if (!resources.prepareAverage || !ViewTexture(average.view.Get(), image)) return nullptr;
+    const std::array fits{average.frame == g_frame,
+        average.generation == g_evidence.resourceGeneration.load(std::memory_order_acquire),
+        SameResourceObjects(average.scene.Get(), ResourceOf(inputs.scene.Get()).Get()),
+        inputs.region == resources.scene, image.Format == DXGI_FORMAT_R16G16B16A16_FLOAT,
+        image.Width * kSceneAverageBlock == resources.scene[0],
+        image.Height * kSceneAverageBlock == resources.scene[1]};
+    return AllOf(fits) ? average.view.Get() : nullptr;
+}
+
 // Halation's build of the guide pass writes the same guide.
 void DispatchGuide(ID3D11DeviceContext* context, const GameInputs& inputs, Stages stages) noexcept
 {
     auto& resources = g_localToneMapping;
     const auto& halation = resources.halation;
-    Pass guide{stages.halation ? halation.guide.Get() : resources.prepare.Get(),
+    auto* const averages = stages.halation ? nullptr : BlockAverages(inputs);
+    auto* const plain = averages ? resources.prepareAverage.Get() : resources.prepare.Get();
+    Pass guide{stages.halation ? halation.guide.Get() : plain,
         {inputs.scene.Get(), inputs.exposure.Get(), inputs.tag.Get(), resources.brackets.srv.Get()}, {},
         resources.sizes[0]};
     if (stages.fusion)
@@ -310,7 +339,12 @@ void DispatchGuide(ID3D11DeviceContext* context, const GameInputs& inputs, Stage
         guide.outputs[6] = halation.lower.uav.Get();
         guide.outputs[7] = halation.source.uav.Get();
     }
+    // The general guard does not restore t4.
+    ComPtr<ID3D11ShaderResourceView> gameView;
+    context->CSGetShaderResources(kSceneAverageSlot, 1, &gameView);
+    context->CSSetShaderResources(kSceneAverageSlot, 1, &averages);
     Run(context, guide);
+    context->CSSetShaderResources(kSceneAverageSlot, 1, gameView.GetAddressOf());
 }
 
 void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noexcept
@@ -566,6 +600,24 @@ ScopedLocalToneMappingDraw::ScopedLocalToneMappingDraw(
         context_->PSGetShaderResources(bloomSlot_, 1, &previousBloom_);
         context_->PSSetShaderResources(bloomSlot_, 1, &glow);
     }
+}
+
+void ObserveSceneAverage(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
+{
+    const bool read = record.currentPassKnown && record.currentPass == RenoDxShaderPass::bloomBright;
+    if (!read && !record.averagesScene) return;
+    // Present's thread owns the images, so nothing is read before this check.
+    if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return;
+    if (!g_localToneMapping.prepareAverage) return;
+    ComPtr<ID3D11ShaderResourceView> input;
+    context->PSGetShaderResources(0, 1, &input);
+    const auto source = ResourceOf(input.Get());
+    auto& average = g_localToneMapping.average;
+    if (!read)
+        average = {source, ResourceOf(record.currentPrimaryRtv), nullptr, g_frame,
+            g_evidence.resourceGeneration.load(std::memory_order_acquire)};
+    else if (SameResourceObjects(source.Get(), average.image.Get()))
+        average.view = input;
 }
 
 ScopedLocalToneMappingDraw::~ScopedLocalToneMappingDraw() noexcept

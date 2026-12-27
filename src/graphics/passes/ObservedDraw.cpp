@@ -1091,6 +1091,7 @@ void ExecuteObservedDraw(
         return;
     }
     ObserveSceneSurfaces(context, draw.indexedTriangle);
+    ObserveSceneAverage(context, record);
     const bool expectedShader = ValidateExpectedShaderBinding(context, record);
     const bool unpaired = WithholdUnpairedReplacement(context, record, expectedShader);
     ObserveSharedSdrDrawEntry(context);

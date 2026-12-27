@@ -81,6 +81,17 @@ struct HalationResources
     bool wanted{};
 };
 
+// The average of every 4 by 4 pixels that the game makes of its scene for the bloom, as a frame's draws show it.
+struct SceneAverage
+{
+    Microsoft::WRL::ComPtr<ID3D11Resource> scene;
+    Microsoft::WRL::ComPtr<ID3D11Resource> image;
+    // From the draw of the bloom that reads the image.
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> view;
+    std::uint64_t frame{};
+    std::uint64_t generation{};
+};
+
 // Local Tone Mapping's images and shaders. They exist while the committed settings turn
 // the stage on, or Halation by day or at night, at the presentation's size and the region its tone
 // map draws. Present creates and releases them, so the first frame after a change draws
@@ -122,6 +133,9 @@ struct LocalToneMappingResources
     Microsoft::WRL::ComPtr<ID3D11Buffer> constants;
     Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> prepare;
+    // The guide pass from the game's average, which only fits blocks of 4 pixels. Null for any other.
+    Microsoft::WRL::ComPtr<ID3D11ComputeShader> prepareAverage;
+    SceneAverage average;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> downsample;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> blend;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> laplacian;
@@ -207,6 +221,9 @@ inline constexpr std::uint32_t kLocalToneMappingMaximumBlock = 8;
     return std::clamp((sceneHeight + kLocalToneMappingBaseRows / 2U) / kLocalToneMappingBaseRows, 1U,
         kLocalToneMappingMaximumBlock);
 }
+
+// The side of the pixel blocks that the game averages.
+inline constexpr std::uint32_t kSceneAverageBlock = 4;
 
 // The region histogram's bins, and the side of a tile in base texels. Mirror
 // LocalToneMappingStatistics.hlsli.

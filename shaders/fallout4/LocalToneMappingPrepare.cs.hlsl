@@ -26,12 +26,20 @@ static const uint kBlockPixels = FO4HDR_LOCAL_TONE_MAPPING_BLOCK * FO4HDR_LOCAL_
 #define FO4HDR_HALATION 0
 #endif
 
+// The build for a scene whose average of every 4 by 4 pixels the game has just made for its bloom.
+#ifndef FO4HDR_SCENE_AVERAGE
+#define FO4HDR_SCENE_AVERAGE 0
+#endif
+
 Texture2D<float4> Fo4HdrScene : register(t0);
 Texture2D<float4> Fo4HdrMeasuredExposure : register(t1);
 Texture2D<float4> Fo4HdrSceneTag : register(t2);
 // The highlight reach of each tile of base texels, then one more row whose first texel
 // holds the frame's shadow reach.
 Texture2D<float> Fo4HdrBrackets : register(t3);
+#if FO4HDR_SCENE_AVERAGE
+Texture2D<float4> Fo4HdrSceneAverage : register(t4);
+#endif
 // Clamps, as the single tag reads do; read from a block side of 4 up.
 SamplerState Fo4HdrTagSampler : register(s0);
 RWTexture2D<float> Fo4HdrBaseLuminance : register(u0);
@@ -102,18 +110,12 @@ void BlockTags(uint2 first, uint2 size, uint2 tagSize, out float tags[kBlockPixe
     }
 }
 
-// The guide of the block of pixels at a base texel. Every scene and tag read is issued
+// The guide of a block from its pixels. Every scene and tag read is issued
 // before any is used, with selects in place of branches: a tag read that waited on its scene
 // read made the pass several times slower on high-latency GPUs. Pixels past the drawn
 // region are not counted: under dynamic resolution the scene holds stale pixels there.
-float BlockBase(uint2 texel)
+float PixelsBase(uint2 texel, uint2 first, float tags[kBlockPixels])
 {
-    uint width, height, tagWidth, tagHeight;
-    Fo4HdrScene.GetDimensions(width, height);
-    Fo4HdrSceneTag.GetDimensions(tagWidth, tagHeight);
-    const uint2 first = texel * FO4HDR_LOCAL_TONE_MAPPING_BLOCK;
-    float tags[kBlockPixels];
-    BlockTags(first, uint2(width, height), uint2(tagWidth, tagHeight), tags);
     float sum = 0.0f;
     float taggedSum = 0.0f;
     float count = 0.0f;
@@ -169,6 +171,34 @@ float BlockBase(uint2 texel)
     if (count > 0.0f)
         base = sum / count * GameExposure();
     return base;
+}
+
+// The guide of the block of pixels at a base texel.
+float BlockBase(uint2 texel)
+{
+    uint width, height, tagWidth, tagHeight;
+    Fo4HdrScene.GetDimensions(width, height);
+    Fo4HdrSceneTag.GetDimensions(tagWidth, tagHeight);
+    const uint2 first = texel * FO4HDR_LOCAL_TONE_MAPPING_BLOCK;
+    float tags[kBlockPixels];
+    BlockTags(first, uint2(width, height), uint2(tagWidth, tagHeight), tags);
+#if FO4HDR_SCENE_AVERAGE
+    // It holds every pixel alike, so a block with a tagged one still takes its pixels. The game counts a pixel that is no
+    // number as no light, with the three it samples beside it.
+    bool tagged = false;
+    [unroll]
+    for (uint index = 0u; index < kBlockPixels; ++index)
+        tagged = tagged || Fo4HdrLocalToneMappingTagged(tags[index]);
+    float base;
+    [branch]
+    if (tagged)
+        base = PixelsBase(texel, first, tags);
+    else
+        base = max(Fo4HdrLocalToneMappingLuminance(Fo4HdrSceneAverage.Load(int3(texel, 0)).rgb), 0.0f) * GameExposure();
+    return base;
+#else
+    return PixelsBase(texel, first, tags);
+#endif
 }
 
 [numthreads(8, 8, 1)]
