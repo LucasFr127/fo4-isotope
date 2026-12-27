@@ -904,7 +904,8 @@ struct DisabledReplacementFixture : SharedPresentationContextFixture
     }
 };
 
-// SDR mode substitutes only non-neutral tone-map and LUT passes through the hooks.
+// SDR mode substitutes only non-neutral tone-map and LUT passes through the hooks, and temporal AA
+// to dither what either changed.
 struct SdrReplacementFixture : SharedPresentationContextFixture
 {
     explicit SdrReplacementFixture(Device& source) : SharedPresentationContextFixture(source)
@@ -914,6 +915,7 @@ struct SdrReplacementFixture : SharedPresentationContextFixture
         // The game's own SDR image, which needs no operator table.
         g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
         g_activeSettings.localToneMapping.enabled = false;
+        g_activeDithering = true;
         g_sdrModeActive = true;
         FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
     }
@@ -936,10 +938,11 @@ void CheckSdrReplacements(Device& device)
     SdrReplacementFixture fixture(device);
     auto* original = fixture.hudShader.Get();
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapA) == original);
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::taa) == original);
     g_activeSettings.vanillaColorGradingLuminancePercent = 50.0;
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::lut) == g_replacements.lutSdr.Get());
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::toneMapNewB) == original);
-    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::taa) == original);
+    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::taa) == g_replacements.temporalAa.Get());
     // The game's own tone map keeps the game's own sky.
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::skyDome) == original);
     // The distance blur is replaced only away from 100%.

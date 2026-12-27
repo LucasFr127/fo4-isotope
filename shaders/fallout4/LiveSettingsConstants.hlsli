@@ -115,8 +115,8 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
 
     // c27: Per Hue's Polar Smoothness from Hue Range, its Saturation and Value Masks,
     // -1 to 1, and the store the draw's target rounds to: 0 none, 1 R11G11B10_FLOAT,
-    // 2 8-bit UNORM, which Dithering.hlsli sizes its noise for, and 3 the presented image in
-    // the encoding the UI blends in, which only temporal AA writes.
+    // 2 8-bit UNORM, which Dithering.hlsli sizes its noise for, and 3 the presented image, which
+    // only temporal AA writes: in HDR in the encoding the UI blends in, in SDR exactly.
     float Fo4HdrPerHuePolarSmoothness;
     float Fo4HdrPerHueSaturationMask;
     float Fo4HdrPerHueValueMask;
@@ -162,7 +162,7 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float4 Fo4HdrSplitToneFades;
 
     // c220: where the film grain's tile starts in this film frame, and the grain's scale. Only
-    // the copy that temporal AA's grain programs read sets them. Then what the tone maps read the
+    // the copies with a dither target set them. Then what the tone maps read the
     // game's surface textures for, one bit each (SurfaceControls in
     // src/graphics/OperatorConstants.hpp); 0 for nothing.
     uint2 Fo4HdrFilmGrainOffset;

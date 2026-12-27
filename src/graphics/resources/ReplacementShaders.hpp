@@ -27,9 +27,10 @@ struct ReplacementShaderSet
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> lutInPlace;
     Microsoft::WRL::ComPtr<ID3D11Buffer> lutInPlaceConstants;
     AffineResources affine;
+    // HDR's or SDR's temporal AA. SDR's draws only to dither its store.
     Microsoft::WRL::ComPtr<ID3D11PixelShader> temporalAa;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> temporalAa2;
-    // HDR's or SDR's temporal AA with film grain, which draws only while g_filmGrain has a sheet.
+    // The same with film grain, which draws only while g_filmGrain has a sheet.
     Microsoft::WRL::ComPtr<ID3D11PixelShader> temporalAa2Grain;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> fxaa;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> video;
@@ -116,7 +117,10 @@ void CommitFilmGrainAtEndPresent(ID3D11Device*, ID3D11DeviceContext*) noexcept;
 [[nodiscard]] DitherTarget DrawDitherTarget(const DrawObservation&) noexcept;
 // The operator constants for a production, SDR or hosted draw, with its dither target.
 [[nodiscard]] ID3D11Buffer* OperatorConstantsFor(const DrawObservation&) noexcept;
-// Their copy for temporal AA that stores the shared UI encoding or adds film grain; may be null.
+// Their copy for temporal AA that stores the shared UI encoding; may be null.
 [[nodiscard]] ID3D11Buffer* TemporalStoreConstants() noexcept;
+// SDR temporal AA's: the copy for its store, or for one without a dither the copy above, which
+// SDR stores exactly and which, unlike operatorConstants, holds film grain's place.
+[[nodiscard]] ID3D11Buffer* SdrTemporalConstants(const DrawObservation&) noexcept;
 
 } // namespace fo4hdr

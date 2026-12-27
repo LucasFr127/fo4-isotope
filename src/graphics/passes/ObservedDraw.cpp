@@ -917,7 +917,7 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
     if (!record.currentReplacementActive || !g_sdrModeActive.load(std::memory_order_acquire))
         return false;
     const auto kind = ClassifyProductionDraw(record.currentPass);
-    auto* constants = kind.temporal ? TemporalStoreConstants() : OperatorConstantsFor(record);
+    auto* constants = kind.temporal ? SdrTemporalConstants(record) : OperatorConstantsFor(record);
     if (kind.lut) constants = PrepareLutProfileDraw(context, record, constants);
     // A selected operator's SDR table replaces the curve in the tone-map passes.
     const bool bindOperatorLut = kind.toneMap && RequiresOperatorLut(g_replacements.configurationKey.mode);

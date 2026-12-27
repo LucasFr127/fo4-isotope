@@ -18,6 +18,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <utility>
 #include <vector>
 
 namespace fo4hdr::tests::gpu {
@@ -242,9 +243,34 @@ void VerifyDitherTargetSelection(Device& device)
     return constants;
 }
 
+// SDR's temporal AA reads the copy for its second target, or without a dither or that copy
+// temporal AA's own, which holds the film grain's place too, and the shared one only without
+// either.
+void VerifySdrTemporalConstants(const Texture& r11, const Texture& rgba8)
+{
+    auto& copies = g_replacements.ditheredOperatorConstants;
+    DrawObservation record{};
+    record.currentPass = RenoDxShaderPass::taa2;
+    record.currentPrimaryRtv = rgba8.rtv.Get();
+    const auto bound = [&record](const Texture& view) {
+        record.currentSecondaryRtv = view.rtv.Get();
+        return SdrTemporalConstants(record);
+    };
+    FO4HDR_WARP_CHECK(bound(rgba8) == copies[1].Get() && bound(r11) == copies[0].Get());
+    const auto dithered = std::exchange(copies[1], nullptr);
+    FO4HDR_WARP_CHECK(bound(rgba8) == copies[2].Get());
+    copies[1] = dithered;
+    g_activeDithering = false;
+    FO4HDR_WARP_CHECK(bound(rgba8) == copies[2].Get());
+    const auto exact = std::exchange(copies[2], nullptr);
+    FO4HDR_WARP_CHECK(bound(rgba8) == g_replacements.operatorConstants.Get());
+    copies[2] = exact;
+    g_activeDithering = true;
+}
+
 // Each settings upload refreshes the dithered copies, which differ from the shared buffer only in
-// their lane, and temporal AA's also in the film grain's place; a draw binds the copy for its
-// target, or the shared one without it.
+// their lane and the film grain's place; a draw binds the copy for its target, or the shared one
+// without it.
 void VerifyDitheredConstants(Device& device)
 {
     auto& gpu = *device.device.Get();
@@ -262,14 +288,11 @@ void VerifyDitheredConstants(Device& device)
     {
         auto dithered = ReadOperatorBuffer(device, g_replacements.ditheredOperatorConstants[index].Get());
         FO4HDR_WARP_CHECK(dithered.ditherTarget == index + 1U);
+        FO4HDR_WARP_CHECK(dithered.filmGrainOffset == g_filmGrain.offset);
+        FO4HDR_WARP_CHECK(dithered.filmGrainScale == g_filmGrain.scale);
         dithered.ditherTarget = 0U;
-        if (index + 1U == static_cast<std::size_t>(DitherTarget::sharedUi))
-        {
-            FO4HDR_WARP_CHECK(dithered.filmGrainOffset == g_filmGrain.offset);
-            FO4HDR_WARP_CHECK(dithered.filmGrainScale == g_filmGrain.scale);
-            dithered.filmGrainOffset = {};
-            dithered.filmGrainScale = 0.0F;
-        }
+        dithered.filmGrainOffset = {};
+        dithered.filmGrainScale = 0.0F;
         FO4HDR_WARP_CHECK(std::memcmp(&dithered, &plain, sizeof(plain)) == 0);
     }
     const auto r11 = TargetView(gpu, DXGI_FORMAT_R11G11B10_FLOAT);
@@ -285,6 +308,7 @@ void VerifyDitheredConstants(Device& device)
     FO4HDR_WARP_CHECK(bound(r11) == g_replacements.ditheredOperatorConstants[0].Get());
     FO4HDR_WARP_CHECK(bound(rgba8) == g_replacements.ditheredOperatorConstants[1].Get());
     FO4HDR_WARP_CHECK(bound(half) == g_replacements.operatorConstants.Get());
+    VerifySdrTemporalConstants(r11, rgba8);
     g_replacements.ditheredOperatorConstants[1].Reset();
     FO4HDR_WARP_CHECK(bound(rgba8) == g_replacements.operatorConstants.Get());
     g_replacements = savedReplacements;

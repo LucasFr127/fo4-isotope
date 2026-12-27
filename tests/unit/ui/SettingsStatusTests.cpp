@@ -333,7 +333,7 @@ void TestHostedSwitchStatus()
 }
 
 // Dithering notes what it cannot reach: the host's HDR output, and SDR mode while every
-// SDR control is at vanilla, when Isotope draws nothing. Off, it needs no note.
+// SDR control is at vanilla without film grain, when Isotope draws nothing. Off, it needs no note.
 void TestDitheringStatus()
 {
     SettingsMenuView hdr{};
@@ -351,6 +351,9 @@ void TestDitheringStatus()
     sdr.activeSettings.weatherGradeResponse.enabled = false;
     FO4HDR_CHECK(SdrSceneControlsNeutral(sdr.activeSettings) && SdrGradeControlsNeutral(sdr.activeSettings));
     FO4HDR_CHECK(Says(DitheringStatus(true, sdr), StatusSeverity::info, "changes the image"));
+    sdr.activeSettings.filmGrain = true;
+    FO4HDR_CHECK(DitheringStatus(true, sdr).text == nullptr);
+    sdr.activeSettings.filmGrain = false;
     sdr.activeSettings.saturationPercent = 110.0;
     FO4HDR_CHECK(DitheringStatus(true, sdr).text == nullptr);
 }

@@ -6,7 +6,7 @@
 // Fallout 4's original temporal filter. Modification: invert/reapply
 // UI-relative linear BT.2020 transport around that peak-relative code, store
 // the R8 history luma with a 203-nit knee bounded at the same peak, store
-// the filtered color for its target, and convert nothing in the SDR build.
+// the filtered color for its target, and convert nothing in the SDR builds.
 // See THIRD_PARTY_NOTICES.md.
 #ifndef FO4HDR_TEMPORAL_INTERMEDIATE_HLSLI
 #define FO4HDR_TEMPORAL_INTERMEDIATE_HLSLI
@@ -17,7 +17,8 @@
 
 #ifdef FO4HDR_SDR_TEMPORAL
 
-// SDR mode filters and stores the game's own display codes, as the game's shader does.
+// SDR mode filters and stores the game's own display codes, as the game's shader does, but
+// dithers them: this store is usually the last one, into the 8-bit back buffer.
 float3 Fo4HdrNormalizeTemporalInput(float3 codes) { return codes; }
 float3 Fo4HdrRestoreUiTransport(float3 codes) { return codes; }
 float3 Fo4HdrEncodeTemporalInput(float3 codes) { return codes; }
@@ -25,7 +26,10 @@ float3 Fo4HdrDecodeTemporalOutput(float3 codes) { return codes; }
 float Fo4HdrTemporalCodeToHistory(float code) { return code; }
 float Fo4HdrHistoryToTemporalCode(float code) { return code; }
 float Fo4HdrTemporalThinLine() { return 0.2f; }
-float3 Fo4HdrStoreTemporalScene(float3 codes, float2 position) { return codes; }
+float3 Fo4HdrStoreTemporalScene(float3 codes, float2 position)
+{
+    return Fo4HdrDitherStore(codes, position, Fo4HdrDitherTarget);
+}
 
 #else
 

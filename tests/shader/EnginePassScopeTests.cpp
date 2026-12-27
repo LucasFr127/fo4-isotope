@@ -323,7 +323,8 @@ struct EnginePassScopeFixture : SharedPresentationContextFixture
     }
 };
 
-// SDR mode substitutes a scope-identified LUT exactly like the stock one.
+// SDR mode substitutes a scope-identified LUT exactly like the stock one, and so the temporal AA
+// that dithers what the LUT changed.
 void CheckSdrReplacement(Device& device)
 {
     SharedPresentationContextFixture fixture(device);
@@ -341,6 +342,18 @@ void CheckSdrReplacement(Device& device)
         ComPtr<ID3D11PixelShader> bound;
         device.context->PSGetShader(&bound, nullptr, nullptr);
         FO4HDR_WARP_CHECK(bound.Get() == g_replacements.lutSdr.Get());
+    }
+    {
+        const StockPassSet set(device, {Pass::taa2});
+        const auto bound = [&device, &set] {
+            BindInScope(device, Scope::temporalAa, set.foreign.Get());
+            ComPtr<ID3D11PixelShader> shader;
+            device.context->PSGetShader(&shader, nullptr, nullptr);
+            return shader;
+        };
+        FO4HDR_WARP_CHECK(bound().Get() == g_replacements.temporalAa2.Get());
+        g_activeSettings.vanillaColorGradingLuminancePercent = 100.0;
+        FO4HDR_WARP_CHECK(bound().Get() == set.foreign.Get());
     }
     g_sdrModeActive = false;
 }

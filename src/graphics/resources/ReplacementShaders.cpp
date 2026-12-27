@@ -73,6 +73,8 @@ constexpr ReplacementProgram kSdrReplacementPrograms[]{
     {RenoDxShaderPass::toneMapNewA, generated::kToneMapNewASdr, &ReplacementShaderSet::toneMapNewASdr},
     {RenoDxShaderPass::toneMapNewB, generated::kToneMapNewBSdr, &ReplacementShaderSet::toneMapNewBSdr},
     {RenoDxShaderPass::lut, generated::kCreativeGradeLutSdr, &ReplacementShaderSet::lutSdr},
+    {RenoDxShaderPass::taa, generated::kTemporalAaSdr, &ReplacementShaderSet::temporalAa},
+    {RenoDxShaderPass::taa2, generated::kTemporalAa2Sdr, &ReplacementShaderSet::temporalAa2},
     {RenoDxShaderPass::taa2, generated::kTemporalAa2SdrGrain, &ReplacementShaderSet::temporalAa2Grain},
     {RenoDxShaderPass::gameDof, generated::kGameDepthOfField, &ReplacementShaderSet::gameDepthOfField},
     {RenoDxShaderPass::skyDome, generated::kSkyDome, &ReplacementShaderSet::skyDome},
@@ -153,6 +155,14 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
         g_gameplayReadyApplied.load(std::memory_order_acquire);
 }
 
+// Temporal AA usually writes the back buffer, and the game's rounds to its 8 bits without a
+// dither, which bands again what the passes before it dithered.
+[[nodiscard]] bool SdrTemporalDithers() noexcept
+{
+    return g_activeDithering &&
+        !(SdrSceneControlsNeutral(g_activeSettings) && SdrGradeControlsNeutral(g_activeSettings));
+}
+
 // True when the game's own shader draws the same picture.
 [[nodiscard]] bool SdrPassNeutral(RenoDxShaderPass pass) noexcept
 {
@@ -161,7 +171,8 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
     case RenoDxShaderPass::lut: return SdrGradeControlsNeutral(g_activeSettings);
     case RenoDxShaderPass::gameDof:
     case RenoDxShaderPass::bloomBright: return OptionalPassNeutral(pass);
-    case RenoDxShaderPass::taa2: return !SdrGrainReady();
+    case RenoDxShaderPass::taa: return !SdrTemporalDithers();
+    case RenoDxShaderPass::taa2: return !SdrGrainReady() && !SdrTemporalDithers();
     default: return SdrSceneControlsNeutral(g_activeSettings);
     }
 }
@@ -170,8 +181,10 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
 {
     if (!SdrReplacementsReady()) return nullptr;
     const auto program = std::ranges::find(kSdrReplacementPrograms, pass, &ReplacementProgram::pass);
-    if (program == std::end(kSdrReplacementPrograms)) return nullptr;
-    return SdrPassNeutral(pass) ? nullptr : (g_replacements.*program->destination).Get();
+    if (program == std::end(kSdrReplacementPrograms) || SdrPassNeutral(pass)) return nullptr;
+    if (pass == RenoDxShaderPass::taa2 && SdrGrainReady())
+        return g_replacements.temporalAa2Grain.Get();
+    return (g_replacements.*program->destination).Get();
 }
 
 // Menus and loading screens keep the game's shaders; the host shows them as SDR.
@@ -287,29 +300,29 @@ constexpr std::array kDitherTargets{
 {
     auto constants = published;
     constants.ditherTarget = static_cast<std::uint32_t>(target);
-    if (target == DitherTarget::sharedUi)
-    {
-        constants.filmGrainOffset = g_filmGrain.offset;
-        constants.filmGrainScale = g_filmGrain.scale;
-    }
+    constants.filmGrainOffset = g_filmGrain.offset;
+    constants.filmGrainScale = g_filmGrain.scale;
     return constants;
 }
 
 // A copy that cannot be refreshed is dropped, so no draw reads stale settings.
-void PublishDitheredOperatorConstants(ID3D11DeviceContext* context, const OperatorConstants& published,
-    DitherTarget target) noexcept
+void PublishDitheredOperatorConstants(
+    ID3D11DeviceContext* context, const OperatorConstants& published) noexcept
 {
-    auto& buffer = DitheredCopy(g_replacements, target);
-    D3D11_MAPPED_SUBRESOURCE mapped{};
-    if (!buffer) return;
-    if (FAILED(context->Map(buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+    for (const auto target : kDitherTargets)
     {
-        buffer.Reset();
-        return;
+        auto& buffer = DitheredCopy(g_replacements, target);
+        D3D11_MAPPED_SUBRESOURCE mapped{};
+        if (!buffer) continue;
+        if (FAILED(context->Map(buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+        {
+            buffer.Reset();
+            continue;
+        }
+        const auto constants = ConstantsForTarget(published, target);
+        std::memcpy(mapped.pData, &constants, sizeof(constants));
+        context->Unmap(buffer.Get(), 0);
     }
-    const auto constants = ConstantsForTarget(published, target);
-    std::memcpy(mapped.pData, &constants, sizeof(constants));
-    context->Unmap(buffer.Get(), 0);
 }
 
 [[nodiscard]] bool PublishOperatorConstants(
@@ -329,7 +342,7 @@ void PublishDitheredOperatorConstants(ID3D11DeviceContext* context, const Operat
     g_replacements.configurationGeneration = 0;
     std::memcpy(mapped.pData, &published, sizeof(published));
     context->Unmap(g_replacements.operatorConstants.Get(), 0);
-    for (const auto target : kDitherTargets) PublishDitheredOperatorConstants(context, published, target);
+    PublishDitheredOperatorConstants(context, published);
     return true;
 }
 
@@ -563,7 +576,7 @@ void CommitFilmGrainAtEndPresent(ID3D11Device* device, ID3D11DeviceContext* cont
 {
     if (context == nullptr || !g_liveSettingsThreadCompatible.load(std::memory_order_acquire)) return;
     if (UpdateFilmGrain(device, DesiredFilmGrain()))
-        PublishDitheredOperatorConstants(context, g_replacements.configurationKey, DitherTarget::sharedUi);
+        PublishDitheredOperatorConstants(context, g_replacements.configurationKey);
 }
 
 void ReleaseReplacementLut() noexcept
@@ -652,6 +665,14 @@ ID3D11Buffer* OperatorConstantsFor(const DrawObservation& record) noexcept
 ID3D11Buffer* TemporalStoreConstants() noexcept
 {
     return DitheredCopy(g_replacements, DitherTarget::sharedUi).Get();
+}
+
+ID3D11Buffer* SdrTemporalConstants(const DrawObservation& record) noexcept
+{
+    auto* constants = OperatorConstantsFor(record);
+    auto* exact = TemporalStoreConstants();
+    const bool undithered = constants == g_replacements.operatorConstants.Get();
+    return undithered && exact != nullptr ? exact : constants;
 }
 
 } // namespace fo4hdr

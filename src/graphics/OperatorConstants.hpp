@@ -25,7 +25,8 @@ inline constexpr unsigned kProductionOperatorLutSlot = 7;
 inline constexpr unsigned kProductionOperatorSamplerSlot = 7;
 
 // The store a draw's color target rounds to: none for FP16 and other formats. sharedUi asks
-// temporal AA for the encoding the UI blends in, which FP16 stores without dithering.
+// temporal AA for the encoding the UI blends in, which FP16 stores without dithering, and SDR's
+// for an exact store.
 enum class DitherTarget : std::uint32_t
 {
     none,
@@ -141,8 +142,8 @@ struct alignas(16) OperatorConstants
     // its tints fade by stops from the pivot (HdrSettingsMath::splitToneFades).
     std::array<float, 4> splitToneMidtoneGain{1.0F, 1.0F, 1.0F, 0.0F};
     std::array<float, 4> splitToneFades{0.5F, 0.5F, 0.5F, 0.25F};
-    // c220: g_filmGrain's offset and scale, which only DitherTarget::sharedUi's copy carries, for
-    // temporal AA's grain programs.
+    // c220: g_filmGrain's offset and scale for temporal AA's grain programs, which only the copies
+    // with a DitherTarget carry.
     std::array<std::uint32_t, 2> filmGrainOffset{};
     float filmGrainScale{};
     // What the tone maps read the game's surface textures for, one bit each (SurfaceControls).

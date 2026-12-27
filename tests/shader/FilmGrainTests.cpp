@@ -6,6 +6,7 @@
 #include "resources/SharedUiComposition.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
+#include "FO4Isotope/ui/SettingsMenu.hpp"
 
 #include <d3d11_1.h>
 #include <algorithm>
@@ -297,37 +298,110 @@ void CheckHdrProgram(Device& device, const TestSheet& sheet)
     FO4HDR_WARP_CHECK(draws.Draw(grain.Get(), settings) == encoded);
 }
 
+[[nodiscard]] Codes StoredCodes(const Pixel& pixel) { return {pixel[0], pixel[1], pixel[2]}; }
+
 // SDR filters the game's codes as they are. HDR's program does the same at a peak of 203 nits,
-// where its code is the game's, so without grain the two give one picture; whatever peak the
-// SDR profile holds changes nothing.
-void CheckSdrProgram(Device& device, const TestSheet& sheet)
+// where its code is the game's, so without grain or a dither the two give one picture.
+void CheckGameCodes(Device& device, std::string_view name, const ComPtr<ID3D11PixelShader>& hdr,
+    const std::vector<Codes>& actual)
 {
-    auto& gpu = *device.device.Get();
-    const auto plain = CreatePixelShader(gpu, generated::kTemporalAa2);
-    const auto sdr = CreatePixelShader(gpu, generated::kTemporalAa2SdrGrain);
-    TemporalDraws light(device, nullptr, 1.0, false), codes(device, sheet.srv.Get(), 1.0, true);
-    const auto reference = light.Draw(plain.Get(), TemporalSettings(DitherTarget::none, kReferenceWhiteNits));
-    const auto direct = [](const Pixel& pixel) { return Codes{pixel[0], pixel[1], pixel[2]}; };
+    TemporalDraws light(device, nullptr, 1.0, false);
+    const auto reference =
+        light.Draw(hdr.Get(), TemporalSettings(DitherTarget::none, kReferenceWhiteNits));
     const auto expected = CodesOf(reference, [](const Pixel& pixel) {
         const auto code = [](float value) { return std::pow(std::max(double{value}, 0.0), 1.0 / 2.2); };
         return Codes{code(pixel[0]), code(pixel[1]), code(pixel[2])};
     });
-    auto settings = TemporalSettings(DitherTarget::sharedUi);
-    const auto grained = codes.Draw(sdr.Get(), settings);
-    settings.filmGrainScale = 0.0F;
-    const auto clean = codes.Draw(sdr.Get(), settings);
-    const auto actual = CodesOf(clean, direct);
     std::size_t apart{};
     for (std::size_t pixel = 0; pixel < actual.size(); ++pixel)
         for (std::size_t channel = 0; channel < 3; ++channel)
             apart += std::abs(actual[pixel][channel] - expected[pixel][channel]) > 1.0e-4 ? 1U : 0U;
-    std::cout << "SDR temporal AA without grain: " << apart << " codes differ from the 203-nit program\n";
+    std::cout << name << ": " << apart << " codes differ from the 203-nit program\n";
     FO4HDR_WARP_CHECK(apart == 0U);
+}
+
+// Whatever peak the SDR profile holds changes nothing.
+void CheckSdrProgram(Device& device, const TestSheet& sheet)
+{
+    auto& gpu = *device.device.Get();
+    const auto sdr = CreatePixelShader(gpu, generated::kTemporalAa2SdrGrain);
+    TemporalDraws codes(device, sheet.srv.Get(), 1.0, true);
+    auto settings = TemporalSettings(DitherTarget::sharedUi);
+    const auto grained = codes.Draw(sdr.Get(), settings);
+    settings.filmGrainScale = 0.0F;
+    const auto clean = codes.Draw(sdr.Get(), settings);
+    const auto actual = CodesOf(clean, StoredCodes);
+    CheckGameCodes(device, "SDR temporal AA without grain",
+        CreatePixelShader(gpu, generated::kTemporalAa2), actual);
     FO4HDR_WARP_CHECK(grained.history == clean.history);
-    CheckGrain(sheet, {"SDR temporal AA", 1.0e-5}, actual, CodesOf(grained, direct));
+    CheckGrain(sheet, {"SDR temporal AA", 1.0e-5}, actual, CodesOf(grained, StoredCodes));
     settings.displayPeakNits = kReferenceWhiteNits;
     settings.thinLineThreshold = 0.02F;
     FO4HDR_WARP_CHECK(codes.Draw(sdr.Get(), settings) == clean);
+}
+
+// The largest move of a code from `exact`, as the share of the store's step that `share` makes of
+// it, and the largest average move of a channel, in 8-bit codes.
+[[nodiscard]] std::array<double, 2> DitherMoves(
+    const TemporalPicture& exact, const TemporalPicture& dithered, const auto& share)
+{
+    double largest{}, average{};
+    for (std::size_t channel = 0; channel < 3; ++channel)
+    {
+        double sum{};
+        for (std::size_t pixel = 0; pixel < exact.color.size(); ++pixel)
+        {
+            const double code = exact.color[pixel][channel];
+            const auto move = dithered.color[pixel][channel] - code;
+            largest = std::max(largest, share(code, move, channel));
+            sum += move * 255.0;
+        }
+        average = std::max(average, std::abs(sum) / static_cast<double>(exact.color.size()));
+    }
+    return {largest, average};
+}
+
+// An 8-bit store's dither moves each code by one at most and none on average, an 11-bit store's
+// adds less than one stored step, and the history holds neither.
+void CheckSdrDither(TemporalDraws& codes, ID3D11PixelShader* program, const TemporalPicture& exact)
+{
+    const auto eight = codes.Draw(program, TemporalSettings(DitherTarget::unorm8));
+    const auto rounded = DitherMoves(exact, eight,
+        [](double, double move, std::size_t) { return std::abs(move) * 255.0; });
+    std::cout << "SDR temporal AA dither: largest " << rounded[0] << " codes, average "
+              << rounded[1] << '\n';
+    FO4HDR_WARP_CHECK(rounded[0] > 0.9 && rounded[0] < 1.0001 && rounded[1] < 0.01);
+    const auto eleven = codes.Draw(program, TemporalSettings(DitherTarget::r11g11b10Float));
+    // A stored step is at most a 64th of the value, for blue a 32nd, or of the smallest normal
+    // below that.
+    const auto truncated =
+        DitherMoves(exact, eleven, [](double code, double move, std::size_t channel) {
+            const auto step = std::max(code, 0x1p-14) / (channel == 2 ? 32.0 : 64.0);
+            return move < -1.0e-7 ? 2.0 : move / step;
+        });
+    FO4HDR_WARP_CHECK(truncated[0] > 0.9 && truncated[0] < 1.0001);
+    FO4HDR_WARP_CHECK(eight.history == exact.history && eleven.history == exact.history);
+}
+
+void CheckSdrDithers(Device& device, const TestSheet& sheet)
+{
+    auto& gpu = *device.device.Get();
+    const auto temporal = CreatePixelShader(gpu, generated::kTemporalAaSdr);
+    const auto temporal2 = CreatePixelShader(gpu, generated::kTemporalAa2Sdr);
+    const auto grain = CreatePixelShader(gpu, generated::kTemporalAa2SdrGrain);
+    TemporalDraws codes(device, sheet.srv.Get(), 1.0, true);
+    const auto exact = codes.Draw(temporal.Get(), TemporalSettings(DitherTarget::none));
+    const auto exact2 = codes.Draw(temporal2.Get(), TemporalSettings(DitherTarget::none));
+    CheckGameCodes(device, "SDR temporal AA, power armor",
+        CreatePixelShader(gpu, generated::kTemporalAa), CodesOf(exact, StoredCodes));
+    CheckGameCodes(device, "SDR temporal AA", CreatePixelShader(gpu, generated::kTemporalAa2),
+        CodesOf(exact2, StoredCodes));
+    const auto shared = TemporalSettings(DitherTarget::sharedUi);
+    FO4HDR_WARP_CHECK(codes.Draw(temporal2.Get(), shared) == exact2);
+    CheckSdrDither(codes, temporal.Get(), exact);
+    CheckSdrDither(codes, temporal2.Get(), exact2);
+    const auto grained = codes.Draw(grain.Get(), TemporalSettings(DitherTarget::none));
+    CheckSdrDither(codes, grain.Get(), grained);
 }
 
 // The UI seed adds the same grain to a scene that temporal AA stored without it, in place and
@@ -465,44 +539,58 @@ void CheckFailedUpload(Device& device)
     ResetFilmGrainResources();
 }
 
-// SDR mode with the Vanilla tone mapper, whose settings otherwise leave every shader to the game.
-struct SdrGrainFixture : SharedPresentationContextFixture
+// SDR mode with the settings that leave every shader to the game.
+struct SdrTemporalFixture : SharedPresentationContextFixture
 {
-    explicit SdrGrainFixture(Device& source) : SharedPresentationContextFixture(source)
+    SdrTemporalFixture(Device& source, bool dithering) : SharedPresentationContextFixture(source)
     {
         BindHud();
         PluginConfiguration configuration{};
         configuration.sdrSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+        configuration.sdrSettings.localToneMapping.enabled = false;
+        configuration.interfaceSettings.dithering = dithering;
         InitializeLiveSettings(configuration);
         SetSdrModeActive(true);
         FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
     }
-    ~SdrGrainFixture()
+    ~SdrTemporalFixture()
     {
         ResetFilmGrainResources();
         SetSdrModeActive(false);
         ResetShaderRegistry();
+        g_activeDithering = true;
     }
-    SdrGrainFixture(const SdrGrainFixture&) = delete;
-    SdrGrainFixture& operator=(const SdrGrainFixture&) = delete;
+    SdrTemporalFixture(const SdrTemporalFixture&) = delete;
+    SdrTemporalFixture& operator=(const SdrTemporalFixture&) = delete;
 
     void EndPresent() { CommitFilmGrainAtEndPresent(device.device.Get(), device.context.Get()); }
 
-    // Whether the game's temporal AA gives way to ours when the game binds it.
-    bool Replaced()
+    // Flips the menu's Dithering switch as end Present commits it.
+    void CommitDithering(bool on)
+    {
+        HdrInterfaceSettings draft{};
+        draft.dithering = on;
+        InitializeSettingsMenu({HdrSettings{}, g_activeSettings}, draft, false);
+        SelectSettingsMenuProfile(true);
+        CommitUiDraft(device.device.Get(), device.context.Get());
+    }
+
+    // Whether the game's temporal AA gives way to this program of ours when the game binds it, or
+    // stays when that is null.
+    bool Draws(const ComPtr<ID3D11PixelShader>& ours,
+        RenoDxShaderPass pass = RenoDxShaderPass::taa2)
     {
         ResetShaderRegistry();
         auto* game = hudShader.Get();
-        CreatedShaderIdentity{.descriptor = FindShaderDescriptor(RenoDxShaderPass::taa2)}.Register(S_OK, &game);
+        CreatedShaderIdentity{.descriptor = FindShaderDescriptor(pass)}.Register(S_OK, &game);
         device.context->PSSetShader(game, nullptr, 0);
         ComPtr<ID3D11PixelShader> bound;
         device.context->PSGetShader(&bound, nullptr, nullptr);
-        FO4HDR_WARP_CHECK(bound.Get() == game || bound.Get() == g_replacements.temporalAa2Grain.Get());
-        return bound.Get() != game;
+        return bound.Get() == (ours ? ours.Get() : game);
     }
 
-    // The first texel of a flat code of 0.5 that the bound shader filters in the game's own format.
-    std::uint8_t DrawFlat()
+    // The stored red codes of a flat 0.5 that the bound shader filters in the game's own format.
+    std::vector<std::uint8_t> DrawFlat()
     {
         auto& gpu = *device.device.Get();
         constexpr UINT bind = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
@@ -529,42 +617,105 @@ struct SdrGrainFixture : SharedPresentationContextFixture
         device.context->PSGetShaderResources(kFilmGrainSlot, 1, &borrowed);
         FO4HDR_WARP_CHECK(!borrowed);
         device.context->OMSetRenderTargets(1, proxy.rtv.GetAddressOf(), nullptr);
-        return ReadTexturePixels<std::array<std::uint8_t, 4>>(device, color).front()[0];
+        std::vector<std::uint8_t> codes;
+        for (const auto& texel : ReadTexturePixels<std::array<std::uint8_t, 4>>(device, color))
+            codes.push_back(texel[0]);
+        return codes;
     }
 };
 
-// In gameplay the switch alone decides who draws temporal AA in SDR, and the end of Present applies it.
+// Without Dithering, the film grain switch alone decides in gameplay who draws temporal AA in SDR,
+// and the end of Present applies it.
 void CheckSdrFrames(Device& device)
 {
-    SdrGrainFixture fixture(device);
+    SdrTemporalFixture fixture(device, false);
     fixture.EndPresent();
-    FO4HDR_WARP_CHECK(!g_filmGrain.sheet && !fixture.Replaced());
+    FO4HDR_WARP_CHECK(!g_filmGrain.sheet && fixture.Draws(nullptr));
     g_activeSettings.filmGrain = true;
     g_liveSettingsThreadCompatible = false;
     fixture.EndPresent();
     FO4HDR_WARP_CHECK(!g_filmGrain.sheet);
     g_liveSettingsThreadCompatible = true;
     fixture.EndPresent();
-    FO4HDR_WARP_CHECK(g_filmGrain.sheet && !g_filmGrain.source->displayPeakNits && fixture.Replaced());
+    const auto& grain = g_replacements.temporalAa2Grain;
+    FO4HDR_WARP_CHECK(g_filmGrain.sheet && !g_filmGrain.source->displayPeakNits);
+    FO4HDR_WARP_CHECK(fixture.Draws(grain));
     // A sheet that raises every code by the scale shows which constants and texture a draw read.
     g_filmGrain.sheet = LiftingSheet(*device.device.Get());
     g_filmGrain.offset = kLiftingOffset;
     g_filmGrain.scale = 0.1F;
     FO4HDR_WARP_CHECK(PublishReplacementSettings(device.context.Get(), g_activeSettings, g_settingsGeneration));
-    FO4HDR_WARP_CHECK(fixture.Replaced());
-    const auto code = fixture.DrawFlat();
-    FO4HDR_WARP_CHECK(code == 153U);
-    if (code != 153U) std::cerr << "SDR film grain stored " << unsigned{code} << '\n';
+    FO4HDR_WARP_CHECK(fixture.Draws(grain));
+    const auto codes = fixture.DrawFlat();
+    FO4HDR_WARP_CHECK(std::ranges::all_of(codes, [](std::uint8_t code) { return code == 153U; }));
+    if (codes.front() != 153U)
+        std::cerr << "SDR film grain stored " << unsigned{codes.front()} << '\n';
     // The game's own shader draws on loading screens and without the constants that place the grain.
     g_gameplayReadyApplied = false;
-    FO4HDR_WARP_CHECK(!fixture.Replaced());
+    FO4HDR_WARP_CHECK(fixture.Draws(nullptr));
     g_gameplayReadyApplied = true;
     const auto constants = std::exchange(g_replacements.ditheredOperatorConstants[2], nullptr);
-    FO4HDR_WARP_CHECK(!fixture.Replaced());
+    FO4HDR_WARP_CHECK(fixture.Draws(nullptr));
     g_replacements.ditheredOperatorConstants[2] = constants;
     g_activeSettings.filmGrain = false;
     fixture.EndPresent();
-    FO4HDR_WARP_CHECK(!g_filmGrain.sheet && !fixture.Replaced());
+    FO4HDR_WARP_CHECK(!g_filmGrain.sheet && fixture.Draws(nullptr));
+    FO4HDR_WARP_CHECK(!g_replacements.sdrSubstitutionDisabled);
+}
+
+// Whether both codes round a value half way between them, and no other is stored.
+[[nodiscard]] bool SpreadOver(const std::vector<std::uint8_t>& codes, std::uint8_t lower)
+{
+    const auto count = [&codes](int code) { return std::ranges::count(codes, code); };
+    const auto below = count(lower), above = count(lower + 1);
+    return below > 0 && above > 0 && below + above == static_cast<std::ptrdiff_t>(codes.size());
+}
+
+// With Dithering on, ours takes both of the game's temporal AAs as soon as a tone-map or LUT
+// setting leaves neutral, on loading screens too, and film grain's program dithers its own codes
+// whatever the settings.
+void CheckSdrDitheredFrames(Device& device)
+{
+    SdrTemporalFixture fixture(device, true);
+    const auto& temporal = g_replacements.temporalAa;
+    const auto& temporal2 = g_replacements.temporalAa2;
+    const auto& grain = g_replacements.temporalAa2Grain;
+    FO4HDR_WARP_CHECK(fixture.Draws(nullptr, RenoDxShaderPass::taa) && fixture.Draws(nullptr));
+    g_activeSettings.vanillaColorGradingLuminancePercent = 50.0;
+    FO4HDR_WARP_CHECK(fixture.Draws(temporal2));
+    g_activeSettings.vanillaColorGradingLuminancePercent = 100.0;
+    g_activeSettings.exposureEv = 0.5;
+    g_gameplayReadyApplied = false;
+    FO4HDR_WARP_CHECK(fixture.Draws(temporal, RenoDxShaderPass::taa) && fixture.Draws(temporal2));
+    g_gameplayReadyApplied = true;
+    for (const auto pass : {RenoDxShaderPass::taa, RenoDxShaderPass::taa2})
+    {
+        const auto& ours = pass == RenoDxShaderPass::taa ? temporal : temporal2;
+        FO4HDR_WARP_CHECK(fixture.Draws(ours, pass) && SpreadOver(fixture.DrawFlat(), 127U));
+    }
+    fixture.CommitDithering(false);
+    FO4HDR_WARP_CHECK(fixture.Draws(nullptr, RenoDxShaderPass::taa) && fixture.Draws(nullptr));
+    fixture.CommitDithering(true);
+    // The end of Present brings the grain's strength, which follows the picture's size, to the
+    // constants that dither.
+    g_activeSettings.filmGrain = true;
+    const auto width = std::exchange(g_presentation.width, 2560U);
+    fixture.EndPresent();
+    g_presentation.width = width;
+    g_filmGrain.sheet = LiftingSheet(*device.device.Get());
+    g_filmGrain.offset = kLiftingOffset;
+    FO4HDR_WARP_CHECK(fixture.Draws(temporal, RenoDxShaderPass::taa));
+    g_gameplayReadyApplied = false;
+    FO4HDR_WARP_CHECK(fixture.Draws(temporal2));
+    g_gameplayReadyApplied = true;
+    FO4HDR_WARP_CHECK(fixture.Draws(grain));
+    const auto placed = fixture.DrawFlat();
+    FO4HDR_WARP_CHECK(std::ranges::min(placed) > 128U);
+    g_activeSettings.exposureEv = 0.0;
+    g_filmGrain.scale = 26.0F / 255.0F;
+    FO4HDR_WARP_CHECK(PublishReplacementSettings(
+        device.context.Get(), g_activeSettings, g_settingsGeneration));
+    FO4HDR_WARP_CHECK(fixture.Draws(grain) && SpreadOver(fixture.DrawFlat(), 153U));
     FO4HDR_WARP_CHECK(!g_replacements.sdrSubstitutionDisabled);
 }
 
@@ -583,11 +734,13 @@ void VerifyFilmGrain(Device& device)
     CheckCopies();
     CheckHdrProgram(device, sheet);
     CheckSdrProgram(device, sheet);
+    CheckSdrDithers(device, sheet);
     CheckUiSeed(device, sheet);
     CheckResource(device);
     CheckFailedUpload(device);
     CheckDebugMessages(device);
     CheckSdrFrames(device);
+    CheckSdrDitheredFrames(device);
 }
 
 }  // namespace fo4hdr::tests::gpu

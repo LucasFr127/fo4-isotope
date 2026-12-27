@@ -8,7 +8,8 @@
 // color dithered for its target's precision or encoded for the UI, and read
 // mip 0 by name. The textures have one mip, so that changes no pixel, but with
 // the implicit form a Radeon 780M far more often returns an 8x4-pixel block
-// slightly wrong.
+// slightly wrong. The FO4HDR_SDR_TEMPORAL build filters the game's SDR codes
+// unconverted.
 // See THIRD_PARTY_NOTICES.md.
 #include "TemporalIntermediate.hlsli"
 
