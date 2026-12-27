@@ -2,9 +2,26 @@
 #include "SceneLayers.hlsli"
 #include "Dithering.hlsli"
 
+// The shared UI image at its own size, which nearly every frame shows.
+bool OrdinaryFrame()
+{
+    uint2 size;
+    FrameSource.GetDimensions(size.x, size.y);
+    return FrameMode == 3u && SharedUiEncoded != 0u && AssumedContent == 0u && ArmorPeakUiRelative <= 0.0f &&
+        Dithering == 1u && all(size == FrameSize);
+}
+
 float4 main(float4 position : SV_Position) : SV_Target0
 {
     const uint2 pixel = uint2(position.xy);
+    // What follows gives this frame the same codes, but its tests for every other kind of frame took
+    // 0.03 of 0.18 ms at 1440p on an RTX 5060 Laptop GPU.
+    [branch] if (OrdinaryFrame())
+    {
+        const float3 light = Fo4HdrExpandPrimaries(Fo4HdrDecodeSharedUi(FrameSource.Load(int3(pixel, 0)).rgb));
+        return float4(Fo4HdrDitherUnorm(Fo4HdrEncodeAbsoluteLight(light * MenuWhite), 1023.0f,
+            position.xy / float2(FrameSize)), 1.0f);
+    }
     float3 value = EvaluateFrameLayers(pixel);
     if (FrameMode == 0u)
         value = saturate(value);

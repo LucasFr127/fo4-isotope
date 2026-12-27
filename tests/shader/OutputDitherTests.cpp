@@ -166,6 +166,24 @@ void VerifyUnditheredModes(const DitherFrame& frame)
     }
 }
 
+// The shared UI image at its own size takes a path of its own, with the codes every other frame's path gives it.
+// An armor peak over all of its light leads there and changes nothing.
+void VerifyOrdinaryFrame(const DitherFrame& frame)
+{
+    constexpr std::array lights{Float4{0.0F, 0.0F, 0.0F, 1.0F}, Float4{0.02F, 0.3F, 0.9F, 1.0F},
+        Float4{1.0F, 1.0F, 1.0F, 1.0F}, Float4{2.1F, 1.4F, 0.6F, 1.0F}, Float4{-0.2F, 0.7F, 0.1F, 1.0F},
+        Float4{std::numeric_limits<float>::quiet_NaN(), 0.5F, 0.5F, 1.0F}};
+    for (const auto& light : lights)
+    {
+        auto ordinary = SceneConstants(3U, true);
+        ordinary.uiPaperWhiteNits = 203.0F;
+        ordinary.sharedUiEncoded = 1U;
+        auto other = ordinary;
+        other.armorPeakUiRelative = 1.0e6F;
+        FO4HDR_WARP_CHECK(DrawCodes(frame, light, ordinary) == DrawCodes(frame, light, other));
+    }
+}
+
 }  // namespace
 
 void VerifyOutputDither(Device& device)
@@ -176,6 +194,7 @@ void VerifyOutputDither(Device& device)
     const DitherFrame frame{device, shaders, output};
     VerifyScenesDither(frame);
     VerifyUnditheredModes(frame);
+    VerifyOrdinaryFrame(frame);
     CheckDebugMessages(device);
 }
 
