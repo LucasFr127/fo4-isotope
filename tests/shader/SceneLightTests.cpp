@@ -8,6 +8,7 @@
 #include "resources/SceneLightResources.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
+#include "FO4Isotope/tonemap/Halation.hpp"
 
 #include <algorithm>
 #include <array>
@@ -86,6 +87,8 @@ struct DrawState
     std::optional<SurfaceBinding> surfaces;
     // None leaves their slot empty.
     std::optional<FrameConstants> frame;
+    // The light that Halation's film layers get back at every pixel, or none for a draw without it.
+    std::optional<std::array<float, 2>> halationLight;
 };
 constexpr float kPipBoyScreen = 4.0F / 255.0F;
 
@@ -134,7 +137,9 @@ public:
                 resources[kTiledLightSlot + slot] =
                     surfaces[static_cast<std::size_t>(SceneSurface::tiledDiffuse) + slot].srv.Get();
         }
-        const std::array samplers{sampler_.Get(), sampler_.Get(), sampler_.Get(), sampler_.Get()};
+        const auto halation = HalationLight(state.halationLight);
+        resources[kHalationSlot] = halation.srv.Get();
+        const std::array samplers{sampler_.Get(), sampler_.Get(), sampler_.Get(), sampler_.Get(), sampler_.Get()};
         const D3D11_VIEWPORT viewport{0.0F, 0.0F, static_cast<float>(kPixels), 1.0F, 0.0F, 1.0F};
         context_.IASetInputLayout(nullptr);
         context_.IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
@@ -159,6 +164,15 @@ private:
         const auto width = static_cast<UINT>(pixels.size()) / height;
         const D3D11_SUBRESOURCE_DATA data{pixels.data(), width * static_cast<UINT>(sizeof(Float4)), 0};
         return CreateSizedTexture(gpu_, {width, height, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &data});
+    }
+
+    // At the corners of two guide blocks.
+    [[nodiscard]] Texture HalationLight(const std::optional<std::array<float, 2>>& light)
+    {
+        if (!light) return {};
+        const std::array points{*light, *light, *light, *light, *light, *light};
+        const D3D11_SUBRESOURCE_DATA data{points.data(), 3U * sizeof(*light), 0};
+        return CreateSizedTexture(gpu_, {3U, 2U, DXGI_FORMAT_R32G32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &data});
     }
 
     // One value of each pixel at the texel its center falls in.
@@ -456,6 +470,67 @@ void VerifyLightControls(Device& device)
         state.surfaces->tiledShare = 0.75F;
         FO4HDR_WARP_CHECK(Difference(row.Draw(program, state), whole) <= 1.0e-5);
     }
+}
+
+// The film without its anti-halation layer, whose layers give up the most.
+void AddStrongestHalation(DrawState& state, const std::array<float, 2>& light)
+{
+    HdrSettings settings;
+    settings.halation = settings.antiHalationLayerRemoved = true;
+    const auto film = ComputeHalationShaderConstants(settings).value();
+    const auto lane = [](const std::array<float, 4>& value) {
+        return Float4{value[0], value[1], value[2], value[3]};
+    };
+    state.settings.halationRedLayer = lane(film.redLayer);
+    state.settings.halationGreenLayer = lane(film.greenLayer);
+    state.settings.halationRedReturn = lane(film.redReturn);
+    state.settings.halationGreenReturn = lane(film.greenReturn);
+    state.halationLight = light;
+}
+
+// With Halation, a lamp the light controls dim gives up a share of the light it still shows, so it keeps its
+// color: in the dark, the picture is that of a scene lit so. Light from brighter surroundings adds what it adds
+// without the controls.
+void CheckHalationOfControlledLight(SceneRow& row, const ToneMap& program, const LightControls& controls)
+{
+    auto dark = Controlled(kLitRow, controls);
+    auto lit = kLitRow;
+    for (auto& pixel : lit) pixel.scene = ControlledScene(pixel, controls, dark.surfaces->usualLight);
+    AddStrongestHalation(dark, {0.0F, 0.0F});
+    DrawState expected{.surfaces = SurfaceBinding{lit}};
+    AddStrongestHalation(expected, {0.0F, 0.0F});
+    const auto error = Difference(row.Draw(program, dark), row.Draw(program, expected));
+    if (!(error <= 2.0e-4))
+        std::cerr << program.name << " Halation with lamps " << controls.lamps << " highlights " << controls.highlights
+                  << " contrast " << controls.contrast << ": off by " << error << '\n';
+    FO4HDR_WARP_CHECK(error <= 2.0e-4);
+}
+
+// What light that comes back adds to each pixel of a draw.
+[[nodiscard]] std::vector<Float4> AddedByHalation(SceneRow& row, const ToneMap& program, DrawState state)
+{
+    const auto without = row.Draw(program, state);
+    AddStrongestHalation(state, {20.0F, 20.0F});
+    auto added = row.Draw(program, state);
+    for (std::size_t index = 0; index < added.size(); ++index)
+        added[index] = {added[index].red - without[index].red, added[index].green - without[index].green,
+            added[index].blue - without[index].blue, 1.0F};
+    return added;
+}
+
+void VerifyHalationOfControlledLight(Device& device)
+{
+    constexpr std::array kControls{LightControls{}, LightControls{.lamps = -0.75F}, LightControls{.lamps = -1.0F},
+        LightControls{.lamps = 1.0F}, LightControls{.highlights = -1.0F}, LightControls{.contrast = -0.5F}};
+    SceneRow row(device);
+    const auto programs = EveryToneMap(*device.device.Get());
+    for (const auto& program : programs)
+        for (const auto& controls : kControls) CheckHalationOfControlledLight(row, program, controls);
+    // Tone map A writes scene light, so what it adds can be compared.
+    const auto plain = AddedByHalation(row, programs[0], {});
+    const auto dimmed = AddedByHalation(row, programs[0], Controlled(kLitRow, kControls[1]));
+    const auto undimmed = AddedByHalation(row, programs[0], Controlled(kLitRow, kControls[0]));
+    FO4HDR_WARP_CHECK(plain[0].red > 1.0F && Difference(dimmed, undimmed) <= 1.0e-3);
 }
 
 using Rgb = std::array<double, 3>;
@@ -959,6 +1034,7 @@ void VerifySceneLight(Device& device)
     VerifyFadeEnds(device);
     VerifyPipBoyBrightness(device);
     VerifyLightControls(device);
+    VerifyHalationOfControlledLight(device);
     VerifyLightControlsInFog(device);
     VerifyLightControlsLeaveTheRest(device);
     VerifyOverflowedLight(device);

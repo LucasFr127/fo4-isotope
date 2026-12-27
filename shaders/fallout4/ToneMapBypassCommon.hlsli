@@ -108,16 +108,17 @@ float Fo4HdrLocalToneMappingGainAt(float2 pixel, uint sceneWidth, float3 scene, 
     return gain;
 }
 
-// Local Tone Mapping, then Halation, whose light holds the local gain already. colorExposure is
-// everything the scene in `color` was multiplied by.
+// Local Tone Mapping, then Halation, whose light holds the local gain already. `lit` is the scene with
+// the light controls, and colorExposure everything it was multiplied by in `color`.
 void Fo4HdrApplyLocalStages(
-    inout float3 color, float2 pixel, float3 scene, float exposure, float colorExposure)
+    inout float3 color, float2 pixel, float3 scene, float3 lit, float exposure, float colorExposure)
 {
     uint sceneWidth, sceneHeight;
     FO4HDR_SCENE_IMAGE.GetDimensions(sceneWidth, sceneHeight);
     const float gain = Fo4HdrLocalToneMappingGainAt(pixel, sceneWidth, scene, exposure);
     color *= gain;
-    Fo4HdrApplyHalation(color, pixel, sceneWidth, scene * gain, colorExposure, Fo4HdrLocalToneMappingSampler);
+    const Fo4HdrHalationPixel halated = {pixel, scene, lit, gain, colorExposure};
+    Fo4HdrApplyHalation(color, sceneWidth, halated, Fo4HdrLocalToneMappingSampler);
 }
 #endif
 
@@ -232,7 +233,7 @@ void main(
         (exposure * Fo4HdrSceneExposureMultiplier);
 #if FO4HDR_LOCAL_TONE_MAPPING
     Fo4HdrApplyLocalStages(
-        controlled, position.xy, scene, exposure, exposure * Fo4HdrSceneExposureMultiplier);
+        controlled, position.xy, scene, lit, exposure, exposure * Fo4HdrSceneExposureMultiplier);
 #endif
     [branch]
     if ((Fo4HdrSurfaceControls & kFo4HdrSurfaceWhiteBalance) != 0u)
@@ -260,7 +261,7 @@ void main(
 #if FO4HDR_LOCAL_TONE_MAPPING
     // Like exposure, the local gain precedes the scene filter, whose contrast pivots on the
     // measured exposure, so in HDR the change is close to, not exactly, a pure exposure.
-    Fo4HdrApplyLocalStages(exposedScene, position.xy, scene, exposure, exposure);
+    Fo4HdrApplyLocalStages(exposedScene, position.xy, scene, lit, exposure, exposure);
 #endif
     [branch]
     if ((Fo4HdrSurfaceControls & kFo4HdrSurfaceWhiteBalance) != 0u)
