@@ -140,6 +140,8 @@ void VerifyGameDepthOfField(Device& device);
 void VerifySceneBlur(Device& device);
 // The game's composites, whose fog brightens what is past white (FogCompositeTests.cpp).
 void VerifyFogComposites(Device& device);
+// The LUT pass on the scene's own texture, without the game's copy before it (InPlaceGradeTests.cpp).
+void VerifyInPlaceGrade(Device& device);
 void VerifySkyDome(Device& device);
 // What the tone maps do to the scene's light itself (SceneLightTests.cpp).
 void VerifySceneLight(Device& device);

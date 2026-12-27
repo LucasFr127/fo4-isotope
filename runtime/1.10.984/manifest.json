@@ -1546,6 +1546,14 @@
       "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. The game draws it for several blurs; only draws between the tone map and the LUT hold scene light."
     },
     {
+      "name": "scene-copy",
+      "stage": "pixel",
+      "dxbcHash": "503b9057-47afdd0e-d127f554-522b3e50",
+      "signal": "source-texture-rgba",
+      "role": "plain-copy",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-27; 1.10.163, 1.10.984 and 1.11.240 hold the same program. The game copies many textures with it, some of them scaled by the vertex shader. Only a copy between the tone map and the LUT whose two textures the LUT then swaps is the scene's."
+    },
+    {
       "name": "distance-blur",
       "stage": "pixel",
       "dxbcHash": "1fffa92a-c595ac75-b6831eb3-7b0b7333",

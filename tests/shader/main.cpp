@@ -44,6 +44,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "color-processing",
     "game-depth-of-field",
     "scene-blur",
+    "in-place-grade",
     "fog-composites",
     "sky-dome",
     "scene-light",
@@ -214,6 +215,7 @@ struct ShippingShaderRun
         RunSection(options.filter, "color-processing", [&] { VerifyColorProcessingSites(device); });
         RunSection(options.filter, "game-depth-of-field", [&] { VerifyGameDepthOfField(device); });
         RunSection(options.filter, "scene-blur", [&] { VerifySceneBlur(device); });
+        RunSection(options.filter, "in-place-grade", [&] { VerifyInPlaceGrade(device); });
         RunSceneLight(device);
         RunSection(options.filter, "presentation-state", [&] {
             VerifyPresentationState(device);

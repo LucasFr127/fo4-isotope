@@ -24,6 +24,7 @@
 #include "../HostedPresentation.hpp"
 #include "../ShaderRegistry.hpp"
 #include "../passes/ArmorCompositionPass.hpp"
+#include "../passes/InPlaceGradePass.hpp"
 #include "../passes/ObservedDraw.hpp"
 #include "../passes/SceneLightPass.hpp"
 #include "../resources/ArmorCompositionResources.hpp"
@@ -55,6 +56,12 @@ bool ObserveGameContext(ID3D11DeviceContext* context) noexcept
 {
     return context == g_rendererDevice.activeContext && context != ownedPresentationContext &&
         !insideLowerPresent;
+}
+
+// The renderer's own work neither reads the copy that waits nor changes what it takes.
+void SettleSceneCopyForGame(ID3D11DeviceContext* context) noexcept
+{
+    if (context != ownedPresentationContext) SettleSceneCopy(context);
 }
 
 [[nodiscard]] bool AveragesScene(const RenoDxShaderDescriptor* descriptor) noexcept
@@ -222,6 +229,7 @@ void STDMETHODCALLTYPE HookExecuteCommandList(
         return ForwardUnrecordedCall<ExecuteCommandList>(
             HookAt(kContextExecuteCommandList, &HookExecuteCommandList),
             context, commands, restoreState);
+    SettleSceneCopyForGame(context);
     // Opaque replay loses quality proof; restore armor before exposing its temporary codes.
     ObserveCopyResources(context, g_presentation.presentationProxy.Get(), nullptr);
     if (context != ownedPresentationContext)
@@ -609,6 +617,7 @@ void ForwardDrawCall(ID3D11DeviceContext* context, FrameTraceKind kind,
         return;
     }
     auto draw = [=]() {
+        SettleSceneCopy(context);
         TraceFrameDraw(context, *record, kind, {static_cast<std::uint32_t>(arguments)...});
         InvokeCapturedNext(next, context, arguments...);
     };
@@ -665,6 +674,7 @@ void STDMETHODCALLTYPE HookCopyResource(ID3D11DeviceContext* context,
     if (!record || !record->nextCopyResource)
         return ForwardUnrecordedCall<CopyResource>(HookAt(kContextCopyResource, &HookCopyResource),
             context, destination, source);
+    SettleSceneCopyForGame(context);
     ObserveCopyResources(context, destination, source);
     if (context != ownedPresentationContext)
         TraceFrameCopy(context, *record, {FrameTraceKind::copy, destination, source});
@@ -681,6 +691,7 @@ void STDMETHODCALLTYPE HookCopySubresourceRegion(ID3D11DeviceContext* context,
         return ForwardUnrecordedCall<CopySubresourceRegion>(
             HookAt(kContextCopySubresourceRegion, &HookCopySubresourceRegion), context,
             destination, destinationSubresource, x, y, z, source, sourceSubresource, box);
+    SettleSceneCopyForGame(context);
     ObserveCopyResources(context, destination, source);
     if (context != ownedPresentationContext && FrameTraceRequested())
     {
@@ -704,6 +715,7 @@ void STDMETHODCALLTYPE HookClearRenderTargetView(ID3D11DeviceContext* context,
         return ForwardUnrecordedCall<ClearRenderTargetView>(
             HookAt(kContextClearRenderTargetView, &HookClearRenderTargetView),
             context, target, color);
+    SettleSceneCopyForGame(context);
     if (ObserveGameContext(context)) ObserveSharedUiClear(target);
     if (context != ownedPresentationContext) TraceFrameClear(context, *record, target, color);
     try { InvokeCapturedNext(record->nextClearRenderTargetView, context, target, color); }
@@ -743,6 +755,7 @@ void ForwardComputeCall(ID3D11DeviceContext* context, Arguments... arguments) no
     if (!record || !(record->*NextMember))
         return ForwardUnrecordedCall<ContextNext<NextMember>>(HookAt(Slot, Hook),
             context, arguments...);
+    SettleSceneCopyForGame(context);
     ObserveComputeWrites(context);
     if (ObserveGameContext(context)) ObserveTiledLight(context);
     try { InvokeCapturedNext(record->*NextMember, context, arguments...); }
@@ -770,6 +783,7 @@ void ForwardUnorderedAccessClear(ID3D11DeviceContext* context,
     if (!record || !(record->*NextMember))
         return ForwardUnrecordedCall<ContextNext<NextMember>>(HookAt(Slot, Hook),
             context, target, values);
+    SettleSceneCopyForGame(context);
     ObserveUnorderedAccessWrite(context, target);
     try { InvokeCapturedNext(record->*NextMember, context, target, values); }
     catch (...) { RecordAbiException(); }

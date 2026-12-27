@@ -23,6 +23,9 @@ struct ReplacementShaderSet
     Microsoft::WRL::ComPtr<ID3D11PixelShader> toneMapNewA;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> toneMapNewB;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> lut;
+    // HDR's LUT on the scene's own texture, with the size of the drawn region. Null without typed reads from FP16.
+    Microsoft::WRL::ComPtr<ID3D11ComputeShader> lutInPlace;
+    Microsoft::WRL::ComPtr<ID3D11Buffer> lutInPlaceConstants;
     AffineResources affine;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> temporalAa;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> temporalAa2;

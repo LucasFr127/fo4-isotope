@@ -15,6 +15,8 @@ struct SceneView
 {
     Microsoft::WRL::ComPtr<IUnknown> resourceIdentity;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> srv;
+    // Made only once AcquireSceneStore asks for it.
+    Microsoft::WRL::ComPtr<ID3D11UnorderedAccessView> uav;
 };
 
 inline constexpr std::size_t kMaximumSceneViews = 8;
@@ -28,6 +30,8 @@ struct SceneResources
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> currentScene;
     LinearColorDomain currentSceneDomain{LinearColorDomain::unknown};
     std::size_t sceneViewCursor{};
+    // The part of its target that the last tone map drew, or nothing.
+    std::array<std::uint32_t, 2> toneMapRegion{};
     bool temporalPassObserved{};
     bool temporalSceneReady{};
     bool videoSceneReady{};
@@ -50,6 +54,11 @@ bool IsPresentationProxyTarget(ID3D11RenderTargetView*) noexcept;
 bool IsPresentationBackBufferTarget(ID3D11RenderTargetView*) noexcept;
 bool CurrentPassConsumesSelectedScene(ID3D11DeviceContext*, const DrawObservation&) noexcept;
 ID3D11ShaderResourceView* AcquireSceneView(ID3D11RenderTargetView*) noexcept;
+// The scene texture's view for unordered writes, or null where the game did not make it for them.
+ID3D11UnorderedAccessView* AcquireSceneStore(ID3D11RenderTargetView*) noexcept;
+// The draw writes a single-sample target of the screen's size, whose first viewport covers it
+// or, under dynamic resolution, a region from its top-left corner: the region's pixels.
+bool DrawRegion(ID3D11DeviceContext*, const DrawObservation&, std::array<std::uint32_t, 2>& region) noexcept;
 void InitializeNativeSceneTarget(ID3D11DeviceContext*, const DrawObservation&) noexcept;
 void ResetSceneTargetInitialization() noexcept;
 void ResetSceneResources() noexcept;

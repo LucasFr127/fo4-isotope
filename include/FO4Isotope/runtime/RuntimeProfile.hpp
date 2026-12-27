@@ -84,6 +84,8 @@ struct RuntimeProfile
     std::array<std::array<std::uint32_t, 4>, 2> neonTubeShaderHashes{};
     // The distance blur, which RenoDX knows by the CRC-32 of the game's own file.
     std::array<std::uint32_t, 4> distanceBlurHash{};
+    // The game's plain copy of a texture, the scene's among many others.
+    std::array<std::uint32_t, 4> sceneCopyHash{};
     const RenderTargetRegistrationProfile* nativeUi{};
     // The slot-33/34 lighting-accumulation registrations.
     const RenderTargetRegistrationProfile* lightingTargets{};

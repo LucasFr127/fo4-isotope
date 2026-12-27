@@ -23,6 +23,7 @@
 #include "../LiveSettings.hpp"
 #include "../FrameTrace.hpp"
 #include <algorithm>
+#include <cmath>
 
 namespace fo4hdr {
 using Microsoft::WRL::ComPtr;
@@ -184,7 +185,36 @@ bool IsFirstSceneRenderTarget(ID3D11RenderTargetView* view) noexcept
     return SameResourceIdentity(input.Get(), g_scene.currentScene.Get());
 }
 
-const SceneView* FindCachedSceneView(IUnknown* identity) noexcept
+bool DrawRegion(ID3D11DeviceContext* context, const DrawObservation& record,
+    std::array<std::uint32_t, 2>& region) noexcept
+{
+    if (record.currentPrimaryRtv == nullptr) return false;
+    D3D11_RENDER_TARGET_VIEW_DESC view{};
+    record.currentPrimaryRtv->GetDesc(&view);
+    if (view.ViewDimension != D3D11_RTV_DIMENSION_TEXTURE2D || view.Texture2D.MipSlice != 0) return false;
+    ComPtr<ID3D11Resource> resource;
+    record.currentPrimaryRtv->GetResource(&resource);
+    ComPtr<ID3D11Texture2D> texture;
+    if (!resource || FAILED(resource.As(&texture))) return false;
+    D3D11_TEXTURE2D_DESC description{};
+    texture->GetDesc(&description);
+    std::array<D3D11_VIEWPORT, D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE> viewports{};
+    auto count = static_cast<UINT>(viewports.size());
+    context->RSGetViewports(&count, viewports.data());
+    const auto& viewport = viewports[0];
+    const std::array covers{description.SampleDesc.Count == 1U, description.Width == g_presentation.width,
+        description.Height == g_presentation.height, count >= 1U, viewport.TopLeftX == 0.0F,
+        viewport.TopLeftY == 0.0F, viewport.Width >= 1.0F, viewport.Height >= 1.0F,
+        viewport.Width <= static_cast<float>(description.Width),
+        viewport.Height <= static_cast<float>(description.Height)};
+    if (std::ranges::find(covers, false) != covers.end()) return false;
+    // A fractional edge still draws the pixel whose centre it passes.
+    region = {static_cast<std::uint32_t>(std::ceil(viewport.Width - 0.5F)),
+        static_cast<std::uint32_t>(std::ceil(viewport.Height - 0.5F))};
+    return true;
+}
+
+SceneView* FindCachedSceneView(IUnknown* identity) noexcept
 {
     for (auto& entry : g_scene.sceneViews)
     {
@@ -201,8 +231,7 @@ ID3D11ShaderResourceView* StoreSceneView(ComPtr<IUnknown>& resourceIdentity,
     {
         if (entry.resourceIdentity == nullptr)
         {
-            entry.resourceIdentity = resourceIdentity;
-            entry.srv = std::move(srv);
+            entry = {resourceIdentity, std::move(srv)};
             return entry.srv.Get();
         }
     }
@@ -211,8 +240,7 @@ ID3D11ShaderResourceView* StoreSceneView(ComPtr<IUnknown>& resourceIdentity,
     // reuse cannot alias a stale entry.
     auto& replacement = g_scene.sceneViews[
         g_scene.sceneViewCursor++ % g_scene.sceneViews.size()];
-    replacement.resourceIdentity = std::move(resourceIdentity);
-    replacement.srv = std::move(srv);
+    replacement = {std::move(resourceIdentity), std::move(srv)};
     return replacement.srv.Get();
 }
 
@@ -253,6 +281,23 @@ bool CreateSceneView(ID3D11Texture2D* texture, ComPtr<ID3D11Device>& device,
         return nullptr;
     return StoreSceneView(resourceIdentity, srv);
 }
+
+ID3D11UnorderedAccessView* AcquireSceneStore(ID3D11RenderTargetView* rtv) noexcept
+{
+    if (AcquireSceneView(rtv) == nullptr) return nullptr;
+    ComPtr<ID3D11Resource> resource;
+    rtv->GetResource(&resource);
+    ComPtr<IUnknown> identity;
+    ComPtr<ID3D11Texture2D> texture;
+    if (!ResolveSceneResource(resource, identity, texture)) return nullptr;
+    auto* const entry = FindCachedSceneView(identity.Get());
+    if (entry == nullptr) return nullptr;
+    ComPtr<ID3D11Device> device;
+    texture->GetDevice(&device);
+    if (!entry->uav) (void)device->CreateUnorderedAccessView(texture.Get(), nullptr, &entry->uav);
+    return entry->uav.Get();
+}
+
 bool NativeSceneDrawStateMatches(ID3D11DeviceContext* context) noexcept
 {
     ComPtr<ID3D11Predicate> predicate;
@@ -445,11 +490,7 @@ void ResetSceneResources() noexcept
     g_scene.temporalSceneReady = false;
     g_scene.videoSceneReady = false;
     g_scene.productionOperatorApplied = false;
-    for (auto& entry : g_scene.sceneViews)
-    {
-        entry.srv.Reset();
-        entry.resourceIdentity.Reset();
-    }
+    g_scene.sceneViews = {};
     g_scene.sceneViewCursor = 0;
 }
 

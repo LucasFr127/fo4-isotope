@@ -16,6 +16,7 @@
 #include "AffineGradePass.hpp"
 #include "CharacterLightPass.hpp"
 #include "FogCompositePass.hpp"
+#include "InPlaceGradePass.hpp"
 #include "LocalToneMappingPass.hpp"
 #include "NeonTubePass.hpp"
 #include "SceneLightPass.hpp"
@@ -1079,11 +1080,55 @@ void DrawWithoutObservation(
     else draw();
 }
 
+// Only the LUT pass can do without the game's copy of the scene.
+void SettleSceneCopyFor(const DrawObservation& record, ID3D11DeviceContext* context) noexcept
+{
+    if (!record.currentPassKnown || record.currentPass != RenoDxShaderPass::lut) SettleSceneCopy(context);
+}
+
+void ObserveToneMapRegion(const DrawObservation& record, ID3D11DeviceContext* context) noexcept
+{
+    if (!record.currentPassKnown || !ClassifyProductionDraw(record.currentPass).toneMap) return;
+    g_scene.toneMapRegion = {};
+    (void)DrawRegion(context, record, g_scene.toneMapRegion);
+}
+
+// A draw that neither SDR mode nor hosted HDR replaces: with production's bindings where it is one of its passes.
+void DrawAndObserve(DrawObservation& record, ID3D11DeviceContext* context, const DrawInvocation& draw,
+    bool unpaired) noexcept
+{
+    PrepareNativeSceneDraw(context, record, draw.indexedTriangle);
+    ObserveToneMapRegion(record, context);
+    bool productionOperatorApplied{};
+    SharedUiWriteEvidence write;
+    {
+        ScopedProductionBindings operatorBindings(context, record);
+        write = CaptureSharedUiWrite(record.currentPass == RenoDxShaderPass::lut &&
+            operatorBindings.UsesProductionOperator(), operatorBindings.UsesProductionSettings() ?
+                g_replacements.configurationKey.uiTransportWhiteNits : 0.0F);
+        write.encoded = operatorBindings.EncodesSharedUi();
+        {
+            ScopedAffineDraw grading(context, record,
+                operatorBindings.UsesProductionSettings());
+            const ScopedLocalToneMappingDraw local(context, record, operatorBindings.UsesProductionSettings());
+            const ScopedUiBackdropDraw backdrop(context, record);
+            const ScopedFogLimit fog(context, draw.indexedTriangle);
+            if (!GradeSceneInPlace(context, record, operatorBindings.UsesProductionOperator())) draw();
+        }
+        ObserveCompletedNativeDraw(context, record, unpaired);
+        RecordProductionDraw(operatorBindings);
+        productionOperatorApplied = operatorBindings.UsesProductionOperator();
+    }
+    try { ObserveCompletedDraw(context, record, productionOperatorApplied, write); }
+    catch (...) { RecordAbiException(); }
+}
+
 void ExecuteObservedDraw(
     DrawObservation& record,
     ID3D11DeviceContext* context,
     const DrawInvocation& draw) noexcept
 {
+    SettleSceneCopyFor(record, context);
     const ScopedCharacterLightLevel lightLevel(context, record, draw.sixIndices);
     if (DrawNeedsNoObservation(record, context, draw))
     {
@@ -1113,29 +1158,8 @@ void ExecuteObservedDraw(
         return;
     }
     if (DrawLatchedModeReplacement(context, record, draw)) return;
-    PrepareNativeSceneDraw(context, record, draw.indexedTriangle);
-    bool productionOperatorApplied{};
-    SharedUiWriteEvidence write;
-    {
-        ScopedProductionBindings operatorBindings(context, record);
-        write = CaptureSharedUiWrite(record.currentPass == RenoDxShaderPass::lut &&
-            operatorBindings.UsesProductionOperator(), operatorBindings.UsesProductionSettings() ?
-                g_replacements.configurationKey.uiTransportWhiteNits : 0.0F);
-        write.encoded = operatorBindings.EncodesSharedUi();
-        {
-            ScopedAffineDraw grading(context, record,
-                operatorBindings.UsesProductionSettings());
-            const ScopedLocalToneMappingDraw local(context, record, operatorBindings.UsesProductionSettings());
-            const ScopedUiBackdropDraw backdrop(context, record);
-            const ScopedFogLimit fog(context, draw.indexedTriangle);
-            draw();
-        }
-        ObserveCompletedNativeDraw(context, record, unpaired);
-        RecordProductionDraw(operatorBindings);
-        productionOperatorApplied = operatorBindings.UsesProductionOperator();
-    }
-    try { ObserveCompletedDraw(context, record, productionOperatorApplied, write); }
-    catch (...) { RecordAbiException(); }
+    if (HoldSceneCopy(context, record, draw.indexedTriangle)) return;
+    DrawAndObserve(record, context, draw, unpaired);
 }
 
 

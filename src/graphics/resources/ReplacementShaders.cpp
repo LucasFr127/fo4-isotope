@@ -11,6 +11,7 @@
 // display output are project implementations of the Fallout 4 and DXGI contracts.
 
 #include "ReplacementShaders.hpp"
+#include "ComputeImage.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "FilmGrainResources.hpp"
 #include "PresentationResources.hpp"
@@ -222,6 +223,8 @@ void ResetReplacementShaders() noexcept
              std::span<const ReplacementProgram>(kSdrReplacementPrograms),
              std::span<const ReplacementProgram>(kHostedReplacementPrograms)})
         for (const auto& program : programs) (g_replacements.*program.destination).Reset();
+    g_replacements.lutInPlace.Reset();
+    g_replacements.lutInPlaceConstants.Reset();
     ResetAffineResources(g_replacements.affine);
     g_replacements.sdrSubstitutionDisabled = false;
     g_replacements.bypassConstants.Reset();
@@ -517,6 +520,10 @@ void ResetColorLanes(OperatorConstants& constants) noexcept
     if (!CreateReplacementPrograms(device, candidate, kReplacementPrograms)) return false;
     // A failed optional grading allocation keeps the RGB Ratio renderer available.
     (void)BuildAffineResources(device, candidate.affine);
+    // Without this one the game's copy before the LUT pass stays.
+    const auto& inPlace = generated::kCreativeGradeLutInPlace;
+    if (SupportsFp16TypedUav(device) && CreateDynamicConstants(device, 16U, candidate.lutInPlaceConstants))
+        (void)device->CreateComputeShader(inPlace.data(), inPlace.size(), nullptr, &candidate.lutInPlace);
     return PublishReplacementSet(device, candidate);
 }
 

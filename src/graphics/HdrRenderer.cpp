@@ -20,6 +20,7 @@
 #include "hooks/DeviceHooks.hpp"
 #include "passes/ArmorCompositionPass.hpp"
 #include "passes/CharacterLightPass.hpp"
+#include "passes/InPlaceGradePass.hpp"
 #include "passes/PresentationPass.hpp"
 #include "FO4Isotope/ui/SettingsMenu.hpp"
 #include <FO4Isotope/output/ArmorUiComposition.hpp>
@@ -110,6 +111,8 @@ void ResetSceneTracking() noexcept
     g_developerExposure.observedFrame = 0;
     RestartLocalToneMappingReach();
     RestartSceneLight();
+    // The LUT pass can still follow, then with the game's shader.
+    SettleSceneCopy(g_rendererDevice.activeContext);
     ResetSceneResources();
 }
 void UnbindPresentationProxy() noexcept
@@ -280,6 +283,7 @@ struct DisplayGenerationObservation
 }
 void RetireLostDeviceGeneration() noexcept
 {
+    ForgetHeldSceneCopy();
     if (auto* record = FindDrawObservation(g_rendererDevice.activeContext)) record->nativePixelShader.Reset();
     g_presentation.applicationFacadeChain = nullptr;
     g_sdrModeActive.store(false, std::memory_order_release);

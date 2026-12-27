@@ -97,37 +97,6 @@ constexpr ToneMapProgram kToneMapPrograms[]{
     return description.SampleDesc.Count == 1;
 }
 
-// The draw writes a single-sample target of the screen's size, whose first viewport covers it
-// or, under dynamic resolution, a region from its top-left corner: the region's pixels.
-[[nodiscard]] bool DrawRegion(
-    ID3D11DeviceContext* context, const DrawObservation& record, LocalToneMappingExtent& region) noexcept
-{
-    if (record.currentPrimaryRtv == nullptr) return false;
-    D3D11_RENDER_TARGET_VIEW_DESC view{};
-    record.currentPrimaryRtv->GetDesc(&view);
-    if (view.ViewDimension != D3D11_RTV_DIMENSION_TEXTURE2D || view.Texture2D.MipSlice != 0) return false;
-    ComPtr<ID3D11Resource> resource;
-    record.currentPrimaryRtv->GetResource(&resource);
-    ComPtr<ID3D11Texture2D> texture;
-    if (!resource || FAILED(resource.As(&texture))) return false;
-    D3D11_TEXTURE2D_DESC description{};
-    texture->GetDesc(&description);
-    std::array<D3D11_VIEWPORT, D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE> viewports{};
-    auto count = static_cast<UINT>(viewports.size());
-    context->RSGetViewports(&count, viewports.data());
-    const auto& viewport = viewports[0];
-    const std::array covers{description.SampleDesc.Count == 1U, description.Width == g_presentation.width,
-        description.Height == g_presentation.height, count >= 1U, viewport.TopLeftX == 0.0F,
-        viewport.TopLeftY == 0.0F, viewport.Width >= 1.0F, viewport.Height >= 1.0F,
-        viewport.Width <= static_cast<float>(description.Width),
-        viewport.Height <= static_cast<float>(description.Height)};
-    if (!AllOf(covers)) return false;
-    // A fractional edge still draws the pixel whose centre it passes.
-    region = {static_cast<std::uint32_t>(std::ceil(viewport.Width - 0.5F)),
-        static_cast<std::uint32_t>(std::ceil(viewport.Height - 0.5F))};
-    return true;
-}
-
 // The tone map's own inputs: the pixels it draws, its scene, the 1x1 measured exposure, the
 // tag mask and the ImageSpace constants' range, as the program reads them.
 struct GameInputs

@@ -15,6 +15,7 @@
 #include "passes/PresentationPass.hpp"
 #include "passes/ArmorCompositionPass.hpp"
 #include "passes/CharacterLightPass.hpp"
+#include "passes/InPlaceGradePass.hpp"
 #include "resources/PresentationResources.hpp"
 #include "resources/SceneResources.hpp"
 #include "resources/ReplacementShaders.hpp"
@@ -1052,6 +1053,7 @@ struct PresentFrame
 
     bool Prepare()
     {
+        SettleSceneCopy(g_rendererDevice.activeContext);
         ObserveFrameThreads();
         BeginFrame();
         ApplyLifecycle();

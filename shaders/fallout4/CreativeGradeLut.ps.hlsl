@@ -69,9 +69,8 @@ float3 Fo4HdrSampleWeightedBlack()
     return mul(cb2[1], samples);
 }
 
-float4 Fo4HdrGradeAndMapScene(float2 texcoord)
+float4 Fo4HdrGradeAndMapScene(float4 sceneSample)
 {
-    const float4 sceneSample = SceneTexture.Sample(SceneSampler, texcoord);
     // Scene exposure was already applied by the qualified tone-map-family
     // replacement, before Fallout 4's later native HUD draws. Keeping this
     // seam exposure-neutral prevents the LUT/operator from dimming those UI
@@ -125,7 +124,7 @@ void main(
     float2 texcoord : TEXCOORD0,
     out float4 output : SV_Target0)
 {
-    output = Fo4HdrGradeAndMapScene(texcoord);
+    output = Fo4HdrGradeAndMapScene(SceneTexture.Sample(SceneSampler, texcoord));
     output.rgb = Fo4HdrDitherStore(output.rgb, position.xy, Fo4HdrDitherTarget);
 }
 
@@ -136,7 +135,7 @@ void mainHosted(
     float2 texcoord : TEXCOORD0,
     out float4 output : SV_Target0)
 {
-    const float4 scene = Fo4HdrGradeAndMapScene(texcoord);
+    const float4 scene = Fo4HdrGradeAndMapScene(SceneTexture.Sample(SceneSampler, texcoord));
     output = float4(Fo4HdrDitherStore(Fo4HdrEncodeHostedScene(scene.rgb, false), position.xy,
         Fo4HdrDitherTarget), scene.a);
 }
@@ -147,7 +146,7 @@ void mainHostedContained(
     float2 texcoord : TEXCOORD0,
     out float4 output : SV_Target0)
 {
-    const float4 scene = Fo4HdrGradeAndMapScene(texcoord);
+    const float4 scene = Fo4HdrGradeAndMapScene(SceneTexture.Sample(SceneSampler, texcoord));
     output = float4(Fo4HdrDitherStore(Fo4HdrEncodeHostedScene(scene.rgb, true), position.xy,
         Fo4HdrDitherTarget), scene.a);
 }

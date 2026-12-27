@@ -43,6 +43,8 @@ struct PresentationResources
 };
 extern PresentationResources g_presentation;
 
+// Whether a compute shader can read and write one FP16 texture.
+[[nodiscard]] bool SupportsFp16TypedUav(ID3D11Device*) noexcept;
 bool PresentationProxyReady() noexcept;
 bool PresentationCompositionReady() noexcept;
 bool PresentationOutputReady() noexcept;

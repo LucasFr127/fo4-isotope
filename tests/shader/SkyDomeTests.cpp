@@ -210,6 +210,7 @@ void CheckRecompiledIdentity()
                               .descriptor == &kManifestShaders[index]);
     FO4HDR_WARP_CHECK(matched([](auto& profile) -> auto& { return profile.distanceBlurHash; }).descriptor ==
         FindShaderDescriptor(RenoDxShaderPass::gameDof));
+    FO4HDR_WARP_CHECK(matched([](auto& profile) -> auto& { return profile.sceneCopyHash; }).copy);
     for (const std::size_t index : {0U, 1U})
         FO4HDR_WARP_CHECK(
             matched([index](auto& profile) -> auto& { return profile.neonTubeShaderHashes[index]; }).neonTube == index);
@@ -221,11 +222,11 @@ void CheckRecompiledIdentity()
         matched([](auto& profile) -> auto& { return profile.nativeSceneCompositeHash; }).nativeSceneComposite);
 }
 
-// The lists that hold a shader's address: its pass, both late UI roles and the neon tubes.
-[[nodiscard]] std::array<bool, 4> Lists(ID3D11PixelShader* shader)
+// The lists that hold a shader's address: its pass, both late UI roles, the copy and the neon tubes.
+[[nodiscard]] std::array<bool, 5> Lists(ID3D11PixelShader* shader)
 {
     return {FindShader(shader) != nullptr, IsLateGameUiShader(shader), IsLateGameUiBackdropShader(shader),
-        FindNeonTubeShader(shader).has_value()};
+        IsCopyShader(shader), FindNeonTubeShader(shader).has_value()};
 }
 
 // What another mod does as it rebuilds its copies: they are freed, and an address returns for a shader of another kind.
@@ -235,7 +236,7 @@ void CheckFreedShaders(Device& device)
     const auto create = [&] { return CreatePixelShader(*device.device.Get(), generated::kVideo); };
     const std::array identities{CreatedShaderIdentity{.descriptor = &kManifestShaders.front()},
         CreatedShaderIdentity{.lateGameUiComposite = true}, CreatedShaderIdentity{.lateGameUiBackdrop = true},
-        CreatedShaderIdentity{.neonTube = 1}};
+        CreatedShaderIdentity{.copy = true}, CreatedShaderIdentity{.neonTube = 1}};
     int returned{};
     for (std::size_t list = 0; list < identities.size(); ++list)
     {
@@ -243,7 +244,7 @@ void CheckFreedShaders(Device& device)
         const int rounds = list == 0 ? 300 : 10;
         const auto kept = create();
         auto first = create();
-        std::array<bool, 4> listed{};
+        std::array<bool, 5> listed{};
         listed[list] = true;
         identities[list].Register(S_OK, first.GetAddressOf());
         auto* lasting = kept.Get();
@@ -254,13 +255,13 @@ void CheckFreedShaders(Device& device)
             device.context->Flush();
             auto copy = create();
             auto* const address = copy.Get();
-            FO4HDR_WARP_CHECK(Lists(address) == (std::array<bool, 4>{}));
+            FO4HDR_WARP_CHECK(Lists(address) == (std::array<bool, 5>{}));
             identities[list].Register(S_OK, copy.GetAddressOf());
             FO4HDR_WARP_CHECK(Lists(address) == listed && Lists(kept.Get()) == listed);
             copy.Reset();
             device.context->Flush();
             const auto other = create();
-            FO4HDR_WARP_CHECK(Lists(other.Get()) == (std::array<bool, 4>{}));
+            FO4HDR_WARP_CHECK(Lists(other.Get()) == (std::array<bool, 5>{}));
             returned += other.Get() == address;
         }
     }

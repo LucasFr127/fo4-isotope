@@ -59,7 +59,7 @@ struct ShaderList
     }
 };
 // The replaced shaders with their passes; the other lists hold no pass.
-ShaderList g_shaders, g_lateGameUiShaders, g_lateGameUiBackdropShaders;
+ShaderList g_shaders, g_lateGameUiShaders, g_lateGameUiBackdropShaders, g_copyShaders;
 std::array<ShaderList, std::tuple_size_v<decltype(RuntimeProfile::neonTubeShaderHashes)>> g_neonTubeShaders;
 // Every pass of which the device has had a shader, whether it still lives or not.
 std::atomic<std::uint32_t> g_registeredPasses{};
@@ -69,7 +69,7 @@ thread_local NativeImageSpacePass g_imageSpacePass{};
 template <class Action>
 void ForEachList(Action action) noexcept
 {
-    for (auto* list : {&g_shaders, &g_lateGameUiShaders, &g_lateGameUiBackdropShaders}) action(*list);
+    for (auto* list : {&g_shaders, &g_lateGameUiShaders, &g_lateGameUiBackdropShaders, &g_copyShaders}) action(*list);
     for (auto& list : g_neonTubeShaders) action(list);
 }
 
@@ -156,6 +156,8 @@ BoundShaderIdentity IdentifyBoundShader(ID3D11PixelShader* shader) noexcept
 {
     return g_lateGameUiBackdropShaders.Find(shader) != nullptr;
 }
+
+bool IsCopyShader(ID3D11PixelShader* shader) noexcept { return g_copyShaders.Find(shader) != nullptr; }
 
 std::optional<std::size_t> FindNeonTubeShader(ID3D11PixelShader* shader) noexcept
 {
@@ -253,6 +255,7 @@ void CreatedShaderIdentity::MatchManifest(const RuntimeProfile& profile, const D
     lateGameUiComposite = program.Is(profile.lateGameUiCompositeHash);
     lateGameUiBackdrop = program.Is(profile.lateGameUiBackdropHash);
     nativeSceneComposite = profile.hasNativeSceneComposite && program.Is(profile.nativeSceneCompositeHash);
+    copy = program.Is(profile.sceneCopyHash);
     neonTube = MatchNeonTube(profile, program);
     if (descriptor == nullptr) descriptor = FindManifestShader(profile, program);
 }
@@ -294,7 +297,8 @@ void CreatedShaderIdentity::AttachNativeSceneRole(ID3D11PixelShader* shader) con
 
 bool CreatedShaderIdentity::Listed() const noexcept
 {
-    const std::array roles{descriptor != nullptr, lateGameUiComposite, lateGameUiBackdrop, neonTube.has_value()};
+    const std::array roles{
+        descriptor != nullptr, lateGameUiComposite, lateGameUiBackdrop, copy, neonTube.has_value()};
     return std::ranges::find(roles, true) != roles.end();
 }
 
@@ -311,8 +315,9 @@ void CreatedShaderIdentity::Register(HRESULT result, ID3D11PixelShader** shader)
         g_registeredPasses.fetch_or(RenoDxShaderBit(descriptor->pass), std::memory_order_acq_rel);
         RegisterShader(g_shaders, created, descriptor->pass);
     }
-    if (lateGameUiComposite) RegisterShader(g_lateGameUiShaders, created);
-    if (lateGameUiBackdrop) RegisterShader(g_lateGameUiBackdropShaders, created);
+    for (const auto& [listed, list] : {std::pair{lateGameUiComposite, &g_lateGameUiShaders},
+             std::pair{lateGameUiBackdrop, &g_lateGameUiBackdropShaders}, std::pair{copy, &g_copyShaders}})
+        if (listed) RegisterShader(*list, created);
     if (neonTube) RegisterShader(g_neonTubeShaders[*neonTube], created);
     if (Listed()) ForgetWhenDestroyed(created);
 }
