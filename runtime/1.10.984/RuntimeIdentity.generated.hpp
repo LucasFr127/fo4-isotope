@@ -166,7 +166,7 @@ inline constexpr std::string_view kF4seRuntimeFile = "f4se_1_10_984.dll";
 inline constexpr std::string_view kF4seRuntimeSha256 = "39f9134f6ec80adac731103dff1c84febf621ff58d0ccaafed7f39a2362e5cfe";
 inline constexpr std::string_view kAddressLibraryFile = "version-1-10-984-0.bin";
 inline constexpr std::string_view kAddressLibrarySha256 = "c13545f2dab806b7d19c5aa83a0d7524337b5afc89af79460f9915020e049d75";
-inline constexpr std::string_view kManifestSha256 = "8b19c92e95a861ef1734407c7960739aa44d8a6cb0d15ca1d88623e12df4a9cb";
+inline constexpr std::string_view kManifestSha256 = "9acbf2519e713b3bf7562aed5a780587b7308db7fb2cc07b0a409e00d5f38cf4";
 inline constexpr std::string_view kCommonLibCommit = "2ac026b6b31a6ef517641be081b2a7b6b585a125";
 inline constexpr bool kHasNativeSceneComposite = true;
 inline constexpr std::array<std::uint32_t, 4> kNativeSceneCompositeDxbcHash{{
@@ -196,8 +196,12 @@ inline constexpr std::array<std::array<std::uint32_t, 4>, 2> kNeonTubeShaderDxbc
     {0x7971347cu, 0x2def41d5u, 0xe83733c6u, 0x780b8aa0u},
     {0x2ce23b0du, 0x4e538bfcu, 0xd1212baau, 0x04a710beu}
 }};
+inline constexpr std::array<std::array<std::uint32_t, 4>, 3> kRenoDxShaderDxbcHashes{{
+    {0x1fffa92au, 0xc595ac75u, 0xb6831eb3u, 0x7b0b7333u},
+    {0xaf8580f3u, 0x9cb36099u, 0x8022654cu, 0xce8aefa7u},
+    {0x79a50c6eu, 0x51786149u, 0x08a7e11au, 0x97650be1u}
+}};
 inline constexpr std::array<std::uint32_t, 4> kSceneCopyDxbcHash{{0x503b9057u, 0x47afdd0eu, 0xd127f554u, 0x522b3e50u}};
-inline constexpr std::array<std::uint32_t, 4> kDistanceBlurDxbcHash{{0x1fffa92au, 0xc595ac75u, 0xb6831eb3u, 0x7b0b7333u}};
 
 
 inline constexpr RuntimeProfile kProfile{
@@ -216,7 +220,7 @@ inline constexpr RuntimeProfile kProfile{
     .lateGameUiBackdropHash = kLateGameUiBackdropDxbcHash,
     .manifestShaderHashes = kManifestShaderDxbcHashes,
     .neonTubeShaderHashes = kNeonTubeShaderDxbcHashes,
-    .distanceBlurHash = kDistanceBlurDxbcHash,
+    .renoDxShaderHashes = kRenoDxShaderDxbcHashes,
     .sceneCopyHash = kSceneCopyDxbcHash,
     .nativeUi = &kNativeUiProfile,
     .lightingTargets = &kLightingProfile,

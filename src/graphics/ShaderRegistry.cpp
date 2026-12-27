@@ -135,14 +135,26 @@ BoundShaderIdentity IdentifyBoundShader(ID3D11PixelShader* shader) noexcept
     return {pass ? FindShaderDescriptor(*pass) : nullptr, pass.has_value()};
 }
 
+// Which of a manifest's hashes names this program.
+template <std::size_t Count>
+[[nodiscard]] std::optional<std::size_t> FindProgram(
+    const std::array<DxbcChecksum, Count>& hashes, const DxbcIdentity& program) noexcept
+{
+    const auto found = std::ranges::find_if(hashes, [&](const auto& hash) { return program.Is(hash); });
+    if (found == hashes.end()) return std::nullopt;
+    return static_cast<std::size_t>(found - hashes.begin());
+}
+
 // The replaced shader that the running game's manifest names by this program, or null.
 [[nodiscard]] const RenoDxShaderDescriptor* FindManifestShader(
     const RuntimeProfile& profile, const DxbcIdentity& program) noexcept
 {
     static_assert(std::tuple_size_v<decltype(profile.manifestShaderHashes)> == kManifestShaders.size());
-    for (std::size_t index = 0; index < kManifestShaders.size(); ++index)
-        if (program.Is(profile.manifestShaderHashes[index])) return &kManifestShaders[index];
-    return program.Is(profile.distanceBlurHash) ? FindShaderDescriptor(RenoDxShaderPass::gameDof) : nullptr;
+    if (const auto index = FindProgram(profile.manifestShaderHashes, program)) return &kManifestShaders[*index];
+    constexpr std::array renoDx{RenoDxShaderPass::gameDof, RenoDxShaderPass::taa, RenoDxShaderPass::taa2};
+    static_assert(std::tuple_size_v<decltype(profile.renoDxShaderHashes)> == renoDx.size());
+    const auto index = FindProgram(profile.renoDxShaderHashes, program);
+    return index ? FindShaderDescriptor(renoDx[*index]) : nullptr;
 }
 
 [[nodiscard]] bool IsLateGameUiShader(
@@ -164,16 +176,6 @@ std::optional<std::size_t> FindNeonTubeShader(ID3D11PixelShader* shader) noexcep
     for (std::size_t index = 0; index < g_neonTubeShaders.size(); ++index)
         if (g_neonTubeShaders[index].Find(shader)) return index;
     return std::nullopt;
-}
-
-// Which neon tube shader the running game's manifest names by this program.
-[[nodiscard]] std::optional<std::size_t> MatchNeonTube(
-    const RuntimeProfile& profile, const DxbcIdentity& program) noexcept
-{
-    const auto found = std::ranges::find_if(
-        profile.neonTubeShaderHashes, [&](const auto& hash) { return program.Is(hash); });
-    if (found == profile.neonTubeShaderHashes.end()) return std::nullopt;
-    return static_cast<std::size_t>(found - profile.neonTubeShaderHashes.begin());
 }
 
 [[nodiscard]] bool IsNativeSceneCompositeShader(ID3D11PixelShader* shader) noexcept
@@ -256,7 +258,7 @@ void CreatedShaderIdentity::MatchManifest(const RuntimeProfile& profile, const D
     lateGameUiBackdrop = program.Is(profile.lateGameUiBackdropHash);
     nativeSceneComposite = profile.hasNativeSceneComposite && program.Is(profile.nativeSceneCompositeHash);
     copy = program.Is(profile.sceneCopyHash);
-    neonTube = MatchNeonTube(profile, program);
+    neonTube = FindProgram(profile.neonTubeShaderHashes, program);
     if (descriptor == nullptr) descriptor = FindManifestShader(profile, program);
 }
 

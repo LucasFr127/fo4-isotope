@@ -179,6 +179,9 @@ void CheckSkyDither(Device& device)
     return identity.descriptor;
 }
 
+// The passes of RuntimeProfile::renoDxShaderHashes.
+constexpr std::array kRenoDxPasses{RenoDxShaderPass::gameDof, RenoDxShaderPass::taa, RenoDxShaderPass::taa2};
+
 // The runtime manifest's checksum identifies each program; one word off stays the game's.
 void CheckManifestIdentity()
 {
@@ -191,7 +194,9 @@ void CheckManifestIdentity()
         ++checksum.back();
         FO4HDR_WARP_CHECK(Identified(checksum) == nullptr);
     }
-    FO4HDR_WARP_CHECK(Identified(profile.distanceBlurHash) == FindShaderDescriptor(RenoDxShaderPass::gameDof));
+    for (std::size_t index = 0; index < kRenoDxPasses.size(); ++index)
+        FO4HDR_WARP_CHECK(
+            Identified(profile.renoDxShaderHashes[index]) == FindShaderDescriptor(kRenoDxPasses[index]));
 }
 
 // A recompile that keeps reflection data takes each role that the manifest gives the program without it.
@@ -208,8 +213,9 @@ void CheckRecompiledIdentity()
     for (std::size_t index = 0; index < kManifestShaders.size(); ++index)
         FO4HDR_WARP_CHECK(matched([index](auto& profile) -> auto& { return profile.manifestShaderHashes[index]; })
                               .descriptor == &kManifestShaders[index]);
-    FO4HDR_WARP_CHECK(matched([](auto& profile) -> auto& { return profile.distanceBlurHash; }).descriptor ==
-        FindShaderDescriptor(RenoDxShaderPass::gameDof));
+    for (std::size_t index = 0; index < kRenoDxPasses.size(); ++index)
+        FO4HDR_WARP_CHECK(matched([index](auto& profile) -> auto& { return profile.renoDxShaderHashes[index]; })
+                              .descriptor == FindShaderDescriptor(kRenoDxPasses[index]));
     FO4HDR_WARP_CHECK(matched([](auto& profile) -> auto& { return profile.sceneCopyHash; }).copy);
     for (const std::size_t index : {0U, 1U})
         FO4HDR_WARP_CHECK(

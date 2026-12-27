@@ -180,6 +180,15 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
     }
 }
 
+// A foreign distance blur blends with another mod's constants and textures. A dither alone is not worth
+// another mod's temporal AA: Community Shaders' keeps plants under water from shimmering.
+bool KeepsForeignShader(RenoDxShaderPass pass) noexcept
+{
+    if (pass == RenoDxShaderPass::gameDof) return true;
+    const bool temporal = pass == RenoDxShaderPass::taa || pass == RenoDxShaderPass::taa2;
+    return temporal && g_sdrModeActive.load(std::memory_order_acquire) && SdrPassNeutral(pass);
+}
+
 [[nodiscard]] ID3D11PixelShader* FindSdrReplacement(RenoDxShaderPass pass) noexcept
 {
     if (!SdrReplacementsReady()) return nullptr;

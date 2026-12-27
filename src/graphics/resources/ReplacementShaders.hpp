@@ -91,6 +91,8 @@ bool ReplacementSetMatchesConfiguration() noexcept;
 ID3D11PixelShader* FindReplacement(RenoDxShaderPass) noexcept;
 // Null for a neutral pass, so its original shader draws.
 ID3D11PixelShader* FindSdrReplacement(RenoDxShaderPass) noexcept;
+// Whether another mod's shader stays on this pass instead of giving way.
+[[nodiscard]] bool KeepsForeignShader(RenoDxShaderPass) noexcept;
 // The passes DecideHostedDraw replaces, in gameplay, while the host still reports HDR.
 ID3D11PixelShader* FindHostedReplacement(RenoDxShaderPass) noexcept;
 // Production HDR in gameplay, on a display that still shows it.

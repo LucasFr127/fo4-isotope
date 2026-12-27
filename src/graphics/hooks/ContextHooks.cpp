@@ -317,9 +317,7 @@ void SelectPixelShader(ID3D11DeviceContext* context, ID3D11PixelShader* shader,
     record.currentPassKnown = true;
     record.currentPassForeign = identity.foreign;
     record.currentRequirement = descriptor->requirement;
-    // A foreign distance blur keeps its own blend: its constants and textures are another
-    // mod's.
-    if (identity.foreign && descriptor->pass == RenoDxShaderPass::gameDof) return;
+    if (identity.foreign && KeepsForeignShader(descriptor->pass)) return;
     if (auto* replacement = SelectReplacement(descriptor->pass))
         selectedShader = replacement;
 }

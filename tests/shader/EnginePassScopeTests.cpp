@@ -3,6 +3,7 @@
 #include "ShaderTestSuite.hpp"
 #include "d3d11/PresentationContextFixture.hpp"
 #include "hooks/HookRecords.hpp"
+#include "resources/FilmGrainResources.hpp"
 #include "resources/PresentationResources.hpp"
 #include "resources/ReplacementShaders.hpp"
 #include "DisplayDiscovery.hpp"
@@ -323,8 +324,8 @@ struct EnginePassScopeFixture : SharedPresentationContextFixture
     }
 };
 
-// SDR mode substitutes a scope-identified LUT and temporal AA exactly like the stock ones, also
-// when they only dither what another pass changed.
+// SDR mode substitutes a scope-identified LUT exactly like the stock one, also when it only dithers
+// what another pass changed. A foreign temporal AA gives way to film grain alone.
 void CheckSdrReplacement(Device& device)
 {
     SharedPresentationContextFixture fixture(device);
@@ -337,26 +338,39 @@ void CheckSdrReplacement(Device& device)
     g_activeDithering = true;
     g_sdrModeActive = true;
     FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
-    const auto bound = [&device](Scope scope, const StockPassSet& set) {
-        BindInScope(device, scope, set.foreign.Get());
+    const auto bound = [&device](Scope scope, const ComPtr<ID3D11PixelShader>& binding) {
+        BindInScope(device, scope, binding.Get());
         ComPtr<ID3D11PixelShader> shader;
         device.context->PSGetShader(&shader, nullptr, nullptr);
         return shader;
     };
     {
-        const StockPassSet set(device, {Pass::taa2});
-        FO4HDR_WARP_CHECK(bound(Scope::temporalAa, set) == g_replacements.temporalAa2);
+        const StockPassSet set(device, {Pass::taa2, Pass::taa});
+        const auto& game = set.stock;
+        FO4HDR_WARP_CHECK(bound(Scope::temporalAa, game[0]) == g_replacements.temporalAa2);
+        FO4HDR_WARP_CHECK(bound(Scope::temporalAaPowerArmorPipboy, game[1]) == g_replacements.temporalAa);
+        for (const auto& [scope, pass] : {std::pair{Scope::temporalAa, Pass::taa2},
+                 std::pair{Scope::temporalAaPowerArmorPipboy, Pass::taa}})
+        {
+            FO4HDR_WARP_CHECK(bound(scope, set.foreign) == set.foreign);
+            FO4HDR_WARP_CHECK(fixture.record->currentPassForeign && fixture.record->currentPass == pass);
+        }
+        const auto sheet = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
+            D3D11_BIND_SHADER_RESOURCE);
+        g_filmGrain.sheet = sheet.srv;
+        FO4HDR_WARP_CHECK(bound(Scope::temporalAa, set.foreign) == g_replacements.temporalAa2Grain);
+        g_filmGrain.sheet.Reset();
         g_activeSettings.vanillaColorGradingLuminancePercent = 100.0;
-        FO4HDR_WARP_CHECK(bound(Scope::temporalAa, set) == set.foreign);
+        FO4HDR_WARP_CHECK(bound(Scope::temporalAa, game[0]) == game[0]);
     }
     {
         const StockPassSet set(device, kUpdatedSet);
-        FO4HDR_WARP_CHECK(bound(Scope::lut, set) == set.foreign);
+        FO4HDR_WARP_CHECK(bound(Scope::lut, set.foreign) == set.foreign);
         g_activeSettings.exposureEv = 0.5;
-        FO4HDR_WARP_CHECK(bound(Scope::lut, set) == g_replacements.lutSdr);
+        FO4HDR_WARP_CHECK(bound(Scope::lut, set.foreign) == g_replacements.lutSdr);
         g_activeSettings.exposureEv = 0.0;
         g_activeSettings.vanillaColorGradingLuminancePercent = 50.0;
-        FO4HDR_WARP_CHECK(bound(Scope::lut, set) == g_replacements.lutSdr);
+        FO4HDR_WARP_CHECK(bound(Scope::lut, set.foreign) == g_replacements.lutSdr);
     }
     g_sdrModeActive = false;
 }

@@ -1358,6 +1358,22 @@
       "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. It is the file RenoDX knows by CRC-32 0x83660755. A recompile that keeps reflection data has another CRC-32, but this checksum once that data is left out."
     },
     {
+      "name": "temporal-aa",
+      "stage": "pixel",
+      "dxbcHash": "af8580f3-9cb36099-8022654c-ce8aefa7",
+      "signal": "sdr-display-code-rgb",
+      "role": "temporal-anti-aliasing",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-27; 1.10.163, 1.10.984 and 1.11.240 hold the same program. It is the file RenoDX knows by CRC-32 0x8CAC3BD9. The game calls it ISTemporalAAPowerArmorPipboy. A recompile that keeps reflection data has another CRC-32, but this checksum once that data is left out."
+    },
+    {
+      "name": "temporal-aa-2",
+      "stage": "pixel",
+      "dxbcHash": "79a50c6e-51786149-08a7e11a-97650be1",
+      "signal": "sdr-display-code-rgb",
+      "role": "temporal-anti-aliasing",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-27; 1.10.163, 1.10.984 and 1.11.240 hold the same program. It is the file RenoDX knows by CRC-32 0x61CC29E6. The game calls it ISTemporalAA and ISTemporalAAPipboy. A recompile that keeps reflection data has another CRC-32, but this checksum once that data is left out."
+    },
+    {
       "name": "untextured-effect-light",
       "stage": "pixel",
       "dxbcHash": "7971347c-2def41d5-e83733c6-780b8aa0",

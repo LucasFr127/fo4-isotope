@@ -114,8 +114,13 @@ $neonTubeShaders = @(
     @{ Name = "untextured-effect-light-vertex-color"; Signal = "linear-scene-rgb"; Role = "neon-tube" }
 )
 $sceneCopyShader = @{ Name = "scene-copy"; Signal = "source-texture-rgba"; Role = "plain-copy" }
-$distanceBlurShader = @{ Name = "distance-blur"; Signal = "linear-scene-rgb"; Role = "distant-blur-blend" }
-$manifestShaderHashRows = foreach ($expected in $replacedShaders + $neonTubeShaders + $sceneCopyShader + $distanceBlurShader) {
+# In the order of RuntimeProfile::renoDxShaderHashes.
+$renoDxShaders = @(
+    @{ Name = "distance-blur"; Signal = "linear-scene-rgb"; Role = "distant-blur-blend" }
+    @{ Name = "temporal-aa"; Signal = "sdr-display-code-rgb"; Role = "temporal-anti-aliasing" }
+    @{ Name = "temporal-aa-2"; Signal = "sdr-display-code-rgb"; Role = "temporal-anti-aliasing" }
+)
+$manifestShaderHashRows = foreach ($expected in $replacedShaders + $neonTubeShaders + $renoDxShaders + $sceneCopyShader) {
     $shaders = @($manifest.shaders | Where-Object { [string]$_.name -eq $expected.Name })
     if ($shaders.Count -ne 1 -or $shaders[0].stage -ne "pixel" -or
         $shaders[0].signal -ne $expected.Signal -or $shaders[0].role -ne $expected.Role -or
@@ -575,8 +580,10 @@ $lines = @(
     "inline constexpr std::array<std::array<std::uint32_t, 4>, $($neonTubeShaders.Count)> kNeonTubeShaderDxbcHashes{{",
     (($manifestShaderHashRows | Select-Object -Skip $replacedShaders.Count -First $neonTubeShaders.Count) -join ",`n"),
     "}};",
-    "inline constexpr std::array<std::uint32_t, 4> kSceneCopyDxbcHash{$($manifestShaderHashRows[-2].Trim())};",
-    "inline constexpr std::array<std::uint32_t, 4> kDistanceBlurDxbcHash{$($manifestShaderHashRows[-1].Trim())};",
+    "inline constexpr std::array<std::array<std::uint32_t, 4>, $($renoDxShaders.Count)> kRenoDxShaderDxbcHashes{{",
+    (($manifestShaderHashRows | Select-Object -Skip ($replacedShaders.Count + $neonTubeShaders.Count) -First $renoDxShaders.Count) -join ",`n"),
+    "}};",
+    "inline constexpr std::array<std::uint32_t, 4> kSceneCopyDxbcHash{$($manifestShaderHashRows[-1].Trim())};",
     ($imageSpaceDiagnosticLines -join "`n"),
     "",
     'inline constexpr RuntimeProfile kProfile{',
@@ -595,7 +602,7 @@ $lines = @(
     '    .lateGameUiBackdropHash = kLateGameUiBackdropDxbcHash,',
     '    .manifestShaderHashes = kManifestShaderDxbcHashes,',
     '    .neonTubeShaderHashes = kNeonTubeShaderDxbcHashes,',
-    '    .distanceBlurHash = kDistanceBlurDxbcHash,',
+    '    .renoDxShaderHashes = kRenoDxShaderDxbcHashes,',
     '    .sceneCopyHash = kSceneCopyDxbcHash,',
     "    .nativeUi = $nativeUiProfile,",
     "    .lightingTargets = $lightingProfile,",
