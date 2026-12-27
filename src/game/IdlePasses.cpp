@@ -6,6 +6,7 @@
 
 #include <RE/Fallout.h>
 #include <REX/FModule.h>
+#include <Windows.h>
 
 #include <atomic>
 #include <cstddef>
@@ -48,9 +49,19 @@ bool DepthOfFieldHook(RE::ImageSpaceEffect* effect) noexcept
     return !fo4hdr::ReadIdleGamePasses().distanceBlur || !BlursDistanceAlone(effect);
 }
 
+// Community Shaders makes this blur work. It draws with the game's own shader all the same while its own is not
+// compiled yet or a player has its shaders off, so beside it that shader proves nothing. First asked in gameplay, when
+// every plugin is loaded.
+[[nodiscard]] bool MotionBlurRepaired() noexcept
+{
+    static const bool repaired = ::GetModuleHandleW(L"FO4CommunityShaders.dll") != nullptr;
+    return repaired;
+}
+
 bool MotionBlurHook(RE::ImageSpaceEffect* effect) noexcept
 {
-    return Active(g_motionBlur, &MotionBlurHook, effect) && !fo4hdr::ReadIdleGamePasses().motionBlur;
+    if (!Active(g_motionBlur, &MotionBlurHook, effect)) return false;
+    return !fo4hdr::ReadIdleGamePasses().motionBlur || MotionBlurRepaired();
 }
 
 [[nodiscard]] bool TakeSlot(EffectHook& taken, std::uint64_t tableId, IsActive hook) noexcept
