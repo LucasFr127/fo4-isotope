@@ -30,7 +30,7 @@ RWTexture2D<float> Level : register(u0);
 RWTexture2D<float> State : register(u1);
 
 // Texels of State: what the game's own step would hold by now, our level in stops, what the game's texture keeps of
-// it, and how far a fresh start has settled. The zeros of a new texture are a fresh start.
+// it, and how far a fresh start has settled, 1 once it has arrived. The zeros of a new texture are a fresh start.
 static const uint2 kGame = uint2(0, 0);
 static const uint2 kStops = uint2(1, 0);
 static const uint2 kStored = uint2(2, 0);
@@ -84,7 +84,7 @@ void main()
     // another level than ours, as it does when this pass begins. When the slider comes back from under 100%, the game's
     // step is ahead of our level, and the picture would jump to it.
     [branch]
-    if (!Finite(stored) || Apart(kept, stored) || (Speed >= 1.0f && Apart(game, stored)))
+    if (settled <= 0.0f || !Finite(stored) || Apart(kept, stored) || (Speed >= 1.0f && Apart(game, stored)))
     {
         game = kept;
         stops = log2(kept + kBlack);
@@ -96,20 +96,30 @@ void main()
     const float left = 1.0f - share;
     const float next = game + (reading - game) * (Speed > 1.0f ? ShareGone(left, Speed) : share);
     game = Full > 0.0f ? next : Stored(next);
-    // The first reading of a new place can be far off, so a slow level settles at the game's speed first.
+    const float aim = log2(game + kBlack);
+    // The first reading of a new place can be far off, so a slow level keeps to the game's speed until that has
+    // arrived, or has had the time to.
     settled = 1.0f - (1.0f - settled) * left;
+    if (settled > 0.95f && abs(aim - log2(reading + kBlack)) < 0.25f) settled = 1.0f;
     float level = game;
     [branch]
-    if (Speed < 1.0f && settled > 0.95f)
+    if (Speed < 1.0f && settled > 0.998f)
     {
-        // A second adaptation after the game's, in stops, so that a flash counts for less. It takes the time that the
-        // game's lacks. Slowing the game's own would lose its steps in the texture.
-        stops += (log2(game + kBlack) - stops) * ShareGone(left, Speed / (1.0f - Speed));
+        // A second adaptation after the game's, in stops, so that a flash counts for less. The two time constants add
+        // up to the game's over Speed. Slowing the game's own step would lose it in the texture.
+        const float slow = stops + (aim - stops) * ShareGone(left, Speed / (1.0f - Speed));
+        // The game's step can be far ahead, or still ahead when the light has gone. The picture goes no further than
+        // the game would from here, and never away from the light in view. Toward the dark the game also gains what
+        // its texture drops.
+        const float shown = exp2(stops) - kBlack;
+        const float reach = shown + (reading - shown) * share;
+        const float limit = log2((Full > 0.0f || reading > shown ? reach : Stored(reach)) + kBlack);
+        stops = clamp(slow, min(stops, limit), max(stops, limit));
         level = max(exp2(stops) - kBlack, 0.0f);
     }
     else
     {
-        stops = log2(game + kBlack);
+        stops = aim;
     }
     // Rounding can leave a level just under a step of the game's texture, which would then keep the step below.
     level *= 1.0002f;

@@ -114,13 +114,26 @@ struct Adaptation
     double Next(const Frame& frame)
     {
         const double left = 1.0 - frame.share;
-        game += (Reading(frame.light) - game) * (1.0 - std::pow(left, std::max(pace.speed, 1.0)));
+        const double reading = Reading(frame.light);
+        game += (reading - game) * (1.0 - std::pow(left, std::max(pace.speed, 1.0)));
         if (!pace.full) game = Kept(game);
         settled = 1.0 - (1.0 - settled) * left;
-        const bool slow = pace.speed < 1.0 && settled > 0.95;
+        if (settled > 0.95 && StopsApart(game, reading) < 0.25) settled = 1.0;
         const double aim = std::log2(game + 0.001);
-        stops = slow ? stops + (aim - stops) * (1.0 - std::pow(left, pace.speed / (1.0 - pace.speed))) : aim;
+        stops = pace.speed < 1.0 && settled > 0.998 ? Slower(aim, frame) : aim;
         return Kept(std::exp2(stops) - 0.001);
+    }
+
+    // The slow half's next place in stops: between where it is and where the game's step would take it from there.
+    [[nodiscard]] double Slower(double aim, const Frame& frame) const
+    {
+        const double left = 1.0 - frame.share;
+        const double shown = std::exp2(stops) - 0.001;
+        const double reading = Reading(frame.light);
+        const double reach = shown + (reading - shown) * frame.share;
+        const double furthest = std::log2((pace.full || reading > shown ? reach : Kept(reach)) + 0.001);
+        const double slow = stops + (aim - stops) * (1.0 - std::pow(left, pace.speed / (1.0 - pace.speed)));
+        return std::clamp(slow, std::min(stops, furthest), std::max(stops, furthest));
     }
 };
 
@@ -387,6 +400,25 @@ void CheckSettled(EyeAdaptationFixture& fixture)
     }
 }
 
+// Right under 100% the picture is at most two frames behind the game, also on the way into the dark, where the
+// texture's rounding makes the game faster, the more so at many frames a second.
+void CheckRightUnderDefault(EyeAdaptationFixture& fixture)
+{
+    fixture.EndPresent({0.99});
+    for (const auto& [from, to] : {std::pair{kLight, kDark}, std::pair{kDark, kLight}})
+    {
+        fixture.Write(Packed(from));
+        (void)fixture.Stay({Even(from)}, 130);
+        std::array game{Kept(from), Kept(from), Kept(from)};
+        for (int frame = 0; frame < 400; ++frame)
+        {
+            game = {Kept(game[0] + (to - game[0]) * kFastShare), game[0], game[1]};
+            const double level = fixture.Step({Even(to), kFastShare});
+            FO4HDR_WARP_CHECK(StopsApart(level, game[0]) <= StopsApart(game[2], game[0]) + 2.0 * kStep);
+        }
+    }
+}
+
 // At 5%, a second of light hardly moves a level that had settled, where the game's goes most of the way.
 void CheckFlash(EyeAdaptationFixture& fixture)
 {
@@ -394,7 +426,10 @@ void CheckFlash(EyeAdaptationFixture& fixture)
         fixture.EndPresent({speed});
         fixture.Write(Packed(dark));
         const double before = fixture.Stay({Even(dark)}, 130);
-        return StopsApart(fixture.Stay({Even(kLight)}, 60), before);
+        const double after = fixture.Stay({Even(kLight)}, 60);
+        // Once the light has gone, the picture does not go on darkening.
+        for (int frame = 0; frame < 60; ++frame) FO4HDR_WARP_CHECK(fixture.Step({Even(dark)}) <= after);
+        return StopsApart(after, before);
     };
     FO4HDR_WARP_CHECK(moved(1.0, kDark) > 2.0);
     // The texture's steps are coarser near black, down to the smallest level it holds.
@@ -402,19 +437,27 @@ void CheckFlash(EyeAdaptationFixture& fixture)
 }
 
 // A new place counts at once at any speed: the game writes its reading, and the level goes on from there at the
-// game's speed until it had the time to settle.
+// game's speed until it has arrived, however far off that reading was.
 void CheckLoadDoor(EyeAdaptationFixture& fixture)
 {
-    fixture.EndPresent({0.05});
+    fixture.EndPresent({0.05, true});
+    for (const auto& [first, light] : {std::pair{kLight, kDark}, std::pair{kLight, 0.1}, std::pair{kDark, kLight}})
+    {
+        fixture.Write(Packed(0.1));
+        (void)fixture.Stay({Even(0.1)}, 130);
+        fixture.Write(Packed(first));
+        for (double expected = Kept(first); StopsApart(expected, light) > 0.3;)
+        {
+            expected += (light - expected) * kShare;
+            FO4HDR_WARP_CHECK(StopsApart(fixture.Step({Even(light)}), expected) <= kStep);
+        }
+    }
+    // A new place as bright as the picture already is looks like none, while the game's step was still far ahead.
     fixture.Write(Packed(kDark));
     (void)fixture.Stay({Even(kDark)}, 130);
-    fixture.Write(Packed(kLight));
-    double expected = Kept(kLight);
-    for (int frame = 0; frame < 60; ++frame)
-    {
-        expected = Kept(expected + (0.1 - expected) * kShare);
-        FO4HDR_WARP_CHECK(StopsApart(fixture.Step({Even(0.1)}), expected) <= kStep);
-    }
+    const double shown = fixture.Stay({Even(kLight)}, 60);
+    fixture.Write(Packed(shown));
+    FO4HDR_WARP_CHECK(StopsApart(fixture.Stay({Even(shown)}, 60), shown) <= kStep);
 }
 
 // A menu pauses the game, whose share is then 0, and with it every speed.
@@ -431,10 +474,10 @@ void CheckPause(EyeAdaptationFixture& fixture)
 }
 
 // Moving the slider does not move the picture by itself, which a paused game shows. The level goes on from where it was,
-// also from under 100%, where the game's step is far ahead of it.
+// no faster than the slider allows, also from under 100%, where the game's step is far ahead of it.
 void CheckSliderMoves(EyeAdaptationFixture& fixture)
 {
-    constexpr std::array kPaces{Pace{0.05}, Pace{0.25, true}, Pace{1.0, true}, Pace{1.01}, Pace{4.0, true}};
+    constexpr std::array kPaces{Pace{0.05}, Pace{0.25, true}, Pace{0.99}, Pace{1.0, true}, Pace{1.01}, Pace{4.0, true}};
     for (const auto& from : kPaces)
         for (const auto& to : kPaces)
         {
@@ -444,9 +487,10 @@ void CheckSliderMoves(EyeAdaptationFixture& fixture)
             const double level = fixture.Stay({Even(kLight)}, 20);
             fixture.EndPresent(to);
             FO4HDR_WARP_CHECK(StopsApart(fixture.Step({Even(kLight), 0.0F}), level) <= kStep);
-            if (to.speed < 1.0) continue;
-            const double next = level + (kLight - level) * (1.0 - std::pow(1.0 - kShare, to.speed));
-            FO4HDR_WARP_CHECK(StopsApart(fixture.Step({Even(kLight)}), next) <= 2.0 * kStep);
+            const double next = level + (kLight - level) * (1.0 - std::pow(1.0 - kShare, std::max(to.speed, 1.0)));
+            const double stepped = fixture.Step({Even(kLight)});
+            FO4HDR_WARP_CHECK(StopsApart(stepped, level) <= StopsApart(next, level) + 2.0 * kStep);
+            FO4HDR_WARP_CHECK(to.speed < 1.0 || StopsApart(stepped, next) <= 2.0 * kStep);
         }
 }
 
@@ -466,7 +510,8 @@ void CheckBrokenLevels(EyeAdaptationFixture& fixture)
         ResetEyeAdaptation();
         fixture.EndPresent({speed});
         fixture.Write(0U);
-        FO4HDR_WARP_CHECK(fixture.Step({Even(0.0)}) == 0.0);
+        // After a long first frame.
+        FO4HDR_WARP_CHECK(fixture.Step({Even(0.0), 0.96F}) == 0.0);
         fixture.Write(kPackedNan);
         FO4HDR_WARP_CHECK(StopsApart(fixture.Step({kBroken}), Reading(kBroken)) <= kStep);
         FO4HDR_WARP_CHECK(StopsApart(fixture.Step({kBroken}), Reading(kBroken)) <= 2.0 * kStep);
@@ -585,6 +630,7 @@ void VerifyEyeAdaptation(Device& device)
         CheckModel(fixture, pace);
     CheckFullAdaptation(fixture);
     CheckSettled(fixture);
+    CheckRightUnderDefault(fixture);
     CheckFlash(fixture);
     CheckLoadDoor(fixture);
     CheckPause(fixture);
