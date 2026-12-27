@@ -166,7 +166,7 @@ inline constexpr std::string_view kF4seRuntimeFile = "f4se_1_11_240.dll";
 inline constexpr std::string_view kF4seRuntimeSha256 = "25759ed8fb110ff3ce79f174d2acf15aa82834179d9e69c53d3fb9f59176a2ef";
 inline constexpr std::string_view kAddressLibraryFile = "version-1-11-240-0.bin";
 inline constexpr std::string_view kAddressLibrarySha256 = "65985cc2259384a13cffb538d74776e422e62b0cd3766485a000620242b72b06";
-inline constexpr std::string_view kManifestSha256 = "86f2fc1b76ac664923d094b720fd78d969d2bb38adfc0a53650069688dca7acf";
+inline constexpr std::string_view kManifestSha256 = "34891efddca7f796b00924e6c70d380d51d2d1952e2d42e7252c99d7ad4810af";
 inline constexpr std::string_view kCommonLibCommit = "2ac026b6b31a6ef517641be081b2a7b6b585a125";
 inline constexpr bool kHasNativeSceneComposite = true;
 inline constexpr std::array<std::uint32_t, 4> kNativeSceneCompositeDxbcHash{{
@@ -178,7 +178,7 @@ inline constexpr std::array<std::uint32_t, 4> kLateGameUiCompositeDxbcHash{{
 inline constexpr std::array<std::uint32_t, 4> kLateGameUiBackdropDxbcHash{{
     0xb939134cu, 0xc0f28bacu, 0x1a7e28c1u, 0xf4aff2feu
 }};
-inline constexpr std::array<std::array<std::uint32_t, 4>, 11> kManifestShaderDxbcHashes{{
+inline constexpr std::array<std::array<std::uint32_t, 4>, 12> kManifestShaderDxbcHashes{{
     {0xb39dc005u, 0x01e7f95fu, 0x6fba6f61u, 0xfe55cacdu},
     {0x73d28144u, 0x43694ef2u, 0xba5db88cu, 0x614aa927u},
     {0x611c54f4u, 0x5f8750c4u, 0x3a1503cau, 0x2ba89e02u},
@@ -189,7 +189,8 @@ inline constexpr std::array<std::array<std::uint32_t, 4>, 11> kManifestShaderDxb
     {0x8aa615dau, 0x7a0ced3fu, 0xa94dd262u, 0xf231d6cdu},
     {0x7578810bu, 0x98eb2203u, 0x22269f5bu, 0x25371d42u},
     {0x885302d9u, 0x3c3770c4u, 0xb771664du, 0x24a6bf8bu},
-    {0xfb9ed39cu, 0xa7f48697u, 0xd7a01032u, 0xa5b78440u}
+    {0xfb9ed39cu, 0xa7f48697u, 0xd7a01032u, 0xa5b78440u},
+    {0x2def05adu, 0xc4d3e939u, 0x5d9e0e0bu, 0x9e270632u}
 }};
 inline constexpr std::array<std::array<std::uint32_t, 4>, 2> kNeonTubeShaderDxbcHashes{{
     {0x7971347cu, 0x2def41d5u, 0xe83733c6u, 0x780b8aa0u},

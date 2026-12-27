@@ -20,6 +20,7 @@
 #include "hooks/DeviceHooks.hpp"
 #include "passes/ArmorCompositionPass.hpp"
 #include "passes/CharacterLightPass.hpp"
+#include "passes/EyeAdaptationPass.hpp"
 #include "passes/InPlaceGradePass.hpp"
 #include "passes/PresentationPass.hpp"
 #include "FO4Isotope/ui/SettingsMenu.hpp"
@@ -148,6 +149,7 @@ void ResetResources(bool retainColorControl, bool retainPresentationBuffer) noex
     ResetSoftGlowResources();
     ResetNeonTubeResources();
     ResetCharacterLightLevel();
+    ResetEyeAdaptation();
     ResetFilmGrainResources();
     g_presentation.presentationRedirectedThisFrame = false;
     ResetArmorCompositionResources();
@@ -429,12 +431,13 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
     settings.perHueValueMask = static_cast<float>(perHue.valueMask);
 }
 
-// The lanes of the distance blur, temporal AA, the Lighting page and Soft Glow, which takes a spare one.
+// The lanes of the distance blur, temporal AA, the Lighting page, Auto Exposure and Soft Glow, which takes a spare one.
 void SetSceneLanes(const HdrSettings& values, const HdrSettingsMath& math, OperatorConstants& settings) noexcept
 {
     settings.distanceBlurChange = static_cast<float>(math.distanceBlurChange);
     settings.thinLineThreshold = static_cast<float>(TemporalThinLineThreshold(values.displayPeakNits));
     SetLightingLanes(values, settings);
+    SetAutoExposureLanes(values, settings);
     settings.colorAdaptationRow2[3] = static_cast<float>(values.softGlowPercent / 100.0);
 }
 

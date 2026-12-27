@@ -1546,6 +1546,14 @@
       "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. The game draws it for several blurs; only draws between the tone map and the LUT hold scene light."
     },
     {
+      "name": "eye-adaptation",
+      "stage": "pixel",
+      "dxbcHash": "2def05ad-c4d3e939-5d9e0e0b-9e270632",
+      "signal": "scene-luminance",
+      "role": "eye-adaptation-step",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-27; 1.10.163, 1.10.984 and 1.11.240 hold the same program. In two captured frames of 1.10.163 it draws once, into the texture of one pixel that the tone map reads the light level from."
+    },
+    {
       "name": "scene-copy",
       "stage": "pixel",
       "dxbcHash": "503b9057-47afdd0e-d127f554-522b3e50",

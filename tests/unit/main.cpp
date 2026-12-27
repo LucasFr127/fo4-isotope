@@ -64,6 +64,7 @@ void RunHdrSettingsTests()
     TestFlimLookConfiguration();
     TestFlimLookSettings();
     TestLocalToneMappingConfiguration();
+    TestAutoExposureConfiguration();
     TestLightingConfiguration();
     TestSkyConfiguration();
     TestScenes();

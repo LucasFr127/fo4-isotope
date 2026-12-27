@@ -149,6 +149,10 @@ void VerifySceneLight(Device& device);
 void VerifySoftGlow(Device& device);
 // Neon tubes shaded round in a hooked context (NeonTubeTests.cpp).
 void VerifyNeonTubes(Device& device);
+// Auto Exposure's Dark Places and Bright Places in the tone maps, and its Speed and Full Adaptation around the game's
+// eye adaptation draw (AutoExposureTests.cpp, EyeAdaptationTests.cpp).
+void VerifyAutoExposure(Device& device);
+void VerifyEyeAdaptation(Device& device);
 // The game's character light, fading in the dark (CharacterLightTests.cpp).
 void VerifyCharacterLight(Device& device);
 // Halation's passes and the tone maps with its light (HalationTests.cpp).

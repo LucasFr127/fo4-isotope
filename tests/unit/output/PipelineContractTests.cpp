@@ -179,7 +179,7 @@ void TestSceneAwaitsLut()
     for (const auto pass : {sceneDownsample, sceneBlur3, sceneBlur5, sceneBlur7, sceneBlur9, sceneBlur11,
              sceneBlur13, sceneBlur15})
         FO4HDR_CHECK(IsSceneAverage(pass));
-    for (const auto pass : {toneMapA, lut, gameDof, vignette, skyDome, bloomBright})
+    for (const auto pass : {toneMapA, lut, gameDof, vignette, skyDome, bloomBright, eyeAdaptation})
         FO4HDR_CHECK(!IsSceneAverage(pass));
 }
 
@@ -217,8 +217,8 @@ void TestHostedDrawDecision()
     for (const auto pass : {skyDome, skyDomeTextured, bloomBright, sceneDownsample, sceneBlur15, gameDof})
         for (const auto target : {Target::other, Target::workingR11g11b10, Target::rgba16Float})
             FO4HDR_CHECK(DecideHostedDraw(pass, target, empty) == Action::replace);
-    // Everything else after the LUT belongs to the host.
-    for (const auto pass : {taa, taa2, fxaa, video, dofBlender})
+    // Everything else belongs to the host.
+    for (const auto pass : {eyeAdaptation, taa, taa2, fxaa, video, dofBlender})
         FO4HDR_CHECK(DecideHostedDraw(pass, Target::rgba16Float, toneMapped) == Action::native);
 }
 

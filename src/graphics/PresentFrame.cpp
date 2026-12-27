@@ -15,6 +15,7 @@
 #include "passes/PresentationPass.hpp"
 #include "passes/ArmorCompositionPass.hpp"
 #include "passes/CharacterLightPass.hpp"
+#include "passes/EyeAdaptationPass.hpp"
 #include "passes/InPlaceGradePass.hpp"
 #include "resources/PresentationResources.hpp"
 #include "resources/SceneResources.hpp"
@@ -1085,6 +1086,7 @@ struct PresentFrame
             CommitSoftGlowAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             CommitNeonTubesAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             CommitCharacterLightLevelAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
+            CommitEyeAdaptationAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             PublishGameLightGains(g_activeSettings);
             PublishSkyChanges(g_activeSettings);
             PublishIdleGamePasses(g_activeSettings);

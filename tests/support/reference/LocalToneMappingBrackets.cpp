@@ -75,13 +75,6 @@ double StopsUnder(double stops) { return std::isfinite(stops) ? std::max(stops, 
 // What the tone map divides Middle Gray by, with its guard against a zero measurement.
 double Measured(const LocalToneMappingGameExposure &game) { return 0.00100000005 + game.measured; }
 
-// The tone map's bounded exposure. fmin and fmax return the operand that is a number, as
-// HLSL's min, max and clamp do, so the Max wins over a larger Min.
-double BoundedExposure(const LocalToneMappingGameExposure &game, double measured)
-{
-    return std::fmin(std::fmax(game.middleGrey / measured, game.minimum), game.maximum);
-}
-
 // The largest reach round a tile, each less the cap over the cone's radius.
 double ConeReach(const LocalToneMappingPlane &own, LocalToneMappingTexel tile, double cap, int radius)
 {
@@ -94,6 +87,16 @@ double ConeReach(const LocalToneMappingPlane &own, LocalToneMappingTexel tile, d
 }
 
 }  // namespace
+
+double ToneMapExposure(const LocalToneMappingGameExposure &game)
+{
+    // fmin and fmax return the operand that is a number, as HLSL's min, max and clamp do, so
+    // the Max wins over a larger Min.
+    const double bounded = std::fmin(std::fmax(game.middleGrey / Measured(game), game.minimum), game.maximum);
+    if (!(bounded > 0.0)) return bounded;
+    const double middle = std::sqrt(std::min(std::max(game.minimum, 0.1), game.maximum) * game.maximum);
+    return middle * std::pow(bounded / middle, bounded > middle ? game.darkPlaces : game.brightPlaces);
+}
 
 LocalToneMappingRegions LocalToneMappingRecordRegions(const LocalToneMappingPlane &base,
                                                       const LocalToneMappingBracketConstants &constants)
@@ -118,8 +121,7 @@ LocalToneMappingRegions LocalToneMappingRecordRegions(const LocalToneMappingPlan
 double LocalToneMappingMidGrey(const LocalToneMappingGameExposure &game, double offsetEv)
 {
     const double aim = std::isfinite(game.middleGrey) && game.middleGrey > 0.0 ? game.middleGrey : 0.18;
-    const double measured = Measured(game);
-    const double key = BoundedExposure(game, measured) * measured;
+    const double key = ToneMapExposure(game) * Measured(game);
     const double grey = std::isfinite(key) ? std::clamp(key, std::min(aim, 0.18), std::max(aim, 0.18)) : 0.18;
     return grey * std::exp2(offsetEv);
 }
@@ -135,10 +137,8 @@ double LocalToneMappingHeldStops(const LocalToneMappingRegions &regions, const L
         total += regions.meterCounts[bin];
     }
     const double mean = constants.midGrey * sum / std::max(total, 1.0);
-    const double measured = Measured(game);
-    const double exposure = BoundedExposure(game, measured);
     const double grey = std::fmin(game.middleGrey, constants.midGrey);
-    const double adapted = std::log2(grey / (measured * exposure));
+    const double adapted = std::log2(grey / (Measured(game) * ToneMapExposure(game)));
     const double own = std::log2(grey * game.sceneExposure / std::max(mean, kLogFloor));
     return std::max(StopsUnder(adapted), StopsUnder(own));
 }

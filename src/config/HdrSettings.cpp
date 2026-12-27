@@ -897,6 +897,12 @@ HdrSettingsValidationError ValidateHdrLuminance(const HdrSettings& settings, boo
 HdrSettingsValidationError ValidateHdrImage(const HdrSettings& settings) noexcept
 {
     constexpr HdrNumericRule rules[]{
+        {&HdrSettings::autoExposureDarkPlacesPercent, 0.0, kMaximumAutoExposurePlacesPercent,
+            HdrSettingsValidationError::autoExposureOutOfRange},
+        {&HdrSettings::autoExposureBrightPlacesPercent, 0.0, kMaximumAutoExposurePlacesPercent,
+            HdrSettingsValidationError::autoExposureOutOfRange},
+        {&HdrSettings::autoExposureSpeedPercent, kMinimumAutoExposureSpeedPercent, kMaximumAutoExposureSpeedPercent,
+            HdrSettingsValidationError::autoExposureOutOfRange},
         {&HdrSettings::contrast, kMinimumImageAdjustment, kMaximumImageAdjustment,
             HdrSettingsValidationError::contrastOutOfRange},
         {&HdrSettings::shadowContrast, kMinimumRangeContrast, kMaximumRangeContrast,
@@ -1222,12 +1228,14 @@ namespace {
 
 bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
 {
+    // Auto Exposure's Speed and Full Adaptation act before the tone map, on the level the game reads there.
     // Contrast Midpoint, Preserve Color, the Saturation method, Film Saturation, Density
     // Range, all of Split Tone but its strengths and Amount, and both Preserve Luminance
     // switches only shape another control, so alone they change nothing.
     const std::array neutral{
         settings.productionAlgorithm == ProductionToneMapperAlgorithm::native,
         settings.pipBoyBrightnessPercent == 100.0, settings.exposureEv == 0.0,
+        settings.autoExposureDarkPlacesPercent == 100.0, settings.autoExposureBrightPlacesPercent == 100.0,
         settings.bloomStrengthPercent == 100.0, settings.contrast == 0.0,
         settings.shadowContrast == 0.0, settings.highlightContrast == 0.0,
         settings.blacks == 0.0, settings.highlights == 0.0,

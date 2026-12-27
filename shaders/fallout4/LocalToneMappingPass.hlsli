@@ -5,6 +5,7 @@
 #ifndef FO4HDR_LOCAL_TONE_MAPPING_PASS_HLSLI
 #define FO4HDR_LOCAL_TONE_MAPPING_PASS_HLSLI
 
+#include "AutoExposure.hlsli"
 #include "LocalToneMapping.hlsli"
 
 cbuffer Fo4HdrLocalToneMappingConstants : register(b0)
@@ -43,6 +44,8 @@ cbuffer Fo4HdrLocalToneMappingConstants : register(b0)
     float4 Fo4HdrHalationReadings[3];
     // The grid point at the far corner of the last guide block the tone map draws.
     uint2 Fo4HdrHalationLastPoint;
+    // Dark Places and Bright Places, as the tone map has them in b13.
+    float2 Fo4HdrLocalToneMappingPlaces;
 }
 
 #define FO4HDR_HALATION_READINGS 6u
@@ -68,10 +71,12 @@ float Fo4HdrLocalToneMappingMeasured(Texture2D<float4> measuredExposure)
 }
 
 // The tone map's exposure for that luminance: Middle Gray over it, within Auto Exposure Min
-// and Max. HLSL's clamp lets the Max win over a larger Min, as the game's does.
+// and Max, then as Dark Places and Bright Places change it. HLSL's clamp lets the Max win over
+// a larger Min, as the game's does.
 float Fo4HdrLocalToneMappingGameExposure(float measured)
 {
-    return clamp(Fo4HdrExposureBounds.z / measured, Fo4HdrExposureBounds.y, Fo4HdrExposureBounds.x);
+    const float exposure = clamp(Fo4HdrExposureBounds.z / measured, Fo4HdrExposureBounds.y, Fo4HdrExposureBounds.x);
+    return Fo4HdrAutoExposure(exposure, Fo4HdrExposureBounds.xy, Fo4HdrLocalToneMappingPlaces);
 }
 
 // The scene level the stage leaves as it is: where the game's exposure puts the

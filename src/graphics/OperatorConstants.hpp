@@ -157,8 +157,13 @@ struct alignas(16) OperatorConstants
     float highlightStrengthChange{};
     float lightContrast{};
     float pipBoyBrightnessChange{};
+    // c226: Auto Exposure's Dark Places and Bright Places less 100%, as fractions; 0, as in a zero
+    // buffer, keeps the game's.
+    std::array<float, 2> autoExposurePlaces{};
+    std::array<float, 2> autoExposurePadding{};
 };
-static_assert(sizeof(OperatorConstants) == 3616);
+static_assert(sizeof(OperatorConstants) == 3632);
+static_assert(offsetof(OperatorConstants, autoExposurePlaces) == 3616);
 static_assert(offsetof(OperatorConstants, surfaceControls) == 3532);
 static_assert(offsetof(OperatorConstants, lampBrightnessChange) == 3600);
 static_assert(offsetof(OperatorConstants, pipBoyBrightnessChange) == 3612);
@@ -386,6 +391,13 @@ inline void SetLightingLanes(const HdrSettings& values, OperatorConstants& setti
     settings.highlightStrengthChange = change(values.lighting.highlightStrengthPercent);
     settings.lightContrast = static_cast<float>(values.lighting.lightContrastPercent / 100.0);
     settings.pipBoyBrightnessChange = change(values.pipBoyBrightnessPercent);
+}
+
+// Dark Places' and Bright Places' lanes.
+inline void SetAutoExposureLanes(const HdrSettings& values, OperatorConstants& settings) noexcept
+{
+    settings.autoExposurePlaces = {static_cast<float>(values.autoExposureDarkPlacesPercent / 100.0 - 1.0),
+        static_cast<float>(values.autoExposureBrightPlacesPercent / 100.0 - 1.0)};
 }
 
 // Color Processing's lanes; with Tone Mapper or a zero Amount the shaders skip it.

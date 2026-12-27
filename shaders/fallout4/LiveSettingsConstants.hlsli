@@ -12,7 +12,7 @@
 // Slot b13 is absent from the matched Fallout 4 shader family. This buffer
 // starts with a fixed 32-byte operator prefix followed by Image/Effects controls.
 // The native renderer owns validation,
-// publication, and preservation/restoration of this complete 3616-byte buffer.
+// publication, and preservation/restoration of this complete 3632-byte buffer.
 cbuffer Fo4HdrToneMapConstants : register(b13)
 {
     // c0: operator/transport prefix.
@@ -182,6 +182,10 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float Fo4HdrHighlightStrengthChange;
     float Fo4HdrLightContrast;
     float Fo4HdrPipBoyBrightnessChange;
+
+    // c226: Auto Exposure's Dark Places and Bright Places less 100%, as fractions; 0 keeps the game's.
+    float2 Fo4HdrAutoExposurePlaces;
+    float2 Fo4HdrAutoExposurePadding;
 }
 
 #endif

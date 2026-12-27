@@ -50,7 +50,8 @@ struct LocalToneMappingConstants
     std::array<HalationReading, kHalationReadings> halationReadings{};
     // The grid point at the far corner of the last guide block the tone map draws.
     std::array<std::uint32_t, 2> halationLastPoint{};
-    std::array<std::uint32_t, 2> reserved{};
+    // Dark Places and Bright Places, as the tone map has them.
+    std::array<float, 2> autoExposurePlaces{};
 };
 static_assert(sizeof(LocalToneMappingConstants) == 144);
 

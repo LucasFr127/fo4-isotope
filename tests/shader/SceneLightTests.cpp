@@ -3,6 +3,7 @@
 #include "LocalToneMappingTests.hpp"
 #include "OperatorConstants.hpp"
 #include "ShaderTestSuite.hpp"
+#include "ToneMapPrograms.hpp"
 #include "resources/LocalToneMappingResources.hpp"
 #include "resources/SceneLightResources.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
@@ -27,14 +28,6 @@ namespace {
 // Scene light from black to the brightest a clear sky reaches, one gray pixel each.
 constexpr std::array<float, 8> kLevels{0.0F, 0.02F, 0.18F, 0.5F, 1.0F, 2.0F, 4.0F, 8.0F};
 constexpr UINT kPixels = static_cast<UINT>(kLevels.size());
-
-struct ToneMap
-{
-    std::string_view name;
-    ComPtr<ID3D11PixelShader> shader;
-    // New A and New B read the scene at t0 and bloom at t1.
-    bool newLayout{};
-};
 
 struct Fade
 {
@@ -242,18 +235,6 @@ private:
     ComPtr<ID3D11VertexShader> vertex_{CreateVertexShader(gpu_, generated::test::kFullscreenVs)};
     ComPtr<ID3D11SamplerState> sampler_{CreateClampPointSampler(gpu_)};
 };
-
-[[nodiscard]] std::array<ToneMap, 8> EveryToneMap(ID3D11Device& gpu)
-{
-    return {{{"ToneMapA", CreatePixelShader(gpu, generated::kToneMapA)},
-        {"ToneMapB", CreatePixelShader(gpu, generated::kToneMapB)},
-        {"ToneMapNewA", CreatePixelShader(gpu, generated::kToneMapNewA), true},
-        {"ToneMapNewB", CreatePixelShader(gpu, generated::kToneMapNewB), true},
-        {"ToneMapASdr", CreatePixelShader(gpu, generated::kToneMapASdr)},
-        {"ToneMapBSdr", CreatePixelShader(gpu, generated::kToneMapBSdr)},
-        {"ToneMapNewASdr", CreatePixelShader(gpu, generated::kToneMapNewASdr), true},
-        {"ToneMapNewBSdr", CreatePixelShader(gpu, generated::kToneMapNewBSdr), true}}};
-}
 
 [[nodiscard]] std::array<ToneMap, 2> FadePrograms(ID3D11Device& gpu)
 {

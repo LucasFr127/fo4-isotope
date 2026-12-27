@@ -146,6 +146,24 @@ constexpr ImageControl kDensityRange{{"density-range", "Density Range",
     "0 everywhere."},
     &HdrSettings::densityRange, kSignedAdjustment};
 
+constexpr SliderRange kAutoExposurePlaces{
+    0.0, kMaximumAutoExposurePlacesPercent, "%.0f%%", 1.0, Publish::whileDragging};
+
+constexpr std::array kAutoExposureControls{
+    ImageControl{{"auto-exposure-dark-places", "Dark Places",
+        "How much auto exposure brightens dark places, as eyes get used to the dark. 0% leaves them dark. 100% is "
+        "the game's own."},
+        &HdrSettings::autoExposureDarkPlacesPercent, kAutoExposurePlaces},
+    ImageControl{{"auto-exposure-bright-places", "Bright Places",
+        "How much auto exposure dims bright places and views, such as the sky. 0% leaves them bright. 100% is the "
+        "game's own."},
+        &HdrSettings::autoExposureBrightPlacesPercent, kAutoExposurePlaces},
+    ImageControl{{"auto-exposure-speed", "Speed",
+        "How fast auto exposure follows a change of light. 100% is the game's own."},
+        &HdrSettings::autoExposureSpeedPercent,
+        {kMinimumAutoExposureSpeedPercent, kMaximumAutoExposureSpeedPercent, "%.0f%%", 1.0,
+            Publish::whileDragging}}};
+
 constexpr std::array kBloomControls{
     ImageControl{{"bloom", "Bloom Strength", "Strength of the game's bloom. 0% removes it."},
         &HdrSettings::bloomStrengthPercent,
@@ -701,6 +719,13 @@ void BuildColorsPage(SettingsPageBuilder& page)
 void BuildEffectsPage(SettingsPageBuilder& page)
 {
     page.Status(ColorSettingsMessages);
+    page.Group("auto-exposure", "Auto Exposure", "aperture");
+    page.AlsoCalled("auto-exposure", "eye adaptation");
+    AddImageControls(page, kAutoExposureControls);
+    (void)page.Toggle({"auto-exposure-full-adaptation", "Full Adaptation",
+        "Lets auto exposure settle fully after a dark place. The game's stops short and leaves the picture too "
+        "bright, more so at high frame rates."},
+        [](HdrSettings& settings) -> bool& { return settings.autoExposureFullAdaptation; });
     page.Group("bloom", "Bloom", "sparkle");
     AddImageControls(page, kBloomControls);
     page.AlsoCalled("bloom", "glare");

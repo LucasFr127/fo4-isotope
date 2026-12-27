@@ -188,6 +188,9 @@ enum class RenderPrecision : std::uint8_t
 inline constexpr double kMinimumSceneExposureEv{-4.0};
 inline constexpr double kMaximumSceneExposureEv{4.0};
 inline constexpr double kDefaultProductionSceneExposureEv{0.0};
+inline constexpr double kMaximumAutoExposurePlacesPercent{200.0};
+inline constexpr double kMinimumAutoExposureSpeedPercent{5.0};
+inline constexpr double kMaximumAutoExposureSpeedPercent{400.0};
 inline constexpr double kMinimumAcesLookIntensity{0.0};
 inline constexpr double kMaximumAcesLookIntensity{1.0};
 inline constexpr double kMinimumAcesShadowLift{0.0};
@@ -865,6 +868,13 @@ struct HdrSettings
     // and the full-screen one some mods add after its tone map, where this cannot reach.
     double pipBoyBrightnessPercent{100.0};
     double exposureEv{kDefaultProductionSceneExposureEv};
+    // How far the game's auto exposure goes from the middle of its limits, over it in dark places and
+    // under it in bright ones, and how fast it follows a change.
+    double autoExposureDarkPlacesPercent{100.0};
+    double autoExposureBrightPlacesPercent{100.0};
+    double autoExposureSpeedPercent{100.0};
+    // On, it settles on the level it measures, where the game's texture loses the last steps to a brighter one.
+    bool autoExposureFullAdaptation{};
     double contrast{};
     // Off applies Contrast to each color channel instead of to luminance.
     bool contrastPreserveColor{true};
@@ -1046,6 +1056,7 @@ enum class HdrSettingsValidationError : std::uint8_t
     videoWhiteOutOfRange,
     pipBoyBrightnessOutOfRange,
     exposureOutOfRange,
+    autoExposureOutOfRange,
     contrastOutOfRange,
     shadowContrastOutOfRange,
     highlightContrastOutOfRange,

@@ -82,6 +82,7 @@ void TestFlimConfiguration();
 void TestFlimLookConfiguration();
 void TestFlimLookSettings();
 void TestLocalToneMappingConfiguration();
+void TestAutoExposureConfiguration();
 void TestLightingConfiguration();
 void TestSkyConfiguration();
 void TestScenes();

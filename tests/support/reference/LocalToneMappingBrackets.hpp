@@ -30,14 +30,22 @@ struct LocalToneMappingBracketConstants {
 };
 
 // What the tone map's exposure comes from: the game's adapted luminance, the ImageSpace's
-// Middle Gray and Auto Exposure Min and Max, and Isotope's Exposure EV multiplier.
+// Middle Gray and Auto Exposure Min and Max, Isotope's Exposure EV multiplier, and its Dark
+// Places and Bright Places as fractions of the game's own.
 struct LocalToneMappingGameExposure {
     double measured = 0.25;
     double middleGrey = 0.18;
     double minimum = 0.25;
     double maximum = 4.0;
     double sceneExposure = 1.0;
+    double darkPlaces = 1.0;
+    double brightPlaces = 1.0;
 };
+
+// The tone map's exposure without Exposure EV: Middle Gray over the measured luminance, within
+// Min and Max, then as many times as far from their middle, in stops, as Dark Places above it
+// or Bright Places below it.
+[[nodiscard]] double ToneMapExposure(const LocalToneMappingGameExposure &game);
 
 // The stage's mid grey: where the game's exposure puts the luminance it measured, which is
 // the ImageSpace's Middle Gray inside the exposure's bounds, kept between 0.18 and that Middle

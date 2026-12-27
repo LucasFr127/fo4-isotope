@@ -54,6 +54,10 @@ enum class SettingField : std::size_t
     gt7FadeStart,
     gt7FadeEnd,
     exposureEv,
+    autoExposureDarkPlaces,
+    autoExposureBrightPlaces,
+    autoExposureSpeed,
+    autoExposureFullAdaptation,
     measurePerformance,
     videoWhiteNits,
     pipBoyBrightness,
@@ -848,6 +852,10 @@ constexpr SettingKey kSettingKeys[]{
         SettingProfile::shared, "VanillaGradeLuminanceStrength"},
     {"Effects", "FallbackGradeColor", SettingField::fallbackGradeColor, SettingProfile::shared,
         "VanillaGradeColorStrength"},
+    {"Effects", "AutoExposureDarkPlaces", SettingField::autoExposureDarkPlaces, SettingProfile::shared},
+    {"Effects", "AutoExposureBrightPlaces", SettingField::autoExposureBrightPlaces, SettingProfile::shared},
+    {"Effects", "AutoExposureSpeed", SettingField::autoExposureSpeed, SettingProfile::shared},
+    {"Effects", "AutoExposureFullAdaptation", SettingField::autoExposureFullAdaptation, SettingProfile::shared},
     {"Effects", "BloomStrength", SettingField::bloomStrength, SettingProfile::shared},
     {"Effects", "SoftGlow", SettingField::softGlow, SettingProfile::shared},
     {"Effects", "DistanceBlurStrength", SettingField::distanceBlurStrength, SettingProfile::shared},
@@ -1154,6 +1162,7 @@ constexpr LocalToneMappingField kLocalToneMappingFields[]{
 
 struct ProfileSwitch { SettingField key; bool HdrSettings::* value; };
 constexpr ProfileSwitch kProfileSwitches[]{
+    {SettingField::autoExposureFullAdaptation, &HdrSettings::autoExposureFullAdaptation},
     {SettingField::contrastPreserveColor, &HdrSettings::contrastPreserveColor},
     {SettingField::densityPreserveLuminance, &HdrSettings::densityPreserveLuminance},
     {SettingField::halation, &HdrSettings::halation},
@@ -1163,6 +1172,9 @@ constexpr ProfileSwitch kProfileSwitches[]{
 
 struct ProfileField { SettingField key; double HdrSettings::* value; };
 constexpr ProfileField kProfileFields[]{
+    {SettingField::autoExposureDarkPlaces, &HdrSettings::autoExposureDarkPlacesPercent},
+    {SettingField::autoExposureBrightPlaces, &HdrSettings::autoExposureBrightPlacesPercent},
+    {SettingField::autoExposureSpeed, &HdrSettings::autoExposureSpeedPercent},
     {SettingField::spektrafilmGradeShare, &HdrSettings::spektrafilmGradeSharePercent},
     {SettingField::lightTemperature, &HdrSettings::lightTemperatureKelvin},
     {SettingField::lightTint, &HdrSettings::lightTint},
@@ -1356,6 +1368,9 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::videoWhiteNits, {kMinimumUiPaperWhiteNits, kMaximumUiPaperWhiteNits}},
     {SettingField::pipBoyBrightness, {kMinimumPipBoyBrightnessPercent, kMaximumPipBoyBrightnessPercent}},
     {SettingField::exposureEv, {kMinimumSceneExposureEv, kMaximumSceneExposureEv}},
+    {SettingField::autoExposureDarkPlaces, {0.0, kMaximumAutoExposurePlacesPercent}},
+    {SettingField::autoExposureBrightPlaces, {0.0, kMaximumAutoExposurePlacesPercent}},
+    {SettingField::autoExposureSpeed, {kMinimumAutoExposureSpeedPercent, kMaximumAutoExposureSpeedPercent}},
     {SettingField::shadowContrast, {kMinimumRangeContrast, kMaximumRangeContrast}},
     {SettingField::highlightContrast, {kMinimumRangeContrast, kMaximumRangeContrast}},
     {SettingField::contrastMidpointEv, {kMinimumContrastMidpointEv, kMaximumContrastMidpointEv}},

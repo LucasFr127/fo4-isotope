@@ -79,7 +79,10 @@ double GameExposure(const LocalToneMappingGameExposure& game)
         static_cast<float>(game.middleGrey) / (0.00100000005F + static_cast<float>(game.measured));
     const float exposure =
         std::fmin(std::fmax(unbounded, static_cast<float>(game.minimum)), static_cast<float>(game.maximum));
-    return static_cast<double>(exposure * static_cast<float>(game.sceneExposure));
+    auto own = game;
+    own.darkPlaces = own.brightPlaces = 1.0;
+    return static_cast<double>(exposure * static_cast<float>(game.sceneExposure)) *
+        (ToneMapExposure(game) / ToneMapExposure(own));
 }
 
 double GameExposure(float sceneExposure, float measured)
@@ -844,7 +847,10 @@ void VerifyLocalToneMappingCeiling(Device& device)
     const auto textures = CreateSceneTextures(gpu, scene, game);
     auto images = CreateFusionImages(gpu, kSceneWidth, kSceneHeight);
     const CpuSettings settings{kMaximumLocalToneMappingShadowExposureEv, kMaximumLocalToneMappingHighlightExposureEv};
-    const auto constants = CreatePassConstants(gpu, settings, static_cast<float>(game.sceneExposure));
+    auto values = PassConstants(settings, static_cast<float>(game.sceneExposure));
+    values.autoExposurePlaces = {
+        static_cast<float>(game.darkPlaces - 1.0), static_cast<float>(game.brightPlaces - 1.0)};
+    const auto constants = CreateConstantBuffer(gpu, values);
     const FusionInputs inputs{textures.scene.srv.Get(), textures.exposure.srv.Get(), textures.tag.srv.Get(),
         textures.imageSpace.Get(), constants.Get()};
     RunFusion(context, shaders, images, inputs);
@@ -886,6 +892,32 @@ void VerifyLocalToneMappingGameKey(Device& device)
     loading.middleGrey = 0.0;
     FO4HDR_WARP_CHECK(LocalToneMappingMidGrey(loading) == 0.18);
     (void)CheckGameKeyScene(device, shaders, scene, loading);
+}
+
+// Every pass judges the picture at the exposure that Dark Places and Bright Places leave the tone map. In a dark place
+// whose exposure they hold at the middle of its limits, the stage leaves the shadows as they are, as where a limit
+// holds it.
+void VerifyLocalToneMappingPlaces(Device& device)
+{
+    const FusionShaders shaders(*device.device.Get());
+    const auto scene = MakeSyntheticScene();
+    auto bright = SceneGame(1.25F);
+    auto dark = SceneGame(1.0F, 0.02F);
+    const auto shadowReach = [&](const LocalToneMappingGameExposure& game) {
+        const CpuSettings open{
+            kMaximumLocalToneMappingShadowExposureEv, kMaximumLocalToneMappingHighlightExposureEv};
+        const auto base = LocalToneMappingBase({scene.reference, {kSceneWidth, kSceneHeight}}, GameExposure(game));
+        return MeasuredReach(base, open, &game).shadowEv;
+    };
+    const double reach = shadowReach(dark);
+    for (const double strength : {0.0, 0.5, 2.0})
+    {
+        bright.brightPlaces = dark.darkPlaces = strength;
+        (void)CheckGameKeyScene(device, shaders, scene, bright);
+        (void)CheckGameKeyScene(device, shaders, scene, dark);
+    }
+    dark.darkPlaces = 0.0;
+    FO4HDR_WARP_CHECK(reach > 0.0 && shadowReach(dark) < reach);
 }
 
 }  // namespace
@@ -1144,6 +1176,7 @@ void VerifyLocalToneMapping(Device& device)
     VerifyLocalToneMappingBrackets(device);
     VerifyLocalToneMappingCeiling(device);
     VerifyLocalToneMappingGameKey(device);
+    VerifyLocalToneMappingPlaces(device);
     VerifyLocalToneMappingApply(device);
     VerifyLocalToneMappingContext(device);
 }

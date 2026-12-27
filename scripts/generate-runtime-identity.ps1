@@ -106,6 +106,7 @@ $replacedShaders = @(
     @{ Name = "scene-blur-11"; Signal = "linear-scene-rgb"; Role = "gaussian-blur-step" }
     @{ Name = "scene-blur-13"; Signal = "linear-scene-rgb"; Role = "gaussian-blur-step" }
     @{ Name = "scene-blur-15"; Signal = "linear-scene-rgb"; Role = "gaussian-blur-step" }
+    @{ Name = "eye-adaptation"; Signal = "scene-luminance"; Role = "eye-adaptation-step" }
 )
 # In the order of NeonTubeResources::programs.
 $neonTubeShaders = @(

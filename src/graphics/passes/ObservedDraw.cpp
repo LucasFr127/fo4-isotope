@@ -15,6 +15,7 @@
 #include "ArmorCompositionPass.hpp"
 #include "AffineGradePass.hpp"
 #include "CharacterLightPass.hpp"
+#include "EyeAdaptationPass.hpp"
 #include "FogCompositePass.hpp"
 #include "InPlaceGradePass.hpp"
 #include "LocalToneMappingPass.hpp"
@@ -1138,6 +1139,7 @@ void ExecuteObservedDraw(
     }
     ObserveSceneSurfaces(context, draw.indexedTriangle);
     ObserveSceneAverage(context, record);
+    const ScopedEyeAdaptation adaptation(context, record);
     const bool expectedShader = ValidateExpectedShaderBinding(context, record);
     const bool unpaired = WithholdUnpairedReplacement(context, record, expectedShader);
     ObserveSharedSdrDrawEntry(context);

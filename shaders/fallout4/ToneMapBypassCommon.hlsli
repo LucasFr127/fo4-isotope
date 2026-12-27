@@ -13,6 +13,7 @@
 #ifndef FO4HDR_TONEMAP_BYPASS_COMMON_HLSLI
 #define FO4HDR_TONEMAP_BYPASS_COMMON_HLSLI
 
+#include "AutoExposure.hlsli"
 #include "LiveSettingsConstants.hlsli"
 #include "SceneLighting.hlsli"
 #include "../output/Dithering.hlsli"
@@ -224,6 +225,7 @@ void main(
     float exposure = cb2[1].z / (0.00100000005f + measuredExposure);
     exposure = clamp(exposure, cb2[1].y, cb2[1].x);
 #if FO4HDR_SDR_SCENE_CONTROLS
+    exposure = Fo4HdrAutoExposure(exposure, cb2[1].xy, Fo4HdrAutoExposurePlaces);
     // Scene controls act in scene-linear light before the curve; the
     // ImageSpace filter then runs on display-referred values, as in vanilla.
     float3 controlled = (lit + bloom * Fo4HdrBloomStrength) *
@@ -251,6 +253,7 @@ void main(
             measuredExposure = snapshot.y;
         }
     }
+    exposure = Fo4HdrAutoExposure(exposure, cb2[1].xy, Fo4HdrAutoExposurePlaces);
 
     // Retain bloom and bounded exposure; the destructive normalized Hable curve is absent.
     float3 exposedScene = (lit + bloom * Fo4HdrBloomStrength) * exposure;

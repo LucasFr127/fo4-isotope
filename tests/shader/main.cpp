@@ -52,6 +52,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "soft-glow",
     "neon-tubes",
     "character-light",
+    "auto-exposure",
     "film-grain",
     "scoped-pixel-binding-restoration",
     "shipping-pixel-shaders",
@@ -186,6 +187,10 @@ struct ShippingShaderRun
         RunSection(options.filter, "soft-glow", [&] { VerifySoftGlow(device); });
         RunSection(options.filter, "neon-tubes", [&] { VerifyNeonTubes(device); });
         RunSection(options.filter, "character-light", [&] { VerifyCharacterLight(device); });
+        RunSection(options.filter, "auto-exposure", [&] {
+            VerifyAutoExposure(device);
+            VerifyEyeAdaptation(device);
+        });
         RunSection(options.filter, "film-grain", [&] { VerifyFilmGrain(device); });
     }
     void RunDefault(Device& device)

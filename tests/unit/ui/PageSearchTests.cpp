@@ -227,6 +227,8 @@ void CheckOtherNames()
     }
     Search(effects, "glare");
     FO4HDR_CHECK((LeftRows(effects) == Ids{"bloom", "soft-glow"}));
+    Search(effects, "eye adaptation");
+    FO4HDR_CHECK(LeftRows(effects) == effects.RowIds("auto-exposure"));
     TestPage fog(BuildFogPage);
     for (const auto& [text, row] : {std::pair{"haze", "fog"}, {"dehaze", "fog"}, {"volumetric", "god-rays"},
              {"light shafts", "god-rays"}, {"sunbeams", "god-rays"}})
