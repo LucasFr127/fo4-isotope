@@ -158,6 +158,8 @@ void VerifyCharacterLight(Device& device);
 // Halation's passes and the tone maps with its light (HalationTests.cpp).
 void VerifyHalation(Device& device);
 void VerifyFilmGrain(Device& device);
+// Film grain behind an upscaler that follows SDR's LUT pass (UpscaledGrainTests.cpp).
+void VerifyUpscaledGrain(Device& device);
 // A film grain sheet that raises every display code by the grain's scale, and an offset at which no
 // copies of it mix in a small picture, where it would raise them by more.
 [[nodiscard]] ComPtr<ID3D11ShaderResourceView> LiftingSheet(ID3D11Device& gpu);

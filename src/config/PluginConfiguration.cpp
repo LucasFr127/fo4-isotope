@@ -2319,6 +2319,22 @@ std::string RenderPluginConfiguration(const PluginConfiguration& stored, bool ev
     return text;
 }
 
+bool UpscalingCustomGeneratesFrames(std::string_view text) noexcept
+{
+    try
+    {
+        CSimpleIniA ini;
+        ini.SetUnicode(true);
+        return ini.LoadData(text.data(), text.size()) >= 0 &&
+            (ini.GetLongValue("Settings", "iFrameGenerationMode") != 0 ||
+                ini.GetLongValue("Settings", "bDynamicMFGEnabled") != 0);
+    }
+    catch (...)
+    {
+        return false;
+    }
+}
+
 PluginConfigurationResult ParsePluginConfiguration(std::string_view text) noexcept
 {
     try

@@ -23,6 +23,7 @@
 #include "passes/EyeAdaptationPass.hpp"
 #include "passes/InPlaceGradePass.hpp"
 #include "passes/PresentationPass.hpp"
+#include "passes/UpscaledGrainPass.hpp"
 #include "FO4Isotope/ui/SettingsMenu.hpp"
 #include <FO4Isotope/output/ArmorUiComposition.hpp>
 #include <new>
@@ -151,6 +152,7 @@ void ResetResources(bool retainColorControl, bool retainPresentationBuffer) noex
     ResetCharacterLightLevel();
     ResetEyeAdaptation();
     ResetFilmGrainResources();
+    ResetUpscaledGrain();
     g_presentation.presentationRedirectedThisFrame = false;
     ResetArmorCompositionResources();
     // Retire the real output view before the proxy.

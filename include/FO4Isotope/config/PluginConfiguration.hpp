@@ -131,6 +131,8 @@ bool ApplyWindowsHdrToGeneratedFile(
 // defaults, or every key with everyKey; throws on allocation failure.
 [[nodiscard]] std::string RenderPluginConfiguration(
     const PluginConfiguration& stored, bool everyKey = false);
+// Whether this text of Upscaling Custom's own INI turns its frame generation on.
+[[nodiscard]] bool UpscalingCustomGeneratesFrames(std::string_view text) noexcept;
 [[nodiscard]] std::string_view ToString(
     ProductionToneMapperAlgorithm algorithm) noexcept;
 [[nodiscard]] std::string_view ToString(

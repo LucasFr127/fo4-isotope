@@ -25,6 +25,8 @@ struct FilmGrainResources
     // Display codes per product of a noise and a strength texel, at the picture's size and Grain
     // Amount.
     float scale{};
+    // An upscaler took SDR's last picture after the LUT pass, so its grain follows the upscaler.
+    bool upscaled{};
 };
 
 struct FilmGrainRequest

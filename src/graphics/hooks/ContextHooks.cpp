@@ -27,6 +27,7 @@
 #include "../passes/InPlaceGradePass.hpp"
 #include "../passes/ObservedDraw.hpp"
 #include "../passes/SceneLightPass.hpp"
+#include "../passes/UpscaledGrainPass.hpp"
 #include "../resources/ArmorCompositionResources.hpp"
 #include "../resources/PresentationResources.hpp"
 #include "../resources/ReplacementShaders.hpp"
@@ -678,6 +679,7 @@ void STDMETHODCALLTYPE HookCopyResource(ID3D11DeviceContext* context,
         TraceFrameCopy(context, *record, {FrameTraceKind::copy, destination, source});
     try { InvokeCapturedNext(record->nextCopyResource, context, destination, source); }
     catch (...) { RecordAbiException(); }
+    if (ObserveGameContext(context)) AddGrainToUpscaledCopy(context, *record, destination, source);
 }
 
 void STDMETHODCALLTYPE HookCopySubresourceRegion(ID3D11DeviceContext* context,
@@ -714,10 +716,13 @@ void STDMETHODCALLTYPE HookClearRenderTargetView(ID3D11DeviceContext* context,
             HookAt(kContextClearRenderTargetView, &HookClearRenderTargetView),
             context, target, color);
     SettleSceneCopyForGame(context);
-    if (ObserveGameContext(context)) ObserveSharedUiClear(target);
+    const bool observed = ObserveGameContext(context);
+    if (observed) ObserveSharedUiClear(target);
     if (context != ownedPresentationContext) TraceFrameClear(context, *record, target, color);
+    const bool grain = observed && KeepClearedPicture(context, *record, target, color);
     try { InvokeCapturedNext(record->nextClearRenderTargetView, context, target, color); }
     catch (...) { RecordAbiException(); }
+    if (grain) AddGrainToClearedTarget(context, target);
 }
 
 void ObserveUnorderedAccessWrite(ID3D11DeviceContext* context,

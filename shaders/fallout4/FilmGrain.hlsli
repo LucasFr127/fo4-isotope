@@ -32,16 +32,20 @@ float3 Fo4HdrGrainNoise(Texture2D<float4> sheet, uint2 position)
     return noise;
 }
 
+float3 Fo4HdrGrainStrength(Texture2D<float4> sheet, float3 codes)
+{
+    const int3 entry = int3(codes * 255.0f + 0.5f);
+    return float3(sheet.Load(int3(entry.r, 256, 0)).r,
+        sheet.Load(int3(entry.g, 256, 0)).g, sheet.Load(int3(entry.b, 256, 0)).b);
+}
+
 // Grain for gamma 2.2 display codes in [0, 1], from a sheet that include/FO4Isotope/tonemap/
 // FilmGrain.hpp describes. Black and codes past the film print's white have no strength, so they
 // stay exact.
 float3 Fo4HdrGrainCodes(Texture2D<float4> sheet, float3 codes, uint2 pixel, uint2 offset, float scale)
 {
     const float3 noise = Fo4HdrGrainNoise(sheet, pixel + offset);
-    const int3 entry = int3(codes * 255.0f + 0.5f);
-    const float3 strength = float3(sheet.Load(int3(entry.r, 256, 0)).r,
-        sheet.Load(int3(entry.g, 256, 0)).g, sheet.Load(int3(entry.b, 256, 0)).b);
-    return saturate(codes + noise * strength * scale);
+    return saturate(codes + noise * Fo4HdrGrainStrength(sheet, codes) * scale);
 }
 
 // The same grain on linear light, whose codes are relative to `peak`. An upscaler can leave light

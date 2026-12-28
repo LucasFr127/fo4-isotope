@@ -168,7 +168,7 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
 {
     const auto& native = CurrentNativeLutObservation();
     const bool inPlay = g_sdrModeActive.load(std::memory_order_acquire) || native.settledInPlay;
-    return pass == RenoDxShaderPass::lut && GrainReady() && native.pictureSettled && inPlay;
+    return pass == RenoDxShaderPass::lut && GrainReady() && native.pictureSettled && inPlay && !g_filmGrain.upscaled;
 }
 
 // Temporal AA usually writes the back buffer, or the LUT pass where an upscaler or a setting leaves

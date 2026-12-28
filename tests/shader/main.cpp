@@ -54,6 +54,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "character-light",
     "auto-exposure",
     "film-grain",
+    "upscaled-grain",
     "scoped-pixel-binding-restoration",
     "shipping-pixel-shaders",
     "lut-grade-profiles",
@@ -192,6 +193,7 @@ struct ShippingShaderRun
             VerifyEyeAdaptation(device);
         });
         RunSection(options.filter, "film-grain", [&] { VerifyFilmGrain(device); });
+        RunSection(options.filter, "upscaled-grain", [&] { VerifyUpscaledGrain(device); });
     }
     void RunDefault(Device& device)
     {

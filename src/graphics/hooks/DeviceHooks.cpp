@@ -19,6 +19,7 @@
 #include "SwapChainHooks.hpp"
 #include "../DisplayDiscovery.hpp"
 #include "../passes/FogCompositePass.hpp"
+#include "../passes/UpscaledGrainPass.hpp"
 #include "../resources/ReplacementShaders.hpp"
 #include "FO4Isotope/hooks/PeIat.hpp"
 #include "FO4Isotope/output/HdrActivationPolicy.hpp"
@@ -361,6 +362,14 @@ template <std::size_t Count>
     return true;
 }
 
+// Production HDR watches what writes its public image, a frame trace records every call, and SDR's film grain follows
+// an upscaler's.
+[[nodiscard]] bool ObservesCopies() noexcept
+{
+    const std::array needs{FrameTraceRequested(), g_configuration.productionRequested, UpscalerFollowsLut()};
+    return std::ranges::contains(needs, true);
+}
+
 [[nodiscard]] bool PrepareContextRecord(ContextRecord* record,
     void** current, std::size_t slots) noexcept
 {
@@ -390,7 +399,7 @@ template <std::size_t Count>
             std::span<void* const>(current, slots),
             std::span<void*>(record->shadow.data(), slots), patches))
         return false;
-    if (FrameTraceRequested() || g_configuration.productionRequested)
+    if (ObservesCopies())
     {
         const std::array mutationPatches{
             VtablePatch{kContextCopySubresourceRegion, reinterpret_cast<void*>(&HookCopySubresourceRegion)},

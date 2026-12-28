@@ -90,6 +90,7 @@ void TestDisplayPeakAuto();
 void TestWhiteBalanceLight();
 void TestColorProcessingConfiguration();
 void TestSettingKeysOwnTheirValues();
+void TestUpscalingCustomFrameGeneration();
 void TestRenamedSectionsLoad();
 void TestSettingsStatus();
 void TestSettingsPages();

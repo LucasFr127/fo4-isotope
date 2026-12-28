@@ -72,6 +72,7 @@ void RunHdrSettingsTests()
     TestWhiteBalanceLight();
     TestColorProcessingConfiguration();
     TestSettingKeysOwnTheirValues();
+    TestUpscalingCustomFrameGeneration();
     TestRenamedSectionsLoad();
 }
 

@@ -129,6 +129,8 @@ void CommitFilmGrainAtEndPresent(ID3D11Device*, ID3D11DeviceContext*) noexcept;
 // a dither the copy above, which both store exactly and which, unlike operatorConstants, holds the
 // grain's place.
 [[nodiscard]] ID3D11Buffer* FilmGrainConstantsFor(const DrawObservation&) noexcept;
+// Whether the picture takes grain now, wherever that is added.
+[[nodiscard]] bool GrainReady() noexcept;
 // Whether the draw binds a LUT pass with film grain.
 [[nodiscard]] bool LutDrawsGrain(const DrawObservation&) noexcept;
 

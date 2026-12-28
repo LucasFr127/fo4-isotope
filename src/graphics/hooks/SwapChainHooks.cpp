@@ -9,6 +9,7 @@
 #include "../LiveSettings.hpp"
 #include "../PresentFrame.hpp"
 #include "../RendererLifetime.hpp"
+#include "../passes/UpscaledGrainPass.hpp"
 #include "../resources/PresentationResources.hpp"
 
 #include <wrl/client.h>
@@ -220,8 +221,11 @@ static void CompleteOwnedPresent(SwapChainRecord& record, IDXGISwapChain* swapCh
         RecordFailure(GraphicsObservationFailure::deviceLost);
         if (record.ownsRendererClaim) RetireSwapChainGeneration(record);
     }
-    CompletePresentFrame(rendered, !deviceLost && record.ownsRendererClaim);
-    if (!deviceLost && record.ownsRendererClaim) PollFrameTraceHotkey(swapChain);
+    const bool presenting = !deviceLost && record.ownsRendererClaim;
+    CompletePresentFrame(rendered, presenting);
+    if (!presenting) return;
+    EndUpscaledGrainFrame(swapChain);
+    PollFrameTraceHotkey(swapChain);
 }
 
 static HRESULT InvokeLowerPresent(const SwapChainRecord& record, IDXGISwapChain* swapChain,

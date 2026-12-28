@@ -21,6 +21,7 @@
 #include "LocalToneMappingPass.hpp"
 #include "NeonTubePass.hpp"
 #include "SceneLightPass.hpp"
+#include "UpscaledGrainPass.hpp"
 #include "../resources/SceneResources.hpp"
 #include "../resources/PresentationResources.hpp"
 #include "../resources/ArmorCompositionResources.hpp"
@@ -1152,6 +1153,7 @@ void ExecuteObservedDraw(
     }
     ObserveSceneSurfaces(context, draw.indexedTriangle);
     ObserveSceneAverage(context, record);
+    ObserveUpscaledGrain(context, record);
     const ScopedEyeAdaptation adaptation(context, record);
     const bool expectedShader = ValidateExpectedShaderBinding(context, record);
     const bool unpaired = WithholdUnpairedReplacement(context, record, expectedShader);

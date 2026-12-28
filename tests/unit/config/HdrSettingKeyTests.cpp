@@ -198,4 +198,20 @@ void TestRenamedSectionsLoad()
     FO4HDR_CHECK(both.value.productionAlgorithm == ProductionToneMapperAlgorithm::gt7);
 }
 
+// Upscaling Custom's frame generation, from its own INI. The mod saves that with a byte order mark before the first
+// section.
+void TestUpscalingCustomFrameGeneration()
+{
+    const auto on = [](std::string_view keys) {
+        const auto text = std::string("[Settings]\r\niQualityMode = 1\r\n").append(keys);
+        const auto marked = UpscalingCustomGeneratesFrames("\xEF\xBB\xBF" + text);
+        FO4HDR_CHECK(marked == UpscalingCustomGeneratesFrames(text));
+        return marked;
+    };
+    FO4HDR_CHECK(on("iFrameGenerationMode = 1\r\n") && on("iFrameGenerationMode = 2\r\n"));
+    FO4HDR_CHECK(on("iFrameGenerationMode = 0\r\nbDynamicMFGEnabled = 1\r\n"));
+    FO4HDR_CHECK(!on("iFrameGenerationMode = 0\r\nbDynamicMFGEnabled = 0\r\n") && !on(""));
+    FO4HDR_CHECK(!on("[DLSSNR]\r\niFrameGenerationMode = 1\r\n") && !UpscalingCustomGeneratesFrames(""));
+}
+
 }  // namespace fo4hdr::tests

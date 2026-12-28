@@ -188,7 +188,7 @@ constexpr ImageControl kHalationAmountControl{{"halation-amount", "Halation Amou
 constexpr auto kFilmGrainText = "Adds color film's grain to the scene. spektrafilm uses its own film; the other "
     "tone mappers use Kodak Portra 400.";
 constexpr auto kSdrFilmGrainText = "Adds color film's grain to the scene. spektrafilm uses its own film; the other "
-    "tone mappers use Kodak Portra 400. No grain with doodlum's Upscaling or Upscaling Custom.";
+    "tone mappers use Kodak Portra 400. No grain while Upscaling Custom both upscales and generates frames.";
 constexpr std::array kFilmGrainControls{
     ImageControl{{"film-grain-amount", "Grain Amount", "How strong the grain is. 100% is the film's own."},
         &HdrSettings::filmGrainAmountPercent,
