@@ -21,6 +21,11 @@ static const float3x3 kFo4HdrBt2020ToP3 = {
     1.343578252584f, -0.282179670526f, -0.061398582058f,
     -0.065297452789f, 1.075787915849f, -0.010490463059f,
     0.002821787262f, -0.019598494524f, 1.016776707263f};
+// The BT.2020 shift that turns BT.709's red and green hues onto P3-D65's, at the P3 primary's
+// own chroma and luminance, for each unit by which that channel leads the other two. Cyan,
+// which is white without red, takes red's with the opposite sign.
+static const float3 kFo4HdrRedTurn = {0.001678774f, -0.001840848f, 0.013609674f};
+static const float3 kFo4HdrGreenTurn = {-0.024938856f, 0.003929744f, 0.065547580f};
 
 // The gray response at the color's largest channel, times the color's ratio to it, which
 // keeps every channel at or under that response. Toward the peak the ratio fades to white
@@ -40,10 +45,11 @@ float3 Fo4HdrColorProcessingMaxRgb(float3 color, float3 gray, float peak, Fo4Hdr
 }
 
 // Moves a saturated color away from the gray of its luminance, from BT.709's edge toward
-// P3-D65's. This is the chrominance step of ETSI TS 103 433-1's inverse gamut mapping (D.4.3)
-// without its table: along that line a gamut ends where its lowest channel reaches zero.
-// The scene color, the operator's input, says how saturated a color is, because operators
-// whiten bright ones by different amounts.
+// P3-D65's, and turns its hue near that edge. These are the chrominance step of ETSI
+// TS 103 433-1's inverse gamut mapping (D.4.3) and the hue step of its P3 preset (D.4.5),
+// without their tables: along the line from gray a gamut ends where its lowest channel
+// reaches zero. The scene color, the operator's input, says how saturated a color is,
+// because operators whiten bright ones by different amounts.
 float3 Fo4HdrExpandGamut(float3 sceneBt2020, float3 bt2020Nits, float displayPeakNits, float amount)
 {
     float3 result = bt2020Nits;
@@ -61,15 +67,27 @@ float3 Fo4HdrExpandGamut(float3 sceneBt2020, float3 bt2020Nits, float displayPea
             // The floor keeps a near-gray's rounding error out of the ratio.
             const float p3Depth = max(luminance - min(p3.r, min(p3.g, p3.b)), 1.0e-4f * luminance + 1.0e-9f);
             const float bt709Depth = max(luminance - min(bt709.r, min(bt709.g, bt709.b)), p3Depth);
-            // The stretch that takes BT.709's edge to P3's, and the room left before P3's, none
-            // for a color the operator already put past it. A hard minimum would flatten the
-            // colors that operators take past BT.709 onto P3's edge; this smooth one lands
-            // BT.709's edge 71% of the way.
+            // Yellow, blue and magenta keep their hue. Past BT.709's edge the turn fades to none at
+            // P3's, since a color that an operator took there would turn too far.
+            const float redLead = bt709.r - clamp(bt709.r, min(bt709.g, bt709.b), max(bt709.g, bt709.b));
+            const float greenLead = max(bt709.g - max(bt709.r, bt709.b), 0.0f);
+            const float turnWeight = weight * saturate((luminance - p3Depth) / max(bt709Depth - p3Depth, 1.0e-9f));
+            const float3 shift = (redLead * kFo4HdrRedTurn + greenLead * kFo4HdrGreenTurn) * turnWeight;
+            const float3 turnedP3 = p3 + mul(kFo4HdrBt2020ToP3, shift);
+            const float turnedDepth =
+                max(luminance - min(turnedP3.r, min(turnedP3.g, turnedP3.b)), 1.0e-4f * luminance + 1.0e-9f);
+            // The stretch that takes BT.709's edge to P3's, and the room left before the edge that
+            // the turn brings onto P3's, none for a color the operator already put past it. A hard
+            // minimum would flatten the colors that operators take past BT.709 onto that edge; this
+            // smooth one lands BT.709's edge 71% of the way for a hue that does not turn.
             const float stretch = weight * (bt709Depth / p3Depth - 1.0f);
-            const float room = max(luminance / p3Depth - 1.0f, 0.0f);
+            const float room = max(luminance / turnedDepth - 1.0f, 0.0f);
             const float gain = stretch * room / sqrt(stretch * stretch + room * room + 1.0e-12f);
+            // The standard turns only colors beyond 7/8 of the way to P3's edge.
+            const float turn = saturate(((1.0f + gain) * p3Depth - 0.875f * luminance) /
+                ((p3Depth / turnedDepth - 0.875f) * luminance));
             // P3's red primary has a slightly negative BT.2020 blue.
-            result = max(bt2020Nits + (bt2020Nits - luminance) * gain, 0.0f);
+            result = max(bt2020Nits + (bt2020Nits - luminance) * gain + shift * (turn * (1.0f + gain)), 0.0f);
             // A color that would pass the peak dims, since clipping one channel would turn its hue.
             const float ceiling = max(displayPeakNits, max(bt2020Nits.r, max(bt2020Nits.g, bt2020Nits.b)));
             result *= min(1.0f, ceiling / max(max(result.r, max(result.g, result.b)), 1.0e-6f));

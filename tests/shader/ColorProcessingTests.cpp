@@ -65,6 +65,19 @@ constexpr std::array<Float4, kWidth> kGreenSteps{{
     {0.0F, 0.1F, 0.0F, 1.0F},
 }};
 
+// BT.709's edge between its corners, where neighboring hues share Gamut Expansion's turn: two
+// oranges, yellow, a yellow green, two greens toward cyan, an azure and a rose.
+constexpr std::array<Float4, kWidth> kEdgeHues{{
+    {0.5F, 0.05F, 0.0F, 1.0F},
+    {0.5F, 0.15F, 0.0F, 1.0F},
+    {0.5F, 0.5F, 0.0F, 1.0F},
+    {0.25F, 0.5F, 0.0F, 1.0F},
+    {0.0F, 0.5F, 0.1F, 1.0F},
+    {0.0F, 0.5F, 0.3F, 1.0F},
+    {0.0F, 0.25F, 0.5F, 1.0F},
+    {0.5F, 0.0F, 0.25F, 1.0F},
+}};
+
 struct GradeSite
 {
     Device& device;
@@ -354,33 +367,98 @@ void VerifyLpmCrosstalk(const GradeSite& site, ProductionToneMapperAlgorithm alg
     return step * step * (3.0 - 2.0 * step);
 }
 
+[[nodiscard]] double Bt709Luminance(const Rgb& color)
+{
+    return color[0] * 0.2126 + color[1] * 0.7152 + color[2] * 0.0722;
+}
+
+// The standard's chrominance plane: a linear BT.709 color's blue and red differences.
+[[nodiscard]] std::array<double, 2> Chrominance(const Rgb& color)
+{
+    const auto luminance = Bt709Luminance(color);
+    return {(color[2] - luminance) / 1.8556, (color[0] - luminance) / 1.5748};
+}
+
+// What turns a color of a BT.709 primary's hue, at the chroma and luminance of P3's own primary,
+// onto that primary, for each unit by which its channel leads the other two.
+[[nodiscard]] Rgb CornerTurn(std::size_t corner, const Rgb& p3Primary)
+{
+    Rgb primary{};
+    primary[corner] = 1.0;
+    const auto narrow = Chrominance(primary);
+    const auto wide = Chrominance(p3Primary);
+    const auto size = std::hypot(wide[0], wide[1]) / std::hypot(narrow[0], narrow[1]);
+    const auto luminance = Bt709Luminance(p3Primary);
+    const auto blue = luminance + 1.8556 * size * narrow[0];
+    const auto red = luminance + 1.5748 * size * narrow[1];
+    const Rgb start{red, (luminance - 0.2126 * red - 0.0722 * blue) / 0.7152, blue};
+    const auto lead = start[corner] - std::max(start[(corner + 1) % 3], start[(corner + 2) % 3]);
+    return {(p3Primary[0] - start[0]) / lead, (p3Primary[1] - start[1]) / lead, (p3Primary[2] - start[2]) / lead};
+}
+
+// A color with a share of the standard's whole turn, which red's lead gives, or green's, or red's
+// lag toward cyan.
+[[nodiscard]] Rgb TurnedColor(const Rgb& nits, double share)
+{
+    static const auto redTurn = CornerTurn(0, {1.2249401762805598, -0.0420569547096881, -0.0196375545903344});
+    static const auto greenTurn = CornerTurn(1, {-0.2249401762805597, 1.0420569547096881, -0.0786360455506319});
+    const auto color = Bt709(nits);
+    const auto redLead = std::max(color[0] - std::max(color[1], color[2]), 0.0) -
+        std::max(std::min(color[1], color[2]) - color[0], 0.0);
+    const auto greenLead = std::max(color[1] - std::max(color[0], color[2]), 0.0);
+    const auto shift = [&](std::size_t channel) {
+        return redLead * redTurn[channel] + greenLead * greenTurn[channel];
+    };
+    const auto wide = ConvertBt709ToBt2020({shift(0), shift(1), shift(2)});
+    return {nits[0] + share * wide.red, nits[1] + share * wide.green, nits[2] + share * wide.blue};
+}
+
 // The operator's own color stretched from its gray by the root of the summed inverse squares
-// of the way from BT.709's edge to P3's and of the color's own way there, then dimmed to the
-// peak.
+// of the way from BT.709's edge to P3's and of the color's own way to the edge that the turn
+// brings onto P3's. The turn grows from 7/8 of P3's edge to that one, and fades for colors past
+// BT.709's edge until P3's. Then the color dims to the peak.
 [[nodiscard]] Rgb ExpandedColor(const Float4& scene, const Rgb& own, double amount)
 {
     const auto weight = amount * GamutGate(scene);
     const auto luminance = Luminance(own);
     if (weight <= 0.0 || luminance <= 0.0) return own;
     const auto edge = EdgeDistance(luminance, DisplayP3(own));
-    const auto wider = weight * (edge / EdgeDistance(luminance, Bt709(own)) - 1.0);
+    const auto bt709Edge = EdgeDistance(luminance, Bt709(own));
+    const auto wider = weight * (edge / bt709Edge - 1.0);
     if (edge <= 1.0 || wider <= 0.0) return own;
-    const auto stretch = 1.0 + 1.0 / std::sqrt(1.0 / (wider * wider) + 1.0 / ((edge - 1.0) * (edge - 1.0)));
+    const auto fade = std::min((1.0 - 1.0 / edge) / (1.0 / bt709Edge - 1.0 / edge), 1.0);
+    const auto turned = TurnedColor(own, weight * fade);
+    const auto room = EdgeDistance(luminance, DisplayP3(turned)) - 1.0;
+    const auto stretch = 1.0 + 1.0 / std::sqrt(1.0 / (wider * wider) + 1.0 / (room * room));
+    const auto turn = std::clamp((stretch / edge - 0.875) / ((1.0 + room) / edge - 0.875), 0.0, 1.0);
     Rgb expanded{};
     for (std::size_t channel = 0; channel < 3; ++channel)
-        expanded[channel] = std::max(luminance + (own[channel] - luminance) * stretch, 0.0);
+        expanded[channel] =
+            std::max(luminance + (std::lerp(own[channel], turned[channel], turn) - luminance) * stretch, 0.0);
     const auto dim = std::min(1.0, std::max(double{kPeak}, Maximum(own)) / Maximum(expanded));
     for (auto& channel : expanded) channel *= dim;
     return expanded;
 }
 
-void CheckExpandedPixel(const PixelCheck& pixel, const Rgb& result, const Rgb& own, double amount)
+// One draw with Gamut Expansion, beside the operator's own colors.
+struct ExpandedRow
 {
-    const auto expected = ExpandedColor(kGamutColors[pixel.index], own, amount);
+    const char* name;
+    const std::array<Float4, kWidth>& scene;
+    const Row& own;
+    const Row& result;
+    double amount;
+};
+
+void CheckExpandedPixel(const ExpandedRow& row, std::size_t index)
+{
+    const auto& own = row.own[index];
+    const auto& result = row.result[index];
+    const auto expected = ExpandedColor(row.scene[index], own, row.amount);
     for (std::size_t channel = 0; channel < 3; ++channel)
     {
         const bool matches = Near(result[channel], expected[channel], 2.0e-4);
-        if (!matches) std::cerr << pixel.name << " Gamut Expansion: pixel=" << pixel.index << " channel=" << channel
+        if (!matches) std::cerr << row.name << " Gamut Expansion: pixel=" << index << " channel=" << channel
                                 << " actual=" << result[channel] << " expected=" << expected[channel] << '\n';
         FO4HDR_WARP_CHECK(matches);
     }
@@ -408,21 +486,35 @@ void VerifyGamutExpansion(const GradeSite& site, ProductionToneMapperAlgorithm a
             const auto result = Draw(site, kGamutColors, constants);
             FO4HDR_WARP_CHECK(std::ranges::equal(result | std::views::take(3), own | std::views::take(3)));
             for (std::size_t index = 0; index < kWidth; ++index)
-                CheckExpandedPixel({name, index}, result[index], own[index], amount);
+                CheckExpandedPixel({name, kGamutColors, own, result, amount}, index);
             FO4HDR_WARP_CHECK(std::ranges::any_of(
                 result, [](const Rgb& color) { return Minimum(Bt709(color)) < -0.01 * Maximum(color); }));
         }
     }
 }
 
-// Neighboring greens near BT.709's edge stay distinct at 100%: no step keeps less than a quarter
-// of its size in Delta E ITP, where a hard limit at P3's edge leaves almost none.
+// The hues between BT.709's corners match the model at 100%.
+void VerifyGamutExpansionHues(const GradeSite& site, ProductionToneMapperAlgorithm algorithm, const char* name)
+{
+    auto constants = SiteConstants(algorithm);
+    const auto own = Draw(site, kEdgeHues, constants);
+    constants.gamutExpansion = 1.0F;
+    const auto result = Draw(site, kEdgeHues, constants);
+    for (std::size_t index = 0; index < kWidth; ++index)
+        CheckExpandedPixel({name, kEdgeHues, own, result, 1.0}, index);
+}
+
+// Neighboring greens near BT.709's edge, which turn the most, match the model and stay distinct
+// at 100%: no step keeps less than a quarter of its size in Delta E ITP, where a hard limit at
+// P3's edge leaves almost none.
 void VerifyGamutExpansionSteps(const GradeSite& site, ProductionToneMapperAlgorithm algorithm, const char* name)
 {
     auto constants = SiteConstants(algorithm);
     const auto own = Draw(site, kGreenSteps, constants);
     constants.gamutExpansion = 1.0F;
     const auto result = Draw(site, kGreenSteps, constants);
+    for (std::size_t index = 0; index < kWidth; ++index)
+        CheckExpandedPixel({name, kGreenSteps, own, result, 1.0}, index);
     const auto step = [](const Row& row, std::size_t index) {
         const auto color = [&row](std::size_t pixel) {
             return LinearRgb{std::max(row[pixel][0], 0.0), std::max(row[pixel][1], 0.0), std::max(row[pixel][2], 0.0)};
@@ -463,6 +555,7 @@ void VerifyColorProcessingSites(Device& device)
         {
             VerifyColorProcessingMethods(site, algorithm, name);
             VerifyGamutExpansion(site, algorithm, name);
+            VerifyGamutExpansionHues(site, algorithm, name);
             VerifyGamutExpansionSteps(site, algorithm, name);
         }
     }
