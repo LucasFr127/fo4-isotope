@@ -2,6 +2,7 @@
 
 #include "NeonTubePass.hpp"
 
+#include "../GraphicsDiagnostics.hpp"
 #include "../LiveSettings.hpp"
 #include "../RendererLifetime.hpp"
 #include "../ShaderRegistry.hpp"
@@ -16,6 +17,7 @@
 #include <array>
 #include <cstddef>
 #include <cstring>
+#include <limits>
 #include <optional>
 #include <span>
 #include <utility>
@@ -34,6 +36,8 @@ constexpr std::uint32_t kLastDraw{255};
 constexpr float kWidestTube{2.6F};
 // The pixels up to which NeonTube.ps.hlsl leaves any tube flat.
 constexpr float kFlatPixels{2.5F};
+// The pixels from which on the widest tube's light on surfaces counts in full. From half of that it counts nothing.
+constexpr float kLightPixels{1.5F};
 
 // For this thread's next draw alone.
 thread_local EffectDraw t_effect{};
@@ -45,14 +49,31 @@ struct NeonTubeMesh
     // The picture's width in game units at its distance, or 0.
     float viewWidth{};
     float widestTube{};
+    bool named{};
+    // The part of the picture it lies in, as in EffectDraw.
+    std::array<float, 4> area{};
 };
 
-// A draw to round, the picture it is drawn to in pixels, whether it lights each pixel only once, and the game's depth.
+// What marking a draw's pixels is good for.
+struct NeonUse
+{
+    bool rounds{};
+    // Lights each pixel only once.
+    bool hidesOverlaps{};
+    // How much of the light it casts on surfaces counts.
+    float lightShare{};
+
+    [[nodiscard]] bool Any() const noexcept { return rounds || lightShare > 0.0F; }
+    // Both go by how near its parts are.
+    [[nodiscard]] bool ReadsNearest() const noexcept { return hidesOverlaps || lightShare > 0.0F; }
+};
+
+// A draw to mark, the picture it is drawn to in pixels, and the game's depth.
 struct NeonWork
 {
     NeonTubeMesh mesh;
     std::array<float, 2> picture{};
-    bool hidesOverlaps{};
+    NeonUse use;
     ComPtr<ID3D11DepthStencilView> depth;
 };
 
@@ -93,7 +114,7 @@ struct NeonWork
     if (!shader) return std::nullopt;
     const bool named = effect.widestTube > 0.0F;
     if (*shader >= kTexturedNeonShader && !named) return std::nullopt;
-    return NeonTubeMesh{*shader, effect.viewWidth, named ? effect.widestTube : kWidestTube};
+    return NeonTubeMesh{*shader, effect.viewWidth, named ? effect.widestTube : kWidestTube, named, effect.area};
 }
 
 // Whether a draw with that shader may be ours.
@@ -125,19 +146,20 @@ struct NeonWork
     return std::array{viewport.TopLeftX + viewport.Width, viewport.TopLeftY + viewport.Height};
 }
 
-// Whether the effect is so far away that even its widest tube is too thin in the picture to be rounded.
-[[nodiscard]] bool StaysFlat(const NeonTubeMesh& mesh, float pictureWidth) noexcept
+// Far away even the widest tube is too thin in the picture to be rounded, and farther still to light a surface. A mesh
+// with vertex colors keeps all its parts, because one that fades to black can lie before a bright one, as on the Sentry
+// Bot. No sign has them but Fiddler's Green, whose parts do not overlap.
+[[nodiscard]] NeonUse UseOf(const NeonTubeMesh& mesh, float pictureWidth, bool hasNearest) noexcept
 {
-    return mesh.viewWidth > 0.0F && mesh.widestTube * pictureWidth <= kFlatPixels * mesh.viewWidth;
-}
-
-// Whether a mesh with that shader may light each pixel only once. One with vertex colors keeps all its parts, because
-// one that fades to black can lie before a bright one, as on the Sentry Bot. No sign has them but Fiddler's Green, whose
-// parts do not overlap.
-[[nodiscard]] bool HidesOverlaps(std::size_t shader) noexcept
-{
-    const bool vertexColors = shader % kTexturedNeonShader == 1U;
-    return g_activeSettings.lighting.neonHidesOverlaps && !vertexColors;
+    const auto& lighting = g_activeSettings.lighting;
+    const bool vertexColors = mesh.shader % kTexturedNeonShader == 1U;
+    const float pixels = mesh.viewWidth > 0.0F ? mesh.widestTube * pictureWidth / mesh.viewWidth :
+        std::numeric_limits<float>::infinity();
+    NeonUse use{.rounds = lighting.neonRoundnessPercent > 0.0 && pixels > kFlatPixels};
+    use.hidesOverlaps = use.rounds && hasNearest && lighting.neonHidesOverlaps && !vertexColors;
+    if (hasNearest && lighting.neonSurfaceLightPercent > 0.0)
+        use.lightShare = std::clamp(2.0F * pixels / kLightPixels - 1.0F, 0.0F, 1.0F);
+    return use;
 }
 
 // What to do with a draw, or nothing.
@@ -152,25 +174,48 @@ struct NeonWork
     context->OMGetRenderTargetsAndUnorderedAccessViews(1, &target, &work.depth, 1, 1, &beside);
     if (!ImagesFit(TargetSize(target.Get()))) return std::nullopt;
     const auto picture = PictureSize(context);
-    if (!picture || StaysFlat(mesh, picture->front())) return std::nullopt;
+    if (!picture) return std::nullopt;
     work.picture = *picture;
-    work.hidesOverlaps = g_neonTubes.nearest.view && !beside && HidesOverlaps(mesh.shader);
+    work.use = UseOf(mesh, picture->front(), g_neonTubes.nearest.view && !beside);
+    if (!work.use.Any()) return std::nullopt;
     return work;
 }
 
-// Gives the draw its number in the images.
+// Notes how much of this draw's light counts, and where it is.
+// shortcut: with more than 255 such draws in a frame, as only a settlement full of neon letters has, the images start
+// again and the first ones cast no light. The images would need larger numbers for that.
+void NoteLight(const NeonWork& work) noexcept
+{
+    auto& tubes = g_neonTubes;
+    const auto& area = work.mesh.area;
+    if (work.use.lightShare <= 0.0F) return;
+    if (!tubes.LitNow()) tubes.area = area;
+    tubes.litFrame = g_frame;
+    tubes.litGeneration = g_evidence.resourceGeneration.load(std::memory_order_acquire);
+    for (std::size_t axis = 0; axis < work.picture.size(); ++axis)
+    {
+        tubes.area[axis] = std::min(tubes.area[axis], area[axis]);
+        tubes.area[axis + 2] = std::max(tubes.area[axis + 2], area[axis + 2]);
+    }
+    tubes.picture = work.picture;
+    tubes.shares[tubes.draw] = work.mesh.named ? -work.use.lightShare : work.use.lightShare;
+}
+
+// Gives the draw its number in the images. They start again with each frame that has light to cast, because only its
+// own tubes may cast it.
 [[nodiscard]] bool PublishConstants(ID3D11DeviceContext* context, const NeonWork& work) noexcept
 {
     auto& tubes = g_neonTubes;
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context->Map(tubes.constants.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) return false;
-    tubes.draw = tubes.draw % kLastDraw + 1U;
+    const bool startsAgain = work.use.lightShare > 0.0F && !tubes.LitNow();
+    tubes.draw = startsAgain ? 1U : tubes.draw % kLastDraw + 1U;
     const auto& lighting = g_activeSettings.lighting;
     const NeonTubeConstants values{.draw = tubes.draw,
         .roundness = static_cast<float>(lighting.neonRoundnessPercent / 100.0),
         .picture = work.picture,
         .widestTube = work.mesh.widestTube,
-        .hidesOverlaps = work.hidesOverlaps ? 1U : 0U,
+        .hidesOverlaps = work.use.hidesOverlaps ? 1U : 0U,
         .smoothsBends = lighting.neonSmoothsBends ? 1U : 0U};
     std::memcpy(mapped.pData, &values, sizeof(values));
     context->Unmap(tubes.constants.Get(), 0);
@@ -221,7 +266,7 @@ private:
     UINT stencilReference_{};
 };
 
-// Repeats the draw twice into images of our own: its pixels, then how deep each lies in their shape.
+// Repeats the draw into images of our own: its pixels, then, to round it, how deep each lies in their shape.
 void DrawShape(ID3D11DeviceContext* context, const NeonWork& work, const DrawInvocation& draw) noexcept
 {
     const auto& tubes = g_neonTubes;
@@ -236,9 +281,10 @@ void DrawShape(ID3D11DeviceContext* context, const NeonWork& work, const DrawInv
     context->OMSetBlendState(tubes.marking.Get(), nullptr, D3D11_DEFAULT_SAMPLE_MASK);
     context->OMSetDepthStencilState(tubes.depthTest.Get(), 0);
     const std::array marks{tubes.mask.target.Get(), tubes.nearest.target.Get()};
-    outputs.Set(std::span{marks}.first(work.hidesOverlaps ? 2U : 1U), depth);
+    outputs.Set(std::span{marks}.first(work.use.ReadsNearest() ? 2U : 1U), depth);
     BindOriginalPixelShader(context, tubes.maskPrograms[textured].Get());
     draw();
+    if (!work.use.rounds) return;
     // The mask can be read once it is no target any more.
     outputs.Set({tubes.depth.target.GetAddressOf(), 1}, depth);
     context->OMSetBlendState(nullptr, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
@@ -258,7 +304,10 @@ public:
         if (!work) return;
         const ScopedPresentationContext presentation(context, PresentationScope::midFrame);
         if (!presentation.Ready() || !Borrow(context, record, *work)) return;
+        NoteLight(*work);
         DrawShape(context, *work, draw);
+        rounds_ = work->use.rounds;
+        if (!rounds_) return;
         context->PSSetShaderResources(kNeonShapeSlot, 1, g_neonTubes.depth.view.GetAddressOf());
         context->PSSetShaderResources(kNeonNearestSlot, 1, g_neonTubes.nearest.view.GetAddressOf());
         BindOriginalPixelShader(context, g_neonTubes.programs[mesh.shader].Get());
@@ -274,6 +323,9 @@ public:
 
     ScopedNeonTubeDraw(const ScopedNeonTubeDraw&) = delete;
     ScopedNeonTubeDraw& operator=(const ScopedNeonTubeDraw&) = delete;
+
+    // Whether our program is bound to draw it.
+    [[nodiscard]] bool Rounds() const noexcept { return rounds_; }
 
 private:
     [[nodiscard]] static ConstantBufferRangeSlot PixelFrameConstants() noexcept
@@ -305,6 +357,7 @@ private:
         return true;
     }
 
+    bool rounds_{};
     // Set while the game's shader and constants are away.
     ID3D11DeviceContext* context_{};
     ComPtr<ID3D11PixelShader> game_;
@@ -321,8 +374,11 @@ void SetEffectDraw(const EffectDraw& effect) noexcept { t_effect = effect; }
 void DrawNeonTube(ID3D11DeviceContext* context, DrawObservation& record, const DrawInvocation& draw) noexcept
 {
     const auto neon = FindNeon(record, std::exchange(t_effect, {}));
-    if (!neon) return draw();
-    const ScopedNeonTubeDraw tube(context, record, draw, *neon);
+    if (neon)
+    {
+        const ScopedNeonTubeDraw tube(context, record, draw, *neon);
+        if (tube.Rounds()) return draw();
+    }
     draw();
 }
 

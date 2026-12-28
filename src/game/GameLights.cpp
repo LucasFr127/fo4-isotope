@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "GameLights.hpp"
 
+#include "BallInView.hpp"
 #include "DirectCallPatch.hpp"
 #include "FO4Isotope/graphics/HdrRenderer.hpp"
 #include "FO4Isotope/runtime/RuntimeProfile.hpp"
@@ -146,19 +147,22 @@ void SetupGeometryHook(RE::BSDFLightShader* shader, RE::BSRenderPass* pass) noex
     return pass.geometry && !grouped;
 }
 
-// By the camera and position the game's shader takes for this mesh, or 0.
-[[nodiscard]] float ViewWidthAt(const RE::BSRenderPass& pass) noexcept
+// How far the mesh is and, if asked, where in the picture, by the camera and position the game's shader takes for it.
+[[nodiscard]] fo4hdr::EffectDraw PlaceInView(const RE::BSRenderPass& pass, bool inPicture) noexcept
 {
     const auto* const context = RE::BSGraphics::GetGlobalContext();
-    if (!context || !DrawsOneMesh(pass)) return 0.0F;
+    if (!context || !DrawsOneMesh(pass)) return {};
     const auto& view = context->shadowState;
     fo4hdr::game::detail::ViewProjection matrix;
     static_assert(sizeof(matrix) == sizeof(view.cameraData.viewProjMat));
     std::memcpy(&matrix, view.cameraData.viewProjMat, sizeof(matrix));
     const auto& bound = pass.geometry->worldBound;
     const auto& eye = view.posAdjust;
-    return fo4hdr::game::detail::NearestViewWidth(
-        matrix, {bound.center.x - eye.x, bound.center.y - eye.y, bound.center.z - eye.z}, bound.fRadius);
+    const fo4hdr::game::detail::Ball ball{
+        {bound.center.x - eye.x, bound.center.y - eye.y, bound.center.z - eye.z}, bound.fRadius};
+    fo4hdr::EffectDraw effect{.viewWidth = fo4hdr::game::detail::NearestViewWidth(matrix, ball)};
+    if (inPicture) effect.area = fo4hdr::game::detail::CoveredPicture(matrix, ball);
+    return effect;
 }
 
 // The path of the effect's texture, the name of its mesh, or nothing where neither can tell it as neon.
@@ -177,9 +181,13 @@ void SetupEffectGeometryHook(RE::BSEffectShader* shader, RE::BSRenderPass* pass)
 {
     const auto next = g_nextEffectGeometry.load(std::memory_order_acquire);
     if (!next || next == &SetupEffectGeometryHook) return;
-    if (fo4hdr::ReadGameLightGains().neonTubes)
-        fo4hdr::SetEffectDraw(
-            {ViewWidthAt(*pass), fo4hdr::game::detail::NamedTubeWidth(EffectName(*pass, Technique(shader)))});
+    const auto gains = fo4hdr::ReadGameLightGains();
+    if (gains.neonTubes)
+    {
+        auto effect = PlaceInView(*pass, gains.neonPlaces);
+        effect.widestTube = fo4hdr::game::detail::NamedTubeWidth(EffectName(*pass, Technique(shader)));
+        fo4hdr::SetEffectDraw(effect);
+    }
     next(shader, pass);
 }
 

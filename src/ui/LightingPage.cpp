@@ -47,6 +47,11 @@ constexpr LightingControl kNeonRoundness{{"neon-roundness", "Neon Roundness",
     "Their light as a whole stays the same."},
     &LightingSettings::neonRoundnessPercent, {0.0, 100.0, "%.0f%%", 1.0, Publish::whileDragging}};
 
+constexpr LightingControl kNeonSurfaceLight{{"neon-surface-light", "Neon Surface Light",
+    "Light that neon tubes cast on the sign or wall right behind them, weaker where the place is already bright. The "
+    "game casts none."},
+    &LightingSettings::neonSurfaceLightPercent, {0.0, 100.0, "%.0f%%", 1.0, Publish::whileDragging}};
+
 constexpr std::array kCharacterLightControls{
     LightingControl{{"rim-light", "Rim Light",
         "Light along the edges of people and creatures. In the dark it can make them glow. 100% is the game's own, "
@@ -84,6 +89,7 @@ void BuildLightingPage(SettingsPageBuilder& page)
         "Lets the bright middle of neon tubes run through their bends in a curve. The game builds them from straight "
         "pieces. Works with Neon Roundness."},
         [](HdrSettings& settings) -> bool& { return settings.lighting.neonSmoothsBends; });
+    AddLightingControl(page, kNeonSurfaceLight);
     page.Group("character-light", "Character Light", "user");
     for (const auto& control : kCharacterLightControls) AddLightingControl(page, control);
     (void)page.Toggle({"fade-in-the-dark", "Fade in the Dark",

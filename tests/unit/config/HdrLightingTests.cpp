@@ -39,6 +39,7 @@ constexpr std::array kLightingNumbers{
     LightingNumber{"LightContrast", &LightingSettings::lightContrastPercent, {-50.0, 100.0}, 0.0},
     LightingNumber{"LightEffectsBrightness", &LightingSettings::lightEffectsPercent, {0.0, 400.0}},
     LightingNumber{"NeonRoundness", &LightingSettings::neonRoundnessPercent, {0.0, 100.0}, 0.0},
+    LightingNumber{"NeonSurfaceLight", &LightingSettings::neonSurfaceLightPercent, {0.0, 100.0}, 0.0},
     LightingNumber{"CharacterRimLight", &LightingSettings::rimLightPercent, {0.0, 400.0}},
     LightingNumber{"CharacterFillLight", &LightingSettings::fillLightPercent, {0.0, 200.0}, 0.0}};
 
@@ -170,7 +171,7 @@ void CheckPipBoyNeutrality()
     FO4HDR_CHECK(!SdrSceneControlsNeutral(settings));
 }
 
-// Only the controls that read the game's surfaces ask the tone maps for them.
+// Only the controls that read the game's surfaces ask for them.
 void CheckLightingLanes()
 {
     const auto lanes = [](const HdrSettings& values) {
@@ -190,6 +191,8 @@ void CheckLightingLanes()
     FO4HDR_CHECK(shine.surfaceControls == kSurfaceLights && shine.highlightStrengthChange == -1.0F);
     const auto contrast = lanes({.lighting = {.lightContrastPercent = -50.0}});
     FO4HDR_CHECK(contrast.surfaceControls == kSurfaceLights && contrast.lightContrast == -0.5F);
+    const auto neon = lanes({.lighting = {.neonSurfaceLightPercent = 50.0}});
+    FO4HDR_CHECK(neon.surfaceControls == kSurfaceNeonLight && neon.lampBrightnessChange == 0.0F);
 }
 
 }  // namespace

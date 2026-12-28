@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
-// What the three programs of a neon draw share.
+// What the programs of a neon draw share, also with those of the light it casts.
 
 #ifndef FO4HDR_NEON_TUBE_CONSTANTS_HLSLI
 #define FO4HDR_NEON_TUBE_CONSTANTS_HLSLI
@@ -32,13 +32,13 @@ cbuffer EffectMaterial : register(b1)
 cbuffer FrameConstants : register(b12)
 {
     float4 FrameUnused[20];
-    // The first row of the inverse projection: x is half the view's width at a depth of 1.
-    float4 ClipToView;
+    // The inverse projection by rows. The first one's x is half the view's width at a depth of 1.
+    float4 ClipToView[4];
 };
 
 float PixelsPerUnit(float viewDepth)
 {
-    const float unitsPerPixel = viewDepth * ClipToView.x * 2.0f / NeonPicture.x;
+    const float unitsPerPixel = viewDepth * ClipToView[0].x * 2.0f / NeonPicture.x;
     return 1.0f / max(unitsPerPixel, 1.0e-6f);
 }
 
@@ -75,6 +75,12 @@ static const float kNeonNearnessStep = 1.0f / 65536.0f;
 float NeonNearness(float viewDepth)
 {
     return floor(65535.0f * (1.0f - saturate(log2(viewDepth / 8.0f) / 13.0f))) * kNeonNearnessStep;
+}
+
+// The view depth of a nearness.
+float NeonViewDepth(float nearness)
+{
+    return 8.0f * exp2(13.0f * (1.0f - nearness));
 }
 
 // Whether a texture shows a tube here. The darkest spot on one of the game's is at 0.014, and beside its tubes such a

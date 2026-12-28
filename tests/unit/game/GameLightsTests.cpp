@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "../UnitTestSuite.hpp"
+#include "BallInView.hpp"
 #include "GameLights.hpp"
 #include "GodRays.hpp"
 #include "IdlePasses.hpp"
 #include "TestHarness.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <limits>
@@ -229,30 +231,106 @@ void CheckDistanceBlurMode()
     }
 }
 
-// The picture's width at the nearest point of a ball, for cameras turned about the vertical axis. A ball that
-// reaches the camera has none, and a parallel view the same everywhere.
+// A camera turned about the vertical axis, then tilted up, and a place by how far it is to its right, above and ahead.
+struct TestCamera
+{
+    std::array<float, 3> right{}, up{}, ahead{};
+    ViewProjection matrix{};
+
+    TestCamera(float turn, float tilt) :
+        right{std::cos(turn), std::sin(turn), 0.0F},
+        up{std::sin(tilt) * std::sin(turn), -std::sin(tilt) * std::cos(turn), std::cos(tilt)},
+        ahead{-std::cos(tilt) * std::sin(turn), std::cos(tilt) * std::cos(turn), std::sin(tilt)}
+    {
+        for (std::size_t axis = 0; axis < 3; ++axis)
+            matrix[axis] = {right[axis] / kHalfWidth, 1.8F * up[axis], ahead[axis], ahead[axis]};
+        matrix[3][2] = -15.0F;
+    }
+
+    [[nodiscard]] Ball At(const std::array<float, 3>& place, float radius) const
+    {
+        Ball ball{{}, radius};
+        for (std::size_t axis = 0; axis < 3; ++axis)
+            ball.center[axis] = place[0] * right[axis] + place[1] * up[axis] + place[2] * ahead[axis];
+        return ball;
+    }
+
+    static constexpr float kHalfWidth{0.84F};
+};
+
+// The picture's width at the nearest point of a ball. A ball that reaches the camera has none, and a parallel view the
+// same everywhere.
 void CheckNearestViewWidth()
 {
-    constexpr float kHalfWidth{0.84F};
     for (const float turn : {0.0F, 0.7F, 2.5F})
     {
-        const std::array<float, 3> right{std::cos(turn), std::sin(turn), 0.0F}, ahead{-right[1], right[0], 0.0F};
-        ViewProjection matrix{};
-        for (std::size_t axis = 0; axis < 3; ++axis)
-            matrix[axis] = {right[axis] / kHalfWidth, axis == 2 ? 1.8F : 0.0F, ahead[axis], ahead[axis]};
-        matrix[3][2] = -15.0F;
-        const auto at = [&](float aside, float distance) {
-            return std::array{aside * right[0] + distance * ahead[0], aside * right[1] + distance * ahead[1], 40.0F};
+        const TestCamera camera(turn, 0.0F);
+        const auto width = [&](float aside, float distance) {
+            return NearestViewWidth(camera.matrix, camera.At({aside, 40.0F, distance}, 100.0F));
         };
-        const auto width = NearestViewWidth(matrix, at(300.0F, 1100.0F), 100.0F);
-        FO4HDR_CHECK(std::abs(width / (2.0F * kHalfWidth * 1000.0F) - 1.0F) < 1.0e-5F);
-        FO4HDR_CHECK(NearestViewWidth(matrix, at(0.0F, 90.0F), 100.0F) == 0.0F);
-        FO4HDR_CHECK(NearestViewWidth(matrix, at(0.0F, -900.0F), 100.0F) == 0.0F);
+        FO4HDR_CHECK(std::abs(width(300.0F, 1100.0F) / (2.0F * TestCamera::kHalfWidth * 1000.0F) - 1.0F) < 1.0e-5F);
+        FO4HDR_CHECK(width(0.0F, 90.0F) == 0.0F && width(0.0F, -900.0F) == 0.0F);
     }
     ViewProjection parallel{};
     parallel[0][0] = 0.01F;
     parallel[3][3] = 1.0F;
-    FO4HDR_CHECK(std::abs(NearestViewWidth(parallel, {5.0F, 900.0F, 2.0F}, 100.0F) - 200.0F) < 1.0e-3F);
+    FO4HDR_CHECK(std::abs(NearestViewWidth(parallel, {{5.0F, 900.0F, 2.0F}, 100.0F}) - 200.0F) < 1.0e-3F);
+}
+
+// Where a point lies in the picture, as shares from its left and its upper edge.
+[[nodiscard]] std::array<float, 2> PlaceInPicture(const ViewProjection& matrix, const std::array<float, 3>& point)
+{
+    auto clip = matrix[3];
+    for (std::size_t column = 0; column < clip.size(); ++column)
+        for (std::size_t axis = 0; axis < point.size(); ++axis) clip[column] += point[axis] * matrix[axis][column];
+    return {0.5F + 0.5F * clip[0] / clip[3], 0.5F - 0.5F * clip[1] / clip[3]};
+}
+
+// The part of the picture that points in even steps over a ball lie in.
+[[nodiscard]] std::array<float, 4> SeenPicture(const ViewProjection& matrix, const Ball& ball)
+{
+    constexpr int kPoints{20000};
+    constexpr float kGoldenAngle{2.3999632F};
+    std::array<float, 4> seen{1.0F, 1.0F, 0.0F, 0.0F};
+    for (int index = 0; index < kPoints; ++index)
+    {
+        const float height = 1.0F - 2.0F * (static_cast<float>(index) + 0.5F) / kPoints;
+        const float around = kGoldenAngle * static_cast<float>(index), flat = std::sqrt(1.0F - height * height);
+        const std::array way{flat * std::cos(around), flat * std::sin(around), height};
+        auto point = ball.center;
+        for (std::size_t axis = 0; axis < point.size(); ++axis) point[axis] += ball.radius * way[axis];
+        const auto place = PlaceInPicture(matrix, point);
+        for (std::size_t axis = 0; axis < place.size(); ++axis)
+        {
+            seen[axis] = (std::min)(seen[axis], place[axis]);
+            seen[axis + 2] = (std::max)(seen[axis + 2], place[axis]);
+        }
+    }
+    return seen;
+}
+
+// The part of the picture that a ball covers has every point of it inside and some at each edge.
+void CheckCoveredPicture()
+{
+    constexpr std::array<float, 4> kAll{0.0F, 0.0F, 1.0F, 1.0F};
+    for (const float turn : {0.0F, 0.7F, 2.5F})
+    {
+        const TestCamera camera(turn, 0.6F);
+        const auto covered = [&](const std::array<float, 3>& place, float radius = 100.0F) {
+            return CoveredPicture(camera.matrix, camera.At(place, radius));
+        };
+        constexpr std::array kPlace{150.0F, -60.0F, 900.0F};
+        const auto area = covered(kPlace), seen = SeenPicture(camera.matrix, camera.At(kPlace, 100.0F));
+        const std::array outside{seen[0] - area[0], seen[1] - area[1], area[2] - seen[2], area[3] - seen[3]};
+        const auto [least, most] = std::ranges::minmax(outside);
+        FO4HDR_CHECK(least > -1.0e-5F && most < 1.0e-3F);
+        // Partly past the left edge.
+        const auto left = covered({-800.0F, 0.0F, 900.0F});
+        FO4HDR_CHECK(left[0] == 0.0F && left[2] > 0.0F && left[2] < 0.1F);
+        // Around the camera, behind it and without a size.
+        FO4HDR_CHECK(covered({0.0F, 0.0F, 90.0F}) == kAll && covered({0.0F, 0.0F, -900.0F}) == kAll);
+        FO4HDR_CHECK(covered(kPlace, 0.0F) == kAll);
+    }
 }
 
 }  // namespace
@@ -272,6 +350,7 @@ void RunGameLightsTests()
     CheckGodRays();
     CheckDistanceBlurMode();
     CheckNearestViewWidth();
+    CheckCoveredPicture();
 }
 
 }  // namespace fo4hdr::tests

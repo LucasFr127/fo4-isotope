@@ -31,6 +31,8 @@ struct LightingSettings
     // bends of tubes, which are corners in the meshes, run in a curve.
     bool neonHidesOverlaps{true};
     bool neonSmoothsBends{true};
+    // How strongly neon tubes light the sign or wall right behind them, which the game leaves dark.
+    double neonSurfaceLightPercent{};
     // The game's light on actors: on their edges from behind, and on their front from the camera's side. The
     // game leaves the second at 0, and 100% is as strong a number as it gives the first.
     double rimLightPercent{100.0};

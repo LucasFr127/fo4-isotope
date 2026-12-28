@@ -371,6 +371,8 @@ template <class Constants>
 inline constexpr std::uint32_t kSurfaceLights{1U};
 // Auto White Balance is above 0%.
 inline constexpr std::uint32_t kSurfaceWhiteBalance{2U};
+// Neon Surface Light is above 0%, which a pass of its own applies before the tone map.
+inline constexpr std::uint32_t kSurfaceNeonLight{4U};
 
 // What the settings need the game's surface textures for (Fo4HdrSurfaceControls).
 [[nodiscard]] inline std::uint32_t SurfaceControls(const HdrSettings& values) noexcept
@@ -379,7 +381,8 @@ inline constexpr std::uint32_t kSurfaceWhiteBalance{2U};
     const std::array changes{lighting.lampBrightnessPercent != 100.0,
         lighting.highlightStrengthPercent != 100.0, lighting.lightContrastPercent != 0.0};
     return (std::ranges::find(changes, true) != changes.end() ? kSurfaceLights : 0U) |
-        (values.autoWhiteBalancePercent > 0.0 ? kSurfaceWhiteBalance : 0U);
+        (values.autoWhiteBalancePercent > 0.0 ? kSurfaceWhiteBalance : 0U) |
+        (lighting.neonSurfaceLightPercent > 0.0 ? kSurfaceNeonLight : 0U);
 }
 
 // The Lighting page's lanes.

@@ -49,9 +49,9 @@ struct NeonImage
 // now in the scene and now only in a reflection would otherwise make them again and again.
 inline constexpr std::uint32_t kNeonIdleFrames{600};
 
-// What Neon Roundness needs to draw a neon tube round. It exists while the setting is above 0% by day
-// or at night. The images have the size of the target the tubes are drawn to, so the first frame after a change
-// draws the game's.
+// What Neon Roundness needs to draw a neon tube round. It exists while that or Neon Surface Light, which
+// takes the tubes' places from it, is above 0% by day or at night. The images have the size of the target
+// the tubes are drawn to, so the first frame after a change draws the game's.
 struct NeonTubeResources
 {
     Microsoft::WRL::ComPtr<ID3D11Device> device;
@@ -69,10 +69,18 @@ struct NeonTubeResources
     // How deep each pixel lies in its draw's shape, as NeonTubeDepth.ps.hlsl packs it.
     NeonImage depth;
     // The draw's number plus how near its nearest part is, as NeonTubeConstants.hlsli packs it. It is there only while
-    // overlaps are hidden.
+    // overlaps are hidden or neon lights surfaces.
     NeonImage nearest;
     // The last draw's number, 1 to 255. All images are cleared before they start again.
     std::uint32_t draw{};
+    // For Neon Surface Light: the last frame that had neon near enough, with its resource generation, because frames
+    // count from 1 again after a load; the size of the picture it was drawn to, the part of it that it lies in, as in
+    // EffectDraw, and how much of each draw's light counts, by its number, below zero for neon known by name.
+    std::uint64_t litFrame{};
+    std::uint64_t litGeneration{};
+    std::array<float, 2> picture{};
+    std::array<float, 4> area{};
+    std::array<float, 256> shares{};
     Microsoft::WRL::ComPtr<ID3D11Buffer> constants;
     // The game's depth test without its writes, which would hide what the draw itself has yet to add.
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> depthTest;
@@ -84,6 +92,9 @@ struct NeonTubeResources
     std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, kTexturedNeonShader + 1> depthPrograms;
     // In the order of RuntimeProfile::neonTubeShaderHashes.
     std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 4> programs;
+
+    // Whether this frame has had neon that lights surfaces.
+    [[nodiscard]] bool LitNow() const noexcept;
 };
 
 extern NeonTubeResources g_neonTubes;

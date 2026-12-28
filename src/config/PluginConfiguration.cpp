@@ -816,6 +816,7 @@ constexpr SettingKey kSettingKeys[]{
     FO4HDR_LIGHTING_NUMBER("NeonRoundness", neonRoundnessPercent, 0.0, 100.0),
     {"Lighting", "NeonHideOverlaps", SettingField::neonHidesOverlaps, SettingProfile::shared},
     {"Lighting", "NeonSmoothBends", SettingField::neonSmoothsBends, SettingProfile::shared},
+    FO4HDR_LIGHTING_NUMBER("NeonSurfaceLight", neonSurfaceLightPercent, 0.0, 100.0),
     FO4HDR_LIGHTING_NUMBER("CharacterRimLight", rimLightPercent, 0.0, kMaximumRimLightPercent),
     FO4HDR_LIGHTING_NUMBER("CharacterFillLight", fillLightPercent, 0.0, kMaximumFillLightPercent),
     {"Lighting", "CharacterLightFade", SettingField::characterLightFade, SettingProfile::shared},

@@ -24,6 +24,7 @@ constexpr std::array kLightingRows{
     LightingRow{"lamp-brightness", &LightingSettings::lampBrightnessPercent, 400.0},
     LightingRow{"light-effects-brightness", &LightingSettings::lightEffectsPercent, 400.0},
     LightingRow{"neon-roundness", &LightingSettings::neonRoundnessPercent, 100.0},
+    LightingRow{"neon-surface-light", &LightingSettings::neonSurfaceLightPercent, 100.0},
     LightingRow{"light-contrast", &LightingSettings::lightContrastPercent, 100.0},
     LightingRow{"highlight-strength", &LightingSettings::highlightStrengthPercent, 400.0},
     LightingRow{"rim-light", &LightingSettings::rimLightPercent, 400.0},
@@ -65,7 +66,8 @@ void TestLightingPage()
         FO4HDR_CHECK((page.GroupIds() == Ids{"scene-light", "neon", "character-light"}));
         FO4HDR_CHECK((page.RowIds("scene-light") == Ids{"lamp-brightness", "light-effects-brightness",
             "light-contrast", "highlight-strength"}));
-        FO4HDR_CHECK((page.RowIds("neon") == Ids{"neon-roundness", "neon-hide-overlaps", "neon-smooth-bends"}));
+        FO4HDR_CHECK((page.RowIds("neon") ==
+            Ids{"neon-roundness", "neon-hide-overlaps", "neon-smooth-bends", "neon-surface-light"}));
         FO4HDR_CHECK((page.RowIds("character-light") == Ids{"rim-light", "fill-light", "fade-in-the-dark"}));
         for (const auto& row : kLightingRows)
         {

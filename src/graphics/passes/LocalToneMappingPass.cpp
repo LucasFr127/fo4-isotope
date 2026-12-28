@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 #include "LocalToneMappingPass.hpp"
+#include "NeonLightPass.hpp"
 #include "SceneLightPass.hpp"
 #include "SoftGlowPass.hpp"
 #include "../GraphicsDiagnostics.hpp"
@@ -12,6 +13,8 @@
 #include "../hooks/ContextHooks.hpp"
 #include "../resources/DeveloperExposureResources.hpp"
 #include "../resources/LocalToneMappingResources.hpp"
+#include "../resources/NeonLightResources.hpp"
+#include "../resources/NeonTubeResources.hpp"
 #include "../resources/PresentationResources.hpp"
 #include "../resources/ReplacementShaders.hpp"
 #include "../resources/SceneLightResources.hpp"
@@ -491,14 +494,42 @@ void SetSceneLightStatus(bool found) noexcept
 {
     // Present's thread owns the settings and the surfaces, so nothing is read before this check.
     if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return false;
-    if (SurfaceControls(g_activeSettings) == 0U) return false;
+    const auto controls = SurfaceControls(g_activeSettings);
+    if (controls == 0U) return false;
     // A frame's later tone maps go without the light, which says nothing about the first.
     const std::array waits{g_sceneLight.measure != nullptr, !SceneLightTaken(), DrawsGamePicture(context)};
     if (!AllOf(waits)) return false;
     LocalToneMappingExtent region{};
     const bool found = g_sceneLight.surfaces.Complete() && DrawRegion(context, record, region);
     SetSceneLightStatus(found);
-    return found && OwnedWorkSafe(context, record) && MeasureSceneLight(context, region);
+    // The light of neon needs the surfaces alone.
+    return found && controls != kSurfaceNeonLight && OwnedWorkSafe(context, record) &&
+        MeasureSceneLight(context, region);
+}
+
+// Neon Surface Light changes the scene itself, before anything here reads it.
+void PrepareNeonLight(
+    ID3D11DeviceContext* context, const DrawObservation& record, const ToneMapProgram& program) noexcept
+{
+    // Present's thread owns the settings and the surfaces, so nothing is read before this check.
+    if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return;
+    const std::array waits{NeonLightActive(g_activeSettings), g_neonTubes.LitNow()};
+    if (!AllOf(waits) || !DrawsGamePicture(context)) return;
+    ComPtr<ID3D11ShaderResourceView> scene;
+    context->PSGetShaderResources(program.sceneSlot, 1, &scene);
+    LocalToneMappingExtent region{};
+    if (!DrawRegion(context, record, region) || !OwnedWorkSafe(context, record)) return;
+    // The game took its average of the scene without this light.
+    if (AddNeonLight(context, {scene.Get(), region})) g_localToneMapping.average = {};
+}
+
+// What the frame's surfaces are for: first the light of neon on them, then the tone map's own controls. Whether the
+// light measured on them is ready for this draw.
+[[nodiscard]] bool PrepareSurfaces(
+    ID3D11DeviceContext* context, const DrawObservation& record, const ToneMapProgram& program) noexcept
+{
+    PrepareNeonLight(context, record, program);
+    return PrepareSceneLight(context, record);
 }
 
 // Whether Soft Glow is on by day or at night and may run for this draw. Present's thread owns the settings and the
@@ -573,7 +604,7 @@ ScopedLocalToneMappingDraw::ScopedLocalToneMappingDraw(
     context_->PSGetSamplers(kLocalToneMappingSamplerSlot, 1, &previousSampler_);
     // Our programs read t10 and t11 on every draw, bypass settings included, so a draw a stage
     // does not run for binds nothing there rather than whatever the game left.
-    const bool sceneLight = replacementDraws && PrepareSceneLight(context, record);
+    const bool sceneLight = replacementDraws && PrepareSurfaces(context, record, *program);
     const auto ran = replacementDraws ? PrepareToneMap(context, record, *program) : Stages{};
     BindStageViews(context_, ViewsFor(ran, sceneLight));
     auto* sampler = ran.Any() ? g_localToneMapping.sampler.Get() : nullptr;

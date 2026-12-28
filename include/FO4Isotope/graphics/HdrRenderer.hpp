@@ -7,6 +7,7 @@
 #include "FO4Isotope/output/HdrActivationPolicy.hpp"
 #include "FO4Isotope/output/RenderPipelineContract.hpp"
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -213,8 +214,10 @@ struct GameLightGains
     float godRays{1.0F};
     // Whether the game has to draw the scene behind every menu, for the settings that read its surfaces.
     bool behindMenus{};
-    // Whether the renderer rounds neon tubes, for which it asks about each effect.
+    // Whether the renderer rounds neon tubes or has them light surfaces, for which it asks about each effect, and
+    // whether it needs to know where in the picture that lies.
     bool neonTubes{};
+    bool neonPlaces{};
 };
 // Published at the end of Present; any thread may read it.
 [[nodiscard]] GameLightGains ReadGameLightGains() noexcept;
@@ -225,6 +228,8 @@ struct EffectDraw
     float viewWidth{};
     // For neon that is known by name, how wide its tubes may be in game units.
     float widestTube{};
+    // The part of the picture it lies in, as shares: the left and the upper edge, then the right and the lower one.
+    std::array<float, 4> area{0.0F, 0.0F, 1.0F, 1.0F};
 };
 // For that draw alone.
 void SetEffectDraw(const EffectDraw& effect) noexcept;

@@ -269,7 +269,7 @@ void CheckNightRows()
         held += greyed(night);
         FO4HDR_CHECK(night.holdsRows == (greyed(night) != 0) && greyed(interior) == 0);
     }
-    FO4HDR_CHECK(rows == 116 && held == 15);
+    FO4HDR_CHECK(rows == 117 && held == 15);
 }
 
 // Another value the row takes than the one it has.

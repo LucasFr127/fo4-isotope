@@ -22,6 +22,7 @@
 #include "resources/ReplacementShaders.hpp"
 #include "resources/DeveloperExposureResources.hpp"
 #include "resources/LocalToneMappingResources.hpp"
+#include "resources/NeonLightResources.hpp"
 #include "resources/NeonTubeResources.hpp"
 #include "resources/SceneLightResources.hpp"
 #include "resources/SoftGlowResources.hpp"
@@ -1085,6 +1086,7 @@ struct PresentFrame
             CommitSceneLightAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             CommitSoftGlowAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             CommitNeonTubesAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
+            CommitNeonLightAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             CommitCharacterLightLevelAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             CommitEyeAdaptationAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             PublishGameLightGains(g_activeSettings);

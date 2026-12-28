@@ -20,6 +20,7 @@ std::atomic<float> g_fillGain{};
 std::atomic<float> g_mistGain{1.0F};
 std::atomic<float> g_godRaysGain{1.0F};
 std::atomic<bool> g_behindMenus{};
+std::atomic<bool> g_neonPlaces{};
 std::atomic<bool> g_effectsHooked{};
 std::atomic<bool> g_godRaysHooked{};
 std::atomic<CharacterLightState> g_characterLight{};
@@ -41,7 +42,7 @@ GameLightGains ReadGameLightGains() noexcept
     return {g_effectGain.load(std::memory_order_relaxed), g_rimGain.load(std::memory_order_relaxed),
         g_fillGain.load(std::memory_order_relaxed), g_mistGain.load(std::memory_order_relaxed),
         g_godRaysGain.load(std::memory_order_relaxed), g_behindMenus.load(std::memory_order_relaxed),
-        g_neonTubesActive.load(std::memory_order_relaxed)};
+        g_neonTubesActive.load(std::memory_order_relaxed), g_neonPlaces.load(std::memory_order_relaxed)};
 }
 
 void SetLightEffectsHooked(bool hooked) noexcept
@@ -80,6 +81,7 @@ void PublishGameLightGains(const HdrSettings& active) noexcept
     g_mistGain.store(static_cast<float>(fog.mistPercent / 100.0), std::memory_order_relaxed);
     g_godRaysGain.store(static_cast<float>(fog.godRaysPercent / 100.0), std::memory_order_relaxed);
     g_behindMenus.store(SettingsShapePicture() && SurfaceControls(active) != 0U, std::memory_order_relaxed);
+    g_neonPlaces.store(lighting.neonSurfaceLightPercent > 0.0, std::memory_order_relaxed);
 }
 
 StatusMessage LightEffectsStatus() noexcept

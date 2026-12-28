@@ -405,6 +405,15 @@ void VerifySceneLightWithoutSurfaces(Device& device)
     mixed.Composite(context);
     FO4HDR_WARP_CHECK(toneMapUnbound());
 
+    // The light of neon needs the surfaces, which the tone map itself then does not read.
+    const auto contrast = std::exchange(g_activeSettings.lighting, {.neonSurfaceLightPercent = 50.0});
+    fixture.Commit();
+    game.Composite(context);
+    FO4HDR_WARP_CHECK(g_sceneLight.surfaces.Complete());
+    FO4HDR_WARP_CHECK(toneMapUnbound() && g_sceneLightStatus.text == nullptr);
+    g_activeSettings.lighting = contrast;
+    fixture.Commit();
+
     // The note goes when the settings it is about are on at night alone, though the light meter stays.
     game.Draw(context, true, game.scene);
     FO4HDR_WARP_CHECK(toneMapUnbound() && g_sceneLightStatus.text == kSceneLightMissingStatus.text);

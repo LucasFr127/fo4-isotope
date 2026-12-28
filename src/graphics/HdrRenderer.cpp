@@ -40,6 +40,7 @@
 #include "resources/ReplacementShaders.hpp"
 #include "resources/DeveloperExposureResources.hpp"
 #include "resources/LocalToneMappingResources.hpp"
+#include "resources/NeonLightResources.hpp"
 #include "resources/NeonTubeResources.hpp"
 #include "resources/SceneLightResources.hpp"
 #include "resources/SoftGlowResources.hpp"
@@ -149,6 +150,7 @@ void ResetResources(bool retainColorControl, bool retainPresentationBuffer) noex
     ResetSceneLightResources();
     ResetSoftGlowResources();
     ResetNeonTubeResources();
+    ResetNeonLightResources();
     ResetCharacterLightLevel();
     ResetEyeAdaptation();
     ResetFilmGrainResources();

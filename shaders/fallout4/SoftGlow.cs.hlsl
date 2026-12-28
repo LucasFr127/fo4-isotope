@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 // Soft Glow: part of the game's finished bloom, spread over five ever wider levels, whose
-// sizes follow the picture's height rather than its pixels. The levels are made with Jimenez' filters
-// (Next Generation Post Processing in Call of Duty: Advanced Warfare, SIGGRAPH 2014): 13 bilinear reads
-// down, which keep small lights from shimmering, and a 3 by 3 tent up.
+// sizes follow the picture's height rather than its pixels. The levels are made with the filters of HalvedImage.hlsli's
+// source, its 13 bilinear reads down and a 3 by 3 tent up.
+
+#include "HalvedImage.hlsli"
 
 Texture2D<float4> Fo4HdrSource : register(t0);
 Texture2D<float4> Fo4HdrCoarser : register(t1);
@@ -56,19 +57,7 @@ float3 Down(uint2 texel, float2 scale)
     Fo4HdrSource.GetDimensions(finer.x, finer.y);
     const float2 size = ResultSize();
     const float2 center = (float2(texel) + 0.5f) / size * scale;
-    const float2 reach = scale / size;
-    const float2 last = scale - 0.5f / finer;
-    float3 inner = 0.0f, edges = 0.0f, corners = 0.0f;
-    [unroll]
-    for (int index = 0; index < 4; ++index)
-    {
-        const float2 corner = float2(index % 2, index / 2) * 2.0f - 1.0f;
-        const float2 edge = index < 2 ? float2(corner.x, 0.0f) : float2(0.0f, index == 2 ? -1.0f : 1.0f);
-        inner += Read(Fo4HdrSource, min(center + 0.5f * corner * reach, last));
-        corners += Read(Fo4HdrSource, min(center + corner * reach, last));
-        edges += Read(Fo4HdrSource, min(center + edge * reach, last));
-    }
-    return 0.125f * (Read(Fo4HdrSource, center) + inner) + 0.0625f * edges + 0.03125f * corners;
+    return Fo4HdrHalved(Fo4HdrSource, Fo4HdrLinearClamp, center, scale / size, scale - 0.5f / finer).rgb;
 }
 
 // A coarser level read through a tent as wide as three of its texels.

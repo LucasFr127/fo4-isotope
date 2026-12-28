@@ -789,17 +789,18 @@ void CheckNotesInMenu()
 [[nodiscard]] bool GameTakesSettings(Device& device)
 {
     g_activeSettings.autoWhiteBalancePercent = 20.0;
-    g_activeSettings.lighting = {.lightEffectsPercent = 250.0, .rimLightPercent = 50.0, .fillLightPercent = 75.0};
+    g_activeSettings.lighting = {.lightEffectsPercent = 250.0, .neonSurfaceLightPercent = 40.0, .rimLightPercent = 50.0,
+        .fillLightPercent = 75.0};
     CommitCharacterLightLevelAtEndPresent(device.device.Get(), g_activeSettings);
     g_activeSettings.sky = {.brightnessEv = 1.0};
     g_activeSettings.fog = {.fogPercent = 50.0, .sunGlowPercent = 200.0, .mistPercent = 25.0, .godRaysPercent = 150.0};
     PublishGameLightGains(g_activeSettings);
     PublishSkyChanges(g_activeSettings);
-    const auto [effects, rim, fill, mist, godRays, behindMenus, neonTubes] = ReadGameLightGains();
+    const auto [effects, rim, fill, mist, godRays, behindMenus, neonTubes, neonPlaces] = ReadGameLightGains();
     const std::array gains{effects, rim, fill, mist, godRays};
     const bool own = gains == std::array{1.0F, 1.0F, 0.0F, 1.0F, 1.0F};
     FO4HDR_WARP_CHECK(own || (gains == std::array{2.5F, 0.5F, 0.75F, 0.25F, 1.5F}));
-    FO4HDR_WARP_CHECK(behindMenus == !own && !neonTubes);
+    FO4HDR_WARP_CHECK(behindMenus == !own && neonPlaces == !own && !neonTubes);
     FO4HDR_WARP_CHECK(
         ReadSkyChanges() == (own ? SkyChanges{} : DeriveSkyChanges(g_activeSettings.sky, g_activeSettings.fog)));
     return !own;
@@ -820,6 +821,7 @@ void CheckSceneBehindMenus()
     FO4HDR_WARP_CHECK(drawn(0.0, {.lampBrightnessPercent = 200.0}));
     FO4HDR_WARP_CHECK(drawn(0.0, {.lightContrastPercent = -25.0}));
     FO4HDR_WARP_CHECK(drawn(0.0, {.highlightStrengthPercent = 50.0}));
+    FO4HDR_WARP_CHECK(drawn(0.0, {.neonSurfaceLightPercent = 50.0}));
     FO4HDR_WARP_CHECK(!drawn(0.0, {.lightEffectsPercent = 250.0, .neonRoundnessPercent = 100.0,
         .rimLightPercent = 50.0, .fillLightPercent = 75.0, .characterLightFades = true}));
 }

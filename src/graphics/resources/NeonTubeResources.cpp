@@ -2,8 +2,11 @@
 
 #include "NeonTubeResources.hpp"
 
+#include "NeonLightResources.hpp"
 #include "ReplacementShaders.hpp"
+#include "../GraphicsDiagnostics.hpp"
 #include "../LiveSettings.hpp"
+#include "../RendererLifetime.hpp"
 
 #include <FO4Isotope/ShippingShaders.generated.hpp>
 
@@ -113,10 +116,11 @@ void CreateImages(ID3D11Device* device, ImageExtent size) noexcept
     return Texels(requested) < Texels(tubes.size) && ++tubes.idleFrames < kNeonIdleFrames;
 }
 
-// Hiding overlaps goes by how near a tube is.
+// Hiding overlaps and lighting surfaces both go by how near a tube is.
 [[nodiscard]] bool ReadsNearest(const HdrSettings& settings) noexcept
 {
-    return settings.lighting.neonRoundnessPercent > 0.0 && settings.lighting.neonHidesOverlaps;
+    const auto& lighting = settings.lighting;
+    return (lighting.neonRoundnessPercent > 0.0 && lighting.neonHidesOverlaps) || NeonLightActive(settings);
 }
 
 // Makes the images at the size of the frame's largest target, unless they are there or were refused. The rest
@@ -146,15 +150,22 @@ void FitNearest(ID3D11Device* device, bool wanted) noexcept
 
 } // namespace
 
+bool NeonTubeResources::LitNow() const noexcept
+{
+    return litFrame == g_frame && litGeneration == g_evidence.resourceGeneration.load(std::memory_order_acquire);
+}
+
 void CommitNeonTubesAtEndPresent(ID3D11Device* device, const HdrSettings& active) noexcept
 {
-    const auto rounds = [](const HdrSettings& settings) { return settings.lighting.neonRoundnessPercent > 0.0; };
-    if (device == nullptr || !OnByDayOrNight(active, rounds))
+    const auto marks = [](const HdrSettings& settings) {
+        return settings.lighting.neonRoundnessPercent > 0.0 || NeonLightActive(settings);
+    };
+    if (device == nullptr || !OnByDayOrNight(active, marks))
     {
         ResetNeonTubeResources();
         return;
     }
-    g_neonTubesActive.store(rounds(active) && SettingsShapePicture(), std::memory_order_release);
+    g_neonTubesActive.store(marks(active) && SettingsShapePicture(), std::memory_order_release);
     FitResources(device);
     FitNearest(device, OnByDayOrNight(active, ReadsNearest));
 }

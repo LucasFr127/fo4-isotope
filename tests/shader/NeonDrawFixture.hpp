@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
-// Draws like the game's neon in a hooked context, for the tests of what they get.
+// Draws like the game's neon in a hooked context, for the tests of what they get and of what reads them.
 #pragma once
 
 #include "LocalToneMappingTests.hpp"

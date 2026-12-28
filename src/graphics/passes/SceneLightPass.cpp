@@ -248,15 +248,6 @@ void RememberComposite(const Composite& composite, const BoundViews& views) noex
     return std::ranges::find(waiting, false) == waiting.end();
 }
 
-// Whether the depth the composites read has a texel for each pixel of the tone map. An upscaler that runs in
-// between draws the depth at full size into the game's own texture and leaves the light as it was. Community
-// Shaders, and F4R Upscaling on 1.10.163, give the composites a smaller copy, which stays.
-[[nodiscard]] bool DepthFillsPicture(const std::array<std::uint32_t, 2>& region) noexcept
-{
-    const auto size = TextureSize(g_sceneLight.surfaces.View(SceneSurface::depth));
-    return size.width >= region[0] && size.height >= region[1];
-}
-
 } // namespace
 
 void ObserveSceneSurfaces(ID3D11DeviceContext* context, bool indexedTriangle) noexcept
@@ -296,6 +287,12 @@ void ObserveTiledLight(ID3D11DeviceContext* context) noexcept
     });
     const auto written = surfaces.WrittenPairs();
     if (std::ranges::find(written, pair) == written.end()) surfaces.writtenPairs[surfaces.writtenPairCount++] = pair;
+}
+
+bool DepthFillsPicture(const std::array<std::uint32_t, 2>& region) noexcept
+{
+    const auto size = TextureSize(g_sceneLight.surfaces.View(SceneSurface::depth));
+    return size.width >= region[0] && size.height >= region[1];
 }
 
 bool MeasureSceneLight(ID3D11DeviceContext* context, const std::array<std::uint32_t, 2>& region) noexcept

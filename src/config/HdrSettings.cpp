@@ -1049,6 +1049,7 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
         InRange(lighting.lightContrastPercent, kMinimumLightContrastPercent, kMaximumLightContrastPercent),
         InRange(lighting.lightEffectsPercent, 0.0, kMaximumLightEffectsPercent),
         InRange(lighting.neonRoundnessPercent, 0.0, 100.0),
+        InRange(lighting.neonSurfaceLightPercent, 0.0, 100.0),
         InRange(lighting.rimLightPercent, 0.0, kMaximumRimLightPercent),
         InRange(lighting.fillLightPercent, 0.0, kMaximumFillLightPercent)};
     return std::ranges::find(inRange, false) == inRange.end();
