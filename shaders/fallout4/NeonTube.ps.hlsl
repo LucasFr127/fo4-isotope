@@ -16,12 +16,16 @@ cbuffer EffectGeometry : register(b2)
 
 // Its alpha also decides which pixels an effect keeps while it fades in.
 Texture2D<float4> EffectTexture : register(t0);
-// NeonTubeDepth.ps.hlsl's result.
+// NeonTubeDepth.ps.hlsl's result, then the second of NeonTubeMask.ps.hlsl's.
 Texture2D<uint> NeonDepth : register(t8);
+Texture2D<float> NeonNearest : register(t9);
 SamplerState EffectSampler : register(s0);
 
 // What a deeper place loses for each pixel of the way to it, once its depth decides a pixel's own shading.
 static const float kPath = 0.35f;
+// How far along a tube its bends are smoothed each way, in half widths, and in how many steps.
+static const float kBend = 1.5f;
+static const uint kBendSteps = 3u;
 
 float2 PixelAt(float2 at)
 {
@@ -71,9 +75,39 @@ float2 DeepestOn(float2 start, float2 way, float depth, float rate, float reach)
     return float2((deepest - depth) / rate, deepest);
 }
 
+// Where a place along the tube lies across it, below zero past the middle line, whose nearest edge is the other one,
+// and how far it counts: not outside the shape or the picture, nor by an edge that turns away by 40 degrees or more, as
+// at a square end and where another tube meets this one. In the last pixel before an edge that turn cannot be told.
+float2 AcrossAt(float2 at, float2 away, float halfWidth)
+{
+    const uint texel = TexelAt(at);
+    const float depth = DepthOf(texel);
+    const float side = dot(AwayFromEdge(texel), away);
+    const float across = (1.0f - saturate(depth / halfWidth)) * (side >= 0.0f ? 1.0f : -1.0f);
+    const bool drawn = all(abs(at / NeonPicture - 0.5f) < 0.5f);
+    return float2(across, drawn ? saturate(depth - 1.0f) * saturate((abs(side) - 0.75f) / 0.1f) : 0.0f);
+}
+
+// A bend is a corner in the mesh. Averaged along the tube over both sides, the place across it runs through the corner
+// in a curve. Only what the average changes counts, which is nothing where the tube is straight.
+float SmoothedAcross(float2 here, float2 away, float own, float halfWidth, float offCenter)
+{
+    const float2 along = float2(-away.y, away.x) * (kBend / kBendSteps * halfWidth);
+    const float place = 1.0f - saturate(own / halfWidth);
+    float2 total = float2(0.0f, 1.0f);
+    [unroll]
+    for (uint index = 1u; index <= kBendSteps; ++index)
+    {
+        const float2 before = AcrossAt(here - index * along, away, halfWidth);
+        const float2 after = AcrossAt(here + index * along, away, halfWidth);
+        total += min(before.y, after.y) * float2(before.x + after.x - 2.0f * place, 2.0f);
+    }
+    return abs(offCenter + total.x / total.y);
+}
+
 // How much brighter than flat a place in a round tube is: bright in the middle, deep at the edge, and 1 on
-// average across it. It fades to 1 where the shape is too wide for a tube, or so thin on screen that nobody would
-// see it.
+// average across it. It fades to 1 where the shape is too wide for a tube, or so thin on screen that nobody
+// would see it.
 float RoundShading(float offCenter, float halfWidth, float reach)
 {
     const float facing = sqrt(saturate(1.0f - offCenter * offCenter));
@@ -83,10 +117,21 @@ float RoundShading(float offCenter, float halfWidth, float reach)
     return 1.0f + NeonRoundness * tube * visible * (shading - 1.0f);
 }
 
-float TubeShading(float4 position)
+// Whether a nearer part of the draw lies over this one. The sides of a letter are behind its front, just as bright, and
+// the game adds both. While an effect fades in, the nearer part may leave this very pixel out.
+bool IsCovered(float4 position)
+{
+    bool covered = false;
+    [branch]
+    if (NeonHidesOverlaps != 0u && AlphaTest.y >= 1.0f)
+        covered = frac(NeonNearest.Load(int3(PixelAt(position.xy), 0))) >
+            NeonNearness(position.w) + 1.5f * kNeonNearnessStep;
+    return covered;
+}
+
+float TubeShading(float4 position, float reach)
 {
     const uint here = TexelAt(position.xy);
-    const float reach = NeonReach(position.w);
     const float own = DepthOf(here);
     // Straight from the edge to the tube's middle line.
     const float2 away = AwayFromEdge(here);
@@ -98,16 +143,31 @@ float TubeShading(float4 position)
     const float2 across = AwayFromEdge(TexelAt(middle + away * (1.0f + 0.15f * deepest.y)));
     const float2 on = 0.5f * (away + across);
     const float rate = length(on);
+    const bool corner = rate > kPath;
     [branch]
-    if (rate > kPath)
+    if (corner)
     {
         deepest = DeepestOn(middle, on / rate, DepthOf(TexelAt(middle)), rate, reach);
         const float2 end = middle + on / rate * deepest.x;
         best = max(best, deepest.y - kPath * length(end - position.xy));
     }
-    const float offCenter = (best - own) / max(best - kPath * own, 1.0e-6f);
+    float offCenter = (best - own) / max(best - kPath * own, 1.0e-6f);
+    [branch]
+    if (NeonSmoothsBends != 0u && !corner)
+        offCenter = SmoothedAcross(position.xy, away, own, max(deepest.y, 1.0f), offCenter);
     // A pixel that only the game's own depth test lets through has no depth here.
     return own > 0.0f ? RoundShading(offCenter, deepest.y, reach) : 1.0f;
+}
+
+// What the light of a neon color is multiplied by. A covered part goes dark however wide the shape is, and not where
+// even the widest tube is so thin that the game's own shader draws from there on.
+float NeonShading(float4 position)
+{
+    const float reach = NeonReach(position.w);
+    float shading = 1.0f - NeonRoundness * saturate((2.0f * reach - 2.5f) / 2.5f);
+    [branch]
+    if (!IsCovered(position)) shading = TubeShading(position, reach);
+    return shading;
 }
 
 float4 main(float4 position : SV_POSITION0, float4 texcoord : TEXCOORD0,
@@ -144,6 +204,6 @@ float4 main(float4 position : SV_POSITION0, float4 texcoord : TEXCOORD0,
     const float3 light = LightingInfluence.x * (PropertyColor.rgb * color.rgb - color.rgb) + color.rgb;
     float shading = 1.0f;
     [branch]
-    if (shine > 0.0f) shading = lerp(1.0f, TubeShading(position), shine);
+    if (shine > 0.0f) shading = lerp(1.0f, NeonShading(position), shine);
     return float4(light * (1.0f - fog.a) * shading, alpha);
 }

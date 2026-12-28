@@ -32,10 +32,6 @@ constexpr std::array kSceneLightControls{
         "around them. 100% is the game's own, and 0% still leaves them lit."},
         &LightingSettings::lightEffectsPercent,
         {0.0, kMaximumLightEffectsPercent, "%.0f%%", 1.0, Publish::whileDragging}},
-    LightingControl{{"neon-roundness", "Neon Roundness",
-        "Shades neon tubes like lit glass, bright along the middle and deeper at the edges, instead of in one "
-        "flat color. Their light as a whole stays the same."},
-        &LightingSettings::neonRoundnessPercent, {0.0, 100.0, "%.0f%%", 1.0, Publish::whileDragging}},
     LightingControl{{"light-contrast", "Light Contrast",
         "Makes bright light brighter and dim light dimmer, while surfaces keep their own color and "
         "contrast. Negative values even the light out."},
@@ -45,6 +41,11 @@ constexpr std::array kSceneLightControls{
         "Strength of the shine on metal, wet ground and glossy paint. 100% is the game's own."},
         &LightingSettings::highlightStrengthPercent,
         {0.0, kMaximumHighlightStrengthPercent, "%.0f%%", 1.0, Publish::whileDragging}}};
+
+constexpr LightingControl kNeonRoundness{{"neon-roundness", "Neon Roundness",
+    "Shades neon tubes like lit glass, bright along the middle and deeper at the edges, instead of in one flat color. "
+    "Their light as a whole stays the same."},
+    &LightingSettings::neonRoundnessPercent, {0.0, 100.0, "%.0f%%", 1.0, Publish::whileDragging}};
 
 constexpr std::array kCharacterLightControls{
     LightingControl{{"rim-light", "Rim Light",
@@ -73,6 +74,16 @@ void BuildLightingPage(SettingsPageBuilder& page)
     page.Status(Messages);
     page.Group("scene-light", "Scene Light", "lightbulb");
     for (const auto& control : kSceneLightControls) AddLightingControl(page, control);
+    page.Group("neon", "Neon", "lightning");
+    AddLightingControl(page, kNeonRoundness);
+    (void)page.Toggle({"neon-hide-overlaps", "Hide Neon Overlaps",
+        "Lights each spot of a neon sign only once. The game adds up its front and its inner sides, which show as "
+        "bright slivers. Works with Neon Roundness."},
+        [](HdrSettings& settings) -> bool& { return settings.lighting.neonHidesOverlaps; });
+    (void)page.Toggle({"neon-smooth-bends", "Smooth Neon Bends",
+        "Lets the bright middle of neon tubes run through their bends in a curve. The game builds them from straight "
+        "pieces. Works with Neon Roundness."},
+        [](HdrSettings& settings) -> bool& { return settings.lighting.neonSmoothsBends; });
     page.Group("character-light", "Character Light", "user");
     for (const auto& control : kCharacterLightControls) AddLightingControl(page, control);
     (void)page.Toggle({"fade-in-the-dark", "Fade in the Dark",

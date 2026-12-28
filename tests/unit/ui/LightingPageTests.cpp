@@ -29,6 +29,17 @@ constexpr std::array kLightingRows{
     LightingRow{"rim-light", &LightingSettings::rimLightPercent, 400.0},
     LightingRow{"fill-light", &LightingSettings::fillLightPercent, 200.0}};
 
+struct LightingSwitch
+{
+    std::string_view id;
+    bool LightingSettings::* value;
+};
+
+constexpr std::array kLightingSwitches{
+    LightingSwitch{"neon-hide-overlaps", &LightingSettings::neonHidesOverlaps},
+    LightingSwitch{"neon-smooth-bends", &LightingSettings::neonSmoothsBends},
+    LightingSwitch{"fade-in-the-dark", &LightingSettings::characterLightFades}};
+
 // Each warning about a setting that cannot act shows by itself.
 void TestLightingPageWarnings()
 {
@@ -51,9 +62,10 @@ void TestLightingPage()
     for (const bool sdr : {false, true})
     {
         TestPage page(BuildLightingPage, sdr);
-        FO4HDR_CHECK((page.GroupIds() == Ids{"scene-light", "character-light"}));
+        FO4HDR_CHECK((page.GroupIds() == Ids{"scene-light", "neon", "character-light"}));
         FO4HDR_CHECK((page.RowIds("scene-light") == Ids{"lamp-brightness", "light-effects-brightness",
-            "neon-roundness", "light-contrast", "highlight-strength"}));
+            "light-contrast", "highlight-strength"}));
+        FO4HDR_CHECK((page.RowIds("neon") == Ids{"neon-roundness", "neon-hide-overlaps", "neon-smooth-bends"}));
         FO4HDR_CHECK((page.RowIds("character-light") == Ids{"rim-light", "fill-light", "fade-in-the-dark"}));
         for (const auto& row : kLightingRows)
         {
@@ -63,9 +75,12 @@ void TestLightingPage()
             page.Row(row.id).binding.set(50.0);
             FO4HDR_CHECK(page.draft.lighting.*row.value == 50.0);
         }
-        FO4HDR_CHECK(page.Enabled("fade-in-the-dark"));
-        page.Row("fade-in-the-dark").binding.set(true);
-        FO4HDR_CHECK(page.draft.lighting.characterLightFades);
+        for (const auto& [id, member] : kLightingSwitches)
+        {
+            FO4HDR_CHECK(page.Enabled(id));
+            page.Row(id).binding.set(!(LightingSettings{}.*member));
+            FO4HDR_CHECK(page.draft.lighting.*member != LightingSettings{}.*member);
+        }
         page.ResetAll();
         FO4HDR_CHECK(page.draft.lighting == LightingSettings{});
     }

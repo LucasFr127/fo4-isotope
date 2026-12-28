@@ -15,7 +15,10 @@ cbuffer NeonTubeConstants : register(b13)
     float2 NeonPicture;
     // In game units of 1.4 cm. Anything wider is a panel or a letter, which stays flat.
     float NeonWidest;
-    float3 NeonUnused;
+    // Whether this draw may light a pixel only once, and whether bends run in a curve: 0 or 1.
+    uint NeonHidesOverlaps;
+    uint NeonSmoothsBends;
+    float NeonUnused;
 };
 
 cbuffer EffectMaterial : register(b1)
@@ -62,6 +65,16 @@ float4 NeonColor(float4 vertexColor)
 float Brightest(float3 color)
 {
     return max(max(color.r, color.g), color.b);
+}
+
+// A step of NeonNearness, 0.014% of the view depth.
+static const float kNeonNearnessStep = 1.0f / 65536.0f;
+
+// The view depth from 8 units out, the nearer the higher and below 1, in steps that a draw's number leaves room for in
+// one float.
+float NeonNearness(float viewDepth)
+{
+    return floor(65535.0f * (1.0f - saturate(log2(viewDepth / 8.0f) / 13.0f))) * kNeonNearnessStep;
 }
 
 // Whether a texture shows a tube here. The darkest spot on one of the game's is at 0.014, and beside its tubes such a

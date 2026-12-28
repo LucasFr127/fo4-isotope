@@ -13,6 +13,7 @@
 #include <format>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace fo4hdr::tests {
 namespace {
@@ -93,6 +94,26 @@ void CheckCharacterLightFade()
     auto settings = VanillaSdrSettings();
     settings.lighting.characterLightFades = true;
     FO4HDR_CHECK(SdrSceneControlsNeutral(settings));
+}
+
+// Both switches of Neon Roundness load into their own profile, on by default, and leave SDR's tone map to the game.
+void CheckNeonSwitches()
+{
+    for (const auto& [key, member] : {std::pair{"NeonHideOverlaps", &LightingSettings::neonHidesOverlaps},
+             std::pair{"NeonSmoothBends", &LightingSettings::neonSmoothsBends}})
+    {
+        FO4HDR_CHECK(LightingSettings{}.*member);
+        LightingSettings off{};
+        off.*member = false;
+        for (const bool sdr : {false, true})
+        {
+            const auto parsed = ParseWith(std::format("[{}Lighting]\n{}=0\n", sdr ? "Sdr" : "", key));
+            FO4HDR_CHECK(Parsed(parsed, sdr) == off && Parsed(parsed, !sdr) == LightingSettings{});
+        }
+        auto settings = VanillaSdrSettings();
+        settings.lighting = off;
+        FO4HDR_CHECK(SdrSceneControlsNeutral(settings));
+    }
 }
 
 // SDR replaces the game's tone map only for a control that the tone map applies.
@@ -184,6 +205,7 @@ void TestLightingConfiguration()
         for (const bool sdr : {false, true}) CheckLightingNumber(number, sdr);
     }
     CheckCharacterLightFade();
+    CheckNeonSwitches();
     CheckSdrNeutrality();
     CheckPipBoyKeys();
     for (const bool sdr : {false, true}) CheckPipBoyRange(sdr);

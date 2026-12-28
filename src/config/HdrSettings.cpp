@@ -1218,6 +1218,8 @@ namespace {
 {
     lighting.lightEffectsPercent = LightingSettings{}.lightEffectsPercent;
     lighting.neonRoundnessPercent = LightingSettings{}.neonRoundnessPercent;
+    lighting.neonHidesOverlaps = LightingSettings{}.neonHidesOverlaps;
+    lighting.neonSmoothsBends = LightingSettings{}.neonSmoothsBends;
     lighting.rimLightPercent = LightingSettings{}.rimLightPercent;
     lighting.fillLightPercent = LightingSettings{}.fillLightPercent;
     lighting.characterLightFades = LightingSettings{}.characterLightFades;

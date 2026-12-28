@@ -22,14 +22,18 @@ struct NeonTubeConstants
     float roundness{};
     std::array<float, 2> picture{};
     float widestTube{};
-    std::array<float, 3> unused{};
+    // 0 or 1.
+    std::uint32_t hidesOverlaps{};
+    std::uint32_t smoothsBends{};
+    float unused{};
 };
 static_assert(sizeof(NeonTubeConstants) == 32);
 
-// From here on the shaders in RuntimeProfile::neonTubeShaderHashes have a texture.
+// From here on the shaders in RuntimeProfile::neonTubeShaderHashes have a texture. The second of each kind has vertex
+// colors.
 inline constexpr std::size_t kTexturedNeonShader{2};
 
-// A picture of one whole number a pixel, drawn by one pass and read by the next.
+// A picture of one number a pixel, drawn by one pass and read by the next.
 struct NeonImage
 {
     Microsoft::WRL::ComPtr<ID3D11RenderTargetView> target;
@@ -57,18 +61,23 @@ struct NeonTubeResources
     ImageExtent size{};
     // The largest target of this frame's tubes.
     ImageExtent requested{};
-    // A size that was refused, which is not tried again.
-    ImageExtent refused{};
+    // Sizes that were refused, which are not tried again: of all images, then of `nearest` alone.
+    ImageExtent refused{}, refusedNearest{};
     std::uint32_t idleFrames{};
     // Each neon draw marks its pixels here with its own number, so one tube's edges are not another's.
     NeonImage mask;
     // How deep each pixel lies in its draw's shape, as NeonTubeDepth.ps.hlsl packs it.
     NeonImage depth;
-    // The last draw's number, 1 to 255. Both images are cleared before they start again.
+    // The draw's number plus how near its nearest part is, as NeonTubeConstants.hlsli packs it. It is there only while
+    // overlaps are hidden.
+    NeonImage nearest;
+    // The last draw's number, 1 to 255. All images are cleared before they start again.
     std::uint32_t draw{};
     Microsoft::WRL::ComPtr<ID3D11Buffer> constants;
     // The game's depth test without its writes, which would hide what the draw itself has yet to add.
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> depthTest;
+    // Replaces the mask and keeps the highest value of the other image.
+    Microsoft::WRL::ComPtr<ID3D11BlendState> marking;
     // Without a texture and with one.
     std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 2> maskPrograms;
     // Without a texture as below, then with one, which needs no vertex colors.

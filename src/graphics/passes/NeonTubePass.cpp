@@ -24,8 +24,9 @@ namespace fo4hdr {
 namespace {
 using Microsoft::WRL::ComPtr;
 
-// Where the depth program reads the mask, and the tube's program the depths.
+// Where the depth program reads the mask, and the tube's program the depths and then what is nearest.
 constexpr UINT kNeonShapeSlot{8};
+constexpr UINT kNeonNearestSlot{9};
 constexpr UINT kFrameConstantSlot{12};
 // The images hold draws 1 to 255, and 0 is no tube.
 constexpr std::uint32_t kLastDraw{255};
@@ -44,6 +45,15 @@ struct NeonTubeMesh
     // The picture's width in game units at its distance, or 0.
     float viewWidth{};
     float widestTube{};
+};
+
+// A draw to round, the picture it is drawn to in pixels, whether it lights each pixel only once, and the game's depth.
+struct NeonWork
+{
+    NeonTubeMesh mesh;
+    std::array<float, 2> picture{};
+    bool hidesOverlaps{};
+    ComPtr<ID3D11DepthStencilView> depth;
 };
 
 // The size of a single-sample target's first mip, or nothing.
@@ -121,18 +131,47 @@ struct NeonTubeMesh
     return mesh.viewWidth > 0.0F && mesh.widestTube * pictureWidth <= kFlatPixels * mesh.viewWidth;
 }
 
+// Whether a mesh with that shader may light each pixel only once. One with vertex colors keeps all its parts, because
+// one that fades to black can lie before a bright one, as on the Sentry Bot. No sign has them but Fiddler's Green, whose
+// parts do not overlap.
+[[nodiscard]] bool HidesOverlaps(std::size_t shader) noexcept
+{
+    const bool vertexColors = shader % kTexturedNeonShader == 1U;
+    return g_activeSettings.lighting.neonHidesOverlaps && !vertexColors;
+}
+
+// What to do with a draw, or nothing.
+[[nodiscard]] std::optional<NeonWork> PlanWork(
+    ID3D11DeviceContext* context, const DrawObservation& record, const NeonTubeMesh& mesh) noexcept
+{
+    if (!MayRound(context, record)) return std::nullopt;
+    NeonWork work{.mesh = mesh};
+    ComPtr<ID3D11RenderTargetView> target;
+    // Another mod's view for unordered writes may hold the slot of a second target.
+    ComPtr<ID3D11UnorderedAccessView> beside;
+    context->OMGetRenderTargetsAndUnorderedAccessViews(1, &target, &work.depth, 1, 1, &beside);
+    if (!ImagesFit(TargetSize(target.Get()))) return std::nullopt;
+    const auto picture = PictureSize(context);
+    if (!picture || StaysFlat(mesh, picture->front())) return std::nullopt;
+    work.picture = *picture;
+    work.hidesOverlaps = g_neonTubes.nearest.view && !beside && HidesOverlaps(mesh.shader);
+    return work;
+}
+
 // Gives the draw its number in the images.
-[[nodiscard]] bool PublishConstants(
-    ID3D11DeviceContext* context, const std::array<float, 2>& picture, float widestTube) noexcept
+[[nodiscard]] bool PublishConstants(ID3D11DeviceContext* context, const NeonWork& work) noexcept
 {
     auto& tubes = g_neonTubes;
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context->Map(tubes.constants.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) return false;
     tubes.draw = tubes.draw % kLastDraw + 1U;
+    const auto& lighting = g_activeSettings.lighting;
     const NeonTubeConstants values{.draw = tubes.draw,
-        .roundness = static_cast<float>(g_activeSettings.lighting.neonRoundnessPercent / 100.0),
-        .picture = picture,
-        .widestTube = widestTube};
+        .roundness = static_cast<float>(lighting.neonRoundnessPercent / 100.0),
+        .picture = work.picture,
+        .widestTube = work.mesh.widestTube,
+        .hidesOverlaps = work.hidesOverlaps ? 1U : 0U,
+        .smoothsBends = lighting.neonSmoothsBends ? 1U : 0U};
     std::memcpy(mapped.pData, &values, sizeof(values));
     context->Unmap(tubes.constants.Get(), 0);
     return true;
@@ -183,23 +222,26 @@ private:
 };
 
 // Repeats the draw twice into images of our own: its pixels, then how deep each lies in their shape.
-void DrawShape(ID3D11DeviceContext* context, ID3D11DepthStencilView* depth, std::size_t shader,
-    const DrawInvocation& draw) noexcept
+void DrawShape(ID3D11DeviceContext* context, const NeonWork& work, const DrawInvocation& draw) noexcept
 {
     const auto& tubes = g_neonTubes;
+    const auto shader = work.mesh.shader;
+    auto* const depth = work.depth.Get();
     const bool textured = shader >= kTexturedNeonShader;
     constexpr std::array<FLOAT, 4> kNoTube{};
     if (tubes.draw == 1U)
-        for (const auto* image : {&tubes.mask, &tubes.depth})
-            context->ClearRenderTargetView(image->target.Get(), kNoTube.data());
+        for (const auto* image : {&tubes.mask, &tubes.depth, &tubes.nearest})
+            if (image->target) context->ClearRenderTargetView(image->target.Get(), kNoTube.data());
     const ScopedOutputs outputs(context);
-    context->OMSetBlendState(nullptr, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
+    context->OMSetBlendState(tubes.marking.Get(), nullptr, D3D11_DEFAULT_SAMPLE_MASK);
     context->OMSetDepthStencilState(tubes.depthTest.Get(), 0);
-    outputs.Set({tubes.mask.target.GetAddressOf(), 1}, depth);
+    const std::array marks{tubes.mask.target.Get(), tubes.nearest.target.Get()};
+    outputs.Set(std::span{marks}.first(work.hidesOverlaps ? 2U : 1U), depth);
     BindOriginalPixelShader(context, tubes.maskPrograms[textured].Get());
     draw();
     // The mask can be read once it is no target any more.
     outputs.Set({tubes.depth.target.GetAddressOf(), 1}, depth);
+    context->OMSetBlendState(nullptr, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
     context->PSSetShaderResources(kNeonShapeSlot, 1, tubes.mask.view.GetAddressOf());
     BindOriginalPixelShader(context, tubes.depthPrograms[std::min(shader, kTexturedNeonShader)].Get());
     draw();
@@ -212,17 +254,13 @@ public:
     ScopedNeonTubeDraw(ID3D11DeviceContext* context, const DrawObservation& record, const DrawInvocation& draw,
         const NeonTubeMesh& mesh) noexcept
     {
-        if (!MayRound(context, record)) return;
-        ComPtr<ID3D11RenderTargetView> target;
-        ComPtr<ID3D11DepthStencilView> depth;
-        context->OMGetRenderTargets(1, &target, &depth);
-        if (!ImagesFit(TargetSize(target.Get()))) return;
-        const auto picture = PictureSize(context);
-        if (!picture || StaysFlat(mesh, picture->front())) return;
+        const auto work = PlanWork(context, record, mesh);
+        if (!work) return;
         const ScopedPresentationContext presentation(context, PresentationScope::midFrame);
-        if (!presentation.Ready() || !Borrow(context, record, *picture, mesh.widestTube)) return;
-        DrawShape(context, depth.Get(), mesh.shader, draw);
+        if (!presentation.Ready() || !Borrow(context, record, *work)) return;
+        DrawShape(context, *work, draw);
         context->PSSetShaderResources(kNeonShapeSlot, 1, g_neonTubes.depth.view.GetAddressOf());
+        context->PSSetShaderResources(kNeonNearestSlot, 1, g_neonTubes.nearest.view.GetAddressOf());
         BindOriginalPixelShader(context, g_neonTubes.programs[mesh.shader].Get());
     }
 
@@ -230,6 +268,7 @@ public:
     {
         if (context_ == nullptr) return;
         BindOriginalPixelShader(context_, game_.Get());
+        context_->PSSetShaderResources(kNeonNearestSlot, 1, gameView_.GetAddressOf());
         PixelFrameConstants().Set(frame_.GetAddressOf(), &firstConstant_, &constantCount_);
     }
 
@@ -242,8 +281,8 @@ private:
         return {g_rendererDevice.activeContext1.Get(), ConstantBufferStage::pixel, kFrameConstantSlot};
     }
 
-    [[nodiscard]] bool Borrow(ID3D11DeviceContext* context, const DrawObservation& record,
-        const std::array<float, 2>& picture, float widestTube) noexcept
+    [[nodiscard]] bool Borrow(
+        ID3D11DeviceContext* context, const DrawObservation& record, const NeonWork& work) noexcept
     {
         auto* const context1 = g_rendererDevice.activeContext1.Get();
         // The game binds the frame's constants for its vertex shader; its own pixel shader needs none.
@@ -251,7 +290,7 @@ private:
         UINT first{}, count{};
         const ConstantBufferRangeSlot vertex(context1, ConstantBufferStage::vertex, kFrameConstantSlot);
         vertex.Get(&frame, &first, &count);
-        if (!frame || !PublishConstants(context, picture, widestTube)) return false;
+        if (!frame || !PublishConstants(context, work)) return false;
         if (!bindings_.Bind(context, context1,
                 {.constantBufferSlot = kProductionOperatorConstantSlot,
                 .constantBuffer = g_neonTubes.constants.Get(),
@@ -260,6 +299,7 @@ private:
             return false;
         PixelFrameConstants().Get(&frame_, &firstConstant_, &constantCount_);
         PixelFrameConstants().Set(frame.GetAddressOf(), &first, &count);
+        context->PSGetShaderResources(kNeonNearestSlot, 1, &gameView_);
         game_ = record.expectedBoundShader;
         context_ = context;
         return true;
@@ -268,6 +308,7 @@ private:
     // Set while the game's shader and constants are away.
     ID3D11DeviceContext* context_{};
     ComPtr<ID3D11PixelShader> game_;
+    ComPtr<ID3D11ShaderResourceView> gameView_;
     ComPtr<ID3D11Buffer> frame_;
     UINT firstConstant_{}, constantCount_{};
     ScopedD3D11PixelBindings bindings_;

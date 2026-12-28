@@ -297,13 +297,13 @@ void CheckEveryFade()
             before = now;
         }
     }
-    FO4HDR_CHECK(fixed == 13);
+    FO4HDR_CHECK(fixed == 15);
 }
 
 // Every setting a scene can hold has a value of its own: writing one changes no other.
 void CheckSceneSettingsAreApart()
 {
-    FO4HDR_CHECK(SceneSettingCount() == 114);
+    FO4HDR_CHECK(SceneSettingCount() == 116);
     for (std::size_t setting = 0; setting < SceneSettingCount(); ++setting)
     {
         HdrSettings changed{};

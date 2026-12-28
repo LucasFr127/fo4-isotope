@@ -27,6 +27,10 @@ struct LightingSettings
     double lightEffectsPercent{100.0};
     // How far neon tubes are shaded like lit glass, bright along the middle, instead of in one flat color.
     double neonRoundnessPercent{};
+    // With it, whether each spot of a sign is lit only once, where the game adds up all its layers, and whether the
+    // bends of tubes, which are corners in the meshes, run in a curve.
+    bool neonHidesOverlaps{true};
+    bool neonSmoothsBends{true};
     // The game's light on actors: on their edges from behind, and on their front from the camera's side. The
     // game leaves the second at 0, and 100% is as strong a number as it gives the first.
     double rimLightPercent{100.0};
