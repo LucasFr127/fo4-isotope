@@ -32,7 +32,7 @@ struct LocalToneMappingBracketConstants {
 
 // What the tone map's exposure comes from: the game's adapted luminance, the ImageSpace's
 // Middle Gray and Auto Exposure Min and Max, Isotope's Exposure EV multiplier, its Dark
-// Places and Bright Places as fractions of the game's own, and the light in view where the
+// Places and Bright Places as fractions of the game's own, and the light in view where
 // Steady Exposure has read it.
 struct LocalToneMappingGameExposure {
     double measured = 0.25;

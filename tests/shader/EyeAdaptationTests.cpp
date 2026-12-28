@@ -15,7 +15,7 @@
 namespace fo4hdr::tests::gpu {
 namespace {
 
-// With the settings at their defaults, the game's own step.
+// At a Speed of 100%, the game's own step.
 void CheckGame(EyeAdaptationFixture& fixture)
 {
     fixture.EndPresent(1.0);

@@ -33,6 +33,7 @@ constexpr UINT kGroup = 8;
 constexpr UINT kSceneAverageSlot = 4;
 // Seconds over which the reach follows its measurements, as auto-exposure adapts: a flash
 // of a frame or two barely moves it, and a lasting change settles in about half a second.
+// The held stops go in step with the exposure instead.
 constexpr double kReachSeconds = 0.25;
 
 constexpr StatusMessage kActiveStatus{"Active."};

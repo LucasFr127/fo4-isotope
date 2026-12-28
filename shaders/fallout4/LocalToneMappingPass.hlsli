@@ -85,10 +85,11 @@ float Fo4HdrLocalToneMappingGameExposure(float measured)
 }
 
 // The scene level the stage leaves as it is: the key, which is where an exposure
-// puts the luminance measured and the ImageSpace's Middle Gray while the exposure is inside
-// its bounds, kept between 0.18 and that Middle Gray, then moved by Middle Gray. So a frame
-// the game keys brighter or darker than 0.18 keeps its key, and one a bound holds past 0.18
-// is judged as at 0.18. A Middle Gray or key that is not a positive finite number gives 0.18.
+// puts the luminance measured, kept between 0.18 and the ImageSpace's Middle Gray, then moved
+// by Middle Gray. The game's own exposure puts it at that Middle Gray while inside its bounds.
+// So a frame the game keys brighter or darker than 0.18 keeps its key, and one a bound holds
+// past 0.18 is judged as at 0.18. A Middle Gray or key that is not a positive finite number
+// gives 0.18.
 float Fo4HdrLocalToneMappingGreyForKey(float key)
 {
     const float middleGray = Fo4HdrExposureBounds.z;
