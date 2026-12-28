@@ -288,7 +288,7 @@ struct DisplayGenerationObservation
 void RetireLostDeviceGeneration() noexcept
 {
     ForgetHeldSceneCopy();
-    if (auto* record = FindDrawObservation(g_rendererDevice.activeContext)) record->nativePixelShader.Reset();
+    ReleaseObservedShaders(g_rendererDevice.activeContext);
     g_presentation.applicationFacadeChain = nullptr;
     g_sdrModeActive.store(false, std::memory_order_release);
     g_hostedHdrActive.store(false, std::memory_order_release);

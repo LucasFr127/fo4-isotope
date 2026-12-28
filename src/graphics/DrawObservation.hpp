@@ -38,6 +38,8 @@ struct DrawObservation
 };
 using RenderTargetSetter = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*, ID3D11DepthStencilView*);
 DrawObservation* FindDrawObservation(ID3D11DeviceContext*) noexcept;
+// Lets go of the shaders held for a context whose device goes.
+void ReleaseObservedShaders(ID3D11DeviceContext*) noexcept;
 RenderTargetSetter OriginalRenderTargetSetter(ID3D11DeviceContext*) noexcept;
 bool HasOriginalPixelShaderSetter(ID3D11DeviceContext*) noexcept;
 void BindOriginalPixelShader(ID3D11DeviceContext*, ID3D11PixelShader*) noexcept;

@@ -991,7 +991,7 @@ void CheckDisabledReplacements(Device& device)
     ResetSceneTracking();
     FO4HDR_WARP_CHECK(fixture.record->nativePixelShader.Get() == fixture.hudShader.Get());
     RetireLostDeviceGeneration();
-    FO4HDR_WARP_CHECK(!fixture.record->nativePixelShader);
+    FO4HDR_WARP_CHECK(!fixture.record->nativePixelShader && !fixture.record->lastReplaced.replacement);
     FO4HDR_WARP_CHECK(FindContext(device.context.Get()) == fixture.record);
 }
 

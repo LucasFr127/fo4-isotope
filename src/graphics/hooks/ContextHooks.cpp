@@ -113,6 +113,19 @@ bool OwnedWorkSafe(ID3D11DeviceContext* context, const DrawObservation& record) 
     return !predicate;
 }
 
+namespace {
+void ReleaseShaders(ContextRecord& record) noexcept
+{
+    record.nativePixelShader.Reset();
+    record.lastReplaced = {};
+}
+} // namespace
+
+void ReleaseObservedShaders(ID3D11DeviceContext* context) noexcept
+{
+    if (auto* record = FindContext(context)) ReleaseShaders(*record);
+}
+
 ULONG STDMETHODCALLTYPE HookContextRelease(
     ID3D11DeviceContext* context) noexcept
 {
@@ -125,7 +138,7 @@ ULONG STDMETHODCALLTYPE HookContextRelease(
         const auto remaining = InvokeCapturedNext(record->nextRelease, context);
         if (remaining == 0)
         {
-            record->nativePixelShader.Reset();
+            ReleaseShaders(*record);
             RetireFrameTrace();
             (void)record->identity.Retire(context, generation);
             if (g_pipboyWatchedContext.load(std::memory_order_acquire) == generation)
@@ -297,10 +310,21 @@ bool OutOfPlace(ID3D11DeviceContext* context, RenoDxShaderPass pass)
         g_evidence.resourceGeneration.load(std::memory_order_acquire), g_frame));
 }
 
-void SelectPixelShader(ID3D11DeviceContext* context, ID3D11PixelShader* shader,
+// Another mod that saves the bound shader and puts it back hands in our replacement. The pass goes on from the shader
+// it replaced, or it would draw black without our constants. What that shader was known as has to be kept, because a
+// mod's is known by its first bind alone.
+// shortcut: the last replacement only, until a mod binds another of the game's passes in between.
+[[nodiscard]] BoundShaderIdentity TakeBoundShader(const ContextRecord& record, ID3D11PixelShader*& shader) noexcept
+{
+    const auto& last = record.lastReplaced;
+    if (shader == nullptr || shader != last.replacement.Get()) return IdentifyBoundShader(shader);
+    shader = last.original.Get();
+    return last.identity;
+}
+
+void SelectPixelShader(ID3D11DeviceContext* context, const BoundShaderIdentity& identity,
     DrawObservation& record, ID3D11PixelShader*& selectedShader)
 {
-    const auto identity = IdentifyBoundShader(shader);
     const auto* descriptor = identity.descriptor;
     if (!descriptor || OutOfPlace(context, descriptor->pass))
     {
@@ -345,7 +369,13 @@ void STDMETHODCALLTYPE HookPsSetShader(
         record->currentRequirement = PipelinePassRequirement::untracked;
         record->averagesScene = false;
         record->neonShader = nullptr;
-        if (classCount == 0) SelectPixelShader(context, shader, *record, selectedShader);
+        if (classCount == 0)
+        {
+            const auto identity = TakeBoundShader(*record, shader);
+            selectedShader = shader;
+            SelectPixelShader(context, identity, *record, selectedShader);
+            if (selectedShader != shader) record->lastReplaced = {selectedShader, shader, identity};
+        }
         record->currentReplacementActive = selectedShader != shader;
         record->expectedBoundShader = selectedShader;
         record->nativePixelShader = record->currentReplacementActive ? shader : nullptr;

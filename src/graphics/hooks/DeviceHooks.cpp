@@ -846,7 +846,7 @@ private:
     {
         if (g_rendererDevice.activeDevice == nullptr || !HasCreatedObject(request_.device)) return;
         if (g_rendererDevice.activeDevice == *request_.device) return;
-        if (auto* record = FindDrawObservation(g_rendererDevice.activeContext)) record->nativePixelShader.Reset();
+        ReleaseObservedShaders(g_rendererDevice.activeContext);
         g_presentation.applicationFacadeChain = nullptr;
         ResetResources();
         ResetShaderRegistry();

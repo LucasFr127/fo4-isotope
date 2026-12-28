@@ -75,6 +75,16 @@ void BindInScope(Device& device, Scope scope, ID3D11PixelShader* shader)
     ExitNativeImageSpacePass(previous);
 }
 
+// Another mod saves the bound shader, draws with one of its own and puts the saved one back, which can be ours.
+void DrawInBetween(Device& device, ID3D11PixelShader* own)
+{
+    ComPtr<ID3D11PixelShader> saved;
+    device.context->PSGetShader(&saved, nullptr, nullptr);
+    device.context->PSSetShader(own, nullptr, 0);
+    device.context->Draw(3, 0);
+    device.context->PSSetShader(saved.Get(), nullptr, 0);
+}
+
 // Production replacements are eligible here, as in the presentation-context suite.
 struct EnginePassScopeFixture : SharedPresentationContextFixture
 {
@@ -157,6 +167,27 @@ struct EnginePassScopeFixture : SharedPresentationContextFixture
         device.context->PSSetShader(foreign, nullptr, 0);
         CheckUnknown();
         ExitNativeImageSpacePass(stock);
+    }
+
+    // The pass that was bound before goes on, whether its shader is the game's or a mod's in the game's place.
+    void CheckInBetween()
+    {
+        const StockPassSet set(device, kUpdatedSet);
+        const auto own = CreatePixelShader(*device.device.Get(), generated::test::kSharedUiTemporalPs);
+        const auto goesOn = [&](const ComPtr<ID3D11PixelShader>& shader, Pass pass, bool foreign) {
+            FO4HDR_WARP_CHECK(record->currentReplacementActive && record->nativePixelShader == shader);
+            DrawInBetween(device, own.Get());
+            FO4HDR_WARP_CHECK(record->currentReplacementActive && record->nativePixelShader == shader);
+            FO4HDR_WARP_CHECK(record->currentPassKnown && record->currentPass == pass);
+            FO4HDR_WARP_CHECK(record->currentPassForeign == foreign);
+        };
+        device.context->PSSetShader(set.stock.back().Get(), nullptr, 0);
+        goesOn(set.stock.back(), Pass::lut, false);
+        BindInScope(device, Scope::toneMapCinematic, set.foreign.Get());
+        goesOn(set.foreign, Pass::toneMapNewA, true);
+        device.context->PSSetShader(own.Get(), nullptr, 0);
+        DrawInBetween(device, set.foreign.Get());
+        CheckUnknown();
     }
 
     void CheckVariants()
@@ -326,6 +357,32 @@ struct EnginePassScopeFixture : SharedPresentationContextFixture
     }
 };
 
+// The same in SDR, where the draw would be black without our constants. What the settings change in between counts.
+void CheckSdrInBetween(Device& device)
+{
+    SharedPresentationContextFixture fixture(device);
+    fixture.BindHud();
+    g_activeSettings = VanillaSdrSettings();
+    g_activeSettings.exposureEv = 0.5;
+    g_sdrModeActive = true;
+    FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
+    const StockPassSet set(device, {Pass::toneMapA, Pass::toneMapB, Pass::lut});
+    device.context->PSSetShader(set.stock.front().Get(), nullptr, 0);
+    DrawInBetween(device, set.foreign.Get());
+    {
+        NativeReplacementDrawProbe probe(*fixture.record, g_replacements.toneMapASdr.Get(),
+            g_replacements.operatorConstants.Get());
+        device.context->Draw(3, 0);
+        FO4HDR_WARP_CHECK(probe.calls == 1);
+    }
+    g_activeSettings.exposureEv = 0.0;
+    DrawInBetween(device, set.foreign.Get());
+    ComPtr<ID3D11PixelShader> bound;
+    device.context->PSGetShader(&bound, nullptr, nullptr);
+    FO4HDR_WARP_CHECK(bound == set.stock.front() && !fixture.record->currentReplacementActive);
+    g_sdrModeActive = false;
+}
+
 // SDR mode substitutes a scope-identified LUT exactly like the stock one, also when it only dithers
 // what another pass changed. A foreign temporal AA gives way to film grain alone.
 void CheckSdrReplacement(Device& device)
@@ -392,6 +449,7 @@ void VerifyEnginePassScopes(Device& device)
     {
         EnginePassScopeFixture fixture(native);
         fixture.CheckScopes();
+        fixture.CheckInBetween();
         fixture.CheckVariants();
         fixture.CheckClassInstances();
     }
@@ -407,6 +465,7 @@ void VerifyEnginePassScopes(Device& device)
         fixture.CheckEffectSceneAdvance();
     }
     CheckSdrReplacement(native);
+    CheckSdrInBetween(native);
 }
 
 }  // namespace fo4hdr::tests::gpu

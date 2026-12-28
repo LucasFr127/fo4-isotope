@@ -476,6 +476,15 @@ void SetSceneLightStatus(bool found) noexcept
         g_sceneLightStatus = found ? StatusMessage{} : kSceneLightMissingStatus;
 }
 
+// Another mod can draw a picture of its own with a tone map's shader, without the game's mask of materials. What runs
+// once a frame is not for that one.
+[[nodiscard]] bool DrawsGamePicture(ID3D11DeviceContext* context) noexcept
+{
+    ComPtr<ID3D11ShaderResourceView> mask;
+    context->PSGetShaderResources(3, 1, &mask);
+    return mask != nullptr;
+}
+
 // Whether the frame's surfaces and the light measured on them are ready for this draw.
 [[nodiscard]] bool PrepareSceneLight(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
 {
@@ -483,7 +492,8 @@ void SetSceneLightStatus(bool found) noexcept
     if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return false;
     if (SurfaceControls(g_activeSettings) == 0U) return false;
     // A frame's later tone maps go without the light, which says nothing about the first.
-    if (g_sceneLight.measure == nullptr || SceneLightTaken()) return false;
+    const std::array waits{g_sceneLight.measure != nullptr, !SceneLightTaken(), DrawsGamePicture(context)};
+    if (!AllOf(waits)) return false;
     LocalToneMappingExtent region{};
     const bool found = g_sceneLight.surfaces.Complete() && DrawRegion(context, record, region);
     SetSceneLightStatus(found);
@@ -495,7 +505,8 @@ void SetSceneLightStatus(bool found) noexcept
 [[nodiscard]] bool SoftGlowSafe(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
 {
     if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return false;
-    return OnByDayOrNight(g_activeSettings, SoftGlowActive) && OwnedWorkSafe(context, record);
+    return OnByDayOrNight(g_activeSettings, SoftGlowActive) && DrawsGamePicture(context) &&
+        OwnedWorkSafe(context, record);
 }
 
 // The game's bloom and constants for a tone map, as Soft Glow reads them.

@@ -176,6 +176,8 @@ struct GlowFixture : SharedPresentationContextFixture
         context.PSSetConstantBuffers(2, 1, constants.GetAddressOf());
         slot_ = newLayout ? 1U : 0U;
         context.PSSetShaderResources(slot_, 1, bloom.srv.GetAddressOf());
+        // In place of the game's mask of materials, which no picture but the game's has.
+        context.PSSetShaderResources(3, 1, bloom.srv.GetAddressOf());
         FO4HDR_WARP_CHECK(record->currentReplacementActive);
         next_ = record->nextDraw;
         active_ = this;

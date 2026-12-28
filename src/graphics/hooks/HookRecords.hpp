@@ -3,6 +3,7 @@
 #pragma once
 
 #include "../DrawObservation.hpp"
+#include "../ShaderRegistry.hpp"
 #include "FO4Isotope/hooks/HookOwnership.hpp"
 
 #include <d3d11.h>
@@ -132,8 +133,18 @@ struct DeviceRecord
     ShadowVtable shadow{};
 };
 
+// A shader of ours with the one it took the place of and what that was known as.
+struct ReplacedShader
+{
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> replacement;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> original;
+    BoundShaderIdentity identity;
+};
+
 struct ContextRecord : DrawObservation
 {
+    // The last one bound, held so that no other shader can get its address.
+    ReplacedShader lastReplaced;
     ObjectGenerationIdentity identity{};
     void** originalVtable{};
     ContextRelease nextRelease{};

@@ -125,7 +125,8 @@ struct GameSurfaces
 }
 
 // A tone map after the frame's composites reads the light they drew with and the textures they read,
-// once a frame, beside both other stages and in SDR, and every borrowed slot returns.
+// once a frame, beside both other stages and in SDR, and every borrowed slot returns. Another mod that draws a
+// picture of its own with that shader first, without the game's mask of materials, takes nothing from it.
 void CheckSurfacedDraws(LocalToneMappingDrawFixture& fixture, DXGI_FORMAT light, bool stages)
 {
     auto& context = *fixture.device.context.Get();
@@ -134,6 +135,10 @@ void CheckSurfacedDraws(LocalToneMappingDrawFixture& fixture, DXGI_FORMAT light,
     game.Light(context, 0.75F);
     game.Composite(context);
     fixture.BindToneMap();
+    ID3D11ShaderResourceView* noMask{};
+    context.PSSetShaderResources(3, 1, &noMask);
+    FO4HDR_WARP_CHECK(fixture.DrawUnbound());
+    context.PSSetShaderResources(3, 1, fixture.tag.srv.GetAddressOf());
     fixture.BindSentinels();
     const auto references = References(game.depth.Get());
     FO4HDR_WARP_CHECK(fixture.DrawSurfaced(stages));
@@ -257,7 +262,7 @@ struct StageResults
 };
 
 // A frame with composites, then the tone map, in which the stages of these settings all reach the draw and
-// the game finds its state as it left it.
+// the game finds its state as it left it. Right before, another mod draws with the same shader and bloom.
 [[nodiscard]] StageResults RunEveryStage(Device& device, const HdrSettings& settings)
 {
     LocalToneMappingDrawFixture fixture(device);
@@ -281,6 +286,10 @@ struct StageResults
         fixture.BindToneMap();
         fixture.BindSentinels();
         context.PSSetShaderResources(0, 1, bloom.srv.GetAddressOf());
+        ID3D11ShaderResourceView* noMask{};
+        context.PSSetShaderResources(3, 1, &noMask);
+        context.Draw(3, 0);
+        context.PSSetShaderResources(3, 1, fixture.tag.srv.GetAddressOf());
         LocalToneMappingDrawProbe probe(*fixture.record);
         context.Draw(3, 0);
         fixture.CheckSentinels();
