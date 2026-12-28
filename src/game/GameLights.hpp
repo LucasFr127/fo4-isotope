@@ -33,7 +33,11 @@ void DrawSceneBehindMenus() noexcept;
 namespace detail {
 
 // Technique bits of the game's effect shader.
+inline constexpr std::uint32_t kTexturedEffect{0x4};
 inline constexpr std::uint32_t kAdditiveEffect{0x20};
+// Fire, frost and the like over a lit mesh, such as a creature. That draw keeps the mesh's own material, which holds
+// other things where an effect's has its color and the path of its texture.
+inline constexpr std::uint32_t kOverlayEffect{0x200};
 inline constexpr std::uint32_t kLitEffect{0x400};
 inline constexpr std::uint32_t kSoftEffect{0x1000};
 inline constexpr std::uint32_t kPaletteEffect{0x2000};
@@ -43,14 +47,14 @@ inline constexpr std::uint32_t kReflectingEffect{0x80000};
 // beams take the scene's light, and glass reflects.
 [[nodiscard]] constexpr bool GivesLight(std::uint32_t technique) noexcept
 {
-    return (technique & (kAdditiveEffect | kLitEffect | kReflectingEffect)) == kAdditiveEffect;
+    return (technique & (kAdditiveEffect | kOverlayEffect | kLitEffect | kReflectingEffect)) == kAdditiveEffect;
 }
 
 // Whether an effect is lit by the scene and fades out where it cuts into something, as mist is. So are smoke and dust,
 // which only their textures tell from it.
 [[nodiscard]] constexpr bool MayBeMist(std::uint32_t technique) noexcept
 {
-    return (technique & (kLitEffect | kSoftEffect | kReflectingEffect)) == (kLitEffect | kSoftEffect);
+    return (technique & (kOverlayEffect | kLitEffect | kSoftEffect | kReflectingEffect)) == (kLitEffect | kSoftEffect);
 }
 
 inline constexpr auto kSmallLetter = [](char letter) {
@@ -61,6 +65,20 @@ inline constexpr auto kSmallLetter = [](char letter) {
 {
     constexpr std::string_view name{"mist"};
     return !std::ranges::search(texture, name, {}, kSmallLetter).empty();
+}
+
+// Where the name stands that may tell an effect as neon.
+enum class NeonName : std::uint8_t
+{
+    none,
+    texture,
+    mesh
+};
+
+[[nodiscard]] constexpr NeonName NeonNameOf(std::uint32_t technique) noexcept
+{
+    if (!GivesLight(technique)) return NeonName::none;
+    return (technique & kTexturedEffect) != 0 ? NeonName::texture : NeonName::mesh;
 }
 
 struct NamedNeon

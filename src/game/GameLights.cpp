@@ -69,10 +69,12 @@ std::atomic<SetupEffectGeometry> g_nextEffectGeometry{};
     return g_state->GetSceneGraph() == RE::BSShaderManager::eSceneGraphEnum::kWorld;
 }
 
+// 0, which is no effect, until the material's hook has proven where the game keeps it.
 [[nodiscard]] std::uint32_t Technique(const RE::BSEffectShader* shader) noexcept
 {
     std::uint32_t technique{};
-    std::memcpy(&technique, reinterpret_cast<const std::byte*>(shader) + g_techniqueOffset, sizeof(technique));
+    if (g_techniqueOffset != 0)
+        std::memcpy(&technique, reinterpret_cast<const std::byte*>(shader) + g_techniqueOffset, sizeof(technique));
     return technique;
 }
 
@@ -108,9 +110,11 @@ void SetupMaterialHook(RE::BSEffectShader* shader, const RE::BSShaderMaterial* m
 {
     const auto next = g_next.load(std::memory_order_acquire);
     if (!next || next == &SetupMaterialHook) return;
+    const auto technique = Technique(shader);
+    if ((technique & fo4hdr::game::detail::kOverlayEffect) != 0) return next(shader, material);
     const auto& effect = static_cast<const Material&>(*material);
     const EffectLook own{effect.baseColorScale, effect.baseColor.a};
-    const auto look = ChangeEffect(own, Technique(shader), effect);
+    const auto look = ChangeEffect(own, technique, effect);
     if (look == own || !DrawsWorld()) return next(shader, material);
 
     // Other threads may be reading the material, so the game gets a changed copy. It keeps no pointer to it.
@@ -157,14 +161,15 @@ void SetupGeometryHook(RE::BSDFLightShader* shader, RE::BSRenderPass* pass) noex
         matrix, {bound.center.x - eye.x, bound.center.y - eye.y, bound.center.z - eye.z}, bound.fRadius);
 }
 
-// The path of the effect's texture, or the name of its mesh where it has none.
-[[nodiscard]] std::string_view EffectName(const RE::BSRenderPass& pass) noexcept
+// The path of the effect's texture, the name of its mesh, or nothing where neither can tell it as neon.
+[[nodiscard]] std::string_view EffectName(const RE::BSRenderPass& pass, std::uint32_t technique) noexcept
 {
+    using fo4hdr::game::detail::NeonName;
+    const auto place = fo4hdr::game::detail::NeonNameOf(technique);
+    if (place == NeonName::mesh && DrawsOneMesh(pass)) return pass.geometry->name;
     const auto* const material = pass.shaderProperty ? pass.shaderProperty->material : nullptr;
-    if (!material) return {};
-    const std::string_view texture = static_cast<const Material*>(material)->sourceTexturePath;
-    if (!texture.empty()) return texture;
-    return DrawsOneMesh(pass) ? std::string_view{pass.geometry->name} : std::string_view{};
+    if (place != NeonName::texture || !material) return {};
+    return static_cast<const Material*>(material)->sourceTexturePath;
 }
 
 // The game calls this right before it draws the geometry.
@@ -173,7 +178,8 @@ void SetupEffectGeometryHook(RE::BSEffectShader* shader, RE::BSRenderPass* pass)
     const auto next = g_nextEffectGeometry.load(std::memory_order_acquire);
     if (!next || next == &SetupEffectGeometryHook) return;
     if (fo4hdr::ReadGameLightGains().neonTubes)
-        fo4hdr::SetEffectDraw({ViewWidthAt(*pass), fo4hdr::game::detail::NamedTubeWidth(EffectName(*pass))});
+        fo4hdr::SetEffectDraw(
+            {ViewWidthAt(*pass), fo4hdr::game::detail::NamedTubeWidth(EffectName(*pass, Technique(shader)))});
     next(shader, pass);
 }
 

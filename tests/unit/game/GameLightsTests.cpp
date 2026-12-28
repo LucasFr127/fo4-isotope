@@ -27,6 +27,8 @@ constexpr std::uint32_t kTextured{0x2};  // Any bit the rule does not read.
 void CheckWhatGivesLight()
 {
     FO4HDR_CHECK(GivesLight(kAdditiveEffect) && GivesLight(kAdditiveEffect | kPaletteEffect | kTextured));
+    // Fire over a creature is additive, too, but its material is the creature's.
+    FO4HDR_CHECK(!GivesLight(kAdditiveEffect | kTexturedEffect | kOverlayEffect));
     // Smoke, a lit fog beam, glass and no effect at all.
     for (const auto technique : {kTextured, kAdditiveEffect | kLitEffect, kAdditiveEffect | kReflectingEffect, 0U})
         FO4HDR_CHECK(!GivesLight(technique));
@@ -165,7 +167,8 @@ void CheckMist()
 {
     constexpr auto mist = kLitEffect | kSoftEffect | kTextured;
     FO4HDR_CHECK(MayBeMist(mist) && MayBeMist(mist | kPaletteEffect) && MayBeMist(mist | kAdditiveEffect));
-    for (const auto technique : {kLitEffect, kSoftEffect, kAdditiveEffect | kSoftEffect, mist | kReflectingEffect, 0U})
+    for (const auto technique : {kLitEffect, kSoftEffect, kAdditiveEffect | kSoftEffect, mist | kReflectingEffect,
+             mist | kOverlayEffect, 0U})
         FO4HDR_CHECK(!MayBeMist(technique));
     for (const auto* texture : {"textures\\effects\\MistRolling01_d.dds", "mist", "Data/Textures/FXgroundMIST.dds"})
         FO4HDR_CHECK(NamesMist(texture));
@@ -186,6 +189,20 @@ void CheckNamedNeon()
     for (const auto* name : {"", "textures\\effects\\GlowSoft01.dds", "WES_Jukebox:3", "NeonLetterKit01_n.dds",
              "kit01_d.dds", "neonletterkit01_d.dds.bak"})
         FO4HDR_CHECK(NamedTubeWidth(name) == 0.0F);
+}
+
+// The numbers are the game's own: 0x24 and 0x25 draw the signs with a texture, 0x21 the jukebox.
+void CheckWhereNeonIsNamed()
+{
+    constexpr std::uint32_t skinned{0x2}, merged{0x20000000};
+    for (const std::uint32_t technique : {0x24U, 0x25U, 0x24U | skinned, 0x25U | merged})
+        FO4HDR_CHECK(NeonNameOf(technique) == NeonName::texture);
+    for (const std::uint32_t technique : {0x20U, 0x21U, 0x21U | merged})
+        FO4HDR_CHECK(NeonNameOf(technique) == NeonName::mesh);
+    // Effects over a creature or an object, then smoke, a lit effect, glass and none.
+    for (const std::uint32_t technique :
+        {0x204U, 0x224U, 0x225U, 0x226U, 0x624U, 0x20000224U, 0x4U, 0x424U, 0x80024U, 0U})
+        FO4HDR_CHECK(NeonNameOf(technique) == NeonName::none);
 }
 
 // Only the strength of the game's description changes, and only in the copy.
@@ -251,6 +268,7 @@ void RunGameLightsTests()
     CheckSceneFreeze();
     CheckMist();
     CheckNamedNeon();
+    CheckWhereNeonIsNamed();
     CheckGodRays();
     CheckDistanceBlurMode();
     CheckNearestViewWidth();
