@@ -136,8 +136,8 @@ void FollowShadowReach(uint firstRow, float midGrey)
     const float exposure =
         Fo4HdrLocalToneMappingGameExposure(Fo4HdrLocalToneMappingMeasured(Fo4HdrMeasuredExposure));
     const FrameMeasure frame = MeasureFrame(midGrey);
-    // The light of this view, which the exposure heads for: what the game's meter reads of it, or what
-    // Steady Exposure has read.
+    // The light that the exposure heads for: what the game's meter reads of this view, or what Steady
+    // Exposure makes of that.
     const float4 level = Fo4HdrMeasuredExposure.Load(int3(0, 0, 0));
     const float metered = level.w == Fo4HdrSteadyLevel ? level.y : frame.mean /
         max(exposure * Fo4HdrLocalToneMappingSceneExposure, Fo4HdrLocalToneMappingLogFloor);

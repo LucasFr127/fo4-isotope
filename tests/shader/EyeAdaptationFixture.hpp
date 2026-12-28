@@ -213,6 +213,83 @@ struct Room
         }
         return high;
     }
+    // The light that Steady Exposure's level needs at least: that, or one stop less than the game's reading.
+    [[nodiscard]] double Least() const { return std::max(Steady(), (Plain() + 0.001) / 2.0 - 0.001); }
+};
+
+// Longer than any change of light takes, in seconds.
+inline constexpr double kLongTime{1.0e6};
+
+// One frame of the game with a room in view: the share of the way that its step goes, 0 in a pause, and the time since
+// the frame before.
+struct Sight
+{
+    Room room;
+    float share{kShare};
+    double seconds{kLongTime};
+};
+
+// Steady Exposure's level from where the game's had settled: the game's steps toward the game's reading, but none while
+// it lies between that and the least it needs.
+struct SteadyAdaptation : Adaptation
+{
+    // For how many seconds it has had far to go up.
+    double rising{};
+
+    // After a frame of which the level without it has made `without`.
+    double Next(const Sight& sight, const Adaptation& without)
+    {
+        if (sight.share > 0.0F) Move(sight, without);
+        else (void)GameStep({Even(sight.room.Plain()), 0.0F});
+        return std::exp2(stops) - 0.001;
+    }
+
+private:
+    static constexpr double kAnyStops{64.0};
+
+    void Move(const Sight& sight, const Adaptation& without)
+    {
+        const double reading = sight.room.Plain();
+        const double least = sight.room.Least();
+        const double shown = std::exp2(stops) - 0.001;
+        if (shown < least) game = std::max(game, shown);
+        const double next = GameStep({Even(reading), sight.share});
+        const double most = Most(sight, next);
+        if (game > reading) game = next;
+        else if (game < least) game = Up(sight, {next, std::exp2(without.stops) - 0.001}, most);
+        stops = speed < 1.0 ? Picture(sight, most) : std::log2(game + 0.001);
+    }
+
+    // The stops that the picture may go toward light in this frame, all of them once it has had far to go for longer than
+    // a flash. The game's step no longer moves a level that the texture holds short of the light, but under 100% the
+    // picture can still be on its way there.
+    [[nodiscard]] double Most(const Sight& sight, double next)
+    {
+        const double shown = std::exp2(stops) - 0.001;
+        const bool moves = next > game || std::abs(game - shown) > 0.02 * (game + 0.001);
+        const bool remains = (sight.room.Least() + 0.001) / (shown + 0.001) > 1.5;
+        const double gone = rising > 0.0 ? rising + std::min(sight.seconds, 0.05) : 1.0e-6;
+        rising = moves && remains ? gone : 0.0;
+        return rising > 0.2 ? kAnyStops : 3.0 * sight.seconds;
+    }
+
+    // Toward light: by the game's step, or by its share of the way to the level without it, whichever is further.
+    [[nodiscard]] double Up(const Sight& sight, std::array<double, 2> ways, double most) const
+    {
+        const double furthest = std::exp2(std::min(most * std::max(speed, 1.0 / speed), kAnyStops));
+        const double up = std::max(ways[0], game + (ways[1] - game) * sight.share);
+        return std::max(game, std::min({up, sight.room.Least(), (game + 0.001) * furthest - 0.001}));
+    }
+
+    // Under 100% the picture follows in a slower step.
+    [[nodiscard]] double Picture(const Sight& sight, double most) const
+    {
+        const double shown = std::exp2(stops) - 0.001;
+        const double least = sight.room.Least();
+        const double slower = Slower(std::log2(game + 0.001), {Even(sight.room.Plain()), sight.share});
+        if (shown > sight.room.Plain()) return slower;
+        return shown < least ? std::min({slower, std::log2(least + 0.001), stops + most}) : stops;
+    }
 };
 
 inline HRESULT STDMETHODCALLTYPE RefuseTexture2D(
@@ -250,7 +327,7 @@ struct LevelProbe
     }
 };
 
-// Steady Exposure's texel: its level and the light that it saw.
+// Steady Exposure's texel: its level and the light that this heads for.
 struct SteadyTexel
 {
     double level{};
@@ -262,6 +339,8 @@ struct EyeAdaptationFixture : SharedPresentationContextFixture
     // Each frame reads the one that the frame before wrote.
     std::array<Texture, 2> levels;
     std::size_t last{};
+    // The seconds that Steady Exposure's level had in the last look. The step itself takes a part of them.
+    double gone{};
     Texture meter, average, luminance;
     ComPtr<ID3D11VertexShader> vertexShader;
     ComPtr<ID3D11PixelShader> step, meterStep, toneMap;
@@ -488,17 +567,18 @@ struct EyeAdaptationFixture : SharedPresentationContextFixture
         return SteadyTexel{test::HalfToDouble(texel[0]), test::HalfToDouble(texel[1])};
     }
 
-    // One frame of the game with this in view: its meter, its step and its tone map. The time since the last frame is
-    // the one given, or more than any light takes.
-    std::optional<SteadyTexel> Look(const Room& room, float share = kShare, double seconds = 1.0e6)
+    // One frame of the game with this in view: its meter, its step and its tone map.
+    std::optional<SteadyTexel> Look(const Sight& sight)
     {
-        DrawMeter(room.Picture());
+        DrawMeter(sight.room.Picture());
         LARGE_INTEGER now{}, frequency{};
         QueryPerformanceFrequency(&frequency);
         QueryPerformanceCounter(&now);
-        const double ticks = seconds * static_cast<double>(frequency.QuadPart);
-        g_steadyExposure.counter = now.QuadPart - static_cast<std::int64_t>(ticks);
-        (void)Step({Even(room.Plain()), share});
+        const auto rate = static_cast<double>(frequency.QuadPart);
+        const auto before = now.QuadPart - static_cast<std::int64_t>(sight.seconds * rate);
+        g_steadyExposure.counter = before;
+        (void)Step({Even(sight.room.Plain()), sight.share});
+        gone = static_cast<double>(g_steadyExposure.counter - before) / rate;
         return ToneMap(levels[last]);
     }
 

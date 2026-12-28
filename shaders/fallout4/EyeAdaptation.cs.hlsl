@@ -11,8 +11,8 @@ cbuffer EyeAdaptation : register(b0)
     float Speed;
     // 1 where Steady Exposure has a histogram of the view, else 0.
     float Steady;
-    // The most stops that its level goes toward light in this frame.
-    float Pace;
+    // Since its level last moved.
+    float Seconds;
     float Unused;
 };
 
@@ -39,8 +39,8 @@ RWTexture2D<float4> SteadyLevel : register(u2);
 
 // Texels of State: what the game's own step would hold by now, our level in stops, what the game's texture keeps of
 // it, how far a fresh start has settled, 1 once it has arrived, and the part of a step that is still due. Then 1 while
-// Steady Exposure runs, what its level would be at 100% or more, and the level itself in stops. The zeros of a new
-// texture are a fresh start.
+// Steady Exposure runs, what its level would be at 100% or more, the level itself in stops, and for how many seconds it
+// has had far to go up. The zeros of a new texture are a fresh start.
 static const uint2 kGame = uint2(0, 0);
 static const uint2 kStops = uint2(1, 0);
 static const uint2 kStored = uint2(2, 0);
@@ -49,12 +49,22 @@ static const uint2 kDue = uint2(4, 0);
 static const uint2 kSteady = uint2(5, 0);
 static const uint2 kSteadyFast = uint2(6, 0);
 static const uint2 kSteadyStops = uint2(7, 0);
+static const uint2 kRising = uint2(8, 0);
 
 // The tone map adds this to the level, so darkness below it changes no exposure.
 static const float kBlack = 0.001f;
-// Steady Exposure counts no spot as brighter than this many times the light in view.
+// Steady Exposure counts no spot as brighter than this many times the light in view, but the view as at least this share
+// of the game's reading. Turning away from neon lights in the dark would otherwise show the next view far too bright.
 static const float kBrightest = 4.0f;
-// How far a start has settled in its first frame: over the 0 that asks for one, or a pause would start again in each.
+static const float kLeast = 0.5f;
+// The most stops a second that its level goes toward light, as Unreal Engine and Bevy do by default.
+static const float kStopsPerSecond = 3.0f;
+// That is for flashes. Light that still asks for this many times the level after so many seconds is none.
+static const float kFar = 1.5f;
+static const float kFlash = 0.2f;
+// More than the range of any light.
+static const float kAnyStops = 64.0f;
+// What a start or a time begins with, over the 0 that means none.
 static const float kStarted = 1.0e-6f;
 // The bins read together: a loop of single reads waits out the latency of each.
 static const uint kBatch = 16u;
@@ -215,32 +225,64 @@ void main()
     [branch]
     if (Steady > 0.0f)
     {
-        const float light = LightInView(reading);
         float steady = State[kSteadyStops];
         float fast = State[kSteadyFast];
+        float rising = State[kRising];
         const float shown = exp2(steady) - kBlack;
+        // Between this and the reading only bright spots ask for a change, so the level stands still there.
+        const float least = max(LightInView(reading), kLeast * (reading + kBlack) - kBlack);
         [branch]
-        if (newPlace || State[kSteady] <= 0.0f)
+        if (settled <= 0.9999f || State[kSteady] <= 0.0f)
         {
-            fast = light;
-            steady = log2(light + kBlack);
+            // It starts from the level without it. In a new place that has to arrive first, for its first readings can
+            // be far too dark.
+            fast = game;
+            steady = stops;
+            rising = 0.0f;
         }
-        else if (Speed >= 1.0f && Apart(fast, shown))
+        else if (share > 0.0f)
         {
-            fast = shown;
+            // Under 100% the picture can be far behind `fast`, and a higher Speed would catch up at the game's. In the
+            // dark `fast` goes ahead, and on the way back the picture would wait for it.
+            const bool apart = slow ? fast < shown && shown < least : Apart(fast, shown);
+            fast = apart ? shown : fast;
+            const float next = Stepped(fast, reading, share, whole);
+            // Where the texture holds the level short of the light it is no longer on its way, but the picture can be.
+            const bool moves = next > fast || Apart(fast, shown);
+            // Light can come at the end of a long frame, so its first frame counts for no time and none for much.
+            rising = rising > 0.0f ? rising + min(Seconds, 0.25f * kFlash) : kStarted;
+            rising = moves && least + kBlack > kFar * (shown + kBlack) ? rising : 0.0f;
+            const float most = rising > kFlash ? kAnyStops : min(kStopsPerSecond * Seconds, kAnyStops);
+            [branch]
+            if (fast > reading)
+            {
+                fast = next;
+            }
+            else if (fast < least)
+            {
+                // The texture ends these steps short of the light. The level without it can have come from above
+                // instead, so this one goes on to that.
+                const float up = max(next, fast + (exp2(stops) - kBlack - fast) * share);
+                // A faster Speed takes more. Under 100% the slow stage holds flashes back as well.
+                const float faster = min(most * max(Speed, 1.0f / Speed), kAnyStops);
+                // These can leave the level between two of the texture's steps. Toward light it does not fall back to
+                // the lower one.
+                fast = max(min(min(up, least), (fast + kBlack) * exp2(faster) - kBlack), fast);
+            }
+            const float steadyAim = log2(fast + kBlack);
+            const float slower = Slower(steady, steadyAim, reading, share);
+            if (!slow)
+                steady = steadyAim;
+            else if (shown > reading)
+                steady = slower;
+            else if (shown < least)
+                steady = min(min(slower, log2(least + kBlack)), steady + most);
         }
-        // The pace can leave the level between two of the texture's steps. A pause takes none, so that it stays there,
-        // and toward light it does not fall back to the lower one.
-        float next = Stepped(fast, light, share, share > 0.0f ? whole : 0u);
-        next = light > fast ? max(next, fast) : next;
-        // Not before the level has settled in a new place, for its first readings can be far too dark.
-        fast = settled > 0.9999f ? min(next, (fast + kBlack) * exp2(Pace) - kBlack) : next;
-        const float steadyAim = log2(fast + kBlack);
-        // Under 100% the picture can be far behind that, and a higher Speed would catch up at the game's.
-        steady = slow ? min(Slower(steady, steadyAim, light, share), steady + Pace) : steadyAim;
         State[kSteadyFast] = fast;
         State[kSteadyStops] = steady;
-        SteadyLevel[uint2(0, 0)] = float4(max(exp2(steady) - kBlack, 0.0f), light, 0.0f, Fo4HdrSteadyLevel);
+        State[kRising] = rising;
+        const float now = max(exp2(steady) - kBlack, 0.0f);
+        SteadyLevel[uint2(0, 0)] = float4(now, clamp(now, least, reading), 0.0f, Fo4HdrSteadyLevel);
     }
     State[kSteady] = Steady;
 

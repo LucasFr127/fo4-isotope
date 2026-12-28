@@ -19,7 +19,7 @@ namespace fo4hdr {
 // the blood on the screen read too: at night a lamp in view would dim them, while the exposure stood at its limit.
 struct SteadyExposure
 {
-    // One texel: the level, the light in view and the mark that LightMeter.hlsli describes.
+    // One texel: the level, the light that it heads for and the mark that LightMeter.hlsli describes.
     ComputeImage level;
     // The game's texture that the level stands in for, and the frame in which the game wrote it.
     Microsoft::WRL::ComPtr<ID3D11Resource> gameLevel;

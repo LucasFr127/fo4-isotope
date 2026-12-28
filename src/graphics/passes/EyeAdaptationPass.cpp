@@ -12,7 +12,6 @@
 #include "../resources/SceneResources.hpp"
 #include <FO4Isotope/ShippingShaders.generated.hpp>
 
-#include <algorithm>
 #include <atomic>
 #include <cstring>
 #include <utility>
@@ -28,16 +27,13 @@ constexpr UINT kGameConstantCount{24};
 constexpr UINT kToneMapLevelSlot{2};
 // LightMeter.hlsli's bins, with a row for their weights and one for their light.
 constexpr ImageExtent kHistogramSize{128U, 2U};
-// The most stops a second that Steady Exposure goes toward light, as Unreal Engine and Bevy do by default. A faster
-// Speed takes more.
-constexpr double kStopsPerSecond{3.0};
 
 // EyeAdaptation.cs.hlsl's constants.
 struct EyeAdaptationConstants
 {
     float speed;
     float steady;
-    float pace;
+    float seconds;
     float unused{};
 };
 
@@ -76,7 +72,7 @@ void Create(ID3D11Device* device) noexcept
     EyeAdaptationResources resources;
     ComputeImage steady;
     const bool made = CreateComputeImage(device, {1U, 1U}, DXGI_FORMAT_R32_FLOAT, resources.level) &&
-        CreateComputeImage(device, {8U, 1U}, DXGI_FORMAT_R32_FLOAT, resources.state) &&
+        CreateComputeImage(device, {9U, 1U}, DXGI_FORMAT_R32_FLOAT, resources.state) &&
         CreateComputeImage(device, kHistogramSize, DXGI_FORMAT_R32_UINT, resources.histogram) &&
         CreateComputeImage(device, {1U, 1U}, DXGI_FORMAT_R16G16B16A16_FLOAT, steady) &&
         CreateDynamicConstants(device, sizeof(EyeAdaptationConstants), resources.constants) &&
@@ -115,26 +111,22 @@ void Create(ID3D11Device* device) noexcept
     return {description.Width, description.Height};
 }
 
-// How far Steady Exposure's level may go toward light since it last moved, in stops.
-[[nodiscard]] float Pace() noexcept
+// The seconds since Steady Exposure's level last moved.
+[[nodiscard]] float SecondsGone() noexcept
 {
     LARGE_INTEGER now{};
     LARGE_INTEGER frequency{};
     QueryPerformanceCounter(&now);
     QueryPerformanceFrequency(&frequency);
-    const auto last = std::exchange(g_steadyExposure.counter, now.QuadPart);
-    const double seconds = static_cast<double>(now.QuadPart - last) / static_cast<double>(frequency.QuadPart);
-    // More than the range of any light, after which the number's size is no matter.
-    constexpr double kAnyStops{64.0};
-    const double speed = std::max(g_activeSettings.autoExposureSpeedPercent / 100.0, 1.0);
-    return static_cast<float>(std::clamp(kStopsPerSecond * speed * seconds, 0.0, kAnyStops));
+    const auto gone = now.QuadPart - std::exchange(g_steadyExposure.counter, now.QuadPart);
+    return static_cast<float>(static_cast<double>(gone) / static_cast<double>(frequency.QuadPart));
 }
 
 [[nodiscard]] bool PublishConstants(ID3D11DeviceContext* context) noexcept
 {
     const bool steady = g_adaptation.average != nullptr;
     const EyeAdaptationConstants values{.speed = static_cast<float>(g_activeSettings.autoExposureSpeedPercent / 100.0),
-        .steady = steady ? 1.0F : 0.0F, .pace = steady ? Pace() : 0.0F};
+        .steady = steady ? 1.0F : 0.0F, .seconds = steady ? SecondsGone() : 0.0F};
     auto* const buffer = g_adaptation.constants.Get();
     D3D11_MAPPED_SUBRESOURCE mapped{};
     if (FAILED(context->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) return false;

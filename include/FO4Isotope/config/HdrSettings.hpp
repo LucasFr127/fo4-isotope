@@ -873,7 +873,7 @@ struct HdrSettings
     double autoExposureDarkPlacesPercent{100.0};
     double autoExposureBrightPlacesPercent{100.0};
     double autoExposureSpeedPercent{50.0};
-    // On, bright spots count for less, and light darkens the picture by at most three stops a second.
+    // On, bright spots count for less, and flashes hardly darken the picture.
     bool steadyExposure{};
     double contrast{};
     // Off applies Contrast to each color channel instead of to luminance.

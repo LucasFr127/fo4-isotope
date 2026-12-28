@@ -35,8 +35,8 @@ float Fo4HdrMeterBinLight(uint bin)
     return exp2(Fo4HdrMeterLowest - 8.0f + float(bin) / Fo4HdrMeterBinsPerStop);
 }
 
-// In the texture that takes the place of the game's level, this in w says that y holds the light in view. The game's
-// has 0 or 1 there.
+// In the texture that takes the place of the game's level, this in w says that y holds the light that the level heads
+// for. The game's has 0 or 1 there.
 static const float Fo4HdrSteadyLevel = 2.0f;
 
 #endif
