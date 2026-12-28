@@ -117,21 +117,21 @@ float RoundShading(float offCenter, float halfWidth, float reach)
     return 1.0f + NeonRoundness * tube * visible * (shading - 1.0f);
 }
 
-// Whether a nearer part of the draw lies over this one. The sides of a letter are behind its front, just as bright, and
-// the game adds both. While an effect fades in, the nearer part may leave this very pixel out.
-bool IsCovered(float4 position)
+// Whether a nearer part of the draw lies over this one, or it is in a groove, which has no depth. The sides of a
+// letter are behind its front, just as bright, and the game adds both. While an effect fades in, the nearer part may
+// leave this very pixel out.
+bool IsCovered(float4 position, uint here)
 {
     bool covered = false;
     [branch]
     if (NeonHidesOverlaps != 0u && AlphaTest.y >= 1.0f)
-        covered = frac(NeonNearest.Load(int3(PixelAt(position.xy), 0))) >
-            NeonNearness(position.w) + 1.5f * kNeonNearnessStep;
+        covered = here == NeonDraw << 24u ||
+            IsBehind(position.w, NeonNearest.Load(int3(PixelAt(position.xy), 0)));
     return covered;
 }
 
-float TubeShading(float4 position, float reach)
+float TubeShading(float4 position, uint here, float reach)
 {
-    const uint here = TexelAt(position.xy);
     const float own = DepthOf(here);
     // Straight from the edge to the tube's middle line.
     const float2 away = AwayFromEdge(here);
@@ -163,10 +163,11 @@ float TubeShading(float4 position, float reach)
 // even the widest tube is so thin that the game's own shader draws from there on.
 float NeonShading(float4 position)
 {
+    const uint here = TexelAt(position.xy);
     const float reach = NeonReach(position.w);
     float shading = 1.0f - NeonRoundness * saturate((2.0f * reach - 2.5f) / 2.5f);
     [branch]
-    if (!IsCovered(position)) shading = TubeShading(position, reach);
+    if (!IsCovered(position, here)) shading = TubeShading(position, here, reach);
     return shading;
 }
 

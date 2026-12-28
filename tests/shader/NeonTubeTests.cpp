@@ -470,6 +470,95 @@ void VerifyOverlaps(Device& device)
     FO4HDR_WARP_CHECK(!g_neonTubes.nearest.view && fixture.Read() == twice.pixels);
 }
 
+// An upright face from this column on, which gets so many units farther with each unit to the right and is this far
+// behind a plane of its own at column 140.
+[[nodiscard]] Bar Face(double from, double size, double slope, double behind = 0.0)
+{
+    const auto depth = [&](double x) {
+        return 0.4 + (slope * (x - 140.0) * kUnitsPerPixel + behind) / (0.1 * kViewDepth);
+    };
+    // Turned so that its width runs to the right.
+    return {.middle = {from + 0.5 * size, 100.0}, .length = 400.0, .width = size, .degrees = -90.0,
+        .depth = depth(from + 0.5 * size), .slant = depth(from + size) - depth(from)};
+}
+
+// Two upright strokes with a gap of 0.3 units, seen from 25 degrees aside, so that the left one's side fills the gap
+// and goes on behind the right one. Their slopes are the tangents of 25 and 65 degrees.
+[[nodiscard]] std::vector<Bar> StrokesFromAside(double width)
+{
+    return {Face(140.0, 46.0, 2.1445), Face(140.0 - width, width, -0.4663), Face(155.0, width, -0.4663)};
+}
+
+// Whether each stroke is round by itself, the left one with the part of its side that is not in the groove, and the
+// groove dark.
+[[nodiscard]] bool AreApart(const DrawnShape& strokes, const Bar& right)
+{
+    const Bar left{.middle = {93.0, 100.0}, .length = 400.0, .width = 106.0, .degrees = 90.0};
+    const auto light = FlatLight({});
+    return Matches(strokes.pixels, 0.08 * light[0], [&](Point at) -> std::optional<Color> {
+        if (std::abs(at[0] - 151.0) < 3.0) return Color{};
+        if (std::abs(at[0] - 151.0) < 5.5) return std::nullopt;
+        return RoundLight(at[0] < 150.0 ? left : right, light, at);
+    }, 0.005);
+}
+
+// Whether both are flat, as parts of one shape that is too wide for a tube.
+[[nodiscard]] bool AreOneShape(const DrawnShape& strokes)
+{
+    return std::abs(strokes.Shading(90, 100) - 1.0) < 1.0e-4 && std::abs(strokes.Shading(205, 100) - 1.0) < 1.0e-4;
+}
+
+// The strokes of a sign stay apart from aside, where they would be one shape, and the groove between them is dark.
+// Without the sign's name, with the switch off and from far away they are that one shape.
+void VerifyGrooves(Device& device)
+{
+    constexpr double kSign{3.6};
+    const auto strokes = StrokesFromAside(100.0);
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    const auto draw = [&](const std::vector<Bar>& bars, double named, double widestPixels = 1000.0) {
+        fixture.NextFrame();
+        fixture.Bind({.bars = bars});
+        SetEffectDraw({static_cast<float>(named * kPicture[0] / widestPixels), static_cast<float>(named)});
+        device.context->Draw(6U * static_cast<UINT>(bars.size()), 0);
+        return DrawnShape{fixture.Read(), FlatLight({})[0]};
+    };
+    FO4HDR_WARP_CHECK(AreApart(draw(strokes, kSign), strokes[2]));
+    FO4HDR_WARP_CHECK(AreOneShape(draw(strokes, 0.0)));
+    FO4HDR_WARP_CHECK(!AreOneShape(draw(strokes, kSign, 8.1)) && AreOneShape(draw(strokes, kSign, 7.9)));
+    // A face as flat as this one is no side, as where the tubes of a sign meet, however much nearer the next part is.
+    FO4HDR_WARP_CHECK(AreOneShape(draw({Face(40.0, 100.0, 0.5), Face(140.0, 100.0, 0.0, -1.0)}, kSign)));
+    // Two thin tubes are round as one, brightest where they meet.
+    FO4HDR_WARP_CHECK(draw(StrokesFromAside(50.0), kSign).Shading(150, 100) > 1.3);
+    g_activeSettings.lighting.neonHidesOverlaps = false;
+    fixture.NextFrame();
+    const auto added = draw(strokes, kSign);
+    FO4HDR_WARP_CHECK(AreOneShape(added) && std::abs(added.Shading(150, 100) - 1.0) < 1.0e-4);
+    // Neon Surface Light needs the image that tells the grooves, but the switch still decides.
+    g_activeSettings.lighting.neonSurfaceLightPercent = 50.0;
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(g_neonTubes.nearest.view && draw(strokes, kSign).pixels == added.pixels);
+}
+
+// A groove has to be a pixel wide, also where the game layer cannot say how far the sign is.
+void VerifyThinGrooves(Device& device)
+{
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    const auto inGroove = [&](double unitsPerPixel) {
+        FrameConstants frame{};
+        frame.values[20][0] = static_cast<float>(0.5 * unitsPerPixel * kPicture[0] / kViewDepth);
+        fixture.SetFrame(frame);
+        fixture.NextFrame();
+        const double scale = unitsPerPixel / kUnitsPerPixel;
+        fixture.Draw({.bars = {Face(140.0, 3.0, 2.1445 * scale), Face(130.0, 10.0, -0.4663 * scale),
+                          Face(141.0, 10.0, -0.4663 * scale)},
+            .named = 3.6});
+        return DrawnShape{fixture.Read(), FlatLight({})[0]}.Shading(140, 100);
+    };
+    FO4HDR_WARP_CHECK(inGroove(0.44) < 1.0e-4 && std::abs(inGroove(0.46) - 1.0) < 1.0e-4);
+}
+
 // How far the bright middle of a bent tube runs from its bars' own middle lines, in half widths and toward the inside
 // of the bend, in the column this far from the corner.
 [[nodiscard]] double InsideBend(const DrawnShape& drawn, double width, double slope, int fromCorner)
@@ -588,6 +677,25 @@ void VerifyNeonDepth(Device& device)
         if (inside(behind, at) && !inside(back, at)) return std::nullopt;
         return Scaled(light, double(inside(back, at)) + double(inside(front, at)));
     }));
+}
+
+// What only the game's own depth test lets through has no place in our images and gets the game's flat light, also
+// behind an earlier draw's tube.
+void VerifyBeyondOurDepthTest(Device& device)
+{
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    fixture.NextFrame();
+    fixture.Draw({.bars = {Bar{.depth = 0.3}}});
+    const DrawnShape before{fixture.Read(), FlatLight({})[0]};
+    device.context->ClearDepthStencilView(fixture.depth.Get(), D3D11_CLEAR_DEPTH, 0.3F, 0);
+    const D3D11_DEPTH_STENCIL_DESC none{};
+    CheckHresult(device.device->CreateDepthStencilState(&none, fixture.depthState.ReleaseAndGetAddressOf()),
+        "No depth test");
+    fixture.Draw({.bars = {Bar{.depth = 0.8}, Bar{.middle = {160.0, 25.0}, .width = 30.0, .depth = 0.8}}});
+    const DrawnShape after{fixture.Read(), before.light};
+    for (const int y : {25, 100})
+        FO4HDR_WARP_CHECK(std::abs(after.Shading(160, y) - before.Shading(160, y) - 1.0) < 1.0e-4);
 }
 
 // The night's settings have the programs made by day, when no draw takes them yet.
@@ -760,10 +868,13 @@ void VerifyNeonTubes(Device& device)
     VerifyJoints(native);
     VerifyOverlaps(native);
     VerifyWideOverlaps(native);
+    VerifyGrooves(native);
+    VerifyThinGrooves(native);
     VerifySmoothBends(native);
     VerifyTubeAcrossBorder(native);
     VerifyNeighbors(native);
     VerifyNeonDepth(native);
+    VerifyBeyondOurDepthTest(native);
     VerifyFarTubes(native);
     VerifyFarTubesAreFlat(native);
     VerifyNeonInSdr(native);

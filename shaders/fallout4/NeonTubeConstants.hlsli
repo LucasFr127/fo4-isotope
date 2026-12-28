@@ -83,6 +83,13 @@ float NeonViewDepth(float nearness)
     return 8.0f * exp2(13.0f * (1.0f - nearness));
 }
 
+// Whether a nearer part of this draw lies over one at this depth, by what NeonTubeMask.ps.hlsl stored there. The number
+// and the nearness fill a float, so that adding half a step to both together would round it away.
+bool IsBehind(float viewDepth, float nearest)
+{
+    return uint(nearest) == NeonDraw && frac(nearest) > NeonNearness(viewDepth) + 1.5f * kNeonNearnessStep;
+}
+
 // Whether a texture shows a tube here. The darkest spot on one of the game's is at 0.014, and beside its tubes such a
 // texture is black but for traces of its compression.
 bool ShowsTube(float4 texel)

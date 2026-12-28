@@ -75,7 +75,7 @@ struct NeonTubeResources
     std::uint32_t draw{};
     // For Neon Surface Light: the last frame that had neon near enough, with its resource generation, because frames
     // count from 1 again after a load; the size of the picture it was drawn to, the part of it that it lies in, as in
-    // EffectDraw, and how much of each draw's light counts, by its number, below zero for neon known by name.
+    // EffectDraw, and how much of each draw's light counts, by its number, below zero where any color does.
     std::uint64_t litFrame{};
     std::uint64_t litGeneration{};
     std::array<float, 2> picture{};
@@ -88,6 +88,8 @@ struct NeonTubeResources
     Microsoft::WRL::ComPtr<ID3D11BlendState> marking;
     // Without a texture and with one.
     std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 2> maskPrograms;
+    // Takes the grooves between the strokes of a sign out of the mask.
+    std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 1> groovePrograms;
     // Without a texture as below, then with one, which needs no vertex colors.
     std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, kTexturedNeonShader + 1> depthPrograms;
     // In the order of RuntimeProfile::neonTubeShaderHashes.

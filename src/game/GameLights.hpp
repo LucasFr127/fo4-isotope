@@ -67,23 +67,24 @@ inline constexpr auto kSmallLetter = [](char letter) {
     return !std::ranges::search(texture, name, {}, kSmallLetter).empty();
 }
 
-// Where the name stands that may tell an effect as neon.
+// Where the name stands that may tell an effect as neon. Without a texture it is the material's, or the mesh's where
+// that has no material of its own.
 enum class NeonName : std::uint8_t
 {
     none,
     texture,
-    mesh
+    material
 };
 
 [[nodiscard]] constexpr NeonName NeonNameOf(std::uint32_t technique) noexcept
 {
     if (!GivesLight(technique)) return NeonName::none;
-    return (technique & kTexturedEffect) != 0 ? NeonName::texture : NeonName::mesh;
+    return (technique & kTexturedEffect) != 0 ? NeonName::texture : NeonName::material;
 }
 
 struct NamedNeon
 {
-    // The end of its texture's path in small letters, or of its mesh's name where it has no texture.
+    // The end of that name in small letters.
     std::string_view name;
     // In game units, full shading up to three quarters of it. Every draw costs two more up to the distance at which
     // this width is too thin to shade, so the many letters of a settlement keep the usual one.
@@ -91,10 +92,12 @@ struct NamedNeon
 };
 
 // The workshop's neon letters, Power Noodles in Diamond City, Fiddler's Green and the jukebox. The first three share
-// their shader with flames and lamp glow, and the last has wider tubes than any other neon.
+// their shader with flames and lamp glow, and the last has wider tubes than any other neon. Then the game's materials
+// for its other signs, whose strokes are wider than the usual limit where they meet and seen from aside.
 inline constexpr std::array kNamedNeon{NamedNeon{"neonletterkit01_d.dds", 2.6F},
     NamedNeon{"dmndsignpowernoodles01_d.dds", 6.0F}, NamedNeon{"fiddlersgreensign01_d.dds", 6.0F},
-    NamedNeon{"wes_jukebox:4", 6.0F}};
+    NamedNeon{"wes_jukebox:4", 6.0F}, NamedNeon{"neonred01.bgem", 3.6F}, NamedNeon{"neonreddim01.bgem", 3.6F},
+    NamedNeon{"neonblue01.bgem", 3.6F}, NamedNeon{"neonbluedim01.bgem", 3.6F}};
 
 // The widest tube of the neon with this name, or 0 for any other effect.
 [[nodiscard]] constexpr float NamedTubeWidth(std::string_view name) noexcept

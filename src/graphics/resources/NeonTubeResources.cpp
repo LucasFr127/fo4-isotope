@@ -61,6 +61,7 @@ using Microsoft::WRL::ComPtr;
 // Each in the order of the array it fills.
 constexpr std::array<std::span<const std::byte>, 2> kMaskShaders{
     generated::kNeonTubeMask, generated::kNeonTubeMaskTextured};
+constexpr std::array<std::span<const std::byte>, 1> kGrooveShaders{generated::kNeonTubeGroove};
 constexpr std::array<std::span<const std::byte>, 3> kDepthShaders{
     generated::kNeonTubeDepth, generated::kNeonTubeDepthVertexColor, generated::kNeonTubeDepthTextured};
 constexpr std::array<std::span<const std::byte>, 4> kTubeShaders{generated::kNeonTube,
@@ -81,6 +82,7 @@ template <std::size_t Count>
     NeonTubeResources resources{.device = device};
     resources.ready = CreateDepthTest(device, resources) && CreateMarking(device, resources) &&
         CreatePrograms(device, kMaskShaders, resources.maskPrograms) &&
+        CreatePrograms(device, kGrooveShaders, resources.groovePrograms) &&
         CreatePrograms(device, kDepthShaders, resources.depthPrograms) &&
         CreatePrograms(device, kTubeShaders, resources.programs) &&
         CreateDynamicConstants(device, sizeof(NeonTubeConstants), resources.constants);

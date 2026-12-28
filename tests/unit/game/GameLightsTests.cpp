@@ -181,26 +181,30 @@ void CheckMist()
     FO4HDR_CHECK(MistOpacity(1.5F, 2.0F) == 1.5F && MistOpacity(1.5F, 0.5F) == 0.75F);
 }
 
-// Four signs are told by their texture's file, in any folder and either case, or by their mesh.
+// Neon is told by the file of its texture or its material, in any folder and either case, or by its mesh.
 void CheckNamedNeon()
 {
     for (const auto* name : {"textures\\Architecture\\DiamondCity\\DmndSignPowerNoodles01_d.dds",
              "SetDressing/FiddersGreenSign/FIDDLERSGREENSIGN01_D.DDS", "WES_Jukebox:4"})
         FO4HDR_CHECK(NamedTubeWidth(name) == 6.0F);
     FO4HDR_CHECK(NamedTubeWidth("DLC02/SetDressing/Workshop/NeonSignage/NeonLetterKit01_d.dds") == 2.6F);
+    for (const auto* name : {"Materials\\Architecture\\Buildings\\NeonRed01.BGEM", "NeonRedDim01.bgem",
+             "data/materials/architecture/buildings/neonblue01.bgem", "NEONBLUEDIM01.BGEM"})
+        FO4HDR_CHECK(NamedTubeWidth(name) == 3.6F);
     for (const auto* name : {"", "textures\\effects\\GlowSoft01.dds", "WES_Jukebox:3", "NeonLetterKit01_n.dds",
-             "kit01_d.dds", "neonletterkit01_d.dds.bak"})
+             "kit01_d.dds", "neonletterkit01_d.dds.bak", "Mackies\\MackiesPackieSign01_NeonGreen.BGEM",
+             "Materials\\Architecture\\Buildings\\NeonRed01.BGSM"})
         FO4HDR_CHECK(NamedTubeWidth(name) == 0.0F);
 }
 
-// The numbers are the game's own: 0x24 and 0x25 draw the signs with a texture, 0x21 the jukebox.
+// The numbers are the game's own: 0x24 and 0x25 draw the signs with a texture, 0x20 the others and 0x21 the jukebox.
 void CheckWhereNeonIsNamed()
 {
     constexpr std::uint32_t skinned{0x2}, merged{0x20000000};
     for (const std::uint32_t technique : {0x24U, 0x25U, 0x24U | skinned, 0x25U | merged})
         FO4HDR_CHECK(NeonNameOf(technique) == NeonName::texture);
     for (const std::uint32_t technique : {0x20U, 0x21U, 0x21U | merged})
-        FO4HDR_CHECK(NeonNameOf(technique) == NeonName::mesh);
+        FO4HDR_CHECK(NeonNameOf(technique) == NeonName::material);
     // Effects over a creature or an object, then smoke, a lit effect, glass and none.
     for (const std::uint32_t technique :
         {0x204U, 0x224U, 0x225U, 0x226U, 0x624U, 0x20000224U, 0x4U, 0x424U, 0x80024U, 0U})

@@ -45,9 +45,14 @@ struct Bar
     double width{60.0};
     double degrees{};
     double depth{0.5};
+    // How much its depth grows across it.
+    double slant{};
 
-    // A little farther or nearer, as its depth says.
-    [[nodiscard]] double ViewDepth() const { return kViewDepth * (0.95 + 0.1 * depth); }
+    // A little farther or nearer, as its depth says, at a place from one side, -0.5, to the other.
+    [[nodiscard]] double ViewDepth(double across = 0.0) const
+    {
+        return kViewDepth * (0.95 + 0.1 * (depth + across * slant));
+    }
 
     // How far a point is along the bar and across it, from its middle.
     [[nodiscard]] Point Place(Point at) const
@@ -351,10 +356,11 @@ private:
     {
         const double angle = bar.degrees * std::numbers::pi / 180.0;
         const double along = (corner % 2U == 0U ? -0.5 : 0.5) * bar.length;
-        const double across = (corner < 2U ? -0.5 : 0.5) * bar.width;
+        const double side = corner < 2U ? -0.5 : 0.5;
+        const double across = side * bar.width;
         return {static_cast<float>(bar.middle[0] + along * std::cos(angle) - across * std::sin(angle)),
             static_cast<float>(bar.middle[1] + along * std::sin(angle) + across * std::cos(angle)),
-            static_cast<float>(bar.depth), static_cast<float>(bar.ViewDepth())};
+            static_cast<float>(bar.depth + side * bar.slant), static_cast<float>(bar.ViewDepth(side))};
     }
 
     // The game finds everything as it left it.

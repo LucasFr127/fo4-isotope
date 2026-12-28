@@ -368,7 +368,9 @@ void VerifyWhatCasts(Device& device)
     FO4HDR_WARP_CHECK(Near(red[0], kNeonRed[0] * LightOnWall(kTube, kBeside, 2.0), 0.15));
     FO4HDR_WARP_CHECK(Near(red[1], red[0] * kNeonRed[1] / kNeonRed[0], 0.01));
     const Color white{4.0, 4.0, 3.6};
-    FO4HDR_WARP_CHECK(beside({.bars = {kTube}, .color = white})[0] == 0.0F);
+    // The name of a sign's material changes nothing about that.
+    for (const double sign : {0.0, 3.6})
+        FO4HDR_WARP_CHECK(beside({.bars = {kTube}, .color = white, .named = sign})[0] == 0.0F);
     FO4HDR_WARP_CHECK(beside({.bars = {kTube}, .color = {0.4, 0.01, 0.01}})[0] == 0.0F);
     const auto plain = fixture.Uniform({1.0F, 1.0F, 1.0F, 1.0F});
     const auto named = beside({.bars = {kTube}, .color = white, .painting = &plain, .named = kWidest});

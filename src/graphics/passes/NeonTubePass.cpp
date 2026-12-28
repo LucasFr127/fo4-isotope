@@ -36,6 +36,8 @@ constexpr std::uint32_t kLastDraw{255};
 constexpr float kWidestTube{2.6F};
 // The pixels up to which NeonTube.ps.hlsl leaves any tube flat.
 constexpr float kFlatPixels{2.5F};
+// The pixels of a sign's widest tube up to which NeonTubeGroove.ps.hlsl's grooves are thinner than one.
+constexpr float kGroovePixels{8.0F};
 // The pixels from which on the widest tube's light on surfaces counts in full. From half of that it counts nothing.
 constexpr float kLightPixels{1.5F};
 
@@ -54,12 +56,18 @@ struct NeonTubeMesh
     std::array<float, 4> area{};
 };
 
+// Whether the mesh has one of the game's materials for neon signs. All other neon known by name has a texture or vertex
+// colors.
+[[nodiscard]] bool IsSign(const NeonTubeMesh& mesh) noexcept { return mesh.named && mesh.shader == 0U; }
+
 // What marking a draw's pixels is good for.
 struct NeonUse
 {
     bool rounds{};
     // Lights each pixel only once.
     bool hidesOverlaps{};
+    // Keeps the strokes of a sign apart.
+    bool cutsGrooves{};
     // How much of the light it casts on surfaces counts.
     float lightShare{};
 
@@ -146,6 +154,19 @@ struct NeonWork
     return std::array{viewport.TopLeftX + viewport.Width, viewport.TopLeftY + viewport.Height};
 }
 
+// How many pixels of the picture its widest tube takes.
+[[nodiscard]] float WidestPixels(const NeonTubeMesh& mesh, float pictureWidth) noexcept
+{
+    return mesh.viewWidth > 0.0F ? mesh.widestTube * pictureWidth / mesh.viewWidth :
+        std::numeric_limits<float>::infinity();
+}
+
+// Whether the strokes of a sign may have grooves between them that can be seen.
+[[nodiscard]] bool ShowsGrooves(const NeonTubeMesh& mesh, float widestPixels) noexcept
+{
+    return IsSign(mesh) && widestPixels > kGroovePixels;
+}
+
 // Far away even the widest tube is too thin in the picture to be rounded, and farther still to light a surface. A mesh
 // with vertex colors keeps all its parts, because one that fades to black can lie before a bright one, as on the Sentry
 // Bot. No sign has them but Fiddler's Green, whose parts do not overlap.
@@ -153,10 +174,10 @@ struct NeonWork
 {
     const auto& lighting = g_activeSettings.lighting;
     const bool vertexColors = mesh.shader % kTexturedNeonShader == 1U;
-    const float pixels = mesh.viewWidth > 0.0F ? mesh.widestTube * pictureWidth / mesh.viewWidth :
-        std::numeric_limits<float>::infinity();
+    const float pixels = WidestPixels(mesh, pictureWidth);
     NeonUse use{.rounds = lighting.neonRoundnessPercent > 0.0 && pixels > kFlatPixels};
     use.hidesOverlaps = use.rounds && hasNearest && lighting.neonHidesOverlaps && !vertexColors;
+    use.cutsGrooves = use.hidesOverlaps && ShowsGrooves(mesh, pixels);
     if (hasNearest && lighting.neonSurfaceLightPercent > 0.0)
         use.lightShare = std::clamp(2.0F * pixels / kLightPixels - 1.0F, 0.0F, 1.0F);
     return use;
@@ -198,7 +219,8 @@ void NoteLight(const NeonWork& work) noexcept
         tubes.area[axis + 2] = std::max(tubes.area[axis + 2], area[axis + 2]);
     }
     tubes.picture = work.picture;
-    tubes.shares[tubes.draw] = work.mesh.named ? -work.use.lightShare : work.use.lightShare;
+    const bool anyColor = work.mesh.named && !IsSign(work.mesh);
+    tubes.shares[tubes.draw] = anyColor ? -work.use.lightShare : work.use.lightShare;
 }
 
 // Gives the draw its number in the images. They start again with each frame that has light to cast, because only its
@@ -266,7 +288,8 @@ private:
     UINT stencilReference_{};
 };
 
-// Repeats the draw into images of our own: its pixels, then, to round it, how deep each lies in their shape.
+// Repeats the draw into images of our own: its pixels, then, to round it, how deep each lies in their shape. In between
+// a sign loses its grooves.
 void DrawShape(ID3D11DeviceContext* context, const NeonWork& work, const DrawInvocation& draw) noexcept
 {
     const auto& tubes = g_neonTubes;
@@ -285,9 +308,16 @@ void DrawShape(ID3D11DeviceContext* context, const NeonWork& work, const DrawInv
     BindOriginalPixelShader(context, tubes.maskPrograms[textured].Get());
     draw();
     if (!work.use.rounds) return;
-    // The mask can be read once it is no target any more.
-    outputs.Set({tubes.depth.target.GetAddressOf(), 1}, depth);
     context->OMSetBlendState(nullptr, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
+    // Each image can be read once it is no target any more.
+    if (work.use.cutsGrooves)
+    {
+        outputs.Set({tubes.mask.target.GetAddressOf(), 1}, depth);
+        context->PSSetShaderResources(kNeonNearestSlot, 1, tubes.nearest.view.GetAddressOf());
+        BindOriginalPixelShader(context, tubes.groovePrograms[0].Get());
+        draw();
+    }
+    outputs.Set({tubes.depth.target.GetAddressOf(), 1}, depth);
     context->PSSetShaderResources(kNeonShapeSlot, 1, tubes.mask.view.GetAddressOf());
     BindOriginalPixelShader(context, tubes.depthPrograms[std::min(shader, kTexturedNeonShader)].Get());
     draw();

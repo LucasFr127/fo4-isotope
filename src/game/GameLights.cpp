@@ -165,15 +165,22 @@ void SetupGeometryHook(RE::BSDFLightShader* shader, RE::BSRenderPass* pass) noex
     return effect;
 }
 
-// The path of the effect's texture, the name of its mesh, or nothing where neither can tell it as neon.
+// The path of the effect's texture or of its material, the name of its mesh, or nothing where none can tell it as neon.
 [[nodiscard]] std::string_view EffectName(const RE::BSRenderPass& pass, std::uint32_t technique) noexcept
 {
     using fo4hdr::game::detail::NeonName;
     const auto place = fo4hdr::game::detail::NeonNameOf(technique);
-    if (place == NeonName::mesh && DrawsOneMesh(pass)) return pass.geometry->name;
-    const auto* const material = pass.shaderProperty ? pass.shaderProperty->material : nullptr;
-    if (place != NeonName::texture || !material) return {};
-    return static_cast<const Material*>(material)->sourceTexturePath;
+    const auto* const property = pass.shaderProperty;
+    if (place == NeonName::none || !property) return {};
+    if (place == NeonName::texture)
+    {
+        const auto* const material = static_cast<const Material*>(property->material);
+        return material ? std::string_view{material->sourceTexturePath} : std::string_view{};
+    }
+    // The game merges most signs into the meshes of their cells, which have no names. It keeps the material's path as
+    // the property's.
+    if (!property->name.empty()) return property->name;
+    return DrawsOneMesh(pass) ? std::string_view{pass.geometry->name} : std::string_view{};
 }
 
 // The game calls this right before it draws the geometry.

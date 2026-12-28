@@ -40,17 +40,17 @@ uint main(float4 position : SV_POSITION0, float4 texcoord : TEXCOORD0
     // Every pixel closer than the first on this way is in the shape, and the second is not.
     float2 edge = reach;
     float turn = 0.0f;
-#ifdef FO4HDR_TEXTURED
-    const bool tube = InTube(position.xy);
+    // Not beside the tubes of a texture, nor in a groove.
+    bool tube = InTube(position.xy);
     if (!tube) edge = 0.0f;
-#else
+#ifndef FO4HDR_TEXTURED
 #ifdef FO4HDR_VERTEX_COLOR
     const float4 color = NeonColor(vertexColor);
 #else
     const float4 color = BaseColor;
 #endif
     // A lamp's dim part keeps its true depth, which the bright part beside it reads.
-    const bool tube = IsColored(color.rgb) && Shine(BaseColor.rgb) > 0.0f;
+    tube = tube && IsColored(color.rgb) && Shine(BaseColor.rgb) > 0.0f;
 #endif
     [branch]
     if (tube)
