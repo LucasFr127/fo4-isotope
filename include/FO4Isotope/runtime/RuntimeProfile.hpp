@@ -80,8 +80,8 @@ struct RuntimeProfile
     std::array<std::uint32_t, 4> lateGameUiBackdropHash{};
     // The replaced shaders the manifest identifies, in the order of kManifestShaders.
     std::array<std::array<std::uint32_t, 4>, 13> manifestShaderHashes{};
-    // The two shaders that draw neon tubes: one flat color, and with the mesh's vertex colors.
-    std::array<std::array<std::uint32_t, 4>, 2> neonTubeShaderHashes{};
+    // The shaders that draw neon tubes: in one flat color, with the mesh's vertex colors, and both with a texture.
+    std::array<std::array<std::uint32_t, 4>, 4> neonTubeShaderHashes{};
     // The distance blur and both temporal AAs, which RenoDX knows by the CRC-32 of the game's own files.
     std::array<std::array<std::uint32_t, 4>, 3> renoDxShaderHashes{};
     // The game's plain copy of a texture, the scene's among many others.

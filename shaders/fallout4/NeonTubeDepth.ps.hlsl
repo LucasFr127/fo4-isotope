@@ -7,6 +7,8 @@
 Texture2D<uint> NeonMask : register(t8);
 
 static const uint kRays = 12u;
+// In game units, thinner than any gap between the game's tubes.
+static const float kStride = 0.2167f;
 
 // A tube that leaves the picture goes on beside it the way it crosses the border.
 bool InTube(float2 at)
@@ -34,21 +36,26 @@ uint main(float4 position : SV_POSITION0, float4 texcoord : TEXCOORD0
 #endif
     ) : SV_Target0
 {
+    const float reach = NeonReach(position.w);
+    // Every pixel closer than the first on this way is in the shape, and the second is not.
+    float2 edge = reach;
+    float turn = 0.0f;
+#ifdef FO4HDR_TEXTURED
+    const bool tube = InTube(position.xy);
+    if (!tube) edge = 0.0f;
+#else
 #ifdef FO4HDR_VERTEX_COLOR
     const float4 color = NeonColor(vertexColor);
 #else
     const float4 color = BaseColor;
 #endif
-    const float reach = NeonReach(position.w);
-    // Every pixel closer than the first on this way is in the shape, and the second is not.
-    float2 edge = reach;
-    float turn = 0.0f;
     // A lamp's dim part keeps its true depth, which the bright part beside it reads.
+    const bool tube = IsColored(color.rgb) && Shine(BaseColor.rgb) > 0.0f;
+#endif
     [branch]
-    if (IsColored(color.rgb) && Shine(BaseColor.rgb) > 0.0f)
+    if (tube)
     {
-        // Thinner than any gap between the game's tubes.
-        const float stride = max(reach / 6.0f, 1.0f);
+        const float stride = max(kStride * PixelsPerUnit(position.w), 1.0f);
         [loop]
         for (uint ray = 0u; ray < kRays; ++ray)
         {

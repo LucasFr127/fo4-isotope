@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <string_view>
 
 namespace {
 
@@ -156,12 +157,23 @@ void SetupGeometryHook(RE::BSDFLightShader* shader, RE::BSRenderPass* pass) noex
         matrix, {bound.center.x - eye.x, bound.center.y - eye.y, bound.center.z - eye.z}, bound.fRadius);
 }
 
+// The path of the effect's texture, or the name of its mesh where it has none.
+[[nodiscard]] std::string_view EffectName(const RE::BSRenderPass& pass) noexcept
+{
+    const auto* const material = pass.shaderProperty ? pass.shaderProperty->material : nullptr;
+    if (!material) return {};
+    const std::string_view texture = static_cast<const Material*>(material)->sourceTexturePath;
+    if (!texture.empty()) return texture;
+    return DrawsOneMesh(pass) ? std::string_view{pass.geometry->name} : std::string_view{};
+}
+
 // The game calls this right before it draws the geometry.
 void SetupEffectGeometryHook(RE::BSEffectShader* shader, RE::BSRenderPass* pass) noexcept
 {
     const auto next = g_nextEffectGeometry.load(std::memory_order_acquire);
     if (!next || next == &SetupEffectGeometryHook) return;
-    if (fo4hdr::ReadGameLightGains().neonTubes) fo4hdr::SetEffectViewWidth(ViewWidthAt(*pass));
+    if (fo4hdr::ReadGameLightGains().neonTubes)
+        fo4hdr::SetEffectDraw({ViewWidthAt(*pass), fo4hdr::game::detail::NamedTubeWidth(EffectName(*pass))});
     next(shader, pass);
 }
 

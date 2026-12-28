@@ -176,6 +176,18 @@ void CheckMist()
     FO4HDR_CHECK(MistOpacity(1.5F, 2.0F) == 1.5F && MistOpacity(1.5F, 0.5F) == 0.75F);
 }
 
+// Four signs are told by their texture's file, in any folder and either case, or by their mesh.
+void CheckNamedNeon()
+{
+    for (const auto* name : {"textures\\Architecture\\DiamondCity\\DmndSignPowerNoodles01_d.dds",
+             "SetDressing/FiddersGreenSign/FIDDLERSGREENSIGN01_D.DDS", "WES_Jukebox:4"})
+        FO4HDR_CHECK(NamedTubeWidth(name) == 6.0F);
+    FO4HDR_CHECK(NamedTubeWidth("DLC02/SetDressing/Workshop/NeonSignage/NeonLetterKit01_d.dds") == 2.6F);
+    for (const auto* name : {"", "textures\\effects\\GlowSoft01.dds", "WES_Jukebox:3", "NeonLetterKit01_n.dds",
+             "kit01_d.dds", "neonletterkit01_d.dds.bak"})
+        FO4HDR_CHECK(NamedTubeWidth(name) == 0.0F);
+}
+
 // Only the strength of the game's description changes, and only in the copy.
 void CheckGodRays()
 {
@@ -238,6 +250,7 @@ void RunGameLightsTests()
     CheckLentStrengths();
     CheckSceneFreeze();
     CheckMist();
+    CheckNamedNeon();
     CheckGodRays();
     CheckDistanceBlurMode();
     CheckNearestViewWidth();

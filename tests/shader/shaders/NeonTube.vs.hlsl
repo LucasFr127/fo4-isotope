@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
-// Quadrilaterals with the outputs of the game's untextured effect vertex shaders, and a stand-in for the
-// game's own pixel shader.
+// Quadrilaterals with the outputs of the game's effect vertex shaders, and a stand-in for the game's own pixel
+// shader.
 
 cbuffer NeonShapes : register(b2)
 {
@@ -21,6 +21,12 @@ float4 Place(uint vertexId)
     return float4(clip, corner.z, 1.0f) * corner.w;
 }
 
+// A texture covers the picture.
+float4 Texcoord(float4 position)
+{
+    return float4(0.5f + float2(0.5f, -0.5f) * position.xy / position.w, 0.0f, 0.0f);
+}
+
 struct NeonVertex
 {
     float4 position : SV_POSITION0;
@@ -32,7 +38,7 @@ NeonVertex main(uint vertexId : SV_VertexID)
 {
     NeonVertex output;
     output.position = Place(vertexId);
-    output.texcoord = 0.5f;
+    output.texcoord = Texcoord(output.position);
     output.fog = float4(0.0f, 0.0f, 0.0f, Picture.z);
     return output;
 }
@@ -49,7 +55,7 @@ NeonColorVertex mainVertexColor(uint vertexId : SV_VertexID)
 {
     NeonColorVertex output;
     output.position = Place(vertexId);
-    output.texcoord = 0.5f;
+    output.texcoord = Texcoord(output.position);
     output.color = VertexColor;
     output.color.rgb *= 1.0f - Picture.w * (0.5f * output.position.x / output.position.w + 0.5f);
     output.fog = float4(0.0f, 0.0f, 0.0f, Picture.z);

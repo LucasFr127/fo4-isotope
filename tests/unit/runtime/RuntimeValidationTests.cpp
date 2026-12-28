@@ -100,8 +100,10 @@ void TestCompiledRuntimeProvenance()
         FO4HDR_CHECK(profile->manifestShaderHashes ==
             FindRuntimeProfile(RuntimeFamily::og)->manifestShaderHashes);
         FO4HDR_CHECK(profile->manifestShaderHashes[0] != profile->manifestShaderHashes[1]);
-        FO4HDR_CHECK(profile->neonTubeShaderHashes ==
-            FindRuntimeProfile(RuntimeFamily::og)->neonTubeShaderHashes);
+        auto neon = profile->neonTubeShaderHashes;
+        FO4HDR_CHECK(neon == FindRuntimeProfile(RuntimeFamily::og)->neonTubeShaderHashes);
+        std::ranges::sort(neon);
+        FO4HDR_CHECK(std::ranges::adjacent_find(neon) == neon.end());
         FO4HDR_CHECK(profile->renoDxShaderHashes == FindRuntimeProfile(RuntimeFamily::og)->renoDxShaderHashes);
         FO4HDR_CHECK(profile->sceneCopyHash == FindRuntimeProfile(RuntimeFamily::og)->sceneCopyHash);
         // Both registration sections name the same registrar and initializer.

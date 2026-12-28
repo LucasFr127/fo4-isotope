@@ -16,6 +16,7 @@
 #include <iostream>
 #include <numbers>
 #include <optional>
+#include <utility>
 #include <vector>
 
 namespace fo4hdr::tests::gpu {
@@ -25,6 +26,8 @@ constexpr Extent kPicture{320U, 200U};
 // The shapes' distance from the camera, and the world's size of one pixel there, in game units.
 constexpr double kViewDepth{4.0};
 constexpr double kUnitsPerPixel{0.02};
+// The widest tube in game units where the game layer names none.
+constexpr double kWidest{2.6};
 constexpr std::array<double, 3> kNeonRed{2.84, 0.16, 0.10};
 constexpr std::array<double, 3> kGreenStandIn{0.0, 8.0, 0.0};
 
@@ -89,7 +92,17 @@ struct NeonDraw
     // border.
     const Vector* vertexColor{};
     double fade{};
+    // Its texture, as large as the picture, which takes the last two programs, and how bright its tubes are.
+    const Texture* painting{};
+    double paint{1.0};
+    // How wide its tubes may be, if the game layer knows it by name.
+    double named{};
+
+    [[nodiscard]] std::size_t Kind() const { return (painting ? 2U : 0U) + (vertexColor ? 1U : 0U); }
 };
+
+// What a texture shows of a tube.
+constexpr std::array<double, 4> kPaint{0.7, 0.8, 0.9, 0.9};
 
 [[nodiscard]] Vector Pack(const Color& color, double w)
 {
@@ -104,12 +117,19 @@ struct NeonDraw
     for (std::size_t channel = 0; channel < light.size(); ++channel)
     {
         const double vertex = draw.vertexColor ? std::pow((*draw.vertexColor)[channel], 2.2) : 1.0;
-        const double color = draw.color[channel] * vertex;
+        const double color = draw.color[channel] * vertex * (draw.painting ? draw.paint * kPaint[channel] : 1.0);
         light[channel] = std::lerp(color, color * draw.property[channel], draw.influence) * (1.0 - draw.fog);
     }
     const double vertex = draw.vertexColor ? std::pow((*draw.vertexColor)[3], 2.2) : 1.0;
-    for (auto& channel : light) channel *= draw.alpha * vertex * draw.propertyAlpha;
+    const double opacity = draw.alpha * vertex * draw.propertyAlpha * (draw.painting ? kPaint[3] : 1.0);
+    for (auto& channel : light) channel *= opacity;
     return light;
+}
+
+[[nodiscard]] Color Scaled(Color color, double scale)
+{
+    for (auto& channel : color) channel *= scale;
+    return color;
 }
 
 // The brightness across a lit glass tube against its mean, for a place from -1 to 1.
@@ -124,7 +144,7 @@ struct NeonFixture : SharedPresentationContextFixture
     NeonTubeResources savedTubes{g_neonTubes};
     Texture scene;
     ComPtr<ID3D11DepthStencilView> depth;
-    std::array<ComPtr<ID3D11PixelShader>, 2> gameShaders;
+    std::array<ComPtr<ID3D11PixelShader>, 4> gameShaders;
     std::array<ComPtr<ID3D11VertexShader>, 2> vertexShaders;
     ComPtr<ID3D11BlendState> additive;
     ComPtr<ID3D11DepthStencilState> depthState;
@@ -223,7 +243,6 @@ struct NeonFixture : SharedPresentationContextFixture
     {
         auto& gpu = *device.device.Get();
         auto& context = *device.context.Get();
-        const std::size_t kind = draw.vertexColor ? 1U : 0U;
         ShapeConstants shapes{};
         shapes.picture[2] = static_cast<float>(draw.fog);
         shapes.picture[3] = static_cast<float>(draw.fade);
@@ -243,31 +262,56 @@ struct NeonFixture : SharedPresentationContextFixture
             0.0F, 1.0F};
         context.RSSetViewports(1, &viewport);
         context.IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-        context.VSSetShader(vertexShaders[kind].Get(), nullptr, 0);
+        context.VSSetShader(vertexShaders[draw.vertexColor ? 1U : 0U].Get(), nullptr, 0);
         context.VSSetConstantBuffers(2, 1, shapeBuffer.GetAddressOf());
         context.VSSetConstantBuffers(12, 1, frameConstants.GetAddressOf());
         context.PSSetConstantBuffers(1, 1, materialBuffer.GetAddressOf());
         context.PSSetConstantBuffers(2, 1, geometryBuffer.GetAddressOf());
         context.PSSetConstantBuffers(12, 1, sentinelConstants.GetAddressOf());
         context.PSSetConstantBuffers(13, 1, sentinelConstants.GetAddressOf());
-        context.PSSetShaderResources(0, 1, noise.srv.GetAddressOf());
+        context.PSSetShaderResources(0, 1, (draw.painting ? *draw.painting : noise).srv.GetAddressOf());
         context.PSSetShaderResources(8, 1, noise.srv.GetAddressOf());
         context.PSSetSamplers(0, 1, sampler.GetAddressOf());
         context.OMSetRenderTargetsAndUnorderedAccessViews(
             1, scene.rtv.GetAddressOf(), depth.Get(), 1, 1, neighbor.GetAddressOf(), nullptr);
         context.OMSetBlendState(additive.Get(), nullptr, 0xFFFFFFFFU);
         context.OMSetDepthStencilState(depthState.Get(), 3);
-        context.PSSetShader(gameShaders[kind].Get(), nullptr, 0);
+        context.PSSetShader(gameShaders[draw.Kind()].Get(), nullptr, 0);
+    }
+
+    // A bar, one texel for each pixel. Beside it are traces just too dark for a tube, but beside a dim bar only
+    // black, because they would be nearly as bright.
+    [[nodiscard]] Texture Paint(const Bar& bar, double paint = 1.0)
+    {
+        const float trace = paint < 1.0 ? 0.0F : 0.007F;
+        std::vector<Vector> texels(std::size_t{kPicture[0]} * kPicture[1], {trace, trace, trace, 0.9F});
+        for (std::size_t index = 0; index < texels.size(); ++index)
+        {
+            const auto [along, across] = bar.Place({index % kPicture[0] + 0.5, index / kPicture[0] + 0.5});
+            if (std::abs(along) < 0.5 * bar.length && std::abs(across) < 0.5 * bar.width)
+                texels[index] = Pack(Scaled({kPaint[0], kPaint[1], kPaint[2]}, paint), kPaint[3]);
+        }
+        const D3D11_SUBRESOURCE_DATA data{texels.data(), kPicture[0] * static_cast<UINT>(sizeof(Vector)), 0};
+        return CreateSizedTexture(*device.device.Get(),
+            {kPicture[0], kPicture[1], DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &data});
     }
 
     void Draw(const NeonDraw& draw)
     {
         Bind(draw);
+        if (draw.named > 0.0) SetEffectDraw({.widestTube = static_cast<float>(draw.named)});
         device.context->Draw(6U * static_cast<UINT>(draw.bars.size()), 0);
         CheckState(draw);
     }
 
     [[nodiscard]] std::vector<Vector> Read() { return ReadTexturePixels<Vector>(device, scene); }
+
+    // Whether the game's own shader drew the picture's middle.
+    [[nodiscard]] bool DrewStandIn()
+    {
+        const auto middle = Read()[100U * kPicture[0] + 160U];
+        return Color{middle[0], middle[1], middle[2]} == kGreenStandIn;
+    }
 
     // What the depth program stored.
     [[nodiscard]] std::vector<std::uint32_t> ReadDepths()
@@ -297,7 +341,7 @@ private:
         auto& context = *device.context.Get();
         ComPtr<ID3D11PixelShader> shader;
         context.PSGetShader(&shader, nullptr, nullptr);
-        FO4HDR_WARP_CHECK(shader.Get() == gameShaders[draw.vertexColor ? 1U : 0U].Get());
+        FO4HDR_WARP_CHECK(shader.Get() == gameShaders[draw.Kind()].Get());
         for (const UINT slot : {12U, 13U})
         {
             ComPtr<ID3D11Buffer> constants;
@@ -366,12 +410,6 @@ template <class Expected>
     return false;
 }
 
-[[nodiscard]] Color Scaled(Color color, double scale)
-{
-    for (auto& channel : color) channel *= scale;
-    return color;
-}
-
 // The model's light in a round tube, up to half a width from its ends and not at its very sides.
 [[nodiscard]] std::optional<Color> RoundLight(const Bar& bar, const Color& light, Point at)
 {
@@ -416,6 +454,94 @@ void VerifyRoundTubes(Device& device)
                 FO4HDR_WARP_CHECK(Matches(pixels, 0.05 * light[0], model, 0.005));
                 FO4HDR_WARP_CHECK(std::abs(sum / count - 1.0) < 0.04 * percent / 100.0 + 0.005);
             }
+    }
+}
+
+// Neon with a texture against the model, and without a name, which counts for one draw, the game's own.
+void CheckTexturedTube(NeonFixture& fixture, NeonDraw draw, const Bar& bar)
+{
+    fixture.NextFrame();
+    fixture.Draw(draw);
+    const auto light = FlatLight(draw);
+    // Half a pixel is a larger share of a thin tube.
+    const double tolerance = 3.0 / bar.width * light[0];
+    FO4HDR_WARP_CHECK(Matches(fixture.Read(), tolerance, [&](Point at) -> std::optional<Color> {
+        const auto [along, across] = bar.Place(at);
+        const bool beside = std::abs(across) > 0.5 * bar.width + 1.0 || std::abs(along) > 0.5 * bar.length + 1.0;
+        return beside ? Color{} : RoundLight(bar, light, at);
+    }, 0.005));
+    draw.named = 0.0;
+    fixture.NextFrame();
+    fixture.Draw(draw);
+    FO4HDR_WARP_CHECK(fixture.DrewStandIn());
+}
+
+// Tubes that only a texture shows, and a mesh's own with one, are as round as others, white and dim ones too. In a thin
+// one the search for the middle starts beside it, on the same mesh.
+void VerifyTexturedTubes(Device& device)
+{
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    constexpr Vector kVertexColor{0.9F, 0.8F, 0.7F, 0.95F};
+    const Bar sheet{.length = 2.0 * kPicture[0], .width = 2.0 * kPicture[1]};
+    const auto plain = fixture.Paint(sheet);
+    NeonDraw draw{.color = {2.4, 2.4, 2.4}, .property = {0.9, 0.7, 0.5}, .propertyAlpha = 0.8, .influence = 0.4,
+        .fog = 0.25, .alphaTest = 0.5, .shown = 0.95, .named = kWidest};
+    for (const double width : {60.0, 24.0})
+    {
+        const Bar bar{.length = 170.0, .width = width, .degrees = 30.0};
+        const auto tube = fixture.Paint(bar);
+        for (const auto* vertexColor : {static_cast<const Vector*>(nullptr), &kVertexColor})
+        {
+            draw.vertexColor = vertexColor;
+            draw.bars = {sheet};
+            draw.painting = &tube;
+            CheckTexturedTube(fixture, draw, bar);
+            draw.bars = {bar};
+            draw.painting = &plain;
+            CheckTexturedTube(fixture, draw, bar);
+        }
+    }
+    // As dark as the darkest spots on the tubes of Fiddler's Green.
+    draw.paint = 0.017;
+    draw.bars = {sheet};
+    const Bar bar{.length = 170.0, .degrees = 30.0};
+    const auto dim = fixture.Paint(bar, draw.paint);
+    draw.painting = &dim;
+    CheckTexturedTube(fixture, draw, bar);
+}
+
+// The alpha test and the fade-in go by the texture's opacity.
+void VerifyTextureOpacity(Device& device)
+{
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    const auto tube = fixture.Paint(Bar{});
+    for (const auto& [alphaTest, shown] : {std::pair{0.95, 1.0}, std::pair{0.0, 0.85}})
+    {
+        fixture.NextFrame();
+        fixture.Draw({.alphaTest = alphaTest, .shown = shown, .painting = &tube, .named = kWidest});
+        FO4HDR_WARP_CHECK(Matches(fixture.Read(), 0.0, [](Point) { return std::optional{Color{}}; }));
+    }
+}
+
+// Where the game layer knows the neon by name, wider tubes than usual are round, and the usual ones do not run into
+// each other across a gap of 0.16 units, which the search for the edge would miss with longer steps.
+void VerifyWideNamedTubes(Device& device)
+{
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    constexpr Vector kVertexColor{0.9F, 0.8F, 0.7F, 0.95F};
+    const Bar wide{.length = 300.0, .width = 160.0};
+    const Bar upper{.middle = {160.0, 66.0}}, lower{.middle = {160.0, 134.0}};
+    for (const auto& bars : {std::vector{wide}, std::vector{upper, lower}})
+    {
+        const NeonDraw draw{.bars = bars, .vertexColor = &kVertexColor, .named = 6.0};
+        fixture.NextFrame();
+        fixture.Draw(draw);
+        const auto light = FlatLight(draw);
+        FO4HDR_WARP_CHECK(Matches(fixture.Read(), 0.05 * light[0],
+            [&](Point at) { return RoundLight(at[1] < 100.0 ? bars.front() : bars.back(), light, at); }));
     }
 }
 
@@ -764,11 +890,7 @@ void VerifyNeonReadyForNight(Device& device)
 void VerifyWhenNeonRuns(Device& device)
 {
     NeonFixture fixture(device);
-    const auto drewStandIn = [&] {
-        const auto pixels = fixture.Read();
-        const auto& middle = pixels[100U * kPicture[0] + 160U];
-        return Color{middle[0], middle[1], middle[2]} == kGreenStandIn;
-    };
+    const auto drewStandIn = [&] { return fixture.DrewStandIn(); };
     fixture.NextFrame();
     fixture.Draw({});
     FO4HDR_WARP_CHECK(!g_neonTubesActive && drewStandIn());
@@ -837,8 +959,7 @@ void VerifyWhenNeonRuns(Device& device)
     FO4HDR_WARP_CHECK(drewStandIn());
 }
 
-// The widest tube in game units, and one of its widths in pixels at which rounding cannot show.
-constexpr double kWidest{2.6};
+// One of the widest tube's widths in pixels at which rounding cannot show.
 constexpr double kFar{2.49};
 
 // From where the widest tube is at most 2.5 pixels wide, the game's shader draws alone. What the game layer says of the
@@ -847,14 +968,16 @@ void VerifyFarTubes(Device& device)
 {
     NeonFixture fixture(device);
     TurnOn(fixture);
-    const auto rounds = [&](std::optional<double> widestPixels) {
+    const auto rounds = [&](std::optional<double> widestPixels, float named = 0.0F) {
         fixture.NextFrame();
-        if (widestPixels) SetEffectViewWidth(static_cast<float>(kWidest * kPicture[0] / *widestPixels));
+        const double widest = named > 0.0F ? named : kWidest;
+        if (widestPixels) SetEffectDraw({static_cast<float>(widest * kPicture[0] / *widestPixels), named});
         const auto before = g_neonTubes.draw;
         fixture.Draw({});
         return g_neonTubes.draw != before;
     };
     FO4HDR_WARP_CHECK(rounds(std::nullopt) && rounds(2.51) && !rounds(kFar) && !rounds(0.1) && rounds(std::nullopt));
+    FO4HDR_WARP_CHECK(rounds(2.51, 6.0F) && !rounds(kFar, 6.0F));
 }
 
 // Our shader would draw every width flat there, too.
@@ -907,6 +1030,9 @@ void VerifyNeonTubes(Device& device)
     VerifyNeonReadyForNight(native);
     VerifyWhenNeonRuns(native);
     VerifyRoundTubes(native);
+    VerifyTexturedTubes(native);
+    VerifyTextureOpacity(native);
+    VerifyWideNamedTubes(native);
     VerifyEdgeDirections(native);
     VerifyFadingTubes(native);
     VerifyFlatShapes(native);

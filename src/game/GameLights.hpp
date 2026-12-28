@@ -20,7 +20,8 @@ namespace fo4hdr::game {
 // Takes the light shader's SetupGeometry slot, where Rim Light and Fill Light change the strengths of the light the
 // game puts on actors.
 [[nodiscard]] bool InitializeCharacterLight(bool requested) noexcept;
-// Takes the effect shader's SetupGeometry slot, to tell the renderer how far a neon tube is.
+// Takes the effect shader's SetupGeometry slot, to tell the renderer how far a neon tube is and which neon only its
+// name tells from other effects.
 [[nodiscard]] bool InitializeEffectDistance(bool requested) noexcept;
 // Once a frame, from an engine pass on the thread that draws: whether the game draws that light.
 void ObserveCharacterLight() noexcept;
@@ -52,12 +53,39 @@ inline constexpr std::uint32_t kReflectingEffect{0x80000};
     return (technique & (kLitEffect | kSoftEffect | kReflectingEffect)) == (kLitEffect | kSoftEffect);
 }
 
+inline constexpr auto kSmallLetter = [](char letter) {
+    return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
+};
+
 [[nodiscard]] inline bool NamesMist(std::string_view texture) noexcept
 {
     constexpr std::string_view name{"mist"};
-    return !std::ranges::search(texture, name, {}, [](char letter) {
-        return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
-    }).empty();
+    return !std::ranges::search(texture, name, {}, kSmallLetter).empty();
+}
+
+struct NamedNeon
+{
+    // The end of its texture's path in small letters, or of its mesh's name where it has no texture.
+    std::string_view name;
+    // In game units, full shading up to three quarters of it. Every draw costs two more up to the distance at which
+    // this width is too thin to shade, so the many letters of a settlement keep the usual one.
+    float widestTube{};
+};
+
+// The workshop's neon letters, Power Noodles in Diamond City, Fiddler's Green and the jukebox. The first three share
+// their shader with flames and lamp glow, and the last has wider tubes than any other neon.
+inline constexpr std::array kNamedNeon{NamedNeon{"neonletterkit01_d.dds", 2.6F},
+    NamedNeon{"dmndsignpowernoodles01_d.dds", 6.0F}, NamedNeon{"fiddlersgreensign01_d.dds", 6.0F},
+    NamedNeon{"wes_jukebox:4", 6.0F}};
+
+// The widest tube of the neon with this name, or 0 for any other effect.
+[[nodiscard]] constexpr float NamedTubeWidth(std::string_view name) noexcept
+{
+    for (const auto& neon : kNamedNeon)
+        if (name.size() >= neon.name.size() &&
+            std::ranges::equal(name.substr(name.size() - neon.name.size()), neon.name, {}, kSmallLetter))
+            return neon.widestTube;
+    return 0.0F;
 }
 
 // An opacity past 1 would take away more than all of what lies behind.

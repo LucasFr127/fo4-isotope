@@ -29,13 +29,22 @@ constexpr UINT kNeonShapeSlot{8};
 constexpr UINT kFrameConstantSlot{12};
 // The images hold draws 1 to 255, and 0 is no tube.
 constexpr std::uint32_t kLastDraw{255};
-// The widest tube in game units, as in NeonTubeConstants.hlsli, and the pixels up to which NeonTube.ps.hlsl leaves
-// any tube flat.
+// In game units, where the game layer knows no width by name. The game's other tubes are 0.5 to 2 wide.
 constexpr float kWidestTube{2.6F};
+// The pixels up to which NeonTube.ps.hlsl leaves any tube flat.
 constexpr float kFlatPixels{2.5F};
 
-// For this thread's next draw alone, or 0 where the game layer did not tell.
-thread_local float t_effectViewWidth{};
+// For this thread's next draw alone.
+thread_local EffectDraw t_effect{};
+
+struct NeonTubeMesh
+{
+    // Which of the game's tube shaders draws it.
+    std::size_t shader{};
+    // The picture's width in game units at its distance, or 0.
+    float viewWidth{};
+    float widestTube{};
+};
 
 // The size of a single-sample target's first mip, or nothing.
 [[nodiscard]] ImageExtent TargetSize(ID3D11RenderTargetView* view) noexcept
@@ -64,6 +73,17 @@ thread_local float t_effectViewWidth{};
         record.neonTube = FindNeonTubeShader(record.neonShader);
     }
     return record.neonTube;
+}
+
+// What to draw round, or nothing. Flames, lamp glow and screens have the textured shaders, too, so there only a name
+// tells neon.
+[[nodiscard]] std::optional<NeonTubeMesh> FindNeon(DrawObservation& record, const EffectDraw& effect) noexcept
+{
+    const auto shader = TubeShader(record);
+    if (!shader) return std::nullopt;
+    const bool named = effect.widestTube > 0.0F;
+    if (*shader >= kTexturedNeonShader && !named) return std::nullopt;
+    return NeonTubeMesh{*shader, effect.viewWidth, named ? effect.widestTube : kWidestTube};
 }
 
 // Whether a draw with that shader may be ours.
@@ -95,14 +115,15 @@ thread_local float t_effectViewWidth{};
     return std::array{viewport.TopLeftX + viewport.Width, viewport.TopLeftY + viewport.Height};
 }
 
-// Whether the effect is so far away that even the widest tube is too thin in the picture to be rounded.
-[[nodiscard]] bool StaysFlat(float viewWidth, float pictureWidth) noexcept
+// Whether the effect is so far away that even its widest tube is too thin in the picture to be rounded.
+[[nodiscard]] bool StaysFlat(const NeonTubeMesh& mesh, float pictureWidth) noexcept
 {
-    return viewWidth > 0.0F && kWidestTube * pictureWidth <= kFlatPixels * viewWidth;
+    return mesh.viewWidth > 0.0F && mesh.widestTube * pictureWidth <= kFlatPixels * mesh.viewWidth;
 }
 
 // Gives the draw its number in the images.
-[[nodiscard]] bool PublishConstants(ID3D11DeviceContext* context, const std::array<float, 2>& picture) noexcept
+[[nodiscard]] bool PublishConstants(
+    ID3D11DeviceContext* context, const std::array<float, 2>& picture, float widestTube) noexcept
 {
     auto& tubes = g_neonTubes;
     D3D11_MAPPED_SUBRESOURCE mapped{};
@@ -110,7 +131,8 @@ thread_local float t_effectViewWidth{};
     tubes.draw = tubes.draw % kLastDraw + 1U;
     const NeonTubeConstants values{.draw = tubes.draw,
         .roundness = static_cast<float>(g_activeSettings.lighting.neonRoundnessPercent / 100.0),
-        .picture = picture};
+        .picture = picture,
+        .widestTube = widestTube};
     std::memcpy(mapped.pData, &values, sizeof(values));
     context->Unmap(tubes.constants.Get(), 0);
     return true;
@@ -161,10 +183,11 @@ private:
 };
 
 // Repeats the draw twice into images of our own: its pixels, then how deep each lies in their shape.
-void DrawShape(ID3D11DeviceContext* context, ID3D11DepthStencilView* depth, std::size_t index,
+void DrawShape(ID3D11DeviceContext* context, ID3D11DepthStencilView* depth, std::size_t shader,
     const DrawInvocation& draw) noexcept
 {
     const auto& tubes = g_neonTubes;
+    const bool textured = shader >= kTexturedNeonShader;
     constexpr std::array<FLOAT, 4> kNoTube{};
     if (tubes.draw == 1U)
         for (const auto* image : {&tubes.mask, &tubes.depth})
@@ -173,22 +196,14 @@ void DrawShape(ID3D11DeviceContext* context, ID3D11DepthStencilView* depth, std:
     context->OMSetBlendState(nullptr, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
     context->OMSetDepthStencilState(tubes.depthTest.Get(), 0);
     outputs.Set({tubes.mask.target.GetAddressOf(), 1}, depth);
-    BindOriginalPixelShader(context, tubes.maskProgram.Get());
+    BindOriginalPixelShader(context, tubes.maskPrograms[textured].Get());
     draw();
     // The mask can be read once it is no target any more.
     outputs.Set({tubes.depth.target.GetAddressOf(), 1}, depth);
     context->PSSetShaderResources(kNeonShapeSlot, 1, tubes.mask.view.GetAddressOf());
-    BindOriginalPixelShader(context, tubes.depthPrograms[index].Get());
+    BindOriginalPixelShader(context, tubes.depthPrograms[std::min(shader, kTexturedNeonShader)].Get());
     draw();
 }
-
-struct NeonTubeMesh
-{
-    // Which of the game's tube shaders draws it.
-    std::size_t shader{};
-    // The picture's width in game units at its distance, or 0.
-    float viewWidth{};
-};
 
 // Our program, the depths and the frame's constants take the game's place at the pixel stage for one draw.
 class ScopedNeonTubeDraw
@@ -203,9 +218,9 @@ public:
         context->OMGetRenderTargets(1, &target, &depth);
         if (!ImagesFit(TargetSize(target.Get()))) return;
         const auto picture = PictureSize(context);
-        if (!picture || StaysFlat(mesh.viewWidth, picture->front())) return;
+        if (!picture || StaysFlat(mesh, picture->front())) return;
         const ScopedPresentationContext presentation(context, PresentationScope::midFrame);
-        if (!presentation.Ready() || !Borrow(context, record, *picture)) return;
+        if (!presentation.Ready() || !Borrow(context, record, *picture, mesh.widestTube)) return;
         DrawShape(context, depth.Get(), mesh.shader, draw);
         context->PSSetShaderResources(kNeonShapeSlot, 1, g_neonTubes.depth.view.GetAddressOf());
         BindOriginalPixelShader(context, g_neonTubes.programs[mesh.shader].Get());
@@ -228,7 +243,7 @@ private:
     }
 
     [[nodiscard]] bool Borrow(ID3D11DeviceContext* context, const DrawObservation& record,
-        const std::array<float, 2>& picture) noexcept
+        const std::array<float, 2>& picture, float widestTube) noexcept
     {
         auto* const context1 = g_rendererDevice.activeContext1.Get();
         // The game binds the frame's constants for its vertex shader; its own pixel shader needs none.
@@ -236,7 +251,7 @@ private:
         UINT first{}, count{};
         const ConstantBufferRangeSlot vertex(context1, ConstantBufferStage::vertex, kFrameConstantSlot);
         vertex.Get(&frame, &first, &count);
-        if (!frame || !PublishConstants(context, picture)) return false;
+        if (!frame || !PublishConstants(context, picture, widestTube)) return false;
         if (!bindings_.Bind(context, context1,
                 {.constantBufferSlot = kProductionOperatorConstantSlot,
                 .constantBuffer = g_neonTubes.constants.Get(),
@@ -260,14 +275,13 @@ private:
 
 } // namespace
 
-void SetEffectViewWidth(float units) noexcept { t_effectViewWidth = units; }
+void SetEffectDraw(const EffectDraw& effect) noexcept { t_effect = effect; }
 
 void DrawNeonTube(ID3D11DeviceContext* context, DrawObservation& record, const DrawInvocation& draw) noexcept
 {
-    const float viewWidth = std::exchange(t_effectViewWidth, 0.0F);
-    const auto index = TubeShader(record);
-    if (!index) return draw();
-    const ScopedNeonTubeDraw tube(context, record, draw, {*index, viewWidth});
+    const auto neon = FindNeon(record, std::exchange(t_effect, {}));
+    if (!neon) return draw();
+    const ScopedNeonTubeDraw tube(context, record, draw, *neon);
     draw();
 }
 

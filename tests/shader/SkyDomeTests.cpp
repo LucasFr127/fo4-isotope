@@ -217,7 +217,7 @@ void CheckRecompiledIdentity()
         FO4HDR_WARP_CHECK(matched([index](auto& profile) -> auto& { return profile.renoDxShaderHashes[index]; })
                               .descriptor == FindShaderDescriptor(kRenoDxPasses[index]));
     FO4HDR_WARP_CHECK(matched([](auto& profile) -> auto& { return profile.sceneCopyHash; }).copy);
-    for (const std::size_t index : {0U, 1U})
+    for (std::size_t index = 0; index < std::tuple_size_v<decltype(RuntimeProfile::neonTubeShaderHashes)>; ++index)
         FO4HDR_WARP_CHECK(
             matched([index](auto& profile) -> auto& { return profile.neonTubeShaderHashes[index]; }).neonTube == index);
     FO4HDR_WARP_CHECK(

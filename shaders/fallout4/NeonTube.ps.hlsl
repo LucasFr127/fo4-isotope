@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
-// The game's untextured, unlit, additive effect with its bindings and arithmetic, shaded across like a lit
-// glass tube. The game gives a neon tube one flat color, and its tubes have four to eight sides,
-// half of them without smooth normals. How deep a pixel lies in the shape this draw covers tells its place in
-// the tube instead, so any shape comes out round.
+// The game's unlit, additive effect with its bindings and arithmetic, shaded across like a lit glass tube.
+// The game gives a neon tube one flat color, and its tubes have three to eight sides, many of them
+// without smooth normals. How deep a pixel lies in the shape this draw covers tells its place in the tube instead,
+// so any shape comes out round, also one that only a texture shows.
 
 #include "NeonTubeConstants.hlsli"
 
@@ -14,10 +14,11 @@ cbuffer EffectGeometry : register(b2)
     float4 AlphaTest;
 };
 
-Texture2D<float4> FadeNoise : register(t0);
+// Its alpha also decides which pixels an effect keeps while it fades in.
+Texture2D<float4> EffectTexture : register(t0);
 // NeonTubeDepth.ps.hlsl's result.
 Texture2D<uint> NeonDepth : register(t8);
-SamplerState FadeNoiseSampler : register(s0);
+SamplerState EffectSampler : register(s0);
 
 // What a deeper place loses for each pixel of the way to it, once its depth decides a pixel's own shading.
 static const float kPath = 0.35f;
@@ -71,8 +72,8 @@ float2 DeepestOn(float2 start, float2 way, float depth, float rate, float reach)
 }
 
 // How much brighter than flat a place in a round tube is: bright in the middle, deep at the edge, and 1 on
-// average across it. It fades to 1 where the shape is too wide for a tube, or so thin on screen that it would
-// only flicker.
+// average across it. It fades to 1 where the shape is too wide for a tube, or so thin on screen that nobody would
+// see it.
 float RoundShading(float offCenter, float halfWidth, float reach)
 {
     const float facing = sqrt(saturate(1.0f - offCenter * offCenter));
@@ -116,19 +117,31 @@ float4 main(float4 position : SV_POSITION0, float4 texcoord : TEXCOORD0,
     float4 fog : COLOR1) : SV_Target0
 {
 #ifdef FO4HDR_VERTEX_COLOR
-    const float4 color = NeonColor(vertexColor);
+    float4 color = NeonColor(vertexColor);
 #else
-    const float4 color = BaseColor;
+    float4 color = BaseColor;
+#endif
+#ifdef FO4HDR_TEXTURED
+    const float4 texel = EffectTexture.Sample(EffectSampler, texcoord.xy);
+    color *= texel;
+    // Only neon known by name comes here, so white and pale tubes count, too.
+    const float shine = ShowsTube(texel) ? 1.0f : 0.0f;
+#else
+    const float shine = IsColored(color.rgb) ? Shine(color.rgb) : 0.0f;
 #endif
     const float alpha = color.a * PropertyColor.a;
     if (alpha - AlphaTest.x < 0.0f) discard;
     if (AlphaTest.y < 1.0f)
     {
-        if (AlphaTest.y - FadeNoise.Sample(FadeNoiseSampler, texcoord.xy).a < 0.0f) discard;
+#ifdef FO4HDR_TEXTURED
+        const float noise = texel.a;
+#else
+        const float noise = EffectTexture.Sample(EffectSampler, texcoord.xy).a;
+#endif
+        if (AlphaTest.y - noise < 0.0f) discard;
     }
 
     const float3 light = LightingInfluence.x * (PropertyColor.rgb * color.rgb - color.rgb) + color.rgb;
-    const float shine = IsColored(color.rgb) ? Shine(color.rgb) : 0.0f;
     float shading = 1.0f;
     [branch]
     if (shine > 0.0f) shading = lerp(1.0f, TubeShading(position), shine);

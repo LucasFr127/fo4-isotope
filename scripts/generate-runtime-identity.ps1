@@ -113,6 +113,8 @@ $replacedShaders = @(
 $neonTubeShaders = @(
     @{ Name = "untextured-effect-light"; Signal = "linear-scene-rgb"; Role = "neon-tube" }
     @{ Name = "untextured-effect-light-vertex-color"; Signal = "linear-scene-rgb"; Role = "neon-tube" }
+    @{ Name = "textured-effect-light"; Signal = "linear-scene-rgb"; Role = "neon-tube" }
+    @{ Name = "textured-effect-light-vertex-color"; Signal = "linear-scene-rgb"; Role = "neon-tube" }
 )
 $sceneCopyShader = @{ Name = "scene-copy"; Signal = "source-texture-rgba"; Role = "plain-copy" }
 # In the order of RuntimeProfile::renoDxShaderHashes.

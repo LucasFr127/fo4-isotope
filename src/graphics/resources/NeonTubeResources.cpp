@@ -7,6 +7,8 @@
 
 #include <FO4Isotope/ShippingShaders.generated.hpp>
 
+#include <array>
+#include <cstddef>
 #include <span>
 #include <utility>
 
@@ -44,25 +46,31 @@ using Microsoft::WRL::ComPtr;
     return SUCCEEDED(device->CreateDepthStencilState(&description, &resources.depthTest));
 }
 
-[[nodiscard]] bool CreateProgram(ID3D11Device* device, std::span<const std::byte> bytecode,
-    ComPtr<ID3D11PixelShader>& program) noexcept
-{
-    return SUCCEEDED(device->CreatePixelShader(bytecode.data(), bytecode.size(), nullptr, &program));
-}
+// Each in the order of the array it fills.
+constexpr std::array<std::span<const std::byte>, 2> kMaskShaders{
+    generated::kNeonTubeMask, generated::kNeonTubeMaskTextured};
+constexpr std::array<std::span<const std::byte>, 3> kDepthShaders{
+    generated::kNeonTubeDepth, generated::kNeonTubeDepthVertexColor, generated::kNeonTubeDepthTextured};
+constexpr std::array<std::span<const std::byte>, 4> kTubeShaders{generated::kNeonTube,
+    generated::kNeonTubeVertexColor, generated::kNeonTubeTextured, generated::kNeonTubeTexturedVertexColor};
 
-[[nodiscard]] bool CreatePrograms(ID3D11Device* device, NeonTubeResources& resources) noexcept
+template <std::size_t Count>
+[[nodiscard]] bool CreatePrograms(ID3D11Device* device, const std::array<std::span<const std::byte>, Count>& shaders,
+    std::array<ComPtr<ID3D11PixelShader>, Count>& programs) noexcept
 {
-    return CreateProgram(device, generated::kNeonTubeMask, resources.maskProgram) &&
-        CreateProgram(device, generated::kNeonTubeDepth, resources.depthPrograms[0]) &&
-        CreateProgram(device, generated::kNeonTubeDepthVertexColor, resources.depthPrograms[1]) &&
-        CreateProgram(device, generated::kNeonTube, resources.programs[0]) &&
-        CreateProgram(device, generated::kNeonTubeVertexColor, resources.programs[1]);
+    for (std::size_t index = 0; index < Count; ++index)
+        if (FAILED(device->CreatePixelShader(shaders[index].data(), shaders[index].size(), nullptr, &programs[index])))
+            return false;
+    return true;
 }
 
 [[nodiscard]] NeonTubeResources CreatePipeline(ID3D11Device* device) noexcept
 {
     NeonTubeResources resources{.device = device};
-    resources.ready = CreateDepthTest(device, resources) && CreatePrograms(device, resources) &&
+    resources.ready = CreateDepthTest(device, resources) &&
+        CreatePrograms(device, kMaskShaders, resources.maskPrograms) &&
+        CreatePrograms(device, kDepthShaders, resources.depthPrograms) &&
+        CreatePrograms(device, kTubeShaders, resources.programs) &&
         CreateDynamicConstants(device, sizeof(NeonTubeConstants), resources.constants);
     return resources;
 }

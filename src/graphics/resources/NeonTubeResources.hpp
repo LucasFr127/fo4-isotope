@@ -10,6 +10,7 @@
 
 #include <array>
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 
 namespace fo4hdr {
@@ -20,8 +21,13 @@ struct NeonTubeConstants
     std::uint32_t draw{};
     float roundness{};
     std::array<float, 2> picture{};
+    float widestTube{};
+    std::array<float, 3> unused{};
 };
-static_assert(sizeof(NeonTubeConstants) == 16);
+static_assert(sizeof(NeonTubeConstants) == 32);
+
+// From here on the shaders in RuntimeProfile::neonTubeShaderHashes have a texture.
+inline constexpr std::size_t kTexturedNeonShader{2};
 
 // A picture of one whole number a pixel, drawn by one pass and read by the next.
 struct NeonImage
@@ -63,10 +69,12 @@ struct NeonTubeResources
     Microsoft::WRL::ComPtr<ID3D11Buffer> constants;
     // The game's depth test without its writes, which would hide what the draw itself has yet to add.
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> depthTest;
-    Microsoft::WRL::ComPtr<ID3D11PixelShader> maskProgram;
+    // Without a texture and with one.
+    std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 2> maskPrograms;
+    // Without a texture as below, then with one, which needs no vertex colors.
+    std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, kTexturedNeonShader + 1> depthPrograms;
     // In the order of RuntimeProfile::neonTubeShaderHashes.
-    std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 2> depthPrograms;
-    std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 2> programs;
+    std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 4> programs;
 };
 
 extern NeonTubeResources g_neonTubes;

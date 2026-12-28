@@ -1396,6 +1396,22 @@
       "signal": "linear-scene-rgb",
       "role": "neon-tube",
       "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. The game draws every untextured, unlit, additive effect with it whose mesh has vertex colors: neon tubes, colored lamps and light strips."
+    },
+    {
+      "name": "textured-effect-light",
+      "stage": "pixel",
+      "dxbcHash": "f753d34e-53725530-5e2fd5b1-0d0a203f",
+      "signal": "linear-scene-rgb",
+      "role": "neon-tube",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. The game draws its plain textured, unlit, additive effects with it: data streams, the lights of consoles and alarms, the screens of wall terminals, and the neon of Power Noodles and of the workshop's letters, which only the texture's name tells from the rest."
+    },
+    {
+      "name": "textured-effect-light-vertex-color",
+      "stage": "pixel",
+      "dxbcHash": "35ada09f-ee46144c-c9457d2f-e1497da0",
+      "signal": "linear-scene-rgb",
+      "role": "neon-tube",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. The game draws its plain textured, unlit, additive effects with it whose mesh has vertex colors: candle flames, the glow of lamps, the screens of terminals and radios, and the neon of Fiddler's Green, which only the texture's name tells from the rest."
     }
   ],
   "resourceRules": [],

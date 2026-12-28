@@ -166,7 +166,7 @@ inline constexpr std::string_view kF4seRuntimeFile = "f4se_1_10_984.dll";
 inline constexpr std::string_view kF4seRuntimeSha256 = "39f9134f6ec80adac731103dff1c84febf621ff58d0ccaafed7f39a2362e5cfe";
 inline constexpr std::string_view kAddressLibraryFile = "version-1-10-984-0.bin";
 inline constexpr std::string_view kAddressLibrarySha256 = "c13545f2dab806b7d19c5aa83a0d7524337b5afc89af79460f9915020e049d75";
-inline constexpr std::string_view kManifestSha256 = "56a40691d2d0f23cd696644f61c323c9487ced1bcf0b0120c87dbc07d9a84557";
+inline constexpr std::string_view kManifestSha256 = "4f3a37ae6d5d3a143ceaed8527a804a8e565ee2f7b6d25510919d322034718ed";
 inline constexpr std::string_view kCommonLibCommit = "2ac026b6b31a6ef517641be081b2a7b6b585a125";
 inline constexpr bool kHasNativeSceneComposite = true;
 inline constexpr std::array<std::uint32_t, 4> kNativeSceneCompositeDxbcHash{{
@@ -193,9 +193,11 @@ inline constexpr std::array<std::array<std::uint32_t, 4>, 13> kManifestShaderDxb
     {0xb2edae1au, 0x8e74b3d9u, 0x175eac65u, 0xd671a5edu},
     {0x2def05adu, 0xc4d3e939u, 0x5d9e0e0bu, 0x9e270632u}
 }};
-inline constexpr std::array<std::array<std::uint32_t, 4>, 2> kNeonTubeShaderDxbcHashes{{
+inline constexpr std::array<std::array<std::uint32_t, 4>, 4> kNeonTubeShaderDxbcHashes{{
     {0x7971347cu, 0x2def41d5u, 0xe83733c6u, 0x780b8aa0u},
-    {0x2ce23b0du, 0x4e538bfcu, 0xd1212baau, 0x04a710beu}
+    {0x2ce23b0du, 0x4e538bfcu, 0xd1212baau, 0x04a710beu},
+    {0xf753d34eu, 0x53725530u, 0x5e2fd5b1u, 0x0d0a203fu},
+    {0x35ada09fu, 0xee46144cu, 0xc9457d2fu, 0xe1497da0u}
 }};
 inline constexpr std::array<std::array<std::uint32_t, 4>, 3> kRenoDxShaderDxbcHashes{{
     {0x1fffa92au, 0xc595ac75u, 0xb6831eb3u, 0x7b0b7333u},

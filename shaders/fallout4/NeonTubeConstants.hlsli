@@ -13,6 +13,9 @@ cbuffer NeonTubeConstants : register(b13)
     float NeonRoundness;
     // The drawn picture's size in pixels.
     float2 NeonPicture;
+    // In game units of 1.4 cm. Anything wider is a panel or a letter, which stays flat.
+    float NeonWidest;
+    float3 NeonUnused;
 };
 
 cbuffer EffectMaterial : register(b1)
@@ -30,15 +33,16 @@ cbuffer FrameConstants : register(b12)
     float4 ClipToView;
 };
 
-// In game units of 1.4 cm. The game's own tubes are 0.5 to 2 wide; anything wider is a panel or a letter,
-// which stays flat.
-static const float kWidestTube = 2.6f;
+float PixelsPerUnit(float viewDepth)
+{
+    const float unitsPerPixel = viewDepth * ClipToView.x * 2.0f / NeonPicture.x;
+    return 1.0f / max(unitsPerPixel, 1.0e-6f);
+}
 
 // Half the widest tube, in pixels.
 float NeonReach(float viewDepth)
 {
-    const float unitsPerPixel = viewDepth * ClipToView.x * 2.0f / NeonPicture.x;
-    return 0.5f * kWidestTube / max(unitsPerPixel, 1.0e-6f);
+    return 0.5f * NeonWidest * PixelsPerUnit(viewDepth);
 }
 
 float2 NeonWay(float turn)
@@ -58,6 +62,13 @@ float4 NeonColor(float4 vertexColor)
 float Brightest(float3 color)
 {
     return max(max(color.r, color.g), color.b);
+}
+
+// Whether a texture shows a tube here. The darkest spot on one of the game's is at 0.014, and beside its tubes such a
+// texture is black but for traces of its compression.
+bool ShowsTube(float4 texel)
+{
+    return Brightest(texel.rgb) * texel.a > 0.008f;
 }
 
 // Neon and colored lamps: all but one or two of their channels are nearly dark. White light strips are flat
