@@ -659,11 +659,13 @@ struct FrameFixture : SharedPresentationContextFixture
         return bound.Get() == (ours ? ours.Get() : game);
     }
 
-    // The same for the engine's LUT pass, after which nothing averages frames if the picture is settled.
-    bool DrawsLut(const ComPtr<ID3D11PixelShader>& ours, bool settled)
+    // The same for the engine's LUT pass, after which nothing averages frames if the picture is settled,
+    // be it only because a menu holds temporal AA off.
+    bool DrawsLut(const ComPtr<ID3D11PixelShader>& ours, bool settled, bool menuHoldsOff = false)
     {
         NativeLutObservation observation{};
         observation.pictureSettled = settled;
+        observation.settledInPlay = settled && !menuHoldsOff;
         const NativeLutScope scope(observation);
         return Draws(ours, RenoDxShaderPass::lut);
     }
@@ -846,7 +848,7 @@ void CheckSdrLutFrames(Device& device)
     const auto& grain = g_replacements.lutGrain;
     // Outside the engine's pass nothing tells what follows.
     FO4HDR_WARP_CHECK(fixture.DrawsLut(nullptr, false) && fixture.Draws(nullptr, RenoDxShaderPass::lut));
-    FO4HDR_WARP_CHECK(fixture.DrawsLut(grain, true));
+    FO4HDR_WARP_CHECK(fixture.DrawsLut(grain, true, true) && fixture.DrawsLut(grain, true));
     const auto codes = fixture.DrawFlatLut();
     FO4HDR_WARP_CHECK(std::ranges::all_of(codes, [](std::uint8_t code) { return code == 153U; }));
     g_gameplayReadyApplied = false;
@@ -947,6 +949,8 @@ void CheckHostedLutFrames(Device& device)
         std::cout << "hosted LUT film grain: " << before << " to " << after << ", expected +" << lift << '\n';
         FO4HDR_WARP_CHECK(std::abs(after - before - lift) < tolerance);
     }
+    // The host's temporal AA shows no grain, so none appears behind a menu that holds it off.
+    FO4HDR_WARP_CHECK(fixture.DrawsLut(plain, true, true));
     FO4HDR_WARP_CHECK(!g_replacements.sdrSubstitutionDisabled);
 }
 

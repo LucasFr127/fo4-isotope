@@ -5,6 +5,7 @@
 #include "FO4Isotope/output/WeatherGradeResponse.hpp"
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 
 namespace fo4hdr {
@@ -55,6 +56,23 @@ struct NativeLutObservation
     // Nothing after this LUT pass averages frames: neither the engine's temporal AA nor an upscaler that
     // still has to run.
     bool pictureSettled{};
+    // What SettledInPlay made of it.
+    bool settledInPlay{};
+};
+
+// Whether the picture was settled in the last frame without a menu that holds temporal AA off, as the
+// pause and crafting menus do.
+class SettledInPlay final
+{
+public:
+    bool Observe(bool settled, bool heldOff) noexcept
+    {
+        if (!heldOff) last_.store(settled, std::memory_order_relaxed);
+        return last_.load(std::memory_order_relaxed);
+    }
+
+private:
+    std::atomic<bool> last_{};
 };
 
 void SetNativeLutObserverStatus(NativeLutObserverStatus status) noexcept;

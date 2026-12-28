@@ -193,18 +193,22 @@ bool F4srLoaded() noexcept
 // The engine moves the camera by part of a pixel each frame for its temporal AA and not at all without
 // it. An upscaler moves it too, reports that effect as inactive and clears the offsets once it has
 // resolved the scene.
-bool PictureSettled() noexcept
+void ObserveSettledPicture(fo4hdr::NativeLutObservation& observation) noexcept
 {
     constexpr auto kTemporalAa =
         static_cast<std::uint32_t>(RE::ImageSpaceManager::ImageSpaceEffectEnum::EFFECT_TEMPORAL_AA);
-    if (F4srLoaded()) return false;
+    static fo4hdr::SettledInPlay inPlay;
+    if (F4srLoaded()) return;
     __try {
         auto* manager = *g_manager;
-        if (!manager || manager->effectList.size() <= kTemporalAa) return false;
+        if (!manager || manager->effectList.size() <= kTemporalAa) return;
         auto* temporal = manager->effectList[kTemporalAa];
         const auto* state = RE::BSGraphics::State::GetSingleton();
-        return temporal && !temporal->IsActive() && state->offsetX == 0.0F && state->offsetY == 0.0F;
-    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+        observation.pictureSettled =
+            temporal && !temporal->IsActive() && state->offsetX == 0.0F && state->offsetY == 0.0F;
+        observation.settledInPlay =
+            inPlay.Observe(observation.pictureSettled, state->GetTAADisableCounter() != 0);
+    } __except (EXCEPTION_EXECUTE_HANDLER) { observation.pictureSettled = false; }
 }
 
 void RenderHook(RE::ImageSpaceEffect* effect, RE::BSTriShape* geometry,
@@ -216,7 +220,7 @@ void RenderHook(RE::ImageSpaceEffect* effect, RE::BSTriShape* geometry,
         fo4hdr::NativeLutObservation observation{};
         if (fo4hdr::GetNativeLutObserverStatus() == fo4hdr::NativeLutObserverStatus::ready &&
             !Observe(effect, observation)) observation = {};
-        observation.pictureSettled = PictureSettled();
+        ObserveSettledPicture(observation);
         fo4hdr::game::ObserveCharacterLight();
         fo4hdr::game::RefreshPausedSky();
         fo4hdr::game::ObserveScene();

@@ -294,6 +294,15 @@ void VerifyBoundedNesting()
     FO4HDR_CHECK(CurrentNativeLutObservation().serial == 0U);
 }
 
+// A menu that holds temporal AA off leaves the answer from before it, whatever its own frames give.
+void VerifySettledInPlay()
+{
+    SettledInPlay play;
+    FO4HDR_CHECK(!play.Observe(false, false) && !play.Observe(true, true) && !play.Observe(false, false));
+    FO4HDR_CHECK(play.Observe(true, false) && play.Observe(false, true) && play.Observe(true, true));
+    FO4HDR_CHECK(play.Observe(true, false) && !play.Observe(false, false));
+}
+
 }  // namespace
 
 void RunNativeLutObservationTests()
@@ -308,6 +317,7 @@ void RunNativeLutObservationTests()
     VerifyResetBeforeScopeDoesNotReviveCapture();
     VerifyUnavailableStates();
     VerifyBoundedNesting();
+    VerifySettledInPlay();
     SetNativeLutObserverStatus(NativeLutObserverStatus::unavailable);
 }
 

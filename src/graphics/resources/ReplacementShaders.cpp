@@ -162,9 +162,13 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
 
 // Behind an upscaler that ran before the tone map, and without anti-aliasing, the LUT pass is the last of
 // ours. An upscaler that still has to run would average the grain away, and detail of the scene with it.
+// A menu that holds temporal AA off settles the picture too. SDR's own added the grain until then, but
+// hosted HDR had none, so none may appear there with the menu.
 [[nodiscard]] bool LutAddsGrain(RenoDxShaderPass pass) noexcept
 {
-    return pass == RenoDxShaderPass::lut && GrainReady() && CurrentNativeLutObservation().pictureSettled;
+    const auto& native = CurrentNativeLutObservation();
+    const bool inPlay = g_sdrModeActive.load(std::memory_order_acquire) || native.settledInPlay;
+    return pass == RenoDxShaderPass::lut && GrainReady() && native.pictureSettled && inPlay;
 }
 
 // Temporal AA usually writes the back buffer, or the LUT pass where an upscaler or a setting leaves
