@@ -335,9 +335,10 @@ void DispatchFusion(ID3D11DeviceContext* context, const GameInputs& inputs) noex
         {std::min(sizes[0][0] + 1U, coefficients.Width), std::min(sizes[0][1] + 1U, coefficients.Height)}});
     D3D11_TEXTURE2D_DESC brackets{};
     resources.brackets.texture->GetDesc(&brackets);
+    // The thread at the first of the frame's rows writes them all.
     Run(context, {resources.measure.Get(),
         {resources.statistics.srv.Get(), resources.tiles.srv.Get(), inputs.exposure.Get()},
-        {resources.brackets.uav.Get()}, {brackets.Width, brackets.Height}});
+        {resources.brackets.uav.Get()}, {brackets.Width, brackets.Height - kLocalToneMappingFrameRows + 1U}});
 }
 
 // The light the film sends back. Its gain comes from the fusion, so it runs after that.

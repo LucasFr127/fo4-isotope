@@ -70,27 +70,36 @@ float Fo4HdrLocalToneMappingMeasured(Texture2D<float4> measuredExposure)
     return 0.00100000005f + measuredExposure.Load(int3(0, 0, 0)).x;
 }
 
-// The tone map's exposure for that luminance: Middle Gray over it, within Auto Exposure Min
-// and Max, then as Dark Places and Bright Places change it. HLSL's clamp lets the Max win over
-// a larger Min, as the game's does.
-float Fo4HdrLocalToneMappingGameExposure(float measured)
+// The exposure for that luminance without our settings: Middle Gray over it, within Auto
+// Exposure Min and Max. HLSL's clamp lets the Max win over a larger Min, as the game's does.
+float Fo4HdrLocalToneMappingPlainExposure(float measured)
 {
-    const float exposure = clamp(Fo4HdrExposureBounds.z / measured, Fo4HdrExposureBounds.y, Fo4HdrExposureBounds.x);
-    return Fo4HdrAutoExposure(exposure, Fo4HdrExposureBounds.xy, Fo4HdrLocalToneMappingPlaces);
+    return clamp(Fo4HdrExposureBounds.z / measured, Fo4HdrExposureBounds.y, Fo4HdrExposureBounds.x);
 }
 
-// The scene level the stage leaves as it is: where the game's exposure puts the
-// luminance it measured, which is the ImageSpace's Middle Gray while the exposure is inside
+// The tone map's exposure: the same as Dark Places and Bright Places change it.
+float Fo4HdrLocalToneMappingGameExposure(float measured)
+{
+    return Fo4HdrAutoExposure(
+        Fo4HdrLocalToneMappingPlainExposure(measured), Fo4HdrExposureBounds.xy, Fo4HdrLocalToneMappingPlaces);
+}
+
+// The scene level the stage leaves as it is: the key, which is where an exposure
+// puts the luminance measured and the ImageSpace's Middle Gray while the exposure is inside
 // its bounds, kept between 0.18 and that Middle Gray, then moved by Middle Gray. So a frame
 // the game keys brighter or darker than 0.18 keeps its key, and one a bound holds past 0.18
 // is judged as at 0.18. A Middle Gray or key that is not a positive finite number gives 0.18.
-float Fo4HdrLocalToneMappingMidGrey(float measured)
+float Fo4HdrLocalToneMappingGreyForKey(float key)
 {
     const float middleGray = Fo4HdrExposureBounds.z;
     const float aim = Fo4HdrLocalToneMappingFinite(middleGray) && middleGray > 0.0f ? middleGray : 0.18f;
-    const float key = Fo4HdrLocalToneMappingGameExposure(measured) * measured;
     const float grey = Fo4HdrLocalToneMappingFinite(key) ? clamp(key, min(aim, 0.18f), max(aim, 0.18f)) : 0.18f;
     return grey * Fo4HdrLocalToneMappingMiddleGrayScale;
+}
+
+float Fo4HdrLocalToneMappingMidGrey(float measured)
+{
+    return Fo4HdrLocalToneMappingGreyForKey(Fo4HdrLocalToneMappingGameExposure(measured) * measured);
 }
 
 // The proxy exposure the fusion judges exposures at: Remix's, which puts a 0.18 scene grey

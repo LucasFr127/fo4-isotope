@@ -34,8 +34,8 @@ static const uint kBlockPixels = FO4HDR_LOCAL_TONE_MAPPING_BLOCK * FO4HDR_LOCAL_
 Texture2D<float4> Fo4HdrScene : register(t0);
 Texture2D<float4> Fo4HdrMeasuredExposure : register(t1);
 Texture2D<float4> Fo4HdrSceneTag : register(t2);
-// The highlight reach of each tile of base texels, then one more row whose first texel
-// holds the frame's shadow reach.
+// The highlight reach of each tile of base texels, then the frame's rows, of which the first
+// holds its shadow reach.
 Texture2D<float> Fo4HdrBrackets : register(t3);
 #if FO4HDR_SCENE_AVERAGE
 Texture2D<float4> Fo4HdrSceneAverage : register(t4);

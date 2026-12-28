@@ -49,8 +49,8 @@ LocalToneMappingBrackets MeasuredReach(
     constants.midGrey = game ? LocalToneMappingMidGrey(*game, settings.middleGrayEv)
                              : constants.midGrey * std::exp2(settings.middleGrayEv);
     const auto regions = LocalToneMappingRecordRegions(base, constants);
-    const double held = game ? LocalToneMappingHeldStops(regions, *game, constants) : 0.0;
-    return LocalToneMappingMeasure(regions, settings, constants, held);
+    const auto hold = game ? LocalToneMappingHoldOf(regions, *game, constants) : LocalToneMappingHold{};
+    return LocalToneMappingMeasure(regions, settings, constants, hold);
 }
 
 CpuSettings AtGameKey(const CpuSettings& settings, const LocalToneMappingGameExposure& game)
@@ -142,7 +142,8 @@ constexpr std::array<std::span<const std::byte>, fo4hdr::kLocalToneMappingMaximu
     images.coefficients = create(size, DXGI_FORMAT_R32G32_FLOAT);
     images.statistics = create({fo4hdr::kLocalToneMappingBins, 2U}, DXGI_FORMAT_R32_UINT);
     images.tiles = create(images.tileCount, DXGI_FORMAT_R32_UINT);
-    images.brackets = create({images.tileCount[0], images.tileCount[1] + 1U}, DXGI_FORMAT_R32_FLOAT);
+    images.brackets = create(
+        {images.tileCount[0], images.tileCount[1] + fo4hdr::kLocalToneMappingFrameRows}, DXGI_FORMAT_R32_FLOAT);
     const auto levels = fo4hdr::kLocalToneMappingMaximumLevels + 1U;
     for (std::uint32_t level = 0; level < levels; ++level)
     {
@@ -339,9 +340,11 @@ struct SceneTextures
     const D3D11_SUBRESOURCE_DATA tags{scene.tags.data(), kSceneWidth * sizeof(std::uint32_t), 0};
     textures.tag = CreateSizedTexture(device,
         {kSceneWidth, kSceneHeight, DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_BIND_SHADER_RESOURCE, &tags});
-    const D3D11_SUBRESOURCE_DATA measured{&measuredExposure, sizeof(float), 0};
-    textures.exposure =
-        CreateSizedTexture(device, {1, 1, DXGI_FORMAT_R32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &measured});
+    // Steady Exposure's level has the light in view and a mark beside it.
+    const Float4 steady{measuredExposure, static_cast<float>(game.lightInView.value_or(0.0)), 0.0F, 2.0F};
+    const D3D11_SUBRESOURCE_DATA measured{&steady, sizeof(steady), 0};
+    const auto format = game.lightInView ? DXGI_FORMAT_R32G32B32A32_FLOAT : DXGI_FORMAT_R32_FLOAT;
+    textures.exposure = CreateSizedTexture(device, {1, 1, format, D3D11_BIND_SHADER_RESOURCE, &measured});
     ImageSpaceConstants imageSpace{};
     imageSpace.values[1] = {static_cast<float>(game.maximum), static_cast<float>(game.minimum),
         static_cast<float>(game.middleGrey), 0.0F};
@@ -454,15 +457,19 @@ void CheckFusionGain(ID3D11DeviceContext& context, const FusionImages& images, c
     FO4HDR_WARP_CHECK(slopeError.Within());
 }
 
-// The reach the measure pass stored against the model's.
+// The reach the measure pass stored, and what the shadow reach comes from, against the model's.
 void CheckBrackets(ID3D11DeviceContext& context, const FusionImages& images, const LocalToneMappingBrackets& expected)
 {
     const auto tiles = images.tileCount;
-    const auto reach = ReadTexels<float>(context, images.brackets.texture.Get(), {tiles[0], tiles[1] + 1U});
+    const auto reach = ReadTexels<float>(context, images.brackets.texture.Get(),
+        {tiles[0], tiles[1] + fo4hdr::kLocalToneMappingFrameRows});
     const auto count = static_cast<std::size_t>(tiles[0]) * tiles[1];
     FO4HDR_WARP_CHECK(expected.highlightEv.values.size() == count);
     Worst error{"bracket reach (EV)", 1.0e-3};
-    error.Add(reach[count], expected.shadowEv);
+    const std::array frame{
+        expected.shadowEv, expected.darknessEv, expected.hold.heldEv, expected.hold.exposureEv};
+    static_assert(frame.size() == fo4hdr::kLocalToneMappingFrameRows);
+    for (std::size_t row = 0; row < frame.size(); ++row) error.Add(reach[count + row * tiles[0]], frame[row]);
     for (std::size_t tile = 0; tile < count; ++tile) error.Add(reach[tile], expected.highlightEv.values[tile]);
     FO4HDR_WARP_CHECK(error.Within());
 }
@@ -811,28 +818,69 @@ void CheckHeldScene(Device& device, const FusionShaders& shaders, const HeldScen
     CheckFusionGain(context, images, {AtReach(base, model, reach), base});
 }
 
-// The measure pass takes the stops the game's exposure holds a frame off its shadow reach,
-// here 2 EV by its setting where nothing is held:
-// - a measured luminance asking for a stop more exposure than the ceiling of 4 gives leaves a
-//   stop less, by the game's adapted reading alone;
-// - a frame whose own mean sits 0.7 stops under mid grey under an Exposure EV of a stop, with
-//   the game's reading at mid grey, leaves 1.7 less: Exposure EV is not the game's;
+// A grey view of this light before the exposure, with a band five stops darker along its top, which asks for all the
+// reach a setting allows.
+[[nodiscard]] SyntheticScene MakeView(double light)
+{
+    return MakeGreyScene(1.0, [light](UINT, UINT y) { return y < 16 ? light / 32.0 : light; });
+}
+
+// The measure pass takes the stops the limits of the game's exposure hold a view off its shadow
+// reach, here 2 EV by its setting where nothing is held:
+// - a ceiling of 4 that gives a view a stop less than it asks for leaves a stop less, also while the
+//   exposure still stands far under it;
+// - a view that is dark only until the exposure has risen for it keeps the whole reach, here under an
+//   Exposure EV of a stop;
 // - a Middle Gray of 30 with a Max of 0.3 under its Min pins the exposure at the Max, which
 //   holds more than the reach, so none is left;
 // - a Middle Gray of 0.625 whose ceiling leaves the frame over 0.18 holds nothing;
-// - a Middle Gray of 0.12 the exposure meets inside its bounds holds nothing either.
+// - a Middle Gray of 0.12 the exposure meets inside its bounds holds nothing either;
+// - the light in view that Steady Exposure has read counts in place of the picture's, whose own would
+//   hold nothing here.
 void VerifyLocalToneMappingCeiling(Device& device)
 {
     const FusionShaders shaders(*device.device.Get());
-    const auto scene = MakeSyntheticScene();
-    CheckHeldScene(device, shaders, {scene, SceneGame(1.0F, 0.02F), 0.8, 1.0});
-    const auto doubled = SceneGame(2.0F);
-    const auto dim = MakeGreyScene(
-        GameExposure(doubled), [](UINT, UINT y) { return 0.18 * std::exp2(y < 16 ? -3.55 : -0.6); });
-    CheckHeldScene(device, shaders, {dim, doubled, 0.25, 0.42});
-    CheckHeldScene(device, shaders, {scene, {0.1, 30.0, 1.0, 0.3}, -0.001, 0.001});
-    CheckHeldScene(device, shaders, {scene, {0.1, 0.625, 0.5, 3.0}, 1.99, 2.01});
-    CheckHeldScene(device, shaders, {scene, {0.06, 0.12, 1.5, 3.5}, 1.99, 2.01});
+    const auto dim = MakeView(0.0237);
+    CheckHeldScene(device, shaders, {dim, SceneGame(1.0F, 0.0215F), 0.9, 1.1});
+    CheckHeldScene(device, shaders, {dim, SceneGame(1.0F), 0.9, 1.1});
+    CheckHeldScene(device, shaders, {MakeView(0.08), SceneGame(2.0F), 1.99, 2.01});
+    CheckHeldScene(device, shaders, {dim, {0.1, 30.0, 1.0, 0.3}, -0.001, 0.001});
+    CheckHeldScene(device, shaders, {MakeView(0.11), {0.1, 0.625, 0.5, 3.0}, 1.99, 2.01});
+    CheckHeldScene(device, shaders, {MakeView(0.066), {0.06, 0.12, 1.5, 3.5}, 1.99, 2.01});
+    auto steady = SceneGame(1.0F);
+    steady.lightInView = 0.0215;
+    CheckHeldScene(device, shaders, {MakeView(0.08), steady, 0.9, 1.1});
+}
+
+// The held stops frame by frame, as the player turns from a window to the dim ground beside it and back. The numbers are
+// the shares of its way that the exposure goes: a little, none, more than the lift may leave by, and all.
+void VerifyLocalToneMappingInStep(Device& device)
+{
+    auto& gpu = *device.device.Get();
+    auto& context = *device.context.Get();
+    const FusionShaders shaders(gpu);
+    const CpuSettings settings;
+    auto images = CreateFusionImages(gpu, kSceneWidth, kSceneHeight);
+    const auto window = MakeGreyScene(1.0, [](UINT, UINT y) { return y < 93 ? 1.0 : 0.02; });
+    const auto ground = MakeView(0.02);
+    LocalToneMappingGameExposure game{.maximum = 2.5};
+    LocalToneMappingBrackets reach;
+    const auto run = [&](const SyntheticScene& scene, double light, double share, double blend) {
+        game.measured += (light - game.measured) * share;
+        const auto textures = CreateSceneTextures(gpu, scene, game);
+        const auto constants = CreatePassConstants(gpu, settings, 1.0F, static_cast<float>(blend));
+        RunFusion(context, shaders, images, {textures.scene.srv.Get(), textures.exposure.srv.Get(),
+            textures.tag.srv.Get(), textures.imageSpace.Get(), constants.Get()});
+        const auto base = LocalToneMappingBase({scene.reference, {kSceneWidth, kSceneHeight}}, GameExposure(game));
+        const auto measured = MeasuredReach(base, settings, &game);
+        reach = blend < 1.0 ? LocalToneMappingFollowReach(reach, measured, blend) : measured;
+        CheckBrackets(context, images, reach);
+    };
+    run(window, 0.5, 1.0, 1.0);
+    const double frame = LocalToneMappingReachBlend(1.0 / 60.0, LocalToneMappingBracketConstants{});
+    for (const double share : {0.05, 0.05, 0.0, 0.7, 1.0, 1.0}) run(ground, 0.0185, share, frame);
+    for (const double share : {0.02, 0.3, 0.0, 1.0, 1.0}) run(window, 0.5, share, frame);
+    run(ground, 0.0185, 1.0, 1.0);
 }
 
 // A scene's second frame under a game exposure, which fuses at the reach the first measured
@@ -894,30 +942,31 @@ void VerifyLocalToneMappingGameKey(Device& device)
     (void)CheckGameKeyScene(device, shaders, scene, loading);
 }
 
-// Every pass judges the picture at the exposure that Dark Places and Bright Places leave the tone map. In a dark place
-// whose exposure they hold at the middle of its limits, the stage leaves the shadows as they are, as where a limit
-// holds it.
+// Every pass judges the picture at the exposure that Dark Places and Bright Places leave the tone map. The game's
+// ceiling holds the dim view by a stop. Dark Places leaves the exposure further below that than a stop, so nothing is
+// held and the stage opens the shadows further.
 void VerifyLocalToneMappingPlaces(Device& device)
 {
     const FusionShaders shaders(*device.device.Get());
     const auto scene = MakeSyntheticScene();
+    const auto dim = MakeView(0.0237);
     auto bright = SceneGame(1.25F);
-    auto dark = SceneGame(1.0F, 0.02F);
-    const auto shadowReach = [&](const LocalToneMappingGameExposure& game) {
+    auto dark = SceneGame(1.0F, 0.0215F);
+    const auto shadowReach = [&] {
         const CpuSettings open{
             kMaximumLocalToneMappingShadowExposureEv, kMaximumLocalToneMappingHighlightExposureEv};
-        const auto base = LocalToneMappingBase({scene.reference, {kSceneWidth, kSceneHeight}}, GameExposure(game));
-        return MeasuredReach(base, open, &game).shadowEv;
+        const auto base = LocalToneMappingBase({dim.reference, {kSceneWidth, kSceneHeight}}, GameExposure(dark));
+        return MeasuredReach(base, open, &dark).shadowEv;
     };
-    const double reach = shadowReach(dark);
+    const double reach = shadowReach();
     for (const double strength : {0.0, 0.5, 2.0})
     {
         bright.brightPlaces = dark.darkPlaces = strength;
         (void)CheckGameKeyScene(device, shaders, scene, bright);
-        (void)CheckGameKeyScene(device, shaders, scene, dark);
+        (void)CheckGameKeyScene(device, shaders, dim, dark);
     }
     dark.darkPlaces = 0.0;
-    FO4HDR_WARP_CHECK(reach > 0.0 && shadowReach(dark) < reach);
+    FO4HDR_WARP_CHECK(reach > 2.9 && reach < 3.1 && shadowReach() > 3.9);
 }
 
 }  // namespace
@@ -1175,6 +1224,7 @@ void VerifyLocalToneMapping(Device& device)
     VerifyLocalToneMappingTags(device);
     VerifyLocalToneMappingBrackets(device);
     VerifyLocalToneMappingCeiling(device);
+    VerifyLocalToneMappingInStep(device);
     VerifyLocalToneMappingGameKey(device);
     VerifyLocalToneMappingPlaces(device);
     VerifyLocalToneMappingApply(device);

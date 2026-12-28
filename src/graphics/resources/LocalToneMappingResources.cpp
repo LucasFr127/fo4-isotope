@@ -60,7 +60,8 @@ using Microsoft::WRL::ComPtr;
             resources.coefficients) &&
         CreateComputeImage(device, {kLocalToneMappingBins, 2U}, DXGI_FORMAT_R32_UINT, resources.statistics) &&
         CreateComputeImage(device, tiles, DXGI_FORMAT_R32_UINT, resources.tiles) &&
-        CreateComputeImage(device, {tiles[0], tiles[1] + 1U}, DXGI_FORMAT_R32_FLOAT, resources.brackets);
+        CreateComputeImage(
+            device, {tiles[0], tiles[1] + kLocalToneMappingFrameRows}, DXGI_FORMAT_R32_FLOAT, resources.brackets);
 }
 
 [[nodiscard]] bool CreateShader(

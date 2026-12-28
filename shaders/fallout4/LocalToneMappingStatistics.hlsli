@@ -21,6 +21,9 @@ static const uint Fo4HdrLocalToneMappingTileTexels = 16u;
 static const int Fo4HdrLocalToneMappingReachTiles = 12;
 static const float Fo4HdrLocalToneMappingBinLow = -16.0f;
 static const float Fo4HdrLocalToneMappingBinWidth = 0.125f;
+// The rows of the brackets under those of the tiles, each a number in its first texel. The first is
+// the shadow reach; LocalToneMappingMeasure.cs.hlsl keeps the others for itself.
+static const uint Fo4HdrLocalToneMappingFrameRows = 4u;
 // The darkest share of the regions that sets the shadow reach.
 static const float Fo4HdrLocalToneMappingDarkShare = 0.02f;
 
@@ -46,13 +49,13 @@ float2 Fo4HdrLocalToneMappingReach(Texture2D<float> brackets, uint2 texel)
     const float2 position = (float2(texel) + 0.5f) / float(Fo4HdrLocalToneMappingTileTexels) - 0.5f;
     const float2 origin = floor(position);
     const float2 t = position - origin;
-    // The last row is the shadow reach's, in its first texel.
-    const int2 maximum = int2(width, height) - int2(1, 2);
+    const uint tileRows = height - Fo4HdrLocalToneMappingFrameRows;
+    const int2 maximum = int2(width, tileRows) - 1;
     const int2 p0 = clamp(int2(origin), 0, maximum);
     const int2 p1 = clamp(int2(origin) + 1, 0, maximum);
     const float top = lerp(brackets.Load(int3(p0.x, p0.y, 0)), brackets.Load(int3(p1.x, p0.y, 0)), t.x);
     const float bottom = lerp(brackets.Load(int3(p0.x, p1.y, 0)), brackets.Load(int3(p1.x, p1.y, 0)), t.x);
-    return min(float2(brackets.Load(int3(0, height - 1u, 0)), lerp(top, bottom, t.y)),
+    return min(float2(brackets.Load(int3(0, tileRows, 0)), lerp(top, bottom, t.y)),
         float2(Fo4HdrLocalToneMappingShadowExposureEv, Fo4HdrLocalToneMappingHighlightExposureEv));
 }
 

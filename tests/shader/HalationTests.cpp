@@ -100,7 +100,7 @@ struct GuideImages
         outputs = {create(blocks, DXGI_FORMAT_R32_FLOAT), create(blocks, DXGI_FORMAT_R16G16B16A16_FLOAT),
             create(blocks, DXGI_FORMAT_R16G16B16A16_FLOAT), create({kLocalToneMappingBins, 2U}, DXGI_FORMAT_R32_UINT),
             create(tiles, DXGI_FORMAT_R32_UINT)};
-        brackets = create({tiles[0], tiles[1] + 1U}, DXGI_FORMAT_R32_FLOAT);
+        brackets = create({tiles[0], tiles[1] + kLocalToneMappingFrameRows}, DXGI_FORMAT_R32_FLOAT);
     }
 };
 

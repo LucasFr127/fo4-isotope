@@ -6,6 +6,7 @@
 
 #include "LocalToneMappingReference.hpp"
 
+#include <optional>
 #include <vector>
 
 namespace fo4hdr::tests::gpu {
@@ -30,8 +31,9 @@ struct LocalToneMappingBracketConstants {
 };
 
 // What the tone map's exposure comes from: the game's adapted luminance, the ImageSpace's
-// Middle Gray and Auto Exposure Min and Max, Isotope's Exposure EV multiplier, and its Dark
-// Places and Bright Places as fractions of the game's own.
+// Middle Gray and Auto Exposure Min and Max, Isotope's Exposure EV multiplier, its Dark
+// Places and Bright Places as fractions of the game's own, and the light in view where the
+// Steady Exposure has read it.
 struct LocalToneMappingGameExposure {
     double measured = 0.25;
     double middleGrey = 0.18;
@@ -40,6 +42,7 @@ struct LocalToneMappingGameExposure {
     double sceneExposure = 1.0;
     double darkPlaces = 1.0;
     double brightPlaces = 1.0;
+    std::optional<double> lightInView = std::nullopt;
 };
 
 // The tone map's exposure without Exposure EV: Middle Gray over the measured luminance, within
@@ -53,11 +56,22 @@ struct LocalToneMappingGameExposure {
 // not a positive finite number.
 [[nodiscard]] double LocalToneMappingMidGrey(const LocalToneMappingGameExposure &game, double offsetEv = 0.0);
 
+// What the game's exposure means for a view: the stops its limits hold the view under the stage's mid
+// grey, and the stops of the tone map's exposure, now and once it has followed the view.
+struct LocalToneMappingHold {
+    double heldEv = 0.0;
+    double exposureEv = 0.0;
+    double endEv = 0.0;
+};
+
 // How far the exposures reach, in stops: the shadow exposure's for the frame, and the
-// highlight exposure's per tile of base texels.
+// highlight exposure's per tile of base texels. The shadow reach is what the view's darkness asks
+// for less the held stops.
 struct LocalToneMappingBrackets {
     double shadowEv = 0.0;
     LocalToneMappingPlane highlightEv;
+    double darknessEv = 0.0;
+    LocalToneMappingHold hold;
 };
 
 // The regions, 2x2 base texels each: counts per bin, the same weighted as Fallout 4's
@@ -70,20 +84,21 @@ struct LocalToneMappingRegions {
 
 [[nodiscard]] LocalToneMappingRegions LocalToneMappingRecordRegions(const LocalToneMappingPlane &base,
                                                                     const LocalToneMappingBracketConstants &constants);
-// The stops the game's exposure holds a frame under the stage's mid grey, or under the
-// ImageSpace's Middle Gray where that is lower: the larger of the game's adapted luminance
-// through its bounded exposure and the regions' own mean as the game's meter weighs them,
-// each bin at its centre, without Exposure EV. 0 where neither is a positive finite number.
-[[nodiscard]] double LocalToneMappingHeldStops(const LocalToneMappingRegions &regions,
-                                               const LocalToneMappingGameExposure &game,
-                                               const LocalToneMappingBracketConstants &constants);
+// How the game's exposure holds a view, by the light of its regions before the exposure: their mean
+// as the game's meter weighs them, each bin at its centre, unless Steady Exposure has read it. The
+// held stops count from the stage's mid grey, or from the ImageSpace's Middle Gray where that is
+// lower, to where the game's own exposure would put that light, less the stops that Dark Places keeps
+// it from rising. 0 where they are not a positive finite number.
+[[nodiscard]] LocalToneMappingHold LocalToneMappingHoldOf(const LocalToneMappingRegions &regions,
+                                                          const LocalToneMappingGameExposure &game,
+                                                          const LocalToneMappingBracketConstants &constants);
 // The reach a frame's regions measure, each capped by its setting: the shadow reach from the
-// darkest share, less the stops the game's exposure holds the frame, and per tile the largest
-// highlight reach round it, each less the cap over `reachTiles` tiles of distance.
+// darkest share, less the held stops, and per tile the largest highlight reach round it, each
+// less the cap over `reachTiles` tiles of distance.
 [[nodiscard]] LocalToneMappingBrackets LocalToneMappingMeasure(const LocalToneMappingRegions &regions,
                                                                const LocalToneMappingSettings &caps,
                                                                const LocalToneMappingBracketConstants &constants,
-                                                               double heldEv = 0.0);
+                                                               const LocalToneMappingHold &hold = {});
 // One reach for every tile of a base, as before the first measurement.
 [[nodiscard]] LocalToneMappingBrackets LocalToneMappingUniformReach(LocalToneMappingSize base, double shadowEv,
                                                                     double highlightEv,
@@ -91,7 +106,10 @@ struct LocalToneMappingRegions {
 // How far a measurement moves the stored reach `seconds` after the last; with no time
 // between them, as after a restart, it replaces it.
 [[nodiscard]] double LocalToneMappingReachBlend(double seconds, const LocalToneMappingBracketConstants &constants);
-// The stored reach moved toward a measurement by `blend`.
+// The stored reach moved toward a measurement by `blend`. The held stops instead go the share of
+// their way that the exposure has gone of its own since the stored measurement, or sixteen times
+// as slowly as the rest if that is more, unless the exposure is within 0.05 stops of its end. They
+// never move by more stops than the exposure has, or than `blend` moves them.
 [[nodiscard]] LocalToneMappingBrackets LocalToneMappingFollowReach(const LocalToneMappingBrackets &stored,
                                                                    const LocalToneMappingBrackets &measured,
                                                                    double blend);

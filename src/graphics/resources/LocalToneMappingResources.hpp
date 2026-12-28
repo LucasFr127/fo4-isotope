@@ -129,8 +129,8 @@ struct LocalToneMappingResources
     LocalToneMappingImage coefficients;
     // This frame's region histogram, then the same weighted as the game's exposure meter
     // weighs the frame, and each tile's brightest region, and the reach the next frame's
-    // exposures use: the highlight exposure's per tile, then one more row whose first texel
-    // holds the shadow exposure's (scene-adaptive brackets).
+    // exposures use: the highlight exposure's per tile, then kLocalToneMappingFrameRows rows
+    // whose first texels hold the shadow exposure's and what it follows (scene-adaptive brackets).
     LocalToneMappingImage statistics;
     LocalToneMappingImage tiles;
     LocalToneMappingImage brackets;
@@ -229,10 +229,11 @@ inline constexpr std::uint32_t kLocalToneMappingMaximumBlock = 8;
 // The side of the pixel blocks that the game averages.
 inline constexpr std::uint32_t kSceneAverageBlock = 4;
 
-// The region histogram's bins, and the side of a tile in base texels. Mirror
-// LocalToneMappingStatistics.hlsli.
+// The region histogram's bins, the side of a tile in base texels, and the brackets' rows under
+// those of the tiles. Mirror LocalToneMappingStatistics.hlsli.
 inline constexpr std::uint32_t kLocalToneMappingBins = 256;
 inline constexpr std::uint32_t kLocalToneMappingTileTexels = 16;
+inline constexpr std::uint32_t kLocalToneMappingFrameRows = 4;
 
 [[nodiscard]] bool LocalToneMappingResourcesMatch(ID3D11Device*, LocalToneMappingExtent scene) noexcept;
 // At the end of Present: creates everything at the presentation's size and the region a

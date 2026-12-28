@@ -126,8 +126,9 @@ double LocalToneMappingMidGrey(const LocalToneMappingGameExposure &game, double 
     return grey * std::exp2(offsetEv);
 }
 
-double LocalToneMappingHeldStops(const LocalToneMappingRegions &regions, const LocalToneMappingGameExposure &game,
-                                 const LocalToneMappingBracketConstants &constants)
+LocalToneMappingHold LocalToneMappingHoldOf(const LocalToneMappingRegions &regions,
+                                            const LocalToneMappingGameExposure &game,
+                                            const LocalToneMappingBracketConstants &constants)
 {
     double sum = 0.0;
     double total = 0.0;
@@ -137,24 +138,35 @@ double LocalToneMappingHeldStops(const LocalToneMappingRegions &regions, const L
         total += regions.meterCounts[bin];
     }
     const double mean = constants.midGrey * sum / std::max(total, 1.0);
-    const double grey = std::fmin(game.middleGrey, constants.midGrey);
-    const double adapted = std::log2(grey / (Measured(game) * ToneMapExposure(game)));
-    const double own = std::log2(grey * game.sceneExposure / std::max(mean, kLogFloor));
-    return std::max(StopsUnder(adapted), StopsUnder(own));
+    const auto stops = [](double exposure) { return std::log2(std::fmax(exposure, kLogFloor)); };
+    auto view = game;
+    view.measured =
+        game.lightInView.value_or(mean / std::fmax(ToneMapExposure(game) * game.sceneExposure, kLogFloor));
+    auto plain = view;
+    plain.darkPlaces = plain.brightPlaces = 1.0;
+    // The setting's Middle Gray, which mid grey already holds.
+    const double offset = std::log2(constants.midGrey / LocalToneMappingMidGrey(game));
+    const double grey = std::fmin(game.middleGrey, LocalToneMappingMidGrey(plain, offset));
+    const double risen = std::fmin(ToneMapExposure(view) / ToneMapExposure(plain), 1.0);
+    const double held = StopsUnder(std::log2(grey / (Measured(plain) * ToneMapExposure(plain)) * risen));
+    return {held, stops(ToneMapExposure(game)), stops(ToneMapExposure(view))};
 }
 
 LocalToneMappingBrackets LocalToneMappingMeasure(const LocalToneMappingRegions &regions,
                                                  const LocalToneMappingSettings &caps,
-                                                 const LocalToneMappingBracketConstants &constants, double heldEv)
+                                                 const LocalToneMappingBracketConstants &constants,
+                                                 const LocalToneMappingHold &hold)
 {
     const double cap = caps.highlightExposureEv;
     LocalToneMappingPlane own(regions.brightest.Size());
     for (std::size_t i = 0; i < own.values.size(); ++i)
         own.values[i] =
             std::clamp(Stops(regions.brightest.values[i], constants) - caps.highlightThresholdEv, 0.0, cap);
-    const double shadow =
+    const double darkness =
         std::min(ShadowReach(regions.counts, caps.shadowThresholdEv, constants), caps.shadowExposureEv);
-    LocalToneMappingBrackets brackets{std::max(shadow - heldEv, 0.0), LocalToneMappingPlane(own.Size())};
+    const double held = std::min(hold.heldEv, caps.shadowExposureEv);
+    LocalToneMappingBrackets brackets{std::max(darkness - held, 0.0), LocalToneMappingPlane(own.Size()), darkness,
+                                      {held, hold.exposureEv, hold.endEv}};
     for (int y = 0; y < own.height; ++y)
         for (int x = 0; x < own.width; ++x)
             brackets.highlightEv[{x, y}] = ConeReach(own, {x, y}, cap, constants.reachTiles);
@@ -164,7 +176,7 @@ LocalToneMappingBrackets LocalToneMappingMeasure(const LocalToneMappingRegions &
 LocalToneMappingBrackets LocalToneMappingUniformReach(LocalToneMappingSize base, double shadowEv, double highlightEv,
                                                       const LocalToneMappingBracketConstants &constants)
 {
-    return {shadowEv, LocalToneMappingPlane(Tiles(base, constants), highlightEv)};
+    return {shadowEv, LocalToneMappingPlane(Tiles(base, constants), highlightEv), shadowEv};
 }
 
 double LocalToneMappingReachBlend(double seconds, const LocalToneMappingBracketConstants &constants)
@@ -175,8 +187,18 @@ double LocalToneMappingReachBlend(double seconds, const LocalToneMappingBracketC
 LocalToneMappingBrackets LocalToneMappingFollowReach(const LocalToneMappingBrackets &stored,
                                                      const LocalToneMappingBrackets &measured, double blend)
 {
-    LocalToneMappingBrackets followed{stored.shadowEv * (1.0 - blend) + measured.shadowEv * blend,
-                                      stored.highlightEv};
+    const double way = measured.hold.endEv - stored.hold.exposureEv;
+    const double gone = measured.hold.exposureEv - stored.hold.exposureEv;
+    const bool moves = blend < 1.0 && std::abs(way) > 0.05;
+    double share =
+        moves ? std::max(std::clamp(gone / way, 0.0, 1.0), 1.0 - std::pow(1.0 - blend, 1.0 / 16.0)) : blend;
+    const double change = measured.hold.heldEv - stored.hold.heldEv;
+    if (change != 0.0)
+        share = std::min(share, std::max(gone / change, blend));
+    auto followed = measured;
+    followed.darknessEv = stored.darknessEv * (1.0 - blend) + measured.darknessEv * blend;
+    followed.hold.heldEv = stored.hold.heldEv * (1.0 - share) + measured.hold.heldEv * share;
+    followed.shadowEv = std::max(followed.darknessEv - followed.hold.heldEv, 0.0);
     for (std::size_t i = 0; i < followed.highlightEv.values.size(); ++i)
         followed.highlightEv.values[i] =
             stored.highlightEv.values[i] * (1.0 - blend) + measured.highlightEv.values[i] * blend;

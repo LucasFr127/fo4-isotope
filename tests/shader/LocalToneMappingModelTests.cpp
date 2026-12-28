@@ -473,64 +473,254 @@ void CheckReachAverage()
     FO4HDR_WARP_CHECK(followed < 0.06 && instant > 0.15);
 }
 
-// The held stops of a flat frame at `level` under a game exposure, against the mid grey it gives.
-[[nodiscard]] double HeldAt(double level, const LocalToneMappingGameExposure& game)
+// The light before the exposure of a flat view `stops` under its mid grey on screen. At a bin's centre, which lies a
+// sixteenth of a stop past every eighth, the view's own reading is exact.
+[[nodiscard]] double LightUnderGrey(double stops, const LocalToneMappingGameExposure& game)
+{
+    return LocalToneMappingMidGrey(game) * std::exp2(-stops) / (ToneMapExposure(game) * game.sceneExposure);
+}
+
+// The hold of that view.
+[[nodiscard]] LocalToneMappingHold HoldUnderGrey(double stops, const LocalToneMappingGameExposure& game)
 {
     LocalToneMappingBracketConstants constants;
     constants.midGrey = LocalToneMappingMidGrey(game);
-    const auto regions = LocalToneMappingRecordRegions(LocalToneMappingPlane({8, 8}, level), constants);
-    return LocalToneMappingHeldStops(regions, game, constants);
+    const LocalToneMappingPlane view({8, 8}, constants.midGrey * std::exp2(-stops));
+    return LocalToneMappingHoldOf(LocalToneMappingRecordRegions(view, constants), game, constants);
 }
 
-// The stops the game's exposure holds a frame under the stage's mid grey: by its adapted
-// luminance once the exposure meets its ceiling, and by the frame's own mean at once. The
-// flat frames sit inside their eighth-stop bins, whose centres their own reading uses.
+// How far under mid grey on screen the held views lie, in stops.
+constexpr double kUnder = 2.0625;
+// The stops that an exposure of `held` keeps such a view under 0.18.
+[[nodiscard]] double StopsHeld(const LocalToneMappingGameExposure& game, double held)
+{
+    return std::log2(0.18 / ((0.00100000005 + LightUnderGrey(kUnder, game)) * held));
+}
+
+// Only the limits of the game's exposure hold a view, wherever the exposure stands as it comes into sight. A view it
+// has yet to rise for is dark for the moment, and that is not held.
 void CheckHeldStops()
 {
-    // Just over mid grey: its bin's centre is 0.0625 stops over, so its own reading holds nothing.
-    const double grey = 0.18 * std::exp2(0.06);
-    // An exposure inside its bounds holds nothing, to rounding.
-    FO4HDR_WARP_CHECK(HeldAt(grey, {}) < 1.0e-12);
-    // The adapted reading: Middle Gray 0.18 over a measured 0.01 asks for more than the ceiling of 4.
-    const double adapted = std::log2(0.18 / ((0.00100000005 + 0.01) * 4.0));
-    FO4HDR_WARP_CHECK(std::abs(HeldAt(grey, {0.01, 0.18, 0.25, 4.0}) - adapted) < 1.0e-12 && adapted > 2.0);
-    // The frame's own reading while the game's is still at mid grey: 2.55 stops under falls in
-    // the bin whose centre is 2.5625 under.
-    FO4HDR_WARP_CHECK(std::abs(HeldAt(0.18 * std::exp2(-2.55), {}) - 2.5625) < 1.0e-9);
-    // Exposure EV is not the game's: of a frame whose bin sits 1.0625 stops under, it explains a stop.
-    FO4HDR_WARP_CHECK(std::abs(HeldAt(0.18 * std::exp2(-1.05), {0.25, 0.18, 0.25, 4.0, 0.5}) - 0.0625) < 1.0e-9);
-    FO4HDR_WARP_CHECK(std::abs(HeldAt(0.18 * std::exp2(-1.05), {}) - 1.0625) < 1.0e-9);
-    // A Middle Gray over 0.18 whose ceiling holds the frame at 0.303: mid grey follows the frame
-    // there, so it is not held. One under 0.18: an exposure inside its bounds holds nothing.
-    FO4HDR_WARP_CHECK(HeldAt(0.303 * std::exp2(0.06), {0.1, 0.625, 0.5, 3.0}) == 0.0);
-    FO4HDR_WARP_CHECK(HeldAt(0.12 * std::exp2(0.02), {0.06, 0.12, 1.5, 3.5}) < 1.0e-12);
+    using Game = LocalToneMappingGameExposure;
+    const Game inside{};
+    const auto rising = HoldUnderGrey(kUnder, inside);
+    FO4HDR_WARP_CHECK(rising.heldEv < 1.0e-12 && std::abs(rising.exposureEv - std::log2(ToneMapExposure(inside))) < 1.0e-12);
+    FO4HDR_WARP_CHECK(std::abs(rising.endEv - std::log2(0.18 / (0.00100000005 + LightUnderGrey(kUnder, inside)))) < 1.0e-9);
+    // A ceiling of 1.5 holds it, whether the exposure stands there already or under it. Exposure EV and Bright Places
+    // count for nothing, and neither does Dark Places over 100%.
+    for (const Game& game : {Game{0.25, 0.18, 0.25, 1.5}, Game{0.02, 0.18, 0.25, 1.5}, Game{0.25, 0.18, 0.25, 1.5, 2.0},
+             Game{0.02, 0.18, 0.25, 1.5, 1.0, 2.0, 0.5}})
+    {
+        const auto hold = HoldUnderGrey(kUnder, game);
+        const double held = StopsHeld(game, 1.5);
+        FO4HDR_WARP_CHECK(held > 0.5 && std::abs(hold.heldEv - held) < 1.0e-9);
+        FO4HDR_WARP_CHECK(std::abs(hold.endEv - std::log2(ToneMapExposure({LightUnderGrey(kUnder, game), 0.18, 0.25, 1.5,
+            1.0, game.darkPlaces}))) < 1.0e-9);
+    }
+    // A Middle Gray over 0.18 whose ceiling leaves the view at 0.303: mid grey follows it there, so it is not held.
+    // One under 0.18 that the exposure meets inside its bounds holds nothing.
+    FO4HDR_WARP_CHECK(HoldUnderGrey(0.0625, {0.1, 0.625, 0.5, 3.0}).heldEv < 1.0e-12);
+    FO4HDR_WARP_CHECK(HoldUnderGrey(0.0625, {0.06, 0.12, 1.5, 3.5}).heldEv < 1.0e-12);
     // A Middle Gray of 30 with a Max under its Min pins the exposure at the Max, not the Min.
-    const double pinned = std::log2(0.18 / ((0.00100000005 + 0.1) * 0.3));
-    FO4HDR_WARP_CHECK(std::abs(HeldAt(grey, {0.1, 30.0, 1.0, 0.3}) - pinned) < 1.0e-12 && pinned > 2.5);
-    // A ceiling the tone map could not use holds nothing by the adapted reading; one that is
-    // not a number leaves the exposure inside its other bound.
+    const Game pinned{0.1, 30.0, 1.0, 0.3};
+    FO4HDR_WARP_CHECK(std::abs(HoldUnderGrey(kUnder, pinned).heldEv - StopsHeld(pinned, 0.3)) < 1.0e-9);
+    // A ceiling the tone map could not use holds nothing; one that is not a number leaves the exposure inside its
+    // other bound. A measurement that is none leaves the view's own light.
     const double nan = std::numeric_limits<double>::quiet_NaN();
     for (const double ceiling : {0.0, -1.0, nan})
-        FO4HDR_WARP_CHECK(HeldAt(grey, {0.01, 0.18, 0.25, ceiling}) < 1.0e-12);
-    FO4HDR_WARP_CHECK(HeldAt(grey, {nan, 0.18, 0.25, 4.0}) == 0.0 && HeldAt(grey, {0.01, 0.0, 0.25, 4.0}) == 0.0);
+        FO4HDR_WARP_CHECK(HoldUnderGrey(kUnder, {0.01, 0.18, 0.25, ceiling}).heldEv < 1.0e-12);
+    FO4HDR_WARP_CHECK(HoldUnderGrey(kUnder, {nan, 0.18, 0.25, 4.0}).heldEv < 1.0e-12);
+    FO4HDR_WARP_CHECK(HoldUnderGrey(kUnder, {0.01, 0.0, 0.25, 4.0}).heldEv == 0.0);
     // A Middle Gray that is not a number: the shader's min and clamp take 0.18 and the Min.
-    const double floored = std::log2(0.18 / ((0.00100000005 + 0.25) * 0.25));
-    FO4HDR_WARP_CHECK(std::abs(HeldAt(grey, {0.25, nan, 0.25, 4.0}) - floored) < 1.0e-12);
+    const Game floored{0.25, nan, 0.25, 4.0};
+    FO4HDR_WARP_CHECK(std::abs(HoldUnderGrey(kUnder, floored).heldEv - StopsHeld(floored, 0.25)) < 1.0e-9);
 
-    // The own reading weighs the frame as the game's meter does: a bright strip down the left
-    // tenth counts an eighth of a dark frame, and a strip in the middle tenths a sixteenth, where
-    // a plain mean counts a tenth. Both levels sit at their bins' centres.
+    // The view's light is what the game's meter reads: a bright strip down the left tenth counts an eighth of a dark
+    // frame, and a strip in the middle tenths a sixteenth, where a plain mean counts a tenth. Both levels sit at their
+    // bins' centres.
     const LocalToneMappingBracketConstants constants;
+    const Game still{0.25, 0.18, 0.5, 0.5};
     const double dark = 0.18 * std::exp2(-3.0625);
     const double bright = 0.18 * std::exp2(1.0625);
     for (const auto& [left, share] : {std::pair{0, 0.125}, std::pair{320, 0.0625}})
     {
         LocalToneMappingPlane strip({640, 360}, dark);
         Fill(strip, {left, 0, left + 64, 360}, bright);
-        const double mean = share * bright + (1.0 - share) * dark;
-        const auto regions = LocalToneMappingRecordRegions(strip, constants);
-        FO4HDR_WARP_CHECK(std::abs(LocalToneMappingHeldStops(regions, {}, constants) - std::log2(0.18 / mean)) < 1.0e-9);
+        const double light = (share * bright + (1.0 - share) * dark) / 0.5;
+        const auto hold = LocalToneMappingHoldOf(LocalToneMappingRecordRegions(strip, constants), still, constants);
+        FO4HDR_WARP_CHECK(std::abs(hold.heldEv - std::log2(0.18 / ((0.00100000005 + light) * 0.5))) < 1.0e-9);
     }
+}
+
+// The stops that Dark Places keeps the exposure from rising come off the held ones. Where the Max is no larger limit
+// the setting moves nothing, and nothing comes off.
+void CheckHeldDarkPlaces()
+{
+    for (const double strength : {0.75, 0.25, 0.0})
+    {
+        const LocalToneMappingGameExposure dim{0.02, 0.18, 0.25, 1.5, 1.0, strength};
+        const double kept = (1.0 - strength) * std::log2(1.5 / std::sqrt(0.25 * 1.5));
+        const double held = std::max(StopsHeld(dim, 1.5) - kept, 0.0);
+        FO4HDR_WARP_CHECK(std::abs(HoldUnderGrey(kUnder, dim).heldEv - held) < 1.0e-9);
+        const LocalToneMappingGameExposure pinned{0.02, 30.0, 1.0, 0.3, 1.0, strength};
+        FO4HDR_WARP_CHECK(std::abs(HoldUnderGrey(kUnder, pinned).heldEv - StopsHeld(pinned, 0.3)) < 1.0e-9);
+    }
+}
+
+// The held stops cover the share of their way that the exposure covers of its own, while the darkness they are taken
+// off follows as fast as ever, but by no more stops than the exposure goes unless that is slower than the darkness. An
+// exposure that stands still or goes the other way lets them follow sixteen times as slowly, one near its end as fast
+// as the rest, and a restart takes them at once.
+void CheckHeldInStep()
+{
+    const double blend = LocalToneMappingReachBlend(1.0 / 60.0, LocalToneMappingBracketConstants{});
+    const auto view = [](double darkness, const LocalToneMappingHold& hold) {
+        return LocalToneMappingBrackets{
+            std::max(darkness - hold.heldEv, 0.0), LocalToneMappingPlane({1, 1}), darkness, hold};
+    };
+    const auto follows = [&](double from, const LocalToneMappingHold& hold, double share) {
+        const auto after = LocalToneMappingFollowReach(view(1.0, {from}), view(1.5, hold), blend);
+        const double darkness = 1.0 + 0.5 * blend;
+        const double held = from + (hold.heldEv - from) * share;
+        FO4HDR_WARP_CHECK(std::abs(after.darknessEv - darkness) < 1.0e-12);
+        FO4HDR_WARP_CHECK(std::abs(after.hold.heldEv - held) < 1.0e-12);
+        FO4HDR_WARP_CHECK(std::abs(after.shadowEv - std::max(darkness - held, 0.0)) < 1.0e-12);
+        FO4HDR_WARP_CHECK(after.hold.exposureEv == hold.exposureEv);
+    };
+    const double slow = 1.0 - std::pow(1.0 - blend, 1.0 / 16.0);
+    follows(0.2, {1.2, 0.06, 2.0}, 0.03);
+    for (const auto& [from, to, stop] : {std::tuple{0.2, 1.2, 1.0}, std::tuple{1.2, 0.2, -1.0}})
+    {
+        follows(from, {to, 0.5 * stop, 2.0 * stop}, 0.25);
+        follows(from, {to, 2.0 * stop, 2.0 * stop}, 1.0);
+        follows(from, {to, 0.5 * stop, 0.5 * stop}, 0.5);
+        follows(from, {to, 0.06 * stop, 0.06 * stop}, blend);
+    }
+    for (const auto& [from, to, end] : {std::tuple{0.2, 1.2, 2.0}, std::tuple{1.2, 0.2, -2.0}})
+    {
+        follows(from, {to, 0.0, end}, slow);
+        follows(from, {to, -0.15 * end, end}, slow);
+        follows(from, {to, 0.005 * end, 0.02 * end}, blend);
+    }
+    const auto restarted = LocalToneMappingFollowReach(view(1.0, {}), view(1.5, {1.2, 0.0, 2.0}), 1.0);
+    FO4HDR_WARP_CHECK(restarted.hold.heldEv == 1.2);
+}
+
+[[nodiscard]] LocalToneMappingPlane Exposed(LocalToneMappingPlane view, const LocalToneMappingGameExposure& game)
+{
+    for (auto& value : view.values) value *= GameExposure(game);
+    return view;
+}
+
+// The light that the game's meter reads in a view.
+[[nodiscard]] double MeteredLight(const LocalToneMappingPlane& view)
+{
+    const LocalToneMappingBracketConstants constants;
+    const LocalToneMappingGameExposure open{.measured = 0.179, .minimum = 1.0e-6, .maximum = 1.0e6};
+    const auto hold = LocalToneMappingHoldOf(LocalToneMappingRecordRegions(view, constants), open, constants);
+    return 0.18 / std::exp2(hold.endEv) - 0.00100000005;
+}
+
+// A view with ground in it, and a shadow on that.
+constexpr LocalToneMappingSize kView{96, 54};
+constexpr LocalToneMappingTexel kGround{20, 50};
+[[nodiscard]] LocalToneMappingPlane WithGround(LocalToneMappingPlane view)
+{
+    Fill(view, {0, 40, 96, 54}, 0.012);
+    Fill(view, {60, 46, 96, 54}, 0.003);
+    return view;
+}
+
+// How bright that ground is on screen, exposure and lift together, in stops.
+[[nodiscard]] double GroundShown(const LocalToneMappingPlane& view, const LocalToneMappingGameExposure& game,
+    const LocalToneMappingBrackets& reach)
+{
+    const auto frame = AtReach(Exposed(view, game), AtGameKey({}, game), reach);
+    return std::log2(GameExposure(game)) + frame.logGain.At(kGround);
+}
+
+// The player turns from one light to another and the ground stays in sight, while the exposure goes `share` of its way
+// in each frame. Its Max is `room` stops over what the first view asks for, and its Min `span` stops under that.
+struct Turn
+{
+    double from{}, to{}, room{}, span{}, share{};
+};
+// The most that the ground goes the wrong way, darker in a darker view and brighter in a brighter one, and in one frame.
+struct Astray
+{
+    double whole{}, frame{};
+};
+
+[[nodiscard]] Astray AstrayIn(const Turn& turn)
+{
+    const auto first = WithGround(LocalToneMappingPlane(kView, turn.from));
+    const auto view = WithGround(LocalToneMappingPlane(kView, turn.to));
+    LocalToneMappingGameExposure game{.measured = MeteredLight(first), .minimum = 1.0e-6, .maximum = 1.0e6};
+    game.maximum = ToneMapExposure(game) * std::exp2(turn.room);
+    game.minimum = game.maximum * std::exp2(-turn.span);
+    auto reach = MeasuredReach(Exposed(first, game), {}, &game);
+    const double right = turn.to < turn.from ? 1.0 : -1.0;
+    double last = right * GroundShown(view, game, reach);
+    double furthest = last;
+    Astray astray;
+    const double end = MeteredLight(view);
+    for (int frame = 0; frame < 120; ++frame)
+    {
+        game.measured += (end - game.measured) * turn.share;
+        const double shown = right * GroundShown(view, game, reach);
+        furthest = std::max(furthest, shown);
+        astray.whole = std::max(astray.whole, furthest - shown);
+        astray.frame = std::max(astray.frame, std::exchange(last, shown) - shown);
+        reach = LocalToneMappingFollowReach(reach, MeasuredReach(Exposed(view, game), {}, &game),
+            LocalToneMappingReachBlend(1.0 / 60.0, LocalToneMappingBracketConstants{}));
+    }
+    return astray;
+}
+
+// Ground that stays in sight does not get darker as the view does, unless a limit will hold the exposure and the lift
+// has to go. That then takes a while, also from an exposure close to its limit. So does the way back, where the limits
+// are close and the exposure has little way to go.
+void CheckTurns()
+{
+    const auto check = [](const Turn& turn, const Astray& most) {
+        const auto astray = AstrayIn(turn);
+        const bool within = astray.whole <= most.whole && astray.frame <= most.frame;
+        if (!within)
+            std::cerr << "Local Tone Mapping turn from " << turn.from << " at " << turn.share << ": astray by "
+                      << astray.whole << " stops, in a frame " << astray.frame << '\n';
+        FO4HDR_WARP_CHECK(within);
+    };
+    for (const double room : {7.0, 3.0}) check({1.0, 0.012, room, 8.0, 0.01}, {0.01, 0.01});
+    for (const double share : {0.025, 0.1, 0.4})
+    {
+        check({0.06, 0.012, 0.09, 8.0, share}, {0.7, 0.09});
+        for (const double span : {0.6, 0.15}) check({0.012, 2.0, -3.3, span, share}, {0.65, 0.04});
+    }
+}
+
+// At rest, Dark Places never makes anything brighter on its way down: in a place inside its limits, held by them, and
+// with one exposure for every light.
+void CheckDarkPlacesDarkens()
+{
+    using Game = LocalToneMappingGameExposure;
+    double most = -std::numeric_limits<double>::infinity();
+    for (Game game : {Game{.minimum = 0.5, .maximum = 10.0}, Game{.minimum = 0.9, .maximum = 3.0},
+             Game{.minimum = 1.0, .maximum = 2.0}, Game{.middleGrey = 30.0, .minimum = 1.0, .maximum = 0.3}})
+        for (const double light : {0.1, 0.03, 0.01})
+        {
+            const auto view = WithGround(LocalToneMappingPlane(kView, light));
+            game.measured = MeteredLight(view);
+            double last = std::numeric_limits<double>::infinity();
+            for (const double strength : {2.0, 1.5, 1.0, 0.75, 0.5, 0.25, 0.0})
+            {
+                game.darkPlaces = strength;
+                const auto reach = MeasuredReach(Exposed(view, game), {}, &game);
+                const double shown = GroundShown(view, game, reach);
+                most = std::max(most, shown - std::exchange(last, shown));
+            }
+        }
+    if (most > 0.01) std::cerr << "Local Tone Mapping: lowering Dark Places brightens by " << most << " stops\n";
+    FO4HDR_WARP_CHECK(most <= 0.01);
 }
 
 // The held stops come off the shadow reach after its setting's cap, and leave the highlight
@@ -541,13 +731,14 @@ void CheckExposureCeiling()
     const CpuSettings settings;
     const LocalToneMappingBracketConstants constants;
     const auto black = LocalToneMappingRecordRegions(LocalToneMappingPlane({8, 8}), constants);
-    FO4HDR_WARP_CHECK(LocalToneMappingMeasure(black, settings, constants, 0.5).shadowEv ==
+    FO4HDR_WARP_CHECK(LocalToneMappingMeasure(black, settings, constants, {0.5}).shadowEv ==
         settings.shadowExposureEv - 0.5);
-    FO4HDR_WARP_CHECK(LocalToneMappingMeasure(black, settings, constants, 3.0).shadowEv == 0.0);
+    FO4HDR_WARP_CHECK(LocalToneMappingMeasure(black, settings, constants, {3.0}).shadowEv == 0.0);
 
-    LocalToneMappingPlane night({640, 360}, 0.18 * std::exp2(-2.5));
+    const double level = 0.18 * std::exp2(-2.5);
+    LocalToneMappingPlane night({640, 360}, level);
     Fill(night, {300, 170, 310, 180}, 3.8);
-    const LocalToneMappingGameExposure game;
+    const LocalToneMappingGameExposure game{.measured = level / 4.0};
     const auto free = MeasuredReach(night, settings);
     const auto held = MeasuredReach(night, settings, &game);
     FO4HDR_WARP_CHECK(held.shadowEv == 0.0 && held.highlightEv.values == free.highlightEv.values);
@@ -737,6 +928,10 @@ void VerifyLocalToneMappingModel()
     CheckLocalReach();
     CheckReachAverage();
     CheckHeldStops();
+    CheckHeldDarkPlaces();
+    CheckHeldInStep();
+    CheckTurns();
+    CheckDarkPlacesDarkens();
     CheckExposureCeiling();
     CheckHighlightWeight();
     CheckHeadroomPullDowns();

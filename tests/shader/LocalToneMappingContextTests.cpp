@@ -95,7 +95,8 @@ struct StoredDrawReach
     g_localToneMapping.brackets.texture->GetDesc(&description);
     const auto texels = ReadTexels<float>(*fixture.device.context.Get(),
         g_localToneMapping.brackets.texture.Get(), {description.Width, description.Height});
-    const auto tiles = static_cast<std::ptrdiff_t>(description.Width) * (description.Height - 1U);
+    const auto tiles =
+        static_cast<std::ptrdiff_t>(description.Width) * (description.Height - kLocalToneMappingFrameRows);
     return {texels[static_cast<std::size_t>(tiles)], *std::max_element(texels.begin(), texels.begin() + tiles)};
 }
 
