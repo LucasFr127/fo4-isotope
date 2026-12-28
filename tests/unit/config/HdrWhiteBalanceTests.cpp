@@ -134,9 +134,7 @@ void CheckLightValidation()
         FO4HDR_CHECK(ValidateHdrSettings(settings) == expected);
         FO4HDR_CHECK(ValidateProfileSettings(settings, true) == expected);
     }
-    auto sdr = DefaultSdrSettings();
-    sdr.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-    sdr.localToneMapping.enabled = false;
+    auto sdr = VanillaSdrSettings();
     FO4HDR_CHECK(SdrSceneControlsNeutral(sdr));
     sdr.lightTemperatureKelvin = 6501.0;
     FO4HDR_CHECK(!SdrSceneControlsNeutral(sdr));
@@ -177,9 +175,7 @@ void CheckAutoWhiteBalance()
         settings.autoWhiteBalancePercent = percent;
         FO4HDR_CHECK(ValidateHdrSettings(settings) == HdrSettingsValidationError::autoWhiteBalanceOutOfRange);
     }
-    auto sdr = DefaultSdrSettings();
-    sdr.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-    sdr.localToneMapping.enabled = false;
+    auto sdr = VanillaSdrSettings();
     FO4HDR_CHECK(SdrSceneControlsNeutral(sdr));
     sdr.autoWhiteBalancePercent = 1.0;
     FO4HDR_CHECK(!SdrSceneControlsNeutral(sdr));

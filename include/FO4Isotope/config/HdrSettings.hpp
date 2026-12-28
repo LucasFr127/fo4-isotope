@@ -869,10 +869,10 @@ struct HdrSettings
     double pipBoyBrightnessPercent{100.0};
     double exposureEv{kDefaultProductionSceneExposureEv};
     // How far the game's auto exposure goes from the middle of its limits, over it in dark places and
-    // under it in bright ones, and how fast it follows a change.
+    // under it in bright ones, and how fast it follows a change. 100 is the game's own.
     double autoExposureDarkPlacesPercent{100.0};
     double autoExposureBrightPlacesPercent{100.0};
-    double autoExposureSpeedPercent{100.0};
+    double autoExposureSpeedPercent{50.0};
     // On, bright spots count for less, and light darkens the picture by at most three stops a second.
     bool steadyExposure{};
     double contrast{};

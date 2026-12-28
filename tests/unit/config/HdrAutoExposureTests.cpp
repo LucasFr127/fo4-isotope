@@ -22,15 +22,16 @@ struct AutoExposureNumber
 {
     std::string_view key;
     double HdrSettings::* value;
+    double initial;
     double minimum;
     double maximum;
     bool inToneMap;
 };
 
 constexpr std::array kAutoExposureNumbers{
-    AutoExposureNumber{"AutoExposureDarkPlaces", &HdrSettings::autoExposureDarkPlacesPercent, 0.0, 200.0, true},
-    AutoExposureNumber{"AutoExposureBrightPlaces", &HdrSettings::autoExposureBrightPlacesPercent, 0.0, 200.0, true},
-    AutoExposureNumber{"AutoExposureSpeed", &HdrSettings::autoExposureSpeedPercent, 5.0, 400.0, false}};
+    AutoExposureNumber{"AutoExposureDarkPlaces", &HdrSettings::autoExposureDarkPlacesPercent, 100.0, 0.0, 200.0, true},
+    AutoExposureNumber{"AutoExposureBrightPlaces", &HdrSettings::autoExposureBrightPlacesPercent, 100.0, 0.0, 200.0, true},
+    AutoExposureNumber{"AutoExposureSpeed", &HdrSettings::autoExposureSpeedPercent, 50.0, 5.0, 400.0, false}};
 
 [[nodiscard]] const HdrSettings& Profile(const PluginConfigurationResult& result, bool sdr)
 {
@@ -54,7 +55,7 @@ void CheckNumber(const AutoExposureNumber& number, bool sdr)
         const auto text = line(std::format("{}", value));
         const auto parsed = ParseWith(text);
         FO4HDR_CHECK(Profile(parsed, sdr).*number.value == value);
-        FO4HDR_CHECK(Profile(parsed, !sdr).*number.value == 100.0);
+        FO4HDR_CHECK(Profile(parsed, !sdr).*number.value == number.initial);
         FO4HDR_CHECK(ExtraRepairs(text, ConfigurationRepairKind::clamped) == 0);
         FO4HDR_CHECK(Validated(number, value, sdr) == HdrSettingsValidationError::none);
     }
@@ -66,7 +67,7 @@ void CheckNumber(const AutoExposureNumber& number, bool sdr)
         FO4HDR_CHECK(ExtraRepairs(text, ConfigurationRepairKind::clamped) == 1);
         FO4HDR_CHECK(Validated(number, value, sdr) == HdrSettingsValidationError::autoExposureOutOfRange);
     }
-    FO4HDR_CHECK(Profile(ParseWith(line("nan")), sdr).*number.value == 100.0);
+    FO4HDR_CHECK(Profile(ParseWith(line("nan")), sdr).*number.value == number.initial);
     FO4HDR_CHECK(Validated(number, std::nan(""), sdr) == HdrSettingsValidationError::autoExposureOutOfRange);
 }
 
@@ -84,9 +85,7 @@ void CheckSteadyExposure()
 // SDR replaces the game's tone map only for what the tone map applies.
 void CheckSdrNeutrality()
 {
-    HdrSettings neutral{};
-    neutral.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-    neutral.localToneMapping.enabled = false;
+    auto neutral = VanillaSdrSettings();
     neutral.steadyExposure = true;
     FO4HDR_CHECK(SdrSceneControlsNeutral(neutral));
     for (const auto& number : kAutoExposureNumbers)
@@ -111,13 +110,13 @@ void CheckLanes()
 
 }  // namespace
 
-// Auto Exposure's settings load from [Effects] and [SdrEffects] apart, clamped to their range, and are the game's own
-// by default.
+// Auto Exposure's settings load from [Effects] and [SdrEffects] apart, clamped to their range, with the same defaults.
 void TestAutoExposureConfiguration()
 {
     for (const auto& number : kAutoExposureNumbers)
     {
-        FO4HDR_CHECK(HdrSettings{}.*number.value == 100.0 && DefaultSdrSettings().*number.value == 100.0);
+        FO4HDR_CHECK(HdrSettings{}.*number.value == number.initial);
+        FO4HDR_CHECK(DefaultSdrSettings().*number.value == number.initial);
         for (const bool sdr : {false, true}) CheckNumber(number, sdr);
     }
     CheckSteadyExposure();

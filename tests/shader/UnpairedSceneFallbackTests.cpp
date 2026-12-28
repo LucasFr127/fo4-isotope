@@ -8,6 +8,7 @@
 #include "RendererLifetime.hpp"
 #include "ShaderRegistry.hpp"
 #include "SharedUiFrame.hpp"
+#include "VanillaSettings.hpp"
 #include "FO4Isotope/graphics/HdrRenderer.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
 
@@ -390,10 +391,7 @@ void CheckExclusions(Device& device)
 {
     {
         UnpairedSceneFixture fixture(device);
-        g_activeSettings = DefaultSdrSettings();
-        // The game's own SDR image, which needs no operator table.
-        g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-        g_activeSettings.localToneMapping.enabled = false;
+        g_activeSettings = VanillaSdrSettings();
         g_activeSettings.vanillaColorGradingLuminancePercent = 50.0;
         g_sdrModeActive = true;
         FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));

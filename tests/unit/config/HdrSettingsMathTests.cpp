@@ -203,10 +203,7 @@ void TestSdrProfileDefaults()
 {
     const auto defaults = DefaultSdrSettings();
     CheckSdrDefaults(defaults);
-    // The game's own image: Vanilla without Local Tone Mapping.
-    auto sdr = defaults;
-    sdr.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-    sdr.localToneMapping.enabled = false;
+    const auto sdr = VanillaSdrSettings();
     // The Vanilla curve belongs to the SDR profile; operators join it once selectable.
     FO4HDR_CHECK(ValidateHdrSettings(sdr) == HdrSettingsValidationError::unsupportedAlgorithm);
     for (const auto algorithm : kSdrOperators)

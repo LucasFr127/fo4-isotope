@@ -170,6 +170,8 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
         PublishActiveDisplay(nullptr, 1);
         g_observedPresentThread = GetCurrentThreadId();
         g_activeSettings.localToneMapping = DrawStageSettings();
+        // The models take the game's own exposure.
+        g_activeSettings.autoExposureDarkPlacesPercent = g_activeSettings.autoExposureBrightPlacesPercent = 100.0;
         auto& gpu = *device.device.Get();
         nativeConstants = CreateConstantBuffer(gpu, OperatorConstants{});
         computeConstants = CreateConstantBuffer(gpu, ImageSpaceValues(SceneGame(1.0F)));

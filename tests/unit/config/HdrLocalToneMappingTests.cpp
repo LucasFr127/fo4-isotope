@@ -75,9 +75,7 @@ void TestLocalToneMappingConfiguration()
         FO4HDR_CHECK(ValidateProfileSettings(profile, true) == HdrSettingsValidationError::localToneMappingOutOfRange);
     }
 
-    auto neutral = DefaultSdrSettings();
-    neutral.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-    neutral.localToneMapping.enabled = false;
+    auto neutral = VanillaSdrSettings();
     FO4HDR_CHECK(SdrSceneControlsNeutral(neutral));
     neutral.localToneMapping.enabled = true;
     FO4HDR_CHECK(!SdrSceneControlsNeutral(neutral));

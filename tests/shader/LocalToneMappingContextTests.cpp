@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 #include "LocalToneMappingDrawFixture.hpp"
+#include "VanillaSettings.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
 #include "FO4Isotope/tonemap/Halation.hpp"
 #include "reference/HalationReference.hpp"
@@ -256,9 +257,8 @@ void VerifyLocalToneMappingSdrDraw(Device& device)
 {
     LocalToneMappingDrawFixture fixture(device);
     SetSdrModeActive(true);
+    g_activeSettings = VanillaSdrSettings();
     g_activeSettings.localToneMapping = DrawStageSettings();
-    // The game's own SDR curve, which needs no operator table.
-    g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
     FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
     fixture.Commit();
     fixture.BindToneMap();

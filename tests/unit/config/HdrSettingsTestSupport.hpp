@@ -2,6 +2,7 @@
 #pragma once
 
 #include "FO4Isotope/config/PluginConfiguration.hpp"
+#include "VanillaSettings.hpp"
 
 #include <cstddef>
 #include <cstdint>

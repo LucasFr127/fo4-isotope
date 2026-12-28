@@ -19,6 +19,7 @@
 #include "DisplayDiscovery.hpp"
 #include "GraphicsDiagnostics.hpp"
 #include "LiveSettings.hpp"
+#include "VanillaSettings.hpp"
 #include "resources/ReplacementShaders.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
@@ -911,10 +912,7 @@ struct SdrReplacementFixture : SharedPresentationContextFixture
     explicit SdrReplacementFixture(Device& source) : SharedPresentationContextFixture(source)
     {
         BindHud();
-        g_activeSettings = DefaultSdrSettings();
-        // The game's own SDR image, which needs no operator table.
-        g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-        g_activeSettings.localToneMapping.enabled = false;
+        g_activeSettings = VanillaSdrSettings();
         g_activeDithering = true;
         g_sdrModeActive = true;
         FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));

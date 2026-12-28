@@ -218,9 +218,7 @@ void CheckSkyAndWaterWhite()
 // The game draws these colors itself, so SDR does not need FO4Isotope's tone map for them.
 void CheckSkyNeedsNoToneMap()
 {
-    HdrSettings sdr{};
-    sdr.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-    sdr.localToneMapping.enabled = false;
+    auto sdr = VanillaSdrSettings();
     FO4HDR_CHECK(SdrSceneControlsNeutral(sdr));
     sdr.sky = {.brightnessEv = -1.0, .waterBrightnessEv = 1.0};
     sdr.fog = {.fogPercent = 50.0, .brightnessEv = -1.0, .mistPercent = 0.0};

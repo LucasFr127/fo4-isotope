@@ -205,9 +205,7 @@ void CheckSaturationConfiguration()
     FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "Image"), "FilmSaturation=35"));
     FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "SdrImage"), "FilmSaturation=100"));
     FO4HDR_CHECK(HasIniLine(IniSection(parsed.text, "SdrImage"), "NeonColors=45"));
-    auto sdr = DefaultSdrSettings();
-    sdr.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-    sdr.localToneMapping.enabled = false;
+    auto sdr = VanillaSdrSettings();
     sdr.filmSaturationPercent = 100.0;
     FO4HDR_CHECK(SdrSceneControlsNeutral(sdr));
     sdr.saturationPercent = 101.0;
@@ -238,9 +236,7 @@ void CheckSplitToneConfiguration()
              "SplitToneMidtoneStrength=45", "SplitToneMidtoneRangeEV=-2", "SplitToneHighlightRangeEV=4",
              "SplitToneColorize=1"})
         FO4HDR_CHECK(HasIniLine(saved, line));
-    auto neutral = DefaultSdrSettings();
-    neutral.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-    neutral.localToneMapping.enabled = false;
+    auto neutral = VanillaSdrSettings();
     neutral.splitTone = sdr;
     FO4HDR_CHECK(!SdrSceneControlsNeutral(neutral));
     neutral.splitTone.amountPercent = 0.0;

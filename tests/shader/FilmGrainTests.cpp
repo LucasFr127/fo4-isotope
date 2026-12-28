@@ -4,6 +4,7 @@
 #include "ShaderTestSuite.hpp"
 #include "d3d11/PresentationContextFixture.hpp"
 #include "HostedPresentation.hpp"
+#include "VanillaSettings.hpp"
 #include "resources/FilmGrainResources.hpp"
 #include "resources/SharedUiComposition.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
@@ -613,8 +614,7 @@ struct SdrFrameFixture : FrameFixture
     {
         BindHud();
         PluginConfiguration configuration{};
-        configuration.sdrSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-        configuration.sdrSettings.localToneMapping.enabled = false;
+        configuration.sdrSettings = VanillaSdrSettings();
         configuration.interfaceSettings.dithering = dithering;
         InitializeLiveSettings(configuration);
         SetSdrModeActive(true);

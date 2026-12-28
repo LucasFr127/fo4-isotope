@@ -14,6 +14,7 @@
 #include "RendererLifetime.hpp"
 #include "ShaderRegistry.hpp"
 #include "SharedSdrFrame.hpp"
+#include "VanillaSettings.hpp"
 #include "FO4Isotope/graphics/HdrRenderer.hpp"
 #include "FO4Isotope/output/NativeLutObservation.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
@@ -331,10 +332,7 @@ void CheckSdrReplacement(Device& device)
 {
     SharedPresentationContextFixture fixture(device);
     fixture.BindHud();
-    g_activeSettings = DefaultSdrSettings();
-    // The game's own SDR image, which needs no operator table.
-    g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-    g_activeSettings.localToneMapping.enabled = false;
+    g_activeSettings = VanillaSdrSettings();
     g_activeSettings.vanillaColorGradingLuminancePercent = 50.0;
     g_activeDithering = true;
     g_sdrModeActive = true;

@@ -4,6 +4,7 @@
 #include "FO4Isotope/ui/SettingsMenu.hpp"
 #include "SettingsStatus.hpp"
 #include "TestHarness.hpp"
+#include "VanillaSettings.hpp"
 #include <cstdint>
 #include <string_view>
 #include <utility>
@@ -345,10 +346,7 @@ void TestDitheringStatus()
     FO4HDR_CHECK(DitheringStatus(false, hosted).text == nullptr);
     SettingsMenuView sdr{};
     sdr.sdrMode = true;
-    sdr.activeSettings = DefaultSdrSettings();
-    sdr.activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-    sdr.activeSettings.localToneMapping.enabled = false;
-    sdr.activeSettings.weatherGradeResponse.enabled = false;
+    sdr.activeSettings = VanillaSdrSettings();
     FO4HDR_CHECK(SdrSceneControlsNeutral(sdr.activeSettings) && SdrGradeControlsNeutral(sdr.activeSettings));
     FO4HDR_CHECK(Says(DitheringStatus(true, sdr), StatusSeverity::info, "changes the image"));
     sdr.activeSettings.filmGrain = true;

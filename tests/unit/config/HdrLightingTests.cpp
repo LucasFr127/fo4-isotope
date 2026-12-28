@@ -90,9 +90,7 @@ void CheckCharacterLightFade()
         FO4HDR_CHECK((Parsed(parsed, sdr) == LightingSettings{.characterLightFades = true}));
         FO4HDR_CHECK(Parsed(parsed, !sdr) == LightingSettings{});
     }
-    HdrSettings settings{};
-    settings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-    settings.localToneMapping.enabled = false;
+    auto settings = VanillaSdrSettings();
     settings.lighting.characterLightFades = true;
     FO4HDR_CHECK(SdrSceneControlsNeutral(settings));
 }
@@ -100,9 +98,7 @@ void CheckCharacterLightFade()
 // SDR replaces the game's tone map only for a control that the tone map applies.
 void CheckSdrNeutrality()
 {
-    HdrSettings neutral{};
-    neutral.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-    neutral.localToneMapping.enabled = false;
+    const auto neutral = VanillaSdrSettings();
     FO4HDR_CHECK(SdrSceneControlsNeutral(neutral));
     for (const auto& number : kLightingNumbers)
     {
@@ -147,9 +143,7 @@ void CheckPipBoyRange(bool sdr)
 // SDR's tone map draws for it.
 void CheckPipBoyNeutrality()
 {
-    HdrSettings settings{};
-    settings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-    settings.localToneMapping.enabled = false;
+    auto settings = VanillaSdrSettings();
     FO4HDR_CHECK(SdrSceneControlsNeutral(settings));
     settings.pipBoyBrightnessPercent = 60.0;
     FO4HDR_CHECK(!SdrSceneControlsNeutral(settings));

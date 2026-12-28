@@ -6,6 +6,7 @@
 #include "hooks/SwapChainHooks.hpp"
 #include "passes/UpscaledGrainPass.hpp"
 #include "resources/FilmGrainResources.hpp"
+#include "VanillaSettings.hpp"
 #include "FO4Isotope/output/NativeLutObservation.hpp"
 
 #include <algorithm>
@@ -204,8 +205,7 @@ struct UpscaledFixture : SharedPresentationContextFixture
         g_presentation.width = kPictureWidth;
         g_presentation.height = kPictureHeight;
         PluginConfiguration configuration{};
-        configuration.sdrSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
-        configuration.sdrSettings.localToneMapping.enabled = false;
+        configuration.sdrSettings = VanillaSdrSettings();
         configuration.sdrSettings.filmGrain = true;
         configuration.interfaceSettings.dithering = false;
         InitializeLiveSettings(configuration);
