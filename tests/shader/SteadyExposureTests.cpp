@@ -2,6 +2,7 @@
 
 #include "EyeAdaptationFixture.hpp"
 #include "PresentFrame.hpp"
+#include "VanillaSettings.hpp"
 
 #include <algorithm>
 #include <array>
@@ -349,11 +350,12 @@ void CheckSteadySdr(EyeAdaptationFixture& fixture)
 {
     ResetEyeAdaptation();
     SetSdrModeActive(true);
-    g_activeSettings.productionAlgorithm = ProductionToneMapperAlgorithm::native;
+    g_activeSettings = VanillaSdrSettings();
     g_activeSettings.steadyExposure = true;
     FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(fixture.device.device.Get()));
     fixture.EndPresent(1.0);
     FO4HDR_WARP_CHECK(fixture.Look({kWindow}));
+    FO4HDR_WARP_CHECK(fixture.record->expectedBoundShader == fixture.toneMap.Get());
     SetSdrModeActive(false);
 }
 
