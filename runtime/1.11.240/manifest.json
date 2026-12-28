@@ -141,6 +141,14 @@
       "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. The game draws it for several blurs; only draws between the tone map and the LUT hold scene light."
     },
     {
+      "name": "scene-luminance",
+      "stage": "pixel",
+      "dxbcHash": "b2edae1a-8e74b3d9-175eac65-d671a5ed",
+      "signal": "linear-scene-rgb",
+      "role": "light-meter-luminance-step",
+      "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-28; 1.10.163, 1.10.984 and 1.11.240 hold the same program. In a captured frame of 1.10.163 it draws once, from the quarter-size average of the scene, and only the light meter uses it."
+    },
+    {
       "name": "eye-adaptation",
       "stage": "pixel",
       "dxbcHash": "2def05ad-c4d3e939-5d9e0e0b-9e270632",

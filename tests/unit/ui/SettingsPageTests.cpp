@@ -53,7 +53,7 @@ void TestColorPageStructure()
     FO4HDR_CHECK((effects.GroupIds() ==
         Ids{"auto-exposure", "bloom", "distance-blur", "film-grain", "halation"}));
     FO4HDR_CHECK((effects.RowIds("auto-exposure") == Ids{"auto-exposure-dark-places",
-        "auto-exposure-bright-places", "auto-exposure-speed", "auto-exposure-full-adaptation"}));
+        "auto-exposure-bright-places", "auto-exposure-speed", "steady-exposure"}));
     FO4HDR_CHECK((effects.RowIds("distance-blur") == Ids{"distance-blur"}));
     const TestPage grade(BuildGradePage);
     FO4HDR_CHECK((grade.GroupIds() == Ids{"master", "fallback-grade", "hdr-conversion"}));
@@ -756,6 +756,22 @@ void TestWeatherResponseDependents()
         sdrWeather.Enabled("luminance-base"));
 }
 
+// Steady Exposure starts off and greys nothing. It says why the renderer does not go by it.
+void TestSteadyExposureRow()
+{
+    for (const bool sdr : {false, true})
+    {
+        TestPage effects(BuildEffectsPage, sdr);
+        const auto& steady = effects.Row("steady-exposure");
+        FO4HDR_CHECK(!std::get<bool>(steady.binding.get()));
+        (void)steady.binding.set(true);
+        FO4HDR_CHECK(effects.draft.steadyExposure && !effects.Noted("steady-exposure"));
+        for (const auto& row : effects.RowIds("auto-exposure")) FO4HDR_CHECK(effects.Enabled(row));
+        effects.view.steadyExposureStatus = {"Not found.", StatusSeverity::warning};
+        FO4HDR_CHECK(effects.Noted("steady-exposure"));
+    }
+}
+
 // Only the switch greys the other rows, and Hosted Presentation leaves the group as it is.
 void TestHalationRows()
 {
@@ -1187,6 +1203,7 @@ void TestSettingsPages()
     TestSliderDependentsStayEnabled();
     TestWeatherResponseDependents();
     TestHalationRows();
+    TestSteadyExposureRow();
     TestFilmGrainRows();
     TestResetAllReachesDisabledRows();
     TestToneMappingResetAll();

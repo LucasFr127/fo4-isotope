@@ -191,6 +191,7 @@ struct ShippingShaderRun
         RunSection(options.filter, "auto-exposure", [&] {
             VerifyAutoExposure(device);
             VerifyEyeAdaptation(device);
+            VerifySteadyExposure(device);
         });
         RunSection(options.filter, "film-grain", [&] { VerifyFilmGrain(device); });
         RunSection(options.filter, "upscaled-grain", [&] { VerifyUpscaledGrain(device); });

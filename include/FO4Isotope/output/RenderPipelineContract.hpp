@@ -41,6 +41,8 @@ enum class RenoDxShaderPass : std::uint8_t
     sceneBlur11,
     sceneBlur13,
     sceneBlur15,
+    // The light meter's second step, which only it draws: the quarter-size average's luminance, averaged again.
+    sceneLuminance,
     // Moves the light level that the tone map's exposure follows toward the reading of the game's light meter.
     eyeAdaptation
 };
@@ -191,7 +193,7 @@ inline constexpr std::array<RenoDxShaderDescriptor, 15>
     }};
 
 // In the order of RuntimeProfile::manifestShaderHashes, which identify them in place of a CRC-32.
-inline constexpr std::array<RenoDxShaderDescriptor, 12> kManifestShaders{{
+inline constexpr std::array<RenoDxShaderDescriptor, 13> kManifestShaders{{
     {RenoDxShaderPass::skyDome, 0, "sky-dome",
      PipelinePassGroup::scene, PipelinePassRequirement::optional, 0, 0x04},
     {RenoDxShaderPass::skyDomeTextured, 0, "sky-dome-textured",
@@ -214,9 +216,16 @@ inline constexpr std::array<RenoDxShaderDescriptor, 12> kManifestShaders{{
      PipelinePassGroup::postEffect, PipelinePassRequirement::optional, 0, 0x01},
     {RenoDxShaderPass::sceneBlur15, 0, "scene-blur-15",
      PipelinePassGroup::postEffect, PipelinePassRequirement::optional, 0, 0x01},
+    {RenoDxShaderPass::sceneLuminance, 0, "scene-luminance",
+     PipelinePassGroup::postEffect, PipelinePassRequirement::optional, 0, 0x01},
     {RenoDxShaderPass::eyeAdaptation, 0, "eye-adaptation",
      PipelinePassGroup::postEffect, PipelinePassRequirement::optional, 0, 0x03}
 }};
+
+[[nodiscard]] constexpr bool IsToneMap(RenoDxShaderPass pass) noexcept
+{
+    return pass <= RenoDxShaderPass::toneMapNewB;
+}
 
 [[nodiscard]] constexpr bool IsSceneAverage(RenoDxShaderPass pass) noexcept
 {

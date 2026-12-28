@@ -1228,7 +1228,7 @@ namespace {
 
 bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
 {
-    // Auto Exposure's Speed and Full Adaptation act before the tone map, on the level the game reads there.
+    // Auto Exposure's Speed and Steady Exposure act before the tone map, on the level it reads.
     // Contrast Midpoint, Preserve Color, the Saturation method, Film Saturation, Density
     // Range, all of Split Tone but its strengths and Amount, and both Preserve Luminance
     // switches only shape another control, so alone they change nothing.

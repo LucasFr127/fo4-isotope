@@ -873,8 +873,8 @@ struct HdrSettings
     double autoExposureDarkPlacesPercent{100.0};
     double autoExposureBrightPlacesPercent{100.0};
     double autoExposureSpeedPercent{100.0};
-    // On, it settles on the level it measures, where the game's texture loses the last steps to a brighter one.
-    bool autoExposureFullAdaptation{};
+    // On, bright spots count for less, and light darkens the picture by at most three stops a second.
+    bool steadyExposure{};
     double contrast{};
     // Off applies Contrast to each color channel instead of to luminance.
     bool contrastPreserveColor{true};

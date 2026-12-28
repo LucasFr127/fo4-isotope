@@ -70,14 +70,14 @@ void CheckNumber(const AutoExposureNumber& number, bool sdr)
     FO4HDR_CHECK(Validated(number, std::nan(""), sdr) == HdrSettingsValidationError::autoExposureOutOfRange);
 }
 
-void CheckFullAdaptation()
+void CheckSteadyExposure()
 {
-    FO4HDR_CHECK(!HdrSettings{}.autoExposureFullAdaptation && !DefaultSdrSettings().autoExposureFullAdaptation);
+    FO4HDR_CHECK(!HdrSettings{}.steadyExposure && !DefaultSdrSettings().steadyExposure);
     for (const bool sdr : {false, true})
     {
-        const auto parsed = ParseWith(std::format("[{}Effects]\nAutoExposureFullAdaptation=1\n", sdr ? "Sdr" : ""));
-        FO4HDR_CHECK(Profile(parsed, sdr).autoExposureFullAdaptation);
-        FO4HDR_CHECK(!Profile(parsed, !sdr).autoExposureFullAdaptation);
+        const auto parsed = ParseWith(std::format("[{}Effects]\nSteadyExposure=1\n", sdr ? "Sdr" : ""));
+        FO4HDR_CHECK(Profile(parsed, sdr).steadyExposure);
+        FO4HDR_CHECK(!Profile(parsed, !sdr).steadyExposure);
     }
 }
 
@@ -87,7 +87,7 @@ void CheckSdrNeutrality()
     HdrSettings neutral{};
     neutral.productionAlgorithm = ProductionToneMapperAlgorithm::native;
     neutral.localToneMapping.enabled = false;
-    neutral.autoExposureFullAdaptation = true;
+    neutral.steadyExposure = true;
     FO4HDR_CHECK(SdrSceneControlsNeutral(neutral));
     for (const auto& number : kAutoExposureNumbers)
     {
@@ -120,7 +120,7 @@ void TestAutoExposureConfiguration()
         FO4HDR_CHECK(HdrSettings{}.*number.value == 100.0 && DefaultSdrSettings().*number.value == 100.0);
         for (const bool sdr : {false, true}) CheckNumber(number, sdr);
     }
-    CheckFullAdaptation();
+    CheckSteadyExposure();
     CheckSdrNeutrality();
     CheckLanes();
 }

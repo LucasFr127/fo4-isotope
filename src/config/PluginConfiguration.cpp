@@ -57,7 +57,7 @@ enum class SettingField : std::size_t
     autoExposureDarkPlaces,
     autoExposureBrightPlaces,
     autoExposureSpeed,
-    autoExposureFullAdaptation,
+    steadyExposure,
     measurePerformance,
     videoWhiteNits,
     pipBoyBrightness,
@@ -855,7 +855,7 @@ constexpr SettingKey kSettingKeys[]{
     {"Effects", "AutoExposureDarkPlaces", SettingField::autoExposureDarkPlaces, SettingProfile::shared},
     {"Effects", "AutoExposureBrightPlaces", SettingField::autoExposureBrightPlaces, SettingProfile::shared},
     {"Effects", "AutoExposureSpeed", SettingField::autoExposureSpeed, SettingProfile::shared},
-    {"Effects", "AutoExposureFullAdaptation", SettingField::autoExposureFullAdaptation, SettingProfile::shared},
+    {"Effects", "SteadyExposure", SettingField::steadyExposure, SettingProfile::shared},
     {"Effects", "BloomStrength", SettingField::bloomStrength, SettingProfile::shared},
     {"Effects", "SoftGlow", SettingField::softGlow, SettingProfile::shared},
     {"Effects", "DistanceBlurStrength", SettingField::distanceBlurStrength, SettingProfile::shared},
@@ -1162,7 +1162,7 @@ constexpr LocalToneMappingField kLocalToneMappingFields[]{
 
 struct ProfileSwitch { SettingField key; bool HdrSettings::* value; };
 constexpr ProfileSwitch kProfileSwitches[]{
-    {SettingField::autoExposureFullAdaptation, &HdrSettings::autoExposureFullAdaptation},
+    {SettingField::steadyExposure, &HdrSettings::steadyExposure},
     {SettingField::contrastPreserveColor, &HdrSettings::contrastPreserveColor},
     {SettingField::densityPreserveLuminance, &HdrSettings::densityPreserveLuminance},
     {SettingField::halation, &HdrSettings::halation},

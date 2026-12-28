@@ -531,12 +531,9 @@ struct ProductionDrawKind
 
 [[nodiscard]] ProductionDrawKind ClassifyProductionDraw(RenoDxShaderPass pass) noexcept
 {
-    constexpr std::array tonePasses{RenoDxShaderPass::toneMapA, RenoDxShaderPass::toneMapB,
-        RenoDxShaderPass::toneMapNewA, RenoDxShaderPass::toneMapNewB};
     constexpr std::array effects{RenoDxShaderPass::gameDof, RenoDxShaderPass::skyDome,
         RenoDxShaderPass::skyDomeTextured, RenoDxShaderPass::bloomBright};
-    return {pass == RenoDxShaderPass::lut,
-        std::ranges::find(tonePasses, pass) != tonePasses.end(),
+    return {pass == RenoDxShaderPass::lut, IsToneMap(pass),
         pass == RenoDxShaderPass::taa || pass == RenoDxShaderPass::taa2,
         pass == RenoDxShaderPass::video, std::ranges::find(effects, pass) != effects.end()};
 }
@@ -1154,7 +1151,9 @@ void ExecuteObservedDraw(
     ObserveSceneSurfaces(context, draw.indexedTriangle);
     ObserveSceneAverage(context, record);
     ObserveUpscaledGrain(context, record);
+    ObserveLightMeter(context, record);
     const ScopedEyeAdaptation adaptation(context, record);
+    const ScopedSteadyExposure exposure(context, record);
     const bool expectedShader = ValidateExpectedShaderBinding(context, record);
     const bool unpaired = WithholdUnpairedReplacement(context, record, expectedShader);
     ObserveSharedSdrDrawEntry(context);

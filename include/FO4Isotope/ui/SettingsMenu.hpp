@@ -128,6 +128,8 @@ struct SettingsMenuView
     StatusMessage localToneMappingStatus{};
     // Why the settings that read the game's light do nothing; no text while they work or are off.
     StatusMessage sceneLightStatus{};
+    // Why Steady Exposure has no effect although it is on; no text while it has one.
+    StatusMessage steadyExposureStatus{};
     // Why Light Effects Brightness does nothing; no text while it works or is at its default.
     StatusMessage lightEffectsStatus{};
     // The same for Character Light.

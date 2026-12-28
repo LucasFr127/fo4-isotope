@@ -659,6 +659,13 @@ void AddHalation(SettingsPageBuilder& page)
         .isEnabled = HalationEnabled;
 }
 
+[[nodiscard]] std::optional<dmui::FieldFeedback> SteadyExposureFeedback()
+{
+    const auto& status = CurrentSettingsFrame().view->steadyExposureStatus;
+    if (status.text == nullptr) return std::nullopt;
+    return dmui::FieldFeedback{FeedbackSeverity(status.severity), status.text};
+}
+
 // Hosted HDR's temporal AA is the host's and would average the LUT pass's grain away.
 [[nodiscard]] std::optional<dmui::FieldFeedback> FilmGrainFeedback()
 {
@@ -718,10 +725,10 @@ void BuildEffectsPage(SettingsPageBuilder& page)
     page.Group("auto-exposure", "Auto Exposure", "aperture");
     page.AlsoCalled("auto-exposure", "eye adaptation");
     AddImageControls(page, kAutoExposureControls);
-    (void)page.Toggle({"auto-exposure-full-adaptation", "Full Adaptation",
-        "Lets auto exposure settle fully after a dark place. The game's stops short and leaves the picture too "
-        "bright, more so at high frame rates."},
-        [](HdrSettings& settings) -> bool& { return settings.autoExposureFullAdaptation; });
+    page.Toggle({"steady-exposure", "Steady Exposure",
+        "Lamps, windows and flashes darken the rest of the picture less. Off is the game's own."},
+        [](HdrSettings& settings) -> bool& { return settings.steadyExposure; })
+        .resolveFeedback = SteadyExposureFeedback;
     page.Group("bloom", "Bloom", "sparkle");
     AddImageControls(page, kBloomControls);
     page.AlsoCalled("bloom", "glare");

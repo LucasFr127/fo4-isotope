@@ -9,6 +9,7 @@
 #ifndef FO4HDR_LOCAL_TONE_MAPPING_STATISTICS_HLSLI
 #define FO4HDR_LOCAL_TONE_MAPPING_STATISTICS_HLSLI
 
+#include "LightMeter.hlsli"
 #include "LocalToneMappingPass.hlsli"
 
 // Eighth-stop bins from 16 stops under mid grey to 16 over. Mirrors
@@ -20,11 +21,6 @@ static const uint Fo4HdrLocalToneMappingTileTexels = 16u;
 static const int Fo4HdrLocalToneMappingReachTiles = 12;
 static const float Fo4HdrLocalToneMappingBinLow = -16.0f;
 static const float Fo4HdrLocalToneMappingBinWidth = 0.125f;
-// Each tenth of the width's and sixth of the height's share at the 10x6 stage of Fallout 4's
-// exposure meter, in whole numbers. A region weighs their product in a second histogram row,
-// whose mean is the frame as the game's meter reads it.
-static const uint Fo4HdrLocalToneMappingMeterColumns[10] = {4u, 3u, 3u, 4u, 2u, 2u, 4u, 3u, 3u, 4u};
-static const uint Fo4HdrLocalToneMappingMeterRows[6] = {3u, 2u, 3u, 3u, 2u, 3u};
 // The darkest share of the regions that sets the shadow reach.
 static const float Fo4HdrLocalToneMappingDarkShare = 0.02f;
 
@@ -58,14 +54,6 @@ float2 Fo4HdrLocalToneMappingReach(Texture2D<float> brackets, uint2 texel)
     const float bottom = lerp(brackets.Load(int3(p0.x, p1.y, 0)), brackets.Load(int3(p1.x, p1.y, 0)), t.x);
     return min(float2(brackets.Load(int3(0, height - 1u, 0)), lerp(top, bottom, t.y)),
         float2(Fo4HdrLocalToneMappingShadowExposureEv, Fo4HdrLocalToneMappingHighlightExposureEv));
-}
-
-// The meter weight of the region whose first base texel is `texel`, at the region's centre.
-uint Fo4HdrLocalToneMappingMeterWeight(uint2 texel, uint2 size)
-{
-    const float2 centre = (float2(texel) + 1.0f) / float2(size);
-    return Fo4HdrLocalToneMappingMeterColumns[min(uint(centre.x * 10.0f), 9u)] *
-        Fo4HdrLocalToneMappingMeterRows[min(uint(centre.y * 6.0f), 5u)];
 }
 
 groupshared float gFo4HdrLocalToneMappingTexels[64];
@@ -126,7 +114,9 @@ void Fo4HdrLocalToneMappingRecordRegions(RWTexture2D<uint> statistics, RWTexture
         const float region = sum / count;
         const uint bin = Fo4HdrLocalToneMappingBin(region, thread.midGrey);
         InterlockedAdd(gFo4HdrLocalToneMappingCounts[bin], 1u);
-        InterlockedAdd(gFo4HdrLocalToneMappingMeterCounts[bin], Fo4HdrLocalToneMappingMeterWeight(texel, size));
+        // The mean of a second histogram, at the region's centre, is the frame as the game's meter reads it.
+        InterlockedAdd(gFo4HdrLocalToneMappingMeterCounts[bin],
+            Fo4HdrMeterWeight((float2(texel) + 1.0f) / float2(size)));
         InterlockedMax(gFo4HdrLocalToneMappingBrightest, asuint(region));
     }
     GroupMemoryBarrierWithGroupSync();

@@ -11,6 +11,7 @@
 // display output are project implementations of the Fallout 4 and DXGI contracts.
 
 #include "PresentationPass.hpp"
+#include "EyeAdaptationPass.hpp"
 #include "../FrameTrace.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "../resources/PresentationResources.hpp"
@@ -163,6 +164,7 @@ SettingsMenuView UiSettingsSnapshot() noexcept
     result.affineStatus = g_affineStatus;
     result.localToneMappingStatus = g_localToneMappingStatus;
     result.sceneLightStatus = g_sceneLightStatus;
+    result.steadyExposureStatus = g_steadyExposureStatus;
     result.lightEffectsStatus = LightEffectsStatus();
     result.characterLightStatus = CharacterLightStatus();
     result.skyStatus = SkyStatus();
