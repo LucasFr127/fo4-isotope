@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 // How deep each pixel of a neon draw lies in its shape, and which way its nearest edge is. Rays
-// find the edge, each only as far as the nearest one yet.
+// find the edge, each only as far as the nearest one yet. The four pixels that a graphics card draws together share
+// what they find, because next to the narrow end of a gap the few rays of one can all miss it.
 
 #include "NeonTubeConstants.hlsli"
 
 Texture2D<uint> NeonMask : register(t8);
 
-static const uint kRays = 12u;
+static const uint kRays = 8u;
 // In game units, thinner than any gap between the game's tubes.
 static const float kStride = 0.2167f;
+// Farther away than any edge that is looked for.
+static const float kNowhere = -1.0e5f;
 
 // A tube that leaves the picture goes on beside it the way it crosses the border.
 bool InTube(float2 at)
@@ -26,6 +29,41 @@ float2 Halved(float2 here, float2 way, float2 span, uint times)
         span = InTube(here + way * middle) ? float2(middle, span.y) : float2(span.x, middle);
     }
     return span;
+}
+
+// The value in the other pixel of the row, and of the column, that belongs to the same four.
+float2 OtherInRow(float2 here, float2 value)
+{
+    return value + ((uint(here.x) & 1u) == 0u ? 1.0f : -1.0f) * ddx_fine(value);
+}
+
+float2 OtherInColumn(float2 here, float2 value)
+{
+    return value + ((uint(here.y) & 1u) == 0u ? 1.0f : -1.0f) * ddy_fine(value);
+}
+
+float2 Nearer(float2 here, float2 place, float2 other)
+{
+    return distance(here, other) < distance(here, place) ? other : place;
+}
+
+float2 NearestOfFour(float2 here, float2 place)
+{
+    place = Nearer(here, place, OtherInRow(here, place));
+    return Nearer(here, place, OtherInColumn(here, place));
+}
+
+// Ways that are 60 degrees or more apart lead to different edges.
+float2 Joined(float2 way, float2 other)
+{
+    return dot(way, other) > 0.5f * length(way) * length(other) ? way + other : way;
+}
+
+// The mean of the four, because the staircase of a slanted edge's pixels turns a single one either way.
+float2 MeanOfFour(float2 here, float2 way)
+{
+    way = Joined(way, OtherInRow(here, way));
+    return Joined(way, OtherInColumn(here, way));
 }
 
 // The draw's number in the top 8 bits, the edge's direction in the next 8 as a share of a full turn, and its
@@ -52,15 +90,19 @@ uint main(float4 position : SV_POSITION0, float4 texcoord : TEXCOORD0
     // A lamp's dim part keeps its true depth, which the bright part beside it reads.
     tube = tube && IsColored(color.rgb) && Shine(BaseColor.rgb) > 0.0f;
 #endif
+    float2 place = kNowhere;
     [branch]
     if (tube)
     {
+        // Each of the four pixels has directions of its own.
+        const uint2 corner = uint2(position.xy) & 1u;
+        const float turned = float(corner.x + 2u * corner.y) / (4.0f * kRays);
         const float stride = max(kStride * PixelsPerUnit(position.w), 1.0f);
         [loop]
         for (uint ray = 0u; ray < kRays; ++ray)
         {
             // Far apart one after another, so that a near edge soon keeps the other rays short.
-            const float along = (ray * 5u % kRays) / float(kRays);
+            const float along = (ray * 5u % kRays) / float(kRays) + turned;
             const float2 way = NeonWay(along);
             float beyond = stride;
             [loop]
@@ -92,8 +134,13 @@ uint main(float4 position : SV_POSITION0, float4 texcoord : TEXCOORD0
                 }
             }
         }
+        if (edge.x < reach) place = position.xy + NeonWay(turn) * 0.5f * (edge.x + edge.y);
     }
-    const float nearest = 0.5f * (edge.x + edge.y);
+    place = NearestOfFour(position.xy, place);
+    const bool found = tube && place.x > 0.5f * kNowhere;
+    const float2 way = MeanOfFour(position.xy, found ? normalize(place - position.xy) : 0.0f);
+    const float nearest = found ? distance(position.xy, place) : 0.5f * (edge.x + edge.y);
+    if (found) turn = atan2(way.y, way.x) / 6.2831853f;
     // The turn can be negative, which only a signed whole number keeps.
     const uint direction = uint(int(round(turn * 256.0f))) & 255u;
     return NeonDraw << 24u | direction << 16u | min(uint(nearest * 64.0f + 0.5f), 65535u);

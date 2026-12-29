@@ -89,18 +89,21 @@ float2 AcrossAt(float2 at, float2 away, float halfWidth)
 }
 
 // A bend is a corner in the mesh. Averaged along the tube over both sides, the place across it runs through the corner
-// in a curve. Only what the average changes counts, which is nothing where the tube is straight.
+// in a curve. Only what the average changes counts, which is nothing where the tube is straight. Past a place that does
+// not count, the way can go on in another tube beside a narrow gap, so nothing farther counts, either.
 float SmoothedAcross(float2 here, float2 away, float own, float halfWidth, float offCenter)
 {
     const float2 along = float2(-away.y, away.x) * (kBend / kBendSteps * halfWidth);
     const float place = 1.0f - saturate(own / halfWidth);
     float2 total = float2(0.0f, 1.0f);
+    float counts = 1.0f;
     [unroll]
     for (uint index = 1u; index <= kBendSteps; ++index)
     {
         const float2 before = AcrossAt(here - index * along, away, halfWidth);
         const float2 after = AcrossAt(here + index * along, away, halfWidth);
-        total += min(before.y, after.y) * float2(before.x + after.x - 2.0f * place, 2.0f);
+        counts = min(counts, min(before.y, after.y));
+        total += counts * float2(before.x + after.x - 2.0f * place, 2.0f);
     }
     return abs(offCenter + total.x / total.y);
 }
