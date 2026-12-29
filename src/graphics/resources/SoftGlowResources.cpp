@@ -37,20 +37,12 @@ constexpr DXGI_FORMAT kFormat{DXGI_FORMAT_R16G16B16A16_FLOAT};
     return CreateComputeImage(device, resources.size.bloom, kFormat, resources.bloom);
 }
 
-// Each level adds its own weight to the wider ones below it, and the last pair the widest one's too.
-[[nodiscard]] bool CreateLevelConstants(ID3D11Device* device, SoftGlowResources& resources) noexcept
+[[nodiscard]] bool CreateConstants(ID3D11Device* device, SoftGlowResources& resources) noexcept
 {
-    constexpr D3D11_BUFFER_DESC kDescription{
-        sizeof(SoftGlowConstants), D3D11_USAGE_IMMUTABLE, D3D11_BIND_CONSTANT_BUFFER, 0, 0, 0};
-    for (std::size_t level = 0; level < resources.levelConstants.size(); ++level)
-    {
-        const bool widest = level + 2U == kSoftGlowWeights.size();
-        const SoftGlowConstants values{
-            .weight = kSoftGlowWeights[level], .coarserWeight = widest ? kSoftGlowWeights.back() : 1.0F};
-        const D3D11_SUBRESOURCE_DATA data{&values, 0, 0};
-        if (FAILED(device->CreateBuffer(&kDescription, &data, &resources.levelConstants[level]))) return false;
-    }
-    return true;
+    const auto create = [device](ComPtr<ID3D11Buffer>& buffer) {
+        return CreateDynamicConstants(device, sizeof(SoftGlowConstants), buffer);
+    };
+    return create(resources.constants) && std::ranges::all_of(resources.levelConstants, create);
 }
 
 [[nodiscard]] bool CreatePrograms(ID3D11Device* device, SoftGlowResources& resources) noexcept
@@ -72,9 +64,8 @@ constexpr DXGI_FORMAT kFormat{DXGI_FORMAT_R16G16B16A16_FLOAT};
 
 [[nodiscard]] bool Create(ID3D11Device* device, SoftGlowResources& resources) noexcept
 {
-    return CreateImages(device, resources) && CreateLevelConstants(device, resources) &&
-        CreatePrograms(device, resources) && CreateLinearClampSampler(device, resources.sampler) &&
-        CreateDynamicConstants(device, sizeof(SoftGlowConstants), resources.constants);
+    return CreateImages(device, resources) && CreateConstants(device, resources) &&
+        CreatePrograms(device, resources) && CreateLinearClampSampler(device, resources.sampler);
 }
 
 } // namespace

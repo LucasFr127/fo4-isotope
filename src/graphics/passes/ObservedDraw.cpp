@@ -524,7 +524,7 @@ struct ProductionDrawKind
     bool temporal{};
     bool video{};
     // Passes outside the tone-map chain that read b13: the distance blur its strength, the sky its
-    // target's dither and bloom's bright pass Soft Glow.
+    // target's dither and bloom's bright pass its settings.
     bool effect{};
     [[nodiscard]] bool Supported() const noexcept { return toneMap || lut || temporal || video || effect; }
 };

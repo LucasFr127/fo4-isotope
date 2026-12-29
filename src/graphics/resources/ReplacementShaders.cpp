@@ -83,13 +83,13 @@ constexpr ReplacementProgram kSdrReplacementPrograms[]{
     {RenoDxShaderPass::bloomBright, generated::kBloomBrightPass, &ReplacementShaderSet::bloomBright}
 };
 
-// A pass of one setting, whose game shader draws the same picture while that is at its default.
+// A pass whose game shader draws the same picture while its own settings are at their defaults.
 [[nodiscard]] bool OptionalPassNeutral(RenoDxShaderPass pass) noexcept
 {
     switch (pass)
     {
     case RenoDxShaderPass::gameDof: return g_activeSettings.distanceBlurStrengthPercent == 100.0;
-    case RenoDxShaderPass::bloomBright: return !SoftGlowActive(g_activeSettings);
+    case RenoDxShaderPass::bloomBright: return !BrightPassChanged(g_activeSettings);
     default: return false;
     }
 }

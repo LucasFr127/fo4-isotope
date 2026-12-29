@@ -171,6 +171,28 @@ void TestColorSliders()
     }
 }
 
+// Each of the bloom's rows edits its own setting over the whole range that the file takes.
+void TestBloomRows()
+{
+    TestPage effects(BuildEffectsPage);
+    struct Slider { std::string_view id; double HdrSettings::*setting; double minimum; double maximum; };
+    for (const auto& [id, setting, minimum, maximum] :
+        {Slider{"bloom", &HdrSettings::bloomStrengthPercent, 0.0, 100.0},
+            Slider{"bloom-threshold", &HdrSettings::bloomThresholdPercent, 0.0, 400.0},
+            Slider{"bloom-saturation", &HdrSettings::bloomSaturationPercent, 0.0, 200.0},
+            Slider{"soft-glow", &HdrSettings::softGlowPercent, 0.0, 100.0},
+            Slider{"soft-glow-size", &HdrSettings::softGlowSizePercent, 25.0, 400.0}})
+    {
+        const auto& range = std::get<dmui::DoubleSettingControl>(effects.Row(id).control).range;
+        FO4HDR_CHECK(range && range->minimum == minimum && range->maximum == maximum);
+        for (const double value : {minimum, maximum})
+        {
+            (void)effects.Row(id).binding.set(value);
+            FO4HDR_CHECK(effects.draft.*setting == value);
+        }
+    }
+}
+
 }  // namespace
 
 void TestColorsPage()
@@ -182,6 +204,7 @@ void TestColorsPage()
     TestSplitToneRows();
     TestTablePanelResets();
     TestColorSliders();
+    TestBloomRows();
 }
 
 }  // namespace fo4hdr::tests

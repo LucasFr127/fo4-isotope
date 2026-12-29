@@ -14,15 +14,14 @@
 
 namespace fo4hdr {
 
-// How much of the bloom's light each level takes, from the narrowest to the widest: 0.65 together
-// (SoftGlow.cs.hlsl). The first has 180 rows and each other half its finer one's, whatever the size of
-// the picture.
-inline constexpr std::array<float, 5> kSoftGlowWeights{0.20F, 0.16F, 0.13F, 0.09F, 0.07F};
+// The narrowest level has 180 rows and each other half its finer one's, whatever the size of the picture.
+inline constexpr std::size_t kSoftGlowLevels{6};
 inline constexpr std::uint32_t kSoftGlowRows{180};
 
 // SoftGlow.cs.hlsl's constants.
 struct SoftGlowConstants
 {
+    // A level's, or for the last pass the sum of all.
     float weight{};
     float coarserWeight{1.0F};
     float amount{};
@@ -48,13 +47,13 @@ struct SoftGlowResources
     SoftGlowSize requested{};
     // A size that was refused, which is not tried again.
     SoftGlowSize refused{};
-    std::array<ImageExtent, kSoftGlowWeights.size()> extents{};
-    std::array<ComputeImage, kSoftGlowWeights.size()> levels;
+    std::array<ImageExtent, kSoftGlowLevels> extents{};
+    std::array<ComputeImage, kSoftGlowLevels> levels;
     // Each level but the widest with the wider ones added.
-    std::array<ComputeImage, kSoftGlowWeights.size() - 1> glow;
+    std::array<ComputeImage, kSoftGlowLevels - 1> glow;
     // What the tone map reads in place of the game's bloom.
     ComputeImage bloom;
-    std::array<Microsoft::WRL::ComPtr<ID3D11Buffer>, kSoftGlowWeights.size() - 1> levelConstants;
+    std::array<Microsoft::WRL::ComPtr<ID3D11Buffer>, kSoftGlowLevels - 1> levelConstants;
     Microsoft::WRL::ComPtr<ID3D11Buffer> constants;
     Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> first;

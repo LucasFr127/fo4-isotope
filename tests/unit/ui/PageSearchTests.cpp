@@ -226,7 +226,8 @@ void CheckOtherNames()
         FO4HDR_CHECK((LeftRows(effects) == Ids{"distance-blur"}));
     }
     Search(effects, "glare");
-    FO4HDR_CHECK((LeftRows(effects) == Ids{"bloom", "soft-glow"}));
+    FO4HDR_CHECK(
+        (LeftRows(effects) == Ids{"bloom", "bloom-threshold", "bloom-saturation", "soft-glow", "soft-glow-size"}));
     Search(effects, "eye adaptation");
     FO4HDR_CHECK(LeftRows(effects) == effects.RowIds("auto-exposure"));
     TestPage fog(BuildFogPage);

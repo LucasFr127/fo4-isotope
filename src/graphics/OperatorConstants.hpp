@@ -157,13 +157,16 @@ struct alignas(16) OperatorConstants
     float highlightStrengthChange{};
     float lightContrast{};
     float pipBoyBrightnessChange{};
-    // c226: Auto Exposure's Dark Places and Bright Places less 100%, as fractions; 0, as in a zero
-    // buffer, keeps the game's.
+    // c226: Auto Exposure's Dark Places and Bright Places, then Bloom Threshold and Bloom Saturation, all
+    // less 100%, as fractions; 0, as in a zero buffer, keeps the game's.
     std::array<float, 2> autoExposurePlaces{};
-    std::array<float, 2> autoExposurePadding{};
+    float bloomThresholdChange{};
+    float bloomSaturationChange{};
 };
 static_assert(sizeof(OperatorConstants) == 3632);
 static_assert(offsetof(OperatorConstants, autoExposurePlaces) == 3616);
+static_assert(offsetof(OperatorConstants, bloomThresholdChange) == 3624);
+static_assert(offsetof(OperatorConstants, bloomSaturationChange) == 3628);
 static_assert(offsetof(OperatorConstants, surfaceControls) == 3532);
 static_assert(offsetof(OperatorConstants, lampBrightnessChange) == 3600);
 static_assert(offsetof(OperatorConstants, pipBoyBrightnessChange) == 3612);

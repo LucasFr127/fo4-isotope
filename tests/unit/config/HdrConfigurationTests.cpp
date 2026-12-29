@@ -10,9 +10,11 @@
 #include <Windows.h>
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace fo4hdr::tests {
 namespace {
@@ -177,6 +179,26 @@ void TestSdrProfileConfiguration()
     FO4HDR_CHECK(static_cast<const HdrSettings&>(parsed.value) ==
         static_cast<const HdrSettings&>(minimal.value));
     FO4HDR_CHECK(parsed.value.productionRequested == minimal.value.productionRequested);
+}
+
+// Each bloom key sets its own profile alone and stops at its ends.
+void TestBloomKeys()
+{
+    struct Key { std::string_view name; double HdrSettings::* value; double minimum; double maximum; };
+    for (const auto& key : {Key{"BloomThreshold", &HdrSettings::bloomThresholdPercent, 0.0, 400.0},
+             Key{"BloomSaturation", &HdrSettings::bloomSaturationPercent, 0.0, 200.0},
+             Key{"SoftGlow", &HdrSettings::softGlowPercent, 0.0, 100.0},
+             Key{"SoftGlowSize", &HdrSettings::softGlowSizePercent, 25.0, 400.0}})
+        for (const auto& [number, expected] :
+            {std::pair{"-1", key.minimum}, std::pair{"30", 30.0}, std::pair{"401", key.maximum}})
+        {
+            const auto line = std::format("Effects]\n{}={}\n", key.name, number);
+            const auto hdr = ParseWith("[" + line).value;
+            const auto sdr = ParseWith("[Sdr" + line).value;
+            const double initial = HdrSettings{}.*key.value;
+            FO4HDR_CHECK(hdr.*key.value == expected && hdr.sdrSettings.*key.value == initial);
+            FO4HDR_CHECK(sdr.sdrSettings.*key.value == expected && sdr.*key.value == initial);
+        }
 }
 
 // A repeated key keeps its last value, and SDR numbers clamp to the SDR ranges.
@@ -832,6 +854,7 @@ void TestConfigurationValues()
     TestExpectedDefaultConfiguration();
     TestSdrProfileConfiguration();
     TestSdrProfileRanges();
+    TestBloomKeys();
     TestSdrProfileAlgorithms();
     TestProductionConfiguration();
     TestMinimalConfiguration();

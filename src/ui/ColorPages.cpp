@@ -169,10 +169,22 @@ constexpr std::array kBloomControls{
         &HdrSettings::bloomStrengthPercent,
         {kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent, "%.0f%%", 1.0,
             Publish::whileDragging}},
+    ImageControl{{"bloom-threshold", "Bloom Threshold",
+        "How bright light must be to glow. Higher values leave only the brightest lights, such as neon and fire. "
+        "Lower values let more of the picture glow. 100% is the game's own."},
+        &HdrSettings::bloomThresholdPercent,
+        {0.0, kMaximumBloomThresholdPercent, "%.0f%%", 1.0, Publish::whileDragging}},
+    ImageControl{{"bloom-saturation", "Bloom Saturation", "Color intensity of the glow. 0% makes it white."},
+        &HdrSettings::bloomSaturationPercent,
+        {0.0, kMaximumBloomSaturationPercent, "%.0f%%", 1.0, Publish::whileDragging}},
     ImageControl{{"soft-glow", "Soft Glow",
         "Spreads part of the bloom wide and soft, in the light's own color, the same at every resolution. "
         "0% keeps the game's bloom."},
-        &HdrSettings::softGlowPercent, {0.0, 100.0, "%.0f%%", 1.0, Publish::whileDragging}}};
+        &HdrSettings::softGlowPercent, {0.0, 100.0, "%.0f%%", 1.0, Publish::whileDragging}},
+    ImageControl{{"soft-glow-size", "Soft Glow Size",
+        "How far Soft Glow spreads. 200% is twice as wide as 100%."},
+        &HdrSettings::softGlowSizePercent,
+        {kMinimumSoftGlowSizePercent, kMaximumSoftGlowSizePercent, "%.0f%%", 1.0, Publish::whileDragging}}};
 
 constexpr ImageControl kDistanceBlurControl{{"distance-blur", "Distance Blur Strength",
     "Strength of the game's distance blur, also behind the Pip-Boy. 0% removes it."},

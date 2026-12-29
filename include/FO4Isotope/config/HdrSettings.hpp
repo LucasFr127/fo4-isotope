@@ -339,6 +339,12 @@ inline constexpr double kMinimumVanillaColorGradingPercent{0.0};
 inline constexpr double kMaximumVanillaColorGradingPercent{100.0};
 inline constexpr double kMinimumBloomStrengthPercent{0.0};
 inline constexpr double kMaximumBloomStrengthPercent{100.0};
+// In both, 100% is the game's own bloom.
+inline constexpr double kMaximumBloomThresholdPercent{400.0};
+inline constexpr double kMaximumBloomSaturationPercent{200.0};
+// 200% spreads Soft Glow twice as wide.
+inline constexpr double kMinimumSoftGlowSizePercent{25.0};
+inline constexpr double kMaximumSoftGlowSizePercent{400.0};
 // Distance Blur Strength scales the game's distance blur blend: 100% is vanilla, 0% removes it.
 inline constexpr double kMinimumDistanceBlurStrengthPercent{0.0};
 inline constexpr double kMaximumDistanceBlurStrengthPercent{100.0};
@@ -917,8 +923,11 @@ struct HdrSettings
     double fallbackGradeColorPercent{87.0};
     WeatherGradeResponseSettings weatherGradeResponse{};
     double bloomStrengthPercent{100.0};
+    double bloomThresholdPercent{100.0};
+    double bloomSaturationPercent{100.0};
     // The share of the bloom that spreads wide; 0 keeps the game's.
     double softGlowPercent{};
+    double softGlowSizePercent{100.0};
     double distanceBlurStrengthPercent{100.0};
     bool halation{};
     double halationAmountPercent{100.0};
@@ -951,6 +960,13 @@ struct HdrSettings
 [[nodiscard]] constexpr bool SoftGlowActive(const HdrSettings& settings) noexcept
 {
     return settings.softGlowPercent > 0.0 && settings.bloomStrengthPercent > 0.0;
+}
+
+// The settings change the light that the game's bright pass gives to bloom.
+[[nodiscard]] constexpr bool BrightPassChanged(const HdrSettings& settings) noexcept
+{
+    const bool changed = settings.bloomThresholdPercent != 100.0 || settings.bloomSaturationPercent != 100.0;
+    return SoftGlowActive(settings) || (changed && settings.bloomStrengthPercent > 0.0);
 }
 
 // Halation changes the image only while it is on and stronger than 0%.
@@ -1085,7 +1101,10 @@ enum class HdrSettingsValidationError : std::uint8_t
     vanillaColorGradingOutOfRange,
     weatherGradeResponseInvalid,
     bloomStrengthOutOfRange,
+    bloomThresholdOutOfRange,
+    bloomSaturationOutOfRange,
     softGlowOutOfRange,
+    softGlowSizeOutOfRange,
     localToneMappingOutOfRange,
     colorProcessingOutOfRange,
     distanceBlurStrengthOutOfRange,

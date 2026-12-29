@@ -94,23 +94,48 @@ struct GlowPicture
     std::array<double, 2> scale{1.0, 1.0};
 };
 
-// The bloom with `amount` of the change: 0.65 of its light spread over five levels.
-[[nodiscard]] Plane SoftGlowModel(const Plane& bloom, const GlowPicture& frame, double amount)
+// Soft Glow and Soft Glow Size as fractions.
+struct GlowCase
+{
+    double amount{1.0};
+    double size{1.0};
+};
+
+// How much of the bloom's light a level holds: five weights, each moved by the size and shared between the
+// levels it then lies between.
+[[nodiscard]] double LevelWeight(std::size_t level, double size)
+{
+    constexpr std::array kWeights{0.20, 0.16, 0.13, 0.09, 0.07};
+    double sum{};
+    for (std::size_t index = 0; index < kWeights.size(); ++index)
+    {
+        const double place = std::clamp(static_cast<double>(index) + std::log2(size), -1.0, 5.0);
+        sum += kWeights[index] * std::max(1.0 - std::abs(place - static_cast<double>(level)), 0.0);
+    }
+    return sum;
+}
+
+// The bloom with part of its light spread over the levels.
+[[nodiscard]] Plane SoftGlowModel(const Plane& bloom, const GlowPicture& frame, const GlowCase& at)
 {
     const auto halved = [](Extent size) { return Extent{(size[0] + 1U) / 2U, (size[1] + 1U) / 2U}; };
     const auto columns = static_cast<UINT>(std::lround(180.0 * frame.picture[0] / frame.picture[1]));
     std::vector<Plane> levels{Lower(bloom, {columns, 180U}, frame.scale)};
-    while (levels.size() < kSoftGlowWeights.size())
-        levels.push_back(Lower(levels.back(), halved(levels.back().size), {1.0, 1.0}));
+    while (levels.size() < 6U) levels.push_back(Lower(levels.back(), halved(levels.back().size), {1.0, 1.0}));
     auto glow = levels.back();
-    for (auto& value : glow.values) value *= kSoftGlowWeights.back();
+    double spread = LevelWeight(levels.size() - 1, at.size);
+    for (auto& value : glow.values) value *= spread;
     for (std::size_t level = levels.size() - 1; level-- > 0;)
+    {
+        const double weight = LevelWeight(level, at.size);
+        spread += weight;
         glow = MakePlane(levels[level].size, [&](std::array<double, 2> uv) {
-            return kSoftGlowWeights[level] * levels[level].Read(uv) + Tent(glow, uv);
+            return weight * levels[level].Read(uv) + Tent(glow, uv);
         });
+    }
     return MakePlane(frame.bloom, [&](std::array<double, 2> uv) {
-        return (1.0 - 0.65 * amount) * bloom.Read(uv) +
-            amount * Tent(glow, {uv[0] / frame.scale[0], uv[1] / frame.scale[1]});
+        return (1.0 - spread * at.amount) * bloom.Read(uv) +
+            at.amount * Tent(glow, {uv[0] / frame.scale[0], uv[1] / frame.scale[1]});
     });
 }
 
@@ -151,6 +176,26 @@ struct GlowFixture : SharedPresentationContextFixture
     GlowFixture& operator=(const GlowFixture&) = delete;
 
     void Commit() { CommitSoftGlowAtEndPresent(device.device.Get(), g_activeSettings); }
+
+    [[nodiscard]] bool ReplacesBrightPass()
+    {
+        ResetShaderRegistry();
+        auto* shader = hudShader.Get();
+        const auto* pass = FindShaderDescriptor(RenoDxShaderPass::bloomBright);
+        CreatedShaderIdentity{.descriptor = pass}.Register(S_OK, &shader);
+        device.context->PSSetShader(shader, nullptr, 0);
+        return record->currentReplacementActive;
+    }
+
+    // The bright pass that is bound draws with the constants that hold the settings.
+    void CheckBrightPassDraw()
+    {
+        device.context->OMSetRenderTargets(1, target.rtv.GetAddressOf(), nullptr);
+        NativeReplacementDrawProbe probe(
+            *record, g_replacements.bloomBright.Get(), g_replacements.operatorConstants.Get());
+        device.context->Draw(3, 0);
+        FO4HDR_WARP_CHECK(probe.calls == 1);
+    }
 
     // Draws tone map A, whose bloom is at t0 with its scale in cb2[4].zw, or New A, at t1 and in xy, and
     // returns what the draw read there.
@@ -213,14 +258,14 @@ private:
     return plane;
 }
 
-// A round light at a share of the picture, a tenth of its height across.
-[[nodiscard]] Plane Lamp(const GlowPicture& frame, std::array<double, 2> place)
+// A round light at a share of the picture, its radius in heights of it.
+[[nodiscard]] Plane Lamp(const GlowPicture& frame, std::array<double, 2> place, double radius = 0.05)
 {
     const double aspect = static_cast<double>(frame.picture[0]) / frame.picture[1];
     return MakePlane(frame.bloom, [&](std::array<double, 2> uv) {
         const double x = (uv[0] / frame.scale[0] - place[0]) * aspect;
         const double y = uv[1] / frame.scale[1] - place[1];
-        return std::hypot(x, y) < 0.05 ? 4.0 : 0.0;
+        return std::hypot(x, y) < radius ? 4.0 : 0.0;
     });
 }
 
@@ -243,7 +288,7 @@ void VerifyHookedSoftGlow(Device& device)
             FO4HDR_WARP_CHECK(fixture.Draw(pass).Get() == g_softGlow.bloom.srv.Get());
             const auto red = ReadGlow(fixture, 0);
             const auto green = ReadGlow(fixture, 1);
-            const auto expected = SoftGlowModel(light, frame, 0.8);
+            const auto expected = SoftGlowModel(light, frame, {.amount = 0.8});
             Worst error{"soft glow", 0.01};
             for (std::size_t index = 0; index < red.values.size(); ++index)
             {
@@ -254,6 +299,77 @@ void VerifyHookedSoftGlow(Device& device)
             --g_frame;
             FO4HDR_WARP_CHECK(fixture.Draw(pass).Get() == fixture.bloom.srv.Get());
         }
+}
+
+// The distance from the middle of the picture, in heights of it, that holds 95% of its light.
+[[nodiscard]] double Reach(const Plane& glow)
+{
+    std::vector<std::array<double, 2>> texels;
+    for (UINT y = 0; y < glow.size[1]; ++y)
+        for (UINT x = 0; x < glow.size[0]; ++x)
+            texels.push_back({std::hypot(x + 0.5 - glow.size[0] / 2.0, y + 0.5 - glow.size[1] / 2.0),
+                glow.values[std::size_t{y} * glow.size[0] + x]});
+    std::ranges::sort(texels);
+    double left = 0.95 * glow.Sum();
+    const auto last = std::ranges::find_if(texels, [&left](const auto& texel) { return (left -= texel[1]) <= 0.0; });
+    return (*last)[0] / glow.size[1];
+}
+
+// Soft Glow Size from end to end gives the model's levels from the images that were there, each with all of the light,
+// and twice the size reaches twice as far.
+void VerifySoftGlowSizeSlider(Device& device)
+{
+    constexpr GlowPicture kFrame{{640U, 360U}, {160U, 90U}};
+    const auto light = Lamp(kFrame, {0.5, 0.5}, 0.02);
+    GlowFixture fixture(device, kFrame, light);
+    g_activeSettings.softGlowPercent = 100.0;
+    (void)fixture.Draw(RenoDxShaderPass::toneMapA);
+    fixture.Commit();
+    const auto image = g_softGlow.bloom.texture;
+    const auto glowAt = [&](double size) {
+        g_activeSettings.softGlowSizePercent = 100.0 * size;
+        fixture.Commit();
+        FO4HDR_WARP_CHECK(fixture.Draw(RenoDxShaderPass::toneMapA).Get() == g_softGlow.bloom.srv.Get());
+        FO4HDR_WARP_CHECK(g_softGlow.bloom.texture == image);
+        return ReadGlow(fixture, 0);
+    };
+    for (const double size : {0.25, 0.4, 1.0, 1.5, 2.0, 4.0})
+    {
+        const auto glow = glowAt(size);
+        const auto expected = SoftGlowModel(light, kFrame, {.size = size});
+        // Reads round at the lamp's edge. Away from it a glow without its widest level would be off by 0.002 or more.
+        Worst error{"soft glow size", 0.01};
+        Worst away{"soft glow size away from the lamp", 0.0003};
+        for (std::size_t index = 0; index < glow.values.size(); ++index)
+        {
+            const bool atLamp = expected.values[index] > 0.05;
+            (atLamp ? error : away).Add(glow.values[index], expected.values[index]);
+        }
+        FO4HDR_WARP_CHECK(error.Within() && away.Within());
+        FO4HDR_WARP_CHECK(std::abs(glow.Sum() / light.Sum() - 1.0) <= 0.01);
+    }
+    const double wider = Reach(glowAt(2.0)) / Reach(glowAt(1.0));
+    if (!(std::abs(wider - 2.0) <= 0.15)) std::cerr << "Soft Glow Size 200% reaches " << wider << " times as far\n";
+    FO4HDR_WARP_CHECK(std::abs(wider - 2.0) <= 0.15);
+}
+
+// Production HDR draws the bright pass itself only while a setting changes it and there is bloom.
+void VerifyBrightPassInHdr(Device& device)
+{
+    constexpr GlowPicture kFrame{{320U, 180U}, {80U, 45U}};
+    GlowFixture fixture(device, kFrame, Lamp(kFrame, {0.5, 0.5}));
+    FO4HDR_WARP_CHECK(!fixture.ReplacesBrightPass());
+    for (const auto setting : {&HdrSettings::softGlowPercent, &HdrSettings::bloomThresholdPercent,
+             &HdrSettings::bloomSaturationPercent})
+    {
+        g_activeSettings.*setting = 30.0;
+        FO4HDR_WARP_CHECK(fixture.ReplacesBrightPass());
+        fixture.CheckBrightPassDraw();
+        g_activeSettings.bloomStrengthPercent = 0.0;
+        FO4HDR_WARP_CHECK(!fixture.ReplacesBrightPass());
+        g_activeSettings.bloomStrengthPercent = 100.0;
+        g_activeSettings.*setting = HdrSettings{}.*setting;
+    }
 }
 
 // Even bloom stays even, a light keeps its light, and off, or without bloom, nothing runs.
@@ -311,13 +427,23 @@ void VerifySoftGlowSize(Device& device)
 // The bright pass's constants, as the game lays them out.
 struct BrightConstants
 {
-    Float4 threshold{0.5F, 0.2F, 0.0F, 0.0F};
+    Float4 threshold{};
     Float4 unused{9.0F, 9.0F, 9.0F, 9.0F};
     std::array<Float4, 16> samples{};
 };
 
-// The bright pass on a column of light, at an amount of Soft Glow.
-[[nodiscard]] std::vector<Float4> DrawBrightPass(Device& device, const std::vector<Float4>& light, float amount)
+// The scale a place gives its bloom over the usual threshold of 0.5, and the settings as fractions.
+struct BrightCase
+{
+    double scale{0.2};
+    double softGlow{};
+    double threshold{1.0};
+    double saturation{1.0};
+};
+
+// The bright pass on a column of light.
+[[nodiscard]] std::vector<Float4> DrawBrightPass(
+    Device& device, const std::vector<Float4>& light, const BrightCase& at)
 {
     auto& gpu = *device.device.Get();
     const auto height = static_cast<UINT>(light.size());
@@ -325,12 +451,14 @@ struct BrightConstants
     const auto source = CreateSizedTexture(gpu,
         {1U, height, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &data});
     const auto output = CreateSizedTexture(gpu, {1U, height, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_RENDER_TARGET});
-    BrightConstants game;
+    BrightConstants game{.threshold = {0.5F, static_cast<float>(at.scale), 0.0F, 0.0F}};
     for (UINT index = 0; index < 15U; ++index)
         game.samples[index] = {0.0F, (static_cast<float>(index) - 7.0F) / static_cast<float>(height), 1.0F / 15.0F, 0.0F};
     const auto constants = CreateConstantBuffer(gpu, game);
     ToneMapConstants settings{};
-    settings.colorAdaptationRow2.alpha = amount;
+    settings.colorAdaptationRow2.alpha = static_cast<float>(at.softGlow);
+    settings.bloomThresholdChange = static_cast<float>(at.threshold - 1.0);
+    settings.bloomSaturationChange = static_cast<float>(at.saturation - 1.0);
     const auto ours = CreateConstantBuffer(gpu, settings);
     const auto vertex = CreateVertexShader(gpu, generated::test::kFullscreenVs);
     const auto pixel = CreatePixelShader(gpu, generated::kBloomBrightPass);
@@ -360,34 +488,48 @@ struct BrightConstants
     return 0.2125 * color[0] + 0.7154 * color[1] + 0.0721 * color[2];
 }
 
-// The light the game's threshold leaves of a color, moved toward the light's own color.
-[[nodiscard]] std::array<double, 3> Bright(const Float4& light, double amount)
+// What the bloom gets of a channel: past the game's threshold at the place's scale, and what a lower one lets in at
+// 0.4 of itself at most.
+[[nodiscard]] double Passed(double channel, const BrightCase& at)
+{
+    const double start = 0.5 * at.threshold;
+    if (channel <= start) return 0.0;
+    const double low = std::min(at.scale, 0.4);
+    if (start >= 0.5) return (channel - start) * at.scale;
+    return channel <= 0.5 ? (channel - start) * low : (0.5 - start) * low + (channel - 0.5) * at.scale;
+}
+
+// The light that the threshold leaves of a color, moved toward the light's own color.
+[[nodiscard]] std::array<double, 3> Bright(const Float4& light, const BrightCase& at)
 {
     auto source = Channels(light);
     for (auto& channel : source) channel = std::max(channel, 0.0);
     std::array<double, 3> bright{};
-    std::ranges::transform(source, bright.begin(), [](double channel) { return std::max(channel - 0.5, 0.0) * 0.2; });
+    std::ranges::transform(source, bright.begin(), [&at](double channel) { return Passed(channel, at); });
     const double share = BloomLuminance(bright) / std::max(BloomLuminance(source), 1.0e-6);
     for (std::size_t channel = 0; channel < bright.size(); ++channel)
-        bright[channel] = std::lerp(bright[channel], source[channel] * share, amount);
+        bright[channel] = std::lerp(bright[channel], source[channel] * share, at.softGlow);
     return bright;
 }
 
-// The fifteen even samples around a row.
-[[nodiscard]] std::array<double, 3> BrightSum(const std::vector<Float4>& light, int row, double amount)
+// The fifteen even samples around a row, with the glow's color weaker or stronger.
+[[nodiscard]] std::array<double, 3> BrightSum(const std::vector<Float4>& light, int row, const BrightCase& at)
 {
     std::array<double, 3> sum{};
     for (int tap = -7; tap <= 7; ++tap)
     {
-        const auto at = std::clamp(row + tap, 0, static_cast<int>(light.size()) - 1);
-        const auto bright = Bright(light[static_cast<std::size_t>(at)], amount);
+        const auto place = std::clamp(row + tap, 0, static_cast<int>(light.size()) - 1);
+        const auto bright = Bright(light[static_cast<std::size_t>(place)], at);
         for (std::size_t channel = 0; channel < sum.size(); ++channel) sum[channel] += bright[channel] / 15.0;
     }
+    const double gray = BloomLuminance(sum);
+    for (auto& channel : sum) channel = std::max(std::lerp(gray, channel, at.saturation), 0.0);
     return sum;
 }
 
-// The bright pass is the game's at 0%, keeps the light's own color at 100% with the same luminance, takes
-// negative light for none, and stays finite under light that is not.
+// The bright pass is the game's at the defaults, keeps the light's own color at Soft Glow 100% with the same luminance,
+// follows Bloom Threshold and Bloom Saturation, also where a place's bloom is scaled by 7, and takes negative light for
+// none.
 void VerifyBloomBrightPass(Device& device)
 {
     std::vector<Float4> light(40, Float4{0.3F, 0.2F, 0.1F, 1.0F});
@@ -396,23 +538,42 @@ void VerifyBloomBrightPass(Device& device)
     light[30] = {1.5F, 1.5F, 1.5F, 1.0F};
     // Red neon over glass that went negative: hardly any luminance is left.
     light[36] = {2.09F, -0.59F, -0.65F, 1.0F};
-    for (const float amount : {0.0F, 0.4F, 1.0F})
+    for (const auto& at : {BrightCase{}, BrightCase{.softGlow = 0.4}, BrightCase{.softGlow = 1.0},
+             BrightCase{.threshold = 0.0}, BrightCase{.softGlow = 1.0, .threshold = 0.3},
+             BrightCase{.threshold = 2.0}, BrightCase{.softGlow = 0.5, .threshold = 4.0},
+             BrightCase{.scale = 7.0, .threshold = 0.0},
+             BrightCase{.scale = 7.0, .softGlow = 0.5, .threshold = 0.5},
+             BrightCase{.scale = 7.0, .softGlow = 1.0, .threshold = 1.5},
+             BrightCase{.saturation = 0.0}, BrightCase{.softGlow = 1.0, .saturation = 0.5},
+             BrightCase{.threshold = 0.5, .saturation = 2.0}})
     {
-        const auto pixels = DrawBrightPass(device, light, amount);
+        const auto pixels = DrawBrightPass(device, light, at);
         for (std::size_t row = 0; row < light.size(); ++row)
         {
-            const auto expected = BrightSum(light, static_cast<int>(row), amount);
+            const auto expected = BrightSum(light, static_cast<int>(row), at);
             const auto drawn = Channels(pixels[row]);
             for (std::size_t channel = 0; channel < expected.size(); ++channel)
                 FO4HDR_WARP_CHECK(std::abs(drawn[channel] - expected[channel]) <= 1.0e-5);
             FO4HDR_WARP_CHECK(std::abs(pixels[row].alpha - BloomLuminance(Channels(light[row]))) <= 1.0e-5);
         }
     }
+}
+
+// Under light that is not finite, each of the pass's four paths stays within an FP16 image.
+void VerifyBrightPassUnderBrokenLight(Device& device)
+{
+    std::vector<Float4> light(40, Float4{0.3F, 0.2F, 0.1F, 1.0F});
+    // Three such rows pass the end of FP16 at this scale.
     const float infinity = std::numeric_limits<float>::infinity();
-    light[9] = {infinity, infinity, 1.0F, 1.0F};
+    std::fill_n(light.begin() + 9, 3, Float4{infinity, infinity, 1.0F, 1.0F});
     light[21].red = std::numeric_limits<float>::quiet_NaN();
-    for (const auto& pixel : DrawBrightPass(device, light, 1.0F))
-        FO4HDR_WARP_CHECK(std::isfinite(pixel.red) && std::isfinite(pixel.green) && std::isfinite(pixel.blue));
+    for (const auto& at : {BrightCase{.scale = 7.0, .saturation = 2.0},
+             BrightCase{.scale = 7.0, .softGlow = 1.0, .saturation = 2.0},
+             BrightCase{.scale = 7.0, .threshold = 0.0, .saturation = 2.0},
+             BrightCase{.scale = 7.0, .softGlow = 1.0, .threshold = 0.0, .saturation = 2.0}})
+        for (const auto& pixel : DrawBrightPass(device, light, at))
+            FO4HDR_WARP_CHECK(std::ranges::all_of(
+                Channels(pixel), [](double channel) { return channel >= 0.0 && channel <= 65504.0; }));
 }
 
 }  // namespace
@@ -420,8 +581,11 @@ void VerifyBloomBrightPass(Device& device)
 void VerifySoftGlow(Device& device)
 {
     VerifyBloomBrightPass(device);
+    VerifyBrightPassUnderBrokenLight(device);
     auto native = CreateNativeContextDevice(device);
+    VerifyBrightPassInHdr(native);
     VerifyHookedSoftGlow(native);
+    VerifySoftGlowSizeSlider(native);
     VerifySoftGlowKeepsLight(native);
     VerifySoftGlowSize(native);
     std::cout << "Soft glow: the bright pass, the levels against a separate model, their light and size checked\n";

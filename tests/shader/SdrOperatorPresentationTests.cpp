@@ -585,11 +585,16 @@ void CheckHostedEffects(SdrOperatorFixture& fixture)
     auto* game = fixture.hudShader.Get();
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == game);
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::gameDof) == game);
-    g_activeSettings.softGlowPercent = 30.0;
+    for (const auto setting : {&HdrSettings::softGlowPercent, &HdrSettings::bloomThresholdPercent,
+             &HdrSettings::bloomSaturationPercent})
+    {
+        g_activeSettings.*setting = 30.0;
+        FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == g_replacements.bloomBright.Get());
+        fixture.CheckDitheredSceneDraw(g_replacements.bloomBright.Get());
+        g_activeSettings.*setting = HdrSettings{}.*setting;
+    }
     g_activeSettings.distanceBlurStrengthPercent = 50.0;
-    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == g_replacements.bloomBright.Get());
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::gameDof) == g_replacements.gameDepthOfField.Get());
-    g_activeSettings.softGlowPercent = 0.0;
     g_activeSettings.distanceBlurStrengthPercent = 100.0;
 }
 

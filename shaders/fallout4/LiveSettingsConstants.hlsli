@@ -183,9 +183,11 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float Fo4HdrLightContrast;
     float Fo4HdrPipBoyBrightnessChange;
 
-    // c226: Auto Exposure's Dark Places and Bright Places less 100%, as fractions; 0 keeps the game's.
+    // c226: Auto Exposure's Dark Places and Bright Places, then Bloom Threshold and Bloom Saturation, all less 100%, as
+    // fractions; 0 keeps the game's.
     float2 Fo4HdrAutoExposurePlaces;
-    float2 Fo4HdrAutoExposurePadding;
+    float Fo4HdrBloomThresholdChange;
+    float Fo4HdrBloomSaturationChange;
 }
 
 #endif

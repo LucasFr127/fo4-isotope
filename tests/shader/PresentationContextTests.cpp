@@ -943,12 +943,15 @@ void CheckBypassConstants(Device& device)
     settings.saturationPercent = settings.autoWhiteBalancePercent = 50.0;
     settings.autoExposureDarkPlacesPercent = settings.autoExposureBrightPlacesPercent = 0.0;
     settings.pipBoyBrightnessPercent = settings.distanceBlurStrengthPercent = settings.softGlowPercent = 50.0;
+    settings.bloomThresholdPercent = 50.0;
+    settings.bloomSaturationPercent = 150.0;
     settings.lighting.lampBrightnessPercent = settings.lighting.lightContrastPercent = 50.0;
     settings.colorProcessing.method = ColorProcessingMethod::evils;
     settings.halation = true;
     FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
     const auto used = ReadBuffer<OperatorConstants>(device, g_replacements.operatorConstants.Get());
     FO4HDR_WARP_CHECK(used.displayPeakNits == 600.0F && used.colorAdaptationRow2[3] == 0.5F);
+    FO4HDR_WARP_CHECK(used.bloomThresholdChange == -0.5F && used.bloomSaturationChange == 0.5F);
     const OperatorConstants neutral{.displayPeakNits = used.displayPeakNits, .videoWhiteNits = used.videoWhiteNits,
         .neutralImageControls = kAllImageControls, .thinLineThreshold = used.thinLineThreshold};
     const auto bypass = ReadBuffer<OperatorConstants>(device, g_replacements.bypassConstants.Get());
@@ -974,14 +977,19 @@ void CheckSdrReplacements(Device& device)
     // The game's curve has bounded the picture by then, so its blurs stay the game's.
     g_heartbeat.Observe(RenoDxShaderPass::toneMapA);
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::sceneDownsample) == original);
-    // Bloom's bright pass is replaced only while Soft Glow spreads the bloom.
+    // Bloom's bright pass is replaced only while a setting changes the light it gives, and there is bloom to show it.
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == original);
-    g_activeSettings.softGlowPercent = 30.0;
-    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == g_replacements.bloomBright.Get());
-    g_activeSettings.bloomStrengthPercent = 0.0;
-    FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == original);
-    g_activeSettings.softGlowPercent = 0.0;
-    g_activeSettings.bloomStrengthPercent = 100.0;
+    for (const auto setting : {&HdrSettings::softGlowPercent, &HdrSettings::bloomThresholdPercent,
+             &HdrSettings::bloomSaturationPercent})
+    {
+        g_activeSettings.*setting = 30.0;
+        FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == g_replacements.bloomBright.Get());
+        fixture.CheckDitheredSceneDraw(g_replacements.bloomBright.Get());
+        g_activeSettings.bloomStrengthPercent = 0.0;
+        FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::bloomBright) == original);
+        g_activeSettings.*setting = HdrSettings{}.*setting;
+        g_activeSettings.bloomStrengthPercent = 100.0;
+    }
     g_activeSettings.exposureEv = 1.0;
     FO4HDR_WARP_CHECK(fixture.Bind(RenoDxShaderPass::skyDome) == g_replacements.skyDome.Get());
     fixture.CheckDitheredSceneDraw(g_replacements.skyDome.Get());

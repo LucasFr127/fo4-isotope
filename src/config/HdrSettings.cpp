@@ -1016,7 +1016,13 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
     const std::array strengths{
         Strength{settings.bloomStrengthPercent, kMinimumBloomStrengthPercent, kMaximumBloomStrengthPercent,
             HdrSettingsValidationError::bloomStrengthOutOfRange},
+        Strength{settings.bloomThresholdPercent, 0.0, kMaximumBloomThresholdPercent,
+            HdrSettingsValidationError::bloomThresholdOutOfRange},
+        Strength{settings.bloomSaturationPercent, 0.0, kMaximumBloomSaturationPercent,
+            HdrSettingsValidationError::bloomSaturationOutOfRange},
         Strength{settings.softGlowPercent, 0.0, 100.0, HdrSettingsValidationError::softGlowOutOfRange},
+        Strength{settings.softGlowSizePercent, kMinimumSoftGlowSizePercent, kMaximumSoftGlowSizePercent,
+            HdrSettingsValidationError::softGlowSizeOutOfRange},
         Strength{settings.distanceBlurStrengthPercent, kMinimumDistanceBlurStrengthPercent,
             kMaximumDistanceBlurStrengthPercent, HdrSettingsValidationError::distanceBlurStrengthOutOfRange},
         Strength{settings.halationAmountPercent, 0.0, kMaximumHalationAmountPercent,
@@ -1231,7 +1237,8 @@ namespace {
 
 bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
 {
-    // Auto Exposure's Speed and Steady Exposure act before the tone map, on the level it reads.
+    // Auto Exposure's Speed and Steady Exposure act before the tone map, on the level it reads, as do Bloom Threshold
+    // and Bloom Saturation on its bloom.
     // Contrast Midpoint, Preserve Color, the Saturation method, Film Saturation, Density
     // Range, all of Split Tone but its strengths and Amount, and both Preserve Luminance
     // switches only shape another control, so alone they change nothing.

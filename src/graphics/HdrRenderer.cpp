@@ -435,7 +435,8 @@ void SetPerHueLanes(const PerHuePrepared& perHue, const HdrSettingsMath& math,
     settings.perHueValueMask = static_cast<float>(perHue.valueMask);
 }
 
-// The lanes of the distance blur, temporal AA, the Lighting page, Auto Exposure and Soft Glow, which takes a spare one.
+// The lanes of the distance blur, temporal AA, the Lighting page, Auto Exposure and the bloom, whose Soft Glow takes a
+// spare one.
 void SetSceneLanes(const HdrSettings& values, const HdrSettingsMath& math, OperatorConstants& settings) noexcept
 {
     settings.distanceBlurChange = static_cast<float>(math.distanceBlurChange);
@@ -443,6 +444,8 @@ void SetSceneLanes(const HdrSettings& values, const HdrSettingsMath& math, Opera
     SetLightingLanes(values, settings);
     SetAutoExposureLanes(values, settings);
     settings.colorAdaptationRow2[3] = static_cast<float>(values.softGlowPercent / 100.0);
+    settings.bloomThresholdChange = static_cast<float>(values.bloomThresholdPercent / 100.0 - 1.0);
+    settings.bloomSaturationChange = static_cast<float>(values.bloomSaturationPercent / 100.0 - 1.0);
 }
 
 } // namespace

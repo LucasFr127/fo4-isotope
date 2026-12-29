@@ -33,6 +33,14 @@ void TestLiveSettingsThreads()
     return !settings.halation && settings.halationAmountPercent == 100.0 && !settings.antiHalationLayerRemoved;
 }
 
+// The game's own bloom, none of it spread.
+[[nodiscard]] bool BloomAtDefaults(const HdrSettings& settings)
+{
+    const std::array own{settings.bloomStrengthPercent, settings.bloomThresholdPercent, settings.bloomSaturationPercent,
+        settings.softGlowSizePercent};
+    return settings.softGlowPercent == 0.0 && std::ranges::all_of(own, [](double percent) { return percent == 100.0; });
+}
+
 void TestDefaultSettingsValues()
 {
     FO4HDR_CHECK(kMaximumSelectiveExposureEv == 2.0);
@@ -75,7 +83,7 @@ void TestDefaultSettingsValues()
     FO4HDR_CHECK(!kDefaultSdrDcfParameters.preserveColor);
     FO4HDR_CHECK(defaults.fallbackGradeLuminancePercent == 87.0);
     FO4HDR_CHECK(defaults.fallbackGradeColorPercent == 87.0);
-    FO4HDR_CHECK(defaults.bloomStrengthPercent == 100.0);
+    FO4HDR_CHECK(BloomAtDefaults(defaults));
     FO4HDR_CHECK(defaults.distanceBlurStrengthPercent == 100.0);
     FO4HDR_CHECK(HalationAtDefaults(defaults));
     FO4HDR_CHECK(!defaults.filmGrain && defaults.filmGrainAmountPercent == 100.0);
@@ -159,6 +167,11 @@ void CheckSdrEditsWithoutEffect(const HdrSettings& sdr)
     shaping.splitTone.smoothnessPercent = 20.0;
     shaping.splitTone.preserveLuminance = true;
     FO4HDR_CHECK(SdrSceneControlsNeutral(shaping));
+    // The game's own tone map reads the bloom that these change.
+    auto bloom = sdr;
+    bloom.bloomThresholdPercent = 50.0;
+    bloom.bloomSaturationPercent = 50.0;
+    FO4HDR_CHECK(SdrSceneControlsNeutral(bloom) && BrightPassChanged(bloom));
     using Edit = void (*)(HdrSettings&);
     for (const Edit edit : {Edit{[](HdrSettings& s) { s.colorBoostPercent = 1.0; }},
              Edit{[](HdrSettings& s) { s.densityPercent = 1.0; }},
@@ -181,7 +194,7 @@ void CheckSdrDefaults(const HdrSettings& sdr)
 {
     FO4HDR_CHECK(sdr.productionAlgorithm == ProductionToneMapperAlgorithm::gt7);
     FO4HDR_CHECK(ValidateProfileSettings(sdr, true) == HdrSettingsValidationError::none);
-    FO4HDR_CHECK(sdr.bloomStrengthPercent == 100.0);
+    FO4HDR_CHECK(BloomAtDefaults(sdr));
     FO4HDR_CHECK(sdr.distanceBlurStrengthPercent == 100.0);
     FO4HDR_CHECK(HalationAtDefaults(sdr));
     FO4HDR_CHECK(!sdr.filmGrain && sdr.filmGrainAmountPercent == 100.0);
@@ -673,7 +686,26 @@ void TestDistanceBlurStrengthMath()
     }
 }
 
-void TestHalationAndFilmGrainRanges()
+// The game's bright pass is replaced for the settings that change its light, and never for a bloom that nothing shows.
+void TestBrightPassChanged()
+{
+    FO4HDR_CHECK(!BrightPassChanged({}));
+    HdrSettings sizeOnly{};
+    sizeOnly.softGlowSizePercent = 200.0;
+    FO4HDR_CHECK(!BrightPassChanged(sizeOnly));
+    for (const auto& [setting, value] : {std::pair{&HdrSettings::bloomThresholdPercent, 0.0},
+             std::pair{&HdrSettings::bloomThresholdPercent, 101.0},
+             std::pair{&HdrSettings::bloomSaturationPercent, 99.0}, std::pair{&HdrSettings::softGlowPercent, 1.0}})
+    {
+        HdrSettings changed{};
+        changed.*setting = value;
+        FO4HDR_CHECK(BrightPassChanged(changed));
+        changed.bloomStrengthPercent = 0.0;
+        FO4HDR_CHECK(!BrightPassChanged(changed));
+    }
+}
+
+void TestEffectRanges()
 {
     using Error = HdrSettingsValidationError;
     struct Range
@@ -684,7 +716,10 @@ void TestHalationAndFilmGrainRanges()
         Error error{Error::filmGrainOutOfRange};
     };
     for (const auto& range : {Range{&HdrSettings::halationAmountPercent, 0.0, 400.0, Error::halationOutOfRange},
+             Range{&HdrSettings::bloomThresholdPercent, 0.0, 400.0, Error::bloomThresholdOutOfRange},
+             Range{&HdrSettings::bloomSaturationPercent, 0.0, 200.0, Error::bloomSaturationOutOfRange},
              Range{&HdrSettings::softGlowPercent, 0.0, 100.0, Error::softGlowOutOfRange},
+             Range{&HdrSettings::softGlowSizePercent, 25.0, 400.0, Error::softGlowSizeOutOfRange},
              Range{&HdrSettings::filmGrainAmountPercent, 0.0, 200.0},
              Range{&HdrSettings::filmGrainSizePercent, 50.0, 300.0},
              Range{&HdrSettings::filmGrainColorPercent, 0.0, 100.0}})
@@ -832,7 +867,8 @@ void TestSettingsDefaultsAndMath()
     TestDefaultSettingsMath();
     TestAdjustedSettingsMath();
     TestDistanceBlurStrengthMath();
-    TestHalationAndFilmGrainRanges();
+    TestEffectRanges();
+    TestBrightPassChanged();
     TestColorAdaptationMath();
     TestWhiteLevelsAtPeak();
 }

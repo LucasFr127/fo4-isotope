@@ -347,12 +347,15 @@ struct ToneMapConstants
     float highlightStrengthChange{};
     float lightContrast{};
     float pipBoyBrightnessChange{};
-    // Dark Places and Bright Places as changes from the game's (c226).
+    // Dark Places and Bright Places, then Bloom Threshold and Bloom Saturation, as changes from the game's (c226).
     std::array<float, 2> autoExposurePlaces{};
-    std::array<float, 2> autoExposurePadding{};
+    float bloomThresholdChange{};
+    float bloomSaturationChange{};
 };
 static_assert(sizeof(ToneMapConstants) == 3632);
 static_assert(offsetof(ToneMapConstants, autoExposurePlaces) == 3616);
+static_assert(offsetof(ToneMapConstants, bloomThresholdChange) == 3624);
+static_assert(offsetof(ToneMapConstants, bloomSaturationChange) == 3628);
 static_assert(offsetof(ToneMapConstants, surfaceControls) == 3532);
 static_assert(offsetof(ToneMapConstants, lampBrightnessChange) == 3600);
 static_assert(offsetof(ToneMapConstants, pipBoyBrightnessChange) == 3612);
