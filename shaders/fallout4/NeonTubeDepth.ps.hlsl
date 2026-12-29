@@ -9,6 +9,14 @@
 
 Texture2D<float2> NeonSpans : register(t9);
 
+// Whether solids are told apart, which takes the far sides that only signs have in the image. Everything else ends at its
+// outline alone, and asking for more there would take longer for the same picture.
+#ifdef FO4HDR_SOLID
+static const bool kTellsSolids = true;
+#else
+static const bool kTellsSolids = false;
+#endif
+
 static const uint kRays = 10u;
 // Of one ray. No sign needs as many, but a ray without an end would hang the graphics card.
 static const uint kMostSteps = 1024u;
@@ -66,8 +74,10 @@ bool Overlap(float2 span, float2 other, float apart)
 // leaves before it enters, and no far side tells where they end.
 bool GoesOn(Search search, float2 last, float2 next)
 {
-    const bool isInsideOut = max(last.y - last.x, next.y - next.x) > kBlur;
-    return next.x > 0.0f && (isInsideOut || Overlap(last, next, search.apart));
+    // Never more than the tolerance, or a pixel would seem to end in itself and each ray would creep through it.
+    const bool isInsideOut = max(last.y - last.x, next.y - next.x) > min(kBlur, search.apart);
+    const bool isOne = !kTellsSolids || isInsideOut || Overlap(last, next, search.apart);
+    return next.x > 0.0f && isOne;
 }
 
 // Whether the solid that the next pixel shows runs on into the one that the last pixel shows: its face and its far side
@@ -93,7 +103,7 @@ bool IsOneSolid(Search search, float2 last, float2 lastAt, float2 next, float2 n
 {
     bool isOne = GoesOn(search, last, next);
     [branch]
-    if (!isOne && next.x > 0.0f)
+    if (kTellsSolids && !isOne && next.x > 0.0f)
         isOne = RunsOn(search, last, lastAt, next, nextAt) || RunsOn(search, next, nextAt, last, lastAt);
     return isOne;
 }
@@ -302,8 +312,9 @@ uint main(float4 position : SV_POSITION0, float4 texcoord : TEXCOORD0
         // Looking closely at each edge would cost twice as much, and nearly always the nearest one is real.
         Stretch found = NearestEnd(search, reach, false);
         bool ends = found.ends.x < reach;
+        const bool isReal = Ends(search, found);
         [branch]
-        if (ends && !Ends(search, found))
+        if (kTellsSolids && ends && !isReal)
         {
             search.from = found.ends.x;
             found = NearestEnd(search, reach, true);

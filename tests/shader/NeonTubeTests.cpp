@@ -722,13 +722,13 @@ struct Piece
     double from{}, to{}, front{}, behind{};
 };
 
-[[nodiscard]] std::vector<Bar> Pieces(std::initializer_list<Piece> pieces)
+[[nodiscard]] std::vector<Bar> Pieces(std::initializer_list<Piece> pieces, double distance)
 {
     std::vector<Bar> bars;
     for (const auto& [from, to, front, behind] : pieces)
     {
         const Bar piece{.middle = {0.5 * (from + to), 100.0}, .length = to - from, .width = 40.0,
-            .depth = 0.5 + front / (0.1 * kViewDepth)};
+            .depth = 0.5 + front / (0.1 * kViewDepth), .distance = distance};
         std::ranges::copy(Solid(piece, behind - front), std::back_inserter(bars));
     }
     return bars;
@@ -740,14 +740,18 @@ void VerifyTwistedSolids(Device& device)
 {
     NeonFixture fixture(device);
     TurnOn(fixture);
-    const auto draw = [&](std::initializer_list<Piece> pieces) {
-        return DrawSign(fixture, {.bars = Pieces(pieces)}).pixels;
+    const auto draw = [&](std::initializer_list<Piece> pieces, double distance = kViewDepth) {
+        fixture.SetPixel(kUnitsPerPixel, distance);
+        return DrawSign(fixture, {.bars = Pieces(pieces, distance)}).pixels;
     };
     const auto plain = draw({{70.0, 250.0, 0.0, 0.5}});
     FO4HDR_WARP_CHECK(plain[100U * kPicture[0] + 160U][0] > 1.4 * kNeonRed[0]);
     FO4HDR_WARP_CHECK(
         LooksLike(draw({{70.0, 160.0, 0.0, 0.5}, {160.0, 161.0, -1.3, -1.0}, {161.0, 250.0, -1.3, 0.5}}), plain, 0.01));
     FO4HDR_WARP_CHECK(LooksLike(draw({{70.0, 160.0, 0.0, 0.5}, {160.0, 250.0, -1.0, -1.6}}), plain, 0.01));
+    // From far away it can be inside out by just two of the steps in which the depth is stored.
+    FO4HDR_WARP_CHECK(LooksLike(
+        draw({{70.0, 160.0, 0.0, 0.5}, {160.0, 250.0, -1.0, -1.0 - 1800.0 * kDepthStep}}, 900.0), plain, 0.01));
     // Two solids, one before the other.
     const auto apart = draw({{70.0, 160.0, 0.0, 0.5}, {160.0, 250.0, -1.3, -0.8}});
     FO4HDR_WARP_CHECK(apart[100U * kPicture[0] + 160U][0] < 0.75 * kNeonRed[0]);

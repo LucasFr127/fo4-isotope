@@ -68,8 +68,8 @@ using Microsoft::WRL::ComPtr;
 // Each in the order of the array it fills.
 constexpr std::array<std::span<const std::byte>, 2> kMaskShaders{
     generated::kNeonTubeMask, generated::kNeonTubeMaskTextured};
-constexpr std::array<std::span<const std::byte>, 3> kDepthShaders{
-    generated::kNeonTubeDepth, generated::kNeonTubeDepthVertexColor, generated::kNeonTubeDepthTextured};
+constexpr std::array<std::span<const std::byte>, kSolidDepthProgram + 1> kDepthShaders{generated::kNeonTubeDepth,
+    generated::kNeonTubeDepthVertexColor, generated::kNeonTubeDepthTextured, generated::kNeonTubeDepthSolid};
 constexpr std::array<std::span<const std::byte>, 4> kTubeShaders{generated::kNeonTube,
     generated::kNeonTubeVertexColor, generated::kNeonTubeTextured, generated::kNeonTubeTexturedVertexColor};
 

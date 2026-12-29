@@ -328,7 +328,8 @@ void DrawShape(ID3D11DeviceContext* context, const NeonWork& work, const DrawInv
     // The spans can be read once they are no target any more.
     outputs.Set({tubes.depth.target.GetAddressOf(), 1}, depth);
     context->PSSetShaderResources(kNeonSpanSlot, 1, tubes.spans.view.GetAddressOf());
-    BindOriginalPixelShader(context, tubes.depthPrograms[std::min(shader, kTexturedNeonShader)].Get());
+    const auto program = work.solid ? kSolidDepthProgram : std::min(shader, kTexturedNeonShader);
+    BindOriginalPixelShader(context, tubes.depthPrograms[program].Get());
     draw();
 }
 

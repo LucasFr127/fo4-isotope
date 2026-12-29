@@ -32,6 +32,8 @@ static_assert(sizeof(NeonTubeConstants) == 32);
 // From here on the shaders in RuntimeProfile::neonTubeShaderHashes have a texture. The second of each kind has vertex
 // colors.
 inline constexpr std::size_t kTexturedNeonShader{2};
+// The depth program that tells the solids of a sign apart, after those that go by the outline alone.
+inline constexpr std::size_t kSolidDepthProgram{kTexturedNeonShader + 1};
 
 // Drawn by one pass and read by the next.
 struct NeonImage
@@ -88,8 +90,8 @@ struct NeonTubeResources
     Microsoft::WRL::ComPtr<ID3D11RasterizerState> bothSides;
     // Without a texture and with one.
     std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 2> maskPrograms;
-    // Without a texture as below, then with one, which needs no vertex colors.
-    std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, kTexturedNeonShader + 1> depthPrograms;
+    // Without a texture as below, then with one, which needs no vertex colors, then for solids.
+    std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, kSolidDepthProgram + 1> depthPrograms;
     // In the order of RuntimeProfile::neonTubeShaderHashes.
     std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 4> programs;
 

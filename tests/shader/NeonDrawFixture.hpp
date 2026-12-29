@@ -29,6 +29,8 @@ inline constexpr Extent kPicture{320U, 200U};
 // The shapes' distance from the camera, and the world's size of one pixel there, in game units.
 inline constexpr double kViewDepth{400.0};
 inline constexpr double kUnitsPerPixel{0.02};
+// A step in which NeonTubeConstants.hlsli's NeonNearness stores a distance from the camera, as a share of it.
+inline constexpr double kDepthStep{13.0 * std::numbers::ln2 / 65536.0};
 // The widest tube in game units where the game layer names none.
 inline constexpr double kWidest{2.6};
 inline constexpr std::array<double, 3> kNeonRed{2.84, 0.16, 0.10};
