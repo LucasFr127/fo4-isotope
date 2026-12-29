@@ -408,9 +408,9 @@ double LocalToneMappingPixelGain(double pixelLuminance, LocalToneMappingCoeffici
     const double display = LocalToneMappingProxy(luminance * constants.proxyExposure);
     double stops =
         std::clamp(coefficient.a * std::log2(luminance) + coefficient.b, -constants.maxEv, constants.maxEv);
-    // A lift fades out on bright pixels; a pull-down never does.
     if (stops > 0.0)
         stops *= 1.0 - Smoothstep(constants.brightFadeStart, constants.brightFadeEnd, display);
+    stops = std::max(stops, -0.5 * std::max(std::log2(luminance / constants.darkestPulled), 0.0));
     return RemixDarkFade(std::exp2(stops), display);
 }
 

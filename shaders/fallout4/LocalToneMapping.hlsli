@@ -5,8 +5,8 @@
 // and tonemap/tonemapping.slangh, MIT.
 // Modification: Local Tone Mapping fuses three synthetic exposures of the scene's luminance
 // at the base's resolution through Remix's legacy ACES approximation, inverts the same curve
-// into a scene-linear log2 gain, fits log2 guided-upsampling coefficients and fades a lift
-// out on bright pixels as Remix fades the gain near black.
+// into a scene-linear log2 gain, fits log2 guided-upsampling coefficients, fades a lift
+// out on bright pixels as Remix fades the gain near black, and keeps a pull-down off dark ones.
 // See THIRD_PARTY_NOTICES.md for the retained MIT permission text.
 #ifndef FO4HDR_LOCAL_TONE_MAPPING_HLSLI
 #define FO4HDR_LOCAL_TONE_MAPPING_HLSLI
@@ -19,6 +19,8 @@ static const float Fo4HdrLocalToneMappingDarkThreshold = 0.007f;
 // The proxy display values over which a lift fades out on bright pixels.
 static const float Fo4HdrLocalToneMappingBrightFadeStart = 0.5f;
 static const float Fo4HdrLocalToneMappingBrightFadeEnd = 0.9f;
+// The scene luminance from which down no pixel is pulled down: two stops under 0.18.
+static const float Fo4HdrLocalToneMappingDarkestPulled = 0.045f;
 static const float Fo4HdrLocalToneMappingCoefficientEpsilon = 0.1f;
 static const float Fo4HdrLocalToneMappingLogFloor = 5.9604644775390625e-08f;
 
@@ -101,14 +103,19 @@ float3 Fo4HdrHalationLimited(float3 scene, float exposure)
 float Fo4HdrLocalToneMappingPixelGain(float2 coefficients, float luminance)
 {
     const float clamped = max(luminance, Fo4HdrLocalToneMappingLogFloor);
+    const float light = log2(clamped);
     const float display = Fo4HdrLocalToneMappingProxy(clamped * Fo4HdrLocalToneMappingProxyExposure);
-    float stops = clamp(coefficients.x * log2(clamped) + coefficients.y,
+    float stops = clamp(coefficients.x * light + coefficients.y,
         -Fo4HdrLocalToneMappingMaxEv, Fo4HdrLocalToneMappingMaxEv);
     // A lift fades out on pixels that are already bright: fusion stacks a small highlight's
     // contrast on the lifted area around it, which would brighten the highlight too.
     if (stops > 0.0f)
         stops *= 1.0f - smoothstep(Fo4HdrLocalToneMappingBrightFadeStart, Fo4HdrLocalToneMappingBrightFadeEnd,
             display);
+    // In an area pulled down the same contrast would make a dark fence before the sky darker still.
+    // At most half of what a pixel stands over the limit goes, so that no lighter pixel ends up
+    // under a darker one, however far the pull-down reaches.
+    stops = max(stops, -0.5f * max(light - log2(Fo4HdrLocalToneMappingDarkestPulled), 0.0f));
     const float gain = exp2(stops);
     // Remix's fade toward unity keeps near-black noise from being lifted.
     if (display > Fo4HdrLocalToneMappingDarkThreshold)

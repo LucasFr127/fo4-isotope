@@ -124,7 +124,8 @@ void CheckStep()
 }
 
 // Near black the gain fades toward 1, as RTX Remix fades it. On bright pixels a lift fades
-// out and a pull-down stays whole.
+// out and a pull-down stays whole. On dark ones a pull-down takes half a stop for each stop over
+// the darkest it reaches, so even the furthest leaves lighter pixels lighter.
 void CheckFades()
 {
     const CpuConstants constants;
@@ -136,6 +137,19 @@ void CheckFades()
     FO4HDR_WARP_CHECK(halfLift > 1.2 && halfLift < 1.6);
     FO4HDR_WARP_CHECK(LocalToneMappingPixelGain(8.0, {0.0, 1.0}, constants) == 1.0);
     FO4HDR_WARP_CHECK(LocalToneMappingPixelGain(8.0, {0.0, -1.0}, constants) == 0.5);
+    FO4HDR_WARP_CHECK(LocalToneMappingPixelGain(0.045, {0.0, -4.0}, constants) == 1.0);
+    FO4HDR_WARP_CHECK(std::abs(LocalToneMappingPixelGain(0.09, {0.0, -4.0}, constants) - std::exp2(-0.5)) < 1.0e-12);
+    // Also where the area's contrast is raised or lowered with it.
+    for (const auto& area : {LocalToneMappingCoefficient{0.0, -4.0}, {0.5, -3.0}, {-0.5, -2.0}})
+    {
+        double darker{};
+        for (double light = 0.03; light < 64.0; light *= 1.01)
+        {
+            const double shown = light * LocalToneMappingPixelGain(light, area, constants);
+            FO4HDR_WARP_CHECK(shown > darker);
+            darker = shown;
+        }
+    }
 }
 
 // The renderer and the model blend at the same depth: one whole level without the boost at
@@ -171,26 +185,27 @@ void CheckDepth()
         RemixBoostedLaplacianBlend(texel.accumulated, texel.lumas, texel.coarser, texel.weights)) < 1.0e-15);
 }
 
-// A square highlight of `texels` base texels at `luminance` in a dark room at 2560x1440, and
-// the gain it gets at its centre at a Regional Contrast, with the room's own gain.
-struct DarkRoomHighlight
+// A square of `texels` base texels at `luminance` in an even field at 2560x1440, and the gain it
+// gets at its centre at a Regional Contrast and a shadow reach, with the field's own gain.
+struct SquareInField
 {
+    double field;
     double luminance;
     int texels;
     double regionalContrastPercent{};
+    double shadowReachEv{CpuSettings{}.shadowExposureEv};
 };
 
-struct HighlightGain
+struct SquareGain
 {
-    double highlight;
-    double room;
+    double square;
+    double field;
 };
 
-[[nodiscard]] HighlightGain GainOfHighlight(const DarkRoomHighlight& highlight)
+[[nodiscard]] SquareGain GainOfSquare(const SquareInField& scene)
 {
-    constexpr double kRoom = 0.05;
-    const auto [luminance, texels, contrast] = highlight;
-    LocalToneMappingPlane base({640, 360}, kRoom);
+    const auto [field, luminance, texels, contrast, shadowReach] = scene;
+    LocalToneMappingPlane base({640, 360}, field);
     const int left = (base.width - texels) / 2;
     const int top = (base.height - texels) / 2;
     for (int y = top; y < top + texels; ++y)
@@ -198,38 +213,57 @@ struct HighlightGain
     const CpuConstants constants;
     CpuSettings settings;
     settings.regionalContrastPercent = contrast;
+    settings.shadowExposureEv = shadowReach;
     const auto frame = EvaluateLocalToneMapping(base, settings, constants);
     const auto stops = [&](LocalToneMappingTexel texel, double pixel) {
         const LocalToneMappingCoefficient fit{frame.coefficients.a.At(texel), frame.coefficients.b.At(texel)};
         return std::log2(LocalToneMappingPixelGain(pixel, fit, constants));
     };
-    return {stops({left + texels / 2, top + texels / 2}, luminance), stops({8, 8}, kRoom)};
+    return {stops({left + texels / 2, top + texels / 2}, luminance), stops({8, 8}, field)};
 }
 
 // A highlight in a dark room is pulled down, or left within an eighth of a stop when small,
 // while the room is lifted. At full Regional Contrast none rises past an eighth of a stop or
 // is pulled further, and one of 16 texels, two of the coarsest level's there, keeps a quarter
 // of a stop more of its contrast.
-void CheckDarkRoomHighlight(const DarkRoomHighlight& highlight)
+void CheckDarkRoomHighlight(const SquareInField& highlight)
 {
+    const auto gain = GainOfSquare(highlight);
+    auto deeper = highlight;
+    deeper.regionalContrastPercent = 100.0;
+    const auto deep = GainOfSquare(deeper);
     const double luminance = highlight.luminance;
     const int texels = highlight.texels;
-    const auto gain = GainOfHighlight(highlight);
-    const auto deep = GainOfHighlight({luminance, texels, 100.0});
     const double limit = texels >= 4 && luminance < 4.0 ? -0.1 : 0.15;
-    if (gain.highlight > limit || deep.highlight > 0.15)
+    if (gain.square > limit || deep.square > 0.15)
         std::cerr << "Local Tone Mapping highlight " << luminance << " over " << texels << " texels: "
-                  << gain.highlight << " EV, " << deep.highlight << " EV at full Regional Contrast\n";
-    FO4HDR_WARP_CHECK(gain.highlight <= limit && gain.room > 0.5);
-    FO4HDR_WARP_CHECK(deep.highlight <= 0.15 && deep.room > 0.5);
-    FO4HDR_WARP_CHECK(deep.highlight >= gain.highlight - 1.0e-9);
-    if (texels == 16) FO4HDR_WARP_CHECK(deep.highlight > gain.highlight + 0.25);
+                  << gain.square << " EV, " << deep.square << " EV at full Regional Contrast\n";
+    FO4HDR_WARP_CHECK(gain.square <= limit && gain.field > 0.5);
+    FO4HDR_WARP_CHECK(deep.square <= 0.15 && deep.field > 0.5);
+    FO4HDR_WARP_CHECK(deep.square >= gain.square - 1.0e-9);
+    if (texels == 16) FO4HDR_WARP_CHECK(deep.square > gain.square + 0.25);
 }
 
 void CheckHighlightInDarkRoom()
 {
     for (const double luminance : {2.0, 8.0})
-        for (const int texels : {1, 2, 4, 16, 64}) CheckDarkRoomHighlight({luminance, texels});
+        for (const int texels : {1, 2, 4, 16, 64}) CheckDarkRoomHighlight({0.05, luminance, texels});
+}
+
+// A dark thing before a bright field, too small to open the shadow exposure, gets no darker while the
+// field is pulled down. The fusion alone takes up to 0.65 stops from it.
+void CheckDarkBeforeBright()
+{
+    for (const double field : {2.0, 8.0})
+        for (const int texels : {1, 2, 4, 16, 64})
+            for (const double contrast : {0.0, 100.0})
+            {
+                const auto gain = GainOfSquare({field, 0.02, texels, contrast, 0.0});
+                if (gain.square < 0.0)
+                    std::cerr << "Local Tone Mapping dark square of " << texels << " texels before " << field
+                              << ": " << gain.square << " EV at " << contrast << "% Regional Contrast\n";
+                FO4HDR_WARP_CHECK(gain.square >= 0.0 && gain.field < -0.25);
+            }
 }
 
 // A rectangle of texels, right and bottom exclusive.
@@ -921,6 +955,7 @@ void VerifyLocalToneMappingModel()
     CheckFades();
     CheckDepth();
     CheckHighlightInDarkRoom();
+    CheckDarkBeforeBright();
     CheckBracketReach();
     CheckLowRangeFrames();
     CheckMidGreyHolds();

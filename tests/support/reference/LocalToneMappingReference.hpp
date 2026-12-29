@@ -5,8 +5,8 @@
 // Modification: luminance-only fusion at quarter resolution, a blend depth between whole
 // levels with boostLocalContrast's factor raised to a power, the exact inverse of the proxy
 // curve, a gain that keeps mid grey and stays within each exposure's reach, log2 coefficients,
-// a lift that fades out on bright pixels and pull-downs weighted by an HDR display's headroom;
-// see THIRD_PARTY_NOTICES.md.
+// a lift that fades out on bright pixels, and a pull-down that leaves dark ones alone and is
+// weighted by an HDR display's headroom; see THIRD_PARTY_NOTICES.md.
 #pragma once
 
 #include <array>
@@ -92,6 +92,8 @@ struct LocalToneMappingConstants {
     // The proxy display values over which a lift fades out on bright pixels.
     double brightFadeStart = 0.5;
     double brightFadeEnd = 0.9;
+    // The scene luminance from which down no pixel is pulled down.
+    double darkestPulled = 0.045;
 };
 
 // The proxy exposure the fusion judges a setting's exposures at.
@@ -181,8 +183,9 @@ struct LocalToneMappingReach
                                                              const LocalToneMappingConstants &constants,
                                                              const LocalToneMappingPlane *highlightReach = nullptr);
 
-// The scalar gain one pixel receives: a lift fades out on bright pixels, and the gain fades
-// toward 1 near black as RTX Remix fades it.
+// The scalar gain one pixel receives: a lift fades out on bright pixels, a pull-down takes at most
+// half the stops a pixel stands over the darkest that is pulled down, and the gain fades toward 1
+// near black as RTX Remix fades it.
 [[nodiscard]] double LocalToneMappingPixelGain(double pixelLuminance, LocalToneMappingCoefficient coefficient,
                                                const LocalToneMappingConstants &constants);
 

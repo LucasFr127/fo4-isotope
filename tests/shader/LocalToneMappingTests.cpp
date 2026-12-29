@@ -1087,23 +1087,23 @@ struct ApplyDraw
     });
 }
 
-// Each pixel's gain for (a, b) = (0, 1): 2, faded toward 1 near black.
-[[nodiscard]] std::array<double, kWidth> ApplyGains()
+// Each pixel's gain for (a, b) = (0, stops).
+[[nodiscard]] std::array<double, kWidth> ApplyGains(double stops)
 {
     std::array<double, kWidth> gains{};
     for (std::size_t index = 0; index < kWidth; ++index)
     {
         const auto& pixel = kApplyScene[index];
         gains[index] = LocalToneMappingPixelGain(
-            LocalToneMappingLuminance({pixel.red, pixel.green, pixel.blue}), {0.0, 1.0}, CpuConstants{});
+            LocalToneMappingLuminance({pixel.red, pixel.green, pixel.blue}), {0.0, stops}, CpuConstants{});
     }
     return gains;
 }
 
 // The scene times each pixel's gain, the tagged pixel as it is.
-[[nodiscard]] Pixels ScaledScene()
+[[nodiscard]] Pixels ScaledScene(double stops)
 {
-    const auto gains = ApplyGains();
+    const auto gains = ApplyGains(stops);
     Pixels scaled = kApplyScene;
     for (std::size_t index = 0; index < kWidth; ++index)
     {
@@ -1121,17 +1121,17 @@ struct ApplyDraw
     return Near(actual, expected);
 }
 
-// The draw with (0, 1) against the draw without the stage of the scaled scene: bit for bit
-// where the gain is 2, closely where it fades, and the tagged pixel as the plain draw.
-[[nodiscard]] bool AppliedMatches(const Pixels& applied, const Pixels& scaled, const Pixels& plain)
+// The draw with (0, stops) against the draw without the stage of the scaled scene: bit for bit
+// where the gain is whole, closely where it fades, and the tagged pixel as the plain draw.
+[[nodiscard]] bool AppliedMatches(const Pixels& applied, const Pixels& scaled, const Pixels& plain, double stops)
 {
-    const auto gains = ApplyGains();
+    const auto gains = ApplyGains(stops);
     bool matches = true;
     for (std::size_t index = 0; index < kWidth; ++index)
     {
         const bool tagged = index == kTaggedPixel;
         const auto& expected = tagged ? plain[index] : scaled[index];
-        matches = PixelMatches(applied[index], expected, tagged || gains[index] == 2.0) && matches;
+        matches = PixelMatches(applied[index], expected, tagged || gains[index] == std::exp2(stops)) && matches;
     }
     return matches;
 }
@@ -1159,22 +1159,24 @@ struct ApplyDraw
 }
 
 // With no coefficients or zero ones each program draws exactly what it draws without the
-// stage, black and signed pixels included. With (0, 1) it draws what the program without
-// the stage draws from the scene times each pixel's gain, and blocks that overhang the scene
-// stay aligned with it.
+// stage, black and signed pixels included. With a stop up or four down it draws what the program
+// without the stage draws from the scene times each pixel's gain, and blocks that overhang the
+// scene stay aligned with it.
 void CheckApplyProgram(Device& device, ApplyDraw& draw, const ApplyProgram& program)
 {
     auto& gpu = *device.device.Get();
     const auto scene = CreatePixels(gpu, kApplyScene);
-    const auto scaled = CreatePixels(gpu, ScaledScene());
     const auto zero = CreateCoefficients(gpu, 0.0F, 0.0F);
-    const auto two = CreateCoefficients(gpu, 0.0F, 1.0F);
     auto* production = program.production.Get();
     const auto plain = draw.Draw(device, program, {program.stageless.Get(), scene.srv.Get(), nullptr});
     const bool unbound = SameBits(draw.Draw(device, program, {production, scene.srv.Get(), nullptr}), plain);
     const bool zeroed = SameBits(draw.Draw(device, program, {production, scene.srv.Get(), zero.srv.Get()}), plain);
-    const bool applied = AppliedMatches(draw.Draw(device, program, {production, scene.srv.Get(), two.srv.Get()}),
-        draw.Draw(device, program, {program.stageless.Get(), scaled.srv.Get(), nullptr}), plain);
+    const bool applied = std::ranges::all_of(std::array{1.0F, -4.0F}, [&](float stops) {
+        const auto fit = CreateCoefficients(gpu, 0.0F, stops);
+        const auto scaled = CreatePixels(gpu, ScaledScene(stops));
+        return AppliedMatches(draw.Draw(device, program, {production, scene.srv.Get(), fit.srv.Get()}),
+            draw.Draw(device, program, {program.stageless.Get(), scaled.srv.Get(), nullptr}), plain, stops);
+    });
     const bool aligned = BlocksAligned(device, draw, program);
     const std::array results{unbound, zeroed, applied, aligned};
     const bool passed = std::ranges::all_of(results, [](bool value) { return value; });
