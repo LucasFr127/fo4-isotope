@@ -78,6 +78,19 @@ constexpr std::array<Float4, kWidth> kEdgeHues{{
     {0.5F, 0.0F, 0.25F, 1.0F},
 }};
 
+// A red whose BT.2020 blue would be negative with ACES 2.0 but for the clip, then lights that GT7
+// or ACES 2.0 takes to the peak, where they dim and, all but the violet, turn as well.
+constexpr std::array<Float4, kWidth> kBrightLights{{
+    {5.6F, 0.05F, 0.0F, 1.0F},
+    {8.0F, 0.0F, 0.0F, 1.0F},
+    {8.0F, 0.0F, 0.8F, 1.0F},
+    {11.0F, 0.5F, 0.1F, 1.0F},
+    {16.0F, 1.0F, 0.0F, 1.0F},
+    {0.0F, 4.0F, 8.0F, 1.0F},
+    {6.0F, 0.0F, 8.0F, 1.0F},
+    {8.0F, 0.0F, 4.0F, 1.0F},
+}};
+
 struct GradeSite
 {
     Device& device;
@@ -493,15 +506,18 @@ void VerifyGamutExpansion(const GradeSite& site, ProductionToneMapperAlgorithm a
     }
 }
 
-// The hues between BT.709's corners match the model at 100%.
+// The hues between BT.709's corners and lights at the peak match the model at 100%.
 void VerifyGamutExpansionHues(const GradeSite& site, ProductionToneMapperAlgorithm algorithm, const char* name)
 {
-    auto constants = SiteConstants(algorithm);
-    const auto own = Draw(site, kEdgeHues, constants);
-    constants.gamutExpansion = 1.0F;
-    const auto result = Draw(site, kEdgeHues, constants);
-    for (std::size_t index = 0; index < kWidth; ++index)
-        CheckExpandedPixel({name, kEdgeHues, own, result, 1.0}, index);
+    for (const auto* scene : {&kEdgeHues, &kBrightLights})
+    {
+        auto constants = SiteConstants(algorithm);
+        const auto own = Draw(site, *scene, constants);
+        constants.gamutExpansion = 1.0F;
+        const auto result = Draw(site, *scene, constants);
+        for (std::size_t index = 0; index < kWidth; ++index)
+            CheckExpandedPixel({name, *scene, own, result, 1.0}, index);
+    }
 }
 
 // Neighboring greens near BT.709's edge, which turn the most, match the model and stay distinct
