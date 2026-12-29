@@ -12,7 +12,6 @@
 
 #include "ReplacementShaders.hpp"
 #include "ComputeImage.hpp"
-#include "FO4Isotope/output/Hdr10Color.hpp"
 #include "FO4Isotope/output/NativeLutObservation.hpp"
 #include "FilmGrainResources.hpp"
 #include "PresentationResources.hpp"
@@ -336,6 +335,16 @@ constexpr std::array kDitherTargets{
     return constants;
 }
 
+[[nodiscard]] bool WriteConstants(
+    ID3D11DeviceContext* context, ID3D11Buffer* buffer, const OperatorConstants& constants) noexcept
+{
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (buffer == nullptr || FAILED(context->Map(buffer, 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped))) return false;
+    std::memcpy(mapped.pData, &constants, sizeof(constants));
+    context->Unmap(buffer, 0);
+    return true;
+}
+
 // A copy that cannot be refreshed is dropped, so no draw reads stale settings.
 void PublishDitheredOperatorConstants(
     ID3D11DeviceContext* context, const OperatorConstants& published) noexcept
@@ -343,17 +352,16 @@ void PublishDitheredOperatorConstants(
     for (const auto target : kDitherTargets)
     {
         auto& buffer = DitheredCopy(g_replacements, target);
-        D3D11_MAPPED_SUBRESOURCE mapped{};
-        if (!buffer) continue;
-        if (FAILED(context->Map(buffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
-        {
-            buffer.Reset();
-            continue;
-        }
-        const auto constants = ConstantsForTarget(published, target);
-        std::memcpy(mapped.pData, &constants, sizeof(constants));
-        context->Unmap(buffer.Get(), 0);
+        if (!WriteConstants(context, buffer.Get(), ConstantsForTarget(published, target))) buffer.Reset();
     }
+}
+
+// For draws that may not use the settings. Made from the neutral defaults rather than by resetting a copy, so that a
+// setting added later cannot leak into them. Only the display's own values stay.
+[[nodiscard]] OperatorConstants BypassConstants(const OperatorConstants& settings) noexcept
+{
+    return {.displayPeakNits = settings.displayPeakNits, .videoWhiteNits = settings.videoWhiteNits,
+        .neutralImageControls = kAllImageControls, .thinLineThreshold = settings.thinLineThreshold};
 }
 
 [[nodiscard]] bool PublishOperatorConstants(
@@ -365,15 +373,13 @@ void PublishDitheredOperatorConstants(
         return false;
     if (!BuildOperatorSettings(values, published))
         return false;
-    D3D11_MAPPED_SUBRESOURCE mapped{};
-    if (FAILED(context->Map(g_replacements.operatorConstants.Get(), 0,
-            D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
-        return false;
+    if (!WriteConstants(context, g_replacements.operatorConstants.Get(), published)) return false;
     g_replacements.configurationReady = false;
     g_replacements.configurationGeneration = 0;
-    std::memcpy(mapped.pData, &published, sizeof(published));
-    context->Unmap(g_replacements.operatorConstants.Get(), 0);
     PublishDitheredOperatorConstants(context, published);
+    // The display's peak is known only after this one was made, and it can change. A failure keeps the old one, which
+    // no draw of the scene reads.
+    (void)WriteConstants(context, g_replacements.bypassConstants.Get(), BypassConstants(published));
     return true;
 }
 
@@ -428,67 +434,20 @@ void PublishReplacementConfiguration(
     return true;
 }
 
-// The Colors page's lanes at their neutral defaults.
-void ResetColorLanes(OperatorConstants& constants) noexcept
-{
-    const OperatorConstants neutral{};
-    constants.saturationMethod = neutral.saturationMethod;
-    constants.colorBoost = neutral.colorBoost;
-    constants.densityExponent = neutral.densityExponent;
-    constants.densityRange = neutral.densityRange;
-    constants.splitTonePivot = neutral.splitTonePivot;
-    constants.splitToneShadowGain = neutral.splitToneShadowGain;
-    constants.splitToneHighlightGain = neutral.splitToneHighlightGain;
-    constants.splitToneMidtoneGain = neutral.splitToneMidtoneGain;
-    constants.splitToneFades = neutral.splitToneFades;
-    constants.colorBalanceSlope = neutral.colorBalanceSlope;
-    constants.colorBalanceOffset = neutral.colorBalanceOffset;
-    constants.colorBalancePower = neutral.colorBalancePower;
-}
-
 [[nodiscard]] bool CreateReplacementConstants(ID3D11Device* device,
     ReplacementShaderSet& candidate, const OperatorConstants& settings) noexcept
 {
     D3D11_BUFFER_DESC description{};
     description.ByteWidth = sizeof(settings);
-    description.Usage = D3D11_USAGE_IMMUTABLE;
+    description.Usage = D3D11_USAGE_DYNAMIC;
     description.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
-    OperatorConstants bypass = settings;
-    bypass.mode = 0U;
-    bypass.uiTransportWhiteNits =
-        static_cast<float>(kSceneReferenceWhiteNits);
-    bypass.sceneExposureMultiplier = 1.0F;
-    bypass.bloomStrength = 1.0F;
-    bypass.distanceBlurChange = 0.0F;
-    bypass.vanillaColorGradingStrength = 1.0F;
-    bypass.contrastSlope = 1.0F;
-    bypass.highlightsEv = 0.0F;
-    bypass.shadowsEv = 0.0F;
-    bypass.saturationScale = 1.0F;
-    bypass.highlightSaturationScale = 1.0F;
-    bypass.liveSettingsReserved = 0U;
-    bypass.blacksStrength = 0.0F;
-    bypass.colorGradingCurve = 0U;
-    bypass.colorAdaptationRow0 = {1.0F, 0.0F, 0.0F, 0.0F};
-    bypass.colorAdaptationRow1 = {0.0F, 1.0F, 0.0F, 0.0F};
-    bypass.colorAdaptationRow2 = {0.0F, 0.0F, 1.0F, 0.0F};
-    bypass.perHueActive = 0U;
-    bypass.perHuePlaneA[3] = 0.0F;
-    bypass.perHuePlaneB[3] = 0.0F;
-    bypass.gradeLuminanceRemoval = 0.0F;
-    bypass.gradeColorRemoval = 0.0F;
-    bypass.contrastPivot = 0.18F;
-    bypass.shadowContrastSlope = 1.0F;
-    bypass.highlightContrastSlope = 1.0F;
-    bypass.neutralImageControls = kAllImageControls;
-    ResetColorLanes(bypass);
+    description.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+    const auto bypass = BypassConstants(settings);
     D3D11_SUBRESOURCE_DATA bypassData{&bypass, 0, 0};
     if (FAILED(device->CreateBuffer(&description, &bypassData,
             &candidate.bypassConstants)))
         return false;
 
-    description.Usage = D3D11_USAGE_DYNAMIC;
-    description.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
     D3D11_SUBRESOURCE_DATA operatorData{&settings, 0, 0};
     if (FAILED(device->CreateBuffer(&description, &operatorData,
             &candidate.operatorConstants)))

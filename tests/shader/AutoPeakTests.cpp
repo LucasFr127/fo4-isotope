@@ -47,9 +47,15 @@ struct AutoPeakFixture : SharedPresentationContextFixture
 
     void EndPresent() { CommitLiveSettingsAtEndPresent(device.device.Get(), device.context.Get()); }
 
-    // The settings, the published constants and what the menu shows all hold this peak.
+    // The settings, the published constants, those of draws that may not use the settings and what the menu shows all
+    // hold this peak.
     void CheckPeak(double peakNits)
     {
+        const auto bypass = ReadBuffer<OperatorConstants>(device, g_replacements.bypassConstants.Get());
+        const auto& published = g_replacements.configurationKey;
+        FO4HDR_WARP_CHECK(bypass.displayPeakNits == static_cast<float>(peakNits));
+        FO4HDR_WARP_CHECK(bypass.videoWhiteNits == published.videoWhiteNits);
+        FO4HDR_WARP_CHECK(bypass.thinLineThreshold == published.thinLineThreshold);
         FO4HDR_WARP_CHECK(g_activeSettings.displayPeakNits == peakNits && !g_liveSettingsError);
         FO4HDR_WARP_CHECK(g_replacements.configurationKey.displayPeakNits == static_cast<float>(peakNits));
         FO4HDR_WARP_CHECK(ReplacementSetMatchesConfiguration());
@@ -104,6 +110,7 @@ void CheckNoReportFromStart(Device& device)
     PluginConfiguration configuration{};
     configuration.displayPeakNits = 400.0;
     configuration.uiPaperWhiteNits = 500.0;
+    configuration.videoWhiteNits = 300.0;
     AutoPeakFixture fixture(device, configuration);
     fixture.Report(1499.0F, 799.0F);
     fixture.EndPresent();

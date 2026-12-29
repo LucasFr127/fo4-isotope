@@ -931,6 +931,30 @@ struct SdrReplacementFixture : SharedPresentationContextFixture
     }
 };
 
+// Draws that may not use the settings read neutral constants whatever is set, with the display's own values, and the
+// others read what is set.
+void CheckBypassConstants(Device& device)
+{
+    const SdrReplacementFixture fixture(device);
+    auto& settings = g_activeSettings;
+    settings.displayPeakNits = 600.0;
+    settings.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+    settings.exposureEv = settings.shadows = 1.0;
+    settings.saturationPercent = settings.autoWhiteBalancePercent = 50.0;
+    settings.autoExposureDarkPlacesPercent = settings.autoExposureBrightPlacesPercent = 0.0;
+    settings.pipBoyBrightnessPercent = settings.distanceBlurStrengthPercent = settings.softGlowPercent = 50.0;
+    settings.lighting.lampBrightnessPercent = settings.lighting.lightContrastPercent = 50.0;
+    settings.colorProcessing.method = ColorProcessingMethod::evils;
+    settings.halation = true;
+    FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
+    const auto used = ReadBuffer<OperatorConstants>(device, g_replacements.operatorConstants.Get());
+    FO4HDR_WARP_CHECK(used.displayPeakNits == 600.0F && used.colorAdaptationRow2[3] == 0.5F);
+    const OperatorConstants neutral{.displayPeakNits = used.displayPeakNits, .videoWhiteNits = used.videoWhiteNits,
+        .neutralImageControls = kAllImageControls, .thinLineThreshold = used.thinLineThreshold};
+    const auto bypass = ReadBuffer<OperatorConstants>(device, g_replacements.bypassConstants.Get());
+    FO4HDR_WARP_CHECK(std::memcmp(&bypass, &neutral, sizeof(neutral)) == 0);
+}
+
 void CheckSdrReplacements(Device& device)
 {
     SdrReplacementFixture fixture(device);
@@ -1101,6 +1125,7 @@ void VerifyPresentationContext(Device& device)
     }
     VerifySharedUiContext(native);
     CheckDisabledReplacements(native);
+    CheckBypassConstants(native);
     CheckSdrReplacements(native);
     VerifySdrOperatorPresentation(native);
     VerifySkyDomeContext(native);
