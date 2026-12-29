@@ -242,9 +242,10 @@ template <class Profile>
     return vtable_slot::Install(setup, reinterpret_cast<void*>(&SetupGeometryHook));
 }
 
+// Community Shaders loads before this mod and always has a function of its own in the slot.
 [[nodiscard]] bool InstallDistanceHook()
 {
-    const auto setup = vtable_slot::FindDeclared(
+    const auto setup = vtable_slot::FindShared(
         REX::FModule::GetExecutingModule(), RE::VTABLE::BSEffectShader[0].id(), kSetupGeometrySlot);
     if (!setup.slot) return false;
     g_nextEffectGeometry.store(reinterpret_cast<SetupEffectGeometry>(setup.function), std::memory_order_release);

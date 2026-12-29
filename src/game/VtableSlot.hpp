@@ -42,6 +42,9 @@ struct FoundSlot
 // The slot of a function that CommonLibF4 declares, where nothing but that is taken from it: any code of the game's
 // will do.
 [[nodiscard]] FoundSlot FindDeclared(const REX::FModule& module, std::uint64_t tableId, std::size_t index);
+// The same, but another mod's function may be in the slot already. Only for a hook that changes nothing for it, because
+// that function then gets each call after the hook.
+[[nodiscard]] FoundSlot FindShared(const REX::FModule& module, std::uint64_t tableId, std::size_t index);
 // SwapSlot for a found one, with the slot's address in the startup log where that fails.
 [[nodiscard]] bool Install(const FoundSlot& found, void* hook);
 

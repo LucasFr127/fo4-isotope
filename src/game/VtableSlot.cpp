@@ -29,6 +29,15 @@ bool Region(const void* address, std::size_t size, MEMORY_BASIC_INFORMATION& inf
     return ContainsBytes(base, info.RegionSize, start, size);
 }
 
+// Whether a call to the address runs code, the game's or another mod's.
+[[nodiscard]] bool IsCode(const void* address) noexcept
+{
+    constexpr DWORD kExecutable =
+        PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY;
+    MEMORY_BASIC_INFORMATION info{};
+    return Region(address, 1, info) && (info.Protect & kExecutable) != 0;
+}
+
 // The place in the game if it qualified, otherwise null, with its address in the startup log.
 template <class Place>
 [[nodiscard]] Place* Qualified(Place* place, bool qualifies) noexcept
@@ -135,6 +144,11 @@ FoundSlot FindDeclared(const REX::FModule& module, std::uint64_t tableId, std::s
 {
     return SlotWith(FindPlace(module, tableId, index),
         [&module](void* found) { return IsGameCode(module, reinterpret_cast<std::uintptr_t>(found)); });
+}
+
+FoundSlot FindShared(const REX::FModule& module, std::uint64_t tableId, std::size_t index)
+{
+    return SlotWith(FindPlace(module, tableId, index), IsCode);
 }
 
 bool Install(const FoundSlot& found, void* hook)
