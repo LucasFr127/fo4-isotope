@@ -8,8 +8,8 @@
 #include "NeonLight.hlsli"
 
 #if defined(FO4HDR_NEON_GATHER)
-// The second of NeonTubeMask.ps.hlsl's results, the finished scene and the game's depth.
-Texture2D<float> NeonNearest : register(t0);
+// NeonTubeMask.ps.hlsl's result, the finished scene and the game's depth.
+Texture2D<float2> NeonSpans : register(t0);
 Texture2D<float4> NeonScene : register(t1);
 Texture2D<float> NeonSurfaceDepth : register(t2);
 #else
@@ -59,12 +59,12 @@ void mainGather(uint3 thread : SV_DispatchThreadID)
     float4 cast = 0.0f;
     float ahead = 0.0f;
     uint2 size;
-    NeonNearest.GetDimensions(size.x, size.y);
+    NeonSpans.GetDimensions(size.x, size.y);
     [loop]
     for (uint block = 0u; block < kCell * kCell / 4u; ++block)
     {
         const uint2 corner = cell * kCell + 2u * uint2(block % (kCell / 2u), block / (kCell / 2u));
-        const float4 marks = NeonNearest.GatherRed(NeonLinearClamp, (float2(corner) + 1.0f) / size);
+        const float4 marks = NeonSpans.GatherRed(NeonLinearClamp, (float2(corner) + 1.0f) / size);
         [branch]
         if (any(marks >= 1.0f))
         {

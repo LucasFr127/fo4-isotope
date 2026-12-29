@@ -26,9 +26,9 @@ namespace fo4hdr {
 namespace {
 using Microsoft::WRL::ComPtr;
 
-// Where the depth program reads the mask, and the tube's program the depths and then what is nearest.
-constexpr UINT kNeonShapeSlot{8};
-constexpr UINT kNeonNearestSlot{9};
+// Where the tube's program reads the depths, and that and the depth program the spans.
+constexpr UINT kNeonDepthSlot{8};
+constexpr UINT kNeonSpanSlot{9};
 constexpr UINT kFrameConstantSlot{12};
 // The images hold draws 1 to 255, and 0 is no tube.
 constexpr std::uint32_t kLastDraw{255};
@@ -36,8 +36,6 @@ constexpr std::uint32_t kLastDraw{255};
 constexpr float kWidestTube{2.6F};
 // The pixels up to which NeonTube.ps.hlsl leaves any tube flat.
 constexpr float kFlatPixels{2.5F};
-// The pixels of a sign's widest tube up to which NeonTubeGroove.ps.hlsl's grooves are thinner than one.
-constexpr float kGroovePixels{8.0F};
 // The pixels from which on the widest tube's light on surfaces counts in full. From half of that it counts nothing.
 constexpr float kLightPixels{1.5F};
 
@@ -66,14 +64,10 @@ struct NeonUse
     bool rounds{};
     // Lights each pixel only once.
     bool hidesOverlaps{};
-    // Keeps the strokes of a sign apart.
-    bool cutsGrooves{};
     // How much of the light it casts on surfaces counts.
     float lightShare{};
 
     [[nodiscard]] bool Any() const noexcept { return rounds || lightShare > 0.0F; }
-    // Both go by how near its parts are.
-    [[nodiscard]] bool ReadsNearest() const noexcept { return hidesOverlaps || lightShare > 0.0F; }
 };
 
 // A draw to mark, the picture it is drawn to in pixels, and the game's depth.
@@ -82,6 +76,8 @@ struct NeonWork
     NeonTubeMesh mesh;
     std::array<float, 2> picture{};
     NeonUse use;
+    // Whether its far side can be drawn as well, to tell solids apart that lie behind each other.
+    bool solid{};
     ComPtr<ID3D11DepthStencilView> depth;
 };
 
@@ -161,26 +157,36 @@ struct NeonWork
         std::numeric_limits<float>::infinity();
 }
 
-// Whether the strokes of a sign may have grooves between them that can be seen.
-[[nodiscard]] bool ShowsGrooves(const NeonTubeMesh& mesh, float widestPixels) noexcept
-{
-    return IsSign(mesh) && widestPixels > kGroovePixels;
-}
-
 // Far away even the widest tube is too thin in the picture to be rounded, and farther still to light a surface. A mesh
 // with vertex colors keeps all its parts, because one that fades to black can lie before a bright one, as on the Sentry
 // Bot. No sign has them but Fiddler's Green, whose parts do not overlap.
-[[nodiscard]] NeonUse UseOf(const NeonTubeMesh& mesh, float pictureWidth, bool hasNearest) noexcept
+[[nodiscard]] NeonUse UseOf(const NeonTubeMesh& mesh, float pictureWidth) noexcept
 {
     const auto& lighting = g_activeSettings.lighting;
     const bool vertexColors = mesh.shader % kTexturedNeonShader == 1U;
     const float pixels = WidestPixels(mesh, pictureWidth);
     NeonUse use{.rounds = lighting.neonRoundnessPercent > 0.0 && pixels > kFlatPixels};
-    use.hidesOverlaps = use.rounds && hasNearest && lighting.neonHidesOverlaps && !vertexColors;
-    use.cutsGrooves = use.hidesOverlaps && ShowsGrooves(mesh, pixels);
-    if (hasNearest && lighting.neonSurfaceLightPercent > 0.0)
+    use.hidesOverlaps = use.rounds && lighting.neonHidesOverlaps && !vertexColors;
+    if (lighting.neonSurfaceLightPercent > 0.0)
         use.lightShare = std::clamp(2.0F * pixels / kLightPixels - 1.0F, 0.0F, 1.0F);
     return use;
+}
+
+// Whether to tell the solids of a mesh apart, which takes its far side. Only the strokes of signs are tubes each by
+// itself: many lamps are a cap before a rim, and the edge between the two would show. Our state for both sides has to
+// draw everything else as the game does.
+[[nodiscard]] bool IsSolid(ID3D11DeviceContext* context, const NeonTubeMesh& mesh) noexcept
+{
+    ComPtr<ID3D11RasterizerState> bound;
+    context->RSGetState(&bound);
+    if (!IsSign(mesh) || !bound) return false;
+    D3D11_RASTERIZER_DESC game{}, both{};
+    bound->GetDesc(&game);
+    g_neonTubes.bothSides->GetDesc(&both);
+    both.CullMode = D3D11_CULL_BACK;
+    // Without a bias its limit says nothing.
+    both.DepthBiasClamp = game.DepthBiasClamp;
+    return std::memcmp(&game, &both, sizeof(game)) == 0;
 }
 
 // What to do with a draw, or nothing.
@@ -190,15 +196,14 @@ struct NeonWork
     if (!MayRound(context, record)) return std::nullopt;
     NeonWork work{.mesh = mesh};
     ComPtr<ID3D11RenderTargetView> target;
-    // Another mod's view for unordered writes may hold the slot of a second target.
-    ComPtr<ID3D11UnorderedAccessView> beside;
-    context->OMGetRenderTargetsAndUnorderedAccessViews(1, &target, &work.depth, 1, 1, &beside);
+    context->OMGetRenderTargets(1, &target, &work.depth);
     if (!ImagesFit(TargetSize(target.Get()))) return std::nullopt;
     const auto picture = PictureSize(context);
     if (!picture) return std::nullopt;
     work.picture = *picture;
-    work.use = UseOf(mesh, picture->front(), g_neonTubes.nearest.view && !beside);
+    work.use = UseOf(mesh, picture->front());
     if (!work.use.Any()) return std::nullopt;
+    work.solid = work.use.rounds && IsSolid(context, mesh);
     return work;
 }
 
@@ -238,7 +243,8 @@ void NoteLight(const NeonWork& work) noexcept
         .picture = work.picture,
         .widestTube = work.mesh.widestTube,
         .hidesOverlaps = work.use.hidesOverlaps ? 1U : 0U,
-        .smoothsBends = lighting.neonSmoothsBends ? 1U : 0U};
+        .smoothsBends = lighting.neonSmoothsBends ? 1U : 0U,
+        .solid = work.solid ? 1U : 0U};
     std::memcpy(mapped.pData, &values, sizeof(values));
     context->Unmap(tubes.constants.Get(), 0);
     return true;
@@ -288,8 +294,19 @@ private:
     UINT stencilReference_{};
 };
 
-// Repeats the draw into images of our own: its pixels, then, to round it, how deep each lies in their shape. In between
-// a sign loses its grooves.
+// Repeats the draw for its spans, with the far side where that can be told.
+void DrawSpans(ID3D11DeviceContext* context, bool solid, const DrawInvocation& draw) noexcept
+{
+    if (!solid) return draw();
+    ComPtr<ID3D11RasterizerState> front;
+    context->RSGetState(&front);
+    context->RSSetState(g_neonTubes.bothSides.Get());
+    draw();
+    context->RSSetState(front.Get());
+}
+
+// Repeats the draw into images of our own: its pixels with their spans, then, to round it, how deep each lies in the
+// shape of its solid.
 void DrawShape(ID3D11DeviceContext* context, const NeonWork& work, const DrawInvocation& draw) noexcept
 {
     const auto& tubes = g_neonTubes;
@@ -298,27 +315,19 @@ void DrawShape(ID3D11DeviceContext* context, const NeonWork& work, const DrawInv
     const bool textured = shader >= kTexturedNeonShader;
     constexpr std::array<FLOAT, 4> kNoTube{};
     if (tubes.draw == 1U)
-        for (const auto* image : {&tubes.mask, &tubes.depth, &tubes.nearest})
-            if (image->target) context->ClearRenderTargetView(image->target.Get(), kNoTube.data());
+        for (const auto* image : {&tubes.spans, &tubes.depth})
+            context->ClearRenderTargetView(image->target.Get(), kNoTube.data());
     const ScopedOutputs outputs(context);
     context->OMSetBlendState(tubes.marking.Get(), nullptr, D3D11_DEFAULT_SAMPLE_MASK);
     context->OMSetDepthStencilState(tubes.depthTest.Get(), 0);
-    const std::array marks{tubes.mask.target.Get(), tubes.nearest.target.Get()};
-    outputs.Set(std::span{marks}.first(work.use.ReadsNearest() ? 2U : 1U), depth);
+    outputs.Set({tubes.spans.target.GetAddressOf(), 1}, depth);
     BindOriginalPixelShader(context, tubes.maskPrograms[textured].Get());
-    draw();
+    DrawSpans(context, work.solid, draw);
     if (!work.use.rounds) return;
     context->OMSetBlendState(nullptr, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
-    // Each image can be read once it is no target any more.
-    if (work.use.cutsGrooves)
-    {
-        outputs.Set({tubes.mask.target.GetAddressOf(), 1}, depth);
-        context->PSSetShaderResources(kNeonNearestSlot, 1, tubes.nearest.view.GetAddressOf());
-        BindOriginalPixelShader(context, tubes.groovePrograms[0].Get());
-        draw();
-    }
+    // The spans can be read once they are no target any more.
     outputs.Set({tubes.depth.target.GetAddressOf(), 1}, depth);
-    context->PSSetShaderResources(kNeonShapeSlot, 1, tubes.mask.view.GetAddressOf());
+    context->PSSetShaderResources(kNeonSpanSlot, 1, tubes.spans.view.GetAddressOf());
     BindOriginalPixelShader(context, tubes.depthPrograms[std::min(shader, kTexturedNeonShader)].Get());
     draw();
 }
@@ -338,8 +347,7 @@ public:
         DrawShape(context, *work, draw);
         rounds_ = work->use.rounds;
         if (!rounds_) return;
-        context->PSSetShaderResources(kNeonShapeSlot, 1, g_neonTubes.depth.view.GetAddressOf());
-        context->PSSetShaderResources(kNeonNearestSlot, 1, g_neonTubes.nearest.view.GetAddressOf());
+        context->PSSetShaderResources(kNeonDepthSlot, 1, g_neonTubes.depth.view.GetAddressOf());
         BindOriginalPixelShader(context, g_neonTubes.programs[mesh.shader].Get());
     }
 
@@ -347,7 +355,7 @@ public:
     {
         if (context_ == nullptr) return;
         BindOriginalPixelShader(context_, game_.Get());
-        context_->PSSetShaderResources(kNeonNearestSlot, 1, gameView_.GetAddressOf());
+        context_->PSSetShaderResources(kNeonSpanSlot, 1, gameView_.GetAddressOf());
         PixelFrameConstants().Set(frame_.GetAddressOf(), &firstConstant_, &constantCount_);
     }
 
@@ -376,12 +384,12 @@ private:
         if (!bindings_.Bind(context, context1,
                 {.constantBufferSlot = kProductionOperatorConstantSlot,
                 .constantBuffer = g_neonTubes.constants.Get(),
-                .extraShaderResourceSlot = kNeonShapeSlot, .extraShaderResource = g_neonTubes.depth.view.Get(),
+                .extraShaderResourceSlot = kNeonDepthSlot, .extraShaderResource = g_neonTubes.depth.view.Get(),
                 .rejectExtraShaderResourceCollision = false}))
             return false;
         PixelFrameConstants().Get(&frame_, &firstConstant_, &constantCount_);
         PixelFrameConstants().Set(frame.GetAddressOf(), &first, &count);
-        context->PSGetShaderResources(kNeonNearestSlot, 1, &gameView_);
+        context->PSGetShaderResources(kNeonSpanSlot, 1, &gameView_);
         game_ = record.expectedBoundShader;
         context_ = context;
         return true;

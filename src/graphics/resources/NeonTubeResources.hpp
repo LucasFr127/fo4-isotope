@@ -25,7 +25,7 @@ struct NeonTubeConstants
     // 0 or 1.
     std::uint32_t hidesOverlaps{};
     std::uint32_t smoothsBends{};
-    float unused{};
+    std::uint32_t solid{};
 };
 static_assert(sizeof(NeonTubeConstants) == 32);
 
@@ -33,7 +33,7 @@ static_assert(sizeof(NeonTubeConstants) == 32);
 // colors.
 inline constexpr std::size_t kTexturedNeonShader{2};
 
-// A picture of one number a pixel, drawn by one pass and read by the next.
+// Drawn by one pass and read by the next.
 struct NeonImage
 {
     Microsoft::WRL::ComPtr<ID3D11RenderTargetView> target;
@@ -61,16 +61,14 @@ struct NeonTubeResources
     ImageExtent size{};
     // The largest target of this frame's tubes.
     ImageExtent requested{};
-    // Sizes that were refused, which are not tried again: of all images, then of `nearest` alone.
-    ImageExtent refused{}, refusedNearest{};
+    // A size that was refused, which is not tried again.
+    ImageExtent refused{};
     std::uint32_t idleFrames{};
-    // Each neon draw marks its pixels here with its own number, so one tube's edges are not another's.
-    NeonImage mask;
+    // Each neon draw marks its pixels here with its own number, so one tube's edges are not another's, plus where the
+    // view enters its nearest solid and where it leaves it, as NeonTubeConstants.hlsli packs them.
+    NeonImage spans;
     // How deep each pixel lies in its draw's shape, as NeonTubeDepth.ps.hlsl packs it.
     NeonImage depth;
-    // The draw's number plus how near its nearest part is, as NeonTubeConstants.hlsli packs it. It is there only while
-    // overlaps are hidden or neon lights surfaces.
-    NeonImage nearest;
     // The last draw's number, 1 to 255. All images are cleared before they start again.
     std::uint32_t draw{};
     // For Neon Surface Light: the last frame that had neon near enough, with its resource generation, because frames
@@ -84,12 +82,12 @@ struct NeonTubeResources
     Microsoft::WRL::ComPtr<ID3D11Buffer> constants;
     // The game's depth test without its writes, which would hide what the draw itself has yet to add.
     Microsoft::WRL::ComPtr<ID3D11DepthStencilState> depthTest;
-    // Replaces the mask and keeps the highest value of the other image.
+    // Keeps the highest value of each of the spans' numbers.
     Microsoft::WRL::ComPtr<ID3D11BlendState> marking;
+    // The one that the game draws neon with, but for the far sides of the meshes, which this one draws, too.
+    Microsoft::WRL::ComPtr<ID3D11RasterizerState> bothSides;
     // Without a texture and with one.
     std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 2> maskPrograms;
-    // Takes the grooves between the strokes of a sign out of the mask.
-    std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 1> groovePrograms;
     // Without a texture as below, then with one, which needs no vertex colors.
     std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, kTexturedNeonShader + 1> depthPrograms;
     // In the order of RuntimeProfile::neonTubeShaderHashes.

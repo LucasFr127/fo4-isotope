@@ -367,6 +367,7 @@ void VerifyWhatCasts(Device& device)
     const auto red = beside({.bars = {kTube}});
     FO4HDR_WARP_CHECK(Near(red[0], kNeonRed[0] * LightOnWall(kTube, kBeside, 2.0), 0.15));
     FO4HDR_WARP_CHECK(Near(red[1], red[0] * kNeonRed[1] / kNeonRed[0], 0.01));
+    FO4HDR_WARP_CHECK(Near(beside({.bars = {kTube}, .named = 3.6})[0], red[0], 0.01));
     const Color white{4.0, 4.0, 3.6};
     // The name of a sign's material changes nothing about that.
     for (const double sign : {0.0, 3.6})

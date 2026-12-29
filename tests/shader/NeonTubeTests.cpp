@@ -7,9 +7,13 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <iostream>
+#include <iterator>
 #include <numbers>
 #include <optional>
+#include <random>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -399,8 +403,40 @@ struct DrawnShape
     return darkest;
 }
 
-// Where tubes meet, as in the letters T, V and E and in a crossing, the light follows the shape they make
-// together, and each tube's middle stays bright through the joint.
+// How wide the strokes of a sign may be.
+constexpr double kSign{3.6};
+
+[[nodiscard]] DrawnShape DrawSign(NeonFixture& fixture, NeonDraw draw, double named = kSign)
+{
+    draw.named = named;
+    fixture.NextFrame();
+    fixture.Draw(draw);
+    return {fixture.Read(), FlatLight(draw)[0]};
+}
+
+// A bar with a far side so many units behind its front, and so many more from one side of the bar to the other.
+[[nodiscard]] std::vector<Bar> Solid(Bar front, double thickness, double twist = 0.0)
+{
+    auto behind = front;
+    behind.turnedAway = true;
+    behind.depth += thickness / (0.1 * kViewDepth);
+    behind.slant += twist / (0.1 * kViewDepth);
+    return {front, behind};
+}
+
+// Whether the light follows the shape that bars make together, and each one's middle stays bright through the joint.
+[[nodiscard]] bool AreJoined(const DrawnShape& drawn, const std::vector<Bar>& bars)
+{
+    const auto [mean, farOff] = ShapeErrors(drawn, Shape(bars));
+    const double darkest = DarkestMiddle(drawn, bars);
+    const bool follows = mean <= 0.05 && farOff <= 0.02 && darkest >= 1.2;
+    if (!follows)
+        std::cerr << "A joint is off by " << mean << " on average, " << farOff
+                  << " of its pixels far off, its darkest middle " << darkest << '\n';
+    return follows;
+}
+
+// Tubes meet as in the letters T, V and E and in a crossing.
 void VerifyJoints(Device& device)
 {
     constexpr double kFront = 0.4;
@@ -417,16 +453,15 @@ void VerifyJoints(Device& device)
     TurnOn(fixture);
     for (const auto& bars : letters)
     {
-        fixture.NextFrame();
-        fixture.Draw({.bars = bars});
-        const DrawnShape drawn{fixture.Read(), FlatLight({})[0]};
-        const auto [mean, farOff] = ShapeErrors(drawn, Shape(bars));
-        const double darkest = DarkestMiddle(drawn, bars);
-        const bool follows = mean <= 0.05 && farOff <= 0.02 && darkest >= 1.2;
-        if (!follows)
-            std::cerr << "A joint is off by " << mean << " on average, " << farOff
-                      << " of its pixels far off, its darkest middle " << darkest << '\n';
-        FO4HDR_WARP_CHECK(follows);
+        FO4HDR_WARP_CHECK(AreJoined(DrawSign(fixture, {.bars = bars}, 0.0), bars));
+        // As a sign's, 2 units deep and with fronts that are half a unit apart.
+        std::vector<Bar> solids;
+        for (auto bar : bars)
+        {
+            bar.depth = std::lerp(kFront, bar.depth, 0.125);
+            std::ranges::copy(Solid(bar, 2.0), std::back_inserter(solids));
+        }
+        FO4HDR_WARP_CHECK(AreJoined(DrawSign(fixture, {.bars = solids}), bars));
     }
 }
 
@@ -441,7 +476,6 @@ void VerifyOverlaps(Device& device)
     const auto draw = [&](double percent, bool hides) {
         g_activeSettings.lighting.neonHidesOverlaps = hides;
         TurnOn(fixture, percent);
-        FO4HDR_WARP_CHECK((g_neonTubes.nearest.view != nullptr) == hides);
         fixture.NextFrame();
         fixture.Draw({.bars = bars});
         return DrawnShape{fixture.Read(), FlatLight({})[0]};
@@ -465,38 +499,66 @@ void VerifyOverlaps(Device& device)
         const DrawnShape drawn{fixture.Read(), FlatLight({})[0]};
         FO4HDR_WARP_CHECK(std::abs(drawn.Shading(160, 100) - twice.Shading(160, 100)) < 1.0e-4);
     }
-    // So does a draw with another mod's view in the slot of a second target, which stays there.
+    // Another mod's view beside the target changes nothing.
     fixture.neighborSlot = 1;
-    FO4HDR_WARP_CHECK(draw(100.0, true).pixels == twice.pixels);
-    fixture.neighborSlot = 2;
-    // And every draw where there was no memory for that target.
-    FO4HDR_WARP_CHECK(draw(100.0, false).pixels == twice.pixels && !g_neonTubes.nearest.view);
-    g_neonTubes.refusedNearest = g_neonTubes.size;
-    g_activeSettings.lighting.neonHidesOverlaps = true;
-    fixture.NextFrame();
-    fixture.Draw({.bars = bars});
-    FO4HDR_WARP_CHECK(!g_neonTubes.nearest.view && fixture.Read() == twice.pixels);
+    FO4HDR_WARP_CHECK(draw(100.0, true).pixels == once.pixels);
 }
 
-// An upright face from this column on, which gets so many units farther with each unit to the right and is this far
-// behind a plane of its own at column 140.
-[[nodiscard]] Bar Face(double from, double size, double slope, double behind = 0.0)
+// An upright face from this column on and so many pixels wide, which gets so many units farther with each unit to the
+// right and is this far behind a plane of its own at column 140.
+[[nodiscard]] Bar Face(Point place, double slope, double behind = 0.0, double pixel = kUnitsPerPixel)
 {
-    const auto depth = [&](double x) {
-        return 0.4 + (slope * (x - 140.0) * kUnitsPerPixel + behind) / (0.1 * kViewDepth);
-    };
+    const auto [from, size] = place;
+    const auto depth = [&](double x) { return 0.4 + (slope * (x - 140.0) * pixel + behind) / (0.1 * kViewDepth); };
     // Turned so that its width runs to the right.
     return {.middle = {from + 0.5 * size, 100.0}, .length = 400.0, .width = size, .degrees = -90.0,
         .depth = depth(from + 0.5 * size), .slant = depth(from + size) - depth(from)};
 }
 
-// Two upright strokes of these widths with a gap of 0.3 units, seen from 25 degrees aside, so that the left one's side
-// fills the gap and goes on behind the right one. Their slopes are the tangents of 25 and 65 degrees.
-[[nodiscard]] std::vector<Bar> StrokesFromAside(double left, double right)
+// A sign's upright strokes, seen from so many degrees aside, how many units they are deep and how many a pixel is wide.
+struct Aside
 {
-    return {Face(140.0, std::min(46.0, 13.0 + right), 2.1445), Face(140.0 - left, left, -0.4663),
-        Face(155.0, right, -0.4663)};
+    double degrees{25.0}, deep{2.0}, pixel{kUnitsPerPixel};
+
+    [[nodiscard]] double Angle() const { return degrees * std::numbers::pi / 180.0; }
+    // How wide in pixels the side of a stroke is.
+    [[nodiscard]] double Side() const { return deep * std::sin(Angle()) / pixel; }
+};
+
+// A stroke whose front is this wide from this column on: the front, the side to its right, and the two far sides.
+[[nodiscard]] std::vector<Bar> Stroke(double from, double front, const Aside& view)
+{
+    const double angle = view.Angle(), side = view.Side();
+    const auto frontFrom = [&](double column, double behind) {
+        return Face({column, front}, -std::tan(angle), behind, view.pixel);
+    };
+    // All fronts lie in one plane, which every side starts from.
+    const auto sideFrom = [&](double column) {
+        return Face({column, side}, 1.0 / std::tan(angle),
+            -(std::tan(angle) + 1.0 / std::tan(angle)) * (column - 140.0) * view.pixel, view.pixel);
+    };
+    std::vector stroke{frontFrom(from, 0.0), sideFrom(from + front), sideFrom(from),
+        frontFrom(from + side, view.deep / std::cos(angle))};
+    stroke[2].turnedAway = stroke[3].turnedAway = true;
+    return stroke;
 }
+
+// Two of them with a gap between, which the side of the left one fills and goes on behind the right one.
+struct StrokePair
+{
+    double left{}, right{};
+    Aside view{};
+
+    // Where the right one begins: the gap is 0.33 units wide.
+    [[nodiscard]] double Border() const { return 140.0 + 0.331 * std::cos(view.Angle()) / view.pixel; }
+
+    [[nodiscard]] std::vector<Bar> Bars() const
+    {
+        auto bars = Stroke(140.0 - left, left, view);
+        std::ranges::copy(Stroke(Border(), right, view), std::back_inserter(bars));
+        return bars;
+    }
+};
 
 // An upright tube between two columns.
 [[nodiscard]] Bar Upright(double from, double to)
@@ -516,118 +578,272 @@ void VerifyOverlaps(Device& device)
     return bars;
 }
 
-// Whether each stroke is round by itself, the left one with the part of its side that is not in the groove, and the
-// groove dark, once they are turned back. Near the picture's border slanted ones do not count, because beyond it they
-// do not go on the same way.
-[[nodiscard]] bool AreApart(const DrawnShape& strokes, double left, double right, double degrees = 0.0)
+// Whether each stroke is round by itself up to where the right one begins to cover the left one, once they are turned
+// back. Near the picture's border slanted ones do not count, because beyond it they do not go on the same way.
+[[nodiscard]] bool AreApart(const DrawnShape& drawn, const StrokePair& strokes, double turned = 0.0)
 {
     const auto light = FlatLight({});
-    return Matches(strokes.pixels, 0.08 * light[0], [&](Point at) -> std::optional<Color> {
-        const auto place = Bar{.degrees = degrees}.Place(at);
-        const Point back{160.0 + place[0], 100.0 + place[1]};
-        const double border = std::min({at[0], at[1], kPicture[0] - at[0], kPicture[1] - at[1]});
-        if (std::fmod(degrees, 90.0) != 0.0 && border < 30.0) return std::nullopt;
-        if (std::abs(back[0] - 151.0) < 3.0) return Color{};
-        if (std::abs(back[0] - 151.0) < 5.5) return std::nullopt;
-        return RoundLight(
-            back[0] < 150.0 ? Upright(140.0 - left, 147.0) : Upright(155.0, 155.0 + right), light, back);
+    const double border = strokes.Border();
+    const double end = border + strokes.right + strokes.view.Side();
+    const double cut = std::fmod(turned, 90.0) == 0.0 ? 0.0 : 0.6 * (end - border);
+    return Matches(drawn.pixels, 0.08 * light[0], [&](Point at) -> std::optional<Color> {
+        const Point back = Bar{.degrees = turned}.Place(at);
+        if (std::min({at[0], at[1], kPicture[0] - at[0], kPicture[1] - at[1]}) < cut) return std::nullopt;
+        const Point place{160.0 + back[0], 100.0 + back[1]};
+        const auto stroke = place[0] < border ? Upright(140.0 - strokes.left, border) : Upright(border, end);
+        return RoundLight(stroke, light, place);
     }, 0.005);
 }
 
-// Whether both are flat, as parts of one shape that is too wide for a tube.
+// Whether both get dark toward the border, down its whole length.
+[[nodiscard]] bool IsBorderDark(const DrawnShape& drawn, const StrokePair& strokes)
+{
+    const int right = static_cast<int>(std::lround(strokes.Border()));
+    double brightest{};
+    for (int row = 0; row < static_cast<int>(kPicture[1]); ++row)
+        brightest = std::max({brightest, drawn.Shading(right - 1, row), drawn.Shading(right, row)});
+    return brightest < 0.75;
+}
+
+// Whether the left one is flat with its side, as a part of one shape that is too wide for a tube.
 [[nodiscard]] bool AreOneShape(const DrawnShape& strokes)
 {
-    return std::abs(strokes.Shading(90, 100) - 1.0) < 1.0e-4 && std::abs(strokes.Shading(205, 100) - 1.0) < 1.0e-4;
+    return std::abs(strokes.Shading(120, 100) - 1.0) < 1.0e-4 && std::abs(strokes.Shading(148, 100) - 1.0) < 1.0e-4;
 }
 
-// The strokes of a sign stay apart from aside, where they would be one shape, and the groove between them is dark.
-// Without the sign's name, with the switch off and from far away they are that one shape.
-void VerifyGrooves(Device& device)
+// The strokes of a sign are shapes of their own from any angle, also where one covers part of the next: from 75 degrees
+// aside their sides are wider than their fronts and the gaps.
+void VerifyStrokes(Device& device)
 {
-    constexpr double kSign{3.6};
-    const auto strokes = StrokesFromAside(100.0, 100.0);
     NeonFixture fixture(device);
     TurnOn(fixture);
-    const auto draw = [&](const std::vector<Bar>& bars, double named, double widestPixels = 1000.0) {
-        fixture.NextFrame();
-        fixture.Bind({.bars = bars});
-        SetEffectDraw({static_cast<float>(named * kPicture[0] / widestPixels), static_cast<float>(named)});
-        device.context->Draw(6U * static_cast<UINT>(bars.size()), 0);
-        return DrawnShape{fixture.Read(), FlatLight({})[0]};
-    };
-    // Thin ones, too, and where the front of only one is wide enough to tell that it is at a right angle to the side.
-    for (const auto& [left, right] : {Point{100.0, 100.0}, Point{50.0, 50.0}, Point{100.0, 23.0}, Point{20.0, 100.0}})
-        FO4HDR_WARP_CHECK(AreApart(draw(StrokesFromAside(left, right), kSign), left, right));
-    for (const double degrees : {40.0, 90.0, 180.0, 270.0})
-        FO4HDR_WARP_CHECK(
-            AreApart(draw(Turned(StrokesFromAside(50.0, 50.0), degrees), kSign), 50.0, 50.0, degrees));
-    FO4HDR_WARP_CHECK(AreOneShape(draw(strokes, 0.0)));
-    FO4HDR_WARP_CHECK(!AreOneShape(draw(strokes, kSign, 8.1)) && AreOneShape(draw(strokes, kSign, 7.9)));
-    // A face as flat as this one is no side, as where the tubes of a sign meet, however much nearer the next part is.
-    FO4HDR_WARP_CHECK(AreOneShape(draw({Face(40.0, 100.0, 0.5), Face(140.0, 100.0, 0.0, -1.0)}, kSign)));
-    // Where two tubes of three sides cross, nothing is at a right angle, and they are round as one, however wide the
-    // nearer one is. The first two faces are the farther tube.
-    const auto crossing = draw({Face(100.0, 20.0, -1.7321, -0.6928), Face(120.0, 20.0, 1.7321, 0.6928),
-                                   Face(140.0, 30.0, 1.7321, -1.0), Face(170.0, 60.0, 0.0, 0.0392)}, kSign);
-    const auto light = FlatLight({});
-    FO4HDR_WARP_CHECK(Matches(crossing.pixels, 0.08 * light[0],
-        [&](Point at) { return RoundLight(Upright(100.0, 230.0), light, at); }, 0.005));
-    // Here both fronts are too thin to tell the angle. Only a side 1.5 units behind the next front is in a groove all
-    // the same.
-    const auto betweenThin = [&](double slope) {
-        return draw({Face(140.0, 20.0, slope), Face(120.0, 20.0, -1.0 / slope), Face(148.0, 23.0, -1.0 / slope)},
-            kSign).Shading(146, 100);
-    };
-    FO4HDR_WARP_CHECK(betweenThin(12.5) < 1.0e-4 && betweenThin(10.0) > 0.2);
+    for (const auto& strokes : {StrokePair{90.0, 80.0}, StrokePair{50.0, 50.0}, StrokePair{90.0, 23.0},
+             StrokePair{20.0, 80.0}, StrokePair{13.0, 13.0, {75.0}}, StrokePair{30.0, 26.0, {75.0}}})
+    {
+        const auto drawn = DrawSign(fixture, {.bars = strokes.Bars()});
+        FO4HDR_WARP_CHECK(AreApart(drawn, strokes) && IsBorderDark(drawn, strokes));
+    }
+    for (const double turned : {40.0, 90.0, 180.0, 250.0})
+        for (const auto& strokes : {StrokePair{40.0, 40.0, {25.0, 1.0}}, StrokePair{13.0, 13.0, {75.0, 0.8}}})
+            FO4HDR_WARP_CHECK(AreApart(DrawSign(fixture, {.bars = Turned(strokes.Bars(), turned)}), strokes, turned));
+    // Hiding what lies behind a part has no share in that.
+    const StrokePair strokes{90.0, 80.0};
     g_activeSettings.lighting.neonHidesOverlaps = false;
-    fixture.NextFrame();
-    const auto added = draw(strokes, kSign);
-    FO4HDR_WARP_CHECK(AreOneShape(added) && std::abs(added.Shading(150, 100) - 1.0) < 1.0e-4);
-    // Neon Surface Light needs the image that tells the grooves, but the switch still decides.
-    g_activeSettings.lighting.neonSurfaceLightPercent = 50.0;
-    fixture.NextFrame();
-    FO4HDR_WARP_CHECK(g_neonTubes.nearest.view && draw(strokes, kSign).pixels == added.pixels);
+    const auto added = DrawSign(fixture, {.bars = strokes.Bars()});
+    FO4HDR_WARP_CHECK(std::abs(added.Shading(100, 100) - 1.51) < 0.05 && std::abs(added.Shading(170, 100) - 1.0) > 0.2);
 }
 
-// A groove has to be a pixel wide, also where the game layer cannot say how far the sign is.
-void VerifyThinGrooves(Device& device)
+// The strokes are as much apart close to the camera, and where they hang on a plate that hides all but their far sides'
+// beginning.
+void VerifyStrokesInPlace(Device& device)
 {
     NeonFixture fixture(device);
     TurnOn(fixture);
-    const auto inGroove = [&](double unitsPerPixel) {
-        FrameConstants frame{};
-        frame.values[20][0] = static_cast<float>(0.5 * unitsPerPixel * kPicture[0] / kViewDepth);
-        fixture.SetFrame(frame);
-        fixture.NextFrame();
-        const double scale = unitsPerPixel / kUnitsPerPixel;
-        fixture.Draw({.bars = {Face(140.0, 3.0, 2.1445 * scale), Face(130.0, 10.0, -0.4663 * scale),
-                          Face(141.0, 10.0, -0.4663 * scale)},
-            .named = 3.6});
-        return DrawnShape{fixture.Read(), FlatLight({})[0]}.Shading(140, 100);
-    };
-    FO4HDR_WARP_CHECK(inGroove(0.44) < 1.0e-4 && std::abs(inGroove(0.46) - 1.0) < 1.0e-4);
+    const StrokePair strokes{50.0, 50.0};
+    const double angle = strokes.view.Angle();
+    fixture.NextFrame();
+    fixture.Draw({.bars = {Face({0.0, kPicture[0]}, -std::tan(angle), 1.98 / std::cos(angle))}, .color = {}});
+    fixture.Draw({.bars = strokes.Bars(), .named = kSign});
+    FO4HDR_WARP_CHECK(AreApart({fixture.Read(), FlatLight({})[0]}, strokes));
+    fixture.SetPixel(kUnitsPerPixel, 60.0);
+    for (const auto& close : {strokes, StrokePair{13.0, 13.0, {75.0}}})
+    {
+        auto bars = close.Bars();
+        for (auto& bar : bars) bar.distance = 60.0;
+        FO4HDR_WARP_CHECK(AreApart(DrawSign(fixture, {.bars = bars}), close));
+    }
 }
 
-// With under 16 pixels for a game unit no angle can be told. Then only a next stroke that is wide with its side, or a
-// side as deep as only letters have, makes a groove.
-void VerifyCoarseGrooves(Device& device)
+// From a few steps away and steeply aside the gap between two strokes is narrower than a pixel, and nothing shows
+// between their fronts, which lie in one plane. Nearly from the front a stroke's far side is deep after two pixels. An
+// edge is found between them wherever the pixels fall, also far away through a scope, where the stored steps in depth
+// are coarse.
+void VerifyStrokesFromAfar(Device& device)
 {
     NeonFixture fixture(device);
     TurnOn(fixture);
-    // The third pixel of a side with this slope, beside a stroke this many units wide.
-    const auto isGroove = [&](double pixelsPerUnit, double width, double slope) {
-        const double scale = 1.0 / (pixelsPerUnit * kUnitsPerPixel);
-        FrameConstants frame{};
-        frame.values[20][0] = static_cast<float>(0.5 * kPicture[0] / (pixelsPerUnit * kViewDepth));
-        fixture.SetFrame(frame);
-        fixture.NextFrame();
-        fixture.Draw({.bars = {Face(140.0, 18.0, slope * scale), Face(124.0, 16.0, -scale / slope),
-                          Face(147.0, width * pixelsPerUnit, -scale / slope)},
-            .named = 3.6});
-        return DrawnShape{fixture.Read(), FlatLight({})[0]}.Shading(143, 100) < 1.0e-4;
+    for (const auto& [degrees, pixel, distance] : {std::tuple{75.0, 0.05, kViewDepth}, std::tuple{75.0, 0.08, kViewDepth},
+             std::tuple{75.0, 0.11, kViewDepth}, std::tuple{20.0, 0.14, kViewDepth}, std::tuple{20.0, 0.2, kViewDepth},
+             std::tuple{46.0, 0.246, 750.0}, std::tuple{62.0, 0.14, 860.0}})
+    {
+        fixture.SetPixel(pixel, distance);
+        const Aside view{.degrees = degrees, .pixel = pixel};
+        const double front = std::cos(view.Angle()) / pixel;
+        const StrokePair strokes{front, front, view};
+        for (double shift = 0.0; shift < 1.0; shift += 0.1)
+        {
+            auto bars = strokes.Bars();
+            for (auto& bar : bars)
+            {
+                bar.middle[0] += shift;
+                bar.distance = distance;
+            }
+            fixture.NextFrame();
+            fixture.Draw({.bars = bars, .named = kSign});
+            const auto depths = fixture.ReadDepths();
+            const auto right = static_cast<std::size_t>(std::ceil(strokes.Border() + shift - 0.5));
+            const auto away = [&](std::size_t x) { return (depths[100U * kPicture[0] + x] & 65535U) / 64.0; };
+            FO4HDR_WARP_CHECK(away(right - 1U) < 1.5 && away(right) < 1.5);
+        }
+    }
+}
+
+// Without the far sides nothing tells the strokes apart: where a mesh has none, where it is no sign by its name or for
+// its vertex colors, and in a state that the game draws no neon with.
+void VerifyOpenStrokes(Device& device)
+{
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    const auto strokes = StrokePair{90.0, 80.0}.Bars();
+    auto open = strokes;
+    std::erase_if(open, [](const Bar& bar) { return bar.turnedAway; });
+    constexpr Vector kFull{1.0F, 1.0F, 1.0F, 1.0F};
+    FO4HDR_WARP_CHECK(AreOneShape(DrawSign(fixture, {.bars = open})));
+    FO4HDR_WARP_CHECK(AreOneShape(DrawSign(fixture, {.bars = strokes}, 0.0)));
+    FO4HDR_WARP_CHECK(AreOneShape(DrawSign(fixture, {.bars = strokes, .vertexColor = &kFull})));
+    fixture.SetRasterizer({D3D11_FILL_SOLID, D3D11_CULL_BACK, TRUE, -3, -100.0F, -0.4F, TRUE, FALSE, FALSE, FALSE});
+    FO4HDR_WARP_CHECK(AreOneShape(DrawSign(fixture, {.bars = strokes})));
+    // A tube that the game draws from both sides is as round from behind, and so is one in the default state, whose
+    // fronts are the other way round.
+    fixture.SetRasterizer({D3D11_FILL_SOLID, D3D11_CULL_NONE, TRUE, 0, -100.0F, 0.0F, TRUE, FALSE, FALSE, FALSE});
+    const Bar behind{.turnedAway = true};
+    const auto light = FlatLight({});
+    for (const bool isDefault : {false, true})
+    {
+        if (isDefault) fixture.rasterizer.Reset();
+        FO4HDR_WARP_CHECK(Matches(DrawSign(fixture, {.bars = {behind}}).pixels, 0.05 * light[0],
+            [&](Point at) { return RoundLight(behind, light, at); }));
+    }
+}
+
+// A part of a bar between two columns, with its front and its far side so many units behind one plane.
+struct Piece
+{
+    double from{}, to{}, front{}, behind{};
+};
+
+[[nodiscard]] std::vector<Bar> Pieces(std::initializer_list<Piece> pieces)
+{
+    std::vector<Bar> bars;
+    for (const auto& [from, to, front, behind] : pieces)
+    {
+        const Bar piece{.middle = {0.5 * (from + to), 100.0}, .length = to - from, .width = 40.0,
+            .depth = 0.5 + front / (0.1 * kViewDepth)};
+        std::ranges::copy(Solid(piece, behind - front), std::back_inserter(bars));
+    }
+    return bars;
+}
+
+// A twisted bar has faces that pass before each other. It stays one solid at the rim of such a face, one pixel behind
+// which it is as deep as before, and where it is inside out.
+void VerifyTwistedSolids(Device& device)
+{
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    const auto draw = [&](std::initializer_list<Piece> pieces) {
+        return DrawSign(fixture, {.bars = Pieces(pieces)}).pixels;
     };
-    FO4HDR_WARP_CHECK(!isGroove(12.0, 1.0, 1.0) && isGroove(12.0, 2.0, 1.0) && isGroove(12.0, 1.0, 5.0));
-    FO4HDR_WARP_CHECK(isGroove(17.0, 1.0, 1.0));
+    const auto plain = draw({{70.0, 250.0, 0.0, 0.5}});
+    FO4HDR_WARP_CHECK(plain[100U * kPicture[0] + 160U][0] > 1.4 * kNeonRed[0]);
+    FO4HDR_WARP_CHECK(
+        LooksLike(draw({{70.0, 160.0, 0.0, 0.5}, {160.0, 161.0, -1.3, -1.0}, {161.0, 250.0, -1.3, 0.5}}), plain, 0.01));
+    FO4HDR_WARP_CHECK(LooksLike(draw({{70.0, 160.0, 0.0, 0.5}, {160.0, 250.0, -1.0, -1.6}}), plain, 0.01));
+    // Two solids, one before the other.
+    const auto apart = draw({{70.0, 160.0, 0.0, 0.5}, {160.0, 250.0, -1.3, -0.8}});
+    FO4HDR_WARP_CHECK(apart[100U * kPicture[0] + 160U][0] < 0.75 * kNeonRed[0]);
+}
+
+// Bars that make one solid although the spans of neighboring pixels are apart, or lie the wrong way round.
+void VerifyThinSolids(Device& device)
+{
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    const auto light = FlatLight({});
+    // Twisted, so that its far side comes to the front halfway up.
+    const Bar bar{.length = 280.0};
+    FO4HDR_WARP_CHECK(Matches(DrawSign(fixture, {.bars = Solid(bar, 0.0, 2.0)}).pixels, 0.08 * light[0],
+        [&](Point at) { return RoundLight(bar, light, at); }, 0.005));
+    // Seen lengthwise, against the same one across the view: 0.1 units thick and 0.4 farther with every pixel to the
+    // right, then close to the camera as thin as paper, with a bend after which it is only 0.25 farther.
+    const auto along = [&](std::array<double, 2> steps, double thickness, double distance) {
+        fixture.SetPixel(4.0 * kUnitsPerPixel, distance);
+        std::vector<Bar> bars;
+        for (const double side : {-1.0, 1.0})
+        {
+            const double slant = 50.0 * steps[side < 0.0 ? 0U : 1U] / (0.1 * kViewDepth);
+            const Bar half{.middle = {160.0 + 25.0 * side, 100.0}, .length = 20.0, .width = 50.0, .degrees = -90.0,
+                .depth = 0.5 + 0.5 * side * slant, .slant = slant, .distance = distance};
+            std::ranges::copy(Solid(half, thickness), std::back_inserter(bars));
+        }
+        return DrawSign(fixture, {.bars = bars}).pixels;
+    };
+    for (const auto& [steps, thickness, distance] :
+        {std::tuple{std::array{0.4, 0.4}, 0.1, kViewDepth}, std::tuple{std::array{0.4, 0.25}, 0.0, 160.0}})
+    {
+        const auto across = along({}, thickness, distance);
+        FO4HDR_WARP_CHECK(across[100U * kPicture[0] + 160U][0] > 1.4 * light[0]);
+        FO4HDR_WARP_CHECK(LooksLike(along(steps, thickness, distance), across, 0.01));
+    }
+}
+
+// Depths for all pixels at random, of which only some overlap, or a sheet that runs away from the view to the lower right
+// by more than two pixels beside each other may be apart.
+[[nodiscard]] std::vector<std::array<float, 2>> OneSolid(std::uint32_t draw, bool isSheet)
+{
+    std::mt19937 random(5);
+    std::vector<std::array<float, 2>> spans(std::size_t{kPicture[0]} * kPicture[1]);
+    for (std::size_t index = 0; index < spans.size(); ++index)
+    {
+        const auto deeper = isSheet ? 4U * (index % kPicture[0] + index / kPicture[0]) : random() % 3U;
+        spans[index].fill(static_cast<float>(draw + (41000U - deeper) / 65536.0));
+    }
+    return spans;
+}
+
+// A ray that ran straight through a corner of pixels could turn back there again and again, which hung the graphics
+// card. Many did in these pictures: their long stride goes from one such corner to just behind another, the search ends
+// half a pixel later, and one solid fills the picture.
+void VerifyRaysEnd(Device& device)
+{
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    const double pixel = 0.2167 / (2.0 * std::numbers::sqrt2 - 1.0);
+    fixture.SetPixel(pixel);
+    // Strides that differ by a few millionths, because rounding decides which ones are hit.
+    const Bar plate{.length = 400.0, .width = 400.0, .degrees = 90.0, .slant = 5.0e-4};
+    ComPtr<ID3D11Resource> spans;
+    g_neonTubes.spans.view->GetResource(&spans);
+    for (const double corner : {6.5, 8.5, 9.5, 11.5})
+        for (const bool isSheet : {false, true})
+        {
+            const double reach = corner * std::numbers::sqrt2 + 0.5;
+            fixture.NextFrame();
+            // Nearer than the plate, so that they stay when it is drawn.
+            const auto stored = OneSolid(g_neonTubes.draw + 1U, isSheet);
+            device.context->UpdateSubresource(
+                spans.Get(), 0, nullptr, stored.data(), kPicture[0] * static_cast<UINT>(sizeof(stored[0])), 0);
+            fixture.Draw({.bars = {plate}, .named = 2.0 * reach * pixel});
+            RequireDone(device);
+            const auto endless = g_neonTubes.draw << 24U | static_cast<std::uint32_t>(std::lround(reach * 64.0));
+            FO4HDR_WARP_CHECK(std::ranges::count(fixture.ReadDepths(), endless) == std::ssize(stored));
+        }
+}
+
+// Where one bar of a draw passes before another, it is round as if it was alone, and the other one ends there.
+void VerifyPassingBars(Device& device)
+{
+    const Bar front{.length = 260.0, .width = 40.0, .degrees = 25.0, .depth = 0.4};
+    const Bar back{.length = 180.0, .width = 30.0, .degrees = 100.0};
+    auto bars = Solid(back, 0.8);
+    std::ranges::copy(Solid(front, 0.8), std::back_inserter(bars));
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    const auto light = FlatLight({});
+    const auto drawn = DrawSign(fixture, {.bars = bars});
+    FO4HDR_WARP_CHECK(Matches(
+        drawn.pixels, 0.08 * light[0], [&](Point at) { return RoundLight(front, light, at); }, 0.005));
+    // The other one's middle, in the last pixels before the crossing.
+    FO4HDR_WARP_CHECK(drawn.Shading(163, 78) < 0.8);
 }
 
 // Two strokes whose middle lines meet at 22 degrees, 70 pixels behind the picture's middle, turned any way.
@@ -793,7 +1009,7 @@ void VerifyNeighbors(Device& device)
         [&](Point at) { return RoundLight(bars[at[1] < 100.0 ? 0U : 1U], light, at); }));
 }
 
-// The mask leaves the depth buffer alone, so a draw's far parts still show through its near ones, as the
+// Our draws leave the depth buffer alone, so a draw's far parts still show through its near ones, as the
 // game adds them, and what is behind the scene stays hidden.
 void VerifyNeonDepth(Device& device)
 {
@@ -855,7 +1071,7 @@ void VerifyNeonReadyForNight(Device& device)
     }
 }
 
-// The game's own shader draws while the setting is off, before the mask exists, in another size's target and
+// The game's own shader draws while the setting is off, before the images exist, in another size's target and
 // inside an occlusion query.
 void VerifyWhenNeonRuns(Device& device)
 {
@@ -870,7 +1086,7 @@ void VerifyWhenNeonRuns(Device& device)
     const auto* const program = g_neonTubes.programs[0].Get();
     FO4HDR_WARP_CHECK(program != nullptr);
     fixture.Draw({});
-    FO4HDR_WARP_CHECK(g_neonTubesActive && !g_neonTubes.mask.view && drewStandIn());
+    FO4HDR_WARP_CHECK(g_neonTubesActive && !g_neonTubes.spans.view && drewStandIn());
     FO4HDR_WARP_CHECK(ReadGameLightGains().neonTubes);
     fixture.NextFrame();
     FO4HDR_WARP_CHECK((g_neonTubes.size == ImageExtent{kPicture[0], kPicture[1]}));
@@ -894,7 +1110,7 @@ void VerifyWhenNeonRuns(Device& device)
     device.context->Draw(6, 0);
     FO4HDR_WARP_CHECK(drewStandIn());
 
-    // A smaller target beside the scene draws the game's shader and does not take its mask away.
+    // A smaller target beside the scene draws the game's shader and does not take its images away.
     const auto smaller = CreateSizedTexture(*device.device.Get(),
         {64U, 64U, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_RENDER_TARGET});
     fixture.NextFrame();
@@ -917,14 +1133,20 @@ void VerifyWhenNeonRuns(Device& device)
         fixture.NextFrame();
     }
     FO4HDR_WARP_CHECK((g_neonTubes.size == ImageExtent{64U, 64U}));
+    // Unless they were refused before, which leaves the draw to the game.
+    g_neonTubes.refused = {kPicture[0], kPicture[1]};
     fixture.Draw({});
+    fixture.NextFrame();
+    fixture.Draw({});
+    FO4HDR_WARP_CHECK((g_neonTubes.size == ImageExtent{64U, 64U}) && drewStandIn());
+    g_neonTubes.refused = {};
     fixture.NextFrame();
     FO4HDR_WARP_CHECK((g_neonTubes.size == ImageExtent{kPicture[0], kPicture[1]}));
     FO4HDR_WARP_CHECK(g_neonTubes.programs[0].Get() == program);
 
     g_activeSettings.lighting.neonRoundnessPercent = 0.0;
     fixture.NextFrame();
-    FO4HDR_WARP_CHECK(!g_neonTubesActive && !g_neonTubes.mask.view);
+    FO4HDR_WARP_CHECK(!g_neonTubesActive && !g_neonTubes.spans.view);
     fixture.Draw({});
     FO4HDR_WARP_CHECK(drewStandIn());
 }
@@ -1010,9 +1232,14 @@ void VerifyNeonTubes(Device& device)
     VerifyJoints(native);
     VerifyOverlaps(native);
     VerifyWideOverlaps(native);
-    VerifyGrooves(native);
-    VerifyThinGrooves(native);
-    VerifyCoarseGrooves(native);
+    VerifyStrokes(native);
+    VerifyStrokesInPlace(native);
+    VerifyStrokesFromAfar(native);
+    VerifyOpenStrokes(native);
+    VerifyThinSolids(native);
+    VerifyTwistedSolids(native);
+    VerifyRaysEnd(native);
+    VerifyPassingBars(native);
     VerifyNarrowGaps(native);
     VerifySmoothBends(native);
     VerifyTubeAcrossBorder(native);

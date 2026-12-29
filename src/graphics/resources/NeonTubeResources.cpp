@@ -52,16 +52,22 @@ using Microsoft::WRL::ComPtr;
 [[nodiscard]] bool CreateMarking(ID3D11Device* device, NeonTubeResources& resources) noexcept
 {
     CD3D11_BLEND_DESC description{CD3D11_DEFAULT{}};
-    description.IndependentBlendEnable = TRUE;
-    description.RenderTarget[1] = {TRUE, D3D11_BLEND_ONE, D3D11_BLEND_ONE, D3D11_BLEND_OP_MAX, D3D11_BLEND_ONE,
+    description.RenderTarget[0] = {TRUE, D3D11_BLEND_ONE, D3D11_BLEND_ONE, D3D11_BLEND_OP_MAX, D3D11_BLEND_ONE,
         D3D11_BLEND_ONE, D3D11_BLEND_OP_MAX, D3D11_COLOR_WRITE_ENABLE_ALL};
     return SUCCEEDED(device->CreateBlendState(&description, &resources.marking));
+}
+
+[[nodiscard]] bool CreateBothSides(ID3D11Device* device, NeonTubeResources& resources) noexcept
+{
+    CD3D11_RASTERIZER_DESC description{CD3D11_DEFAULT{}};
+    description.CullMode = D3D11_CULL_NONE;
+    description.FrontCounterClockwise = TRUE;
+    return SUCCEEDED(device->CreateRasterizerState(&description, &resources.bothSides));
 }
 
 // Each in the order of the array it fills.
 constexpr std::array<std::span<const std::byte>, 2> kMaskShaders{
     generated::kNeonTubeMask, generated::kNeonTubeMaskTextured};
-constexpr std::array<std::span<const std::byte>, 1> kGrooveShaders{generated::kNeonTubeGroove};
 constexpr std::array<std::span<const std::byte>, 3> kDepthShaders{
     generated::kNeonTubeDepth, generated::kNeonTubeDepthVertexColor, generated::kNeonTubeDepthTextured};
 constexpr std::array<std::span<const std::byte>, 4> kTubeShaders{generated::kNeonTube,
@@ -81,8 +87,7 @@ template <std::size_t Count>
 {
     NeonTubeResources resources{.device = device};
     resources.ready = CreateDepthTest(device, resources) && CreateMarking(device, resources) &&
-        CreatePrograms(device, kMaskShaders, resources.maskPrograms) &&
-        CreatePrograms(device, kGrooveShaders, resources.groovePrograms) &&
+        CreateBothSides(device, resources) && CreatePrograms(device, kMaskShaders, resources.maskPrograms) &&
         CreatePrograms(device, kDepthShaders, resources.depthPrograms) &&
         CreatePrograms(device, kTubeShaders, resources.programs) &&
         CreateDynamicConstants(device, sizeof(NeonTubeConstants), resources.constants);
@@ -92,12 +97,11 @@ template <std::size_t Count>
 void CreateImages(ID3D11Device* device, ImageExtent size) noexcept
 {
     auto& tubes = g_neonTubes;
-    tubes.nearest = {};
-    const bool made = CreateImage(device, size, DXGI_FORMAT_R8_UINT, tubes.mask) &&
+    const bool made = CreateImage(device, size, DXGI_FORMAT_R32G32_FLOAT, tubes.spans) &&
         CreateImage(device, size, DXGI_FORMAT_R32_UINT, tubes.depth);
     if (!made)
     {
-        tubes.mask = {};
+        tubes.spans = {};
         tubes.depth = {};
         tubes.refused = size;
     }
@@ -118,13 +122,6 @@ void CreateImages(ID3D11Device* device, ImageExtent size) noexcept
     return Texels(requested) < Texels(tubes.size) && ++tubes.idleFrames < kNeonIdleFrames;
 }
 
-// Hiding overlaps and lighting surfaces both go by how near a tube is.
-[[nodiscard]] bool ReadsNearest(const HdrSettings& settings) noexcept
-{
-    const auto& lighting = settings.lighting;
-    return (lighting.neonRoundnessPercent > 0.0 && lighting.neonHidesOverlaps) || NeonLightActive(settings);
-}
-
 // Makes the images at the size of the frame's largest target, unless they are there or were refused. The rest
 // comes before any tube is in view, because the driver compiles the programs, which would hold up that frame.
 void FitResources(ID3D11Device* device) noexcept
@@ -134,20 +131,6 @@ void FitResources(ID3D11Device* device) noexcept
     const auto requested = std::exchange(tubes.requested, ImageExtent{});
     if (requested == ImageExtent{} || requested == tubes.refused) return;
     if (tubes.ready && !KeepsImages(requested)) CreateImages(device, requested);
-}
-
-// Makes or releases the image that not every setting needs. Where it is refused, tubes are still round.
-void FitNearest(ID3D11Device* device, bool wanted) noexcept
-{
-    auto& tubes = g_neonTubes;
-    const bool settled = wanted ? tubes.nearest.view || tubes.size == tubes.refusedNearest : !tubes.nearest.view;
-    if (tubes.size == ImageExtent{} || settled) return;
-    tubes.nearest = {};
-    // The images start again together.
-    tubes.draw = 0;
-    if (!wanted || CreateImage(device, tubes.size, DXGI_FORMAT_R32_FLOAT, tubes.nearest)) return;
-    tubes.nearest = {};
-    tubes.refusedNearest = tubes.size;
 }
 
 } // namespace
@@ -169,7 +152,6 @@ void CommitNeonTubesAtEndPresent(ID3D11Device* device, const HdrSettings& active
     }
     g_neonTubesActive.store(marks(active) && SettingsShapePicture(), std::memory_order_release);
     FitResources(device);
-    FitNearest(device, OnByDayOrNight(active, ReadsNearest));
 }
 
 void ResetNeonTubeResources() noexcept

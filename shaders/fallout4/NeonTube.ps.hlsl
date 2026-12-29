@@ -16,9 +16,9 @@ cbuffer EffectGeometry : register(b2)
 
 // Its alpha also decides which pixels an effect keeps while it fades in.
 Texture2D<float4> EffectTexture : register(t0);
-// NeonTubeDepth.ps.hlsl's result, then the second of NeonTubeMask.ps.hlsl's.
+// NeonTubeDepth.ps.hlsl's result, then NeonTubeMask.ps.hlsl's.
 Texture2D<uint> NeonDepth : register(t8);
-Texture2D<float> NeonNearest : register(t9);
+Texture2D<float2> NeonSpans : register(t9);
 SamplerState EffectSampler : register(s0);
 
 // What a deeper place loses for each pixel of the way to it, once its depth decides a pixel's own shading.
@@ -26,6 +26,8 @@ static const float kPath = 0.35f;
 // How far along a tube its bends are smoothed each way, in half widths, and in how many steps.
 static const float kBend = 1.5f;
 static const uint kBendSteps = 3u;
+// How far to the side a bend leads for each step along the tube at most: the tangent of 40 degrees.
+static const float kBendAside = 0.84f;
 
 float2 PixelAt(float2 at)
 {
@@ -89,8 +91,9 @@ float2 AcrossAt(float2 at, float2 away, float halfWidth)
 }
 
 // A bend is a corner in the mesh. Averaged along the tube over both sides, the place across it runs through the corner
-// in a curve. Only what the average changes counts, which is nothing where the tube is straight. Past a place that does
-// not count, the way can go on in another tube beside a narrow gap, so nothing farther counts, either.
+// in a curve. Only what the average changes counts, which is nothing where the tube is straight. A place that lies
+// farther to the side than a bend leads is in the next stroke, which can begin right beside this one. Past a place that
+// does not count, the way can go on in another tube, so nothing farther counts, either.
 float SmoothedAcross(float2 here, float2 away, float own, float halfWidth, float offCenter)
 {
     const float2 along = float2(-away.y, away.x) * (kBend / kBendSteps * halfWidth);
@@ -102,7 +105,9 @@ float SmoothedAcross(float2 here, float2 away, float own, float halfWidth, float
     {
         const float2 before = AcrossAt(here - index * along, away, halfWidth);
         const float2 after = AcrossAt(here + index * along, away, halfWidth);
-        counts = min(counts, min(before.y, after.y));
+        const float aside = max(abs(before.x - place), abs(after.x - place));
+        const float most = kBendAside * kBend / kBendSteps * index + 1.0f / halfWidth;
+        counts = min(min(counts, saturate(1.0f - 5.0f * (aside - most))), min(before.y, after.y));
         total += counts * float2(before.x + after.x - 2.0f * place, 2.0f);
     }
     return abs(offCenter + total.x / total.y);
@@ -120,16 +125,14 @@ float RoundShading(float offCenter, float halfWidth, float reach)
     return 1.0f + NeonRoundness * tube * visible * (shading - 1.0f);
 }
 
-// Whether a nearer part of the draw lies over this one, or it is in a groove, which has no depth. The sides of a
-// letter are behind its front, just as bright, and the game adds both. While an effect fades in, the nearer part may
-// leave this very pixel out.
-bool IsCovered(float4 position, uint here)
+// Whether a nearer part of the draw lies over this one. The sides of a letter are behind its front, just as bright, and
+// the game adds both. While an effect fades in, the nearer part may leave this very pixel out.
+bool IsCovered(float4 position)
 {
     bool covered = false;
     [branch]
     if (NeonHidesOverlaps != 0u && AlphaTest.y >= 1.0f)
-        covered = here == NeonDraw << 24u ||
-            IsBehind(position.w, NeonNearest.Load(int3(PixelAt(position.xy), 0)));
+        covered = IsBehind(position.w, NeonSpans.Load(int3(PixelAt(position.xy), 0)).x);
     return covered;
 }
 
@@ -143,7 +146,9 @@ float TubeShading(float4 position, uint here, float reach)
     float best = deepest.y - kPath * deepest.x;
     // There the nearest edges lie opposite each other, unless this is only the line that halves a corner. That
     // one leads on to the tube's middle.
-    const float2 across = AwayFromEdge(TexelAt(middle + away * (1.0f + 0.15f * deepest.y)));
+    const uint beyond = TexelAt(middle + away * (1.0f + 0.15f * deepest.y));
+    // Outside the shape lies what an earlier draw left.
+    const float2 across = DepthOf(beyond) > 0.0f ? AwayFromEdge(beyond) : -away;
     const float2 on = 0.5f * (away + across);
     const float rate = length(on);
     const bool corner = rate > kPath;
@@ -170,7 +175,7 @@ float NeonShading(float4 position)
     const float reach = NeonReach(position.w);
     float shading = 1.0f - NeonRoundness * saturate((2.0f * reach - 2.5f) / 2.5f);
     [branch]
-    if (!IsCovered(position, here)) shading = TubeShading(position, here, reach);
+    if (!IsCovered(position)) shading = TubeShading(position, here, reach);
     return shading;
 }
 

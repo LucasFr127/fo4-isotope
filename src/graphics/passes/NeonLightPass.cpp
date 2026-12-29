@@ -52,7 +52,7 @@ constexpr UINT kFrameConstantSlot{12};
 {
     const auto& light = g_neonLight;
     const auto& surfaces = g_sceneLight.surfaces;
-    return AllOf(std::array{light.mixed.srv != nullptr, g_neonTubes.LitNow(), g_neonTubes.nearest.view != nullptr,
+    return AllOf(std::array{light.mixed.srv != nullptr, g_neonTubes.LitNow(), g_neonTubes.spans.view != nullptr,
         light.ranFrame != g_frame || light.ranGeneration != Generation(), surfaces.Complete(),
         surfaces.frame == g_frame, surfaces.generation == Generation()});
 }
@@ -157,7 +157,7 @@ void MakeLight(ID3D11DeviceContext* context, ID3D11ShaderResourceView* scene, co
         context->ClearUnorderedAccessViewFloat(chain->outputs[0].Get(), kDark.data());
     context->CSSetConstantBuffers(0, 1, light.constants.GetAddressOf());
     Run(context, {light.gather.Get(),
-        {g_neonTubes.nearest.view.Get(), scene, g_sceneLight.surfaces.View(SceneSurface::depth)},
+        {g_neonTubes.spans.view.Get(), scene, g_sceneLight.surfaces.View(SceneSurface::depth)},
         {light.cast.outputs[0].Get(), light.ahead.outputs[0].Get()}, cells.tubes.Size()});
     auto size = light.size;
     for (std::uint32_t level = 1; level < kNeonLightLevels; ++level)

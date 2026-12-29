@@ -8,8 +8,9 @@ cbuffer NeonShapes : register(b2)
     // picture's right border.
     float4 Picture;
     float4 VertexColor;
-    // Each in reading order: xy in pixels, z the depth, w the view depth.
-    float4 Corners[16];
+    // Four for each quadrilateral, of which the first three and the last three make a triangle: xy in pixels, z the depth,
+    // w the view depth.
+    float4 Corners[32];
 };
 
 static const uint kQuad[6] = {0u, 1u, 2u, 2u, 1u, 3u};

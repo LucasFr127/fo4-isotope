@@ -12,9 +12,11 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
 #include <limits>
 #include <numbers>
@@ -47,11 +49,15 @@ struct Bar
     double depth{0.5};
     // How much its depth grows across it.
     double slant{};
+    // The side of a mesh that faces away from the view, which the game does not draw.
+    bool turnedAway{};
+    // From the camera, in game units.
+    double distance{kViewDepth};
 
     // A little farther or nearer, as its depth says, at a place from one side, -0.5, to the other.
     [[nodiscard]] double ViewDepth(double across = 0.0) const
     {
-        return kViewDepth * (0.95 + 0.1 * (depth + across * slant));
+        return distance + 0.1 * kViewDepth * (depth + across * slant - 0.5);
     }
 
     // How far a point is along the bar and across it, from its middle.
@@ -69,7 +75,7 @@ struct ShapeConstants
     // Its size, the fog and how much of the colors fades.
     Vector picture{};
     Vector vertexColor{1.0F, 1.0F, 1.0F, 1.0F};
-    std::array<Vector, 16> corners{};
+    std::array<Vector, 32> corners{};
 };
 
 // The material and geometry constants the game's effect shaders read.
@@ -163,6 +169,7 @@ struct NeonFixture : SharedPresentationContextFixture
     std::array<ComPtr<ID3D11VertexShader>, 2> vertexShaders;
     ComPtr<ID3D11BlendState> additive;
     ComPtr<ID3D11DepthStencilState> depthState;
+    ComPtr<ID3D11RasterizerState> rasterizer;
     ComPtr<ID3D11SamplerState> sampler;
     Texture noise;
     ComPtr<ID3D11Buffer> frameConstants, sentinelConstants;
@@ -182,9 +189,7 @@ struct NeonFixture : SharedPresentationContextFixture
         g_neonTubes = {};
         CreateTargets();
         CreatePrograms();
-        FrameConstants frame{};
-        frame.values[20][0] = static_cast<float>(0.5 * kUnitsPerPixel * drawn[0] / kViewDepth);
-        SetFrame(frame);
+        SetPixel(kUnitsPerPixel);
         sentinelConstants = CreateConstantBuffer(*device.device.Get(), FrameConstants{});
     }
     ~NeonFixture()
@@ -205,6 +210,14 @@ struct NeonFixture : SharedPresentationContextFixture
         frameConstants = CreateConstantBuffer(*device.device.Get(), values);
     }
 
+    // How large a pixel is in game units, so far from the camera.
+    void SetPixel(double units, double distance = kViewDepth)
+    {
+        FrameConstants frame{};
+        frame.values[20][0] = static_cast<float>(0.5 * units * drawn[0] / distance);
+        SetFrame(frame);
+    }
+
     void CreateTargets()
     {
         auto& gpu = *device.device.Get();
@@ -221,7 +234,7 @@ struct NeonFixture : SharedPresentationContextFixture
         CheckHresult(gpu.CreateUnorderedAccessView(written.texture.Get(), nullptr, &neighbor), "Neighbor's view");
     }
 
-    // The blend and depth states the game draws these effects with.
+    // The states the game draws these effects with.
     void CreatePrograms()
     {
         auto& gpu = *device.device.Get();
@@ -242,7 +255,14 @@ struct NeonFixture : SharedPresentationContextFixture
         depthTest.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
         depthTest.DepthFunc = D3D11_COMPARISON_LESS_EQUAL;
         CheckHresult(gpu.CreateDepthStencilState(&depthTest, &depthState), "Neon depth state");
+        SetRasterizer({D3D11_FILL_SOLID, D3D11_CULL_BACK, TRUE, 0, -100.0F, 0.0F, TRUE, FALSE, FALSE, FALSE});
         sampler = CreateClampPointSampler(gpu);
+    }
+
+    void SetRasterizer(const D3D11_RASTERIZER_DESC& description)
+    {
+        CheckHresult(device.device->CreateRasterizerState(&description, rasterizer.ReleaseAndGetAddressOf()),
+            "Neon rasterizer state");
     }
 
     void Clear()
@@ -286,6 +306,7 @@ struct NeonFixture : SharedPresentationContextFixture
         const auto geometryBuffer = CreateConstantBuffer(gpu, geometry);
         const D3D11_VIEWPORT viewport{0.0F, 0.0F, size[0], size[1], 0.0F, 1.0F};
         context.RSSetViewports(1, &viewport);
+        context.RSSetState(rasterizer.Get());
         context.IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
         context.VSSetShader(vertexShaders[draw.vertexColor ? 1U : 0U].Get(), nullptr, 0);
         context.VSSetConstantBuffers(2, 1, shapeBuffer.GetAddressOf());
@@ -352,8 +373,11 @@ struct NeonFixture : SharedPresentationContextFixture
     }
 
 private:
-    [[nodiscard]] static Vector Corner(const Bar& bar, std::size_t corner)
+    // What faces the view turns to the left, and what faces away to the right.
+    [[nodiscard]] static Vector Corner(const Bar& bar, std::size_t number)
     {
+        constexpr std::array<std::size_t, 4> kLeft{0, 2, 1, 3};
+        const std::size_t corner = bar.turnedAway ? number : kLeft[number];
         const double angle = bar.degrees * std::numbers::pi / 180.0;
         const double along = (corner % 2U == 0U ? -0.5 : 0.5) * bar.length;
         const double side = corner < 2U ? -0.5 : 0.5;
@@ -396,17 +420,39 @@ private:
         UINT reference{};
         context.OMGetDepthStencilState(&state, &reference);
         FO4HDR_WARP_CHECK(state.Get() == depthState.Get() && reference == 3U);
+        ComPtr<ID3D11RasterizerState> sides;
+        context.RSGetState(&sides);
+        FO4HDR_WARP_CHECK(sides.Get() == rasterizer.Get());
     }
 };
 
-// Turns Neon Roundness on and gives it a mask of the scene's size.
+// Turns Neon Roundness on and gives it images of the scene's size.
 inline void TurnOn(NeonFixture& fixture, double percent = 100.0)
 {
     g_activeSettings.lighting.neonRoundnessPercent = percent;
     fixture.NextFrame();
     fixture.Draw({});
     fixture.NextFrame();
-    FO4HDR_WARP_CHECK(g_neonTubes.mask.view != nullptr);
+    FO4HDR_WARP_CHECK(g_neonTubes.spans.view != nullptr);
+}
+
+// Ends the program if the graphics card does not get done with its work, which nothing else could wait for.
+inline void RequireDone(Device& device)
+{
+    ComPtr<ID3D11Query> done;
+    const D3D11_QUERY_DESC description{D3D11_QUERY_EVENT, 0};
+    CheckHresult(device.device->CreateQuery(&description, &done), "Query for the end of the work");
+    device.context->End(done.Get());
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+    while (device.context->GetData(done.Get(), nullptr, 0, 0) == S_FALSE)
+    {
+        if (std::chrono::steady_clock::now() > deadline)
+        {
+            std::cerr << "A neon draw never ends\n";
+            std::_Exit(EXIT_FAILURE);
+        }
+        Sleep(1);
+    }
 }
 
 // The largest channel's error, which has no limit for what is no number, or 0 where nothing is expected.
@@ -442,6 +488,16 @@ template <class Expected>
     std::cerr << "Neon tube differs by " << worst << " at " << where[0] << ", " << where[1] << " and too much in "
               << off << " pixels of " << lit << '\n';
     return false;
+}
+
+// Whether two pictures are the same to a twentieth of the flat light, but for this share of the lit pixels.
+[[nodiscard]] inline bool LooksLike(
+    const std::vector<Vector>& pixels, const std::vector<Vector>& other, double strays = 0.0)
+{
+    return Matches(pixels, 0.05 * kNeonRed[0], [&](Point at) {
+        const auto& pixel = other[static_cast<std::size_t>(at[1]) * kPicture[0] + static_cast<std::size_t>(at[0])];
+        return std::optional{Color{pixel[0], pixel[1], pixel[2]}};
+    }, strays);
 }
 
 } // namespace fo4hdr::tests::gpu

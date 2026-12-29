@@ -18,7 +18,8 @@ cbuffer NeonTubeConstants : register(b13)
     // Whether this draw may light a pixel only once, and whether bends run in a curve: 0 or 1.
     uint NeonHidesOverlaps;
     uint NeonSmoothsBends;
-    float NeonUnused;
+    // Whether the game draws the front of closed solids alone, so that our own draw can add their far side: 0 or 1.
+    uint NeonIsSolid;
 };
 
 cbuffer EffectMaterial : register(b1)
@@ -81,6 +82,12 @@ float NeonNearness(float viewDepth)
 float NeonViewDepth(float nearness)
 {
     return 8.0f * exp2(13.0f * (1.0f - nearness));
+}
+
+// How much a nearness changes over so many game units at this depth.
+float NeonNearnessOf(float units, float viewDepth)
+{
+    return units / (13.0f * 0.6931472f * viewDepth);
 }
 
 // Whether a nearer part of this draw lies over one at this depth, by what NeonTubeMask.ps.hlsl stored there. The number
