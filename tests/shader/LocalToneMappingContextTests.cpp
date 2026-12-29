@@ -8,14 +8,18 @@
 #include "reference/LocalToneMappingBrackets.hpp"
 #include "reference/LocalToneMappingReference.hpp"
 
+#include <DirectXPackedVector.h>
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
+#include <optional>
 #include <span>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace fo4hdr::tests::gpu {
@@ -251,15 +255,27 @@ HRESULT STDMETHODCALLTYPE RefuseTexture2D(
     return E_OUTOFMEMORY;
 }
 
+// SDR mode with the stage on, for as long as it lives.
+struct SdrMode
+{
+    explicit SdrMode(Device& device)
+    {
+        SetSdrModeActive(true);
+        g_activeSettings = VanillaSdrSettings();
+        g_activeSettings.localToneMapping = DrawStageSettings();
+        FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
+    }
+    ~SdrMode() { SetSdrModeActive(false); }
+    SdrMode(const SdrMode&) = delete;
+    SdrMode& operator=(const SdrMode&) = delete;
+};
+
 // In SDR mode the tone map's substitution draw runs the stage as the HDR draw does, and
 // returns every borrowed slot.
 void VerifyLocalToneMappingSdrDraw(Device& device)
 {
     LocalToneMappingDrawFixture fixture(device);
-    SetSdrModeActive(true);
-    g_activeSettings = VanillaSdrSettings();
-    g_activeSettings.localToneMapping = DrawStageSettings();
-    FO4HDR_WARP_CHECK(BuildSdrReplacementShaders(device.device.Get()));
+    const SdrMode mode(device);
     fixture.Commit();
     fixture.BindToneMap();
     fixture.BindSentinels();
@@ -267,7 +283,6 @@ void VerifyLocalToneMappingSdrDraw(Device& device)
     FO4HDR_WARP_CHECK(StatusIs(kActive));
     CheckDrawCoefficients(fixture, DrawGains(FullReach(DrawBase()), true));
     fixture.CheckSentinels();
-    SetSdrModeActive(false);
 }
 
 // Under dynamic resolution the tone map draws a region from the screen's top-left corner, here
@@ -575,29 +590,44 @@ void VerifyHalationWaitsAtRegion(Device& device)
     g_outdoorSettings = {};
 }
 
-// Halation's images refused, Local Tone Mapping keeps its own, and the switch tries again.
-void VerifyHalationCreationFailure(Device& device)
+// Halation's images refused, Local Tone Mapping keeps its own, also where Halation wants another guide block, and
+// the switch tries again, even where the images were refused for switching it off as well.
+void VerifyHalationCreationFailure(Device& device, UINT rows)
 {
+    const Extent scene{64, rows};
     const LocalToneMappingResources saved{g_localToneMapping};
     auto* gpu = device.device.Get();
     HdrSettings settings;
     settings.localToneMapping.enabled = true;
     ResetLocalToneMappingResources();
-    CommitLocalToneMappingAtEndPresent(gpu, settings, {64, 48}, 1);
+    CommitLocalToneMappingAtEndPresent(gpu, settings, scene, 1);
     settings.halation = true;
     {
         const FailingDeviceCreation failure(gpu, kDeviceCreateTexture2D, reinterpret_cast<void*>(&RefuseTexture2D));
-        CommitLocalToneMappingAtEndPresent(gpu, settings, {64, 48}, 2);
+        const auto before = g_refusedTextures.load();
+        CommitLocalToneMappingAtEndPresent(gpu, settings, scene, 2);
         const auto refused = g_refusedTextures.load();
+        FO4HDR_WARP_CHECK(refused > before);
         FO4HDR_WARP_CHECK(!g_localToneMapping.halation.light.srv && !g_localToneMapping.halation.guide);
-        FO4HDR_WARP_CHECK(LocalToneMappingResourcesMatch(gpu, {64, 48}));
-        CommitLocalToneMappingAtEndPresent(gpu, settings, {64, 48}, 3);
+        FO4HDR_WARP_CHECK(LocalToneMappingResourcesMatch(gpu, scene) && StatusIs(kLocalToneMappingWaitingStatus.text));
+        CommitLocalToneMappingAtEndPresent(gpu, settings, scene, 3);
         FO4HDR_WARP_CHECK(g_refusedTextures.load() == refused);
+        FO4HDR_WARP_CHECK(LocalToneMappingResourcesMatch(gpu, scene) && StatusIs(kLocalToneMappingWaitingStatus.text));
     }
     settings.halation = false;
-    CommitLocalToneMappingAtEndPresent(gpu, settings, {64, 48}, 4);
+    CommitLocalToneMappingAtEndPresent(gpu, settings, scene, 4);
     settings.halation = true;
-    CommitLocalToneMappingAtEndPresent(gpu, settings, {64, 48}, 5);
+    CommitLocalToneMappingAtEndPresent(gpu, settings, scene, 5);
+    FO4HDR_WARP_CHECK(g_localToneMapping.halation.light.srv != nullptr);
+    FO4HDR_WARP_CHECK(g_localToneMapping.block == LocalToneMappingBlock(rows));
+    g_localToneMapping.halation = {.wanted = true};
+    settings.halation = false;
+    {
+        const FailingDeviceCreation failure(gpu, kDeviceCreateTexture2D, reinterpret_cast<void*>(&RefuseTexture2D));
+        CommitLocalToneMappingAtEndPresent(gpu, settings, scene, 6);
+    }
+    settings.halation = true;
+    CommitLocalToneMappingAtEndPresent(gpu, settings, scene, 7);
     FO4HDR_WARP_CHECK(g_localToneMapping.halation.light.srv != nullptr);
     g_localToneMapping = saved;
 }
@@ -633,44 +663,48 @@ void VerifyLocalToneMappingCreationFailure(Device& device)
     g_localToneMapping = saved;
 }
 
-// A 1440-row scene of the game's in FP16, with its average of every 4 by 4 pixels. The scene's shape is
+// A scene of the game's in FP16, with its average of every 4 by 4 pixels. The scene's shape is
 // MakeHookedPicture's, so some blocks hold the Pip-Boy's screen, whole or in part.
 struct AveragedFrame
 {
-    static constexpr Extent kScene{64U, 1440U};
-    static constexpr Extent kBlocks{16U, 360U};
     using Halves = std::array<std::uint16_t, 4>;
 
     LocalToneMappingDrawFixture& fixture;
-    HalationPicture picture{MakeHookedPicture(kScene, GameExposure(1.0F))};
+    Extent size;
+    DXGI_FORMAT format;
+    Extent averages{size[0] / kSceneAverageBlock, size[1] / kSceneAverageBlock};
+    HalationPicture picture{MakeHookedPicture(size, GameExposure(1.0F))};
     std::vector<Halves> pixels;
-    std::vector<Halves> means{std::size_t{kBlocks[0]} * kBlocks[1]};
+    std::vector<Halves> means{std::size_t{averages[0]} * averages[1]};
     ComPtr<ID3D11PixelShader> averageShader, brightShader;
     Texture scene, tag, target, average, bloom;
 
-    explicit AveragedFrame(LocalToneMappingDrawFixture& value) : fixture(value)
+    explicit AveragedFrame(LocalToneMappingDrawFixture& value, Extent extent = {64U, 1440U},
+        DXGI_FORMAT averageFormat = DXGI_FORMAT_R16G16B16A16_FLOAT) :
+        fixture(value), size(extent), format(averageFormat)
     {
         auto& gpu = *fixture.device.device.Get();
         for (const auto& color : picture.pixels)
             pixels.push_back({FloatToBinary16(color.red), FloatToBinary16(color.green), FloatToBinary16(color.blue),
                 FloatToBinary16(1.0F)});
         Average();
-        const D3D11_SUBRESOURCE_DATA pixelData{pixels.data(), kScene[0] * sizeof(Halves), 0};
-        const D3D11_SUBRESOURCE_DATA tagData{picture.tags.data(), kScene[0] * sizeof(std::uint32_t), 0};
-        scene = CreateSizedTexture(gpu, {kScene[0], kScene[1], DXGI_FORMAT_R16G16B16A16_FLOAT,
+        const D3D11_SUBRESOURCE_DATA pixelData{pixels.data(), size[0] * sizeof(Halves), 0};
+        const D3D11_SUBRESOURCE_DATA tagData{picture.tags.data(), size[0] * sizeof(std::uint32_t), 0};
+        scene = CreateSizedTexture(gpu, {size[0], size[1], DXGI_FORMAT_R16G16B16A16_FLOAT,
             D3D11_BIND_SHADER_RESOURCE, &pixelData});
         tag = CreateSizedTexture(gpu,
-            {kScene[0], kScene[1], DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_BIND_SHADER_RESOURCE, &tagData});
-        target = CreateSizedTexture(gpu, {kScene[0], kScene[1], DXGI_FORMAT_R16G16B16A16_FLOAT,
+            {size[0], size[1], DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_BIND_SHADER_RESOURCE, &tagData});
+        target = CreateSizedTexture(gpu, {size[0], size[1], DXGI_FORMAT_R16G16B16A16_FLOAT,
             D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE});
-        average = Image(kBlocks, DXGI_FORMAT_R16G16B16A16_FLOAT);
-        bloom = Image(kBlocks, DXGI_FORMAT_R16G16B16A16_FLOAT);
+        average = Image(averages, format);
+        bloom = Image(averages, DXGI_FORMAT_R16G16B16A16_FLOAT);
         averageShader = GameShader(RenoDxShaderPass::sceneDownsample);
         brightShader = GameShader(RenoDxShaderPass::bloomBright);
-        g_presentation.width = kScene[0];
-        g_presentation.height = kScene[1];
+        g_presentation.width = size[0];
+        g_presentation.height = size[1];
         Commit();
-        FO4HDR_WARP_CHECK(g_localToneMapping.block == kSceneAverageBlock && g_localToneMapping.prepareAverage);
+        FO4HDR_WARP_CHECK(g_localToneMapping.block % kSceneAverageBlock == 0U && g_localToneMapping.prepareAverage);
+        picture.block = g_localToneMapping.block;
     }
 
     // As the game's shader does it: a mean of four samples between four pixels each, of which one that is no number
@@ -682,12 +716,12 @@ struct AveragedFrame
             std::array<float, 3> sum{};
             for (std::size_t sample = 0; sample < 4U; ++sample)
             {
-                const std::size_t row = 4U * (block / kBlocks[0]) + 2U * (sample / 2U);
-                const std::size_t first = row * kScene[0] + 4U * (block % kBlocks[0]) + 2U * (sample % 2U);
+                const std::size_t row = 4U * (block / averages[0]) + 2U * (sample / 2U);
+                const std::size_t first = row * size[0] + 4U * (block % averages[0]) + 2U * (sample % 2U);
                 for (std::size_t channel = 0; channel < sum.size(); ++channel)
                 {
                     float light{};
-                    for (const std::size_t pixel : {first, first + 1U, first + kScene[0], first + kScene[0] + 1U})
+                    for (const std::size_t pixel : {first, first + 1U, first + size[0], first + size[0] + 1U})
                         light += Binary16ToFloat(pixels[pixel][channel]) / 16.0F;
                     sum[channel] += std::isfinite(light) ? light : 0.0F;
                 }
@@ -697,16 +731,39 @@ struct AveragedFrame
         }
     }
 
-    void Upload(const Texture& image, const std::vector<Halves>& texels, Extent size) const
+    template <class Texel>
+    void Upload(const Texture& image, const std::vector<Texel>& texels, Extent extent) const
     {
         fixture.device.context->UpdateSubresource(
-            image.texture.Get(), 0, nullptr, texels.data(), size[0] * static_cast<UINT>(sizeof(Halves)), 0);
+            image.texture.Get(), 0, nullptr, texels.data(), extent[0] * static_cast<UINT>(sizeof(Texel)), 0);
     }
 
-    [[nodiscard]] Texture Image(Extent size, DXGI_FORMAT format) const
+    void SetAverage(const std::vector<Halves>& texels) const
+    {
+        if (format != DXGI_FORMAT_R11G11B10_FLOAT) return Upload(average, texels, averages);
+        std::vector<DirectX::PackedVector::XMFLOAT3PK> packed;
+        for (const auto& texel : texels)
+            packed.emplace_back(Binary16ToFloat(texel[0]), Binary16ToFloat(texel[1]), Binary16ToFloat(texel[2]));
+        Upload(average, packed, averages);
+    }
+
+    [[nodiscard]] Texture Image(Extent extent, DXGI_FORMAT of) const
     {
         return CreateSizedTexture(*fixture.device.device.Get(),
-            {size[0], size[1], format, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE});
+            {extent[0], extent[1], of, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE});
+    }
+
+    // The average with ten times white in the texels of these blocks, which tells whether a block was read from it.
+    [[nodiscard]] std::vector<Halves> Marked(std::initializer_list<std::size_t> blocks) const
+    {
+        auto marked = means;
+        const std::size_t texels = picture.block / kSceneAverageBlock;
+        const std::size_t wide = picture.Blocks()[0];
+        for (const auto block : blocks)
+            for (std::size_t part = 0; part < texels * texels; ++part)
+                marked[(block / wide * texels + part / texels) * averages[0] + block % wide * texels + part % texels] =
+                    {0x4900, 0x4900, 0x4900, 0x3C00};
+        return marked;
     }
 
     [[nodiscard]] ComPtr<ID3D11PixelShader> GameShader(RenoDxShaderPass pass) const
@@ -716,9 +773,9 @@ struct AveragedFrame
         return shader;
     }
 
-    static void Commit()
+    void Commit() const
     {
-        CommitLocalToneMappingAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings, kScene, g_frame);
+        CommitLocalToneMappingAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings, size, g_frame);
         FO4HDR_WARP_CHECK(!g_localToneMapping.average.image);
     }
 
@@ -739,10 +796,17 @@ struct AveragedFrame
     {
         DrawPass(averageShader.Get(), averaged, image);
         DrawPass(brightShader.Get(), bloomInput, bloom);
-        return ToneMapGuide(kScene[1]);
+        return ToneMapGuide();
     }
 
-    [[nodiscard]] std::vector<float> ToneMapGuide(UINT rows)
+    // The same in the frame after this one.
+    [[nodiscard]] std::vector<float> NextGuide()
+    {
+        NextFrame();
+        return Guide(scene, average, average);
+    }
+
+    [[nodiscard]] std::vector<float> ToneMapGuide()
     {
         auto& context = *fixture.device.context.Get();
         fixture.BindToneMap();
@@ -750,14 +814,16 @@ struct AveragedFrame
         context.PSSetShaderResources(3, 1, tag.srv.GetAddressOf());
         context.OMSetRenderTargets(1, target.rtv.GetAddressOf(), nullptr);
         const D3D11_VIEWPORT viewport{
-            0.0F, 0.0F, static_cast<float>(kScene[0]), static_cast<float>(rows), 0.0F, 1.0F};
+            0.0F, 0.0F, static_cast<float>(size[0]), static_cast<float>(size[1]), 0.0F, 1.0F};
         context.RSSetViewports(1, &viewport);
         context.CSSetShaderResources(4, 1, bloom.srv.GetAddressOf());
         context.Draw(3, 0);
+        // Otherwise the guide would be an earlier frame's.
+        FO4HDR_WARP_CHECK(g_localToneMapping.ranFrame == g_frame);
         ComPtr<ID3D11ShaderResourceView> kept;
         context.CSGetShaderResources(4, 1, &kept);
         FO4HDR_WARP_CHECK(kept.Get() == bloom.srv.Get());
-        return ReadTexels<float>(context, g_localToneMapping.base.texture.Get(), kBlocks);
+        return ReadTexels<float>(context, g_localToneMapping.base.texture.Get(), picture.Blocks());
     }
 
     void NextFrame() const
@@ -767,33 +833,45 @@ struct AveragedFrame
     }
 };
 
-// The guide from the game's average is the guide from the scene's pixels. Where a pixel is the Pip-Boy's, the pixels
-// themselves count. It takes the average only of this scene, in this frame, whole and in FP16.
-void VerifyGuideFromAverage(Device& device)
+// Whether a guide is the one of the pixels in every block but one, up to a share of it.
+[[nodiscard]] bool GuideWithin(
+    const std::vector<float>& guide, const std::vector<float>& pixels, std::size_t without, double share)
+{
+    for (std::size_t block = 0; block < pixels.size(); ++block)
+        if (block != without && !(std::abs(double{guide[block]} / pixels[block] - 1.0) < share)) return false;
+    return guide.size() == pixels.size();
+}
+
+// The guide from the game's average is the guide from the scene's pixels, at every size that takes it: a block is one
+// of its texels, or four from 1920 rows, of which the last may be missing. Where a pixel is the Pip-Boy's, the pixels
+// themselves count. In SDR mode, whose average has 11 bits a channel, the guide is within one of their steps.
+void VerifyGuideFromAverage(Device& device, Extent size, bool sdr = false)
 {
     LocalToneMappingDrawFixture fixture(device);
-    AveragedFrame frame(fixture);
-    const auto pixels = frame.ToneMapGuide(AveragedFrame::kScene[1]);
+    std::optional<SdrMode> mode;
+    if (sdr) mode.emplace(device);
+    AveragedFrame frame(fixture, size, sdr ? DXGI_FORMAT_R11G11B10_FLOAT : DXGI_FORMAT_R16G16B16A16_FLOAT);
+    const auto pixels = frame.ToneMapGuide();
 
     // Two blocks whose average tells whether it was read: a plain one, and one with a pixel of the screen.
-    constexpr std::size_t kPlain{30U * 16U + 3U};
+    const std::size_t plain = frame.picture.BlockOf(120U * std::size_t{frame.size[0]} + 12U);
     const auto screen = static_cast<std::size_t>(std::ranges::find(frame.picture.tags, kPipBoyTag) -
         frame.picture.tags.begin());
     const std::size_t onScreen = frame.picture.BlockOf(screen);
-    auto marked = frame.means;
-    marked[kPlain] = {0x4900, 0x4900, 0x4900, 0x3C00};
-    marked[onScreen] = marked[kPlain];
-    frame.Upload(frame.average, marked, AveragedFrame::kBlocks);
+    frame.SetAverage(frame.Marked({plain, onScreen}));
 
-    frame.NextFrame();
-    const auto averaged = frame.Guide(frame.scene, frame.average, frame.average);
-    Worst error{"guide from the game's average (relative)", 6.0e-4};
-    for (std::size_t block = 0; block < pixels.size(); ++block)
-        if (block != kPlain) error.Add(averaged[block] / pixels[block], 1.0);
-    FO4HDR_WARP_CHECK(error.Within());
-    FO4HDR_WARP_CHECK(averaged[kPlain] > 5.0F * pixels[kPlain]);
+    const auto averaged = frame.NextGuide();
+    FO4HDR_WARP_CHECK(GuideWithin(averaged, pixels, plain, sdr ? 1.0 / 64.0 : 6.0e-4));
+    FO4HDR_WARP_CHECK(averaged[plain] > 5.0F * pixels[plain]);
     FO4HDR_WARP_CHECK(averaged[onScreen] == pixels[onScreen]);
+}
 
+// The guide takes the average only of this scene, in this frame and whole.
+void VerifyAverageRefused(Device& device)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    AveragedFrame frame(fixture);
+    const auto pixels = frame.ToneMapGuide();
     const auto fromPixels = [&](const std::vector<float>& guide) { return guide == pixels; };
     // Of another picture, read by the bloom from another image, or left from the frame before.
     frame.NextFrame();
@@ -804,14 +882,146 @@ void VerifyGuideFromAverage(Device& device)
     frame.DrawPass(frame.averageShader.Get(), frame.scene, frame.average);
     frame.DrawPass(frame.brightShader.Get(), frame.average, frame.bloom);
     fixture.NextFrame();
-    FO4HDR_WARP_CHECK(fromPixels(frame.ToneMapGuide(AveragedFrame::kScene[1])));
-    // Another size, and the game's own format.
-    frame.NextFrame();
-    const auto half = frame.Image({32U, 720U}, DXGI_FORMAT_R16G16B16A16_FLOAT);
-    FO4HDR_WARP_CHECK(fromPixels(frame.Guide(frame.scene, half, half)));
-    frame.NextFrame();
-    const auto packed = frame.Image(AveragedFrame::kBlocks, DXGI_FORMAT_R11G11B10_FLOAT);
-    FO4HDR_WARP_CHECK(fromPixels(frame.Guide(frame.scene, packed, packed)));
+    FO4HDR_WARP_CHECK(fromPixels(frame.ToneMapGuide()));
+    // Another size, and another format.
+    for (const auto& [extent, format] : {std::pair{Extent{32U, 720U}, DXGI_FORMAT_R16G16B16A16_FLOAT},
+             std::pair{frame.averages, DXGI_FORMAT_R8G8B8A8_UNORM}})
+    {
+        frame.NextFrame();
+        const auto image = frame.Image(extent, format);
+        FO4HDR_WARP_CHECK(fromPixels(frame.Guide(frame.scene, image, image)));
+    }
+}
+
+// The Pip-Boy's screens of one frame: every pixel's tag, and which guide blocks hold a part of one.
+struct TaggedScreens
+{
+    const HalationPicture& picture;
+    std::vector<std::uint32_t> tags = std::vector<std::uint32_t>(picture.tags.size(), kPlainTag);
+    std::vector<bool> blocks = std::vector<bool>(std::size_t{picture.Blocks()[0]} * picture.Blocks()[1]);
+
+    // Four by three, turned by an angle round its centre, as far as it is in the picture.
+    void Add(std::array<double, 2> centre, double halfWidth, double angle)
+    {
+        const auto reach = static_cast<int>(1.3 * halfWidth) + 1;
+        const std::array first{std::max(static_cast<int>(centre[0]) - reach, 0),
+            std::max(static_cast<int>(centre[1]) - reach, 0)};
+        const std::array end{std::min(static_cast<int>(centre[0]) + reach, static_cast<int>(picture.size[0]) - 1),
+            std::min(static_cast<int>(centre[1]) + reach, static_cast<int>(picture.size[1]) - 1)};
+        for (int y = first[1]; y <= end[1]; ++y)
+            for (int x = first[0]; x <= end[0]; ++x)
+            {
+                const double right = x - centre[0];
+                const double down = y - centre[1];
+                const double across = std::abs(right * std::cos(angle) + down * std::sin(angle));
+                const double along = std::abs(down * std::cos(angle) - right * std::sin(angle));
+                if (across > halfWidth || along > 0.75 * halfWidth) continue;
+                const auto pixel = static_cast<std::size_t>(y) * picture.size[0] + static_cast<std::size_t>(x);
+                tags[pixel] = kPipBoyTag;
+                blocks[picture.BlockOf(pixel)] = true;
+            }
+    }
+};
+
+// Eight tilted screens, each somewhere else in its thread group, with a large one now and then, and a level one at each
+// corner of the picture.
+[[nodiscard]] TaggedScreens ScreensOf(const HalationPicture& picture, int turn)
+{
+    const auto [width, height] = picture.size;
+    const double block = picture.block;
+    TaggedScreens screens{picture};
+    for (int screen = 0; screen < 8; ++screen)
+    {
+        const bool large = turn % 6 == 5 && screen == 0;
+        const std::array centre{width * (screen % 2 == 0 ? 0.25 : 0.7) + 8.0 * block * std::fmod(0.618 * turn + 0.37 * screen, 1.0),
+            height * (0.4 + 0.15 * (screen / 2)) + 8.0 * block * std::fmod(0.41 * turn + 0.23 * screen, 1.0)};
+        screens.Add(centre, block * (large ? 12.0 : 2.0 + 0.5 * ((turn + screen) % 6)), 0.7 * turn + 0.9 * screen);
+    }
+    for (const double x : {0.0, width - 1.0})
+        for (const double y : {0.0, height - 1.0}) screens.Add({x, y}, block * (0.5 + 0.125 * turn), 0.0);
+    return screens;
+}
+
+// The guide from the average leaves the Pip-Boy's screen out in the very frame it is drawn in, wherever it is, however it
+// is turned and down to four by three blocks. Most blocks still come from the average.
+void VerifyScreenLeftOut(Device& device, Extent size)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    AveragedFrame frame(fixture, size);
+    // Ten times white in all of the average, so that a block read from it stands out.
+    frame.SetAverage(std::vector(frame.means.size(), AveragedFrame::Halves{0x4900, 0x4900, 0x4900, 0x3C00}));
+    for (int turn = 0; turn < 24; ++turn)
+    {
+        const auto screens = ScreensOf(frame.picture, turn);
+        frame.Upload(frame.tag, screens.tags, size);
+        const auto guide = frame.NextGuide();
+        std::size_t taken{};
+        for (std::size_t block = 0; block < guide.size(); ++block)
+            taken += screens.blocks[block] && guide[block] > 1.0F ? 1U : 0U;
+        const auto averaged = static_cast<std::size_t>(std::ranges::count_if(guide, [](float base) { return base > 5.0F; }));
+        FO4HDR_WARP_CHECK(taken == 0U && averaged * 2U > guide.size());
+    }
+}
+
+// Where a change of the guide block is refused, the stage draws on with the images it has, whichever way Halation was
+// switched.
+void VerifyStageOutlivesRefusal(Device& device)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    AveragedFrame frame(fixture, {64U, 1080U});
+    frame.SetAverage(frame.means);
+    const auto outlives = [&](bool halation) {
+        const auto before = frame.NextGuide();
+        SetHalation(halation);
+        {
+            const FailingDeviceCreation failure(device.device.Get(), kDeviceCreateTexture2D,
+                reinterpret_cast<void*>(&RefuseTexture2D));
+            frame.Commit();
+        }
+        return g_localToneMapping.block == frame.picture.block && frame.NextGuide() == before && StatusIs(kActive);
+    };
+    FO4HDR_WARP_CHECK(outlives(true));
+    SetHalation(false);
+    frame.Commit();
+    SetHalation(true);
+    frame.Commit();
+    frame.picture.block = 3U;
+    FO4HDR_WARP_CHECK(outlives(false));
+    SetHalation(false);
+}
+
+// A guide block is a whole number of the average's texels only where the average can be used. Halation reads the
+// pixels, by day or at night, and so do a region short of the scene and a scene whose sides four does not divide. They
+// keep the block nearest 360 rows.
+void VerifyAveragedBlocks(Device& device)
+{
+    const LocalToneMappingResources saved{g_localToneMapping};
+    auto* gpu = device.device.Get();
+    HdrSettings settings;
+    settings.localToneMapping.enabled = true;
+    // Whether a scene whose tone map draws this many rows gets this block, and the guide from the average with it.
+    const auto takes = [&](Extent scene, UINT drawn, UINT block, bool averaged) {
+        g_localToneMapping.requested = {scene[0], drawn};
+        CommitLocalToneMappingAtEndPresent(gpu, settings, scene, 1);
+        return g_localToneMapping.region[1] == drawn && g_localToneMapping.block == block &&
+            (g_localToneMapping.prepareAverage != nullptr) == averaged;
+    };
+    ResetLocalToneMappingResources();
+    FO4HDR_WARP_CHECK(takes({64, 720}, 720, 2, false));
+    FO4HDR_WARP_CHECK(takes({64, 1080}, 1080, 4, true));
+    FO4HDR_WARP_CHECK(takes({66, 1080}, 1080, 3, false));
+    FO4HDR_WARP_CHECK(takes({64, 1050}, 1050, 3, false));
+    FO4HDR_WARP_CHECK(takes({64, 2160}, 2160, 8, true));
+    FO4HDR_WARP_CHECK(takes({64, 2160}, 1080, 3, false));
+    g_outdoorSettings[1].halation = true;
+    FO4HDR_WARP_CHECK(takes({64, 2160}, 2160, 6, false));
+    g_outdoorSettings = {};
+    FO4HDR_WARP_CHECK(takes({64, 1080}, 1080, 4, true));
+    settings.halation = true;
+    FO4HDR_WARP_CHECK(takes({64, 1080}, 1080, 3, false));
+    settings.halation = false;
+    FO4HDR_WARP_CHECK(takes({64, 1080}, 1080, 4, true));
+    g_localToneMapping = saved;
 }
 
 // The game's mist leaves a pixel here and there that is no number. The average then misses the light of four, so the
@@ -828,20 +1038,19 @@ void VerifyBrokenPixelInAverage(Device& device)
     constexpr std::uint16_t kNoNumber{0x7E00};
     for (const auto& at : kBroken)
         std::ranges::fill_n(
-            frame.pixels[std::size_t{at[1]} * AveragedFrame::kScene[0] + at[0]].begin(), 3, kNoNumber);
+            frame.pixels[std::size_t{at[1]} * frame.size[0] + at[0]].begin(), 3, kNoNumber);
     frame.Average();
-    frame.Upload(frame.scene, frame.pixels, AveragedFrame::kScene);
-    frame.Upload(frame.average, frame.means, AveragedFrame::kBlocks);
+    frame.Upload(frame.scene, frame.pixels, frame.size);
+    frame.SetAverage(frame.means);
     const auto fit = [&] {
         return ReadTexels<std::array<float, 2>>(
-            context, g_localToneMapping.coefficients.texture.Get(), AveragedFrame::kBlocks);
+            context, g_localToneMapping.coefficients.texture.Get(), frame.averages);
     };
-    const auto pixels = frame.ToneMapGuide(AveragedFrame::kScene[1]);
+    const auto pixels = frame.ToneMapGuide();
     const auto plain = fit();
     RestartLocalToneMappingReach();
     g_localToneMapping.measured = false;
-    frame.NextFrame();
-    const auto averaged = frame.Guide(frame.scene, frame.average, frame.average);
+    const auto averaged = frame.NextGuide();
     const auto fromAverage = fit();
     Worst guide{"guide of a block with a broken pixel (stops)", 0.42};
     Worst gain{"local gain round a broken pixel (EV)", 0.045};
@@ -868,7 +1077,13 @@ void VerifyLocalToneMappingContext(Device& device)
     VerifyLocalToneMappingSdrDraw(native);
     VerifyLocalToneMappingReducedRegion(native);
     VerifyLocalToneMappingDrawGameKey(native);
-    VerifyGuideFromAverage(native);
+    for (const Extent size : {Extent{64U, 1080U}, Extent{64U, 1440U}, Extent{64U, 2160U}, Extent{68U, 2164U}})
+        VerifyGuideFromAverage(native, size);
+    for (const UINT rows : {1440U, 2160U}) VerifyGuideFromAverage(native, {64U, rows}, true);
+    VerifyAverageRefused(native);
+    for (const Extent size : {Extent{256U, 1080U}, Extent{512U, 2160U}}) VerifyScreenLeftOut(native, size);
+    VerifyStageOutlivesRefusal(native);
+    VerifyAveragedBlocks(native);
     VerifyBrokenPixelInAverage(native);
     VerifyLocalToneMappingCreationFailure(native);
     VerifyHalationDraw(native);
@@ -878,7 +1093,7 @@ void VerifyLocalToneMappingContext(Device& device)
     VerifyHalationFrame(native, {689U, 719U});
     VerifyHalationSdrRegion(native);
     VerifyHalationWaitsAtRegion(native);
-    VerifyHalationCreationFailure(native);
+    for (const UINT rows : {48U, 1080U}) VerifyHalationCreationFailure(native, rows);
 }
 
 }  // namespace fo4hdr::tests::gpu

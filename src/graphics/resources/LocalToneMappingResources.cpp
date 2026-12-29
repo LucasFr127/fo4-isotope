@@ -100,9 +100,11 @@ constexpr LocalShader kShaders[]{
         return CreateShader(device, shader.bytecode, resources.*shader.destination);
     };
     const LocalShader prepare{kPrepareShaders[resources.block - 1U], &LocalToneMappingResources::prepare};
-    // Without it the guide reads the scene's pixels.
+    // Without them the guide reads the scene's pixels.
     if (resources.block == kSceneAverageBlock)
         (void)create({generated::kLocalToneMappingPrepareAverageCs, &LocalToneMappingResources::prepareAverage});
+    if (resources.block == 2U * kSceneAverageBlock)
+        (void)create({generated::kLocalToneMappingPrepareAverageBlock8Cs, &LocalToneMappingResources::prepareAverage});
     return create(prepare) && std::ranges::all_of(kShaders, create) &&
         CreateDynamicConstants(device, sizeof(LocalToneMappingConstants), resources.constants) &&
         CreateLinearClampSampler(device, resources.sampler);
@@ -139,13 +141,14 @@ void Name(ID3D11DeviceChild* object, const char (&name)[Size]) noexcept
     (void)object->SetPrivateData(WKPDID_D3DDebugObjectName, static_cast<UINT>(Size - 1), name);
 }
 
-[[nodiscard]] bool Create(ID3D11Device* device, LocalToneMappingExtent scene, LocalToneMappingExtent region) noexcept
+[[nodiscard]] bool Create(ID3D11Device* device, LocalToneMappingExtent scene, LocalToneMappingExtent region,
+    std::uint32_t block) noexcept
 {
     LocalToneMappingResources candidate;
     candidate.device = device;
     candidate.scene = scene;
     candidate.region = region;
-    candidate.block = LocalToneMappingBlock(region[1]);
+    candidate.block = block;
     if (!CreateImages(candidate) || !CreatePipeline(candidate)) return false;
     Name(candidate.base.texture.Get(), "FO4Isotope Local Tone Mapping base");
     Name(candidate.coefficients.texture.Get(), "FO4Isotope Local Tone Mapping coefficients");
@@ -169,32 +172,61 @@ void Name(ID3D11DeviceChild* object, const char (&name)[Size]) noexcept
     return AllOf(fits) ? requested : scene;
 }
 
-[[nodiscard]] bool Refused(LocalToneMappingExtent scene, LocalToneMappingExtent region) noexcept
+// The game's average is of the whole scene and holds only whole blocks of it, and Halation needs the pixels themselves.
+[[nodiscard]] std::uint32_t WantedBlock(
+    const HdrSettings& active, LocalToneMappingExtent scene, LocalToneMappingExtent region) noexcept
 {
-    return scene == g_localToneMapping.failed && region == g_localToneMapping.failedRegion;
+    const std::array averaged{region == scene, scene[0] % kSceneAverageBlock == 0U,
+        scene[1] % kSceneAverageBlock == 0U, !OnByDayOrNight(active, HalationActive)};
+    return AllOf(averaged) ? LocalToneMappingAveragedBlock(region[1]) : LocalToneMappingBlock(region[1]);
 }
 
-[[nodiscard]] bool Sized(ID3D11Device* device, LocalToneMappingExtent scene, LocalToneMappingExtent region) noexcept
+[[nodiscard]] bool Refused(
+    LocalToneMappingExtent scene, LocalToneMappingExtent region, std::uint32_t block) noexcept
+{
+    const auto& resources = g_localToneMapping;
+    return scene == resources.failed && region == resources.failedRegion && block == resources.failedBlock;
+}
+
+// Whether the images at hand can run at this size, whatever their guide block.
+[[nodiscard]] bool Fits(
+    ID3D11Device* device, LocalToneMappingExtent scene, LocalToneMappingExtent region) noexcept
 {
     return LocalToneMappingResourcesMatch(device, scene) && g_localToneMapping.region == region;
 }
 
-// Makes the stage's images at this size. A refusal is remembered and shown.
-[[nodiscard]] bool Resize(ID3D11Device* device, LocalToneMappingExtent scene, LocalToneMappingExtent region) noexcept
+// Makes the stage's images at this size. A refusal is remembered. Where only the guide block was to change,
+// the images at hand keep running; otherwise the refusal is shown.
+[[nodiscard]] bool Resize(ID3D11Device* device, LocalToneMappingExtent scene, LocalToneMappingExtent region,
+    std::uint32_t block) noexcept
 {
-    const bool created = Create(device, scene, region);
-    if (!created) ResetLocalToneMappingResources();
+    const bool created = Create(device, scene, region, block);
+    if (!created && !Fits(device, scene, region))
+    {
+        ResetLocalToneMappingResources();
+        g_localToneMappingStatus = kLocalToneMappingFailedStatus;
+    }
     // The request outlives the images it sized, so the next commit does not fall back to the
     // whole scene and trade the images back and forth every frame.
     g_localToneMapping.requested = region;
     if (created) return true;
     g_localToneMapping.failed = scene;
     g_localToneMapping.failedRegion = region;
-    g_localToneMappingStatus = kLocalToneMappingFailedStatus;
+    g_localToneMapping.failedBlock = block;
     return false;
 }
 
-// Halation's part comes and goes by itself, so that its switch does not restart the fusion.
+// Whether the images of this size and guide block stand, made now unless they have been refused before.
+[[nodiscard]] bool Prepared(ID3D11Device* device, LocalToneMappingExtent scene, LocalToneMappingExtent region,
+    std::uint32_t block) noexcept
+{
+    if (Refused(scene, region, block)) return false;
+    const bool standing = Fits(device, scene, region) && g_localToneMapping.block == block;
+    return standing || Resize(device, scene, region, block);
+}
+
+// Halation's part comes and goes by itself, so that its switch does not restart the fusion where both take the
+// same guide block.
 void CommitHalation(const HdrSettings& active) noexcept
 {
     auto& halation = g_localToneMapping.halation;
@@ -241,11 +273,13 @@ void CommitLocalToneMappingAtEndPresent(
         return;
     }
     const auto region = WantedRegion(scene);
-    const bool refused = Refused(scene, region);
+    const auto block = WantedBlock(active, scene, region);
+    const bool failed = Refused(scene, region, block) && !Fits(device, scene, region);
     if (resources.statusFrame != frame)
-        g_localToneMappingStatus = refused ? kLocalToneMappingFailedStatus : kLocalToneMappingWaitingStatus;
-    if (refused) return;
-    if (Sized(device, scene, region) || Resize(device, scene, region)) CommitHalation(active);
+        g_localToneMappingStatus = failed ? kLocalToneMappingFailedStatus : kLocalToneMappingWaitingStatus;
+    if (Prepared(device, scene, region, block)) resources.failed = {};
+    // Where the wanted guide block was refused, Halation runs in the one that stands.
+    if (Fits(device, scene, region)) CommitHalation(active);
     // While Halation keeps the images, a fusion switched off still starts again from the full reach.
     if (!LocalToneMappingActive(active.localToneMapping)) resources.measured = resources.reachFollows = false;
 }

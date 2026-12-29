@@ -13,8 +13,8 @@
 #include "LocalToneMappingStatistics.hlsli"
 
 // The side of a guide block in pixels. The build compiles one program per side, and the
-// renderer picks the side that gives the base about 360 rows, so the stage covers the same
-// share of the picture at every render size.
+// renderer picks the side by the size of the scene, so the stage covers about the same share
+// of the picture at every one.
 #ifndef FO4HDR_LOCAL_TONE_MAPPING_BLOCK
 #define FO4HDR_LOCAL_TONE_MAPPING_BLOCK 4
 #endif
@@ -26,7 +26,8 @@ static const uint kBlockPixels = FO4HDR_LOCAL_TONE_MAPPING_BLOCK * FO4HDR_LOCAL_
 #define FO4HDR_HALATION 0
 #endif
 
-// The build for a scene whose average of every 4 by 4 pixels the game has just made for its bloom.
+// The build for a scene whose average of every 4 by 4 pixels the game has just made for its bloom. Its
+// blocks are one texel of that average, or two by two.
 #ifndef FO4HDR_SCENE_AVERAGE
 #define FO4HDR_SCENE_AVERAGE 0
 #endif
@@ -41,7 +42,7 @@ Texture2D<float> Fo4HdrBrackets : register(t3);
 Texture2D<float4> Fo4HdrSceneAverage : register(t4);
 #endif
 // Clamps, as the single tag reads do; read from a block side of 4 up.
-SamplerState Fo4HdrTagSampler : register(s0);
+SamplerState Fo4HdrLinearClamp : register(s0);
 RWTexture2D<float> Fo4HdrBaseLuminance : register(u0);
 RWTexture2D<float4> Fo4HdrExposures : register(u1);
 RWTexture2D<float4> Fo4HdrWeights : register(u2);
@@ -85,7 +86,7 @@ void BlockTags(uint2 first, uint2 size, uint2 tagSize, out float tags[kBlockPixe
             {
                 // At the corner four pixels share, in row order.
                 const float4 four = Fo4HdrSceneTag.GatherAlpha(
-                    Fo4HdrTagSampler, (float2(first + uint2(x, y)) + 1.0f) / float2(size)).wzxy;
+                    Fo4HdrLinearClamp, (float2(first + uint2(x, y)) + 1.0f) / float2(size)).wzxy;
                 [unroll]
                 for (uint part = 0u; part < 4u; ++part)
                 {
@@ -174,6 +175,49 @@ float PixelsBase(uint2 texel, uint2 first, float tags[kBlockPixels])
     return base;
 }
 
+#if FO4HDR_SCENE_AVERAGE
+// The guide of a block from the game's average, which counts a pixel that is no number as no light, with the three it
+// samples beside it.
+float AverageBase(uint2 texel)
+{
+#if FO4HDR_LOCAL_TONE_MAPPING_BLOCK == 4
+    const float3 mean = Fo4HdrSceneAverage.Load(int3(texel, 0)).rgb;
+#else
+    uint width, height;
+    Fo4HdrSceneAverage.GetDimensions(width, height);
+    // At the corner that the block's four texels share.
+    const float3 mean = Fo4HdrSceneAverage.SampleLevel(
+        Fo4HdrLinearClamp, (float2(texel) * 2.0f + 1.0f) / float2(width, height), 0.0f).rgb;
+#endif
+    return max(Fo4HdrLocalToneMappingLuminance(mean), 0.0f) * GameExposure();
+}
+
+groupshared uint gFo4HdrTagSeen;
+
+// Whether a part of the Pip-Boy's screen may be in the group. The screen is seldom in view, and reading every pixel's tag
+// took most of this build's time, so each thread first looks at one place. The places reach past the group on each side,
+// and inside the picture a screen of four by three blocks shows in every group it touches, however it is turned. They lie
+// in pairs, at blocks of 4 within one square of 8 by 8 pixels: a Radeon 780M pays for each such square, not for each read.
+bool GroupSeesTag(uint2 group, uint2 local, uint index)
+{
+    uint width, height, tagWidth, tagHeight;
+    Fo4HdrScene.GetDimensions(width, height);
+    Fo4HdrSceneTag.GetDimensions(tagWidth, tagHeight);
+    const uint2 tagSize = uint2(tagWidth, tagHeight);
+    if (index == 0u)
+        gFo4HdrTagSeen = 0u;
+    GroupMemoryBarrierWithGroupSync();
+    const int2 place = (int2(group * 2u + local / 2u) - 1) * 4 * FO4HDR_LOCAL_TONE_MAPPING_BLOCK +
+        int2(local % 2u) * (2 * FO4HDR_LOCAL_TONE_MAPPING_BLOCK - 1);
+    const uint2 pixel = uint2(max(place, 0));
+    const float tag = Fo4HdrSceneTag.Load(int3(min(pixel * tagSize / uint2(width, height), tagSize - 1u), 0)).w;
+    if (Fo4HdrLocalToneMappingTagged(tag))
+        InterlockedOr(gFo4HdrTagSeen, 1u);
+    GroupMemoryBarrierWithGroupSync();
+    return gFo4HdrTagSeen != 0u;
+}
+#endif
+
 // The guide of the block of pixels at a base texel.
 float BlockBase(uint2 texel)
 {
@@ -183,23 +227,7 @@ float BlockBase(uint2 texel)
     const uint2 first = texel * FO4HDR_LOCAL_TONE_MAPPING_BLOCK;
     float tags[kBlockPixels];
     BlockTags(first, uint2(width, height), uint2(tagWidth, tagHeight), tags);
-#if FO4HDR_SCENE_AVERAGE
-    // It holds every pixel alike, so a block with a tagged one still takes its pixels. The game counts a pixel that is no
-    // number as no light, with the three it samples beside it.
-    bool tagged = false;
-    [unroll]
-    for (uint index = 0u; index < kBlockPixels; ++index)
-        tagged = tagged || Fo4HdrLocalToneMappingTagged(tags[index]);
-    float base;
-    [branch]
-    if (tagged)
-        base = PixelsBase(texel, first, tags);
-    else
-        base = max(Fo4HdrLocalToneMappingLuminance(Fo4HdrSceneAverage.Load(int3(texel, 0)).rgb), 0.0f) * GameExposure();
-    return base;
-#else
     return PixelsBase(texel, first, tags);
-#endif
 }
 
 [numthreads(8, 8, 1)]
@@ -215,10 +243,20 @@ void main(uint3 id : SV_DispatchThreadID, uint3 local : SV_GroupThreadID, uint i
 #endif
     const float midGrey = Fo4HdrLocalToneMappingMidGrey(Fo4HdrLocalToneMappingMeasured(Fo4HdrMeasuredExposure));
     float base = 0.0f;
+#if FO4HDR_SCENE_AVERAGE
+    const bool screen = GroupSeesTag(id.xy / 8u, local.xy, index);
+#endif
     [branch]
     if (id.x < baseWidth && id.y < baseHeight)
     {
-        base = BlockBase(id.xy);
+#if FO4HDR_SCENE_AVERAGE
+        // The average holds the Pip-Boy's screen like anything else.
+        [branch]
+        if (!screen)
+            base = AverageBase(id.xy);
+        else
+#endif
+            base = BlockBase(id.xy);
         const float3 lumas = Fo4HdrLocalToneMappingExposures(
             base * Fo4HdrLocalToneMappingAnchoredExposure(midGrey), Fo4HdrLocalToneMappingReach(Fo4HdrBrackets, id.xy));
         Fo4HdrBaseLuminance[id.xy] = base;

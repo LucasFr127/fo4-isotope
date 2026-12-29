@@ -256,7 +256,7 @@ struct LocalToneMappingDrawFixture : SharedPresentationContextFixture
         device.context->PSSetShaderResources(kSceneLightSlot, kToneMapStageSlots, slots.data());
         device.context->PSSetShaderResources(kTiledLightSlot, kTiledLightSlots, slots.data());
         device.context->PSSetSamplers(kLocalToneMappingSamplerSlot, 1, &sampler);
-        // Every compute input the passes bind: t0 to t3.
+        // Every compute input the passes bind but t4, which only the guide from the game's average reads.
         const std::array<ID3D11ShaderResourceView*, 4> views{view, view, view, view};
         device.context->CSSetShaderResources(0, static_cast<UINT>(views.size()), views.data());
         device.context->CSSetSamplers(0, 1, &sampler);

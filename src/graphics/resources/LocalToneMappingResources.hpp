@@ -113,7 +113,7 @@ struct LocalToneMappingResources
     // The region the tone map last drew, which Present sizes the images to; until a draw
     // asks, the whole scene.
     LocalToneMappingExtent requested{};
-    // The side of a guide block in pixels, from LocalToneMappingBlock of the region's height.
+    // The side of a guide block in pixels, from LocalToneMappingBlock or LocalToneMappingAveragedBlock.
     std::uint32_t block{};
     // The mean luminance of the exposed scene per guide block.
     LocalToneMappingImage base;
@@ -137,7 +137,7 @@ struct LocalToneMappingResources
     Microsoft::WRL::ComPtr<ID3D11Buffer> constants;
     Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> prepare;
-    // The guide pass from the game's average, which only fits blocks of 4 pixels. Null for any other.
+    // The guide pass from the game's average, for blocks of 4 and 8 pixels. Null for any other.
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> prepareAverage;
     SceneAverage average;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> downsample;
@@ -160,10 +160,11 @@ struct LocalToneMappingResources
     std::uint64_t ranGeneration{};
     // The frame the status line was last set in; Present shows waiting after one without.
     std::uint64_t statusFrame{};
-    // A failed creation waits for a reset or another size; without images no draw asks for
-    // another region.
+    // A failed creation waits for a reset, another size or another guide block; without images no
+    // draw asks for another region.
     LocalToneMappingExtent failed{};
     LocalToneMappingExtent failedRegion{};
+    std::uint32_t failedBlock{};
     HalationResources halation;
 };
 
@@ -213,13 +214,13 @@ struct LocalToneMappingBlendDepth
     return {levels, static_cast<float>(2.0 + 2.0 * contrast - levels), static_cast<float>(contrast)};
 }
 
-// The base's rows at every render size, and the largest guide block the build compiles.
+// The rows a base of the scene's pixels aims for, and the largest guide block the build compiles.
 inline constexpr std::uint32_t kLocalToneMappingBaseRows = 360;
 inline constexpr std::uint32_t kLocalToneMappingMaximumBlock = 8;
 
 // The side of a guide block in pixels for a scene of this height: the whole number that
-// brings the base nearest 360 rows, so the stage covers the same share of the picture at
-// every render size.
+// brings the base nearest 360 rows, so the stage covers about the same share of the picture
+// at every render size.
 [[nodiscard]] constexpr std::uint32_t LocalToneMappingBlock(std::uint32_t sceneHeight) noexcept
 {
     return std::clamp((sceneHeight + kLocalToneMappingBaseRows / 2U) / kLocalToneMappingBaseRows, 1U,
@@ -228,6 +229,17 @@ inline constexpr std::uint32_t kLocalToneMappingMaximumBlock = 8;
 
 // The side of the pixel blocks that the game averages.
 inline constexpr std::uint32_t kSceneAverageBlock = 4;
+
+// The same side where the game's average can stand in for the scene's pixels. Blocks of one or two of its
+// texels cost next to nothing, so they are taken while they leave the base 240 rows and not many over 360.
+[[nodiscard]] constexpr std::uint32_t LocalToneMappingAveragedBlock(std::uint32_t sceneHeight) noexcept
+{
+    constexpr std::uint32_t kFewestRows = 240;
+    const auto nearest = LocalToneMappingBlock(sceneHeight);
+    if (sceneHeight >= 2U * kSceneAverageBlock * kFewestRows) return 2U * kSceneAverageBlock;
+    const bool oneTexel = nearest < kSceneAverageBlock && sceneHeight >= kSceneAverageBlock * kFewestRows;
+    return oneTexel ? kSceneAverageBlock : nearest;
+}
 
 // The region histogram's bins, the side of a tile in base texels, and the brackets' rows under
 // those of the tiles. Mirror LocalToneMappingStatistics.hlsli.
@@ -239,7 +251,8 @@ inline constexpr std::uint32_t kLocalToneMappingFrameRows = 4;
 // At the end of Present: creates everything at the presentation's size and the region a
 // tone map requested inside it, or the whole presentation, while the settings turn the stage
 // or Halation on, and releases it all once they do not; a frame without an eligible tone map
-// shows the status as waiting, or as unavailable while creation stays refused.
+// shows the status as waiting, or as unavailable while creation stays refused and no images
+// from before serve.
 void CommitLocalToneMappingAtEndPresent(
     ID3D11Device*, const HdrSettings& active, LocalToneMappingExtent scene, std::uint64_t frame) noexcept;
 void SetLocalToneMappingStatus(const StatusMessage& status, std::uint64_t frame) noexcept;

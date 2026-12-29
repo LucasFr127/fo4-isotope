@@ -275,18 +275,19 @@ void DispatchPyramid(ID3D11DeviceContext* context, const LocalToneMappingResourc
     return resource;
 }
 
-// The game's average of this very scene in this frame, if it holds one texel for each guide block, or null.
-// Fewer than 16 bits a channel would show in the guide as steps.
+// The game's average of this very scene in this frame, or null. The game's own 11-bit format is fine enough: it moves
+// the gain by less than a hundredth of a stop in 99% of the pixels.
 [[nodiscard]] ID3D11ShaderResourceView* BlockAverages(const GameInputs& inputs) noexcept
 {
     const auto& resources = g_localToneMapping;
     const auto& average = resources.average;
     D3D11_TEXTURE2D_DESC image{};
     if (!resources.prepareAverage || !ViewTexture(average.view.Get(), image)) return nullptr;
+    constexpr std::array formats{DXGI_FORMAT_R16G16B16A16_FLOAT, DXGI_FORMAT_R11G11B10_FLOAT};
     const std::array fits{average.frame == g_frame,
         average.generation == g_evidence.resourceGeneration.load(std::memory_order_acquire),
         SameResourceObjects(average.scene.Get(), ResourceOf(inputs.scene.Get()).Get()),
-        inputs.region == resources.scene, image.Format == DXGI_FORMAT_R16G16B16A16_FLOAT,
+        inputs.region == resources.scene, std::ranges::find(formats, image.Format) != formats.end(),
         image.Width * kSceneAverageBlock == resources.scene[0],
         image.Height * kSceneAverageBlock == resources.scene[1]};
     return AllOf(fits) ? average.view.Get() : nullptr;

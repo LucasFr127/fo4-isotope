@@ -561,6 +561,12 @@ void VerifyLocalToneMappingPasses(Device& device)
 static_assert(fo4hdr::LocalToneMappingBlock(720) == 2 && fo4hdr::LocalToneMappingBlock(1080) == 3);
 static_assert(fo4hdr::LocalToneMappingBlock(1440) == 4 && fo4hdr::LocalToneMappingBlock(2160) == 6);
 static_assert(fo4hdr::LocalToneMappingBlock(1) == 1 && fo4hdr::LocalToneMappingBlock(4320) == 8);
+// From the game's average, whole texels of it: one from 960 rows and two by two from 1920. Where a texel
+// would leave the base too few rows or too many, the block nearest 360 rows stays.
+static_assert(fo4hdr::LocalToneMappingAveragedBlock(720) == 2 && fo4hdr::LocalToneMappingAveragedBlock(959) == 3);
+static_assert(fo4hdr::LocalToneMappingAveragedBlock(960) == 4 && fo4hdr::LocalToneMappingAveragedBlock(1440) == 4);
+static_assert(fo4hdr::LocalToneMappingAveragedBlock(1619) == 4 && fo4hdr::LocalToneMappingAveragedBlock(1800) == 5);
+static_assert(fo4hdr::LocalToneMappingAveragedBlock(1919) == 5 && fo4hdr::LocalToneMappingAveragedBlock(2160) == 8);
 
 void VerifyLocalToneMappingBlocks(Device& device)
 {
