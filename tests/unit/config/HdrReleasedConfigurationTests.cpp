@@ -34,7 +34,7 @@ using RepairCounts = decltype(ConfigurationRepairs{}.counts);
 // the first seven SDR tone mappers' own, and both Algorithm keys, now under
 // [GlobalToneMapping] and [SdrGlobalToneMapping].
 constexpr std::uint32_t kRenamedIn132{4 + 46 + 4 + 7 + 2};
-// 1.3.x wrote AgX's Contrast, Bloom Strength, both Fallback Grade keys and both Response
+// 1.3.0 to 1.3.3 wrote AgX's Contrast, Bloom Strength, both Fallback Grade keys and both Response
 // Amounts in HDR, and SDR's Vanilla, ACES 2.0 Look Intensity, AgX Middle Gray and Contrast, GT7
 // Shoulder Start, both Fallback Grade keys and both Response Amounts; their defaults have
 // changed since.

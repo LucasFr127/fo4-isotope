@@ -242,7 +242,7 @@ void ObserveCompletedDraw(ID3D11DeviceContext* context, DrawObservation& record,
     // Reference-pass validation must begin at the same render-thread lifecycle
     // boundary as shader substitution. Startup, video, loading, and menu draws
     // still use the original shaders/resources and cannot reject the later
-    // gameplay generation merely because their TAA output is not promoted.
+    // gameplay generation merely because their TAA output does not qualify.
     const CompletedDrawObservation observation{context, record, productionOperatorApplied, write};
     if (!observation.IsReferenceObservationReady()) return;
     if (record.currentPass == RenoDxShaderPass::lut)

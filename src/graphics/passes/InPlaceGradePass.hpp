@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 // The LUT pass on the scene's own texture. When an odd number of the game's effects ran, the game copies the finished
-// scene into a second texture, from which the LUT pass writes it right back. FO4Isotope holds that copy back and grades
-// the scene where it lies, or reads it there where the pass writes another image.
+// scene into a second texture, from which the LUT pass writes it right back. While the scene is FP16, FO4Isotope holds
+// that copy back and grades the scene where it lies, or reads it there where the pass writes another image.
 
 #pragma once
 

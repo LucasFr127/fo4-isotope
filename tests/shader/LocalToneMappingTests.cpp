@@ -1247,7 +1247,7 @@ namespace {
 constexpr UINT kBenchmarkWidth = 2560;
 constexpr UINT kBenchmarkHeight = 1440;
 
-// The synthetic scene stretched to the benchmark's size, in FP16 like the game's.
+// The synthetic scene stretched to the benchmark's size, in FP16 as with High Precision.
 [[nodiscard]] Texture CreateBenchmarkScene(ID3D11Device& device)
 {
     std::vector<Half4> pixels(static_cast<std::size_t>(kBenchmarkWidth) * kBenchmarkHeight);
