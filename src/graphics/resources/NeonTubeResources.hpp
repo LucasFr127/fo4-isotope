@@ -71,6 +71,8 @@ struct NeonTubeResources
     NeonImage spans;
     // How deep each pixel lies in its draw's shape, as NeonTubeDepth.ps.hlsl packs it.
     NeonImage depth;
+    // The same for one pixel of every four, half as wide and high, from which wide tubes take their depths.
+    NeonImage quarter;
     // The last draw's number, 1 to 255. All images are cleared before they start again.
     std::uint32_t draw{};
     // For Neon Surface Light: the last frame that had neon near enough, with its resource generation, because frames
@@ -92,6 +94,10 @@ struct NeonTubeResources
     std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 2> maskPrograms;
     // Without a texture as below, then with one, which needs no vertex colors, then for solids.
     std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, kSolidDepthProgram + 1> depthPrograms;
+    // For wide tubes: the quarter without a texture, with one or with vertex colors, and for solids, then the depths
+    // from it in the order above.
+    std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 3> quarterPrograms;
+    std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, kSolidDepthProgram + 1> wideDepthPrograms;
     // In the order of RuntimeProfile::neonTubeShaderHashes.
     std::array<Microsoft::WRL::ComPtr<ID3D11PixelShader>, 4> programs;
 

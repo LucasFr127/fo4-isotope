@@ -70,6 +70,11 @@ constexpr std::array<std::span<const std::byte>, 2> kMaskShaders{
     generated::kNeonTubeMask, generated::kNeonTubeMaskTextured};
 constexpr std::array<std::span<const std::byte>, kSolidDepthProgram + 1> kDepthShaders{generated::kNeonTubeDepth,
     generated::kNeonTubeDepthVertexColor, generated::kNeonTubeDepthTextured, generated::kNeonTubeDepthSolid};
+constexpr std::array<std::span<const std::byte>, 3> kQuarterShaders{
+    generated::kNeonTubeQuarter, generated::kNeonTubeQuarterAnyColor, generated::kNeonTubeQuarterSolid};
+constexpr std::array<std::span<const std::byte>, kSolidDepthProgram + 1> kWideDepthShaders{
+    generated::kNeonTubeWideDepth, generated::kNeonTubeWideDepthVertexColor, generated::kNeonTubeWideDepthTextured,
+    generated::kNeonTubeWideDepthSolid};
 constexpr std::array<std::span<const std::byte>, 4> kTubeShaders{generated::kNeonTube,
     generated::kNeonTubeVertexColor, generated::kNeonTubeTextured, generated::kNeonTubeTexturedVertexColor};
 
@@ -83,13 +88,20 @@ template <std::size_t Count>
     return true;
 }
 
+[[nodiscard]] bool CreateAllPrograms(ID3D11Device* device, NeonTubeResources& resources) noexcept
+{
+    return CreatePrograms(device, kMaskShaders, resources.maskPrograms) &&
+        CreatePrograms(device, kDepthShaders, resources.depthPrograms) &&
+        CreatePrograms(device, kQuarterShaders, resources.quarterPrograms) &&
+        CreatePrograms(device, kWideDepthShaders, resources.wideDepthPrograms) &&
+        CreatePrograms(device, kTubeShaders, resources.programs);
+}
+
 [[nodiscard]] NeonTubeResources CreatePipeline(ID3D11Device* device) noexcept
 {
     NeonTubeResources resources{.device = device};
     resources.ready = CreateDepthTest(device, resources) && CreateMarking(device, resources) &&
-        CreateBothSides(device, resources) && CreatePrograms(device, kMaskShaders, resources.maskPrograms) &&
-        CreatePrograms(device, kDepthShaders, resources.depthPrograms) &&
-        CreatePrograms(device, kTubeShaders, resources.programs) &&
+        CreateBothSides(device, resources) && CreateAllPrograms(device, resources) &&
         CreateDynamicConstants(device, sizeof(NeonTubeConstants), resources.constants);
     return resources;
 }
@@ -98,11 +110,13 @@ void CreateImages(ID3D11Device* device, ImageExtent size) noexcept
 {
     auto& tubes = g_neonTubes;
     const bool made = CreateImage(device, size, DXGI_FORMAT_R32G32_FLOAT, tubes.spans) &&
-        CreateImage(device, size, DXGI_FORMAT_R32_UINT, tubes.depth);
+        CreateImage(device, size, DXGI_FORMAT_R32_UINT, tubes.depth) &&
+        CreateImage(device, {(size[0] + 1U) / 2U, (size[1] + 1U) / 2U}, DXGI_FORMAT_R32_UINT, tubes.quarter);
     if (!made)
     {
         tubes.spans = {};
         tubes.depth = {};
+        tubes.quarter = {};
         tubes.refused = size;
     }
     tubes.size = made ? size : ImageExtent{};

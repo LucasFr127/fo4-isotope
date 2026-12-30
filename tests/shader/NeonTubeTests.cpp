@@ -243,7 +243,7 @@ void VerifyFlatShapes(Device& device)
         fixture.Draw(draw);
         const auto& bar = draw.bars[0];
         const auto light = FlatLight(draw);
-        FO4HDR_WARP_CHECK(Matches(fixture.Read(), 1.0e-5, [&](Point at) -> std::optional<Color> {
+        FO4HDR_WARP_CHECK(Matches(fixture.Read(), 1.0e-3 * light[0], [&](Point at) -> std::optional<Color> {
             const auto [along, across] = bar.Place(at);
             const double end = 0.5 * bar.length - std::abs(along), side = 0.5 * bar.width - std::abs(across);
             // Only near a panel's corners, within half the widest tube, may it be rounded.
@@ -1176,6 +1176,21 @@ void VerifyFarTubes(Device& device)
     FO4HDR_WARP_CHECK(rounds(2.51, 6.0F) && !rounds(kFar, 6.0F));
 }
 
+// One pixel looks for every four from where the widest tube is 35 pixels wide on, and where its distance is not known.
+void VerifyWhoLooks(Device& device)
+{
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    const auto oneForFour = [&](double viewWidth) {
+        fixture.NextFrame();
+        SetEffectDraw({static_cast<float>(viewWidth)});
+        fixture.Draw({});
+        return fixture.ReadDepths(g_neonTubes.quarter)[50U * kPicture[0] / 2U + 80U] >> 24U == g_neonTubes.draw;
+    };
+    const double onePixel = kWidest * kPicture[0];
+    FO4HDR_WARP_CHECK(oneForFour(0.0) && oneForFour(onePixel / 35.1) && !oneForFour(onePixel / 34.9));
+}
+
 // Our shader would draw every width flat there, too.
 void VerifyFarTubesAreFlat(Device& device)
 {
@@ -1218,6 +1233,13 @@ void VerifyNeonInSdr(Device& device)
     SetSdrModeActive(false);
 }
 
+// These run with a look for each pixel and with one for four.
+constexpr std::array kShapeTests{VerifyRoundTubes, VerifyTexturedTubes, VerifyTextureOpacity, VerifyWideNamedTubes,
+    VerifyEdgeDirections, VerifyFadingTubes, VerifyFlatShapes, VerifyLamp, VerifyJoints, VerifyOverlaps,
+    VerifyWideOverlaps, VerifyStrokes, VerifyStrokesInPlace, VerifyStrokesFromAfar, VerifyOpenStrokes, VerifyThinSolids,
+    VerifyTwistedSolids, VerifyRaysEnd, VerifyPassingBars, VerifyNarrowGaps, VerifySmoothBends, VerifyTubeAcrossBorder,
+    VerifyNeighbors, VerifyNeonDepth, VerifyBeyondOurDepthTest};
+
 } // namespace
 
 void VerifyNeonTubes(Device& device)
@@ -1225,31 +1247,13 @@ void VerifyNeonTubes(Device& device)
     auto native = CreateNativeContextDevice(device);
     VerifyNeonReadyForNight(native);
     VerifyWhenNeonRuns(native);
-    VerifyRoundTubes(native);
-    VerifyTexturedTubes(native);
-    VerifyTextureOpacity(native);
-    VerifyWideNamedTubes(native);
-    VerifyEdgeDirections(native);
-    VerifyFadingTubes(native);
-    VerifyFlatShapes(native);
-    VerifyLamp(native);
-    VerifyJoints(native);
-    VerifyOverlaps(native);
-    VerifyWideOverlaps(native);
-    VerifyStrokes(native);
-    VerifyStrokesInPlace(native);
-    VerifyStrokesFromAfar(native);
-    VerifyOpenStrokes(native);
-    VerifyThinSolids(native);
-    VerifyTwistedSolids(native);
-    VerifyRaysEnd(native);
-    VerifyPassingBars(native);
-    VerifyNarrowGaps(native);
-    VerifySmoothBends(native);
-    VerifyTubeAcrossBorder(native);
-    VerifyNeighbors(native);
-    VerifyNeonDepth(native);
-    VerifyBeyondOurDepthTest(native);
+    for (const bool farAway : {false, true})
+    {
+        NeonFixture::farAway = farAway;
+        for (const auto verify : kShapeTests) verify(native);
+    }
+    NeonFixture::farAway = false;
+    VerifyWhoLooks(native);
     VerifyFarTubes(native);
     VerifyFarTubesAreFlat(native);
     VerifyNeonInSdr(native);

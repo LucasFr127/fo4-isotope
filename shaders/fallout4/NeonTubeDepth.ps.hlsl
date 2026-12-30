@@ -4,9 +4,12 @@
 // another, so the strokes of a sign are shapes of their own from any angle, even where one covers part of the next. The
 // four pixels that a graphics card draws together share what they find, because next to the narrow end of a gap the few
 // rays of one can all miss it.
+// For wide tubes one pixel of each square of four does that alone, into an image of half the width and height
+// (FO4HDR_QUARTER), and every pixel then works its edge out from the nearest four of these looks (FO4HDR_FROM_QUARTER).
 
 #include "NeonTubeConstants.hlsli"
 
+Texture2D<uint> NeonQuarter : register(t8);
 Texture2D<float2> NeonSpans : register(t9);
 
 // Whether solids are told apart, which takes the far sides that only signs have in the image. Everything else ends at its
@@ -34,11 +37,15 @@ static const float kBlur = 2.5f * kNeonNearnessStep;
 static const float kBeside = 0.02f;
 // Farther away than any edge that is looked for.
 static const float kNowhere = -1.0e5f;
+// Stored by a look for a square that found no edge.
+static const uint kNoEdge = 16383u;
 
 struct Search
 {
     float2 here;
     float2 span;
+    // How far its rays are turned from those of its neighbors, as a share of a full turn.
+    float turned;
     float stride;
     // The solid goes on at least this far to every side.
     float from;
@@ -203,14 +210,11 @@ Stretch NearestEnd(Search search, float reach, bool isCareful)
     best.ends = reach;
     best.last = search.span;
     best.turn = 0.0f;
-    // Each of the four pixels has directions of its own.
-    const uint2 corner = uint2(search.here) & 1u;
-    const float turned = float(corner.x + 2u * corner.y) / (4.0f * kRays);
     [loop]
     for (uint ray = 0u; ray < kRays; ++ray)
     {
         // Far apart one after another, so that a near edge soon keeps the other rays short.
-        best = NearerOn(search, (ray * 3u % kRays) / float(kRays) + turned, best, isCareful);
+        best = NearerOn(search, (ray * 3u % kRays) / float(kRays) + search.turned, best, isCareful);
     }
     // The edge's nearest point lies between rays.
     [loop]
@@ -238,6 +242,86 @@ Stretch NearestEnd(Search search, float reach, bool isCareful)
         }
     }
     return best;
+}
+
+// The place of the nearest edge, or nowhere.
+float2 EdgeOf(Search search, float reach)
+{
+    // Looking closely at each edge would cost twice as much, and nearly always the nearest one is real.
+    Stretch found = NearestEnd(search, reach, false);
+    bool ends = found.ends.x < reach;
+    const bool isReal = Ends(search, found);
+    [branch]
+    if (kTellsSolids && ends && !isReal)
+    {
+        search.from = found.ends.x;
+        found = NearestEnd(search, reach, true);
+        ends = found.ends.x < reach;
+    }
+    return ends ? search.here + NeonWay(found.turn) * found.ends.x : kNowhere;
+}
+
+// The pixels of a square, of which the first that the draw covers looks for all four.
+int2 PixelOf(uint number)
+{
+    return int2(number + 1u >> 1u & 1u, number & 1u);
+}
+
+// The way to the edges right beside this pixel, or zero.
+float2 WayBeside(Search search)
+{
+    float2 way = 0.0f;
+    [unroll]
+    for (int index = 0; index < 4; ++index)
+    {
+        const float2 to = index < 2 ? float2(2 * index - 1, 0.0f) : float2(0.0f, 2 * index - 5);
+        const float2 next = search.here + to;
+        way += IsOneSolid(search, search.span, search.here, SpanAt(next), next) ? 0.0f : to;
+    }
+    return way;
+}
+
+// The place of the nearest edge by the looks for the four squares round this pixel, or nowhere.
+float2 EdgeBySquares(Search search)
+{
+    const int2 here = int2(search.here);
+    const int2 side = (here & 1) * 2 - 1;
+    // The way to each look's edge, then how far that is.
+    float3 edges[4];
+    float3 nearest = float3(0.0f, 0.0f, -kNowhere);
+    int index;
+    [unroll]
+    for (index = 0; index < 4; ++index)
+    {
+        const int2 square = (here >> 1) + side * int2(index & 1, index >> 1);
+        const uint texel = NeonQuarter.Load(int3(square, 0));
+        const float2 at = square * 2 + PixelOf(texel >> 14u & 3u) + 0.5f;
+        const float2 way = NeonWay((texel >> 16u & 255u) / 256.0f);
+        const float2 to = at + way * ((texel & kNoEdge) / 16.0f) - search.here;
+        // The edge goes on as a line, and this pixel is inside.
+        const float across = max(dot(to, way), 0.5f);
+        // Past the end of the edge nothing ends on that line. There the place that the look found counts, if it looked
+        // in the same solid.
+        const bool isThere = !GoesOn(search, search.span, SpanAt(search.here + way * (across + 0.75f)));
+        const bool isOne = GoesOn(search, search.span, SpanAt(at));
+        const float3 edge = isThere || length(to) < 0.5f ? float3(way, across) : float3(normalize(to), length(to));
+        const bool counts = texel >> 24u == NeonDraw && (texel & kNoEdge) != kNoEdge && (isThere || isOne);
+        edges[index] = counts ? edge : float3(way, -kNowhere);
+        nearest = edges[index].z < nearest.z ? edges[index] : nearest;
+    }
+    // The mean of those that see the same edge, because the staircase of its pixels puts each a little off.
+    float4 sum = 0.0f;
+    [unroll]
+    for (index = 0; index < 4; ++index)
+    {
+        const bool isSame = edges[index].z < nearest.z + 2.5f && dot(edges[index].xy, nearest.xy) > 0.8f;
+        sum += isSame ? float4(edges[index], 1.0f) : 0.0f;
+    }
+    // A square whose middle lies outside the shape has no look, so in a thin tube the nearest edge can be missing.
+    const float2 beside = WayBeside(search);
+    const bool isBeside = nearest.z > 1.0f && any(beside != 0.0f);
+    const float2 to = isBeside ? 0.5f * normalize(beside) : normalize(sum.xy) * sum.z / sum.w;
+    return isBeside || nearest.z < -0.5f * kNowhere ? search.here + to : kNowhere;
 }
 
 // The value in the other pixel of the row, and of the column, that belongs to the same four.
@@ -275,8 +359,63 @@ float2 MeanOfFour(float2 here, float2 way)
     return Joined(way, OtherInColumn(here, way));
 }
 
-// The draw's number in the top 8 bits, the edge's direction in the next 8 as a share of a full turn, and its
-// distance in the rest, in 64ths of a pixel.
+Search SearchFrom(float2 here, uint2 neighbor, float viewDepth)
+{
+    const float unit = PixelsPerUnit(viewDepth);
+    Search search;
+    search.here = here;
+    search.span = SpanAt(here);
+    search.turned = float((neighbor.x & 1u) + 2u * (neighbor.y & 1u)) / (4.0f * kRays);
+    search.stride = max(kStride * unit, 1.0f);
+    search.from = 0.0f;
+    // One and a half steps, because the two sides of a thin bar can be stored a step apart.
+    search.apart = max(NeonNearnessOf(kApart, viewDepth), 1.5f * kNeonNearnessStep);
+    search.isClose = kApart * unit >= 1.0f;
+    return search;
+}
+
+// Whether a color is a tube's. A texture shows its tubes itself.
+bool IsTube(float3 color)
+{
+#ifdef FO4HDR_TEXTURED
+    return true;
+#else
+    return IsColored(color) && Shine(BaseColor.rgb) > 0.0f;
+#endif
+}
+
+// As a share of a full turn, in 8 bits. It can be negative, which only a signed whole number keeps.
+uint Direction(float2 way)
+{
+    return uint(int(round(atan2(way.y, way.x) / 6.2831853f * 256.0f))) & 255u;
+}
+
+#ifdef FO4HDR_QUARTER
+
+// The draw's number in the top 8 bits, the edge's direction in the next 8, which pixel of the square looked in 2, and
+// the distance in the rest, in 16ths of a pixel.
+uint main(float4 position : SV_POSITION0) : SV_Target0
+{
+    const uint2 square = uint2(position.xy);
+    uint number = 0u;
+    [unroll]
+    for (uint next = 4u; next-- > 0u;)
+        number = SpanAt(2u * square + PixelOf(next) + 0.5f).x > 0.0f ? next : number;
+    const Search search = SearchFrom(2u * square + PixelOf(number) + 0.5f, square, position.w);
+    const bool tube = search.span.x > 0.0f && IsTube(BaseColor.rgb);
+    float2 place = kNowhere;
+    [branch]
+    if (tube) place = EdgeOf(search, NeonReach(position.w));
+    const bool found = place.x > 0.5f * kNowhere;
+    const float2 way = MeanOfFour(position.xy, found ? normalize(place - search.here) : 0.0f);
+    const uint away = min(uint(distance(search.here, place) * 16.0f + 0.5f), kNoEdge);
+    return tube ? NeonDraw << 24u | (found ? Direction(way) : 0u) << 16u | number << 14u | away : 0u;
+}
+
+#else
+
+// The draw's number in the top 8 bits, the edge's direction in the next 8, and its distance in the rest, in 64ths of a
+// pixel.
 uint main(float4 position : SV_POSITION0, float4 texcoord : TEXCOORD0
 #ifdef FO4HDR_VERTEX_COLOR
     , float4 vertexColor : COLOR0
@@ -284,54 +423,28 @@ uint main(float4 position : SV_POSITION0, float4 texcoord : TEXCOORD0
     ) : SV_Target0
 {
     const float reach = NeonReach(position.w);
-    const float unit = PixelsPerUnit(position.w);
-    Search search;
-    search.here = position.xy;
-    search.span = SpanAt(position.xy);
-    search.stride = max(kStride * unit, 1.0f);
-    search.from = 0.0f;
-    // One and a half steps, because the two sides of a thin bar can be stored a step apart.
-    search.apart = max(NeonNearnessOf(kApart, position.w), 1.5f * kNeonNearnessStep);
-    search.isClose = kApart * unit >= 1.0f;
+    const Search search = SearchFrom(position.xy, uint2(position.xy), position.w);
     // Not beside the tubes of a texture.
-    bool tube = search.span.x > 0.0f;
-    float depth = tube ? reach : 0.0f;
-#ifndef FO4HDR_TEXTURED
+    const bool isDrawn = search.span.x > 0.0f;
 #ifdef FO4HDR_VERTEX_COLOR
-    const float4 color = NeonColor(vertexColor);
+    const float3 color = NeonColor(vertexColor).rgb;
 #else
-    const float4 color = BaseColor;
+    const float3 color = BaseColor.rgb;
 #endif
     // A lamp's dim part keeps its true depth, which the bright part beside it reads.
-    tube = tube && IsColored(color.rgb) && Shine(BaseColor.rgb) > 0.0f;
-#endif
+    const bool tube = isDrawn && IsTube(color);
     float2 place = kNowhere;
     [branch]
-    if (tube)
-    {
-        // Looking closely at each edge would cost twice as much, and nearly always the nearest one is real.
-        Stretch found = NearestEnd(search, reach, false);
-        bool ends = found.ends.x < reach;
-        const bool isReal = Ends(search, found);
-        [branch]
-        if (kTellsSolids && ends && !isReal)
-        {
-            search.from = found.ends.x;
-            found = NearestEnd(search, reach, true);
-            ends = found.ends.x < reach;
-        }
-        if (ends) place = position.xy + NeonWay(found.turn) * found.ends.x;
-    }
+#ifdef FO4HDR_FROM_QUARTER
+    if (tube) place = EdgeBySquares(search);
+#else
+    if (tube) place = EdgeOf(search, reach);
     place = NearestOfFour(position.xy, place);
+#endif
     const bool found = tube && place.x > 0.5f * kNowhere;
     const float2 way = MeanOfFour(position.xy, found ? normalize(place - position.xy) : 0.0f);
-    float turn = 0.0f;
-    if (found)
-    {
-        depth = min(distance(position.xy, place), reach);
-        turn = atan2(way.y, way.x) / 6.2831853f;
-    }
-    // The turn can be negative, which only a signed whole number keeps.
-    const uint direction = uint(int(round(turn * 256.0f))) & 255u;
-    return NeonDraw << 24u | direction << 16u | min(uint(depth * 64.0f + 0.5f), 65535u);
+    const float depth = found ? min(distance(position.xy, place), reach) : isDrawn ? reach : 0.0f;
+    return NeonDraw << 24u | (found ? Direction(way) : 0u) << 16u | min(uint(depth * 64.0f + 0.5f), 65535u);
 }
+
+#endif

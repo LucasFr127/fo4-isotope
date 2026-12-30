@@ -161,6 +161,8 @@ inline constexpr std::array<double, 4> kPaint{0.7, 0.8, 0.9, 0.9};
 // The game's scene, depth and constants in a hooked context, and a stand-in for its neon shaders.
 struct NeonFixture : SharedPresentationContextFixture
 {
+    // Whether the game layer tells that the tubes are far away, so that each pixel looks for its edge itself.
+    static inline bool farAway{};
     NeonTubeResources savedTubes{g_neonTubes};
     // The size of the target that the tubes are drawn to, and of the picture in its corner, which dynamic resolution
     // makes smaller.
@@ -349,7 +351,10 @@ struct NeonFixture : SharedPresentationContextFixture
     void Draw(const NeonDraw& draw)
     {
         Bind(draw);
-        if (draw.named > 0.0) SetEffectDraw({.widestTube = static_cast<float>(draw.named)});
+        // Thirty pixels for the widest tube.
+        const double viewWidth = farAway ? std::max(draw.named, kWidest) * view[0] / 30.0 : 0.0;
+        if (draw.named > 0.0 || farAway)
+            SetEffectDraw({static_cast<float>(viewWidth), static_cast<float>(draw.named)});
         device.context->Draw(6U * static_cast<UINT>(draw.bars.size()), 0);
         CheckState(draw);
     }
@@ -363,13 +368,14 @@ struct NeonFixture : SharedPresentationContextFixture
         return Color{middle[0], middle[1], middle[2]} == kGreenStandIn;
     }
 
-    // What the depth program stored.
-    [[nodiscard]] std::vector<std::uint32_t> ReadDepths()
+    // What the depth program stored, or the one that looks for four pixels at once.
+    [[nodiscard]] std::vector<std::uint32_t> ReadDepths(const NeonImage& image = g_neonTubes.depth)
     {
+        const UINT part = &image == &g_neonTubes.quarter ? 2U : 1U;
         auto copy = CreateSizedTexture(*device.device.Get(),
-            {kPicture[0], kPicture[1], DXGI_FORMAT_R32_UINT, D3D11_BIND_RENDER_TARGET});
+            {kPicture[0] / part, kPicture[1] / part, DXGI_FORMAT_R32_UINT, D3D11_BIND_RENDER_TARGET});
         ComPtr<ID3D11Resource> depths;
-        g_neonTubes.depth.view->GetResource(&depths);
+        image.view->GetResource(&depths);
         CheckHresult(depths.As(&copy.texture), "Neon depths");
         return ReadTexturePixels<std::uint32_t>(device, copy);
     }
@@ -425,6 +431,11 @@ private:
         ComPtr<ID3D11RasterizerState> sides;
         context.RSGetState(&sides);
         FO4HDR_WARP_CHECK(sides.Get() == rasterizer.Get());
+        D3D11_VIEWPORT viewport{};
+        UINT count = 1;
+        context.RSGetViewports(&count, &viewport);
+        const std::array size{static_cast<float>(this->view[0]), static_cast<float>(this->view[1])};
+        FO4HDR_WARP_CHECK((std::array{viewport.Width, viewport.Height} == size));
     }
 };
 

@@ -26,7 +26,7 @@ namespace fo4hdr {
 namespace {
 using Microsoft::WRL::ComPtr;
 
-// Where the tube's program reads the depths, and that and the depth program the spans.
+// Where the tube's program reads the depths and the depth program the quarter, and where both read the spans.
 constexpr UINT kNeonDepthSlot{8};
 constexpr UINT kNeonSpanSlot{9};
 constexpr UINT kFrameConstantSlot{12};
@@ -36,6 +36,9 @@ constexpr std::uint32_t kLastDraw{255};
 constexpr float kWidestTube{2.6F};
 // The pixels up to which NeonTube.ps.hlsl leaves any tube flat.
 constexpr float kFlatPixels{2.5F};
+// The pixels of the widest tube from which on one pixel of every four looks for all. In a smaller sign the change of
+// the target for that takes longer than it saves.
+constexpr float kWidePixels{35.0F};
 // The pixels from which on the widest tube's light on surfaces counts in full. From half of that it counts nothing.
 constexpr float kLightPixels{1.5F};
 
@@ -62,6 +65,8 @@ struct NeonTubeMesh
 struct NeonUse
 {
     bool rounds{};
+    // Its tubes are wide in the picture, or may be.
+    bool wide{};
     // Lights each pixel only once.
     bool hidesOverlaps{};
     // How much of the light it casts on surfaces counts.
@@ -166,6 +171,7 @@ struct NeonWork
     const bool vertexColors = mesh.shader % kTexturedNeonShader == 1U;
     const float pixels = WidestPixels(mesh, pictureWidth);
     NeonUse use{.rounds = lighting.neonRoundnessPercent > 0.0 && pixels > kFlatPixels};
+    use.wide = use.rounds && pixels >= kWidePixels;
     use.hidesOverlaps = use.rounds && lighting.neonHidesOverlaps && !vertexColors;
     if (lighting.neonSurfaceLightPercent > 0.0)
         use.lightShare = std::clamp(2.0F * pixels / kLightPixels - 1.0F, 0.0F, 1.0F);
@@ -305,8 +311,21 @@ void DrawSpans(ID3D11DeviceContext* context, bool solid, const DrawInvocation& d
     context->RSSetState(front.Get());
 }
 
+// Repeats the draw at half the width and height.
+void DrawQuarter(ID3D11DeviceContext* context, const DrawInvocation& draw) noexcept
+{
+    std::array<D3D11_VIEWPORT, D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE> game{};
+    auto count = static_cast<UINT>(game.size());
+    context->RSGetViewports(&count, game.data());
+    auto half = game.front();
+    for (auto* value : {&half.TopLeftX, &half.TopLeftY, &half.Width, &half.Height}) *value *= 0.5F;
+    context->RSSetViewports(1, &half);
+    draw();
+    context->RSSetViewports(count, game.data());
+}
+
 // Repeats the draw into images of our own: its pixels with their spans, then, to round it, how deep each lies in the
-// shape of its solid.
+// shape of its solid. In wide tubes one pixel of every four looks for that, which takes about half the time.
 void DrawShape(ID3D11DeviceContext* context, const NeonWork& work, const DrawInvocation& draw) noexcept
 {
     const auto& tubes = g_neonTubes;
@@ -315,7 +334,7 @@ void DrawShape(ID3D11DeviceContext* context, const NeonWork& work, const DrawInv
     const bool textured = shader >= kTexturedNeonShader;
     constexpr std::array<FLOAT, 4> kNoTube{};
     if (tubes.draw == 1U)
-        for (const auto* image : {&tubes.spans, &tubes.depth})
+        for (const auto* image : {&tubes.spans, &tubes.depth, &tubes.quarter})
             context->ClearRenderTargetView(image->target.Get(), kNoTube.data());
     const ScopedOutputs outputs(context);
     context->OMSetBlendState(tubes.marking.Get(), nullptr, D3D11_DEFAULT_SAMPLE_MASK);
@@ -325,11 +344,21 @@ void DrawShape(ID3D11DeviceContext* context, const NeonWork& work, const DrawInv
     DrawSpans(context, work.solid, draw);
     if (!work.use.rounds) return;
     context->OMSetBlendState(nullptr, nullptr, D3D11_DEFAULT_SAMPLE_MASK);
-    // The spans can be read once they are no target any more.
-    outputs.Set({tubes.depth.target.GetAddressOf(), 1}, depth);
-    context->PSSetShaderResources(kNeonSpanSlot, 1, tubes.spans.view.GetAddressOf());
     const auto program = work.solid ? kSolidDepthProgram : std::min(shader, kTexturedNeonShader);
-    BindOriginalPixelShader(context, tubes.depthPrograms[program].Get());
+    // Each image can be read once it is no target any more.
+    if (work.use.wide)
+    {
+        outputs.Set({tubes.quarter.target.GetAddressOf(), 1}, nullptr);
+        context->PSSetShaderResources(kNeonSpanSlot, 1, tubes.spans.view.GetAddressOf());
+        const std::size_t first = work.solid ? 2U : std::min<std::size_t>(shader, 1U);
+        BindOriginalPixelShader(context, tubes.quarterPrograms[first].Get());
+        DrawQuarter(context, draw);
+    }
+    outputs.Set({tubes.depth.target.GetAddressOf(), 1}, depth);
+    const std::array views{tubes.quarter.view.Get(), tubes.spans.view.Get()};
+    context->PSSetShaderResources(kNeonDepthSlot, static_cast<UINT>(views.size()), views.data());
+    const auto& programs = work.use.wide ? tubes.wideDepthPrograms : tubes.depthPrograms;
+    BindOriginalPixelShader(context, programs[program].Get());
     draw();
 }
 
