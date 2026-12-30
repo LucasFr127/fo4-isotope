@@ -173,6 +173,8 @@ void ReadPresentationCountersSnapshot(GraphicsObservationSnapshot& snapshot) noe
     snapshot.presentationProxyCreateCount = g_evidence.presentationProxyCreateCount.load();
     snapshot.presentationRedirectCount = g_evidence.presentationRedirectCount.load();
     snapshot.presentCount = g_evidence.presentCount.load();
+    snapshot.failedPresentCount = g_evidence.failedPresentCount.load();
+    snapshot.bufferRenewalCount = g_evidence.bufferRenewalCount.load();
     snapshot.resizeCount = g_evidence.resizeCount.load();
     snapshot.hdrFrameCount = g_evidence.hdrFrameCount.load();
     snapshot.sdrFallbackFrameCount = g_evidence.sdrFallbackFrameCount.load();
@@ -220,6 +222,7 @@ void ReadResourceStateSnapshot(GraphicsObservationSnapshot& snapshot) noexcept
     snapshot.lastKnownShaderCrc32 = g_evidence.lastKnownShaderCrc32.load();
     snapshot.lastDeviceResult = g_evidence.lastDeviceResult.load();
     snapshot.lastPixelShaderResult = g_evidence.lastPixelShaderResult.load();
+    snapshot.lastPresentFailure = g_evidence.lastPresentFailure.load();
 }
 
 }  // namespace
@@ -625,7 +628,8 @@ namespace {
 {
     return std::format(
         " hdr_attempts={} fallbacks={} fallback_successes={} high_precision={} promoted={} "
-        "backbuffer_proxies={} backbuffer_redirects={} presents={} resizes={} hdr_frames={} sdr_frames={} generation={} "
+        "backbuffer_proxies={} backbuffer_redirects={} presents={} failed_presents={} present_hr={:#x} "
+        "buffer_renewals={} resizes={} hdr_frames={} sdr_frames={} generation={} "
         "color_domain_generation={} color_domain_mismatches={} color_domain={} game_reset_epoch={} "
         "heartbeat_ready_frames={} heartbeat_incomplete_frames={} heartbeat_invalid_frames={} "
         "unpaired_scene_producers={} "
@@ -640,6 +644,9 @@ namespace {
         graphics.presentationProxyCreateCount,
         graphics.presentationRedirectCount,
         graphics.presentCount,
+        graphics.failedPresentCount,
+        static_cast<std::uint32_t>(graphics.lastPresentFailure),
+        graphics.bufferRenewalCount,
         graphics.resizeCount,
         graphics.hdrFrameCount,
         graphics.sdrFallbackFrameCount,

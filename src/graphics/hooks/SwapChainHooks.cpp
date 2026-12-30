@@ -14,6 +14,7 @@
 
 #include <wrl/client.h>
 #include <algorithm>
+#include <bit>
 #include <utility>
 
 namespace fo4hdr {
@@ -209,10 +210,47 @@ bool PrepareOwnedPresent(const SwapChainRecord& record, UINT flags) noexcept
     return record.ownsRendererClaim && (flags & DXGI_PRESENT_TEST) == 0;
 }
 
+// After a switch into or out of fullscreen, Windows refuses every frame of a flip chain until its
+// buffers are resized, which the game never asks for in exclusive fullscreen. The size stays the
+// same here, so the game keeps the texture it draws on.
+static void RenewNativeBuffers(const SwapChainRecord& record, IDXGISwapChain* swapChain)
+{
+    DXGI_SWAP_CHAIN_DESC native{};
+    if (!g_presentation.presentationProxy || FAILED(swapChain->GetDesc(&native))) return;
+    ReleasePresentationTarget();
+    // A released view keeps its buffer until the context is flushed.
+    g_rendererDevice.activeContext->Flush();
+    const auto resized = GuardOwnedWork(E_FAIL, [&]() {
+        return InvokeCapturedNext(record.nextResizeBuffers, swapChain, native.BufferCount,
+            native.BufferDesc.Width, native.BufferDesc.Height, native.BufferDesc.Format, native.Flags);
+    });
+    // A failed resize leaves the old buffers in the chain.
+    if (RestorePresentationTarget(swapChain, g_rendererDevice.activeDevice) && SUCCEEDED(resized))
+        g_evidence.bufferRenewalCount.fetch_add(1, std::memory_order_relaxed);
+}
+
+static void RenewRefusedChain(SwapChainRecord& record, IDXGISwapChain* swapChain, HRESULT result)
+{
+    if (SUCCEEDED(result)) record.refusedPresents = 0;
+    // Without the facade the game itself holds the chain's buffers.
+    if (result != DXGI_ERROR_INVALID_CALL || swapChain != g_presentation.applicationFacadeChain) return;
+    // Only a resize can end these refusals, so the attempts get rarer but never stop.
+    if (std::has_single_bit(++record.refusedPresents)) RenewNativeBuffers(record, swapChain);
+}
+
+static void RecordFailedPresent(HRESULT result) noexcept
+{
+    // A Present that may not wait is repeated by its caller.
+    if (SUCCEEDED(result) || result == DXGI_ERROR_WAS_STILL_DRAWING) return;
+    g_evidence.failedPresentCount.fetch_add(1, std::memory_order_relaxed);
+    g_evidence.lastPresentFailure.store(result, std::memory_order_relaxed);
+}
+
 static void CompleteOwnedPresent(SwapChainRecord& record, IDXGISwapChain* swapChain,
     bool rendered, HRESULT result)
 {
     const bool deviceLost = result == DXGI_ERROR_DEVICE_REMOVED || result == DXGI_ERROR_DEVICE_RESET;
+    RecordFailedPresent(result);
     // Unknown query state is per frame; open scopes last until their End, or age out.
     if (auto* context = FindContext(g_rendererDevice.activeContext))
         context->computeQueries.RetireFrame();
@@ -224,6 +262,7 @@ static void CompleteOwnedPresent(SwapChainRecord& record, IDXGISwapChain* swapCh
     const bool presenting = !deviceLost && record.ownsRendererClaim;
     CompletePresentFrame(rendered, presenting);
     if (!presenting) return;
+    RenewRefusedChain(record, swapChain, result);
     EndUpscaledGrainFrame(swapChain);
     PollFrameTraceHotkey(swapChain);
 }

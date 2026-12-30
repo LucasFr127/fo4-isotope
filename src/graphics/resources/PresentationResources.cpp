@@ -13,6 +13,7 @@
 #include "PresentationResources.hpp"
 #include "../GraphicsDiagnostics.hpp"
 #include "../DisplayDiscovery.hpp"
+#include "../d3d11/PresentationSwapChain.hpp"
 #include "../passes/PresentationPass.hpp"
 #include "../SharedUiFrame.hpp"
 #include <FO4Isotope/ShippingShaders.generated.hpp>
@@ -144,6 +145,21 @@ bool EnsurePresentationTarget(IDXGISwapChain* swapChain, ID3D11Device* device) n
     g_presentation.presentationBackBuffer = std::move(creation.backBuffer);
     g_presentation.presentationBackBufferRtv = std::move(creation.outputRtv);
     return true;
+}
+
+void ReleasePresentationTarget() noexcept
+{
+    ReleaseNativeBufferAnchor(*g_presentation.presentationProxy.Get());
+    g_presentation.presentationBackBufferRtv.Reset();
+    g_presentation.presentationBackBuffer.Reset();
+    // DXGI does not promise that a chain keeps its color space through a resize.
+    g_presentation.colorSpaceState = -1;
+}
+
+bool RestorePresentationTarget(IDXGISwapChain* swapChain, ID3D11Device* device) noexcept
+{
+    return EnsurePresentationTarget(swapChain, device) &&
+        SUCCEEDED(AnchorNativeBuffer(*swapChain, *g_presentation.presentationProxy.Get()));
 }
 
 [[nodiscard]] bool CreatePresentationProxy(

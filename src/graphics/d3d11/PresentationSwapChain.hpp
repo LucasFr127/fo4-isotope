@@ -26,6 +26,11 @@ struct PresentationSwapChainCreation
 HRESULT CreatePresentationSwapChain(
     const PresentationSwapChainCreation& creation, IDXGISwapChain** result) noexcept;
 
+// The public buffer holds the chain's buffer 0, so whatever the game keeps of it blocks a resize.
+// A resize that leaves the public buffer in place has to release that hold and take it again.
+HRESULT AnchorNativeBuffer(IDXGISwapChain& nativeChain, ID3D11Texture2D& buffer) noexcept;
+void ReleaseNativeBufferAnchor(ID3D11Texture2D& buffer) noexcept;
+
 // The application descriptors that CreatePresentationSwapChain accepts.
 [[nodiscard]] bool PresentationFacadeDescriptorSupported(
     const DXGI_SWAP_CHAIN_DESC& description) noexcept;

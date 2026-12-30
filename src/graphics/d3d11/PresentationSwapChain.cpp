@@ -72,7 +72,9 @@ bool MatchingBufferDescriptions(const D3D11_TEXTURE2D_DESC& buffer,
         buffer.Width == native.Width && buffer.Height == native.Height;
 }
 
-HRESULT AnchorBuffer(IDXGISwapChain& nativeChain, ID3D11Texture2D& buffer) noexcept
+}  // namespace
+
+HRESULT AnchorNativeBuffer(IDXGISwapChain& nativeChain, ID3D11Texture2D& buffer) noexcept
 {
     ComPtr<ID3D11Texture2D> nativeBuffer;
     auto result = nativeChain.GetBuffer(0, IID_PPV_ARGS(&nativeBuffer));
@@ -87,6 +89,13 @@ HRESULT AnchorBuffer(IDXGISwapChain& nativeChain, ID3D11Texture2D& buffer) noexc
     // Views and recorded context work retain this anchor through the genuine texture.
     return buffer.SetPrivateDataInterface(kNativeBufferLifetime, lifetime.Get());
 }
+
+void ReleaseNativeBufferAnchor(ID3D11Texture2D& buffer) noexcept
+{
+    (void)buffer.SetPrivateData(kNativeBufferLifetime, 0, nullptr);
+}
+
+namespace {
 
 bool ApplicationSwapEffectSupported(const DXGI_SWAP_CHAIN_DESC& description) noexcept
 {
@@ -271,7 +280,7 @@ public:
         const auto acquired = acquireBuffer_(nativeChain_.Get(), &replacement);
         if (FAILED(acquired)) return RetireFailedBuffer(acquired);
         if (!replacement) return RetireFailedBuffer(E_FAIL);
-        const auto anchored = AnchorBuffer(*nativeChain_.Get(), *replacement.Get());
+        const auto anchored = AnchorNativeBuffer(*nativeChain_.Get(), *replacement.Get());
         if (FAILED(anchored)) return RetireFailedBuffer(anchored);
         buffer_ = std::move(replacement);
         bufferUsage_ = BufferUsage(*buffer_.Get());
@@ -349,7 +358,7 @@ HRESULT CreatePresentationSwapChain(
     auto* chain = new (std::nothrow) PresentationSwapChain(creation,
         native.Flags & DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING);
     if (chain == nullptr) return E_OUTOFMEMORY;
-    const auto anchored = AnchorBuffer(*creation.nativeChain, *creation.buffer);
+    const auto anchored = AnchorNativeBuffer(*creation.nativeChain, *creation.buffer);
     if (FAILED(anchored))
     {
         chain->Release();

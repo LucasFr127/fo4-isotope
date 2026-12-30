@@ -473,6 +473,22 @@ struct SharedUiFallbackFixture : SharedPresentationContextFixture
         CheckFrozenWhitePresentation();
     }
 
+    // The frame after a chain was renewed without handing out its new buffer.
+    void CheckRetakenOutput()
+    {
+        PrepareScene();
+        DrawHud(false);
+        constexpr float sentinel[4]{0.8F, 0.3F, 0.6F, 1};
+        device.context->ClearRenderTargetView(output.rtv.Get(), sentinel);
+        g_presentation.presentationBackBufferRtv.Reset();
+        g_presentation.presentationBackBuffer.Reset();
+        FO4HDR_WARP_CHECK(PreparePresentFrame(chain.Get(), true) && g_referenceHealthy.load());
+        FO4HDR_WARP_CHECK(g_presentation.presentationBackBuffer == output.texture);
+        CheckOutputCode(QuantizeR10Unorm(EncodeSt2084Pq(0.5 * 203)));
+        CompletePresentFrame(true, false);
+        g_presentation.presentationBackBufferRtv = output.rtv;
+    }
+
     void ReplacePublicImage(const Texture& replacement)
     {
         RetireSharedUiPublicImage();
@@ -1045,6 +1061,7 @@ void VerifySharedUiFallback(Device& device)
     fixture.CheckStartupInitializationPredication();
     fixture.CheckStartupScaleConfidence();
     fixture.CheckHardRetirement();
+    fixture.CheckRetakenOutput();
     fixture.CheckEmergencyLifetime();
     fixture.CheckEmergencyLifecycle();
     fixture.CheckFlatUiSourceColor();

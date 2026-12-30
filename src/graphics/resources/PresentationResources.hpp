@@ -52,6 +52,11 @@ bool SetColorSpace(bool hdr) noexcept;
 bool HdrFlipDescriptorSupported(const DXGI_SWAP_CHAIN_DESC&) noexcept;
 bool PresentationResourcesReady() noexcept;
 bool CreatePresentationProxy(IDXGISwapChain*, ID3D11Device*) noexcept;
+// The chain's current buffer and its view; the public texture is not created here.
+bool EnsurePresentationTarget(IDXGISwapChain*, ID3D11Device*) noexcept;
+// Both need the public texture, which stays in place between them.
+void ReleasePresentationTarget() noexcept;
+bool RestorePresentationTarget(IDXGISwapChain*, ID3D11Device*) noexcept;
 bool RecreatePresentationConstants(ID3D11Device*) noexcept;
 bool EnsurePresentationOutputResources(IDXGISwapChain*, ID3D11Device*,
     ID3D11DeviceContext*, bool hdr) noexcept;

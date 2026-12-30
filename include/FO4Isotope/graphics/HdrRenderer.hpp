@@ -120,6 +120,8 @@ struct GraphicsObservationSnapshot
     std::uint64_t presentationProxyCreateCount{};
     std::uint64_t presentationRedirectCount{};
     std::uint64_t presentCount{};
+    std::uint64_t failedPresentCount{};
+    std::uint64_t bufferRenewalCount{};
     std::uint64_t resizeCount{};
     std::uint64_t hdrFrameCount{};
     std::uint64_t sdrFallbackFrameCount{};
@@ -155,6 +157,7 @@ struct GraphicsObservationSnapshot
     std::uint32_t lastKnownShaderCrc32{};
     std::int32_t lastDeviceResult{};
     std::int32_t lastPixelShaderResult{};
+    std::int32_t lastPresentFailure{};
 };
 
 // Production output may be enabled without DeveloperMode; tracing and

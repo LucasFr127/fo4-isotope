@@ -174,6 +174,8 @@ struct SwapChainRecord
     bool developerHdrDescriptor{};
     bool applicationFp16Facade{};
     bool ownsRendererClaim{};
+    // Refused since the last accepted Present.
+    std::uint32_t refusedPresents{};
     ObjectGenerationIdentity identity{};
     void** originalVtable{};
     SwapChainRelease nextRelease{};

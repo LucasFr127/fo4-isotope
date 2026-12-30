@@ -6,6 +6,8 @@
 #include "hooks/HookRecords.hpp"
 #include "hooks/SwapChainHooks.hpp"
 #include "resources/PresentationResources.hpp"
+#include "resources/SceneResources.hpp"
+#include "GraphicsDiagnostics.hpp"
 #include "LiveSettings.hpp"
 #include "RendererLifetime.hpp"
 
@@ -15,6 +17,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <stdexcept>
 
 namespace fo4hdr::tests::gpu {
 namespace {
@@ -687,6 +690,169 @@ void VerifyNativeFacadeForeignBinding(Device& device)
         g_presentation.presentationProxy.Get());
 }
 
+// Stands in for Windows after a fullscreen switch: each Present is refused until a
+// resize of the real chain succeeds, which it cannot while anything holds a buffer.
+struct FullscreenSwitch
+{
+    ResizeBuffers resize{};
+    HRESULT refusal{DXGI_ERROR_INVALID_CALL}, resizeFailure{S_OK};
+    UINT presents{}, resizes{};
+    bool refused{true}, permanent{};
+};
+FullscreenSwitch g_fullscreenSwitch;
+
+HRESULT STDMETHODCALLTYPE PresentAfterSwitch(IDXGISwapChain*, UINT, UINT)
+{
+    ++g_fullscreenSwitch.presents;
+    return g_fullscreenSwitch.refused ? g_fullscreenSwitch.refusal : S_OK;
+}
+
+HRESULT STDMETHODCALLTYPE ResizeAfterSwitch(IDXGISwapChain* chain, UINT count, UINT width,
+    UINT height, DXGI_FORMAT format, UINT flags)
+{
+    ++g_fullscreenSwitch.resizes;
+    if (g_fullscreenSwitch.resizeFailure == E_UNEXPECTED) throw std::runtime_error("foreign resize hook");
+    if (FAILED(g_fullscreenSwitch.resizeFailure)) return g_fullscreenSwitch.resizeFailure;
+    const auto result = g_fullscreenSwitch.resize(chain, count, width, height, format, flags);
+    if (SUCCEEDED(result)) g_fullscreenSwitch.refused = g_fullscreenSwitch.permanent;
+    return result;
+}
+
+// The game's image, as it keeps it across a switch: held, viewed and bound.
+struct GameFacadeImage
+{
+    Device& device;
+    IDXGISwapChain& facade;
+    ComPtr<ID3D11Texture2D> texture{FacadeBuffer(facade)};
+    ComPtr<ID3D11RenderTargetView> view;
+
+    GameFacadeImage(Device& value, IDXGISwapChain& chain) : device(value), facade(chain)
+    {
+        CheckHresult(device.device->CreateRenderTargetView(texture.Get(), nullptr, &view),
+            "Create the game's view of its image");
+        constexpr float color[]{-2.0F, 3.0F, 4.0F, 1.0F};
+        device.context->ClearRenderTargetView(view.Get(), color);
+        auto* bound = view.Get();
+        device.context->OMSetRenderTargets(1, &bound, nullptr);
+    }
+
+    void VerifyKept(IDXGISwapChain& native) const
+    {
+        FO4HDR_WARP_CHECK(FacadeBuffer(facade).Get() == texture.Get());
+        FO4HDR_WARP_CHECK(g_presentation.presentationProxy.Get() == texture.Get());
+        VerifySurvivingFacadeContent(device, *texture.Get());
+        ComPtr<ID3D11RenderTargetView> bound;
+        device.context->OMGetRenderTargets(1, &bound, nullptr);
+        FO4HDR_WARP_CHECK(bound.Get() == view.Get());
+        ComPtr<ID3D11Texture2D> output;
+        CheckHresult(native.GetBuffer(0, IID_PPV_ARGS(&output)), "Get the chain's current buffer");
+        FO4HDR_WARP_CHECK(PresentationProxyReady() && PresentationOutputReady());
+        FO4HDR_WARP_CHECK(g_presentation.presentationBackBuffer.Get() == output.Get());
+        ComPtr<ID3D11Resource> drawn;
+        g_presentation.presentationBackBufferRtv->GetResource(&drawn);
+        FO4HDR_WARP_CHECK(SameResourceObjects(drawn.Get(), output.Get()));
+    }
+};
+
+void VerifyRefusedPresentRenewsBuffers(NativeFacadeFixture& fixture, const GameFacadeImage& image)
+{
+    auto& state = g_fullscreenSwitch;
+    DXGI_SWAP_CHAIN_DESC before{}, after{};
+    CheckHresult(fixture.native->GetDesc(&before), "Read the chain before a switch");
+    const auto failed = g_evidence.failedPresentCount.load();
+    const auto renewed = g_evidence.bufferRenewalCount.load();
+    g_presentation.colorSpaceState = 1;
+    FO4HDR_WARP_CHECK(fixture.facade->Present(1, 0) == DXGI_ERROR_INVALID_CALL);
+    FO4HDR_WARP_CHECK(state.presents == 1 && state.resizes == 1 && !state.refused);
+    FO4HDR_WARP_CHECK(g_evidence.failedPresentCount.load() == failed + 1);
+    FO4HDR_WARP_CHECK(g_evidence.bufferRenewalCount.load() == renewed + 1);
+    FO4HDR_WARP_CHECK(g_evidence.lastPresentFailure.load() == DXGI_ERROR_INVALID_CALL);
+    // The next frame applies its color space to the resized chain again.
+    FO4HDR_WARP_CHECK(g_presentation.colorSpaceState == -1);
+    CheckHresult(fixture.native->GetDesc(&after), "Read the chain after a switch");
+    FO4HDR_WARP_CHECK(after.BufferCount == before.BufferCount && after.Flags == before.Flags);
+    FO4HDR_WARP_CHECK(after.BufferDesc.Width == before.BufferDesc.Width);
+    FO4HDR_WARP_CHECK(after.BufferDesc.Height == before.BufferDesc.Height);
+    FO4HDR_WARP_CHECK(after.BufferDesc.Format == before.BufferDesc.Format);
+    image.VerifyKept(*fixture.native.Get());
+    FO4HDR_WARP_CHECK(fixture.facade->Present(1, 0) == S_OK && state.resizes == 1);
+}
+
+// Presents until Windows' stand-in accepts frames again or the limit is reached.
+void PresentWhileRefused(NativeFacadeFixture& fixture, UINT limit)
+{
+    g_fullscreenSwitch.resizes = 0;
+    for (UINT index = 0; g_fullscreenSwitch.refused && index < limit; ++index)
+        FO4HDR_WARP_CHECK(fixture.facade->Present(1, 0) == DXGI_ERROR_INVALID_CALL);
+}
+
+void VerifyRefusalStaysBounded(NativeFacadeFixture& fixture, const GameFacadeImage& image,
+    HRESULT resizeFailure)
+{
+    auto& state = g_fullscreenSwitch;
+    state.refused = state.permanent = true;
+    state.resizeFailure = resizeFailure;
+    PresentWhileRefused(fixture, 100);
+    FO4HDR_WARP_CHECK(state.resizes > 0 && state.resizes < 10);
+    image.VerifyKept(*fixture.native.Get());
+    // Once a resize helps again, a later attempt recovers without an accepted frame before it.
+    state.permanent = false;
+    state.resizeFailure = S_OK;
+    PresentWhileRefused(fixture, 100);
+    FO4HDR_WARP_CHECK(!state.refused && fixture.facade->Present(1, 0) == S_OK);
+    image.VerifyKept(*fixture.native.Get());
+    // An accepted frame lets the next switch recover at its first refusal.
+    state.refused = true;
+    PresentWhileRefused(fixture, 1);
+    FO4HDR_WARP_CHECK(state.resizes == 1 && !state.refused);
+    FO4HDR_WARP_CHECK(fixture.facade->Present(1, 0) == S_OK);
+}
+
+void VerifyOtherRefusalsLeftAlone(NativeFacadeFixture& fixture)
+{
+    auto& state = g_fullscreenSwitch;
+    // The game holds the buffers of a chain that no facade covers.
+    state.refused = true;
+    g_presentation.applicationFacadeChain = nullptr;
+    PresentWhileRefused(fixture, 1);
+    g_presentation.applicationFacadeChain = fixture.native.Get();
+    FO4HDR_WARP_CHECK(state.resizes == 0);
+    // A Present that may not wait is no refusal.
+    const auto failed = g_evidence.failedPresentCount.load();
+    state.refusal = DXGI_ERROR_WAS_STILL_DRAWING;
+    FO4HDR_WARP_CHECK(fixture.facade->Present(1, 0) == DXGI_ERROR_WAS_STILL_DRAWING);
+    FO4HDR_WARP_CHECK(state.resizes == 0 && g_evidence.failedPresentCount.load() == failed);
+    state.refused = false;
+}
+
+void VerifyFullscreenSwitch(Device& device)
+{
+    NativeFacadeFixture fixture(device, AcquireApplicationPresentationBuffer, true);
+    auto& record = *fixture.record;
+    const auto present = record.nextPresent;
+    const auto recordedFailure = g_evidence.failure.load();
+    g_fullscreenSwitch = {.resize = record.nextResizeBuffers};
+    record.nextPresent = &PresentAfterSwitch;
+    record.nextResizeBuffers = &ResizeAfterSwitch;
+    {
+        const GameFacadeImage image(device, *fixture.facade.Get());
+        VerifyRefusedPresentRenewsBuffers(fixture, image);
+        // A resize that does not help, one that fails, and one whose hook below ours throws.
+        for (const auto failure : {S_OK, E_FAIL, E_UNEXPECTED})
+            VerifyRefusalStaysBounded(fixture, image, failure);
+        VerifyOtherRefusalsLeftAlone(fixture);
+        CheckDebugMessages(device);
+        // What the game holds blocks a resize of its own as before.
+        ExpectFacadeResizeBlocked(device, *fixture.facade.Get());
+        device.context->OMSetRenderTargets(0, nullptr, nullptr);
+    }
+    // The resize that threw left its failure recorded.
+    g_evidence.failure = recordedFailure;
+    record.nextPresent = present;
+    record.nextResizeBuffers = g_fullscreenSwitch.resize;
+    RecoverFacadeResize(device, *fixture.facade.Get());
+}
+
 HRESULT RejectFacadeBuffer(IDXGISwapChain*, ID3D11Texture2D** buffer) noexcept
 {
     *buffer = nullptr;
@@ -768,6 +934,7 @@ void VerifyPresentationSwapChain(Device& device)
     VerifyFacadeFlipTransport(device);
     VerifyNativeFacadeProxyLifetime(device);
     VerifyNativeFacadeForeignBinding(device);
+    VerifyFullscreenSwitch(device);
     VerifyNativeFacadeReacquisitionFailure(device);
     VerifyForeignPresentHook(device);
     VerifyForeignReportedDevice(device);

@@ -67,6 +67,8 @@ struct AtomicEvidence
     std::atomic<std::uint64_t> presentationProxyCreateCount{};
     std::atomic<std::uint64_t> presentationRedirectCount{};
     std::atomic<std::uint64_t> presentCount{};
+    std::atomic<std::uint64_t> failedPresentCount{};
+    std::atomic<std::uint64_t> bufferRenewalCount{};
     std::atomic<std::uint64_t> resizeCount{};
     std::atomic<std::uint64_t> hdrFrameCount{};
     std::atomic<std::uint64_t> sdrFallbackFrameCount{};
@@ -103,6 +105,7 @@ struct AtomicEvidence
     std::atomic<std::uint32_t> lastKnownShaderCrc32{};
     std::atomic<std::int32_t> lastDeviceResult{E_FAIL};
     std::atomic<std::int32_t> lastPixelShaderResult{E_FAIL};
+    std::atomic<std::int32_t> lastPresentFailure{S_OK};
 };
 
 extern AtomicEvidence g_evidence;

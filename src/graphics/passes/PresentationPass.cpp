@@ -350,7 +350,8 @@ ID3D11DeviceContext* PrepareGpuPerformanceSample(IDXGISwapChain* swapChain,
     if (!ownedContext.Ready()) return PresentationResult::blocked;
     const auto requiredDomain = ReferenceSceneDomain();
     if (!CurrentSceneMatches(requiredDomain)) return PresentationResult::unavailable;
-    if (!EnsureResources(swapChain, device, context))
+    // A renewed chain that did not hand out its buffer at once leaves the output missing.
+    if (!EnsurePresentationTarget(swapChain, device) || !EnsureResources(swapChain, device, context))
     {
         RecordProductionResourceFailure(swapChain);
         return g_referenceHealthy ? PresentationResult::unavailable : PresentationResult::failed;

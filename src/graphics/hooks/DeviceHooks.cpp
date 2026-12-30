@@ -507,6 +507,7 @@ template <std::size_t Count>
     record->developerHdrDescriptor = hdrDescriptor;
     record->applicationFp16Facade = false;
     record->ownsRendererClaim = ownsRendererClaim;
+    record->refusedPresents = 0;
     return PublishObjectShadow(swapChain, *record, current);
 }
 
