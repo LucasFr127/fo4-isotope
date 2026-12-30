@@ -14,7 +14,6 @@
 
 #include <wrl/client.h>
 #include <algorithm>
-#include <bit>
 #include <utility>
 
 namespace fo4hdr {
@@ -160,6 +159,7 @@ struct SwapChainResize
             RecordResizeFailure(result);
             return result;
         }
+        (void)swapChain->GetFullscreenState(&record->renewal.sized, nullptr);
         BeginPublishedHeartbeatGeneration();
         return result;
     }
@@ -210,32 +210,48 @@ bool PrepareOwnedPresent(const SwapChainRecord& record, UINT flags) noexcept
     return record.ownsRendererClaim && (flags & DXGI_PRESENT_TEST) == 0;
 }
 
-// After a switch into or out of fullscreen, Windows refuses every frame of a flip chain until its
-// buffers are resized, which the game never asks for in exclusive fullscreen. The size stays the
-// same here, so the game keeps the texture it draws on.
-static void RenewNativeBuffers(const SwapChainRecord& record, IDXGISwapChain* swapChain)
+// The size stays the same, so the game keeps the texture it draws on.
+static bool RenewNativeBuffers(const SwapChainRecord& record, IDXGISwapChain* swapChain)
 {
     DXGI_SWAP_CHAIN_DESC native{};
-    if (!g_presentation.presentationProxy || FAILED(swapChain->GetDesc(&native))) return;
+    if (!g_presentation.presentationProxy || FAILED(swapChain->GetDesc(&native))) return false;
     ReleasePresentationTarget();
-    // A released view keeps its buffer until the context is flushed.
+    // Direct3D can defer destroying the released view, which would still hold its buffer.
     g_rendererDevice.activeContext->Flush();
     const auto resized = GuardOwnedWork(E_FAIL, [&]() {
         return InvokeCapturedNext(record.nextResizeBuffers, swapChain, native.BufferCount,
             native.BufferDesc.Width, native.BufferDesc.Height, native.BufferDesc.Format, native.Flags);
     });
-    // A failed resize leaves the old buffers in the chain.
+    g_evidence.lastRenewalResult.store(resized, std::memory_order_relaxed);
+    // After a failed resize this takes whatever buffer the chain still has.
     if (RestorePresentationTarget(swapChain, g_rendererDevice.activeDevice) && SUCCEEDED(resized))
         g_evidence.bufferRenewalCount.fetch_add(1, std::memory_order_relaxed);
+    return SUCCEEDED(resized);
 }
 
-static void RenewRefusedChain(SwapChainRecord& record, IDXGISwapChain* swapChain, HRESULT result)
+// After a switch into or out of fullscreen, Windows refuses every frame of a flip chain until its
+// buffers are resized or a second switch undoes the first, and in exclusive fullscreen the game
+// never asks for that resize. The state decides as well as the refusal, because a layer below can
+// report a refused frame as presented, as NVIDIA's Streamline does.
+static void RenewBuffersWhenNeeded(SwapChainRecord& record, IDXGISwapChain* swapChain)
 {
-    if (SUCCEEDED(result)) record.refusedPresents = 0;
     // Without the facade the game itself holds the chain's buffers.
-    if (result != DXGI_ERROR_INVALID_CALL || swapChain != g_presentation.applicationFacadeChain) return;
-    // Only a resize can end these refusals, so the attempts get rarer but never stop.
-    if (std::has_single_bit(++record.refusedPresents)) RenewNativeBuffers(record, swapChain);
+    if (swapChain != g_presentation.applicationFacadeChain) return;
+    auto& renewal = record.renewal;
+    auto fullscreen = renewal.sized;
+    (void)swapChain->GetFullscreenState(&fullscreen, nullptr);
+    const bool switched = fullscreen != renewal.sized;
+    if (!switched && !renewal.refused) return;
+    // A refusal can have another cause, and what blocks a resize can go, so the same attempt is
+    // made again once a second.
+    const auto now = GetTickCount64();
+    if (fullscreen == renewal.tried && now - renewal.triedAt < 1000) return;
+    renewal.tried = fullscreen;
+    renewal.triedAt = now;
+    if (!RenewNativeBuffers(record, swapChain)) return;
+    renewal.sized = fullscreen;
+    // Right after a switch a resize may come too early, so a refusal now is answered at once.
+    if (switched) renewal.triedAt = 0;
 }
 
 static void RecordFailedPresent(HRESULT result) noexcept
@@ -251,6 +267,7 @@ static void CompleteOwnedPresent(SwapChainRecord& record, IDXGISwapChain* swapCh
 {
     const bool deviceLost = result == DXGI_ERROR_DEVICE_REMOVED || result == DXGI_ERROR_DEVICE_RESET;
     RecordFailedPresent(result);
+    record.renewal.refused = result == DXGI_ERROR_INVALID_CALL;
     // Unknown query state is per frame; open scopes last until their End, or age out.
     if (auto* context = FindContext(g_rendererDevice.activeContext))
         context->computeQueries.RetireFrame();
@@ -262,7 +279,6 @@ static void CompleteOwnedPresent(SwapChainRecord& record, IDXGISwapChain* swapCh
     const bool presenting = !deviceLost && record.ownsRendererClaim;
     CompletePresentFrame(rendered, presenting);
     if (!presenting) return;
-    RenewRefusedChain(record, swapChain, result);
     EndUpscaledGrainFrame(swapChain);
     PollFrameTraceHotkey(swapChain);
 }
@@ -294,6 +310,10 @@ HRESULT STDMETHODCALLTYPE HookPresent(
             return result;
         }
         // The frame's own work never decides the Present or its result.
+        (void)GuardOwnedWork(false, [&]() {
+            RenewBuffersWhenNeeded(*record, swapChain);
+            return true;
+        });
         const bool rendered = GuardOwnedWork(false, [&]() {
             return PreparePresentFrame(swapChain, record->developerHdrDescriptor);
         });

@@ -54,7 +54,7 @@ bool PresentationResourcesReady() noexcept;
 bool CreatePresentationProxy(IDXGISwapChain*, ID3D11Device*) noexcept;
 // The chain's current buffer and its view; the public texture is not created here.
 bool EnsurePresentationTarget(IDXGISwapChain*, ID3D11Device*) noexcept;
-// Both need the public texture, which stays in place between them.
+// Releasing needs the public texture; restoring fails without it, as after a nested resize by the game.
 void ReleasePresentationTarget() noexcept;
 bool RestorePresentationTarget(IDXGISwapChain*, ID3D11Device*) noexcept;
 bool RecreatePresentationConstants(ID3D11Device*) noexcept;

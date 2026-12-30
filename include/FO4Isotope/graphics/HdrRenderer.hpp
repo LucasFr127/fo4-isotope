@@ -158,6 +158,7 @@ struct GraphicsObservationSnapshot
     std::int32_t lastDeviceResult{};
     std::int32_t lastPixelShaderResult{};
     std::int32_t lastPresentFailure{};
+    std::int32_t lastRenewalResult{};
 };
 
 // Production output may be enabled without DeveloperMode; tracing and

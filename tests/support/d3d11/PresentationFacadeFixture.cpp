@@ -2,6 +2,10 @@
 
 #include "PresentationFacadeFixture.hpp"
 #include "GpuHarness.hpp"
+#include "GraphicsDiagnostics.hpp"
+
+#include <stdexcept>
+#include <utility>
 
 namespace fo4hdr::tests::gpu {
 
@@ -52,6 +56,57 @@ ComPtr<IDXGISwapChain> CreateFacade(IDXGISwapChain& nativeChain)
         {&nativeChain, buffer.Get(), application, AcquireFacadeBuffer}, &facade),
         "Create FP16 swapchain facade");
     return facade;
+}
+
+namespace {
+
+constexpr std::size_t kGetFullscreenState = 11;
+FullscreenSwitch* g_fullscreenSwitch{};
+
+} // namespace
+
+template <class... Arguments>
+HRESULT STDMETHODCALLTYPE FullscreenSwitch::Resize(IDXGISwapChain* chain, Arguments... arguments)
+{
+    auto& state = *g_fullscreenSwitch;
+    ++state.resizes;
+    state.framesAtResize = g_evidence.presentCount.load();
+    if (state.resizeFailure == E_UNEXPECTED) throw std::runtime_error("foreign resize hook");
+    if (FAILED(state.resizeFailure)) return state.resizeFailure;
+    const auto result = state.resize_(chain, arguments...);
+    if (SUCCEEDED(result)) state.refused = false;
+    return result;
+}
+
+FullscreenSwitch::FullscreenSwitch(SwapChainRecord& record)
+    : record_(record), present_(record.nextPresent), resize_(record.nextResizeBuffers),
+      readState_(record.shadow.data()[kGetFullscreenState])
+{
+    g_fullscreenSwitch = this;
+    record.nextPresent = &PresentFrame;
+    record.nextResizeBuffers = &Resize;
+    record.shadow.data()[kGetFullscreenState] = reinterpret_cast<void*>(&ReadState);
+}
+
+FullscreenSwitch::~FullscreenSwitch()
+{
+    record_.nextPresent = present_;
+    record_.nextResizeBuffers = resize_;
+    record_.shadow.data()[kGetFullscreenState] = readState_;
+    g_fullscreenSwitch = nullptr;
+}
+
+HRESULT STDMETHODCALLTYPE FullscreenSwitch::PresentFrame(IDXGISwapChain*, UINT, UINT)
+{
+    auto& state = *g_fullscreenSwitch;
+    if (std::exchange(state.switchInPresent, false)) state.Switch();
+    return state.refused || state.otherCause ? state.refusal : S_OK;
+}
+
+HRESULT STDMETHODCALLTYPE FullscreenSwitch::ReadState(IDXGISwapChain*, BOOL* fullscreen, IDXGIOutput**)
+{
+    *fullscreen = g_fullscreenSwitch->fullscreen;
+    return S_OK;
 }
 
 } // namespace fo4hdr::tests::gpu

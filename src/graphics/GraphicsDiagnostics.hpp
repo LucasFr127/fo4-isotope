@@ -106,6 +106,7 @@ struct AtomicEvidence
     std::atomic<std::int32_t> lastDeviceResult{E_FAIL};
     std::atomic<std::int32_t> lastPixelShaderResult{E_FAIL};
     std::atomic<std::int32_t> lastPresentFailure{S_OK};
+    std::atomic<std::int32_t> lastRenewalResult{S_OK};
 };
 
 extern AtomicEvidence g_evidence;

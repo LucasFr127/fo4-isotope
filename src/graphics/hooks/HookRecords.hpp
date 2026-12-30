@@ -168,14 +168,24 @@ struct ContextRecord : DrawObservation
     ShadowVtable shadow{};
 };
 
+// Whether the private chain's buffers need a resize that the game does not ask for.
+struct BufferRenewal
+{
+    // The fullscreen state in which the buffers were last sized, and that of the last attempt.
+    BOOL sized{};
+    BOOL tried{};
+    std::uint64_t triedAt{};
+    // The last frame was refused.
+    bool refused{};
+};
+
 struct SwapChainRecord
 {
     Present nextPresent{};
     bool developerHdrDescriptor{};
     bool applicationFp16Facade{};
     bool ownsRendererClaim{};
-    // Refused since the last accepted Present.
-    std::uint32_t refusedPresents{};
+    BufferRenewal renewal{};
     ObjectGenerationIdentity identity{};
     void** originalVtable{};
     SwapChainRelease nextRelease{};

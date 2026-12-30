@@ -507,7 +507,8 @@ template <std::size_t Count>
     record->developerHdrDescriptor = hdrDescriptor;
     record->applicationFp16Facade = false;
     record->ownsRendererClaim = ownsRendererClaim;
-    record->refusedPresents = 0;
+    record->renewal = {};
+    (void)swapChain->GetFullscreenState(&record->renewal.sized, nullptr);
     return PublishObjectShadow(swapChain, *record, current);
 }
 

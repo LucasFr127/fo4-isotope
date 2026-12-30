@@ -223,6 +223,7 @@ void ReadResourceStateSnapshot(GraphicsObservationSnapshot& snapshot) noexcept
     snapshot.lastDeviceResult = g_evidence.lastDeviceResult.load();
     snapshot.lastPixelShaderResult = g_evidence.lastPixelShaderResult.load();
     snapshot.lastPresentFailure = g_evidence.lastPresentFailure.load();
+    snapshot.lastRenewalResult = g_evidence.lastRenewalResult.load();
 }
 
 }  // namespace
@@ -629,7 +630,7 @@ namespace {
     return std::format(
         " hdr_attempts={} fallbacks={} fallback_successes={} high_precision={} promoted={} "
         "backbuffer_proxies={} backbuffer_redirects={} presents={} failed_presents={} present_hr={:#x} "
-        "buffer_renewals={} resizes={} hdr_frames={} sdr_frames={} generation={} "
+        "buffer_renewals={} renewal_hr={:#x} resizes={} hdr_frames={} sdr_frames={} generation={} "
         "color_domain_generation={} color_domain_mismatches={} color_domain={} game_reset_epoch={} "
         "heartbeat_ready_frames={} heartbeat_incomplete_frames={} heartbeat_invalid_frames={} "
         "unpaired_scene_producers={} "
@@ -647,6 +648,7 @@ namespace {
         graphics.failedPresentCount,
         static_cast<std::uint32_t>(graphics.lastPresentFailure),
         graphics.bufferRenewalCount,
+        static_cast<std::uint32_t>(graphics.lastRenewalResult),
         graphics.resizeCount,
         graphics.hdrFrameCount,
         graphics.sdrFallbackFrameCount,

@@ -158,7 +158,7 @@ void ReleasePresentationTarget() noexcept
 
 bool RestorePresentationTarget(IDXGISwapChain* swapChain, ID3D11Device* device) noexcept
 {
-    return EnsurePresentationTarget(swapChain, device) &&
+    return EnsurePresentationTarget(swapChain, device) && g_presentation.presentationProxy &&
         SUCCEEDED(AnchorNativeBuffer(*swapChain, *g_presentation.presentationProxy.Get()));
 }
 
