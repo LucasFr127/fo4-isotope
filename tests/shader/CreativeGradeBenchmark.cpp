@@ -84,8 +84,8 @@ constexpr float kBenchmarkPeak = 1000.0F;
     return result;
 }
 
-// GT7 per pixel at 1000 nits with the game's grade, as the defaults run the pass; the harness
-// fills its lanes.
+// GT7 per pixel at 1000 nits with the game's grade, as the defaults run the pass but for Gamut
+// Expansion, which is timed on its own; the harness fills its lanes.
 [[nodiscard]] ToneMapConstants DefaultGradeConstants()
 {
     return {ProductionMode(TestedToneMapper::gt7), kBenchmarkPeak, kReferenceWhiteNits,
@@ -167,7 +167,7 @@ struct GradeArm
     return {timing.Percentiles(0), timing.Percentiles(1)};
 }
 
-// Defaults otherwise, the harness filling the mode's shaper, sigmoid or flim lanes.
+// As DefaultGradeConstants, the harness filling the mode's shaper, sigmoid or flim lanes.
 [[nodiscard]] ToneMapConstants ModeConstants(TestedToneMapper toneMapper)
 {
     return {ProductionMode(toneMapper), kBenchmarkPeak, kReferenceWhiteNits, kReferenceWhiteNits, 1.0F,
@@ -190,7 +190,8 @@ struct GradeArm
 void ReportGradeTiming(const std::array<std::array<double, 2>, 2>& arms)
 {
     const auto& [defaults, allOn] = arms;
-    std::cout << "Creative grade 2560x1440, GT7 at 1000 nits, game grade on: defaults GPU p50/p95 ms="
+    std::cout << "Creative grade 2560x1440, GT7 at 1000 nits, game grade on, no Gamut Expansion: defaults GPU "
+                 "p50/p95 ms="
               << defaults[0] << '/' << defaults[1] << ", every image control and Per Hue on p50/p95 ms="
               << allOn[0] << '/' << allOn[1] << ", median difference ms=" << allOn[0] - defaults[0]
               << '\n';

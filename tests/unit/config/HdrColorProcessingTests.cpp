@@ -71,7 +71,7 @@ void CheckColorProcessingLanes()
 // such as [ColorProcessingMaxRGB], and from their Sdr twins apart: Tone Mapper, each
 // method's Amount 100%, Path to White 60%, Cross Saturation 16 and LPM's crosstalk
 // {1, 1/2, 1/32} by default, its keys and tokens in any case, out-of-range values clamped,
-// the crosstalk saved with every digit and an unknown method repaired. Gamut Expansion, 0% by
+// the crosstalk saved with every digit and an unknown method repaired. Gamut Expansion, 100% by
 // default, has no Sdr twin. Validation refuses
 // what the file never holds, and the b13 lanes carry the method only while it replaces some
 // color.
@@ -81,7 +81,7 @@ void TestColorProcessingConfiguration()
     const ColorProcessingSettings defaults{};
     FO4HDR_CHECK(HdrSettings{}.colorProcessing == defaults && DefaultSdrSettings().colorProcessing == defaults);
     FO4HDR_CHECK(defaults == (ColorProcessingSettings{ColorProcessingMethod::toneMapper, 100.0, 100.0, 100.0, 60.0,
-        16.0, 1.0, 0.5, 1.0 / 32.0, 0.0}));
+        16.0, 1.0, 0.5, 1.0 / 32.0, 100.0}));
 
     const auto parsed = ParseWith("[ColorProcessing]\nMethod=maxrgb\ngamutexpansion=25\n[ColorProcessingEVILS]\namount=30\n"
         "[ColorProcessingMaxRGB]\nAmount=60\nPathToWhite=0\nCrossSaturation=4\n"

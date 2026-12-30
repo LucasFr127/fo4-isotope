@@ -36,7 +36,7 @@ void CheckColorProcessingRows(bool sdr)
     FO4HDR_CHECK((settings(maxRgb, "MaxRGB Settings") == Ids{"maxrgb-amount", "path-to-white", "cross-saturation"}));
     FO4HDR_CHECK((settings(lpm, "LPM Settings") ==
         Ids{"lpm-amount", "crosstalk-red", "crosstalk-green", "crosstalk-blue"}));
-    page.draft.colorProcessing = {lpm, 10.0, 40.0, 20.0, 70.0, 2.0, 0.5, 0.25, 1.0, sdr ? 0.0 : 50.0};
+    page.draft.colorProcessing = {lpm, 10.0, 40.0, 20.0, 70.0, 2.0, 0.5, 0.25, 1.0, sdr ? 100.0 : 50.0};
     page.ResetAll();
     FO4HDR_CHECK(page.draft.colorProcessing == ColorProcessingSettings{});
 }
@@ -91,7 +91,7 @@ void CheckHostedGamutExpansion()
     page.draft.colorProcessing.gamutExpansionPercent = 40.0;
     FO4HDR_CHECK(!page.Enabled("gamut-expansion") && page.Noted("gamut-expansion"));
     page.ResetAll();
-    FO4HDR_CHECK(page.draft.colorProcessing.gamutExpansionPercent == 0.0);
+    FO4HDR_CHECK(page.draft.colorProcessing.gamutExpansionPercent == 100.0);
 }
 
 }  // namespace

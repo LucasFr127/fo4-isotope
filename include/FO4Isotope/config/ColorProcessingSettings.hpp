@@ -58,7 +58,7 @@ struct ColorProcessingSettings
     double crosstalkBlue{kDefaultLpmCrosstalkBlue};
     // HDR only, with every method, 0 to 100: how far saturated colors move from BT.709's edge
     // toward P3-D65's after the tone mapper.
-    double gamutExpansionPercent{};
+    double gamutExpansionPercent{100.0};
     bool operator==(const ColorProcessingSettings&) const = default;
 };
 
