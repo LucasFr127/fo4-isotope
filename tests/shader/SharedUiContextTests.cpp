@@ -98,8 +98,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
         DrawFlatMenu();
         PresentEncodedUi(std::pow(0.5, 2.2));
         PrepareScene();
-        const auto offscreen = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        const auto offscreen = CreateSceneImage();
         g_scene.currentScene = offscreen.srv;
         SeedScreenSpace();
         FO4HDR_WARP_CHECK(!SharedUiFrameReady() && !SharedUiFrameEncoded());
@@ -285,8 +284,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
     void CheckSceneOnlyOffscreenDraw()
     {
         PrepareScene();
-        const auto offscreen = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        const auto offscreen = CreateSceneImage();
         BindHud();
         auto* target = offscreen.rtv.Get();
         device.context->OMSetRenderTargets(1, &target, nullptr);
@@ -699,12 +697,10 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
 
     void CheckInternalTemporalContinuation()
     {
-        const auto source = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
-        const auto internal = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        const auto source = CreateSceneImage();
+        const auto internal = CreateSceneImage();
         const auto intermediateSized = CreateSizedTexture(*device.device.Get(),
-            {kWidth * 2, kHeight * 2, DXGI_FORMAT_R16G16B16A16_FLOAT,
+            {kWidth * 2, kHeight * 2, LatchedSceneTargetFormat(),
                 D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE});
         const auto copy = CreateConstantBuffer(*device.device.Get(), HudConstants{.operation = 4});
         const auto foreign = CreateConstantBuffer(*device.device.Get(),
@@ -714,7 +710,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
         {
             PrepareInternalTemporalScene(source);
             const auto& selected = differentSize ? intermediateSized : internal;
-            ObserveSyntheticTemporal(pass, source, selected, g_replacements.operatorConstants.Get());
+            ObserveSyntheticTemporal(pass, source, selected, ConstantsFor(selected));
             FO4HDR_WARP_CHECK(SameResourceIdentity(g_scene.currentScene.Get(), selected.srv.Get()));
             FO4HDR_WARP_CHECK(g_scene.temporalSceneReady && g_scene.productionOperatorApplied);
             FO4HDR_WARP_CHECK(g_scene.currentSceneDomain == LinearColorDomain::linearBt2020UiRelative);
@@ -761,12 +757,9 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
 
     void CheckInternalTemporalRejections()
     {
-        const auto source = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
-        const auto unrelated = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
-        const auto internal = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        const auto source = CreateSceneImage();
+        const auto unrelated = CreateSceneImage();
+        const auto internal = CreateSceneImage();
         const auto invalid = CreateTexture(*device.device.Get(), DXGI_FORMAT_R8G8B8A8_UNORM,
             D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
         constexpr float other[4]{0.25F, 0.25F, 0.25F, 1};
@@ -797,8 +790,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
             PresentEncodedUi(owner == ArmorUiOwner::powerArmor ? std::pow(0.5, 2.2) :
                 std::pow(0.5, 2.2));
         PrepareFlatScene();
-        const auto offscreen = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        const auto offscreen = CreateSceneImage();
         g_scene.currentScene = offscreen.srv;
         DrawFlatMenu(0, owner);
         FO4HDR_WARP_CHECK(!SharedUiFrameReady());
@@ -991,8 +983,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
         {
             PrepareScene();
             if (seeded) DrawHud(false);
-            const auto offscreen = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-                D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+            const auto offscreen = CreateSceneImage();
             BindHud();
             auto* target = offscreen.rtv.Get();
             device.context->OMSetRenderTargets(1, &target, nullptr);

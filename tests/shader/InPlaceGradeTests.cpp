@@ -7,6 +7,7 @@
 #include "passes/InPlaceGradePass.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
 
+#include <DirectXPackedVector.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -28,6 +29,7 @@ constexpr UINT kSceneFlags{D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE
 
 using Half4 = std::array<std::uint16_t, 4>;
 using Picture = std::vector<Half4>;
+using DirectX::PackedVector::XMFLOAT3PK;
 
 // A light of the scene, from far below black to past every display, as an FP16 number.
 [[nodiscard]] std::uint16_t RandomLight(std::mt19937& random)
@@ -43,6 +45,15 @@ using Picture = std::vector<Half4>;
     std::mt19937 random(seed);
     Picture scene(std::size_t{kSize[0]} * kSize[1]);
     for (auto& pixel : scene) pixel = {RandomLight(random), RandomLight(random), RandomLight(random), 0x3C00};
+    return scene;
+}
+
+// A scene that 11 bits hold exactly, so that both formats give the LUT pass the same light.
+[[nodiscard]] Picture ElevenBitScene()
+{
+    auto scene = RandomScene(5);
+    for (auto& pixel : scene)
+        for (std::size_t channel = 0; channel < 3U; ++channel) pixel[channel] &= channel == 2U ? 0x7FE0 : 0x7FF0;
     return scene;
 }
 
@@ -88,7 +99,7 @@ struct InPlaceFixture : SharedPresentationContextFixture
     {
         auto& gpu = *device.device.Get();
         const auto image = [&](UINT flags) {
-            return CreateSizedTexture(gpu, {kSize[0], kSize[1], DXGI_FORMAT_R16G16B16A16_FLOAT, flags});
+            return CreateSizedTexture(gpu, {kSize[0], kSize[1], LatchedSceneTargetFormat(), flags});
         };
         scene = image(sceneFlags);
         copy = image(kSceneFlags);
@@ -140,10 +151,21 @@ struct InPlaceFixture : SharedPresentationContextFixture
         BindFullScreen(toneMapShader.Get(), other, scene);
         FO4HDR_WARP_CHECK(record->currentReplacementActive);
         DrawFullScreen();
-        device.context->UpdateSubresource(
-            scene.texture.Get(), 0, nullptr, source.data(), kSize[0] * sizeof(Half4), 0);
-        const Picture stale(source.size(), Half4{0x4500, 0x4500, 0x4500, 0x3C00});
-        device.context->UpdateSubresource(copy.texture.Get(), 0, nullptr, stale.data(), kSize[0] * sizeof(Half4), 0);
+        Store(scene, source);
+        Store(copy, Picture(source.size(), Half4{0x4500, 0x4500, 0x4500, 0x3C00}));
+    }
+
+    void Store(const Texture& target, const Picture& picture)
+    {
+        const auto upload = [&](const auto& texels) {
+            device.context->UpdateSubresource(
+                target.texture.Get(), 0, nullptr, texels.data(), kSize[0] * sizeof(texels[0]), 0);
+        };
+        if (LatchedSceneTargetFormat() == DXGI_FORMAT_R16G16B16A16_FLOAT) return upload(picture);
+        std::vector<XMFLOAT3PK> packed;
+        for (const auto& pixel : picture)
+            packed.emplace_back(Binary16ToFloat(pixel[0]), Binary16ToFloat(pixel[1]), Binary16ToFloat(pixel[2]));
+        upload(packed);
     }
 
     void BindFullScreen(ID3D11PixelShader* shader, const Texture& from, const Texture& to)
@@ -555,11 +577,45 @@ void VerifyWhenTheCopyRuns(InPlaceFixture& fixture)
     FO4HDR_WARP_CHECK(runs([] { g_heartbeat.BeginFrame(g_evidence.resourceGeneration.load(), ++g_frame); }));
 }
 
+// Without High Precision the scene keeps the game's 11 bits, on which the pass cannot work in place. The game's copy
+// runs at once. The LUT's draw then stores the picture of FP16 dithered, each value within a step of it and none off on
+// average, where the format alone would take half a step away.
+void VerifyElevenBitScene(InPlaceFixture& fixture, const Picture& expected)
+{
+    const auto read = [&fixture](Texture& image) { return ReadTexturePixels<std::uint32_t>(fixture.device, image); };
+    fixture.BeginFrame();
+    CallProbe probe(*fixture.record);
+    fixture.BindCopy();
+    fixture.DrawFullScreen();
+    FO4HDR_WARP_CHECK(!g_sceneCopyHeld && probe.counts.draws == 1 && read(fixture.copy) == read(fixture.scene));
+    fixture.BindLut();
+    fixture.DrawFullScreen();
+    FO4HDR_WARP_CHECK(probe.counts.draws == 2 && probe.counts.dispatches == 0 && g_scene.productionOperatorApplied);
+    const auto stored = ReadTexturePixels<XMFLOAT3PK>(fixture.device, fixture.scene);
+    std::size_t apart{};
+    double drift{};
+    for (std::size_t index = 0; index < stored.size() * 3U; ++index)
+    {
+        DirectX::XMFLOAT3 pixel;
+        DirectX::XMStoreFloat3(&pixel, DirectX::PackedVector::XMLoadFloat3PK(&stored[index / 3U]));
+        const auto channel = index % 3U;
+        const double exact = Binary16ToFloat(expected[index / 3U][channel]);
+        const double step = std::ldexp(1.0, std::max(std::ilogb(exact), -14) - (channel == 2U ? 5 : 6));
+        const double moved = (std::array{pixel.x, pixel.y, pixel.z}[channel] - exact) / step;
+        drift += moved / static_cast<double>(stored.size() * 3U);
+        apart += std::abs(moved) > 1.05;
+    }
+    std::cout << "LUT on an 11-bit scene: " << apart << " values over a step off the FP16 picture, " << drift
+              << " steps on average\n";
+    FO4HDR_WARP_CHECK(apart == 0U && std::abs(drift) < 0.1);
+}
+
 } // namespace
 
 void VerifyInPlaceGrade(Device& device)
 {
     auto native = CreateNativeContextDevice(device);
+    Picture elevenBits;
     {
         InPlaceFixture fixture(native);
         if (!g_replacements.lutInPlace)
@@ -573,13 +629,24 @@ void VerifyInPlaceGrade(Device& device)
         VerifyLastLut(fixture);
         VerifyOtherLuts(fixture);
         VerifyWhenTheCopyRuns(fixture);
+        fixture.source = ElevenBitScene();
+        elevenBits = DrawnPicture(fixture);
     }
-    // A scene texture that the game did not make for unordered writes.
-    InPlaceFixture fixture(native, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
-    fixture.BeginFrame();
-    fixture.BindCopy();
-    fixture.DrawFullScreen();
-    FO4HDR_WARP_CHECK(!g_sceneCopyHeld && fixture.Read(fixture.copy) == fixture.source);
+    {
+        // A scene texture that the game did not make for unordered writes.
+        InPlaceFixture fixture(native, D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        fixture.BeginFrame();
+        fixture.BindCopy();
+        fixture.DrawFullScreen();
+        FO4HDR_WARP_CHECK(!g_sceneCopyHeld && fixture.Read(fixture.copy) == fixture.source);
+    }
+    FO4HDR_WARP_CHECK(!LatchScenePromotion(true, false));
+    {
+        InPlaceFixture fixture(native);
+        fixture.source = ElevenBitScene();
+        VerifyElevenBitScene(fixture, elevenBits);
+    }
+    FO4HDR_WARP_CHECK(LatchScenePromotion(true, true));
 }
 
 } // namespace fo4hdr::tests::gpu

@@ -2,6 +2,7 @@
 
 #include "ShaderTestSuite.hpp"
 #include "d3d11/GpuHarness.hpp"
+#include "d3d11/PresentationContextFixture.hpp"
 #include <d3d11_1.h>
 #include "reference/ShaderReference.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
@@ -562,7 +563,7 @@ void VerifyPresentationState(Device& device)
         {&shader, constants.Get(), {originalInput, nullptr, nullptr, nullptr},
             destination.rtv.Get(), kWidth, kHeight});
     VerifyPresentationContext(device);
-    VerifySharedSdrFrame(device);
+    ForEachSceneFormat([&] { VerifySharedSdrFrame(device); });
 }
 
 }  // namespace fo4hdr::tests::gpu

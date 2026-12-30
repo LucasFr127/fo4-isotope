@@ -30,7 +30,7 @@ struct TemporalUiSeedFixture : SharedPresentationContextFixture
     {
         auto& gpu = *device.device.Get();
         constexpr UINT bind = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
-        scene = CreateTexture(gpu, DXGI_FORMAT_R16G16B16A16_FLOAT, bind);
+        scene = CreateSceneImage();
         history = CreateTexture(gpu, DXGI_FORMAT_R8G8B8A8_UNORM, bind);
         still = CreateTexture(gpu, DXGI_FORMAT_R16G16B16A16_FLOAT, bind);
         depth = CreateTexture(gpu, DXGI_FORMAT_R16G16B16A16_FLOAT, bind);
@@ -165,10 +165,9 @@ struct TemporalUiSeedFixture : SharedPresentationContextFixture
         CheckSeedPass();
         Encoding() = encoding;
         // VATS sends temporal AA into an internal image that depth of field reads.
-        const auto internal = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        const auto internal = CreateSceneImage();
         PrepareTemporalScene();
-        DrawTemporal(g_replacements.operatorConstants.Get(), internal.rtv.Get());
+        DrawTemporal(ConstantsFor(internal), internal.rtv.Get());
         FO4HDR_WARP_CHECK(SameResourceIdentity(g_scene.currentScene.Get(), internal.srv.Get()));
         FO4HDR_WARP_CHECK(g_scene.currentSceneDomain == LinearColorDomain::linearBt2020UiRelative);
         CompletePresentFrame(false, false);

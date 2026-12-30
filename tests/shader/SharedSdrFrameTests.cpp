@@ -60,9 +60,8 @@ struct SharedSdrContextFixture : SharedPresentationContextFixture
     explicit SharedSdrContextFixture(Device& value, UINT lutBindings =
         D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE) : SharedPresentationContextFixture(value)
     {
-        lut = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT, lutBindings);
-        history = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        lut = CreateSceneImage(lutBindings);
+        history = CreateSceneImage();
         nativeUi = CreateTexture(*device.device.Get(), DXGI_FORMAT_R8G8B8A8_UNORM,
             D3D11_BIND_SHADER_RESOURCE);
         temporalShader = CreatePixelShader(*device.device.Get(), generated::test::kSharedUiTemporalPs);
@@ -471,8 +470,7 @@ struct SharedSdrContextFixture : SharedPresentationContextFixture
     {
         auto unrelated = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
             D3D11_BIND_UNORDERED_ACCESS);
-        lut = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS);
+        lut = CreateSceneImage(D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS);
         proxy = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
             D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS);
         RetireSharedUiPublicImage();
@@ -688,9 +686,8 @@ struct SharedSdrContextFixture : SharedPresentationContextFixture
         CompleteLoading();
         CheckReadableSdrPresentation(operation == SdrForeignWrite::copy ? 0.25 : 0, SdrPresent::advance);
 
-        auto replacement = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE |
-                (operation == SdrForeignWrite::clearUav ? D3D11_BIND_UNORDERED_ACCESS : 0));
+        auto replacement = CreateSceneImage(D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE |
+            (operation == SdrForeignWrite::clearUav ? D3D11_BIND_UNORDERED_ACCESS : 0));
         for (const bool replace : {false, true})
         {
             BeginSdr();

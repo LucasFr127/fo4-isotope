@@ -40,8 +40,7 @@ struct UnpairedSceneFixture : SharedPresentationContextFixture
         g_presentation.colorDomainGeneration = g_evidence.resourceGeneration.load();
         g_activeSettings.uiPaperWhiteNits = 203;
         nativeConstants = CreateConstantBuffer(*device.device.Get(), OperatorConstants{});
-        source = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        source = CreateSceneImage();
         history = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
             D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
         constexpr float codes[4]{0.5F, 0.5F, 0.5F, 1};
@@ -174,8 +173,7 @@ void CheckDepthOfFieldKeepsDeclaration(Device& device)
     UnpairedSceneFixture fixture(device);
     fixture.DrawDeclared(fixture.BindReplacement(Pass::taa2, fixture.proxy.rtv.Get()));
     fixture.PresentReadable(std::pow(0.5, 2.2));
-    const auto internal = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-        D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+    const auto internal = fixture.CreateSceneImage();
     (void)fixture.BindReplacement(Pass::taa2, internal.rtv.Get());
     fixture.DrawKept();
     (void)fixture.BindStock(Pass::dofBlender, fixture.proxy.rtv.Get());
@@ -202,8 +200,7 @@ void CheckKeptReplacements(Device& device)
     g_activeSettings.distanceBlurStrengthPercent = 100.0;
     // A temporal branch before the tone map that writes only internal targets keeps its replacement.
     UnpairedSceneFixture fixture(device);
-    const auto internal = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-        D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+    const auto internal = fixture.CreateSceneImage();
     FO4HDR_WARP_CHECK(DeclareSharedUiNativeSdr(false));
     (void)fixture.BindReplacement(Pass::taa2, internal.rtv.Get());
     fixture.DrawKept();

@@ -5,7 +5,6 @@
 #include "reference/ShaderReference.hpp"
 #include "FrameTrace.hpp"
 #include "passes/ArmorCompositionPass.hpp"
-#include "resources/ScenePromotionPolicy.hpp"
 #include "FO4Isotope/config/PluginConfiguration.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
 #include <array>
@@ -59,7 +58,7 @@ PresentationContextFixture::~PresentationContextFixture()
     g_referenceHealthy = savedHealthy;
     g_productionHealthy = savedProductionHealthy;
     g_gameplayReadyApplied = savedGameplay;
-    LatchSceneTargetFormat(DXGI_FORMAT_R16G16B16A16_FLOAT);
+    LatchSceneTargetFormat(savedSceneFormat);
 }
 
 void PresentationContextFixture::PrepareResources()
@@ -93,6 +92,20 @@ void PresentationContextFixture::PrepareResources()
     constexpr float scene[4]{0.5F, 0.5F, 0.5F, 1.0F}, black[4]{0, 0, 0, 1};
     device.context->ClearRenderTargetView(proxy.rtv.Get(), scene);
     device.context->ClearRenderTargetView(output.rtv.Get(), black);
+}
+
+Texture PresentationContextFixture::CreateSceneImage(UINT flags) const
+{
+    return CreateTexture(*device.device.Get(), LatchedSceneTargetFormat(), flags);
+}
+
+ID3D11Buffer* PresentationContextFixture::ConstantsFor(const Texture& image)
+{
+    D3D11_TEXTURE2D_DESC description{};
+    image.texture->GetDesc(&description);
+    const auto& constants = description.Format == DXGI_FORMAT_R11G11B10_FLOAT ?
+        g_replacements.ditheredOperatorConstants.front() : g_replacements.operatorConstants;
+    return constants.Get();
 }
 
 void PresentationContextFixture::InstallHooks()
@@ -448,6 +461,8 @@ void PrepareObservedProductionBindings(Device& device)
     for (auto program : programs) g_replacements.*program = g_presentation.presentShader;
     g_replacements.operatorConstants = CreateConstantBuffer(*device.device.Get(),
         g_replacements.configurationKey);
+    g_replacements.ditheredOperatorConstants.front() = CreateConstantBuffer(*device.device.Get(),
+        g_replacements.configurationKey);
     g_replacements.bypassConstants = CreateConstantBuffer(*device.device.Get(), OperatorConstants{});
     const auto lut = CreateIdentityLut(*device.device.Get());
     g_replacements.operatorLut = lut.texture;
@@ -457,6 +472,15 @@ void PrepareObservedProductionBindings(Device& device)
     g_replacements.operatorLutKey.displayPeakNits = g_activeSettings.displayPeakNits;
     g_replacements.operatorLutKey.toneMapperParameters = OperatorLutParameters(g_activeSettings);
     FO4HDR_WARP_CHECK(ReplacementSetMatchesConfiguration());
+}
+
+void ForEachSceneFormat(const std::function<void()>& suite)
+{
+    for (const bool highPrecision : {false, true})
+    {
+        FO4HDR_WARP_CHECK(LatchScenePromotion(true, highPrecision) == highPrecision);
+        suite();
+    }
 }
 
 Device CreateNativeContextDevice(Device& source)

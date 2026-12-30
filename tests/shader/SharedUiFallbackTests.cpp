@@ -296,8 +296,7 @@ struct SharedUiFallbackFixture : SharedPresentationContextFixture
         PrepareScene();
         MutateTexture(proxy, false, false);
         CheckAssumedPresentation(LinearColorDomain::linearBt2020UiRelative);
-        auto offscreen = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        auto offscreen = CreateSceneImage();
         const auto descendant = CreateConstantBuffer(*device.device.Get(),
             HudConstants{.operation = 2});
         for (const auto* target : {&offscreen, &proxy})
@@ -535,8 +534,7 @@ struct SharedUiFallbackFixture : SharedPresentationContextFixture
 
     void CheckForeignRequiredShaders()
     {
-        const auto offscreen = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        const auto offscreen = CreateSceneImage();
         for (const bool publicTarget : {false, true})
         {
             g_productionHealthy = true;
@@ -659,8 +657,7 @@ struct SharedUiFallbackFixture : SharedPresentationContextFixture
 
     void CheckForeignSceneMutations()
     {
-        const auto offscreen = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        const auto offscreen = CreateSceneImage();
         constexpr float scene[4]{0.25F, 0.25F, 0.25F, 1};
         device.context->ClearRenderTargetView(offscreen.rtv.Get(), scene);
         for (const bool copy : {false, true})
@@ -749,10 +746,8 @@ struct SharedUiFallbackFixture : SharedPresentationContextFixture
 
     void CheckMutatedSceneDescendant()
     {
-        const auto offscreen = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
-        const auto source = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET);
+        const auto offscreen = CreateSceneImage();
+        const auto source = CreateSceneImage();
         constexpr float changed[4]{0.25F, 0.25F, 0.25F, 1};
         device.context->ClearRenderTargetView(source.rtv.Get(), changed);
         const auto descendant = CreateConstantBuffer(*device.device.Get(), HudConstants{.operation = 2});
@@ -874,8 +869,7 @@ struct SharedUiFallbackFixture : SharedPresentationContextFixture
         PrepareScene();
         DrawHud(false);
         PrepareObservedProductionBindings(device);
-        const auto offscreen = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        const auto offscreen = CreateSceneImage();
         BindHud();
         auto* target = offscreen.rtv.Get();
         device.context->OMSetRenderTargets(1, &target, nullptr);

@@ -2,6 +2,7 @@
 
 #include "ShaderTestOptions.hpp"
 #include "d3d11/GpuHarness.hpp"
+#include "d3d11/PresentationContextFixture.hpp"
 #include "ShaderTestSuite.hpp"
 #include "FO4Isotope/runtime/RuntimeProfile.hpp"
 #include <algorithm>
@@ -232,10 +233,12 @@ struct ShippingShaderRun
         RunSection(options.filter, "presentation-state", [&] {
             VerifyPresentationState(device);
             VerifyAffineState(device);
-            VerifySharedUiFallback(device);
-            VerifyTemporalUiSeed(device);
+            ForEachSceneFormat([&] {
+                VerifySharedUiFallback(device);
+                VerifyTemporalUiSeed(device);
+                VerifyUnpairedSceneFallback(device);
+            });
             VerifyEnginePassScopes(device);
-            VerifyUnpairedSceneFallback(device);
             VerifyUiBackdrop(device);
         });
         RunSection(options.filter, "scoped-pixel-binding-restoration", [&] { VerifyScopedPixelBindingRestoration(device); });

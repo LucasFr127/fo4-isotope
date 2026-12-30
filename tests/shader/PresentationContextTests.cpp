@@ -9,7 +9,6 @@
 #include "passes/ObservedDraw.hpp"
 #include "passes/ArmorCompositionPass.hpp"
 #include "resources/PresentationResources.hpp"
-#include "resources/ScenePromotionPolicy.hpp"
 #include "resources/SceneResources.hpp"
 #include "resources/ArmorCompositionResources.hpp"
 #include "RendererLifetime.hpp"
@@ -653,9 +652,9 @@ struct ObservedSceneFixture : PresentationContextFixture
     {
         FO4HDR_WARP_CHECK(LatchScenePromotion(true, highPrecision) == highPrecision);
         PrepareResources();
-        sceneA = CreateSceneTexture();
-        sceneB = CreateSceneTexture();
-        history = CreateSceneTexture();
+        sceneA = CreateSceneImage();
+        sceneB = CreateSceneImage();
+        history = CreateSceneImage();
         g_activeSettings.colorGradingMethod = ColorGradingMethod::rgbRatio;
         g_evidence.resourceGeneration = 1;
         g_frame = 1;
@@ -671,12 +670,6 @@ struct ObservedSceneFixture : PresentationContextFixture
     {
         g_replacements = savedReplacements;
         g_frame = savedFrame;
-    }
-
-    Texture CreateSceneTexture()
-    {
-        return CreateTexture(*device.device.Get(), LatchedSceneTargetFormat(),
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
     }
 
     void Observe(const ObservedSceneDraw& draw)
@@ -711,9 +704,8 @@ struct ObservedSceneFixture : PresentationContextFixture
         g_heartbeat.Reset(1);
         g_heartbeat.BeginFrame(1, g_frame);
         g_replacements.configurationReady = true;
-        auto* production = g_replacements.operatorConstants.Get();
-        Observe({RenoDxShaderPass::toneMapA, sceneA, nullptr, production});
-        Observe({RenoDxShaderPass::lut, sceneA, nullptr, production});
+        Observe({RenoDxShaderPass::toneMapA, sceneA, nullptr, ConstantsFor(sceneA)});
+        Observe({RenoDxShaderPass::lut, sceneA, nullptr, ConstantsFor(sceneA)});
         FO4HDR_WARP_CHECK(SameResourceIdentity(g_scene.currentScene.Get(), sceneA.srv.Get()));
         FO4HDR_WARP_CHECK(g_scene.productionOperatorApplied && !g_scene.temporalSceneReady);
     }
@@ -736,7 +728,7 @@ struct ObservedSceneFixture : PresentationContextFixture
     void CheckInternalTemporalOutput(RenoDxShaderPass pass)
     {
         BeginScene();
-        Observe({pass, history, sceneA.srv.Get(), g_replacements.operatorConstants.Get(), sceneB.rtv.Get()});
+        Observe({pass, history, sceneA.srv.Get(), ConstantsFor(sceneB), sceneB.rtv.Get()});
         FO4HDR_WARP_CHECK(g_scene.temporalPassObserved && g_scene.temporalSceneReady);
         FO4HDR_WARP_CHECK(SameResourceIdentity(g_scene.currentScene.Get(), sceneB.srv.Get()));
     }
@@ -748,7 +740,7 @@ struct ObservedSceneFixture : PresentationContextFixture
         FO4HDR_WARP_CHECK(g_scene.temporalSceneReady);
         g_replacements.configurationReady = production;
         Observe({RenoDxShaderPass::lut, target, nullptr, production ?
-            g_replacements.operatorConstants.Get() : g_replacements.bypassConstants.Get()});
+            ConstantsFor(target) : g_replacements.bypassConstants.Get()});
         FO4HDR_WARP_CHECK(SameResourceIdentity(g_scene.currentScene.Get(), target.srv.Get()));
         FO4HDR_WARP_CHECK(!g_scene.temporalPassObserved && !g_scene.temporalSceneReady);
         FO4HDR_WARP_CHECK(!g_scene.videoSceneReady && g_scene.productionOperatorApplied == production);
@@ -766,11 +758,11 @@ struct ObservedSceneFixture : PresentationContextFixture
         FO4HDR_WARP_CHECK(SameResourceIdentity(g_scene.currentScene.Get(), sceneB.srv.Get()));
         FO4HDR_WARP_CHECK(g_scene.temporalPassObserved && g_scene.temporalSceneReady);
         FO4HDR_WARP_CHECK(g_scene.productionOperatorApplied && !g_scene.videoSceneReady);
-        Observe({RenoDxShaderPass::video, sceneA, nullptr, g_replacements.operatorConstants.Get()});
+        Observe({RenoDxShaderPass::video, sceneA, nullptr, ConstantsFor(sceneA)});
         FO4HDR_WARP_CHECK(SameResourceIdentity(g_scene.currentScene.Get(), sceneA.srv.Get()));
         FO4HDR_WARP_CHECK(g_scene.videoSceneReady && !g_scene.productionOperatorApplied);
         FO4HDR_WARP_CHECK(!g_scene.temporalPassObserved && !g_scene.temporalSceneReady);
-        Observe({RenoDxShaderPass::lut, sceneB, nullptr, g_replacements.operatorConstants.Get()});
+        Observe({RenoDxShaderPass::lut, sceneB, nullptr, ConstantsFor(sceneB)});
         FO4HDR_WARP_CHECK(!g_scene.videoSceneReady && g_scene.productionOperatorApplied);
     }
 
@@ -816,8 +808,7 @@ struct DisabledReplacementFixture : SharedPresentationContextFixture
         g_activeSettings.videoWhiteNits = 203;
         nativeConstants = CreateConstantBuffer(*device.device.Get(), OperatorConstants{});
         temporalShader = CreatePixelShader(*device.device.Get(), generated::test::kSharedUiTemporalPs);
-        lut = CreateTexture(*device.device.Get(), LatchedSceneTargetFormat(),
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        lut = CreateSceneImage();
         history = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
             D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
     }
@@ -1151,7 +1142,7 @@ void VerifyPresentationContext(Device& device)
         fixture.CheckNativeStreamOutput(true);
         fixture.CheckCounterClassification();
     }
-    VerifySharedUiContext(native);
+    ForEachSceneFormat([&] { VerifySharedUiContext(native); });
     CheckDisabledReplacements(native);
     CheckBypassConstants(native);
     CheckSdrReplacements(native);

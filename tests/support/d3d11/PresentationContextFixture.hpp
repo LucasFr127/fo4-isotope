@@ -9,6 +9,7 @@
 #include "passes/PresentationPass.hpp"
 #include "passes/ObservedDraw.hpp"
 #include "resources/PresentationResources.hpp"
+#include "resources/ScenePromotionPolicy.hpp"
 #include "resources/SceneResources.hpp"
 #include "resources/ArmorCompositionResources.hpp"
 #include "RendererLifetime.hpp"
@@ -29,6 +30,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <stdexcept>
 
 namespace fo4hdr::tests::gpu {
@@ -80,6 +82,7 @@ struct PresentationContextFixture
     bool savedHealthy{g_referenceHealthy.load()};
     bool savedProductionHealthy{g_productionHealthy.load()};
     bool savedGameplay{g_gameplayReadyApplied.load()};
+    DXGI_FORMAT savedSceneFormat{LatchedSceneTargetFormat()};
     ContextRecord* record{};
     PresentationWindow window;
     ComPtr<IDXGISwapChain1> chain;
@@ -89,6 +92,11 @@ struct PresentationContextFixture
     ~PresentationContextFixture();
     void PrepareResources();
     void InstallHooks();
+    // An image in the format that the game's scene targets have in this generation.
+    [[nodiscard]] Texture CreateSceneImage(
+        UINT flags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE) const;
+    // The constants a production draw into this image takes. For 11 bits they are the copy that dithers.
+    [[nodiscard]] static ID3D11Buffer* ConstantsFor(const Texture& image);
 };
 
 struct SharedPresentationContextFixture : PresentationContextFixture
@@ -181,6 +189,8 @@ struct ObservedConstantProbe
 };
 
 void PrepareObservedProductionBindings(Device& device);
+// Runs a suite in each format that the game's scene targets can have in production HDR.
+void ForEachSceneFormat(const std::function<void()>& suite);
 Device CreateNativeContextDevice(Device& source);
 
 // Verifies the shader and b13 that a hooked draw forwards to the device.
