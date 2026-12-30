@@ -511,10 +511,12 @@ void CheckSwitchShownText()
         GameScene where;
         std::string_view shown;
         std::string_view nearer{};
+        bool sdr{};
+        bool idle{};
     };
     const auto check = [&scenes](const std::vector<Case>& cases) {
-        for (const auto& [chosen, where, shown, nearer] : cases)
-            FO4HDR_CHECK(SceneSwitchText({scenes, chosen, where}) ==
+        for (const auto& [chosen, where, shown, nearer, sdr, idle] : cases)
+            FO4HDR_CHECK(SceneSwitchText({scenes, chosen, where, {}, {}, false, sdr, idle}) ==
                 std::format("You are changing {}, {}. It has no settings of its own yet.{}", SceneName(scenes, chosen),
                     shown, nearer));
     };
@@ -522,23 +524,32 @@ void CheckSwitchShownText()
     constexpr std::string_view now{"and the picture shows it now"};
     const GameScene day{}, night{.night = 1.0};
     check({{kNight, day, hidden}, {kNight, night, now}, {kNight, game, hidden},
-        {kNight, {.night = 0.63}, "and the picture shows 63% of it now"}});
+        {kNight, {.night = 0.63}, "and the picture shows 63% of it now"},
+        {kNight, {.night = 0.004}, "and the picture shows 1% of it now"},
+        {kNight, {.night = 0.996}, "and the picture shows 99% of it now"}});
     check({{kInterior, game, now}, {kInterior, night, hidden}, {place, game, now}, {place, day, hidden}});
     auto otherRoom = game;
     otherRoom.room.number = 0x1;
     check({{room, game, now}, {room, otherRoom, hidden}, {place, otherRoom, now}});
     // The sky lights this one, so it follows the outdoors until it is one of the user's places.
     const GameScene hotel{.night = 1.0, .room = {"Fallout4.esm", 0x2}};
-    check({{kInterior, hotel, hidden}, {kNight, hotel, now}});
+    check({{kInterior, hotel, "but the sky lights this interior, so it counts as outdoors"}, {kNight, hotel, now},
+        {place, hotel, hidden}});
     scenes.places.push_back({.record = hotel.room});
     check({{kInterior, hotel, now}, {kNight, hotel, hidden}});
-    // A nearer place's settings win over the chosen scene's, but a place's do not over its room's.
+    // In the output it was made for, a nearer place's setting wins over the chosen scene's, but a place's does not
+    // over its room's.
     scenes.places[place.place].values.sdr = {{0, 1.0}};
-    check({{kInterior, game, now, " Where The Institute has settings of its own, those come first."},
-        {place, game, now}, {room, game, now}, {room, otherRoom, hidden}});
-    scenes.places[room.place].values.hdr = {{0, 1.0}};
-    check({{place, game, now,
-        " Where Institute BioScience, The Institute has settings of its own, those come first."}});
+    check({{kInterior, game, now, " Where The Institute has settings of its own, those come first.", true},
+        {kInterior, game, now}, {place, game, now, "", true}, {room, game, now, "", true},
+        {room, otherRoom, hidden, "", true}});
+    scenes.places[room.place].values.sdr = {{1, 1.0}};
+    check({{place, game, now, " Where Institute BioScience has settings of its own, those come first.", true},
+        {kInterior, game, now,
+            " Where Institute BioScience or The Institute has settings of its own, those come first.", true},
+        {room, game, now, "", true}, {place, game, now}});
+    // While Community Shaders' own tone mapping shows, no scene does.
+    check({{kNight, night, hidden, "", false, true}, {kInterior, game, hidden, "", true, true}});
 }
 
 // The switch stays on a scene only from one color page to another, and the list ends at its limit.

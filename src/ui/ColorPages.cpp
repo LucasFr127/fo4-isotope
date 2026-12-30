@@ -674,7 +674,8 @@ void AddHalation(SettingsPageBuilder& page)
 [[nodiscard]] std::optional<dmui::FieldFeedback> SteadyExposureFeedback()
 {
     const auto& status = CurrentSettingsFrame().view->steadyExposureStatus;
-    if (status.text == nullptr) return std::nullopt;
+    // The status is of the scene in the picture, which can have it on where this one has it off.
+    if (!Draft().steadyExposure || status.text == nullptr) return std::nullopt;
     return dmui::FieldFeedback{FeedbackSeverity(status.severity), status.text};
 }
 

@@ -89,6 +89,12 @@ constexpr auto kRemovePopup = "##remove-place";
     return {SceneLevel::place, scenes.places.size() - 1};
 }
 
+// For a share between nothing and all, so that dusk does not begin with 0%.
+[[nodiscard]] std::string PercentText(double share)
+{
+    return std::format("{:.0f}%", std::clamp(share * 100.0, 1.0, 99.0));
+}
+
 [[nodiscard]] std::string WhereText(const GameScene& game)
 {
     if (game.room.Known())
@@ -97,7 +103,7 @@ constexpr auto kRemovePopup = "##remove-place";
             std::format("You are in {}, {}.", PlaceName(game.roomName), game.placeName);
     if (game.interior) return "You are in an interior.";
     if (game.night <= 0.0) return "It is day.";
-    return game.night >= 1.0 ? "It is night." : std::format("It is {:.0f}% night.", game.night * 100.0);
+    return game.night >= 1.0 ? "It is night." : std::format("It is {} night.", PercentText(game.night));
 }
 
 [[nodiscard]] std::string EverywhereText(const SceneSwitchView& view, const std::string& changed)
@@ -114,40 +120,50 @@ constexpr auto kRemovePopup = "##remove-place";
 [[nodiscard]] double ShownShare(const SceneSwitchView& view, const ActiveScene& here)
 {
     const auto& [level, place] = view.selection;
+    if (view.idle) return 0.0;
     if (level == SceneLevel::night) return here.interior ? 0.0 : view.game.night;
     const bool shown = level == SceneLevel::interior ? here.interior : here.place == place || here.room == place;
     return shown ? 1.0 : 0.0;
 }
 
-// The room or place around the player whose own settings win over the chosen scene's, or null.
-[[nodiscard]] const ScenePlace* NearerPlace(const SceneSwitchView& view, const ActiveScene& here)
+// Whether a listed room or place other than the chosen one sets something itself, in this output.
+[[nodiscard]] bool SetsOwn(const SceneSwitchView& view, std::optional<std::size_t> place)
 {
-    for (const auto place : {here.room, here.place})
-    {
-        if (!place) continue;
-        if (SceneSelection{SceneLevel::place, *place} == view.selection) break;
-        if (view.scenes.places[*place].values != SceneValues{}) return &view.scenes.places[*place];
-    }
-    return nullptr;
+    if (!place || SceneSelection{SceneLevel::place, *place} == view.selection) return false;
+    return !view.scenes.places[*place].values.Of(view.sdr).empty();
+}
+
+// The room and the place around the player whose own settings win over the chosen scene's.
+[[nodiscard]] std::string NearerText(const SceneSwitchView& view, const ActiveScene& here)
+{
+    std::string names;
+    // The list names a room with its place, which would then stand here twice.
+    if (SetsOwn(view, here.room)) names = PlaceName(view.game.roomName);
+    if (view.selection.level == SceneLevel::interior && SetsOwn(view, here.place))
+        names += (names.empty() ? "" : " or ") + PlaceName(view.scenes.places[*here.place].name);
+    return names.empty() ? names : std::format(" Where {} has settings of its own, those come first.", names);
 }
 
 // Whether the picture shows the chosen scene. Otherwise a slider without effect would look like a fault.
-[[nodiscard]] std::string ShownText(double share)
+[[nodiscard]] std::string ShownText(const SceneSwitchView& view, const ActiveScene& here, double share)
 {
-    if (share <= 0.0) return "but it does not apply right now, so you will not see a change yet";
-    return share < 1.0 ? std::format("and the picture shows {:.0f}% of it now", share * 100.0) :
-        "and the picture shows it now";
+    if (share >= 1.0) return "and the picture shows it now";
+    if (share > 0.0) return std::format("and the picture shows {} of it now", PercentText(share));
+    const bool skyLit = view.game.room.Known() && !here.interior;
+    return skyLit && view.selection.level == SceneLevel::interior ?
+        "but the sky lights this interior, so it counts as outdoors" :
+        "but it does not apply right now, so you will not see a change yet";
 }
 
 [[nodiscard]] std::string ChosenSceneText(const SceneSwitchView& view, const std::string& changed)
 {
     const auto here = FindActiveScene(view.scenes, view.game);
     const double share = ShownShare(view, here);
-    const auto* const nearer = share > 0.0 ? NearerPlace(view, here) : nullptr;
-    return std::format("You are changing {}, {}. {}{}{}", SceneName(view.scenes, view.selection), ShownText(share),
+    return std::format("You are changing {}, {}. {}{}{}", SceneName(view.scenes, view.selection),
+        ShownText(view, here, share),
         changed.empty() ? "It has no settings of its own yet." : std::format("It differs in {}.", changed),
         view.holdsRows ? " Gray settings can only be changed on Everywhere." : "",
-        nearer ? std::format(" Where {} has settings of its own, those come first.", PlaceName(nearer->name)) : "");
+        share > 0.0 ? NearerText(view, here) : "");
 }
 
 // Every button of the host has the accent's color. Only the chosen scene keeps it, and the others are as gray as the

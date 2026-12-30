@@ -756,7 +756,7 @@ void TestWeatherResponseDependents()
         sdrWeather.Enabled("luminance-base"));
 }
 
-// Steady Exposure starts off and greys nothing. It says why the renderer does not go by it.
+// Steady Exposure starts off and greys nothing. While on, it says why the renderer does not go by it.
 void TestSteadyExposureRow()
 {
     for (const bool sdr : {false, true})
@@ -769,6 +769,8 @@ void TestSteadyExposureRow()
         for (const auto& row : effects.RowIds("auto-exposure")) FO4HDR_CHECK(effects.Enabled(row));
         effects.view.steadyExposureStatus = {"Not found.", StatusSeverity::warning};
         FO4HDR_CHECK(effects.Noted("steady-exposure"));
+        (void)steady.binding.set(false);
+        FO4HDR_CHECK(!effects.Noted("steady-exposure"));
     }
 }
 
