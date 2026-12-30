@@ -816,7 +816,6 @@ const char* SettingsMenuHostUnavailableReason() noexcept
 
 const HdrSettings& ReadSettingsDraft() noexcept { return ShownProfile(g_state.draft); }
 const SceneSettings& ReadSceneSettings() noexcept { return g_state.draft.scenes; }
-SceneSelection EditedScene() noexcept { return g_state.scene; }
 const HdrInterfaceSettings& ReadInterfaceSettingsDraft() noexcept { return g_state.interfaceDraft; }
 bool SettingsCommitRequested() noexcept { return g_state.commitRequested; }
 bool ConsumeSettingsCommitRequest() noexcept { return std::exchange(g_state.commitRequested, false); }

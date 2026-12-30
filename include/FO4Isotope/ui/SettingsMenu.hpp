@@ -181,9 +181,8 @@ void ConnectSettingsMenuRenderer(const SettingsMenuRenderer& renderer) noexcept;
 // Safe from any thread.
 [[nodiscard]] const char* SettingsMenuHostUnavailableReason() noexcept;
 [[nodiscard]] const HdrSettings& ReadSettingsDraft() noexcept;
-// What scenes change in both profiles, and the scene the color pages edit, which the picture then shows.
+// What scenes change in both profiles.
 [[nodiscard]] const SceneSettings& ReadSceneSettings() noexcept;
-[[nodiscard]] SceneSelection EditedScene() noexcept;
 // The menu's HdrEnabled, HostedPresentation, HighPrecision and Dithering; only
 // Dithering applies before the next start.
 [[nodiscard]] const HdrInterfaceSettings& ReadInterfaceSettingsDraft() noexcept;

@@ -967,8 +967,8 @@ namespace {
     return ReadSettingsDraft().displayPeakAuto && UsableReportedPeakNits() != g_committedReportedPeakNits;
 }
 
-// What the settings come to can change without an edit: the display's peak, or the scene, as night falls, the
-// player goes through a door or the menu turns to another one.
+// What the settings come to can change without an edit: the display's peak, or the scene, as night falls or the
+// player goes through a door.
 [[nodiscard]] bool SurroundingsMoved() noexcept
 {
     if (!ReplacementConstantBuffersReady()) return false;

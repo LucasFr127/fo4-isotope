@@ -16,7 +16,7 @@ inline constexpr StatusMessage kGameSceneMissingStatus{
 [[nodiscard]] const GameScene& ReadGameScene() noexcept;
 // No text while the game layer sees the player.
 [[nodiscard]] StatusMessage GameSceneStatus() noexcept;
-// The scene the menu edits, else the one the player is in.
+// The scene the player is in, whichever one the menu edits.
 [[nodiscard]] ActiveScene SceneToShow() noexcept;
 
 }  // namespace fo4hdr

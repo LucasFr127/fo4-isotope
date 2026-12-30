@@ -124,9 +124,6 @@ struct SceneSelection
 // A selected level in full, and the levels it follows where it sets nothing.
 [[nodiscard]] ActiveScene SceneOf(const SceneSettings& scenes, const SceneSelection& selection) noexcept;
 [[nodiscard]] ActiveScene SceneAbove(const SceneSettings& scenes, const SceneSelection& selection) noexcept;
-// The scene the picture shows: the level the menu edits, and on Everywhere the one the game shows.
-[[nodiscard]] ActiveScene SceneInPicture(
-    const SceneSettings& scenes, const SceneSelection& edited, const GameScene& game) noexcept;
 // One profile's settings with the scene's values over the everyday ones.
 [[nodiscard]] HdrSettings SettingsInScene(
     const HdrSettings& everyday, const SceneSettings& scenes, const ActiveScene& scene, bool sdr) noexcept;

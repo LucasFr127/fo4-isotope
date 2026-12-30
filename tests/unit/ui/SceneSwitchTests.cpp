@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <array>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -493,8 +494,51 @@ void CheckSwitchCountText()
     FO4HDR_CHECK(text({}, {}) == "It is night. Night, Interior and Places can have settings of their own.");
     FO4HDR_CHECK(text(kNight, {1, 3, 2}, true) == "You are changing Night, and the picture shows it now. It differs in "
         "1 setting here, 3 on Colors and 2 on Sky & Water. Gray settings can only be changed on Everywhere.");
-    FO4HDR_CHECK(text(kInterior, {}) ==
-        "You are changing Interior, and the picture shows it now. It has no settings of its own yet.");
+    FO4HDR_CHECK(text(kInterior, {}) == "You are changing Interior, but it does not apply right now, so you will not "
+        "see a change yet. It has no settings of its own yet.");
+}
+
+// The picture stays as the game is, so with a scene chosen the line says whether that scene is in it.
+void CheckSwitchShownText()
+{
+    SceneSettings scenes{};
+    const auto game = InstituteBioScience();
+    const auto place = Add(scenes, SceneAction::addPlace, game);
+    const auto room = Add(scenes, SceneAction::addRoom, game);
+    struct Case
+    {
+        SceneSelection chosen;
+        GameScene where;
+        std::string_view shown;
+        std::string_view nearer{};
+    };
+    const auto check = [&scenes](const std::vector<Case>& cases) {
+        for (const auto& [chosen, where, shown, nearer] : cases)
+            FO4HDR_CHECK(SceneSwitchText({scenes, chosen, where}) ==
+                std::format("You are changing {}, {}. It has no settings of its own yet.{}", SceneName(scenes, chosen),
+                    shown, nearer));
+    };
+    constexpr std::string_view hidden{"but it does not apply right now, so you will not see a change yet"};
+    constexpr std::string_view now{"and the picture shows it now"};
+    const GameScene day{}, night{.night = 1.0};
+    check({{kNight, day, hidden}, {kNight, night, now}, {kNight, game, hidden},
+        {kNight, {.night = 0.63}, "and the picture shows 63% of it now"}});
+    check({{kInterior, game, now}, {kInterior, night, hidden}, {place, game, now}, {place, day, hidden}});
+    auto otherRoom = game;
+    otherRoom.room.number = 0x1;
+    check({{room, game, now}, {room, otherRoom, hidden}, {place, otherRoom, now}});
+    // The sky lights this one, so it follows the outdoors until it is one of the user's places.
+    const GameScene hotel{.night = 1.0, .room = {"Fallout4.esm", 0x2}};
+    check({{kInterior, hotel, hidden}, {kNight, hotel, now}});
+    scenes.places.push_back({.record = hotel.room});
+    check({{kInterior, hotel, now}, {kNight, hotel, hidden}});
+    // A nearer place's settings win over the chosen scene's, but a place's do not over its room's.
+    scenes.places[place.place].values.sdr = {{0, 1.0}};
+    check({{kInterior, game, now, " Where The Institute has settings of its own, those come first."},
+        {place, game, now}, {room, game, now}, {room, otherRoom, hidden}});
+    scenes.places[room.place].values.hdr = {{0, 1.0}};
+    check({{place, game, now,
+        " Where Institute BioScience, The Institute has settings of its own, those come first."}});
 }
 
 // The switch stays on a scene only from one color page to another, and the list ends at its limit.
@@ -538,6 +582,7 @@ void TestSceneSwitch()
     CheckSwitchCommands();
     CheckSwitchPlaceText();
     CheckSwitchCountText();
+    CheckSwitchShownText();
     CheckSwitchLimits();
 }
 

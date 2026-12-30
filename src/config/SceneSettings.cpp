@@ -147,12 +147,6 @@ ActiveScene SceneAbove(const SceneSettings& scenes, const SceneSelection& select
     return {.interior = true, .place = FindScenePlace(scenes, scenes.places[selection.place].within)};
 }
 
-ActiveScene SceneInPicture(
-    const SceneSettings& scenes, const SceneSelection& edited, const GameScene& game) noexcept
-{
-    return edited.level == SceneLevel::everywhere ? FindActiveScene(scenes, game) : SceneOf(scenes, edited);
-}
-
 HdrSettings SettingsInScene(
     const HdrSettings& everyday, const SceneSettings& scenes, const ActiveScene& scene, bool sdr) noexcept
 {

@@ -109,12 +109,45 @@ constexpr auto kRemovePopup = "##remove-place";
     return std::format("{} {} uses other values for {}.", where, here, changed);
 }
 
+// How much of the chosen scene is in the picture, from 0 to 1. The hour comes from the game, since FindActiveScene
+// leaves Night out until it holds a setting.
+[[nodiscard]] double ShownShare(const SceneSwitchView& view, const ActiveScene& here)
+{
+    const auto& [level, place] = view.selection;
+    if (level == SceneLevel::night) return here.interior ? 0.0 : view.game.night;
+    const bool shown = level == SceneLevel::interior ? here.interior : here.place == place || here.room == place;
+    return shown ? 1.0 : 0.0;
+}
+
+// The room or place around the player whose own settings win over the chosen scene's, or null.
+[[nodiscard]] const ScenePlace* NearerPlace(const SceneSwitchView& view, const ActiveScene& here)
+{
+    for (const auto place : {here.room, here.place})
+    {
+        if (!place) continue;
+        if (SceneSelection{SceneLevel::place, *place} == view.selection) break;
+        if (view.scenes.places[*place].values != SceneValues{}) return &view.scenes.places[*place];
+    }
+    return nullptr;
+}
+
+// Whether the picture shows the chosen scene. Otherwise a slider without effect would look like a fault.
+[[nodiscard]] std::string ShownText(double share)
+{
+    if (share <= 0.0) return "but it does not apply right now, so you will not see a change yet";
+    return share < 1.0 ? std::format("and the picture shows {:.0f}% of it now", share * 100.0) :
+        "and the picture shows it now";
+}
+
 [[nodiscard]] std::string ChosenSceneText(const SceneSwitchView& view, const std::string& changed)
 {
-    return std::format("You are changing {}, and the picture shows it now. {}{}",
-        SceneName(view.scenes, view.selection),
+    const auto here = FindActiveScene(view.scenes, view.game);
+    const double share = ShownShare(view, here);
+    const auto* const nearer = share > 0.0 ? NearerPlace(view, here) : nullptr;
+    return std::format("You are changing {}, {}. {}{}{}", SceneName(view.scenes, view.selection), ShownText(share),
         changed.empty() ? "It has no settings of its own yet." : std::format("It differs in {}.", changed),
-        view.holdsRows ? " Gray settings can only be changed on Everywhere." : "");
+        view.holdsRows ? " Gray settings can only be changed on Everywhere." : "",
+        nearer ? std::format(" Where {} has settings of its own, those come first.", PlaceName(nearer->name)) : "");
 }
 
 // Every button of the host has the accent's color. Only the chosen scene keeps it, and the others are as gray as the

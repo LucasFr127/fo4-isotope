@@ -195,12 +195,6 @@ void CheckActiveScene()
     FO4HDR_CHECK((SceneAbove(scenes, {SceneLevel::place, 1}) == ActiveScene{.interior = true, .place = 0}));
     FO4HDR_CHECK((SceneAbove(scenes, {SceneLevel::place, 0}) == ActiveScene{.interior = true}));
     FO4HDR_CHECK(SceneAbove(scenes, {SceneLevel::interior}) == ActiveScene{});
-    // The menu's scene is the one in the picture, wherever the player is.
-    const GameScene outdoors{.night = 0.25};
-    FO4HDR_CHECK(SceneInPicture(scenes, {}, outdoors) == FindActiveScene(scenes, outdoors));
-    FO4HDR_CHECK((SceneInPicture(scenes, {SceneLevel::night}, outdoors) == ActiveScene{.night = 1.0}));
-    FO4HDR_CHECK((SceneInPicture(scenes, {SceneLevel::place, 1}, outdoors) ==
-        ActiveScene{.interior = true, .place = 0, .room = 1}));
     // Without the place it was added with, a room follows Interior in the game as it does in the menu.
     scenes.places[1].within = {};
     FO4HDR_CHECK((FindActiveScene(scenes, {.interior = true, .room = reactor, .place = institute}) ==

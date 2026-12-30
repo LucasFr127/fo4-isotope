@@ -89,8 +89,8 @@ struct SceneSwitchView
     // Night greys some rows of this page, and with their switches off also those that depend on them.
     bool holdsRows{};
 };
-// The line under the switch: why scenes do nothing, what the page edits, or where the player is and what is different
-// there.
+// The line under the switch: why scenes do nothing, what the page edits and whether the picture shows it, or where the
+// player is and what is different there.
 [[nodiscard]] std::string SceneSwitchText(const SceneSwitchView& view);
 [[nodiscard]] SceneCommand DrawSceneSwitch(dmui::Client& client, const SceneSwitchView& view);
 

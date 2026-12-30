@@ -51,7 +51,7 @@ StatusMessage GameSceneStatus() noexcept
 
 ActiveScene SceneToShow() noexcept
 {
-    return SceneInPicture(ReadSceneSettings(), EditedScene(), ReadGameScene());
+    return FindActiveScene(ReadSceneSettings(), ReadGameScene());
 }
 
 }  // namespace fo4hdr
