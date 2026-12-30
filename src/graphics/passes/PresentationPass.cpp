@@ -142,8 +142,7 @@ SettingsMenuView UiSettingsSnapshot() noexcept
     result.hdrActive = g_evidence.hdrColorSpaceActive.load();
     result.sdrMode = g_sdrModeActive.load(std::memory_order_acquire);
     result.hdrEnabledAtStart = g_configuration.enabled;
-    result.renderPrecisionAtStart = g_configuration.renderPrecision;
-    result.vanillaLightingTargets = g_evidence.vanillaLightingTargetCount.load();
+    result.highPrecisionAtStart = g_configuration.highPrecision;
     result.hostedPresentationAtStart = g_configuration.hostedPresentation;
     result.hostedPresentationIgnored = g_configuration.hostedPresentationIgnored;
     result.hostedHdr = g_hostedHdrActive.load(std::memory_order_acquire);

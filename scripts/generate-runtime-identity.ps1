@@ -365,19 +365,8 @@ if ($null -ne $manifest.PSObject.Properties['nativeUiResources']) {
         @($nativeUi.target.expectedBytes).Count -ne 16) {
         throw 'The native pause resource allocation contract is incomplete.'
     }
-    $nativeUiLines = Get-Fo4HdrRegistrationProfileLines $nativeUi 'NativeUi' 24 `
-        'The native pause allocation call order/fingerprint is invalid.'
+    $nativeUiLines = Get-Fo4HdrNativeUiProfileLines $nativeUi
     $nativeUiProfile = '&kNativeUiProfile'
-}
-
-$lightingLines = @()
-$lightingProfile = 'nullptr'
-if ($null -ne $manifest.PSObject.Properties['lightingTargets']) {
-    $lighting = $manifest.lightingTargets
-    Assert-Fo4HdrLightingTargetsContract $lighting
-    $lightingLines = Get-Fo4HdrRegistrationProfileLines $lighting 'Lighting' 33 `
-        'The lighting-target registration call order/fingerprint is invalid.'
-    $lightingProfile = '&kLightingProfile'
 }
 
 $effectLines = @()
@@ -547,7 +536,6 @@ $lines = @(
     ($screenUiLines -join "`n"),
     ($compositeLines -join "`n"),
     ($nativeUiLines -join "`n"),
-    ($lightingLines -join "`n"),
     ($effectLines -join "`n"),
     ($characterLightLines -join "`n"),
     ($skyLines -join "`n"),
@@ -608,7 +596,6 @@ $lines = @(
     '    .renoDxShaderHashes = kRenoDxShaderDxbcHashes,',
     '    .sceneCopyHash = kSceneCopyDxbcHash,',
     "    .nativeUi = $nativeUiProfile,",
-    "    .lightingTargets = $lightingProfile,",
     "    .effectMaterial = $effectProfile,",
     "    .characterLight = $characterLightProfile,",
     "    .skyUpdate = $skyProfile,",

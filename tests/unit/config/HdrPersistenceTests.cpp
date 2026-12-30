@@ -182,7 +182,7 @@ void CheckRewrittenMigration(const HdrSettings& settings, const HdrInterfaceSett
     FO4HDR_CHECK(preciseLoaded.value.exposureEv == 0.123);
 }
 
-// The settings menu saves the HDR request, Hosted Presentation and Render Precision
+// The settings menu saves the HDR request, Hosted Presentation and High Precision
 // for the next game start, and Dithering, which is on by default, and keeps the
 // switches it does not edit.
 void CheckRewrittenHdrRequest(const HdrSettings& settings,
@@ -209,19 +209,14 @@ void CheckRewrittenHdrRequest(const HdrSettings& settings,
     hosted.hostedPresentation = false;
     FO4HDR_CHECK(!RewriteHdrSettingsIni(hostedText, {settings}, hosted).contains("HostedPresentation"));
 
-    for (const auto [precision, line] : {
-             std::pair{RenderPrecision::medium, "RenderPrecision=Medium"},
-             std::pair{RenderPrecision::low, "RenderPrecision=Low"}})
-    {
-        auto saved = interfaceSettings;
-        saved.renderPrecision = precision;
-        FO4HDR_CHECK(HasIniLine(IniSection(RewriteHdrSettingsIni(original, {settings}, saved),
-            "Precision"), line));
-        const auto reloadedPrecision = ParsePluginConfiguration(
-            RewriteHdrSettingsIni(MinimalProductionConfiguration(), {settings}, saved));
-        FO4HDR_CHECK(reloadedPrecision.valid && reloadedPrecision.value.renderPrecision == precision);
-        FO4HDR_CHECK(reloadedPrecision.value.interfaceSettings.renderPrecision == precision);
-    }
+    auto precise = interfaceSettings;
+    precise.highPrecision = true;
+    const auto preciseText = RewriteHdrSettingsIni(original, {settings}, precise);
+    FO4HDR_CHECK(HasIniLine(IniSection(preciseText, "Precision"), "HighPrecision=1"));
+    const auto preciseReloaded = ParsePluginConfiguration(preciseText);
+    FO4HDR_CHECK(preciseReloaded.valid && preciseReloaded.value.highPrecision);
+    FO4HDR_CHECK(preciseReloaded.value.interfaceSettings == precise);
+    FO4HDR_CHECK(!RewriteHdrSettingsIni(preciseText, {settings}, interfaceSettings).contains("HighPrecision"));
 
     FO4HDR_CHECK(ParsePluginConfiguration(MinimalProductionConfiguration()).value.interfaceSettings.dithering);
     auto undithered = interfaceSettings;

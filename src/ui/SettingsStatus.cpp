@@ -127,15 +127,6 @@ constexpr auto kEnbText = "ENB is installed, so the color settings have no effec
     return {HealthSeverity::info, "Isotope leaves the image unchanged."};
 }
 
-// HDR runs with Medium from the start, yet no lighting texture kept the game's format.
-// The session then runs at High, so nothing breaks.
-[[nodiscard]] bool VanillaLightingMissing(const SettingsMenuView& view) noexcept
-{
-    if (!view.hdrActive) return false;
-    return view.renderPrecisionAtStart == RenderPrecision::medium &&
-        view.vanillaLightingTargets == 0;
-}
-
 }  // namespace
 
 const char* LiveSettingsErrorText(const SettingsMenuView& view) noexcept
@@ -234,20 +225,18 @@ const char* HdrRequestStatus(bool hdrEnabled, const SettingsMenuView& view) noex
     return nullptr;
 }
 
-StatusMessage RenderPrecisionStatus(
+StatusMessage HighPrecisionStatus(
     const HdrInterfaceSettings& saved, const SettingsMenuView& view) noexcept
 {
     // Defaults from an unreadable INI cannot save the choice; the SDR reason names the fix.
     if (view.sdrModeReason == SdrModeReason::configurationDefaults) return {};
-    // A hosted start never promotes the game's render targets, in HDR or SDR.
+    // A hosted start never promotes the game's render targets, in HDR or SDR: given an FP16 scene,
+    // Community Shaders turns off its upscaling and frame generation.
     if (HostedAtNextStart(saved, view))
-        return {"Hosted Presentation keeps the game's own precision."};
+        return {"Community Shaders keeps the game's own precision."};
     if (view.sdrMode) return {"Applies only to HDR output."};
-    if (saved.renderPrecision != view.renderPrecisionAtStart)
+    if (saved.highPrecision != view.highPrecisionAtStart)
         return {"Restart the game to apply.", StatusSeverity::warning};
-    if (VanillaLightingMissing(view))
-        return {"Medium was not applied this session. See FO4Isotope.log.",
-            StatusSeverity::warning};
     return {};
 }
 

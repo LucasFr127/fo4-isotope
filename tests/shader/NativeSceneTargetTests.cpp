@@ -546,18 +546,17 @@ struct NativeSceneInitializationFixture : SharedPresentationContextFixture
         FO4HDR_WARP_CHECK(GameTexel(game, 0) == largestFinite);
     }
 
-    // A Low-precision generation keeps the game's scene targets at R11G11B10, so they qualify
-    // and get the clear. In any other generation an unpromoted target stays untouched.
+    // Without High Precision the game's scene targets stay R11G11B10, so they qualify and get
+    // the clear. With it an unpromoted target stays untouched.
     void CheckGameFormatTarget()
     {
         auto game = CreateTexture(*device.device.Get(), DXGI_FORMAT_R11G11B10_FLOAT,
             D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
         auto* target = game.rtv.Get();
         device.context->OMSetRenderTargets(1, &target, depthView.Get());
-        for (const auto [format, qualified] : {std::pair{DXGI_FORMAT_R16G16B16A16_FLOAT, false},
-                 std::pair{DXGI_FORMAT_R11G11B10_FLOAT, true}})
+        for (const bool qualified : {false, true})
         {
-            LatchSceneTargetFormat(format);
+            FO4HDR_WARP_CHECK(LatchScenePromotion(true, !qualified) == !qualified);
             ResetSceneTargetInitialization();
             Seed(game);
             ObserveOnly();

@@ -687,15 +687,6 @@ bool ReportBoundary(std::string_view boundary, bool installed) noexcept
     return installed;
 }
 
-// Only Medium render precision reads the slot-33/34 call sites, so High and Low log no boundary.
-void InitializeVanillaLighting(const fo4hdr::PluginConfigurationResult& configuration) noexcept
-{
-    if (!HdrPathRequested(configuration) ||
-        configuration.value.renderPrecision != fo4hdr::RenderPrecision::medium)
-        return;
-    (void)ReportBoundary("vanilla lighting targets", fo4hdr::game::InitializeLightingTargets());
-}
-
 // Only the motion blur of 1.10.163 changes nothing in the picture, so the newer versions log no boundary for theirs.
 void InitializeIdlePasses(const fo4hdr::PluginConfigurationResult& configuration) noexcept
 {
@@ -763,7 +754,6 @@ void InitializeObserverBoundaries(bool observerActive,
     (void)ReportBoundary("native pause resource allocation",
         fo4hdr::game::InitializeNativeUiResources(
             sharedUiRequested, services.trampoline, services.pluginHandle));
-    InitializeVanillaLighting(diagnosticsConfiguration);
     (void)ReportBoundary("native screen-space UI",
         fo4hdr::game::InitializeScreenUiObserver(
             sharedUiRequested, services.trampoline, services.pluginHandle));

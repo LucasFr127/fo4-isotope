@@ -184,7 +184,7 @@ enum class SettingField : std::size_t
     gt7WeatherResponse,
     openDrtWeatherResponse,
     spektrafilmWeatherResponse,
-    renderPrecision,
+    highPrecision,
     hostedPresentation,
     agxLook,
     punchyLookIntensity,
@@ -710,7 +710,8 @@ constexpr SettingKey kSettingKeys[]{
     {"LocalToneMapping", "ShadowThreshold", SettingField::localToneMappingShadowThreshold, SettingProfile::shared},
     {"LocalToneMapping", "HighlightThreshold", SettingField::localToneMappingHighlightThreshold, SettingProfile::shared},
     {"LocalToneMapping", "RegionalContrast", SettingField::localToneMappingRegionalContrast, SettingProfile::shared},
-    {"Precision", "RenderPrecision", SettingField::renderPrecision, SettingProfile::global},
+    // A launch drops its released predecessor RenderPrecision, so that no level of it turns the switch on.
+    {"Precision", "HighPrecision", SettingField::highPrecision, SettingProfile::global},
     {"Precision", "Dithering", SettingField::dithering, SettingProfile::global},
     {"Image", "ColorGradingMethod", SettingField::colorGradingMethod, SettingProfile::hdr},
     {"Image", "ColorGradingCurve", SettingField::colorGradingCurve, SettingProfile::hdr},
@@ -973,7 +974,6 @@ constexpr std::array kFormerSections{
     FormerSection{"SdrGlobalToneMapping", "SdrToneMapper"},
     FormerSection{"PerHue", "SelectiveColor"},
     FormerSection{"SdrPerHue", "SdrSelectiveColor"},
-    FormerSection{"Precision", "Performance"},
     FormerSection{"Basecurve", "BouhonBaseCurve"},
     FormerSection{"SdrBasecurve", "SdrBouhonBaseCurve"}};
 
@@ -1646,7 +1646,8 @@ bool* BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
         {SettingField::measurePerformance, &parsed.measurePerformance},
         {SettingField::developerHdr10Reference, &parsed.developerHdr10Reference},
         {SettingField::forceHdrSwapChainFailure, &parsed.forceHdrSwapChainFailure},
-        {SettingField::sdrEnabled, &parsed.sdrEnabled}, {SettingField::dithering, &parsed.interfaceSettings.dithering}};
+        {SettingField::sdrEnabled, &parsed.sdrEnabled}, {SettingField::highPrecision, &parsed.highPrecision},
+        {SettingField::dithering, &parsed.interfaceSettings.dithering}};
     const auto found = std::ranges::find(targets, key, &Target::key);
     return found == std::end(targets) ? nullptr : found->value;
 }
@@ -1891,9 +1892,6 @@ template <typename Stock, std::size_t Count>
     case SettingField::saturationMethod:
         applied.accepted = ParseChoice<SaturationMethod, 2>(text, profile.saturationMethod);
         break;
-    case SettingField::renderPrecision:
-        applied.accepted = ParseChoice<RenderPrecision, 3>(text, stored.renderPrecision);
-        break;
     default:
         return std::nullopt;
     }
@@ -1930,7 +1928,6 @@ template <typename Stock, std::size_t Count>
     case SettingField::colorGradingMethod: return ToString(profile.colorGradingMethod);
     case SettingField::colorGradingCurve: return ToString(profile.colorGradingCurve);
     case SettingField::saturationMethod: return ToString(profile.saturationMethod);
-    case SettingField::renderPrecision: return ToString(stored.renderPrecision);
     default: return std::nullopt;
     }
 }
@@ -2078,11 +2075,11 @@ private:
         if (found.Former(section, key) || applied.formerName)
             Record(ConfigurationRepairKind::renamed, section, key.name, found.text);
         if (applied.clamped) Record(ConfigurationRepairKind::clamped, section, key.name, found.text);
-        auto text = FormatSetting(stored, key, sdr);
+        const auto text = FormatSetting(stored, key, sdr);
         if (text == FormatSetting(defaults_, key, sdr))
             ++keysAtDefault_;
         else if (IsReleasedDefault(section, key.name, text))
-            releasedValues_.push_back({&key, sdr, std::move(text)});
+            releasedValues_.push_back({&key, sdr, found.text});
         else
             changedSections_.push_back(section);
     }
@@ -2215,8 +2212,9 @@ private:
     configuration.forceHdrSwapChainFailure = configuration.forceHdrSwapChainFailure &&
         (configuration.developerHdr10Reference || configuration.productionRequested);
     configuration.sceneExposureMultiplier = std::exp2(configuration.exposureEv);
-    configuration.interfaceSettings = {configuration.enabled, configuration.hostedPresentation,
-        configuration.renderPrecision, configuration.interfaceSettings.dithering};
+    configuration.interfaceSettings = {.hdrEnabled = configuration.enabled,
+        .hostedPresentation = configuration.hostedPresentation, .highPrecision = configuration.highPrecision,
+        .dithering = configuration.interfaceSettings.dithering};
     return configuration;
 }
 

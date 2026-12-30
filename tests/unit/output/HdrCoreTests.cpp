@@ -11,7 +11,6 @@
 #include "reference/OperatorLutTestSupport.hpp"
 #include "TestHarness.hpp"
 
-#include <intrin.h>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -524,34 +523,11 @@ void TestPromotionCallerImage()
     FO4HDR_CHECK(!ImageContains({}, image.data()));
 }
 
-// Stands in for texture creation inside the game's allocator, capturing as the hook does.
-__declspec(noinline) bool CreatedUnderRegistration(std::array<std::uintptr_t, 2> sites)
-{
-    std::array<void*, 24> frames{};
-    return KeepsVanillaLightingTarget(std::span{frames}.first(CaptureCallerFrames(frames)), sites);
-}
-
-// A published site matches where a registration returns, frames up the stack;
-// other addresses and the zeros of unpublished sites never match, not even a null frame.
-void TestVanillaLightingTargetMatch()
-{
-    const auto site = reinterpret_cast<std::uintptr_t>(_ReturnAddress());
-    FO4HDR_CHECK(CreatedUnderRegistration({0x3005, site}));
-    const auto entry = reinterpret_cast<std::uintptr_t>(&CreatedUnderRegistration) + 1;
-    FO4HDR_CHECK(!CreatedUnderRegistration({entry, 0x3005}));
-    FO4HDR_CHECK(!CreatedUnderRegistration({}));
-    const std::array<void*, 2> nullFrames{};
-    FO4HDR_CHECK(!KeepsVanillaLightingTarget(nullFrames, std::array<std::uintptr_t, 2>{}));
-}
-
-// Only an HDR generation under Low keeps the game's format and promotes nothing; an
-// unpromoted target in every other case must still fail the FP16 expectation.
-static_assert(SceneTargetFormat(true, RenderPrecision::low) == DXGI_FORMAT_R11G11B10_FLOAT);
-static_assert(SceneTargetFormat(true, RenderPrecision::medium) == DXGI_FORMAT_R16G16B16A16_FLOAT);
-static_assert(SceneTargetFormat(false, RenderPrecision::low) == DXGI_FORMAT_R16G16B16A16_FLOAT);
-static_assert(!PromotesSceneTargets(true, RenderPrecision::low) &&
-    PromotesSceneTargets(true, RenderPrecision::medium) &&
-    !PromotesSceneTargets(false, RenderPrecision::high));
+// Only an HDR generation without High Precision keeps the game's format; an unpromoted target
+// in every other case must still fail the FP16 expectation.
+static_assert(SceneTargetFormat(true, false) == DXGI_FORMAT_R11G11B10_FLOAT);
+static_assert(SceneTargetFormat(true, true) == DXGI_FORMAT_R16G16B16A16_FLOAT);
+static_assert(SceneTargetFormat(false, false) == DXGI_FORMAT_R16G16B16A16_FLOAT);
 
 HdrPathCapabilities AllCapabilities()
 {
@@ -1101,7 +1077,6 @@ void RunHdrCoreTests()
     TestResourcePromotionPredicate();
     TestSceneTexturePromotionGate();
     TestPromotionCallerImage();
-    TestVanillaLightingTargetMatch();
     TestActivationPolicy();
     TestActivationCapabilityRequirements();
     TestDeviceCreationBypass();

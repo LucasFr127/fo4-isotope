@@ -84,19 +84,6 @@ inline constexpr std::array<std::array<std::uint8_t, 5>, 2> kNativeUiCallBytes{{
 inline constexpr RenderTargetRegistrationProfile kNativeUiProfile{
     kNativeUiTargetRva, kNativeUiTargetId, kNativeUiTargetBytes,
     kNativeUiCallerRvas, kNativeUiCallerIds, kNativeUiCallRvas, kNativeUiCallBytes};
-inline constexpr std::uintptr_t kLightingTargetRva = 0x0171DE10;
-inline constexpr std::uint64_t kLightingTargetId = 2277176;
-inline constexpr std::array<std::uint8_t, 16> kLightingTargetBytes{{ 64, 87, 65, 86, 65, 87, 72, 131, 236, 64, 72, 199, 68, 36, 32, 254 }};
-inline constexpr std::array<std::uintptr_t, 2> kLightingCallerRvas{{ 0x020D6D40, 0x020D6D40 }};
-inline constexpr std::array<std::uint64_t, 2> kLightingCallerIds{{ 2318909, 2318909 }};
-inline constexpr std::array<std::uintptr_t, 2> kLightingCallRvas{{ 0x020D79FE, 0x020D7A1F }};
-inline constexpr std::array<std::array<std::uint8_t, 5>, 2> kLightingCallBytes{{
-    {{ 232, 13, 100, 100, 255 }},
-    {{ 232, 236, 99, 100, 255 }},
-}};
-inline constexpr RenderTargetRegistrationProfile kLightingProfile{
-    kLightingTargetRva, kLightingTargetId, kLightingTargetBytes,
-    kLightingCallerRvas, kLightingCallerIds, kLightingCallRvas, kLightingCallBytes};
 inline constexpr EffectMaterialProfile kEffectMaterialProfile{
     2318784, {{ 64, 83, 85, 86, 87, 65, 85, 72, 129, 236, 128, 0, 0, 0, 139, 129, 144, 1, 0, 0 }},
     400};
@@ -166,7 +153,7 @@ inline constexpr std::string_view kF4seRuntimeFile = "f4se_1_10_984.dll";
 inline constexpr std::string_view kF4seRuntimeSha256 = "39f9134f6ec80adac731103dff1c84febf621ff58d0ccaafed7f39a2362e5cfe";
 inline constexpr std::string_view kAddressLibraryFile = "version-1-10-984-0.bin";
 inline constexpr std::string_view kAddressLibrarySha256 = "c13545f2dab806b7d19c5aa83a0d7524337b5afc89af79460f9915020e049d75";
-inline constexpr std::string_view kManifestSha256 = "4f3a37ae6d5d3a143ceaed8527a804a8e565ee2f7b6d25510919d322034718ed";
+inline constexpr std::string_view kManifestSha256 = "845aea5a1c0a0935ce3d6b01cb0e142aba30f7a509c654762db7e9429dd6747b";
 inline constexpr std::string_view kCommonLibCommit = "2ac026b6b31a6ef517641be081b2a7b6b585a125";
 inline constexpr bool kHasNativeSceneComposite = true;
 inline constexpr std::array<std::uint32_t, 4> kNativeSceneCompositeDxbcHash{{
@@ -226,7 +213,6 @@ inline constexpr RuntimeProfile kProfile{
     .renoDxShaderHashes = kRenoDxShaderDxbcHashes,
     .sceneCopyHash = kSceneCopyDxbcHash,
     .nativeUi = &kNativeUiProfile,
-    .lightingTargets = &kLightingProfile,
     .effectMaterial = &kEffectMaterialProfile,
     .characterLight = &kCharacterLightProfile,
     .skyUpdate = &kSkyUpdateProfile,

@@ -94,10 +94,8 @@ struct SettingsMenuView
     bool hostedPresentationAtStart{};
     // HostedPresentation=1 found no plugin that can host, so this session runs without it.
     bool hostedPresentationIgnored{};
-    // [Precision] RenderPrecision as this game session started, and how many
-    // lighting textures kept the game's format under Medium.
-    RenderPrecision renderPrecisionAtStart{};
-    std::uint64_t vanillaLightingTargets{};
+    // [Precision] HighPrecision as this game session started.
+    bool highPrecisionAtStart{};
     // Hosted HDR is active: the host presents HDR10 from FO4Isotope's HDR scene.
     bool hostedHdr{};
     // Hosted HDR still follows the host's HDR setting this session, without a restart.
@@ -186,7 +184,7 @@ void ConnectSettingsMenuRenderer(const SettingsMenuRenderer& renderer) noexcept;
 // What scenes change in both profiles, and the scene the color pages edit, which the picture then shows.
 [[nodiscard]] const SceneSettings& ReadSceneSettings() noexcept;
 [[nodiscard]] SceneSelection EditedScene() noexcept;
-// The menu's HdrEnabled, HostedPresentation, RenderPrecision and Dithering; only
+// The menu's HdrEnabled, HostedPresentation, HighPrecision and Dithering; only
 // Dithering applies before the next start.
 [[nodiscard]] const HdrInterfaceSettings& ReadInterfaceSettingsDraft() noexcept;
 [[nodiscard]] bool SettingsCommitRequested() noexcept;

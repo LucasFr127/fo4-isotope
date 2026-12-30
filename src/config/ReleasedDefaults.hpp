@@ -8,7 +8,8 @@
 namespace fo4hdr {
 
 // Defaults that releases 1.3.0 to 1.4.1 wrote into every INI and a later release changed, by
-// current section in file order. Later releases write only changed values, so the list is fixed.
+// current section in file order. Later releases write only changed values, so changing a default
+// that they introduced adds nothing here.
 struct ReleasedDefault { std::string_view section; std::string_view key; std::string_view text; };
 inline constexpr ReleasedDefault kReleasedDefaults[]{
     {"AgX", "Contrast", "2.7"},

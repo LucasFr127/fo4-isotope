@@ -52,9 +52,9 @@ struct SettingsMenuHealth
     ProductionToneMapperAlgorithm algorithm, const ToneMapperParameters& parameters) noexcept;
 // The note on the saved HDR request, or null when it needs none.
 [[nodiscard]] const char* HdrRequestStatus(bool hdrEnabled, const SettingsMenuView& view) noexcept;
-// The note on the saved Render Precision, which the saved Hosted Presentation switch
+// The note on the saved High Precision, which the saved Hosted Presentation switch
 // decides too; its text is null when it needs none.
-[[nodiscard]] StatusMessage RenderPrecisionStatus(
+[[nodiscard]] StatusMessage HighPrecisionStatus(
     const HdrInterfaceSettings& saved, const SettingsMenuView& view) noexcept;
 // The note of a hosted-HDR session; its text is null outside one.
 [[nodiscard]] StatusMessage HostedHdrStatus(const SettingsMenuView& view) noexcept;

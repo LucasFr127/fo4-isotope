@@ -53,7 +53,7 @@ struct InterfaceSwitch
 };
 
 // These switches are the interface draft's, not the color profile's.
-void AddInterfaceSwitch(SettingsPageBuilder& page, const InterfaceSwitch& control)
+dmui::SettingDescriptor& AddInterfaceSwitch(SettingsPageBuilder& page, const InterfaceSwitch& control)
 {
     const auto flag = control.flag;
     const auto status = control.status;
@@ -76,7 +76,7 @@ void AddInterfaceSwitch(SettingsPageBuilder& page, const InterfaceSwitch& contro
         if (note.text == nullptr) return std::nullopt;
         return dmui::FieldFeedback{FeedbackSeverity(note.severity), note.text};
     };
-    (void)page.Custom(std::move(setting), [flag] {
+    return page.Custom(std::move(setting), [flag] {
         auto& frame = CurrentSettingsFrame();
         frame.interfaceDraft->*flag = frame.sessionInterface.*flag;
     });
@@ -1134,52 +1134,18 @@ void ResetLooks(ProductionToneMapperAlgorithm algorithm, ToneMapperParameters& p
     return draft;
 }
 
-constexpr std::array<ChoiceEntry<RenderPrecision>, 3> kRenderPrecisions{{
-    {RenderPrecision::high, "high", "High"},
-    {RenderPrecision::medium, "medium", "Medium"},
-    {RenderPrecision::low, "low", "Low"}}};
-
-// Like Enable HDR, an interface draft: saved now, applied at the next game start.
-void AddRenderPrecision(SettingsPageBuilder& page)
+// A hosted start never promotes the game's render targets, so the saved Hosted Presentation decides
+// the row's note and whether it is enabled.
+void AddHighPrecision(SettingsPageBuilder& page)
 {
-    const std::span<const ChoiceEntry<RenderPrecision>> entries{kRenderPrecisions};
-    dmui::ChoiceSettingControl control;
-    for (const auto& entry : entries) control.options.push_back({entry.key, entry.label});
-    dmui::SettingDescriptor setting{.id = "render-precision", .label = "Render Precision",
-        .description = "Bit depth of the game's 11-bit scene targets. High: all 16-bit. Medium: "
-            "the two lighting buffers at the game's own 11-bit. Low: all at 11-bit. "
-            "Lower settings halve the memory per target and can show banding in smooth "
-            "gradients. HDR only. Applies after a restart.",
-        .control = std::move(control), .defaultValue = ChoiceKey(entries, RenderPrecision::high)};
-    setting.binding = dmui::BindSetting(
-        [entries] {
-            return ChoiceKey(entries, CurrentSettingsFrame().interfaceDraft->renderPrecision);
-        },
-        [entries](std::string selected) {
-            auto& value = CurrentSettingsFrame().interfaceDraft->renderPrecision;
-            SelectChoice(entries, selected, value);
-            return ChoiceKey(entries, value);
-        });
-    setting.isModified = [] {
-        return CurrentSettingsFrame().interfaceDraft->renderPrecision != RenderPrecision::high;
-    };
-    setting.isDirty = [] {
-        const auto& frame = CurrentSettingsFrame();
-        return frame.interfaceDraft->renderPrecision != frame.sessionInterface.renderPrecision;
-    };
-    setting.resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
-        const auto status = RenderPrecisionStatus(*CurrentSettingsFrame().interfaceDraft, View());
-        if (status.text == nullptr) return std::nullopt;
-        return dmui::FieldFeedback{FeedbackSeverity(status.severity), status.text};
-    };
-    // A hosted start never promotes the game's render targets, so the saved switch decides.
-    setting.isEnabled = [] {
-        return !HostedAtNextStart(*CurrentSettingsFrame().interfaceDraft, View());
-    };
-    (void)page.Custom(std::move(setting), [] {
-        auto& frame = CurrentSettingsFrame();
-        frame.interfaceDraft->renderPrecision = frame.sessionInterface.renderPrecision;
-    });
+    AddInterfaceSwitch(page, {{"high-precision", "High Precision",
+        "Stores the game's 11-bit scene targets in 16-bit. Doubles the memory per target and can reduce "
+        "banding in smooth gradients. HDR only. Applies after a restart."},
+        &HdrInterfaceSettings::highPrecision, false,
+        [](bool, const SettingsMenuView& view) noexcept {
+            return HighPrecisionStatus(*CurrentSettingsFrame().interfaceDraft, view);
+        }})
+        .isEnabled = [] { return !HostedAtNextStart(*CurrentSettingsFrame().interfaceDraft, View()); };
 }
 
 }  // namespace
@@ -1238,13 +1204,13 @@ void BuildPrecisionPage(SettingsPageBuilder& page)
 {
     page.Status();
     page.Group("bit-depth", "Bit Depth", "gradient");
-    AddRenderPrecision(page);
+    AddHighPrecision(page);
     // SDR has no HDR10 output, so its text names only the buffers.
     AddInterfaceSwitch(page, {{"dithering", "Dithering", page.Sdr() ?
         "Adds faint static noise to hide banding in smooth gradients. It dithers the 11-bit "
         "and 8-bit buffers Isotope writes." :
         "Adds faint static noise to hide banding in smooth gradients. It dithers the HDR10 "
-        "output, and with Render Precision Low or Hosted Presentation the 11-bit buffers "
+        "output and, with High Precision off or Hosted Presentation on, the 11-bit buffers "
         "Isotope writes."},
         &HdrInterfaceSettings::dithering, true, &DitheringStatus, true});
 }

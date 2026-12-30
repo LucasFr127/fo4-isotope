@@ -36,7 +36,7 @@ struct PluginConfiguration : HdrSettings
     SceneSettings scenes{};
     bool productionRequested{};
     // Latched with scene promotion when a device generation is published.
-    RenderPrecision renderPrecision{RenderPrecision::high};
+    bool highPrecision{};
     double sceneExposureMultiplier{1.0};
     HdrInterfaceSettings interfaceSettings{};
     bool developerMode{};
@@ -145,8 +145,6 @@ bool ApplyWindowsHdrToGeneratedFile(
 [[nodiscard]] std::string_view ToString(SigmoidLook look) noexcept;
 [[nodiscard]] std::string_view ToString(FlimLook look) noexcept;
 [[nodiscard]] std::string_view ToString(SigmoidChannelMode mode) noexcept;
-[[nodiscard]] std::string_view ToString(
-    RenderPrecision precision) noexcept;
 [[nodiscard]] std::string_view ToString(
     PluginConfigurationError error) noexcept;
 [[nodiscard]] std::string_view ToString(

@@ -5,6 +5,7 @@
 #include "reference/ShaderReference.hpp"
 #include "FrameTrace.hpp"
 #include "passes/ArmorCompositionPass.hpp"
+#include "resources/ScenePromotionPolicy.hpp"
 #include "FO4Isotope/config/PluginConfiguration.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
 #include <array>
@@ -58,6 +59,7 @@ PresentationContextFixture::~PresentationContextFixture()
     g_referenceHealthy = savedHealthy;
     g_productionHealthy = savedProductionHealthy;
     g_gameplayReadyApplied = savedGameplay;
+    LatchSceneTargetFormat(DXGI_FORMAT_R16G16B16A16_FLOAT);
 }
 
 void PresentationContextFixture::PrepareResources()

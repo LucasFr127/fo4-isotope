@@ -44,7 +44,7 @@ struct SettingsFrame
     HdrSettings* draft{};
     // The values when the menu opened; Revert restores them.
     HdrSettings* session{};
-    // [General] HdrEnabled and HostedPresentation and [Precision] RenderPrecision and
+    // [General] HdrEnabled and HostedPresentation and [Precision] HighPrecision and
     // Dithering save like the other settings; all but Dithering apply at the next game start.
     HdrInterfaceSettings* interfaceDraft{};
     HdrInterfaceSettings sessionInterface{};

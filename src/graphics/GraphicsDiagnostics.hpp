@@ -64,7 +64,6 @@ struct AtomicEvidence
     std::atomic<std::uint64_t> promotedResourceCount{};
     std::atomic<std::uint64_t> rejectedPromotionCount{};
     std::atomic<std::uintptr_t> rejectedPromotionCaller{};
-    std::atomic<std::uint64_t> vanillaLightingTargetCount{};
     std::atomic<std::uint64_t> presentationProxyCreateCount{};
     std::atomic<std::uint64_t> presentationRedirectCount{};
     std::atomic<std::uint64_t> presentCount{};

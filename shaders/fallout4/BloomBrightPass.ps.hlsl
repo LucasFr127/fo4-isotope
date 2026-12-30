@@ -66,7 +66,7 @@ float4 main(float4 position : SV_POSITION0, float2 texcoord : TEXCOORD0) : SV_Ta
         sum = BrightLight(texcoord, threshold, false, true);
     else
         sum = BrightLight(texcoord, threshold, false, false);
-    // HDR's bloom image is FP16, which would store a brighter sum as infinite.
+    // With High Precision HDR's bloom image is FP16, which would store a brighter sum as infinite.
     sum = clamp(sum + Fo4HdrBloomSaturationChange * (sum - dot(sum, kBrightLuminance)), 0.0f, 65504.0f);
     return float4(sum, dot(LuminanceSource.Sample(LuminanceSampler, texcoord).rgb, kBrightLuminance));
 }

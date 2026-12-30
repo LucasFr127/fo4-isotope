@@ -5,9 +5,7 @@
 #include "SettingsStatus.hpp"
 #include "TestHarness.hpp"
 #include "VanillaSettings.hpp"
-#include <cstdint>
 #include <string_view>
-#include <utility>
 
 namespace fo4hdr::tests {
 
@@ -48,18 +46,17 @@ void TestHdrRequestStatus()
     FO4HDR_CHECK(HdrRequestStatus(true, fallback) == nullptr);
 }
 
-[[nodiscard]] SettingsMenuView HdrSession(RenderPrecision atStart, std::uint64_t targets = 0)
+[[nodiscard]] SettingsMenuView HdrSession(bool highPrecisionAtStart = false)
 {
     SettingsMenuView view{};
     view.hdrActive = true;
-    view.renderPrecisionAtStart = atStart;
-    view.vanillaLightingTargets = targets;
+    view.highPrecisionAtStart = highPrecisionAtStart;
     return view;
 }
 
-[[nodiscard]] HdrInterfaceSettings SavedPrecision(RenderPrecision precision, bool hosted = false)
+[[nodiscard]] HdrInterfaceSettings SavedPrecision(bool high, bool hosted = false)
 {
-    return HdrInterfaceSettings{.hostedPresentation = hosted, .renderPrecision = precision};
+    return HdrInterfaceSettings{.hostedPresentation = hosted, .highPrecision = high};
 }
 
 [[nodiscard]] bool Says(const StatusMessage& status, StatusSeverity severity, std::string_view text)
@@ -68,56 +65,44 @@ void TestHdrRequestStatus()
         std::string_view{status.text}.contains(text);
 }
 
-void TestRenderPrecisionStatus()
+void TestHighPrecisionStatus()
 {
-    using enum RenderPrecision;
-    // The session's own choice applied: nothing to say. Low keeps every target without
-    // counting lighting textures, so a zero count is expected there.
-    FO4HDR_CHECK(RenderPrecisionStatus(SavedPrecision(high), HdrSession(high)).text == nullptr);
-    FO4HDR_CHECK(
-        RenderPrecisionStatus(SavedPrecision(medium), HdrSession(medium, 2)).text == nullptr);
-    FO4HDR_CHECK(RenderPrecisionStatus(SavedPrecision(low), HdrSession(low)).text == nullptr);
-    // A change waits for the next game start.
-    for (const auto [choice, atStart] : {std::pair{low, high}, std::pair{high, low},
-             std::pair{medium, low}, std::pair{low, medium}})
-        FO4HDR_CHECK(Says(RenderPrecisionStatus(SavedPrecision(choice), HdrSession(atStart)),
+    for (const bool high : {false, true})
+    {
+        // The session's own choice applied: nothing to say. A change waits for the next game start.
+        FO4HDR_CHECK(HighPrecisionStatus(SavedPrecision(high), HdrSession(high)).text == nullptr);
+        FO4HDR_CHECK(Says(HighPrecisionStatus(SavedPrecision(high), HdrSession(!high)),
             StatusSeverity::warning, "Restart the game"));
-    // Medium from the start, but no lighting texture kept the game's format: High runs instead.
-    FO4HDR_CHECK(Says(RenderPrecisionStatus(SavedPrecision(medium), HdrSession(medium)),
-        StatusSeverity::warning, "Medium was not applied"));
-    auto inactive = HdrSession(medium);
-    inactive.hdrActive = false;
-    FO4HDR_CHECK(RenderPrecisionStatus(SavedPrecision(medium), inactive).text == nullptr);
+    }
     // SDR mode has no promotion, so the choice does nothing there.
-    auto sdr = HdrSession(high);
+    auto sdr = HdrSession();
     sdr.sdrMode = true;
-    FO4HDR_CHECK(Says(RenderPrecisionStatus(SavedPrecision(low), sdr), StatusSeverity::info,
+    FO4HDR_CHECK(Says(HighPrecisionStatus(SavedPrecision(true), sdr), StatusSeverity::info,
         "Applies only to HDR"));
     // Defaults from an unreadable INI cannot save it.
     sdr.sdrModeReason = SdrModeReason::configurationDefaults;
-    FO4HDR_CHECK(RenderPrecisionStatus(SavedPrecision(low, true), sdr).text == nullptr);
+    FO4HDR_CHECK(HighPrecisionStatus(SavedPrecision(true, true), sdr).text == nullptr);
 }
 
 // A saved Hosted Presentation promotes nothing at the next start, in HDR or SDR, so a
-// changed choice asks for no restart; turning the switch off lets the choice apply again.
-void TestHostedRenderPrecisionStatus()
+// changed choice asks for no restart; turning that switch off lets the choice apply again.
+void TestHostedHighPrecisionStatus()
 {
-    using enum RenderPrecision;
-    auto sdr = HdrSession(high);
+    auto sdr = HdrSession();
     sdr.sdrMode = true;
-    for (const auto& view : {HdrSession(high), sdr})
-        FO4HDR_CHECK(Says(RenderPrecisionStatus(SavedPrecision(low, true), view),
-            StatusSeverity::info, "Hosted Presentation"));
-    auto hostedSession = HdrSession(high);
+    for (const auto& view : {HdrSession(), sdr})
+        FO4HDR_CHECK(Says(HighPrecisionStatus(SavedPrecision(true, true), view),
+            StatusSeverity::info, "Community Shaders keeps"));
+    auto hostedSession = HdrSession();
     hostedSession.hostedHdr = true;
-    FO4HDR_CHECK(Says(RenderPrecisionStatus(SavedPrecision(low), hostedSession),
+    FO4HDR_CHECK(Says(HighPrecisionStatus(SavedPrecision(true), hostedSession),
         StatusSeverity::warning, "Restart the game"));
     // Without a host this start ran unhosted, and so will the next one.
-    auto noHost = HdrSession(high);
+    auto noHost = HdrSession();
     noHost.hostedPresentationIgnored = true;
-    FO4HDR_CHECK(!HostedAtNextStart(SavedPrecision(low, true), noHost));
-    FO4HDR_CHECK(HostedAtNextStart(SavedPrecision(low, true), HdrSession(high)));
-    FO4HDR_CHECK(Says(RenderPrecisionStatus(SavedPrecision(low, true), noHost),
+    FO4HDR_CHECK(!HostedAtNextStart(SavedPrecision(true, true), noHost));
+    FO4HDR_CHECK(HostedAtNextStart(SavedPrecision(true, true), HdrSession()));
+    FO4HDR_CHECK(Says(HighPrecisionStatus(SavedPrecision(true, true), noHost),
         StatusSeverity::warning, "Restart the game"));
 }
 
@@ -584,8 +569,8 @@ void TestSettingsStatus()
 {
     TestOperatorDisplayNames();
     TestHdrRequestStatus();
-    TestRenderPrecisionStatus();
-    TestHostedRenderPrecisionStatus();
+    TestHighPrecisionStatus();
+    TestHostedHighPrecisionStatus();
     TestSdrModeReasonText();
     TestHostedPresentationStatus();
     TestHdrSwitchStatus();

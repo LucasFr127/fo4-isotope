@@ -223,8 +223,6 @@ struct ScenePromotionLatch
 {
     bool eligible{};
     std::span<std::byte> gameImage;
-    // Nonzero when only the lighting pair keeps the game's format this generation.
-    std::array<std::uintptr_t, 2> vanillaLightingSites{};
 };
 ScenePromotionLatch g_scenePromotion;
 }
@@ -912,8 +910,7 @@ private:
         (void)(*request_.context)->QueryInterface(IID_PPV_ARGS(&g_rendererDevice.activeContext1));
         ++g_deviceGeneration;
         g_scenePromotion = {LatchScenePromotion(HdrPathRequested() && hdrDescriptor_ &&
-                g_referenceHealthy && g_productionHealthy, g_configuration.renderPrecision),
-            MainImage(), VanillaLightingSites(g_configuration.renderPrecision)};
+            g_referenceHealthy && g_productionHealthy, g_configuration.highPrecision), MainImage()};
         if (facade_)
         {
             auto* nativeChain = *request_.swapChain;
@@ -1087,9 +1084,7 @@ HRESULT STDMETHODCALLTYPE HookCreateTexture2D(
             return ForwardUnrecorded<CreateTexture2D>(E_FAIL,
                 HookAt(kDeviceCreateTexture2D, &HookCreateTexture2D),
                 device, description, initialData, texture);
-        // The lighting pair keeps its format under Medium render precision; a miss promotes.
-        if (!GameScenePromotion(device, description, initialData, caller) ||
-            KeepGameLightingFormat(g_scenePromotion.vanillaLightingSites))
+        if (!GameScenePromotion(device, description, initialData, caller))
             return InvokeCapturedNext(record->nextCreateTexture2D, device,
                 description, initialData, texture);
         auto promoted = *description;

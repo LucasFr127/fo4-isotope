@@ -9,6 +9,7 @@
 #include "passes/ObservedDraw.hpp"
 #include "passes/ArmorCompositionPass.hpp"
 #include "resources/PresentationResources.hpp"
+#include "resources/ScenePromotionPolicy.hpp"
 #include "resources/SceneResources.hpp"
 #include "resources/ArmorCompositionResources.hpp"
 #include "RendererLifetime.hpp"
@@ -35,6 +36,7 @@
 #include <cstdint>
 #include <cstring>
 #include <stdexcept>
+#include <utility>
 
 namespace fo4hdr::tests::gpu {
 namespace {
@@ -647,8 +649,9 @@ struct ObservedSceneFixture : PresentationContextFixture
     Texture sceneA, sceneB, history;
     ComPtr<ID3D11Buffer> foreignConstants;
 
-    explicit ObservedSceneFixture(Device& value) : PresentationContextFixture(value)
+    ObservedSceneFixture(Device& value, bool highPrecision) : PresentationContextFixture(value)
     {
+        FO4HDR_WARP_CHECK(LatchScenePromotion(true, highPrecision) == highPrecision);
         PrepareResources();
         sceneA = CreateSceneTexture();
         sceneB = CreateSceneTexture();
@@ -672,7 +675,7 @@ struct ObservedSceneFixture : PresentationContextFixture
 
     Texture CreateSceneTexture()
     {
-        return CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
+        return CreateTexture(*device.device.Get(), LatchedSceneTargetFormat(),
             D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
     }
 
@@ -727,6 +730,15 @@ struct ObservedSceneFixture : PresentationContextFixture
         Observe({pass, history, alias.Get(), g_replacements.operatorConstants.Get()});
         FO4HDR_WARP_CHECK(g_scene.temporalPassObserved && g_scene.temporalSceneReady);
         FO4HDR_WARP_CHECK(g_scene.currentScene.Get() == proxy.srv.Get());
+    }
+
+    // Before a later effect, temporal AA writes another of the game's scene targets.
+    void CheckInternalTemporalOutput(RenoDxShaderPass pass)
+    {
+        BeginScene();
+        Observe({pass, history, sceneA.srv.Get(), g_replacements.operatorConstants.Get(), sceneB.rtv.Get()});
+        FO4HDR_WARP_CHECK(g_scene.temporalPassObserved && g_scene.temporalSceneReady);
+        FO4HDR_WARP_CHECK(SameResourceIdentity(g_scene.currentScene.Get(), sceneB.srv.Get()));
     }
 
     void CheckNewLutRevision(Texture& target, bool production)
@@ -793,8 +805,10 @@ struct DisabledReplacementFixture : SharedPresentationContextFixture
     ComPtr<ID3D11Buffer> nativeConstants;
     Texture lut, history;
 
-    explicit DisabledReplacementFixture(Device& source) : SharedPresentationContextFixture(source)
+    explicit DisabledReplacementFixture(Device& source, bool highPrecision = true) :
+        SharedPresentationContextFixture(source)
     {
+        FO4HDR_WARP_CHECK(LatchScenePromotion(true, highPrecision) == highPrecision);
         BindHud();
         PrepareObservedProductionBindings(device);
         g_presentation.colorDomainGeneration = g_evidence.resourceGeneration.load();
@@ -802,7 +816,7 @@ struct DisabledReplacementFixture : SharedPresentationContextFixture
         g_activeSettings.videoWhiteNits = 203;
         nativeConstants = CreateConstantBuffer(*device.device.Get(), OperatorConstants{});
         temporalShader = CreatePixelShader(*device.device.Get(), generated::test::kSharedUiTemporalPs);
-        lut = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
+        lut = CreateTexture(*device.device.Get(), LatchedSceneTargetFormat(),
             D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
         history = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
             D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
@@ -1009,11 +1023,13 @@ void CheckSdrReplacements(Device& device)
 
 void CheckDisabledReplacements(Device& device)
 {
-    for (const auto pass : {RenoDxShaderPass::lut, RenoDxShaderPass::video})
+    // Only the LUT pass writes a scene target, whose format High Precision decides.
+    for (const auto [pass, highPrecision] : {std::pair{RenoDxShaderPass::lut, true},
+             std::pair{RenoDxShaderPass::lut, false}, std::pair{RenoDxShaderPass::video, true}})
     {
         for (const bool foreign : {false, true})
         {
-            DisabledReplacementFixture fixture(device);
+            DisabledReplacementFixture fixture(device, highPrecision);
             fixture.CheckDisabledReplacement(pass, foreign);
         }
     }
@@ -1090,10 +1106,14 @@ void VerifyPresentationContext(Device& device)
 {
     auto native = CreateNativeContextDevice(device);
     VerifyNativeSceneInitialization(native);
+    for (const bool highPrecision : {false, true})
     {
-        ObservedSceneFixture fixture(native);
-        fixture.CheckTemporalInputs(RenoDxShaderPass::taa);
-        fixture.CheckTemporalInputs(RenoDxShaderPass::taa2);
+        ObservedSceneFixture fixture(native, highPrecision);
+        for (const auto pass : {RenoDxShaderPass::taa, RenoDxShaderPass::taa2})
+        {
+            fixture.CheckTemporalInputs(pass);
+            fixture.CheckInternalTemporalOutput(pass);
+        }
         fixture.CheckNewLutRevision(fixture.sceneB, true);
         fixture.CheckNewLutRevision(fixture.sceneA, true);
         fixture.CheckNewLutRevision(fixture.proxy, true);

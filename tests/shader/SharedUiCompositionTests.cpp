@@ -1005,8 +1005,8 @@ void VerifyVanillaVideoWhite(SharedUiFixture& fixture)
     }
 }
 
-// A Low-precision generation leaves the game's scene targets at R11G11B10 and the seed then
-// samples one; in any other generation an unpromoted source stays refused.
+// Without High Precision the game's scene targets stay R11G11B10 and the seed then samples
+// one; with it an unpromoted source stays refused.
 void VerifyGameFormatSeed(SharedUiFixture& fixture)
 {
     auto& device = fixture.device;

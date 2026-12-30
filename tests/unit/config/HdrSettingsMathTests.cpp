@@ -328,7 +328,7 @@ void TestSettingsEquality()
     interfaceCopy.hdrEnabled = false;
     FO4HDR_CHECK(interfaceCopy != interfaceDefaults);
     interfaceCopy = interfaceDefaults;
-    interfaceCopy.renderPrecision = RenderPrecision::low;
+    interfaceCopy.highPrecision = true;
     FO4HDR_CHECK(interfaceCopy != interfaceDefaults);
     interfaceCopy = interfaceDefaults;
     FO4HDR_CHECK(interfaceCopy == interfaceDefaults);
@@ -343,7 +343,7 @@ void TestSettingsEquality()
     configurationCopy.interfaceSettings.hdrEnabled = false;
     FO4HDR_CHECK(configurationCopy != configurationDefaults);
     configurationCopy = configurationDefaults;
-    configurationCopy.renderPrecision = RenderPrecision::low;
+    configurationCopy.highPrecision = true;
     FO4HDR_CHECK(configurationCopy != configurationDefaults);
     configurationCopy = configurationDefaults;
     configurationCopy.developerMode = true;

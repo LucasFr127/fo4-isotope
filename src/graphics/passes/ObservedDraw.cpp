@@ -190,7 +190,7 @@ struct CompletedDrawObservation
     void AdvanceOptionalScene() const noexcept
     {
         // A known optional pass advances only an exact selected scene input;
-        // another full-aspect FP16 branch cannot become the presentation scene.
+        // another full-aspect branch cannot become the presentation scene.
         if (!CurrentPassConsumesSelectedScene(context, record)) return;
         if (auto* nextScene = AcquireSceneView(record.currentPrimaryRtv))
         {

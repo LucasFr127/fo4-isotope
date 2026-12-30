@@ -192,18 +192,14 @@ Assert-Rejected {
     $null = Assert-Fo4HdrImageSpaceProfile $wrongLayoutConstant
 } "wrong private array-layout constant"
 
-# The generator's own lighting-registration contract, apart from the schema.
-$lighting = $manifest.lightingTargets
-Assert-Fo4HdrLightingTargetsContract $lighting
-$null = Get-Fo4HdrRegistrationProfileLines $lighting 'Lighting' 33 'lighting calls'
-$otherScope = Copy-Profile $lighting
-$otherScope.scope = 'dedicated-pause-blur-fp16'
-Assert-Rejected { Assert-Fo4HdrLightingTargetsContract $otherScope } "lighting registration scope"
-$reversed = Copy-Profile $lighting
-$reversed.calls[0].slot = 34
+# The generator's own check of the pause registration's calls, apart from the schema.
+$nativeUi = $manifest.nativeUiResources
+$null = Get-Fo4HdrNativeUiProfileLines $nativeUi
+$reversed = Copy-Profile $nativeUi
+$reversed.calls[0].slot = 25
 Assert-Rejected {
-    $null = Get-Fo4HdrRegistrationProfileLines $reversed 'Lighting' 33 'lighting calls'
-} "lighting registration slot order"
+    $null = Get-Fo4HdrNativeUiProfileLines $reversed
+} "pause allocation slot order"
 
 $effect = $manifest.effectMaterial
 Assert-Fo4HdrEffectMaterialContract $effect
@@ -235,8 +231,8 @@ function Assert-SceneCompositeCalls {
 function Assert-GeneratedProfiles {
     param([string]$Runtime, [string]$Generated)
     $profiles = '.imageSpace = &kImageSpaceProfile', '.nativeUi = &kNativeUiProfile',
-        '.lightingTargets = &kLightingProfile', '.effectMaterial = &kEffectMaterialProfile',
-        '.characterLight = &kCharacterLightProfile', '.skyUpdate = &kSkyUpdateProfile'
+        '.effectMaterial = &kEffectMaterialProfile', '.characterLight = &kCharacterLightProfile',
+        '.skyUpdate = &kSkyUpdateProfile'
     foreach ($entry in $profiles) {
         if (-not $Generated.Contains($entry)) { throw "$Runtime generated output omitted '$entry'." }
     }

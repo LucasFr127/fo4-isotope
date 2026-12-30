@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 #include "ShaderTestSuite.hpp"
+#include "ToneMapPrograms.hpp"
 #include "d3d11/GpuHarness.hpp"
 #include "reference/ShaderPixels.hpp"
 #include "reference/ShaderReference.hpp"
@@ -18,6 +19,7 @@
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -316,19 +318,21 @@ void VerifyDitheredConstants(Device& device)
     g_filmGrain = {};
 }
 
-struct GradeTarget
+struct ProgramRow
 {
     Device& device;
     ID3D11VertexShader* vertexShader;
     ID3D11SamplerState* sampler;
+    // The game's constants for the pass.
+    ID3D11Buffer* game;
 };
 
-// One grade program over the sample row at 0% grade without an operator, into FP32,
+// One program over the sample row at 0% grade without an operator or bloom, into FP32,
 // which keeps the dither the program adds.
-std::array<Float4, kWidth> DrawGrade(const GradeTarget& grade, ID3D11PixelShader* shader,
+std::array<Float4, kWidth> DrawProgram(const ProgramRow& row, ID3D11PixelShader* shader,
     std::uint32_t target)
 {
-    auto& gpu = *grade.device.device.Get();
+    auto& gpu = *row.device.device.Get();
     std::array<Float4, kWidth> pixels{};
     for (std::size_t index = 0; index < kWidth; ++index)
     {
@@ -341,19 +345,20 @@ std::array<Float4, kWidth> DrawGrade(const GradeTarget& grade, ID3D11PixelShader
     auto output = CreateTexture(gpu, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_RENDER_TARGET);
     ToneMapConstants settings{0, 1000, 203, 203, 1, 203, 0, 1};
     settings.vanillaGradeStrength = 0.0F;
+    settings.bloomStrength = 0.0F;
     settings.ditherTarget = target;
     const auto constants = CreateConstantBuffer(gpu, settings);
-    const auto lutConstants = CreateConstantBuffer(gpu, LutConstants{});
-    std::array<ID3D11ShaderResourceView*, 8> resources{scene.srv.Get()};
+    // A tone map reads the scene at t0 or t1 and bloom at the other.
+    std::array<ID3D11ShaderResourceView*, 8> resources{scene.srv.Get(), scene.srv.Get()};
     std::array<ID3D11SamplerState*, 8> samplers{};
-    samplers.fill(grade.sampler);
+    samplers.fill(row.sampler);
     ID3D11RenderTargetView* view = output.rtv.Get();
-    auto& context = *grade.device.context.Get();
-    DrawFullscreen(context, {grade.vertexShader, shader, lutConstants.Get(), constants.Get(),
+    auto& context = *row.device.context.Get();
+    DrawFullscreen(context, {row.vertexShader, shader, row.game, constants.Get(),
         resources.data(), 8, samplers.data(), 8, &view, 1});
     context.CopyResource(output.staging.Get(), output.texture.Get());
     D3D11_MAPPED_SUBRESOURCE mapped{};
-    CheckHresult(context.Map(output.staging.Get(), 0, D3D11_MAP_READ, 0, &mapped), "Map grade dither");
+    CheckHresult(context.Map(output.staging.Get(), 0, D3D11_MAP_READ, 0, &mapped), "Map program dither");
     std::array<Float4, kWidth> values{};
     std::memcpy(values.data(), mapped.pData, sizeof(values));
     context.Unmap(output.staging.Get(), 0);
@@ -374,12 +379,12 @@ std::array<Float4, kWidth> DrawGrade(const GradeTarget& grade, ID3D11PixelShader
     return added >= 0.0 && added < SmallFloatStep(exact, mantissaBits) * 1.0001;
 }
 
-// Each grade program adds at most one stored step for an 11-bit target and one code
-// either way for an 8-bit one, and an unknown target stays exact.
-void VerifyGradeProgramDither(const GradeTarget& grade, ID3D11PixelShader* shader, const char* name)
+// Each program adds at most one stored step for an 11-bit target and one code either
+// way for an 8-bit one, and an unknown target stays exact.
+void VerifyProgramDither(const ProgramRow& row, ID3D11PixelShader* shader, std::string_view name)
 {
-    const std::array rows{DrawGrade(grade, shader, 0U), DrawGrade(grade, shader, 1U),
-        DrawGrade(grade, shader, 2U), DrawGrade(grade, shader, 3U)};
+    const std::array rows{DrawProgram(row, shader, 0U), DrawProgram(row, shader, 1U),
+        DrawProgram(row, shader, 2U), DrawProgram(row, shader, 3U)};
     bool eleven{}, eight{};
     for (std::size_t sample = 0; sample < kWidth * 3; ++sample)
     {
@@ -398,6 +403,19 @@ void VerifyGradeProgramDither(const GradeTarget& grade, ID3D11PixelShader* shade
     FO4HDR_WARP_CHECK(eleven && eight);
 }
 
+// At an exposure of 1 without a scene filter.
+void VerifyToneMapDithers(ProgramRow row)
+{
+    auto& gpu = *row.device.device.Get();
+    ImageSpaceConstantsWithFinalAffine game{};
+    game.values[1] = {1.0F, 1.0F, 1.0F, 0.02F};
+    game.values[2] = {1.0F, 0.0F, 1.0F, 1.0F};
+    game.values[4] = {1.0F, 1.0F, 1.0F, 1.0F};
+    const auto exposure = CreateConstantBuffer(gpu, game);
+    row.game = exposure.Get();
+    for (const auto& program : EveryToneMap(gpu)) VerifyProgramDither(row, program.shader.Get(), program.name);
+}
+
 }  // namespace
 
 void VerifyStoreDither(Device& device)
@@ -413,15 +431,17 @@ void VerifyStoreDither(Device& device)
     auto& gpu = *device.device.Get();
     const auto vertexShader = CreateVertexShader(gpu, generated::test::kFullscreenVs);
     const auto sampler = CreateClampPointSampler(gpu);
-    const GradeTarget grade{device, vertexShader.Get(), sampler.Get()};
+    const auto lutConstants = CreateConstantBuffer(gpu, LutConstants{});
+    const ProgramRow grade{device, vertexShader.Get(), sampler.Get(), lutConstants.Get()};
     const auto lut = CreatePixelShader(gpu, generated::kCreativeGradeLut);
     const auto contained = CreatePixelShader(gpu, generated::kCreativeGradeLutHostedContained);
     const auto sdr = CreatePixelShader(gpu, generated::kCreativeGradeLutSdr);
     const auto affine = CreatePixelShader(gpu, generated::kAffineGrade);
-    VerifyGradeProgramDither(grade, lut.Get(), "CreativeGradeLut");
-    VerifyGradeProgramDither(grade, contained.Get(), "CreativeGradeLutHostedContained");
-    VerifyGradeProgramDither(grade, sdr.Get(), "CreativeGradeLutSdr");
-    VerifyGradeProgramDither(grade, affine.Get(), "AffineGrade");
+    VerifyProgramDither(grade, lut.Get(), "CreativeGradeLut");
+    VerifyProgramDither(grade, contained.Get(), "CreativeGradeLutHostedContained");
+    VerifyProgramDither(grade, sdr.Get(), "CreativeGradeLutSdr");
+    VerifyProgramDither(grade, affine.Get(), "AffineGrade");
+    VerifyToneMapDithers(grade);
     CheckDebugMessages(device);
 }
 

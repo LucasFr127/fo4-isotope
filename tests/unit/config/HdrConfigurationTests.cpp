@@ -86,9 +86,8 @@ void TestExpectedDefaultConfiguration()
     FO4HDR_CHECK(reparsed.value.bloomStrengthPercent == 100.0);
     FO4HDR_CHECK(reparsed.value.interfaceSettings.hdrEnabled);
     FO4HDR_CHECK(!reparsed.value.hostedPresentation);
-    FO4HDR_CHECK(reparsed.value.renderPrecision == RenderPrecision::high);
-    FO4HDR_CHECK(reparsed.value.interfaceSettings.renderPrecision == RenderPrecision::high);
-    FO4HDR_CHECK(HasIniLine(expected, "RenderPrecision=High"));
+    FO4HDR_CHECK(!reparsed.value.highPrecision && !reparsed.value.interfaceSettings.highPrecision);
+    FO4HDR_CHECK(HasIniLine(expected, "HighPrecision=0"));
     FO4HDR_CHECK(!reparsed.value.developerMode);
     FO4HDR_CHECK(!reparsed.value.traceRenderPipeline);
     FO4HDR_CHECK(!reparsed.value.measurePerformance);
@@ -100,7 +99,7 @@ void TestExpectedDefaultConfiguration()
     FO4HDR_CHECK(HasIniLine(expected, "ColorGradingMethod=RgbRatio"));
     for (const auto* former : {"Radial", "NativeReference", "ColorResponse",
              "ContrastLookStrength", "VanillaGradeLuminanceStrength", "VanillaGradeColorStrength",
-             "[Interface]", "SelectiveColor", "ToneMapper]", "[Performance]", "BouhonBaseCurve"})
+             "[Interface]", "SelectiveColor", "ToneMapper]", "BouhonBaseCurve"})
         FO4HDR_CHECK(!expected.contains(former));
     // Per Hue's former Amount is its Strength; other sections keep Amount keys of their own.
     for (const auto* section : {"PerHue", "SdrPerHue"})
@@ -897,33 +896,34 @@ void TestConfigurationCurveRepairs()
     FO4HDR_CHECK(repeatedCurve.value.colorGradingCurve == ColorGradingCurve::srgb);
 }
 
-// A global switch: any case parses, unknown text keeps High, and the menu draft follows it.
-void TestConfigurationRenderPrecisionRepairs()
+// Off is the default, so it leaves no key. The menu draft follows the switch.
+void TestConfigurationHighPrecision()
 {
-    for (const auto [token, precision] : {std::pair{"LOW", RenderPrecision::low},
-             std::pair{"low", RenderPrecision::low}, std::pair{"Medium", RenderPrecision::medium},
-             std::pair{"medium", RenderPrecision::medium}, std::pair{"high", RenderPrecision::high}})
+    for (const auto [setting, on] : {std::pair{"HighPrecision=1", true}, std::pair{"HighPrecision=0", false}})
     {
-        const auto parsed = ParseWith(std::string("\n[Precision]\nRenderPrecision=") + token + "\n");
-        FO4HDR_CHECK(parsed.valid && parsed.value.renderPrecision == precision);
-        FO4HDR_CHECK(parsed.value.interfaceSettings.renderPrecision == precision);
+        const auto parsed = ParseWith(std::string("\n[Precision]\n") + setting + "\n");
+        FO4HDR_CHECK(parsed.valid && parsed.value.highPrecision == on);
+        FO4HDR_CHECK(parsed.value.interfaceSettings.highPrecision == on);
         FO4HDR_CHECK(parsed.value.enabled && parsed.value.productionRequested);
-        // High, the default, is not written.
-        FO4HDR_CHECK(HasIniLine(parsed.text, "RenderPrecision=" + std::string(ToString(precision))) ==
-            (precision != RenderPrecision::high));
+        FO4HDR_CHECK(IniSection(parsed.text, "Precision") == (on ? "[Precision]\r\nHighPrecision=1\r\n" : ""));
     }
-    // The unreleased former values have no alias either.
-    for (const auto token : {"Lowest", "1", "", "Full", "VanillaLighting", "Vanilla"})
-    {
-        const auto text = std::string("\n[Precision]\nRenderPrecision=") + token + "\n";
-        FO4HDR_CHECK(ParseWith(text).value.renderPrecision == RenderPrecision::high);
-        FO4HDR_CHECK(ExtraRepairs(text, defaulted) == 1);
-    }
-    const auto repeated = ParseWith("\n[Precision]\nRenderPrecision=High\nRenderPrecision=Low\n");
-    FO4HDR_CHECK(repeated.value.renderPrecision == RenderPrecision::low);
-    // The unreleased former key has no alias, so its value is not carried over.
-    const auto former = ParseWith("\n[Performance]\nLightingPrecision=Vanilla\n");
-    FO4HDR_CHECK(former.value.renderPrecision == RenderPrecision::high);
+    FO4HDR_CHECK(ExtraRepairs("\n[Precision]\nHighPrecision=High\n", defaulted) == 1);
+}
+
+// No level of the released RenderPrecision turns High Precision on, wherever a release or a player wrote it. A
+// launch drops the key and leaves the settings beside it alone.
+void TestReleasedRenderPrecision()
+{
+    for (const auto* section : {"[Precision]", "[Performance]"})
+        for (const auto* level : {"High", "high", "Medium", "Low", "1"})
+        {
+            const auto text = std::string("\n[Precision]\nDithering=0\n") + section + "\nRenderPrecision=" + level + "\n";
+            const auto parsed = ParseWith(text);
+            FO4HDR_CHECK(parsed.valid && !parsed.value.highPrecision);
+            FO4HDR_CHECK(IniSection(parsed.text, "Precision") == "[Precision]\r\nDithering=0\r\n");
+            FO4HDR_CHECK(ExtraRepairs(text, dropped) == 1);
+        }
+    FO4HDR_CHECK(ParseWith("\n[Precision]\nHighPrecision=1\nRenderPrecision=Low\n").value.highPrecision);
 }
 
 void TestConfigurationMethodRepairs()
@@ -1115,7 +1115,8 @@ void TestConfigurationRepairs()
     TestConfigurationWhiteLevelsAtPeak();
     TestConfigurationMethodRepairs();
     TestConfigurationCurveRepairs();
-    TestConfigurationRenderPrecisionRepairs();
+    TestConfigurationHighPrecision();
+    TestReleasedRenderPrecision();
     TestHostedPresentationRepairs();
     TestIgnoredHostedPresentation();
     TestConfigurationOperatorRepairs();

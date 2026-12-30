@@ -92,7 +92,7 @@ void TestCompiledRuntimeProvenance()
         FO4HDR_CHECK(profile->manifestSha256.size() == 64);
         FO4HDR_CHECK(profile->manifestSha256.find_first_not_of("0123456789abcdef") ==
             std::string_view::npos);
-        FO4HDR_CHECK(profile->nativeUi && profile->lightingTargets && profile->imageSpace);
+        FO4HDR_CHECK(profile->nativeUi && profile->imageSpace);
         CheckEffectMaterial(*profile);
         CheckCharacterLight(*profile);
         CheckSkyUpdate(*profile);
@@ -106,12 +106,6 @@ void TestCompiledRuntimeProvenance()
         FO4HDR_CHECK(std::ranges::adjacent_find(neon) == neon.end());
         FO4HDR_CHECK(profile->renoDxShaderHashes == FindRuntimeProfile(RuntimeFamily::og)->renoDxShaderHashes);
         FO4HDR_CHECK(profile->sceneCopyHash == FindRuntimeProfile(RuntimeFamily::og)->sceneCopyHash);
-        // Both registration sections name the same registrar and initializer.
-        if (profile->nativeUi && profile->lightingTargets)
-        {
-            FO4HDR_CHECK(profile->lightingTargets->targetId == profile->nativeUi->targetId);
-            FO4HDR_CHECK(profile->lightingTargets->callerIds == profile->nativeUi->callerIds);
-        }
     }
 }
 

@@ -175,16 +175,6 @@ enum class SaturationMethod : std::uint8_t
     perceptual
 };
 
-// Storage for the game's scene render targets in HDR mode: high promotes them all to
-// FP16; medium keeps the game's own format for the two lighting-accumulation targets;
-// low keeps it for every target.
-enum class RenderPrecision : std::uint8_t
-{
-    high,
-    medium,
-    low
-};
-
 inline constexpr double kMinimumSceneExposureEv{-4.0};
 inline constexpr double kMaximumSceneExposureEv{4.0};
 inline constexpr double kDefaultProductionSceneExposureEv{0.0};
@@ -1050,8 +1040,8 @@ struct HdrInterfaceSettings
     bool hdrEnabled{true};
     // [General] HostedPresentation; it applies at the next game start.
     bool hostedPresentation{};
-    // [Precision] RenderPrecision; it applies at the next game start.
-    RenderPrecision renderPrecision{RenderPrecision::high};
+    // [Precision] HighPrecision; it applies at the next game start.
+    bool highPrecision{};
     // [Precision] Dithering; unlike the others, it applies at once.
     bool dithering{true};
     bool operator==(const HdrInterfaceSettings&) const = default;

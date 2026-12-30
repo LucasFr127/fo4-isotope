@@ -10,7 +10,6 @@
 #include <array>
 #include <cstdint>
 #include <optional>
-#include <span>
 #include <string_view>
 
 namespace fo4hdr {
@@ -118,8 +117,6 @@ struct GraphicsObservationSnapshot
     std::uint64_t hdrCreationFallbackCount{};
     std::uint64_t hdrCreationFallbackSuccessCount{};
     std::uint64_t promotedResourceCount{};
-    // Lighting-pair textures kept at the game's own format under Medium render precision.
-    std::uint64_t vanillaLightingTargetCount{};
     std::uint64_t presentationProxyCreateCount{};
     std::uint64_t presentationRedirectCount{};
     std::uint64_t presentCount{};
@@ -170,10 +167,6 @@ struct GraphicsObservationSnapshot
 bool InstallDeferredGraphicsImport() noexcept;
 void SetSharedUiPauseResourcesReady(bool ready) noexcept;
 void DisableSharedUiPauseResources() noexcept;
-// Where the initializer's slot-33/34 registrar calls return, published once at plugin
-// load before the device exists. With Medium render precision, a scene texture created
-// under either call keeps the game's format.
-void PublishLightingTargetSites(std::span<const std::uintptr_t, 2> returns) noexcept;
 // The game observer brackets the native deferred scene composite pass on its
 // calling thread. Scene-target initialization inside it accepts any bound pixel
 // shader, such as a Community Shaders replacement, under its other checks.

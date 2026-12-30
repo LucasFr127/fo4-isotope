@@ -119,7 +119,6 @@ std::string_view ToString(SigmoidLook look) noexcept
 }
 std::string_view ToString(FlimLook look) noexcept { return NameOf({"Standard", "Nostalgia", "Silver"}, look); }
 std::string_view ToString(SigmoidChannelMode mode) noexcept { return NameOf({"PerChannel", "RgbRatio"}, mode); }
-std::string_view ToString(RenderPrecision precision) noexcept { return NameOf({"High", "Medium", "Low"}, precision); }
 std::string_view ToString(PluginConfigurationError error) noexcept
 {
     return NameOf({"none", "file-unavailable"}, error);

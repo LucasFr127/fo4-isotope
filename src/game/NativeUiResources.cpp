@@ -354,22 +354,6 @@ public:
             PrepareSites(handle) && Publish();
     }
 };
-
-// Read-only: where each slot-33/34 registrar call returns. No code is changed.
-[[nodiscard]] bool FindLightingTargetSites(const fo4hdr::RenderTargetRegistrationProfile& identity,
-    std::array<std::uintptr_t, 2>& returns)
-{
-    RegistrationImage image;
-    const auto target = image.Load() ? image.Target(identity) : 0;
-    for (std::size_t index = 0; target && index < returns.size(); ++index)
-    {
-        patch::CallBytes bytes{};
-        const auto site = image.CallSite(identity, index, target, bytes);
-        if (!site) return false;
-        returns[index] = site + bytes.size();
-    }
-    return target != 0;
-}
 }  // namespace
 
 namespace fo4hdr::game {
@@ -385,18 +369,6 @@ bool InitializeNativeUiResources(bool requested, const void* trampolineInterface
     try {
         NativeUiInstallation installation(*profile->nativeUi);
         return installation.Install(trampolineInterface, pluginHandle);
-    } catch (...) { return false; }
-}
-
-bool InitializeLightingTargets() noexcept
-{
-    const auto* profile = ActiveRuntimeProfile();
-    if (!profile || !profile->lightingTargets) return false;
-    try {
-        std::array<std::uintptr_t, 2> returns{};
-        if (!FindLightingTargetSites(*profile->lightingTargets, returns)) return false;
-        fo4hdr::PublishLightingTargetSites(returns);
-        return true;
     } catch (...) { return false; }
 }
 }  // namespace fo4hdr::game

@@ -347,8 +347,23 @@ void CheckSdrProgram(Device& device, const TestSheet& sheet)
     return {largest, average};
 }
 
-// An 8-bit store's dither moves each code by one at most and none on average, an 11-bit store's
-// adds less than one stored step, and the history holds neither.
+// An 11-bit store's dither adds less than one stored step, and the history does not hold it.
+void CheckElevenBitDither(TemporalDraws& draws, ID3D11PixelShader* program, const TemporalPicture& exact)
+{
+    const auto eleven = draws.Draw(program, TemporalSettings(DitherTarget::r11g11b10Float));
+    // A stored step is at most a 64th of the value, for blue a 32nd, or of the smallest normal
+    // below that.
+    const auto truncated =
+        DitherMoves(exact, eleven, [](double value, double move, std::size_t channel) {
+            const auto step = std::max(value, 0x1p-14) / (channel == 2 ? 32.0 : 64.0);
+            return move < -1.0e-7 ? 2.0 : move / step;
+        });
+    FO4HDR_WARP_CHECK(truncated[0] > 0.9 && truncated[0] < 1.0001);
+    FO4HDR_WARP_CHECK(eleven.history == exact.history);
+}
+
+// An 8-bit store's dither moves each code by one at most and none on average, and the history
+// does not hold it.
 void CheckSdrDither(TemporalDraws& codes, ID3D11PixelShader* program, const TemporalPicture& exact)
 {
     const auto eight = codes.Draw(program, TemporalSettings(DitherTarget::unorm8));
@@ -357,16 +372,18 @@ void CheckSdrDither(TemporalDraws& codes, ID3D11PixelShader* program, const Temp
     std::cout << "SDR temporal AA dither: largest " << rounded[0] << " codes, average "
               << rounded[1] << '\n';
     FO4HDR_WARP_CHECK(rounded[0] > 0.9 && rounded[0] < 1.0001 && rounded[1] < 0.01);
-    const auto eleven = codes.Draw(program, TemporalSettings(DitherTarget::r11g11b10Float));
-    // A stored step is at most a 64th of the value, for blue a 32nd, or of the smallest normal
-    // below that.
-    const auto truncated =
-        DitherMoves(exact, eleven, [](double code, double move, std::size_t channel) {
-            const auto step = std::max(code, 0x1p-14) / (channel == 2 ? 32.0 : 64.0);
-            return move < -1.0e-7 ? 2.0 : move / step;
-        });
-    FO4HDR_WARP_CHECK(truncated[0] > 0.9 && truncated[0] < 1.0001);
-    FO4HDR_WARP_CHECK(eight.history == exact.history && eleven.history == exact.history);
+    FO4HDR_WARP_CHECK(eight.history == exact.history);
+    CheckElevenBitDither(codes, program, exact);
+}
+
+void CheckHdrDithers(Device& device)
+{
+    auto& gpu = *device.device.Get();
+    TemporalDraws light(device, nullptr, kPeakNits / kReferenceWhiteNits, false);
+    for (const auto& program :
+        {CreatePixelShader(gpu, generated::kTemporalAa), CreatePixelShader(gpu, generated::kTemporalAa2)})
+        CheckElevenBitDither(light, program.Get(),
+            light.Draw(program.Get(), TemporalSettings(DitherTarget::none)));
 }
 
 void CheckSdrDithers(Device& device, const TestSheet& sheet)
@@ -904,6 +921,7 @@ void VerifyFilmGrain(Device& device)
     CheckCopies();
     CheckHdrProgram(device, sheet);
     CheckSdrProgram(device, sheet);
+    CheckHdrDithers(device);
     CheckSdrDithers(device, sheet);
     CheckLutPrograms(device, sheet);
     CheckUiSeed(device, sheet);

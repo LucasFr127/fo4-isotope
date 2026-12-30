@@ -110,6 +110,33 @@ void TestPipBoyRow(bool sdr)
     FO4HDR_CHECK(output.Noted("pip-boy-brightness"));
 }
 
+// High Precision and Dithering share one group. Dithering alone applies at once, so
+// its reset asks the renderer to commit; Enable HDR's waits for the next start. SDR has
+// no HDR10 output, so its Dithering text names only the buffers. A saved Hosted Presentation
+// greys High Precision, which a hosted start ignores.
+void TestPrecisionPage()
+{
+    TestPage precision(BuildPrecisionPage);
+    FO4HDR_CHECK((precision.RowIds("bit-depth") == Ids{"high-precision", "dithering"}));
+    FO4HDR_CHECK(precision.Enabled("high-precision") && !precision.Noted("high-precision"));
+    FO4HDR_CHECK(precision.Row("dithering").description.contains("HDR10"));
+    FO4HDR_CHECK(!TestPage(BuildPrecisionPage, true).Row("dithering").description.contains("HDR10"));
+    FO4HDR_CHECK(precision.Enabled("dithering") && !precision.Noted("dithering"));
+    precision.interfaceDraft.dithering = false;
+    precision.interfaceDraft.highPrecision = true;
+    FO4HDR_CHECK(precision.Noted("high-precision"));
+    precision.ResetAll();
+    FO4HDR_CHECK(precision.interfaceDraft.dithering && precision.commitRequested);
+    FO4HDR_CHECK(!precision.interfaceDraft.highPrecision);
+    precision.interfaceDraft.hostedPresentation = true;
+    FO4HDR_CHECK(!precision.Enabled("high-precision") && precision.Noted("high-precision"));
+
+    TestPage output(BuildOutputPage);
+    output.interfaceDraft.hdrEnabled = false;
+    output.ResetRows({"hdr-enabled"});
+    FO4HDR_CHECK(output.interfaceDraft.hdrEnabled && !output.commitRequested);
+}
+
 }  // namespace
 
 void TestOutputPage()
@@ -120,6 +147,7 @@ void TestOutputPage()
     TestWhiteLevelsAtPeak();
     TestPipBoyRow(false);
     TestPipBoyRow(true);
+    TestPrecisionPage();
 }
 
 }  // namespace fo4hdr::tests
