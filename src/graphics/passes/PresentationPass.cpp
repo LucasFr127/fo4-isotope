@@ -152,6 +152,7 @@ SettingsMenuView UiSettingsSnapshot() noexcept
     result.hostPaperWhiteNits = g_hostedState.paperWhiteNits;
     result.sdrModeReason = ReportedSdrModeReason();
     result.sdrControlsUnavailable = g_replacements.sdrSubstitutionDisabled;
+    result.settingsIdle = !SettingsShapePicture();
     result.exposureRequested = g_developerExposure.state.Requested();
     result.exposureActive = g_developerExposure.state.Active();
     result.exposureFailed = g_developerExposure.failed;

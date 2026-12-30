@@ -136,9 +136,8 @@ constexpr auto kRemovePopup = "##remove-place";
 // The room and the place around the player whose own settings win over the chosen scene's.
 [[nodiscard]] std::string NearerText(const SceneSwitchView& view, const ActiveScene& here)
 {
-    std::string names;
-    // The list names a room with its place, which would then stand here twice.
-    if (SetsOwn(view, here.room)) names = PlaceName(view.game.roomName);
+    // Not by its name, which many rooms share with their place.
+    std::string names = SetsOwn(view, here.room) ? "this room" : "";
     if (view.selection.level == SceneLevel::interior && SetsOwn(view, here.place))
         names += (names.empty() ? "" : " or ") + PlaceName(view.scenes.places[*here.place].name);
     return names.empty() ? names : std::format(" Where {} has settings of its own, those come first.", names);

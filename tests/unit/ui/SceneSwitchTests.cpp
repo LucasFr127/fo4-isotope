@@ -471,7 +471,7 @@ void CheckSwitchPlaceText()
     vault.roomName = vault.placeName = "Vault 81";
     FO4HDR_CHECK(where(vault) == "You are in Vault 81.");
     FO4HDR_CHECK(where({}) == "It is day." && where({.night = 1.0}) == "It is night.");
-    FO4HDR_CHECK(where({.night = 0.63}) == "It is 63% night.");
+    FO4HDR_CHECK(where({.night = 0.63}) == "It is 63% night." && where({.night = 0.004}) == "It is 1% night.");
     FO4HDR_CHECK(where({.interior = true}) == "You are in an interior.");
     const GameScene game{};
     FO4HDR_CHECK(SceneSwitchText({scenes, everywhere, game, {"No clock.", StatusSeverity::warning}})
@@ -539,15 +539,15 @@ void CheckSwitchShownText()
     check({{kInterior, hotel, now}, {kNight, hotel, hidden}});
     // In the output it was made for, a nearer place's setting wins over the chosen scene's, but a place's does not
     // over its room's.
-    scenes.places[place.place].values.sdr = {{0, 1.0}};
-    check({{kInterior, game, now, " Where The Institute has settings of its own, those come first.", true},
-        {kInterior, game, now}, {place, game, now, "", true}, {room, game, now, "", true},
-        {room, otherRoom, hidden, "", true}});
+    constexpr std::string_view roomFirst{" Where this room has settings of its own, those come first."};
     scenes.places[room.place].values.sdr = {{1, 1.0}};
-    check({{place, game, now, " Where Institute BioScience has settings of its own, those come first.", true},
-        {kInterior, game, now,
-            " Where Institute BioScience or The Institute has settings of its own, those come first.", true},
-        {room, game, now, "", true}, {place, game, now}});
+    check({{kInterior, game, now, roomFirst, true}, {place, game, now, roomFirst, true}, {room, game, now, "", true},
+        {kInterior, game, now}, {place, game, now}});
+    scenes.places[place.place].values = {.hdr = {{0, 1.0}}, .sdr = {{0, 1.0}}};
+    check({{kInterior, game, now, " Where The Institute has settings of its own, those come first."},
+        {kInterior, game, now, " Where this room or The Institute has settings of its own, those come first.", true},
+        {place, game, now}, {place, game, now, roomFirst, true}, {room, game, now, "", true},
+        {room, otherRoom, hidden, "", true}});
     // While Community Shaders' own tone mapping shows, no scene does.
     check({{kNight, night, hidden, "", false, true}, {kInterior, game, hidden, "", true, true}});
 }

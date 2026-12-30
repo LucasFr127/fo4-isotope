@@ -89,7 +89,7 @@ struct SceneSwitchView
     // Night greys some rows of this page, and with their switches off also those that depend on them.
     bool holdsRows{};
     bool sdr{};
-    // Nothing on the color pages acts right now, as while Community Shaders' own tone mapping shows.
+    // No setting changes the picture right now, as while Community Shaders' own tone mapping shows.
     bool idle{};
 };
 // The line under the switch: why scenes do nothing, what the page edits and whether the picture shows it, or where the

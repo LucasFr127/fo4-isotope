@@ -586,7 +586,7 @@ void DrawFramedPage(MenuPage& menuPage, const std::function<void()>& underHeader
     const auto& view = *CurrentSettingsFrame().view;
     return DrawSceneSwitch(Client(), {.scenes = g_state.draft.scenes, .selection = g_state.scene, .game = game,
         .status = view.gameSceneStatus, .changed = changed, .holdsRows = page.holdsRows, .sdr = g_state.sdrProfile,
-        .idle = ColorSettingsStatus(view).text != nullptr});
+        .idle = view.settingsIdle});
 }
 
 // Draws the page and returns what the switch over it asks for, to be done once no row is in use.

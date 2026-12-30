@@ -109,6 +109,9 @@ struct SettingsMenuView
     bool sdrControlsUnavailable{};
     // ENB is loaded, so SDR mode substitutes no shader and the controls have no effect.
     bool enbDetected{};
+    // No setting changes the picture right now, as while the host's own tone mapping shows or once Windows HDR is
+    // turned off during play.
+    bool settingsIdle{};
     // F4SE Menu Framework keeps the game's device from reaching the renderer, so nothing presents.
     bool skippedByMenuFramework{};
     bool exposureRequested{}, exposureActive{}, exposureFailed{}, threadCompatible{};

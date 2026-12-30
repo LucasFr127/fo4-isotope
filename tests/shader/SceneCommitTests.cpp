@@ -96,6 +96,20 @@ void VerifySceneCommits(Device& device)
         return view.gameSceneStatus.text != nullptr;
     };
     FO4HDR_WARP_CHECK(!warns(true) && view.gameScene->interior && warns(false));
+    // It also hears when no setting changes the picture: before play, and with Windows HDR turned off during it.
+    const auto acts = [&view] {
+        PresentationSettingsMenuRenderer().refreshView(view);
+        return !view.settingsIdle;
+    };
+    fixture.PrepareScene();
+    FO4HDR_WARP_CHECK(acts());
+    g_gameplayReadyApplied = false;
+    FO4HDR_WARP_CHECK(!acts());
+    g_gameplayReadyApplied = true;
+    fixture.display.capabilities.description.ColorSpace = DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
+    FO4HDR_WARP_CHECK(!acts());
+    fixture.display.capabilities.description.ColorSpace = DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020;
+    FO4HDR_WARP_CHECK(acts());
     SetSdrModeActive(true);
     FO4HDR_WARP_CHECK(g_activeSettings.exposureEv == 1.0);
     SetSdrModeActive(false);
