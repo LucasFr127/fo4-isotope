@@ -364,8 +364,7 @@ struct SharedUiContextFixture : SharedPresentationContextFixture
     {
         for (const bool write : {false, true})
         {
-            const auto offscreen = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-                D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+            const auto offscreen = CreateSceneImage();
             CreatedShaderIdentity identity{.descriptor = FindShaderDescriptor(RenoDxShaderPass::lut)};
             auto* shader = hudShader.Get();
             identity.Register(S_OK, &shader);

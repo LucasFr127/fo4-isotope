@@ -906,8 +906,7 @@ struct SharedUiFallbackFixture : SharedPresentationContextFixture
             InputCase{RenoDxShaderPass::dofAuxiliary3, 2, true},
             InputCase{RenoDxShaderPass::dofAuxiliary3, 1, false},
             InputCase{RenoDxShaderPass::fxaa, 6, false}};
-        const auto offscreen = CreateTexture(*device.device.Get(), DXGI_FORMAT_R16G16B16A16_FLOAT,
-            D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE);
+        const auto offscreen = CreateSceneImage();
         ComPtr<ID3D11ShaderResourceView> alias;
         CheckHresult(device.device->CreateShaderResourceView(proxy.texture.Get(), nullptr, &alias),
             "Create shared scene read alias");
