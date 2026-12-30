@@ -315,20 +315,23 @@ void CheckSceneSettingsAreApart()
     }
 }
 
-// The hours of the game's default climate, 5 to 9 and 17 to 21, and of ones whose half hour would pass midnight,
-// where the game stops.
+// The hours of the game's default climate, 5 to 9 and 17 to 21, with the two hours that its master file sets and with
+// another margin, and of climates whose margin would pass midnight, where the game stops.
 void CheckNightShare()
 {
     constexpr std::array sun{5.0, 9.0, 17.0, 21.0};
-    for (const auto& [hour, share] : {std::pair{0.0, 1.0}, {4.5, 1.0}, {6.75, 0.5}, {9.0, 0.0}, {12.0, 0.0},
-             {17.0, 0.0}, {19.25, 0.5}, {21.5, 1.0}, {23.9, 1.0}})
-        FO4HDR_CHECK(test::Approx(NightShare(hour, sun), share, 1.0e-9));
-    constexpr std::array late{5.0, 9.0, 21.0, 24.0};
-    FO4HDR_CHECK(test::Approx(NightShare(22.495, late), 0.5, 1.0e-9) && NightShare(23.99, late) == 1.0);
-    FO4HDR_CHECK(NightShare(0.25, late) == 1.0);
-    constexpr std::array early{0.0, 3.0, 17.0, 21.0};
-    FO4HDR_CHECK(NightShare(23.75, early) == 1.0 && NightShare(0.0, early) == 1.0);
-    FO4HDR_CHECK(test::Approx(NightShare(1.5, early), 0.5, 1.0e-9));
+    for (const auto& [hour, share] : {std::pair{0.0, 1.0}, {3.0, 1.0}, {4.5, 0.75}, {6.0, 0.5}, {9.0, 0.0},
+             {12.0, 0.0}, {17.0, 0.0}, {20.0, 0.5}, {21.5, 0.75}, {23.0, 1.0}, {23.9, 1.0}})
+        FO4HDR_CHECK(test::Approx(NightShare(hour, sun, 2.0), share, 1.0e-9));
+    for (const auto& [hour, share] : {std::pair{4.5, 1.0}, {6.75, 0.5}, {9.0, 0.0}, {17.0, 0.0}, {19.25, 0.5},
+             {21.5, 1.0}})
+        FO4HDR_CHECK(test::Approx(NightShare(hour, sun, 0.5), share, 1.0e-9));
+    constexpr std::array late{5.0, 9.0, 21.0, 22.5};
+    FO4HDR_CHECK(test::Approx(NightShare(22.495, late, 2.0), 0.5, 1.0e-9) && NightShare(23.99, late, 2.0) == 1.0);
+    FO4HDR_CHECK(NightShare(0.25, late, 2.0) == 1.0);
+    constexpr std::array early{1.0, 3.0, 17.0, 21.0};
+    FO4HDR_CHECK(NightShare(23.75, early, 2.0) == 1.0 && NightShare(0.0, early, 2.0) == 1.0);
+    FO4HDR_CHECK(test::Approx(NightShare(1.5, early, 2.0), 0.5, 1.0e-9));
 }
 
 }  // namespace

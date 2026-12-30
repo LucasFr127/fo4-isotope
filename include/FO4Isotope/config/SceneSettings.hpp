@@ -113,9 +113,9 @@ struct SceneSelection
 };
 
 // 0 by day to 1 at night at this hour, given when sunrise begins and ends and when sunset begins and ends, in
-// hours. The game changes its colors in even steps from half an hour before sunrise to its end, and from sunset
-// to half an hour after its end, but not past midnight.
-[[nodiscard]] double NightShare(double hour, const std::array<double, 4>& sunTimes) noexcept;
+// hours. The game changes its colors in even steps from a margin before sunrise to its end, and from sunset to a
+// margin after its end, but not past midnight.
+[[nodiscard]] double NightShare(double hour, const std::array<double, 4>& sunTimes, double margin) noexcept;
 
 [[nodiscard]] std::optional<std::size_t> FindScenePlace(
     const SceneSettings& scenes, const GameRecord& record) noexcept;

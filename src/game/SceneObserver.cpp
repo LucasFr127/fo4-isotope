@@ -39,6 +39,8 @@ struct SkyCopy
     float hour{};
     // When sunrise begins and ends and sunset begins and ends, in ten minutes.
     std::array<std::uint8_t, 4> sunTimes{};
+    // How many hours before the first and after the last of them the game changes its colors.
+    float margin{};
     bool climate{};
     bool lightsScene{};
     RE::TESObjectCELL* room{};
@@ -51,6 +53,15 @@ struct RecordCopy
     std::array<char, 260> plugin{};
     std::array<char, 256> name{};
 };
+
+// The game's program sets this to half an hour, but its master file to two, and a mod may change it again.
+[[nodiscard]] float ColorChangeMargin()
+{
+    static const RE::Setting* setting{};
+    auto* const settings = RE::GameSettingCollection::GetSingleton();
+    if (!setting && settings) setting = settings->GetSetting("fDaytimeColorExtension");
+    return setting ? setting->GetFloat() : 2.0F;
+}
 
 [[nodiscard]] bool ReadSky(SkyCopy& copy) noexcept
 {
@@ -65,7 +76,9 @@ struct RecordCopy
         copy.roomLoaded = copy.room && copy.room->IsAttached();
         const auto* climate = sky->currentClimate;
         copy.climate = climate != nullptr;
-        if (climate) std::memcpy(copy.sunTimes.data(), climate->data, sizeof(copy.sunTimes));
+        if (!climate) return true;
+        std::memcpy(copy.sunTimes.data(), climate->data, sizeof(copy.sunTimes));
+        copy.margin = ColorChangeMargin();
         return true;
     }
     __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
@@ -139,7 +152,7 @@ void NameRoom(fo4hdr::GameScene& scene, RE::TESObjectCELL* room)
     if (!sky.climate) return 0.0;
     std::array<double, 4> hours{};
     std::ranges::transform(sky.sunTimes, hours.begin(), [](std::uint8_t time) { return time / 6.0; });
-    return std::round(fo4hdr::NightShare(sky.hour, hours) * kNightSteps) / kNightSteps;
+    return std::round(fo4hdr::NightShare(sky.hour, hours, sky.margin) * kNightSteps) / kNightSteps;
 }
 
 // Whether an interior lights the scene, and how much night it is otherwise.
@@ -181,6 +194,7 @@ void Publish(const SkyCopy& sky)
         return lies(address, vtable_slot::IsGameCode(module, address));
     };
     return pointer(RE::ID::TES::Singleton.address()) && pointer(RE::ID::TESDataHandler::Singleton.address()) &&
+        pointer(RE::ID::Setting::GameSettingCollection::Singleton.address()) &&
         function(RE::ID::TESObjectCELL::GetLocation.address()) && function(RE::ID::TESForm::GetFile.address());
 }
 

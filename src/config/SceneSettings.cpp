@@ -15,8 +15,7 @@
 namespace fo4hdr {
 namespace {
 
-// The game widens its climate's sunrise and sunset by this, but neither past midnight.
-constexpr double kColorChangeMargin{0.5};
+// The latest hour at which the game lets the evening's margin end.
 constexpr double kLastHour{23.99};
 constexpr double kDegrees{std::numbers::pi / 180.0};
 
@@ -105,11 +104,11 @@ bool GameRecord::Matches(const GameRecord& other) const noexcept
     return EqualsIgnoreCase(plugin, other.plugin);
 }
 
-double NightShare(double hour, const std::array<double, 4>& sunTimes) noexcept
+double NightShare(double hour, const std::array<double, 4>& sunTimes, double margin) noexcept
 {
     const auto [riseBegins, riseEnds, setBegins, setEnds] = sunTimes;
-    const double risen = Passed({std::max(riseBegins - kColorChangeMargin, 0.0), riseEnds}, hour);
-    const double set = Passed({setBegins, std::min(setEnds + kColorChangeMargin, kLastHour)}, hour);
+    const double risen = Passed({std::max(riseBegins - margin, 0.0), riseEnds}, hour);
+    const double set = Passed({setBegins, std::min(setEnds + margin, kLastHour)}, hour);
     return 1.0 - risen * (1.0 - set);
 }
 
