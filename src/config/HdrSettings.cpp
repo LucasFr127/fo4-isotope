@@ -1054,6 +1054,7 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
         InRange(lighting.highlightStrengthPercent, 0.0, kMaximumHighlightStrengthPercent),
         InRange(lighting.lightContrastPercent, kMinimumLightContrastPercent, kMaximumLightContrastPercent),
         InRange(lighting.lightEffectsPercent, 0.0, kMaximumLightEffectsPercent),
+        InRange(lighting.neonBrightnessPercent, 0.0, kMaximumNeonBrightnessPercent),
         InRange(lighting.neonRoundnessPercent, 0.0, 100.0),
         InRange(lighting.neonSurfaceLightPercent, 0.0, 100.0),
         InRange(lighting.rimLightPercent, 0.0, kMaximumRimLightPercent),
@@ -1224,6 +1225,7 @@ namespace {
 [[nodiscard]] bool ToneMapLightingNeutral(LightingSettings lighting) noexcept
 {
     lighting.lightEffectsPercent = LightingSettings{}.lightEffectsPercent;
+    lighting.neonBrightnessPercent = LightingSettings{}.neonBrightnessPercent;
     lighting.neonRoundnessPercent = LightingSettings{}.neonRoundnessPercent;
     lighting.neonHidesOverlaps = LightingSettings{}.neonHidesOverlaps;
     lighting.neonSmoothsBends = LightingSettings{}.neonSmoothsBends;

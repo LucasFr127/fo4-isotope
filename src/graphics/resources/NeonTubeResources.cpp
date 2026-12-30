@@ -2,7 +2,6 @@
 
 #include "NeonTubeResources.hpp"
 
-#include "NeonLightResources.hpp"
 #include "ReplacementShaders.hpp"
 #include "../GraphicsDiagnostics.hpp"
 #include "../LiveSettings.hpp"
@@ -106,20 +105,26 @@ template <std::size_t Count>
     return resources;
 }
 
+void ReleaseImages() noexcept
+{
+    g_neonTubes.spans = {};
+    g_neonTubes.depth = {};
+    g_neonTubes.quarter = {};
+    g_neonTubes.size = {};
+}
+
 void CreateImages(ID3D11Device* device, ImageExtent size) noexcept
 {
     auto& tubes = g_neonTubes;
     const bool made = CreateImage(device, size, DXGI_FORMAT_R32G32_FLOAT, tubes.spans) &&
         CreateImage(device, size, DXGI_FORMAT_R32_UINT, tubes.depth) &&
         CreateImage(device, {(size[0] + 1U) / 2U, (size[1] + 1U) / 2U}, DXGI_FORMAT_R32_UINT, tubes.quarter);
+    tubes.size = size;
     if (!made)
     {
-        tubes.spans = {};
-        tubes.depth = {};
-        tubes.quarter = {};
+        ReleaseImages();
         tubes.refused = size;
     }
-    tubes.size = made ? size : ImageExtent{};
     tubes.draw = 0;
     tubes.idleFrames = 0;
 }
@@ -156,15 +161,16 @@ bool NeonTubeResources::LitNow() const noexcept
 
 void CommitNeonTubesAtEndPresent(ID3D11Device* device, const HdrSettings& active) noexcept
 {
-    const auto marks = [](const HdrSettings& settings) {
-        return settings.lighting.neonRoundnessPercent > 0.0 || NeonLightActive(settings);
+    const auto changes = [](const HdrSettings& settings) {
+        return NeonMarked(settings) || settings.lighting.neonBrightnessPercent != 100.0;
     };
-    if (device == nullptr || !OnByDayOrNight(active, marks))
+    if (device == nullptr || !OnByDayOrNight(active, changes))
     {
         ResetNeonTubeResources();
         return;
     }
-    g_neonTubesActive.store(marks(active) && SettingsShapePicture(), std::memory_order_release);
+    g_neonTubesActive.store(changes(active) && SettingsShapePicture(), std::memory_order_release);
+    if (!OnByDayOrNight(active, NeonMarked)) ReleaseImages();
     FitResources(device);
 }
 

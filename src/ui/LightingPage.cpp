@@ -42,6 +42,12 @@ constexpr std::array kSceneLightControls{
         &LightingSettings::highlightStrengthPercent,
         {0.0, kMaximumHighlightStrengthPercent, "%.0f%%", 1.0, Publish::whileDragging}}};
 
+constexpr LightingControl kNeonBrightness{{"neon-brightness", "Neon Brightness",
+    "Brightness of neon signs and their glow. The game's red neon is far dimmer than its blue, so above 100% "
+    "only neon dimmer than that blue gets brighter. 100% is the game's own."},
+    &LightingSettings::neonBrightnessPercent,
+    {0.0, kMaximumNeonBrightnessPercent, "%.0f%%", 1.0, Publish::whileDragging}};
+
 constexpr LightingControl kNeonRoundness{{"neon-roundness", "Neon Roundness",
     "Shades neon tubes like lit glass, bright along the middle and deeper at the edges, instead of in one flat color. "
     "Their light as a whole stays the same."},
@@ -80,6 +86,7 @@ void BuildLightingPage(SettingsPageBuilder& page)
     page.Group("scene-light", "Scene Light", "lightbulb");
     for (const auto& control : kSceneLightControls) AddLightingControl(page, control);
     page.Group("neon", "Neon", "lightning");
+    AddLightingControl(page, kNeonBrightness);
     AddLightingControl(page, kNeonRoundness);
     (void)page.Toggle({"neon-hide-overlaps", "Hide Neon Overlaps",
         "Lights each spot of a neon sign only once. The game adds up its front and its inner sides, which show as "

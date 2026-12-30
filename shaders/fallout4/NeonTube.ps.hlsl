@@ -179,6 +179,15 @@ float NeonShading(float4 position)
     return shading;
 }
 
+// How much brighter or darker this neon is drawn. The limit goes by its color where the vertices and the texture show it
+// in full. By each pixel's own light the brighter ones of a tube would all come out the same.
+float Gain(float3 color)
+{
+    const float shown = Brightest(color / max(BaseColor.rgb, 1.0e-6f));
+    const float luminance = BaseColor.a * dot(color, kNeonLuminance) / max(shown, 1.0e-6f);
+    return min(NeonBrightness, max(NeonBrightest / max(luminance, 1.0e-6f), 1.0f));
+}
+
 float4 main(float4 position : SV_POSITION0, float4 texcoord : TEXCOORD0,
 #ifdef FO4HDR_VERTEX_COLOR
     float4 vertexColor : COLOR0,
@@ -211,8 +220,9 @@ float4 main(float4 position : SV_POSITION0, float4 texcoord : TEXCOORD0,
     }
 
     const float3 light = LightingInfluence.x * (PropertyColor.rgb * color.rgb - color.rgb) + color.rgb;
-    float shading = 1.0f;
+    float gain = Gain(color.rgb);
+    // Without roundness there may be no images.
     [branch]
-    if (shine > 0.0f) shading = lerp(1.0f, NeonShading(position), shine);
-    return float4(light * (1.0f - fog.a) * shading, alpha);
+    if (shine * NeonRoundness > 0.0f) gain *= lerp(1.0f, NeonShading(position), shine);
+    return float4(light * (1.0f - fog.a) * gain, alpha);
 }

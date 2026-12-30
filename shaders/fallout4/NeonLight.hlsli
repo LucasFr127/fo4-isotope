@@ -26,7 +26,6 @@ cbuffer NeonLightConstants : register(b0)
     float4 NeonLightShares[64];
 };
 
-static const float3 kNeonLuminance = float3(0.2126f, 0.7152f, 0.0722f);
 // Distances in the levels are in this many units, which keeps them and their light in the range of 16 bits.
 static const float kNeonFarUnits = 256.0f;
 

@@ -8,6 +8,7 @@ namespace fo4hdr {
 inline constexpr double kMaximumLampBrightnessPercent{400.0};
 inline constexpr double kMaximumHighlightStrengthPercent{400.0};
 inline constexpr double kMaximumLightEffectsPercent{400.0};
+inline constexpr double kMaximumNeonBrightnessPercent{400.0};
 inline constexpr double kMaximumRimLightPercent{400.0};
 inline constexpr double kMaximumFillLightPercent{200.0};
 inline constexpr double kMinimumLightContrastPercent{-50.0};
@@ -25,6 +26,8 @@ struct LightingSettings
     // Effects that give light, such as neon, lasers and sparks, as the game draws them, so that its bloom
     // and its exposure follow.
     double lightEffectsPercent{100.0};
+    // The same for neon signs alone, where only what is dimmer than the game's blue neon gets brighter.
+    double neonBrightnessPercent{100.0};
     // How far neon tubes are shaded like lit glass, bright along the middle, instead of in one flat color.
     double neonRoundnessPercent{};
     // With it, whether each spot of a sign is lit only once, where the game adds up all its layers, and whether the

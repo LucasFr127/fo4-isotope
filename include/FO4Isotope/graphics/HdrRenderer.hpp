@@ -214,7 +214,7 @@ struct GameLightGains
     float godRays{1.0F};
     // Whether the game has to draw the scene behind every menu, for the settings that read its surfaces.
     bool behindMenus{};
-    // Whether the renderer rounds neon tubes or has them light surfaces, for which it asks about each effect, and
+    // Whether the renderer changes neon tubes or has them light surfaces, for which it asks about each effect, and
     // whether it needs to know where in the picture that lies.
     bool neonTubes{};
     bool neonPlaces{};

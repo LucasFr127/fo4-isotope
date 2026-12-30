@@ -20,6 +20,10 @@ cbuffer NeonTubeConstants : register(b13)
     uint NeonSmoothsBends;
     // Whether the game draws the front of closed solids alone, so that our own draw can add their far side: 0 or 1.
     uint NeonIsSolid;
+    // Neon Brightness as a factor, and the luminance that it raises no neon above.
+    float NeonBrightness;
+    float NeonBrightest;
+    float2 NeonUnused;
 };
 
 cbuffer EffectMaterial : register(b1)
@@ -68,6 +72,7 @@ float Brightest(float3 color)
     return max(max(color.r, color.g), color.b);
 }
 
+static const float3 kNeonLuminance = float3(0.2126f, 0.7152f, 0.0722f);
 // A step of NeonNearness, 0.014% of the view depth.
 static const float kNeonNearnessStep = 1.0f / 65536.0f;
 

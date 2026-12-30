@@ -38,6 +38,7 @@ constexpr std::array kLightingNumbers{
     LightingNumber{"HighlightStrength", &LightingSettings::highlightStrengthPercent, {0.0, 400.0}},
     LightingNumber{"LightContrast", &LightingSettings::lightContrastPercent, {-50.0, 100.0}, 0.0},
     LightingNumber{"LightEffectsBrightness", &LightingSettings::lightEffectsPercent, {0.0, 400.0}},
+    LightingNumber{"NeonBrightness", &LightingSettings::neonBrightnessPercent, {0.0, 400.0}},
     LightingNumber{"NeonRoundness", &LightingSettings::neonRoundnessPercent, {0.0, 100.0}, 0.0},
     LightingNumber{"NeonSurfaceLight", &LightingSettings::neonSurfaceLightPercent, {0.0, 100.0}, 0.0},
     LightingNumber{"CharacterRimLight", &LightingSettings::rimLightPercent, {0.0, 400.0}},
@@ -128,8 +129,8 @@ void CheckSdrNeutrality()
         changed.lighting.*number.value =
             number.neutral == number.range.minimum ? number.range.maximum : number.range.minimum;
         const std::array outsideToneMap{&LightingSettings::lightEffectsPercent,
-            &LightingSettings::neonRoundnessPercent, &LightingSettings::rimLightPercent,
-            &LightingSettings::fillLightPercent};
+            &LightingSettings::neonBrightnessPercent, &LightingSettings::neonRoundnessPercent,
+            &LightingSettings::rimLightPercent, &LightingSettings::fillLightPercent};
         FO4HDR_CHECK(SdrSceneControlsNeutral(changed) ==
             (std::ranges::find(outsideToneMap, number.value) != outsideToneMap.end()));
     }

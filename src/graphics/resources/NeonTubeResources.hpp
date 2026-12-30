@@ -26,8 +26,11 @@ struct NeonTubeConstants
     std::uint32_t hidesOverlaps{};
     std::uint32_t smoothsBends{};
     std::uint32_t solid{};
+    float brightness{1.0F};
+    float brightest{};
+    std::array<float, 2> unused{};
 };
-static_assert(sizeof(NeonTubeConstants) == 32);
+static_assert(sizeof(NeonTubeConstants) == 48);
 
 // From here on the shaders in RuntimeProfile::neonTubeShaderHashes have a texture. The second of each kind has vertex
 // colors.
@@ -52,8 +55,9 @@ struct NeonImage
 inline constexpr std::uint32_t kNeonIdleFrames{600};
 
 // What Neon Roundness needs to draw a neon tube round. It exists while that or Neon Surface Light, which
-// takes the tubes' places from it, is above 0% by day or at night. The images have the size of the target
-// the tubes are drawn to, so the first frame after a change draws the game's.
+// takes the tubes' places from it, is above 0% by day or at night, and without the images while only Neon
+// Brightness is not at 100%. The images have the size of the target the tubes are drawn to, so the first frame after a
+// change draws them flat.
 struct NeonTubeResources
 {
     Microsoft::WRL::ComPtr<ID3D11Device> device;
@@ -106,6 +110,12 @@ struct NeonTubeResources
 };
 
 extern NeonTubeResources g_neonTubes;
+// Whether neon draws are marked in the images.
+[[nodiscard]] inline bool NeonMarked(const HdrSettings& settings) noexcept
+{
+    return settings.lighting.neonRoundnessPercent > 0.0 || settings.lighting.neonSurfaceLightPercent > 0.0;
+}
+
 // Whether neon draws need a look at all; any thread's draws read it.
 extern std::atomic<bool> g_neonTubesActive;
 
