@@ -51,34 +51,11 @@ function Test-Fo4HdrRuntimeIdentityChanged {
     return $false
 }
 
-function Test-Fo4HdrCommonLibObservationEvidence {
-    param($Manifest)
-    $commonlibProperty = $Manifest.PSObject.Properties["commonlibObservation"]
-    return $null -ne $commonlibProperty -and
-        $null -ne $commonlibProperty.Value -and
-        [string]$commonlibProperty.Value.status -ne ""
-}
-
-function Test-Fo4HdrSemanticEvidence {
-    param($Manifest)
-    return (@($Manifest.semanticStages).Count -ne 0 -or
-        @($Manifest.shaders).Count -ne 0 -or
-        @($Manifest.resourceRules).Count -ne 0)
-}
-
 function Test-Fo4HdrIdentityBoundEvidencePresent {
-    param(
-        [Parameter(Mandatory = $true)]$LockedEntry,
-        [Parameter(Mandatory = $true)]$Manifest
-    )
+    param([Parameter(Mandatory = $true)]$Manifest)
 
-    if (Test-Fo4HdrCommonLibObservationEvidence $Manifest) { return $true }
-    if (Test-Fo4HdrSemanticEvidence $Manifest) { return $true }
-    return [string]$LockedEntry.shaderManifestSha256 -notin @(
-        "",
-        "UNVALIDATED",
-        "FILL_AFTER_CAPTURE"
-    )
+    return $null -ne $Manifest.PSObject.Properties["commonlibObservation"] -or
+        @($Manifest.shaders).Count -ne 0
 }
 
 function Get-Fo4HdrRuntimeDefinition {

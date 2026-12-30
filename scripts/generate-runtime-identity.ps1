@@ -186,11 +186,6 @@ if ($lock.commonlib.commit -notmatch '^[0-9a-f]{40}$') {
 }
 
 if ($Runtime -eq '1.10.163') {
-    if ($manifest.commonlibObservation.status -ne
-            "implementation-pending-runtime-validation" -and
-        $manifest.commonlibObservation.status -ne "runtime-validated") {
-        throw "CommonLib observation status is missing or invalid for $Runtime."
-    }
     $null = Assert-Fo4HdrCommonLibRelocationProfile `
         -Observation $manifest.commonlibObservation `
         -CommonLibLock $lock.commonlib
@@ -240,8 +235,7 @@ if ($Runtime -eq '1.10.163') {
 
 $armor = $manifest.experimentalArmorUiObserver
 $armorCallCount = if ($Runtime -eq '1.10.163') { 2 } else { 1 }
-if ($armor.status -ne 'unvalidated' -or
-    $armor.scope -ne 'power-armor-encoded-peak-composition' -or
+if ($armor.scope -ne 'power-armor-encoded-peak-composition' -or
     $armor.abi -ne 'void(Renderer*,uint32_t)' -or @($armor.calls).Count -ne $armorCallCount -or
     @($armor.target.expectedBytes).Count -ne 23) {
     throw 'The armor submission observer contract is incomplete.'
@@ -272,8 +266,7 @@ $rendererKeys = [ordered]@{
 foreach ($key in $rendererKeys.GetEnumerator()) {
     $identity = $key.Value
     $getterSize = @($identity.keyGetterExpectedBytes).Count
-    if ($identity.status -ne 'static-reviewed-native-unvalidated' -or
-        $identity.comparison -ne 'non-null-native-pooled-entry-pointer' -or
+    if ($identity.comparison -ne 'non-null-native-pooled-entry-pointer' -or
         $identity.keyStorageSection -ne '.data' -or
         $getterSize -lt 26 -or $getterSize -gt 130) {
         throw "The native $($key.Key) pooled-key identity contract is incomplete."
@@ -295,8 +288,7 @@ $eagerRendererKeys = [ordered]@{
 }
 foreach ($key in $eagerRendererKeys.GetEnumerator()) {
     $identity = $key.Value
-    if ($identity.status -ne 'static-reviewed-native-unvalidated' -or
-        $identity.comparison -ne 'non-null-native-pooled-entry-pointer' -or
+    if ($identity.comparison -ne 'non-null-native-pooled-entry-pointer' -or
         $identity.keyStorageSection -ne '.data' -or
         @($identity.keyInitializerExpectedBytes).Count -ne 39) {
         throw "The native $($key.Key) pooled-key initializer contract is incomplete."
@@ -312,8 +304,7 @@ foreach ($key in $eagerRendererKeys.GetEnumerator()) {
 }
 
 $screenUi = $manifest.experimentalScreenUiObserver
-if ($screenUi.status -ne 'unvalidated' -or
-    $screenUi.scope -ne 'screen-space-ui-encoded-entry' -or
+if ($screenUi.scope -ne 'screen-space-ui-encoded-entry' -or
     $screenUi.abi -ne 'void(UI*)' -or @($screenUi.calls).Count -ne 4 -or
     @($screenUi.target.expectedBytes).Count -ne 32) {
     throw 'The screen-space UI entry contract is incomplete.'
@@ -336,8 +327,7 @@ foreach ($call in $screenUi.calls) {
 $screenUiLines += '}};'
 
 $composite = $manifest.sceneCompositeObserver
-if ($composite.status -notin @('unvalidated', 'runtime-validated') -or
-    $composite.scope -ne 'deferred-scene-composite-pass' -or
+if ($composite.scope -ne 'deferred-scene-composite-pass' -or
     $composite.abi -ne 'void(BSRenderPass*,uint32_t,bool)' -or
     @($composite.calls).Count -ne 2) {
     throw 'The deferred scene composite pass contract is incomplete.'
@@ -356,8 +346,7 @@ $nativeUiLines = @()
 $nativeUiProfile = 'nullptr'
 if ($null -ne $manifest.PSObject.Properties['nativeUiResources']) {
     $nativeUi = $manifest.nativeUiResources
-    if ($nativeUi.status -ne 'unvalidated' -or
-        $nativeUi.scope -ne 'dedicated-pause-blur-fp16' -or
+    if ($nativeUi.scope -ne 'dedicated-pause-blur-fp16' -or
         $nativeUi.abi -ne 'void(RenderTargetManager*,int32_t,const RenderTargetProperties*,uint8_t)' -or
         $nativeUi.propertiesSize -ne 32 -or $nativeUi.formatOffset -ne 8 -or
         $nativeUi.sourceFormat -ne 24 -or $nativeUi.promotedFormat -ne 10 -or
@@ -408,8 +397,7 @@ if ($null -ne $manifest.PSObject.Properties['skyUpdate']) {
 }
 
 $lut = $manifest.nativeLutObserver
-if ($lut.status -notin @('unvalidated', 'runtime-validated') -or
-    $lut.scope -ne 'synchronous-gamma-correct-lut-render' -or
+if ($lut.scope -ne 'synchronous-gamma-correct-lut-render' -or
     $lut.abi -ne 'void(ImageSpaceEffect*,BSTriShape*,ImageSpaceEffectParam*)' -or
     $lut.effectSubobjectOffset -le 0 -or
     @($lut.target.expectedBytes).Count -ne 25) {
@@ -440,8 +428,7 @@ if ($null -ne $manifest.PSObject.Properties['imageSpaceObserver']) {
     $targetAbis = @('void(Sky*)', 'void(ImageSpaceBaseData*,const ImageSpaceBaseData*,float)',
         'void(ImageSpaceBaseData*,const ImageSpaceBaseData*,const ImageSpaceBaseData*,float)',
         'void(ImageSpaceManager*,const ImageSpaceLUTData*)')
-    if ($imageSpace.status -ne 'unvalidated' -or
-        $imageSpace.scope -ne 'weather-imagespace-provenance' -or
+    if ($imageSpace.scope -ne 'weather-imagespace-provenance' -or
         @($imageSpace.targets).Count -ne 4 -or @($imageSpace.calls).Count -ne 11) {
         throw 'The ImageSpace provenance contract is incomplete.'
     }

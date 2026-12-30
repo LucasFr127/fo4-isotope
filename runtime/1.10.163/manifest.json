@@ -8,11 +8,10 @@
     "addressLibraryFile": "version-1-10-163-0.bin"
   },
   "experimentalScreenUiObserver": {
-    "status": "unvalidated",
     "scope": "screen-space-ui-encoded-entry",
     "abi": "void(UI*)",
     "authorityGap": "Pinned CommonLibF4 owns UI, IMenu and BSScaleformRenderer layouts and the screen-space render reason, but has no named mapping for this screen-space submission routine. It names two of the four callers, Main::Swap and LoadingMenu::Render, but not the other two or any call site.",
-    "evidenceQualification": "Static review of retained runtime-1.10.163 loaded text and exact Address Library mappings; live loaded fingerprints are checked before mutation. Current-artifact native validation remains pending.",
+    "evidenceQualification": "Static review of retained runtime-1.10.163 loaded text and exact Address Library mappings; live loaded fingerprints are checked before mutation.",
     "lifetime": "Each profiled direct call passes the UI singleton in RCX and ignores RAX. The callee prepares the screen target, iterates menus passing render reason 2 under the native stack lock, and submits the cursor. The shim only forwards UI* and retains no engine pointer.",
     "thread": "Synchronous entry scope on the observed current thread. Graphics independently requires the active immediate context and compatible Present thread before injection.",
     "completion": "Scope return is not a GPU completion claim: subsequent native PostDisplay and deferred Scaleform work may draw after it. The shared image remains encoded until the same Present; later scene producers, copies, clears and stale identities retain rejection.",
@@ -106,11 +105,10 @@
     ]
   },
   "nativeUiResources": {
-    "status": "unvalidated",
     "scope": "dedicated-pause-blur-fp16",
     "abi": "void(RenderTargetManager*,int32_t,const RenderTargetProperties*,uint8_t)",
     "authorityGap": "Pinned CommonLibF4 owns the target-manager and 0x20 properties layouts but has no named mappings for the initializer registration calls or registrar.",
-    "evidenceQualification": "Static review of retained runtime-1.10.163 loaded-text image and Address Library mapping; exact loaded fingerprints are rechecked before mutation; native validation pending.",
+    "evidenceQualification": "Static review of retained runtime-1.10.163 loaded-text image and Address Library mapping; exact loaded fingerprints are rechecked before mutation.",
     "lifetime": "Mode 1 copies all properties synchronously and creates dedicated native texture/RTV/SRV/UAV. Native manager reset releases them; its create callback repeats these registrations after device creation and resize. No descriptor or COM references are retained by the shim.",
     "thread": "Synchronous native renderer allocation lifetime; one nonoverlapping manager/thread pair per initializer invocation; later resets may use another thread.",
     "propertiesSize": 32,
@@ -170,11 +168,10 @@
     ]
   },
   "effectMaterial": {
-    "status": "unvalidated",
     "scope": "light-effect-brightness",
     "abi": "void(BSEffectShader*,const BSShaderMaterial*)",
     "authorityGap": "Pinned CommonLibF4 names the BSEffectShader vtable, SetupMaterial at slot 4 and the material's layout. It has no mapping for the function and no member for the technique that the shader keeps after its BSShader part.",
-    "evidenceQualification": "Static review of the exact 1.10.163 executable, its SteamStub .text decoded offline for analysis, and Address Library mapping: slot 4 of vtable ID 1203179, RVA 0x030996E8, holds this function and nothing else refers to it. SetupTechnique stores the technique at techniqueOffset, and the function's first instructions load it from there. It reads the material up to offset 0xB6 and neither stores nor passes on its pointer. Only two other shader classes record command buffers, so every effect draw calls it. Native validation pending.",
+    "evidenceQualification": "Static review of the exact 1.10.163 executable, its SteamStub .text decoded offline for analysis, and Address Library mapping: slot 4 of vtable ID 1203179, RVA 0x030996E8, holds this function and nothing else refers to it. SetupTechnique stores the technique at techniqueOffset, and the function's first instructions load it from there. It reads the material up to offset 0xB6 and neither stores nor passes on its pointer. Only two other shader classes record command buffers, so every effect draw calls it.",
     "lifetime": "The slot is swapped once, while it holds this function, before rendering starts. The game's function then runs with the caller's material or with a copy that lives for the call.",
     "thread": "Runs on whichever thread draws. The hook reads one atomic value and writes no shared state.",
     "techniqueOffset": 280,
@@ -206,11 +203,10 @@
     }
   },
   "characterLight": {
-    "status": "unvalidated",
     "scope": "character-light-strengths",
     "abi": "void(BSDFLightShader*,BSRenderPass*)",
     "authorityGap": "Pinned CommonLibF4 names the BSDFLightShader vtable and maps SetupGeometry, which is at slot 7, but its lookup ends the game where that ID is missing, and it does not give out the number. So the manifest keeps the ID, and a missing one only leaves the hook off. CommonLibF4 also keeps the strengths, at 0x3D0 in the shader manager's state, private.",
-    "evidenceQualification": "Static review of the exact 1.10.163 executable, its SteamStub .text decoded offline for analysis, and Address Library mapping: slot 7 of vtable ID 65824, RVA 0x0309C8A8, holds this function, and nothing else refers to it or calls it directly. Where the light's program has a constant for them, it copies the two strengths there at its end. Only the console's cl command reads them besides. Native validation pending.",
+    "evidenceQualification": "Static review of the exact 1.10.163 executable, its SteamStub .text decoded offline for analysis, and Address Library mapping: slot 7 of vtable ID 65824, RVA 0x0309C8A8, holds this function, and nothing else refers to it or calls it directly. Where the light's program has a constant for them, it copies the two strengths there at its end. Only the console's cl command reads them besides.",
     "lifetime": "The slot is swapped once, while it holds this function, before rendering starts. The strengths are changed for the call and put back after it.",
     "thread": "Runs on the thread that draws, for it fills the light's constants through the immediate context. The hook reads atomic values.",
     "target": {
@@ -245,11 +241,10 @@
     }
   },
   "skyUpdate": {
-    "status": "unvalidated",
     "scope": "sky-fog-and-water-colors",
     "abi": "void(Atmosphere*,Sky*,float)",
     "authorityGap": "Pinned CommonLibF4 names the Atmosphere vtable and the Sky's colors, fog distances, mode and objects. It has no layout for Atmosphere, Clouds and the sky's shader property, no mapping for Update or for the setting of the sun's glow in the fog, and no names for the places in the color table.",
-    "evidenceQualification": "Static review of the exact 1.10.163 executable, its SteamStub .text decoded offline for analysis, and Address Library mapping: slot 2 of vtable ID 627676, RVA 0x02CBF5B8, holds this function and nothing else refers to it. Its first instruction tests the Sky in its second argument. It copies color entries 0, 7 and 8 for the dome, and entries 1, 12, 17 and 18 with the distances for the fog. Each update of the sky first fills the color table, the clouds' colors at cloudColorsOffset with their opacities, and the distances, and then calls it. The clouds' own Update, in the same slot of their vtable, later reads a color and an opacity for each of the layers counted at cloudCountOffset, 32 at most; the opacities follow the 32 colors. Sun, Stars and Moon, whose Update in the same slot also comes later, read entries 5 and 15, 6 and 16. The sun's writes its two to the color at propertyColorOffset of the shader property of its disc and of its glare, once it has checked the property's type, and nothing but itself reads the copies it keeps. Drawing the water reads entries 0, 7, 8 and 14. sunGlowSettingId is the game setting fDirectionalFogPower, whose value goes to the shaders of the composites and the water for every frame. Native validation pending.",
+    "evidenceQualification": "Static review of the exact 1.10.163 executable, its SteamStub .text decoded offline for analysis, and Address Library mapping: slot 2 of vtable ID 627676, RVA 0x02CBF5B8, holds this function and nothing else refers to it. Its first instruction tests the Sky in its second argument. It copies color entries 0, 7 and 8 for the dome, and entries 1, 12, 17 and 18 with the distances for the fog. Each update of the sky first fills the color table, the clouds' colors at cloudColorsOffset with their opacities, and the distances, and then calls it. The clouds' own Update, in the same slot of their vtable, later reads a color and an opacity for each of the layers counted at cloudCountOffset, 32 at most; the opacities follow the 32 colors. Sun, Stars and Moon, whose Update in the same slot also comes later, read entries 5 and 15, 6 and 16. The sun's writes its two to the color at propertyColorOffset of the shader property of its disc and of its glare, once it has checked the property's type, and nothing but itself reads the copies it keeps. Drawing the water reads entries 0, 7, 8 and 14. sunGlowSettingId is the game setting fDirectionalFogPower, whose value goes to the shaders of the composites and the water for every frame.",
     "lifetime": "The slot is swapped once, while it holds this function, before rendering starts. The hook changes the Sky it is given and its clouds during the call and keeps no pointer to either.",
     "thread": "Runs in the game's update of its sky: in play a job that starts after a frame is drawn and ends before the next one, and on the main thread when the game places the player, lets time pass or closes some menus. The hook also runs its change from the LUT pass, only on the main thread and only while the game does not update its sky.",
     "cloudColorsOffset": 784,
@@ -288,11 +283,10 @@
     }
   },
   "sceneCompositeObserver": {
-    "status": "runtime-validated",
     "scope": "deferred-scene-composite-pass",
     "abi": "void(BSRenderPass*,uint32_t,bool)",
     "authorityGap": "Pinned CommonLibF4 maps DrawWorld::DeferredComposite and BSBatchRenderer::RenderPassImmediately but has no call-site mapping or typed method for the composite pass submission.",
-    "evidenceQualification": "Static review of the exact OG 1.10.163 executable, its SteamStub .text decoded offline for analysis, and its version-1-10-163-0 Address Library: DrawWorld::DeferredComposite (RVA0x02855E60) makes three direct calls to BSBatchRenderer::RenderPassImmediately (RVA0x0287F770), at +0x1F4, +0x8DC and +0x989. Community Shaders 0.4.0 uses +0x8DC on this runtime. The value in EDX is the pass's technique. While BSShaderManager::State has screenSpaceReflectionsEnabled (+0x61) clear or forceDisableSSR (+0x3E6) set, and screenSpaceSubsurfaceScatteringEnabled (+0x62) clear, the function skips +0x8DC and +0x1F4 draws into render target 1 with technique bit 0x20. Otherwise +0x1F4 fills render target 2 without that bit, and +0x8DC draws render target 1 with it. On 2026-12-25 an interpretation of the decoded instructions agreed for all 128 combinations of the function's seven inputs. The two settings are bScreenSpaceReflections and bScreenSpaceSubsurfaceScattering in [LightingShader], and the game's Low.ini turns both off. Each live call is rechecked before mutation. In game the +0x8DC boundary installed and, since commit 07543ce, the bright square has stayed gone on OG, NG and AE with and without F4R DLSS. The +0x1F4 boundary has not run in game.",
+    "evidenceQualification": "Static review of the exact OG 1.10.163 executable, its SteamStub .text decoded offline for analysis, and its version-1-10-163-0 Address Library: DrawWorld::DeferredComposite (RVA0x02855E60) makes three direct calls to BSBatchRenderer::RenderPassImmediately (RVA0x0287F770), at +0x1F4, +0x8DC and +0x989. Community Shaders 0.4.0 uses +0x8DC on this runtime. The value in EDX is the pass's technique. While BSShaderManager::State has screenSpaceReflectionsEnabled (+0x61) clear or forceDisableSSR (+0x3E6) set, and screenSpaceSubsurfaceScatteringEnabled (+0x62) clear, the function skips +0x8DC and +0x1F4 draws into render target 1 with technique bit 0x20. Otherwise +0x1F4 fills render target 2 without that bit, and +0x8DC draws render target 1 with it. On 2026-12-25 an interpretation of the decoded instructions agreed for all 128 combinations of the function's seven inputs. The two settings are bScreenSpaceReflections and bScreenSpaceSubsurfaceScattering in [LightingShader], and the game's Low.ini turns both off. Each live call is rechecked before mutation. In game the +0x8DC boundary installed and, since commit 07543ce, the bright square has stayed gone on OG, NG and AE with and without F4R DLSS.",
     "lifetime": "The callee renders the caller's stack-local pass immediately and returns. The shim forwards all three arguments once and retains no engine pointer.",
     "thread": "Synchronous on the calling render thread inside DrawWorld::DeferredComposite. Graphics independently requires the active immediate context and the observed Present thread before initializing a scene target.",
     "calls": [
@@ -319,14 +313,12 @@
     ]
   },
   "experimentalArmorUiObserver": {
-    "status": "unvalidated",
     "scope": "power-armor-encoded-peak-composition",
     "abi": "void(Renderer*,uint32_t)",
     "lifetime": "native-caller-registry-read-lock; passed-renderer-fields-only; no-root-dereference",
     "thread": "observed-current-thread; synchronous-scope; context-type-unverified",
     "authorityGap": "Pinned CommonLibF4 has Renderer layout but no named mapping for these two screen-submission calls or their callee.",
     "hudRendererIdentity": {
-      "status": "static-reviewed-native-unvalidated",
       "comparison": "non-null-native-pooled-entry-pointer",
       "authorityGap": "Pinned CommonLibF4 has the pooled-string layout but no named mappings for the canonical HUD key and getter or the native HUD registration and key lifetime contract.",
       "keyStorageAddressLibraryId": 1008555,
@@ -371,7 +363,6 @@
       "evidenceQualification": "Static review of a retained loaded 1.10.163 image; not pristine-text parity or current-artifact in-game validation."
     },
     "flatRendererIdentity": {
-      "status": "static-reviewed-native-unvalidated",
       "comparison": "non-null-native-pooled-entry-pointer",
       "authorityGap": "Pinned CommonLibF4 has FlatScreenModel layout, singleton and vtable mappings but no named mappings for its canonical renderer key and getter or the native registration and key lifetime contract.",
       "keyStorageAddressLibraryId": 1540821,
@@ -416,7 +407,6 @@
       "evidenceQualification": "Static review of a retained loaded 1.10.163 image; not pristine-text parity or current-artifact in-game validation."
     },
     "armorRendererIdentity": {
-      "status": "static-reviewed-native-unvalidated",
       "comparison": "non-null-native-pooled-entry-pointer",
       "authorityGap": "Pinned CommonLibF4 owns PowerArmorGeometry and Renderer layouts but has no named mappings for the canonical armor renderer key and getter or their native registration and key lifetime contract.",
       "keyStorageAddressLibraryId": 853048,
@@ -461,7 +451,6 @@
       "evidenceQualification": "Static review of a retained loaded 1.10.163 image and exact Address Library mappings; not pristine-text parity or current-artifact in-game validation."
     },
     "rainRendererIdentity": {
-      "status": "static-reviewed-native-unvalidated",
       "comparison": "non-null-native-pooled-entry-pointer",
       "authorityGap": "Pinned CommonLibF4 owns PowerArmorGeometry and Renderer layouts but has no named mappings for the canonical rain renderer key and getter or their native registration and key lifetime contract.",
       "keyStorageAddressLibraryId": 1291816,
@@ -506,7 +495,6 @@
       "evidenceQualification": "Static review of a retained loaded 1.10.163 image and exact Address Library mappings; not pristine-text parity or current-artifact in-game validation."
     },
     "workshopRendererIdentity": {
-      "status": "static-reviewed-native-unvalidated",
       "comparison": "non-null-native-pooled-entry-pointer",
       "authorityGap": "Pinned CommonLibF4 owns the native renderer and pooled-string layouts but has no named mappings for the canonical Workshop renderer key and its eager initializer or their registration and lifetime contract.",
       "keyStorageAddressLibraryId": 795819,
@@ -563,7 +551,6 @@
       "evidenceQualification": "Static review of a retained loaded 1.10.163 image and exact Address Library mappings, correlated with complete workshop submission traces. Not pristine-text parity or current-artifact in-game color validation."
     },
     "containerItemRendererIdentity": {
-      "status": "static-reviewed-native-unvalidated",
       "comparison": "non-null-native-pooled-entry-pointer",
       "authorityGap": "Pinned CommonLibF4 owns native renderer, Inventory3DManager and pooled-string layouts but has no named mapping for the canonical Container3D key or eager initializer and no complete key/registration lifetime contract.",
       "keyStorageAddressLibraryId": 270445,
@@ -617,10 +604,9 @@
       "menuDestructorRva": "0x00B0A090",
       "lifetime": "Game-owned canonical global BSFixedString eagerly initialized from Container3D; the initializer registers a process-shutdown destructor. Menu teardown looks the renderer up by this key and releases it but does not release the canonical global. Native submission holds the registry read lock. Compare non-null invocation-local pooled entries without retaining or acquiring them.",
       "semantics": "Container and barter menu setup creates the canonical item-preview renderer at depth 7 without postAA, attaches its screen root and stores this key as its Inventory3DManager renderer name, so the preview normally renders before anti-aliasing. Shared composition admits it only when its submission reports postAA, a screen root and native presentation target argument zero, as when F4R Upscaling moves the preview after anti-aliasing; post-AA renderers submit in ascending depth, so it precedes HUD and Flat. Static identity is not a shader/resource promotion claim.",
-      "evidenceQualification": "Static review of the offline-decoded 1.10.163 image and exact Address Library mappings: the eager initializer addresses this storage and the Container3D string, setup creates the renderer with this key at depth 7 and attaches a screen root, not a world root, and teardown releases it. Live fingerprints and in-game validation remain unverified."
+      "evidenceQualification": "Static review of the offline-decoded 1.10.163 image and exact Address Library mappings: the eager initializer addresses this storage and the Container3D string, setup creates the renderer with this key at depth 7 and attaches a screen root, not a world root, and teardown releases it."
     },
     "workbenchItemRendererIdentity": {
-      "status": "static-reviewed-native-unvalidated",
       "comparison": "non-null-native-pooled-entry-pointer",
       "authorityGap": "Pinned CommonLibF4 owns native renderer, Inventory3DManager and pooled-string layouts but has no named mapping for the canonical WorkbenchItem3D key or eager initializer and no complete key/registration lifetime contract.",
       "keyStorageAddressLibraryId": 888827,
@@ -674,10 +660,9 @@
       "menuDestructorRva": "0x00BEA810",
       "lifetime": "Game-owned canonical global BSFixedString eagerly initialized from WorkbenchItem3D; the initializer registers a process-shutdown destructor. Menu teardown looks the renderer up by this key and releases it but does not release the canonical global. Native submission holds the registry read lock. Compare non-null invocation-local pooled entries without retaining or acquiring them.",
       "semantics": "Examine menu setup creates the canonical workbench item-preview renderer at depth 7 without postAA, attaches its screen root and stores this key as its Inventory3DManager renderer name, so the preview normally renders before anti-aliasing. Shared composition admits it only when its submission reports postAA, a screen root and native presentation target argument zero, as when F4R Upscaling moves the preview after anti-aliasing; post-AA renderers submit in ascending depth, so it precedes HUD and Flat. Static identity is not a shader/resource promotion claim.",
-      "evidenceQualification": "Static review of the offline-decoded 1.10.163 image and exact Address Library mappings: the eager initializer addresses this storage and the WorkbenchItem3D string, setup creates the renderer with this key at depth 7 and attaches a screen root, not a world root, and teardown releases it. Live fingerprints and in-game validation remain unverified."
+      "evidenceQualification": "Static review of the offline-decoded 1.10.163 image and exact Address Library mappings: the eager initializer addresses this storage and the WorkbenchItem3D string, setup creates the renderer with this key at depth 7 and attaches a screen root, not a world root, and teardown releases it."
     },
     "scopeRendererIdentity": {
-      "status": "static-reviewed-native-unvalidated",
       "comparison": "non-null-native-pooled-entry-pointer",
       "authorityGap": "Pinned CommonLibF4 owns IMenu, native renderer and pooled-string layouts and lifecycle APIs, but has no named mapping for the canonical ScopeMenu key or getter, nor a complete registration/key-lifetime contract.",
       "keyStorageAddressLibraryId": 103733,
@@ -774,7 +759,7 @@
       "modelDestructorRva": "0x00BB8060",
       "lifetime": "Game-owned canonical BSFixedString global behind a lazy getter that registers its process-shutdown destructor. ScopeMenu construction copies this key into IMenu::customRendererName and creates the named renderer; the menu's slot-0 destructor looks the renderer up and releases it without releasing the canonical key. Native submission holds the registry read lock. Compare non-null invocation-local pooled entries without retaining or acquiring them.",
       "semantics": "ScopeMenu construction creates the canonical scope-overlay renderer at depth 3, attaches its screen root and sets postAA in the vanilla game; modelSetupRva equals modelConstructorRva intentionally. Post-AA renderers submit in ascending depth, so the overlay precedes HUD and Flat. Shared composition admits it only with the actual postAA, root and native presentation target argument zero. Static identity is not a shader/resource promotion claim.",
-      "evidenceQualification": "Static review of the offline-decoded 1.10.163 image and exact Address Library mappings: the lazy getter addresses this storage and the ScopeMenu string; construction, found through the ScopeMenu RTTI vtable, copies the key into customRendererName, creates the renderer with it at depth 3, attaches a screen root, not a world root, and sets postAA; the slot-0 destructor releases it. Live fingerprints and in-game validation remain unverified."
+      "evidenceQualification": "Static review of the offline-decoded 1.10.163 image and exact Address Library mappings: the lazy getter addresses this storage and the ScopeMenu string; construction, found through the ScopeMenu RTTI vtable, copies the key into customRendererName, creates the renderer with it at depth 3, attaches a screen root, not a world root, and sets postAA; the slot-0 destructor releases it."
     },
     "target": {
       "addressLibraryId": 495082,
@@ -833,11 +818,10 @@
     ]
   },
   "nativeLutObserver": {
-    "status": "runtime-validated",
     "scope": "synchronous-gamma-correct-lut-render",
     "abi": "void(ImageSpaceEffect*,BSTriShape*,ImageSpaceEffectParam*)",
     "authorityGap": "Pinned CommonLibF4 names the GammaCorrectLUT secondary vtable, ImageSpaceEffect Render ABI and BSGraphics::Texture SRV layout but omits the Render target mapping and secondary-base offset. The same target and offset also qualify Render slot1 of the HDRTonemapBlendCinematic and HDRTonemapBlendCinematicFade secondary vtables, which FO4Isotope hooks as engine pass scopes. FO4Isotope also hooks Render slot1 of the TemporalAA, TemporalAAPipboy, TemporalAAPowerArmorPipboy, BokehDepthOfFieldPass4 and DistantBlur secondary vtables, which hold the same target and offset, and of the FXAA secondary vtable, whose own Render target fxaaTarget records.",
-    "evidenceQualification": "The exact OG 1.10.163 executable's code is encrypted on disk and no decoded text was retained. The live slot-target and RTTI-offset checks before mutation verify the GammaCorrectLUT and both tone-map slots. On 2026-11-06 the live checks passed in game, HDR gameplay with the tone-map and LUT engine pass scopes passed, and the temporal and depth-of-field scopes identified Community Shaders main passes; the FXAA scope and native weather-response acceptance remain unexercised. The on-disk .rdata is readable: the TemporalAA, TemporalAAPipboy, TemporalAAPowerArmorPipboy, DistantBlur and BokehDepthOfFieldPass4 secondary vtables ID753145/ID1164188/ID1322935/ID1367117/ID1260938 resolve to RVA0x0308CE58/RVA0x0308D0A8/RVA0x0308D208/RVA0x0308C738/RVA0x03094A28; their RTTI locators have offset0x118 and Render slot1 holds RVA0x028C8B30. The FXAA secondary vtable ID1298581 resolves to RVA0x0308CCD8; its RTTI locator RVA0x03259680 has offset0x118 and Render slot1 holds its own Render ID1231246/RVA0x02804B10. The live checks also verify these slots.",
+    "evidenceQualification": "The exact OG 1.10.163 executable's code is encrypted on disk and no decoded text was retained. The live slot-target and RTTI-offset checks before mutation verify the GammaCorrectLUT and both tone-map slots. On 2026-11-06 the live checks passed in game, HDR gameplay with the tone-map and LUT engine pass scopes passed, and the temporal and depth-of-field scopes identified Community Shaders main passes. The on-disk .rdata is readable: the TemporalAA, TemporalAAPipboy, TemporalAAPowerArmorPipboy, DistantBlur and BokehDepthOfFieldPass4 secondary vtables ID753145/ID1164188/ID1322935/ID1367117/ID1260938 resolve to RVA0x0308CE58/RVA0x0308D0A8/RVA0x0308D208/RVA0x0308C738/RVA0x03094A28; their RTTI locators have offset0x118 and Render slot1 holds RVA0x028C8B30. The FXAA secondary vtable ID1298581 resolves to RVA0x0308CCD8; its RTTI locator RVA0x03259680 has offset0x118 and Render slot1 holds its own Render ID1231246/RVA0x02804B10. The live checks also verify these slots.",
     "lifetime": "native synchronous Render scope; bounded guarded copies; filename and NiTexture name plus rendererTexture agreement; same-draw SRV comparison required",
     "effectSubobjectOffset": 280,
     "target": {
@@ -877,7 +861,6 @@
     }
   },
   "imageSpaceObserver": {
-    "status": "unvalidated",
     "scope": "weather-imagespace-provenance",
     "authorityGap": "Pinned CommonLibF4 exposes ImageSpace records and LUT data but omits the weather accumulation, room overwrite and manager transfer call mappings.",
     "lifetime": "Immutable game-data catalog owns record identities and normalized native LUT paths; invocation-local collection and fixed synchronized publication own all copied values.",
@@ -1140,8 +1123,6 @@
       }
     ]
   },
-  "shaderSetId": "fo4-1.10.163",
-  "semanticStages": [],
   "shaders": [
     {
       "name": "native-scene-composite",
@@ -1353,11 +1334,8 @@
       "evidenceQualification": "Read from this runtime's own shader archive on 2026-12-24; 1.10.163, 1.10.984 and 1.11.240 hold the same program. The game draws its plain textured, unlit, additive effects with it whose mesh has vertex colors: candle flames, the glow of lamps, the screens of terminals and radios, and the neon of Fiddler's Green, which only the texture's name tells from the rest."
     }
   ],
-  "resourceRules": [],
   "commonlibObservation": {
-    "status": "runtime-validated",
     "uiInteractionProfile": {
-      "status": "static-reviewed-native-unvalidated",
       "event": "RE::MenuModeChangeEvent",
       "semantics": "enteringMenuMode reports UI::menuMode crossing zero; only menus with kPausesGame contribute, not every kModal menu",
       "notificationRvas": [

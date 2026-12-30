@@ -231,10 +231,8 @@ function Assert-NativeLutRuntime {
 
 function Assert-ArmorUiContract {
     param([string]$Runtime, $Armor)
-    $validStatus = $armor.status -eq 'unvalidated' -and
-        $armor.scope -eq 'power-armor-encoded-peak-composition'
-    if (-not $validStatus) {
-        throw 'Armor observer status or scope is invalid.'
+    if ($armor.scope -ne 'power-armor-encoded-peak-composition') {
+        throw 'Armor observer scope is invalid.'
     }
     $expectedCalls = if ($runtime -eq '1.10.163') { 2 } else { 1 }
     if (@($armor.calls).Count -ne $expectedCalls) {

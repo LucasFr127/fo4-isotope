@@ -341,7 +341,6 @@ function Assert-Fo4HdrEffectMaterialContract {
     $code = [BitConverter]::ToString([byte[]]@($Section.target.expectedBytes))
     $load = [BitConverter]::ToString([byte[]]@(0x8B, 0x81) + [BitConverter]::GetBytes([int]$Section.techniqueOffset))
     $valid = @(
-        $Section.status -eq 'unvalidated'
         $Section.scope -eq 'light-effect-brightness'
         $Section.abi -eq 'void(BSEffectShader*,const BSShaderMaterial*)'
         @($Section.target.expectedBytes).Count -eq 20
@@ -356,7 +355,6 @@ function Assert-Fo4HdrCharacterLightContract {
     param($Section)
     $code = [BitConverter]::ToString([byte[]]@($Section.target.expectedBytes))
     $valid = @(
-        $Section.status -eq 'unvalidated'
         $Section.scope -eq 'character-light-strengths'
         $Section.abi -eq 'void(BSDFLightShader*,BSRenderPass*)'
         @($Section.target.expectedBytes).Count -eq 24
@@ -371,7 +369,6 @@ function Assert-Fo4HdrSkyUpdateContract {
     param($Section)
     $code = [BitConverter]::ToString([byte[]]@($Section.target.expectedBytes))
     $valid = @(
-        $Section.status -eq 'unvalidated'
         $Section.scope -eq 'sky-fog-and-water-colors'
         $Section.abi -eq 'void(Atmosphere*,Sky*,float)'
         @($Section.target.expectedBytes).Count -eq 24

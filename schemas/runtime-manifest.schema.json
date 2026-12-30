@@ -5,10 +5,7 @@
   "required": [
     "schemaVersion",
     "runtime",
-    "shaderSetId",
-    "semanticStages",
-    "shaders",
-    "resourceRules"
+    "shaders"
   ],
   "definitions": {
     "observerAddress": {
@@ -26,9 +23,8 @@
   "properties": {
     "experimentalScreenUiObserver": {
       "type": "object",
-      "required": ["status", "scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "completion", "target", "calls"],
+      "required": ["scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "completion", "target", "calls"],
       "properties": {
-        "status": { "const": "unvalidated" },
         "scope": { "const": "screen-space-ui-encoded-entry" },
         "abi": { "const": "void(UI*)" },
         "authorityGap": { "type": "string", "minLength": 1 },
@@ -57,9 +53,8 @@
     },
     "sceneCompositeObserver": {
       "type": "object",
-      "required": ["status", "scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "calls"],
+      "required": ["scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "calls"],
       "properties": {
-        "status": { "enum": ["unvalidated", "runtime-validated"] },
         "scope": { "const": "deferred-scene-composite-pass" },
         "abi": { "const": "void(BSRenderPass*,uint32_t,bool)" },
         "authorityGap": { "type": "string", "minLength": 1 },
@@ -85,9 +80,8 @@
     },
     "nativeUiResources": {
       "type": "object",
-      "required": ["status", "scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "propertiesSize", "formatOffset", "sourceFormat", "promotedFormat", "mode", "target", "calls"],
+      "required": ["scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "propertiesSize", "formatOffset", "sourceFormat", "promotedFormat", "mode", "target", "calls"],
       "properties": {
-        "status": { "const": "unvalidated" },
         "scope": { "const": "dedicated-pause-blur-fp16" },
         "abi": { "const": "void(RenderTargetManager*,int32_t,const RenderTargetProperties*,uint8_t)" },
         "authorityGap": { "type": "string", "minLength": 1 },
@@ -130,9 +124,8 @@
     },
     "effectMaterial": {
       "type": "object",
-      "required": ["status", "scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "techniqueOffset", "target"],
+      "required": ["scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "techniqueOffset", "target"],
       "properties": {
-        "status": { "const": "unvalidated" },
         "scope": { "const": "light-effect-brightness" },
         "abi": { "const": "void(BSEffectShader*,const BSShaderMaterial*)" },
         "authorityGap": { "type": "string", "minLength": 1 },
@@ -157,9 +150,8 @@
     },
     "characterLight": {
       "type": "object",
-      "required": ["status", "scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "target"],
+      "required": ["scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "target"],
       "properties": {
-        "status": { "const": "unvalidated" },
         "scope": { "const": "character-light-strengths" },
         "abi": { "const": "void(BSDFLightShader*,BSRenderPass*)" },
         "authorityGap": { "type": "string", "minLength": 1 },
@@ -183,9 +175,8 @@
     },
     "skyUpdate": {
       "type": "object",
-      "required": ["status", "scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "cloudColorsOffset", "cloudCountOffset", "propertyColorOffset", "sunGlowSettingId", "target"],
+      "required": ["scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "cloudColorsOffset", "cloudCountOffset", "propertyColorOffset", "sunGlowSettingId", "target"],
       "properties": {
-        "status": { "const": "unvalidated" },
         "scope": { "const": "sky-fog-and-water-colors" },
         "abi": { "const": "void(Atmosphere*,Sky*,float)" },
         "authorityGap": { "type": "string", "minLength": 1 },
@@ -213,9 +204,8 @@
     },
     "imageSpaceObserver": {
       "type": "object",
-      "required": ["status", "scope", "authorityGap", "lifetime", "thread", "weatherGrade", "globals", "targets", "calls"],
+      "required": ["scope", "authorityGap", "lifetime", "thread", "weatherGrade", "globals", "targets", "calls"],
       "properties": {
-        "status": { "const": "unvalidated" },
         "scope": { "const": "weather-imagespace-provenance" },
         "authorityGap": { "type": "string", "minLength": 1 },
         "lifetime": { "type": "string", "minLength": 1 },
@@ -273,9 +263,8 @@
     },
     "nativeLutObserver": {
       "type": "object",
-      "required": ["status", "scope", "abi", "authorityGap", "lifetime", "effectSubobjectOffset", "target", "fxaaTarget"],
+      "required": ["scope", "abi", "authorityGap", "lifetime", "effectSubobjectOffset", "target", "fxaaTarget"],
       "properties": {
-        "status": { "enum": ["unvalidated", "runtime-validated"] },
         "scope": { "const": "synchronous-gamma-correct-lut-render" },
         "abi": { "const": "void(ImageSpaceEffect*,BSTriShape*,ImageSpaceEffectParam*)" },
         "authorityGap": { "type": "string", "minLength": 1 },
@@ -310,7 +299,6 @@
     "experimentalArmorUiObserver": {
       "type": "object",
       "required": [
-        "status",
         "scope",
         "abi",
         "lifetime",
@@ -328,9 +316,6 @@
         "calls"
       ],
       "properties": {
-        "status": {
-          "const": "unvalidated"
-        },
         "scope": {
           "const": "power-armor-encoded-peak-composition"
         },
@@ -352,14 +337,13 @@
         "hudRendererIdentity": {
           "type": "object",
           "required": [
-            "status", "comparison", "authorityGap", "keyStorageAddressLibraryId",
+            "comparison", "authorityGap", "keyStorageAddressLibraryId",
             "keyStorageRva", "keyStorageSection", "keyGetterAddressLibraryId",
             "keyGetterRva", "keyGetterExpectedBytes", "keyStorageReferenceOffset", "modelConstructorRva",
             "modelSetupRva", "modelDestructorRva", "lifetime", "semantics",
             "evidenceQualification"
           ],
           "properties": {
-            "status": { "const": "static-reviewed-native-unvalidated" },
             "comparison": { "const": "non-null-native-pooled-entry-pointer" },
             "authorityGap": { "type": "string", "minLength": 1 },
             "keyStorageAddressLibraryId": { "type": "integer", "minimum": 1 },
@@ -393,14 +377,13 @@
         "workshopRendererIdentity": {
           "type": "object",
           "required": [
-            "status", "comparison", "authorityGap", "keyStorageAddressLibraryId",
+            "comparison", "authorityGap", "keyStorageAddressLibraryId",
             "keyStorageRva", "keyStorageSection", "keyInitializerAddressLibraryId",
             "keyInitializerRva", "keyInitializerExpectedBytes", "keyDestructorRva",
             "rendererSetupRva", "menuDestructorRva", "lifetime", "semantics",
             "evidenceQualification"
           ],
           "properties": {
-            "status": { "const": "static-reviewed-native-unvalidated" },
             "comparison": { "const": "non-null-native-pooled-entry-pointer" },
             "authorityGap": { "type": "string", "minLength": 1 },
             "keyStorageAddressLibraryId": { "type": "integer", "minimum": 1 },
@@ -529,30 +512,19 @@
       },
       "additionalProperties": false
     },
-    "shaderSetId": { "type": "string", "minLength": 1 },
-    "semanticStages": { "type": "array", "items": { "type": "object" } },
     "shaders": { "type": "array", "items": { "type": "object" } },
-    "resourceRules": { "type": "array", "items": { "type": "object" } },
     "commonlibObservation": {
       "type": "object",
       "required": [
-        "status",
         "relocationSource",
         "relocations",
         "imageSpaceProfile"
       ],
       "properties": {
-        "status": {
-          "enum": [
-            "implementation-pending-runtime-validation",
-            "runtime-validated"
-          ]
-        },
         "uiInteractionProfile": {
           "type": "object",
-          "required": ["status", "event", "semantics", "notificationRvas", "cursorMenuConstructorRva", "cursorMenuFlags", "evidenceQualification", "coverageLimit"],
+          "required": ["event", "semantics", "notificationRvas", "cursorMenuConstructorRva", "cursorMenuFlags", "evidenceQualification", "coverageLimit"],
           "properties": {
-            "status": { "const": "static-reviewed-native-unvalidated" },
             "event": { "const": "RE::MenuModeChangeEvent" },
             "semantics": { "type": "string", "minLength": 1 },
             "notificationRvas": {

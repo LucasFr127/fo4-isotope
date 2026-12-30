@@ -2,19 +2,9 @@
   "schemaVersion": 2,
   "project": {
     "name": "FO4Isotope",
-    "version": "0.0.0-dev",
     "license": "LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions"
   },
   "toolchain": {
-    "requirements": {
-      "platform": "windows",
-      "architecture": "x64",
-      "cppStandard": "c++23",
-      "msvcRuntime": {
-        "debug": "MTd",
-        "releasedbg": "MT"
-      }
-    },
     "observed": {
       "visualStudio": {
         "productLine": "18",
@@ -92,9 +82,8 @@
       "f4seRuntimeDllSha256": "cd3a371db1542fe5d25ed1d6751f88396800110fd90669b4b2a5ca8fef45bcfd",
       "addressLibraryFile": "version-1-10-163-0.bin",
       "addressLibrarySha256": "d849ae8989c54a2ceebbc587c2a77f62a44f74d0c42a42e0bed30d65118d3395",
-      "shaderManifestSha256": "FILL_AFTER_CAPTURE",
       "observedAtUtc": "2026-11-05T19:19:47.0633774Z",
-      "runtimeManifestCanonicalSha256": "f7cbdf5a11482cc87c3a82d3e701b4533ff45b494b216db3be8f12652496ede4"
+      "runtimeManifestCanonicalSha256": "fa75b3b63add1b03467b086b922ea5877d035d18c43a0ad3a8487e1ba754b0b3"
     },
     "1.10.984": {
       "platform": "steam",
@@ -104,9 +93,8 @@
       "f4seRuntimeDllSha256": "39f9134f6ec80adac731103dff1c84febf621ff58d0ccaafed7f39a2362e5cfe",
       "addressLibraryFile": "version-1-10-984-0.bin",
       "addressLibrarySha256": "c13545f2dab806b7d19c5aa83a0d7524337b5afc89af79460f9915020e049d75",
-      "shaderManifestSha256": "UNVALIDATED",
       "observedAtUtc": "2026-11-05T19:19:48.1380788Z",
-      "runtimeManifestCanonicalSha256": "9daba1142dc398d7f010453da0c28ec52ca89a3b676257141dd3a6308bb49c8a"
+      "runtimeManifestCanonicalSha256": "4ac659b706afc61bb0f6c53e476f714b0b66fa8813eed91b462012fdb29b4a8e"
     },
     "1.11.240": {
       "platform": "steam",
@@ -116,9 +104,8 @@
       "f4seRuntimeDllSha256": "25759ed8fb110ff3ce79f174d2acf15aa82834179d9e69c53d3fb9f59176a2ef",
       "addressLibraryFile": "version-1-11-240-0.bin",
       "addressLibrarySha256": "65985cc2259384a13cffb538d74776e422e62b0cd3766485a000620242b72b06",
-      "shaderManifestSha256": "UNVALIDATED",
       "observedAtUtc": "2026-11-05T19:19:49.0305483Z",
-      "runtimeManifestCanonicalSha256": "9625cfee22aff7c0fcd9661b9614bba3c476eefa35db9623429a81cf002f4560"
+      "runtimeManifestCanonicalSha256": "c868c095aa5be37eceb7bfb0b69f0eb5ae7cb06d9250dcfc58ee624b34ed2959"
     }
   },
   "aces2": {
@@ -175,8 +162,7 @@
   "gt7": {
     "status": "imported",
     "sourceUrl": "https://blog.selfshadow.com/publications/s2025-shading-course/pdi/supplemental/gt7_tone_mapping.cpp",
-    "expectedSha256": "94df7e7e310b9423ebb5aaaa29416f376ebbae66e0948fb259f8688314b29822",
-    "importedSha256": "94df7e7e310b9423ebb5aaaa29416f376ebbae66e0948fb259f8688314b29822"
+    "expectedSha256": "94df7e7e310b9423ebb5aaaa29416f376ebbae66e0948fb259f8688314b29822"
   },
   "openDrt": {
     "status": "adapted",

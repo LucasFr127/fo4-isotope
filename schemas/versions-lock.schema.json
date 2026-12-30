@@ -34,13 +34,9 @@
       "type": "string",
       "pattern": "^[0-9a-fA-F]{64}$"
     },
-    "sha256OrPlaceholder": {
+    "commit": {
       "type": "string",
-      "pattern": "^(?:[0-9a-fA-F]{64}|FILL_LOCAL|FILL_AFTER_ADD_COMMONLIB|FILL_AFTER_FIRST_CONFIGURE|FILL_AFTER_CAPTURE|FILL_DURING_SOURCE_PACKAGING|FILL_AFTER_INDEPENDENT_REVIEW|UNVALIDATED)$"
-    },
-    "commitOrPlaceholder": {
-      "type": "string",
-      "pattern": "^(?:[0-9a-fA-F]{40}|FILL_AFTER_ADD_COMMONLIB)$"
+      "pattern": "^[0-9a-fA-F]{40}$"
     },
     "runtimeEntry": {
       "type": "object",
@@ -53,7 +49,6 @@
         "addressLibraryFile",
         "addressLibrarySha256",
         "runtimeManifestCanonicalSha256",
-        "shaderManifestSha256",
         "observedAtUtc"
       ],
       "properties": {
@@ -86,9 +81,6 @@
         "runtimeManifestCanonicalSha256": {
           "$ref": "#/definitions/sha256"
         },
-        "shaderManifestSha256": {
-          "$ref": "#/definitions/sha256OrPlaceholder"
-        },
         "observedAtUtc": {
           "type": "string",
           "format": "date-time"
@@ -105,16 +97,11 @@
       "type": "object",
       "required": [
         "name",
-        "version",
         "license"
       ],
       "properties": {
         "name": {
           "const": "FO4Isotope"
-        },
-        "version": {
-          "type": "string",
-          "minLength": 1
         },
         "license": {
           "const": "LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions"
@@ -125,48 +112,10 @@
     "toolchain": {
       "type": "object",
       "required": [
-        "requirements",
         "observed",
         "hostedCi"
       ],
       "properties": {
-        "requirements": {
-          "type": "object",
-          "required": [
-            "platform",
-            "architecture",
-            "cppStandard",
-            "msvcRuntime"
-          ],
-          "properties": {
-            "platform": {
-              "const": "windows"
-            },
-            "architecture": {
-              "const": "x64"
-            },
-            "cppStandard": {
-              "const": "c++23"
-            },
-            "msvcRuntime": {
-              "type": "object",
-              "required": [
-                "debug",
-                "releasedbg"
-              ],
-              "properties": {
-                "debug": {
-                  "const": "MTd"
-                },
-                "releasedbg": {
-                  "const": "MT"
-                }
-              },
-              "additionalProperties": false
-            }
-          },
-          "additionalProperties": false
-        },
         "hostedCi": {
           "type": "object",
           "required": ["servicingFamilies", "git", "xmakeArchiveSha256"],
@@ -316,37 +265,37 @@
           "const": "https://github.com/Dear-Modding-FO4/commonlibf4.git"
         },
         "commit": {
-          "$ref": "#/definitions/commitOrPlaceholder"
+          "$ref": "#/definitions/commit"
         },
         "licenseSha256": {
-          "$ref": "#/definitions/sha256OrPlaceholder"
+          "$ref": "#/definitions/sha256"
         },
         "exceptionsSha256": {
-          "$ref": "#/definitions/sha256OrPlaceholder"
+          "$ref": "#/definitions/sha256"
         },
         "originalMitLicenseSha256": {
-          "$ref": "#/definitions/sha256OrPlaceholder"
+          "$ref": "#/definitions/sha256"
         },
         "commonlibSharedRepository": {
           "const": "https://github.com/Dear-Modding-FO4/commonlib-shared.git"
         },
         "commonlibSharedCommit": {
-          "$ref": "#/definitions/commitOrPlaceholder"
+          "$ref": "#/definitions/commit"
         },
         "commonlibSharedLicenseSha256": {
-          "$ref": "#/definitions/sha256OrPlaceholder"
+          "$ref": "#/definitions/sha256"
         },
         "commonlibSharedExceptionsSha256": {
-          "$ref": "#/definitions/sha256OrPlaceholder"
+          "$ref": "#/definitions/sha256"
         },
         "dearModdingUiApiRepository": {
           "const": "https://github.com/Dear-Modding-FO4/DearModdingUI-API.git"
         },
         "dearModdingUiApiCommit": {
-          "$ref": "#/definitions/commitOrPlaceholder"
+          "$ref": "#/definitions/commit"
         },
         "dearModdingUiApiLicenseSha256": {
-          "$ref": "#/definitions/sha256OrPlaceholder"
+          "$ref": "#/definitions/sha256"
         }
       },
       "additionalProperties": false
@@ -359,7 +308,7 @@
       ],
       "properties": {
         "requiresLockSha256": {
-          "$ref": "#/definitions/sha256OrPlaceholder"
+          "$ref": "#/definitions/sha256"
         },
         "packages": {
           "type": "object",
@@ -380,7 +329,7 @@
               ],
               "properties": {
                 "version": { "const": "v4.25" },
-                "sourceSha256": { "$ref": "#/definitions/sha256OrPlaceholder" },
+                "sourceSha256": { "$ref": "#/definitions/sha256" },
                 "recipeCommit": { "type": "string", "pattern": "^[0-9a-fA-F]{40}$" },
                 "recipeTreeSha1": { "type": "string", "pattern": "^[0-9a-fA-F]{40}$" },
                 "recipeSha256": { "type": "string", "pattern": "^[0-9a-fA-F]{64}$" },
@@ -404,7 +353,7 @@
                   "minLength": 1
                 },
                 "sourceSha256": {
-                  "$ref": "#/definitions/sha256OrPlaceholder"
+                  "$ref": "#/definitions/sha256"
                 },
                 "recipeCommit": {
                   "type": "string",
@@ -465,7 +414,7 @@
         "acesCoreCommit": { "type": "string", "pattern": "^[0-9a-fA-F]{40}$" },
         "acesOutputRepository": { "type": "string", "format": "uri" },
         "acesOutputCommit": { "type": "string", "pattern": "^[0-9a-fA-F]{40}$" },
-        "licenseSha256": { "$ref": "#/definitions/sha256OrPlaceholder" },
+        "licenseSha256": { "$ref": "#/definitions/sha256" },
         "contrastLmt": {
           "type": "object",
           "required": [
@@ -527,8 +476,7 @@
       "required": [
         "status",
         "sourceUrl",
-        "expectedSha256",
-        "importedSha256"
+        "expectedSha256"
       ],
       "properties": {
         "status": {
@@ -543,11 +491,7 @@
           "format": "uri"
         },
         "expectedSha256": {
-          "$ref": "#/definitions/sha256OrPlaceholder"
-        },
-        "importedSha256": {
-          "type": ["string", "null"],
-          "pattern": "^[0-9a-fA-F]{64}$"
+          "$ref": "#/definitions/sha256"
         }
       },
       "additionalProperties": false
@@ -816,7 +760,7 @@
         "sourceCommit": { "type": "string", "pattern": "^[0-9a-fA-F]{40}$" },
         "license": { "const": "MIT" },
         "licensePath": { "const": "LICENSE" },
-        "licenseSha256": { "$ref": "#/definitions/sha256OrPlaceholder" },
+        "licenseSha256": { "$ref": "#/definitions/sha256" },
         "sourceFiles": {
           "type": "array",
           "minItems": 1,
@@ -826,7 +770,7 @@
             "required": ["path", "sha256"],
             "properties": {
               "path": { "const": "Effects/Smooth Tetra Skin.dctl" },
-              "sha256": { "$ref": "#/definitions/sha256OrPlaceholder" }
+              "sha256": { "$ref": "#/definitions/sha256" }
             },
             "additionalProperties": false
           }

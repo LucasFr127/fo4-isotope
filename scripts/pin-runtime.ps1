@@ -97,14 +97,12 @@ $manifest =
 if ((Test-Fo4HdrRuntimeIdentityChanged `
         -LockedEntry $entry `
         -Observation $observation) -and
-    (Test-Fo4HdrIdentityBoundEvidencePresent `
-        -LockedEntry $entry `
-        -Manifest $manifest)) {
+    (Test-Fo4HdrIdentityBoundEvidencePresent -Manifest $manifest)) {
     throw (
         "The reviewed binary identity differs from an identity with " +
         "retained validation evidence. Reset that evidence explicitly " +
         "before re-pinning; pin-runtime.ps1 will not rebind stale " +
-        "CommonLib, shader, semantic, or resource evidence."
+        "CommonLib or shader evidence."
     )
 }
 

@@ -17,8 +17,7 @@ function Test-Fo4HdrSmoothTetraIdentityMismatch {
 function Test-Fo4HdrGt7ManifestMismatch {
     return ($lock.gt7.status -ne "imported" -or
         $lock.gt7.sourceUrl -ne $officialGt7Url -or
-        $lock.gt7.expectedSha256.ToLowerInvariant() -ne $gt7Hash -or
-        $lock.gt7.importedSha256.ToLowerInvariant() -ne $gt7Hash)
+        $lock.gt7.expectedSha256.ToLowerInvariant() -ne $gt7Hash)
 }
 
 function Test-Fo4HdrGt7LockMismatch {

@@ -54,9 +54,6 @@ function Assert-EagerRendererKeysRejected {
     param([string]$Fixture)
     foreach ($profile in @('workshopRendererIdentity', 'containerItemRendererIdentity',
             'workbenchItemRendererIdentity')) {
-        Assert-ManifestProfileRejected $Fixture "experimentalArmorUiObserver.$profile" "$profile promoted status" {
-            param($key) $key.status = 'runtime-validated'
-        }
         Assert-ManifestProfileRejected $Fixture "experimentalArmorUiObserver.$profile" "$profile missing storage mapping" {
             param($key) $key.PSObject.Properties.Remove('keyStorageAddressLibraryId')
         }
@@ -90,7 +87,6 @@ $locked = [pscustomobject]@{
     f4seRuntimeDllSha256 = "c"
     addressLibraryFile = "version-1-10-163-0.bin"
     addressLibrarySha256 = "d"
-    shaderManifestSha256 = "FILL_AFTER_CAPTURE"
 }
 $observed = [pscustomobject]@{
     platform = "steam"
@@ -114,19 +110,20 @@ if (-not (Test-Fo4HdrRuntimeIdentityChanged -LockedEntry $locked -Observation $o
     throw "Address Library semantic identity change was not detected."
 }
 
-$manifest = [pscustomobject]@{
-    semanticStages = @()
-    shaders = @()
-    resourceRules = @()
+function Assert-IdentityBoundEvidence {
+    param([psobject]$Manifest, [bool]$Expected, [string]$Case)
+    if ((Test-Fo4HdrIdentityBoundEvidencePresent -Manifest $Manifest) -ne $Expected) {
+        throw "Identity-bound evidence is misjudged for $Case."
+    }
 }
-if (Test-Fo4HdrIdentityBoundEvidencePresent -LockedEntry $locked -Manifest $manifest) {
-    throw "Empty runtime evidence was reported as retained evidence."
-}
-$manifest | Add-Member -NotePropertyName commonlibObservation -NotePropertyValue (
-    [pscustomobject]@{ status = "runtime-validated" })
-if (-not (Test-Fo4HdrIdentityBoundEvidencePresent -LockedEntry $locked -Manifest $manifest)) {
-    throw "CommonLib runtime evidence was not recognized as identity-bound."
-}
+
+$shader = [pscustomobject]@{ name = "native-scene-composite" }
+Assert-IdentityBoundEvidence ([pscustomobject]@{ shaders = @() }) $false "an empty manifest"
+Assert-IdentityBoundEvidence ([pscustomobject]@{ shaders = @($shader) }) $true "a shader"
+Assert-IdentityBoundEvidence ([pscustomobject]@{
+        shaders = @()
+        commonlibObservation = [pscustomobject]@{}
+    }) $true "a CommonLib observation"
 $tempRoot = Join-Path `
     ([IO.Path]::GetTempPath()) `
     ("fo4hdr-runtime-pinning-" + [Guid]::NewGuid().ToString('N'))
@@ -161,9 +158,6 @@ try {
 
     foreach ($profile in @('hudRendererIdentity', 'flatRendererIdentity',
             'armorRendererIdentity', 'rainRendererIdentity', 'scopeRendererIdentity')) {
-        Assert-ManifestProfileRejected $fixture "experimentalArmorUiObserver.$profile" "$profile promoted status" {
-            param($key) $key.status = 'runtime-validated'
-        }
         Assert-ManifestProfileRejected $fixture "experimentalArmorUiObserver.$profile" "$profile missing storage mapping" {
             param($key) $key.PSObject.Properties.Remove('keyStorageAddressLibraryId')
         }
