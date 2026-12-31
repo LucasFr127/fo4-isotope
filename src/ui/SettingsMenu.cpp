@@ -653,6 +653,8 @@ void UpdateExposureOverlay(const SettingsMenuView& view)
 // The host's status line and Health page hear about each change once.
 void UpdateHostStatus(const SettingsMenuView& view)
 {
+    // A loading screen draws on another thread, whose first frame knows nothing about the picture yet.
+    if (view.presenting && !view.drawOnPresentThread) return;
     const auto health = DescribeSettingsMenuHealth(view, SaveProblemText());
     if (health == g_state.health) return;
     auto& client = Client();
