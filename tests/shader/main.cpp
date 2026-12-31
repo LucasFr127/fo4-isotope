@@ -35,7 +35,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "local-tone-mapping",
     "context-query-safety",
     "context-state-swap",
-    "module-exports",
+    "loaded-modules",
     "renderer-reports",
     "frame-trace",
     "presentation-proxy",
@@ -208,7 +208,7 @@ struct ShippingShaderRun
     {
         RunSection(options.filter, "context-query-safety", VerifyContextQuerySafety);
         RunSection(options.filter, "context-state-swap", [&] { VerifyContextStateSwap(device); });
-        RunSection(options.filter, "module-exports", VerifyLoadedModuleExports);
+        RunSection(options.filter, "loaded-modules", [&] { VerifyLoadedModules(device); });
         RunSection(options.filter, "renderer-reports", [&] { VerifyRendererReports(device); });
     }
     void RunDefault(Device& device)

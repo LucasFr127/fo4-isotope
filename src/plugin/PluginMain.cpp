@@ -302,6 +302,7 @@ void ReportSkippedHdrCandidate(const fo4hdr::GraphicsObservationSnapshot& graphi
 {
     static std::atomic<bool> enbReported{};
     static std::atomic<bool> displayReported{};
+    static std::atomic<bool> upscalerReported{};
     static std::atomic<bool> descriptorReported{};
     switch (graphics.hdrCandidateDecision)
     {
@@ -312,6 +313,10 @@ void ReportSkippedHdrCandidate(const fo4hdr::GraphicsObservationSnapshot& graphi
     case fo4hdr::HdrCandidateDecision::displayNotHdr10:
         WarnOnce(displayReported, "renderer hdr_active=false reason=display-not-hdr10 "
                                   "hint=enable-windows-hdr-before-starting-the-game");
+        break;
+    case fo4hdr::HdrCandidateDecision::upscalingCustomDetected:
+        WarnOnce(upscalerReported, "renderer hdr_active=false reason=upscaling-custom-detected "
+                                   "hint=remove-upscaling-custom-to-enable-hdr");
         break;
     case fo4hdr::HdrCandidateDecision::descriptorUnsupported:
         WarnOnceFormatted(descriptorReported,

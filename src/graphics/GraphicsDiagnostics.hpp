@@ -122,6 +122,8 @@ void RecordRejectedPromotion(const void* caller) noexcept;
 void RecordScopeStockPass(NativeImageSpacePass scope, RenoDxShaderPass pass) noexcept;
 [[nodiscard]] std::optional<RenoDxShaderPass> ScopeStockPass(NativeImageSpacePass scope) noexcept;
 void RecordAbiException() noexcept;
+// Whether this loaded module took over CreateSwapChain of the adapter's factory.
+[[nodiscard]] bool ModuleCreatesSwapChains(const wchar_t* module, IDXGIAdapter* adapter) noexcept;
 // The caller's descriptor fields let a skipped-candidate warning name its blocker.
 void RecordHdrCandidateDecision(HdrCandidateDecision decision,
     const DXGI_SWAP_CHAIN_DESC& description) noexcept;

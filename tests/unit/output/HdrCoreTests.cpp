@@ -644,6 +644,9 @@ void TestHdrCandidateDecision()
     inputs.displayHdr10 = false;
     FO4HDR_CHECK(DecideHdrCandidate(inputs) == HdrCandidateDecision::displayNotHdr10);
     inputs = accepted;
+    inputs.upscalingCustomDetected = true;
+    FO4HDR_CHECK(DecideHdrCandidate(inputs) == HdrCandidateDecision::upscalingCustomDetected);
+    inputs = accepted;
     inputs.facadeDescriptorSupported = false;
     FO4HDR_CHECK(DecideHdrCandidate(inputs) == HdrCandidateDecision::descriptorUnsupported);
     // The developer reference path presents without the application facade.
@@ -672,8 +675,9 @@ void TestSdrModeDecision()
     FO4HDR_CHECK(reason({.hdrPathRequested = true,
         .hdrCandidate = HdrCandidateDecision::displayNotHdr10}) == SdrModeReason::none);
     // Every HDR-requested owner chain without an HDR descriptor names its cause.
-    const std::array<std::pair<HdrCandidateDecision, SdrModeReason>, 4> candidates{{
+    const std::array<std::pair<HdrCandidateDecision, SdrModeReason>, 5> candidates{{
         {HdrCandidateDecision::displayNotHdr10, SdrModeReason::displayNotHdr10},
+        {HdrCandidateDecision::upscalingCustomDetected, SdrModeReason::upscalingCustomDetected},
         {HdrCandidateDecision::descriptorUnsupported, SdrModeReason::descriptorUnsupported},
         {HdrCandidateDecision::enbDetected, SdrModeReason::enbDetected},
         {HdrCandidateDecision::attempt, SdrModeReason::hdrCandidateRejected}}};
@@ -693,6 +697,9 @@ void TestSdrModeDecision()
              SdrModeReason::descriptorUnsupported, SdrModeReason::hdrCandidateRejected,
              SdrModeReason::hdrInstallFailed})
         FO4HDR_CHECK(std::string_view{SdrModeReasonName(value)} != "unknown");
+    FO4HDR_CHECK(std::string_view{SdrModeReasonName(SdrModeReason::upscalingCustomDetected)} ==
+        "upscaling-custom-detected");
+    FO4HDR_CHECK(std::string_view{SdrModeReasonName(SdrModeReason::hostPresentsHdr)} == "host-presents-hdr");
 }
 
 void TestHeartbeatFrameQualification(PipelineHeartbeat& heartbeat)

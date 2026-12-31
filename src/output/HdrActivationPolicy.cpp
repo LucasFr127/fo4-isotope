@@ -86,6 +86,7 @@ HdrCandidateDecision DecideHdrCandidate(const HdrCandidateInputs& inputs) noexce
 {
     if (inputs.enbDetected) return HdrCandidateDecision::enbDetected;
     if (!inputs.displayHdr10) return HdrCandidateDecision::displayNotHdr10;
+    if (inputs.upscalingCustomDetected) return HdrCandidateDecision::upscalingCustomDetected;
     // The developer reference path presents without the application facade.
     if (inputs.facadeRequired && !inputs.facadeDescriptorSupported)
         return HdrCandidateDecision::descriptorUnsupported;
@@ -101,6 +102,7 @@ namespace {
     {
     case HdrCandidateDecision::enbDetected: return SdrModeReason::enbDetected;
     case HdrCandidateDecision::displayNotHdr10: return SdrModeReason::displayNotHdr10;
+    case HdrCandidateDecision::upscalingCustomDetected: return SdrModeReason::upscalingCustomDetected;
     case HdrCandidateDecision::descriptorUnsupported: return SdrModeReason::descriptorUnsupported;
     case HdrCandidateDecision::attempt: break;
     }
@@ -109,7 +111,7 @@ namespace {
 }
 
 constexpr std::array kSdrModeReasonNames{"none", "hdr-off", "configuration-defaults",
-    "enb-detected", "display-not-hdr10", "swapchain-descriptor-unsupported",
+    "enb-detected", "display-not-hdr10", "upscaling-custom-detected", "swapchain-descriptor-unsupported",
     "hdr-candidate-rejected", "hdr-install-failed", "hosted-presentation",
     "host-presents-sdr", "host-not-found", "host-format-unknown", "host-presents-hdr"};
 static_assert(kSdrModeReasonNames.size() ==

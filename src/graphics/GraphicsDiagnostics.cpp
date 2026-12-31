@@ -253,6 +253,16 @@ bool SkippedByMenuFramework() noexcept
     return skipped;
 }
 
+bool ModuleCreatesSwapChains(const wchar_t* module, IDXGIAdapter* adapter) noexcept
+{
+    Microsoft::WRL::ComPtr<IDXGIFactory> factory;
+    if (adapter == nullptr || FAILED(adapter->GetParent(IID_PPV_ARGS(&factory)))) return false;
+    constexpr std::size_t kCreateSwapChain{10};
+    const auto creator = (*reinterpret_cast<const std::uintptr_t* const*>(factory.Get()))[kCreateSwapChain];
+    const auto image = LoadedPe32PlusImage(GetModuleHandleW(module));
+    return creator - reinterpret_cast<std::uintptr_t>(image.data()) < image.size();
+}
+
 const char* GraphicsObservationFailureName(GraphicsObservationFailure value) noexcept
 {
     constexpr std::array names{

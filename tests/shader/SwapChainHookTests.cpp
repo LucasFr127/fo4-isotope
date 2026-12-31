@@ -113,13 +113,21 @@ struct PresentationResizeHookScope
     }
 };
 
-void VerifyLoadedModuleExports()
+void VerifyLoadedModules(Device& device)
 {
     FO4HDR_WARP_CHECK(FindLoadedModuleExport("GetProcAddress") != nullptr);
     FO4HDR_WARP_CHECK(FindLoadedModuleExport("FO4IsotopeNoSuchExport") == nullptr);
     FO4HDR_WARP_CHECK(FindLoadedModuleExport(nullptr) == nullptr);
     // The suite's HDR coverage depends on running without the ENB SDK export.
     FO4HDR_WARP_CHECK(FindLoadedModuleExport("ENBGetSDKVersion") == nullptr);
+    ComPtr<IDXGIDevice> dxgiDevice;
+    ComPtr<IDXGIAdapter> adapter;
+    CheckHresult(device.device.As(&dxgiDevice), "Query the DXGI device");
+    CheckHresult(dxgiDevice->GetAdapter(&adapter), "Read the adapter");
+    FO4HDR_WARP_CHECK(ModuleCreatesSwapChains(L"dxgi.dll", adapter.Get()));
+    FO4HDR_WARP_CHECK(!ModuleCreatesSwapChains(L"d3d11.dll", adapter.Get()));
+    FO4HDR_WARP_CHECK(!ModuleCreatesSwapChains(L"Upscaling.dll", adapter.Get()));
+    FO4HDR_WARP_CHECK(!ModuleCreatesSwapChains(L"dxgi.dll", nullptr));
 }
 
 // Another mod's work in a state of its own neither sees the game's bindings nor changes them, and the record follows.

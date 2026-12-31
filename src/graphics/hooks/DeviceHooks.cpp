@@ -761,14 +761,19 @@ private:
     }
 
     // ENB ships as a d3d11.dll proxy exporting its SDK; its SDR post-processing
-    // would regrade the HDR10 output beneath this hook. The display and facade
-    // inputs repeat checks that would otherwise reject a created candidate.
+    // would regrade the HDR10 output beneath this hook. For a window, Upscaling Custom
+    // answers the factory's CreateSwapChain with a presenter that shows an HDR10 frame
+    // without the scene; doodlum's Upscaling has the same file name and leaves the factory
+    // alone. The display and facade inputs repeat checks that would otherwise reject a
+    // created candidate.
     [[nodiscard]] bool CandidateAllowed()
     {
         const auto& description = *request_.description;
         candidateDecision_ = DecideHdrCandidate({
             .enbDetected = FindLoadedModuleExport("ENBGetSDKVersion") != nullptr,
             .displayHdr10 = DisplayHdr10(description.OutputWindow),
+            .upscalingCustomDetected = description.Windowed != FALSE &&
+                ModuleCreatesSwapChains(L"Upscaling.dll", request_.adapter),
             .facadeRequired = g_configuration.productionRequested,
             .facadeDescriptorSupported = PresentationFacadeDescriptorSupported(description)});
         RecordHdrCandidateDecision(candidateDecision_, description);

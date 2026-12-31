@@ -13,7 +13,7 @@ namespace fo4hdr {
 namespace {
 
 // Indexed by SdrModeReason; HDR simply off needs no note.
-constexpr std::array<const char*, 13> kSdrModeReasonTexts{
+constexpr std::array<const char*, 14> kSdrModeReasonTexts{
     nullptr,
     nullptr,
     "FO4Isotope.ini could not be read, so defaults are active and changes are not saved. "
@@ -23,6 +23,7 @@ constexpr std::array<const char*, 13> kSdrModeReasonTexts{
     "SDR is shown because Windows HDR was off or no HDR display was found when the game "
         "started. On an SDR display, turn off Enable HDR. On an HDR display, turn on Use HDR "
         "in Windows display settings, then restart the game.",
+    "SDR is shown because Upscaling Custom is installed. Remove it to use HDR.",
     "SDR is shown because another mod set up a swap chain that cannot carry HDR. If that mod is "
         "High FPS Physics Fix, set SwapEffect=0 in its INI, then restart the game. Otherwise, see "
         "FO4Isotope.log.",
@@ -52,12 +53,13 @@ static_assert(kSdrModeReasonTexts.size() ==
 // a restart, and the host keeps diagnostics after the cause is gone. It is read when the
 // swap chain is created, so its status says "at start". Every page shows the status at
 // the bottom, so it stays short; the Output page's rows carry the full reason.
-constexpr std::array<SettingsMenuHealth, 13> kSdrModeHealth{{
+constexpr std::array<SettingsMenuHealth, 14> kSdrModeHealth{{
     {HealthSeverity::info, "SDR shown."},
     {HealthSeverity::info, "HDR is off, SDR shown."},
     {HealthSeverity::warning, "FO4Isotope.ini could not be read, SDR shown.", "HDR unavailable"},
     {HealthSeverity::warning, "ENB is installed, SDR shown.", "HDR unavailable"},
     {HealthSeverity::warning, "Windows HDR was off at start, SDR shown."},
+    {HealthSeverity::warning, "Upscaling Custom is installed, SDR shown.", "HDR unavailable"},
     {HealthSeverity::warning, "The swap chain cannot carry HDR, SDR shown.", "HDR unavailable"},
     {HealthSeverity::warning, "The HDR swap chain was refused, SDR shown.", "HDR unavailable"},
     {HealthSeverity::warning, "HDR resources could not be created, SDR shown.",

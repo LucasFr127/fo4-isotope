@@ -81,6 +81,7 @@ enum class HdrCandidateDecision : std::uint8_t
     attempt,
     enbDetected,
     displayNotHdr10,
+    upscalingCustomDetected,
     descriptorUnsupported
 };
 
@@ -88,6 +89,7 @@ struct HdrCandidateInputs
 {
     bool enbDetected{};
     bool displayHdr10{};
+    bool upscalingCustomDetected{};
     bool facadeRequired{};
     bool facadeDescriptorSupported{};
 };
@@ -103,6 +105,7 @@ enum class SdrModeReason : std::uint8_t
     configurationDefaults,
     enbDetected,
     displayNotHdr10,
+    upscalingCustomDetected,
     descriptorUnsupported,
     hdrCandidateRejected,
     hdrInstallFailed,
