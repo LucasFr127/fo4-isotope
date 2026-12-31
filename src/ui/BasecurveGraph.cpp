@@ -54,13 +54,15 @@ constexpr std::array<const char*, kMaximumBasecurvePoints> kNumbers{"1", "2", "3
     return nearest;
 }
 
-// A press selects a point. It moves once the pointer has travelled, and by that much, so that a click alone never
-// changes the curve.
+// A press selects a point, one frame later: a number still being typed into Input or Output is applied after the graph
+// in the frame of the press, and belongs to the point selected until then. The point moves once the pointer has
+// travelled, and by that much, so that a click alone never changes the curve.
 class PointDrag
 {
 public:
     void Update(const ui::CanvasArea& area)
     {
+        if (const auto point = std::exchange(pressed_, std::nullopt)) Select(*point);
         if (area.pressed) Press(area);
         if (!area.held) return Release();
         if (holds_) Move(area);
@@ -69,13 +71,15 @@ public:
 private:
     void Press(const ui::CanvasArea& area)
     {
-        const auto point = PointUnder(area);
-        holds_ = point.has_value();
-        moves_ = false;
-        if (!point) return;
-        SelectBasecurvePoint(*point);
+        pressed_ = PointUnder(area);
         from_ = area.pointer;
-        start_ = ShownBasecurveCurve().curvePoints[*point];
+        holds_ = moves_ = false;
+    }
+    void Select(std::size_t point)
+    {
+        SelectBasecurvePoint(point);
+        start_ = ShownBasecurveCurve().curvePoints[SelectedBasecurvePoint()];
+        holds_ = true;
     }
     void Release()
     {
@@ -92,6 +96,7 @@ private:
                 start_.outputPercent - 100.0 * static_cast<double>(travel.y / area.Height()));
     }
 
+    std::optional<std::size_t> pressed_;
     bool holds_{};
     bool moves_{};
     ui::Vec2 from_{};
