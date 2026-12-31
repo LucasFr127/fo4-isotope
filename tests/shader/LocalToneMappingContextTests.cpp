@@ -286,8 +286,8 @@ void VerifyLocalToneMappingSdrDraw(Device& device)
 }
 
 // Under dynamic resolution the tone map draws a region from the screen's top-left corner, here
-// its left half. That draw asks Present for images of the region and runs the stage on the next
-// frame from the region's pixels alone, leaving out the brighter ones past it; the
+// its left half, whose viewport ends within a pixel. That draw asks Present for images of the region and
+// runs the stage on the next frame from the region's whole pixels alone, leaving out the brighter ones past it; the
 // coefficients past the region repeat its edge. A full-screen draw then asks for the screen again.
 void VerifyLocalToneMappingReducedRegion(Device& device)
 {
@@ -302,7 +302,7 @@ void VerifyLocalToneMappingReducedRegion(Device& device)
     constexpr LocalToneMappingExtent kHalf{kRegion, kHeight};
     constexpr LocalToneMappingExtent kScreen{kWidth, kHeight};
     auto half = screen;
-    half.Width = static_cast<float>(kRegion);
+    half.Width = kRegion + 0.67F;
     device.context->RSSetViewports(1, &half);
     FO4HDR_WARP_CHECK(fixture.DrawUnbound() && g_localToneMapping.requested == kHalf);
     fixture.CheckSentinels();

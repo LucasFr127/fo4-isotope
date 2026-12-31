@@ -523,7 +523,11 @@ void PrepareNeonLight(
     context->PSGetShaderResources(program.sceneSlot, 1, &scene);
     LocalToneMappingExtent region{};
     if (!DrawRegion(context, record, region) || !OwnedWorkSafe(context, record)) return;
-    if (!AddNeonLight(context, {scene.Get(), {static_cast<float>(region[0]), static_cast<float>(region[1])}})) return;
+    // With the fraction of a pixel that the neon's own picture has, too.
+    D3D11_VIEWPORT viewport{};
+    UINT count = 1;
+    context->RSGetViewports(&count, &viewport);
+    if (!AddNeonLight(context, {scene.Get(), {viewport.Width, viewport.Height}})) return;
     // The game took its average of the scene, and its picture for a menu, without this light.
     g_localToneMapping.average = {};
     g_neonLight.keptPercent = 0.0;

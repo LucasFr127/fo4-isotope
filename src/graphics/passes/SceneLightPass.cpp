@@ -299,7 +299,8 @@ bool MeasureSceneLight(ID3D11DeviceContext* context, const std::array<std::uint3
 {
     if (!SurfacesWaiting()) return false;
     auto& light = g_sceneLight;
-    const auto& drawn = light.surfaces.region;
+    // In whole pixels, as the tone map's region and what upscalers read are.
+    const std::array drawn{std::floor(light.surfaces.region[0]), std::floor(light.surfaces.region[1])};
     const std::array scale{drawn[0] / static_cast<float>(region[0]), drawn[1] / static_cast<float>(region[1])};
     // Owned calls bypass observation, and the context stays owned until the borrowed state is back.
     const ScopedPresentationContext presentation(context, PresentationScope::midFrame);

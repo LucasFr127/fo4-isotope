@@ -23,7 +23,6 @@
 #include "../LiveSettings.hpp"
 #include "../FrameTrace.hpp"
 #include <algorithm>
-#include <cmath>
 
 namespace fo4hdr {
 using Microsoft::WRL::ComPtr;
@@ -208,9 +207,8 @@ bool DrawRegion(ID3D11DeviceContext* context, const DrawObservation& record,
         viewport.Width <= static_cast<float>(description.Width),
         viewport.Height <= static_cast<float>(description.Height)};
     if (std::ranges::find(covers, false) != covers.end()) return false;
-    // A fractional edge still draws the pixel whose centre it passes.
-    region = {static_cast<std::uint32_t>(std::ceil(viewport.Width - 0.5F)),
-        static_cast<std::uint32_t>(std::ceil(viewport.Height - 0.5F))};
+    // A viewport that ends within a pixel leaves that one undrawn on WARP, and no upscaler reads it.
+    region = {static_cast<std::uint32_t>(viewport.Width), static_cast<std::uint32_t>(viewport.Height)};
     return true;
 }
 

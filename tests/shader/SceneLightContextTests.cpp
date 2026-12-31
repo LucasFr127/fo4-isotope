@@ -350,8 +350,9 @@ void VerifyStagesReadyForNight(Device& device)
     FO4HDR_WARP_CHECK(RunEveryStage(device, day).ready == (std::array<bool, 3>{}));
 }
 
-// Composites drawn at half the tone map's size, which an upscaler then enlarged. Into the game's own depth, whose
-// texture has the full size, it drew the full picture; a smaller copy for the composites keeps their size.
+// Composites drawn at half the tone map's size, which an upscaler then enlarged from their whole pixels. Into the
+// game's own depth, whose texture has the full size, it drew the full picture; a smaller copy for the composites keeps
+// their size.
 void VerifySceneLightAtHalfSize(Device& device)
 {
     LocalToneMappingDrawFixture fixture(device);
@@ -362,7 +363,7 @@ void VerifySceneLightAtHalfSize(Device& device)
     for (const auto& [width, depthScale] : {std::pair{kWidth, 1.0F}, std::pair{kWidth / 2, 0.5F}})
     {
         const GameSurfaces game(*device.device.Get(), DXGI_FORMAT_R11G11B10_FLOAT, width);
-        game.Composite(context, kWidth / 2.0F);
+        game.Composite(context, kWidth / 2 + 0.67F);
         fixture.BindToneMap();
         const D3D11_VIEWPORT screen{0.0F, 0.0F, kWidth, kHeight, 0.0F, 1.0F};
         context.RSSetViewports(1, &screen);
@@ -370,6 +371,26 @@ void VerifySceneLightAtHalfSize(Device& device)
         FO4HDR_WARP_CHECK(MeasuredLight(device, 3).red == depthScale);
         fixture.NextFrame();
     }
+}
+
+// Under dynamic resolution the composites and the tone map draw the same part of their textures, whose edge lies within
+// a pixel. Each pixel of the tone map still reads its own of the surfaces.
+void VerifySceneLightAtReducedSize(Device& device)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    auto& context = *device.context.Get();
+    g_activeSettings.localToneMapping.enabled = false;
+    g_activeSettings.lighting.lightContrastPercent = 50.0;
+    fixture.Commit();
+    const GameSurfaces game(*device.device.Get(), DXGI_FORMAT_R11G11B10_FLOAT);
+    constexpr float kDrawn = kWidth / 2 + 0.67F;
+    game.Composite(context, kDrawn);
+    fixture.BindToneMap();
+    const D3D11_VIEWPORT viewport{0.0F, 0.0F, kDrawn, kHeight, 0.0F, 1.0F};
+    context.RSSetViewports(1, &viewport);
+    FO4HDR_WARP_CHECK(fixture.DrawSurfaced() && MeasuredLight(device).green == 1.0F);
+    // A pixel's width as a share of the picture.
+    FO4HDR_WARP_CHECK(MeasuredLight(device, 1).alpha == 2.0F / kWidth);
 }
 
 // The surfaces come from the composites alone: not from a draw into another kind of target that still
@@ -448,6 +469,7 @@ void VerifySceneLightContext(Device& device)
     VerifyEveryStageTogether(native);
     VerifyStagesReadyForNight(native);
     VerifySceneLightAtHalfSize(native);
+    VerifySceneLightAtReducedSize(native);
     VerifySceneLightWithoutSurfaces(native);
 }
 
