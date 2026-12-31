@@ -5,6 +5,7 @@
 #include "LiveSettings.hpp"
 #include "OperatorConstants.hpp"
 #include "passes/CharacterLightPass.hpp"
+#include "resources/NeonLightResources.hpp"
 #include "resources/NeonTubeResources.hpp"
 #include "resources/ReplacementShaders.hpp"
 
@@ -33,6 +34,13 @@ std::atomic<std::array<float, 2>> g_characterLightStrengths{};
     if (state == CharacterLightState::missing) return strengths ? kCharacterLightMissingStatus : StatusMessage{};
     const bool unlit = state == CharacterLightState::switchedOff && (strengths || lighting.characterLightFades);
     return unlit ? kCharacterLightOffStatus : StatusMessage{};
+}
+
+// The picture that the game keeps for a menu may have the light of neon in it already.
+[[nodiscard]] bool NeedsSceneBehindMenus(const HdrSettings& active) noexcept
+{
+    const bool kept = g_neonLight.keptPercent == active.lighting.neonSurfaceLightPercent;
+    return (SurfaceControls(active) & ~(kept ? kSurfaceNeonLight : 0U)) != 0U;
 }
 
 }  // namespace
@@ -80,7 +88,7 @@ void PublishGameLightGains(const HdrSettings& active) noexcept
     g_fillGain.store(static_cast<float>(character.fillLightPercent / 100.0), std::memory_order_relaxed);
     g_mistGain.store(static_cast<float>(fog.mistPercent / 100.0), std::memory_order_relaxed);
     g_godRaysGain.store(static_cast<float>(fog.godRaysPercent / 100.0), std::memory_order_relaxed);
-    g_behindMenus.store(SettingsShapePicture() && SurfaceControls(active) != 0U, std::memory_order_relaxed);
+    g_behindMenus.store(SettingsShapePicture() && NeedsSceneBehindMenus(active), std::memory_order_relaxed);
     g_neonPlaces.store(lighting.neonSurfaceLightPercent > 0.0, std::memory_order_relaxed);
 }
 

@@ -725,6 +725,9 @@ void InitializeObserverBoundaries(bool observerActive,
     (void)report.Add("deferred scene composite", clearRequested,
         fo4hdr::game::InitializeSceneCompositeObserver(
             clearRequested, services.trampoline, services.pluginHandle));
+    (void)report.Add("end of world drawing", lutRequested,
+        fo4hdr::game::InitializeWorldDrawnObserver(
+            lutRequested, services.trampoline, services.pluginHandle));
     report.Write();
 }
 

@@ -78,6 +78,43 @@
       },
       "additionalProperties": false
     },
+    "worldDrawn": {
+      "type": "object",
+      "required": ["scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "target", "call"],
+      "properties": {
+        "scope": { "const": "end-of-world-drawing" },
+        "abi": { "const": "void(void(*)(NiCamera*))" },
+        "authorityGap": { "type": "string", "minLength": 1 },
+        "evidenceQualification": { "type": "string", "minLength": 1 },
+        "lifetime": { "type": "string", "minLength": 1 },
+        "thread": { "type": "string", "minLength": 1 },
+        "target": {
+          "type": "object",
+          "required": ["addressLibraryId", "rva", "expectedBytes"],
+          "properties": {
+            "addressLibraryId": { "type": "integer", "minimum": 1 },
+            "rva": { "type": "string", "pattern": "^0x[0-9A-Fa-f]{8}$" },
+            "expectedBytes": {
+              "type": "array", "minItems": 8, "maxItems": 8,
+              "items": { "type": "integer", "minimum": 0, "maximum": 255 }
+            }
+          },
+          "additionalProperties": false
+        },
+        "call": {
+          "type": "object", "required": ["offset", "expectedBytes"],
+          "properties": {
+            "offset": { "type": "string", "pattern": "^0x[0-9A-Fa-f]{4}$" },
+            "expectedBytes": {
+              "type": "array", "minItems": 5, "maxItems": 5,
+              "items": { "type": "integer", "minimum": 0, "maximum": 255 }
+            }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
     "nativeUiResources": {
       "type": "object",
       "required": ["scope", "abi", "authorityGap", "evidenceQualification", "lifetime", "thread", "propertiesSize", "formatOffset", "sourceFormat", "promotedFormat", "mode", "target", "calls"],

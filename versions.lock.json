@@ -83,7 +83,7 @@
       "addressLibraryFile": "version-1-10-163-0.bin",
       "addressLibrarySha256": "d849ae8989c54a2ceebbc587c2a77f62a44f74d0c42a42e0bed30d65118d3395",
       "observedAtUtc": "2026-11-05T19:19:47.0633774Z",
-      "runtimeManifestCanonicalSha256": "b2a1daf68da3387a59fe4ce63a8c37544fe5c59ceacdc86a23fc8c1655cde268"
+      "runtimeManifestCanonicalSha256": "b03a8d1c38ea4993d37d9bde9bf37fac4cec881dafd2b1c44ba648fb0ec3c114"
     },
     "1.10.984": {
       "platform": "steam",
@@ -94,7 +94,7 @@
       "addressLibraryFile": "version-1-10-984-0.bin",
       "addressLibrarySha256": "c13545f2dab806b7d19c5aa83a0d7524337b5afc89af79460f9915020e049d75",
       "observedAtUtc": "2026-11-05T19:19:48.1380788Z",
-      "runtimeManifestCanonicalSha256": "2058ef326774d8263b158bc983938e82d7507e1f78ea820e7b3e9385fde8ca1c"
+      "runtimeManifestCanonicalSha256": "5770be01e454a71e2048462522f603721a27dc1c4fb60c1d9c610ad717c0e483"
     },
     "1.11.240": {
       "platform": "steam",
@@ -105,7 +105,7 @@
       "addressLibraryFile": "version-1-11-240-0.bin",
       "addressLibrarySha256": "65985cc2259384a13cffb538d74776e422e62b0cd3766485a000620242b72b06",
       "observedAtUtc": "2026-11-05T19:19:49.0305483Z",
-      "runtimeManifestCanonicalSha256": "71fc215ea58bbfd0360bcde0903d05348d7f56f36c0aa33bbbc11c9bb2ca3b80"
+      "runtimeManifestCanonicalSha256": "16d01ca9c1ed4a80fbe78100f380aba1223407b490ea48b7aa8768d205b5f5a8"
     }
   },
   "aces2": {

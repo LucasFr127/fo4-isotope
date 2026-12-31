@@ -440,6 +440,38 @@
       }
     ]
   },
+  "worldDrawn": {
+    "scope": "end-of-world-drawing",
+    "abi": "void(void(*)(NiCamera*))",
+    "authorityGap": "Pinned CommonLibF4 maps Main::DrawWorld_PreRender, DrawWorld::Render_PreUI and VatsEffectControl::RenderQueriesAndMask, but not the function that hands the last one to DrawWorld, the pointer it writes or the call.",
+    "evidenceQualification": "Static review of the exact 1.10.984 executable, its SteamStub .text decoded offline for analysis, and its version-1-10-984-0 Address Library: Main::DrawWorld_PreRender (RVA 0x00BB3160) passes VatsEffectControl::RenderQueriesAndMask (RVA 0x00324F10) to this function at +0x502, without a branch around the call or a way out before it. The function only stores it, at Address Library ID 2712899, RVA 0x03CA6958, and nothing else writes there. DrawWorld::Render_PreUI (RVA 0x0209CAF0) calls that pointer with the world's camera at +0x543, after its last draw and the god rays, and nothing else reads it. Main::Swap (RVA 0x00BAD6A0) calls DrawWorld_PreRender at +0x1DA and right after it, at +0x1E4, Main::DrawWorld_And_UI, which copies the picture for menus with a frozen background only once Render_PreUI is back, at +0xFF, and then calls DrawWorld::Render_UI, where the full-screen effects and upscalers run. In a captured frame of 1.10.163 the scene is still the render target at that moment, and the pixel stage holds the frame constants that the tone map reads.",
+    "lifetime": "The game hands its function over again in every frame. The shim keeps it in place of the game's pointer and passes its own on, which stays valid for the process and calls the game's after the renderer.",
+    "thread": "Synchronous on the thread that runs Main::Swap, which draws the world next. Graphics independently requires the active immediate context and the observed Present thread.",
+    "target": {
+      "addressLibraryId": 2318357,
+      "rva": "0x0209D540",
+      "expectedBytes": [
+        72,
+        137,
+        13,
+        17,
+        148,
+        192,
+        1,
+        195
+      ]
+    },
+    "call": {
+      "offset": "0x0502",
+      "expectedBytes": [
+        232,
+        217,
+        158,
+        78,
+        1
+      ]
+    }
+  },
   "experimentalArmorUiObserver": {
     "scope": "power-armor-encoded-peak-composition",
     "abi": "void(Renderer*,uint32_t)",

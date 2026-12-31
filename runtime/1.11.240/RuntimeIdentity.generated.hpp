@@ -71,6 +71,8 @@ inline constexpr std::array<std::array<std::uint8_t, 5>, 4> kScreenUiCallBytes{{
     {{ 232, 51, 166, 161, 0 }},
 }};
 inline constexpr std::array<std::uintptr_t, 2> kSceneCompositeCallOffsets{{ 0x01F5, 0x0915 }};
+inline constexpr std::uint64_t kWorldDrawnSetterId = 2318357;
+inline constexpr std::uintptr_t kWorldDrawnCallOffset = 0x0502;
 inline constexpr std::uintptr_t kNativeUiTargetRva = 0x01839130;
 inline constexpr std::uint64_t kNativeUiTargetId = 2277176;
 inline constexpr std::array<std::uint8_t, 16> kNativeUiTargetBytes{{ 64, 87, 65, 86, 65, 87, 72, 131, 236, 64, 72, 199, 68, 36, 32, 254 }};
@@ -153,7 +155,7 @@ inline constexpr std::string_view kF4seRuntimeFile = "f4se_1_11_240.dll";
 inline constexpr std::string_view kF4seRuntimeSha256 = "25759ed8fb110ff3ce79f174d2acf15aa82834179d9e69c53d3fb9f59176a2ef";
 inline constexpr std::string_view kAddressLibraryFile = "version-1-11-240-0.bin";
 inline constexpr std::string_view kAddressLibrarySha256 = "65985cc2259384a13cffb538d74776e422e62b0cd3766485a000620242b72b06";
-inline constexpr std::string_view kManifestSha256 = "71fc215ea58bbfd0360bcde0903d05348d7f56f36c0aa33bbbc11c9bb2ca3b80";
+inline constexpr std::string_view kManifestSha256 = "16d01ca9c1ed4a80fbe78100f380aba1223407b490ea48b7aa8768d205b5f5a8";
 inline constexpr std::string_view kCommonLibCommit = "b47cb5d7e0a522bd4da1528c92240a250c3c5f3c";
 inline constexpr bool kHasNativeSceneComposite = true;
 inline constexpr std::array<std::uint32_t, 4> kNativeSceneCompositeDxbcHash{{

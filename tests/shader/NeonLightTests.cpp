@@ -185,6 +185,29 @@ struct NeonLightFixture : NeonFixture
         for (const UINT slot : {0U, 12U}) context.CSSetConstantBuffers(slot, 1, computeConstants.GetAddressOf());
     }
 
+    // A frame's neon in front of a wall, up to where the game has drawn its world.
+    void DrawWorld(const NeonDraw& draw, const Wall& wall)
+    {
+        NextFrame();
+        Draw(draw);
+        Compose(wall);
+        // The game's composites leave the frame's constants there.
+        g_rendererDevice.activeContext1->PSSetConstantBuffers1(
+            12, 1, frameConstants.GetAddressOf(), &kFrameFirst, &kFrameCount);
+    }
+
+    // The game goes on as after its last draw, with the scene and its depth as targets.
+    void EndWorld(const NeonDraw& draw)
+    {
+        LightNeonSurfaces();
+        ComPtr<ID3D11Buffer> frame;
+        UINT first{}, count{};
+        g_rendererDevice.activeContext1->PSGetConstantBuffers1(12, 1, &frame, &first, &count);
+        FO4HDR_WARP_CHECK(frame.Get() == frameConstants.Get() && first == kFrameFirst && count == kFrameCount);
+        device.context->PSSetConstantBuffers(12, 1, sentinelConstants.GetAddressOf());
+        CheckState(draw);
+    }
+
     // A frame's end: its composites, then its tone map, which finds everything as the game bound it.
     void Finish(const Wall& wall)
     {
@@ -493,6 +516,87 @@ void VerifyLightWithoutTarget(Device& device)
     FO4HDR_WARP_CHECK(OnlyTube(fixture.Read()));
 }
 
+// Once the game has drawn its world, the scene gets the same light that the tone map would add, before an upscaler
+// reads it. The tone map then adds none, and what the game averaged in between stays good.
+void VerifyLightWithWorld(Device& device)
+{
+    const NeonDraw draw{.bars = {kTube}};
+    const Wall wall{.paint = {1.0, 0.5, 1.0}, .daylight = 0.1};
+    for (const Extent part : {kPicture, Extent{243U, 151U}})
+    {
+        NeonLightFixture fixture(device);
+        fixture.view = part;
+        fixture.SetUnits(kUnits);
+        fixture.TurnOn();
+        const auto wanted = fixture.Light(draw, wall);
+        fixture.DrawWorld(draw, wall);
+        fixture.EndWorld(draw);
+        FO4HDR_WARP_CHECK(At(wanted, kBeside)[1] > 0.1F && fixture.Read() == wanted);
+        FO4HDR_WARP_CHECK(g_neonLight.keptPercent == 100.0);
+        g_localToneMapping.average.view = fixture.noise.srv;
+        fixture.Finish(wall);
+        FO4HDR_WARP_CHECK(fixture.Read() == wanted && g_localToneMapping.average.view != nullptr);
+
+        // Under dynamic resolution the game's viewport can end within a pixel. That moves nothing; only the view gets a
+        // hair wider.
+        fixture.DrawWorld(draw, wall);
+        for (auto* size : {&g_neonTubes.picture, &g_sceneLight.surfaces.region})
+            for (float& edge : *size) edge += 0.6F;
+        LightNeonSurfaces();
+        FO4HDR_WARP_CHECK(std::ranges::equal(fixture.Read(), wanted, [](const Vector& pixel, const Vector& other) {
+            return std::abs(pixel[1] - other[1]) <= 0.005F * other[1] + 1.0e-4F;
+        }));
+
+        // Another mod may have taken the targets away since the neon was drawn.
+        fixture.DrawWorld(draw, wall);
+        auto& context = *fixture.device.context.Get();
+        context.OMSetRenderTargets(0, nullptr, nullptr);
+        LightNeonSurfaces();
+        ComPtr<ID3D11RenderTargetView> target;
+        ComPtr<ID3D11DepthStencilView> depth;
+        context.OMGetRenderTargets(1, &target, &depth);
+        FO4HDR_WARP_CHECK(!target && !depth && fixture.Read() == wanted);
+    }
+}
+
+// Where it cannot run there, the light still comes at the tone map.
+void VerifyLightAfterWorld(Device& device)
+{
+    const NeonDraw draw{.bars = {kTube}};
+    NeonLightFixture fixture(device);
+    fixture.TurnOn();
+    const auto wanted = fixture.Light(draw, {});
+    const auto waits = [&](const auto& prevent) {
+        fixture.DrawWorld(draw, {});
+        prevent();
+        const bool dark = OnlyTube(fixture.Read());
+        // As a light that came with an earlier frame's world leaves it.
+        g_neonLight.keptPercent = 100.0;
+        fixture.Finish({});
+        return dark && g_neonLight.keptPercent == 0.0 && fixture.Read() == wanted;
+    };
+    FO4HDR_WARP_CHECK(waits([&] {
+        ID3D11Buffer* none{};
+        fixture.device.context->PSSetConstantBuffers(12, 1, &none);
+        LightNeonSurfaces();
+    }));
+    FO4HDR_WARP_CHECK(waits([] {
+        const auto thread = g_observedPresentThread.exchange(0U);
+        LightNeonSurfaces();
+        g_observedPresentThread = thread;
+    }));
+    // Without neon in the frame there is nothing to do.
+    fixture.NextFrame();
+    fixture.Compose({});
+    LightNeonSurfaces();
+    FO4HDR_WARP_CHECK(std::ranges::all_of(fixture.Read(), [](const Vector& pixel) { return pixel[1] == 0.0F; }));
+    // Present gives the game its target back.
+    fixture.DrawWorld(draw, {});
+    FO4HDR_WARP_CHECK(g_neonTubes.scene.Get() == fixture.scene.rtv.Get());
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(!g_neonTubes.scene);
+}
+
 // The scene twice as large, as an upscaler leaves it for the tone map.
 void EnlargeScene(NeonLightFixture& fixture)
 {
@@ -547,6 +651,8 @@ void VerifyNeonLight(Device& device)
     VerifyLightKeepsToArea(native);
     VerifyLightInCorner(native);
     VerifyLightWithoutTarget(native);
+    VerifyLightWithWorld(native);
+    VerifyLightAfterWorld(native);
     VerifyLightAfterUpscaling(native);
     std::cout << "Neon light: against a tube's exact light on a wall, what gets and casts it, and the game's state checked\n";
 }

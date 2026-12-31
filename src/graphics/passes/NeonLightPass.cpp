@@ -13,6 +13,7 @@
 #include "../resources/NeonLightResources.hpp"
 #include "../resources/NeonTubeResources.hpp"
 #include "../resources/SceneLightResources.hpp"
+#include "FO4Isotope/graphics/HdrRenderer.hpp"
 
 #include <wrl/client.h>
 
@@ -47,7 +48,7 @@ constexpr UINT kFrameConstantSlot{12};
     return g_evidence.resourceGeneration.load(std::memory_order_acquire);
 }
 
-// This frame's neon and surfaces are there, and no tone map of the frame has used them yet.
+// This frame's neon and surfaces are there and have not been used yet.
 [[nodiscard]] bool Waiting() noexcept
 {
     const auto& light = g_neonLight;
@@ -57,15 +58,18 @@ constexpr UINT kFrameConstantSlot{12};
         surfaces.frame == g_frame, surfaces.generation == Generation()});
 }
 
-// The scene as a target. The game's scene is one of its own targets; another mod's that is none gets no light.
+// The scene to read and as a target. The game's scene is one of its own targets; another mod's that is none gets no
+// light.
 [[nodiscard]] bool ViewScene(ID3D11Texture2D* scene) noexcept
 {
-    auto& target = g_neonLight.target;
-    if (TextureOf(target.Get()).Get() == scene) return true;
+    auto& light = g_neonLight;
+    if (TextureOf(light.target.Get()).Get() == scene) return true;
     D3D11_TEXTURE2D_DESC description{};
     scene->GetDesc(&description);
-    if ((description.BindFlags & D3D11_BIND_RENDER_TARGET) == 0) return false;
-    return SUCCEEDED(g_neonLight.device->CreateRenderTargetView(scene, nullptr, target.ReleaseAndGetAddressOf()));
+    constexpr UINT kBoth = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
+    if ((description.BindFlags & kBoth) != kBoth) return false;
+    return SUCCEEDED(light.device->CreateShaderResourceView(scene, nullptr, light.scene.ReleaseAndGetAddressOf())) &&
+        SUCCEEDED(light.device->CreateRenderTargetView(scene, nullptr, light.target.ReleaseAndGetAddressOf()));
 }
 
 // From one cell up to another, not included.
@@ -102,11 +106,12 @@ struct LitCells
 }
 
 [[nodiscard]] bool PublishConstants(
-    ID3D11DeviceContext* context, const ImageExtent& region, const LitCells& cells) noexcept
+    ID3D11DeviceContext* context, const std::array<float, 2>& region, const LitCells& cells) noexcept
 {
     const auto& tubes = g_neonTubes;
     const auto& drawn = g_sceneLight.surfaces.region;
-    const bool depthFills = DepthFillsPicture(region);
+    const bool depthFills =
+        DepthFillsPicture({static_cast<std::uint32_t>(region[0]), static_cast<std::uint32_t>(region[1])});
     NeonLightConstants values{.picture = tubes.picture,
         .strength = static_cast<float>(g_activeSettings.lighting.neonSurfaceLightPercent / 100.0),
         .tubes = cells.tubes.first,
@@ -114,7 +119,7 @@ struct LitCells
         .shares = tubes.shares};
     for (std::size_t axis = 0; axis < region.size(); ++axis)
     {
-        const auto pixels = static_cast<float>(region[axis]);
+        const float pixels = region[axis];
         values.scenePerPixel[axis] = pixels / tubes.picture[axis];
         values.surfaceScale[axis] = drawn[axis] / pixels;
         values.depthScale[axis] = depthFills ? 1.0F : values.surfaceScale[axis];
@@ -148,7 +153,7 @@ void Run(ID3D11DeviceContext* context, const Pass& pass) noexcept
 }
 
 // The tubes' light at an eighth of their picture's size, in ever smaller copies, mixed for the surfaces it reaches.
-void MakeLight(ID3D11DeviceContext* context, ID3D11ShaderResourceView* scene, const LitCells& cells) noexcept
+void MakeLight(ID3D11DeviceContext* context, const LitCells& cells) noexcept
 {
     const auto& light = g_neonLight;
     // The levels blend what lies around the tubes, too.
@@ -157,7 +162,7 @@ void MakeLight(ID3D11DeviceContext* context, ID3D11ShaderResourceView* scene, co
         context->ClearUnorderedAccessViewFloat(chain->outputs[0].Get(), kDark.data());
     context->CSSetConstantBuffers(0, 1, light.constants.GetAddressOf());
     Run(context, {light.gather.Get(),
-        {g_neonTubes.spans.view.Get(), scene, g_sceneLight.surfaces.View(SceneSurface::depth)},
+        {g_neonTubes.spans.view.Get(), light.scene.Get(), g_sceneLight.surfaces.View(SceneSurface::depth)},
         {light.cast.outputs[0].Get(), light.ahead.outputs[0].Get()}, cells.tubes.Size()});
     auto size = light.size;
     for (std::uint32_t level = 1; level < kNeonLightLevels; ++level)
@@ -175,12 +180,12 @@ void MakeLight(ID3D11DeviceContext* context, ID3D11ShaderResourceView* scene, co
 
 // The scene's pixels that the light reaches. The outermost cells have no neighbor to blend with and are left out where
 // the picture goes on.
-[[nodiscard]] D3D11_VIEWPORT LitPixels(const ImageExtent& region, const Cells& reached) noexcept
+[[nodiscard]] D3D11_VIEWPORT LitPixels(const std::array<float, 2>& region, const Cells& reached) noexcept
 {
     std::array<float, 2> from{}, to{};
     for (std::size_t axis = 0; axis < region.size(); ++axis)
     {
-        const auto pixels = static_cast<float>(region[axis]);
+        const float pixels = region[axis];
         const float cell = kNeonLightCell * pixels / g_neonTubes.picture[axis];
         const bool starts = reached.first[axis] == 0U, ends = reached.end[axis] == g_neonLight.size[axis];
         from[axis] = starts ? 0.0F : std::ceil(cell * static_cast<float>(reached.first[axis] + 1U));
@@ -262,9 +267,22 @@ bool AddNeonLight(ID3D11DeviceContext* context, const NeonLightInput& input) noe
     const ScopedSamplers samplers(context, g_neonLight.sampler.Get());
     ConstantBufferRangeSlot(context1, ConstantBufferStage::compute, kFrameConstantSlot)
         .Set(frame.GetAddressOf(), &first, &count);
-    MakeLight(context, input.scene, cells);
+    MakeLight(context, cells);
     DrawLight(context, LitPixels(input.region, cells.reached));
     return true;
+}
+
+void LightNeonSurfaces() noexcept
+{
+    // Present's thread owns the neon, so nothing is read before this check.
+    if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return;
+    const auto& tubes = g_neonTubes;
+    if (!tubes.LitNow()) return;
+    auto* const context = g_rendererDevice.activeContext;
+    const auto* const record = FindDrawObservation(context);
+    if (record == nullptr || !OwnedWorkSafe(context, *record)) return;
+    if (AddNeonLight(context, {tubes.scene.Get(), tubes.picture}))
+        g_neonLight.keptPercent = g_activeSettings.lighting.neonSurfaceLightPercent;
 }
 
 } // namespace fo4hdr

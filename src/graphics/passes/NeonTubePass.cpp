@@ -82,7 +82,7 @@ struct NeonUse
     [[nodiscard]] bool Replaces() const noexcept { return rounds || brightness != 1.0F; }
 };
 
-// A draw to change, the picture it is drawn to in pixels, and the game's depth.
+// A draw to change, the picture it is drawn to in pixels, and the game's target and depth.
 struct NeonWork
 {
     NeonTubeMesh mesh;
@@ -90,6 +90,7 @@ struct NeonWork
     NeonUse use;
     // Whether its far side can be drawn as well, to tell solids apart that lie behind each other.
     bool solid{};
+    ComPtr<ID3D11RenderTargetView> target;
     ComPtr<ID3D11DepthStencilView> depth;
 };
 
@@ -211,14 +212,13 @@ struct NeonWork
 {
     if (!MayChange(context, record)) return std::nullopt;
     NeonWork work{.mesh = mesh};
-    ComPtr<ID3D11RenderTargetView> target;
-    context->OMGetRenderTargets(1, &target, &work.depth);
+    context->OMGetRenderTargets(1, &work.target, &work.depth);
     const auto picture = PictureSize(context);
     if (!picture) return std::nullopt;
     work.picture = *picture;
     work.use = UseOf(mesh, picture->front());
     // Neon too far away to be marked asks for the images as well, so that they are there once it is near.
-    const bool marked = NeonMarked(g_activeSettings) && ImagesFit(TargetSize(target.Get()));
+    const bool marked = NeonMarked(g_activeSettings) && ImagesFit(TargetSize(work.target.Get()));
     if (!marked) work.use = {.brightness = work.use.brightness};
     if (!work.use.Marks() && !work.use.Replaces()) return std::nullopt;
     work.solid = work.use.rounds && IsSolid(context, mesh);
@@ -241,6 +241,7 @@ void NoteLight(const NeonWork& work) noexcept
         tubes.area[axis] = std::min(tubes.area[axis], area[axis]);
         tubes.area[axis + 2] = std::max(tubes.area[axis + 2], area[axis + 2]);
     }
+    tubes.scene = work.target;
     tubes.picture = work.picture;
     const bool anyColor = work.mesh.named && !IsSign(work.mesh);
     tubes.shares[tubes.draw] = anyColor ? -work.use.lightShare : work.use.lightShare;

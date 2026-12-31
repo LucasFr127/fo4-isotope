@@ -20,6 +20,8 @@ namespace detail = fo4hdr::game::direct_call_patch;
 using ScreenSubmit = void (*)(RE::Interface3D::Renderer*, std::uint32_t);
 using ScreenUiSubmit = void (*)(RE::UI*);
 using CompositePass = void (*)(RE::BSRenderPass*, std::uint32_t, bool);
+using WorldDrawn = void (*)(RE::NiCamera*);
+using SetWorldDrawn = void (*)(WorldDrawn);
 template<class Submit>
 struct ObserverState
 {
@@ -41,6 +43,9 @@ static_assert(sizeof(RE::BSFixedString) == sizeof(void*));
 ObserverState<ScreenSubmit> g_armorObserver;
 ObserverState<ScreenUiSubmit> g_screenObserver;
 ObserverState<CompositePass> g_compositeObserver;
+ObserverState<SetWorldDrawn> g_worldDrawnObserver;
+// What the game itself runs once its world is drawn.
+std::atomic<WorldDrawn> g_gameWorldDrawn{};
 // Owners in kKeyIds order; installation requires only the HUD key.
 constexpr std::array kKeyOwners{fo4hdr::ArmorUiOwner::hud, fo4hdr::ArmorUiOwner::flatMenu,
     fo4hdr::ArmorUiOwner::powerArmor, fo4hdr::ArmorUiOwner::powerArmorRain,
@@ -240,6 +245,28 @@ void CompositePassHook(RE::BSRenderPass* pass, std::uint32_t technique, bool fla
         g_compositeObserver.installed.store(false, std::memory_order_release);
     }
 }
+
+void WorldDrawnHook(RE::NiCamera* camera) noexcept
+{
+    const auto next = g_gameWorldDrawn.load(std::memory_order_acquire);
+    if (!next || next == &WorldDrawnHook) return;
+    fo4hdr::LightNeonSurfaces();
+    try {
+        next(camera);
+    } catch (...) {
+        g_worldDrawnObserver.installed.store(false, std::memory_order_release);
+    }
+}
+
+// The game hands its function over again in every frame, right before it draws the world.
+void SetWorldDrawnHook(WorldDrawn function) noexcept
+{
+    const auto next = g_worldDrawnObserver.next.load(std::memory_order_acquire);
+    if (!next || next == &SetWorldDrawnHook) return;
+    const bool takes = function && g_worldDrawnObserver.installed.load(std::memory_order_acquire);
+    if (takes) g_gameWorldDrawn.store(function, std::memory_order_release);
+    next(takes ? &WorldDrawnHook : function);
+}
 // Pinned RVAs give each call's offset inside its caller; IDs locate everything.
 template<std::size_t N>
 struct BoundaryIdentity
@@ -260,6 +287,11 @@ constexpr BoundaryIdentity<1> CompositeBoundary(std::uintptr_t callOffset) noexc
         .targetMapping = &RE::ID::BSBatchRenderer::RenderPassImmediately,
         .callerMapping = &RE::ID::DrawWorld::DeferredComposite};
 }
+constexpr BoundaryIdentity<1> WorldDrawnBoundary(std::uint64_t setterId, std::uintptr_t callOffset) noexcept
+{
+    return {.targetId = setterId, .callRvas = {callOffset},
+        .callerMapping = &RE::ID::Main::DrawWorld_PreRender};
+}
 namespace og {
 using namespace fo4hdr::generated::og;
 constexpr std::array<std::uint64_t, kKeyOwners.size()> kKeyIds{kHudUiKeyStorageId,
@@ -269,6 +301,7 @@ constexpr BoundaryIdentity<kArmorUiCallRvas.size()> kArmor{kArmorUiTargetId,
     kArmorUiCallerRvas, kArmorUiCallerIds, kArmorUiCallRvas, &kKeyIds};
 constexpr BoundaryIdentity<kScreenUiCallRvas.size()> kScreen{kScreenUiTargetId,
     kScreenUiCallerRvas, kScreenUiCallerIds, kScreenUiCallRvas};
+constexpr auto kWorldDrawn = WorldDrawnBoundary(kWorldDrawnSetterId, kWorldDrawnCallOffset);
 }
 namespace ng {
 using namespace fo4hdr::generated::ng;
@@ -279,6 +312,7 @@ constexpr BoundaryIdentity<kArmorUiCallRvas.size()> kArmor{kArmorUiTargetId,
     kArmorUiCallerRvas, kArmorUiCallerIds, kArmorUiCallRvas, &kKeyIds};
 constexpr BoundaryIdentity<kScreenUiCallRvas.size()> kScreen{kScreenUiTargetId,
     kScreenUiCallerRvas, kScreenUiCallerIds, kScreenUiCallRvas};
+constexpr auto kWorldDrawn = WorldDrawnBoundary(kWorldDrawnSetterId, kWorldDrawnCallOffset);
 }
 namespace ae {
 using namespace fo4hdr::generated::ae;
@@ -289,6 +323,7 @@ constexpr BoundaryIdentity<kArmorUiCallRvas.size()> kArmor{kArmorUiTargetId,
     kArmorUiCallerRvas, kArmorUiCallerIds, kArmorUiCallRvas, &kKeyIds};
 constexpr BoundaryIdentity<kScreenUiCallRvas.size()> kScreen{kScreenUiTargetId,
     kScreenUiCallerRvas, kScreenUiCallerIds, kScreenUiCallRvas};
+constexpr auto kWorldDrawn = WorldDrawnBoundary(kWorldDrawnSetterId, kWorldDrawnCallOffset);
 }
 template<std::size_t N, class Submit>
 class ObserverInstallation
@@ -493,6 +528,22 @@ bool InitializeSceneCompositeObserver(bool requested, const void* trampolineInte
             (profile->key == "1.10.984" ? ng::kSceneCompositeCallOffsets :
                 ae::kSceneCompositeCallOffsets);
         return InstallCompositeCalls(callOffsets, trampolineInterface, pluginHandle);
+    } catch (...) { return false; }
+}
+bool InitializeWorldDrawnObserver(bool requested, const void* trampolineInterface,
+    std::uint32_t pluginHandle) noexcept
+{
+    if (g_worldDrawnObserver.attempted.exchange(true, std::memory_order_acq_rel))
+        return g_worldDrawnObserver.installed.load(std::memory_order_acquire);
+    if (!requested) return false;
+    try {
+        const auto* profile = ActiveRuntimeProfile();
+        if (!profile) return false;
+        const auto& boundary = IsOriginalRuntime() ? og::kWorldDrawn :
+            (profile->key == "1.10.984" ? ng::kWorldDrawn : ae::kWorldDrawn);
+        ObserverInstallation installation(boundary, g_worldDrawnObserver,
+            static_cast<SetWorldDrawn>(&SetWorldDrawnHook));
+        return installation.Install(trampolineInterface, pluginHandle);
     } catch (...) { return false; }
 }
 }

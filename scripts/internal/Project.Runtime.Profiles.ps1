@@ -377,3 +377,19 @@ function Assert-Fo4HdrSkyUpdateContract {
     )
     if ($valid -contains $false) { throw "The sky-update contract is incomplete." }
 }
+
+# The world-drawn section's fixed contract. The recorded code must be a whole function that only stores its argument,
+# MOV [RIP+disp32],RCX and RET, and the call a rel32 CALL (E8).
+function Assert-Fo4HdrWorldDrawnContract {
+    param($Section)
+    $code = [BitConverter]::ToString([byte[]]@($Section.target.expectedBytes))
+    $valid = @(
+        $Section.scope -eq 'end-of-world-drawing'
+        $Section.abi -eq 'void(void(*)(NiCamera*))'
+        $code -cmatch '^48-89-0D(-[0-9A-F]{2}){4}-C3$'
+        [Convert]::ToInt64($Section.call.offset.Substring(2), 16) -gt 0
+        @($Section.call.expectedBytes).Count -eq 5
+        $Section.call.expectedBytes[0] -eq 232
+    )
+    if ($valid -contains $false) { throw "The world-drawn contract is incomplete." }
+}

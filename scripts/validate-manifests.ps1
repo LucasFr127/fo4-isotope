@@ -219,6 +219,12 @@ function Assert-SceneCompositeRuntime {
     }
 }
 
+function Assert-WorldDrawnRuntime {
+    param($Manifest)
+    $profileProperty = $Manifest.PSObject.Properties['worldDrawn']
+    if ($null -ne $profileProperty) { Assert-Fo4HdrWorldDrawnContract $profileProperty.Value }
+}
+
 function Assert-NativeLutRuntime {
     param($Manifest)
     # FXAA overrides the shared image-space Render, so its target is a different function.
@@ -320,6 +326,7 @@ foreach ($runtime in @(
     Assert-SkyUpdateRuntime $manifest
     Assert-ScreenUiRuntime $manifest
     Assert-SceneCompositeRuntime $manifest
+    Assert-WorldDrawnRuntime $manifest
     Assert-NativeLutRuntime $manifest
     Assert-ArmorUiRuntime $runtime $manifest
 }

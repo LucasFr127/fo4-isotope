@@ -80,10 +80,12 @@ struct NeonTubeResources
     // The last draw's number, 1 to 255. All images are cleared before they start again.
     std::uint32_t draw{};
     // For Neon Surface Light: the last frame that had neon near enough, with its resource generation, because frames
-    // count from 1 again after a load; the size of the picture it was drawn to, the part of it that it lies in, as in
-    // EffectDraw, and how much of each draw's light counts, by its number, below zero where any color does.
+    // count from 1 again after a load; the game's target it was drawn to, until Present, the size of the picture there,
+    // the part of it that it lies in, as in EffectDraw, and how much of each draw's light counts, by its number, below
+    // zero where any color does.
     std::uint64_t litFrame{};
     std::uint64_t litGeneration{};
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> scene;
     std::array<float, 2> picture{};
     std::array<float, 4> area{};
     std::array<float, 256> shares{};

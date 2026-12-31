@@ -281,6 +281,22 @@ try {
         param($profile) $profile.calls[0] = $profile.calls[1]
     }
 
+    Assert-ManifestProfileRejected $fixture 'worldDrawn' 'world-drawn ABI changed' {
+        param($profile) $profile.abi = 'void()'
+    }
+    Assert-ManifestProfileRejected $fixture 'worldDrawn' 'world-drawn missing mapping' {
+        param($profile) $profile.target.PSObject.Properties.Remove('addressLibraryId')
+    }
+    Assert-ManifestProfileRejected $fixture 'worldDrawn' 'world-drawn code that does more than store' {
+        param($profile) $profile.target.expectedBytes[7] = 0x90
+    }
+    Assert-ManifestProfileRejected $fixture 'worldDrawn' 'world-drawn zero offset' {
+        param($profile) $profile.call.offset = '0x0000'
+    }
+    Assert-ManifestProfileRejected $fixture 'worldDrawn' 'world-drawn not a CALL' {
+        param($profile) $profile.call.expectedBytes[0] = 233
+    }
+
     Assert-ManifestProfileRejected $fixture 'nativeLutObserver' 'FXAA target missing' {
         param($profile) $profile.PSObject.Properties.Remove('fxaaTarget')
     }

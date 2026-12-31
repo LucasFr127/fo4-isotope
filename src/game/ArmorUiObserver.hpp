@@ -22,4 +22,7 @@ bool InitializeScreenUiObserver(bool requested, const void* trampolineInterface,
 // Brackets the native deferred composite pass for scene-target initialization.
 bool InitializeSceneCompositeObserver(bool requested, const void* trampolineInterface,
     std::uint32_t pluginHandle) noexcept;
+// Tells the renderer when the world is drawn and neither an effect nor an upscaler has read the picture yet.
+bool InitializeWorldDrawnObserver(bool requested, const void* trampolineInterface,
+    std::uint32_t pluginHandle) noexcept;
 }

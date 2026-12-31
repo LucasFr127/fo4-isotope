@@ -395,6 +395,7 @@ private:
             static_cast<float>(bar.depth + side * bar.slant), static_cast<float>(bar.ViewDepth(side))};
     }
 
+protected:
     // The game finds everything as it left it.
     void CheckState(const NeonDraw& draw)
     {

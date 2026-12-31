@@ -67,11 +67,14 @@ struct NeonLightResources
     Microsoft::WRL::ComPtr<ID3D11BlendState> additive;
     Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler;
     Microsoft::WRL::ComPtr<ID3D11Buffer> constants;
-    // The scene it last drew to.
+    // The scene it last drew to, first to read it.
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> scene;
     Microsoft::WRL::ComPtr<ID3D11RenderTargetView> target;
     // The frame and resource generation it last ran in: once a frame.
     std::uint64_t ranFrame{};
     std::uint64_t ranGeneration{};
+    // The setting it ran with if that was before the game keeps its picture for a menu, else 0.
+    double keptPercent{};
 };
 
 extern NeonLightResources g_neonLight;

@@ -219,12 +219,28 @@ $otherClouds = Copy-Profile $sky
 $otherClouds.cloudCountOffset += 2
 Assert-Rejected { Assert-Fo4HdrSkyUpdateContract $otherClouds } "sky-update cloud count offset"
 
+$worldDrawn = $manifest.worldDrawn
+Assert-Fo4HdrWorldDrawnContract $worldDrawn
+$otherSetter = Copy-Profile $worldDrawn
+$otherSetter.target.expectedBytes[2] = 0x05
+Assert-Rejected { Assert-Fo4HdrWorldDrawnContract $otherSetter } "world-drawn code that stores another register"
+
 # The calls that can draw the scene: a frame's only composite, then the second of two.
 function Assert-SceneCompositeCalls {
     param([string]$Runtime, [string]$Generated)
     $calls = if ($Runtime -eq '1.10.163') { '0x01F4, 0x08DC' } else { '0x01F5, 0x0915' }
     if (-not $Generated.Contains("kSceneCompositeCallOffsets{{ $calls }};")) {
         throw "$Runtime generated output names other scene composite calls."
+    }
+}
+
+# The game's call that hands its function over, on each version.
+function Assert-WorldDrawnCall {
+    param([string]$Runtime, [string]$Generated)
+    $setter, $offset = if ($Runtime -eq '1.10.163') { 1448266, '0x0516' } else { 2318357, '0x0502' }
+    if (-not $Generated.Contains("kWorldDrawnSetterId = $setter;") -or
+        -not $Generated.Contains("kWorldDrawnCallOffset = $offset;")) {
+        throw "$Runtime generated output names another world-drawn call."
     }
 }
 
@@ -257,6 +273,7 @@ function Test-RuntimeIdentityGeneration {
         throw "$runtime generated output omitted the qualified scene-clear identity."
     }
     Assert-SceneCompositeCalls $runtime $generated
+    Assert-WorldDrawnCall $runtime $generated
     if ($generated -notmatch 'kNativeFxaaRenderId = [1-9][0-9]*;') {
         throw "$runtime generated output omitted the FXAA Render identity."
     }

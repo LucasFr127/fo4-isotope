@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 #include "LocalToneMappingDrawFixture.hpp"
+#include "resources/NeonLightResources.hpp"
+#include "resources/NeonTubeResources.hpp"
 #include "resources/SoftGlowResources.hpp"
 
 #include <array>
@@ -411,6 +413,18 @@ void VerifySceneLightWithoutSurfaces(Device& device)
     game.Composite(context);
     FO4HDR_WARP_CHECK(g_sceneLight.surfaces.Complete());
     FO4HDR_WARP_CHECK(toneMapUnbound() && g_sceneLightStatus.text == nullptr);
+    // Without them only a frame with neon in it is worth the note, not one that shows the game's picture behind a book.
+    fixture.Commit();
+    FO4HDR_WARP_CHECK(toneMapUnbound());
+    FO4HDR_WARP_CHECK(g_sceneLightStatus.text == nullptr);
+    g_neonTubes.litFrame = g_frame;
+    g_neonTubes.litGeneration = g_evidence.resourceGeneration.load();
+    FO4HDR_WARP_CHECK(toneMapUnbound());
+    FO4HDR_WARP_CHECK(g_sceneLightStatus.text == kSceneLightMissingStatus.text);
+    g_neonTubes.litFrame = g_neonLight.ranFrame = g_frame;
+    FO4HDR_WARP_CHECK(toneMapUnbound());
+    FO4HDR_WARP_CHECK(g_sceneLightStatus.text == nullptr);
+    g_neonTubes.litFrame = g_neonTubes.litGeneration = g_neonLight.ranFrame = 0;
     g_activeSettings.lighting = contrast;
     fixture.Commit();
 

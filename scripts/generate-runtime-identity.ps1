@@ -342,6 +342,13 @@ $compositeLines = @(
     "inline constexpr std::array<std::uintptr_t, 2> kSceneCompositeCallOffsets{{ $($composite.calls.offset -join ', ') }};"
 )
 
+$worldDrawn = $manifest.worldDrawn
+Assert-Fo4HdrWorldDrawnContract $worldDrawn
+$worldDrawnLines = @(
+    "inline constexpr std::uint64_t kWorldDrawnSetterId = $($worldDrawn.target.addressLibraryId);",
+    "inline constexpr std::uintptr_t kWorldDrawnCallOffset = $($worldDrawn.call.offset);"
+)
+
 $nativeUiLines = @()
 $nativeUiProfile = 'nullptr'
 if ($null -ne $manifest.PSObject.Properties['nativeUiResources']) {
@@ -522,6 +529,7 @@ $lines = @(
     ($armorLines -join "`n"),
     ($screenUiLines -join "`n"),
     ($compositeLines -join "`n"),
+    ($worldDrawnLines -join "`n"),
     ($nativeUiLines -join "`n"),
     ($effectLines -join "`n"),
     ($characterLightLines -join "`n"),

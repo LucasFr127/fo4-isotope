@@ -474,11 +474,14 @@ void PauseWhileLocked(Stages& stages) noexcept
         g_sceneLight.ranGeneration == g_evidence.resourceGeneration.load(std::memory_order_acquire);
 }
 
-// The main menu and loading screens have no surfaces, so only a gameplay picture without them is worth a note.
-void SetSceneLightStatus(bool found) noexcept
+// The main menu and loading screens have no surfaces, so only a gameplay picture without them is worth a note, and for
+// the light of neon alone only one with neon whose light has not come.
+void SetSceneLightStatus(bool found, std::uint32_t controls) noexcept
 {
+    const bool waits = g_neonTubes.LitNow() && g_neonLight.ranFrame != g_frame;
+    const bool spared = controls == kSurfaceNeonLight && !waits;
     if (g_gameplayReadyApplied.load(std::memory_order_acquire))
-        g_sceneLightStatus = found ? StatusMessage{} : kSceneLightMissingStatus;
+        g_sceneLightStatus = found || spared ? StatusMessage{} : kSceneLightMissingStatus;
 }
 
 // Another mod can draw a picture of its own with a tone map's shader, without the game's mask of materials. What runs
@@ -502,13 +505,13 @@ void SetSceneLightStatus(bool found) noexcept
     if (!AllOf(waits)) return false;
     LocalToneMappingExtent region{};
     const bool found = g_sceneLight.surfaces.Complete() && DrawRegion(context, record, region);
-    SetSceneLightStatus(found);
+    SetSceneLightStatus(found, controls);
     // The light of neon needs the surfaces alone.
     return found && controls != kSurfaceNeonLight && OwnedWorkSafe(context, record) &&
         MeasureSceneLight(context, region);
 }
 
-// Neon Surface Light changes the scene itself, before anything here reads it.
+// Neon Surface Light changes the scene itself, before anything here reads it, unless LightNeonSurfaces did already.
 void PrepareNeonLight(
     ID3D11DeviceContext* context, const DrawObservation& record, const ToneMapProgram& program) noexcept
 {
@@ -520,8 +523,10 @@ void PrepareNeonLight(
     context->PSGetShaderResources(program.sceneSlot, 1, &scene);
     LocalToneMappingExtent region{};
     if (!DrawRegion(context, record, region) || !OwnedWorkSafe(context, record)) return;
-    // The game took its average of the scene without this light.
-    if (AddNeonLight(context, {scene.Get(), region})) g_localToneMapping.average = {};
+    if (!AddNeonLight(context, {scene.Get(), {static_cast<float>(region[0]), static_cast<float>(region[1])}})) return;
+    // The game took its average of the scene, and its picture for a menu, without this light.
+    g_localToneMapping.average = {};
+    g_neonLight.keptPercent = 0.0;
 }
 
 // What the frame's surfaces are for: first the light of neon on them, then the tone map's own controls. Whether the

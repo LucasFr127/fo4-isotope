@@ -234,6 +234,9 @@ struct EffectDraw
 };
 // For that draw alone.
 void SetEffectDraw(const EffectDraw& effect) noexcept;
+// Lights the surfaces behind this frame's neon. The game layer calls it on the thread that draws, once the
+// world is drawn and before an effect or an upscaler has read the picture. Otherwise the light comes at the tone map.
+void LightNeonSurfaces() noexcept;
 // Whether the gains of effects and mist have their hook, for the menu, and the light shafts theirs.
 void SetLightEffectsHooked(bool hooked) noexcept;
 void SetGodRaysHooked(bool hooked) noexcept;

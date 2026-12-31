@@ -170,6 +170,7 @@ void CommitNeonTubesAtEndPresent(ID3D11Device* device, const HdrSettings& active
         return;
     }
     g_neonTubesActive.store(changes(active) && SettingsShapePicture(), std::memory_order_release);
+    g_neonTubes.scene.Reset();
     if (!OnByDayOrNight(active, NeonMarked)) ReleaseImages();
     FitResources(device);
 }
