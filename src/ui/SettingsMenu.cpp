@@ -597,7 +597,6 @@ void OpenWindow()
 {
     auto& client = Client();
     EndDrag();
-    BeginVisit("the small window");
     auto& page = g_state.lastPage != nullptr ? *g_state.lastPage : PageNamed("luminance");
     // Before the menu closes, so that the visit goes on.
     g_window.open = true;
@@ -609,6 +608,7 @@ void OpenWindow()
         (void)client.SelectPage(page.handle);
         return;
     }
+    BeginVisit("the small window");
     EnterPage(page);
     if (!client.SetFrameDemand(g_window.overlay, true) || !client.SetOverlayFocus(g_window.overlay, true)) CloseWindow();
 }
