@@ -232,7 +232,7 @@ namespace declarative = dmui::setting_detail;
 // A group's table, then the rows the host draws. The table sits on the panel itself: a host row
 // across the panel ends short of the Reset column, where the table's own Resets go.
 [[nodiscard]] bool DrawGroupLines(dmui::Client& client, const BuiltSettingsPage& built,
-    const dmui::SettingGroup& group)
+    const SettingGroup& group)
 {
     if (const auto* table = ShownTable(built, group)) table->draw();
     const auto rows = HostRows(built, group);
@@ -247,7 +247,7 @@ struct GroupHeading
 
 // A heading that folds its group, which stays open while the header's filter is in use.
 [[nodiscard]] GroupHeading DrawGroupHeading(
-    const BuiltSettingsPage& built, dmui::SettingGroup& group, std::size_t count)
+    const BuiltSettingsPage& built, SettingGroup& group, std::size_t count)
 {
     const bool filtering = Filtering(built);
     bool held = true;
@@ -258,7 +258,7 @@ struct GroupHeading
 
 // The Reset of these groups on a line of its own; none while the filter is in use, as it would take along the rows
 // that are not shown.
-void DrawGroupReset(const BuiltSettingsPage& built, std::span<const dmui::SettingGroup> groups)
+void DrawGroupReset(const BuiltSettingsPage& built, std::span<const SettingGroup> groups)
 {
     if (Filtering(built) || !HasCategoryReset(groups)) return;
     const auto& id = groups.front().id;
@@ -267,7 +267,7 @@ void DrawGroupReset(const BuiltSettingsPage& built, std::span<const dmui::Settin
 
 // A subsection after a section gap, with its own heading, Reset and rows; nothing while it
 // shows no row.
-[[nodiscard]] bool DrawSubsection(dmui::Client& client, const BuiltSettingsPage& built, dmui::SettingGroup& group)
+[[nodiscard]] bool DrawSubsection(dmui::Client& client, const BuiltSettingsPage& built, SettingGroup& group)
 {
     const auto count = HeadingCount(built, group);
     if (count == 0) return true;
@@ -282,7 +282,7 @@ void DrawGroupReset(const BuiltSettingsPage& built, std::span<const dmui::Settin
 // A panel's heading and, while it is open, its Reset, over every group on the panel, the first group's own
 // table and rows, then the subsections.
 [[nodiscard]] bool DrawPanelContent(dmui::Client& client, const BuiltSettingsPage& built,
-    std::span<dmui::SettingGroup> groups, std::size_t count)
+    std::span<SettingGroup> groups, std::size_t count)
 {
     const auto heading = DrawGroupHeading(built, groups.front(), count);
     if (!heading.drawn) return false;
@@ -301,7 +301,7 @@ void DrawGroupReset(const BuiltSettingsPage& built, std::span<const dmui::Settin
 // shortcut: repeats the API's declarative group draw around a panel; drop it once
 // declarative groups can be framed.
 [[nodiscard]] bool DrawFramedGroups(dmui::Client& client, const BuiltSettingsPage& built,
-    std::span<dmui::SettingGroup> groups)
+    std::span<SettingGroup> groups)
 {
     std::size_t count = 0;
     for (const auto& group : groups) count += HeadingCount(built, group);
@@ -532,7 +532,7 @@ void BuildPage(MenuPage& page)
     // Turning to another scene folds nothing, and unfolds only what that scene changes.
     for (auto& group : page.built.page.groups)
     {
-        const auto was = std::ranges::find(earlier.page.groups, group.id, &dmui::SettingGroup::id);
+        const auto was = std::ranges::find(earlier.page.groups, group.id, &SettingGroup::id);
         if (was != earlier.page.groups.end()) group.expanded = was->expanded;
     }
     OpenChangedGroups(page.built);
@@ -584,7 +584,7 @@ void DrawFoundElsewhere(const MenuPage& current)
     if (const auto pressed = DrawFoundPages(client, text, found)) (void)client.SelectPage(found[*pressed].handle);
 }
 
-// dmui::SettingsPage::Draw with each group framed, subsections on their panel's, and anything
+// SettingsPage::Draw with each group framed, subsections on their panel's, and anything
 // the page draws under its header.
 void DrawFramedPage(MenuPage& menuPage, const std::function<void()>& underHeader = {})
 {

@@ -58,7 +58,7 @@ void ForEachMessage(const StatusList& messages, Visit&& visit)
 }
 
 // A shown row with its own Reset, the rows a category's Reset restores.
-[[nodiscard]] bool HasRowReset(const dmui::SettingDescriptor& setting)
+[[nodiscard]] bool HasRowReset(const SettingRow& setting)
 {
     return (!setting.isVisible || setting.isVisible()) && setting.showReset &&
         dmui::ResolveSettingControlPresentation(setting.control).resetVisible &&
@@ -66,7 +66,7 @@ void ForEachMessage(const StatusList& messages, Visit&& visit)
 }
 
 // As the host decides whether a row's Reset is enabled.
-[[nodiscard]] bool RowModified(const dmui::SettingDescriptor& setting)
+[[nodiscard]] bool RowModified(const SettingRow& setting)
 {
     return setting.isModified ? setting.isModified() :
                                 !dmui::IsSettingDefault(setting, setting.binding.get());
@@ -87,10 +87,10 @@ void DrawCategoryIcon(char32_t glyph, dmui::ui::Vec2 origin, dmui::ui::Vec2 box,
         ui::GetColorU32(&DMUI_ThemeColors::accent, open ? 1.0F : 0.7F), text.data());
 }
 
-[[nodiscard]] dmui::SettingDescriptor Describe(const FieldText& text)
+[[nodiscard]] SettingRow Describe(const FieldText& text)
 {
     // applyTiming keeps its default: kImmediate only appends "Applies now.", which live edits don't need.
-    dmui::SettingDescriptor setting;
+    SettingRow setting;
     setting.id = text.id;
     setting.label = text.label;
     if (text.description != nullptr) setting.description = text.description;
@@ -115,6 +115,15 @@ std::array<char, 4> IconText(char32_t glyph) noexcept
 }
 
 SettingsFrame& CurrentSettingsFrame() noexcept { return g_frame; }
+
+RowNote NoteOf(const StatusMessage& status)
+{
+    constexpr std::array severities{dmui::FieldFeedbackSeverity::kInfo, dmui::FieldFeedbackSeverity::kWarning,
+        dmui::FieldFeedbackSeverity::kError};
+    return {severities[SeverityIndex(status.severity)], status.text};
+}
+
+RowNote InfoNote(std::string text) { return {dmui::FieldFeedbackSeverity::kInfo, std::move(text)}; }
 
 StatusList ColorSettingsMessages() noexcept { return {ColorSettingsStatus(*g_frame.view)}; }
 
@@ -228,24 +237,24 @@ bool DrawCategoryReset(const char* key, bool enabled, std::string_view notice) n
     return pressed;
 }
 
-bool HasCategoryReset(const dmui::SettingGroup& group)
+bool HasCategoryReset(const SettingGroup& group)
 {
     return HasCategoryReset(std::span{&group, 1});
 }
 
-bool CategoryModified(const dmui::SettingGroup& group)
+bool CategoryModified(const SettingGroup& group)
 {
-    return std::ranges::any_of(group.settings, [](const dmui::SettingDescriptor& setting) {
+    return std::ranges::any_of(group.settings, [](const SettingRow& setting) {
         return HasRowReset(setting) && RowModified(setting);
     });
 }
 
-void ResetCategory(const dmui::SettingGroup& group)
+void ResetCategory(const SettingGroup& group)
 {
     ResetCategory(std::span{&group, 1});
 }
 
-bool HasCategoryReset(std::span<const dmui::SettingGroup> groups)
+bool HasCategoryReset(std::span<const SettingGroup> groups)
 {
     std::ptrdiff_t rows = 0;
     for (const auto& group : groups) rows += std::ranges::count_if(group.settings, HasRowReset);
@@ -253,16 +262,16 @@ bool HasCategoryReset(std::span<const dmui::SettingGroup> groups)
     return rows > 1;
 }
 
-bool CategoryModified(std::span<const dmui::SettingGroup> groups)
+bool CategoryModified(std::span<const SettingGroup> groups)
 {
-    return std::ranges::any_of(groups, [](const dmui::SettingGroup& group) { return CategoryModified(group); });
+    return std::ranges::any_of(groups, [](const SettingGroup& group) { return CategoryModified(group); });
 }
 
-void ResetCategory(std::span<const dmui::SettingGroup> groups)
+void ResetCategory(std::span<const SettingGroup> groups)
 {
     // The rows shown at the press: resetting one can hide the rows after it, as
     // Method's reset hides the selected tone mapper's Look.
-    std::vector<dmui::SettingDescriptor> rows;
+    std::vector<SettingRow> rows;
     for (const auto& group : groups) std::ranges::copy_if(group.settings, std::back_inserter(rows), HasRowReset);
     for (auto& row : rows)
     {
@@ -271,17 +280,17 @@ void ResetCategory(std::span<const dmui::SettingGroup> groups)
         // differently.
         row.isEnabled = {};
         row.binding.get = {};
-        (void)dmui::ResetSettingToDefault(row);
+        (void)ResetSettingToDefault(row);
     }
 }
 
-void PublishOnRelease(const dmui::SettingEditEvent& edit)
+void PublishOnRelease(const SettingEdit& edit)
 {
     g_sliderHeld = !edit.completed;
     if (edit.completed) RequestSettingsCommit();
 }
 
-void PublishWhileDragging(const dmui::SettingEditEvent& edit)
+void PublishWhileDragging(const SettingEdit& edit)
 {
     g_sliderHeld = !edit.completed;
     if (edit.changed || edit.completed) RequestSettingsCommit();
@@ -340,7 +349,7 @@ void SettingsPageBuilder::Table(std::size_t lines, std::function<void()> draw)
     built_.tables.push_back({group.id, group.settings.size(), lines, std::move(draw)});
 }
 
-void SettingsPageBuilder::BeforeEachDraw(std::function<void(dmui::SettingsPage&)> prepare)
+void SettingsPageBuilder::BeforeEachDraw(std::function<void(SettingsPage&)> prepare)
 {
     page_.prepareView = std::move(prepare);
 }
@@ -361,7 +370,7 @@ std::string GroupNoticeText(const BuiltSettingsPage& built, std::string_view gro
     return found == built.notices.end() ? std::string{} : found->text();
 }
 
-bool SettingChanged(const dmui::SettingDescriptor& row)
+bool SettingChanged(const SettingRow& row)
 {
     return row.binding.get && row.binding.set && RowModified(row);
 }
@@ -383,8 +392,8 @@ bool ResetAllEnabled(const BuiltSettingsPage& built)
     if (built.resetEnabled) return built.resetEnabled();
     // The host's own Reset all passes over disabled rows, and a page with a reset of its own does not.
     const bool everyRow = static_cast<bool>(built.page.actions.reset);
-    return std::ranges::any_of(built.page.groups, [everyRow](const dmui::SettingGroup& group) {
-        return std::ranges::any_of(group.settings, [everyRow](const dmui::SettingDescriptor& row) {
+    return std::ranges::any_of(built.page.groups, [everyRow](const SettingGroup& group) {
+        return std::ranges::any_of(group.settings, [everyRow](const SettingRow& row) {
             return SettingChanged(row) && (everyRow || !row.isEnabled || row.isEnabled());
         });
     });
@@ -393,7 +402,7 @@ bool ResetAllEnabled(const BuiltSettingsPage& built)
 std::size_t PanelGroupCount(const BuiltSettingsPage& built, std::size_t first)
 {
     const auto& groups = built.page.groups;
-    const auto joined = [&built](const dmui::SettingGroup& group) {
+    const auto joined = [&built](const SettingGroup& group) {
         return std::ranges::find(built.joinedGroups, group.id) != built.joinedGroups.end();
     };
     auto end = first + 1;
@@ -403,7 +412,7 @@ std::size_t PanelGroupCount(const BuiltSettingsPage& built, std::size_t first)
 
 void SettingsPageBuilder::Group(const char* id, const char* label, const char* icon, bool expanded)
 {
-    dmui::SettingGroup group{.id = id, .label = label, .expanded = expanded};
+    SettingGroup group{.id = id, .label = label, .expanded = expanded};
     // The host's glyph for the icon name, drawn at the heading's left.
     if (g_frame.client != nullptr)
         group.glyph = g_frame.client->ResolveIconGlyph(label, icon).value_or(0);
@@ -422,20 +431,20 @@ void SettingsPageBuilder::Status(std::function<StatusList()> messages)
     Messages(std::move(messages));
 }
 
-dmui::SettingGroup& SettingsPageBuilder::CurrentGroup()
+SettingGroup& SettingsPageBuilder::CurrentGroup()
 {
     if (page_.groups.empty()) Group("settings", "Settings", "sliders");
     return page_.groups.back();
 }
 
-dmui::SettingDescriptor& SettingsPageBuilder::Add(dmui::SettingDescriptor setting)
+SettingRow& SettingsPageBuilder::Add(SettingRow setting)
 {
     auto& settings = CurrentGroup().settings;
     settings.push_back(std::move(setting));
     return settings.back();
 }
 
-dmui::SettingDescriptor& SettingsPageBuilder::Number(const FieldText& text,
+SettingRow& SettingsPageBuilder::Number(const FieldText& text,
     const SliderRange& range, SettingField<double> field)
 {
     const auto scale = range.displayScale;
@@ -443,11 +452,11 @@ dmui::SettingDescriptor& SettingsPageBuilder::Number(const FieldText& text,
     auto setting = Describe(text);
     std::optional<dmui::NumericQuantization<double>> quantization;
     if (range.step > 0.0) quantization = dmui::NumericQuantization<double>{range.step * scale, 0.0};
-    setting.control = dmui::DoubleSettingControl{
+    setting.control = SliderControl{
         .range = dmui::NumericSettingRange<double>{range.minimum * scale, range.maximum * scale},
         .quantization = quantization, .format = range.format};
     setting.defaultValue = defaultValue * scale;
-    setting.binding = dmui::BindSetting(
+    setting.binding = BindSetting(
         [field, scale] { return field(*g_frame.draft) * scale; },
         [field, scale, defaultValue](double shown) {
             auto& value = field(*g_frame.draft);
@@ -468,13 +477,13 @@ dmui::SettingDescriptor& SettingsPageBuilder::Number(const FieldText& text,
     return Add(std::move(setting));
 }
 
-dmui::SettingDescriptor& SettingsPageBuilder::Toggle(const FieldText& text, SettingField<bool> field)
+SettingRow& SettingsPageBuilder::Toggle(const FieldText& text, SettingField<bool> field)
 {
     const auto defaultValue = field(defaults_);
     auto setting = Describe(text);
-    setting.control = dmui::CheckboxSettingControl{};
+    setting.control = ToggleControl{};
     setting.defaultValue = defaultValue;
-    setting.binding = dmui::BindSetting(
+    setting.binding = BindSetting(
         [field] { return field(*g_frame.draft); },
         [field](bool value) { return field(*g_frame.draft) = value; });
     setting.isModified = [field, defaultValue] { return field(*g_frame.draft) != defaultValue; };
@@ -487,14 +496,14 @@ dmui::SettingDescriptor& SettingsPageBuilder::Toggle(const FieldText& text, Sett
     return Add(std::move(setting));
 }
 
-dmui::SettingDescriptor& SettingsPageBuilder::Custom(dmui::SettingDescriptor setting,
+SettingRow& SettingsPageBuilder::Custom(SettingRow setting,
     std::function<void()> revert)
 {
     if (revert) reverts_.push_back(std::move(revert));
     return Add(std::move(setting));
 }
 
-dmui::SettingDescriptor& SettingsPageBuilder::Value(const FieldText& text, std::function<void()> draw)
+SettingRow& SettingsPageBuilder::Value(const FieldText& text, std::function<void()> draw)
 {
     auto setting = Describe(text);
     setting.control = dmui::ReadOnlySettingControl{std::move(draw)};
@@ -529,10 +538,10 @@ void SettingsPageBuilder::Messages(std::function<StatusList()> messages)
     };
 }
 
-dmui::SettingsActionRow& SettingsPageBuilder::Action(const FieldText& text, const char* button,
+ActionRow& SettingsPageBuilder::Action(const FieldText& text, const char* button,
     std::function<void()> activate, std::function<bool()> visible)
 {
-    return CurrentGroup().actionRows.emplace_back(dmui::SettingsActionRow{.id = text.id,
+    return CurrentGroup().actionRows.emplace_back(ActionRow{.id = text.id,
         .label = text.label, .buttonLabel = button,
         .description = text.description ? text.description : "",
         .activate = std::move(activate), .isVisible = std::move(visible)});

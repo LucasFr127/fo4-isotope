@@ -72,9 +72,9 @@ constexpr SliderRange kCoefficientRange{
 }
 
 // Minimum Retention never passes Maximum Retention, and the reverse.
-void Bound(dmui::SettingDescriptor& setting, ChannelField channel, bool minimum)
+void Bound(SettingRow& setting, ChannelField channel, bool minimum)
 {
-    setting.binding = dmui::BindSetting(
+    setting.binding = BindSetting(
         [channel, minimum] {
             const auto& value = channel(Draft());
             return minimum ? value.minimum : value.maximum;
@@ -244,12 +244,11 @@ void AddEnabled(SettingsPageBuilder& page)
         "Other scenes use the Fallback Grade settings. When off, only Grade Luminance and "
         "Grade Color set how much grading applies."},
         [](HdrSettings& settings) -> bool& { return settings.weatherGradeResponse.enabled; });
-    enabled.binding.get = [] { return dmui::SettingValue{ResponseActive()}; };
+    enabled.binding.get = [] { return SettingValue{ResponseActive()}; };
     enabled.isEnabled = [] { return !OperatorForcesWeatherResponse(Draft()); };
-    enabled.resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
+    enabled.resolveFeedback = []() -> std::optional<RowNote> {
         if (!OperatorForcesWeatherResponse(Draft())) return std::nullopt;
-        return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
-            "Kept on by Weather Response (Recommended) on the Global Tone Mapping page."};
+        return InfoNote("Kept on by Weather Response (Recommended) on the Global Tone Mapping page.");
     };
 }
 
@@ -268,10 +267,10 @@ void AddCurrentScene(SettingsPageBuilder& page)
                 {.tone = SceneTone(state.detail.severity, success)});
         });
     scene.isVisible = [] { return ResponseActive() || Response().gradingBypassed; };
-    scene.resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
+    scene.resolveFeedback = []() -> std::optional<RowNote> {
         const auto detail = WeatherResponseStatus(Response()).detail;
         if (detail.text == nullptr) return std::nullopt;
-        return dmui::FieldFeedback{FeedbackSeverity(detail.severity), detail.text};
+        return NoteOf(detail);
     };
 }
 

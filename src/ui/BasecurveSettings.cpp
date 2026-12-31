@@ -164,7 +164,7 @@ constexpr std::array<BasecurveSection, 3> kSections{{
 }
 
 // A shared row, shown while a workflow that reads it is selected.
-dmui::SettingDescriptor& AddRow(SettingsPageBuilder& page, const BasecurveControl& control)
+SettingRow& AddRow(SettingsPageBuilder& page, const BasecurveControl& control)
 {
     auto range = control.range;
     range.publish = Publish::whileDragging;
@@ -196,7 +196,7 @@ void AddHeadroomRows(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> double& { return BaseCurve(settings).hdrHeadroomEv; });
     headroom.isVisible = cinematic;
     headroom.isEnabled = [] { return !BaseCurve(Draft()).hdrHeadroomAuto; };
-    headroom.binding.get = []() -> dmui::SettingValue {
+    headroom.binding.get = []() -> SettingValue {
         return CinematicHdrHeadroomEv(BaseCurve(Draft()), DisplayPeakInUse());
     };
 }
@@ -284,9 +284,9 @@ void CopyCurve(const BasecurveParameters& source, BasecurveParameters& destinati
 }
 
 // Point's keys: each point by its number, from black. The row draws icons in place of a list.
-[[nodiscard]] std::vector<dmui::ChoiceSettingOption> PointOptions()
+[[nodiscard]] std::vector<ChoiceOption> PointOptions()
 {
-    std::vector<dmui::ChoiceSettingOption> options;
+    std::vector<ChoiceOption> options;
     for (std::size_t point = 1; point <= kMaximumBasecurvePoints; ++point)
         options.push_back({std::to_string(point), std::to_string(point)});
     return options;
@@ -323,11 +323,11 @@ void RestoreStraightLine(const BasecurveParameters& straight) noexcept
 void AddPointRow(SettingsPageBuilder& page)
 {
     const auto straight = page.Defaults().toneMapperParameters.baseCurve;
-    dmui::SettingDescriptor setting{.id = kPointRow, .label = "Point",
+    SettingRow setting{.id = kPointRow, .label = "Point",
         .description = "The curve point that Input and Output move, numbered from black. Plus and minus add and "
                        "remove a point and space the points evenly.",
-        .control = dmui::ChoiceSettingControl{.options = PointOptions()}, .defaultValue = std::string{}};
-    setting.binding = dmui::BindSetting(PointKey, [straight](std::string selected) {
+        .control = ChoiceControl{.options = PointOptions()}, .defaultValue = std::string{}};
+    setting.binding = BindSetting(PointKey, [straight](std::string selected) {
         if (selected.empty()) RestoreStraightLine(straight);
         else SelectPoint(selected);
         return PointKey();
@@ -388,12 +388,12 @@ std::array<CachedLimits, 2> g_cachedLimits{};
 // The selected point's input or output, kept within its limits, so the curve keeps rising. The
 // section's Reset skips a row already at its Reset value, which the restored straight line
 // leaves both rows at.
-dmui::SettingDescriptor& AddPointValueRow(SettingsPageBuilder& page, const FieldText& text, double BasecurvePoint::* member)
+SettingRow& AddPointValueRow(SettingsPageBuilder& page, const FieldText& text, double BasecurvePoint::* member)
 {
-    dmui::SettingDescriptor setting{.id = text.id, .label = text.label, .description = text.description,
-        .control = dmui::DoubleSettingControl{.range = dmui::NumericSettingRange<double>{0.0, 100.0}, .format = "%.2f%%"},
+    SettingRow setting{.id = text.id, .label = text.label, .description = text.description,
+        .control = SliderControl{.range = dmui::NumericSettingRange<double>{0.0, 100.0}, .format = "%.2f%%"},
         .defaultValue = 0.0};
-    setting.binding = dmui::BindSetting(
+    setting.binding = BindSetting(
         [member] {
             const auto& curve = BaseCurve(Draft());
             return curve.curvePoints[SelectedPoint(curve)].*member;
@@ -412,7 +412,7 @@ dmui::SettingDescriptor& AddPointValueRow(SettingsPageBuilder& page, const Field
         return std::abs(curve.curvePoints[point].*member - ResetValue(curve, point, member)) > 1e-9;
     };
     setting.isVisible = [] { return Shows(Shown::all); };
-    setting.onEdit = [member](const dmui::SettingEditEvent& edit) {
+    setting.onEdit = [member](const SettingEdit& edit) {
         g_draggedValue = edit.completed ? nullptr : member;
         PublishWhileDragging(edit);
     };
@@ -420,7 +420,7 @@ dmui::SettingDescriptor& AddPointValueRow(SettingsPageBuilder& page, const Field
 }
 
 // The selected input's level in stops from middle gray.
-[[nodiscard]] std::optional<dmui::FieldFeedback> InputStops()
+[[nodiscard]] std::optional<RowNote> InputStops()
 {
     const auto& curve = BaseCurve(Draft());
     const double input = curve.curvePoints[SelectedPoint(curve)].inputPercent;
@@ -428,7 +428,7 @@ dmui::SettingDescriptor& AddPointValueRow(SettingsPageBuilder& page, const Field
     const double stops = input > 0.0 ? std::log2(input / kMiddleGrayInputPercent) : 0.0;
     if (!(input > 0.0)) std::snprintf(text.data(), text.size(), "Black.");
     else std::snprintf(text.data(), text.size(), "%.1f stops %s middle gray.", std::abs(stops), stops < 0.0 ? "below" : "above");
-    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo, text.data()};
+    return InfoNote(text.data());
 }
 
 // Point's icons: a number for each point the curve can hold, then plus and minus, upstream's
@@ -607,7 +607,7 @@ void DrawPointIcons(dmui::Client& client)
 }
 
 // Point's value, greyed with its row while the row takes no edits; whether it takes them.
-[[nodiscard]] bool DrawPointValue(dmui::Client& client, const dmui::SettingDescriptor& setting)
+[[nodiscard]] bool DrawPointValue(dmui::Client& client, const SettingRow& setting)
 {
     const bool enabled = !setting.isEnabled || setting.isEnabled();
     const dmui::DisabledScope disabled{!enabled};
@@ -739,22 +739,22 @@ void AddCurveSection(SettingsPageBuilder& page)
         &BasecurvePoint::outputPercent);
 }
 
-void SetRange(dmui::SettingDescriptor& setting, BasecurveLimits limits)
+void SetRange(SettingRow& setting, BasecurveLimits limits)
 {
-    auto& control = std::get<dmui::DoubleSettingControl>(setting.control);
+    auto& control = std::get<SliderControl>(setting.control);
     control.range = dmui::NumericSettingRange<double>{limits.minimum, limits.maximum};
 }
 
 // Input's or Output's Reset value and limits for the selected point; the limits stay while a
 // drag moves that value.
-void PrepareValueRow(dmui::SettingDescriptor& setting, const BasecurveParameters& curve, double BasecurvePoint::* member)
+void PrepareValueRow(SettingRow& setting, const BasecurveParameters& curve, double BasecurvePoint::* member)
 {
     const auto point = SelectedPoint(curve);
     setting.defaultValue = ResetValue(curve, point, member);
     if (g_draggedValue != member) SetRange(setting, PointLimits(curve, point, member));
 }
 
-void PrepareCurveRow(dmui::SettingDescriptor& setting, const BasecurveParameters& curve)
+void PrepareCurveRow(SettingRow& setting, const BasecurveParameters& curve)
 {
     if (setting.id == kInputRow) PrepareValueRow(setting, curve, &BasecurvePoint::inputPercent);
     if (setting.id == kOutputRow) PrepareValueRow(setting, curve, &BasecurvePoint::outputPercent);
@@ -764,10 +764,10 @@ void PrepareCurveRow(dmui::SettingDescriptor& setting, const BasecurveParameters
 
 // Input's and Output's limits refit the curve up to some 80 times each, once per curve and
 // point, as PointLimits keeps them.
-void PrepareBasecurveCurve(dmui::SettingsPage& view)
+void PrepareBasecurveCurve(SettingsPage& view)
 {
     if (!Shows(Shown::all)) return;
-    const auto found = std::ranges::find(view.groups, std::string_view{"base-curve-curve"}, &dmui::SettingGroup::id);
+    const auto found = std::ranges::find(view.groups, std::string_view{"base-curve-curve"}, &SettingGroup::id);
     if (found == view.groups.end()) return;
     // A profile switch or Revert can shorten the curve; keep the selection on a point it has.
     const auto& curve = BaseCurve(Draft());
@@ -864,13 +864,13 @@ void AddBasecurveSections(SettingsPageBuilder& page)
         .isVisible = [] { return Shows(Shown::fits); };
 }
 
-void GroupBasecurveWorkflows(dmui::SettingDescriptor& method, std::string key)
+void GroupBasecurveWorkflows(SettingRow& method, std::string key)
 {
-    method.binding.get = [get = std::move(method.binding.get), key = std::move(key)]() -> dmui::SettingValue {
-        return IsBasecurveWorkflow(Draft().productionAlgorithm) ? dmui::SettingValue{key} : get();
+    method.binding.get = [get = std::move(method.binding.get), key = std::move(key)]() -> SettingValue {
+        return IsBasecurveWorkflow(Draft().productionAlgorithm) ? SettingValue{key} : get();
     };
     // Choosing Basecurve runs the workflow its Workflow setting holds.
-    method.binding.set = [set = std::move(method.binding.set)](dmui::SettingValue value) {
+    method.binding.set = [set = std::move(method.binding.set)](SettingValue value) {
         auto applied = set(std::move(value));
         FollowBasecurveWorkflow(Draft());
         return applied;
@@ -893,7 +893,7 @@ void AddBasecurveWorkflow(SettingsPageBuilder& page)
             kWorkflowDescriptions[std::min(selected, kBasecurveWorkflowCount - 1U)];
     };
     // The workflow runs at once, under upstream's switching rules.
-    workflow.binding.set = [set = std::move(workflow.binding.set)](dmui::SettingValue value) {
+    workflow.binding.set = [set = std::move(workflow.binding.set)](SettingValue value) {
         auto& draft = Draft();
         const auto previous = draft.productionAlgorithm;
         auto applied = set(std::move(value));

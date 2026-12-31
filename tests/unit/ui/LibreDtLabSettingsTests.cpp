@@ -29,9 +29,9 @@ using enum ProductionToneMapperAlgorithm;
 }
 
 // A slider without steps; other controls pass.
-[[nodiscard]] bool IsFree(const dmui::SettingDescriptor& row)
+[[nodiscard]] bool IsFree(const SettingRow& row)
 {
-    const auto* slider = std::get_if<dmui::DoubleSettingControl>(&row.control);
+    const auto* slider = std::get_if<SliderControl>(&row.control);
     return slider == nullptr || !slider->quantization.has_value();
 }
 
@@ -43,7 +43,7 @@ void CheckFreeRows(const TestPage& page, const Ids& ids)
 
 [[nodiscard]] std::size_t LookCount(const TestPage& page, std::string_view id)
 {
-    return std::get<dmui::ChoiceSettingControl>(page.Row(id).control).options.size();
+    return std::get<ChoiceControl>(page.Row(id).control).options.size();
 }
 
 // The base curve's Tone section as Kinematic and Dynamic show it, or as Cinematic DRT does.
@@ -93,9 +93,9 @@ void CheckCurveRows(const TestPage& page)
 // Method lists Basecurve once, for its three workflows, and 3DCF.
 void CheckMethodOptions(const TestPage& page)
 {
-    const auto& options = std::get<dmui::ChoiceSettingControl>(page.Row("method").control).options;
+    const auto& options = std::get<ChoiceControl>(page.Row("method").control).options;
     const auto offers = [&options](std::string_view value) {
-        return std::ranges::find(options, value, &dmui::ChoiceSettingOption::value) != options.end();
+        return std::ranges::find(options, value, &ChoiceOption::value) != options.end();
     };
     FO4HDR_CHECK(offers("basecurve") && offers("3dcf"));
     for (const auto* workflow : {"kinematic", "dynamic", "cinematic-drt"}) FO4HDR_CHECK(!offers(workflow));
@@ -159,7 +159,7 @@ void CheckWorkflowTexts(TestPage& page)
 {
     const std::string row = "How Basecurve fits scene colors and highlights to the display.\n\xEE\x88\x84\n";
     const auto& workflow = page.Row("base-curve-workflow");
-    for (const auto& option : std::get<dmui::ChoiceSettingControl>(workflow.control).options)
+    for (const auto& option : std::get<ChoiceControl>(workflow.control).options)
     {
         (void)workflow.binding.set(option.value);
         const auto description = workflow.resolveDescription();
@@ -390,7 +390,7 @@ void CheckCurveEdits(TestPage& page)
     const auto output = std::get<double>(page.Row("base-curve-point-output").binding.set(100.0));
     FO4HDR_CHECK(output < 100.0 && BasecurveCurveRises(curve));
     view.prepareView(view);
-    const auto& range = std::get<dmui::DoubleSettingControl>(page.Row("base-curve-point-output").control).range;
+    const auto& range = std::get<SliderControl>(page.Row("base-curve-point-output").control).range;
     FO4HDR_CHECK(range.has_value() && range->maximum.has_value() && std::abs(*range->maximum - output) <= 1e-6);
     FO4HDR_CHECK(PressBasecurvePointRemove());
     FO4HDR_CHECK(curve.curvePointCount == 3U && curve.curvePoints[1].inputPercent == 50.0);
@@ -440,7 +440,7 @@ void CheckCurveResets(TestPage& page, const BasecurveParameters& straight)
 
 [[nodiscard]] double Maximum(const TestPage& page, std::string_view id)
 {
-    const auto& range = std::get<dmui::DoubleSettingControl>(page.Row(id).control).range;
+    const auto& range = std::get<SliderControl>(page.Row(id).control).range;
     return range ? range->maximum.value_or(0.0) : 0.0;
 }
 
@@ -448,7 +448,7 @@ void CheckCurveResets(TestPage& page, const BasecurveParameters& straight)
 void SetCurveOpen(TestPage& page, bool open)
 {
     auto& groups = page.built.page.groups;
-    const auto found = std::ranges::find(groups, std::string_view{"base-curve-curve"}, &dmui::SettingGroup::id);
+    const auto found = std::ranges::find(groups, std::string_view{"base-curve-curve"}, &SettingGroup::id);
     if (found != groups.end()) found->expanded = open;
 }
 
@@ -534,11 +534,11 @@ void CheckValueResets(TestPage& page)
     const auto& input = page.Row("base-curve-point-input");
     const auto& output = page.Row("base-curve-point-output");
     FO4HDR_CHECK(input.isModified() && output.isModified());
-    (void)dmui::ResetSettingToDefault(output);
+    (void)ResetSettingToDefault(output);
     FO4HDR_CHECK(curve.curvePoints[1].outputPercent == 100.0 / 3.0 && !output.isModified());
     FO4HDR_CHECK(curve.curvePoints[1].inputPercent == 40.0);
     view.prepareView(view);
-    (void)dmui::ResetSettingToDefault(input);
+    (void)ResetSettingToDefault(input);
     FO4HDR_CHECK(curve.curvePoints[1].inputPercent == 100.0 / 3.0 && !input.isModified());
 }
 
@@ -554,11 +554,11 @@ void CheckUnreachableResets(TestPage& page)
     curve.curvePointCount = 4;
     (void)page.Row("base-curve-point").binding.set(std::string{"2"});
     view.prepareView(view);
-    (void)dmui::ResetSettingToDefault(input);
+    (void)ResetSettingToDefault(input);
     FO4HDR_CHECK(std::abs(curve.curvePoints[1].inputPercent - 19.99) <= 1e-9 && !input.isModified());
     curve.curvePoints = {{{0.0, 0.0}, {20.0, 10.0}, {25.0, 12.0}, {100.0, 100.0}}};
     view.prepareView(view);
-    (void)dmui::ResetSettingToDefault(output);
+    (void)ResetSettingToDefault(output);
     const double reached = curve.curvePoints[1].outputPercent;
     FO4HDR_CHECK(reached > 10.0 && reached < 100.0 / 3.0 && !output.isModified());
 }

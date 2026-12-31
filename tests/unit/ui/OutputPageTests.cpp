@@ -16,9 +16,9 @@ namespace {
     return std::get<double>(page.Row(row).binding.get());
 }
 
-[[nodiscard]] const dmui::SettingsActionRow& Action(const TestPage& page, std::string_view id)
+[[nodiscard]] const ActionRow& Action(const TestPage& page, std::string_view id)
 {
-    return *std::ranges::find(page.Group("display-info").actionRows, id, &dmui::SettingsActionRow::id);
+    return *std::ranges::find(page.Group("display-info").actionRows, id, &ActionRow::id);
 }
 
 // Auto greys Peak Brightness, which then shows the display's peak and keeps its own value.
@@ -117,7 +117,7 @@ void TestPipBoyRow(bool sdr)
     FO4HDR_CHECK(output.RowIds("brightness").back() == "pip-boy-brightness" &&
         output.RowIds("brightness").size() == (sdr ? 1U : 5U));
     const auto& row = output.Row("pip-boy-brightness");
-    const auto& range = std::get<dmui::DoubleSettingControl>(row.control).range;
+    const auto& range = std::get<SliderControl>(row.control).range;
     FO4HDR_CHECK(range && *range->minimum == 25.0 && *range->maximum == (sdr ? 100.0 : 400.0));
     (void)row.binding.set(60.0);
     FO4HDR_CHECK(output.draft.pipBoyBrightnessPercent == 60.0);

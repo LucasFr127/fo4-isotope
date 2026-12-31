@@ -31,13 +31,13 @@ struct PageTexts
 void ApplyFilter(BuiltSettingsPage& built, const PageTexts& page, const dmui::SettingFilter& filter);
 
 // A group's table; null while it has none or the filter finds none of its cells.
-[[nodiscard]] const GroupTable* ShownTable(const BuiltSettingsPage& built, const dmui::SettingGroup& group);
+[[nodiscard]] const GroupTable* ShownTable(const BuiltSettingsPage& built, const SettingGroup& group);
 // The rows the host draws in a group: those it shows, without its table's cells.
 [[nodiscard]] std::vector<dmui::setting_detail::EvaluatedRow> HostRows(
-    const BuiltSettingsPage& built, const dmui::SettingGroup& group);
+    const BuiltSettingsPage& built, const SettingGroup& group);
 // The number in a group's heading: its lines, a table's and the host's, or while the filter leaves rows out, the
 // settings it finds, each cell of a table included.
-[[nodiscard]] std::size_t HeadingCount(const BuiltSettingsPage& built, const dmui::SettingGroup& group);
+[[nodiscard]] std::size_t HeadingCount(const BuiltSettingsPage& built, const SettingGroup& group);
 // The settings of the page that the filter finds, as its headings count them.
 [[nodiscard]] std::size_t FoundCount(const BuiltSettingsPage& built);
 

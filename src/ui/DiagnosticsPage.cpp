@@ -87,13 +87,13 @@ void AddStatusRows(SettingsPageBuilder& page)
 }
 
 // A session-only switch that asks the renderer instead of editing a setting.
-[[nodiscard]] dmui::SettingDescriptor SessionSwitch(const FieldText& text, bool (*get)(),
+[[nodiscard]] SettingRow SessionSwitch(const FieldText& text, bool (*get)(),
     void (*set)(bool))
 {
-    dmui::SettingDescriptor setting{.id = text.id, .label = text.label,
-        .description = text.description, .control = dmui::CheckboxSettingControl{},
+    SettingRow setting{.id = text.id, .label = text.label,
+        .description = text.description, .control = ToggleControl{},
         .defaultValue = false};
-    setting.binding = dmui::BindSetting(get, [set](bool value) {
+    setting.binding = BindSetting(get, [set](bool value) {
         set(value);
         return value;
     });
@@ -109,15 +109,13 @@ void AddExposure(SettingsPageBuilder& page)
         "focus loss, loading or HDR retirement releases it."},
         [] { return View().exposureRequested; },
         [](bool requested) { Renderer().requestExposure(requested); }), {});
-    lock.resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
+    lock.resolveFeedback = []() -> std::optional<RowNote> {
         const auto& view = View();
         if (view.exposureFailed)
-            return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kWarning,
-                "Unavailable because resources or vanilla source qualification failed."};
+            return NoteOf({"Unavailable because resources or vanilla source qualification failed.", StatusSeverity::warning});
         // Waiting is an ordinary state, like the other pages' waiting notes.
         if (view.exposureRequested && !view.exposureActive)
-            return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
-                "Waiting for a qualified scene capture."};
+            return InfoNote("Waiting for a qualified scene capture.");
         return std::nullopt;
     };
     // The capture reads FO4Isotope's own HDR10 present, which a hosted session never draws.

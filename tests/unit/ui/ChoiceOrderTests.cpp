@@ -15,7 +15,7 @@ namespace {
 [[nodiscard]] Ids Labels(const TestPage& page, std::string_view id)
 {
     Ids labels;
-    for (const auto& option : std::get<dmui::ChoiceSettingControl>(page.Row(id).control).options)
+    for (const auto& option : std::get<ChoiceControl>(page.Row(id).control).options)
         labels.emplace_back(option.label);
     return labels;
 }

@@ -60,7 +60,7 @@ void TestSkyPage()
         FO4HDR_CHECK((page.RowIds("water") == Ids{"water-brightness", "water-temperature", "water-tint"}));
         for (const auto& row : kSkyRows)
         {
-            const auto* slider = std::get_if<dmui::DoubleSettingControl>(&page.Row(row.id).control);
+            const auto* slider = std::get_if<SliderControl>(&page.Row(row.id).control);
             FO4HDR_CHECK(slider != nullptr && !slider->quantization.has_value() && page.Enabled(row.id));
             FO4HDR_CHECK(slider != nullptr && slider->range.has_value() && slider->range->maximum == row.maximum);
             page.Row(row.id).binding.set(2.0);

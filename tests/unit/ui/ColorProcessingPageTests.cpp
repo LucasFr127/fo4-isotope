@@ -53,7 +53,7 @@ void CheckMethodOptions(bool sdr)
                             "how the tone mapper renders gray and set each color's hue and saturation "
                             "themselves.\n\xEE\x88\x84\n";
     Ids labels;
-    for (const auto& option : std::get<dmui::ChoiceSettingControl>(method.control).options)
+    for (const auto& option : std::get<ChoiceControl>(method.control).options)
     {
         labels.emplace_back(option.label);
         method.binding.set(option.value);

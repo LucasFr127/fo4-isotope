@@ -53,14 +53,14 @@ struct InterfaceSwitch
 };
 
 // These switches are the interface draft's, not the color profile's.
-dmui::SettingDescriptor& AddInterfaceSwitch(SettingsPageBuilder& page, const InterfaceSwitch& control)
+SettingRow& AddInterfaceSwitch(SettingsPageBuilder& page, const InterfaceSwitch& control)
 {
     const auto flag = control.flag;
     const auto status = control.status;
-    dmui::SettingDescriptor setting{.id = control.text.id, .label = control.text.label,
+    SettingRow setting{.id = control.text.id, .label = control.text.label,
         .description = control.text.description,
-        .control = dmui::CheckboxSettingControl{}, .defaultValue = control.defaultValue};
-    setting.binding = dmui::BindSetting(
+        .control = ToggleControl{}, .defaultValue = control.defaultValue};
+    setting.binding = BindSetting(
         [flag] { return CurrentSettingsFrame().interfaceDraft->*flag; },
         [flag](bool enabled) { return CurrentSettingsFrame().interfaceDraft->*flag = enabled; });
     if (control.live) setting.onEdit = PublishOnRelease;
@@ -71,10 +71,10 @@ dmui::SettingDescriptor& AddInterfaceSwitch(SettingsPageBuilder& page, const Int
         const auto& frame = CurrentSettingsFrame();
         return frame.interfaceDraft->*flag != frame.sessionInterface.*flag;
     };
-    setting.resolveFeedback = [flag, status]() -> std::optional<dmui::FieldFeedback> {
+    setting.resolveFeedback = [flag, status]() -> std::optional<RowNote> {
         const auto note = status(CurrentSettingsFrame().interfaceDraft->*flag, View());
         if (note.text == nullptr) return std::nullopt;
-        return dmui::FieldFeedback{FeedbackSeverity(note.severity), note.text};
+        return NoteOf(note);
     };
     return page.Custom(std::move(setting), [flag] {
         auto& frame = CurrentSettingsFrame();
@@ -97,14 +97,13 @@ void AddPresentation(SettingsPageBuilder& page)
 
 // Auto has nothing to follow on a display that reports no usable peak. With HDR off in Windows
 // the display reports none that counts, so the note waits for HDR.
-[[nodiscard]] std::optional<dmui::FieldFeedback> AutoPeakFeedback()
+[[nodiscard]] std::optional<RowNote> AutoPeakFeedback()
 {
     const auto& view = View();
     const bool hdrShown = view.hdrActive || view.hostedHdr;
     if (!Draft().displayPeakAuto || !hdrShown) return std::nullopt;
     if (!view.display.known || view.display.usablePeakNits) return std::nullopt;
-    return dmui::FieldFeedback{FeedbackSeverity(StatusSeverity::warning),
-        "Your display reports no peak brightness. Turn this off to set it yourself."};
+    return NoteOf({"Your display reports no peak brightness. Turn this off to set it yourself.", StatusSeverity::warning});
 }
 
 // A white level stops at the peak in use. On Auto the row shows what renders, and until it is
@@ -113,7 +112,7 @@ void AddWhiteLevel(SettingsPageBuilder& page, const FieldText& text, double HdrS
 {
     auto& row = page.Number(text, kWhiteRange, [nits](HdrSettings& settings) -> double& { return settings.*nits; });
     row.isVisible = OwnsWhiteLevels;
-    row.binding = dmui::BindSetting([nits] { return std::min(Draft().*nits, DisplayPeakInUse()); },
+    row.binding = BindSetting([nits] { return std::min(Draft().*nits, DisplayPeakInUse()); },
         [nits](double shown) { return Draft().*nits = std::min(shown, DisplayPeakInUse()); });
 }
 
@@ -128,7 +127,7 @@ void AddDisplayBrightness(SettingsPageBuilder& page)
         {kMinimumDisplayPeakNits, kMaximumDisplayPeakNits, "%.0f nits"},
         [](HdrSettings& settings) -> double& { return settings.displayPeakNits; });
     peak.isEnabled = [] { return !Draft().displayPeakAuto; };
-    peak.binding.get = []() -> dmui::SettingValue { return DisplayPeakInUse(); };
+    peak.binding.get = []() -> SettingValue { return DisplayPeakInUse(); };
     AddWhiteLevel(page, {"ui-white", "Menu & HUD White",
         "Brightness of white in menus, the HUD and loading screens."}, &HdrSettings::uiPaperWhiteNits);
     AddWhiteLevel(page, {"video-white", "Video White", "Brightness of white in videos."},
@@ -154,10 +153,10 @@ void AddPipBoyBrightness(SettingsPageBuilder& page)
             sdr ? kMaximumSdrPipBoyBrightnessPercent : kMaximumPipBoyBrightnessPercent, "%.0f%%", 1.0,
             Publish::whileDragging},
         [](HdrSettings& settings) -> double& { return settings.pipBoyBrightnessPercent; })
-        .resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
+        .resolveFeedback = []() -> std::optional<RowNote> {
         const auto status = ColorSettingsStatus(View());
         if (status.text == nullptr) return std::nullopt;
-        return dmui::FieldFeedback{FeedbackSeverity(status.severity), status.text};
+        return NoteOf(status);
     };
 }
 
@@ -433,7 +432,7 @@ template <class Option, std::size_t Count>
 // The settings panel names the selected tone mapper and its look, Standard included, such
 // as "AgX (Punchy) Settings" or "ACES 2.0 (Contrast) Settings"; a tone mapper whose looks
 // share one set, such as 3DCF, gets its name alone.
-void LabelToneMapperSettings(dmui::SettingsPage& page)
+void LabelToneMapperSettings(SettingsPage& page)
 {
     const auto& draft = Draft();
     std::array<char, 64> label{};
@@ -447,7 +446,7 @@ void LabelToneMapperSettings(dmui::SettingsPage& page)
 }
 
 // The Look group names the selected tone mapper without its look, such as "AgX Look".
-void LabelToneMapperLook(dmui::SettingsPage& page)
+void LabelToneMapperLook(SettingsPage& page)
 {
     std::array<char, 64> label{};
     std::snprintf(label.data(), label.size(), "%s Look", ToneMapperName(Draft().productionAlgorithm));
@@ -461,7 +460,7 @@ void AddToneMapperSettings(SettingsPageBuilder& page)
 {
     const auto sdr = page.Sdr();
     page.Group("tone-mapper-settings", "Settings", "sliders-horizontal");
-    page.BeforeEachDraw([](dmui::SettingsPage& view) {
+    page.BeforeEachDraw([](SettingsPage& view) {
         LabelToneMapperLook(view);
         LabelToneMapperSettings(view);
         PrepareBasecurveCurve(view);
@@ -559,7 +558,7 @@ static_assert(kSpektrafilmFilms[0].value == SpektrafilmParameters{}.film &&
 }
 
 // The paper the draft's film prints on: Auto Print's, or Print's own while it is off.
-[[nodiscard]] dmui::SettingValue PrintInUse()
+[[nodiscard]] SettingValue PrintInUse()
 {
     const auto& film = Draft().toneMapperParameters.spektrafilm;
     const auto print = film.printAuto ? RecommendedSpektrafilmPrint(film.film) : film.print;
@@ -740,7 +739,7 @@ void AddSpektrafilmRow(SettingsPageBuilder& page, const SpektrafilmRow& row)
 
 // The headroom the draft renders with: Auto HDR Headroom's at Peak Brightness,
 // or HDR Headroom's own while it is off.
-[[nodiscard]] dmui::SettingValue HeadroomInUse()
+[[nodiscard]] SettingValue HeadroomInUse()
 {
     const auto& draft = Draft();
     return SpektrafilmHdrHeadroomEv(draft.toneMapperParameters.spektrafilm, DisplayPeakInUse());
@@ -890,7 +889,7 @@ static_assert(kHdrAgxLooks.entries[0].value == AgxLook::standard &&
 
 // A method's Look shows while that method is selected and is greyed out while it
 // has no other look.
-void ShowLookFor(dmui::SettingDescriptor& look, ProductionToneMapperAlgorithm algorithm, std::size_t count)
+void ShowLookFor(SettingRow& look, ProductionToneMapperAlgorithm algorithm, std::size_t count)
 {
     look.isVisible = [algorithm] { return Draft().productionAlgorithm == algorithm; };
     look.isEnabled = [count] { return count > 1; };
@@ -922,7 +921,7 @@ void AddLooks(SettingsPageBuilder& page)
 }
 
 // A greyed-out row with a fixed value, nothing to reset and nothing to revert.
-void AddFixedRow(SettingsPageBuilder& page, dmui::SettingDescriptor setting, bool (*visible)() noexcept)
+void AddFixedRow(SettingsPageBuilder& page, SettingRow setting, bool (*visible)() noexcept)
 {
     setting.isVisible = visible;
     setting.isEnabled = [] { return false; };
@@ -938,12 +937,12 @@ void AddFixedRow(SettingsPageBuilder& page, dmui::SettingDescriptor setting, boo
 // Intensity. GT7 and Vanilla have no look, so their Look group shows no row and hides.
 void AddAcesLook(SettingsPageBuilder& page)
 {
-    dmui::ChoiceSettingControl control;
+    ChoiceControl control;
     control.options = {{"contrast", "Contrast"}};
-    dmui::SettingDescriptor setting{.id = "look-unavailable", .label = "Look",
+    SettingRow setting{.id = "look-unavailable", .label = "Look",
         .description = kLookDescription, .control = std::move(control),
         .defaultValue = std::string{"contrast"}};
-    setting.binding = dmui::BindSetting([] { return std::string{"contrast"}; },
+    setting.binding = BindSetting([] { return std::string{"contrast"}; },
         [](std::string) { return std::string{"contrast"}; });
     AddFixedRow(page, std::move(setting), AcesSelected);
     AddOperatorControl(page, aces2, {{"aces-look-intensity", "Look Intensity",
@@ -968,12 +967,12 @@ void AddAcesLook(SettingsPageBuilder& page)
 // the other looks' default.
 void AddStandardLookIntensity(SettingsPageBuilder& page)
 {
-    dmui::SettingDescriptor setting{.id = "look-intensity-standard", .label = "Look Intensity",
+    SettingRow setting{.id = "look-intensity-standard", .label = "Look Intensity",
         .description = "Strength of the look. 0% removes it.",
-        .control = dmui::DoubleSettingControl{.range = dmui::NumericSettingRange<double>{0.0, 100.0},
+        .control = SliderControl{.range = dmui::NumericSettingRange<double>{0.0, 100.0},
             .format = "%.0f%%"},
         .defaultValue = 100.0};
-    setting.binding = dmui::BindSetting([] { return 100.0; }, [](double) { return 100.0; });
+    setting.binding = BindSetting([] { return 100.0; }, [](double) { return 100.0; });
     AddFixedRow(page, std::move(setting), StandardLookSelected);
 }
 

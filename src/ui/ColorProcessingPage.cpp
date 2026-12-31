@@ -156,10 +156,9 @@ void AddGamutExpansionRow(SettingsPageBuilder& page)
                                 "brightness. 0% keeps the tone mapper's colors."},
         Percent(), [](HdrSettings& settings) -> double& { return settings.colorProcessing.gamutExpansionPercent; });
     row.isEnabled = [] { return !CurrentSettingsFrame().view->hostedHdr; };
-    row.resolveFeedback = []() -> std::optional<dmui::FieldFeedback> {
+    row.resolveFeedback = []() -> std::optional<RowNote> {
         if (!CurrentSettingsFrame().view->hostedHdr) return std::nullopt;
-        return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
-            "Hosted Presentation keeps the tone mapper's colors."};
+        return InfoNote("Hosted Presentation keeps the tone mapper's colors.");
     };
     // The disabled row skips the host's Reset all, so reset it here.
     page.AlsoOnReset([amount = page.Defaults().colorProcessing.gamutExpansionPercent] {
@@ -168,7 +167,7 @@ void AddGamutExpansionRow(SettingsPageBuilder& page)
 }
 
 // The method's own group, such as "MaxRGB Settings"; Tone Mapper shows no row in it, so it hides.
-void LabelMethodSettings(dmui::SettingsPage& page)
+void LabelMethodSettings(SettingsPage& page)
 {
     std::array<char, 64> label{};
     std::snprintf(label.data(), label.size(), "%s Settings", Method(Draft().colorProcessing.method).choice.label);
@@ -178,7 +177,7 @@ void LabelMethodSettings(dmui::SettingsPage& page)
 
 }  // namespace
 
-std::optional<dmui::FieldFeedback> ColorProcessingFeedback()
+std::optional<RowNote> ColorProcessingFeedback()
 {
     const auto& processing = Draft().colorProcessing;
     if (!OperatorSelected() || !ColorProcessingActive(processing)) return std::nullopt;
@@ -186,7 +185,7 @@ std::optional<dmui::FieldFeedback> ColorProcessingFeedback()
     std::snprintf(text.data(), text.size(),
         "Color Processing replaces the tone mapper's color handling with %s at %.0f%%.",
         Method(processing.method).choice.label, ColorProcessingAmountPercent(processing));
-    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo, text.data()};
+    return InfoNote(text.data());
 }
 
 void BuildColorProcessingPage(SettingsPageBuilder& page)

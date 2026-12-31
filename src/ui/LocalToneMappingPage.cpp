@@ -64,22 +64,20 @@ constexpr auto kHdrHighlightExposureText = "Limit on how far highlights darken. 
 
 // While on, the switch shows why the stage could not run. Running needs no note, and the
 // page's own note covers ENB.
-[[nodiscard]] std::optional<dmui::FieldFeedback> EnabledFeedback()
+[[nodiscard]] std::optional<RowNote> EnabledFeedback()
 {
     if (!LocalToneMappingEnabled()) return std::nullopt;
     const auto& status = CurrentSettingsFrame().view->localToneMappingStatus;
     if (status.text == nullptr || status.severity == StatusSeverity::info) return std::nullopt;
-    return dmui::FieldFeedback{FeedbackSeverity(status.severity), status.text};
+    return NoteOf(status);
 }
 
 // HDR's highlight sliders while no highlight is darkened.
-[[nodiscard]] std::optional<dmui::FieldFeedback> HighlightFeedback()
+[[nodiscard]] std::optional<RowNote> HighlightFeedback()
 {
     static_assert(kLocalToneMappingHighlightEndNits == 1000.0);
     if (!LocalToneMappingEnabled() || DisplayPeakInUse() < kLocalToneMappingHighlightEndNits) return std::nullopt;
-    return dmui::FieldFeedback{
-        dmui::FieldFeedbackSeverity::kInfo,
-        "With a Peak Brightness of 1000 nits or more, highlights are not darkened."};
+    return InfoNote("With a Peak Brightness of 1000 nits or more, highlights are not darkened.");
 }
 
 }  // namespace

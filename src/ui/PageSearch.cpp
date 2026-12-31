@@ -79,7 +79,7 @@ void AppendOtherNames(std::vector<std::string>& texts, const BuiltSettingsPage& 
 // What a row can be found by: its label, text and unit, its group's title and its options, and what other programs
 // call it.
 [[nodiscard]] std::vector<std::string> RowTexts(
-    const BuiltSettingsPage& built, const dmui::SettingGroup& group, const declarative::EvaluatedRow& row)
+    const BuiltSettingsPage& built, const SettingGroup& group, const declarative::EvaluatedRow& row)
 {
     if (const auto* const action = std::get_if<declarative::EvaluatedAction>(&row))
         return {action->label, action->action->description, group.label};
@@ -88,9 +88,9 @@ void AppendOtherNames(std::vector<std::string>& texts, const BuiltSettingsPage& 
     const auto& setting = *shown->setting;
     std::vector<std::string> texts{shown->label, dmui::ResolveSettingDescription(setting), group.label};
     // The unit follows the number, as in "%+.2f EV".
-    if (const auto* const number = std::get_if<dmui::DoubleSettingControl>(&setting.control))
+    if (const auto* const number = std::get_if<SliderControl>(&setting.control))
         texts.push_back(number->format.substr(number->format.find('f') + 1));
-    if (const auto* const choice = std::get_if<dmui::ChoiceSettingControl>(&setting.control))
+    if (const auto* const choice = std::get_if<ChoiceControl>(&setting.control))
         std::ranges::transform(choice->options, std::back_inserter(texts), dmui::ResolveChoiceOptionLabel);
     AppendOtherNames(texts, built, group.id, setting.id);
     return texts;
@@ -112,7 +112,7 @@ void AppendOtherNames(std::vector<std::string>& texts, const BuiltSettingsPage& 
 
 // Whether the filter leaves a row of this group.
 [[nodiscard]] bool Finds(
-    const BuiltSettingsPage& built, const dmui::SettingGroup& group, const declarative::EvaluatedRow& row)
+    const BuiltSettingsPage& built, const SettingGroup& group, const declarative::EvaluatedRow& row)
 {
     // Problems stay whatever is asked for.
     if (group.id == "status") return true;
@@ -122,7 +122,7 @@ void AppendOtherNames(std::vector<std::string>& texts, const BuiltSettingsPage& 
 
 // A group's rows that the filter leaves, a table's cells among them.
 [[nodiscard]] std::vector<declarative::EvaluatedRow> FoundRows(
-    const BuiltSettingsPage& built, const dmui::SettingGroup& group)
+    const BuiltSettingsPage& built, const SettingGroup& group)
 {
     auto rows = declarative::MatchingRows(group, {});
     std::erase_if(rows, [&](const auto& row) { return !Finds(built, group, row); });
@@ -153,13 +153,13 @@ void AppendOtherNames(std::vector<std::string>& texts, const BuiltSettingsPage& 
 
 // Whether a row is one of the group's first settings, which its table draws.
 [[nodiscard]] bool TableCell(
-    const GroupTable* table, const dmui::SettingGroup& group, const declarative::EvaluatedRow& row) noexcept
+    const GroupTable* table, const SettingGroup& group, const declarative::EvaluatedRow& row) noexcept
 {
     const auto* const setting = std::get_if<declarative::EvaluatedSetting>(&row);
     return table != nullptr && setting != nullptr && setting->setting < group.settings.data() + table->cells;
 }
 
-[[nodiscard]] const GroupTable* TableOf(const BuiltSettingsPage& built, const dmui::SettingGroup& group) noexcept
+[[nodiscard]] const GroupTable* TableOf(const BuiltSettingsPage& built, const SettingGroup& group) noexcept
 {
     const auto found = std::ranges::find(built.tables, group.id, &GroupTable::group);
     return found == built.tables.end() ? nullptr : &*found;
@@ -245,7 +245,7 @@ void ApplyFilter(BuiltSettingsPage& built, const PageTexts& page, const dmui::Se
     if (filter.modifiedOnly && !SliderHeld()) built.changedRows = ChangedRows(built);
 }
 
-const GroupTable* ShownTable(const BuiltSettingsPage& built, const dmui::SettingGroup& group)
+const GroupTable* ShownTable(const BuiltSettingsPage& built, const SettingGroup& group)
 {
     const auto* const table = TableOf(built, group);
     const auto rows = FoundRows(built, group);
@@ -253,7 +253,7 @@ const GroupTable* ShownTable(const BuiltSettingsPage& built, const dmui::Setting
     return found ? table : nullptr;
 }
 
-std::vector<declarative::EvaluatedRow> HostRows(const BuiltSettingsPage& built, const dmui::SettingGroup& group)
+std::vector<declarative::EvaluatedRow> HostRows(const BuiltSettingsPage& built, const SettingGroup& group)
 {
     auto rows = FoundRows(built, group);
     const auto* const table = TableOf(built, group);
@@ -261,7 +261,7 @@ std::vector<declarative::EvaluatedRow> HostRows(const BuiltSettingsPage& built, 
     return rows;
 }
 
-std::size_t HeadingCount(const BuiltSettingsPage& built, const dmui::SettingGroup& group)
+std::size_t HeadingCount(const BuiltSettingsPage& built, const SettingGroup& group)
 {
     if (Filtering(built)) return SettingCount(built, FoundRows(built, group));
     const auto* const table = ShownTable(built, group);

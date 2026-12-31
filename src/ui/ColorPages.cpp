@@ -235,7 +235,7 @@ constexpr std::array kFallbackGradeControls{
         &HdrSettings::fallbackGradeColorPercent,
         {kMinimumVanillaColorGradingPercent, kMaximumVanillaColorGradingPercent, "%.0f%%"}}};
 
-dmui::SettingDescriptor& AddImageControl(SettingsPageBuilder& page, const ImageControl& control)
+SettingRow& AddImageControl(SettingsPageBuilder& page, const ImageControl& control)
 {
     return page.Number(control.text, control.range,
         [value = control.value](HdrSettings& settings) -> double& { return settings.*value; });
@@ -261,7 +261,7 @@ void AddImageControls(SettingsPageBuilder& page, const std::array<ImageControl, 
 // through their own rows.
 void AddLightSource(SettingsPageBuilder& page)
 {
-    dmui::ChoiceSettingControl control{.options = {}, .unmatchedLabel = "Custom"};
+    ChoiceControl control{.options = {}, .unmatchedLabel = "Custom"};
     for (const auto& light : kLightSources) control.options.push_back({light.key, light.label});
     // On a scene's page its Reset returns to the light of the level above, which may have no key of its own.
     auto reset = LightInUse(page.Defaults());
@@ -271,10 +271,10 @@ void AddLightSource(SettingsPageBuilder& page)
         const bool atReset = light.temperatureKelvin == reset.temperatureKelvin && light.tint == reset.tint;
         return std::string{atReset ? reset.key : light.key};
     };
-    dmui::SettingDescriptor setting{.id = "light-source", .label = "Light Source",
+    SettingRow setting{.id = "light-source", .label = "Light Source",
         .description = "Sets Light Temperature and Light Tint for a common light.",
         .control = std::move(control), .defaultValue = std::string{reset.key}};
-    setting.binding = dmui::BindSetting(key, [key, reset](std::string selected) {
+    setting.binding = BindSetting(key, [key, reset](std::string selected) {
         const auto found = std::ranges::find(kLightSources, selected, &LightSource::key);
         const auto& light = found == kLightSources.end() ? reset : *found;
         Draft().lightTemperatureKelvin = light.temperatureKelvin;
@@ -298,20 +298,18 @@ void AddLightSource(SettingsPageBuilder& page)
     return EffectiveWeatherGradeResponse(Draft()).enabled;
 }
 
-[[nodiscard]] std::optional<dmui::FieldFeedback> FallbackGradeFeedback()
+[[nodiscard]] std::optional<RowNote> FallbackGradeFeedback()
 {
     if (FallbackGradeApplies()) return std::nullopt;
-    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
-        "Applies only while Weather Response is on."};
+    return InfoNote("Applies only while Weather Response is on.");
 }
 
 // spektrafilm's Grade Share scales Grade Luminance and Grade Color; the rows keep
 // their saved values.
-[[nodiscard]] std::optional<dmui::FieldFeedback> GradeShareFeedback()
+[[nodiscard]] std::optional<RowNote> GradeShareFeedback()
 {
     if (GradeShare(Draft()) == 1.0) return std::nullopt;
-    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
-        "Scaled by Grade Share on the Global Tone Mapping page."};
+    return InfoNote("Scaled by Grade Share on the Global Tone Mapping page.");
 }
 
 void AddGradeStrengths(SettingsPageBuilder& page)
@@ -338,17 +336,16 @@ constexpr std::array<ChoiceEntry<ColorGradingCurve>, 2> kGradingCurves{{
 // Hosted HDR grades with RGB Ratio only, so the method row stays visible but disabled.
 [[nodiscard]] bool OwnsGradingMethod() noexcept { return !CurrentSettingsFrame().view->hostedHdr; }
 
-[[nodiscard]] std::optional<dmui::FieldFeedback> GradingMethodFeedback()
+[[nodiscard]] std::optional<RowNote> GradingMethodFeedback()
 {
     const auto& view = *CurrentSettingsFrame().view;
     if (view.hostedHdr)
-        return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
-            "Hosted Presentation uses RGB Ratio."};
+        return InfoNote("Hosted Presentation uses RGB Ratio.");
     if (view.activeSettings.colorGradingMethod != ColorGradingMethod::affine ||
         view.affineStatus.text == nullptr)
         return std::nullopt;
     const auto& affine = view.affineStatus;
-    return dmui::FieldFeedback{FeedbackSeverity(affine.severity), affine.text};
+    return NoteOf(affine);
 }
 
 // Both lift the game's SDR LUTs into HDR, so SDR has neither.
@@ -671,29 +668,28 @@ void AddHalation(SettingsPageBuilder& page)
         .isEnabled = HalationEnabled;
 }
 
-[[nodiscard]] std::optional<dmui::FieldFeedback> AutoWhiteBalanceFeedback()
+[[nodiscard]] std::optional<RowNote> AutoWhiteBalanceFeedback()
 {
     const auto& status = CurrentSettingsFrame().view->sceneLightStatus;
     if (Draft().autoWhiteBalancePercent <= 0.0 || status.text == nullptr) return std::nullopt;
     // The status itself is for the Lighting page and names the settings there.
-    return dmui::FieldFeedback{FeedbackSeverity(status.severity),
-        "Isotope did not find the game's light in this picture, so Auto White Balance has no effect."};
+    return NoteOf({"Isotope did not find the game's light in this picture, so Auto White Balance has no effect.",
+        status.severity});
 }
 
-[[nodiscard]] std::optional<dmui::FieldFeedback> SteadyExposureFeedback()
+[[nodiscard]] std::optional<RowNote> SteadyExposureFeedback()
 {
     const auto& status = CurrentSettingsFrame().view->steadyExposureStatus;
     // The status is of the scene in the picture, which can have it on where this one has it off.
     if (!Draft().steadyExposure || status.text == nullptr) return std::nullopt;
-    return dmui::FieldFeedback{FeedbackSeverity(status.severity), status.text};
+    return NoteOf(status);
 }
 
 // Hosted HDR's temporal AA is the host's and would average the LUT pass's grain away.
-[[nodiscard]] std::optional<dmui::FieldFeedback> FilmGrainFeedback()
+[[nodiscard]] std::optional<RowNote> FilmGrainFeedback()
 {
     if (!CurrentSettingsFrame().view->hostedHdr) return std::nullopt;
-    return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
-        "TAA removes the grain. DLSS, FSR and Native AA in Community Shaders keep it."};
+    return InfoNote("TAA removes the grain. DLSS, FSR and Native AA in Community Shaders keep it.");
 }
 
 }  // namespace

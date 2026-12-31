@@ -34,7 +34,7 @@ constexpr std::array kFogRows{FogRow{"fog", &FogSettings::fogPercent, 0.0, 400.0
 
 void CheckFogRow(TestPage& page, const FogRow& row)
 {
-    const auto* slider = std::get_if<dmui::DoubleSettingControl>(&page.Row(row.id).control);
+    const auto* slider = std::get_if<SliderControl>(&page.Row(row.id).control);
     FO4HDR_CHECK(slider != nullptr && !slider->quantization.has_value() && page.Enabled(row.id));
     FO4HDR_CHECK(slider != nullptr && slider->range.has_value() && slider->range->minimum == row.minimum &&
         slider->range->maximum == row.maximum);

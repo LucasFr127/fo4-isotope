@@ -19,6 +19,21 @@
 
 namespace fo4hdr {
 
+// The menu library's types for what a page is made of, under the names the pages use.
+using SettingValue = dmui::SettingValue;
+using SettingEdit = dmui::SettingEditEvent;
+using ToggleControl = dmui::CheckboxSettingControl;
+using SliderControl = dmui::DoubleSettingControl;
+using ChoiceControl = dmui::ChoiceSettingControl;
+using ChoiceOption = dmui::ChoiceSettingOption;
+using SettingRow = dmui::SettingDescriptor;
+using ActionRow = dmui::SettingsActionRow;
+using SettingGroup = dmui::SettingGroup;
+using SettingsPage = dmui::SettingsPage;
+using RowNote = dmui::FieldFeedback;
+using dmui::BindSetting;
+using dmui::ResetSettingToDefault;
+
 // What the color pages edit, as the output that is not in use has it.
 struct OtherOutput
 {
@@ -148,7 +163,7 @@ struct SceneRow
 // while empty, and the groups it draws as subsections on the previous group's panel.
 struct BuiltSettingsPage
 {
-    dmui::SettingsPage page;
+    SettingsPage page;
     std::vector<std::function<void()>> reverts;
     std::vector<GroupTable> tables;
     std::vector<GroupNotice> notices;
@@ -178,7 +193,7 @@ struct PageCount
 // The notice a page's group shows now; empty while it has none.
 [[nodiscard]] std::string GroupNoticeText(const BuiltSettingsPage& built, std::string_view group);
 // Shown or not, whether a row holds a setting that differs from its default.
-[[nodiscard]] bool SettingChanged(const dmui::SettingDescriptor& row);
+[[nodiscard]] bool SettingChanged(const SettingRow& row);
 // Opens the folded groups in which a setting is changed. Folded, they would look untouched.
 void OpenChangedGroups(BuiltSettingsPage& built);
 // Settings with every row of the page as `from` has it.
@@ -208,7 +223,7 @@ public:
     // the rows added next.
     void Table(std::size_t lines, std::function<void()> draw);
     // Runs before each draw, so the page can relabel a group from the draft.
-    void BeforeEachDraw(std::function<void(dmui::SettingsPage&)> prepare);
+    void BeforeEachDraw(std::function<void(SettingsPage&)> prepare);
     // Text the current group shows left of its Reset while it returns any.
     void Notice(std::function<std::string()> text);
     // Other programs' names for a row or a whole group, by its id, set apart by commas.
@@ -222,38 +237,35 @@ public:
     // A Status group with the page's messages and the shared problems.
     void Status(std::function<StatusList()> messages = {});
     // A returned row stays valid until the next row is added.
-    dmui::SettingDescriptor& Number(const FieldText& text, const SliderRange& range,
+    SettingRow& Number(const FieldText& text, const SliderRange& range,
         SettingField<double> field);
-    dmui::SettingDescriptor& Toggle(const FieldText& text, SettingField<bool> field);
+    SettingRow& Toggle(const FieldText& text, SettingField<bool> field);
     template <class Option>
-    dmui::SettingDescriptor& Choice(const FieldText& text, SettingField<Option> field,
+    SettingRow& Choice(const FieldText& text, SettingField<Option> field,
         std::span<const ChoiceEntry<Option>> entries);
     // A row the page binds itself, with how Revert restores it.
-    dmui::SettingDescriptor& Custom(dmui::SettingDescriptor setting, std::function<void()> revert);
-    dmui::SettingDescriptor& Value(const FieldText& text, std::function<void()> draw);
+    SettingRow& Custom(SettingRow setting, std::function<void()> revert);
+    SettingRow& Value(const FieldText& text, std::function<void()> draw);
     // Muted text across the row, for a short explanation inside a group.
     void Note(const char* id, const char* text);
     void Messages(std::function<StatusList()> messages);
-    dmui::SettingsActionRow& Action(const FieldText& text, const char* button,
+    ActionRow& Action(const FieldText& text, const char* button,
         std::function<void()> activate, std::function<bool()> visible = {});
 
 private:
-    dmui::SettingGroup& CurrentGroup();
-    dmui::SettingDescriptor& Add(dmui::SettingDescriptor setting);
+    SettingGroup& CurrentGroup();
+    SettingRow& Add(SettingRow setting);
 
     BuiltSettingsPage& built_;
-    dmui::SettingsPage& page_;
+    SettingsPage& page_;
     std::vector<std::function<void()>>& reverts_;
     HdrSettings defaults_;
     bool sdr_;
 };
 
-[[nodiscard]] inline dmui::FieldFeedbackSeverity FeedbackSeverity(StatusSeverity severity) noexcept
-{
-    return severity == StatusSeverity::error ? dmui::FieldFeedbackSeverity::kError :
-        severity == StatusSeverity::warning ? dmui::FieldFeedbackSeverity::kWarning :
-        dmui::FieldFeedbackSeverity::kInfo;
-}
+// A message under a row, as a status or in words of its own.
+[[nodiscard]] RowNote NoteOf(const StatusMessage& status);
+[[nodiscard]] RowNote InfoNote(std::string text);
 
 // Phosphor's dots-three-outline.
 inline constexpr char32_t kDotsIcon{0xE204};
@@ -300,18 +312,18 @@ struct CategoryTitle
 // A category's Reset restores every shown row that has its own Reset, rows
 // another row disables included, as Reset all restores them. A category that shows
 // only one such row has none beside that row's.
-[[nodiscard]] bool HasCategoryReset(const dmui::SettingGroup& group);
-[[nodiscard]] bool CategoryModified(const dmui::SettingGroup& group);
-void ResetCategory(const dmui::SettingGroup& group);
+[[nodiscard]] bool HasCategoryReset(const SettingGroup& group);
+[[nodiscard]] bool CategoryModified(const SettingGroup& group);
+void ResetCategory(const SettingGroup& group);
 // A panel heading's Reset: the same over every group on the panel.
-[[nodiscard]] bool HasCategoryReset(std::span<const dmui::SettingGroup> groups);
-[[nodiscard]] bool CategoryModified(std::span<const dmui::SettingGroup> groups);
-void ResetCategory(std::span<const dmui::SettingGroup> groups);
+[[nodiscard]] bool HasCategoryReset(std::span<const SettingGroup> groups);
+[[nodiscard]] bool CategoryModified(std::span<const SettingGroup> groups);
+void ResetCategory(std::span<const SettingGroup> groups);
 
 // Commits once an edit completes, the slider's release or a click.
-void PublishOnRelease(const dmui::SettingEditEvent& edit);
+void PublishOnRelease(const SettingEdit& edit);
 // Commits each change while a slider moves.
-void PublishWhileDragging(const dmui::SettingEditEvent& edit);
+void PublishWhileDragging(const SettingEdit& edit);
 // Whether a slider that has moved is still held.
 [[nodiscard]] bool SliderHeld() noexcept;
 // Ends the hold in place of the release, which the host reports only to a row it draws, and publishes what waited for
@@ -334,16 +346,16 @@ void SelectChoice(std::span<const ChoiceEntry<Option>> entries, std::string_view
 }
 
 template <class Option>
-dmui::SettingDescriptor& SettingsPageBuilder::Choice(const FieldText& text,
+SettingRow& SettingsPageBuilder::Choice(const FieldText& text,
     SettingField<Option> field, std::span<const ChoiceEntry<Option>> entries)
 {
-    dmui::ChoiceSettingControl control;
+    ChoiceControl control;
     for (const auto& entry : entries) control.options.push_back({entry.key, entry.label});
     const auto defaultValue = field(defaults_);
-    dmui::SettingDescriptor setting{.id = text.id, .label = text.label,
+    SettingRow setting{.id = text.id, .label = text.label,
         .description = text.description ? text.description : "",
         .control = std::move(control), .defaultValue = ChoiceKey(entries, defaultValue)};
-    setting.binding = dmui::BindSetting(
+    setting.binding = BindSetting(
         [field, entries] { return ChoiceKey(entries, field(*CurrentSettingsFrame().draft)); },
         [field, entries](std::string selected) {
             auto& value = field(*CurrentSettingsFrame().draft);
@@ -427,7 +439,7 @@ void BuildGlobalToneMappingPage(SettingsPageBuilder& page);
 void BuildColorProcessingPage(SettingsPageBuilder& page);
 // The note under Global Tone Mapping's Method while Color Processing replaces the tone
 // mapper's own color.
-[[nodiscard]] std::optional<dmui::FieldFeedback> ColorProcessingFeedback();
+[[nodiscard]] std::optional<RowNote> ColorProcessingFeedback();
 // The Global Tone Mapping page's sigmoid rows for each look (SigmoidSettings.cpp).
 void AddSigmoidSettings(SettingsPageBuilder& page);
 // flim's HDR Headroom rows in the tone mapper's settings group, then its sections as
@@ -443,12 +455,12 @@ void AddFlimSettings(SettingsPageBuilder& page);
 // space the points evenly, each read off the curve; false, changing nothing, where the curve
 // refuses. Point's own Reset goes back to three points and selects point 2, and takes a press
 // while the count or the selection differs (BasecurveSettings.cpp).
-void GroupBasecurveWorkflows(dmui::SettingDescriptor& method, std::string key);
+void GroupBasecurveWorkflows(SettingRow& method, std::string key);
 void AddBasecurveWorkflow(SettingsPageBuilder& page);
 void AddBasecurveLooks(SettingsPageBuilder& page);
 void AddBasecurveHeadroom(SettingsPageBuilder& page);
 void AddBasecurveSections(SettingsPageBuilder& page);
-void PrepareBasecurveCurve(dmui::SettingsPage& view);
+void PrepareBasecurveCurve(SettingsPage& view);
 void ResetBasecurveCurveSelection() noexcept;
 void EndBasecurveCurveDrag() noexcept;
 bool PressBasecurvePointAdd() noexcept;

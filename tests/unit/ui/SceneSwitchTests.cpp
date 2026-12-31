@@ -68,7 +68,7 @@ public:
         CurrentSettingsFrame() = {};
     }
 
-    [[nodiscard]] const dmui::SettingDescriptor& Row(std::string_view id) const
+    [[nodiscard]] const SettingRow& Row(std::string_view id) const
     {
         for (const auto& group : built.page.groups)
             for (const auto& row : group.settings)
@@ -76,7 +76,7 @@ public:
         throw std::runtime_error("missing row " + std::string(id));
     }
     // Edits a row and shows the page again.
-    void Set(std::string_view id, dmui::SettingValue value)
+    void Set(std::string_view id, SettingValue value)
     {
         (void)Row(id).binding.set(std::move(value));
         NextFrame();
@@ -285,15 +285,15 @@ void CheckNightRows()
 }
 
 // Another value the row takes than the one it has.
-[[nodiscard]] dmui::SettingValue OtherValue(const dmui::SettingDescriptor& row)
+[[nodiscard]] SettingValue OtherValue(const SettingRow& row)
 {
     const auto value = row.binding.get();
     if (const auto* on = std::get_if<bool>(&value)) return !*on;
-    if (const auto* choice = std::get_if<dmui::ChoiceSettingControl>(&row.control))
+    if (const auto* choice = std::get_if<ChoiceControl>(&row.control))
         return std::ranges::find_if(choice->options, [&value](const auto& option) {
             return option.value != std::get<std::string>(value);
         })->value;
-    const auto& range = std::get<dmui::DoubleSettingControl>(row.control).range;
+    const auto& range = std::get<SliderControl>(row.control).range;
     return std::get<double>(value) == *range->minimum ? *range->maximum : *range->minimum;
 }
 
@@ -318,7 +318,7 @@ void CheckEveryRow(bool sdr)
             FO4HDR_CHECK(row.fades == (SceneSettingFade(values[0].setting) != SceneFade::fixed));
             // As its Reset does once the switch it depends on is on.
             setting.isEnabled = {};
-            (void)dmui::ResetSettingToDefault(setting);
+            (void)ResetSettingToDefault(setting);
             page.NextFrame();
             FO4HDR_CHECK(values.empty());
         }
@@ -364,7 +364,7 @@ void CheckLightSourceFollows()
             FO4HDR_CHECK(source.isModified() && std::get<std::string>(source.binding.get()) == "shade");
             colors.Set("light-tint", 9.0);
             FO4HDR_CHECK(source.isModified());
-            (void)dmui::ResetSettingToDefault(source);
+            (void)ResetSettingToDefault(source);
             FO4HDR_CHECK(!source.isModified());
             FO4HDR_CHECK(std::get<double>(colors.Row("light-temperature").binding.get()) == kelvin);
         }
@@ -430,7 +430,7 @@ void CheckNotesDuringEdits()
     TestPage page(BuildLuminancePage);
     AddSceneNotes(page.built);
     // One frame with this edit, and whether the row then has a note.
-    const auto noted = [&](std::string_view id, const dmui::SettingEditEvent& edit) {
+    const auto noted = [&](std::string_view id, const SettingEdit& edit) {
         CompareEverywhere(page, profiles.scenes, kInterior);
         const auto& row = page.Row(id);
         if (edit.changed) (void)row.binding.set(edit.value);

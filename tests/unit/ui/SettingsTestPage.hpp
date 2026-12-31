@@ -68,15 +68,15 @@ public:
         return HeadingCount(built, Group(groupId));
     }
 
-    [[nodiscard]] const dmui::SettingGroup& Group(std::string_view id) const
+    [[nodiscard]] const SettingGroup& Group(std::string_view id) const
     {
         const auto& groups = built.page.groups;
-        const auto found = std::ranges::find(groups, id, &dmui::SettingGroup::id);
+        const auto found = std::ranges::find(groups, id, &SettingGroup::id);
         if (found == groups.end()) throw std::runtime_error("missing group " + std::string(id));
         return *found;
     }
 
-    [[nodiscard]] const dmui::SettingDescriptor& Row(std::string_view id) const
+    [[nodiscard]] const SettingRow& Row(std::string_view id) const
     {
         for (const auto& group : built.page.groups)
             for (const auto& setting : group.settings)
@@ -121,7 +121,7 @@ public:
     void ResetRows(std::initializer_list<std::string_view> ids)
     {
         Activate();
-        dmui::SettingGroup group;
+        SettingGroup group;
         for (const auto id : ids) group.settings.push_back(Row(id));
         ResetCategory(group);
     }
@@ -149,7 +149,7 @@ public:
     {
         Activate();
         const std::span groups{built.page.groups};
-        const auto first = static_cast<std::size_t>(std::ranges::find(groups, groupId, &dmui::SettingGroup::id) -
+        const auto first = static_cast<std::size_t>(std::ranges::find(groups, groupId, &SettingGroup::id) -
             groups.begin());
         ResetCategory(groups.subspan(first, PanelGroupCount(built, first)));
     }

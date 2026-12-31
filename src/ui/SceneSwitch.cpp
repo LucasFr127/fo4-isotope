@@ -266,11 +266,11 @@ void DrawRemoval(const SceneSwitchView& view, SceneCommand& command)
     ui::CloseCurrentPopup();
 }
 
-[[nodiscard]] dmui::SettingDescriptor* FindRow(BuiltSettingsPage& built, std::string_view id)
+[[nodiscard]] SettingRow* FindRow(BuiltSettingsPage& built, std::string_view id)
 {
     for (auto& group : built.page.groups)
     {
-        const auto found = std::ranges::find(group.settings, id, &dmui::SettingDescriptor::id);
+        const auto found = std::ranges::find(group.settings, id, &SettingRow::id);
         if (found != group.settings.end()) return &*found;
     }
     return nullptr;
@@ -282,16 +282,15 @@ void DrawRemoval(const SceneSwitchView& view, SceneCommand& command)
     return row.text(compared.other) != row.text(compared.page);
 }
 
-[[nodiscard]] std::optional<dmui::FieldFeedback> SceneNote(const SceneRow& row)
+[[nodiscard]] std::optional<RowNote> SceneNote(const SceneRow& row)
 {
     if (!Differs(row)) return std::nullopt;
     auto& compared = CurrentSettingsFrame().compared;
-    return dmui::FieldFeedback{
-        dmui::FieldFeedbackSeverity::kInfo, std::format("{} {}.", compared.name, row.text(compared.other))};
+    return InfoNote(std::format("{} {}.", compared.name, row.text(compared.other)));
 }
 
 // A row's own message comes before the note.
-void AddRowNote(dmui::SettingDescriptor& setting, const SceneRow& row)
+void AddRowNote(SettingRow& setting, const SceneRow& row)
 {
     setting.resolveFeedback = [own = std::move(setting.resolveFeedback), row] {
         auto feedback = own ? own() : std::nullopt;
@@ -312,7 +311,7 @@ void AddTableNotes(BuiltSettingsPage& built)
 {
     for (const auto& table : built.tables)
     {
-        const auto group = std::ranges::find(built.page.groups, table.group, &dmui::SettingGroup::id);
+        const auto group = std::ranges::find(built.page.groups, table.group, &SettingGroup::id);
         if (group == built.page.groups.end()) continue;
         std::vector<SceneRow> cells;
         for (const auto& cell : std::span{group->settings}.first(table.cells))

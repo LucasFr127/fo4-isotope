@@ -29,7 +29,7 @@ void TestLightSource()
     FO4HDR_CHECK((colors.RowIds("white-balance") ==
         Ids{"temperature", "tint", "auto-white-balance", "light-source", "light-temperature", "light-tint"}));
     const auto& source = colors.Row("light-source");
-    const auto& control = std::get<dmui::ChoiceSettingControl>(source.control);
+    const auto& control = std::get<ChoiceControl>(source.control);
     Ids lights;
     for (const auto& option : control.options) lights.push_back(option.label);
     FO4HDR_CHECK((lights == Ids{"Tungsten", "Fluorescent", "Sunlight", "Daylight", "Shade"}));
@@ -46,7 +46,7 @@ void TestLightSourceValues()
 {
     TestPage colors(BuildColorsPage);
     const auto& source = colors.Row("light-source");
-    const auto& lights = std::get<dmui::ChoiceSettingControl>(source.control).options;
+    const auto& lights = std::get<ChoiceControl>(source.control).options;
     constexpr std::array<std::pair<double, double>, 5> whites{
         {{2856.0, 0.0}, {4220.0, 4.0}, {5500.0, 0.0}, {6500.0, 0.0}, {7500.0, 0.0}}};
     for (std::size_t i = 0; i < whites.size(); ++i)
@@ -157,7 +157,7 @@ void TestColorSliders()
              Slider{"split-tone-midtones-strength", 0.0, 100.0},
              Slider{"split-tone-midtones-range", -2.0, 4.0}})
     {
-        const auto& range = std::get<dmui::DoubleSettingControl>(colors.Row(id).control).range;
+        const auto& range = std::get<SliderControl>(colors.Row(id).control).range;
         FO4HDR_CHECK(range && range->minimum == minimum && range->maximum == maximum);
     }
     auto& tints = colors.draft.splitTone.tints;
@@ -185,7 +185,7 @@ void TestBloomRows()
             Slider{"soft-glow", &HdrSettings::softGlowPercent, 0.0, 100.0},
             Slider{"soft-glow-size", &HdrSettings::softGlowSizePercent, 25.0, 400.0}})
     {
-        const auto& range = std::get<dmui::DoubleSettingControl>(effects.Row(id).control).range;
+        const auto& range = std::get<SliderControl>(effects.Row(id).control).range;
         FO4HDR_CHECK(range && range->minimum == minimum && range->maximum == maximum);
         for (const double value : {minimum, maximum})
         {

@@ -70,7 +70,7 @@ void TestLocalToneMappingPage()
         FO4HDR_CHECK(page.RowIds("master") == rows);
         for (const auto id : kSliders)
         {
-            const auto* slider = std::get_if<dmui::DoubleSettingControl>(&page.Row(id).control);
+            const auto* slider = std::get_if<SliderControl>(&page.Row(id).control);
             FO4HDR_CHECK(slider != nullptr && !slider->quantization.has_value());
             FO4HDR_CHECK(page.Row(id).description.contains("Peak Brightness") == (!sdr && id == kSliders[2]));
         }

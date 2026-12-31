@@ -166,7 +166,7 @@ void TestLookGroups()
     };
     FO4HDR_CHECK((rows(aces2) == Ids{"look-unavailable", "aces-look-intensity"}));
     const auto& only = toneMapping.Row("look-unavailable");
-    const auto& options = std::get<dmui::ChoiceSettingControl>(only.control).options;
+    const auto& options = std::get<ChoiceControl>(only.control).options;
     FO4HDR_CHECK(std::get<std::string>(only.binding.get()) == "contrast" && options.size() == 1U &&
         options.front().label == "Contrast" && !toneMapping.Enabled("look-unavailable"));
     FO4HDR_CHECK(rows(gt7).empty() && rows(native).empty());
@@ -183,7 +183,7 @@ void TestLookGroups()
     // subsections on the settings group's, which closes the page.
     const auto& groups = toneMapping.built.page.groups;
     const auto index = [&groups](std::string_view id) {
-        return static_cast<std::size_t>(std::ranges::find(groups, id, &dmui::SettingGroup::id) - groups.begin());
+        return static_cast<std::size_t>(std::ranges::find(groups, id, &SettingGroup::id) - groups.begin());
     };
     FO4HDR_CHECK(index("tone-mapper-look") == index("master") + 1);
     FO4HDR_CHECK(index("tone-mapper-settings") == index("master") + 2);
@@ -202,7 +202,7 @@ void TestMethodDescriptions()
     {
         TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         const auto& method = toneMapping.Row("method");
-        for (const auto& option : std::get<dmui::ChoiceSettingControl>(method.control).options)
+        for (const auto& option : std::get<ChoiceControl>(method.control).options)
         {
             method.binding.set(option.value);
             const auto description = method.resolveDescription();
@@ -232,9 +232,9 @@ void TestHostedWhiteRows()
 // spektrafilm's five sections, in page order.
 const Ids kSpektrafilmGroups{"film", "couplers", "print", "print-chemistry", "scanner"};
 
-[[nodiscard]] std::size_t OptionCount(const dmui::SettingDescriptor& row)
+[[nodiscard]] std::size_t OptionCount(const SettingRow& row)
 {
-    return std::get<dmui::ChoiceSettingControl>(row.control).options.size();
+    return std::get<ChoiceControl>(row.control).options.size();
 }
 
 // spektrafilm's settings group holds, in HDR only, Auto HDR Headroom, off by
@@ -251,7 +251,7 @@ void CheckSpektrafilmSettingsGroup(TestPage& toneMapping, bool sdr)
     }
     FO4HDR_CHECK((rows == Ids{"spektrafilm-hdr-headroom-auto", "spektrafilm-hdr-headroom"}));
     const auto& headroom =
-        std::get<dmui::DoubleSettingControl>(toneMapping.Row("spektrafilm-hdr-headroom").control);
+        std::get<SliderControl>(toneMapping.Row("spektrafilm-hdr-headroom").control);
     FO4HDR_CHECK(headroom.quantization.has_value() && headroom.quantization->interval == 0.1);
     auto& film = toneMapping.draft.toneMapperParameters.spektrafilm;
     const auto shown = [&toneMapping] {
@@ -307,7 +307,7 @@ void CheckSpektrafilmSlidersFree(TestPage& toneMapping)
 {
     for (const auto& group : kSpektrafilmGroups)
         for (const auto& row : toneMapping.Group(group).settings)
-            if (const auto* slider = std::get_if<dmui::DoubleSettingControl>(&row.control))
+            if (const auto* slider = std::get_if<SliderControl>(&row.control))
                 FO4HDR_CHECK(!slider->quantization.has_value());
 }
 
@@ -351,11 +351,11 @@ void TestSpektrafilmRows()
     {
         TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         const auto& rows = toneMapping.Group("master").settings;
-        const auto method = std::ranges::find(rows, "method", &dmui::SettingDescriptor::id);
+        const auto method = std::ranges::find(rows, "method", &SettingRow::id);
         FO4HDR_CHECK(method != rows.end());
         if (method == rows.end()) continue;
-        const auto& options = std::get<dmui::ChoiceSettingControl>(method->control).options;
-        FO4HDR_CHECK(std::ranges::find(options, "spektrafilm", &dmui::ChoiceSettingOption::value) !=
+        const auto& options = std::get<ChoiceControl>(method->control).options;
+        FO4HDR_CHECK(std::ranges::find(options, "spektrafilm", &ChoiceOption::value) !=
             options.end());
         for (const auto& group : kSpektrafilmGroups) FO4HDR_CHECK(toneMapping.RowIds(group).empty());
         toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
@@ -467,11 +467,11 @@ void TestOpenDrtRows()
     {
         TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         const auto& rows = toneMapping.Group("master").settings;
-        const auto method = std::ranges::find(rows, "method", &dmui::SettingDescriptor::id);
+        const auto method = std::ranges::find(rows, "method", &SettingRow::id);
         FO4HDR_CHECK(method != rows.end());
         if (method == rows.end()) continue;
-        const auto& options = std::get<dmui::ChoiceSettingControl>(method->control).options;
-        FO4HDR_CHECK(std::ranges::find(options, "opendrt", &dmui::ChoiceSettingOption::value) != options.end());
+        const auto& options = std::get<ChoiceControl>(method->control).options;
+        FO4HDR_CHECK(std::ranges::find(options, "opendrt", &ChoiceOption::value) != options.end());
         FO4HDR_CHECK(std::ranges::none_of(toneMapping.RowIds("tone-mapper-settings"),
             [](const std::string& id) { return id.starts_with("opendrt"); }));
         toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::openDrt;
@@ -509,17 +509,17 @@ void TestSigmoidRows()
     for (const bool sdr : {false, true})
     {
         TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
-        const auto& options = std::get<dmui::ChoiceSettingControl>(toneMapping.Row("method").control).options;
-        FO4HDR_CHECK(std::ranges::find(options, "sigmoid", &dmui::ChoiceSettingOption::value) != options.end());
+        const auto& options = std::get<ChoiceControl>(toneMapping.Row("method").control).options;
+        FO4HDR_CHECK(std::ranges::find(options, "sigmoid", &ChoiceOption::value) != options.end());
         FO4HDR_CHECK(std::ranges::none_of(toneMapping.RowIds("tone-mapper-settings"),
             [](const std::string& id) { return id.starts_with("sigmoid"); }));
         toneMapping.draft.productionAlgorithm = sigmoid;
-        FO4HDR_CHECK(std::get<dmui::ChoiceSettingControl>(toneMapping.Row("sigmoid-look").control)
+        FO4HDR_CHECK(std::get<ChoiceControl>(toneMapping.Row("sigmoid-look").control)
                 .options.size() == kSigmoidLookCount);
         FO4HDR_CHECK(toneMapping.RowIds("tone-mapper-settings") == rows("sigmoid-"));
         for (const auto& id : rows("sigmoid-"))
         {
-            const auto* slider = std::get_if<dmui::DoubleSettingControl>(&toneMapping.Row(id).control);
+            const auto* slider = std::get_if<SliderControl>(&toneMapping.Row(id).control);
             FO4HDR_CHECK(toneMapping.Enabled(id) && (slider == nullptr || !slider->quantization.has_value()));
         }
         auto& parameters = toneMapping.draft.toneMapperParameters;
@@ -593,7 +593,7 @@ void CheckFlimSettingsGroup(TestPage& toneMapping, bool sdr)
     FO4HDR_CHECK(std::abs(shown() - std::log2(1000.0 / 203.0)) < 1e-12);
     toneMapping.draft.toneMapperParameters.flim.hdrHeadroomAuto = false;
     FO4HDR_CHECK(toneMapping.Enabled("flim-hdr-headroom") && shown() == 2.0);
-    const auto& slider = std::get<dmui::DoubleSettingControl>(toneMapping.Row("flim-hdr-headroom").control);
+    const auto& slider = std::get<SliderControl>(toneMapping.Row("flim-hdr-headroom").control);
     FO4HDR_CHECK(slider.quantization.has_value() && slider.quantization->interval == 0.1);
 }
 
@@ -606,8 +606,8 @@ void TestFlimRows()
     for (const bool sdr : {false, true})
     {
         TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
-        const auto& options = std::get<dmui::ChoiceSettingControl>(toneMapping.Row("method").control).options;
-        FO4HDR_CHECK(std::ranges::find(options, "flim", &dmui::ChoiceSettingOption::value) != options.end());
+        const auto& options = std::get<ChoiceControl>(toneMapping.Row("method").control).options;
+        FO4HDR_CHECK(std::ranges::find(options, "flim", &ChoiceOption::value) != options.end());
         for (const auto& section : kFlimSections) FO4HDR_CHECK(toneMapping.RowIds(section.group).empty());
         toneMapping.draft.productionAlgorithm = flim;
         FO4HDR_CHECK(OptionCount(toneMapping.Row("flim-look")) == kFlimLookCount);
@@ -618,7 +618,7 @@ void TestFlimRows()
             FO4HDR_CHECK(toneMapping.Group(section.group).expanded == section.expanded);
             for (const auto& id : PrefixedIds("flim-", section.suffixes))
                 FO4HDR_CHECK(toneMapping.Enabled(id) &&
-                    !std::get<dmui::DoubleSettingControl>(toneMapping.Row(id).control).quantization.has_value());
+                    !std::get<SliderControl>(toneMapping.Row(id).control).quantization.has_value());
         }
         toneMapping.draft.toneMapperParameters.flimLook = FlimLook::silver;
         FO4HDR_CHECK(toneMapping.RowIds("flim-print") == PrefixedIds("flim-silver-", kFlimSections[3].suffixes));
@@ -740,7 +740,7 @@ void TestWeatherResponseDependents()
     Ids response;
     for (const auto* group : {"luminance", "color", "advanced-luminance", "advanced-color"})
         for (const auto& row : weather.Group(group).settings)
-            if (std::holds_alternative<dmui::DoubleSettingControl>(row.control))
+            if (std::holds_alternative<SliderControl>(row.control))
                 response.push_back(row.id);
     FO4HDR_CHECK(response.size() == 18);
     // The note on the formula does not count.
@@ -1113,7 +1113,7 @@ void TestGradeShareRow()
         if (sdr) master.emplace_back("sdr-weather-response-spektrafilm");
         FO4HDR_CHECK(toneMapping.RowIds("master") == master);
         const auto& slider =
-            std::get<dmui::DoubleSettingControl>(toneMapping.Row("spektrafilm-grade-share").control);
+            std::get<SliderControl>(toneMapping.Row("spektrafilm-grade-share").control);
         FO4HDR_CHECK(slider.range && slider.range->minimum == 0.0 && slider.range->maximum == 100.0);
         FO4HDR_CHECK(!slider.quantization.has_value());
         draft.weatherGradeResponse.enabled = false;

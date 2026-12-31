@@ -73,7 +73,7 @@ void TestLightingPage()
         FO4HDR_CHECK((page.RowIds("character-light") == Ids{"rim-light", "fill-light", "fade-in-the-dark"}));
         for (const auto& row : kLightingRows)
         {
-            const auto* slider = std::get_if<dmui::DoubleSettingControl>(&page.Row(row.id).control);
+            const auto* slider = std::get_if<SliderControl>(&page.Row(row.id).control);
             FO4HDR_CHECK(slider != nullptr && !slider->quantization.has_value() && page.Enabled(row.id));
             FO4HDR_CHECK(slider != nullptr && slider->range.has_value() && slider->range->maximum == row.maximum);
             page.Row(row.id).binding.set(50.0);
