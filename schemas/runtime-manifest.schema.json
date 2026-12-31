@@ -546,7 +546,7 @@
               "const": "https://github.com/Dear-Modding-FO4/commonlibf4.git"
             },
             "commit": {
-              "const": "731ed396a38e49b174dba7fb809102f8006e271a"
+              "const": "b47cb5d7e0a522bd4da1528c92240a250c3c5f3c"
             },
             "path": { "const": "include/RE/IDs.h" }
           },
@@ -693,7 +693,7 @@
                       "const": "https://github.com/Dear-Modding-FO4/commonlibf4.git"
                     },
                     "commit": {
-                      "const": "731ed396a38e49b174dba7fb809102f8006e271a"
+                      "const": "b47cb5d7e0a522bd4da1528c92240a250c3c5f3c"
                     },
                     "paths": {
                       "const": [

@@ -60,6 +60,8 @@ struct SettingsMenuHealth
 [[nodiscard]] StatusMessage HostedHdrStatus(const SettingsMenuView& view) noexcept;
 // The note on the saved hosted-presentation request, or null when it needs none.
 [[nodiscard]] const char* HostedPresentationStatus(bool hosted, const SettingsMenuView& view) noexcept;
+// Whether SDR is shown because Hosted Presentation leaves the output to its host.
+[[nodiscard]] bool HostSetsOutput(const SettingsMenuView& view) noexcept;
 // The Enable HDR row's feedback: the restart the saved request needs, else why SDR is
 // shown unless Hosted Presentation explains it. Its text is null when there is none.
 [[nodiscard]] StatusMessage HdrSwitchStatus(bool hdrEnabled, const SettingsMenuView& view) noexcept;

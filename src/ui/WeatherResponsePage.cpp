@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "SettingsPages.hpp"
 
 #include "SettingsStatus.hpp"
@@ -10,13 +9,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <format>
 #include <optional>
 #include <string_view>
 
 namespace fo4hdr {
 namespace {
-
-namespace ui = dmui::ui;
 
 [[nodiscard]] HdrSettings& Draft() noexcept { return *CurrentSettingsFrame().draft; }
 [[nodiscard]] const WeatherLutResponseView& Response() noexcept
@@ -66,6 +64,15 @@ constexpr std::array<const char*, 4> kCoefficientLabels{
 constexpr SliderRange kCoefficientRange{
     -kMaximumWeatherGradeCoefficient, kMaximumWeatherGradeCoefficient, "%+.3f"};
 
+// One of the formula's numbers. They reach so far both ways that a slider would step over most useful changes.
+SettingRow& AddFormulaRow(SettingsPageBuilder& page, const FieldText& text, SettingField<double> field)
+{
+    auto& row = page.Number(text, kCoefficientRange, std::move(field));
+    std::get<SliderControl>(row.control).dragSpeed = 0.1F;
+    row.isEnabled = ResponseActive;
+    return row;
+}
+
 [[nodiscard]] SettingField<double> ChannelValue(ChannelField channel, double WeatherGradeChannel::* value)
 {
     return [channel, value](HdrSettings& settings) -> double& { return channel(settings).*value; };
@@ -109,7 +116,7 @@ void AddAdvancedChannel(SettingsPageBuilder& page, const ChannelText& text, bool
 {
     page.Group(text.advancedGroup, text.advancedLabel, "wrench", false);
     if (explain)
-        page.Note("formula", "Retention = Baseline + Response Amount x (formula - 100), "
+        page.Note("Retention = Baseline + Response Amount x (formula - 100), "
             "kept between Minimum and Maximum Retention. The formula is Intercept plus each "
             "weather input times its weight.");
     auto& maximum = page.Number({text.maximum, "Maximum Retention",
@@ -117,29 +124,18 @@ void AddAdvancedChannel(SettingsPageBuilder& page, const ChannelText& text, bool
         ChannelValue(text.channel, &WeatherGradeChannel::maximum));
     Bound(maximum, text.channel, false);
     maximum.isEnabled = ResponseActive;
-    page.Number({text.intercept, "Intercept",
-        "The formula value before the weather inputs are added."}, kCoefficientRange,
-        ChannelValue(text.channel, &WeatherGradeChannel::intercept))
-        .isEnabled = ResponseActive;
+    AddFormulaRow(page, {text.intercept, "Intercept", "The formula value before the weather inputs are added."},
+        ChannelValue(text.channel, &WeatherGradeChannel::intercept));
     for (std::size_t index = 0; index < kCoefficientLabels.size(); ++index)
-        page.Number({text.coefficients[index], kCoefficientLabels[index],
+        AddFormulaRow(page, {text.coefficients[index], kCoefficientLabels[index],
             "Weight of this averaged weather input. Negative values lower the retention as the "
             "input rises."},
-            kCoefficientRange, [channel = text.channel, index](HdrSettings& settings) -> double& {
+            [channel = text.channel, index](HdrSettings& settings) -> double& {
                 return channel(settings).coefficients[index];
-            }).isEnabled = ResponseActive;
+            });
 }
 
-// The host's muted tone, rather than the disabled-widget style, marks secondary text.
-void DrawMuted(std::string_view text) noexcept
-{
-    (void)dmui::DrawStyledText(*CurrentSettingsFrame().client, text, {.tone = dmui::TextTone::kMuted});
-}
-
-void DrawUnformatted(std::string_view text) noexcept
-{
-    ui::TextUnformatted(text.data(), text.data() + text.size());
-}
+[[nodiscard]] TextLine Muted(std::string text) { return {std::move(text), TextTone::muted}; }
 
 template <std::size_t Size>
 [[nodiscard]] std::string_view BoundedText(const std::array<char, Size>& text) noexcept
@@ -149,21 +145,14 @@ template <std::size_t Size>
     return {text.data(), static_cast<std::size_t>(end - text.begin())};
 }
 
-void DrawContributorIdentity(const ImageSpaceIdentity& identity, std::uint32_t contexts) noexcept
+[[nodiscard]] TextTable::Cell ContributorIdentity(const ImageSpaceIdentity& identity, std::uint32_t contexts)
 {
     const auto key = BoundedText(identity.key);
     const auto editorId = BoundedText(identity.editorId);
     const auto name = editorId.empty() ? key : editorId;
-    if (name.empty())
-    {
-        DrawMuted("ImageSpace unavailable");
-        return;
-    }
-    DrawUnformatted(name);
-    std::array<char, 64> detail{};
-    std::snprintf(detail.data(), detail.size(), "%08X, %u weather slot%s", identity.formId, contexts,
-        contexts == 1U ? "" : "s");
-    DrawMuted(detail.data());
+    if (name.empty()) return {Muted("ImageSpace unavailable")};
+    return {{std::string{name}},
+        Muted(std::format("{:08X}, {} weather slot{}", identity.formId, contexts, contexts == 1U ? "" : "s"))};
 }
 
 [[nodiscard]] bool IsValidNativeWeight(float weight) noexcept
@@ -171,69 +160,52 @@ void DrawContributorIdentity(const ImageSpaceIdentity& identity, std::uint32_t c
     return std::isfinite(weight) && weight >= 0.0F && weight <= 1.0F;
 }
 
-void DrawContributorResponse(const WeatherLutResponseView& view, std::size_t index) noexcept
+[[nodiscard]] TextTable::Cell ContributorResponse(const WeatherLutResponseView& view, std::size_t index)
 {
-    const auto* reason = view.fallbackReasons[index];
-    if (view.gradingBypassed)
-        DrawMuted("Bypassed");
+    TextTable::Cell lines;
+    if (view.gradingBypassed) lines = {Muted("Bypassed")};
     else
     {
         const auto& response = view.resolved[index];
         if (std::isfinite(response.luminancePercent) && std::isfinite(response.colorPercent))
-            ui::Text("L %.1f%% / C %.1f%%", response.luminancePercent, response.colorPercent);
-        else
-            DrawMuted("Response unavailable");
-        if ((view.automaticSlots & (1U << index)) != 0)
-        {
-            DrawMuted("Automatic");
-            return;
-        }
-        DrawMuted("Fallback Grade");
+            lines = {{std::format("L {:.1f}% / C {:.1f}%", response.luminancePercent, response.colorPercent)}};
+        else lines = {Muted("Response unavailable")};
+        const bool automatic = (view.automaticSlots & (1U << index)) != 0;
+        lines.push_back(Muted(automatic ? "Automatic" : "Fallback Grade"));
+        if (automatic) return lines;
     }
-    if (reason != nullptr && reason[0] != '\0') DrawUnformatted(reason);
+    const auto* const reason = view.fallbackReasons[index];
+    if (reason != nullptr && reason[0] != '\0') lines.push_back({reason});
+    return lines;
 }
 
-void DrawContributors() noexcept
+// The draw skips the LUT identity checks that fill the table while the response is off.
+[[nodiscard]] std::string NoContributors()
 {
-    // The draw skips the LUT identity checks that fill this table while the response is off.
-    if (!ResponseActive())
-    {
-        DrawMuted("Contributors are not checked while Weather Response is off.");
-        return;
-    }
+    return ResponseActive() ? "" : "Contributors are not checked while Weather Response is off.";
+}
+
+[[nodiscard]] std::vector<std::vector<TextTable::Cell>> Contributors()
+{
     const auto& view = Response();
-    constexpr auto flags = ui::TableFlags::kRowBg | ui::TableFlags::kBordersInnerH |
-        ui::TableFlags::kSizingStretchProp;
-    if (!ui::BeginTable("weather-contributors", 3, flags)) return;
-    ui::TableSetupColumn("ImageSpace");
-    ui::TableSetupColumn("Weight");
-    ui::TableSetupColumn("Response");
-    ui::TableHeadersRow();
+    std::vector<std::vector<TextTable::Cell>> lines;
     for (std::size_t index = 0; index < view.currentLuts.size(); ++index)
     {
-        ui::PushID(static_cast<std::int32_t>(index));
-        ui::TableNextRow();
-        (void)ui::TableNextColumn();
-        DrawContributorIdentity(view.currentImageSpaces[index], view.referencingContexts[index]);
-        (void)ui::TableNextColumn();
         const auto weight = view.currentLuts[index].weight;
-        if (IsValidNativeWeight(weight))
-            ui::Text("%.1f%%", static_cast<double>(weight) * 100.0);
-        else
-            DrawMuted("Invalid");
-        (void)ui::TableNextColumn();
-        DrawContributorResponse(view, index);
-        ui::PopID();
+        lines.push_back({ContributorIdentity(view.currentImageSpaces[index], view.referencingContexts[index]),
+            {IsValidNativeWeight(weight) ? TextLine{std::format("{:.1f}%", static_cast<double>(weight) * 100.0)} :
+                                           Muted("Invalid")},
+            ContributorResponse(view, index)});
     }
-    ui::EndTable();
+    return lines;
 }
 
 // The scene state takes its explanation's tone; Active alone is a success.
-[[nodiscard]] dmui::TextTone SceneTone(StatusSeverity severity, bool success) noexcept
+[[nodiscard]] TextTone SceneTone(StatusSeverity severity, bool success) noexcept
 {
-    if (severity == StatusSeverity::error) return dmui::TextTone::kError;
-    if (severity == StatusSeverity::warning) return dmui::TextTone::kWarning;
-    return success ? dmui::TextTone::kSuccess : dmui::TextTone::kInherit;
+    if (severity == StatusSeverity::error) return TextTone::error;
+    if (severity == StatusSeverity::warning) return TextTone::warning;
+    return success ? TextTone::success : TextTone::normal;
 }
 
 // While an SDR operator holds the response on, the switch shows on and cannot change.
@@ -246,9 +218,11 @@ void AddEnabled(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> bool& { return settings.weatherGradeResponse.enabled; });
     enabled.binding.get = [] { return SettingValue{ResponseActive()}; };
     enabled.isEnabled = [] { return !OperatorForcesWeatherResponse(Draft()); };
-    enabled.resolveFeedback = []() -> std::optional<RowNote> {
+    enabled.noteNow = []() -> std::optional<RowNote> {
         if (!OperatorForcesWeatherResponse(Draft())) return std::nullopt;
-        return InfoNote("Kept on by Weather Response (Recommended) on the Global Tone Mapping page.");
+        return InfoNote("Kept on by Weather Response (Recommended) on the Global Tone Mapping page.",
+            SettingLink{"global-tone-mapping", SdrWeatherResponseRow(Draft().productionAlgorithm),
+                "Weather Response (Recommended)"});
     };
 }
 
@@ -263,11 +237,10 @@ void AddCurrentScene(SettingsPageBuilder& page)
             // No success tone while the page says the settings have no effect.
             const auto success = state.detail.text == nullptr &&
                 ColorSettingsStatus(*CurrentSettingsFrame().view).text == nullptr;
-            (void)dmui::DrawStyledText(*CurrentSettingsFrame().client, state.value,
-                {.tone = SceneTone(state.detail.severity, success)});
+            return TextLine{state.value, SceneTone(state.detail.severity, success)};
         });
     scene.isVisible = [] { return ResponseActive() || Response().gradingBypassed; };
-    scene.resolveFeedback = []() -> std::optional<RowNote> {
+    scene.noteNow = []() -> std::optional<RowNote> {
         const auto detail = WeatherResponseStatus(Response()).detail;
         if (detail.text == nullptr) return std::nullopt;
         return NoteOf(detail);
@@ -287,13 +260,8 @@ void BuildWeatherResponsePage(SettingsPageBuilder& page)
     AddAdvancedChannel(page, kLuminance, true);
     AddAdvancedChannel(page, kColor, false);
     page.Group("contributors", "Current Contributors", "list", false);
-    page.Value({"contributors-table", ""}, DrawContributors).presentation = {
-        dmui::RowPresentation::LabelMode::kHidden, dmui::RowPresentation::Layout::kFullSpan};
-    // Rows disabled while the response is off, and the switch an SDR operator holds
-    // on, skip the host's Reset all, so reset them here.
-    page.AlsoOnReset([defaults = page.Defaults().weatherGradeResponse] {
-        Draft().weatherGradeResponse = defaults;
-    });
+    page.Table(TextTable{.columns = {"ImageSpace", "Weight", "Response"}, .lines = Contributors,
+        .instead = NoContributors});
 }
 
 }  // namespace fo4hdr

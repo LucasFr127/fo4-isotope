@@ -2,25 +2,35 @@
 // Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
 #include "FO4Isotope/ui/SettingsMenu.hpp"
 
-#include "PageSearch.hpp"
+#include "DeclaredSettings.hpp"
+#include "PageDrawing.hpp"
 #include "SceneSwitch.hpp"
+#include "SettingsList.hpp"
 #include "SettingsPages.hpp"
 #include "SettingsStatus.hpp"
 #include "FO4Isotope/config/SettingsPersistence.hpp"
 
+#include <DearModdingUI/Client.h>
+
 #include <algorithm>
 #include <array>
-#include <cstdio>
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+#include <format>
 #include <functional>
 #include <optional>
-#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
-#include <variant>
 #include <vector>
 
 namespace fo4hdr {
 namespace {
+
+namespace ui = dmui::ui;
+
+struct MenuPage;
 
 // The renderer reads and commits the draft on the thread that presents; DMUI
 // draws pages and runs frame observers on that thread too.
@@ -30,21 +40,27 @@ struct SettingsMenuState
     HdrSettingsProfiles draft{};
     bool sdrProfile{};
     HdrInterfaceSettings interfaceDraft{};
-    // Each page's Revert restores the values from when the menu opened.
+    // Each page's Revert restores the values from when the visit began.
     HdrSettingsProfiles session{};
     HdrInterfaceSettings sessionInterfaceSettings{};
     // The scene the color pages edit. A page built for another one is built again.
     SceneSelection scene{};
     std::uint32_t sceneTurn{};
-    std::vector<DMUI_PageHandle> colorPages;
     bool commitRequested{};
     bool developerMode{};
+    // The menu shows one of these pages.
     bool menuActive{};
+    // From opening the menu on one of them, or the window over the game, until neither is open. A look at another mod's
+    // page does not end it, nor does going from one to the other. Revert's values and the scene last as long.
+    bool visiting{};
+    const char* opened{"the menu"};
+    MenuPage* lastPage{};
     bool overlayDemanded{};
-    // The panel with the slider that is held.
-    std::string heldPanel;
-    // What the header's search box and Modified only ask for, on every page alike until the menu closes.
-    dmui::SettingFilter filter;
+    // The settings that the menu knows, and whether their help is declared for the window over the game.
+    SettingsList declared;
+    bool declaredForWindow{};
+    // They were read since the profile changed, so the menu's search is right before it opens.
+    bool listed{};
     // What the host's status line and Health page last received.
     SettingsMenuHealth health{};
     SettingsAutosave autosave;
@@ -52,101 +68,126 @@ struct SettingsMenuState
 
 SettingsMenuState g_state;
 SettingsMenuRenderer g_renderer{};
-std::optional<DMUI_PageHandle> g_exposureOverlay;
+dmui::Page g_exposureOverlay;
+// The host says it once on its own thread, and the game's thread asks for it.
+std::atomic<DMUI_UnavailableReason> g_unavailable{DMUI_UNAVAILABLE_NONE};
 
-// One of the menu's pages. It is built for the profile the renderer draws and, with the switch over it, for a scene,
+// One of the menu's pages. It is built for the profile the renderer draws and, with the bar over it, for a scene,
 // whose Resets return to what that scene follows.
 struct MenuPage
 {
-    dmui::PageDescriptor descriptor;
+    dmui::PageInfo info;
     void (*build)(SettingsPageBuilder&);
-    // The page has scenes: their checkbox in the header and, while it is on, the switch between them.
+    // The page has scenes: their checkbox in the header and, while it is on, the bar with them.
     bool scenes{};
-    // It has settings, and with them the header and its search.
-    bool searched{true};
-    DMUI_PageHandle handle{DMUI_INVALID_PAGE_HANDLE};
-    BuiltSettingsPage built{};
+    dmui::Page handle{};
+    SettingsPage built{};
     std::optional<std::pair<bool, std::uint32_t>> builtFor{};
+    // PageView's two.
+    std::uint32_t builds{};
+    std::uint32_t turn{};
     // Night greys some of its rows.
     bool holdsRows{};
 };
 
 // Five sidebar categories, and Diagnostics in developer mode; within each, pages sort by key.
 const std::array kCategories{
-    dmui::CategoryDescriptor{"display", "Display", 0, "monitor"},
-    dmui::CategoryDescriptor{"tone-mapping", "Tone Mapping", 50, "vector-two"},
-    dmui::CategoryDescriptor{"color-management", "Color Management", 100, "palette"},
-    dmui::CategoryDescriptor{"world", "World", 150, "globe-hemisphere-west"},
-    dmui::CategoryDescriptor{"game-grading", "Game Grading", 200, "frame-corners"}};
+    dmui::CategoryInfo{"display", "Display", "monitor", 0},
+    dmui::CategoryInfo{"tone-mapping", "Tone Mapping", "vector-two", 50},
+    dmui::CategoryInfo{"color-management", "Color Management", "palette", 100},
+    dmui::CategoryInfo{"world", "World", "globe-hemisphere-west", 150},
+    dmui::CategoryInfo{"game-grading", "Game Grading", "frame-corners", 200}};
 std::array g_pages{
-    MenuPage{{.id = "output", .displayName = "Output", .categoryId = "display",
+    MenuPage{{.id = "output", .name = "Output", .category = "display",
                   .summary = "HDR output, peak brightness, and the brightness of menus, the HUD, videos and the "
                              "Pip-Boy.",
-                  .sortKey = 0, .iconName = "sun"},
+                  .icon = "sun", .sortKey = 0},
         &BuildOutputPage},
-    MenuPage{{.id = "precision", .displayName = "Precision", .categoryId = "display",
+    MenuPage{{.id = "precision", .name = "Precision", .category = "display",
                   .summary = "Bit depth of the image and dithering to hide its steps.",
-                  .sortKey = 50, .iconName = "gauge"},
+                  .icon = "gauge", .sortKey = 50},
         &BuildPrecisionPage},
-    MenuPage{{.id = "compatibility", .displayName = "Compatibility", .categoryId = "display",
-                  .summary = "Upscaling and Frame Generation from Community Shaders beside Isotope.", .sortKey = 100,
-                  .iconName = "plugs-connected"},
+    MenuPage{{.id = "compatibility", .name = "Compatibility", .category = "display",
+                  .summary = "Upscaling and Frame Generation from Community Shaders beside Isotope.",
+                  .icon = "plugs-connected", .sortKey = 100},
         &BuildCompatibilityPage},
-    MenuPage{{.id = "global-tone-mapping", .displayName = "Global Tone Mapping",
-                  .categoryId = "tone-mapping", .summary = "Tone mapper and its settings.",
-                  .sortKey = 0, .iconName = "chart-line"},
+    MenuPage{{.id = "global-tone-mapping", .name = "Global Tone Mapping",
+                  .category = "tone-mapping", .summary = "Tone mapper and its settings.",
+                  .icon = "chart-line", .sortKey = 0},
         &BuildGlobalToneMappingPage},
-    MenuPage{{.id = "color-processing", .displayName = "Color Processing",
-                  .categoryId = "tone-mapping", .summary = "Color handling around the tone mapper.",
-                  .sortKey = 50, .iconName = "drop-half"},
+    MenuPage{{.id = "color-processing", .name = "Color Processing",
+                  .category = "tone-mapping", .summary = "Color handling around the tone mapper.",
+                  .icon = "drop-half", .sortKey = 50},
         &BuildColorProcessingPage},
-    MenuPage{{.id = "local-tone-mapping", .displayName = "Local Tone Mapping",
-                  .categoryId = "tone-mapping",
-                  .summary = "Dynamic range compression per area of the scene.", .sortKey = 100,
-                  .iconName = "circle-half-tilt"},
+    MenuPage{{.id = "local-tone-mapping", .name = "Local Tone Mapping",
+                  .category = "tone-mapping",
+                  .summary = "Dynamic range compression per area of the scene.",
+                  .icon = "circle-half-tilt", .sortKey = 100},
         &BuildLocalToneMappingPage},
-    MenuPage{{.id = "luminance", .displayName = "Luminance", .categoryId = "color-management",
+    MenuPage{{.id = "luminance", .name = "Luminance", .category = "color-management",
                   .summary = "Brightness (Exposure), contrast, highlights, shadows and blacks.",
-                  .sortKey = 100,
-                  .iconName = "circle-half"},
+                  .icon = "circle-half", .sortKey = 100},
         &BuildLuminancePage, true},
-    MenuPage{{.id = "colors", .displayName = "Colors", .categoryId = "color-management",
+    MenuPage{{.id = "colors", .name = "Colors", .category = "color-management",
                   .summary = "White balance (warmer or cooler), saturation, split tone, density and color balance.",
-                  .sortKey = 200,
-                  .iconName = "palette"},
+                  .icon = "palette", .sortKey = 200},
         &BuildColorsPage, true},
-    MenuPage{{.id = "per-hue", .displayName = "Per Hue", .categoryId = "color-management",
-                  .summary = "Hue, saturation and brightness per color.", .sortKey = 300,
-                  .iconName = "swatches"},
+    MenuPage{{.id = "per-hue", .name = "Per Hue", .category = "color-management",
+                  .summary = "Hue, saturation and brightness per color.",
+                  .icon = "swatches", .sortKey = 300},
         &BuildPerHuePage, true},
-    MenuPage{{.id = "effects", .displayName = "Effects", .categoryId = "color-management",
-                  .summary = "Auto exposure, bloom, soft glow, distance blur, film grain and halation.", .sortKey = 400,
-                  .iconName = "sparkle"},
+    MenuPage{{.id = "effects", .name = "Effects", .category = "color-management",
+                  .summary = "Auto exposure, bloom, soft glow, distance blur, film grain and halation.",
+                  .icon = "sparkle", .sortKey = 400},
         &BuildEffectsPage, true},
-    MenuPage{{.id = "lighting", .displayName = "Lighting", .categoryId = "world",
+    MenuPage{{.id = "lighting", .name = "Lighting", .category = "world",
                   .summary = "Lamps, neon, light contrast, highlights, rim light and fill light.",
-                  .sortKey = 0, .iconName = "lamp"},
+                  .icon = "lamp", .sortKey = 0},
         &BuildLightingPage, true},
-    MenuPage{{.id = "fog", .displayName = "Fog", .categoryId = "world",
-                  .summary = "Amount and color of the fog, ground fog, mist and god rays.", .sortKey = 50,
-                  .iconName = "cloud-fog"},
+    MenuPage{{.id = "fog", .name = "Fog", .category = "world",
+                  .summary = "Amount and color of the fog, ground fog, mist and god rays.",
+                  .icon = "cloud-fog", .sortKey = 50},
         &BuildFogPage, true},
-    MenuPage{{.id = "sky", .displayName = "Sky & Water", .categoryId = "world",
-                  .summary = "Brightness and color of the sky and the water.", .sortKey = 100, .iconName = "cloud"},
+    MenuPage{{.id = "sky", .name = "Sky & Water", .category = "world",
+                  .summary = "Brightness and color of the sky and the water.",
+                  .icon = "cloud", .sortKey = 100},
         &BuildSkyPage, true},
-    MenuPage{{.id = "grade", .displayName = "Grade", .categoryId = "game-grading",
-                  .summary = "Strength of the game's color grading (LUTs) and the Fallback Grade.", .sortKey = 0,
-                  .iconName = "film-reel"},
+    MenuPage{{.id = "grade", .name = "Grade", .category = "game-grading",
+                  .summary = "Strength of the game's color grading (LUTs) and the Fallback Grade.",
+                  .icon = "film-reel", .sortKey = 0},
         &BuildGradePage},
-    MenuPage{{.id = "weather-response", .displayName = "Weather Response",
-                  .categoryId = "game-grading", .summary = "Color grading response per weather.",
-                  .sortKey = 100, .iconName = "cloud-sun"},
+    MenuPage{{.id = "weather-response", .name = "Weather Response",
+                  .category = "game-grading", .summary = "Color grading response per weather.",
+                  .icon = "cloud-sun", .sortKey = 100},
         &BuildWeatherResponsePage}};
+MenuPage g_rendererPage{{.id = "renderer", .name = "Renderer", .category = "diagnostics",
+                            .summary = "Renderer state and temporary developer tools.", .icon = "cpu"},
+    &BuildRendererPage};
+
+[[nodiscard]] MenuPage& PageNamed(std::string_view id) noexcept
+{
+    const auto found = std::ranges::find(g_pages, id, [](const MenuPage& page) { return std::string_view{page.info.id.c_str()}; });
+    return found == g_pages.end() ? g_pages.front() : *found;
+}
+
+// A small window in which a page stays open while the game goes on, since version 0.3.1 of the menu.
+struct GameWindow
+{
+    dmui::Page overlay;
+    dmui::Action action;
+    MenuPage* page{};
+    bool open{};
+    // The menu is opening on its page.
+    bool returning{};
+    bool offered{true};
+};
+GameWindow g_window;
 
 // Callbacks cannot be unregistered, so the client lives for the process.
 dmui::Client& Client() noexcept
 {
-    static dmui::Client client{"fo4isotope", "Isotope", {1, 5}, "atom"};
+    static dmui::Client client{{.id = "fo4isotope", .name = "Isotope", .version = {1, 5}, .icon = "atom",
+        .onUnavailable = [](DMUI_UnavailableReason reason) { g_unavailable = reason; }}};
     return client;
 }
 
@@ -166,6 +207,31 @@ void EditScene(const SceneSelection& scene) noexcept
     if (scene == g_state.scene) return;
     g_state.scene = scene;
     ++g_state.sceneTurn;
+}
+
+void BeginVisit(const char* opened)
+{
+    if (std::exchange(g_state.visiting, true)) return;
+    g_state.opened = opened;
+    g_state.session = g_state.draft;
+    g_state.sessionInterfaceSettings = g_state.interfaceDraft;
+}
+
+// The menu draws its page once more after it is closed, and until then the page is active.
+[[nodiscard]] bool MenuShown() noexcept { return g_state.menuActive || Client().State().menuVisible != 0U; }
+
+void EndVisitOnceClosed()
+{
+    if (g_window.open || MenuShown()) return;
+    g_state.visiting = false;
+    EditScene({});
+}
+
+void EnterPage(MenuPage& page)
+{
+    ++page.turn;
+    if (!page.scenes) EditScene({});
+    if (&page != &g_rendererPage) g_state.lastPage = &page;
 }
 
 [[nodiscard]] const char* SaveProblemText() noexcept
@@ -202,295 +268,20 @@ void EditScene(const SceneSelection& scene) noexcept
     return {};
 }
 
-namespace declarative = dmui::setting_detail;
-
-// A setting or action row; the builder adds no divider rows.
-[[nodiscard]] bool DrawGroupRow(dmui::Client& client, const declarative::EvaluatedRow& row)
+[[nodiscard]] SettingsMenuView ReadView()
 {
-    if (const auto* setting = std::get_if<declarative::EvaluatedSetting>(&row))
-    {
-        if (const auto drawn = DrawOwnSettingRow(client, *setting)) return *drawn;
-        return declarative::DrawSettingRow(client, *setting);
-    }
-    if (const auto* action = std::get_if<declarative::EvaluatedAction>(&row))
-        return declarative::DrawActionRow(client, *action);
-    return true;
-}
-
-[[nodiscard]] bool DrawGroupTable(dmui::Client& client, const std::string& id,
-    const std::vector<declarative::EvaluatedRow>& rows)
-{
-    const auto tableId = "##dmui.settings.table." + id;
-    dmui::SettingsTableScope table{client, tableId.c_str()};
-    if (table.Result() != DMUI_RESULT_OK) return false;
-    if (!table.Visible()) return true;
-    for (const auto& row : rows)
-        if (!DrawGroupRow(client, row)) return false;
-    return table.End();
-}
-
-// A group's table, then the rows the host draws. The table sits on the panel itself: a host row
-// across the panel ends short of the Reset column, where the table's own Resets go.
-[[nodiscard]] bool DrawGroupLines(dmui::Client& client, const BuiltSettingsPage& built,
-    const SettingGroup& group)
-{
-    if (const auto* table = ShownTable(built, group)) table->draw();
-    const auto rows = HostRows(built, group);
-    return rows.empty() || DrawGroupTable(client, group.id, rows);
-}
-
-struct GroupHeading
-{
-    bool drawn{};
-    bool open{};
-};
-
-// A heading that folds its group, which stays open while the header's filter is in use.
-[[nodiscard]] GroupHeading DrawGroupHeading(
-    const BuiltSettingsPage& built, SettingGroup& group, std::size_t count)
-{
-    const bool filtering = Filtering(built);
-    bool held = true;
-    const bool drawn = DrawCategoryHeading(
-        {group.id.c_str(), group.label.c_str(), group.glyph}, filtering ? held : group.expanded, count);
-    return {drawn, filtering || group.expanded};
-}
-
-// The Reset of these groups on a line of its own; none while the filter is in use, as it would take along the rows
-// that are not shown.
-void DrawGroupReset(const BuiltSettingsPage& built, std::span<const SettingGroup> groups)
-{
-    if (Filtering(built) || !HasCategoryReset(groups)) return;
-    const auto& id = groups.front().id;
-    if (DrawCategoryReset(id.c_str(), CategoryModified(groups), GroupNoticeText(built, id))) ResetCategory(groups);
-}
-
-// A subsection after a section gap, with its own heading, Reset and rows; nothing while it
-// shows no row.
-[[nodiscard]] bool DrawSubsection(dmui::Client& client, const BuiltSettingsPage& built, SettingGroup& group)
-{
-    const auto count = HeadingCount(built, group);
-    if (count == 0) return true;
-    if (!declarative::SectionSpacing(client)) return false;
-    const auto heading = DrawGroupHeading(built, group, count);
-    if (!heading.drawn) return false;
-    if (!heading.open) return true;
-    DrawGroupReset(built, std::span{&group, 1});
-    return DrawGroupLines(client, built, group);
-}
-
-// A panel's heading and, while it is open, its Reset, over every group on the panel, the first group's own
-// table and rows, then the subsections.
-[[nodiscard]] bool DrawPanelContent(dmui::Client& client, const BuiltSettingsPage& built,
-    std::span<SettingGroup> groups, std::size_t count)
-{
-    const auto heading = DrawGroupHeading(built, groups.front(), count);
-    if (!heading.drawn) return false;
-    if (!heading.open) return true;
-    DrawGroupReset(built, groups);
-    if (!DrawGroupLines(client, built, groups.front())) return false;
-    for (auto& group : groups.subspan(1))
-        if (!DrawSubsection(client, built, group)) return false;
-    return true;
-}
-
-// Groups on one host panel, the surface DMUI pages frame their sections with: the first
-// group's heading, with its icon, names the panel and folds, counts and resets every group
-// on it, and the others follow as subsections; nothing while no group shows a row. The host
-// spaces stacked panels, so unlike its own group draw this ends without a section gap.
-// shortcut: repeats the API's declarative group draw around a panel; drop it once
-// declarative groups can be framed.
-[[nodiscard]] bool DrawFramedGroups(dmui::Client& client, const BuiltSettingsPage& built,
-    std::span<SettingGroup> groups)
-{
-    std::size_t count = 0;
-    for (const auto& group : groups) count += HeadingCount(built, group);
-    if (count == 0) return true;
-    const auto& id = groups.front().id;
-    const dmui::ui::PanelScope panel{id.c_str()};
-    if (!panel)
-    {
-        // Scrolled out of view, and with it a slider in hand, which ImGui then lets go of.
-        if (id == g_state.heldPanel) EndDrag();
-        return true;
-    }
-    const bool held = SliderHeld();
-    const bool drawn = DrawPanelContent(client, built, groups, count);
-    if (!held && SliderHeld()) g_state.heldPanel = id;
-    return drawn;
-}
-
-struct PageAction
-{
-    const char* id;
-    const char* label;
-    std::string tooltip;
-    bool enabled;
-    std::function<void()> run;
-    // One of the host's own, or none for a button with this icon.
-    std::optional<DMUI_SettingsAction> kind;
-    char32_t glyph{};
-    float width{};
-    bool pressed{};
-};
-
-// Takes a color page's settings over from the other output.
-[[nodiscard]] PageAction CopyAction(BuiltSettingsPage& built, const OtherOutput& other)
-{
-    static const auto glyph = Client().ResolveIconGlyph("Copy", "copy").value_or(0);
-    const auto copy = CopyFromOtherOutput(built, *CurrentSettingsFrame().draft, other);
-    return {.id = "##isotope.settings.copy", .label = "Copy", .tooltip = copy.text, .enabled = copy.offered,
-        .run = [settings = copy.settings, &built] {
-            *CurrentSettingsFrame().draft = settings;
-            OpenChangedGroups(built);
-            RequestSettingsCommit();
-        }, .glyph = glyph};
-}
-
-// The buttons the header shows: on a color page the copy from the other output; Reset all, enabled while
-// it would change something; and Revert, enabled while the page differs from when the menu opened.
-[[nodiscard]] std::vector<PageAction> PageActions(BuiltSettingsPage& built)
-{
-    const auto& page = built.page;
-    std::vector<PageAction> actions;
-    if (const auto* const other = CurrentSettingsFrame().other) actions.push_back(CopyAction(built, *other));
-    if (page.actions.showReset || page.actions.reset)
-        actions.push_back({"##dmui.settings.reset", "Reset all", page.actionTooltips.reset, ResetAllEnabled(built),
-            [&page] {
-                if (page.actions.reset) page.actions.reset();
-                else page.ResetToDefaults();
-            }, DMUI_SETTINGS_ACTION_RESET});
-    if (page.actions.revert)
-        actions.push_back({"##dmui.settings.revert", "Revert", page.actionTooltips.revert, page.IsDirty(),
-            page.actions.revert, DMUI_SETTINGS_ACTION_REVERT});
-    return actions;
-}
-
-// Each button's width at the host's extent, and their sum; nullopt when the host
-// refused one.
-[[nodiscard]] std::optional<float> MeasurePageActions(dmui::Client& client,
-    std::vector<PageAction>& actions, float extent)
-{
-    auto sum = 0.0F;
-    for (auto& action : actions)
-    {
-        const auto width = action.kind ? client.SettingsActionButtonWidth(*action.kind, action.label, extent) : extent;
-        if (!width) return std::nullopt;
-        action.width = *width;
-        sum += std::max(*width, 0.0F);
-    }
-    return sum;
-}
-
-// Where the header's buttons go: the first one's corner, their height and the gap
-// between them.
-struct PageActionRow
-{
-    dmui::ui::Vec2 origin;
-    float extent;
-    float spacing;
-};
-
-// The buttons left to right; false when the host refused one.
-[[nodiscard]] bool DrawPageActionButtons(dmui::Client& client, std::vector<PageAction>& actions,
-    PageActionRow row)
-{
-    for (auto& action : actions)
-    {
-        const dmui::ui::Vec2 size{action.width, row.extent};
-        const auto* const tooltip = action.tooltip.c_str();
-        const auto selected = action.kind ?
-            client.DrawSettingsActionButton(
-                action.id, row.origin, size, *action.kind, action.label, tooltip, action.enabled) :
-            DrawIconButton({action.id, action.glyph, tooltip, action.enabled}, row.origin, size);
-        if (!selected) return false;
-        action.pressed = *selected;
-        row.origin.x += action.width + row.spacing;
-    }
-    return true;
-}
-
-void RunPressed(std::vector<PageAction>& actions)
-{
-    const auto pressed = std::ranges::find(actions, true, &PageAction::pressed);
-    if (pressed != actions.end()) pressed->run();
-}
-
-// The header's search and, on a page with scenes, their checkbox after it, or below it in a window too narrow for both.
-// line is the header's own line, and width what its buttons leave of it.
-[[nodiscard]] bool DrawHeaderFields(dmui::Client& client, const MenuPage& page, dmui::ui::Vec2 line, float width)
-{
-    namespace ui = dmui::ui;
-    // In font sizes, for Modified only and a search box of 10, the least that the host's own header gives it.
-    constexpr float kSearchWidth{16.0F};
-    const auto start = ui::GetCursorScreenPos();
-    const auto rest = width - (page.scenes ? SceneCheckboxWidth(client) : 0.0F);
-    const bool beside = rest >= kSearchWidth * ui::GetFontSize();
-    if (!DrawSearch(client, g_state.filter, beside ? rest : width)) return false;
-    if (page.scenes && beside)
-    {
-        ui::SameLine();
-        DrawSceneCheckbox();
-    }
-    ui::SetCursorScreenPos(start);
-    ui::Dummy(line);
-    if (page.scenes && !beside) DrawSceneCheckbox();
-    return true;
-}
-
-// The host's page header, at its size and place, with the host's buttons. The
-// host's own header always enables Reset all and searches only its page. shortcut:
-// repeats the API's header draw without Apply, which these pages leave out; drop it
-// once the API lets a page grey out Reset all and add a button and a checkbox.
-[[nodiscard]] bool DrawPageHeader(dmui::Client& client, MenuPage& page)
-{
-    namespace ui = dmui::ui;
-    namespace layout = DearModdingUI;
-    auto actions = PageActions(page.built);
-    if (actions.empty()) return true;
-    const auto extent = client.SettingsActionButtonExtent();
-    const auto style = client.GetStyleMetrics();
-    if (!extent || !style) return false;
-    const auto widthSum = MeasurePageActions(client, actions, *extent);
-    if (!widthSum) return false;
-    const auto start = ui::GetCursorScreenPos();
-    const auto available = std::max(ui::GetContentRegionAvail().x, 0.0F);
-    const auto spacing = style->itemSpacing.x;
-    const auto row = layout::ResolvePageActionRowLayout(
-        start.x, start.x + available, *widthSum, actions.size(), spacing);
-    const auto rowHeight = std::max(ui::GetFrameHeight(), *extent);
-    const auto top = start.y +
-        layout::RowContentOffsetY(rowHeight, {*extent}, layout::RowContentMetric::kBox);
-    if (!DrawPageActionButtons(client, actions, {{row.actionsMinX, top}, *extent, spacing}))
-        return false;
-    ui::SetCursorScreenPos(start);
-    if (!DrawHeaderFields(client, page, {available, rowHeight}, row.actionsMinX - start.x)) return false;
-    if (!declarative::SectionSpacing(client)) return false;
-    RunPressed(actions);
-    return true;
-}
-
-// Refreshes the view; false after drawing why no page can edit.
-[[nodiscard]] bool PrepareView(SettingsMenuView& view)
-{
+    SettingsMenuView view;
     if (g_renderer.refreshView != nullptr) g_renderer.refreshView(view);
     ApplyHdrRequest(view, g_state.interfaceDraft.hdrEnabled);
-    const auto unavailable = UnavailableMessage(view);
-    if (unavailable.text == nullptr) return true;
-    const bool warning = unavailable.severity == StatusSeverity::warning;
-    std::array<char, 256> text{};
-    std::snprintf(text.data(), text.size(), "%s%s", warning ? "Warning: " : "Error: ",
-        unavailable.text);
-    (void)dmui::DrawStyledText(Client(), text.data(),
-        {.tone = warning ? dmui::TextTone::kWarning : dmui::TextTone::kError, .wrapped = true});
-    return false;
+    return view;
 }
 
 [[nodiscard]] SettingsFrame FrameFor(const SettingsMenuView& view, HdrSettings& draft, HdrSettings& session)
 {
-    return {.client = &Client(), .draft = &draft, .session = &session, .interfaceDraft = &g_state.interfaceDraft,
+    return {.draft = &draft, .session = &session, .opened = g_state.opened, .interfaceDraft = &g_state.interfaceDraft,
         .sessionInterface = g_state.sessionInterfaceSettings, .view = &view, .renderer = &g_renderer,
-        .commitRequested = &g_state.commitRequested, .problems = PageProblems(view)};
+        .commitRequested = &g_state.commitRequested, .problems = PageProblems(view),
+        .copyText = [](const char* text) { ui::SetClipboardText(text); }};
 }
 
 [[nodiscard]] HdrSettings ProfileDefaults()
@@ -512,132 +303,208 @@ void RunPressed(std::vector<PageAction>& actions)
         ShownProfile(g_state.draft), scenes, SceneAbove(scenes, g_state.scene), g_state.sdrProfile);
 }
 
-void PrepareForScenes(MenuPage& page)
-{
-    AddSceneNotes(page.built);
-    page.holdsRows = g_state.scene.level == SceneLevel::night && HoldRowsAtNight(page.built);
-    if (const auto& compared = CurrentSettingsFrame().compared; compared.followed)
-        page.built.page.actionTooltips.reset = "Restores everything on this page to what " + compared.name + " uses.";
-}
-
 void BuildPage(MenuPage& page)
 {
     const std::pair key{g_state.sdrProfile, page.scenes ? g_state.sceneTurn : 0U};
     if (page.builtFor == key) return;
     const auto above = ResetValues(page);
-    const auto earlier = std::exchange(page.built, {});
+    page.built = {};
     SettingsPageBuilder builder{page.built, above, g_state.sdrProfile};
     page.build(builder);
-    if (page.scenes) PrepareForScenes(page);
-    // Turning to another scene folds nothing, and unfolds only what that scene changes.
-    for (auto& group : page.built.page.groups)
+    if (page.scenes)
     {
-        const auto was = std::ranges::find(earlier.page.groups, group.id, &SettingGroup::id);
-        if (was != earlier.page.groups.end()) group.expanded = was->expanded;
+        AddSceneNotes(page.built);
+        page.holdsRows = g_state.scene.level == SceneLevel::night && HoldRowsAtNight(page.built);
     }
-    OpenChangedGroups(page.built);
     page.builtFor = key;
+    ++page.builds;
+    ++page.turn;
 }
 
-// The page as it stands for the draft, with what the header's filter leaves of it.
 void PreparePage(MenuPage& page)
 {
     BuildPage(page);
-    auto& view = page.built.page;
-    if (view.prepare) view.prepare();
-    if (view.prepareView) view.prepareView(view);
-    if (!page.searched) return;
-    ApplyFilter(page.built,
-        {page.descriptor.displayName, page.descriptor.summary, page.scenes ? kSceneNames : ""}, g_state.filter);
+    if (page.built.prepare) page.built.prepare(page.built);
 }
 
-// Whether the header's filter can find something on another page. What a scene has changed is only on pages that have
-// scenes.
-[[nodiscard]] bool SearchedFrom(const MenuPage& current, const MenuPage& page) noexcept
+void RevealSetting(const SettingLink& link)
 {
-    const bool onlyScenes = g_state.filter.modifiedOnly && EditsScene(current);
-    return &page != &current && (page.scenes || !onlyScenes);
+    (void)Client().RevealField(PageNamed(link.page).handle, ListedId(link.page, link.row));
 }
 
-[[nodiscard]] std::vector<PageCount> FoundElsewhere(const MenuPage& current)
+struct PageAction
 {
-    std::vector<PageCount> found;
-    for (auto& page : g_pages)
+    std::string label;
+    const char* icon;
+    std::string tooltip;
+    bool enabled;
+    std::function<void()> run;
+};
+
+// Takes a color page's settings over from the other output.
+[[nodiscard]] PageAction CopyAction(MenuPage& page, const OtherOutput& other)
+{
+    const auto copy = CopyFromOtherOutput(page.built, *CurrentSettingsFrame().draft, other);
+    return {std::string{"Copy from "} + other.name, "copy", copy.text, copy.offered, [settings = copy.settings, &page] {
+        *CurrentSettingsFrame().draft = settings;
+        ++page.builds;
+        ++page.turn;
+        RequestSettingsCommit();
+    }};
+}
+
+[[nodiscard]] PageAction RevertAction(const MenuPage& page)
+{
+    const auto* const opened = CurrentSettingsFrame().opened;
+    const bool enabled = RevertEnabled(page.built);
+    return {"Revert", "arrow-u-up-left",
+        enabled ? std::format("Restores this page's values from when {} opened.", opened) :
+                  std::format("Nothing on this page has changed since {} opened.", opened),
+        enabled, [&page] { Revert(page.built); }};
+}
+
+[[nodiscard]] bool DrawPageAction(const PageAction& action)
+{
+    return ui::Button({.label = action.label, .icon = action.icon, .tooltip = WithLineBreaks(action.tooltip),
+        .enabled = action.enabled});
+}
+
+// What acts on the whole page, from left to right. Each stays in its place and is greyed while it would change nothing.
+[[nodiscard]] std::vector<PageAction> PageActions(MenuPage& page)
+{
+    std::vector<PageAction> actions;
+    if (const auto* const other = CurrentSettingsFrame().other) actions.push_back(CopyAction(page, *other));
+    actions.push_back({"Reset all", "arrow-counter-clockwise", ResetAllTooltip(page.built), ResetAllEnabled(page.built),
+        [&page] { ResetAll(page.built); }});
+    actions.push_back(RevertAction(page));
+    return actions;
+}
+
+// Under the menu's own search: the checkbox for scenes, and at the right the actions.
+void DrawPageHeader(MenuPage& page)
+{
+    const auto actions = PageActions(page);
+    std::vector<DMUI_LayoutCell> cells(actions.size() + 1U, ui::Fit());
+    cells.front() = ui::Fill();
+    const PageAction* pressed = nullptr;
+    if (ui::Layout line{"page-actions", cells})
     {
-        if (!SearchedFrom(current, page)) continue;
-        PreparePage(page);
-        const auto count = FoundCount(page.built);
-        if (count != 0) found.push_back({page.descriptor.displayName, count, page.handle});
+        line.Next();
+        if (page.scenes) DrawSceneCheckbox();
+        line.Next();
+        if (page.scenes) DrawSceneCheckboxHelp();
+        for (const auto& action : actions)
+        {
+            if (DrawPageAction(action)) pressed = &action;
+            if (&action != &actions.back()) line.Next();
+        }
     }
-    return found;
+    if (pressed != nullptr) pressed->run();
 }
 
-// Buttons to the other pages on which the header's filter finds something, while it is in use.
-void DrawFoundElsewhere(const MenuPage& current)
+void DrawWindowPages()
 {
-    if (!current.searched || !Filtering(g_state.filter)) return;
-    const auto found = FoundElsewhere(current);
-    const auto text = FoundPagesText({FoundCount(current.built) != 0, !found.empty(), !g_state.filter.search.empty(),
-        EditsScene(current) ? SceneName(g_state.draft.scenes, g_state.scene) : std::string{}});
-    if (text.empty()) return;
-    auto& client = Client();
-    if (const auto pressed = DrawFoundPages(client, text, found)) (void)client.SelectPage(found[*pressed].handle);
+    std::vector<ui::ChoiceOption<MenuPage*>> pages;
+    for (auto& page : g_pages) pages.push_back({.value = &page, .label = page.info.name});
+    auto* chosen = g_window.page;
+    if (!ui::Choice("page", chosen, pages)) return;
+    EndDrag();
+    g_window.page = chosen;
+    EnterPage(*chosen);
 }
 
-// SettingsPage::Draw with each group framed, subsections on their panel's, and anything
-// the page draws under its header.
-void DrawFramedPage(MenuPage& menuPage, const std::function<void()>& underHeader = {})
+void DrawWindowHeader(const MenuPage& page)
 {
-    auto& client = Client();
-    PreparePage(menuPage);
-    auto& built = menuPage.built;
-    if (!DrawPageHeader(client, menuPage)) return;
-    if (underHeader) underHeader();
-    DrawFoundElsewhere(menuPage);
-    if (!declarative::DrawPageNotes(client, built.page)) return;
-    const std::span groups{built.page.groups};
-    for (std::size_t first = 0; first < groups.size();)
+    const auto revert = RevertAction(page);
+    bool reverts = false;
+    if (ui::Layout line{"window-actions", {ui::Fill(), ui::Fit(), ui::Fit()}})
     {
-        const auto count = PanelGroupCount(built, first);
-        if (!DrawFramedGroups(client, built, groups.subspan(first, count))) return;
-        first += count;
+        line.Next();
+        DrawWindowPages();
+        line.Next();
+        reverts = DrawPageAction(revert);
+        line.Next();
+        // The menu opens in the next frame and takes the window's place.
+        if (ui::Button({.label = "Back to the menu", .icon = "arrow-left"})) (void)Client().SelectPage(page.handle);
     }
+    if (reverts) revert.run();
+    ui::Text("Escape closes this window. The game goes on, but you cannot move.", {.tone = ui::Tone::kMuted, .wrap = true});
+}
+
+void DrawContent(const MenuPage& page, bool window)
+{
+    const PageView view{.id = page.info.id.c_str(), .declared = g_state.declared,
+        .scene = EditsScene(page) ? SceneName(g_state.draft.scenes, g_state.scene) : std::string{}, .build = page.builds,
+        .turn = page.turn, .window = window, .reveal = &RevealSetting};
+    DrawPageMessages(page.built, view);
+    DrawPageSections(page.built, view);
+}
+
+using DrawBar = std::function<void()>;
+
+// The page, and between its header and its sections the bar with the scenes, if it has one now.
+void DrawInMenu(MenuPage& page, const DrawBar& bar)
+{
+    PreparePage(page);
+    if (page.built.hasActions) DrawPageHeader(page);
+    if (bar) bar();
+    DrawContent(page, false);
+}
+
+// The same in the window, where the settings scroll under a header that stays. Each page has a panel of its own, which
+// keeps its place and its folds.
+void DrawInWindow(MenuPage& page, const DrawBar& bar)
+{
+    PreparePage(page);
+    ui::Layout parts{"parts", ui::Direction::kVertical, {ui::Fit(), ui::Fill()}};
+    if (!parts) return;
+    parts.Next();
+    DrawWindowHeader(page);
+    if (bar) bar();
+    parts.Next();
+    if (const ui::Panel content{page.info.id, {.noBackground = true, .scrollable = true}}) DrawContent(page, true);
+}
+
+void DrawFramed(MenuPage& page, bool window, const DrawBar& bar = {})
+{
+    if (window) DrawInWindow(page, bar);
+    else DrawInMenu(page, bar);
 }
 
 // How many settings the scene changes on each color page, the current one first.
 [[nodiscard]] std::vector<PageCount> ChangedSettingCounts(const MenuPage& current)
 {
-    std::vector<PageCount> counts{{current.descriptor.displayName, ChangedSettingCount(current.built)}};
+    std::vector<PageCount> counts{{current.info.name.c_str(), ChangedSettingCount(current.built)}};
     for (auto& page : g_pages)
     {
         if (!page.scenes || &page == &current) continue;
         BuildPage(page);
-        counts.push_back({page.descriptor.displayName, ChangedSettingCount(page.built)});
+        counts.push_back({page.info.name.c_str(), ChangedSettingCount(page.built)});
     }
     return counts;
 }
 
-[[nodiscard]] SceneCommand DrawPageSwitch(const MenuPage& page, const GameScene& game)
+[[nodiscard]] SceneCommand DrawSceneBar(const MenuPage& page, const GameScene& game)
 {
     const auto changed = ChangedSettingCounts(page);
     const auto& view = *CurrentSettingsFrame().view;
-    return DrawSceneSwitch(Client(), {.scenes = g_state.draft.scenes, .selection = g_state.scene, .game = game,
+    return DrawSceneSwitch({.scenes = g_state.draft.scenes, .selection = g_state.scene, .game = game,
         .status = view.gameSceneStatus, .changed = changed, .holdsRows = page.holdsRows, .sdr = g_state.sdrProfile,
         .idle = view.settingsIdle});
 }
 
-// Draws the page and returns what the switch over it asks for, to be done once no row is in use.
-[[nodiscard]] SceneCommand DrawSwitchedPage(MenuPage& page, const GameScene& game)
+// Draws the page and returns what the bar over it asks for, to be done once no row is in use.
+[[nodiscard]] SceneCommand DrawWithScenes(MenuPage& page, bool window, const GameScene& game)
 {
     SceneCommand command{};
-    // The header's checkbox can change this before the switch is drawn, while the rows still go by the old state.
+    // The header's checkbox can change this before the bar is drawn, while the rows still go by the old state.
     const bool scenesOn = g_state.interfaceDraft.nightAndInterior;
-    DrawFramedPage(page, [&] { if (scenesOn) command = DrawPageSwitch(page, game); });
+    DrawFramed(page, window, scenesOn ? DrawBar{[&] { command = DrawSceneBar(page, game); }} : DrawBar{});
     return command;
 }
 
 // Everywhere edits the everyday settings. Its rows say where the scene the player is in uses others.
-[[nodiscard]] SceneCommand DrawEverywhere(MenuPage& page, const SettingsMenuView& view, const GameScene& game)
+[[nodiscard]] SceneCommand DrawEverywhere(MenuPage& page, bool window, const SettingsMenuView& view, const GameScene& game)
 {
     auto& everyday = ShownProfile(g_state.draft);
     const auto& scenes = ReadSceneSettings();
@@ -648,12 +515,12 @@ void DrawFramedPage(MenuPage& menuPage, const std::function<void()>& underHeader
     frame.other = &other;
     CompareRows({everyday, SettingsInScene(everyday, scenes, SceneOf(scenes, here), g_state.sdrProfile),
         SceneName(scenes, here)});
-    const auto command = DrawSwitchedPage(page, game);
+    const auto command = DrawWithScenes(page, window, game);
     frame = {};
     return command;
 }
 
-[[nodiscard]] SceneCommand DrawScene(MenuPage& page, const SettingsMenuView& view, const GameScene& game)
+[[nodiscard]] SceneCommand DrawScene(MenuPage& page, bool window, const SettingsMenuView& view, const GameScene& game)
 {
     auto& scenes = g_state.draft.scenes;
     auto opened = OpenScenePage(g_state.draft, g_state.session.scenes, g_state.scene, g_state.sdrProfile);
@@ -663,17 +530,18 @@ void DrawFramedPage(MenuPage& menuPage, const std::function<void()>& underHeader
     frame = FrameFor(view, drawn, opened.session);
     frame.other = &other;
     CompareRows({opened.draft, opened.above, SceneName(scenes, SelectionAbove(scenes, g_state.scene)), true});
-    const auto command = DrawSwitchedPage(page, game);
+    const auto command = DrawWithScenes(page, window, game);
     frame = {};
     KeepScenePage(scenes, opened, drawn);
     return command;
 }
 
-void DrawColorPage(MenuPage& page, const SettingsMenuView& view)
+void DrawColorPage(MenuPage& page, bool window, const SettingsMenuView& view)
 {
     const GameScene unknown{};
     const auto& game = view.gameScene ? *view.gameScene : unknown;
-    const auto command = EditsScene(page) ? DrawScene(page, view, game) : DrawEverywhere(page, view, game);
+    const auto command =
+        EditsScene(page) ? DrawScene(page, window, view, game) : DrawEverywhere(page, window, view, game);
     if (!g_state.interfaceDraft.nightAndInterior) EditScene({});
     if (command.action == SceneAction::none) return;
     EditScene(RunSceneCommand(g_state.draft.scenes, g_state.scene, command, game));
@@ -681,52 +549,109 @@ void DrawColorPage(MenuPage& page, const SettingsMenuView& view)
     g_state.commitRequested = true;
 }
 
-void DrawPage(MenuPage& page)
+void DrawPage(MenuPage& page, bool window = false)
 {
-    SettingsMenuView view;
-    if (!PrepareView(view)) return EndDrag();
-    if (page.scenes) return DrawColorPage(page, view);
+    const auto view = ReadView();
+    if (const auto unavailable = UnavailableMessage(view); unavailable.text != nullptr)
+    {
+        EndDrag();
+        return DrawUnavailable(unavailable);
+    }
+    if (page.scenes) return DrawColorPage(page, window, view);
     auto& frame = CurrentSettingsFrame();
     frame = FrameFor(view, ShownProfile(g_state.draft), ShownProfile(g_state.session));
-    DrawFramedPage(page);
+    DrawFramed(page, window);
     frame = {};
 }
 
-void ObservePageActivity(const dmui::PageActivity& activity) noexcept
+void ObservePageActivity(const dmui::PageActivity& activity)
 {
-    const auto opening = activity.kind == dmui::PageActivityKind::kActivated;
-    if (opening)
-    {
-        g_state.session = g_state.draft;
-        g_state.sessionInterfaceSettings = g_state.interfaceDraft;
-    }
-    if (!KeepsScene(activity, g_state.colorPages)) EditScene({});
-    g_state.menuActive = activity.kind != dmui::PageActivityKind::kDeactivated;
-    if (!g_state.menuActive) g_state.filter = {};
     // No slider drag outlasts its page.
     EndDrag();
+    if (activity.kind == dmui::PageActivityKind::kActivated) BeginVisit("the menu");
+    g_state.menuActive = activity.kind != dmui::PageActivityKind::kDeactivated;
+    if (activity.active == g_rendererPage.handle && activity.active) EnterPage(g_rendererPage);
+    const auto page = std::ranges::find(g_pages, activity.active, &MenuPage::handle);
+    if (page != g_pages.end()) EnterPage(*page);
+}
+
+void CloseWindow()
+{
+    EndDrag();
+    (void)Client().SetFrameDemand(g_window.overlay, false);
+    g_window.open = g_window.returning = false;
+}
+
+// Opens the window on the page that the menu shows, or showed last.
+void OpenWindow()
+{
+    auto& client = Client();
+    EndDrag();
+    BeginVisit("the small window");
+    auto& page = g_state.lastPage != nullptr ? *g_state.lastPage : PageNamed("luminance");
+    // Before the menu closes, so that the visit goes on.
+    g_window.open = true;
+    g_window.page = &page;
+    if (!client.CloseMenu())
+    {
+        // It shows a page of another mod.
+        CloseWindow();
+        (void)client.SelectPage(page.handle);
+        return;
+    }
+    EnterPage(page);
+    if (!client.SetFrameDemand(g_window.overlay, true) || !client.SetOverlayFocus(g_window.overlay, true)) CloseWindow();
+}
+
+void ToggleWindow(const dmui::ActionEvent& event)
+{
+    if (!event.pressed) return;
+    if (g_window.open) (void)Client().SetOverlayFocus(g_window.overlay, false);
+    else OpenWindow();
+}
+
+// The window ends with its focus, which Escape, its key or a loaded save takes away. It is not drawn while it is folded,
+// so this looks in every frame. When the menu opened instead, it goes on with the window's page.
+void WatchWindow()
+{
+    if (!g_window.open) return;
+    auto& client = Client();
+    const auto info = client.OverlayInfo(g_window.overlay);
+    if (info.focused != 0U) return;
+    if (info.focusEndReason != DMUI_OVERLAY_FOCUS_END_SHELL_OPENED) return CloseWindow();
+    if (!std::exchange(g_window.returning, true))
+    {
+        EndDrag();
+        (void)client.SetFrameDemand(g_window.overlay, false);
+        (void)client.SelectPage(g_window.page->handle);
+        return;
+    }
+    // Until the menu shows the page, the window keeps the visit.
+    if (g_state.menuActive || client.State().menuVisible == 0U) CloseWindow();
+}
+
+void DrawWindow()
+{
+    if (g_window.open && !g_window.returning) DrawPage(*g_window.page, true);
 }
 
 // Keeps the developer overlay on screen only while the exposure lock is held.
-void UpdateExposureOverlay(const SettingsMenuView& view) noexcept
+void UpdateExposureOverlay(const SettingsMenuView& view)
 {
-    if (!g_exposureOverlay) return;
     const auto wanted = view.exposureRequested || view.exposureActive;
-    if (wanted == g_state.overlayDemanded) return;
-    auto& client = Client();
-    if (wanted ? client.RequestFrame(*g_exposureOverlay) : client.ReleaseFrame(*g_exposureOverlay))
-        g_state.overlayDemanded = wanted;
+    if (!g_exposureOverlay || wanted == g_state.overlayDemanded) return;
+    if (Client().SetFrameDemand(g_exposureOverlay, wanted)) g_state.overlayDemanded = wanted;
 }
 
-[[nodiscard]] DMUI_StatusSeverity HostSeverity(HealthSeverity severity) noexcept
+[[nodiscard]] dmui::Severity HostSeverity(HealthSeverity severity) noexcept
 {
-    constexpr std::array<DMUI_StatusSeverity, 4> severities{DMUI_STATUS_SEVERITY_INFO,
-        DMUI_STATUS_SEVERITY_SUCCESS, DMUI_STATUS_SEVERITY_WARNING, DMUI_STATUS_SEVERITY_ERROR};
-    return severities[std::min<std::size_t>(static_cast<std::size_t>(severity), 3U)];
+    constexpr std::array severities{dmui::Severity::kInfo, dmui::Severity::kSuccess, dmui::Severity::kWarning,
+        dmui::Severity::kError};
+    return severities[std::min<std::size_t>(static_cast<std::size_t>(severity), severities.size() - 1U)];
 }
 
 // The host's status line and Health page hear about each change once.
-void UpdateHostStatus(const SettingsMenuView& view) noexcept
+void UpdateHostStatus(const SettingsMenuView& view)
 {
     const auto health = DescribeSettingsMenuHealth(view, SaveProblemText());
     if (health == g_state.health) return;
@@ -734,67 +659,124 @@ void UpdateHostStatus(const SettingsMenuView& view) noexcept
     const auto severity = HostSeverity(health.severity);
     (void)client.SetStatus(severity, health.status);
     if (health.summary != nullptr)
-        (void)client.ReportDiagnostic({severity, nullptr, health.summary, health.detail});
+        (void)client.ReportDiagnostic({.summary = health.summary, .detail = health.detail, .severity = severity});
     g_state.health = health;
 }
 
-// Runs after every Present: saves once the renderer applied the draft, at once
-// after the menu closes and 500 ms after the last edit while it is open.
-void ObserveFrame() noexcept
+// Reads the page's settings as it shows them, on a color page those of the chosen scene.
+[[nodiscard]] bool ReadPage(MenuPage& page, const SettingsMenuView& view, std::optional<ScenePage>& scene)
 {
-    SettingsMenuView view;
-    if (g_renderer.refreshView != nullptr) g_renderer.refreshView(view);
-    ApplyHdrRequest(view, g_state.interfaceDraft.hdrEnabled);
+    auto& frame = CurrentSettingsFrame();
+    frame = FrameFor(view, ShownProfile(g_state.draft), ShownProfile(g_state.session));
+    if (EditsScene(page))
+    {
+        if (!scene) scene = OpenScenePage(g_state.draft, g_state.session.scenes, g_state.scene, g_state.sdrProfile);
+        frame.draft = &scene->draft;
+        frame.session = &scene->session;
+    }
+    PreparePage(page);
+    const bool changed = g_state.declared.Read({page.info.id.c_str(), &page.built, page.builds});
+    frame = {};
+    return changed;
+}
+
+[[nodiscard]] bool ReadPages(const SettingsMenuView& view)
+{
+    std::optional<ScenePage> scene;
+    bool changed = false;
+    for (auto& page : g_pages) changed = ReadPage(page, view, scene) || changed;
+    if (g_state.developerMode) changed = ReadPage(g_rendererPage, view, scene) || changed;
+    return changed;
+}
+
+// Tells the menu which settings there are now, as the output and most choices change them. Its search then finds each of
+// them, also on a page that was never opened. While Isotope cannot run there are none: a search would otherwise hide the
+// reason, which is all that the pages show.
+void DeclarePages(const SettingsMenuView& view)
+{
+    // No row may come or go under a slider in use.
+    if (SliderHeld()) return;
+    const bool available = UnavailableMessage(view).text == nullptr;
+    const bool changed = available ? ReadPages(view) : g_state.declared.Clear();
+    g_state.listed = available;
+    if (std::exchange(g_window.offered, available) != available)
+        (void)Client().SetActionEnabled(g_window.action, available);
+    if (!changed && g_state.declaredForWindow == g_window.open) return;
+    g_state.declaredForWindow = g_window.open;
+    if (!DeclareSettings(g_state.declared, g_window.open)) (void)g_state.declared.Clear();
+}
+
+// Runs before the host draws: saves once the renderer applied the draft, at once
+// after the menu closes and 500 ms after the last edit while it is open.
+void ObserveFrame()
+{
+    const auto view = ReadView();
+    WatchWindow();
+    EndVisitOnceClosed();
     const auto applied =
         g_renderer.draftApplied == nullptr || g_renderer.draftApplied(ShownProfile(g_state.draft));
-    g_state.autosave.Update(g_state.draft, g_state.interfaceDraft,
-        {GetTickCount64(), applied, g_state.menuActive});
+    g_state.autosave.Update(g_state.draft, g_state.interfaceDraft, {GetTickCount64(), applied, g_state.visiting});
     UpdateHostStatus(view);
+    const bool shown = g_window.open || Client().State().menuVisible != 0U;
+    if (shown || !g_state.listed) DeclarePages(view);
     if (g_state.developerMode) UpdateExposureOverlay(view);
 }
 
-[[nodiscard]] bool RegisterPages() noexcept
+[[nodiscard]] bool RegisterPages()
 {
     auto& client = Client();
-    const auto addCategory = [&client](const auto& category) {
-        return client.AddCategory(category);
-    };
+    const auto addCategory = [&client](const auto& category) { return static_cast<bool>(client.AddCategory(category)); };
     const auto addPage = [&client](MenuPage& page) {
-        const auto handle = client.AddPage(page.descriptor, [&page] { DrawPage(page); });
-        if (!handle) return false;
-        page.handle = *handle;
-        if (page.scenes) g_state.colorPages.push_back(*handle);
-        return true;
+        page.handle = client.AddPage(page.info, [&page] { DrawPage(page); });
+        return static_cast<bool>(page.handle);
     };
     return std::ranges::all_of(kCategories, addCategory) && std::ranges::all_of(g_pages, addPage);
 }
 
-// Developer pages: renderer status, temporary diagnostics and the exposure overlay.
-[[nodiscard]] bool RegisterDeveloperPages() noexcept
+// The window over the game, with a button in the menu's title bar that a player can give a key. The button shows its
+// name, because no icon of the menu is called "none" or fits one of its words.
+[[nodiscard]] bool RegisterWindow()
 {
     auto& client = Client();
-    if (!client.AddCategory({"diagnostics", "Diagnostics", 900, "pulse"})) return false;
-    if (!client.AddPage({"renderer", "Renderer", "diagnostics",
-            "Renderer state and temporary developer tools.", 0, DMUI_PAGE_KIND_SETTINGS, "cpu"},
-            [] {
-                static MenuPage page{.descriptor = {}, .build = &BuildRendererPage, .searched = false};
-                DrawPage(page);
-            })) return false;
-    g_exposureOverlay = client.AddPage({"exposure-overlay", "Exposure Lock", nullptr, nullptr, 0,
-        DMUI_PAGE_KIND_OVERLAY, "lock"}, [] {
-            SettingsMenuView view;
-            if (g_renderer.refreshView != nullptr) g_renderer.refreshView(view);
-            DrawExposureOverlay(view);
-        });
-    if (!g_exposureOverlay) return false;
-    DMUI_ManagedOverlayOptions options{};
-    options.anchor = DMUI_OVERLAY_ANCHOR_TOP_LEFT;
-    options.offset = {12.0F, 12.0F};
-    options.opacity = 0.85F;
-    options.contentScale = 1.0F;
-    options.backgroundVisible = 1U;
-    options.allowArrangement = 1U;
-    return client.ConfigureOverlay(*g_exposureOverlay, options);
+    if (client.AbiMinor() < 1U) return true;
+    g_window.overlay = client.AddOverlay({.id = "adjust-while-playing", .name = "Isotope", .icon = "atom"}, DrawWindow,
+        {.anchor = dmui::Anchor::kTopRight, .offset = {1.5F, 1.5F}, .size = {33.0F, 32.0F}, .minimumSize = {22.0F, 12.0F},
+            .allowArrangement = true, .keepGameRunning = true});
+    g_window.action = client.AddAction({.id = "fo4isotope.adjust_while_playing", .name = "Adjust while playing",
+        .icon = "none",
+        .tooltip = "Keeps this page open in a small window over the running game. Needs mouse and keyboard.",
+        .titleBar = true, .chord = dmui::kUnbound}, ToggleWindow);
+    return g_window.overlay && g_window.action;
+}
+
+// Leads a search for "night" or "interior" to the pages that have scenes.
+[[nodiscard]] bool RegisterSceneAction()
+{
+    return static_cast<bool>(Client().AddAction({.id = "fo4isotope.night_and_interior", .name = "Night & Interior",
+        .icon = "moon", .tooltip = "Opens Luminance, where Night, Interior and places can have settings of their own."},
+        [](const dmui::ActionEvent& event) {
+            if (event.pressed) (void)Client().SelectPage(PageNamed("luminance").handle);
+        }));
+}
+
+// Developer pages: renderer status, temporary diagnostics and the exposure overlay.
+[[nodiscard]] bool RegisterDeveloperPages()
+{
+    auto& client = Client();
+    if (!client.AddCategory({"diagnostics", "Diagnostics", "pulse", 900})) return false;
+    g_rendererPage.handle = client.AddPage(g_rendererPage.info, [] { DrawPage(g_rendererPage); });
+    g_exposureOverlay = client.AddOverlay({.id = "exposure-overlay", .name = "Exposure Lock", .icon = "lock"},
+        [] { ui::Text(ExposureOverlayText(ReadView())); },
+        {.offset = {0.6F, 0.6F}, .opacity = 0.85F, .allowArrangement = true});
+    return g_rendererPage.handle && g_exposureOverlay;
+}
+
+[[nodiscard]] bool RegisterEverything()
+{
+    auto& client = Client();
+    return RegisterPages() && RegisterWindow() && RegisterSceneAction() &&
+        (!g_state.developerMode || RegisterDeveloperPages()) && client.AddPageActivityObserver(ObservePageActivity) &&
+        client.AddFrameObserver(ObserveFrame);
 }
 
 }  // namespace
@@ -824,6 +806,7 @@ void SelectSettingsMenuProfile(bool sdr) noexcept
     EndDrag();
     g_state.session = g_state.draft;
     g_state.sdrProfile = sdr;
+    g_state.listed = false;
 }
 
 void ConnectSettingsMenuRenderer(const SettingsMenuRenderer& renderer) noexcept
@@ -833,21 +816,16 @@ void ConnectSettingsMenuRenderer(const SettingsMenuRenderer& renderer) noexcept
 
 SettingsMenuRegistration RegisterSettingsMenu() noexcept
 {
-    auto& client = Client();
-    if (!client.Connect())
-        return client.HostPresent() ? SettingsMenuRegistration::hostRejected :
-            SettingsMenuRegistration::hostAbsent;
-    constexpr auto failed = SettingsMenuRegistration::registrationFailed;
-    if (!RegisterPages()) return failed;
-    if (g_state.developerMode && !RegisterDeveloperPages()) return failed;
-    if (!client.AddPageActivityObserver(&ObservePageActivity)) return failed;
-    if (!client.AddFrameObserver(&ObserveFrame)) return failed;
-    return SettingsMenuRegistration::registered;
+    const auto result = ConnectMenu(Client());
+    if (result == DMUI_RESULT_HOST_NOT_INITIALIZED) return SettingsMenuRegistration::hostAbsent;
+    if (result == DMUI_RESULT_UNSUPPORTED_ABI) return SettingsMenuRegistration::hostRejected;
+    return result && RegisterEverything() ? SettingsMenuRegistration::registered :
+                                            SettingsMenuRegistration::registrationFailed;
 }
 
 const char* SettingsMenuHostUnavailableReason() noexcept
 {
-    switch (Client().UnavailableReason())
+    switch (g_unavailable.load())
     {
     case DMUI_UNAVAILABLE_HOST_DISABLED: return "host-disabled";
     case DMUI_UNAVAILABLE_BACKEND_FAILED: return "backend-failed";

@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "../UnitTestSuite.hpp"
 #include "SettingsPages.hpp"
 #include "SettingsTestPage.hpp"

@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 #include "SettingsPages.hpp"
 
@@ -49,7 +48,8 @@ constexpr std::array kAmountControls{
         "Height above the sea around which Ground Fog thins out. In the Commonwealth, Boston lies up to 17 m above the "
         "sea, Concord 82 m and Sanctuary 111 m."},
         &FogSettings::groundFogHeightMeters,
-        {kMinimumGroundFogHeightMeters, kMaximumGroundFogHeightMeters, "%.0f m", 1.0, Publish::whileDragging}},
+        {kMinimumGroundFogHeightMeters, kMaximumGroundFogHeightMeters, "%.0f m", 1.0, Publish::whileDragging, 0.0,
+            true}},
     FogControl{{"fog-on-the-sky", "Fog on the Sky",
         "How much the fog also hides the sky, which the game keeps free of fog. Thick fog hides more. Clouds, sun, "
         "moon and stars fade too."},
@@ -107,7 +107,7 @@ void BuildFogPage(SettingsPageBuilder& page)
     page.Group("fog-amount", "Fog", "cloud-fog");
     for (const auto& control : kAmountControls) AddFogControl(page, control);
     page.Group("fog-color", "Color", "palette");
-    page.Note("fog-color-note", "Outdoors these come on top of the Sky settings, which color the fog too.");
+    page.Note("Outdoors these come on top of the Sky settings, which color the fog too.");
     for (const auto& control : kColorControls) AddFogControl(page, control);
     page.Group("mist-and-god-rays", "Mist & God Rays", "sun-horizon");
     for (const auto& control : kMistControls) AddFogControl(page, control);

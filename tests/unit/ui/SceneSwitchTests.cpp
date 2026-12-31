@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "../UnitTestSuite.hpp"
 #include "SceneKeys.hpp"
 #include "SceneSwitch.hpp"
@@ -49,7 +48,6 @@ public:
     {
         auto& frame = CurrentSettingsFrame();
         frame = {};
-        frame.client = &client_;
         frame.draft = &drawn_;
         frame.session = &opened_.session;
         frame.view = &view_;
@@ -70,10 +68,24 @@ public:
 
     [[nodiscard]] const SettingRow& Row(std::string_view id) const
     {
-        for (const auto& group : built.page.groups)
+        for (const auto& group : built.groups)
             for (const auto& row : group.settings)
                 if (row.id == id) return row;
         throw std::runtime_error("missing row " + std::string(id));
+    }
+    // The rows whose settings a scene can change.
+    [[nodiscard]] std::vector<const SettingRow*> SceneRows() const
+    {
+        std::vector<const SettingRow*> rows;
+        for (const auto& group : built.groups)
+            for (const auto& row : group.settings)
+                if (row.scene) rows.push_back(&row);
+        return rows;
+    }
+    [[nodiscard]] std::string Notice(std::string_view groupId) const
+    {
+        const auto group = std::ranges::find(built.groups, groupId, &SettingGroup::id);
+        return group->notice ? group->notice() : std::string{};
     }
     // Edits a row and shows the page again.
     void Set(std::string_view id, SettingValue value)
@@ -92,16 +104,15 @@ public:
     [[nodiscard]] std::string Note(std::string_view id) const
     {
         const auto& row = Row(id);
-        const auto feedback = row.resolveFeedback ? row.resolveFeedback() : std::nullopt;
-        return feedback ? feedback->message : std::string{};
+        const auto note = row.noteNow ? row.noteNow() : std::nullopt;
+        return note ? note->text : std::string{};
     }
     void ResetAll()
     {
-        if (built.page.actions.reset) built.page.actions.reset();
-        else built.page.ResetToDefaults();
+        fo4hdr::ResetAll(built);
     }
 
-    BuiltSettingsPage built;
+    SettingsPage built;
     bool holdsRows{};
 
 private:
@@ -117,7 +128,6 @@ private:
     HdrSettings drawn_;
     SettingsMenuView view_{};
     bool commitRequested_{};
-    dmui::Client client_{"fo4isotope-tests", "FO4Isotope tests", {1, 0}};
 };
 
 [[nodiscard]] SceneSelection Add(SceneSettings& scenes, SceneAction action, const GameScene& game)
@@ -174,13 +184,13 @@ void CheckSceneRevert()
     { ScenePageVisit(profiles, session, room, BuildLuminancePage).Set("exposure", 2.0); }
     { ScenePageVisit(profiles, session, room, BuildLuminancePage).Set("blacks", 30.0); }
     profiles.scenes.places.erase(profiles.scenes.places.begin());
-    { ScenePageVisit(profiles, session, {SceneLevel::place, 0}, BuildLuminancePage).built.page.actions.revert(); }
+    { Revert(ScenePageVisit(profiles, session, {SceneLevel::place, 0}, BuildLuminancePage).built); }
     FO4HDR_CHECK(profiles.scenes.places[0].values.hdr == session.scenes.places[1].values.hdr);
     // One added since then had nothing.
     game.room = {"Fallout4.esm", 0x153796};
     const auto added = Add(profiles.scenes, SceneAction::addRoom, game);
     { ScenePageVisit(profiles, session, added, BuildLuminancePage).Set("blacks", 30.0); }
-    { ScenePageVisit(profiles, session, added, BuildLuminancePage).built.page.actions.revert(); }
+    { Revert(ScenePageVisit(profiles, session, added, BuildLuminancePage).built); }
     FO4HDR_CHECK(profiles.scenes.places[added.place].values.hdr.empty());
 }
 
@@ -256,7 +266,7 @@ void CheckTakenOverReverts()
     page.draft.exposureEv = 2.5;
     page.draft = CopyFromOtherOutput(page.built, page.draft, OtherOutputOf(profiles, {}, true)).settings;
     FO4HDR_CHECK(page.draft.contrast == 20.0 && page.draft.exposureEv == 0.0 && page.draft.shadows == 0.0);
-    page.built.page.actions.revert();
+    Revert(page.built);
     FO4HDR_CHECK(page.draft == opened);
 }
 
@@ -272,12 +282,10 @@ void CheckNightRows()
         const ScenePageVisit night(profiles, {}, kNight, build);
         const ScenePageVisit interior(profiles, {}, kInterior, build);
         const auto greyed = [](const ScenePageVisit& page) {
-            return static_cast<std::size_t>(std::ranges::count_if(page.built.sceneRows, [&page](const SceneRow& row) {
-                const auto& setting = page.Row(row.id);
-                return setting.isEnabled && !setting.isEnabled();
-            }));
+            return static_cast<std::size_t>(std::ranges::count_if(page.SceneRows(),
+                [](const SettingRow* row) { return row->isEnabled && !row->isEnabled(); }));
         };
-        rows += night.built.sceneRows.size();
+        rows += night.SceneRows().size();
         held += greyed(night);
         FO4HDR_CHECK(night.holdsRows == (greyed(night) != 0) && greyed(interior) == 0);
     }
@@ -291,10 +299,10 @@ void CheckNightRows()
     if (const auto* on = std::get_if<bool>(&value)) return !*on;
     if (const auto* choice = std::get_if<ChoiceControl>(&row.control))
         return std::ranges::find_if(choice->options, [&value](const auto& option) {
-            return option.value != std::get<std::string>(value);
-        })->value;
-    const auto& range = std::get<SliderControl>(row.control).range;
-    return std::get<double>(value) == *range->minimum ? *range->maximum : *range->minimum;
+            return option.key != std::get<std::string>(value);
+        })->key;
+    const auto& slider = std::get<SliderControl>(row.control);
+    return std::get<double>(value) == slider.minimum ? slider.maximum : slider.minimum;
 }
 
 // Every row of every page edits its own setting of the scene, says of Night what the file and the fade do with it,
@@ -307,18 +315,16 @@ void CheckEveryRow(bool sdr)
         HdrSettingsProfiles profiles{};
         const auto& values = profiles.scenes.interior.Of(sdr);
         ScenePageVisit page(profiles, {{}, sdr}, kInterior, build);
-        for (const auto& row : page.built.sceneRows)
+        for (const auto* const row : page.SceneRows())
         {
-            auto setting = page.Row(row.id);
+            auto setting = *row;
             (void)setting.binding.set(OtherValue(setting));
             page.NextFrame();
             FO4HDR_CHECK(values.size() == 1);
             if (values.empty()) continue;
             settings.push_back(values[0].setting);
-            FO4HDR_CHECK(row.fades == (SceneSettingFade(values[0].setting) != SceneFade::fixed));
-            // As its Reset does once the switch it depends on is on.
-            setting.isEnabled = {};
-            (void)ResetSettingToDefault(setting);
+            FO4HDR_CHECK(setting.scene->fades == (SceneSettingFade(values[0].setting) != SceneFade::fixed));
+            ResetStoredValue(setting);
             page.NextFrame();
             FO4HDR_CHECK(values.empty());
         }
@@ -337,8 +343,7 @@ void CheckResetAllOnEveryPage()
         profiles.scenes.interior.hdr = {{0, 1.0}};
         {
             ScenePageVisit page(profiles, {}, kInterior, build);
-            for (const auto& row : page.built.sceneRows)
-                (void)page.Row(row.id).binding.set(OtherValue(page.Row(row.id)));
+            for (const auto* const row : page.SceneRows()) (void)row->binding.set(OtherValue(*row));
         }
         const auto changed = profiles.scenes.interior.hdr.size();
         { ScenePageVisit(profiles, {}, kInterior, build).ResetAll(); }
@@ -359,13 +364,19 @@ void CheckLightSourceFollows()
         {
             ScenePageVisit colors(profiles, {}, kInterior, BuildColorsPage);
             const auto& source = colors.Row("light-source");
-            FO4HDR_CHECK(!source.isModified());
+            FO4HDR_CHECK(!source.isChanged());
             colors.Set("light-source", std::string{"shade"});
-            FO4HDR_CHECK(source.isModified() && std::get<std::string>(source.binding.get()) == "shade");
+            FO4HDR_CHECK(source.isChanged() && std::get<std::string>(source.binding.get()) == "shade");
             colors.Set("light-tint", 9.0);
-            FO4HDR_CHECK(source.isModified());
-            (void)ResetSettingToDefault(source);
-            FO4HDR_CHECK(!source.isModified());
+            FO4HDR_CHECK(source.isChanged());
+            // Neither light has a name then, and the menu must still see that they differ.
+            const auto shown = source.binding.get();
+            const auto place = [&control = std::get<ChoiceControl>(source.control)](const SettingValue& value) {
+                return OptionIndex(control, std::get<std::string>(value));
+            };
+            FO4HDR_CHECK(place(DefaultToCompare(source, shown, false)) != place(shown));
+            ResetStoredValue(source);
+            FO4HDR_CHECK(!source.isChanged());
             FO4HDR_CHECK(std::get<double>(colors.Row("light-temperature").binding.get()) == kelvin);
         }
         FO4HDR_CHECK(profiles.scenes.interior.hdr.empty());
@@ -387,24 +398,34 @@ void CheckSdrScene()
     FO4HDR_CHECK(profiles.scenes.interior.sdr.size() == 1 && profiles.scenes.interior.hdr.empty());
 }
 
-// A table's cells have no notes, so its group counts those that differ from what the scene follows.
-void CheckTableNotes()
-{
-    HdrSettingsProfiles profiles{};
-    ScenePageVisit colors(profiles, {}, kInterior, BuildColorsPage);
-    FO4HDR_CHECK(GroupNoticeText(colors.built, "color-balance").empty());
-    colors.Set("red-offset", 0.02);
-    FO4HDR_CHECK(GroupNoticeText(colors.built, "color-balance") == "1 value is different in Everywhere");
-    colors.Set("blue-power", 1.2);
-    FO4HDR_CHECK(GroupNoticeText(colors.built, "color-balance") == "2 values are different in Everywhere");
-    FO4HDR_CHECK(GroupNoticeText(colors.built, "split-tone").empty());
-}
-
 // As the menu does on Everywhere before it draws the page, with the player in this scene.
 void CompareEverywhere(const TestPage& page, const SceneSettings& scenes, const SceneSelection& here)
 {
     CompareRows({page.draft, SettingsInScene(page.draft, scenes, SceneOf(scenes, here), false),
         SceneName(scenes, here)});
+}
+
+// A table's cells have no notes, so on Everywhere its group counts those that the scene around the player changes. On that
+// scene's own page they count as changed settings.
+void CheckTableNotes()
+{
+    HdrSettingsProfiles profiles{};
+    const auto edit = [&profiles](std::string_view cell, double value) {
+        ScenePageVisit colors(profiles, {}, kInterior, BuildColorsPage);
+        colors.Set(cell, value);
+        FO4HDR_CHECK(colors.Notice("color-balance").empty() && SettingChanged(colors.Row(cell)));
+    };
+    TestPage page(BuildColorsPage);
+    AddSceneNotes(page.built);
+    const auto notice = [&page, &profiles](std::string_view group) {
+        CompareEverywhere(page, profiles.scenes, kInterior);
+        return page.Group(group).notice();
+    };
+    FO4HDR_CHECK(notice("color-balance").empty());
+    edit("red-offset", 0.02);
+    FO4HDR_CHECK(notice("color-balance") == "1 value is different in Interior");
+    edit("blue-power", 1.2);
+    FO4HDR_CHECK(notice("color-balance") == "2 values are different in Interior" && notice("split-tone").empty());
 }
 
 // On Everywhere a row says what the scene the player is in uses instead.
@@ -416,9 +437,9 @@ void CheckEverywhereNotes()
     AddSceneNotes(page.built);
     FO4HDR_CHECK(!page.Noted("shadows") && ChangedSettingCount(page.built) == 0);
     CompareEverywhere(page, profiles.scenes, kNight);
-    const auto note = page.Row("shadows").resolveFeedback();
-    FO4HDR_CHECK(note && note->message == "Night uses -80." && ChangedSettingCount(page.built) == 1);
-    FO4HDR_CHECK(!page.Row("highlights").resolveFeedback());
+    const auto note = page.Row("shadows").noteNow();
+    FO4HDR_CHECK(note && note->text == "Night uses -80." && ChangedSettingCount(page.built) == 1);
+    FO4HDR_CHECK(!page.Row("highlights").noteNow());
 }
 
 // Interior follows each edit of Contrast, though only from the next frame, and has its own Shadows. Neither slider's
@@ -434,8 +455,8 @@ void CheckNotesDuringEdits()
         CompareEverywhere(page, profiles.scenes, kInterior);
         const auto& row = page.Row(id);
         if (edit.changed) (void)row.binding.set(edit.value);
-        row.onEdit(edit);
-        return row.resolveFeedback().has_value();
+        row.afterEdit(edit);
+        return row.noteNow().has_value();
     };
     FO4HDR_CHECK(!noted("contrast", {10.0, true, false}) && !noted("contrast", {20.0, true, false}));
     FO4HDR_CHECK(!noted("contrast", {20.0, false, true}) && !noted("contrast-preserve-color", {false, true, true}));
@@ -443,7 +464,7 @@ void CheckNotesDuringEdits()
         FO4HDR_CHECK(noted("shadows", {value, true, false}) && ChangedSettingCount(page.built) == 1);
     FO4HDR_CHECK(noted("shadows", {-40.0, false, true}));
     CompareEverywhere(page, profiles.scenes, kInterior);
-    FO4HDR_CHECK(!page.Row("shadows").resolveFeedback() && ChangedSettingCount(page.built) == 0);
+    FO4HDR_CHECK(!page.Row("shadows").noteNow() && ChangedSettingCount(page.built) == 0);
 }
 
 // A place without values of its own still uses Interior's, which the line on Everywhere counts.
@@ -494,6 +515,9 @@ void CheckSwitchCommands()
     vault.roomName = "Vault\r\nShadows=-80";
     vault.placeName = "Hills\nContrast=9";
     FO4HDR_CHECK(SceneName(scenes, Add(scenes, SceneAction::addRoom, vault)) == "Vault  Shadows=-80, Hills Contrast=9");
+    // The menu refuses what is not UTF-8: a letter of another code page, and one that is cut.
+    FO4HDR_CHECK(PlaceName("Caf\xE9 Diem") == "Caf? Diem" && PlaceName("Caf\xC3") == "Caf?");
+    FO4HDR_CHECK(PlaceName("Caf\xC3\xA9 \xE9\xBB\x91") == "Caf\xC3\xA9 \xE9\xBB\x91");
 }
 
 // On Everywhere the line under the switch says where the player is, and that scenes can have settings.
@@ -593,13 +617,9 @@ void CheckSwitchShownText()
     check({{kNight, night, hidden, "", false, true}, {kInterior, game, hidden, "", true, true}});
 }
 
-// The switch stays on a scene only from one color page to another, and the list ends at its limit.
+// The list of places ends at its limit.
 void CheckSwitchLimits()
 {
-    constexpr std::array<DMUI_PageHandle, 2> pages{3, 5};
-    using enum dmui::PageActivityKind;
-    FO4HDR_CHECK(KeepsScene({kChanged, 3, 5}, pages) && !KeepsScene({kChanged, 5, 4}, pages));
-    FO4HDR_CHECK(!KeepsScene({kActivated, 0, 3}, pages) && !KeepsScene({kDeactivated, 3, 0}, pages));
     SceneSettings scenes{};
     auto game = InstituteBioScience();
     FO4HDR_CHECK(OffersPlace(scenes, game.room) && !OffersPlace(scenes, {}));

@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "../UnitTestSuite.hpp"
 #include "SettingsPages.hpp"
 #include "SettingsTestPage.hpp"
@@ -35,10 +34,10 @@ void TestColorPageStructure()
         Ids{"density", "density-range", "density-preserve-luminance"}));
     // The tints' table leads Split Tone's panel, above the rows the host draws, and Colorize stands
     // above the row it disables.
-    FO4HDR_CHECK((colors.HostRowIds("split-tone") == Ids{"split-tone-amount", "split-tone-balance",
+    FO4HDR_CHECK((colors.RowIdsUnderTable("split-tone") == Ids{"split-tone-amount", "split-tone-balance",
         "split-tone-smoothness", "split-tone-colorize", "split-tone-preserve-luminance"}));
     FO4HDR_CHECK(colors.RowIds("split-tone").size() == 14 && colors.LineCount("split-tone") == 8);
-    FO4HDR_CHECK(colors.HostRowIds("color-balance").empty() && colors.LineCount("color-balance") == 3);
+    FO4HDR_CHECK(colors.RowIdsUnderTable("color-balance").empty() && colors.LineCount("color-balance") == 3);
     FO4HDR_CHECK(colors.RowIds("color-balance").size() == 9);
 
     const TestPage perHue(BuildPerHuePage);
@@ -46,7 +45,7 @@ void TestColorPageStructure()
     FO4HDR_CHECK((perHue.RowIds("master") == Ids{"per-hue-enabled", "per-hue-strength"}));
     FO4HDR_CHECK((perHue.RowIds("selection") ==
         Ids{"per-hue-hue-range", "per-hue-saturation-mask", "per-hue-value-mask"}));
-    FO4HDR_CHECK(perHue.HostRowIds("hues").empty() && perHue.LineCount("hues") == 7);
+    FO4HDR_CHECK(perHue.RowIdsUnderTable("hues").empty() && perHue.LineCount("hues") == 7);
     FO4HDR_CHECK(perHue.RowIds("hues").size() == 21);
 
     const TestPage effects(BuildEffectsPage);
@@ -72,8 +71,10 @@ void TestWeatherResponseStructure()
     FO4HDR_CHECK((weather.GroupIds() == Ids{"master", "luminance", "color", "advanced-luminance",
         "advanced-color", "contributors"}));
     FO4HDR_CHECK((weather.RowIds("master") == Ids{"weather-enabled", "current-scene"}));
-    FO4HDR_CHECK(weather.HasReset("luminance") && !weather.HasReset("contributors"));
+    const auto instead = [&weather] { return weather.Group("contributors").textTable->instead(); };
+    FO4HDR_CHECK(instead().empty());
     weather.draft.weatherGradeResponse.enabled = false;
+    FO4HDR_CHECK(!weather.Enabled("luminance-base") && !instead().empty());
     FO4HDR_CHECK((weather.RowIds("master") == Ids{"weather-enabled"}));
     weather.view.weatherLutResponse.gradingBypassed = true;
     FO4HDR_CHECK((weather.RowIds("master") == Ids{"weather-enabled", "current-scene"}));
@@ -90,8 +91,8 @@ void TestOperatorGroupLabel()
                            std::string_view group = "tone-mapper-settings") {
         toneMapping.draft.productionAlgorithm = algorithm;
         toneMapping.draft.toneMapperParameters.agxLook = look;
-        auto& page = toneMapping.built.page;
-        page.prepareView(page);
+        auto& page = toneMapping.built;
+        page.prepare(page);
         return toneMapping.Group(group).label;
     };
     FO4HDR_CHECK(label(ProductionToneMapperAlgorithm::agX, AgxLook::punchy) ==
@@ -181,7 +182,7 @@ void TestLookGroups()
         [](const std::string& id) { return id.ends_with("look-intensity"); }));
     // The Look group is a subsection on Master's panel, and every tone mapper's sections are
     // subsections on the settings group's, which closes the page.
-    const auto& groups = toneMapping.built.page.groups;
+    const auto& groups = toneMapping.built.groups;
     const auto index = [&groups](std::string_view id) {
         return static_cast<std::size_t>(std::ranges::find(groups, id, &SettingGroup::id) - groups.begin());
     };
@@ -194,7 +195,8 @@ void TestLookGroups()
 
 // Method's description adds, below its own and a line with the host's
 // dots-three-outline icon (Phosphor U+E204 in UTF-8), up to 200 characters on the selected
-// tone mapper that never repeat its name; GT7's ends at SDR white in SDR, where there is no peak.
+// tone mapper that never repeat its name, as its option does; GT7's ends at SDR white in SDR,
+// where there is no peak.
 void TestMethodDescriptions()
 {
     const std::string row = "How scene colors and highlights fit the display.\n\xEE\x88\x84\n";
@@ -204,15 +206,15 @@ void TestMethodDescriptions()
         const auto& method = toneMapping.Row("method");
         for (const auto& option : std::get<ChoiceControl>(method.control).options)
         {
-            method.binding.set(option.value);
-            const auto description = method.resolveDescription();
+            method.binding.set(option.key);
+            const auto description = method.descriptionNow();
             FO4HDR_CHECK(description.starts_with(row));
             const auto own = std::string_view{description}.substr(row.size());
-            FO4HDR_CHECK(!own.empty() && own.size() <= 200U);
+            FO4HDR_CHECK(!own.empty() && own.size() <= 200U && own == option.description);
             FO4HDR_CHECK(!own.contains(option.label));
         }
         toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
-        const auto gt7 = method.resolveDescription();
+        const auto gt7 = method.descriptionNow();
         FO4HDR_CHECK(gt7.ends_with(sdr ? "until near SDR white." : "until near the peak."));
     }
 }
@@ -252,7 +254,7 @@ void CheckSpektrafilmSettingsGroup(TestPage& toneMapping, bool sdr)
     FO4HDR_CHECK((rows == Ids{"spektrafilm-hdr-headroom-auto", "spektrafilm-hdr-headroom"}));
     const auto& headroom =
         std::get<SliderControl>(toneMapping.Row("spektrafilm-hdr-headroom").control);
-    FO4HDR_CHECK(headroom.quantization.has_value() && headroom.quantization->interval == 0.1);
+    FO4HDR_CHECK(headroom.step == 0.1);
     auto& film = toneMapping.draft.toneMapperParameters.spektrafilm;
     const auto shown = [&toneMapping] {
         return std::get<double>(toneMapping.Row("spektrafilm-hdr-headroom").binding.get());
@@ -308,7 +310,7 @@ void CheckSpektrafilmSlidersFree(TestPage& toneMapping)
     for (const auto& group : kSpektrafilmGroups)
         for (const auto& row : toneMapping.Group(group).settings)
             if (const auto* slider = std::get_if<SliderControl>(&row.control))
-                FO4HDR_CHECK(!slider->quantization.has_value());
+                FO4HDR_CHECK(slider->step == 0.0);
 }
 
 // A row greys out, with no note, while its switch leaves it without effect:
@@ -355,7 +357,7 @@ void TestSpektrafilmRows()
         FO4HDR_CHECK(method != rows.end());
         if (method == rows.end()) continue;
         const auto& options = std::get<ChoiceControl>(method->control).options;
-        FO4HDR_CHECK(std::ranges::find(options, "spektrafilm", &ChoiceOption::value) !=
+        FO4HDR_CHECK(std::ranges::find(options, "spektrafilm", &ChoiceOption::key) !=
             options.end());
         for (const auto& group : kSpektrafilmGroups) FO4HDR_CHECK(toneMapping.RowIds(group).empty());
         toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
@@ -378,19 +380,17 @@ void TestSpektrafilmRows()
     }
 }
 
-// Each section but Film, which has one row, has a category Reset and no reset row. A reset returns its own
-// rows to the profile's defaults, greyed ones included, enabled only while one
-// differs; Film, Print and the other sections keep their values.
+// A section's Reset returns its own rows to the profile's defaults, greyed ones included, and takes a
+// press only while one differs; Film, Print and the other sections keep their values.
 void TestSpektrafilmSectionResets()
 {
     for (const bool sdr : {false, true})
     {
         TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::spektrafilm;
-        FO4HDR_CHECK(!toneMapping.HasReset("film"));
-        for (const auto* section : {"couplers", "print", "print-chemistry", "scanner"})
+        for (const auto* section : {"film", "couplers", "print", "print-chemistry", "scanner"})
         {
-            FO4HDR_CHECK(toneMapping.HasReset(section) && !toneMapping.ResetEnabled(section));
+            FO4HDR_CHECK(!toneMapping.HasReset(section) && !toneMapping.ResetEnabled(section));
             FO4HDR_CHECK(toneMapping.Group(section).actionRows.empty());
         }
         const auto defaults = toneMapping.draft.toneMapperParameters.spektrafilm;
@@ -399,7 +399,8 @@ void TestSpektrafilmSectionResets()
         film.couplersEnabled = false;
         film.couplersAmount = 0.5;
         film.printExposure = 1.5;
-        FO4HDR_CHECK(toneMapping.ResetEnabled("couplers"));
+        FO4HDR_CHECK(toneMapping.HasReset("couplers") && toneMapping.ResetEnabled("couplers"));
+        FO4HDR_CHECK(!toneMapping.HasReset("film") && !toneMapping.HasReset("print"));
         toneMapping.PressReset("couplers");
         FO4HDR_CHECK(film.couplersEnabled == defaults.couplersEnabled);
         FO4HDR_CHECK(film.couplersAmount == defaults.couplersAmount);
@@ -409,24 +410,6 @@ void TestSpektrafilmSectionResets()
         FO4HDR_CHECK(film.printExposure == defaults.printExposure);
         FO4HDR_CHECK(film.film == SpektrafilmFilm::kodakVision3_500t);
     }
-}
-
-// A category that shows more than one row Reset has its own Reset. Status and read-only categories have none.
-void TestCategoriesWithReset()
-{
-    TestPage output(BuildOutputPage);
-    FO4HDR_CHECK((output.RowIds("presentation") == Ids{"hdr-enabled"}));
-    FO4HDR_CHECK(!output.HasReset("status") && !output.HasReset("display-info"));
-    FO4HDR_CHECK(!output.HasReset("presentation") && output.HasReset("brightness"));
-    TestPage compatibility(BuildCompatibilityPage);
-    FO4HDR_CHECK((compatibility.RowIds("community-shaders") == Ids{"hosted-presentation"}));
-    FO4HDR_CHECK(!compatibility.HasReset("community-shaders") && !compatibility.HasReset("status"));
-    // What a group shows decides: GT7 has no look, and with one Method is no longer alone.
-    TestPage method(BuildGlobalToneMappingPage);
-    const auto panel = [&method] { return std::span{method.built.page.groups}.subspan(1, 2); };
-    FO4HDR_CHECK(panel()[0].id == "master" && panel()[1].id == "tone-mapper-look" && !HasCategoryReset(panel()));
-    method.draft.productionAlgorithm = ProductionToneMapperAlgorithm::flim;
-    FO4HDR_CHECK(HasCategoryReset(panel()) && !method.HasReset("tone-mapper-look"));
 }
 
 // A category's Reset restores the rows another row disables too, and only the shown rows, each from
@@ -471,7 +454,7 @@ void TestOpenDrtRows()
         FO4HDR_CHECK(method != rows.end());
         if (method == rows.end()) continue;
         const auto& options = std::get<ChoiceControl>(method->control).options;
-        FO4HDR_CHECK(std::ranges::find(options, "opendrt", &ChoiceOption::value) != options.end());
+        FO4HDR_CHECK(std::ranges::find(options, "opendrt", &ChoiceOption::key) != options.end());
         FO4HDR_CHECK(std::ranges::none_of(toneMapping.RowIds("tone-mapper-settings"),
             [](const std::string& id) { return id.starts_with("opendrt"); }));
         toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::openDrt;
@@ -510,7 +493,7 @@ void TestSigmoidRows()
     {
         TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         const auto& options = std::get<ChoiceControl>(toneMapping.Row("method").control).options;
-        FO4HDR_CHECK(std::ranges::find(options, "sigmoid", &ChoiceOption::value) != options.end());
+        FO4HDR_CHECK(std::ranges::find(options, "sigmoid", &ChoiceOption::key) != options.end());
         FO4HDR_CHECK(std::ranges::none_of(toneMapping.RowIds("tone-mapper-settings"),
             [](const std::string& id) { return id.starts_with("sigmoid"); }));
         toneMapping.draft.productionAlgorithm = sigmoid;
@@ -520,7 +503,7 @@ void TestSigmoidRows()
         for (const auto& id : rows("sigmoid-"))
         {
             const auto* slider = std::get_if<SliderControl>(&toneMapping.Row(id).control);
-            FO4HDR_CHECK(toneMapping.Enabled(id) && (slider == nullptr || !slider->quantization.has_value()));
+            FO4HDR_CHECK(toneMapping.Enabled(id) && (slider == nullptr || slider->step == 0.0));
         }
         auto& parameters = toneMapping.draft.toneMapperParameters;
         parameters.sigmoid.channelMode = SigmoidChannelMode::rgbRatio;
@@ -594,7 +577,7 @@ void CheckFlimSettingsGroup(TestPage& toneMapping, bool sdr)
     toneMapping.draft.toneMapperParameters.flim.hdrHeadroomAuto = false;
     FO4HDR_CHECK(toneMapping.Enabled("flim-hdr-headroom") && shown() == 2.0);
     const auto& slider = std::get<SliderControl>(toneMapping.Row("flim-hdr-headroom").control);
-    FO4HDR_CHECK(slider.quantization.has_value() && slider.quantization->interval == 0.1);
+    FO4HDR_CHECK(slider.step == 0.1);
 }
 
 // Both profiles list flim and its three looks. While flim is selected its settings group and
@@ -607,7 +590,7 @@ void TestFlimRows()
     {
         TestPage toneMapping(BuildGlobalToneMappingPage, sdr);
         const auto& options = std::get<ChoiceControl>(toneMapping.Row("method").control).options;
-        FO4HDR_CHECK(std::ranges::find(options, "flim", &ChoiceOption::value) != options.end());
+        FO4HDR_CHECK(std::ranges::find(options, "flim", &ChoiceOption::key) != options.end());
         for (const auto& section : kFlimSections) FO4HDR_CHECK(toneMapping.RowIds(section.group).empty());
         toneMapping.draft.productionAlgorithm = flim;
         FO4HDR_CHECK(OptionCount(toneMapping.Row("flim-look")) == kFlimLookCount);
@@ -618,12 +601,12 @@ void TestFlimRows()
             FO4HDR_CHECK(toneMapping.Group(section.group).expanded == section.expanded);
             for (const auto& id : PrefixedIds("flim-", section.suffixes))
                 FO4HDR_CHECK(toneMapping.Enabled(id) &&
-                    !std::get<SliderControl>(toneMapping.Row(id).control).quantization.has_value());
+                    std::get<SliderControl>(toneMapping.Row(id).control).step == 0.0);
         }
         toneMapping.draft.toneMapperParameters.flimLook = FlimLook::silver;
         FO4HDR_CHECK(toneMapping.RowIds("flim-print") == PrefixedIds("flim-silver-", kFlimSections[3].suffixes));
-        auto& page = toneMapping.built.page;
-        page.prepareView(page);
+        auto& page = toneMapping.built;
+        page.prepare(page);
         FO4HDR_CHECK(toneMapping.Group("tone-mapper-settings").label == "flim (Silver) Settings");
         if (sdr) continue;
         // Each look keeps its own Auto HDR Headroom: Standard's is off, Silver's
@@ -646,8 +629,7 @@ void TestFlimSectionResets()
         toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::flim;
         parameters.flimLook = FlimLook::silver;
         for (const auto& section : kFlimSections)
-            FO4HDR_CHECK(
-                toneMapping.HasReset(section.group) && !toneMapping.ResetEnabled(section.group));
+            FO4HDR_CHECK(!toneMapping.HasReset(section.group) && !toneMapping.ResetEnabled(section.group));
         const auto slot = FlimLookSlot(FlimLook::silver);
         auto& silver = parameters.flimLooks[slot];
         silver.printDensity = 40.0;
@@ -916,7 +898,7 @@ void TestToneMappingResetAll()
 [[nodiscard]] Ids FoldedGroups(const TestPage& page)
 {
     Ids ids;
-    for (const auto& group : page.built.page.groups)
+    for (const auto& group : page.built.groups)
         if (!group.expanded) ids.push_back(group.id);
     return ids;
 }
@@ -929,21 +911,21 @@ void TestOpenColorPages()
         FO4HDR_CHECK(FoldedGroups(TestPage(build)).empty());
 }
 
-// A folded group opens with the page when one of its settings is changed, shown or not, and an open one stays open.
-void TestChangedGroupsOpen()
+// The menu opens a folded group in which a setting is changed, shown or not.
+void TestChangedGroups()
 {
     TestPage toneMapping(BuildGlobalToneMappingPage);
     auto& parameters = toneMapping.draft.toneMapperParameters;
-    const auto folded = FoldedGroups(toneMapping);
-    OpenChangedGroups(toneMapping.built);
+    const auto changed = [&toneMapping] {
+        auto ids = FoldedGroups(toneMapping);
+        std::erase_if(ids, [&](const auto& id) { return !HoldsChange(toneMapping.Group(id)); });
+        return ids;
+    };
+    FO4HDR_CHECK(changed().empty());
     parameters.flim.printDensity = 45.0;
-    OpenChangedGroups(toneMapping.built);
-    FO4HDR_CHECK(FoldedGroups(toneMapping) == folded && std::ranges::contains(folded, "flim-post-formation"));
+    FO4HDR_CHECK(changed().empty());
     parameters.flim.midtoneSaturationPercent = 90.0;
-    FO4HDR_CHECK(toneMapping.RowIds("flim-post-formation").empty());
-    OpenChangedGroups(toneMapping.built);
-    FO4HDR_CHECK(toneMapping.Group("flim-post-formation").expanded && !toneMapping.Group("couplers").expanded);
-    FO4HDR_CHECK(FoldedGroups(toneMapping).size() == folded.size() - 1U);
+    FO4HDR_CHECK(toneMapping.RowIds("flim-post-formation").empty() && changed() == Ids{"flim-post-formation"});
 }
 
 // Reset all takes a press only while it would change something, a row another one disables included.
@@ -1114,8 +1096,8 @@ void TestGradeShareRow()
         FO4HDR_CHECK(toneMapping.RowIds("master") == master);
         const auto& slider =
             std::get<SliderControl>(toneMapping.Row("spektrafilm-grade-share").control);
-        FO4HDR_CHECK(slider.range && slider.range->minimum == 0.0 && slider.range->maximum == 100.0);
-        FO4HDR_CHECK(!slider.quantization.has_value());
+        FO4HDR_CHECK(slider.minimum == 0.0 && slider.maximum == 100.0);
+        FO4HDR_CHECK(slider.step == 0.0);
         draft.weatherGradeResponse.enabled = false;
         OperatorWeatherResponse(draft, ProductionToneMapperAlgorithm::spektrafilm) = false;
         FO4HDR_CHECK(toneMapping.Enabled("spektrafilm-grade-share") &&
@@ -1176,7 +1158,6 @@ void TestSettingsPages()
     TestPendingOperatorNotice();
     TestSpektrafilmSectionResets();
     TestFlimSectionResets();
-    TestCategoriesWithReset();
     TestCategoryResets();
     TestDisabledDependents();
     TestSliderDependentsStayEnabled();
@@ -1188,7 +1169,7 @@ void TestSettingsPages()
     TestToneMappingResetAll();
     TestResetAllEnabled();
     TestOpenColorPages();
-    TestChangedGroupsOpen();
+    TestChangedGroups();
     TestToneMappingResetAllOtherOperators();
     TestSigmoidResetAll();
     TestFlimResetAll();

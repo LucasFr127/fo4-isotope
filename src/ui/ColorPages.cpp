@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "SettingsPages.hpp"
 
 #include <algorithm>
@@ -88,7 +87,7 @@ constexpr std::array kLightControls{
         "it unchanged."},
         &HdrSettings::lightTemperatureKelvin,
         {kMinimumLightTemperatureKelvin, kMaximumLightTemperatureKelvin, "%.0f K", 1.0,
-            Publish::whileDragging}},
+            Publish::whileDragging, 0.0, true}},
     ImageControl{{"light-tint", "Light Tint",
         "The tint to correct for. Positive values make the image more magenta, negative values "
         "greener. 0 leaves it unchanged."},
@@ -162,7 +161,7 @@ constexpr std::array kAutoExposureControls{
         "How fast auto exposure follows a change of light. 100% is the game's own."},
         &HdrSettings::autoExposureSpeedPercent,
         {kMinimumAutoExposureSpeedPercent, kMaximumAutoExposureSpeedPercent, "%.0f%%", 1.0,
-            Publish::whileDragging}}};
+            Publish::whileDragging, 0.0, true}}};
 
 constexpr std::array kBloomControls{
     ImageControl{{"bloom", "Bloom Strength", "Strength of the game's bloom. 0% removes it."},
@@ -184,7 +183,8 @@ constexpr std::array kBloomControls{
     ImageControl{{"soft-glow-size", "Soft Glow Size",
         "How far Soft Glow spreads. 200% is twice as wide as 100%."},
         &HdrSettings::softGlowSizePercent,
-        {kMinimumSoftGlowSizePercent, kMaximumSoftGlowSizePercent, "%.0f%%", 1.0, Publish::whileDragging}}};
+        {kMinimumSoftGlowSizePercent, kMaximumSoftGlowSizePercent, "%.0f%%", 1.0, Publish::whileDragging, 0.0,
+            true}}};
 
 constexpr ImageControl kDistanceBlurControl{{"distance-blur", "Distance Blur Strength",
     "Strength of the game's distance blur, also behind the Pip-Boy. 0% removes it."},
@@ -261,7 +261,7 @@ void AddImageControls(SettingsPageBuilder& page, const std::array<ImageControl, 
 // through their own rows.
 void AddLightSource(SettingsPageBuilder& page)
 {
-    ChoiceControl control{.options = {}, .unmatchedLabel = "Custom"};
+    ChoiceControl control{.options = {}, .otherLabel = "Custom"};
     for (const auto& light : kLightSources) control.options.push_back({light.key, light.label});
     // On a scene's page its Reset returns to the light of the level above, which may have no key of its own.
     auto reset = LightInUse(page.Defaults());
@@ -281,13 +281,13 @@ void AddLightSource(SettingsPageBuilder& page)
         Draft().lightTint = light.tint;
         return key();
     });
-    setting.isModified = [key, reset] { return key() != reset.key; };
-    setting.isDirty = [] {
+    setting.isChanged = [key, reset] { return key() != reset.key; };
+    setting.changedInVisit = [] {
         const auto& frame = CurrentSettingsFrame();
         return frame.draft->lightTemperatureKelvin != frame.session->lightTemperatureKelvin ||
             frame.draft->lightTint != frame.session->lightTint;
     };
-    setting.onEdit = PublishOnRelease;
+    setting.afterEdit = PublishOnRelease;
     (void)page.Custom(std::move(setting), {});
 }
 
@@ -298,31 +298,33 @@ void AddLightSource(SettingsPageBuilder& page)
     return EffectiveWeatherGradeResponse(Draft()).enabled;
 }
 
-[[nodiscard]] std::optional<RowNote> FallbackGradeFeedback()
+[[nodiscard]] std::optional<RowNote> FallbackGradeNote()
 {
     if (FallbackGradeApplies()) return std::nullopt;
-    return InfoNote("Applies only while Weather Response is on.");
+    return InfoNote("Applies only while Weather Response is on.",
+        SettingLink{"weather-response", "weather-enabled", "Weather Response"});
 }
 
 // spektrafilm's Grade Share scales Grade Luminance and Grade Color; the rows keep
 // their saved values.
-[[nodiscard]] std::optional<RowNote> GradeShareFeedback()
+[[nodiscard]] std::optional<RowNote> GradeShareNote()
 {
     if (GradeShare(Draft()) == 1.0) return std::nullopt;
-    return InfoNote("Scaled by Grade Share on the Global Tone Mapping page.");
+    return InfoNote("Scaled by Grade Share on the Global Tone Mapping page.",
+        SettingLink{"global-tone-mapping", "spektrafilm-grade-share", "Grade Share"});
 }
 
 void AddGradeStrengths(SettingsPageBuilder& page)
 {
     page.Group("master", "Master", "faders");
     for (const auto& control : kGradeMasterControls)
-        AddImageControl(page, control).resolveFeedback = GradeShareFeedback;
+        AddImageControl(page, control).noteNow = GradeShareNote;
     page.Group("fallback-grade", "Fallback Grade", "swap", false);
     for (const auto& control : kFallbackGradeControls)
     {
         auto& row = AddImageControl(page, control);
         row.isEnabled = FallbackGradeApplies;
-        row.resolveFeedback = FallbackGradeFeedback;
+        row.noteNow = FallbackGradeNote;
     }
 }
 
@@ -336,11 +338,11 @@ constexpr std::array<ChoiceEntry<ColorGradingCurve>, 2> kGradingCurves{{
 // Hosted HDR grades with RGB Ratio only, so the method row stays visible but disabled.
 [[nodiscard]] bool OwnsGradingMethod() noexcept { return !CurrentSettingsFrame().view->hostedHdr; }
 
-[[nodiscard]] std::optional<RowNote> GradingMethodFeedback()
+[[nodiscard]] std::optional<RowNote> GradingMethodNote()
 {
     const auto& view = *CurrentSettingsFrame().view;
     if (view.hostedHdr)
-        return InfoNote("Hosted Presentation uses RGB Ratio.");
+        return InfoNote("Hosted Presentation uses RGB Ratio.", HostedPresentationLink());
     if (view.activeSettings.colorGradingMethod != ColorGradingMethod::affine ||
         view.affineStatus.text == nullptr)
         return std::nullopt;
@@ -358,7 +360,7 @@ void AddHdrConversion(SettingsPageBuilder& page)
         "GPU cost."},
         [](HdrSettings& settings) -> ColorGradingMethod& { return settings.colorGradingMethod; },
         std::span<const ChoiceEntry<ColorGradingMethod>>{kGradingMethods});
-    method.resolveFeedback = GradingMethodFeedback;
+    method.noteNow = GradingMethodNote;
     method.isEnabled = OwnsGradingMethod;
     (void)page.Choice<ColorGradingCurve>({"grading-curve", "Grading Curve",
         "How the game's LUT colors are read. Gamma 2.2 keeps deeper shadows; sRGB lifts them."},
@@ -385,7 +387,6 @@ struct SettingsTable
 {
     const char* section;
     const char* label;
-    const char* tableId;
     const char* rowHeader;
     const char* note;
     std::array<const char*, Rows> rowIds;
@@ -397,7 +398,7 @@ struct SettingsTable
 };
 
 constexpr SettingsTable<PerHueRegionSettings, kPerHueRegionCount, 3> kHueTable{
-    "hues", "Hues", "per-hue-table", "Color",
+    "hues", "Hues", "Color",
     "Hue shifts by degrees. Hue 0, Saturation 100% and Brightness 0 leave a color unchanged.",
     {"red", "orange", "yellow", "green", "cyan", "blue", "magenta"},
     {"Red", "Orange", "Yellow", "Green", "Cyan", "Blue", "Magenta"},
@@ -420,7 +421,7 @@ constexpr SettingsTable<PerHueRegionSettings, kPerHueRegionCount, 3> kHueTable{
     }};
 
 constexpr SettingsTable<ColorBalanceChannelSettings, kColorBalanceChannelCount, 3>
-    kColorBalanceTable{"color-balance", "Color Balance", "color-balance-table", "Channel",
+    kColorBalanceTable{"color-balance", "Color Balance", "Channel",
         "Offset adds to a channel, Power curves it and Slope multiplies it. Offset 0, "
         "Power 1 and Slope 1 leave it unchanged.",
         {"red", "green", "blue"}, {"Red", "Green", "Blue"},
@@ -442,7 +443,7 @@ constexpr SettingsTable<ColorBalanceChannelSettings, kColorBalanceChannelCount, 
         }};
 
 constexpr SettingsTable<SplitToneTintSettings, kSplitToneTintCount, 3> kSplitToneTable{
-    "split-tone", "Split Tone", "split-tone-table", "Tone",
+    "split-tone", "Split Tone", "Tone",
     "Strength 0% removes a tint. Range moves where it fades out: positive values reach further.",
     {"split-tone-shadows", "split-tone-midtones", "split-tone-highlights"},
     {"Shadows", "Midtones", "Highlights"},
@@ -495,100 +496,7 @@ void AddPerHueSelection(SettingsPageBuilder& page)
             }).isEnabled = PerHueEnabled;
 }
 
-// The HSV color of a hue at full strength, which Split Tone's tints start from.
-[[nodiscard]] dmui::ui::Vec4 HueColor(double degrees) noexcept
-{
-    const auto channel = [sextant = degrees / 60.0](double offset) {
-        const auto place = std::fmod(offset + sextant, 6.0);
-        return static_cast<float>(1.0 - std::clamp(std::min(place, 4.0 - place), 0.0, 1.0));
-    };
-    return {channel(5.0), channel(3.0), channel(1.0), 1.0F};
-}
-
-// A row's name on the line of its numbers, with a square in its hue at the end of the cell.
-void DrawRowName(const char* name, const double* hue) noexcept
-{
-    namespace ui = dmui::ui;
-    const auto corner = ui::GetCursorScreenPos();
-    const auto height = ui::GetFrameHeight();
-    if (hue != nullptr)
-    {
-        const auto size = ui::GetFontSize() * 0.6F;
-        const auto right = corner.x + ui::GetContentRegionAvail().x;
-        const auto top = corner.y + (height - size) * 0.5F;
-        ui::WindowDrawList().AddRectFilled(
-            {right - size, top}, {right, top + size}, ui::GetColorU32(HueColor(*hue)), size * 0.2F);
-    }
-    ui::SetCursorScreenPos({corner.x, corner.y + (height - ui::CalcTextSize(name).y) * 0.5F});
-    ui::TextUnformatted(name);
-}
-
-template <class Row, std::size_t Rows, std::size_t Columns>
-void DrawTableRow(const SettingsTable<Row, Rows, Columns>& table, std::size_t index,
-    Row& row, const Row& defaults) noexcept
-{
-    namespace ui = dmui::ui;
-    ui::PushID(static_cast<std::int32_t>(index));
-    ui::TableNextRow();
-    (void)ui::TableNextColumn();
-    const auto hue = table.hue != nullptr ? table.hue(row, index) : 0.0;
-    DrawRowName(table.rowNames[index], table.hue != nullptr ? &hue : nullptr);
-    for (const auto& column : table.columns)
-    {
-        (void)ui::TableNextColumn();
-        ui::SetNextItemWidth(-1.0F);
-        const auto& range = column.range;
-        auto& value = row.*column.value;
-        ui::PushID(column.suffix);
-        const bool changed = ui::DragScalar("##value", &value, column.dragSpeed,
-            &range.minimum, &range.maximum, range.format, ui::SliderFlags::kAlwaysClamp);
-        const bool released = ui::IsItemDeactivatedAfterEdit();
-        if (changed || released) PublishWhileDragging({value, changed, released});
-        ui::PopID();
-    }
-    (void)ui::TableNextColumn();
-    const auto enabled = row != defaults;
-    if (DrawResetButton(ui::GetCursorScreenPos(), enabled, ResetTooltip("row", enabled).data()))
-    {
-        row = defaults;
-        RequestSettingsCommit();
-    }
-    ui::PopID();
-}
-
-// The table's column headers and one row each.
-template <class Row, std::size_t Rows, std::size_t Columns>
-void DrawTableRows(const SettingsTable<Row, Rows, Columns>& table,
-    std::array<Row, Rows>& rows, const std::array<Row, Rows>& defaults) noexcept
-{
-    namespace ui = dmui::ui;
-    using ui::TableColumnFlags;
-    // Padded at its outer edges like the host's settings tables, so each row's
-    // Reset lines up with the Resets of the page's other rows.
-    constexpr auto flags = ui::TableFlags::kRowBg | ui::TableFlags::kBordersInnerH |
-        ui::TableFlags::kSizingStretchProp | ui::TableFlags::kPadOuterX;
-    if (!ui::BeginTable(table.tableId, static_cast<int>(Columns + 2), flags)) return;
-    ui::TableSetupColumn(table.rowHeader, TableColumnFlags::kWidthFixed, ui::GetFontSize() * 5.0F);
-    for (const auto& column : table.columns)
-        ui::TableSetupColumn(column.label, TableColumnFlags::kWidthStretch, 1.0F);
-    ui::TableSetupColumn("##reset", TableColumnFlags::kWidthFixed, ResetButtonWidth());
-    ui::TableHeadersRow();
-    for (std::size_t index = 0; index < Rows; ++index) DrawTableRow(table, index, rows[index], defaults[index]);
-    ui::EndTable();
-}
-
-// Every row in one table, so the rows compare at a glance.
-template <class Row, std::size_t Rows, std::size_t Columns>
-void DrawSettingsTable(const SettingsTable<Row, Rows, Columns>& table,
-    const std::array<Row, Rows>& defaults, bool enabled) noexcept
-{
-    (void)dmui::DrawStyledText(*CurrentSettingsFrame().client, table.note,
-        {.tone = dmui::TextTone::kMuted, .wrapped = true});
-    const dmui::DisabledScope off{!enabled};
-    DrawTableRows(table, table.rows(Draft()), defaults);
-}
-
-// Starts the table's section, with a setting per cell; the table edits them while enabled.
+// Starts the table's section, with a setting per cell, which can be edited while enabled.
 template <class Row, std::size_t Rows, std::size_t Columns>
 void AddSettingsTable(SettingsPageBuilder& page, const SettingsTable<Row, Rows, Columns>& table,
     const char* icon, bool (*enabled)() noexcept = [] () noexcept { return true; })
@@ -600,15 +508,19 @@ void AddSettingsTable(SettingsPageBuilder& page, const SettingsTable<Row, Rows, 
             std::array<char, 32> id{};
             std::snprintf(id.data(), id.size(), "%s-%s", table.rowIds[row], column.suffix);
             const auto label = std::string{table.rowNames[row]} + " " + column.label;
-            (void)page.Number({id.data(), label.c_str(), column.description}, column.range,
+            auto& cell = page.Number({id.data(), label.c_str(), column.description}, column.range,
                 [row, value = column.value, rows = table.rows](HdrSettings& settings) -> double& {
                     return rows(settings)[row].*value;
                 });
+            std::get<SliderControl>(cell.control).dragSpeed = column.dragSpeed;
         }
-    auto defaults = page.Defaults();
-    page.Table(Rows, [&table, rows = table.rows(defaults), enabled] {
-        DrawSettingsTable(table, rows, enabled());
-    });
+    page.Note(std::string{table.note} + " Drag a number, or hold Ctrl and click it to type.");
+    SettingTable shown{.lineHeader = table.rowHeader, .lineNames = {table.rowNames.begin(), table.rowNames.end()},
+        .enabled = enabled};
+    for (const auto& column : table.columns) shown.columns.emplace_back(column.label);
+    if (table.hue != nullptr)
+        shown.hue = [&table](std::size_t row) { return table.hue(table.rows(Draft())[row], row); };
+    page.Table(std::move(shown));
 }
 
 // Only a switch disables other rows. A slider never does, so the rows that shape
@@ -626,7 +538,7 @@ void AddDensity(SettingsPageBuilder& page)
 void AddSplitTone(SettingsPageBuilder& page)
 {
     AddSettingsTable(page, kSplitToneTable, "circle-half-tilt");
-    page.AlsoCalled("split-tone", "split toning, color toning, color wheels");
+    page.GroupAlsoCalled("split toning, color toning, color wheels");
     (void)page.Number({"split-tone-amount", "Amount",
         "Strength of all three tints. Negative values swap the shadow and highlight tints. 0% "
         "removes them."},
@@ -668,7 +580,7 @@ void AddHalation(SettingsPageBuilder& page)
         .isEnabled = HalationEnabled;
 }
 
-[[nodiscard]] std::optional<RowNote> AutoWhiteBalanceFeedback()
+[[nodiscard]] std::optional<RowNote> AutoWhiteBalanceNote()
 {
     const auto& status = CurrentSettingsFrame().view->sceneLightStatus;
     if (Draft().autoWhiteBalancePercent <= 0.0 || status.text == nullptr) return std::nullopt;
@@ -677,7 +589,7 @@ void AddHalation(SettingsPageBuilder& page)
         status.severity});
 }
 
-[[nodiscard]] std::optional<RowNote> SteadyExposureFeedback()
+[[nodiscard]] std::optional<RowNote> SteadyExposureNote()
 {
     const auto& status = CurrentSettingsFrame().view->steadyExposureStatus;
     // The status is of the scene in the picture, which can have it on where this one has it off.
@@ -686,7 +598,7 @@ void AddHalation(SettingsPageBuilder& page)
 }
 
 // Hosted HDR's temporal AA is the host's and would average the LUT pass's grain away.
-[[nodiscard]] std::optional<RowNote> FilmGrainFeedback()
+[[nodiscard]] std::optional<RowNote> FilmGrainNote()
 {
     if (!CurrentSettingsFrame().view->hostedHdr) return std::nullopt;
     return InfoNote("TAA removes the grain. DLSS, FSR and Native AA in Community Shaders keep it.");
@@ -704,6 +616,9 @@ void BuildLuminancePage(SettingsPageBuilder& page)
         "Keeps each color's hue and saturation, so Contrast changes only brightness."},
         [](HdrSettings& settings) -> bool& { return settings.contrastPreserveColor; });
     AddImageControls(page, kRangeContrastControls);
+    page.AlsoCalled("exposure", "brightness, brighter, darker, too dark");
+    page.AlsoCalled("contrast", "washed out, flat");
+    page.AlsoCalled("contrast-midpoint", "pivot");
     page.Group("highlights-shadows", "Highlights & Shadows", "subtract");
     AddImageControls(page, kHighlightsShadowsControls);
 }
@@ -713,7 +628,8 @@ void BuildColorsPage(SettingsPageBuilder& page)
     page.Status(ColorSettingsMessages);
     page.Group("white-balance", "White Balance", "lightbulb");
     AddImageControls(page, kWhiteBalanceControls);
-    AddImageControl(page, kAutoWhiteBalance).resolveFeedback = AutoWhiteBalanceFeedback;
+    page.AlsoCalled("temperature", "color temperature, warmer, cooler");
+    AddImageControl(page, kAutoWhiteBalance).noteNow = AutoWhiteBalanceNote;
     AddLightSource(page);
     AddImageControls(page, kLightControls);
     page.Group("saturation", "Saturation", "drop-half-bottom");
@@ -724,46 +640,38 @@ void BuildColorsPage(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> SaturationMethod& { return settings.saturationMethod; },
         std::span<const ChoiceEntry<SaturationMethod>>{kSaturationMethods});
     AddImageControls(page, kSaturationControls);
+    page.AlsoCalled("saturation", "vivid, dull");
     page.AlsoCalled("color-boost", "vibrance");
     AddSplitTone(page);
     AddDensity(page);
     AddSettingsTable(page, kColorBalanceTable, "intersect-three");
-    page.AlsoCalled("color-balance", "lift, gamma, gain, color wheels");
-    // The row Colorize disables skips the host's Reset all, so reset it here.
-    page.AlsoOnReset([preserve = page.Defaults().splitTone.preserveLuminance] {
-        Draft().splitTone.preserveLuminance = preserve;
-    });
+    page.GroupAlsoCalled("lift, gamma, gain, color wheels");
 }
 
 void BuildEffectsPage(SettingsPageBuilder& page)
 {
     page.Status(ColorSettingsMessages);
     page.Group("auto-exposure", "Auto Exposure", "aperture");
-    page.AlsoCalled("auto-exposure", "eye adaptation");
+    page.GroupAlsoCalled("eye adaptation");
     AddImageControls(page, kAutoExposureControls);
     page.Toggle({"steady-exposure", "Steady Exposure",
         "Lamps, windows and flashes darken the rest of the picture less. Off is the game's own."},
         [](HdrSettings& settings) -> bool& { return settings.steadyExposure; })
-        .resolveFeedback = SteadyExposureFeedback;
+        .noteNow = SteadyExposureNote;
     page.Group("bloom", "Bloom", "sparkle");
     AddImageControls(page, kBloomControls);
-    page.AlsoCalled("bloom", "glare");
+    page.GroupAlsoCalled("glare");
     page.Group("distance-blur", "Distance Blur", "mountains");
     AddImageControl(page, kDistanceBlurControl);
-    page.AlsoCalled("distance-blur", "depth of field, DOF");
+    page.AlsoCalled("distance-blur", "depth of field, DOF, pipboy");
     page.Group("film-grain", "Film Grain", "film-strip");
     page.Toggle({"film-grain", "Film Grain", page.Sdr() ? kSdrFilmGrainText : kFilmGrainText},
         [](HdrSettings& settings) -> bool& { return settings.filmGrain; })
-        .resolveFeedback = FilmGrainFeedback;
+        .noteNow = FilmGrainNote;
     for (const auto& control : kFilmGrainControls)
         AddImageControl(page, control).isEnabled = [] { return Draft().filmGrain; };
+    page.AlsoCalled("film-grain", "noise");
     AddHalation(page);
-    // Disabled rows skip the host's Reset all, so reset them here.
-    page.AlsoOnReset([defaults = page.Defaults()] {
-        Draft().halationAmountPercent = defaults.halationAmountPercent;
-        Draft().antiHalationLayerRemoved = defaults.antiHalationLayerRemoved;
-        for (const auto& control : kFilmGrainControls) Draft().*control.value = defaults.*control.value;
-    });
 }
 
 void BuildGradePage(SettingsPageBuilder& page)
@@ -771,21 +679,14 @@ void BuildGradePage(SettingsPageBuilder& page)
     page.Status(ColorSettingsMessages);
     AddGradeStrengths(page);
     if (!page.Sdr()) AddHdrConversion(page);
-    // Rows disabled while Weather Response is off or Hosted Presentation is on skip
-    // the host's Reset all, so reset them here.
-    page.AlsoOnReset([luminance = page.Defaults().fallbackGradeLuminancePercent,
-                         color = page.Defaults().fallbackGradeColorPercent,
-                         method = page.Defaults().colorGradingMethod, hdr = !page.Sdr()] {
-        Draft().fallbackGradeLuminancePercent = luminance;
-        Draft().fallbackGradeColorPercent = color;
-        if (hdr) Draft().colorGradingMethod = method;
-    });
 }
 
 void BuildPerHuePage(SettingsPageBuilder& page)
 {
+    constexpr auto otherNames = "HSL, HSV, color mixer, color equalizer";
     page.Status(ColorSettingsMessages);
     page.Group("master", "Master", "faders");
+    page.GroupAlsoCalled(otherNames);
     (void)page.Toggle({"per-hue-enabled", "Enabled", "Applies the per-hue adjustments below."},
         [](HdrSettings& settings) -> bool& { return settings.perHue.enabled; });
     page.Number({"per-hue-strength", "Strength",
@@ -795,12 +696,7 @@ void BuildPerHuePage(SettingsPageBuilder& page)
         .isEnabled = PerHueEnabled;
     AddPerHueSelection(page);
     AddSettingsTable(page, kHueTable, "eyedropper-sample", PerHueEnabled);
-    for (const auto* group : {"master", "hues"})
-        page.AlsoCalled(group, "HSL, HSV, color mixer, color equalizer");
-    // Rows disabled while Per Hue is off skip the host's Reset all, so reset them here.
-    page.AlsoOnReset([defaults = page.Defaults().perHue] {
-        Draft().perHue = defaults;
-    });
+    page.GroupAlsoCalled(otherNames);
 }
 
 }  // namespace fo4hdr

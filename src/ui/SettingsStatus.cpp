@@ -298,13 +298,18 @@ namespace {
 
 }  // namespace
 
+bool HostSetsOutput(const SettingsMenuView& view) noexcept
+{
+    return view.sdrMode && HostedSdrReason(view.sdrModeReason);
+}
+
 StatusMessage HdrSwitchStatus(bool hdrEnabled, const SettingsMenuView& view) noexcept
 {
     if (const auto* restart = HdrRequestStatus(hdrEnabled, view))
         return {restart, StatusSeverity::warning};
     if (!view.sdrMode) return {};
     // Hosted Presentation explains these causes on the Compatibility page.
-    if (HostedSdrReason(view.sdrModeReason))
+    if (HostSetsOutput(view))
         return {"Hosted Presentation sets the output this session. See Compatibility."};
     return SdrReasonStatus(view);
 }
@@ -313,7 +318,7 @@ StatusMessage HostedSwitchStatus(bool hosted, const SettingsMenuView& view) noex
 {
     if (const auto* note = HostedPresentationStatus(hosted, view))
         return {note, StatusSeverity::warning};
-    if (view.sdrMode && HostedSdrReason(view.sdrModeReason)) return SdrReasonStatus(view);
+    if (HostSetsOutput(view)) return SdrReasonStatus(view);
     return HostedHdrStatus(view);
 }
 

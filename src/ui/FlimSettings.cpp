@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "SettingsPages.hpp"
 
 #include <array>
@@ -153,7 +152,7 @@ constexpr std::array<FlimControl, 7> kCurveControls{{
 constexpr std::array<FlimControl, 9> kPostFormationControls{{
     {"target-black", "Target Black", "Brightness of black, as a share of white.",
         [](FlimParameters& p) noexcept -> double& { return p.targetBlack; },
-        {0.0, kMaximumFlimTargetBlack, "%.4f%%", 0.01, Publish::whileDragging}},
+        {0.0, kMaximumFlimTargetBlack, "%.4f%%", 0.01, Publish::whileDragging, 0.0, true}},
     {"midtone-saturation", "Midtone Saturation", "Color intensity of midtones. 100% leaves them unchanged.",
         [](FlimParameters& p) noexcept -> double& { return p.midtoneSaturationPercent; },
         {0.0, kMaximumFlimMidtoneSaturationPercent, "%.0f%%", 1.0, Publish::whileDragging}},

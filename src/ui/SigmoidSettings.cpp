@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "SettingsPages.hpp"
 
 #include <array>
@@ -47,7 +46,7 @@ constexpr std::array<SigmoidControl, 11> kSigmoidControls{{
         {0.0, kMaximumSigmoidPreserveHuePercent, "%.0f%%", 1.0, Publish::whileDragging}, true},
     {"target-black", "Target Black", "Brightness of black, as a share of white.",
         [](SigmoidParameters& p) noexcept -> double& { return p.targetBlack; },
-        {0.0, kMaximumSigmoidTargetBlack, "%.4f%%", 0.01, Publish::whileDragging}},
+        {0.0, kMaximumSigmoidTargetBlack, "%.4f%%", 0.01, Publish::whileDragging, 0.0, true}},
     {"red-attenuation", "Red Attenuation",
         "Pulls the red primary toward white before the curve, so bright reds fade to white sooner. Per Channel only.",
         [](SigmoidParameters& p) noexcept -> double& { return p.attenuationPercent[0]; }, kAttenuationRange, true},

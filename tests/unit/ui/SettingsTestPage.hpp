@@ -1,8 +1,6 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #pragma once
 
-#include "PageSearch.hpp"
 #include "SettingsPages.hpp"
 
 #include <algorithm>
@@ -12,15 +10,13 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <variant>
 #include <vector>
 
 namespace fo4hdr::tests {
 
 using Ids = std::vector<std::string>;
 
-// One page built as the menu builds it, against a client with no host, so the
-// rows' callbacks read this page's draft.
+// One page built as the menu builds it, whose rows' callbacks read this page's draft.
 class TestPage
 {
 public:
@@ -35,12 +31,10 @@ public:
     TestPage& operator=(const TestPage&) = delete;
     ~TestPage() { CurrentSettingsFrame() = {}; }
 
-    // The page's groups in order, without its Status group.
     [[nodiscard]] Ids GroupIds() const
     {
         Ids ids;
-        for (const auto& group : built.page.groups)
-            if (group.id != "status") ids.push_back(group.id);
+        for (const auto& group : built.groups) ids.push_back(group.id);
         return ids;
     }
 
@@ -49,28 +43,23 @@ public:
     {
         Ids ids;
         for (const auto& setting : Group(groupId).settings)
-            if (!setting.isVisible || setting.isVisible()) ids.push_back(setting.id);
+            if (RowShown(setting)) ids.push_back(setting.id);
         return ids;
     }
 
-    // Those of them the host draws, which leaves the table's cells to the table.
-    [[nodiscard]] Ids HostRowIds(std::string_view groupId) const
+    // Those of them under the group's table.
+    [[nodiscard]] Ids RowIdsUnderTable(std::string_view groupId) const
     {
         Ids ids;
-        for (const auto& row : HostRows(built, Group(groupId)))
-            ids.push_back(std::get<dmui::setting_detail::EvaluatedSetting>(row).setting->id);
+        for (const auto* const row : RowsUnderTable(Group(groupId))) ids.push_back(row->id);
         return ids;
     }
 
-    // How many lines the group's heading counts.
-    [[nodiscard]] std::size_t LineCount(std::string_view groupId) const
-    {
-        return HeadingCount(built, Group(groupId));
-    }
+    [[nodiscard]] std::size_t LineCount(std::string_view groupId) const { return fo4hdr::LineCount(Group(groupId)); }
 
     [[nodiscard]] const SettingGroup& Group(std::string_view id) const
     {
-        const auto& groups = built.page.groups;
+        const auto& groups = built.groups;
         const auto found = std::ranges::find(groups, id, &SettingGroup::id);
         if (found == groups.end()) throw std::runtime_error("missing group " + std::string(id));
         return *found;
@@ -78,18 +67,16 @@ public:
 
     [[nodiscard]] const SettingRow& Row(std::string_view id) const
     {
-        for (const auto& group : built.page.groups)
+        for (const auto& group : built.groups)
             for (const auto& setting : group.settings)
                 if (setting.id == id) return setting;
         throw std::runtime_error("missing row " + std::string(id));
     }
 
-    // The header's Reset all, as the menu runs it: the page's own reset, else the host's.
     void ResetAll()
     {
         Activate();
-        if (built.page.actions.reset) built.page.actions.reset();
-        else built.page.ResetToDefaults();
+        fo4hdr::ResetAll(built);
     }
 
     [[nodiscard]] bool ResetAllEnabled()
@@ -101,21 +88,27 @@ public:
     [[nodiscard]] bool Enabled(std::string_view id)
     {
         Activate();
-        const auto& row = Row(id);
-        return !row.isEnabled || row.isEnabled();
+        return RowEnabled(Row(id));
     }
 
     [[nodiscard]] bool Noted(std::string_view id)
     {
         Activate();
         const auto& row = Row(id);
-        return row.resolveFeedback && row.resolveFeedback().has_value();
+        return row.noteNow && row.noteNow().has_value();
+    }
+
+    [[nodiscard]] std::vector<StatusMessage> Messages()
+    {
+        Activate();
+        return PageMessages(built);
     }
 
     [[nodiscard]] std::string Notice(std::string_view groupId)
     {
         Activate();
-        return GroupNoticeText(built, groupId);
+        const auto& notice = Group(groupId).notice;
+        return notice ? notice() : std::string{};
     }
 
     void ResetRows(std::initializer_list<std::string_view> ids)
@@ -129,7 +122,7 @@ public:
     [[nodiscard]] bool HasReset(std::string_view groupId)
     {
         Activate();
-        return HasCategoryReset(Group(groupId));
+        return OffersCategoryReset(std::span{&Group(groupId), 1});
     }
 
     [[nodiscard]] bool ResetEnabled(std::string_view groupId)
@@ -148,7 +141,7 @@ public:
     void PressPanelReset(std::string_view groupId)
     {
         Activate();
-        const std::span groups{built.page.groups};
+        const std::span groups{built.groups};
         const auto first = static_cast<std::size_t>(std::ranges::find(groups, groupId, &SettingGroup::id) -
             groups.begin());
         ResetCategory(groups.subspan(first, PanelGroupCount(built, first)));
@@ -156,7 +149,7 @@ public:
 
     HdrSettings draft;
     HdrInterfaceSettings interfaceDraft{};
-    BuiltSettingsPage built;
+    SettingsPage built;
     SettingsMenuView view{};
     // A row asked the renderer to commit, as a live edit does.
     bool commitRequested{};
@@ -166,7 +159,6 @@ private:
     {
         auto& frame = CurrentSettingsFrame();
         frame = {};
-        frame.client = &client_;
         frame.draft = &draft;
         frame.session = &session_;
         frame.interfaceDraft = &interfaceDraft;
@@ -174,7 +166,6 @@ private:
         frame.commitRequested = &commitRequested;
     }
 
-    dmui::Client client_{"fo4isotope-tests", "FO4Isotope tests", {1, 0}};
     HdrSettings session_;
 };
 

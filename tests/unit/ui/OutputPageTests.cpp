@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "../UnitTestSuite.hpp"
 #include "SettingsPages.hpp"
 #include "SettingsTestPage.hpp"
@@ -63,7 +62,7 @@ void TestUseReportedPeak()
     FO4HDR_CHECK(!action.isVisible());
     output.draft.displayPeakAuto = false;
     FO4HDR_CHECK(action.isVisible());
-    action.activate();
+    action.press();
     FO4HDR_CHECK(output.draft.displayPeakNits == 430.0 && output.commitRequested);
     output.view.display.usablePeakNits.reset();
     FO4HDR_CHECK(!action.isVisible());
@@ -81,7 +80,7 @@ void TestWhiteLevelsAtPeak()
     (void)output.Row("ui-white").binding.set(480.0);
     FO4HDR_CHECK(output.draft.uiPaperWhiteNits == 430.0);
     output.view.display.sdrWhiteNits = 480.0F;
-    Action(output, "use-windows-sdr-white").activate();
+    Action(output, "use-windows-sdr-white").press();
     FO4HDR_CHECK(output.draft.uiPaperWhiteNits == 430.0);
 
     output.draft.displayPeakAuto = false;
@@ -98,7 +97,7 @@ void TestDroppedSlider()
     output.draft.uiPaperWhiteNits = 500.0;
     const auto& peak = output.Row("display-peak");
     (void)peak.binding.set(400.0);
-    peak.onEdit({400.0, true, false});
+    peak.afterEdit({400.0, true, false});
     FO4HDR_CHECK(SliderHeld() && !output.commitRequested);
     DropSlider(output.draft, output.commitRequested);
     FO4HDR_CHECK(!SliderHeld() && output.commitRequested && output.draft.uiPaperWhiteNits == 400.0);
@@ -117,8 +116,8 @@ void TestPipBoyRow(bool sdr)
     FO4HDR_CHECK(output.RowIds("brightness").back() == "pip-boy-brightness" &&
         output.RowIds("brightness").size() == (sdr ? 1U : 5U));
     const auto& row = output.Row("pip-boy-brightness");
-    const auto& range = std::get<SliderControl>(row.control).range;
-    FO4HDR_CHECK(range && *range->minimum == 25.0 && *range->maximum == (sdr ? 100.0 : 400.0));
+    const auto& slider = std::get<SliderControl>(row.control);
+    FO4HDR_CHECK(slider.minimum == 25.0 && slider.maximum == (sdr ? 100.0 : 400.0) && slider.logarithmic == !sdr);
     (void)row.binding.set(60.0);
     FO4HDR_CHECK(output.draft.pipBoyBrightnessPercent == 60.0);
     output.ResetAll();
@@ -147,6 +146,10 @@ void TestPrecisionPage()
     FO4HDR_CHECK(!precision.interfaceDraft.highPrecision);
     precision.interfaceDraft.hostedPresentation = true;
     FO4HDR_CHECK(!precision.Enabled("high-precision") && precision.Noted("high-precision"));
+    // Reset all takes it along all the same.
+    precision.interfaceDraft.highPrecision = true;
+    precision.ResetAll();
+    FO4HDR_CHECK(!precision.interfaceDraft.highPrecision);
 
     TestPage output(BuildOutputPage);
     output.interfaceDraft.hdrEnabled = false;

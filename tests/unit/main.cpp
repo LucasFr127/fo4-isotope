@@ -35,7 +35,7 @@ void RunHdrSettingsTests()
     TestSkyPage();
     TestColorProcessingPage();
     TestSceneSwitch();
-    TestPageSearch();
+    TestSettingsList();
     TestChoiceOrder();
     TestConfigurationValues();
     TestConfigurationRepairs();

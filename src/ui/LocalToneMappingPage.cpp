@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 #include "SettingsPages.hpp"
 #include "SettingsStatus.hpp"
@@ -64,7 +63,7 @@ constexpr auto kHdrHighlightExposureText = "Limit on how far highlights darken. 
 
 // While on, the switch shows why the stage could not run. Running needs no note, and the
 // page's own note covers ENB.
-[[nodiscard]] std::optional<RowNote> EnabledFeedback()
+[[nodiscard]] std::optional<RowNote> EnabledNote()
 {
     if (!LocalToneMappingEnabled()) return std::nullopt;
     const auto& status = CurrentSettingsFrame().view->localToneMappingStatus;
@@ -73,7 +72,7 @@ constexpr auto kHdrHighlightExposureText = "Limit on how far highlights darken. 
 }
 
 // HDR's highlight sliders while no highlight is darkened.
-[[nodiscard]] std::optional<RowNote> HighlightFeedback()
+[[nodiscard]] std::optional<RowNote> HighlightNote()
 {
     static_assert(kLocalToneMappingHighlightEndNits == 1000.0);
     if (!LocalToneMappingEnabled() || DisplayPeakInUse() < kLocalToneMappingHighlightEndNits) return std::nullopt;
@@ -90,16 +89,15 @@ void BuildLocalToneMappingPage(SettingsPageBuilder& page)
         "Compresses the scene's dynamic range area by area, before the tone mapper. Dark areas brighten "
         "and bright ones darken, while detail keeps its local contrast."},
         [](HdrSettings& settings) -> bool& { return settings.localToneMapping.enabled; });
-    enabled.resolveFeedback = EnabledFeedback;
+    enabled.noteNow = EnabledNote;
     for (const auto& control : Controls(page.Sdr()))
     {
         auto& row = page.Number(control.text, control.range,
             [value = control.value](HdrSettings& settings) -> double& { return settings.localToneMapping.*value; });
         row.isEnabled = LocalToneMappingEnabled;
-        if (control.darkensHighlights && !page.Sdr()) row.resolveFeedback = HighlightFeedback;
+        if (control.darkensHighlights && !page.Sdr()) row.noteNow = HighlightNote;
     }
-    // Rows disabled while the stage is off skip the host's Reset all, so reset them here.
-    page.AlsoOnReset([defaults = page.Defaults().localToneMapping] { Draft().localToneMapping = defaults; });
+    page.AlsoCalled("local-tone-mapping-regional-contrast", "clarity, local contrast");
 }
 
 }  // namespace fo4hdr

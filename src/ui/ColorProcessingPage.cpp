@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "SettingsPages.hpp"
 
 #include <algorithm>
@@ -54,6 +53,11 @@ constexpr auto kMethodChoices = [] {
 {
     const auto found = std::ranges::find(kMethods, method, [](const MethodEntry& entry) { return entry.choice.value; });
     return found == kMethods.end() ? kMethods.front() : *found;
+}
+
+[[nodiscard]] const char* Description(const MethodEntry& method, bool sdr) noexcept
+{
+    return sdr && method.sdrDescription != nullptr ? method.sdrDescription : method.description;
 }
 
 // SDR's Vanilla keeps the game's own curve, which Color Processing cannot change.
@@ -143,7 +147,7 @@ void AddMaxRgbRows(SettingsPageBuilder& page)
 void AddLpmRows(SettingsPageBuilder& page)
 {
     for (const auto& row : kCrosstalkRows)
-        page.Number(row.text, {kMinimumLpmCrosstalk, 1.0, "%.3f", 1.0, Publish::whileDragging},
+        page.Number(row.text, {kMinimumLpmCrosstalk, 1.0, "%.3f", 1.0, Publish::whileDragging, 0.0, true},
             [value = row.value](HdrSettings& settings) -> double& { return settings.colorProcessing.*value; })
             .isVisible = [] { return Selected(ColorProcessingMethod::lpm); };
 }
@@ -156,14 +160,10 @@ void AddGamutExpansionRow(SettingsPageBuilder& page)
                                 "brightness. 0% keeps the tone mapper's colors."},
         Percent(), [](HdrSettings& settings) -> double& { return settings.colorProcessing.gamutExpansionPercent; });
     row.isEnabled = [] { return !CurrentSettingsFrame().view->hostedHdr; };
-    row.resolveFeedback = []() -> std::optional<RowNote> {
+    row.noteNow = []() -> std::optional<RowNote> {
         if (!CurrentSettingsFrame().view->hostedHdr) return std::nullopt;
-        return InfoNote("Hosted Presentation keeps the tone mapper's colors.");
+        return InfoNote("Hosted Presentation keeps the tone mapper's colors.", HostedPresentationLink());
     };
-    // The disabled row skips the host's Reset all, so reset it here.
-    page.AlsoOnReset([amount = page.Defaults().colorProcessing.gamutExpansionPercent] {
-        Draft().colorProcessing.gamutExpansionPercent = amount;
-    });
 }
 
 // The method's own group, such as "MaxRGB Settings"; Tone Mapper shows no row in it, so it hides.
@@ -177,7 +177,7 @@ void LabelMethodSettings(SettingsPage& page)
 
 }  // namespace
 
-std::optional<RowNote> ColorProcessingFeedback()
+std::optional<RowNote> ColorProcessingNote()
 {
     const auto& processing = Draft().colorProcessing;
     if (!OperatorSelected() || !ColorProcessingActive(processing)) return std::nullopt;
@@ -185,22 +185,28 @@ std::optional<RowNote> ColorProcessingFeedback()
     std::snprintf(text.data(), text.size(),
         "Color Processing replaces the tone mapper's color handling with %s at %.0f%%.",
         Method(processing.method).choice.label, ColorProcessingAmountPercent(processing));
-    return InfoNote(text.data());
+    return InfoNote(text.data(), SettingLink{"color-processing", "color-processing-method", "Color Processing"});
 }
 
 void BuildColorProcessingPage(SettingsPageBuilder& page)
 {
     page.Status(ColorProcessingMessages);
+    page.StatusLink([]() -> std::optional<SettingLink> {
+        if (OperatorSelected()) return std::nullopt;
+        return SettingLink{"global-tone-mapping", "method", "Method"};
+    });
     page.Group("master", "Master", "faders");
     const std::span<const ChoiceEntry<ColorProcessingMethod>> entries{kMethodChoices};
     auto& method = page.Choice<ColorProcessingMethod>({"color-processing-method", "Method", kMethodDescription},
         [](HdrSettings& settings) -> ColorProcessingMethod& { return settings.colorProcessing.method; }, entries);
     method.isVisible = OperatorSelected;
-    method.resolveDescription =
+    auto& options = std::get<ChoiceControl>(method.control).options;
+    for (std::size_t index = 0; index < options.size(); ++index)
+        options[index].description = Description(kMethods[index], page.Sdr());
+    method.descriptionNow =
         [dots = IconText(kDotsIcon), sdr = page.Sdr()] {
-            const auto& selected = Method(Draft().colorProcessing.method);
-            const auto* description = sdr && selected.sdrDescription ? selected.sdrDescription : selected.description;
-            return std::string{kMethodDescription} + "\n" + dots.data() + "\n" + description;
+            return std::string{kMethodDescription} + "\n" + dots.data() + "\n" +
+                Description(Method(Draft().colorProcessing.method), sdr);
         };
     if (!page.Sdr()) AddGamutExpansionRow(page);
     page.Group("method-settings", "Settings", "sliders-horizontal");

@@ -1,15 +1,17 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 // The switch over the color pages, which chooses the scene they edit.
 #pragma once
 
 #include "SettingsPages.hpp"
 #include "FO4Isotope/config/SceneSettings.hpp"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
+#include <utility>
 
 namespace fo4hdr {
 
@@ -46,16 +48,21 @@ struct PageCopy
     std::string text;
 };
 [[nodiscard]] PageCopy CopyFromOtherOutput(
-    const BuiltSettingsPage& built, const HdrSettings& draft, const OtherOutput& other);
+    const SettingsPage& page, const HdrSettings& draft, const OtherOutput& other);
 
+// The levels that a page always offers, before the places.
+inline constexpr std::array<std::pair<SceneLevel, const char*>, 3> kSceneLevels{{{SceneLevel::everywhere, "Everywhere"},
+    {SceneLevel::night, "Night"}, {SceneLevel::interior, "Interior"}}};
+// Whether the selection is one of the listed rooms and places.
+[[nodiscard]] bool PlaceSelected(const SceneSettings& scenes, const SceneSelection& selection) noexcept;
+// A room's or place's name as one line.
+[[nodiscard]] std::string PlaceName(std::string_view name);
+// Such as "3 settings".
+[[nodiscard]] std::string SettingsText(std::size_t count);
 // The level a selected one follows, and the one the player is in.
 [[nodiscard]] SceneSelection SelectionAbove(const SceneSettings& scenes, const SceneSelection& selection) noexcept;
 [[nodiscard]] SceneSelection SelectionOf(const ActiveScene& scene) noexcept;
 [[nodiscard]] std::string SceneName(const SceneSettings& scenes, const SceneSelection& selection);
-
-// Whether the menu goes on editing the same scene, which it does only from one color page to another. No edit may
-// land in a scene that was chosen earlier and forgotten.
-[[nodiscard]] bool KeepsScene(const dmui::PageActivity& activity, std::span<const DMUI_PageHandle> colorPages) noexcept;
 
 enum class SceneAction : std::uint8_t
 {
@@ -95,20 +102,15 @@ struct SceneSwitchView
 // The line under the switch: why scenes do nothing, what the page edits and whether the picture shows it, or where the
 // player is and what is different there.
 [[nodiscard]] std::string SceneSwitchText(const SceneSwitchView& view);
-[[nodiscard]] SceneCommand DrawSceneSwitch(dmui::Client& client, const SceneSwitchView& view);
-
-// The checkbox in a color page's header that turns scenes on and off, and what it takes up beside another item.
-[[nodiscard]] float SceneCheckboxWidth(dmui::Client& client);
-void DrawSceneCheckbox();
-
 // Sets what the page's rows are compared with, before any of them can be edited. While a slider moves the last
 // comparison stays, as a note that comes or goes moves the rows below it.
 void CompareRows(ComparedScene compared);
-// Lets each row say what the scene it is compared with uses in its place, and counts such cells beside a table's Reset.
-void AddSceneNotes(BuiltSettingsPage& built);
+// Lets each row say what the scene it is compared with uses in its place, and a table's heading count such cells. On a
+// scene's page the heading's own count of changes says it already.
+void AddSceneNotes(SettingsPage& page);
 // Greys the rows that Night leaves alone; false when the page has none.
-[[nodiscard]] bool HoldRowsAtNight(BuiltSettingsPage& built);
+[[nodiscard]] bool HoldRowsAtNight(SettingsPage& page);
 // The page's settings that are different in the scene it is compared with.
-[[nodiscard]] std::size_t ChangedSettingCount(const BuiltSettingsPage& built);
+[[nodiscard]] std::size_t ChangedSettingCount(const SettingsPage& page);
 
 }  // namespace fo4hdr

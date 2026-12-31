@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 #include "SettingsPages.hpp"
 
@@ -69,7 +68,7 @@ void BuildSkyPage(SettingsPageBuilder& page)
 {
     page.Status(Messages);
     page.Group("sky", "Sky", "cloud");
-    page.Note("sky-note", "The fog outdoors and the sky that water mirrors take on these colors too.");
+    page.Note("The fog outdoors and the sky that water mirrors take on these colors too.");
     for (const auto& control : kSkyControls) AddSkyControl(page, control);
     page.Group("water", "Water", "drop");
     for (const auto& control : kWaterControls) AddSkyControl(page, control);

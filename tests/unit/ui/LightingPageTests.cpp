@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "../UnitTestSuite.hpp"
 #include "SettingsPages.hpp"
 #include "SettingsTestPage.hpp"
@@ -46,12 +45,12 @@ constexpr std::array kLightingSwitches{
 void TestLightingPageWarnings()
 {
     TestPage page(BuildLightingPage);
-    FO4HDR_CHECK(page.RowIds("status").empty());
+    FO4HDR_CHECK(page.Messages().empty());
     for (const auto status : {&SettingsMenuView::sceneLightStatus, &SettingsMenuView::lightEffectsStatus,
              &SettingsMenuView::characterLightStatus})
     {
         page.view.*status = {"Not found.", StatusSeverity::warning};
-        FO4HDR_CHECK((page.RowIds("status") == Ids{"status-messages"}));
+        FO4HDR_CHECK(page.Messages().size() == 1U);
         page.view.*status = {};
     }
 }
@@ -74,8 +73,8 @@ void TestLightingPage()
         for (const auto& row : kLightingRows)
         {
             const auto* slider = std::get_if<SliderControl>(&page.Row(row.id).control);
-            FO4HDR_CHECK(slider != nullptr && !slider->quantization.has_value() && page.Enabled(row.id));
-            FO4HDR_CHECK(slider != nullptr && slider->range.has_value() && slider->range->maximum == row.maximum);
+            FO4HDR_CHECK(slider != nullptr && slider->step == 0.0 && page.Enabled(row.id));
+            FO4HDR_CHECK(slider != nullptr && slider->maximum == row.maximum);
             page.Row(row.id).binding.set(50.0);
             FO4HDR_CHECK(page.draft.lighting.*row.value == 50.0);
         }

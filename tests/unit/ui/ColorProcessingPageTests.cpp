@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "../UnitTestSuite.hpp"
 #include "SettingsPages.hpp"
 #include "SettingsTestPage.hpp"
@@ -25,13 +24,13 @@ void CheckColorProcessingRows(bool sdr)
     const auto master = sdr ? Ids{"color-processing-method"} : Ids{"color-processing-method", "gamut-expansion"};
     const auto settings = [&page, &master](ColorProcessingMethod method, std::string_view label) {
         page.draft.colorProcessing.method = method;
-        auto& view = page.built.page;
-        view.prepareView(view);
+        auto& view = page.built;
+        view.prepare(view);
         FO4HDR_CHECK(page.RowIds("master") == master);
         FO4HDR_CHECK(page.Group("method-settings").label == label);
         return page.RowIds("method-settings");
     };
-    FO4HDR_CHECK(settings(toneMapper, "Tone Mapper Settings").empty() && page.RowIds("status").empty());
+    FO4HDR_CHECK(settings(toneMapper, "Tone Mapper Settings").empty() && page.Messages().empty());
     FO4HDR_CHECK((settings(evils, "EVILS Settings") == Ids{"evils-amount"}));
     FO4HDR_CHECK((settings(maxRgb, "MaxRGB Settings") == Ids{"maxrgb-amount", "path-to-white", "cross-saturation"}));
     FO4HDR_CHECK((settings(lpm, "LPM Settings") ==
@@ -43,7 +42,7 @@ void CheckColorProcessingRows(bool sdr)
 
 // Method lists Tone Mapper first and the methods alphabetically. Its description adds,
 // below its own and the dots line, up to 200 characters on the selected method that never
-// repeat its name; MaxRGB's names SDR white in SDR, where there is no peak.
+// repeat its name, as its option does; MaxRGB's names SDR white in SDR, where there is no peak.
 void CheckMethodOptions(bool sdr)
 {
     TestPage page(BuildColorProcessingPage, sdr);
@@ -56,15 +55,15 @@ void CheckMethodOptions(bool sdr)
     for (const auto& option : std::get<ChoiceControl>(method.control).options)
     {
         labels.emplace_back(option.label);
-        method.binding.set(option.value);
-        const auto description = method.resolveDescription();
+        method.binding.set(option.key);
+        const auto description = method.descriptionNow();
         FO4HDR_CHECK(description.starts_with(row));
         const auto own = std::string_view{description}.substr(row.size());
-        FO4HDR_CHECK(!own.empty() && own.size() <= 200U);
+        FO4HDR_CHECK(!own.empty() && own.size() <= 200U && own == option.description);
         FO4HDR_CHECK(!own.contains(option.label));
     }
     FO4HDR_CHECK((labels == Ids{"Tone Mapper", "EVILS", "LPM", "MaxRGB"}));
-    FO4HDR_CHECK(method.resolveDescription().contains(sdr ? "near SDR white," : "near the peak,"));
+    FO4HDR_CHECK(method.descriptionNow().contains(sdr ? "near SDR white," : "near the peak,"));
 }
 
 // Global Tone Mapping's Method notes a method that replaces the tone mapper's color, at its
@@ -76,8 +75,8 @@ void CheckMethodNote(bool sdr)
     FO4HDR_CHECK(!global.Noted("method"));
     global.draft.colorProcessing = {.method = maxRgb, .evilsAmountPercent = 0.0, .maxRgbAmountPercent = 40.0};
     FO4HDR_CHECK(global.Noted("method"));
-    const auto note = global.Row("method").resolveFeedback();
-    FO4HDR_CHECK(note && note->message == "Color Processing replaces the tone mapper's color handling with MaxRGB at 40%.");
+    const auto note = global.Row("method").noteNow();
+    FO4HDR_CHECK(note && note->text == "Color Processing replaces the tone mapper's color handling with MaxRGB at 40%.");
     global.draft.colorProcessing.maxRgbAmountPercent = 0.0;
     FO4HDR_CHECK(!global.Noted("method"));
 }
@@ -112,7 +111,7 @@ void TestColorProcessingPage()
         vanilla.draft.productionAlgorithm = ProductionToneMapperAlgorithm::native;
         vanilla.draft.colorProcessing.method = maxRgb;
         FO4HDR_CHECK(vanilla.RowIds("master").empty() && vanilla.RowIds("method-settings").empty() &&
-            (vanilla.RowIds("status") == Ids{"status-messages"}));
+            vanilla.Messages().size() == 1U);
     }
     TestPage global(BuildGlobalToneMappingPage, true);
     global.draft.productionAlgorithm = ProductionToneMapperAlgorithm::native;

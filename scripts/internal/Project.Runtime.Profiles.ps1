@@ -168,7 +168,7 @@ function Test-Fo4HdrImageSpaceCommonLibSource {
     return -not ($commonLibSource.repository -ne
             "https://github.com/Dear-Modding-FO4/commonlibf4.git" -or
         $commonLibSource.commit -ne
-            "731ed396a38e49b174dba7fb809102f8006e271a" -or
+            "b47cb5d7e0a522bd4da1528c92240a250c3c5f3c" -or
         (Compare-Object `
             -ReferenceObject $expectedCommonLibPaths `
             -DifferenceObject @($commonLibSource.paths) `

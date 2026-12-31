@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "../UnitTestSuite.hpp"
 #include "SettingsPages.hpp"
 #include "SettingsTestPage.hpp"
@@ -33,12 +32,12 @@ void TestLightSource()
     Ids lights;
     for (const auto& option : control.options) lights.push_back(option.label);
     FO4HDR_CHECK((lights == Ids{"Tungsten", "Fluorescent", "Sunlight", "Daylight", "Shade"}));
-    FO4HDR_CHECK(control.unmatchedLabel == "Custom" && Choice(colors, "light-source") == "daylight");
-    FO4HDR_CHECK(!source.isModified() && !source.isDirty());
+    FO4HDR_CHECK(control.otherLabel == "Custom" && Choice(colors, "light-source") == "daylight");
+    FO4HDR_CHECK(!source.isChanged() && !source.changedInVisit());
     (void)source.binding.set(std::string{"shade"});
-    FO4HDR_CHECK(source.isModified() && source.isDirty());
+    FO4HDR_CHECK(source.isChanged() && source.changedInVisit());
     colors.draft.lightTint = 1.0;
-    FO4HDR_CHECK(Choice(colors, "light-source").empty() && source.isModified());
+    FO4HDR_CHECK(Choice(colors, "light-source").empty() && source.isChanged());
 }
 
 // Every light sets both sliders to its own white, and choosing one publishes it.
@@ -51,12 +50,12 @@ void TestLightSourceValues()
         {{2856.0, 0.0}, {4220.0, 4.0}, {5500.0, 0.0}, {6500.0, 0.0}, {7500.0, 0.0}}};
     for (std::size_t i = 0; i < whites.size(); ++i)
     {
-        const auto& light = lights[i].value;
+        const auto& light = lights[i].key;
         FO4HDR_CHECK(std::get<std::string>(source.binding.set(light)) == light);
         FO4HDR_CHECK((std::pair{colors.draft.lightTemperatureKelvin, colors.draft.lightTint} == whites[i]));
     }
     FO4HDR_CHECK(!colors.commitRequested);
-    source.onEdit({lights[0].value, true, true});
+    source.afterEdit({lights[0].key, true, true});
     FO4HDR_CHECK(colors.commitRequested);
 }
 
@@ -68,8 +67,8 @@ void TestAutoWhiteBalanceRow()
     FO4HDR_CHECK(colors.Enabled("auto-white-balance") && !colors.Noted("auto-white-balance"));
     (void)colors.Row("auto-white-balance").binding.set(40.0);
     FO4HDR_CHECK(colors.draft.autoWhiteBalancePercent == 40.0 && colors.Noted("auto-white-balance"));
-    const auto note = colors.Row("auto-white-balance").resolveFeedback();
-    FO4HDR_CHECK(note && note->message.contains("so Auto White Balance has no effect"));
+    const auto note = colors.Row("auto-white-balance").noteNow();
+    FO4HDR_CHECK(note && note->text.contains("so Auto White Balance has no effect"));
     colors.view.sceneLightStatus = {};
     FO4HDR_CHECK(!colors.Noted("auto-white-balance"));
 }
@@ -114,7 +113,7 @@ void TestSplitToneRows()
     colors.draft.splitTone.preserveLuminance = true;
     colors.draft.splitTone.tints[1] = {120.0, 60.0, 2.5};
     const auto& range = colors.Row("split-tone-midtones-range");
-    FO4HDR_CHECK(std::get<double>(range.binding.get()) == 2.5 && range.isModified());
+    FO4HDR_CHECK(std::get<double>(range.binding.get()) == 2.5 && range.isChanged());
     colors.ResetAll();
     FO4HDR_CHECK(colors.draft == HdrSettings{});
 }
@@ -125,7 +124,7 @@ void TestTablePanelResets()
 {
     TestPage colors(BuildColorsPage);
     for (const auto* section : {"split-tone", "color-balance"})
-        FO4HDR_CHECK(colors.HasReset(section) && !colors.ResetEnabled(section));
+        FO4HDR_CHECK(!colors.HasReset(section) && !colors.ResetEnabled(section));
     colors.draft.splitTone.tints[2].strengthPercent = 40.0;
     FO4HDR_CHECK(colors.ResetEnabled("split-tone") && !colors.ResetEnabled("color-balance"));
     colors.draft.splitTone.preserveLuminance = true;
@@ -157,8 +156,8 @@ void TestColorSliders()
              Slider{"split-tone-midtones-strength", 0.0, 100.0},
              Slider{"split-tone-midtones-range", -2.0, 4.0}})
     {
-        const auto& range = std::get<SliderControl>(colors.Row(id).control).range;
-        FO4HDR_CHECK(range && range->minimum == minimum && range->maximum == maximum);
+        const auto& slider = std::get<SliderControl>(colors.Row(id).control);
+        FO4HDR_CHECK(slider.minimum == minimum && slider.maximum == maximum);
     }
     auto& tints = colors.draft.splitTone.tints;
     tints = {{{10.0, 20.0, -1.0}, {120.0, 60.0, 2.5}, {200.0, 30.0, 1.5}}};
@@ -185,8 +184,8 @@ void TestBloomRows()
             Slider{"soft-glow", &HdrSettings::softGlowPercent, 0.0, 100.0},
             Slider{"soft-glow-size", &HdrSettings::softGlowSizePercent, 25.0, 400.0}})
     {
-        const auto& range = std::get<SliderControl>(effects.Row(id).control).range;
-        FO4HDR_CHECK(range && range->minimum == minimum && range->maximum == maximum);
+        const auto& slider = std::get<SliderControl>(effects.Row(id).control);
+        FO4HDR_CHECK(slider.minimum == minimum && slider.maximum == maximum);
         for (const double value : {minimum, maximum})
         {
             (void)effects.Row(id).binding.set(value);

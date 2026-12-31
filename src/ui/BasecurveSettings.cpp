@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "SettingsPages.hpp"
 
 #include "FO4Isotope/tonemap/BasecurveCurve.hpp"
@@ -173,7 +172,7 @@ SettingRow& AddRow(SettingsPageBuilder& page, const BasecurveControl& control)
         [value = control.value](HdrSettings& settings) -> double& { return BaseCurve(settings).*value; });
     row.isVisible = [shown = control.shown] { return Shows(shown); };
     if (control.cinematicDescription == nullptr) return row;
-    row.resolveDescription = [control] {
+    row.descriptionNow = [control] {
         return std::string(Draft().productionAlgorithm == cinematicDrt ? control.cinematicDescription :
                                                                          control.description);
     };
@@ -242,7 +241,6 @@ constexpr std::array<const char*, kBasecurveWorkflowCount> kWorkflowDescriptions
 
 // The Curve section: upstream's base curve, its node sliders for the point a Point row
 // selects in place of a click on its graph.
-constexpr auto kPointRow = "base-curve-point";
 constexpr auto kInputRow = "base-curve-point-input";
 constexpr auto kOutputRow = "base-curve-point-output";
 
@@ -283,7 +281,7 @@ void CopyCurve(const BasecurveParameters& source, BasecurveParameters& destinati
     return IsInnerPoint(curve, SelectedPoint(curve));
 }
 
-// Point's keys: each point by its number, from black. The row draws icons in place of a list.
+// Point's keys: each point by its number, from black. Buttons show them in place of a list.
 [[nodiscard]] std::vector<ChoiceOption> PointOptions()
 {
     std::vector<ChoiceOption> options;
@@ -294,21 +292,14 @@ void CopyCurve(const BasecurveParameters& source, BasecurveParameters& destinati
 
 [[nodiscard]] std::string PointKey() { return std::to_string(SelectedPoint(BaseCurve(Draft())) + 1U); }
 
-void SelectPointIndex(std::size_t point) noexcept
-{
-    g_selectedPoint = point;
-    g_draggedValue = nullptr;
-}
-
 void SelectPoint(std::string_view key) noexcept
 {
     std::size_t number{};
     (void)std::from_chars(key.data(), key.data() + key.size(), number);
-    SelectPointIndex(std::max<std::size_t>(number, 1U) - 1U);
+    SelectBasecurvePoint(std::max<std::size_t>(number, 1U) - 1U);
 }
 
-// The section's Reset: upstream's straight line with its middle point selected, published
-// here, as the host publishes a Reset only when the row's key changes, which it may not.
+// Upstream's straight line with its middle point selected.
 void RestoreStraightLine(const BasecurveParameters& straight) noexcept
 {
     CopyCurve(straight, BaseCurve(Draft()));
@@ -316,14 +307,12 @@ void RestoreStraightLine(const BasecurveParameters& straight) noexcept
     RequestSettingsCommit();
 }
 
-// Point selects the point Input and Output move; DrawOwnSettingRow draws it as icons. Its own
-// Reset there selects point 2, while the descriptor's, which the section's Reset runs, restores
-// upstream's straight line, as a double-click on upstream's graph does: its default, an empty
-// key, is no point's.
+// Point selects the point Input and Output move. Its default, an empty key, is no point's and
+// stands for upstream's straight line, which a double-click on upstream's graph restores too.
 void AddPointRow(SettingsPageBuilder& page)
 {
     const auto straight = page.Defaults().toneMapperParameters.baseCurve;
-    SettingRow setting{.id = kPointRow, .label = "Point",
+    SettingRow setting{.id = kBasecurvePointRow, .label = "Point",
         .description = "The curve point that Input and Output move, numbered from black. Plus and minus add and "
                        "remove a point and space the points evenly.",
         .control = ChoiceControl{.options = PointOptions()}, .defaultValue = std::string{}};
@@ -332,13 +321,13 @@ void AddPointRow(SettingsPageBuilder& page)
         else SelectPoint(selected);
         return PointKey();
     });
-    setting.isModified = [straight] { return !SameCurve(BaseCurve(Draft()), straight); };
-    setting.isDirty = [] {
+    setting.isChanged = [straight] { return !SameCurve(BaseCurve(Draft()), straight); };
+    setting.changedInVisit = [] {
         const auto& frame = CurrentSettingsFrame();
         return !SameCurve(BaseCurve(*frame.draft), BaseCurve(*frame.session));
     };
     setting.isVisible = [] { return Shows(Shown::all); };
-    setting.onEdit = PublishOnRelease;
+    setting.afterEdit = PublishOnRelease;
     page.Custom(std::move(setting), [] {
         const auto& frame = CurrentSettingsFrame();
         CopyCurve(BaseCurve(*frame.session), BaseCurve(*frame.draft));
@@ -391,7 +380,7 @@ std::array<CachedLimits, 2> g_cachedLimits{};
 SettingRow& AddPointValueRow(SettingsPageBuilder& page, const FieldText& text, double BasecurvePoint::* member)
 {
     SettingRow setting{.id = text.id, .label = text.label, .description = text.description,
-        .control = SliderControl{.range = dmui::NumericSettingRange<double>{0.0, 100.0}, .format = "%.2f%%"},
+        .control = SliderControl{.minimum = 0.0, .maximum = 100.0, .format = "%.2f%%"},
         .defaultValue = 0.0};
     setting.binding = BindSetting(
         [member] {
@@ -406,13 +395,13 @@ SettingRow& AddPointValueRow(SettingsPageBuilder& page, const FieldText& text, d
             value = std::clamp(shown, limits.minimum, limits.maximum);
             return value;
         });
-    setting.isModified = [member] {
+    setting.isChanged = [member] {
         const auto& curve = BaseCurve(Draft());
         const auto point = SelectedPoint(curve);
         return std::abs(curve.curvePoints[point].*member - ResetValue(curve, point, member)) > 1e-9;
     };
     setting.isVisible = [] { return Shows(Shown::all); };
-    setting.onEdit = [member](const SettingEdit& edit) {
+    setting.afterEdit = [member](const SettingEdit& edit) {
         g_draggedValue = edit.completed ? nullptr : member;
         PublishWhileDragging(edit);
     };
@@ -431,38 +420,6 @@ SettingRow& AddPointValueRow(SettingsPageBuilder& page, const FieldText& text, d
     return InfoNote(text.data());
 }
 
-// Point's icons: a number for each point the curve can hold, then plus and minus, upstream's
-// Ctrl+click and right-click on its graph. They copy Phosphor's Regular number-circle,
-// plus-circle and minus-circle outlines, drawn here as the host's icon font is Fill only.
-struct PointIcon
-{
-    const char* id;
-    // The number inside the ring, or "+" or "-" for a sign drawn as lines.
-    const char* text;
-};
-
-constexpr std::array<PointIcon, kMaximumBasecurvePoints> kPointIcons{{{"##number-circle-one", "1"},
-    {"##number-circle-two", "2"}, {"##number-circle-three", "3"}, {"##number-circle-four", "4"},
-    {"##number-circle-five", "5"}, {"##number-circle-six", "6"}, {"##number-circle-seven", "7"},
-    {"##number-circle-eight", "8"}}};
-constexpr PointIcon kAddIcon{"##plus-circle", "+"};
-constexpr PointIcon kRemoveIcon{"##minus-circle", "-"};
-
-// Phosphor's 256-unit icon grid as shares of the font size: ring radius, line width and a
-// sign's half length, to where its round ends reach, as the host's lines end square.
-constexpr float kIconRingRadius{96.0F / 256.0F};
-constexpr float kIconStroke{16.0F / 256.0F};
-constexpr float kIconSignHalfLength{48.0F / 256.0F};
-// The number's font size as a share of the text's: Jost's digits, 0.49 of a font size tall,
-// then match Phosphor's 0.43 to 0.47.
-constexpr float kIconNumberScale{0.9F};
-
-// Whether the curve takes count points, plus's and minus's test.
-[[nodiscard]] bool TakesPointCount(std::size_t count)
-{
-    return ResampleBasecurveCurve(BaseCurve(Draft()), count).has_value();
-}
-
 // The selection after a count change keeps its kind of point: black and white stay selected,
 // and an inner point stays inner, at the last inner place at most.
 [[nodiscard]] std::size_t KeptSelection(std::size_t selected, std::size_t from, std::size_t to) noexcept
@@ -472,268 +429,19 @@ constexpr float kIconNumberScale{0.9F};
     return std::min(selected, to - 2U);
 }
 
-// The curve through count points at their places, read off the curve as it was, published;
-// false, changing nothing, where the curve refuses.
-bool SetPointCount(std::size_t count) noexcept
-{
-    auto& curve = BaseCurve(Draft());
-    const auto resampled = ResampleBasecurveCurve(curve, count);
-    if (!resampled) return false;
-    g_selectedPoint = KeptSelection(SelectedPoint(curve), curve.curvePointCount, count);
-    CopyCurve(*resampled, curve);
-    g_draggedValue = nullptr;
-    RequestSettingsCommit();
-    return true;
-}
-
-// Lays buttons out left to right and starts a new line where the next would pass the cell's
-// right edge, so a narrow panel wraps them rather than cutting them off. Without the host's
-// metrics it cannot measure, so each button takes a line of its own.
-class ButtonFlow
-{
-public:
-    explicit ButtonFlow(const std::optional<DMUI_StyleMetrics>& style) noexcept :
-        right_(dmui::ui::GetCursorScreenPos().x + (style ? dmui::ui::GetContentRegionAvail().x : 0.0F)),
-        padding_(style ? style->framePadding.x : 0.0F), spacing_(style ? style->itemSpacing.x : 0.0F)
-    {}
-
-    // An icon button's size, as the host sized one around a glyph a font size wide.
-    [[nodiscard]] dmui::ui::Vec2 Button() const noexcept
-    {
-        return {dmui::ui::GetFontSize() + 2.0F * padding_, dmui::ui::GetFrameHeight()};
-    }
-
-    // The width of count icon buttons side by side.
-    [[nodiscard]] float Width(std::size_t count) const noexcept
-    {
-        return static_cast<float>(count) * Button().x + spacing_ * static_cast<float>(count - 1U);
-    }
-
-    // Before the next width-wide item: on this line where it fits, else on a new one.
-    void Next(float width) noexcept
-    {
-        if (placed_ && end_ + spacing_ + width <= right_) dmui::ui::SameLine();
-        end_ = dmui::ui::GetCursorScreenPos().x + width;
-        placed_ = true;
-    }
-
-private:
-    float right_;
-    float padding_;
-    float spacing_;
-    float end_{};
-    bool placed_{};
-};
-
-// A tooltip on the last item, a greyed one included, which most needs to say why.
-void DrawItemTooltip(const char* text)
-{
-    namespace ui = dmui::ui;
-    if (!ui::IsItemHovered(ui::HoveredFlags::kForTooltip | ui::HoveredFlags::kAllowWhenDisabled) || !ui::BeginTooltip())
-        return;
-    ui::PushTextWrapPos(ui::GetFontSize() * 24.0F);
-    ui::TextUnformatted(text);
-    ui::PopTextWrapPos();
-    ui::EndTooltip();
-}
-
-// Draws icon's outline centred in the box at min: the ring, then the number, or the sign as
-// lines, which sit centred where a text sign would not.
-void DrawIconOutline(const PointIcon& icon, dmui::ui::Vec2 min, dmui::ui::Vec2 size, dmui::ui::Color32 color)
-{
-    namespace ui = dmui::ui;
-    const auto list = ui::WindowDrawList();
-    const float font = ui::GetFontSize();
-    const float stroke = font * kIconStroke;
-    const ui::Vec2 center{min.x + size.x * 0.5F, min.y + size.y * 0.5F};
-    list.AddCircle(center, font * kIconRingRadius, color, 0U, stroke);
-    const std::string_view text{icon.text};
-    if (text == "+" || text == "-")
-    {
-        const float half = font * kIconSignHalfLength;
-        list.AddLine({center.x - half, center.y}, {center.x + half, center.y}, color, stroke);
-        if (text == "+") list.AddLine({center.x, center.y - half}, {center.x, center.y + half}, color, stroke);
-        return;
-    }
-    const auto box = ui::CalcTextSize(icon.text);
-    const float scale = kIconNumberScale * 0.5F;
-    // Rounded, as the host cuts a text position down to whole pixels.
-    const ui::Vec2 at{std::round(center.x - box.x * scale), std::round(center.y - box.y * scale)};
-    list.AddText(at, color, text, font * kIconNumberScale);
-}
-
-// An icon button size wide, greyed while it takes no press, its outline in the accent while
-// chosen; true when pressed.
-[[nodiscard]] bool DrawIconButton(const PointIcon& icon, dmui::ui::Vec2 size, bool enabled, bool chosen)
-{
-    namespace ui = dmui::ui;
-    const dmui::DisabledScope disabled{!enabled};
-    const auto min = ui::GetCursorScreenPos();
-    const bool pressed = ui::Button(icon.id, size);
-    // Read inside the scope, so a greyed button's outline takes the host's disabled alpha.
-    const auto color = chosen ? ui::GetColorU32(&DMUI_ThemeColors::accent, 1.0F) : ui::GetColorU32(ui::Color::kText);
-    DrawIconOutline(icon, min, size, color);
-    return pressed;
-}
-
-// Point's value: the numbers side by side, greyed past the curve's last point, the selected one
-// in the accent as on the graph, then plus and minus, which stay together; a narrow panel
-// wraps them onto more lines.
-void DrawPointIcons(dmui::Client& client)
-{
-    namespace ui = dmui::ui;
-    const auto& curve = BaseCurve(Draft());
-    const auto selected = SelectedPoint(curve);
-    ButtonFlow flow{client.GetStyleMetrics()};
-    const auto size = flow.Button();
-    for (std::size_t point = 0; point < kPointIcons.size(); ++point)
-    {
-        flow.Next(flow.Width(1U));
-        if (DrawIconButton(kPointIcons[point], size, point < curve.curvePointCount, point == selected))
-            SelectPointIndex(point);
-    }
-    flow.Next(flow.Width(2U));
-    const bool add = DrawIconButton(kAddIcon, size, TakesPointCount(curve.curvePointCount + 1U), false);
-    DrawItemTooltip("Adds a point and spaces the points evenly from black to white, each read off the curve, so "
-                    "shapes between the even places can change. Unavailable at 8 points or where the curve would "
-                    "then fall.");
-    if (add) (void)PressBasecurvePointAdd();
-    ui::SameLine();
-    const bool remove = DrawIconButton(kRemoveIcon, size, TakesPointCount(curve.curvePointCount - 1U), false);
-    DrawItemTooltip("Removes a point and spaces the rest evenly from black to white, each read off the curve, so "
-                    "shapes between the even places can change. Unavailable at 2 points or where the curve would "
-                    "then fall.");
-    if (remove) (void)PressBasecurvePointRemove();
-}
-
-// Point's value, greyed with its row while the row takes no edits; whether it takes them.
-[[nodiscard]] bool DrawPointValue(dmui::Client& client, const SettingRow& setting)
-{
-    const bool enabled = !setting.isEnabled || setting.isEnabled();
-    const dmui::DisabledScope disabled{!enabled};
-    DrawPointIcons(client);
-    return enabled;
-}
-
-constexpr std::size_t kGraphSamples{96};
-// In font sizes.
-constexpr float kGraphSide{10.0F};
-constexpr float kGraphDotRadius{0.22F};
-constexpr float kGraphRingRadius{0.44F};
-
-// The graph's box on screen: the curve's input across and its output up, 0% to 100%.
-struct GraphBox
-{
-    dmui::ui::Vec2 origin;
-    dmui::ui::Vec2 size;
-
-    [[nodiscard]] dmui::ui::Vec2 At(double inputPercent, double outputPercent) const noexcept
-    {
-        const auto share = [](double percent) { return static_cast<float>(std::clamp(percent, 0.0, 100.0) / 100.0); };
-        return {origin.x + share(inputPercent) * size.x, origin.y + (1.0F - share(outputPercent)) * size.y};
-    }
-};
-
-void DrawCurveLine(const GraphBox& box, const BasecurveSpline& spline)
-{
-    std::array<dmui::ui::Vec2, kGraphSamples> line{};
-    for (std::size_t sample = 0; sample < kGraphSamples; ++sample)
-    {
-        const double input = static_cast<double>(sample) / static_cast<double>(kGraphSamples - 1U);
-        line[sample] = box.At(100.0 * input, 100.0 * EvaluateBasecurveSpline(spline, input));
-    }
-    dmui::ui::WindowDrawList().AddPolyline(line, dmui::ui::GetColorU32(&DMUI_ThemeColors::accent, 1.0F), false, 2.0F);
-}
-
-[[nodiscard]] float GraphRingReach() noexcept
-{
-    return dmui::ui::GetFontSize() * (kGraphRingRadius + kIconStroke);
-}
-
-// A point's number goes at the upper left of its dot, which a rising curve leaves clear; held
-// inside the box, the end points' numbers move beside them.
-void DrawPointNumber(const GraphBox& box, std::size_t point, dmui::ui::Vec2 at, dmui::ui::Color32 color)
-{
-    namespace ui = dmui::ui;
-    const char* text = kPointIcons[point].text;
-    const auto measured = ui::CalcTextSize(text);
-    const ui::Vec2 size{measured.x * kIconNumberScale, measured.y * kIconNumberScale};
-    const float gap = GraphRingReach();
-    const float inset = ui::GetFontSize() * kIconStroke;
-    // Not std::clamp: a box narrower than the number gives bounds out of order.
-    const auto inside = [inset](float value, float low, float high) {
-        return std::max(std::min(value, high - inset), low + inset);
-    };
-    const float x = inside(at.x - gap - size.x, box.origin.x, box.origin.x + box.size.x - size.x);
-    const float y = inside(at.y - gap - size.y, box.origin.y, box.origin.y + box.size.y - size.y);
-    // Rounded, as the host cuts a text position down to whole pixels.
-    ui::WindowDrawList().AddText({std::round(x), std::round(y)}, color, text, ui::GetFontSize() * kIconNumberScale);
-}
-
-// The selected point is marked as its icon in the Point row is, so a number there finds its
-// dot here.
-void DrawGraphPoints(const GraphBox& box, const BasecurveParameters& curve)
-{
-    namespace ui = dmui::ui;
-    const auto list = ui::WindowDrawList();
-    const float font = ui::GetFontSize();
-    const auto selected = SelectedPoint(curve);
-    const auto accent = ui::GetColorU32(&DMUI_ThemeColors::accent, 1.0F);
-    for (std::size_t point = 0; point < curve.curvePointCount; ++point)
-    {
-        const auto& value = curve.curvePoints[point];
-        const auto at = box.At(value.inputPercent, value.outputPercent);
-        const bool chosen = point == selected;
-        list.AddCircleFilled(at, font * kGraphDotRadius, chosen ? accent : ui::GetColorU32(&DMUI_ThemeColors::muted, 0.6F));
-        if (chosen) list.AddCircle(at, font * kGraphRingRadius, accent, 0U, font * kIconStroke);
-        DrawPointNumber(box, point, at, chosen ? accent : ui::GetColorU32(&DMUI_ThemeColors::muted, 1.0F));
-    }
-}
-
-// The curve on linear axes, upstream's default view. Square, so the straight line runs at 45
-// degrees, and sized in lines of text, as the menu's rows are, so a wide panel doesn't enlarge
-// it. Centered on the panel: the host's full-span row starts a cell padding in from the panel's
-// left but runs to its right edge, and its value area stops short of the Reset column and the
-// two cell paddings before it. The ring's reach above and below keeps an end point's ring off
-// the rows around it.
-void DrawCurveGraph()
-{
-    namespace ui = dmui::ui;
-    const auto& curve = BaseCurve(Draft());
-    const auto spline = FitBasecurveSpline(curve);
-    const auto style = CurrentSettingsFrame().client->GetStyleMetrics();
-    if (!spline || !style) return;
-    const auto available = ui::GetContentRegionAvail().x;
-    const float margin = ResetButtonWidth() + 2.0F * style->cellPadding.x;
-    const float side = std::min(ui::GetFontSize() * kGraphSide, std::max(available - margin, 0.0F));
-    const float reach = GraphRingReach();
-    const auto start = ui::GetCursorScreenPos();
-    const float center = start.x + (available + margin - style->cellPadding.x) * 0.5F;
-    const GraphBox box{{center - side * 0.5F, start.y + reach}, {side, side}};
-    ui::Dummy({available, side + 2.0F * reach});
-    const auto list = ui::WindowDrawList();
-    const auto muted = ui::GetColorU32(&DMUI_ThemeColors::muted, 0.6F);
-    list.AddRect(box.origin, {box.origin.x + box.size.x, box.origin.y + box.size.y}, muted);
-    list.AddLine(box.At(0.0, 0.0), box.At(100.0, 100.0), muted);
-    DrawCurveLine(box, *spline);
-    DrawGraphPoints(box, curve);
-}
-
-// Curve, before Tone: the graph, Point with its plus and minus, Input and Output. Open at first,
+// Curve, before Tone: Point with its plus and minus, Input and Output, under the graph. Open at first,
 // as upstream always shows its graph.
 void AddCurveSection(SettingsPageBuilder& page)
 {
-    page.Subsection("base-curve-curve", "Curve");
-    auto& graph = page.Value({"base-curve-graph", "Graph"}, DrawCurveGraph);
-    graph.presentation = {dmui::RowPresentation::LabelMode::kHidden, dmui::RowPresentation::Layout::kFullSpan};
-    graph.isVisible = [] { return Shows(Shown::all); };
+    page.Subsection(kBasecurveCurveGroup, "Curve");
     AddPointRow(page);
     auto& input = AddPointValueRow(page, {kInputRow, "Input",
         "Scene level of the selected point, as a share of the curve's range. The points at black and white "
         "stay at 0% and 100%."},
         &BasecurvePoint::inputPercent);
     input.isEnabled = InnerPointSelected;
-    input.resolveFeedback = InputStops;
+    input.noteNow = InputStops;
+    input.noteFollowsDrag = true;
     (void)AddPointValueRow(page, {kOutputRow, "Output",
         "Level the curve gives the selected point's input. It stops where the curve would start to fall."},
         &BasecurvePoint::outputPercent);
@@ -742,7 +450,8 @@ void AddCurveSection(SettingsPageBuilder& page)
 void SetRange(SettingRow& setting, BasecurveLimits limits)
 {
     auto& control = std::get<SliderControl>(setting.control);
-    control.range = dmui::NumericSettingRange<double>{limits.minimum, limits.maximum};
+    control.minimum = limits.minimum;
+    control.maximum = limits.maximum;
 }
 
 // Input's or Output's Reset value and limits for the selected point; the limits stay while a
@@ -764,15 +473,15 @@ void PrepareCurveRow(SettingRow& setting, const BasecurveParameters& curve)
 
 // Input's and Output's limits refit the curve up to some 80 times each, once per curve and
 // point, as PointLimits keeps them.
-void PrepareBasecurveCurve(SettingsPage& view)
+void PrepareBasecurveCurve(SettingsPage& page)
 {
     if (!Shows(Shown::all)) return;
-    const auto found = std::ranges::find(view.groups, std::string_view{"base-curve-curve"}, &SettingGroup::id);
-    if (found == view.groups.end()) return;
+    auto* const group = FindGroup(page, kBasecurveCurveGroup);
+    if (group == nullptr) return;
     // A profile switch or Revert can shorten the curve; keep the selection on a point it has.
     const auto& curve = BaseCurve(Draft());
     g_selectedPoint = SelectedPoint(curve);
-    for (auto& setting : found->settings) PrepareCurveRow(setting, curve);
+    for (auto& setting : group->settings) PrepareCurveRow(setting, curve);
 }
 
 void ResetBasecurveCurveSelection() noexcept
@@ -787,53 +496,53 @@ void EndBasecurveCurveDrag() noexcept
     g_draggedValue = nullptr;
 }
 
-bool PressBasecurvePointAdd() noexcept
+const BasecurveParameters& ShownBasecurveCurve() noexcept { return BaseCurve(Draft()); }
+
+std::size_t SelectedBasecurvePoint() noexcept { return SelectedPoint(BaseCurve(Draft())); }
+
+void SelectBasecurvePoint(std::size_t point) noexcept
 {
-    return SetPointCount(BaseCurve(Draft()).curvePointCount + 1U);
+    g_selectedPoint = point;
+    g_draggedValue = nullptr;
 }
 
-bool PressBasecurvePointRemove() noexcept
+void MoveBasecurvePoint(double inputPercent, double outputPercent) noexcept
 {
-    return SetPointCount(BaseCurve(Draft()).curvePointCount - 1U);
-}
-
-// Back to upstream's three points, read off the curve, or to its straight line where three
-// points would make the curve fall, then point 2 selected.
-void ResetBasecurvePointCount() noexcept
-{
-    const BasecurveParameters defaults;
     auto& curve = BaseCurve(Draft());
-    if (curve.curvePointCount != defaults.curvePointCount && !SetPointCount(defaults.curvePointCount))
-    {
-        CopyCurve(defaults, curve);
-        RequestSettingsCommit();
-    }
+    const auto point = SelectedPoint(curve);
+    const auto before = curve.curvePoints[point];
+    const auto move = [&](double BasecurvePoint::* member, double percent) {
+        const auto limits = PointLimits(curve, point, member);
+        curve.curvePoints[point].*member = std::clamp(percent, limits.minimum, limits.maximum);
+    };
+    if (IsInnerPoint(curve, point)) move(&BasecurvePoint::inputPercent, inputPercent);
+    move(&BasecurvePoint::outputPercent, outputPercent);
+    PublishWhileDragging({.changed = curve.curvePoints[point] != before});
+}
+
+bool BasecurveTakesPointCount(std::size_t count)
+{
+    return ResampleBasecurveCurve(BaseCurve(Draft()), count).has_value();
+}
+
+void SetBasecurvePointCount(std::size_t count) noexcept
+{
+    auto& curve = BaseCurve(Draft());
+    const auto resampled = ResampleBasecurveCurve(curve, count);
+    if (!resampled) return;
+    g_selectedPoint = KeptSelection(SelectedPoint(curve), curve.curvePointCount, count);
+    CopyCurve(*resampled, curve);
+    g_draggedValue = nullptr;
+    RequestSettingsCommit();
+}
+
+// Straight to the line, too, where three points would make the curve fall.
+void ResetBasecurvePoint(const SettingRow& row)
+{
+    constexpr auto count = BasecurveParameters{}.curvePointCount;
+    if (BaseCurve(Draft()).curvePointCount == count || !BasecurveTakesPointCount(count)) return ResetStoredValue(row);
+    SetBasecurvePointCount(count);
     ResetBasecurveCurveSelection();
-}
-
-bool BasecurvePointResetEnabled() noexcept
-{
-    const auto& curve = BaseCurve(Draft());
-    return curve.curvePointCount != BasecurveParameters{}.curvePointCount || SelectedPoint(curve) != 1U;
-}
-
-// Point in the host's row frame, as the host draws a row: its layout, label, description,
-// greying, feedback and Reset. Its changes publish themselves, so it calls no onEdit.
-std::optional<bool> DrawOwnSettingRow(dmui::Client& client, const dmui::setting_detail::EvaluatedSetting& row)
-{
-    const auto& setting = *row.setting;
-    if (setting.id != kPointRow) return std::nullopt;
-    const auto description = dmui::ResolveSettingDescription(setting);
-    dmui::FieldScope field{
-        client, setting.id.c_str(), row.label.c_str(), description.c_str(), setting.presentation.layout};
-    if (field.Result() != DMUI_RESULT_OK) return false;
-    if (!field.Visible()) return true;
-    const bool enabled = DrawPointValue(client, setting);
-    const auto reset = dmui::setting_detail::EndSettingRow(
-        setting, field, setting.showReset, setting.showReset && enabled && BasecurvePointResetEnabled());
-    if (!reset) return false;
-    if (*reset) ResetBasecurvePointCount();
-    return true;
 }
 
 void AddBasecurveLooks(SettingsPageBuilder& page)
@@ -875,7 +584,7 @@ void GroupBasecurveWorkflows(SettingRow& method, std::string key)
         FollowBasecurveWorkflow(Draft());
         return applied;
     };
-    method.isDirty = [] {
+    method.changedInVisit = [] {
         const auto& frame = CurrentSettingsFrame();
         return MethodChoice(frame.draft->productionAlgorithm) != MethodChoice(frame.session->productionAlgorithm);
     };
@@ -887,7 +596,10 @@ void AddBasecurveWorkflow(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> BasecurveWorkflow& { return BaseCurve(settings).workflow; },
         kBasecurveWorkflows);
     workflow.isVisible = [] { return Shows(Shown::all); };
-    workflow.resolveDescription = [dots = IconText(kDotsIcon)] {
+    auto& options = std::get<ChoiceControl>(workflow.control).options;
+    for (std::size_t index = 0; index < options.size(); ++index)
+        options[index].description = kWorkflowDescriptions[static_cast<std::size_t>(kBasecurveWorkflows[index].value)];
+    workflow.descriptionNow = [dots = IconText(kDotsIcon)] {
         const auto selected = static_cast<std::size_t>(BaseCurve(Draft()).workflow);
         return std::string{kWorkflowDescription} + "\n" + dots.data() + "\n" +
             kWorkflowDescriptions[std::min(selected, kBasecurveWorkflowCount - 1U)];

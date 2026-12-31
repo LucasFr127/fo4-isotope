@@ -163,6 +163,7 @@ struct SettingsMenuRenderer
 enum class SettingsMenuRegistration : std::uint8_t
 {
     hostAbsent,
+    // The installed DearModdingUI is older than 0.3.0.
     hostRejected,
     registrationFailed,
     registered

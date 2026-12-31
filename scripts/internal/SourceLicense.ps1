@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 # Project files that compile the GPL-3.0-only DearModdingUI API headers, directly
-# or through the settings-page header, carry that license; the CommonLib
-# exceptions do not extend to them.
+# or through the one project header that includes them, carry that license; the
+# CommonLib exceptions do not extend to them.
 $dmuiClientSpdxId = 'GPL-3.0-only'
-$dmuiClientInclude = '(?m)^\s*#\s*include\s*(?:<DearModdingUI/|"SettingsPages\.hpp")'
+$dmuiClientInclude = '(?m)^\s*#\s*include\s*(?:<DearModdingUI/|"DeclaredSettings\.hpp")'
 
 function Test-Fo4HdrOfficialGt7Origin {
     param([string]$RelativePath, [string]$Text, [string]$LicenseExpression)
@@ -254,7 +254,7 @@ function Assert-Fo4HdrClientSourceLicenseSelfTests {
     $spdx = 'SPDX-'
     $client = @(
         "// ${spdx}License-Identifier: GPL-3.0-only",
-        '#include "SettingsPages.hpp"'
+        '#include "DeclaredSettings.hpp"'
     ) -join "`n"
     Assert-Fo4HdrProductionSourceLicense 'src/ui/Client.cpp' $client
     foreach ($case in @(
@@ -263,7 +263,7 @@ function Assert-Fo4HdrClientSourceLicenseSelfTests {
         @{ name = 'DearModdingUI client with a second license'; path = 'src/ui/Client.cpp';
             text = $client + "`n// ${spdx}License-Identifier: MIT" },
         @{ name = 'GPL-3.0-only without the DearModdingUI API'; path = 'src/project.cpp';
-            text = $client.Replace('#include "SettingsPages.hpp"', '') }
+            text = $client.Replace('#include "DeclaredSettings.hpp"', '') }
     )) {
         Assert-Fo4HdrRejectedSourceLicense $case
     }

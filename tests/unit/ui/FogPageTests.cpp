@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "../UnitTestSuite.hpp"
 #include "SettingsPages.hpp"
 #include "SettingsTestPage.hpp"
@@ -35,9 +34,8 @@ constexpr std::array kFogRows{FogRow{"fog", &FogSettings::fogPercent, 0.0, 400.0
 void CheckFogRow(TestPage& page, const FogRow& row)
 {
     const auto* slider = std::get_if<SliderControl>(&page.Row(row.id).control);
-    FO4HDR_CHECK(slider != nullptr && !slider->quantization.has_value() && page.Enabled(row.id));
-    FO4HDR_CHECK(slider != nullptr && slider->range.has_value() && slider->range->minimum == row.minimum &&
-        slider->range->maximum == row.maximum);
+    FO4HDR_CHECK(slider != nullptr && slider->step == 0.0 && page.Enabled(row.id));
+    FO4HDR_CHECK(slider != nullptr && slider->minimum == row.minimum && slider->maximum == row.maximum);
     page.Row(row.id).binding.set(row.maximum / 2.0);
     FO4HDR_CHECK(page.draft.fog.*row.value == row.maximum / 2.0);
 }
@@ -46,22 +44,23 @@ void CheckFogRow(TestPage& page, const FogRow& row)
 void TestFogPageMessages()
 {
     TestPage page(BuildFogPage);
-    FO4HDR_CHECK(page.RowIds("status").empty());
+    FO4HDR_CHECK(page.Messages().empty());
     const GameScene street{.night = 1.0}, room{.interior = true};
     page.view.gameScene = &street;
-    FO4HDR_CHECK(page.RowIds("status").empty());
+    FO4HDR_CHECK(page.Messages().empty());
     page.view.gameScene = &room;
-    FO4HDR_CHECK((page.RowIds("status") == Ids{"status-messages"}));
+    FO4HDR_CHECK(page.Messages().size() == 1U);
     page.view.gameScene = nullptr;
     for (auto& status : page.view.fogStatus)
     {
         status = {"Not found.", StatusSeverity::warning};
-        FO4HDR_CHECK((page.RowIds("status") == Ids{"status-messages"}));
+        FO4HDR_CHECK(page.Messages().size() == 1U);
         status = {};
     }
     page.view.gameScene = &room;
     page.view.fogStatus.fill({"Not found.", StatusSeverity::warning});
-    FO4HDR_CHECK((page.RowIds("status") == Ids{"status-messages"}));
+    const auto messages = page.Messages();
+    FO4HDR_CHECK(messages.size() == page.view.fogStatus.size() + 1U && messages.front().severity == StatusSeverity::info);
 }
 
 }  // namespace
@@ -75,10 +74,9 @@ void TestFogPage()
         FO4HDR_CHECK((page.GroupIds() == Ids{"fog-amount", "fog-color", "mist-and-god-rays"}));
         FO4HDR_CHECK((page.RowIds("fog-amount") ==
             Ids{"fog", "near-fog", "ground-fog", "ground-fog-height", "fog-on-the-sky"}));
-        FO4HDR_CHECK((page.RowIds("fog-color") == Ids{"fog-color-note", "fog-brightness", "fog-saturation",
-            "fog-temperature", "fog-tint", "sun-glow"}));
-        // The heading counts settings, not the note.
-        FO4HDR_CHECK(page.LineCount("fog-color") == 5);
+        FO4HDR_CHECK((page.RowIds("fog-color") ==
+            Ids{"fog-brightness", "fog-saturation", "fog-temperature", "fog-tint", "sun-glow"}));
+        FO4HDR_CHECK(!page.Group("fog-color").note.empty() && page.LineCount("fog-color") == 5);
         FO4HDR_CHECK((page.RowIds("mist-and-god-rays") == Ids{"mist", "god-rays"}));
         for (const auto& row : kFogRows) CheckFogRow(page, row);
         page.ResetAll();

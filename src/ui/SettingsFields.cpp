@@ -1,15 +1,17 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "SettingsPages.hpp"
 #include "SettingsStatus.hpp"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
+#include <format>
 #include <iterator>
-#include <optional>
+#include <ranges>
 #include <span>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -25,76 +27,56 @@ bool g_sliderHeld{};
     return message.text != nullptr && message.text[0] != '\0';
 }
 
-[[nodiscard]] std::size_t SeverityIndex(StatusSeverity severity) noexcept
-{
-    return std::min<std::size_t>(static_cast<std::size_t>(severity), 2U);
-}
-
-// Like host field feedback, warnings and errors name their severity in words,
-// so the meaning does not rest on color.
-void DrawStatusMessage(const StatusMessage& message) noexcept
-{
-    constexpr std::array prefixes{"", "Warning: ", "Error: "};
-    constexpr std::array tones{dmui::TextTone::kMuted, dmui::TextTone::kWarning,
-        dmui::TextTone::kError};
-    const auto severity = SeverityIndex(message.severity);
-    std::array<char, 1024> text{};
-    std::snprintf(text.data(), text.size(), "%s%s", prefixes[severity], message.text);
-    (void)dmui::DrawStyledText(*g_frame.client, text.data(), {.tone = tones[severity], .wrapped = true});
-}
-
-// Info, then warnings, then errors; each severity lists the page's messages
-// before the problems every page shares.
-template <class Visit>
-void ForEachMessage(const StatusList& messages, Visit&& visit)
-{
-    for (std::size_t severity = 0; severity < 3; ++severity)
-    {
-        for (const auto& list : {std::span<const StatusMessage>{messages},
-                 std::span<const StatusMessage>{g_frame.problems}})
-            for (const auto& message : list)
-                if (HasText(message) && SeverityIndex(message.severity) == severity) visit(message);
-    }
-}
-
 // A shown row with its own Reset, the rows a category's Reset restores.
-[[nodiscard]] bool HasRowReset(const SettingRow& setting)
+[[nodiscard]] bool HasRowReset(const SettingRow& row)
 {
-    return (!setting.isVisible || setting.isVisible()) && setting.showReset &&
-        dmui::ResolveSettingControlPresentation(setting.control).resetVisible &&
-        setting.binding.get && setting.binding.set;
+    return RowShown(row) && row.hasReset && row.binding.set;
 }
 
-// As the host decides whether a row's Reset is enabled.
-[[nodiscard]] bool RowModified(const SettingRow& setting)
+// Whichever row stores the value.
+[[nodiscard]] bool DiffersFromDefault(const SettingRow& row)
 {
-    return setting.isModified ? setting.isModified() :
-                                !dmui::IsSettingDefault(setting, setting.binding.get());
+    return row.isChanged ? row.isChanged() : row.binding.get() != row.defaultValue;
 }
 
-// A category's icon centered in its box, dimmed like a collapsed heading.
-// shortcut: draws in the accent, the host's default icon color; follow the host's
-// icon color setting once the API reports it.
-void DrawCategoryIcon(char32_t glyph, dmui::ui::Vec2 origin, dmui::ui::Vec2 box, bool open) noexcept
+// Of a choice the menu knows the place of the option, which is the same for all keys that are none.
+[[nodiscard]] bool LookAlike(const SettingRow& row, const SettingValue& one, const SettingValue& other)
 {
-    namespace ui = dmui::ui;
-    namespace glyphs = DearModdingUI::PhosphorGlyph;
-    if (glyph < glyphs::kFirstPrivateUse || glyph > glyphs::kLastPrivateUse) return;
-    const auto text = IconText(glyph);
-    const auto size = ui::CalcTextSize(text.data());
-    const ui::Vec2 position{origin.x + (box.x - size.x) * 0.5F, origin.y + (box.y - size.y) * 0.5F};
-    ui::WindowDrawList().AddText(position,
-        ui::GetColorU32(&DMUI_ThemeColors::accent, open ? 1.0F : 0.7F), text.data());
+    const auto* const choice = std::get_if<ChoiceControl>(&row.control);
+    if (choice == nullptr) return one == other;
+    return OptionIndex(*choice, std::get<std::string>(one)) == OptionIndex(*choice, std::get<std::string>(other));
+}
+
+[[nodiscard]] SettingValue AnotherValue(const SettingRow& row, const SettingValue& value)
+{
+    if (const auto* const slider = std::get_if<SliderControl>(&row.control))
+        return std::get<double>(value) > slider->minimum ? slider->minimum : slider->maximum;
+    if (const auto* const choice = std::get_if<ChoiceControl>(&row.control))
+        return OptionIndex(*choice, std::get<std::string>(value)) < 0 ? choice->options.front().key : std::string{};
+    return !std::get<bool>(value);
+}
+
+// Without the later bytes of a letter outside ASCII.
+[[nodiscard]] std::size_t LetterCount(std::string_view text) noexcept
+{
+    return static_cast<std::size_t>(std::ranges::count_if(
+        text, [](char byte) { return (static_cast<unsigned char>(byte) & 0xC0U) != 0x80U; }));
+}
+
+template <class Test>
+[[nodiscard]] bool AnyRow(const SettingsPage& page, Test&& test)
+{
+    return std::ranges::any_of(
+        page.groups, [&test](const SettingGroup& group) { return std::ranges::any_of(group.settings, test); });
 }
 
 [[nodiscard]] SettingRow Describe(const FieldText& text)
 {
-    // applyTiming keeps its default: kImmediate only appends "Applies now.", which live edits don't need.
-    SettingRow setting;
-    setting.id = text.id;
-    setting.label = text.label;
-    if (text.description != nullptr) setting.description = text.description;
-    return setting;
+    SettingRow row;
+    row.id = text.id;
+    row.label = text.label;
+    if (text.description != nullptr) row.description = text.description;
+    return row;
 }
 
 // Every edit publishes here, so lowering Peak Brightness takes the white levels along. On
@@ -114,16 +96,33 @@ std::array<char, 4> IconText(char32_t glyph) noexcept
         '\0'};
 }
 
-SettingsFrame& CurrentSettingsFrame() noexcept { return g_frame; }
-
-RowNote NoteOf(const StatusMessage& status)
+std::string WithLineBreaks(std::string_view text)
 {
-    constexpr std::array severities{dmui::FieldFeedbackSeverity::kInfo, dmui::FieldFeedbackSeverity::kWarning,
-        dmui::FieldFeedbackSeverity::kError};
-    return {severities[SeverityIndex(status.severity)], status.text};
+    constexpr std::size_t kLetters{60};
+    std::string broken{text};
+    std::size_t line = 0;
+    for (std::size_t start = 0; start < broken.size();)
+    {
+        const auto end = std::min(broken.find_first_of(" \n", start), broken.size());
+        const auto word = LetterCount(std::string_view{broken}.substr(start, end - start));
+        const auto longer = line == 0 ? word : line + 1 + word;
+        const bool fits = line == 0 || longer <= kLetters;
+        if (!fits) broken[start - 1] = '\n';
+        line = fits ? longer : word;
+        if (end < broken.size() && broken[end] == '\n') line = 0;
+        start = end + 1;
+    }
+    return broken;
 }
 
-RowNote InfoNote(std::string text) { return {dmui::FieldFeedbackSeverity::kInfo, std::move(text)}; }
+SettingsFrame& CurrentSettingsFrame() noexcept { return g_frame; }
+
+RowNote NoteOf(const StatusMessage& status) { return {status.severity, status.text}; }
+
+RowNote InfoNote(std::string text, std::optional<SettingLink> link)
+{
+    return {StatusSeverity::info, std::move(text), link};
+}
 
 StatusList ColorSettingsMessages() noexcept { return {ColorSettingsStatus(*g_frame.view)}; }
 
@@ -134,133 +133,101 @@ double DisplayPeakInUse() noexcept
 
 void RequestSettingsCommit() noexcept { RequestCommit(g_frame.draft, g_frame.commitRequested); }
 
-float ResetButtonWidth() noexcept
+std::vector<StatusMessage> PageMessages(const SettingsPage& page)
 {
-    // Host rows size their Reset to the frame height.
-    const auto height = dmui::ui::GetFrameHeight();
-    return g_frame.client->SettingsActionButtonWidth(DMUI_SETTINGS_ACTION_RESET, "Reset", height)
-        .value_or(height);
+    const auto own = page.messages ? page.messages() : StatusList{};
+    std::vector<StatusMessage> messages;
+    std::ranges::copy_if(own, std::back_inserter(messages), HasText);
+    std::ranges::copy_if(g_frame.problems, std::back_inserter(messages), HasText);
+    std::ranges::stable_sort(messages, {}, &StatusMessage::severity);
+    return messages;
 }
 
-bool DrawResetButton(dmui::ui::Vec2 origin, bool enabled, const char* tooltip) noexcept
-{
-    return g_frame.client->DrawSettingsActionButton("##reset", origin,
-        {ResetButtonWidth(), dmui::ui::GetFrameHeight()}, DMUI_SETTINGS_ACTION_RESET, "Reset",
-        tooltip, enabled).value_or(false);
-}
-
-bool DrawIconButton(const IconButton& button, dmui::ui::Vec2 origin, dmui::ui::Vec2 size) noexcept
-{
-    namespace ui = dmui::ui;
-    const dmui::DisabledScope off{!button.enabled};
-    ui::SetCursorScreenPos(origin);
-    ui::PushStyleColor(ui::Color::kButton, ui::Vec4{});
-    ui::PushStyleColor(ui::Color::kBorder, ui::Vec4{});
-    const auto pressed = ui::Button(button.id, size);
-    ui::PopStyleColor(2);
-    if (ui::IsItemHovered(ui::HoveredFlags::kForTooltip | ui::HoveredFlags::kAllowWhenDisabled))
-        ui::SetTooltip("%s", button.tooltip);
-    // Drawn over the button, whose own text would be cut at its padding.
-    DrawCategoryIcon(button.glyph, origin, size, true);
-    return pressed;
-}
-
-// The heading is drawn first, so its hover fill stays under the icon.
-bool DrawCategoryHeading(const CategoryTitle& title, bool& expanded, std::size_t count) noexcept
-{
-    namespace ui = dmui::ui;
-    auto& client = *g_frame.client;
-    const auto style = client.GetStyleMetrics();
-    if (!style) return false;
-    const auto width = ResetButtonWidth();
-    // No row padding keeps the heading at the panel's top; the outer padding
-    // insets the icon as the host's settings table insets each row's Reset.
-    ui::PushStyleVar(ui::StyleVar::kCellPadding, ui::Vec2{style->cellPadding.x, 0.0F});
-    const auto open = ui::BeginTable("##heading", 3, ui::TableFlags::kPadOuterX);
-    ui::PopStyleVar();
-    if (!open) return true;
-    ui::TableSetupColumn("##icon", ui::TableColumnFlags::kWidthFixed, width);
-    ui::TableSetupColumn("##title", ui::TableColumnFlags::kWidthStretch);
-    ui::TableSetupColumn("##balance", ui::TableColumnFlags::kWidthFixed, width);
-    ui::TableNextRow();
-    (void)ui::TableSetColumnIndex(1);
-    const auto top = ui::GetCursorScreenPos().y;
-    const auto drawn =
-        client.DrawCollapsingSectionHeader(title.key, title.label, 0, expanded, count);
-    const auto height = ui::GetCursorScreenPos().y - top - style->itemSpacing.y;
-    (void)ui::TableSetColumnIndex(0);
-    DrawCategoryIcon(title.glyph, {ui::GetCursorScreenPos().x, top}, {width, height}, expanded);
-    ui::EndTable();
-    return drawn;
-}
-
-std::array<char, 256> ResetTooltip(const char* part, bool enabled) noexcept
+std::string SectionResetTooltip(bool enabled)
 {
     const auto& compared = g_frame.compared;
-    std::array<char, 256> text{};
     if (!compared.followed)
-        std::snprintf(text.data(), text.size(),
-            enabled ? "Restores this %s's settings to their defaults." : "This %s already uses its defaults.", part);
-    else
-        std::snprintf(text.data(), text.size(),
-            enabled ? "Restores this %s to what %s uses." : "This %s already uses what %s uses.", part,
-            compared.name.c_str());
-    return text;
+        return enabled ? "Restores this section's settings to their defaults." : "This section already uses its defaults.";
+    return enabled ? std::format("Restores this section to what {} uses.", compared.name) :
+                     std::format("This section already uses what {} uses.", compared.name);
 }
 
-// The host's settings table puts each row's Reset at its right, inside the
-// table's outer cell padding, and each row's label as far in at its left.
-bool DrawCategoryReset(const char* key, bool enabled, std::string_view notice) noexcept
+std::string ResetAllTooltip(const SettingsPage& page)
 {
-    namespace ui = dmui::ui;
-    const auto style = g_frame.client->GetStyleMetrics();
-    if (!style) return false;
-    const auto start = ui::GetCursorScreenPos();
-    const auto right = start.x + ui::GetContentRegionAvail().x - style->cellPadding.x;
-    // Every Reset button's id is "##reset"; the key keeps those on one panel apart.
-    ui::PushID(key);
-    const auto pressed = DrawResetButton(
-        {right - ResetButtonWidth(), start.y}, enabled, ResetTooltip("section", enabled).data());
-    ui::PopID();
-    if (!notice.empty())
-    {
-        // Centered on the button's line, as the host centers a row's label, and
-        // cut short of the button in a narrow panel.
-        const ui::ClipRectScope clip{ui::WindowDrawList(), start,
-            {right - ResetButtonWidth() - style->itemSpacing.x, start.y + ui::GetFrameHeight()}};
-        ui::SetCursorScreenPos({start.x + style->cellPadding.x, start.y + style->framePadding.y});
-        (void)dmui::DrawStyledText(*g_frame.client, notice, {.tone = dmui::TextTone::kInfo});
-    }
-    // The button keeps the cursor where it was, so the line is taken here.
-    ui::SetCursorScreenPos(start);
-    ui::Dummy({0.0F, ui::GetFrameHeight()});
-    return pressed;
+    const auto& compared = g_frame.compared;
+    const bool enabled = ResetAllEnabled(page);
+    if (!compared.followed) return enabled ? page.resetTooltip : page.resetDoneTooltip;
+    return enabled ? std::format("Restores everything on this page to what {} uses.", compared.name) :
+                     std::format("This page already uses what {} uses.", compared.name);
 }
 
-bool HasCategoryReset(const SettingGroup& group)
+SettingGroup* FindGroup(SettingsPage& page, std::string_view id) noexcept
 {
-    return HasCategoryReset(std::span{&group, 1});
+    const auto found = std::ranges::find(page.groups, id, &SettingGroup::id);
+    return found == page.groups.end() ? nullptr : &*found;
+}
+
+bool RowShown(const SettingRow& row) { return !row.isVisible || row.isVisible(); }
+
+bool ShowsSetting(const SettingRow& row)
+{
+    return !std::holds_alternative<TextControl>(row.control) && RowShown(row);
+}
+
+bool RowEnabled(const SettingRow& row) { return !row.isEnabled || row.isEnabled(); }
+
+bool ActionShown(const ActionRow& action) { return !action.isVisible || action.isVisible(); }
+
+std::string RowDescription(const SettingRow& row)
+{
+    return row.descriptionNow ? row.descriptionNow() : row.description;
+}
+
+SettingValue AllowedValue(const SettingRow& row, const SettingValue& value)
+{
+    const auto* const slider = std::get_if<SliderControl>(&row.control);
+    if (slider == nullptr) return value;
+    const double asked = std::get<double>(value);
+    if (!std::isfinite(asked)) return row.defaultValue;
+    const double stepped = slider->step > 0.0 ? slider->step * std::round(asked / slider->step) : asked;
+    return std::clamp(stepped, slider->minimum, slider->maximum);
+}
+
+std::int32_t OptionIndex(const ChoiceControl& control, const std::string& key) noexcept
+{
+    const auto found = std::ranges::find(control.options, key, &ChoiceOption::key);
+    return found == control.options.end() ? -1 : static_cast<std::int32_t>(found - control.options.begin());
+}
+
+SettingValue DefaultToCompare(const SettingRow& row, const SettingValue& shown, bool held)
+{
+    const bool changed = held || (row.hasReset && DiffersFromDefault(row));
+    if (!changed) return shown;
+    return LookAlike(row, shown, row.defaultValue) ? AnotherValue(row, shown) : row.defaultValue;
+}
+
+std::vector<const SettingRow*> RowsUnderTable(const SettingGroup& group)
+{
+    std::vector<const SettingRow*> rows;
+    for (const auto& row : std::span{group.settings}.subspan(group.table ? group.table->Cells() : 0U))
+        if (RowShown(row)) rows.push_back(&row);
+    return rows;
+}
+
+std::size_t LineCount(const SettingGroup& group)
+{
+    const auto actions = std::ranges::count_if(group.actionRows, ActionShown);
+    return RowsUnderTable(group).size() + static_cast<std::size_t>(actions) +
+        (group.table ? group.table->lineNames.size() : 0U) + (group.textTable ? 1U : 0U);
 }
 
 bool CategoryModified(const SettingGroup& group)
 {
-    return std::ranges::any_of(group.settings, [](const SettingRow& setting) {
-        return HasRowReset(setting) && RowModified(setting);
-    });
+    return std::ranges::any_of(
+        group.settings, [](const SettingRow& row) { return HasRowReset(row) && DiffersFromDefault(row); });
 }
 
-void ResetCategory(const SettingGroup& group)
-{
-    ResetCategory(std::span{&group, 1});
-}
-
-bool HasCategoryReset(std::span<const SettingGroup> groups)
-{
-    std::ptrdiff_t rows = 0;
-    for (const auto& group : groups) rows += std::ranges::count_if(group.settings, HasRowReset);
-    // A single row's own Reset does the same.
-    return rows > 1;
-}
+void ResetCategory(const SettingGroup& group) { ResetCategory(std::span{&group, 1}); }
 
 bool CategoryModified(std::span<const SettingGroup> groups)
 {
@@ -271,17 +238,27 @@ void ResetCategory(std::span<const SettingGroup> groups)
 {
     // The rows shown at the press: resetting one can hide the rows after it, as
     // Method's reset hides the selected tone mapper's Look.
-    std::vector<SettingRow> rows;
-    for (const auto& group : groups) std::ranges::copy_if(group.settings, std::back_inserter(rows), HasRowReset);
-    for (auto& row : rows)
-    {
-        // The host's reset skips disabled rows; Reset all restores them too. It
-        // decides from the stored value, which a row under an Auto switch shows
-        // differently.
-        row.isEnabled = {};
-        row.binding.get = {};
-        (void)ResetSettingToDefault(row);
-    }
+    std::vector<const SettingRow*> rows;
+    for (const auto& group : groups)
+        for (const auto& row : group.settings)
+            if (HasRowReset(row)) rows.push_back(&row);
+    for (const auto* const row : rows) ResetStoredValue(*row);
+}
+
+bool OffersCategoryReset(std::span<const SettingGroup> groups)
+{
+    const auto counts = CountSettings(groups);
+    if (counts.changed < 2U && !counts.greyedChange) return false;
+    return std::ranges::none_of(groups.subspan(1), [&counts](const SettingGroup& subsection) {
+        return CountSettings(std::span{&subsection, 1}).changed == counts.changed;
+    });
+}
+
+void ResetStoredValue(const SettingRow& row)
+{
+    if (!row.binding.set || !DiffersFromDefault(row)) return;
+    auto stored = row.binding.set(AllowedValue(row, row.defaultValue));
+    if (row.afterEdit) row.afterEdit({std::move(stored), true, true});
 }
 
 void PublishOnRelease(const SettingEdit& edit)
@@ -303,132 +280,125 @@ void DropSlider(HdrSettings& draft, bool& commitRequested) noexcept
     if (std::exchange(g_sliderHeld, false)) RequestCommit(&draft, &commitRequested);
 }
 
-SettingsPageBuilder::SettingsPageBuilder(BuiltSettingsPage& built,
-    const HdrSettings& defaults, bool sdr) :
-    built_(built), page_(built.page), reverts_(built.reverts), defaults_(defaults), sdr_(sdr)
+bool SettingChanged(const SettingRow& row) { return row.binding.set && row.revert && DiffersFromDefault(row); }
+
+SettingCounts CountSettings(std::span<const SettingGroup> groups)
 {
-    // Edits apply live and save automatically, so the header needs no Apply.
-    page_.actions.showReset = true;
-    page_.actions.revert = [&reverts = reverts_] {
-        for (const auto& revert : reverts) revert();
-        RequestSettingsCommit();
+    SettingCounts counts;
+    const auto count = [&counts](const SettingRow& row) {
+        ++counts.shown;
+        if (!row.hasReset || !SettingChanged(row)) return;
+        ++counts.changed;
+        if (!RowEnabled(row)) counts.greyedChange = true;
     };
-    page_.actionTooltips.reset = "Restores every setting on this page to its default.";
-    page_.actionTooltips.revert = "Restores this page's values from when the menu opened.";
+    for (const auto& group : groups) std::ranges::for_each(group.settings | std::views::filter(ShowsSetting), count);
+    return counts;
 }
 
-void SettingsPageBuilder::WithoutPageActions() noexcept
-{
-    page_.actions = {};
-    page_.actionTooltips = {};
-}
+bool HoldsChange(const SettingGroup& group) { return std::ranges::any_of(group.settings, SettingChanged); }
 
-void SettingsPageBuilder::AlsoOnReset(std::function<void()> reset)
+HdrSettings WithPageCopied(const SettingsPage& page, HdrSettings to, HdrSettings from)
 {
-    page_.actions.reset = [&page = page_, reset = std::move(reset)] {
-        page.ResetToDefaults();
-        reset();
-        RequestSettingsCommit();
-    };
-}
-
-void SettingsPageBuilder::ResetOnly(std::string tooltip, std::function<void()> reset,
-    std::function<bool()> enabled)
-{
-    page_.actions.reset = [reset = std::move(reset)] {
-        reset();
-        RequestSettingsCommit();
-    };
-    page_.actionTooltips.reset = std::move(tooltip);
-    built_.resetEnabled = std::move(enabled);
-}
-
-void SettingsPageBuilder::Table(std::size_t lines, std::function<void()> draw)
-{
-    const auto& group = CurrentGroup();
-    built_.tables.push_back({group.id, group.settings.size(), lines, std::move(draw)});
-}
-
-void SettingsPageBuilder::BeforeEachDraw(std::function<void(SettingsPage&)> prepare)
-{
-    page_.prepareView = std::move(prepare);
-}
-
-void SettingsPageBuilder::Notice(std::function<std::string()> text)
-{
-    built_.notices.push_back({CurrentGroup().id, std::move(text)});
-}
-
-void SettingsPageBuilder::AlsoCalled(const char* id, const char* names)
-{
-    built_.otherNames.push_back({id, names});
-}
-
-std::string GroupNoticeText(const BuiltSettingsPage& built, std::string_view group)
-{
-    const auto found = std::ranges::find(built.notices, group, &GroupNotice::group);
-    return found == built.notices.end() ? std::string{} : found->text();
-}
-
-bool SettingChanged(const SettingRow& row)
-{
-    return row.binding.get && row.binding.set && RowModified(row);
-}
-
-void OpenChangedGroups(BuiltSettingsPage& built)
-{
-    for (auto& group : built.page.groups)
-        group.expanded = group.expanded || std::ranges::any_of(group.settings, SettingChanged);
-}
-
-HdrSettings WithPageCopied(const BuiltSettingsPage& built, HdrSettings to, HdrSettings from)
-{
-    for (const auto& row : built.sceneRows) row.copy(to, from);
+    for (const auto& group : page.groups)
+        for (const auto& row : group.settings)
+            if (row.scene) row.scene->copy(to, from);
     return to;
 }
 
-bool ResetAllEnabled(const BuiltSettingsPage& built)
+bool ResetAllEnabled(const SettingsPage& page)
 {
-    if (built.resetEnabled) return built.resetEnabled();
-    // The host's own Reset all passes over disabled rows, and a page with a reset of its own does not.
-    const bool everyRow = static_cast<bool>(built.page.actions.reset);
-    return std::ranges::any_of(built.page.groups, [everyRow](const SettingGroup& group) {
-        return std::ranges::any_of(group.settings, [everyRow](const SettingRow& row) {
-            return SettingChanged(row) && (everyRow || !row.isEnabled || row.isEnabled());
-        });
-    });
+    return page.resetEnabled ? page.resetEnabled() : AnyRow(page, SettingChanged);
 }
 
-std::size_t PanelGroupCount(const BuiltSettingsPage& built, std::size_t first)
+void ResetAll(const SettingsPage& page)
 {
-    const auto& groups = built.page.groups;
-    const auto joined = [&built](const SettingGroup& group) {
-        return std::ranges::find(built.joinedGroups, group.id) != built.joinedGroups.end();
-    };
+    if (page.resetOnly) page.resetOnly();
+    else
+        for (const auto& group : page.groups)
+            for (const auto& row : group.settings) ResetStoredValue(row);
+    RequestSettingsCommit();
+}
+
+bool RevertEnabled(const SettingsPage& page)
+{
+    return AnyRow(page, [](const SettingRow& row) { return row.changedInVisit && row.changedInVisit(); });
+}
+
+void Revert(const SettingsPage& page)
+{
+    for (const auto& group : page.groups)
+        for (const auto& row : group.settings)
+            if (row.revert) row.revert();
+    RequestSettingsCommit();
+}
+
+std::size_t PanelGroupCount(const SettingsPage& page, std::size_t first)
+{
     auto end = first + 1;
-    while (end < groups.size() && joined(groups[end])) ++end;
+    while (end < page.groups.size() && page.groups[end].joined) ++end;
     return end - first;
 }
 
+SettingsPageBuilder::SettingsPageBuilder(SettingsPage& page, const HdrSettings& defaults, bool sdr) :
+    page_(page), defaults_(defaults), sdr_(sdr)
+{
+    page_.hasActions = true;
+    page_.resetTooltip = "Restores every setting on this page to its default.";
+    page_.resetDoneTooltip = "This page already uses its defaults.";
+}
+
+void SettingsPageBuilder::WithoutPageActions() noexcept { page_.hasActions = false; }
+
+void SettingsPageBuilder::ResetOnly(std::string tooltip, std::string doneTooltip, std::function<void()> reset,
+    std::function<bool()> enabled)
+{
+    page_.resetOnly = std::move(reset);
+    page_.resetTooltip = std::move(tooltip);
+    page_.resetDoneTooltip = std::move(doneTooltip);
+    page_.resetEnabled = std::move(enabled);
+}
+
+void SettingsPageBuilder::Table(SettingTable table)
+{
+    auto& group = CurrentGroup();
+    for (auto& cell : group.settings) cell.isEnabled = table.enabled;
+    group.table = std::move(table);
+}
+
+void SettingsPageBuilder::Table(TextTable table) { CurrentGroup().textTable = std::move(table); }
+
+void SettingsPageBuilder::BeforeEachDraw(std::function<void(SettingsPage&)> prepare)
+{
+    page_.prepare = std::move(prepare);
+}
+
+void SettingsPageBuilder::Notice(std::function<std::string()> text) { CurrentGroup().notice = std::move(text); }
+
+void SettingsPageBuilder::AlsoCalled(const char* row, const char* names)
+{
+    auto& rows = CurrentGroup().settings;
+    const auto found = std::ranges::find(rows, std::string_view{row}, &SettingRow::id);
+    if (found != rows.end()) found->otherNames = names;
+}
+
+void SettingsPageBuilder::GroupAlsoCalled(const char* names) { CurrentGroup().otherNames = names; }
+
 void SettingsPageBuilder::Group(const char* id, const char* label, const char* icon, bool expanded)
 {
-    SettingGroup group{.id = id, .label = label, .expanded = expanded};
-    // The host's glyph for the icon name, drawn at the heading's left.
-    if (g_frame.client != nullptr)
-        group.glyph = g_frame.client->ResolveIconGlyph(label, icon).value_or(0);
-    page_.groups.push_back(std::move(group));
+    page_.groups.push_back({.id = id, .label = label, .icon = icon, .expanded = expanded});
 }
 
 void SettingsPageBuilder::Subsection(const char* id, const char* label, bool expanded)
 {
     Group(id, label, "dot-outline", expanded);
-    built_.joinedGroups.push_back(id);
+    page_.groups.back().joined = true;
 }
 
-void SettingsPageBuilder::Status(std::function<StatusList()> messages)
+void SettingsPageBuilder::Status(std::function<StatusList()> messages) { page_.messages = std::move(messages); }
+
+void SettingsPageBuilder::StatusLink(std::function<std::optional<SettingLink>()> link)
 {
-    Group("status", "Status", "info");
-    Messages(std::move(messages));
+    page_.messageLink = std::move(link);
 }
 
 SettingGroup& SettingsPageBuilder::CurrentGroup()
@@ -439,9 +409,7 @@ SettingGroup& SettingsPageBuilder::CurrentGroup()
 
 SettingRow& SettingsPageBuilder::Add(SettingRow setting)
 {
-    auto& settings = CurrentGroup().settings;
-    settings.push_back(std::move(setting));
-    return settings.back();
+    return CurrentGroup().settings.emplace_back(std::move(setting));
 }
 
 SettingRow& SettingsPageBuilder::Number(const FieldText& text,
@@ -450,11 +418,8 @@ SettingRow& SettingsPageBuilder::Number(const FieldText& text,
     const auto scale = range.displayScale;
     const auto defaultValue = field(defaults_);
     auto setting = Describe(text);
-    std::optional<dmui::NumericQuantization<double>> quantization;
-    if (range.step > 0.0) quantization = dmui::NumericQuantization<double>{range.step * scale, 0.0};
-    setting.control = SliderControl{
-        .range = dmui::NumericSettingRange<double>{range.minimum * scale, range.maximum * scale},
-        .quantization = quantization, .format = range.format};
+    setting.control = SliderControl{.minimum = range.minimum * scale, .maximum = range.maximum * scale,
+        .format = range.format, .step = range.step * scale, .logarithmic = range.logarithmic};
     setting.defaultValue = defaultValue * scale;
     setting.binding = BindSetting(
         [field, scale] { return field(*g_frame.draft) * scale; },
@@ -464,16 +429,16 @@ SettingRow& SettingsPageBuilder::Number(const FieldText& text,
             value = shown == defaultValue * scale ? defaultValue : shown / scale;
             return value * scale;
         });
-    setting.isModified = [field, defaultValue] { return field(*g_frame.draft) != defaultValue; };
-    setting.isDirty = [field] { return field(*g_frame.draft) != field(*g_frame.session); };
-    setting.onEdit = range.publish == Publish::whileDragging ? PublishWhileDragging : PublishOnRelease;
-    reverts_.push_back([field] { field(*g_frame.draft) = field(*g_frame.session); });
-    built_.sceneRows.push_back({text.id, [field, scale, format = range.format](HdrSettings& settings) {
+    setting.isChanged = [field, defaultValue] { return field(*g_frame.draft) != defaultValue; };
+    setting.changedInVisit = [field] { return field(*g_frame.draft) != field(*g_frame.session); };
+    setting.afterEdit = range.publish == Publish::whileDragging ? PublishWhileDragging : PublishOnRelease;
+    setting.revert = [field] { field(*g_frame.draft) = field(*g_frame.session); };
+    setting.scene = SceneUse{[field, scale, format = range.format](HdrSettings& settings) {
         std::array<char, 32> value{};
         std::snprintf(value.data(), value.size(), format, field(settings) * scale);
         return std::string("uses ").append(value.data());
     }, range.publish == Publish::whileDragging,
-        [field](HdrSettings& to, HdrSettings& from) { field(to) = field(from); }});
+        [field](HdrSettings& to, HdrSettings& from) { field(to) = field(from); }};
     return Add(std::move(setting));
 }
 
@@ -481,70 +446,42 @@ SettingRow& SettingsPageBuilder::Toggle(const FieldText& text, SettingField<bool
 {
     const auto defaultValue = field(defaults_);
     auto setting = Describe(text);
-    setting.control = ToggleControl{};
     setting.defaultValue = defaultValue;
     setting.binding = BindSetting(
         [field] { return field(*g_frame.draft); },
         [field](bool value) { return field(*g_frame.draft) = value; });
-    setting.isModified = [field, defaultValue] { return field(*g_frame.draft) != defaultValue; };
-    setting.isDirty = [field] { return field(*g_frame.draft) != field(*g_frame.session); };
-    setting.onEdit = PublishOnRelease;
-    reverts_.push_back([field] { field(*g_frame.draft) = field(*g_frame.session); });
-    built_.sceneRows.push_back({text.id, [field](HdrSettings& settings) {
+    setting.isChanged = [field, defaultValue] { return field(*g_frame.draft) != defaultValue; };
+    setting.changedInVisit = [field] { return field(*g_frame.draft) != field(*g_frame.session); };
+    setting.afterEdit = PublishOnRelease;
+    setting.revert = [field] { field(*g_frame.draft) = field(*g_frame.session); };
+    setting.scene = SceneUse{[field](HdrSettings& settings) {
         return std::string(field(settings) ? "has this on" : "has this off");
-    }, false, [field](HdrSettings& to, HdrSettings& from) { field(to) = field(from); }});
+    }, false, [field](HdrSettings& to, HdrSettings& from) { field(to) = field(from); }};
     return Add(std::move(setting));
 }
 
-SettingRow& SettingsPageBuilder::Custom(SettingRow setting,
-    std::function<void()> revert)
+SettingRow& SettingsPageBuilder::Custom(SettingRow setting, std::function<void()> revert)
 {
-    if (revert) reverts_.push_back(std::move(revert));
+    setting.revert = std::move(revert);
     return Add(std::move(setting));
 }
 
-SettingRow& SettingsPageBuilder::Value(const FieldText& text, std::function<void()> draw)
+SettingRow& SettingsPageBuilder::Value(const FieldText& text, std::function<TextLine()> line)
 {
     auto setting = Describe(text);
-    setting.control = dmui::ReadOnlySettingControl{std::move(draw)};
-    setting.showReset = false;
+    setting.control = TextControl{std::move(line)};
+    setting.hasReset = false;
     return Add(std::move(setting));
 }
 
-void SettingsPageBuilder::Note(const char* id, const char* text)
-{
-    auto& note = Value({id, ""}, [text] {
-        (void)dmui::DrawStyledText(*g_frame.client, text, {.tone = dmui::TextTone::kMuted, .wrapped = true});
-    });
-    note.presentation = {dmui::RowPresentation::LabelMode::kHidden,
-        dmui::RowPresentation::Layout::kFullSpan};
-    built_.notes.emplace_back(id);
-}
-
-void SettingsPageBuilder::Messages(std::function<StatusList()> messages)
-{
-    const auto list = [messages = std::move(messages)] {
-        return messages ? messages() : StatusList{};
-    };
-    auto& row = Value({"status-messages", ""}, [list] {
-        ForEachMessage(list(), DrawStatusMessage);
-    });
-    row.presentation = {dmui::RowPresentation::LabelMode::kHidden,
-        dmui::RowPresentation::Layout::kFullSpan};
-    row.isVisible = [list] {
-        auto any = false;
-        ForEachMessage(list(), [&any](const StatusMessage&) { any = true; });
-        return any;
-    };
-}
+void SettingsPageBuilder::Note(std::string text) { CurrentGroup().note = std::move(text); }
 
 ActionRow& SettingsPageBuilder::Action(const FieldText& text, const char* button,
-    std::function<void()> activate, std::function<bool()> visible)
+    std::function<void()> press, std::function<bool()> visible)
 {
-    return CurrentGroup().actionRows.emplace_back(ActionRow{.id = text.id,
-        .label = text.label, .buttonLabel = button,
-        .description = text.description ? text.description : "",
-        .activate = std::move(activate), .isVisible = std::move(visible)});
+    return CurrentGroup().actionRows.emplace_back(ActionRow{.id = text.id, .label = text.label,
+        .description = text.description ? text.description : "", .button = button, .press = std::move(press),
+        .isVisible = std::move(visible)});
 }
 
 }  // namespace fo4hdr

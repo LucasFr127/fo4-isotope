@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "SettingsPages.hpp"
 
 #include "SettingsStatus.hpp"
@@ -13,7 +12,6 @@
 namespace fo4hdr {
 namespace {
 
-namespace ui = dmui::ui;
 using Text = std::array<char, 160>;
 using Count = unsigned long long;
 
@@ -34,13 +32,13 @@ void AddFormattedRow(SettingsPageBuilder& page, const FieldText& text, Format fo
     (void)page.Value(text, [format] {
         Text value{};
         format(value);
-        ui::TextUnformatted(value.data());
+        return TextLine{value.data()};
     });
 }
 
 void AddTextRow(SettingsPageBuilder& page, const FieldText& text, const char* (*value)())
 {
-    (void)page.Value(text, [value] { ui::TextUnformatted(value()); });
+    (void)page.Value(text, [value] { return TextLine{value()}; });
 }
 
 void AddStatusRows(SettingsPageBuilder& page)
@@ -97,7 +95,7 @@ void AddStatusRows(SettingsPageBuilder& page)
         set(value);
         return value;
     });
-    setting.showReset = false;
+    setting.hasReset = false;
     return setting;
 }
 
@@ -109,7 +107,7 @@ void AddExposure(SettingsPageBuilder& page)
         "focus loss, loading or HDR retirement releases it."},
         [] { return View().exposureRequested; },
         [](bool requested) { Renderer().requestExposure(requested); }), {});
-    lock.resolveFeedback = []() -> std::optional<RowNote> {
+    lock.noteNow = []() -> std::optional<RowNote> {
         const auto& view = View();
         if (view.exposureFailed)
             return NoteOf({"Unavailable because resources or vanilla source qualification failed.", StatusSeverity::warning});
@@ -158,7 +156,7 @@ void CopyPipboyReport() noexcept
             v.texture.ArraySize, v.texture.SampleDesc.Count, v.texture.SampleDesc.Quality,
             v.dimension, unsigned(v.format), v.mip, v.mipCount);
     }
-    ui::SetClipboardText(report.data());
+    CurrentSettingsFrame().copyText(report.data());
 }
 
 void AddPipboy(SettingsPageBuilder& page)
@@ -191,17 +189,15 @@ void AddPipboy(SettingsPageBuilder& page)
 void BuildRendererPage(SettingsPageBuilder& page)
 {
     page.WithoutPageActions();
-    page.Status();
     AddStatusRows(page);
     if (!page.Sdr()) AddExposure(page);
     AddPipboy(page);
 }
 
-void DrawExposureOverlay(const SettingsMenuView& view) noexcept
+const char* ExposureOverlayText(const SettingsMenuView& view) noexcept
 {
-    ui::TextUnformatted(view.exposureActive ?
-        "Exposure snapshot held (GPU-valid samples only)" :
-        "Exposure lock: waiting for a qualified scene");
+    return view.exposureActive ? "Exposure snapshot held (GPU-valid samples only)" :
+                                 "Exposure lock: waiting for a qualified scene";
 }
 
 }  // namespace fo4hdr

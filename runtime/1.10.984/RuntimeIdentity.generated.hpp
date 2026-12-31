@@ -153,8 +153,8 @@ inline constexpr std::string_view kF4seRuntimeFile = "f4se_1_10_984.dll";
 inline constexpr std::string_view kF4seRuntimeSha256 = "39f9134f6ec80adac731103dff1c84febf621ff58d0ccaafed7f39a2362e5cfe";
 inline constexpr std::string_view kAddressLibraryFile = "version-1-10-984-0.bin";
 inline constexpr std::string_view kAddressLibrarySha256 = "c13545f2dab806b7d19c5aa83a0d7524337b5afc89af79460f9915020e049d75";
-inline constexpr std::string_view kManifestSha256 = "dce0456aaed4bbeda61fe63ea2a6cde2ea214d9ed614c20734c5ee62eba2f645";
-inline constexpr std::string_view kCommonLibCommit = "731ed396a38e49b174dba7fb809102f8006e271a";
+inline constexpr std::string_view kManifestSha256 = "2058ef326774d8263b158bc983938e82d7507e1f78ea820e7b3e9385fde8ca1c";
+inline constexpr std::string_view kCommonLibCommit = "b47cb5d7e0a522bd4da1528c92240a250c3c5f3c";
 inline constexpr bool kHasNativeSceneComposite = true;
 inline constexpr std::array<std::uint32_t, 4> kNativeSceneCompositeDxbcHash{{
     0x555f3384u, 0xaf6f2066u, 0x90145fc6u, 0xaa1e8b3au

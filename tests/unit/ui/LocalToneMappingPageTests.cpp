@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "../UnitTestSuite.hpp"
 #include "SettingsPages.hpp"
 #include "SettingsTestPage.hpp"
@@ -23,7 +22,7 @@ constexpr std::array<std::string_view, 6> kSliders{"local-tone-mapping-shadow-ex
 [[nodiscard]] std::string SwitchNote(TestPage& page)
 {
     if (!page.Noted(kSwitch)) return {};
-    return page.Row(kSwitch).resolveFeedback()->message;
+    return page.Row(kSwitch).noteNow()->text;
 }
 
 // In HDR the two highlight sliders, and no other row, say that no highlight is darkened from the peak in use
@@ -71,7 +70,7 @@ void TestLocalToneMappingPage()
         for (const auto id : kSliders)
         {
             const auto* slider = std::get_if<SliderControl>(&page.Row(id).control);
-            FO4HDR_CHECK(slider != nullptr && !slider->quantization.has_value());
+            FO4HDR_CHECK(slider != nullptr && slider->step == 0.0);
             FO4HDR_CHECK(page.Row(id).description.contains("Peak Brightness") == (!sdr && id == kSliders[2]));
         }
         // The page opens at its profile's defaults, where the stage is on.

@@ -103,7 +103,7 @@ void TestFogPage();
 void TestSkyPage();
 void TestColorProcessingPage();
 void TestSceneSwitch();
-void TestPageSearch();
+void TestSettingsList();
 void TestChoiceOrder();
 void TestDeveloperExposureLockFramePolicy();
 void TestWeatherResponseDrops();

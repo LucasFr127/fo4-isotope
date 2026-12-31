@@ -10,7 +10,7 @@
   "experimentalScreenUiObserver": {
     "scope": "screen-space-ui-encoded-entry",
     "abi": "void(UI*)",
-    "authorityGap": "Pinned CommonLibF4 owns UI, IMenu and BSScaleformRenderer layouts and the screen-space render reason, but has no named mapping for this screen-space submission routine. It names three of the four callers, Main::Swap, Main::DrawWorld_And_UI and LoadingMenu::Render, but not the fourth or any call site.",
+    "authorityGap": "Pinned CommonLibF4 owns UI, IMenu and BSScaleformRenderer layouts and the screen-space render reason, and maps this submission routine as UI::ScreenSpace_RenderMenus, but its lookup ends the game where that ID is missing, and it does not give out the number. So the manifest keeps the ID, and a missing one only leaves the hook off. It names three of the four callers, Main::Swap, Main::DrawWorld_And_UI and LoadingMenu::Render, but not the fourth or any call site.",
     "evidenceQualification": "Static review of retained runtime-1.10.163 loaded text and exact Address Library mappings; live loaded fingerprints are checked before mutation.",
     "lifetime": "Each profiled direct call passes the UI singleton in RCX and ignores RAX. The callee prepares the screen target, iterates menus passing render reason 2 under the native stack lock, and submits the cursor. The shim only forwards UI* and retains no engine pointer.",
     "thread": "Synchronous entry scope on the observed current thread. Graphics independently requires the active immediate context and compatible Present thread before injection.",
@@ -1350,14 +1350,14 @@
     },
     "relocationSource": {
       "repository": "https://github.com/Dear-Modding-FO4/commonlibf4.git",
-      "commit": "731ed396a38e49b174dba7fb809102f8006e271a",
+      "commit": "b47cb5d7e0a522bd4da1528c92240a250c3c5f3c",
       "path": "include/RE/IDs.h"
     },
     "imageSpaceProfile": {
       "sources": {
         "commonlib": {
           "repository": "https://github.com/Dear-Modding-FO4/commonlibf4.git",
-          "commit": "731ed396a38e49b174dba7fb809102f8006e271a",
+          "commit": "b47cb5d7e0a522bd4da1528c92240a250c3c5f3c",
           "paths": [
             "include/RE/I/ImageSpaceManager.h",
             "include/RE/I/ImageSpaceBaseData.h",

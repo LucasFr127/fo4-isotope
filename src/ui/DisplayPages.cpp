@@ -1,5 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-only
-// Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
+// SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "SettingsPages.hpp"
 
 #include "SettingsStatus.hpp"
@@ -50,6 +49,8 @@ struct InterfaceSwitch
     StatusMessage (*status)(bool value, const SettingsMenuView& view) noexcept;
     // Applies at once through the renderer's commit instead of at the next start.
     bool live{};
+    // The setting that decides in place of this one, as its note then says.
+    std::optional<SettingLink> (*link)(bool value, const SettingsMenuView& view){};
 };
 
 // These switches are the interface draft's, not the color profile's.
@@ -63,18 +64,21 @@ SettingRow& AddInterfaceSwitch(SettingsPageBuilder& page, const InterfaceSwitch&
     setting.binding = BindSetting(
         [flag] { return CurrentSettingsFrame().interfaceDraft->*flag; },
         [flag](bool enabled) { return CurrentSettingsFrame().interfaceDraft->*flag = enabled; });
-    if (control.live) setting.onEdit = PublishOnRelease;
-    setting.isModified = [flag, defaultValue = control.defaultValue] {
+    if (control.live) setting.afterEdit = PublishOnRelease;
+    setting.isChanged = [flag, defaultValue = control.defaultValue] {
         return CurrentSettingsFrame().interfaceDraft->*flag != defaultValue;
     };
-    setting.isDirty = [flag] {
+    setting.changedInVisit = [flag] {
         const auto& frame = CurrentSettingsFrame();
         return frame.interfaceDraft->*flag != frame.sessionInterface.*flag;
     };
-    setting.resolveFeedback = [flag, status]() -> std::optional<RowNote> {
-        const auto note = status(CurrentSettingsFrame().interfaceDraft->*flag, View());
-        if (note.text == nullptr) return std::nullopt;
-        return NoteOf(note);
+    setting.noteNow = [flag, status, link = control.link]() -> std::optional<RowNote> {
+        const bool value = CurrentSettingsFrame().interfaceDraft->*flag;
+        const auto message = status(value, View());
+        if (message.text == nullptr) return std::nullopt;
+        auto note = NoteOf(message);
+        if (link != nullptr) note.link = link(value, View());
+        return note;
     };
     return page.Custom(std::move(setting), [flag] {
         auto& frame = CurrentSettingsFrame();
@@ -88,7 +92,11 @@ void AddPresentation(SettingsPageBuilder& page)
     AddInterfaceSwitch(page, {{"hdr-enabled", "Enable HDR",
         "Uses HDR10 output on an HDR display with Windows HDR on. HDR and SDR keep their own settings. "
         "Applies after a restart."},
-        &HdrInterfaceSettings::hdrEnabled, true, &HdrSwitchStatus});
+        &HdrInterfaceSettings::hdrEnabled, true, &HdrSwitchStatus, false,
+        [](bool enabled, const SettingsMenuView& view) -> std::optional<SettingLink> {
+            if (HdrRequestStatus(enabled, view) != nullptr || !HostSetsOutput(view)) return std::nullopt;
+            return HostedPresentationLink();
+        }});
 }
 
 // Under hosted HDR the host owns the menu, HUD and video brightness, so their
@@ -97,7 +105,7 @@ void AddPresentation(SettingsPageBuilder& page)
 
 // Auto has nothing to follow on a display that reports no usable peak. With HDR off in Windows
 // the display reports none that counts, so the note waits for HDR.
-[[nodiscard]] std::optional<RowNote> AutoPeakFeedback()
+[[nodiscard]] std::optional<RowNote> AutoPeakNote()
 {
     const auto& view = View();
     const bool hdrShown = view.hdrActive || view.hostedHdr;
@@ -121,7 +129,7 @@ void AddDisplayBrightness(SettingsPageBuilder& page)
     page.Toggle({"display-peak-auto", "Auto Peak Brightness",
         "Uses the peak brightness your display reports to Windows."},
         [](HdrSettings& settings) -> bool& { return settings.displayPeakAuto; })
-        .resolveFeedback = AutoPeakFeedback;
+        .noteNow = AutoPeakNote;
     auto& peak = page.Number({"display-peak", "Peak Brightness",
         "The brightest level highlights can reach. Match your display's HDR peak."},
         {kMinimumDisplayPeakNits, kMaximumDisplayPeakNits, "%.0f nits"},
@@ -132,10 +140,12 @@ void AddDisplayBrightness(SettingsPageBuilder& page)
         "Brightness of white in menus, the HUD and loading screens."}, &HdrSettings::uiPaperWhiteNits);
     AddWhiteLevel(page, {"video-white", "Video White", "Brightness of white in videos."},
         &HdrSettings::videoWhiteNits);
+    page.AlsoCalled("display-peak", "max luminance");
+    page.AlsoCalled("ui-white", "UI brightness, paper white");
     page.Value({"host-paper-white", "Host Paper White",
         "Community Shaders' Paper White. It sets the brightness of menus, the HUD and loading "
         "screens."},
-        [] { dmui::ui::TextUnformatted(Nits(View().hostPaperWhiteNits).data()); })
+        [] { return TextLine{Nits(View().hostPaperWhiteNits).data()}; })
         .isVisible = [] { return View().hostedHdr; };
 }
 
@@ -151,38 +161,34 @@ void AddPipBoyBrightness(SettingsPageBuilder& page)
     page.Number({"pip-boy-brightness", "Pip-Boy Brightness", sdr ? kSdrPipBoyText : kPipBoyText},
         {kMinimumPipBoyBrightnessPercent,
             sdr ? kMaximumSdrPipBoyBrightnessPercent : kMaximumPipBoyBrightnessPercent, "%.0f%%", 1.0,
-            Publish::whileDragging},
+            Publish::whileDragging, 0.0, !sdr},
         [](HdrSettings& settings) -> double& { return settings.pipBoyBrightnessPercent; })
-        .resolveFeedback = []() -> std::optional<RowNote> {
+        .noteNow = []() -> std::optional<RowNote> {
         const auto status = ColorSettingsStatus(View());
         if (status.text == nullptr) return std::nullopt;
         return NoteOf(status);
     };
 }
 
-void DrawDisplayName() noexcept
+[[nodiscard]] TextLine DisplayName()
 {
     const auto& display = View().display;
-    if (!display.known)
-    {
-        dmui::ui::TextUnformatted("Not reported. Set brightness manually.");
-        return;
-    }
+    if (!display.known) return {"Not reported. Set brightness manually."};
     std::array<char, 256> name{};
     const auto* wide = display.friendlyName[0] != L'\0' ?
         display.friendlyName.data() : display.deviceName.data();
     (void)WideCharToMultiByte(CP_UTF8, 0, wide, -1, name.data(),
         static_cast<int>(name.size()), nullptr, nullptr);
-    dmui::ui::TextUnformatted(name[0] != '\0' ? name.data() : "Unknown");
+    return {name[0] != '\0' ? name.data() : "Unknown"};
 }
 
 // Reported values are references; the actions copy them into the brightness settings.
 void AddInfo(SettingsPageBuilder& page)
 {
     page.Group("display-info", "Display Info", "info");
-    (void)page.Value({"display-name", "Display Name", kDisplayDescription}, DrawDisplayName);
+    (void)page.Value({"display-name", "Display Name", kDisplayDescription}, DisplayName);
     const auto reported = [](float SettingsDisplayView::* nits) {
-        return [nits] { dmui::ui::TextUnformatted(Nits(View().display.*nits).data()); };
+        return [nits] { return TextLine{Nits(View().display.*nits).data()}; };
     };
     const auto known = [](float SettingsDisplayView::* nits) {
         return [nits] { return View().display.known && Reported(View().display.*nits); };
@@ -925,9 +931,9 @@ void AddFixedRow(SettingsPageBuilder& page, SettingRow setting, bool (*visible)(
 {
     setting.isVisible = visible;
     setting.isEnabled = [] { return false; };
-    setting.isModified = [] { return false; };
-    setting.isDirty = [] { return false; };
-    setting.showReset = false;
+    setting.isChanged = [] { return false; };
+    setting.changedInVisit = [] { return false; };
+    setting.hasReset = false;
     (void)page.Custom(std::move(setting), [] {});
 }
 
@@ -969,8 +975,7 @@ void AddStandardLookIntensity(SettingsPageBuilder& page)
 {
     SettingRow setting{.id = "look-intensity-standard", .label = "Look Intensity",
         .description = "Strength of the look. 0% removes it.",
-        .control = SliderControl{.range = dmui::NumericSettingRange<double>{0.0, 100.0},
-            .format = "%.0f%%"},
+        .control = SliderControl{.minimum = 0.0, .maximum = 100.0, .format = "%.0f%%"},
         .defaultValue = 100.0};
     setting.binding = BindSetting([] { return 100.0; }, [](double) { return 100.0; });
     AddFixedRow(page, std::move(setting), StandardLookSelected);
@@ -1020,10 +1025,8 @@ void AddToneMapperLook(SettingsPageBuilder& page)
 // A tone mapper's own SDR switch; Vanilla follows the Weather Response page instead.
 void AddSdrWeatherResponse(SettingsPageBuilder& page, const ChoiceEntry<ProductionToneMapperAlgorithm>& entry)
 {
-    std::array<char, 48> id{};
-    std::snprintf(id.data(), id.size(), "sdr-weather-response-%s", entry.key);
     const auto algorithm = entry.value;
-    page.Toggle({id.data(), "Weather Response (Recommended)",
+    page.Toggle({SdrWeatherResponseRow(algorithm).c_str(), "Weather Response (Recommended)",
         "Keeps Weather Response on while this tone mapper is selected. When off, the Weather "
         "Response page decides."},
         [algorithm](HdrSettings& settings) -> bool& {
@@ -1038,17 +1041,21 @@ void AddToneMapper(SettingsPageBuilder& page)
     const auto sdr = page.Sdr();
     page.Group("master", "Master", "faders");
     page.Notice(PendingOperatorNotice);
-    const std::span<const ChoiceEntry<ProductionToneMapperAlgorithm>> entries{kToneMappers};
+    const std::span<const ChoiceEntry<ProductionToneMapperAlgorithm>> all{kToneMappers};
+    const auto entries = sdr ? all : std::span{kOperators};
     auto& method = page.Choice<ProductionToneMapperAlgorithm>({"method", "Method", kMethodDescription},
         [](HdrSettings& settings) -> ProductionToneMapperAlgorithm& {
             return settings.productionAlgorithm;
-        }, sdr ? entries : std::span{kOperators});
-    method.resolveDescription =
+        }, entries);
+    auto& options = std::get<ChoiceControl>(method.control).options;
+    for (std::size_t index = 0; index < options.size(); ++index)
+        options[index].description = ToneMapperDescription(entries[index].value, sdr);
+    method.descriptionNow =
         [sdr, dots = IconText(kDotsIcon)] {
             return std::string{kMethodDescription} + "\n" + dots.data() + "\n" +
                 ToneMapperDescription(Draft().productionAlgorithm, sdr);
         };
-    method.resolveFeedback = ColorProcessingFeedback;
+    method.noteNow = ColorProcessingNote;
     GroupBasecurveWorkflows(method, ChoiceKey<ProductionToneMapperAlgorithm>(kOperators, cinematicDrt));
     page.AlsoCalled("method", "view transform, look, profile, film simulation");
     if (!sdr) return;
@@ -1149,25 +1156,27 @@ void AddHighPrecision(SettingsPageBuilder& page)
 
 }  // namespace
 
-// The switches' rows explain the output mode, so Status holds only the shared problems.
+std::string SdrWeatherResponseRow(ProductionToneMapperAlgorithm algorithm)
+{
+    const auto entry = std::ranges::find(kOperators, WeatherResponseSlot(algorithm),
+        [](const auto& listed) { return WeatherResponseSlot(listed.value); });
+    return entry == kOperators.end() ? std::string{} : std::string{"sdr-weather-response-"}.append(entry->key);
+}
+
+// The switches' rows explain the output mode, so the page has no messages of its own.
 void BuildOutputPage(SettingsPageBuilder& page)
 {
-    page.Status();
     AddPresentation(page);
     page.Group("brightness", "Brightness", "sun");
     if (!page.Sdr()) AddDisplayBrightness(page);
     AddPipBoyBrightness(page);
     if (page.Sdr()) return;
     AddInfo(page);
-    // The row Auto greys skips the host's Reset all, so reset it here.
-    page.AlsoOnReset([peak = page.Defaults().displayPeakNits] { Draft().displayPeakNits = peak; });
 }
 
-// The switch's own note gives Community Shaders' live state, so Status holds only the
-// shared problems.
+// The switch's own note gives Community Shaders' live state, so the page has no messages of its own.
 void BuildCompatibilityPage(SettingsPageBuilder& page)
 {
-    page.Status();
     page.Group("community-shaders", "Community Shaders", "plugs-connected");
     AddInterfaceSwitch(page, {{"hosted-presentation", "Hosted Presentation",
         "Lets Community Shaders' Upscaling and Frame Generation run beside Isotope. Isotope "
@@ -1181,6 +1190,7 @@ void BuildGlobalToneMappingPage(SettingsPageBuilder& page)
     page.Status(ColorSettingsMessages);
     page.ResetOnly(
         "Restores every setting of the selected tone mapper, its looks included, to its default.",
+        "The selected tone mapper already uses its defaults.",
         [defaults = page.Defaults()] {
             Draft() = WithSelectedToneMapperReset(defaults);
             // The curve's selection goes with the curve, as with Point's own Reset.
@@ -1201,7 +1211,6 @@ void BuildGlobalToneMappingPage(SettingsPageBuilder& page)
 
 void BuildPrecisionPage(SettingsPageBuilder& page)
 {
-    page.Status();
     page.Group("bit-depth", "Bit Depth", "gradient");
     AddHighPrecision(page);
     // SDR has no HDR10 output, so its text names only the buffers.
@@ -1212,6 +1221,7 @@ void BuildPrecisionPage(SettingsPageBuilder& page)
         "output and, with High Precision off or Hosted Presentation on, the 11-bit buffers "
         "Isotope writes."},
         &HdrInterfaceSettings::dithering, true, &DitheringStatus, true});
+    page.AlsoCalled("dithering", "banding");
 }
 
 }  // namespace fo4hdr

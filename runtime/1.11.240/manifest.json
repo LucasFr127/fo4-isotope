@@ -265,7 +265,7 @@
   "experimentalScreenUiObserver": {
     "scope": "screen-space-ui-encoded-entry",
     "abi": "void(UI*)",
-    "authorityGap": "Pinned CommonLibF4 owns UI, IMenu, BSScaleformRenderer layouts and the screen-space render reason, but has no named mapping for this screen-space submission routine. It names three of the four callers, Main::Swap, Main::DrawWorld_And_UI and LoadingMenu::Render, but not the fourth or any call site.",
+    "authorityGap": "Pinned CommonLibF4 owns UI, IMenu, BSScaleformRenderer layouts and the screen-space render reason, and maps this submission routine as UI::ScreenSpace_RenderMenus, but its lookup ends the game where that ID is missing, and it does not give out the number. So the manifest keeps the ID, and a missing one only leaves the hook off. It names three of the four callers, Main::Swap, Main::DrawWorld_And_UI and LoadingMenu::Render, but not the fourth or any call site.",
     "evidenceQualification": "Static review of exact on-disk Fallout4.exe 1.11.240.0 and its version-1-11-240-0 Address Library.",
     "lifetime": "All four reviewed direct callers pass the native UI singleton in RCX and ignore RAX. The callee prepares its screen target, retains and iterates menuStack entries under the native read lock, invokes render reason 2, submits menus, releases retained entries, then submits the cursor. The shim forwards UI* without retaining it.",
     "thread": "Synchronous entry scope on the observed current thread. Graphics independently requires the active immediate context and compatible Present thread before injection.",
