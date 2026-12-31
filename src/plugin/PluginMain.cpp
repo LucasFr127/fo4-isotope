@@ -592,7 +592,8 @@ void ApplyHostAvailability(fo4hdr::PluginConfigurationResult& configuration,
     if (scan == fo4hdr::PluginExportScan::absent) fo4hdr::IgnoreHostedPresentation(configuration);
     if (configuration.value.hostedPresentationIgnored)
         REX::WARN("hosted_presentation requested=true host_plugin={} active=false "
-                  "hint=install-community-shaders-or-turn-off-hosted-presentation", ToString(scan));
+                  "hint=install-or-update-community-shaders-or-turn-off-hosted-presentation",
+            ToString(scan));
     else
         REX::INFO("hosted_presentation requested=true host_plugin={} active=true", ToString(scan));
 }

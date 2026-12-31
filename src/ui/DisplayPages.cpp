@@ -1181,7 +1181,7 @@ void BuildCompatibilityPage(SettingsPageBuilder& page)
     AddInterfaceSwitch(page, {{"hosted-presentation", "Hosted Presentation",
         "Lets Community Shaders' Upscaling and Frame Generation run beside Isotope. Isotope "
         "keeps its tone mapping and color settings. HDR works with this on or off. For HDR "
-        "with this on, also turn on HDR in Community Shaders. Applies after a restart."},
+        "with this on, also load HDR Display in Community Shaders. Applies after a restart."},
         &HdrInterfaceSettings::hostedPresentation, false, &HostedSwitchStatus});
 }
 

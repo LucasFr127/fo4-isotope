@@ -187,7 +187,8 @@ void TestSdrModeReasonText()
     FO4HDR_CHECK(text(SdrModeReason::hostedPresentation).contains("Community Shaders"));
     FO4HDR_CHECK(text(SdrModeReason::hostedPresentation, false).contains("Community Shaders"));
     FO4HDR_CHECK(text(SdrModeReason::hostPresentsSdr).contains("restart the game"));
-    FO4HDR_CHECK(text(SdrModeReason::hostNotFound).contains("HDR Display"));
+    FO4HDR_CHECK(text(SdrModeReason::hostPresentsSdr).contains("load HDR Display"));
+    FO4HDR_CHECK(text(SdrModeReason::hostNotFound).contains("did not start"));
     // A session that follows the host needs no restart to switch to HDR.
     SettingsMenuView following{};
     following.sdrMode = true;
@@ -220,12 +221,12 @@ void TestHostedHdrStatus()
     FO4HDR_CHECK(health.severity == HealthSeverity::success);
     FO4HDR_CHECK(std::string_view{health.status} == "Community Shaders presents, HDR shown.");
     view.hostStateMismatch = true;
-    FO4HDR_CHECK(Says(HostedHdrStatus(view), StatusSeverity::warning, "Turn its HDR back on"));
+    FO4HDR_CHECK(Says(HostedHdrStatus(view), StatusSeverity::warning, "Turn HDR back on"));
     health = DescribeSettingsMenuHealth(view, nullptr);
     // Turning the host's HDR back on settles it at once, so it carries no diagnostic.
     FO4HDR_CHECK(health.severity == HealthSeverity::warning && health.summary == nullptr);
     FO4HDR_CHECK(std::string_view{health.status} ==
-        "Community Shaders' HDR was turned off, its tone mapping is shown.");
+        "HDR was turned off, Community Shaders' tone mapping is shown.");
 }
 
 // Failed hosted shaders are an error on the Output page and in the host status.
@@ -260,7 +261,8 @@ void TestHostedPresentationStatus()
     SettingsMenuView noHost{};
     noHost.hostedPresentationIgnored = true;
     const auto* note = HostedPresentationStatus(true, noHost);
-    FO4HDR_CHECK(note != nullptr && std::string_view{note}.starts_with("Community Shaders is not"));
+    FO4HDR_CHECK(note != nullptr &&
+        std::string_view{note}.starts_with("Community Shaders 0.6.0 or newer is not"));
     FO4HDR_CHECK(HostedPresentationStatus(false, noHost) == nullptr);
 }
 
@@ -305,7 +307,7 @@ void TestHostedSwitchStatus()
     view.hostedPresentationAtStart = true;
     view.sdrMode = true;
     view.sdrModeReason = SdrModeReason::hostNotFound;
-    FO4HDR_CHECK(Says(HostedSwitchStatus(true, view), StatusSeverity::warning, "HDR Display"));
+    FO4HDR_CHECK(Says(HostedSwitchStatus(true, view), StatusSeverity::warning, "did not start"));
     FO4HDR_CHECK(Says(HostedSwitchStatus(false, view), StatusSeverity::warning,
         "Restart the game"));
     view.sdrModeReason = SdrModeReason::hostedPresentation;

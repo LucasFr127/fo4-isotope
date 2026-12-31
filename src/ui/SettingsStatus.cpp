@@ -33,11 +33,11 @@ constexpr std::array<const char*, 14> kSdrModeReasonTexts{
         "example under another graphics mod. FO4Isotope.log names the failure.",
     "SDR is shown because Community Shaders presents the game and Enable HDR is off.",
     "SDR is shown because Community Shaders reports SDR output. On an SDR display, turn off "
-        "Enable HDR here. On an HDR display, turn on HDR in Windows and in Community Shaders' HDR "
-        "Display settings, then restart the game in borderless or windowed mode.",
-    "SDR is shown because Community Shaders did not report its HDR output. Load its HDR "
-        "Display in a version that supports Isotope, or turn off Hosted Presentation, then "
-        "restart the game.",
+        "Enable HDR here. On an HDR display, turn on HDR in Windows and load HDR Display in "
+        "Community Shaders (Advanced > Load on startup), then restart the game in borderless or "
+        "windowed mode.",
+    "SDR is shown because Community Shaders did not start. Update or reinstall it, or turn off "
+        "Hosted Presentation, then restart the game.",
     "Community Shaders reports an HDR format this version of Isotope does not support, so "
         "its own tone mapping is shown. Update Isotope, or turn off Hosted Presentation, then "
         "restart the game.",
@@ -66,7 +66,7 @@ constexpr std::array<SettingsMenuHealth, 14> kSdrModeHealth{{
         "HDR unavailable"},
     {HealthSeverity::info, "Community Shaders presents, SDR shown."},
     {HealthSeverity::info, "Community Shaders reports SDR."},
-    {HealthSeverity::warning, "Community Shaders did not report HDR, SDR shown.",
+    {HealthSeverity::warning, "Community Shaders did not start, SDR shown.",
         "HDR unavailable"},
     {HealthSeverity::warning,
         "Community Shaders' HDR format is unsupported, its tone mapping is shown.",
@@ -75,11 +75,11 @@ constexpr std::array<SettingsMenuHealth, 14> kSdrModeHealth{{
 static_assert(kSdrModeHealth.size() == kSdrModeReasonTexts.size());
 
 // Community Shaders keeps its Paper White at 80 to 500 nits, which Isotope always
-// accepts, so in practice only its HDR turned off on a session that cannot switch to
-// SDR leaves the latch unmatched.
-constexpr auto kHostStateMismatchText = "Community Shaders' HDR was turned off, but Isotope "
-    "cannot switch to SDR during this session, so Community Shaders' own tone mapping is "
-    "shown. Turn its HDR back on, or restart the game.";
+// accepts, so in practice only HDR turned off, there or in Windows, on a session that
+// cannot switch to SDR leaves the latch unmatched.
+constexpr auto kHostStateMismatchText = "HDR was turned off in Windows or in Community Shaders, "
+    "but Isotope cannot switch to SDR during this session, so Community Shaders' own tone "
+    "mapping is shown. Turn HDR back on, or restart the game.";
 constexpr auto kHostedShadersFailedText = "The color settings are unavailable this session "
     "because their shaders could not be built. Restart the game to retry.";
 constexpr auto kSdrShadersFailedText = "The SDR color settings are unavailable this session "
@@ -122,7 +122,7 @@ constexpr auto kEnbText = "ENB is installed, so the color settings have no effec
     // once, and the host keeps diagnostics after the cause is gone.
     if (view.hostStateMismatch)
         return {HealthSeverity::warning,
-            "Community Shaders' HDR was turned off, its tone mapping is shown."};
+            "HDR was turned off, Community Shaders' tone mapping is shown."};
     if (view.hostedHdr)
         return {HealthSeverity::success, "Community Shaders presents, HDR shown."};
     if (view.hdrActive) return {HealthSeverity::success, "HDR shown."};
@@ -248,8 +248,8 @@ const char* HostedPresentationStatus(bool hosted, const SettingsMenuView& view) 
     if (view.sdrModeReason == SdrModeReason::configurationDefaults) return nullptr;
     // Without a host the next start runs without it too, so neither choice needs a restart.
     if (view.hostedPresentationIgnored)
-        return hosted ? "Community Shaders is not installed, so Hosted Presentation is off this "
-                        "session." : nullptr;
+        return hosted ? "Community Shaders 0.6.0 or newer is not installed, so Hosted Presentation "
+                        "is off this session." : nullptr;
     return hosted != view.hostedPresentationAtStart ? "Restart the game to apply." : nullptr;
 }
 
