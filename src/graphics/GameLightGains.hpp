@@ -19,8 +19,9 @@ inline constexpr StatusMessage kCharacterLightMissingStatus{
     "FO4Isotope.log.",
     StatusSeverity::warning};
 inline constexpr StatusMessage kCharacterLightOffStatus{
-    "The game's light on people is switched off, so the Character Light settings have no effect. Type cl on in the "
-    "console, or turn on Enable Character Lighting in Community Shaders' Subsurface Scattering.",
+    "The game's light on people is switched off, so the Character Light settings have no effect. If Community "
+    "Shaders' Subsurface Scattering is on, turn on Enable Character Lighting there. Otherwise, type cl on in the "
+    "console.",
     StatusSeverity::warning};
 
 inline constexpr StatusMessage kMistMissingStatus{
