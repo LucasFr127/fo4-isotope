@@ -8,14 +8,14 @@
 namespace fo4hdr {
 
 inline constexpr StatusMessage kSkyMissingStatus{
-    "Isotope could not reach the game's sky, so the settings on this page have no effect. FO4Isotope.log says why.",
+    "Isotope could not reach the game's sky, so the settings on this page have no effect. See FO4Isotope.log.",
     StatusSeverity::warning};
 
 inline constexpr StatusMessage kFogMissingStatus{
-    "Isotope could not reach the game's fog, so only Mist and God Rays work on this page. FO4Isotope.log says why.",
+    "Isotope could not reach the game's fog, so the settings under Fog and Color have no effect. See FO4Isotope.log.",
     StatusSeverity::warning};
 inline constexpr StatusMessage kSunGlowMissingStatus{
-    "Isotope could not reach the game's sun glow, so Sun Glow has no effect. FO4Isotope.log says why.",
+    "Isotope could not reach the game's sun glow, so Sun Glow has no effect. See FO4Isotope.log.",
     StatusSeverity::warning};
 
 // At the end of Present: the settings while they shape the picture, the game's own colors otherwise.

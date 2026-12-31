@@ -43,8 +43,8 @@ constexpr std::array kSkyControls{
 
 constexpr std::array kWaterControls{
     SkyControl{{"water-brightness", "Water Brightness",
-        "Brightness of the water's own color, which deep water shows most. +1 EV doubles it. What it mirrors stays "
-        "the same."},
+        "Brightness of the water's own color, which deep water shows most. +1 EV doubles it. Outdoors, what it mirrors "
+        "stays the same."},
         &SkySettings::waterBrightnessEv, kBrightness},
     SkyControl{{"water-temperature", "Water Temperature",
         "Warms or cools the water's own color. Positive values are warmer. 0 leaves it unchanged."},

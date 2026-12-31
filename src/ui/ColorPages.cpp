@@ -666,7 +666,7 @@ void AddHalation(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> bool& { return settings.halation; });
     AddImageControl(page, kHalationAmountControl).isEnabled = HalationEnabled;
     page.Toggle({"remove-anti-halation-layer", "Remove Anti-Halation Layer",
-        "Removes the film layer that holds the red glow back, so bright lights glow strongly in orange."},
+        "Removes the film layer that holds the glow back, so bright lights glow strongly in orange."},
         [](HdrSettings& settings) -> bool& { return settings.antiHalationLayerRemoved; })
         .isEnabled = HalationEnabled;
 }

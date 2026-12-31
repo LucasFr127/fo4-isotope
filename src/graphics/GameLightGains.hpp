@@ -15,8 +15,8 @@ inline constexpr StatusMessage kLightEffectsMissingStatus{
     StatusSeverity::warning};
 
 inline constexpr StatusMessage kCharacterLightMissingStatus{
-    "Isotope could not reach the game's light on people, so Rim Light and Fill Light have no effect. FO4Isotope.log "
-    "says why.",
+    "Isotope could not reach the game's light on people, so Rim Light and Fill Light have no effect. See "
+    "FO4Isotope.log.",
     StatusSeverity::warning};
 inline constexpr StatusMessage kCharacterLightOffStatus{
     "The game's light on people is switched off, so the Character Light settings have no effect. Type cl on in the "
@@ -24,10 +24,9 @@ inline constexpr StatusMessage kCharacterLightOffStatus{
     StatusSeverity::warning};
 
 inline constexpr StatusMessage kMistMissingStatus{
-    "Isotope could not reach the game's mist, so Mist has no effect. FO4Isotope.log says why.",
-    StatusSeverity::warning};
+    "Isotope could not reach the game's mist, so Mist has no effect. See FO4Isotope.log.", StatusSeverity::warning};
 inline constexpr StatusMessage kGodRaysMissingStatus{
-    "Isotope could not reach the game's god rays, so God Rays has no effect. FO4Isotope.log says why.",
+    "Isotope could not reach the game's god rays, so God Rays has no effect. See FO4Isotope.log.",
     StatusSeverity::warning};
 
 // What the game last took over for a light, or zeros before the first.

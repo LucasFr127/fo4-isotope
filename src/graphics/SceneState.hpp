@@ -8,8 +8,8 @@
 namespace fo4hdr {
 
 inline constexpr StatusMessage kGameSceneMissingStatus{
-    "Isotope cannot tell the game's hour or where you are, so Night, Interior and Places have no effect. "
-    "FO4Isotope.log says why.",
+    "Isotope cannot tell the game's hour or where you are, so Night, Interior and Places have no effect. See "
+    "FO4Isotope.log.",
     StatusSeverity::warning};
 
 // Where the game layer last saw the player. It holds until the next call.

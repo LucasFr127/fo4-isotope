@@ -43,7 +43,7 @@ constexpr std::array kAmountControls{
         &FogSettings::nearFogPercent, Percent(kMaximumFogPercent), "fog start, start distance, fog line"},
     FogControl{{"ground-fog", "Ground Fog",
         "Adds fog that lies on low ground, so that hills and towers rise out of it. 100% adds as much as the game's "
-        "own fog. Works only outdoors."},
+        "own fog. Has no effect in interiors."},
         &FogSettings::groundFogPercent, Percent(kMaximumFogPercent), "height fog, valley fog, low fog"},
     FogControl{{"ground-fog-height", "Ground Fog Height",
         "Height above the sea around which Ground Fog thins out. In the Commonwealth, Boston lies up to 17 m above the "
@@ -51,8 +51,8 @@ constexpr std::array kAmountControls{
         &FogSettings::groundFogHeightMeters,
         {kMinimumGroundFogHeightMeters, kMaximumGroundFogHeightMeters, "%.0f m", 1.0, Publish::whileDragging}},
     FogControl{{"fog-on-the-sky", "Fog on the Sky",
-        "How much the fog also hides the sky, which the game keeps clear. Thick fog hides more. Clouds, sun, moon and "
-        "stars fade too."},
+        "How much the fog also hides the sky, which the game keeps free of fog. Thick fog hides more. Clouds, sun, "
+        "moon and stars fade too."},
         &FogSettings::fogOnSkyPercent, Percent(100.0)}};
 
 constexpr std::array kColorControls{
