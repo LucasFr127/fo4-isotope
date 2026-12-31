@@ -28,11 +28,13 @@ struct OtherOutput
     const char* name{};
 };
 
-// The settings a color page's rows are compared with: on a scene's page what the scene follows, to which its Resets
-// return, and on Everywhere the scene the player is in. Without settings nothing is compared.
+// A color page's settings and those its rows are compared with: on a scene's page what the scene follows, to which its
+// Resets return, and on Everywhere the scene the player is in. Both are copies, as an edit changes the page's settings
+// partway through a frame.
 struct ComparedScene
 {
-    HdrSettings* settings{};
+    HdrSettings page;
+    HdrSettings other;
     std::string name{};
     bool followed{};
 };

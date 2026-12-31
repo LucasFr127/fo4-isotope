@@ -620,12 +620,12 @@ void DrawFramedPage(MenuPage& menuPage, const std::function<void()>& underHeader
     auto& everyday = ShownProfile(g_state.draft);
     const auto& scenes = g_state.draft.scenes;
     const auto here = SelectionOf(FindActiveScene(scenes, game));
-    auto shown = SettingsInScene(everyday, scenes, SceneOf(scenes, here), g_state.sdrProfile);
     const auto other = OtherOutputOf(g_state.draft, g_state.scene, g_state.sdrProfile);
     auto& frame = CurrentSettingsFrame();
     frame = FrameFor(view, everyday, ShownProfile(g_state.session));
     frame.other = &other;
-    if (here.level != SceneLevel::everywhere) frame.compared = {&shown, SceneName(scenes, here)};
+    CompareRows({everyday, SettingsInScene(everyday, scenes, SceneOf(scenes, here), g_state.sdrProfile),
+        SceneName(scenes, here)});
     const auto command = DrawSwitchedPage(page, game);
     frame = {};
     return command;
@@ -640,7 +640,7 @@ void DrawFramedPage(MenuPage& menuPage, const std::function<void()>& underHeader
     auto& frame = CurrentSettingsFrame();
     frame = FrameFor(view, drawn, opened.session);
     frame.other = &other;
-    frame.compared = {&opened.above, SceneName(scenes, SelectionAbove(scenes, g_state.scene)), true};
+    CompareRows({opened.draft, opened.above, SceneName(scenes, SelectionAbove(scenes, g_state.scene)), true});
     const auto command = DrawSwitchedPage(page, game);
     frame = {};
     KeepScenePage(scenes, opened, drawn);

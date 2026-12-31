@@ -97,6 +97,9 @@ struct SceneSwitchView
 [[nodiscard]] std::string SceneSwitchText(const SceneSwitchView& view);
 [[nodiscard]] SceneCommand DrawSceneSwitch(dmui::Client& client, const SceneSwitchView& view);
 
+// Sets what the page's rows are compared with, before any of them can be edited. While a slider moves the last
+// comparison stays, as a note that comes or goes moves the rows below it.
+void CompareRows(ComparedScene compared);
 // Lets each row say what the scene it is compared with uses in its place, and counts such cells beside a table's Reset.
 void AddSceneNotes(BuiltSettingsPage& built);
 // Greys the rows that Night leaves alone; false when the page has none.

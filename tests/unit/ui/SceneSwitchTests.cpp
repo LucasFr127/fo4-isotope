@@ -54,8 +54,7 @@ public:
         frame.session = &opened_.session;
         frame.view = &view_;
         frame.commitRequested = &commitRequested_;
-        frame.compared = {
-            &opened_.above, SceneName(profiles.scenes, SelectionAbove(profiles.scenes, scene)), true};
+        Compare();
         SettingsPageBuilder builder{built, opened_.above, session.sdr};
         build(builder);
         AddSceneNotes(built);
@@ -76,13 +75,19 @@ public:
                 if (row.id == id) return row;
         throw std::runtime_error("missing row " + std::string(id));
     }
-    void Set(std::string_view id, dmui::SettingValue value) { (void)Row(id).binding.set(std::move(value)); }
+    // Edits a row and shows the page again.
+    void Set(std::string_view id, dmui::SettingValue value)
+    {
+        (void)Row(id).binding.set(std::move(value));
+        NextFrame();
+    }
     // Keeps the edits so far and shows the scene again.
     void NextFrame()
     {
         KeepScenePage(profiles_.scenes, opened_, drawn_);
         opened_ = OpenScenePage(profiles_, session_.scenes, opened_.selection, opened_.sdr);
         drawn_ = opened_.draft;
+        Compare();
     }
     [[nodiscard]] std::string Note(std::string_view id) const
     {
@@ -100,6 +105,12 @@ public:
     bool holdsRows{};
 
 private:
+    void Compare()
+    {
+        const auto& scenes = profiles_.scenes;
+        CompareRows({opened_.draft, opened_.above, SceneName(scenes, SelectionAbove(scenes, opened_.selection)), true});
+    }
+
     HdrSettingsProfiles& profiles_;
     Session session_;
     ScenePage opened_;
@@ -389,6 +400,13 @@ void CheckTableNotes()
     FO4HDR_CHECK(GroupNoticeText(colors.built, "split-tone").empty());
 }
 
+// As the menu does on Everywhere before it draws the page, with the player in this scene.
+void CompareEverywhere(const TestPage& page, const SceneSettings& scenes, const SceneSelection& here)
+{
+    CompareRows({page.draft, SettingsInScene(page.draft, scenes, SceneOf(scenes, here), false),
+        SceneName(scenes, here)});
+}
+
 // On Everywhere a row says what the scene the player is in uses instead.
 void CheckEverywhereNotes()
 {
@@ -396,12 +414,36 @@ void CheckEverywhereNotes()
     { ScenePageVisit(profiles, {}, kNight, BuildLuminancePage).Set("shadows", -80.0); }
     TestPage page(BuildLuminancePage);
     AddSceneNotes(page.built);
-    auto shown = SettingsInScene(page.draft, profiles.scenes, SceneOf(profiles.scenes, kNight), false);
     FO4HDR_CHECK(!page.Noted("shadows") && ChangedSettingCount(page.built) == 0);
-    CurrentSettingsFrame().compared = {&shown, "Night"};
+    CompareEverywhere(page, profiles.scenes, kNight);
     const auto note = page.Row("shadows").resolveFeedback();
     FO4HDR_CHECK(note && note->message == "Night uses -80." && ChangedSettingCount(page.built) == 1);
     FO4HDR_CHECK(!page.Row("highlights").resolveFeedback());
+}
+
+// Interior follows each edit of Contrast, though only from the next frame, and has its own Shadows. Neither slider's
+// note comes or goes while it is dragged, not even as Shadows passes Interior's value.
+void CheckNotesDuringEdits()
+{
+    HdrSettingsProfiles profiles{};
+    { ScenePageVisit(profiles, {}, kInterior, BuildLuminancePage).Set("shadows", -40.0); }
+    TestPage page(BuildLuminancePage);
+    AddSceneNotes(page.built);
+    // One frame with this edit, and whether the row then has a note.
+    const auto noted = [&](std::string_view id, const dmui::SettingEditEvent& edit) {
+        CompareEverywhere(page, profiles.scenes, kInterior);
+        const auto& row = page.Row(id);
+        if (edit.changed) (void)row.binding.set(edit.value);
+        row.onEdit(edit);
+        return row.resolveFeedback().has_value();
+    };
+    FO4HDR_CHECK(!noted("contrast", {10.0, true, false}) && !noted("contrast", {20.0, true, false}));
+    FO4HDR_CHECK(!noted("contrast", {20.0, false, true}) && !noted("contrast-preserve-color", {false, true, true}));
+    for (const double value : {-20.0, -40.0, -60.0, -40.0})
+        FO4HDR_CHECK(noted("shadows", {value, true, false}) && ChangedSettingCount(page.built) == 1);
+    FO4HDR_CHECK(noted("shadows", {-40.0, false, true}));
+    CompareEverywhere(page, profiles.scenes, kInterior);
+    FO4HDR_CHECK(!page.Row("shadows").resolveFeedback() && ChangedSettingCount(page.built) == 0);
 }
 
 // A place without values of its own still uses Interior's, which the line on Everywhere counts.
@@ -413,8 +455,7 @@ void CheckPlaceUsesInterior()
     const auto place = Add(profiles.scenes, SceneAction::addPlace, game);
     TestPage page(BuildLuminancePage);
     AddSceneNotes(page.built);
-    auto shown = SettingsInScene(page.draft, profiles.scenes, SceneOf(profiles.scenes, place), false);
-    CurrentSettingsFrame().compared = {&shown, SceneName(profiles.scenes, place)};
+    CompareEverywhere(page, profiles.scenes, place);
     const std::array<PageCount, 1> changed{{{"Luminance", ChangedSettingCount(page.built)}}};
     const SceneSelection everywhere{};
     FO4HDR_CHECK(SceneSwitchText({profiles.scenes, everywhere, game, {}, changed}) ==
@@ -589,6 +630,7 @@ void TestSceneSwitch()
     CheckSdrScene();
     CheckTableNotes();
     CheckEverywhereNotes();
+    CheckNotesDuringEdits();
     CheckPlaceUsesInterior();
     CheckSwitchCommands();
     CheckSwitchPlaceText();

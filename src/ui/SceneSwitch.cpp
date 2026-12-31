@@ -277,17 +277,16 @@ void DrawRemoval(const SceneSwitchView& view, SceneCommand& command)
 
 [[nodiscard]] bool Differs(const SceneRow& row)
 {
-    const auto& frame = CurrentSettingsFrame();
-    auto* const other = frame.compared.settings;
-    return other != nullptr && row.text(*other) != row.text(*frame.draft);
+    auto& compared = CurrentSettingsFrame().compared;
+    return row.text(compared.other) != row.text(compared.page);
 }
 
 [[nodiscard]] std::optional<dmui::FieldFeedback> SceneNote(const SceneRow& row)
 {
     if (!Differs(row)) return std::nullopt;
-    const auto& other = CurrentSettingsFrame().compared;
+    auto& compared = CurrentSettingsFrame().compared;
     return dmui::FieldFeedback{
-        dmui::FieldFeedbackSeverity::kInfo, std::format("{} {}.", other.name, row.text(*other.settings))};
+        dmui::FieldFeedbackSeverity::kInfo, std::format("{} {}.", compared.name, row.text(compared.other))};
 }
 
 // A row's own message comes before the note.
@@ -453,6 +452,13 @@ SceneCommand DrawSceneSwitch(dmui::Client& client, const SceneSwitchView& view)
     (void)dmui::DrawStyledText(client, SceneSwitchText(view).c_str(),
         {.tone = view.status.text != nullptr ? dmui::TextTone::kWarning : calm, .wrapped = true});
     return command;
+}
+
+void CompareRows(ComparedScene compared)
+{
+    static ComparedScene held;
+    if (!SliderHeld()) held = std::move(compared);
+    CurrentSettingsFrame().compared = held;
 }
 
 void AddSceneNotes(BuiltSettingsPage& built)
