@@ -741,6 +741,11 @@ void CheckEffectNotes()
     g_activeSettings.lighting = {};
     g_activeSettings.fog = {};
     silent();
+    g_activeSettings.lighting = {.neonBrightnessPercent = 200.0};
+    FO4HDR_WARP_CHECK(LightEffectsStatus().text == kLightEffectsMissingStatus.text);
+    SetLightEffectsHooked(true);
+    silent();
+    SetLightEffectsHooked(false);
     g_activeSettings = used;
 }
 

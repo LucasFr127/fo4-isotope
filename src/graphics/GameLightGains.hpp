@@ -10,8 +10,8 @@
 namespace fo4hdr {
 
 inline constexpr StatusMessage kLightEffectsMissingStatus{
-    "Isotope could not reach the game's light effects, so Light Effects Brightness has no effect. FO4Isotope.log says "
-    "why.",
+    "Isotope could not reach the game's light effects, so Light Effects Brightness and Neon Brightness have no effect. "
+    "See FO4Isotope.log.",
     StatusSeverity::warning};
 
 inline constexpr StatusMessage kCharacterLightMissingStatus{

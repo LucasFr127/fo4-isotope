@@ -86,8 +86,10 @@ void PublishGameLightGains(const HdrSettings& active) noexcept
 
 StatusMessage LightEffectsStatus() noexcept
 {
+    const auto& lighting = g_activeSettings.lighting;
+    // Without this hook nothing tells neon from other effects.
     const bool working = g_effectsHooked.load(std::memory_order_acquire) ||
-        g_activeSettings.lighting.lightEffectsPercent == 100.0;
+        (lighting.lightEffectsPercent == 100.0 && lighting.neonBrightnessPercent == 100.0);
     return working ? StatusMessage{} : kLightEffectsMissingStatus;
 }
 

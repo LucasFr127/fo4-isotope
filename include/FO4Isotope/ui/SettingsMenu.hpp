@@ -131,7 +131,7 @@ struct SettingsMenuView
     StatusMessage sceneLightStatus{};
     // Why Steady Exposure has no effect although it is on; no text while it has one.
     StatusMessage steadyExposureStatus{};
-    // Why Light Effects Brightness does nothing; no text while it works or is at its default.
+    // Why Light Effects Brightness and Neon Brightness do nothing; no text while they work or are at their defaults.
     StatusMessage lightEffectsStatus{};
     // The same for Character Light.
     StatusMessage characterLightStatus{};
