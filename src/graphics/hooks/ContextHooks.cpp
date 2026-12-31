@@ -118,6 +118,8 @@ void ReleaseShaders(ContextRecord& record) noexcept
 {
     record.nativePixelShader.Reset();
     record.lastReplaced = {};
+    record.gameState.Reset();
+    record.gameObservation = {};
 }
 } // namespace
 
@@ -836,6 +838,62 @@ void STDMETHODCALLTYPE HookClearUnorderedAccessViewFloat(ID3D11DeviceContext* co
     ForwardUnorderedAccessClear<&ContextRecord::nextClearUnorderedAccessViewFloat,
         kContextClearUnorderedAccessViewFloat, &HookClearUnorderedAccessViewFloat>(
         context, target, values);
+}
+
+namespace {
+// The record tells what is bound, which changes with the state. Only the game's is kept for its return. Queries belong
+// to no state.
+void FollowStateSwap(ContextRecord& record, ID3DDeviceContextState* outgoing,
+    const ID3DDeviceContextState* incoming) noexcept
+{
+    DrawObservation& observation = record;
+    if (record.gameState == nullptr)
+    {
+        record.gameState = outgoing;
+        record.gameObservation = observation;
+    }
+    if (incoming != record.gameState.Get()) return ResetCommandListObservation(observation, false);
+    record.gameObservation.computeQueries = observation.computeQueries;
+    observation = std::exchange(record.gameObservation, {});
+    record.gameState.Reset();
+}
+} // namespace
+
+// D3D11 only notes the new state and changes to it at the next call through its own table, whose entries it replaces for
+// that. The shadow holds the entries from before, which would go on in the old state, so that another mod's work there
+// would change the game's bindings for good. One call through the table settles it.
+void STDMETHODCALLTYPE HookSwapDeviceContextState(ID3D11DeviceContext1* context,
+    ID3DDeviceContextState* state, ID3DDeviceContextState** previous) noexcept
+{
+    auto* record = FindContext(context);
+    if (record == nullptr || record->nextSwapDeviceContextState == nullptr)
+        return ForwardUnrecordedCall<SwapDeviceContextState>(
+            HookAt(kContextSwapDeviceContextState, &HookSwapDeviceContextState), context, state, previous);
+    SettleSceneCopyForGame(context);
+    ComPtr<ID3DDeviceContextState> outgoing;
+    InvokeCapturedNext(record->nextSwapDeviceContextState, context, state, outgoing.GetAddressOf());
+    using IaGetPrimitiveTopology = void(STDMETHODCALLTYPE*)(ID3D11DeviceContext*, D3D11_PRIMITIVE_TOPOLOGY*);
+    D3D11_PRIMITIVE_TOPOLOGY topology{};
+    reinterpret_cast<IaGetPrimitiveTopology>(record->originalVtable[kContextIaGetPrimitiveTopology])(
+        context, &topology);
+    FollowStateSwap(*record, outgoing.Get(), state);
+    if (previous) *previous = outgoing.Detach();
+}
+
+void PrepareStateSwapHook(ContextRecord& record, ID3D11DeviceContext* context, std::size_t slots) noexcept
+{
+    record.nextSwapDeviceContextState = nullptr;
+    const auto patch = HookAt(kContextSwapDeviceContextState, &HookSwapDeviceContextState);
+    // Another mod's table over the object can end at D3D11.0's entries.
+    if (slots <= patch.index) return;
+    // Only the same object has this interface's entries in its table.
+    ComPtr<ID3D11DeviceContext1> context1;
+    (void)context->QueryInterface(IID_PPV_ARGS(&context1));
+    if (context1.Get() != context) return;
+    auto* next = record.originalVtable[patch.index];
+    if (next == patch.replacement) return;
+    record.nextSwapDeviceContextState = reinterpret_cast<SwapDeviceContextState>(next);
+    record.shadow[patch.index] = patch.replacement;
 }
 
 } // namespace fo4hdr

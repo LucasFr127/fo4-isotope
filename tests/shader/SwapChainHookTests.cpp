@@ -122,6 +122,60 @@ void VerifyLoadedModuleExports()
     FO4HDR_WARP_CHECK(FindLoadedModuleExport("ENBGetSDKVersion") == nullptr);
 }
 
+// Another mod's work in a state of its own neither sees the game's bindings nor changes them, and the record follows.
+// Upscaling Custom puts the scene behind the interface that way, while the interface's image is the game's target.
+void VerifyContextStateSwap(Device& device)
+{
+    PresentationContextFixture fixture(device);
+    g_configuration.productionRequested = false;
+    fixture.InstallHooks();
+    auto* context = device.context.Get();
+    const auto image = CreateTexture(*device.device.Get(), DXGI_FORMAT_R8G8B8A8_UNORM,
+        D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_UNORDERED_ACCESS);
+    const auto theirs = CreateTexture(*device.device.Get(), DXGI_FORMAT_R8G8B8A8_UNORM, D3D11_BIND_RENDER_TARGET);
+    const auto& observed = *fixture.record;
+    const auto target = [context] {
+        ComPtr<ID3D11RenderTargetView> bound;
+        context->OMGetRenderTargets(1, &bound, nullptr);
+        return bound;
+    };
+    const auto output = [context] {
+        ComPtr<ID3D11UnorderedAccessView> bound;
+        context->CSGetUnorderedAccessViews(0, 1, &bound);
+        return bound;
+    };
+    ComPtr<ID3D11Device1> device1;
+    ComPtr<ID3D11DeviceContext1> context1;
+    CheckHresult(device.device.As(&device1), "Query the D3D11.1 device");
+    CheckHresult(device.context.As(&context1), "Query the D3D11.1 context");
+    ComPtr<ID3DDeviceContextState> own;
+    const auto level = device.device->GetFeatureLevel();
+    CheckHresult(device1->CreateDeviceContextState(0, &level, 1, D3D11_SDK_VERSION, __uuidof(ID3D11Device), nullptr,
+        &own), "Create another mod's state");
+    context->OMSetRenderTargets(1, image.rtv.GetAddressOf(), nullptr);
+    // Their target of the last time comes back with their state, and they need not ask which state they leave.
+    const auto visit = [&](ID3D11RenderTargetView* last, ID3DDeviceContextState** left) {
+        ComPtr<ID3DDeviceContextState> game;
+        context1->SwapDeviceContextState(own.Get(), &game);
+        FO4HDR_WARP_CHECK(game != nullptr);
+        FO4HDR_WARP_CHECK(target().Get() == last);
+        FO4HDR_WARP_CHECK(observed.currentPrimaryRtv == nullptr);
+        context->OMSetRenderTargets(1, theirs.rtv.GetAddressOf(), nullptr);
+        context->CSSetUnorderedAccessViews(0, 1, image.uav.GetAddressOf(), nullptr);
+        FO4HDR_WARP_CHECK(output() == image.uav);
+        FO4HDR_WARP_CHECK(observed.currentPrimaryRtv == theirs.rtv.Get());
+        context1->SwapDeviceContextState(game.Get(), left);
+        FO4HDR_WARP_CHECK(target() == image.rtv);
+        FO4HDR_WARP_CHECK(output() == nullptr);
+        FO4HDR_WARP_CHECK(observed.currentPrimaryRtv == image.rtv.Get());
+        FO4HDR_WARP_CHECK(observed.gameState == nullptr);
+    };
+    visit(nullptr, nullptr);
+    ComPtr<ID3DDeviceContextState> left;
+    visit(theirs.rtv.Get(), left.GetAddressOf());
+    FO4HDR_WARP_CHECK(left == own);
+}
+
 // An HDR add-on below the hook may answer the R10 request with an FP16 chain;
 // classification names it before any display or color-space check runs.
 void VerifyHdrCandidateRejection(Device& device)

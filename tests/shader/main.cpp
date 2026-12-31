@@ -34,6 +34,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "libre-dt-lab-operators",
     "local-tone-mapping",
     "context-query-safety",
+    "context-state-swap",
     "module-exports",
     "renderer-reports",
     "frame-trace",
@@ -206,6 +207,7 @@ struct ShippingShaderRun
     void RunHookSupport(Device& device)
     {
         RunSection(options.filter, "context-query-safety", VerifyContextQuerySafety);
+        RunSection(options.filter, "context-state-swap", [&] { VerifyContextStateSwap(device); });
         RunSection(options.filter, "module-exports", VerifyLoadedModuleExports);
         RunSection(options.filter, "renderer-reports", [&] { VerifyRendererReports(device); });
     }

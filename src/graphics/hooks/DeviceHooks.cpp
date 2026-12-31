@@ -452,6 +452,7 @@ template <std::size_t Count>
     const auto slots = DiscoverVtableSlots(current, kContextBaseSlots);
     if (slots == 0) return false;
     if (!PrepareContextRecord(record, current, slots)) return false;
+    PrepareStateSwapHook(*record, context, slots);
     if (!PublishObjectShadow(context, *record, current)) return false;
     // Untagged, D3D11.1 range calls fall back to the object's current table.
     (void)context->SetPrivateData(kOriginalContextTable, sizeof(current), &current);

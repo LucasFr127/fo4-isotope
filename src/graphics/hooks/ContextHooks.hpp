@@ -14,9 +14,11 @@
 
 #include "../DrawObservation.hpp"
 
-#include <d3d11.h>
+#include <d3d11_1.h>
 
 namespace fo4hdr {
+
+struct ContextRecord;
 
 // Final fullscreen output is not gated by context query tracking; it must not
 // turn an unrelated or stale application query into a black presentation.
@@ -119,6 +121,11 @@ void STDMETHODCALLTYPE HookOmSetRenderTargets(
     ID3D11DeviceContext* context, UINT count,
     ID3D11RenderTargetView* const* views,
     ID3D11DepthStencilView* depth) noexcept;
+
+void STDMETHODCALLTYPE HookSwapDeviceContextState(ID3D11DeviceContext1* context,
+    ID3DDeviceContextState* state, ID3DDeviceContextState** previous) noexcept;
+// Adds that hook to a prepared record whose shadow, of so many entries, is not published yet.
+void PrepareStateSwapHook(ContextRecord& record, ID3D11DeviceContext* context, std::size_t slots) noexcept;
 
 bool ValidateExpectedShaderBinding(ID3D11DeviceContext*, DrawObservation&) noexcept;
 bool RestoreNativePixelShader(ID3D11DeviceContext*, DrawObservation&) noexcept;

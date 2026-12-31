@@ -6,7 +6,7 @@
 #include "../ShaderRegistry.hpp"
 #include "FO4Isotope/hooks/HookOwnership.hpp"
 
-#include <d3d11.h>
+#include <d3d11_1.h>
 #include <dxgi.h>
 #include <array>
 #include <atomic>
@@ -63,7 +63,10 @@ inline constexpr std::size_t kContextClearRenderTargetView = 50;
 inline constexpr std::size_t kContextClearUnorderedAccessViewUint = 51;
 inline constexpr std::size_t kContextClearUnorderedAccessViewFloat = 52;
 inline constexpr std::size_t kContextExecuteCommandList = 58;
+inline constexpr std::size_t kContextIaGetPrimitiveTopology = 83;
 inline constexpr std::size_t kContextBaseSlots = 115;
+// ID3D11DeviceContext1's.
+inline constexpr std::size_t kContextSwapDeviceContextState = 131;
 
 inline constexpr std::size_t kSwapChainPresent = 8;
 inline constexpr std::size_t kSwapChainResizeBuffers = 13;
@@ -113,6 +116,8 @@ using OmSetRenderTargetsAndUavs = void(STDMETHODCALLTYPE*)(
     ID3D11DeviceContext*, UINT, ID3D11RenderTargetView* const*,
     ID3D11DepthStencilView*, UINT, UINT,
     ID3D11UnorderedAccessView* const*, const UINT*);
+using SwapDeviceContextState = void(STDMETHODCALLTYPE*)(
+    ID3D11DeviceContext1*, ID3DDeviceContextState*, ID3DDeviceContextState**);
 using ResizeBuffers = HRESULT(STDMETHODCALLTYPE*)(
     IDXGISwapChain*, UINT, UINT, UINT, DXGI_FORMAT, UINT);
 using DeviceRelease = ULONG(STDMETHODCALLTYPE*)(ID3D11Device*);
@@ -145,6 +150,9 @@ struct ContextRecord : DrawObservation
 {
     // The last one bound, held so that no other shader can get its address.
     ReplacedShader lastReplaced;
+    // The game's state and what was known of it, while another mod works in one of its own.
+    Microsoft::WRL::ComPtr<ID3DDeviceContextState> gameState;
+    DrawObservation gameObservation;
     ObjectGenerationIdentity identity{};
     void** originalVtable{};
     ContextRelease nextRelease{};
@@ -165,6 +173,7 @@ struct ContextRecord : DrawObservation
     ClearUnorderedAccessViewFloat nextClearUnorderedAccessViewFloat{};
     OmSetRenderTargets nextOmSetRenderTargets{};
     OmSetRenderTargetsAndUavs nextOmSetRenderTargetsAndUavs{};
+    SwapDeviceContextState nextSwapDeviceContextState{};
     ShadowVtable shadow{};
 };
 
