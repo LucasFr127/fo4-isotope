@@ -5,6 +5,7 @@
 #include "hooks/DeviceHooks.hpp"
 #include "hooks/HookRecords.hpp"
 #include "hooks/SwapChainHooks.hpp"
+#include "HostedPresentation.hpp"
 #include "LiveSettings.hpp"
 #include "RendererLifetime.hpp"
 #include "GraphicsDiagnostics.hpp"
@@ -172,14 +173,21 @@ void VerifyOutputReport(Device& device)
     PresentationWindow window;
     const SyntheticHdr10Display display(window.handle);
     auto chain = CreatePresentationChain(device, window.handle, 16, 8);
+    ContextAtomicRestore<std::uint8_t, 2> candidate{
+        std::array{&g_evidence.hdrCandidateRejection, &g_evidence.hdrCandidateDecision}};
     ReportCreatedOutput(S_OK, device.device.Get(), chain.Get());
     const ReportScope scope;
+    // Where the attempt at HDR and its retry both fail, each says why, and a later creation starts afresh.
+    RecordHdrCandidateRejection(HdrCandidateRejection::creationFailed, DXGI_ERROR_UNSUPPORTED, nullptr);
     ReportCreatedOutput(E_FAIL, nullptr, nullptr);
     ReportLostDevice(nullptr);
-    FO4HDR_WARP_CHECK(g_reports.info.empty() && g_reports.warnings.size() == 1);
-    FO4HDR_WARP_CHECK(g_reports.warnings.front() == "graphics device_created=false result=0x80004005");
+    FO4HDR_WARP_CHECK(g_reports.info.empty() && g_reports.warnings.size() == 2);
+    FO4HDR_WARP_CHECK(g_reports.warnings.front().starts_with("renderer hdr_active=false "
+        "reason=hdr-candidate-rejected stage=creation result=0x887a0004 created_format=0 hint="));
+    FO4HDR_WARP_CHECK(g_reports.warnings.back() == "graphics device_created=false result=0x80004005");
+    RecordHdrCandidateDecision(HdrCandidateDecision::attempt, {});
     ReportCreatedOutput(S_OK, device.device.Get(), chain.Get());
-    FO4HDR_WARP_CHECK(g_reports.info.size() == 2 && g_reports.warnings.size() == 1);
+    FO4HDR_WARP_CHECK(g_reports.info.size() == 2 && g_reports.warnings.size() == 2);
     const auto adapter = ReportProbe::Line(g_reports.info, "graphics adapter=\"");
     FO4HDR_WARP_CHECK(!adapter.starts_with("graphics adapter=\"\"") && adapter.contains("\" driver="));
     FO4HDR_WARP_CHECK(adapter.contains(" feature_level=11.") || adapter.contains(" feature_level=12."));
@@ -196,7 +204,8 @@ void VerifyOutputReport(Device& device)
 // Frame counts alone are no news between two checkpoints; a counter that rises for the first time is.
 void VerifyStatusReport()
 {
-    ContextAtomicRestore<bool, 2> flags{std::array{&g_evidence.initialized, &g_evidence.hdrColorSpaceActive}};
+    ContextAtomicRestore<bool, 4> flags{std::array{&g_evidence.initialized,
+        &g_evidence.hdrColorSpaceActive, &g_evidence.fullscreen, &g_hostedHdrActive}};
     ContextAtomicRestore<std::uint64_t, 4> counts{std::array{&g_evidence.presentCount,
         &g_evidence.failedPresentCount, &g_evidence.hdrCreationAttemptCount, &g_evidence.hdrCreationFallbackCount}};
     ContextAtomicRestore<std::uint32_t, 3> masks{std::array{
@@ -218,11 +227,13 @@ void VerifyStatusReport()
     g_evidence.hdrCreationAttemptCount = 1;
     g_evidence.hdrCreationFallbackCount = 0;
     g_evidence.hdrColorSpaceActive = true;
+    g_evidence.fullscreen = false;
     g_evidence.failure = static_cast<std::uint32_t>(GraphicsObservationFailure::none);
     g_evidence.knownShaderMask = RenoDxShaderBit(RenoDxShaderPass::lut) | RenoDxShaderBit(RenoDxShaderPass::taa);
     g_evidence.foreignShaderMask = RenoDxShaderBit(RenoDxShaderPass::fxaa);
     const auto first = report(false);
-    FO4HDR_WARP_CHECK(first.starts_with("renderer output=hdr10 failure=none presents=10 hdr_frames="));
+    FO4HDR_WARP_CHECK(first.starts_with("renderer output=hdr10 failure=none presents=10 "));
+    FO4HDR_WARP_CHECK(first.contains(" hdr_frames="));
     FO4HDR_WARP_CHECK(first.contains(" qualified_scene_frames=") && !first.contains("failed_presents"));
     FO4HDR_WARP_CHECK(ReportProbe::Line(g_reports.info, "known_shader ") == "known_shader pass=lut,taa");
     FO4HDR_WARP_CHECK(ReportProbe::Line(g_reports.info, "foreign_pass ") == "foreign_pass pass=fxaa");
@@ -232,14 +243,31 @@ void VerifyStatusReport()
     g_evidence.hdrColorSpaceActive = false;
     FO4HDR_WARP_CHECK(report(false).contains(" failure=none hdr_color_space=false "));
     g_evidence.hdrColorSpaceActive = true;
+    g_evidence.fullscreen = true;
+    FO4HDR_WARP_CHECK(report(false).contains(" failure=none fullscreen=true presents=20 "));
+    g_evidence.fullscreen = false;
+    // A hosted session never asks for an HDR10 chain, and like one in SDR it does not split its frames.
+    g_evidence.hdrCreationAttemptCount = 0;
+    g_hostedHdrActive = true;
+    const auto hosted = report(false);
+    FO4HDR_WARP_CHECK(hosted.starts_with("renderer output=hosted-hdr failure=none presents=20 "));
+    FO4HDR_WARP_CHECK(!hosted.contains("hdr_frames"));
+    g_hostedHdrActive = false;
+    const auto unattempted = report(false);
+    FO4HDR_WARP_CHECK(unattempted.contains(" presents=20 "));
+    FO4HDR_WARP_CHECK(!unattempted.contains("hdr_frames"));
+    g_evidence.hdrCreationAttemptCount = 1;
     g_evidence.failedPresentCount = 2;
     g_evidence.lastPresentFailure = DXGI_ERROR_INVALID_CALL;
     FO4HDR_WARP_CHECK(report(false).contains(" failed_presents=2 present_hr=0x887a0001 presents=20 "));
     g_evidence.failure = static_cast<std::uint32_t>(GraphicsObservationFailure::deviceLost);
     FO4HDR_WARP_CHECK(report(false).empty() && g_reports.warnings.size() == 1);
     FO4HDR_WARP_CHECK(g_reports.warnings.front().starts_with("renderer output=hdr10 failure=device-lost "));
-    // Told once, a failure is no longer a warning of its own.
+    // Told once, a failure is no longer a warning of its own, also when something else changes.
     FO4HDR_WARP_CHECK(report(true).contains(" failure=device-lost ") && g_reports.warnings.empty());
+    g_evidence.failedPresentCount = 3;
+    FO4HDR_WARP_CHECK(report(false).contains(" failure=device-lost failed_presents=3 "));
+    FO4HDR_WARP_CHECK(g_reports.warnings.empty());
 }
 
 void VerifyRendererReports(Device& device)

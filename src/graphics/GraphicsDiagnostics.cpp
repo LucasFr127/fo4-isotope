@@ -89,6 +89,9 @@ void RecordHdrCandidateDecision(HdrCandidateDecision decision,
     g_evidence.candidateWindowed.store(description.Windowed != FALSE, std::memory_order_relaxed);
     g_evidence.candidateSwapEffect.store(description.SwapEffect, std::memory_order_relaxed);
     g_evidence.candidateSwapChainFlags.store(description.Flags, std::memory_order_relaxed);
+    // An earlier creation's rejection says nothing about this one.
+    g_evidence.hdrCandidateRejection.store(
+        static_cast<std::uint8_t>(HdrCandidateRejection::none), std::memory_order_relaxed);
     g_evidence.hdrCandidateDecision.store(static_cast<std::uint8_t>(decision),
         std::memory_order_release);
 }
@@ -114,6 +117,7 @@ void ReadActivationSnapshot(GraphicsObservationSnapshot& snapshot) noexcept
     snapshot.productionActive = g_evidence.productionActive.load();
     snapshot.hdrChainActive = g_evidence.hdrChainActive.load();
     snapshot.hdrColorSpaceActive = g_evidence.hdrColorSpaceActive.load();
+    snapshot.fullscreen = g_evidence.fullscreen.load();
     snapshot.heartbeatReady = g_evidence.heartbeatReady.load();
     snapshot.gameplayReady = g_evidence.gameplayReady.load();
     snapshot.gameResetEpoch = g_evidence.gameResetEpoch.load();
@@ -623,10 +627,15 @@ void AppendDisplay(std::string& line, HWND window)
 {
     auto line = std::format("renderer output={} failure={}", OutputName(graphics),
         GraphicsObservationFailureName(graphics.failure));
-    // The chain stays HDR10 when Windows HDR is turned off during the game, and shows SDR.
-    if (Hdr10ChainInUse(graphics) && !graphics.hdrColorSpaceActive) line += " hdr_color_space=false";
+    const std::array states{
+        // The chain stays HDR10 when Windows HDR is turned off during the game, and shows SDR.
+        std::pair{" hdr_color_space=false", Hdr10ChainInUse(graphics) && !graphics.hdrColorSpaceActive},
+        // The game creates its chain in a window and switches afterwards.
+        std::pair{" fullscreen=true", graphics.fullscreen},
+        std::pair{" live_settings_thread_compatible=false", !graphics.liveSettingsThreadCompatible}};
+    for (const auto& [text, applies] : states)
+        if (applies) line += text;
     if (graphics.d3dIatDisplaced) line += std::format(" d3d_iat_displaced={}", ModuleOffsetName(GraphicsImportTarget()));
-    if (!graphics.liveSettingsThreadCompatible) line += " live_settings_thread_compatible=false";
     if (g_configuration.highPrecision)
         line += std::format(" high_precision=true promoted={}", graphics.promotedResourceCount);
     // A healthy session leaves these at zero.
@@ -654,12 +663,12 @@ void AppendDisplay(std::string& line, HWND window)
 
 [[nodiscard]] std::string FormatFrameCounts(const GraphicsObservationSnapshot& graphics)
 {
-    auto line = std::format(" presents={} hdr_frames={} sdr_frames={} replacement_drawn={} pixel_shader_calls={}",
-        graphics.presentCount, graphics.hdrFrameCount, graphics.sdrFallbackFrameCount, graphics.replacementDrawn,
-        graphics.pixelShaderCreateCount);
-    // Only the HDR10 path counts these.
+    auto line = std::format(" presents={} replacement_drawn={} pixel_shader_calls={}", graphics.presentCount,
+        graphics.replacementDrawn, graphics.pixelShaderCreateCount);
+    // Only its own HDR10 output knows how a frame went out. A host may show in HDR what counts as SDR here.
     if (Hdr10ChainInUse(graphics))
-        line += std::format(" qualified_scene_frames={} taa_frames={}", graphics.qualifiedSceneFrameCount,
+        line += std::format(" hdr_frames={} sdr_frames={} qualified_scene_frames={} taa_frames={}",
+            graphics.hdrFrameCount, graphics.sdrFallbackFrameCount, graphics.qualifiedSceneFrameCount,
             graphics.temporalAaFrameCount);
     return line;
 }
@@ -712,14 +721,17 @@ void ReportRendererStatus(const GraphicsObservationSnapshot& graphics, bool chec
     // ReportCreatedOutput has already told what is known before the first frame.
     if (!checkpoint && graphics.presentCount == 0) return;
     static std::atomic<std::size_t> reported{};
+    static std::atomic<GraphicsObservationFailure> warned{GraphicsObservationFailure::none};
     auto line = FormatRendererState(graphics);
     const auto state = std::hash<std::string>{}(line);
     const bool news = reported.exchange(state, std::memory_order_acq_rel) != state;
     if (!news && !checkpoint) return;
     line += FormatFrameCounts(graphics);
     if (g_configuration.developerMode) AppendDeveloperCounters(line, graphics);
-    const bool failed = graphics.failure != GraphicsObservationFailure::none;
-    (news && failed ? g_sinks.warning : g_sinks.info)(line);
+    // The failure stays in every line, and is a warning only in the first.
+    const bool failed = graphics.failure != GraphicsObservationFailure::none &&
+        warned.exchange(graphics.failure, std::memory_order_acq_rel) != graphics.failure;
+    (failed ? g_sinks.warning : g_sinks.info)(line);
 }
 
 // The passes that joined the mask since the last report.
@@ -795,6 +807,17 @@ void ReportRejectedPromotion(const GraphicsObservationSnapshot& graphics)
         g_evidence.rejectedPromotionCount.load(std::memory_order_relaxed)));
 }
 
+// A created format other than R10 names a lower layer that replaced the chain.
+void ReportRejectedHdr(const GraphicsObservationSnapshot& graphics)
+{
+    if (graphics.hdrCandidateRejection == HdrCandidateRejection::none) return;
+    g_sinks.warning(std::format("renderer hdr_active=false reason=hdr-candidate-rejected stage={} "
+                                "result={:#x} created_format={} "
+                                "hint=turn-off-other-hdr-mods-or-update-the-graphics-driver",
+        HdrCandidateRejectionName(graphics.hdrCandidateRejection),
+        static_cast<std::uint32_t>(graphics.candidateCreateResult), graphics.candidateCreatedFormat));
+}
+
 // A log that cannot be written never changes what the renderer does.
 template <class Report>
 void GuardReport(Report report) noexcept
@@ -815,11 +838,13 @@ void SetGraphicsDiagnosticSinks(const GraphicsDiagnosticSinks& sinks) noexcept
 void ReportCreatedOutput(HRESULT result, ID3D11Device* device, IDXGISwapChain* nativeChain) noexcept
 {
     GuardReport([&] {
+        const auto graphics = ReadGraphicsObservation();
+        ReportRejectedHdr(graphics);
         if (FAILED(result) || device == nullptr)
             return g_sinks.warning(std::format(
                 "graphics device_created=false result={:#x}", static_cast<std::uint32_t>(result)));
         g_sinks.info(FormatDevice(device));
-        g_sinks.info(FormatOutput(ReadGraphicsObservation(), nativeChain));
+        g_sinks.info(FormatOutput(graphics, nativeChain));
     });
 }
 

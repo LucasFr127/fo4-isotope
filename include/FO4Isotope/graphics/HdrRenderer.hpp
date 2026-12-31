@@ -63,6 +63,8 @@ struct GraphicsObservationSnapshot
     bool productionActive{};
     bool hdrChainActive{};
     bool hdrColorSpaceActive{};
+    // The last frame went out in exclusive fullscreen.
+    bool fullscreen{};
     bool heartbeatReady{};
     bool gameplayReady{};
     std::uint64_t gameResetEpoch{};

@@ -761,6 +761,7 @@ void VerifySwitchRenewsBuffers(const FullscreenCase& test)
     // The buffers are renewed before the first frame after the switch is drawn into them. That
     // forgets the color space, so the next drawn output applies it again.
     FO4HDR_WARP_CHECK(test.Present(S_OK) == 1 && test.windows.framesAtResize == frames);
+    FO4HDR_WARP_CHECK(g_evidence.fullscreen.load() == (test.windows.fullscreen != FALSE));
     FO4HDR_WARP_CHECK(g_presentation.colorSpaceState == -1 && g_evidence.failedPresentCount.load() == failed);
     FO4HDR_WARP_CHECK(g_evidence.bufferRenewalCount.load() == renewed + 1);
     CheckHresult(test.fixture.native->GetDesc(&after), "Read the chain after a switch");
@@ -840,6 +841,8 @@ void VerifyOtherFailuresLeftAlone(const FullscreenCase& test)
     g_presentation.applicationFacadeChain = nullptr;
     test.windows.Switch();
     for (int index = 0; index < 2; ++index) FO4HDR_WARP_CHECK(test.Present(DXGI_ERROR_INVALID_CALL) == 0);
+    // The log tells the state of such a chain as well.
+    FO4HDR_WARP_CHECK(g_evidence.fullscreen.load() == (test.windows.fullscreen != FALSE));
     g_presentation.applicationFacadeChain = test.fixture.native.Get();
     FO4HDR_WARP_CHECK(test.Present(S_OK) == 1);
     test.windows.refused = true;

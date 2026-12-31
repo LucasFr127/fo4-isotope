@@ -235,11 +235,12 @@ static bool RenewNativeBuffers(const SwapChainRecord& record, IDXGISwapChain* sw
 // report a refused frame as presented, as NVIDIA's Streamline does.
 static void RenewBuffersWhenNeeded(SwapChainRecord& record, IDXGISwapChain* swapChain)
 {
-    // Without the facade the game itself holds the chain's buffers.
-    if (swapChain != g_presentation.applicationFacadeChain) return;
     auto& renewal = record.renewal;
     auto fullscreen = renewal.sized;
     (void)swapChain->GetFullscreenState(&fullscreen, nullptr);
+    g_evidence.fullscreen.store(fullscreen != FALSE, std::memory_order_relaxed);
+    // Without the facade the game itself holds the chain's buffers.
+    if (swapChain != g_presentation.applicationFacadeChain) return;
     const bool switched = fullscreen != renewal.sized;
     if (!switched && !renewal.refused) return;
     // A refusal can have another cause, and what blocks a resize can go, so the same attempt is

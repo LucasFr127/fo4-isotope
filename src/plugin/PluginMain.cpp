@@ -379,11 +379,10 @@ void ReportBypassedCreation(const fo4hdr::GameHdrSnapshot& snapshot,
 }
 
 // Names the otherwise silent cases that keep HDR off or hide another mod's UI:
-// device creation passed the import hook by; creation skipped or released the HDR
-// candidate; or a foreign Present hook draws before final composition.
+// device creation passed the import hook by; creation skipped the HDR candidate;
+// or a foreign Present hook draws before final composition.
 void ReportRendererCompatibility(const fo4hdr::GameHdrSnapshot& snapshot) noexcept
 {
-    static std::atomic<bool> rejectionReported{};
     static std::atomic<bool> hookConflictReported{};
     static std::atomic<bool> sdrModeReported{};
     const auto graphics = fo4hdr::ReadGraphicsObservation();
@@ -393,16 +392,6 @@ void ReportRendererCompatibility(const fo4hdr::GameHdrSnapshot& snapshot) noexce
     {
         WarnOnceFormatted(sdrModeReported, "renderer sdr_mode=true reason={} hint=see-output-page",
             fo4hdr::SdrModeReasonName(graphics.sdrModeReason));
-    }
-    // A created format other than R10 names a lower layer that replaced the chain.
-    if (graphics.hdrCandidateRejection != fo4hdr::HdrCandidateRejection::none)
-    {
-        WarnOnceFormatted(rejectionReported,
-            "renderer hdr_active=false reason=hdr-candidate-rejected stage={} "
-            "result={:#x} created_format={} hint=turn-off-other-hdr-mods-or-update-the-graphics-driver",
-            fo4hdr::HdrCandidateRejectionName(graphics.hdrCandidateRejection),
-            static_cast<std::uint32_t>(graphics.candidateCreateResult),
-            graphics.candidateCreatedFormat);
     }
     if (graphics.presentHookConflict)
     {
@@ -852,11 +841,10 @@ void InstallHostedGraphicsImport(std::string_view stage) noexcept
     const auto deferred =
         g_startup.graphicsActive && g_startup.configuration.value.hostedPresentation;
     if (!deferred || attempted.exchange(true, std::memory_order_acq_rel)) return;
-    const auto installed = fo4hdr::InstallDeferredGraphicsImport();
+    if (fo4hdr::InstallDeferredGraphicsImport()) return;
     try
     {
-        if (installed) REX::INFO("graphics import hosted=true stage={} installed=true", stage);
-        else REX::WARN("graphics import hosted=true stage={} installed=false reason={}", stage,
+        REX::WARN("graphics import hosted=true stage={} installed=false reason={}", stage,
             fo4hdr::GraphicsObservationFailureName(fo4hdr::ReadGraphicsObservation().failure));
     }
     catch (...)

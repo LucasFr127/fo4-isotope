@@ -30,6 +30,7 @@ struct AtomicEvidence
     std::atomic<bool> performanceGpuComplete{};
     std::atomic<bool> performanceCpuBudgetPassed{};
     std::atomic<bool> performanceGpuBudgetPassed{};
+    std::atomic<bool> fullscreen{};
     std::atomic<bool> candidateWindowed{};
     std::atomic<std::uint8_t> hdrCandidateDecision{};
     std::atomic<std::uint32_t> candidateSwapEffect{};
