@@ -135,8 +135,8 @@ std::array g_pages{
                   .summary = "Brightness and color of the sky and the water.", .sortKey = 100, .iconName = "cloud"},
         &BuildSkyPage, true},
     MenuPage{{.id = "grade", .displayName = "Grade", .categoryId = "game-grading",
-                  .summary = "How the game's color grading applies.", .sortKey = 0,
-                  .iconName = "film-reel"},
+                  .summary = "Strength of the game's color grading (LUTs), the Fallback Grade and HDR conversion.",
+                  .sortKey = 0, .iconName = "film-reel"},
         &BuildGradePage},
     MenuPage{{.id = "weather-response", .displayName = "Weather Response",
                   .categoryId = "game-grading", .summary = "Color grading response per weather.",
@@ -517,7 +517,7 @@ void PrepareForScenes(MenuPage& page)
     AddSceneNotes(page.built);
     page.holdsRows = g_state.scene.level == SceneLevel::night && HoldRowsAtNight(page.built);
     if (const auto& compared = CurrentSettingsFrame().compared; compared.followed)
-        page.built.page.actionTooltips.reset = "Sets everything on this page back to what " + compared.name + " uses.";
+        page.built.page.actionTooltips.reset = "Restores everything on this page to what " + compared.name + " uses.";
 }
 
 void BuildPage(MenuPage& page)

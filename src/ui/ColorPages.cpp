@@ -78,7 +78,7 @@ constexpr std::array kWhiteBalanceControls{
 
 constexpr ImageControl kAutoWhiteBalance{{"auto-white-balance", "Auto White Balance",
     "Removes the color of the scene's light, such as a blue or orange room's, as eyes get used to it. "
-    "Strong colors stay partly. 0% keeps the game's."},
+    "Strong colors are only partly removed. 0% leaves the image unchanged."},
     &HdrSettings::autoWhiteBalancePercent,
     {kMinimumColorPercent, kMaximumColorPercent, "%.0f%%", 1.0, Publish::whileDragging}};
 
@@ -135,7 +135,7 @@ constexpr std::array kSaturationControls{
         &HdrSettings::filmSaturationPercent, kColorPercent},
     ImageControl{{"neon-colors", "Neon Colors",
         "Turns colors brighter than white toward yellow, cyan or magenta and dims them slightly, "
-        "so they keep their color longer. 0% removes it."},
+        "so they keep their color longer. 0% leaves them unchanged."},
         &HdrSettings::neonColorsPercent, kColorPercent}};
 
 constexpr ImageControl kDensity{{"density", "Density",
@@ -193,7 +193,7 @@ constexpr ImageControl kDistanceBlurControl{{"distance-blur", "Distance Blur Str
         Publish::whileDragging}};
 
 constexpr ImageControl kHalationAmountControl{{"halation-amount", "Halation Amount",
-    "How strong the glow is. 100% is the film's own."},
+    "Strength of the glow. 100% is the film's own."},
     &HdrSettings::halationAmountPercent,
     {0.0, kMaximumHalationAmountPercent, "%.0f%%", 1.0, Publish::whileDragging}};
 
@@ -202,14 +202,14 @@ constexpr auto kFilmGrainText = "Adds color film's grain to the scene. spektrafi
 constexpr auto kSdrFilmGrainText = "Adds color film's grain to the scene. spektrafilm uses its own film; the other "
     "tone mappers use Kodak Portra 400. No grain while Upscaling Custom both upscales and generates frames.";
 constexpr std::array kFilmGrainControls{
-    ImageControl{{"film-grain-amount", "Grain Amount", "How strong the grain is. 100% is the film's own."},
+    ImageControl{{"film-grain-amount", "Grain Amount", "Strength of the grain. 100% is the film's own."},
         &HdrSettings::filmGrainAmountPercent,
         {0.0, kMaximumFilmGrainAmountPercent, "%.0f%%", 1.0, Publish::whileDragging}},
     ImageControl{{"film-grain-size", "Grain Size", "How coarse the grain is. 100% is the film's own."},
         &HdrSettings::filmGrainSizePercent,
         {kMinimumFilmGrainSizePercent, kMaximumFilmGrainSizePercent, "%.0f%%"}},
     ImageControl{{"film-grain-color", "Grain Color",
-        "How colorful the grain is. 100% is the film's own; at 0% the grain is gray."},
+        "Color intensity of the grain. 100% is the film's own, and 0% makes it gray."},
         &HdrSettings::filmGrainColorPercent, {0.0, kMaximumFilmGrainColorPercent, "%.0f%%"}}};
 
 constexpr SliderRange kGradePercent{kMinimumVanillaColorGradingPercent,
@@ -666,7 +666,7 @@ void AddHalation(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> bool& { return settings.halation; });
     AddImageControl(page, kHalationAmountControl).isEnabled = HalationEnabled;
     page.Toggle({"remove-anti-halation-layer", "Remove Anti-Halation Layer",
-        "Film has a layer that holds this glow back. Without it, bright lights glow strongly in orange."},
+        "Removes the film layer that holds the red glow back, so bright lights glow strongly in orange."},
         [](HdrSettings& settings) -> bool& { return settings.antiHalationLayerRemoved; })
         .isEnabled = HalationEnabled;
 }

@@ -90,11 +90,11 @@ void BuildLightingPage(SettingsPageBuilder& page)
     AddLightingControl(page, kNeonRoundness);
     (void)page.Toggle({"neon-hide-overlaps", "Hide Neon Overlaps",
         "Lights each spot of a neon sign only once. The game adds up its front and its inner sides, which show as "
-        "bright slivers. Works with Neon Roundness."},
+        "bright slivers. Acts only while Neon Roundness is above 0%."},
         [](HdrSettings& settings) -> bool& { return settings.lighting.neonHidesOverlaps; });
     (void)page.Toggle({"neon-smooth-bends", "Smooth Neon Bends",
         "Lets the bright middle of neon tubes run through their bends in a curve. The game builds them from straight "
-        "pieces. Works with Neon Roundness."},
+        "pieces. Acts only while Neon Roundness is above 0%."},
         [](HdrSettings& settings) -> bool& { return settings.lighting.neonSmoothsBends; });
     AddLightingControl(page, kNeonSurfaceLight);
     page.Group("character-light", "Character Light", "user");

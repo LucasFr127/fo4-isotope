@@ -28,27 +28,29 @@ constexpr SliderRange kAdjustment{
 
 constexpr std::array kSkyControls{
     SkyControl{{"sky-brightness", "Sky Brightness",
-        "Brightness of the sky and its clouds. +1 EV doubles it. Sun, moon and stars stay. With a darker sky the "
-        "game's exposure brightens the ground a little."},
+        "Brightness of the sky and its clouds. +1 EV doubles it. Sun, moon and stars stay the same. With a darker "
+        "sky the game's exposure brightens the ground a little."},
         &SkySettings::brightnessEv, kBrightness},
     SkyControl{{"sky-saturation", "Sky Saturation", "Color intensity of the sky and its clouds."},
         &SkySettings::saturationPercent,
         {kMinimumSaturationPercent, kMaximumSaturationPercent, "%.0f%%", 1.0, Publish::whileDragging}},
     SkyControl{{"sky-temperature", "Sky Temperature",
-        "Cools or warms the sky and its clouds. Positive values are warmer."}, &SkySettings::temperature, kAdjustment},
+        "Warms or cools the sky and its clouds. Positive values are warmer. 0 leaves them unchanged."},
+        &SkySettings::temperature, kAdjustment},
     SkyControl{{"sky-tint", "Sky Tint",
-        "Turns the sky and its clouds green or magenta. Positive values are more magenta."},
+        "Turns the sky and its clouds magenta or green. Positive values are more magenta. 0 leaves them unchanged."},
         &SkySettings::tint, kAdjustment}};
 
 constexpr std::array kWaterControls{
     SkyControl{{"water-brightness", "Water Brightness",
-        "Brightness of the water's own color, which deep water shows most. +1 EV doubles it. What it mirrors stays."},
+        "Brightness of the water's own color, which deep water shows most. +1 EV doubles it. What it mirrors stays "
+        "the same."},
         &SkySettings::waterBrightnessEv, kBrightness},
     SkyControl{{"water-temperature", "Water Temperature",
-        "Cools or warms the water's own color. Positive values are warmer."},
+        "Warms or cools the water's own color. Positive values are warmer. 0 leaves it unchanged."},
         &SkySettings::waterTemperature, kAdjustment},
     SkyControl{{"water-tint", "Water Tint",
-        "Turns the water's own color green or magenta. Positive values are more magenta."},
+        "Turns the water's own color magenta or green. Positive values are more magenta. 0 leaves it unchanged."},
         &SkySettings::waterTint, kAdjustment}};
 
 [[nodiscard]] StatusList Messages() noexcept
@@ -57,7 +59,7 @@ constexpr std::array kWaterControls{
     auto messages = ColorSettingsMessages();
     messages[1] = view.skyStatus;
     if (view.gameScene && view.gameScene->interior)
-        messages[2] = {"You are in an interior. Where no sky shows, these settings do nothing.", StatusSeverity::info};
+        messages[2] = {"In interiors where no sky shows, these settings have no effect.", StatusSeverity::info};
     return messages;
 }
 

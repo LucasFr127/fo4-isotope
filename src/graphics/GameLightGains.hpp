@@ -10,21 +10,24 @@
 namespace fo4hdr {
 
 inline constexpr StatusMessage kLightEffectsMissingStatus{
-    "Isotope could not hook the game's effects, so Light Effects Brightness does nothing. The log says why.",
+    "Isotope could not reach the game's light effects, so Light Effects Brightness has no effect. FO4Isotope.log says "
+    "why.",
     StatusSeverity::warning};
 
 inline constexpr StatusMessage kCharacterLightMissingStatus{
-    "Isotope could not reach the game's light on people, so Rim Light and Fill Light do nothing. The log says why.",
+    "Isotope could not reach the game's light on people, so Rim Light and Fill Light have no effect. FO4Isotope.log "
+    "says why.",
     StatusSeverity::warning};
 inline constexpr StatusMessage kCharacterLightOffStatus{
-    "The game's light on people is switched off, so the Character Light settings do nothing. Type cl on in the "
+    "The game's light on people is switched off, so the Character Light settings have no effect. Type cl on in the "
     "console, or turn on Enable Character Lighting in Community Shaders' Subsurface Scattering.",
     StatusSeverity::warning};
 
 inline constexpr StatusMessage kMistMissingStatus{
-    "Isotope could not hook the game's effects, so Mist does nothing. The log says why.", StatusSeverity::warning};
+    "Isotope could not reach the game's mist, so Mist has no effect. FO4Isotope.log says why.",
+    StatusSeverity::warning};
 inline constexpr StatusMessage kGodRaysMissingStatus{
-    "Isotope could not hook the game's god rays, so God Rays does nothing. The log says why.",
+    "Isotope could not reach the game's god rays, so God Rays has no effect. FO4Isotope.log says why.",
     StatusSeverity::warning};
 
 // What the game last took over for a light, or zeros before the first.
