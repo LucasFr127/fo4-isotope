@@ -633,30 +633,22 @@ void ApplyHostAvailability(fo4hdr::PluginConfigurationResult& configuration,
     std::string text;
     for (std::size_t index = 0; index < mismatch.observedSize; ++index)
         text += std::format("{}{:02X}", index ? " " : "", mismatch.observed[index]);
-    return text.empty() ? "unreadable" : text;
+    return text;
 }
 
-// Names the first rejected native site, where one was recorded.
+// Names the first rejected native site, where one was recorded, and whose code is there instead.
 void WarnMissingBoundary(
     std::string_view boundary, const fo4hdr::game::direct_call_patch::SiteMismatch& mismatch)
 {
-    const auto rva = mismatch.address -
-        reinterpret_cast<std::uintptr_t>(::GetModuleHandleW(nullptr));
-    if (!mismatch.recorded)
-    {
-        REX::WARN("{} boundary installed=false", boundary);
-    }
-    else if (mismatch.id != 0)
-    {
-        REX::WARN("{} boundary installed=false site_rva=0x{:X} address_library_id={} "
-                  "mapped_rva=0x{:X}",
-            boundary, rva, mismatch.id, mismatch.mappedRva);
-    }
-    else
-    {
-        REX::WARN("{} boundary installed=false site_rva=0x{:X} observed_bytes={}",
-            boundary, rva, FormatBytes(mismatch));
-    }
+    std::string cause;
+    if (mismatch.id != 0) cause = std::format(" address_library_id={}", mismatch.id);
+    else if (mismatch.recorded)
+        cause = std::format(" site_rva=0x{:X}",
+            mismatch.address - reinterpret_cast<std::uintptr_t>(::GetModuleHandleW(nullptr)));
+    if (mismatch.function != 0)
+        cause += " held_by=" + fo4hdr::ModuleOffsetName(reinterpret_cast<const void*>(mismatch.function));
+    else if (mismatch.observedSize != 0) cause += std::format(" observed_bytes=\"{}\"", FormatBytes(mismatch));
+    REX::WARN("{} boundary installed=false{}", boundary, cause);
 }
 
 // Lists the installed boundaries on one line. One that the session needs and did not get has a

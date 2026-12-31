@@ -17,8 +17,8 @@ using CallBytes = std::array<std::uint8_t, 5>;
 struct SiteMismatch
 {
     std::uintptr_t address{};
-    std::uint64_t id{};  // Nonzero when the Address Library mapping failed.
-    std::uintptr_t mappedRva{};  // The ID's mapped RVA, or zero when absent.
+    std::uint64_t id{};  // Nonzero when the Address Library lacks it.
+    std::uintptr_t function{};  // Where the place leads instead, or zero: to another mod's hook, as a rule.
     std::array<std::uint8_t, 16> observed{};
     std::size_t observedSize{};
     bool recorded{};
@@ -33,13 +33,46 @@ inline SiteMismatch& CurrentSiteMismatch() noexcept
 inline SiteMismatch TakeSiteMismatch() noexcept { return std::exchange(CurrentSiteMismatch(), {}); }
 
 inline void RecordSiteMismatch(std::uintptr_t address, std::span<const std::uint8_t> observed,
-    std::uint64_t id = 0, std::uintptr_t mappedRva = 0) noexcept
+    std::uint64_t id = 0) noexcept
 {
     auto& mismatch = CurrentSiteMismatch();
-    if (mismatch.recorded) return;
-    mismatch = {.address = address, .id = id, .mappedRva = mappedRva, .recorded = true};
+    if (mismatch.recorded || address == 0) return;
+    mismatch = {.address = address, .id = id, .recorded = true};
     mismatch.observedSize = (std::min)(observed.size(), mismatch.observed.size());
     std::copy_n(observed.begin(), mismatch.observedSize, mismatch.observed.begin());
+}
+
+inline void RecordForeignFunction(std::uintptr_t address, std::span<const std::uint8_t> observed,
+    std::uintptr_t function) noexcept
+{
+    if (CurrentSiteMismatch().recorded) return;
+    RecordSiteMismatch(address, observed);
+    CurrentSiteMismatch().function = function;
+}
+
+// Where a patched place leads, or zero. Its call or jump reaches the hook directly or through a
+// relay near the game, which F4SE, Detours and MinHook all write as FF 25 with the place of the
+// hook's address.
+template <class Reader>
+std::uintptr_t FollowPatch(std::uintptr_t address, Reader read) noexcept
+{
+    std::array<std::uint8_t, 6> code{};
+    std::uintptr_t hook{};
+    const auto load = [&read](std::uintptr_t source, void* destination, std::size_t size) noexcept {
+        return read(reinterpret_cast<const void*>(source), destination, size);
+    };
+    const auto relative = [&](std::size_t opcode) noexcept {
+        std::int32_t displacement{};
+        std::memcpy(&displacement, code.data() + opcode, sizeof(displacement));
+        return address + opcode + sizeof(displacement) + static_cast<std::intptr_t>(displacement);
+    };
+    if (!load(address, code.data(), code.size())) return 0;
+    if (code[0] == 0xE8 || code[0] == 0xE9) {
+        address = hook = relative(1);
+        if (!load(address, code.data(), code.size())) return hook;
+    }
+    if (code[0] == 0xFF && code[1] == 0x25) (void)load(relative(2), &hook, sizeof(hook));
+    return hook;
 }
 
 template <class Reader>
@@ -50,8 +83,8 @@ bool MatchesNativeCode(std::uintptr_t address, std::span<const std::uint8_t> exp
     if (expected.size() > actual.size()) return false;
     const bool readable = read(reinterpret_cast<const void*>(address), actual.data(), expected.size());
     if (readable && std::equal(expected.begin(), expected.end(), actual.begin())) return true;
-    RecordSiteMismatch(address, readable ? std::span{actual.data(), expected.size()} :
-        std::span<const std::uint8_t>{});
+    RecordForeignFunction(address, readable ? std::span{actual.data(), expected.size()} :
+        std::span<const std::uint8_t>{}, FollowPatch(address, read));
     return false;
 }
 
@@ -117,7 +150,7 @@ bool ReadCallTo(std::uintptr_t site, std::uintptr_t target, CallBytes& bytes,
         return false;
     }
     if (target != 0 && CallTarget(site, bytes) == target) return true;
-    RecordSiteMismatch(site, bytes);
+    RecordForeignFunction(site, bytes, FollowPatch(site, read));
     return false;
 }
 

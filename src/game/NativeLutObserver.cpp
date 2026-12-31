@@ -17,7 +17,6 @@
 #include <atomic>
 #include <cmath>
 #include <cstring>
-#include <initializer_list>
 #include <span>
 #include "../../runtime/1.10.163/RuntimeIdentity.generated.hpp"
 #include "../../runtime/1.10.984/RuntimeIdentity.generated.hpp"
@@ -48,10 +47,13 @@ constexpr auto kTemporalScopes = ScopeBit(NativeImageSpacePass::temporalAa) |
 constexpr auto kDepthOfFieldScopes =
     ScopeBit(NativeImageSpacePass::bokehDofBlend) | ScopeBit(NativeImageSpacePass::distantBlur);
 constexpr auto kFxaaScopes = ScopeBit(NativeImageSpacePass::fxaa);
+constexpr std::array kScopeGroups{kToneScopes, kTemporalScopes, kDepthOfFieldScopes, kFxaaScopes};
+// What refused each group. They install together, before the startup log asks for one after another.
+std::array<fo4hdr::game::direct_call_patch::SiteMismatch, kScopeGroups.size()> g_refusals{};
 
 constexpr std::uint32_t ScopeGroup(NativeImageSpacePass pass) noexcept
 {
-    for (const auto group : {kToneScopes, kTemporalScopes, kDepthOfFieldScopes, kFxaaScopes})
+    for (const auto group : kScopeGroups)
         if ((group & ScopeBit(pass)) != 0) return group;
     return 0;
 }
@@ -329,7 +331,9 @@ bool QualifyPassSlot(const SlotContext& context, PassSlot& entry, void* expected
     if (!ValidLocator(context.module, table, context.identity)) return false;
     entry.slot = reinterpret_cast<void**>(table + sizeof(void*));
     void* original{};
-    return vtable_slot::ReadSlot(entry.slot, original) && original == expected;
+    if (vtable_slot::ReadSlot(entry.slot, original) && original == expected) return true;
+    vtable_slot::RecordHeld(entry.slot, original);
+    return false;
 }
 
 void RestorePassSlots(std::span<PassSlot> slots, void* expected)
@@ -385,10 +389,16 @@ std::uint32_t InstallPassScopes(const SlotContext& context, std::uintptr_t targe
         ScopeSlot<bokehDofBlend>(RE::VTABLE::BSImagespaceShaderBokehDepthOfFieldPass4[2].id()),
         ScopeSlot<distantBlur>(RE::VTABLE::BSImagespaceShaderDistantBlur[2].id())};
     std::uint32_t ready{};
-    if (InstallPassGroup(context, tone, target)) ready |= kToneScopes;
-    if (InstallPassGroup(context, temporal, target)) ready |= kTemporalScopes;
-    if (InstallPassGroup(context, depthOfField, target)) ready |= kDepthOfFieldScopes;
-    if (InstallFxaaScope(context, target)) ready |= kFxaaScopes;
+    std::size_t group{};
+    const auto note = [&](bool installed) {
+        if (installed) ready |= kScopeGroups[group];
+        g_refusals[group++] = fo4hdr::game::direct_call_patch::TakeSiteMismatch();
+    };
+    // In the order of kScopeGroups.
+    note(InstallPassGroup(context, tone, target));
+    note(InstallPassGroup(context, temporal, target));
+    note(InstallPassGroup(context, depthOfField, target));
+    note(InstallFxaaScope(context, target));
     return ready;
 }
 bool InstallQualifiedTarget(std::uintptr_t table, std::uintptr_t manager, std::uintptr_t target)
@@ -400,6 +410,7 @@ bool InstallQualifiedTarget(std::uintptr_t table, std::uintptr_t manager, std::u
     if (!vtable_slot::ReadSlot(slot, original)) return false;
     if (original != reinterpret_cast<void*>(target) || original == reinterpret_cast<void*>(&RenderHook)) {
         SetNativeLutObserverStatus(Status::conflictingHook);
+        vtable_slot::RecordHeld(slot, original);
         return false;
     }
     g_manager = reinterpret_cast<RE::ImageSpaceManager**>(manager);
@@ -431,7 +442,11 @@ bool ResolveAndInstall(const REX::FModule& module, const LutIdentity& identity)
 namespace fo4hdr::game {
 bool NativeImageSpacePassInstalled(NativeImageSpacePass pass) noexcept
 {
-    return (g_readyScopes.load(std::memory_order_acquire) & ScopeBit(pass)) != 0;
+    if ((g_readyScopes.load(std::memory_order_acquire) & ScopeBit(pass)) != 0) return true;
+    for (std::size_t group = 0; group < kScopeGroups.size(); ++group)
+        if ((kScopeGroups[group] & ScopeBit(pass)) != 0)
+            direct_call_patch::CurrentSiteMismatch() = g_refusals[group];
+    return false;
 }
 
 bool InitializeNativeLutObserver(bool requested) noexcept

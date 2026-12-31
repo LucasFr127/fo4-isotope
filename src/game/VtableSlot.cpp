@@ -64,16 +64,14 @@ template <class Place>
     return Qualified(reinterpret_cast<void**>(slot), InSection(module, ".rdata", slot, sizeof(void*)));
 }
 
-// The slot with its function, or nothing where another one is in it. The address found there, which the startup log
-// then gets, tells whose hook it is.
+// The slot with its function, or nothing where another one is in it, which the startup log then gets.
 template <class Expected>
 [[nodiscard]] FoundSlot SlotWith(void** slot, Expected expected)
 {
     if (!slot) return {};
     void* found{};
     if (ReadSlot(slot, found) && expected(found)) return {slot, found};
-    direct_call_patch::RecordSiteMismatch(reinterpret_cast<std::uintptr_t>(slot),
-        {reinterpret_cast<const std::uint8_t*>(&found), sizeof(found)});
+    RecordHeld(slot, found);
     return {};
 }
 
@@ -109,6 +107,12 @@ bool ReadSlot(void** slot, void*& original)
     if (!Region(slot, sizeof(void*), info)) return false;
     if (reinterpret_cast<std::uintptr_t>(slot) % alignof(void*) != 0) return false;
     return Read(slot, &original, sizeof(original));
+}
+
+void RecordHeld(void** slot, void* found) noexcept
+{
+    direct_call_patch::RecordForeignFunction(
+        reinterpret_cast<std::uintptr_t>(slot), {}, reinterpret_cast<std::uintptr_t>(found));
 }
 
 void RestoreSlot(void** slot, void* original, void* hook)

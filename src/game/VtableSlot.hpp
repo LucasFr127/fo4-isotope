@@ -17,6 +17,8 @@ enum class Swap { installed, conflicting, failed };
 // Whether the address is game code, which must not be writable.
 [[nodiscard]] bool IsGameCode(const REX::FModule& module, std::uintptr_t address);
 [[nodiscard]] bool ReadSlot(void** slot, void*& original);
+// Gives the startup log what a slot holds in place of the expected function.
+void RecordHeld(void** slot, void* found) noexcept;
 // Swaps the slot only while it still holds the original; the hook must stay callable for the process's
 // lifetime, since a failed rollback may leave it reachable.
 [[nodiscard]] Swap SwapSlot(void** slot, void* original, void* hook);

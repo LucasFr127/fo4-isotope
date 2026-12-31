@@ -176,7 +176,8 @@ void TestNativeRendererCodeFingerprint()
         memory[size - 1] ^= 1;
     }
     FO4HDR_CHECK(!game::direct_call_patch::MatchesNativeCode(address, expected, read));
-    FO4HDR_CHECK(reads == 4);
+    // One read each, and one more of each rejected place for a patch there.
+    FO4HDR_CHECK(reads == 6);
     const auto unavailable = [](const void*, void*, std::size_t) noexcept { return false; };
     const std::array<std::uint8_t, 39> unreadable{};
     FO4HDR_CHECK(!game::direct_call_patch::MatchesNativeCode(address, unreadable, unavailable));

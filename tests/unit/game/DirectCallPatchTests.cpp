@@ -159,13 +159,15 @@ void RunCallForwardingTests()
 void RunSiteMismatchTests()
 {
     (void)hook::TakeSiteMismatch();
-    const std::array<std::uint8_t, 4> memory{0x48, 0x89, 0x5C, 0x24};
+    // Longer than what is compared, because a rejected place is read once more for a patch.
+    const std::array<std::uint8_t, 8> memory{0x48, 0x89, 0x5C, 0x24};
+    const auto native = std::span{memory}.first<4>();
     const auto address = reinterpret_cast<std::uintptr_t>(memory.data());
     const auto read = [](const void* source, void* destination, std::size_t size) noexcept {
         std::memcpy(destination, source, size);
         return true;
     };
-    FO4HDR_CHECK(hook::MatchesNativeCode(address, memory, read));
+    FO4HDR_CHECK(hook::MatchesNativeCode(address, native, read));
     FO4HDR_CHECK(!hook::TakeSiteMismatch().recorded);
     // The first rejection is retained with its observed bytes; later ones are ignored.
     const std::array<std::uint8_t, 4> expected{0x40, 0x53, 0x48, 0x83};
@@ -173,8 +175,12 @@ void RunSiteMismatchTests()
     FO4HDR_CHECK(!hook::MatchesNativeCode(address + 1, expected, read));
     auto mismatch = hook::TakeSiteMismatch();
     FO4HDR_CHECK(mismatch.recorded && mismatch.address == address && mismatch.id == 0);
-    FO4HDR_CHECK(mismatch.observedSize == memory.size() &&
-        std::equal(memory.begin(), memory.end(), mismatch.observed.begin()));
+    FO4HDR_CHECK(mismatch.function == 0);
+    FO4HDR_CHECK(mismatch.observedSize == native.size() &&
+        std::equal(native.begin(), native.end(), mismatch.observed.begin()));
+    FO4HDR_CHECK(!hook::TakeSiteMismatch().recorded);
+    // Without a place there is nothing to tell.
+    hook::RecordSiteMismatch(0, {});
     FO4HDR_CHECK(!hook::TakeSiteMismatch().recorded);
 
     // IDs resolve to whatever RVA the running build maps; only absence rejects.
@@ -187,8 +193,7 @@ void RunSiteMismatchTests()
     FO4HDR_CHECK(!hook::TakeSiteMismatch().recorded);
     FO4HDR_CHECK(hook::ResolveMapping(mappings, 0x1000, 11) == 0);
     mismatch = hook::TakeSiteMismatch();
-    FO4HDR_CHECK(mismatch.address == 0x1000 && mismatch.id == 11 && mismatch.mappedRva == 0 &&
-        mismatch.observedSize == 0);
+    FO4HDR_CHECK(mismatch.address == 0x1000 && mismatch.id == 11 && mismatch.observedSize == 0);
     FO4HDR_CHECK(hook::ResolveMapping(mappings, 0x1000, 13) == 0);
     FO4HDR_CHECK(hook::TakeSiteMismatch().id == 13);
 }
@@ -199,23 +204,50 @@ void RunCallQualificationTests()
         std::memcpy(destination, source, size);
         return true;
     };
-    std::array<std::uint8_t, 5> code{};
-    const auto site = reinterpret_cast<std::uintptr_t>(code.data());
-    const auto target = site + 5 + 0x1234;
-    FO4HDR_CHECK(hook::EncodeCall(site, target, code));
+    // The call, and at its target the room of a relay.
+    struct Code
+    {
+        hook::CallBytes call{};
+        std::array<std::uint8_t, 27> gap{};
+        std::array<std::uint8_t, 16> relay{};
+    } code;
+    const auto site = reinterpret_cast<std::uintptr_t>(code.call.data());
+    const auto target = reinterpret_cast<std::uintptr_t>(code.relay.data());
+    FO4HDR_CHECK(hook::EncodeCall(site, target, code.call));
     hook::CallBytes observed{};
     // The live call to the resolved target qualifies, whatever its displacement.
-    FO4HDR_CHECK(hook::ReadCallTo(site, target, observed, read) && observed == code);
+    FO4HDR_CHECK(hook::ReadCallTo(site, target, observed, read) && observed == code.call);
     FO4HDR_CHECK(!hook::TakeSiteMismatch().recorded);
     // A call elsewhere, a non-call, an unreadable site or no target rejects.
     FO4HDR_CHECK(!hook::ReadCallTo(site, target + 1, observed, read));
     auto mismatch = hook::TakeSiteMismatch();
-    FO4HDR_CHECK(mismatch.address == site && mismatch.observedSize == code.size() &&
-        std::equal(code.begin(), code.end(), mismatch.observed.begin()));
-    code[0] = 0xE9;
+    FO4HDR_CHECK(mismatch.address == site && mismatch.observedSize == code.call.size() &&
+        std::equal(code.call.begin(), code.call.end(), mismatch.observed.begin()));
+    FO4HDR_CHECK(mismatch.function == target);
+    // Behind another mod's relay the hook itself is named, not the relay. F4SE and MinHook put its
+    // address right behind the jump, Detours apart from it.
+    constexpr std::uintptr_t foreignHook = 0x7FF612345678;
+    for (const std::uint8_t apart : {std::uint8_t{0}, std::uint8_t{2}}) {
+        code.relay = {0xFF, 0x25, apart};
+        std::memcpy(code.relay.data() + 6 + apart, &foreignHook, sizeof(foreignHook));
+        FO4HDR_CHECK(!hook::ReadCallTo(site, target + 1, observed, read));
+        // A later refusal changes nothing of the first.
+        hook::RecordForeignFunction(site + 1, observed, foreignHook + 1);
+        mismatch = hook::TakeSiteMismatch();
+        FO4HDR_CHECK(mismatch.address == site && mismatch.function == foreignHook);
+    }
+    // So is one that a jump reaches, in the call's place or at the start of a function, and one
+    // whose address a six-byte jump there names itself.
+    code.call[0] = 0xE9;
     FO4HDR_CHECK(!hook::ReadCallTo(site, target, observed, read));
-    (void)hook::TakeSiteMismatch();
-    code[0] = 0xE8;
+    FO4HDR_CHECK(hook::TakeSiteMismatch().function == foreignHook);
+    const std::array<std::uint8_t, 5> entry{0x48, 0x89, 0x5C, 0x24, 0x08};
+    for (const auto patched : {site, target}) {
+        FO4HDR_CHECK(!hook::MatchesNativeCode(patched, entry, read));
+        mismatch = hook::TakeSiteMismatch();
+        FO4HDR_CHECK(mismatch.address == patched && mismatch.function == foreignHook);
+    }
+    code.call[0] = 0xE8;
     FO4HDR_CHECK(!hook::ReadCallTo(site, 0, observed, read));
     (void)hook::TakeSiteMismatch();
     const auto unreadable = [](const void*, void*, std::size_t) noexcept { return false; };
