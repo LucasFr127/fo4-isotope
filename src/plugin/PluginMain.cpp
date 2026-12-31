@@ -32,6 +32,7 @@
 
 #include <Windows.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstring>
@@ -163,8 +164,10 @@ void InitializeProjectLogging() noexcept
         logger->flush_on(level);
         spdlog::set_default_logger(std::move(logger));
         spdlog::set_pattern("[%T.%e] [%=5t] [%L] %v");
-        REX::INFO("FO4Isotope v{}.{}.{}", kPluginVersion.major(), kPluginVersion.minor(),
-            kPluginVersion.patch());
+        SYSTEMTIME now{};
+        ::GetLocalTime(&now);
+        REX::INFO("FO4Isotope v{}.{}.{} {:04}-{:02}-{:02}", kPluginVersion.major(), kPluginVersion.minor(),
+            kPluginVersion.patch(), now.wYear, now.wMonth, now.wDay);
         if (!fileError.empty())
         {
             REX::WARN("log file unavailable detail={}", fileError);
@@ -257,6 +260,11 @@ void WriteGraphicsDiagnostic(std::string_view message)
     REX::INFO("{}", message);
 }
 
+void WriteGraphicsWarning(std::string_view message)
+{
+    REX::WARN("{}", message);
+}
+
 // Logs one renderer warning per process; logging failures are contained.
 void WarnOnce(std::atomic<bool>& reported, const char* message) noexcept
 {
@@ -319,12 +327,14 @@ void ReportSkippedHdrCandidate(const fo4hdr::GraphicsObservationSnapshot& graphi
 }
 
 // HDR off, hosted presentation and the host's own HDR are the user's choice and
-// need no warning; every other SDR cause redirected from HDR or the INI.
+// need no warning, and startup has warned of an unreadable INI; every other SDR
+// cause redirected from HDR.
 [[nodiscard]] bool SdrModeRedirected(fo4hdr::SdrModeReason reason) noexcept
 {
     switch (reason)
     {
     case fo4hdr::SdrModeReason::none:
+    case fo4hdr::SdrModeReason::configurationDefaults:
     case fo4hdr::SdrModeReason::hdrOff:
     case fo4hdr::SdrModeReason::hostedPresentation:
     case fo4hdr::SdrModeReason::hostPresentsHdr:
@@ -334,26 +344,15 @@ void ReportSkippedHdrCandidate(const fo4hdr::GraphicsObservationSnapshot& graphi
     }
 }
 
-// The host's SDR is the user's choice in a session that follows it into HDR.
+// The host's SDR is the user's choice in a session that follows it into HDR, and a skipped or
+// rejected HDR candidate has a warning with the same reason.
 [[nodiscard]] bool SdrModeWarned(const fo4hdr::GraphicsObservationSnapshot& graphics) noexcept
 {
     const bool followsHost = graphics.sdrModeReason == fo4hdr::SdrModeReason::hostPresentsSdr &&
         graphics.hostedHdrAvailable;
-    return SdrModeRedirected(graphics.sdrModeReason) && !followsHost;
-}
-
-void ReportHostedHdr() noexcept
-{
-    static std::atomic<bool> reported{};
-    if (reported.exchange(true, std::memory_order_acq_rel)) return;
-    try
-    {
-        REX::INFO("renderer hosted_hdr=true presenter=community-shaders");
-    }
-    catch (...)
-    {
-        ::OutputDebugStringA("FO4Isotope: hosted HDR status logging failed.\n");
-    }
+    const bool candidateWarned = graphics.hdrCandidateDecision != fo4hdr::HdrCandidateDecision::attempt ||
+        graphics.hdrCandidateRejection != fo4hdr::HdrCandidateRejection::none;
+    return SdrModeRedirected(graphics.sdrModeReason) && !followsHost && !candidateWarned;
 }
 
 // F4SE Menu Framework is known before the game creates its device. Any other cause,
@@ -366,7 +365,7 @@ void ReportBypassedCreation(const fo4hdr::GameHdrSnapshot& snapshot,
     if (fo4hdr::SkippedByMenuFramework())
     {
         WarnOnce(reported, "renderer active=false reason=device-creation-bypassed "
-                           "by=F4SEMenuFramework.dll hint=see-ki-0016");
+                           "by=F4SEMenuFramework.dll hint=update-or-remove-that-mod");
         return;
     }
     const bool engineDeviceReady =
@@ -375,7 +374,7 @@ void ReportBypassedCreation(const fo4hdr::GameHdrSnapshot& snapshot,
             graphics.initialized, graphics.deviceCreateCount, engineDeviceReady))
     {
         WarnOnce(reported, "renderer active=false reason=device-creation-bypassed "
-                           "hint=disable-community-shaders-upscaling-and-frame-generation");
+                           "hint=turn-off-upscaling-and-frame-generation-of-other-mods");
     }
 }
 
@@ -390,10 +389,9 @@ void ReportRendererCompatibility(const fo4hdr::GameHdrSnapshot& snapshot) noexce
     const auto graphics = fo4hdr::ReadGraphicsObservation();
     ReportBypassedCreation(snapshot, graphics);
     ReportSkippedHdrCandidate(graphics);
-    if (graphics.hostedHdrActive) ReportHostedHdr();
     if (SdrModeWarned(graphics))
     {
-        WarnOnceFormatted(sdrModeReported, "renderer sdr_mode=true reason={} hint=see-output-tab",
+        WarnOnceFormatted(sdrModeReported, "renderer sdr_mode=true reason={} hint=see-output-page",
             fo4hdr::SdrModeReasonName(graphics.sdrModeReason));
     }
     // A created format other than R10 names a lower layer that replaced the chain.
@@ -401,7 +399,7 @@ void ReportRendererCompatibility(const fo4hdr::GameHdrSnapshot& snapshot) noexce
     {
         WarnOnceFormatted(rejectionReported,
             "renderer hdr_active=false reason=hdr-candidate-rejected stage={} "
-            "result={:#x} created_format={} hint=see-ki-0005",
+            "result={:#x} created_format={} hint=turn-off-other-hdr-mods-or-update-the-graphics-driver",
             fo4hdr::HdrCandidateRejectionName(graphics.hdrCandidateRejection),
             static_cast<std::uint32_t>(graphics.candidateCreateResult),
             graphics.candidateCreatedFormat);
@@ -409,14 +407,24 @@ void ReportRendererCompatibility(const fo4hdr::GameHdrSnapshot& snapshot) noexce
     if (graphics.presentHookConflict)
     {
         WarnOnce(hookConflictReported, "renderer present_hook_conflict=true "
-                                       "reason=foreign-hook-before-hdr-composition hint=see-ki-0002");
+                                       "reason=foreign-hook-before-hdr-composition "
+                                       "hint=update-community-shaders-and-dearmoddingui");
     }
 }
 
-void ReportLifecycleGraphics(const fo4hdr::GameHdrSnapshot& snapshot) noexcept
+// The settings menu says so while it is open, but a report comes with the log.
+void ReportFailedSave() noexcept
 {
-    fo4hdr::ReportGraphicsLifecycle(&WriteGraphicsDiagnostic);
+    static std::atomic<bool> reported{};
+    if (fo4hdr::ReadSettingsPersistenceSnapshot().state == fo4hdr::SettingsPersistenceState::failed)
+        WarnOnce(reported, "configuration saved=false hint=check-FO4Isotope.ini-permissions");
+}
+
+void ReportLifecycleGraphics(const fo4hdr::GameHdrSnapshot& snapshot, bool checkpoint) noexcept
+{
+    fo4hdr::ReportGraphicsLifecycle(checkpoint);
     ReportRendererCompatibility(snapshot);
+    ReportFailedSave();
 }
 
 }  // namespace
@@ -449,10 +457,6 @@ namespace
 
 [[nodiscard]] bool SelectRuntime(const F4SE::QueryInterface* a_f4se)
 {
-    const auto runtime = a_f4se->RuntimeVersion();
-    const auto f4se = a_f4se->F4SEVersion();
-    REX::INFO("runtime observed executable={} f4se={} editor={}",
-        runtime.string(), Version3(f4se), a_f4se->IsEditor());
     if (a_f4se->IsEditor())
     {
         REX::CRITICAL("plugin active=false reason=editor-runtime");
@@ -468,9 +472,10 @@ namespace
         return false;
     }
     const auto& profile = *fo4hdr::ActiveRuntimeProfile();
-    REX::INFO("runtime profile={} compiled_runtime_manifest_sha256={} commonlibf4_commit={}",
-        profile.key, profile.manifestSha256, profile.commonLibCommit);
-    REX::INFO("plugin active=true reason=runtime-admitted");
+    // Enough digits to compare with the manifest and the pin.
+    constexpr std::size_t kDigits = 12;
+    REX::INFO("runtime profile={} manifest_sha256={} commonlibf4_commit={}", profile.key,
+        profile.manifestSha256.substr(0, kDigits), profile.commonLibCommit.substr(0, kDigits));
     return true;
 }
 
@@ -487,8 +492,9 @@ void WriteNormalizedSettings(const std::filesystem::path& settingsPath,
         !fo4hdr::WriteSettingsFile(settingsPath, configuration.text))
         REX::WARN("configuration file={} written=false", file);
     const auto& counts = configuration.repairs.counts;
-    REX::INFO("configuration file={} renamed={} defaulted={} clamped={} dropped={} updated={}",
-        file, counts[0], counts[1], counts[2], counts[3], counts[4]);
+    if (std::ranges::any_of(counts, [](std::uint32_t count) { return count != 0; }))
+        REX::INFO("configuration file={} renamed={} defaulted={} clamped={} dropped={} updated={}",
+            file, counts[0], counts[1], counts[2], counts[3], counts[4]);
     for (const auto& repair : configuration.repairs.entries)
         REX::INFO("configuration repair={} key=[{}]{} text={}",
             fo4hdr::ToString(repair.kind), repair.section, repair.key, repair.text);
@@ -526,42 +532,6 @@ void ApplyWindowsHdr(fo4hdr::PluginConfigurationResult& configuration, bool dxgi
             (void)fo4hdr::InitializeSettingsPersistence(*settingsPath);
         }
     }
-    REX::INFO(
-        "diagnostics_configuration valid={} error={} "
-        "developer_mode={} trace_render_pipeline={} measure_performance={} reference={} "
-        "forced_failure={} enabled={} sdr_enabled={} hosted_presentation={} "
-        "production_requested={} algorithm={} agx_look={} opendrt_look={} sigmoid_look={} flim_look={} "
-        "basecurve_workflow={} basecurve_look={} dcf_look={} "
-        "display_peak_auto={} display_peak_nits={} "
-        "ui_paper_white_nits={} "
-        "exposure_ev={} exposure_multiplier={}",
-        diagnosticsConfiguration.valid,
-        fo4hdr::ToString(diagnosticsConfiguration.error),
-        diagnosticsConfiguration.value.developerMode,
-        diagnosticsConfiguration.value.traceRenderPipeline,
-        diagnosticsConfiguration.value.measurePerformance,
-        diagnosticsConfiguration.value.developerHdr10Reference,
-        diagnosticsConfiguration.value.forceHdrSwapChainFailure,
-        diagnosticsConfiguration.value.enabled,
-        diagnosticsConfiguration.value.sdrEnabled,
-        diagnosticsConfiguration.value.hostedPresentation,
-        diagnosticsConfiguration.value.productionRequested,
-        fo4hdr::ToString(diagnosticsConfiguration.value.productionAlgorithm),
-        fo4hdr::ToString(diagnosticsConfiguration.value.toneMapperParameters.agxLook),
-        fo4hdr::ToString(diagnosticsConfiguration.value.toneMapperParameters.openDrtLook),
-        fo4hdr::ToString(diagnosticsConfiguration.value.toneMapperParameters.sigmoidLook),
-        fo4hdr::ToString(diagnosticsConfiguration.value.toneMapperParameters.flimLook),
-        fo4hdr::kBasecurveWorkflowIds[static_cast<std::size_t>(
-            diagnosticsConfiguration.value.toneMapperParameters.baseCurve.workflow)],
-        fo4hdr::kBasecurveLookIds[static_cast<std::size_t>(
-            diagnosticsConfiguration.value.toneMapperParameters.baseCurve.look)],
-        fo4hdr::kDcfLookIds[static_cast<std::size_t>(
-            diagnosticsConfiguration.value.toneMapperParameters.dcf.look)],
-        diagnosticsConfiguration.value.displayPeakAuto,
-        diagnosticsConfiguration.value.displayPeakNits,
-        diagnosticsConfiguration.value.uiPaperWhiteNits,
-        diagnosticsConfiguration.value.exposureEv,
-        diagnosticsConfiguration.value.sceneExposureMultiplier);
     return diagnosticsConfiguration;
 }
 
@@ -575,6 +545,32 @@ void UseFallbackConfiguration(fo4hdr::PluginConfigurationResult& configuration)
     REX::WARN("configuration valid=false error={} fallback=sdr-defaults "
               "hint=check-FO4Isotope.ini-permissions-or-delete-it",
         fo4hdr::ToString(configuration.error));
+}
+
+[[nodiscard]] std::string OnOneLine(std::string_view text)
+{
+    std::string line;
+    for (const char character : text)
+    {
+        const bool breaks = character == '\r' || character == '\n';
+        if (!breaks) line += character;
+        else if (!line.empty() && line.back() != ' ') line += ' ';
+    }
+    return line;
+}
+
+// What decides the path of this session, then every setting that is off its default, which
+// the INI's canonical text lists: a picture that looks wrong mostly comes from one of these.
+void ReportConfiguration(const fo4hdr::PluginConfigurationResult& configuration)
+{
+    const auto& value = configuration.value;
+    REX::INFO("configuration hdr_enabled={} sdr_enabled={} hosted_presentation={} high_precision={} "
+              "algorithm={} sdr_algorithm={} display_peak={}",
+        value.enabled, value.sdrEnabled, value.hostedPresentation, value.highPrecision,
+        fo4hdr::ToString(value.productionAlgorithm), fo4hdr::ToString(value.sdrSettings.productionAlgorithm),
+        value.displayPeakAuto ? "auto" : std::format("{}", value.displayPeakNits));
+    const auto changed = OnOneLine(configuration.text);
+    if (!changed.empty()) REX::INFO("configuration changed_settings={}", changed);
 }
 
 [[nodiscard]] constexpr std::string_view ToString(fo4hdr::PluginExportScan scan) noexcept
@@ -605,22 +601,6 @@ void ApplyHostAvailability(fo4hdr::PluginConfigurationResult& configuration,
                   "hint=install-community-shaders-or-turn-off-hosted-presentation", ToString(scan));
     else
         REX::INFO("hosted_presentation requested=true host_plugin={} active=true", ToString(scan));
-}
-
-void ReportGameObserverStatus(bool observerActive) noexcept
-{
-    try
-    {
-        REX::INFO("observer active={} reason={}",
-            observerActive,
-            observerActive ? "messaging-listener-registered"
-                           : "messaging-unavailable");
-    }
-    catch (...)
-    {
-        ::OutputDebugStringA(
-            "FO4Isotope: observer status logging failed.\n");
-    }
 }
 
 [[nodiscard]] bool ProductionRequested(const fo4hdr::PluginConfigurationResult& configuration) noexcept
@@ -656,135 +636,115 @@ void ReportGameObserverStatus(bool observerActive) noexcept
     return text.empty() ? "unreadable" : text;
 }
 
-// Names the first rejected native site of a boundary that did not install.
-bool ReportBoundary(std::string_view boundary, bool installed) noexcept
+// Names the first rejected native site, where one was recorded.
+void WarnMissingBoundary(
+    std::string_view boundary, const fo4hdr::game::direct_call_patch::SiteMismatch& mismatch)
 {
-    const auto mismatch = fo4hdr::game::direct_call_patch::TakeSiteMismatch();
-    try
+    const auto rva = mismatch.address -
+        reinterpret_cast<std::uintptr_t>(::GetModuleHandleW(nullptr));
+    if (!mismatch.recorded)
     {
-        const auto rva = mismatch.address -
-            reinterpret_cast<std::uintptr_t>(::GetModuleHandleW(nullptr));
-        if (installed || !mismatch.recorded)
-        {
-            REX::INFO("{} boundary installed={}", boundary, installed);
-        }
-        else if (mismatch.id != 0)
-        {
-            REX::WARN("{} boundary installed=false site_rva=0x{:X} address_library_id={} "
-                      "mapped_rva=0x{:X}",
-                boundary, rva, mismatch.id, mismatch.mappedRva);
-        }
-        else
-        {
-            REX::WARN("{} boundary installed=false site_rva=0x{:X} observed_bytes={}",
-                boundary, rva, FormatBytes(mismatch));
-        }
+        REX::WARN("{} boundary installed=false", boundary);
     }
-    catch (...)
+    else if (mismatch.id != 0)
     {
-        ::OutputDebugStringA("FO4Isotope: boundary status logging failed.\n");
+        REX::WARN("{} boundary installed=false site_rva=0x{:X} address_library_id={} "
+                  "mapped_rva=0x{:X}",
+            boundary, rva, mismatch.id, mismatch.mappedRva);
     }
-    return installed;
+    else
+    {
+        REX::WARN("{} boundary installed=false site_rva=0x{:X} observed_bytes={}",
+            boundary, rva, FormatBytes(mismatch));
+    }
 }
 
-// Only the motion blur of 1.10.163 changes nothing in the picture, so the newer versions log no boundary for theirs.
-void InitializeIdlePasses(const fo4hdr::PluginConfigurationResult& configuration) noexcept
+// Lists the installed boundaries on one line. One that the session needs and did not get has a
+// warning of its own; one that it does not need is left out.
+class BoundaryReport
 {
-    const bool requested = LutObservationRequested(configuration);
-    (void)ReportBoundary("idle distance blur", fo4hdr::game::InitializeIdleDistanceBlur(requested));
+public:
+    bool Add(std::string_view boundary, bool requested, bool installed) noexcept
+    {
+        const auto mismatch = fo4hdr::game::direct_call_patch::TakeSiteMismatch();
+        try
+        {
+            if (installed) installed_.append(installed_.empty() ? "" : ", ").append(boundary);
+            else if (requested) WarnMissingBoundary(boundary, mismatch);
+        }
+        catch (...)
+        {
+            ::OutputDebugStringA("FO4Isotope: boundary status logging failed.\n");
+        }
+        return installed;
+    }
+
+    void Write() const { REX::INFO("native boundaries installed: {}", installed_); }
+
+private:
+    std::string installed_;
+};
+
+// Only the motion blur of 1.10.163 changes nothing in the picture, so the newer versions log no boundary for theirs.
+void InitializeIdlePasses(BoundaryReport& report, bool requested) noexcept
+{
+    (void)report.Add("idle distance blur", requested, fo4hdr::game::InitializeIdleDistanceBlur(requested));
     if (fo4hdr::IsOriginalRuntime())
-        (void)ReportBoundary("idle motion blur", fo4hdr::game::InitializeIdleMotionBlur(requested));
+        (void)report.Add("idle motion blur", requested, fo4hdr::game::InitializeIdleMotionBlur(requested));
 }
 
 void InitializeObserverBoundaries(bool observerActive,
     bool graphicsActive, const fo4hdr::PluginConfigurationResult& diagnosticsConfiguration,
     const F4seServices& services)
 {
-    if (!observerActive || !graphicsActive)
-    {
-        try
-        {
-            REX::INFO("native boundaries installed=false observer_active={} graphics_active={}",
-                observerActive, graphicsActive);
-        }
-        catch (...)
-        {
-            ::OutputDebugStringA("FO4Isotope: boundary status logging failed.\n");
-        }
-        return;
-    }
+    // Each of these has said why it is not.
+    if (!observerActive || !graphicsActive) return;
 
     (void)fo4hdr::game::direct_call_patch::TakeSiteMismatch();
+    BoundaryReport report;
+    const bool lutRequested = LutObservationRequested(diagnosticsConfiguration);
     const bool sharedUiRequested = ProductionRequested(diagnosticsConfiguration);
-    const bool nativeLut = ReportBoundary("native LUT observation",
-        fo4hdr::game::InitializeNativeLutObserver(LutObservationRequested(diagnosticsConfiguration)));
+    const bool nativeLut = report.Add("native LUT observation", lutRequested,
+        fo4hdr::game::InitializeNativeLutObserver(lutRequested));
     using fo4hdr::NativeImageSpacePass;
     using fo4hdr::game::NativeImageSpacePassInstalled;
-    (void)ReportBoundary("native image-space pass", NativeImageSpacePassInstalled(NativeImageSpacePass::lut));
-    (void)ReportBoundary("native temporal pass", NativeImageSpacePassInstalled(NativeImageSpacePass::temporalAa));
-    (void)ReportBoundary("native depth-of-field pass",
+    (void)report.Add("native image-space pass", nativeLut, NativeImageSpacePassInstalled(NativeImageSpacePass::lut));
+    (void)report.Add("native temporal pass", nativeLut,
+        NativeImageSpacePassInstalled(NativeImageSpacePass::temporalAa));
+    (void)report.Add("native depth-of-field pass", nativeLut,
         NativeImageSpacePassInstalled(NativeImageSpacePass::distantBlur));
-    (void)ReportBoundary("native FXAA pass", NativeImageSpacePassInstalled(NativeImageSpacePass::fxaa));
-    (void)ReportBoundary("light effects",
-        fo4hdr::game::InitializeLightEffects(LutObservationRequested(diagnosticsConfiguration)));
-    (void)ReportBoundary("effect distance",
-        fo4hdr::game::InitializeEffectDistance(LutObservationRequested(diagnosticsConfiguration)));
-    const bool skyColors = ReportBoundary("sky colors",
-        fo4hdr::game::InitializeSkyColors(LutObservationRequested(diagnosticsConfiguration)));
+    (void)report.Add("native FXAA pass", nativeLut, NativeImageSpacePassInstalled(NativeImageSpacePass::fxaa));
+    (void)report.Add("light effects", lutRequested, fo4hdr::game::InitializeLightEffects(lutRequested));
+    (void)report.Add("effect distance", lutRequested, fo4hdr::game::InitializeEffectDistance(lutRequested));
+    const bool skyColors = report.Add("sky colors", lutRequested, fo4hdr::game::InitializeSkyColors(lutRequested));
     // The sky's update scales it.
-    (void)ReportBoundary("sun glow", fo4hdr::game::InitializeSunGlow(skyColors));
-    (void)ReportBoundary("god rays",
-        fo4hdr::game::InitializeGodRays(LutObservationRequested(diagnosticsConfiguration)));
-    (void)ReportBoundary("character light",
-        fo4hdr::game::InitializeCharacterLight(LutObservationRequested(diagnosticsConfiguration)));
-    InitializeIdlePasses(diagnosticsConfiguration);
+    (void)report.Add("sun glow", skyColors, fo4hdr::game::InitializeSunGlow(skyColors));
+    (void)report.Add("god rays", lutRequested, fo4hdr::game::InitializeGodRays(lutRequested));
+    (void)report.Add("character light", lutRequested, fo4hdr::game::InitializeCharacterLight(lutRequested));
+    InitializeIdlePasses(report, lutRequested);
     // The LUT pass reads it, once a frame.
-    (void)ReportBoundary("scene observation", fo4hdr::game::InitializeSceneObserver(nativeLut));
+    (void)report.Add("scene observation", nativeLut, fo4hdr::game::InitializeSceneObserver(nativeLut));
     fo4hdr::EnableImageSpaceCopyCounts(
         diagnosticsConfiguration.valid && diagnosticsConfiguration.value.developerMode);
-    (void)ReportBoundary("ImageSpace provenance",
+    (void)report.Add("ImageSpace provenance", nativeLut,
         fo4hdr::game::InitializeImageSpaceObserver(
             nativeLut, services.trampoline, services.pluginHandle));
-    (void)ReportBoundary("armor UI composition",
-        fo4hdr::game::InitializeArmorUiObserver(
-            sharedUiRequested ||
-                (diagnosticsConfiguration.valid && diagnosticsConfiguration.value.developerMode &&
-                    diagnosticsConfiguration.value.traceRenderPipeline),
-            services.trampoline, services.pluginHandle));
-    (void)ReportBoundary("native pause resource allocation",
+    const bool armorRequested = sharedUiRequested ||
+        (diagnosticsConfiguration.valid && diagnosticsConfiguration.value.developerMode &&
+            diagnosticsConfiguration.value.traceRenderPipeline);
+    (void)report.Add("armor UI composition", armorRequested,
+        fo4hdr::game::InitializeArmorUiObserver(armorRequested, services.trampoline, services.pluginHandle));
+    (void)report.Add("native pause resource allocation", sharedUiRequested,
         fo4hdr::game::InitializeNativeUiResources(
             sharedUiRequested, services.trampoline, services.pluginHandle));
-    (void)ReportBoundary("native screen-space UI",
+    (void)report.Add("native screen-space UI", sharedUiRequested,
         fo4hdr::game::InitializeScreenUiObserver(
             sharedUiRequested, services.trampoline, services.pluginHandle));
-    (void)ReportBoundary("deferred scene composite",
-        fo4hdr::game::InitializeSceneCompositeObserver(SceneClearRequested(diagnosticsConfiguration),
-            services.trampoline, services.pluginHandle));
-}
-
-void ReportInitializedRenderer(
-    const fo4hdr::PluginConfigurationResult& diagnosticsConfiguration, bool graphicsActive) noexcept
-{
-    try
-    {
-        REX::INFO(
-            "hdr production_active=false production_requested={} "
-            "algorithm={} display_peak_nits={} "
-            "ui_paper_white_nits={} exposure_ev={} renderer_active={}",
-            diagnosticsConfiguration.valid &&
-                diagnosticsConfiguration.value.productionRequested,
-            fo4hdr::ToString(
-                diagnosticsConfiguration.value.productionAlgorithm),
-            diagnosticsConfiguration.value.displayPeakNits,
-            diagnosticsConfiguration.value.uiPaperWhiteNits,
-            diagnosticsConfiguration.value.exposureEv,
-            graphicsActive);
-    }
-    catch (...)
-    {
-        ::OutputDebugStringA(
-            "FO4Isotope: HDR inactive status logging failed.\n");
-    }
+    const bool clearRequested = SceneClearRequested(diagnosticsConfiguration);
+    (void)report.Add("deferred scene composite", clearRequested,
+        fo4hdr::game::InitializeSceneCompositeObserver(
+            clearRequested, services.trampoline, services.pluginHandle));
+    report.Write();
 }
 
 enum class StartupStage : std::uint8_t
@@ -821,6 +781,16 @@ PreparedStartup g_startup;
     return g_startupState.load(std::memory_order_acquire) == StartupState::prepared;
 }
 
+void ReportInactiveRenderer()
+{
+    const auto graphics = fo4hdr::ReadGraphicsObservation();
+    if (graphics.enbDetected)
+        REX::WARN("renderer active=false reason=enb-detected hint=remove-enb-to-use-isotope");
+    else if (graphics.requested)
+        REX::WARN("renderer active=false reason={}", fo4hdr::GraphicsObservationFailureName(graphics.failure));
+    else REX::INFO("renderer active=false reason=hdr-and-sdr-off");
+}
+
 // Worker threads and the IAT hook outlive every later failure, so each step
 // after admission contains its own errors and the plugin stays loaded.
 void PrepareAdmittedStartup(StartupStage stage) noexcept
@@ -840,15 +810,18 @@ void PrepareAdmittedStartup(StartupStage stage) noexcept
             spdlog::set_level(spdlog::level::debug);
             spdlog::flush_on(spdlog::level::debug);
         }
-        g_startup.graphicsActive = fo4hdr::InitializeGraphicsObservation(
-            g_startup.configuration.value, outsideDllMain);
-        if (g_startup.graphicsActive) fo4hdr::SetFrameTraceAutoReportSink(&WriteGraphicsDiagnostic);
-        else if (fo4hdr::ReadGraphicsObservation().enbDetected)
-            REX::WARN("renderer active=false reason=enb-detected hint=remove-enb-to-use-isotope");
+        ReportConfiguration(g_startup.configuration);
+        g_startup.graphicsActive = fo4hdr::InitializeGraphicsObservation(g_startup.configuration.value,
+            outsideDllMain, {.info = &WriteGraphicsDiagnostic, .warning = &WriteGraphicsWarning});
+        if (!g_startup.graphicsActive) ReportInactiveRenderer();
+    }
+    catch (const std::exception& error)
+    {
+        ReportStartupException(&error, true);
     }
     catch (...)
     {
-        ::OutputDebugStringA("FO4Isotope: admitted startup step failed.\n");
+        ReportStartupException(nullptr, true);
     }
 }
 
@@ -866,7 +839,9 @@ void PrepareAdmittedStartup(StartupStage stage) noexcept
         return expected == StartupState::prepared ? &g_startup : nullptr;
     }
     InitializeProjectLogging();
-    REX::INFO("startup stage={}", ToString(stage));
+    // CommonLib ends the game on an executable it does not support, so its version comes first.
+    REX::INFO("startup stage={} executable={} f4se={}", ToString(stage), a_f4se->RuntimeVersion().string(),
+        Version3(a_f4se->F4SEVersion()));
     if (!SelectRuntime(a_f4se))
     {
         g_startupState.store(StartupState::rejected, std::memory_order_release);
@@ -889,7 +864,8 @@ void InstallHostedGraphicsImport(std::string_view stage) noexcept
     try
     {
         if (installed) REX::INFO("graphics import hosted=true stage={} installed=true", stage);
-        else REX::WARN("graphics import hosted=true stage={} installed=false", stage);
+        else REX::WARN("graphics import hosted=true stage={} installed=false reason={}", stage,
+            fo4hdr::GraphicsObservationFailureName(fo4hdr::ReadGraphicsObservation().failure));
     }
     catch (...)
     {
@@ -898,10 +874,10 @@ void InstallHostedGraphicsImport(std::string_view stage) noexcept
 }
 
 // F4SE's first message is post-load, sent after every plugin's Load.
-void ObserveLifecycleGraphics(const fo4hdr::GameHdrSnapshot& snapshot) noexcept
+void ObserveLifecycleGraphics(const fo4hdr::GameHdrSnapshot& snapshot, bool checkpoint) noexcept
 {
     InstallHostedGraphicsImport("post-load");
-    ReportLifecycleGraphics(snapshot);
+    ReportLifecycleGraphics(snapshot, checkpoint);
 }
 
 [[nodiscard]] bool LoadPluginImpl(const F4SE::LoadInterface* a_f4se)
@@ -918,12 +894,10 @@ void ObserveLifecycleGraphics(const fo4hdr::GameHdrSnapshot& snapshot) noexcept
             services.task,
             services.pluginHandle,
             &ObserveLifecycleGraphics);
-    ReportGameObserverStatus(observerActive);
     // Without the listener no post-load message arrives, so install now.
     if (!observerActive) InstallHostedGraphicsImport("load");
     InitializeObserverBoundaries(
         observerActive, startup->graphicsActive, startup->configuration, services);
-    ReportInitializedRenderer(startup->configuration, startup->graphicsActive);
     // Listener registration and IAT installation publish process-lifetime
     // callbacks into F4SE/the executable. From admission onward, every
     // operation contains its own failures and load must succeed so F4SE

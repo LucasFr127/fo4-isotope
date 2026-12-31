@@ -9,11 +9,12 @@
 
 namespace fo4hdr::game {
 
-// Optional plain-data diagnostics invoked from the F4SE lifecycle callback.
+// Optional plain-data diagnostics invoked from the F4SE lifecycle callback, and
+// whether this event is a diagnostics checkpoint.
 // Implementations must not throw, retain the snapshot address, or access game
 // objects through it.
 using LifecycleDiagnosticsCallback =
-    void (*)(const GameHdrSnapshot& snapshot) noexcept;
+    void (*)(const GameHdrSnapshot& snapshot, bool checkpoint) noexcept;
 
 // Registers F4SE lifecycle/UI observation, and the settings menu at
 // PostPostLoad, after exact-runtime validation. Failure leaves the validated

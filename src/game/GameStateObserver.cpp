@@ -129,9 +129,7 @@ void ReportFeatureFailure(fo4hdr::GameSnapshotFeature feature,
 {
     fo4hdr::game::observation::ReportFeatureFailure(g_snapshotStore, feature, name, reason);
 }
-void ReportMessagingAvailable(
-    std::uint32_t interfaceVersion,
-    bool taskInterfaceValid) noexcept
+void PublishMessagingAvailable() noexcept
 {
     try
     {
@@ -146,20 +144,6 @@ void ReportMessagingAvailable(
     {
         ::OutputDebugStringA(
             "FO4Isotope: messaging snapshot publication failed.\n");
-    }
-    try
-    {
-        REX::INFO(
-            "messaging available=true interface_version={} thread={} "
-            "commonlib_mappings=pinned task_interface_v2={}",
-            interfaceVersion,
-            REX::W32::GetCurrentThreadId(),
-            taskInterfaceValid);
-    }
-    catch (...)
-    {
-        ::OutputDebugStringA(
-            "FO4Isotope: messaging availability logging failed.\n");
     }
 }
 
@@ -190,6 +174,7 @@ void AccumulateMenuEpoch(const fo4hdr::MenuEventRecord& event,
 void ReportMenuDrain(const fo4hdr::MenuDrainEvidence& evidence,
     std::span<const fo4hdr::MenuEventRecord> detailed)
 {
+    if (!fo4hdr::game::observation::LogsDetails()) return;
     const auto detailCount = (std::min<std::uint64_t>)(
         evidence.processed,
         detailed.size());
@@ -365,10 +350,7 @@ void PublishUiRegistration()
                     ~ui);
             snapshot.menuStateSynchronized = false;
         });
-    REX::INFO(
-        "ui available=false menu_sink_registered=true "
-        "reason=awaiting-post-load-sync thread={}",
-        REX::W32::GetCurrentThreadId());
+    REX::DEBUG("ui available=false menu_sink_registered=true reason=awaiting-post-load-sync");
 }
 
 [[nodiscard]] UiRegistrationAttempt TryRegisterUi()
@@ -525,6 +507,7 @@ void ReportTargetDetails(const fo4hdr::GameHdrSnapshot& snapshot)
 
 void ReportPublishedObservation()
 {
+    if (!fo4hdr::game::observation::LogsDetails()) return;
     const auto snapshot = g_snapshotStore.Read();
     const auto observation = snapshot.observationGeneration;
     auto reported = g_reportedObservation.load(std::memory_order_acquire);
@@ -553,7 +536,9 @@ void ObserveAtLifecycle(
 {
     if (!fo4hdr::ActiveRuntimeProfile()) return;
     const auto name = LifecycleName(event);
-    fo4hdr::game::observation::ObserveImageSpace(g_snapshotStore, name);
+    // Nothing but the log's detail reads the image space from here.
+    if (fo4hdr::game::observation::LogsDetails())
+        fo4hdr::game::observation::ObserveImageSpace(g_snapshotStore, name);
     fo4hdr::game::observation::ObserveRendererAndTargets(g_snapshotStore, name);
     g_snapshotStore.Update(
         [](fo4hdr::GameHdrSnapshot& snapshot) noexcept {
@@ -614,7 +599,7 @@ void SynchronizeCollectedMenu(fo4hdr::GameLifecycleEvent event, bool allowMenuSy
                         snapshot,
                         fo4hdr::GameSnapshotFeature::Ui);
                 });
-            REX::INFO(
+            REX::DEBUG(
                 "ui available=true menu_state_synchronized=true "
                 "boundary={}",
                 LifecycleName(event));
@@ -657,7 +642,11 @@ bool VerifyCollectorThread(const ObservationRequest& request)
 void CollectMenuState(fo4hdr::GameLifecycleEvent event)
 {
     if (event == fo4hdr::GameLifecycleEvent::GameDataReady)
+    {
         fo4hdr::game::BuildImageSpaceCatalog();
+        if (!fo4hdr::game::ImageSpaceCatalogReady())
+            REX::WARN("weather_response available=false reason=image-space-catalog-not-built");
+    }
     if (g_uiCallbackFailed.exchange(false, std::memory_order_acq_rel))
     {
         ReportFeatureFailure(
@@ -900,13 +889,20 @@ bool HasLifecycleOutcome(fo4hdr::GameLifecycleEvent event) noexcept
     return event == fo4hdr::GameLifecycleEvent::GameDataReady ||
         event == fo4hdr::GameLifecycleEvent::PostLoadGame;
 }
-void ReportLifecycleDiagnostics()
+void ReportLifecycleDiagnostics(fo4hdr::GameLifecycleEvent event)
 {
     if (const auto diagnostics =
             g_lifecycleDiagnostics.load(std::memory_order_acquire))
     {
-        diagnostics(g_snapshotStore.Read());
+        diagnostics(g_snapshotStore.Read(), fo4hdr::IsDiagnosticsCheckpoint(event));
     }
+}
+
+// These lines date a crash or a complaint. Deleting an old autosave dates nothing.
+void ReportLifecycleEvent(fo4hdr::GameLifecycleEvent event, bool succeeded)
+{
+    if (event == fo4hdr::GameLifecycleEvent::DeleteGame) return;
+    REX::INFO("lifecycle event={}{}", LifecycleName(event), succeeded ? "" : " result=false");
 }
 
 void ObserveLifecycleImpl(F4SE::MessagingInterface::Message* message)
@@ -915,26 +911,19 @@ void ObserveLifecycleImpl(F4SE::MessagingInterface::Message* message)
     {
         return;
     }
-    ReportPublishedObservation();
-    ReportLifecycleDiagnostics();
     const auto event = LifecycleEvent(message->type);
+    ReportPublishedObservation();
+    ReportLifecycleDiagnostics(event);
     if (event == fo4hdr::GameLifecycleEvent::None)
     {
         return;
     }
-    const auto name = LifecycleName(event);
     const auto hasOutcome = HasLifecycleOutcome(event);
     const auto succeeded =
         !hasOutcome ||
         reinterpret_cast<std::uintptr_t>(message->data) != 0;
     PublishLifecycleTransition(event, succeeded);
-    REX::INFO(
-        "lifecycle event={} type={} outcome={} thread={}",
-        name,
-        message->type,
-        hasOutcome ? (succeeded ? "success" : "false-or-failed") :
-                     "not-applicable",
-        REX::W32::GetCurrentThreadId());
+    ReportLifecycleEvent(event, succeeded);
 
     RegisterSettingsMenuAt(event);
     ReportSettingsMenuHostAt(event, succeeded);
@@ -1004,17 +993,7 @@ namespace {
             "listener-registration-failed");
         return false;
     }
-    try
-    {
-        ReportMessagingAvailable(
-            messagingVersion,
-            taskInterfaceValid);
-    }
-    catch (...)
-    {
-        ::OutputDebugStringA(
-            "FO4Isotope: post-registration status logging failed.\n");
-    }
+    PublishMessagingAvailable();
     return true;
 }
 

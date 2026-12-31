@@ -67,7 +67,7 @@ struct CreatedShaderIdentity
 private:
     static bool PipboyHashMismatch(PipboyScreenShader role, const DxbcIdentity& program);
     [[nodiscard]] bool Listed() const noexcept;
-    void RecordKnownShader(std::uint32_t crc32) const;
+    void RecordKnownShader() const;
     void AttachPipboyRole(ID3D11PixelShader* shader) const;
     void AttachNativeSceneRole(ID3D11PixelShader* shader) const;
 };

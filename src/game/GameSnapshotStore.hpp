@@ -134,6 +134,14 @@ namespace fo4hdr {
         event == GameLifecycleEvent::NewGame;
 }
 
+// The events that a stretch of play ends with, among them the save that the game makes when it
+// quits, and the main menu's first appearance.
+[[nodiscard]] constexpr bool IsDiagnosticsCheckpoint(GameLifecycleEvent event) noexcept
+{
+    return event == GameLifecycleEvent::GameDataReady || event == GameLifecycleEvent::PreLoadGame ||
+        event == GameLifecycleEvent::NewGame || event == GameLifecycleEvent::PreSaveGame;
+}
+
 [[nodiscard]] constexpr bool GameObservationReadsEngine(
     GameLifecycleEvent event, bool observe) noexcept
 {

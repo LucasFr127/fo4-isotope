@@ -65,5 +65,7 @@ HRESULT WINAPI HookD3dCreate(
     ID3D11DeviceContext** context) noexcept;
 
 HookOwnershipState GraphicsImportHealth() noexcept;
+// What the game's import of the device creation calls now, which can be another mod's hook above this one.
+[[nodiscard]] const void* GraphicsImportTarget() noexcept;
 
 } // namespace fo4hdr

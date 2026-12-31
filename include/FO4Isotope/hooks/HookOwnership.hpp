@@ -51,6 +51,7 @@ public:
     [[nodiscard]] HookOwnershipState Health() noexcept;
 
     [[nodiscard]] void* Next() const noexcept { return next_; }
+    [[nodiscard]] void* Current() const noexcept { return AtomicPointerLoad(slot_); }
     [[nodiscard]] HookOwnershipState State() const noexcept
     {
         return state_.load(std::memory_order_acquire);

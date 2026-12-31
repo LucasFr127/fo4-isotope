@@ -74,6 +74,9 @@ private:
 [[nodiscard]] bool ArmFrameTrace() noexcept;
 void CancelFrameTrace() noexcept;
 void RetireFrameTrace() noexcept;
+// Reports finished traces from a worker thread, a trace that waits included. The sink's code and
+// state must outlive registration and any pending report.
+void SetFrameTraceAutoReportSink(GraphicsDiagnosticSink sink) noexcept;
 // Unregister temporary sinks and drain pending work before destroying their state.
 [[nodiscard]] bool FrameTraceAutoReportPending() noexcept;
 void ReportFrameTrace(GraphicsDiagnosticSink sink);

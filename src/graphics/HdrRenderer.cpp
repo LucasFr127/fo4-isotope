@@ -289,6 +289,7 @@ struct DisplayGenerationObservation
 }
 void RetireLostDeviceGeneration() noexcept
 {
+    ReportLostDevice(g_rendererDevice.activeDevice);
     ForgetHeldSceneCopy();
     ReleaseObservedShaders(g_rendererDevice.activeContext);
     g_presentation.applicationFacadeChain = nullptr;
@@ -1023,10 +1024,6 @@ void PublishGraphicsRequest(const PluginConfiguration& configuration, bool hdrRe
     g_evidence.performanceRequested.store(configuration.measurePerformance, std::memory_order_release);
     g_evidence.performanceActivePath.store(hdrRequested, std::memory_order_release);
     g_evidence.requested.store(true, std::memory_order_release);
-    g_evidence.referenceRequested.store(
-        configuration.enabled && configuration.developerHdr10Reference, std::memory_order_release);
-    g_evidence.productionRequested.store(
-        configuration.enabled && configuration.productionRequested, std::memory_order_release);
 }
 
 void InitializeGraphicsSettings(const PluginConfiguration& configuration) noexcept
@@ -1104,8 +1101,8 @@ std::atomic<bool> g_importDeferred{};
 
 }  // namespace
 
-bool InitializeGraphicsObservation(
-    const PluginConfiguration& configuration, bool helperThreadsAllowed) noexcept
+bool InitializeGraphicsObservation(const PluginConfiguration& configuration,
+    bool helperThreadsAllowed, const GraphicsDiagnosticSinks& sinks) noexcept
 {
     const auto hdrRequested = GraphicsHdrRequested(configuration);
     if (!GraphicsRequested(configuration)) return false;
@@ -1124,6 +1121,7 @@ bool InitializeGraphicsObservation(
     case OneShotInitializationAction::install:
         break;
     }
+    SetGraphicsDiagnosticSinks(sinks);
     PublishGraphicsRequest(configuration, hdrRequested);
     InitializeGraphicsSettings(configuration);
     if (!PrepareInitialOperatorLut(configuration, helperThreadsAllowed)) {

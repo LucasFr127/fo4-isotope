@@ -678,6 +678,9 @@ void RunGameObservationPolicyTests()
                     event,
                     succeeded) == expected);
         }
+        const bool checkpoint = event == Event::GameDataReady || event == Event::PreLoadGame ||
+            event == Event::NewGame || event == Event::PreSaveGame;
+        FO4HDR_CHECK(fo4hdr::IsDiagnosticsCheckpoint(event) == checkpoint);
     }
     CheckCollectorThreadOwnership();
 }

@@ -240,7 +240,7 @@ bool CreatedShaderIdentity::PipboyHashMismatch(PipboyScreenShader role, const Dx
     }
 }
 
-void CreatedShaderIdentity::RecordKnownShader(std::uint32_t crc32) const
+void CreatedShaderIdentity::RecordKnownShader() const
 {
     if (descriptor == nullptr)
     {
@@ -249,7 +249,6 @@ void CreatedShaderIdentity::RecordKnownShader(std::uint32_t crc32) const
     }
     g_evidence.knownPixelShaderCreateCount.fetch_add(1, std::memory_order_relaxed);
     g_evidence.knownShaderMask.fetch_or(RenoDxShaderBit(descriptor->pass), std::memory_order_relaxed);
-    g_evidence.lastKnownShaderCrc32.store(crc32, std::memory_order_release);
 }
 
 void CreatedShaderIdentity::MatchManifest(const RuntimeProfile& profile, const DxbcIdentity& program)
@@ -276,7 +275,7 @@ void CreatedShaderIdentity::Observe(const void* bytecode, std::size_t length, bo
         pipboyRole = IdentifyPipboyScreenShader(crc32, length);
         if (PipboyHashMismatch(pipboyRole, program)) pipboyRole = PipboyScreenShader::unknown;
     }
-    RecordKnownShader(crc32);
+    RecordKnownShader();
 }
 
 ID3D11PixelShader* CreatedShaderIdentity::Created(HRESULT result, ID3D11PixelShader** shader) noexcept

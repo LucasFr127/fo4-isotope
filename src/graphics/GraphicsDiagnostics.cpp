@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 
 #include "GraphicsDiagnostics.hpp"
+#include "DisplayDiscovery.hpp"
 #include "FrameTrace.hpp"
 #include "LutProfileBindings.hpp"
 #include "SharedUiFrame.hpp"
@@ -14,6 +15,9 @@
 #include "LiveSettings.hpp"
 #include <array>
 #include <format>
+#include <functional>
+#include <iterator>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -27,6 +31,7 @@ constexpr std::array<std::string_view, 10> kScopeNames{"none", "tonemap-cinemati
 static_assert(kScopeNames.size() == static_cast<std::size_t>(NativeImageSpacePass::fxaa) + 1);
 // The stock pass bound first inside each engine pass scope, as pass + 1, or 0 before any.
 std::array<std::atomic<std::uint8_t>, kScopeNames.size()> g_scopeStockPasses{};
+GraphicsDiagnosticSinks g_sinks;
 } // namespace
 
 void RecordScopeStockPass(NativeImageSpacePass scope, RenoDxShaderPass pass) noexcept
@@ -104,11 +109,8 @@ namespace
 {
 void ReadActivationSnapshot(GraphicsObservationSnapshot& snapshot) noexcept
 {
-    snapshot.compiledIn = true;
     snapshot.requested = g_evidence.requested.load();
     snapshot.initialized = g_evidence.initialized.load();
-    snapshot.developerReferenceRequested = g_evidence.referenceRequested.load();
-    snapshot.productionRequested = g_evidence.productionRequested.load();
     snapshot.productionActive = g_evidence.productionActive.load();
     snapshot.hdrChainActive = g_evidence.hdrChainActive.load();
     snapshot.hdrColorSpaceActive = g_evidence.hdrColorSpaceActive.load();
@@ -126,7 +128,6 @@ void ReadActivationSnapshot(GraphicsObservationSnapshot& snapshot) noexcept
 
 void ReadOwnershipSnapshot(GraphicsObservationSnapshot& snapshot, HookOwnershipState health) noexcept
 {
-    snapshot.d3dIatOwned = health == HookOwnershipState::owned;
     snapshot.d3dIatDisplaced = health == HookOwnershipState::ownershipLost;
     snapshot.hdrCandidateDecision =
         static_cast<HdrCandidateDecision>(g_evidence.hdrCandidateDecision.load());
@@ -144,8 +145,7 @@ void ReadOwnershipSnapshot(GraphicsObservationSnapshot& snapshot, HookOwnershipS
     snapshot.enbDetected = g_evidence.enbDetected.load();
     snapshot.presentHookConflict = g_evidence.presentHookConflict.load();
     snapshot.liveSettingsThreadCompatible = g_liveSettingsThreadCompatible.load();
-    snapshot.qualifiedDrawThreadId = g_observedQualifiedDrawThread.load();
-    snapshot.presentThreadId = g_observedPresentThread.load();
+    snapshot.replacementDrawn = g_observedQualifiedDrawThread.load() != 0;
     snapshot.failure = static_cast<GraphicsObservationFailure>( g_evidence.failure.load());
 }
 
@@ -178,7 +178,6 @@ void ReadPresentationCountersSnapshot(GraphicsObservationSnapshot& snapshot) noe
     snapshot.resizeCount = g_evidence.resizeCount.load();
     snapshot.hdrFrameCount = g_evidence.hdrFrameCount.load();
     snapshot.sdrFallbackFrameCount = g_evidence.sdrFallbackFrameCount.load();
-    snapshot.heartbeatReadyFrameCount = g_evidence.heartbeatReadyFrameCount.load();
     snapshot.heartbeatIncompleteFrameCount = g_evidence.heartbeatIncompleteFrameCount.load();
     snapshot.unpairedSceneProducerCount = g_evidence.unpairedSceneProducerCount.load();
     snapshot.heartbeatInvalidFrameCount = g_evidence.heartbeatInvalidFrameCount.load();
@@ -219,9 +218,6 @@ void ReadResourceStateSnapshot(GraphicsObservationSnapshot& snapshot) noexcept
     snapshot.foreignShaderMask = g_evidence.foreignShaderMask.load();
     snapshot.foreignScopeRejectMask = g_evidence.foreignScopeRejectMask.load();
     snapshot.foreignScopeRegisteredMask = g_evidence.foreignScopeRegisteredMask.load();
-    snapshot.lastKnownShaderCrc32 = g_evidence.lastKnownShaderCrc32.load();
-    snapshot.lastDeviceResult = g_evidence.lastDeviceResult.load();
-    snapshot.lastPixelShaderResult = g_evidence.lastPixelShaderResult.load();
     snapshot.lastPresentFailure = g_evidence.lastPresentFailure.load();
     snapshot.lastRenewalResult = g_evidence.lastRenewalResult.load();
 }
@@ -533,214 +529,224 @@ void ObservePipboyScreenDraw(ID3D11DeviceContext* context,
 
 namespace {
 
-[[nodiscard]] std::array<std::uint64_t, 32> LifecycleCounters(
-    const fo4hdr::GraphicsObservationSnapshot& graphics) noexcept
+struct StatusCounter
 {
-    return {
-        graphics.deviceCreateCount,
-        graphics.deviceShadowCount,
-        graphics.pixelShaderCreateCount,
-        graphics.knownPixelShaderCreateCount,
-        graphics.unknownPixelShaderCreateCount,
-        graphics.abiExceptionCount,
-        graphics.presentationProxyCreateCount,
-        graphics.presentationRedirectCount,
-        graphics.presentCount,
-        graphics.hdrFrameCount,
-        graphics.sdrFallbackFrameCount,
-        graphics.heartbeatReadyFrameCount,
-        graphics.heartbeatIncompleteFrameCount,
-        graphics.heartbeatInvalidFrameCount,
-        graphics.temporalAaDrawCount,
-        graphics.temporalUnqualifiedDrawCount,
-        graphics.temporalProxyDrawCount,
-        graphics.temporalMissingProxyDrawCount,
-        graphics.temporalAaFrameCount,
-        graphics.temporalAaBypassFrameCount,
-        graphics.temporalOutputRejectedCount,
-        graphics.referenceRenderFailureCount,
-        graphics.resourceGeneration,
-        graphics.colorDomainGeneration,
-        graphics.colorDomainMismatchCount,
-        static_cast<std::uint64_t>(graphics.colorDomain),
-        graphics.gameResetEpoch,
-        graphics.performanceCpuMeasuredSamples,
-        graphics.performanceGpuMeasuredSamples,
-        graphics.qualifiedDrawThreadId,
-        graphics.presentThreadId,
-        (static_cast<std::uint64_t>(graphics.gameplayReady) << 3) |
-            (static_cast<std::uint64_t>(graphics.hdrChainActive) << 2) |
-            (static_cast<std::uint64_t>(graphics.hdrColorSpaceActive) << 1) |
-            static_cast<std::uint64_t>(graphics.presentationPaused)
-    };
+    std::string_view name;
+    std::uint64_t value{};
+};
+
+// One that the line does not name is zero.
+void AppendCounters(std::string& line, std::span<const StatusCounter> counters)
+{
+    for (const auto& [name, value] : counters)
+        if (value != 0) std::format_to(std::back_inserter(line), " {}={}", name, value);
 }
 
-[[nodiscard]] bool ShouldReportLifecycle(const fo4hdr::GraphicsObservationSnapshot& graphics) noexcept
+[[nodiscard]] std::string Utf8(const wchar_t* text)
 {
-    static std::array<std::atomic<std::uint64_t>, 32> lastCounters{};
-    static std::atomic<bool> reported{};
-    const auto currentCounters = LifecycleCounters(graphics);
-    bool changed{};
-    for (std::size_t index = 0; index < lastCounters.size(); ++index)
-        changed |= lastCounters[index].exchange(currentCounters[index],
-            std::memory_order_acq_rel) != currentCounters[index];
-    return !reported.exchange(true) || changed;
-}
-[[nodiscard]] std::string FormatRendererDeviceStatus(
-    const fo4hdr::GraphicsObservationSnapshot& graphics)
-{
-    return std::format(
-        "renderer compiled_in={} requested={} reference_requested={} initialized={} gameplay_ready={} "
-        "hdr_active={} hdr_color_space={} heartbeat={} paused={} failure={} d3d_iat_owned={} d3d_iat_displaced={} "
-        "device_calls={} device_next_calls={} device_successes={} device_shadows={} device_retires={} "
-        "shadow_failures={} pixel_shader_calls={} known={} unknown={} known_mask={:#x} last_known_crc32={:#010x} "
-        "device_hr={:#x} shader_hr={:#x} protection_restore_failures={} abi_exceptions={}",
-        graphics.compiledIn,
-        graphics.requested,
-        graphics.developerReferenceRequested,
-        graphics.initialized,
-        graphics.gameplayReady,
-        graphics.hdrChainActive,
-        graphics.hdrColorSpaceActive,
-        graphics.heartbeatReady,
-        graphics.presentationPaused,
-        fo4hdr::GraphicsObservationFailureName(graphics.failure),
-        graphics.d3dIatOwned,
-        graphics.d3dIatDisplaced,
-        graphics.deviceCreateCount,
-        graphics.deviceNextCallCount,
-        graphics.successfulDeviceCreateCount,
-        graphics.deviceShadowCount,
-        graphics.deviceShadowRetireCount,
-        graphics.deviceShadowInstallFailureCount,
-        graphics.pixelShaderCreateCount,
-        graphics.knownPixelShaderCreateCount,
-        graphics.unknownPixelShaderCreateCount,
-        graphics.knownShaderMask,
-        graphics.lastKnownShaderCrc32,
-        static_cast<std::uint32_t>(graphics.lastDeviceResult),
-        static_cast<std::uint32_t>(graphics.lastPixelShaderResult),
-        graphics.protectionRestoreFailureCount,
-        graphics.abiExceptionCount);
+    std::array<char, 512> utf8{};
+    (void)WideCharToMultiByte(
+        CP_UTF8, 0, text, -1, utf8.data(), static_cast<int>(utf8.size()) - 1, nullptr, nullptr);
+    return utf8.data();
 }
 
-[[nodiscard]] std::string FormatRendererFrameStatus(
-    const fo4hdr::GraphicsObservationSnapshot& graphics)
+// Each fallback gave one attempt up.
+[[nodiscard]] bool Hdr10ChainInUse(const GraphicsObservationSnapshot& graphics) noexcept
 {
-    return std::format(
-        " hdr_attempts={} fallbacks={} fallback_successes={} high_precision={} promoted={} "
-        "backbuffer_proxies={} backbuffer_redirects={} presents={} failed_presents={} present_hr={:#x} "
-        "buffer_renewals={} renewal_hr={:#x} resizes={} hdr_frames={} sdr_frames={} generation={} "
-        "color_domain_generation={} color_domain_mismatches={} color_domain={} game_reset_epoch={} "
-        "heartbeat_ready_frames={} heartbeat_incomplete_frames={} heartbeat_invalid_frames={} "
-        "unpaired_scene_producers={} "
-        "qualified_scene_frames={} taa_draws={} taa_unqualified_draws={} taa_proxy_draws={} "
-        "taa_missing_proxy_draws={} taa_frames={} taa_bypass_frames={} taa_output_rejections={} "
-        "reference_render_failures={} production_mode={}",
-        graphics.hdrCreationAttemptCount,
-        graphics.hdrCreationFallbackCount,
-        graphics.hdrCreationFallbackSuccessCount,
-        g_configuration.highPrecision,
-        graphics.promotedResourceCount,
-        graphics.presentationProxyCreateCount,
-        graphics.presentationRedirectCount,
-        graphics.presentCount,
-        graphics.failedPresentCount,
-        static_cast<std::uint32_t>(graphics.lastPresentFailure),
-        graphics.bufferRenewalCount,
-        static_cast<std::uint32_t>(graphics.lastRenewalResult),
-        graphics.resizeCount,
-        graphics.hdrFrameCount,
-        graphics.sdrFallbackFrameCount,
-        graphics.resourceGeneration,
-        graphics.colorDomainGeneration,
-        graphics.colorDomainMismatchCount,
-        static_cast<std::uint32_t>(graphics.colorDomain),
-        graphics.gameResetEpoch,
-        graphics.heartbeatReadyFrameCount,
-        graphics.heartbeatIncompleteFrameCount,
-        graphics.heartbeatInvalidFrameCount,
-        graphics.unpairedSceneProducerCount,
-        graphics.qualifiedSceneFrameCount,
-        graphics.temporalAaDrawCount,
-        graphics.temporalUnqualifiedDrawCount,
-        graphics.temporalProxyDrawCount,
-        graphics.temporalMissingProxyDrawCount,
-        graphics.temporalAaFrameCount,
-        graphics.temporalAaBypassFrameCount,
-        graphics.temporalOutputRejectedCount,
-        graphics.referenceRenderFailureCount,
-        graphics.productionActive);
+    return graphics.hdrCreationAttemptCount > graphics.hdrCreationFallbackCount;
 }
 
-[[nodiscard]] std::string FormatRendererPerformanceStatus(
-    const fo4hdr::GraphicsObservationSnapshot& graphics)
+[[nodiscard]] std::string OutputName(const GraphicsObservationSnapshot& graphics)
 {
-    return std::format(
-        " production_requested={} production_operator_draws={} production_frames={} performance_requested={} "
-        "performance_path={} performance_cpu_samples={} performance_gpu_samples={} performance_cpu_complete={} "
-        "performance_gpu_complete={} performance_cpu_budget={} performance_gpu_budget={} performance_cpu_p95_ns={} "
-        "performance_cpu_p99_ns={} performance_gpu_p95_ns={} performance_gpu_p99_ns={}",
-        graphics.productionRequested,
-        graphics.productionOperatorDrawCount,
-        graphics.productionFrameCount,
-        graphics.performanceRequested,
-        graphics.performanceActivePath ? "active" : "disabled-boundary",
-        graphics.performanceCpuMeasuredSamples,
-        graphics.performanceGpuMeasuredSamples,
-        graphics.performanceCpuComplete,
-        graphics.performanceGpuComplete,
-        graphics.performanceCpuBudgetPassed,
-        graphics.performanceGpuBudgetPassed,
-        graphics.performanceCpuP95Nanoseconds,
-        graphics.performanceCpuP99Nanoseconds,
-        graphics.performanceGpuP95Nanoseconds,
-        graphics.performanceGpuP99Nanoseconds);
+    if (graphics.hostedHdrActive) return "hosted-hdr";
+    if (graphics.sdrModeReason != SdrModeReason::none)
+        return std::format("sdr reason={}", SdrModeReasonName(graphics.sdrModeReason));
+    return Hdr10ChainInUse(graphics) ? "hdr10" : "unchanged";
 }
 
-void ReportRendererStatus(const fo4hdr::GraphicsObservationSnapshot& graphics, GraphicsDiagnosticSink sink)
+[[nodiscard]] std::string FormatDevice(ID3D11Device* device)
 {
-    sink(std::format("{}{}{}", FormatRendererDeviceStatus(graphics),
-        FormatRendererFrameStatus(graphics), FormatRendererPerformanceStatus(graphics)));
-    sink(std::format(
-        "live_settings thread_compatible={} "
-        "qualified_draw_thread={} present_thread={}",
-        graphics.liveSettingsThreadCompatible,
-        graphics.qualifiedDrawThreadId,
-        graphics.presentThreadId));
-
+    ComPtr<IDXGIDevice> dxgi;
+    ComPtr<IDXGIAdapter> adapter;
+    DXGI_ADAPTER_DESC description{};
+    LARGE_INTEGER driver{};
+    if (SUCCEEDED(device->QueryInterface(IID_PPV_ARGS(&dxgi))) && SUCCEEDED(dxgi->GetAdapter(&adapter)))
+    {
+        (void)adapter->GetDesc(&description);
+        (void)adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &driver);
+    }
+    const auto level = static_cast<std::uint32_t>(device->GetFeatureLevel());
+    return std::format("graphics adapter=\"{}\" driver={}.{}.{}.{} feature_level={}.{}", Utf8(description.Description),
+        HIWORD(driver.HighPart), LOWORD(driver.HighPart), HIWORD(driver.LowPart), LOWORD(driver.LowPart),
+        level >> 12, (level >> 8) & 0xF);
 }
 
-template <class Report>
-void ReportNewPasses(std::uint32_t mask, std::atomic<std::uint32_t>& reported, Report report)
+// Present reads the display through the same cache, so this moves that work ahead and adds none. A
+// window on no monitor is left to it, because a failed read holds the next one back for a second.
+[[nodiscard]] bool ReadDisplay(HWND window) noexcept
+{
+    if (CurrentDisplayCapabilities().known) return true;
+    return MonitorFromWindow(window, MONITOR_DEFAULTTONULL) != nullptr && RefreshDisplayCapabilities(window);
+}
+
+void AppendDisplay(std::string& line, HWND window)
+{
+    if (!ReadDisplay(window))
+    {
+        line += " display=unknown";
+        return;
+    }
+    const auto& capabilities = CurrentDisplayCapabilities();
+    const auto& display = capabilities.description;
+    std::format_to(std::back_inserter(line),
+        " display=\"{}\" display_hdr={} display_peak_nits={:.0f} display_full_frame_nits={:.0f}",
+        Utf8(capabilities.friendlyName.data()), display.ColorSpace == DXGI_COLOR_SPACE_RGB_FULL_G2084_NONE_P2020,
+        display.MaxLuminance, display.MaxFullFrameLuminance);
+}
+
+[[nodiscard]] std::string FormatOutput(const GraphicsObservationSnapshot& graphics, IDXGISwapChain* nativeChain)
+{
+    DXGI_SWAP_CHAIN_DESC chain{};
+    if (nativeChain != nullptr) (void)nativeChain->GetDesc(&chain);
+    auto line = std::format("graphics output={} failure={} size={}x{} windowed={} swap_effect={} buffers={} flags={:#x}",
+        OutputName(graphics), GraphicsObservationFailureName(graphics.failure), chain.BufferDesc.Width,
+        chain.BufferDesc.Height, chain.Windowed != FALSE, static_cast<std::uint32_t>(chain.SwapEffect),
+        chain.BufferCount, chain.Flags);
+    AppendDisplay(line, chain.OutputWindow);
+    // Its effects get the finished HDR10 image and distort it.
+    if (FindLoadedModuleExport("ReShadeVersion") != nullptr) line += " reshade=true";
+    return line;
+}
+
+// All of the status line but its frame counts, so that a change in it is news.
+[[nodiscard]] std::string FormatRendererState(const GraphicsObservationSnapshot& graphics)
+{
+    auto line = std::format("renderer output={} failure={}", OutputName(graphics),
+        GraphicsObservationFailureName(graphics.failure));
+    // The chain stays HDR10 when Windows HDR is turned off during the game, and shows SDR.
+    if (Hdr10ChainInUse(graphics) && !graphics.hdrColorSpaceActive) line += " hdr_color_space=false";
+    if (graphics.d3dIatDisplaced) line += std::format(" d3d_iat_displaced={}", ModuleOffsetName(GraphicsImportTarget()));
+    if (!graphics.liveSettingsThreadCompatible) line += " live_settings_thread_compatible=false";
+    if (g_configuration.highPrecision)
+        line += std::format(" high_precision=true promoted={}", graphics.promotedResourceCount);
+    // A healthy session leaves these at zero.
+    const std::array exceptions{
+        StatusCounter{"fallbacks", graphics.hdrCreationFallbackCount},
+        StatusCounter{"shadow_failures", graphics.deviceShadowInstallFailureCount},
+        StatusCounter{"protection_restore_failures", graphics.protectionRestoreFailureCount},
+        StatusCounter{"abi_exceptions", graphics.abiExceptionCount},
+        StatusCounter{"resizes", graphics.resizeCount},
+        StatusCounter{"buffer_renewals", graphics.bufferRenewalCount},
+        StatusCounter{"failed_presents", graphics.failedPresentCount},
+        StatusCounter{"heartbeat_invalid_frames", graphics.heartbeatInvalidFrameCount},
+        StatusCounter{"unpaired_scene_producers", graphics.unpairedSceneProducerCount},
+        StatusCounter{"color_domain_mismatches", graphics.colorDomainMismatchCount},
+        StatusCounter{"taa_missing_proxy_draws", graphics.temporalMissingProxyDrawCount},
+        StatusCounter{"taa_output_rejections", graphics.temporalOutputRejectedCount},
+        StatusCounter{"reference_render_failures", graphics.referenceRenderFailureCount}};
+    AppendCounters(line, exceptions);
+    if (graphics.failedPresentCount != 0)
+        line += std::format(" present_hr={:#x}", static_cast<std::uint32_t>(graphics.lastPresentFailure));
+    if (FAILED(graphics.lastRenewalResult))
+        line += std::format(" renewal_hr={:#x}", static_cast<std::uint32_t>(graphics.lastRenewalResult));
+    return line;
+}
+
+[[nodiscard]] std::string FormatFrameCounts(const GraphicsObservationSnapshot& graphics)
+{
+    auto line = std::format(" presents={} hdr_frames={} sdr_frames={} replacement_drawn={} pixel_shader_calls={}",
+        graphics.presentCount, graphics.hdrFrameCount, graphics.sdrFallbackFrameCount, graphics.replacementDrawn,
+        graphics.pixelShaderCreateCount);
+    // Only the HDR10 path counts these.
+    if (Hdr10ChainInUse(graphics))
+        line += std::format(" qualified_scene_frames={} taa_frames={}", graphics.qualifiedSceneFrameCount,
+            graphics.temporalAaFrameCount);
+    return line;
+}
+
+void AppendDeveloperCounters(std::string& line, const GraphicsObservationSnapshot& graphics)
+{
+    AppendCounters(line, std::array{
+        StatusCounter{"gameplay_ready", graphics.gameplayReady},
+        StatusCounter{"hdr_active", graphics.hdrChainActive},
+        StatusCounter{"heartbeat", graphics.heartbeatReady},
+        StatusCounter{"paused", graphics.presentationPaused},
+        StatusCounter{"production_mode", graphics.productionActive},
+        StatusCounter{"device_calls", graphics.deviceCreateCount},
+        StatusCounter{"device_next_calls", graphics.deviceNextCallCount},
+        StatusCounter{"device_successes", graphics.successfulDeviceCreateCount},
+        StatusCounter{"device_shadows", graphics.deviceShadowCount},
+        StatusCounter{"device_retires", graphics.deviceShadowRetireCount},
+        StatusCounter{"known", graphics.knownPixelShaderCreateCount},
+        StatusCounter{"unknown", graphics.unknownPixelShaderCreateCount},
+        StatusCounter{"hdr_attempts", graphics.hdrCreationAttemptCount},
+        StatusCounter{"fallback_successes", graphics.hdrCreationFallbackSuccessCount},
+        StatusCounter{"backbuffer_proxies", graphics.presentationProxyCreateCount},
+        StatusCounter{"backbuffer_redirects", graphics.presentationRedirectCount},
+        StatusCounter{"generation", graphics.resourceGeneration},
+        StatusCounter{"color_domain_generation", graphics.colorDomainGeneration},
+        StatusCounter{"color_domain", static_cast<std::uint64_t>(graphics.colorDomain)},
+        StatusCounter{"game_reset_epoch", graphics.gameResetEpoch},
+        StatusCounter{"heartbeat_incomplete_frames", graphics.heartbeatIncompleteFrameCount},
+        StatusCounter{"taa_draws", graphics.temporalAaDrawCount},
+        StatusCounter{"taa_unqualified_draws", graphics.temporalUnqualifiedDrawCount},
+        StatusCounter{"taa_proxy_draws", graphics.temporalProxyDrawCount},
+        StatusCounter{"taa_bypass_frames", graphics.temporalAaBypassFrameCount},
+        StatusCounter{"production_operator_draws", graphics.productionOperatorDrawCount},
+        StatusCounter{"production_frames", graphics.productionFrameCount},
+        StatusCounter{"performance_active_path", graphics.performanceRequested && graphics.performanceActivePath},
+        StatusCounter{"performance_cpu_samples", graphics.performanceCpuMeasuredSamples},
+        StatusCounter{"performance_gpu_samples", graphics.performanceGpuMeasuredSamples},
+        StatusCounter{"performance_cpu_complete", graphics.performanceCpuComplete},
+        StatusCounter{"performance_gpu_complete", graphics.performanceGpuComplete},
+        StatusCounter{"performance_cpu_budget", graphics.performanceCpuBudgetPassed},
+        StatusCounter{"performance_gpu_budget", graphics.performanceGpuBudgetPassed},
+        StatusCounter{"performance_cpu_p95_ns", graphics.performanceCpuP95Nanoseconds},
+        StatusCounter{"performance_cpu_p99_ns", graphics.performanceCpuP99Nanoseconds},
+        StatusCounter{"performance_gpu_p95_ns", graphics.performanceGpuP95Nanoseconds},
+        StatusCounter{"performance_gpu_p99_ns", graphics.performanceGpuP99Nanoseconds}});
+}
+
+void ReportRendererStatus(const GraphicsObservationSnapshot& graphics, bool checkpoint)
+{
+    // ReportCreatedOutput has already told what is known before the first frame.
+    if (!checkpoint && graphics.presentCount == 0) return;
+    static std::atomic<std::size_t> reported{};
+    auto line = FormatRendererState(graphics);
+    const auto state = std::hash<std::string>{}(line);
+    const bool news = reported.exchange(state, std::memory_order_acq_rel) != state;
+    if (!news && !checkpoint) return;
+    line += FormatFrameCounts(graphics);
+    if (g_configuration.developerMode) AppendDeveloperCounters(line, graphics);
+    const bool failed = graphics.failure != GraphicsObservationFailure::none;
+    (news && failed ? g_sinks.warning : g_sinks.info)(line);
+}
+
+// The passes that joined the mask since the last report.
+[[nodiscard]] std::string NewPassNames(std::uint32_t mask, std::atomic<std::uint32_t>& reported)
 {
     const auto newlyObserved = mask & ~reported.exchange(mask, std::memory_order_acq_rel);
-    const auto reportFrom = [&](const auto& descriptors) {
+    std::string names;
+    const auto append = [&](const auto& descriptors) {
         for (const auto& descriptor : descriptors)
-            if ((newlyObserved & fo4hdr::RenoDxShaderBit(descriptor.pass)) != 0) report(descriptor);
+            if ((newlyObserved & RenoDxShaderBit(descriptor.pass)) != 0)
+                names.append(names.empty() ? "" : ",").append(descriptor.name);
     };
-    reportFrom(fo4hdr::kRenoDxFallout4Shaders);
-    reportFrom(fo4hdr::kManifestShaders);
+    append(kRenoDxFallout4Shaders);
+    append(kManifestShaders);
+    return names;
 }
 
-void ReportNewShaders(const fo4hdr::GraphicsObservationSnapshot& graphics, GraphicsDiagnosticSink sink)
+void ReportNewShaders(const GraphicsObservationSnapshot& graphics)
 {
     static std::atomic<std::uint32_t> reportedShaderMask{}, reportedForeignMask{};
-    ReportNewPasses(graphics.knownShaderMask, reportedShaderMask, [sink](const auto& descriptor) {
-        sink(std::format(
-            "known_shader pass={} crc32={:#010x} "
-            "scene_input_slot={} domain={}",
-            descriptor.name,
-            descriptor.crc32,
-            descriptor.sceneInputSlot,
-            descriptor.crc32 != 0 ? "renodx-raw-dxbc-crc32" : "runtime-manifest-dxbc-hash"));
-    });
-    ReportNewPasses(graphics.foreignShaderMask, reportedForeignMask, [sink](const auto& descriptor) {
-        sink(std::format("foreign_pass pass={} source=engine-image-space-scope", descriptor.name));
-    });
+    const auto known = NewPassNames(graphics.knownShaderMask, reportedShaderMask);
+    const auto foreign = NewPassNames(graphics.foreignShaderMask, reportedForeignMask);
+    if (!known.empty()) g_sinks.info(std::format("known_shader pass={}", known));
+    if (!foreign.empty()) g_sinks.info(std::format("foreign_pass pass={}", foreign));
 }
 
-void ReportForeignScopeRejections(const fo4hdr::GraphicsObservationSnapshot& graphics, GraphicsDiagnosticSink sink)
+void ReportForeignScopeRejections(const GraphicsObservationSnapshot& graphics)
 {
     constexpr auto firstEffectScope = static_cast<std::size_t>(NativeImageSpacePass::temporalAa);
     static std::atomic<std::uint32_t> reportedScopes{};
@@ -748,8 +754,8 @@ void ReportForeignScopeRejections(const fo4hdr::GraphicsObservationSnapshot& gra
     const auto newlyRejected = rejected & ~reportedScopes.exchange(rejected, std::memory_order_acq_rel);
     for (std::size_t scope = 1; scope < kScopeNames.size(); ++scope)
         if ((newlyRejected & (std::uint32_t{1} << scope)) != 0)
-            sink(std::format("foreign_pass_rejected scope={} registered_passes={:#x} reason={}", kScopeNames[scope],
-                graphics.foreignScopeRegisteredMask,
+            g_sinks.warning(std::format("foreign_pass_rejected scope={} registered_passes={:#x} reason={}",
+                kScopeNames[scope], graphics.foreignScopeRegisteredMask,
                 scope < firstEffectScope ? "incomplete-or-ambiguous-stock-set" : "stock-pass-not-registered"));
 }
 
@@ -760,7 +766,7 @@ std::string_view PassName(std::optional<RenoDxShaderPass> pass) noexcept
 }
 
 // A stock shader bound inside a scope confirms or contradicts the pass that scope gives a foreign one.
-void ReportScopeStockPasses(const fo4hdr::GraphicsObservationSnapshot& graphics, GraphicsDiagnosticSink sink)
+void ReportScopeStockPasses(const GraphicsObservationSnapshot& graphics)
 {
     static std::array<std::atomic<bool>, kScopeNames.size()> reported{};
     for (std::size_t index = 1; index < kScopeNames.size(); ++index)
@@ -769,7 +775,8 @@ void ReportScopeStockPasses(const fo4hdr::GraphicsObservationSnapshot& graphics,
         const auto bound = ScopeStockPass(scope);
         if (!bound || reported[index].exchange(true)) continue;
         const auto expected = ResolveNativeImageSpacePass(scope, graphics.knownShaderMask);
-        sink(std::format("engine_pass_stock scope={} bound={} expected={} match={}", kScopeNames[index],
+        if (expected == bound && !g_configuration.developerMode) continue;
+        g_sinks.info(std::format("engine_pass_stock scope={} bound={} expected={} match={}", kScopeNames[index],
             PassName(bound), PassName(expected), expected == bound));
     }
 }
@@ -777,39 +784,70 @@ void ReportScopeStockPasses(const fo4hdr::GraphicsObservationSnapshot& graphics,
 // Other modules' own scene-sized targets are rejected in healthy sessions too, so
 // only a session that promoted nothing names its first rejected caller: the module
 // the game's calls passed through.
-void ReportRejectedPromotion(const fo4hdr::GraphicsObservationSnapshot& graphics, GraphicsDiagnosticSink sink)
+void ReportRejectedPromotion(const GraphicsObservationSnapshot& graphics)
 {
     static std::atomic<bool> reported{};
     const auto caller = g_evidence.rejectedPromotionCaller.load(std::memory_order_relaxed);
     if (caller == 0 || graphics.promotedResourceCount != 0) return;
     if (reported.exchange(true)) return;
-    sink(std::format("scene_promotion_rejected caller={} textures={}",
+    g_sinks.warning(std::format("scene_promotion_rejected caller={} textures={}",
         ModuleOffsetName(reinterpret_cast<const void*>(caller)),
         g_evidence.rejectedPromotionCount.load(std::memory_order_relaxed)));
 }
 
+// A log that cannot be written never changes what the renderer does.
+template <class Report>
+void GuardReport(Report report) noexcept
+{
+    if (g_sinks.info == nullptr || g_sinks.warning == nullptr) return;
+    try { report(); }
+    catch (...) { ::OutputDebugStringA("FO4Isotope: renderer reporting failed.\n"); }
+}
+
 } // namespace
 
-void ReportGraphicsLifecycle(GraphicsDiagnosticSink sink) noexcept
+void SetGraphicsDiagnosticSinks(const GraphicsDiagnosticSinks& sinks) noexcept
 {
-    if (sink == nullptr) return;
-    try
-    {
-        ReportFrameTrace(sink);
-        const auto graphics = fo4hdr::ReadGraphicsObservation();
-        if (!ShouldReportLifecycle(graphics)) return;
-        ReportRendererStatus(graphics, sink);
-        ReportSharedUi(sink);
-        ReportWeatherResponseDrops(sink);
-        ReportNewShaders(graphics, sink);
-        ReportForeignScopeRejections(graphics, sink);
-        ReportScopeStockPasses(graphics, sink);
-        ReportRejectedPromotion(graphics, sink);
-    }
-    catch (...)
-    {
-        ::OutputDebugStringA("FO4Isotope: lifecycle diagnostics failed.\n");
-    }
+    g_sinks = sinks;
+    SetFrameTraceAutoReportSink(sinks.info);
+}
+
+void ReportCreatedOutput(HRESULT result, ID3D11Device* device, IDXGISwapChain* nativeChain) noexcept
+{
+    GuardReport([&] {
+        if (FAILED(result) || device == nullptr)
+            return g_sinks.warning(std::format(
+                "graphics device_created=false result={:#x}", static_cast<std::uint32_t>(result)));
+        g_sinks.info(FormatDevice(device));
+        g_sinks.info(FormatOutput(ReadGraphicsObservation(), nativeChain));
+    });
+}
+
+void ReportLostDevice(ID3D11Device* device) noexcept
+{
+    if (device == nullptr) return;
+    GuardReport([device] {
+        g_sinks.warning(std::format("graphics device_lost=true reason={:#x}",
+            static_cast<std::uint32_t>(device->GetDeviceRemovedReason())));
+    });
+}
+
+void ReportGraphicsLifecycle(bool checkpoint) noexcept
+{
+    GuardReport([checkpoint] {
+        ReportFrameTrace(g_sinks.info);
+        const auto graphics = ReadGraphicsObservation();
+        // A warning has already told why there is no renderer.
+        if (!graphics.initialized) return;
+        ReportNewShaders(graphics);
+        ReportForeignScopeRejections(graphics);
+        ReportScopeStockPasses(graphics);
+        ReportRejectedPromotion(graphics);
+        ReportRendererStatus(graphics, checkpoint);
+        if (!checkpoint) return;
+        ReportSharedUi(g_sinks.info);
+        ReportWeatherResponseDrops(g_sinks.info);
+    });
 }
 
 } // namespace fo4hdr

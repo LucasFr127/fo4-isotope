@@ -1076,24 +1076,20 @@ class ImageSpaceCollector
     }
     void Report(std::string_view trigger)
     {
-        REX::INFO(
-            "image_space available=true trigger={} thread={} ready=true "
+        REX::DEBUG(
+            "image_space trigger={} "
             "override={} effect_capacity={} effect_size={} effect_free_index={} "
-            "top_level_effect_count={} effects={} active_luts={} "
-            "effect_semantics=pinned-commonlib active_field_names=commonlib "
-            "xedit_alias_behavior=unverified current_eof_data=true "
+            "effects={} active_luts={} "
             "eye_adapt_speed={} tonemap_e={} bloom_threshold={} "
             "bloom_scale={} auto_exposure_max={} auto_exposure_min={} "
             "sunlight_scale={} sky_scale={} middle_gray={} "
             "cinematic_saturation={} cinematic_brightness={} "
             "cinematic_contrast={}",
             trigger,
-            REX::W32::GetCurrentThreadId(),
             observed.imageSpaceOverride,
             effectCapacity,
             effectSize,
             effectFreeIndex,
-            kImageSpaceTopLevelEffectCount,
             observed.imageSpaceEffectCount,
             observed.activeLutCount,
             observed.activeImageSpace.eyeAdaptSpeed,
@@ -1133,22 +1129,7 @@ void ObserveImageSpace(GameSnapshotStore& store, std::string_view trigger)
 namespace fo4hdr::game::observation {
 void ReportImageSpaceSemanticProfile()
 {
-    const auto* profile = ActiveRuntimeProfile();
-    if (!profile) return;
-    REX::INFO(
-        "image_space_profile layout_exact=true effect_table_exact=true "
-        "effects={} commonlib_source_commit={} "
-        "xedit_alias_behavior=unverified",
-        kImageSpaceTopLevelEffectCount,
-        profile->commonLibCommit);
-    for (const auto& semantic :
-         kImageSpaceEffectSemantics)
-    {
-        REX::DEBUG(
-            "image_space_profile_effect index={} symbol={}",
-            static_cast<std::uint16_t>(semantic.effect),
-            semantic.symbol);
-    }
+    if (!ActiveRuntimeProfile() || !LogsDetails()) return;
     for (std::size_t index = 0; index < kImageSpaceActiveDataOffsets.size(); ++index)
     {
         const auto& semantic = fo4hdr::generated::og::kImageSpaceActiveDataSemantics[index];

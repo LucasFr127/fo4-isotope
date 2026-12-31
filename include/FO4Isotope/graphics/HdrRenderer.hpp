@@ -58,11 +58,8 @@ enum class HdrCandidateRejection : std::uint8_t
 
 struct GraphicsObservationSnapshot
 {
-    bool compiledIn{};
     bool requested{};
     bool initialized{};
-    bool developerReferenceRequested{};
-    bool productionRequested{};
     bool productionActive{};
     bool hdrChainActive{};
     bool hdrColorSpaceActive{};
@@ -76,7 +73,6 @@ struct GraphicsObservationSnapshot
     bool performanceGpuComplete{};
     bool performanceCpuBudgetPassed{};
     bool performanceGpuBudgetPassed{};
-    bool d3dIatOwned{};
     bool d3dIatDisplaced{};
     // The owner creation's skipped-candidate reason and its descriptor fields.
     HdrCandidateDecision hdrCandidateDecision{HdrCandidateDecision::attempt};
@@ -99,8 +95,8 @@ struct GraphicsObservationSnapshot
     // A foreign Present hook runs before final HDR composition overwrites it.
     bool presentHookConflict{};
     bool liveSettingsThreadCompatible{};
-    std::uint32_t qualifiedDrawThreadId{};
-    std::uint32_t presentThreadId{};
+    // A replacement of FO4Isotope's has drawn in this device generation.
+    bool replacementDrawn{};
     GraphicsObservationFailure failure{GraphicsObservationFailure::none};
     std::uint64_t deviceCreateCount{};
     std::uint64_t deviceNextCallCount{};
@@ -125,7 +121,6 @@ struct GraphicsObservationSnapshot
     std::uint64_t resizeCount{};
     std::uint64_t hdrFrameCount{};
     std::uint64_t sdrFallbackFrameCount{};
-    std::uint64_t heartbeatReadyFrameCount{};
     std::uint64_t heartbeatIncompleteFrameCount{};
     std::uint64_t unpairedSceneProducerCount{};
     std::uint64_t heartbeatInvalidFrameCount{};
@@ -154,18 +149,25 @@ struct GraphicsObservationSnapshot
     std::uint32_t foreignShaderMask{};
     std::uint32_t foreignScopeRejectMask{};
     std::uint32_t foreignScopeRegisteredMask{};
-    std::uint32_t lastKnownShaderCrc32{};
-    std::int32_t lastDeviceResult{};
-    std::int32_t lastPixelShaderResult{};
     std::int32_t lastPresentFailure{};
     std::int32_t lastRenewalResult{};
+};
+
+// Called from lifecycle callbacks, at device creation and loss, and from a worker for developer
+// traces, never per frame. The sink consumes each message synchronously; no view is retained.
+using GraphicsDiagnosticSink = void (*)(std::string_view message);
+// What a session is and does, and what is wrong in it. Both live as long as the hooks.
+struct GraphicsDiagnosticSinks
+{
+    GraphicsDiagnosticSink info{};
+    GraphicsDiagnosticSink warning{};
 };
 
 // Production output may be enabled without DeveloperMode; tracing and
 // reference diagnostics still require it. Without helperThreadsAllowed, as under
 // the loader lock, the initial operator LUT bakes on the calling thread alone.
-[[nodiscard]] bool InitializeGraphicsObservation(
-    const PluginConfiguration& configuration, bool helperThreadsAllowed) noexcept;
+[[nodiscard]] bool InitializeGraphicsObservation(const PluginConfiguration& configuration,
+    bool helperThreadsAllowed, const GraphicsDiagnosticSinks& sinks) noexcept;
 // Hosted presentation prepares the renderer without the D3D11 import, which
 // this installs once every plugin has loaded. Returns whether it is installed.
 bool InstallDeferredGraphicsImport() noexcept;
@@ -272,13 +274,9 @@ void SetGameSceneKnown(bool known) noexcept;
 // Whether Windows reports HDR on any attached display, or null when one could not be
 // read. Startup asks before the game window exists, so no monitor is known yet.
 [[nodiscard]] std::optional<bool> AnyDisplayReportsHdr10() noexcept;
-using GraphicsDiagnosticSink = void (*)(std::string_view message);
-// Called from the existing lifecycle callback, never the presenting hot path.
-// The sink consumes each message synchronously; no view is retained.
-void ReportGraphicsLifecycle(GraphicsDiagnosticSink sink) noexcept;
-// Developer trace reporting retains this callback for worker-thread use.
-// Its code and state must outlive registration and any pending report.
-void SetFrameTraceAutoReportSink(GraphicsDiagnosticSink sink) noexcept;
+// Writes news at every lifecycle event, and the frame counts at a checkpoint, where a stretch of
+// play ends.
+void ReportGraphicsLifecycle(bool checkpoint) noexcept;
 [[nodiscard]] const char* GraphicsObservationFailureName(
     GraphicsObservationFailure failure) noexcept;
 [[nodiscard]] const char* HdrCandidateRejectionName(

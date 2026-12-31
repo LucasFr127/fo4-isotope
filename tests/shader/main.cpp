@@ -35,6 +35,7 @@ constexpr auto kSectionNames = std::to_array<std::string_view>({
     "local-tone-mapping",
     "context-query-safety",
     "module-exports",
+    "renderer-reports",
     "frame-trace",
     "presentation-proxy",
     "shared-ui-composition",
@@ -201,6 +202,13 @@ struct ShippingShaderRun
         RunSection(options.filter, "film-grain", [&] { VerifyFilmGrain(device); });
         RunSection(options.filter, "upscaled-grain", [&] { VerifyUpscaledGrain(device); });
     }
+    // What draws no picture.
+    void RunHookSupport(Device& device)
+    {
+        RunSection(options.filter, "context-query-safety", VerifyContextQuerySafety);
+        RunSection(options.filter, "module-exports", VerifyLoadedModuleExports);
+        RunSection(options.filter, "renderer-reports", [&] { VerifyRendererReports(device); });
+    }
     void RunDefault(Device& device)
     {
         RunSection(options.filter, "operator-lut", [&] {
@@ -213,8 +221,7 @@ struct ShippingShaderRun
         RunSection(options.filter, "libre-dt-lab-operators", [&] { VerifyLibreDtLabOperators(device); });
         RunSection(options.filter, "local-tone-mapping", [&] { VerifyLocalToneMapping(device); });
         RunQualification(device);
-        RunSection(options.filter, "context-query-safety", VerifyContextQuerySafety);
-        RunSection(options.filter, "module-exports", VerifyLoadedModuleExports);
+        RunHookSupport(device);
         RunSection(options.filter, "frame-trace", [&] { VerifyFrameTrace(device); });
         RunSection(options.filter, "presentation-proxy", [&] {
             VerifyPresentationProxy(device);

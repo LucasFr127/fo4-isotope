@@ -8,11 +8,14 @@
 #include "LiveSettings.hpp"
 #include "RendererLifetime.hpp"
 #include "GraphicsDiagnostics.hpp"
+#include "d3d11/PresentationContextFixture.hpp"
 #include "resources/PresentationResources.hpp"
 
 #include <algorithm>
 #include <array>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace fo4hdr::tests::gpu {
 
@@ -134,6 +137,115 @@ void VerifyHdrCandidateRejection(Device& device)
         HdrCandidateRejection::creationFailed);
     FO4HDR_WARP_CHECK(std::string_view{HdrCandidateRejectionName(
         HdrCandidateRejection::descriptorChanged)} == "descriptor");
+}
+
+struct ReportProbe
+{
+    std::vector<std::string> info, warnings;
+
+    // The one line that starts with this text, or nothing.
+    [[nodiscard]] static std::string Line(const std::vector<std::string>& lines, std::string_view start)
+    {
+        const auto starts = [start](const std::string& line) { return line.starts_with(start); };
+        return std::ranges::count_if(lines, starts) == 1 ? *std::ranges::find_if(lines, starts) : std::string{};
+    }
+};
+ReportProbe g_reports;
+
+struct ReportScope
+{
+    ReportScope()
+    {
+        g_reports = {};
+        SetGraphicsDiagnosticSinks({.info = [](std::string_view line) { g_reports.info.emplace_back(line); },
+            .warning = [](std::string_view line) { g_reports.warnings.emplace_back(line); }});
+    }
+    ~ReportScope() { SetGraphicsDiagnosticSinks({}); }
+};
+
+void ThrowReport(std::string_view) { throw std::runtime_error("report failure"); }
+
+// What a report of a wrong picture or a crash needs first is written without waiting for a
+// lifecycle event, and never lets a failing log through to the game.
+void VerifyOutputReport(Device& device)
+{
+    PresentationWindow window;
+    const SyntheticHdr10Display display(window.handle);
+    auto chain = CreatePresentationChain(device, window.handle, 16, 8);
+    ReportCreatedOutput(S_OK, device.device.Get(), chain.Get());
+    const ReportScope scope;
+    ReportCreatedOutput(E_FAIL, nullptr, nullptr);
+    ReportLostDevice(nullptr);
+    FO4HDR_WARP_CHECK(g_reports.info.empty() && g_reports.warnings.size() == 1);
+    FO4HDR_WARP_CHECK(g_reports.warnings.front() == "graphics device_created=false result=0x80004005");
+    ReportCreatedOutput(S_OK, device.device.Get(), chain.Get());
+    FO4HDR_WARP_CHECK(g_reports.info.size() == 2 && g_reports.warnings.size() == 1);
+    const auto adapter = ReportProbe::Line(g_reports.info, "graphics adapter=\"");
+    FO4HDR_WARP_CHECK(!adapter.starts_with("graphics adapter=\"\"") && adapter.contains("\" driver="));
+    FO4HDR_WARP_CHECK(adapter.contains(" feature_level=11.") || adapter.contains(" feature_level=12."));
+    const auto output = ReportProbe::Line(g_reports.info, "graphics output=");
+    FO4HDR_WARP_CHECK(output.contains(" size=16x8 windowed=true swap_effect=4 "));
+    FO4HDR_WARP_CHECK(output.contains(" display_hdr=true ") && !output.contains("reshade"));
+    ReportLostDevice(device.device.Get());
+    FO4HDR_WARP_CHECK(g_reports.warnings.back() == "graphics device_lost=true reason=0x0");
+    SetGraphicsDiagnosticSinks({.info = &ThrowReport, .warning = &ThrowReport});
+    ReportCreatedOutput(S_OK, device.device.Get(), chain.Get());
+    ReportLostDevice(device.device.Get());
+}
+
+// Frame counts alone are no news between two checkpoints; a counter that rises for the first time is.
+void VerifyStatusReport()
+{
+    ContextAtomicRestore<bool, 2> flags{std::array{&g_evidence.initialized, &g_evidence.hdrColorSpaceActive}};
+    ContextAtomicRestore<std::uint64_t, 4> counts{std::array{&g_evidence.presentCount,
+        &g_evidence.failedPresentCount, &g_evidence.hdrCreationAttemptCount, &g_evidence.hdrCreationFallbackCount}};
+    ContextAtomicRestore<std::uint32_t, 3> masks{std::array{
+        &g_evidence.failure, &g_evidence.knownShaderMask, &g_evidence.foreignShaderMask}};
+    ContextAtomicRestore<std::int32_t, 1> result{std::array{&g_evidence.lastPresentFailure}};
+    const ReportScope scope;
+    const auto report = [](bool checkpoint) {
+        g_reports = {};
+        ReportGraphicsLifecycle(checkpoint);
+        return ReportProbe::Line(g_reports.info, "renderer ");
+    };
+    g_evidence.initialized = false;
+    FO4HDR_WARP_CHECK(report(true).empty() && g_reports.info.empty() && g_reports.warnings.empty());
+    g_evidence.initialized = true;
+    g_evidence.presentCount = 0;
+    FO4HDR_WARP_CHECK(report(false).empty());
+    g_evidence.presentCount = 10;
+    g_evidence.failedPresentCount = 0;
+    g_evidence.hdrCreationAttemptCount = 1;
+    g_evidence.hdrCreationFallbackCount = 0;
+    g_evidence.hdrColorSpaceActive = true;
+    g_evidence.failure = static_cast<std::uint32_t>(GraphicsObservationFailure::none);
+    g_evidence.knownShaderMask = RenoDxShaderBit(RenoDxShaderPass::lut) | RenoDxShaderBit(RenoDxShaderPass::taa);
+    g_evidence.foreignShaderMask = RenoDxShaderBit(RenoDxShaderPass::fxaa);
+    const auto first = report(false);
+    FO4HDR_WARP_CHECK(first.starts_with("renderer output=hdr10 failure=none presents=10 hdr_frames="));
+    FO4HDR_WARP_CHECK(first.contains(" qualified_scene_frames=") && !first.contains("failed_presents"));
+    FO4HDR_WARP_CHECK(ReportProbe::Line(g_reports.info, "known_shader ") == "known_shader pass=lut,taa");
+    FO4HDR_WARP_CHECK(ReportProbe::Line(g_reports.info, "foreign_pass ") == "foreign_pass pass=fxaa");
+    g_evidence.presentCount = 20;
+    FO4HDR_WARP_CHECK(report(false).empty() && g_reports.info.empty());
+    FO4HDR_WARP_CHECK(report(true).contains(" presents=20 "));
+    g_evidence.hdrColorSpaceActive = false;
+    FO4HDR_WARP_CHECK(report(false).contains(" failure=none hdr_color_space=false "));
+    g_evidence.hdrColorSpaceActive = true;
+    g_evidence.failedPresentCount = 2;
+    g_evidence.lastPresentFailure = DXGI_ERROR_INVALID_CALL;
+    FO4HDR_WARP_CHECK(report(false).contains(" failed_presents=2 present_hr=0x887a0001 presents=20 "));
+    g_evidence.failure = static_cast<std::uint32_t>(GraphicsObservationFailure::deviceLost);
+    FO4HDR_WARP_CHECK(report(false).empty() && g_reports.warnings.size() == 1);
+    FO4HDR_WARP_CHECK(g_reports.warnings.front().starts_with("renderer output=hdr10 failure=device-lost "));
+    // Told once, a failure is no longer a warning of its own.
+    FO4HDR_WARP_CHECK(report(true).contains(" failure=device-lost ") && g_reports.warnings.empty());
+}
+
+void VerifyRendererReports(Device& device)
+{
+    VerifyOutputReport(device);
+    VerifyStatusReport();
 }
 
 void VerifyPresentationResize(Device& device)

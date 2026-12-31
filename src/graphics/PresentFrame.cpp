@@ -476,8 +476,6 @@ struct PresentFrame
         if (heartbeatAction == PipelineHeartbeatAction::renderHdr &&
             g_scene.currentScene != nullptr)
         {
-            g_evidence.heartbeatReadyFrameCount.fetch_add(
-                1, std::memory_order_relaxed);
             g_evidence.qualifiedSceneFrameCount.fetch_add(
                 1, std::memory_order_relaxed);
             if (g_scene.temporalSceneReady)

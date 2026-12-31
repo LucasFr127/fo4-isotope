@@ -5,6 +5,7 @@
 // CommonLib's Win32 declarations must precede the Windows SDK headers.
 #include <REX/W32/KERNEL32.h>
 #include <Windows.h>
+#include <spdlog/spdlog.h>
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -15,6 +16,12 @@
 #include <type_traits>
 
 namespace fo4hdr::game::observation {
+// REX::DEBUG formats its text before the logger drops it, so a report of many lines asks first.
+[[nodiscard]] inline bool LogsDetails()
+{
+    return spdlog::should_log(spdlog::level::debug);
+}
+
 inline bool ReadableProtection(DWORD flags) noexcept
 {
     constexpr std::array protections{PAGE_READONLY, PAGE_READWRITE, PAGE_WRITECOPY,

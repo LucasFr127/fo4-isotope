@@ -17,8 +17,6 @@ namespace fo4hdr {
 struct AtomicEvidence
 {
     std::atomic<bool> requested{};
-    std::atomic<bool> referenceRequested{};
-    std::atomic<bool> productionRequested{};
     std::atomic<bool> productionActive{};
     std::atomic<bool> initialized{};
     std::atomic<bool> hdrChainActive{};
@@ -72,7 +70,6 @@ struct AtomicEvidence
     std::atomic<std::uint64_t> resizeCount{};
     std::atomic<std::uint64_t> hdrFrameCount{};
     std::atomic<std::uint64_t> sdrFallbackFrameCount{};
-    std::atomic<std::uint64_t> heartbeatReadyFrameCount{};
     std::atomic<std::uint64_t> heartbeatIncompleteFrameCount{};
     std::atomic<std::uint64_t> unpairedSceneProducerCount{};
     std::atomic<std::uint64_t> heartbeatInvalidFrameCount{};
@@ -102,14 +99,17 @@ struct AtomicEvidence
     std::atomic<std::uint32_t> foreignShaderMask{};
     std::atomic<std::uint32_t> foreignScopeRejectMask{};
     std::atomic<std::uint32_t> foreignScopeRegisteredMask{};
-    std::atomic<std::uint32_t> lastKnownShaderCrc32{};
-    std::atomic<std::int32_t> lastDeviceResult{E_FAIL};
-    std::atomic<std::int32_t> lastPixelShaderResult{E_FAIL};
     std::atomic<std::int32_t> lastPresentFailure{S_OK};
     std::atomic<std::int32_t> lastRenewalResult{S_OK};
 };
 
 extern AtomicEvidence g_evidence;
+// Set before any hook that reports.
+void SetGraphicsDiagnosticSinks(const GraphicsDiagnosticSinks& sinks) noexcept;
+// These two write at once: a game that crashes while it starts, or after its graphics card was
+// reset, never reaches the next lifecycle report. nativeChain is the one that presents.
+void ReportCreatedOutput(HRESULT result, ID3D11Device* device, IDXGISwapChain* nativeChain) noexcept;
+void ReportLostDevice(ID3D11Device* device) noexcept;
 void RecordFailure(GraphicsObservationFailure value) noexcept;
 // A foreign pixel shader took this pass through an engine pass scope.
 void RecordForeignPass(RenoDxShaderPass pass) noexcept;

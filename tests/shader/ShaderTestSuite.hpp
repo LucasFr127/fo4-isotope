@@ -107,6 +107,7 @@ void VerifyPresentationResize(Device& device);
 void VerifySdrPresentationResize(Device& device);
 void VerifyLoadedModuleExports();
 void VerifyHdrCandidateRejection(Device& device);
+void VerifyRendererReports(Device& device);
 
 void VerifyPresentationSwapChain(Device& device);
 

@@ -716,11 +716,14 @@ public:
         attemptHdr_ = owner_ && HdrPathRequested() && CandidateAllowed();
         if (attemptHdr_) CreateHdrCandidate();
         else result_ = request_.Invoke(request_.description);
-        g_evidence.lastDeviceResult.store(result_, std::memory_order_release);
         if (FAILED(result_))
         {
             // No renderer came of it, the HDR attempt's retry included, so a later creation may claim one.
-            if (owner_) g_rendererCreationClaimed.store(false, std::memory_order_release);
+            if (owner_)
+            {
+                g_rendererCreationClaimed.store(false, std::memory_order_release);
+                ReportCreatedOutput(result_, nullptr, nullptr);
+            }
             return result_;
         }
         g_evidence.successfulDeviceCreateCount.fetch_add(1, std::memory_order_relaxed);
@@ -735,10 +738,20 @@ public:
         // Descriptor ownership only initializes the chain. Present publishes
         // HDR after ordered heartbeat, composition, color-space and output checks.
         g_evidence.hdrChainActive.store(false, std::memory_order_release);
+        ReportOutput();
         return result_;
     }
 
 private:
+    // The game's chain is a stand-in when the application facade is up.
+    void ReportOutput() const noexcept
+    {
+        auto* created = HasCreatedObject(request_.swapChain) ? *request_.swapChain : nullptr;
+        auto* facadeChain = g_presentation.applicationFacadeChain;
+        ReportCreatedOutput(result_, HasCreatedObject(request_.device) ? *request_.device : nullptr,
+            facadeChain != nullptr ? facadeChain : created);
+    }
+
     [[nodiscard]] bool ClaimRenderer()
     {
         if (request_.description == nullptr || request_.description->OutputWindow == nullptr) return false;
@@ -959,7 +972,6 @@ private:
         {
             request_.ClearOutputs();
             RetryOriginalDescriptor();
-            g_evidence.lastDeviceResult.store(result_, std::memory_order_release);
         }
     }
 
@@ -1017,6 +1029,11 @@ HRESULT WINAPI HookD3dCreate(
 HookOwnershipState GraphicsImportHealth() noexcept
 {
     return g_d3dIat.Health();
+}
+
+const void* GraphicsImportTarget() noexcept
+{
+    return g_d3dIat.Current();
 }
 
 ULONG STDMETHODCALLTYPE HookDeviceRelease(ID3D11Device* device) noexcept
@@ -1196,8 +1213,6 @@ HRESULT STDMETHODCALLTYPE HookCreatePixelShader(
         // object without recreating it or forwarding twice.
         const auto result = InvokeCapturedNext(record->nextCreatePixelShader,
             device, bytecode, bytecodeLength, linkage, shader);
-        g_evidence.lastPixelShaderResult.store(result,
-            std::memory_order_release);
         identity.Register(result, shader);
         auto* const created = CreatedShaderIdentity::Created(result, shader);
         if (created == nullptr) return result;
