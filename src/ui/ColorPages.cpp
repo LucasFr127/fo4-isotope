@@ -671,6 +671,15 @@ void AddHalation(SettingsPageBuilder& page)
         .isEnabled = HalationEnabled;
 }
 
+[[nodiscard]] std::optional<dmui::FieldFeedback> AutoWhiteBalanceFeedback()
+{
+    const auto& status = CurrentSettingsFrame().view->sceneLightStatus;
+    if (Draft().autoWhiteBalancePercent <= 0.0 || status.text == nullptr) return std::nullopt;
+    // The status itself is for the Lighting page and names the settings there.
+    return dmui::FieldFeedback{FeedbackSeverity(status.severity),
+        "Isotope did not find the game's light in this picture, so Auto White Balance has no effect."};
+}
+
 [[nodiscard]] std::optional<dmui::FieldFeedback> SteadyExposureFeedback()
 {
     const auto& status = CurrentSettingsFrame().view->steadyExposureStatus;
@@ -708,9 +717,7 @@ void BuildColorsPage(SettingsPageBuilder& page)
     page.Status(ColorSettingsMessages);
     page.Group("white-balance", "White Balance", "lightbulb");
     AddImageControls(page, kWhiteBalanceControls);
-    AddImageControl(page, kAutoWhiteBalance).resolveFeedback = [] {
-        return Draft().autoWhiteBalancePercent > 0.0 ? SceneLightFeedback() : std::nullopt;
-    };
+    AddImageControl(page, kAutoWhiteBalance).resolveFeedback = AutoWhiteBalanceFeedback;
     AddLightSource(page);
     AddImageControls(page, kLightControls);
     page.Group("saturation", "Saturation", "drop-half-bottom");

@@ -75,9 +75,6 @@ using StatusList = std::array<StatusMessage, 6>;
 // The Status messages of every page whose settings act through FO4Isotope's tone map and LUT.
 [[nodiscard]] StatusList ColorSettingsMessages() noexcept;
 
-// Why a setting that reads the game's light does nothing, for a row that needs it.
-[[nodiscard]] std::optional<dmui::FieldFeedback> SceneLightFeedback();
-
 enum class Publish : std::uint8_t
 {
     // LUT and peak edits wait for the slider's release.

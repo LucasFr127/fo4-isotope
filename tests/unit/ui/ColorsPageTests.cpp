@@ -60,7 +60,7 @@ void TestLightSourceValues()
     FO4HDR_CHECK(colors.commitRequested);
 }
 
-// Auto White Balance says that the game's light is missing only while it is used.
+// Auto White Balance says that the game's light is missing only while it is used, and only for itself.
 void TestAutoWhiteBalanceRow()
 {
     TestPage colors(BuildColorsPage);
@@ -68,6 +68,8 @@ void TestAutoWhiteBalanceRow()
     FO4HDR_CHECK(colors.Enabled("auto-white-balance") && !colors.Noted("auto-white-balance"));
     (void)colors.Row("auto-white-balance").binding.set(40.0);
     FO4HDR_CHECK(colors.draft.autoWhiteBalancePercent == 40.0 && colors.Noted("auto-white-balance"));
+    const auto note = colors.Row("auto-white-balance").resolveFeedback();
+    FO4HDR_CHECK(note && note->message.contains("so Auto White Balance has no effect"));
     colors.view.sceneLightStatus = {};
     FO4HDR_CHECK(!colors.Noted("auto-white-balance"));
 }

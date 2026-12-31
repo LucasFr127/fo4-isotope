@@ -126,8 +126,8 @@ extern SceneLightResources g_sceneLight;
 // Why the last gameplay tone map went without the surfaces the settings need; no text when it had them.
 extern StatusMessage g_sceneLightStatus;
 inline constexpr StatusMessage kSceneLightMissingStatus{
-    "Isotope did not find the game's light in this picture, so Lamp Brightness, Light Contrast, Highlight Strength, "
-    "Neon Surface Light and Auto White Balance have no effect.",
+    "Isotope did not find the game's light in this picture, so Lamp Brightness, Light Contrast, Highlight Strength "
+    "and Neon Surface Light have no effect.",
     StatusSeverity::warning};
 
 // At the end of Present: gives the game its surfaces back, and creates or releases the rest as the

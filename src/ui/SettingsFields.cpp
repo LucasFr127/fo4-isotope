@@ -118,13 +118,6 @@ SettingsFrame& CurrentSettingsFrame() noexcept { return g_frame; }
 
 StatusList ColorSettingsMessages() noexcept { return {ColorSettingsStatus(*g_frame.view)}; }
 
-std::optional<dmui::FieldFeedback> SceneLightFeedback()
-{
-    const auto& status = g_frame.view->sceneLightStatus;
-    if (status.text == nullptr) return std::nullopt;
-    return dmui::FieldFeedback{FeedbackSeverity(status.severity), status.text};
-}
-
 double DisplayPeakInUse() noexcept
 {
     return PeakNitsInUse(*g_frame.draft, g_frame.view->display.usablePeakNits);
