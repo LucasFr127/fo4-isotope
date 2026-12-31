@@ -451,12 +451,22 @@ void DrawInMenu(MenuPage& page, const DrawBar& bar)
     DrawContent(page, false);
 }
 
-// The same in the window, where the settings scroll under a header that stays. Each page has a panel of its own, which
-// keeps its place and its folds.
+// How far the window reaches below the screen, in lines of text: with a large UI scale it is the taller of the two.
+[[nodiscard]] float LinesBelowScreen()
+{
+    const auto window = Client().OverlayInfo(g_window.overlay);
+    const float screen = ui::Pointer().viewport.y;
+    return screen > 0.0F ? std::max(window.position.y + window.size.y - screen, 0.0F) / ui::Metrics().unit : 0.0F;
+}
+
+// The same in the window, where the settings scroll under a header that stays, down to the edge of the screen. Each page
+// has a panel of its own, which keeps its place and its folds.
 void DrawInWindow(MenuPage& page, const DrawBar& bar)
 {
     PreparePage(page);
-    ui::Layout parts{"parts", ui::Direction::kVertical, {ui::Fit(), ui::Fill()}};
+    std::vector cells{ui::Fit(), ui::Fill()};
+    if (const float below = LinesBelowScreen(); below > 0.0F) cells.push_back(ui::Units(below));
+    ui::Layout parts{"parts", ui::Direction::kVertical, cells};
     if (!parts) return;
     parts.Next();
     DrawWindowHeader(page);
