@@ -361,7 +361,7 @@ void ReportSkippedHdrCandidate(const fo4hdr::GraphicsObservationSnapshot& graphi
 }
 
 // F4SE Menu Framework is known before the game creates its device. Any other cause,
-// such as Community Shaders upscaling or frame generation creating the device itself,
+// such as another mod's upscaling or frame generation creating the device itself,
 // shows only once the engine has one that never reached the import hook.
 void ReportBypassedCreation(const fo4hdr::GameHdrSnapshot& snapshot,
     const fo4hdr::GraphicsObservationSnapshot& graphics) noexcept
