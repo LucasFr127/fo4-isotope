@@ -906,8 +906,8 @@ void VerifyNativeFacadeReacquisitionFailure(Device& device)
 
 HRESULT STDMETHODCALLTYPE ForeignPresent(IDXGISwapChain*, UINT, UINT) { return S_OK; }
 
-// DearModdingUI writes its Present hook into the table of a chain Community
-// Shaders hands it; on the private chain that runs before final composition.
+// DearModdingUI up to 0.2.3 wrote its Present hook into the table of a chain Community
+// Shaders handed it; on the private chain that ran before final composition.
 void VerifyForeignPresentHook(Device& device)
 {
     NativeFacadeFixture fixture(device);

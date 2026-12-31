@@ -841,7 +841,7 @@ void RegisterSettingsMenuAt(fo4hdr::GameLifecycleEvent event)
     REX::WARN("settings_menu registration={}", name);
 }
 
-// The host starts at the first Present, so by the first load or new game it has
+// The host starts at the first UI pass, so by the first load or new game it has
 // either started or given up; log once if it gave up after accepting us, and say in
 // the game's own corner message why no menu opens.
 void ReportSettingsMenuHostAt(fo4hdr::GameLifecycleEvent event, bool succeeded)
