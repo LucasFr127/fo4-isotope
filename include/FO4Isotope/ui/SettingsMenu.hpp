@@ -184,10 +184,10 @@ void ConnectSettingsMenuRenderer(const SettingsMenuRenderer& renderer) noexcept;
 // Safe from any thread.
 [[nodiscard]] const char* SettingsMenuHostUnavailableReason() noexcept;
 [[nodiscard]] const HdrSettings& ReadSettingsDraft() noexcept;
-// What scenes change in both profiles.
+// What scenes change in both profiles: nothing while NightAndInterior is off.
 [[nodiscard]] const SceneSettings& ReadSceneSettings() noexcept;
-// The menu's HdrEnabled, HostedPresentation, HighPrecision and Dithering; only
-// Dithering applies before the next start.
+// The menu's HdrEnabled, HostedPresentation, HighPrecision, Dithering and NightAndInterior;
+// only the last two apply before the next start.
 [[nodiscard]] const HdrInterfaceSettings& ReadInterfaceSettingsDraft() noexcept;
 [[nodiscard]] bool SettingsCommitRequested() noexcept;
 [[nodiscard]] bool ConsumeSettingsCommitRequest() noexcept;

@@ -186,6 +186,7 @@ enum class SettingField : std::size_t
     spektrafilmWeatherResponse,
     highPrecision,
     hostedPresentation,
+    nightAndInterior,
     agxLook,
     punchyLookIntensity,
     punchyShadowLift,
@@ -358,6 +359,7 @@ constexpr SettingKey kSettingKeys[]{
     {"General", "HdrEnabled", SettingField::enabled, SettingProfile::global},
     {"General", "SdrEnabled", SettingField::sdrEnabled, SettingProfile::global},
     {"General", "HostedPresentation", SettingField::hostedPresentation, SettingProfile::global},
+    {"General", "NightAndInterior", SettingField::nightAndInterior, SettingProfile::global},
     {"General", "DeveloperMode", SettingField::developerMode, SettingProfile::global},
     {"Output", "DisplayPeakAuto", SettingField::displayPeakAuto, SettingProfile::hdr},
     {"Output", "DisplayPeakNits", SettingField::displayPeakNits, SettingProfile::hdr},
@@ -1647,7 +1649,8 @@ bool* BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
         {SettingField::developerHdr10Reference, &parsed.developerHdr10Reference},
         {SettingField::forceHdrSwapChainFailure, &parsed.forceHdrSwapChainFailure},
         {SettingField::sdrEnabled, &parsed.sdrEnabled}, {SettingField::highPrecision, &parsed.highPrecision},
-        {SettingField::dithering, &parsed.interfaceSettings.dithering}};
+        {SettingField::dithering, &parsed.interfaceSettings.dithering},
+        {SettingField::nightAndInterior, &parsed.interfaceSettings.nightAndInterior}};
     const auto found = std::ranges::find(targets, key, &Target::key);
     return found == std::end(targets) ? nullptr : found->value;
 }
@@ -2214,7 +2217,8 @@ private:
     configuration.sceneExposureMultiplier = std::exp2(configuration.exposureEv);
     configuration.interfaceSettings = {.hdrEnabled = configuration.enabled,
         .hostedPresentation = configuration.hostedPresentation, .highPrecision = configuration.highPrecision,
-        .dithering = configuration.interfaceSettings.dithering};
+        .dithering = configuration.interfaceSettings.dithering,
+        .nightAndInterior = configuration.interfaceSettings.nightAndInterior};
     return configuration;
 }
 

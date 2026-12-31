@@ -17,7 +17,8 @@ namespace fo4hdr {
 // Whether the search or Modified only asks for anything, and whether that leaves rows out of a page.
 [[nodiscard]] bool Filtering(const dmui::SettingFilter& filter) noexcept;
 [[nodiscard]] bool Filtering(const BuiltSettingsPage& built) noexcept;
-// What a page itself can be found by. The names on the switch between scenes stand on each page that has one.
+// What a page itself can be found by. The names on the switch between scenes count on each page that has scenes, also
+// while they are off.
 struct PageTexts
 {
     const char* name{""};

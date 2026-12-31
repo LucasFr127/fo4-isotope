@@ -90,6 +90,23 @@ void CheckSceneFile()
     FO4HDR_CHECK(ParsePluginConfiguration(RewriteHdrSettingsIni(text, profiles, {})).stored.scenes == profiles.scenes);
 }
 
+// Turned off, scenes keep their sections through a save. On is the default, which leaves no key.
+void CheckScenesTurnedOff()
+{
+    const auto off = ParseWith(std::string("[General]\nNightAndInterior=0\n[Night]\nShadows=-80\n[SdrNight]\n"
+        "Shadows=-9\n[Interior]\nFilmGrain=1\n").append(kPlaces));
+    FO4HDR_CHECK(!off.value.interfaceSettings.nightAndInterior && off.value.scenes == off.stored.scenes);
+    FO4HDR_CHECK(off.stored.scenes.night.sdr.size() == 1 && off.stored.scenes.places.size() == 2);
+    const HdrSettingsProfiles profiles{.hdr = off.stored, .sdr = off.stored.sdrSettings, .scenes = off.stored.scenes};
+    const auto saved = RewriteHdrSettingsIni("", profiles, off.value.interfaceSettings);
+    FO4HDR_CHECK(HasIniLine(IniSection(saved, "General"), "NightAndInterior=0"));
+    const auto on = RewriteHdrSettingsIni(saved, profiles, {});
+    FO4HDR_CHECK(!on.contains("NightAndInterior"));
+    FO4HDR_CHECK(ParsePluginConfiguration(on).value.interfaceSettings.nightAndInterior);
+    for (const auto& text : {saved, on})
+        FO4HDR_CHECK(ParsePluginConfiguration(text).stored.scenes == off.stored.scenes);
+}
+
 void CheckSceneRepairs()
 {
     FO4HDR_CHECK(ExtraRepairs("[Night]\nShadows=-900\n", ConfigurationRepairKind::clamped) == 1);
@@ -333,6 +350,7 @@ void CheckNightShare()
 void TestScenes()
 {
     CheckSceneFile();
+    CheckScenesTurnedOff();
     CheckSceneRepairs();
     CheckLevels();
     CheckValuesAboveCatchesUpWith();

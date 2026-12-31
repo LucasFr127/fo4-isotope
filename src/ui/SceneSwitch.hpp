@@ -97,6 +97,10 @@ struct SceneSwitchView
 [[nodiscard]] std::string SceneSwitchText(const SceneSwitchView& view);
 [[nodiscard]] SceneCommand DrawSceneSwitch(dmui::Client& client, const SceneSwitchView& view);
 
+// The checkbox in a color page's header that turns scenes on and off, and what it takes up beside another item.
+[[nodiscard]] float SceneCheckboxWidth(dmui::Client& client);
+void DrawSceneCheckbox();
+
 // Sets what the page's rows are compared with, before any of them can be edited. While a slider moves the last
 // comparison stays, as a note that comes or goes moves the rows below it.
 void CompareRows(ComparedScene compared);

@@ -1042,8 +1042,10 @@ struct HdrInterfaceSettings
     bool hostedPresentation{};
     // [Precision] HighPrecision; it applies at the next game start.
     bool highPrecision{};
-    // [Precision] Dithering; unlike the others, it applies at once.
+    // [Precision] Dithering; unlike those above, it applies at once.
     bool dithering{true};
+    // [General] NightAndInterior; it applies at once too. Off, scenes change nothing and keep their settings.
+    bool nightAndInterior{true};
     bool operator==(const HdrInterfaceSettings&) const = default;
 };
 

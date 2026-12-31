@@ -60,7 +60,7 @@ struct MenuPage
 {
     dmui::PageDescriptor descriptor;
     void (*build)(SettingsPageBuilder&);
-    // The page has the switch between scenes.
+    // The page has scenes: their checkbox in the header and, while it is on, the switch between them.
     bool scenes{};
     // It has settings, and with them the header and its search.
     bool searched{true};
@@ -416,15 +416,37 @@ void RunPressed(std::vector<PageAction>& actions)
     if (pressed != actions.end()) pressed->run();
 }
 
+// The header's search and, on a page with scenes, their checkbox after it, or below it in a window too narrow for both.
+// line is the header's own line, and width what its buttons leave of it.
+[[nodiscard]] bool DrawHeaderFields(dmui::Client& client, const MenuPage& page, dmui::ui::Vec2 line, float width)
+{
+    namespace ui = dmui::ui;
+    // In font sizes, for Modified only and a search box of 10, the least that the host's own header gives it.
+    constexpr float kSearchWidth{16.0F};
+    const auto start = ui::GetCursorScreenPos();
+    const auto rest = width - (page.scenes ? SceneCheckboxWidth(client) : 0.0F);
+    const bool beside = rest >= kSearchWidth * ui::GetFontSize();
+    if (!DrawSearch(client, g_state.filter, beside ? rest : width)) return false;
+    if (page.scenes && beside)
+    {
+        ui::SameLine();
+        DrawSceneCheckbox();
+    }
+    ui::SetCursorScreenPos(start);
+    ui::Dummy(line);
+    if (page.scenes && !beside) DrawSceneCheckbox();
+    return true;
+}
+
 // The host's page header, at its size and place, with the host's buttons. The
 // host's own header always enables Reset all and searches only its page. shortcut:
 // repeats the API's header draw without Apply, which these pages leave out; drop it
-// once the API lets a page grey out Reset all and add a button.
-[[nodiscard]] bool DrawPageHeader(dmui::Client& client, BuiltSettingsPage& built)
+// once the API lets a page grey out Reset all and add a button and a checkbox.
+[[nodiscard]] bool DrawPageHeader(dmui::Client& client, MenuPage& page)
 {
     namespace ui = dmui::ui;
     namespace layout = DearModdingUI;
-    auto actions = PageActions(built);
+    auto actions = PageActions(page.built);
     if (actions.empty()) return true;
     const auto extent = client.SettingsActionButtonExtent();
     const auto style = client.GetStyleMetrics();
@@ -442,9 +464,7 @@ void RunPressed(std::vector<PageAction>& actions)
     if (!DrawPageActionButtons(client, actions, {{row.actionsMinX, top}, *extent, spacing}))
         return false;
     ui::SetCursorScreenPos(start);
-    if (!DrawSearch(client, g_state.filter, row.actionsMinX - start.x)) return false;
-    ui::SetCursorScreenPos(start);
-    ui::Dummy({available, rowHeight});
+    if (!DrawHeaderFields(client, page, {available, rowHeight}, row.actionsMinX - start.x)) return false;
     if (!declarative::SectionSpacing(client)) return false;
     RunPressed(actions);
     return true;
@@ -571,7 +591,7 @@ void DrawFramedPage(MenuPage& menuPage, const std::function<void()>& underHeader
     auto& client = Client();
     PreparePage(menuPage);
     auto& built = menuPage.built;
-    if (!DrawPageHeader(client, built)) return;
+    if (!DrawPageHeader(client, menuPage)) return;
     if (underHeader) underHeader();
     DrawFoundElsewhere(menuPage);
     if (!declarative::DrawPageNotes(client, built.page)) return;
@@ -610,7 +630,9 @@ void DrawFramedPage(MenuPage& menuPage, const std::function<void()>& underHeader
 [[nodiscard]] SceneCommand DrawSwitchedPage(MenuPage& page, const GameScene& game)
 {
     SceneCommand command{};
-    DrawFramedPage(page, [&] { command = DrawPageSwitch(page, game); });
+    // The header's checkbox can change this before the switch is drawn, while the rows still go by the old state.
+    const bool scenesOn = g_state.interfaceDraft.nightAndInterior;
+    DrawFramedPage(page, [&] { if (scenesOn) command = DrawPageSwitch(page, game); });
     return command;
 }
 
@@ -618,7 +640,7 @@ void DrawFramedPage(MenuPage& menuPage, const std::function<void()>& underHeader
 [[nodiscard]] SceneCommand DrawEverywhere(MenuPage& page, const SettingsMenuView& view, const GameScene& game)
 {
     auto& everyday = ShownProfile(g_state.draft);
-    const auto& scenes = g_state.draft.scenes;
+    const auto& scenes = ReadSceneSettings();
     const auto here = SelectionOf(FindActiveScene(scenes, game));
     const auto other = OtherOutputOf(g_state.draft, g_state.scene, g_state.sdrProfile);
     auto& frame = CurrentSettingsFrame();
@@ -652,6 +674,7 @@ void DrawColorPage(MenuPage& page, const SettingsMenuView& view)
     const GameScene unknown{};
     const auto& game = view.gameScene ? *view.gameScene : unknown;
     const auto command = EditsScene(page) ? DrawScene(page, view, game) : DrawEverywhere(page, view, game);
+    if (!g_state.interfaceDraft.nightAndInterior) EditScene({});
     if (command.action == SceneAction::none) return;
     EditScene(RunSceneCommand(g_state.draft.scenes, g_state.scene, command, game));
     // A place taken out moves those after it, which the picture may be showing.
@@ -833,7 +856,11 @@ const char* SettingsMenuHostUnavailableReason() noexcept
 }
 
 const HdrSettings& ReadSettingsDraft() noexcept { return ShownProfile(g_state.draft); }
-const SceneSettings& ReadSceneSettings() noexcept { return g_state.draft.scenes; }
+const SceneSettings& ReadSceneSettings() noexcept
+{
+    static const SceneSettings none;
+    return g_state.interfaceDraft.nightAndInterior ? g_state.draft.scenes : none;
+}
 const HdrInterfaceSettings& ReadInterfaceSettingsDraft() noexcept { return g_state.interfaceDraft; }
 bool SettingsCommitRequested() noexcept { return g_state.commitRequested; }
 bool ConsumeSettingsCommitRequest() noexcept { return std::exchange(g_state.commitRequested, false); }

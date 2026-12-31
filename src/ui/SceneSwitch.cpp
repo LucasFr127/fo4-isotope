@@ -20,6 +20,7 @@ constexpr std::array<std::pair<SceneLevel, const char*>, 3> kLevelNames{{{SceneL
     {SceneLevel::night, "Night"}, {SceneLevel::interior, "Interior"}}};
 constexpr auto kRemove = "Remove";
 constexpr auto kRemovePopup = "##remove-place";
+constexpr auto kCheckbox = "Night & Interior";
 
 [[nodiscard]] bool Selected(const SceneSettings& scenes, const SceneSelection& selection) noexcept
 {
@@ -452,6 +453,23 @@ SceneCommand DrawSceneSwitch(dmui::Client& client, const SceneSwitchView& view)
     (void)dmui::DrawStyledText(client, SceneSwitchText(view).c_str(),
         {.tone = view.status.text != nullptr ? dmui::TextTone::kWarning : calm, .wrapped = true});
     return command;
+}
+
+float SceneCheckboxWidth(dmui::Client& client)
+{
+    const auto style = client.GetStyleMetrics();
+    const auto box = dmui::ui::GetFrameHeight() + dmui::ui::CalcTextSize(kCheckbox).x;
+    return style ? box + style->itemInnerSpacing.x + style->itemSpacing.x : box;
+}
+
+void DrawSceneCheckbox()
+{
+    namespace ui = dmui::ui;
+    if (ui::Checkbox(kCheckbox, &CurrentSettingsFrame().interfaceDraft->nightAndInterior)) RequestSettingsCommit();
+    if (ui::IsItemHovered(ui::HoveredFlags::kForTooltip))
+        ui::SetTooltip("%s",
+            "Lets Night, Interior and places you choose have settings of their own, on all color and world pages.\n"
+            "When off, only the settings for Everywhere apply, and the others are kept.");
 }
 
 void CompareRows(ComparedScene compared)
