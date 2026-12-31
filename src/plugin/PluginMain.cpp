@@ -910,6 +910,7 @@ void ObserveLifecycleGraphics(const fo4hdr::GameHdrSnapshot& snapshot) noexcept
     const auto* startup = PrepareStartup(a_f4se, StartupStage::load);
     if (startup == nullptr) return false;
     const auto services = QueryF4seServices(a_f4se);
+    if (startup->configuration.fileMissing) fo4hdr::game::ReportFirstStart();
     const auto observerActive =
         startup->executable.has_value() &&
         fo4hdr::game::InitializeGameStateObserver(

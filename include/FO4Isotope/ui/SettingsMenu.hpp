@@ -184,6 +184,10 @@ void ConnectSettingsMenuRenderer(const SettingsMenuRenderer& renderer) noexcept;
 // Why the host gave up after accepting the client, or null while it has not.
 // Safe from any thread.
 [[nodiscard]] const char* SettingsMenuHostUnavailableReason() noexcept;
+// What the player reads in the game about a menu that does not open, or null. Some leave DearModdingUI out on purpose, so
+// only the first start, which writes the settings file, says that it is missing.
+[[nodiscard]] const char* MissingMenuText(
+    SettingsMenuRegistration result, bool hostUnavailable, bool firstStart) noexcept;
 [[nodiscard]] const HdrSettings& ReadSettingsDraft() noexcept;
 // What scenes change in both profiles: nothing while NightAndInterior is off.
 [[nodiscard]] const SceneSettings& ReadSceneSettings() noexcept;

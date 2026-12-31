@@ -564,10 +564,31 @@ void TestOperatorDisplayNames()
     FO4HDR_CHECK(std::string_view{SettingsOperatorDisplayName(dcf, parameters)} == "3DCF");
 }
 
+// Without a menu the player reads why, but not at every start where DearModdingUI was left out.
+void TestMissingMenuText()
+{
+    using enum SettingsMenuRegistration;
+    const auto says = [](SettingsMenuRegistration result, bool hostUnavailable, bool firstStart, std::string_view part) {
+        const auto* const text = MissingMenuText(result, hostUnavailable, firstStart);
+        return text != nullptr && std::string_view{text}.starts_with("Isotope: ") &&
+            std::string_view{text}.contains(part);
+    };
+    for (const bool firstStart : {false, true})
+    {
+        FO4HDR_CHECK(MissingMenuText(registered, false, firstStart) == nullptr);
+        FO4HDR_CHECK(says(registered, true, firstStart, "could not start"));
+        FO4HDR_CHECK(says(registrationFailed, false, firstStart, "could not start"));
+        FO4HDR_CHECK(says(hostRejected, false, firstStart, "Update DearModdingUI to 0.3.0"));
+    }
+    FO4HDR_CHECK(says(hostAbsent, false, true, "Install DearModdingUI"));
+    FO4HDR_CHECK(MissingMenuText(hostAbsent, false, false) == nullptr);
+}
+
 }  // namespace
 
 void TestSettingsStatus()
 {
+    TestMissingMenuText();
     TestOperatorDisplayNames();
     TestHdrRequestStatus();
     TestHighPrecisionStatus();

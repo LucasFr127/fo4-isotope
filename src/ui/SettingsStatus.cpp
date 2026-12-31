@@ -431,4 +431,14 @@ WeatherResponseState WeatherResponseStatus(const WeatherLutResponseView& view) n
     return {"Active", {}};
 }
 
+const char* MissingMenuText(SettingsMenuRegistration result, bool hostUnavailable, bool firstStart) noexcept
+{
+    using enum SettingsMenuRegistration;
+    if (result == hostRejected) return "Isotope: Update DearModdingUI to 0.3.0 or newer to open the settings.";
+    if (result == hostAbsent)
+        return firstStart ? "Isotope: Install DearModdingUI to change settings in the game." : nullptr;
+    if (result == registered && !hostUnavailable) return nullptr;
+    return "Isotope: The settings menu could not start. See FO4Isotope.log.";
+}
+
 }  // namespace fo4hdr

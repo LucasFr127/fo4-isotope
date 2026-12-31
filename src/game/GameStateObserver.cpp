@@ -66,7 +66,9 @@ std::atomic<std::uint32_t> g_collectorThread{};
 std::atomic<bool> g_collectorFailed{};
 std::atomic<bool> g_uiCallbackFailed{};
 std::atomic<bool> g_settingsMenuRegistrationRequested{};
+std::atomic<fo4hdr::SettingsMenuRegistration> g_settingsMenuRegistration{};
 std::atomic<bool> g_settingsMenuHostChecked{};
+std::atomic<bool> g_firstStart{};
 std::atomic<fo4hdr::game::LifecycleDiagnosticsCallback>
     g_lifecycleDiagnostics{};
 std::atomic_flag g_collectionActive = ATOMIC_FLAG_INIT;
@@ -828,6 +830,7 @@ void RegisterSettingsMenuAt(fo4hdr::GameLifecycleEvent event)
         return;
     }
     const auto result = fo4hdr::RegisterSettingsMenu();
+    g_settingsMenuRegistration.store(result, std::memory_order_release);
     const auto name = fo4hdr::SettingsMenuRegistrationName(result);
     if (result == fo4hdr::SettingsMenuRegistration::registered ||
         result == fo4hdr::SettingsMenuRegistration::hostAbsent)
@@ -839,14 +842,18 @@ void RegisterSettingsMenuAt(fo4hdr::GameLifecycleEvent event)
 }
 
 // The host starts at the first Present, so by the first load or new game it has
-// either started or given up; log once if it gave up after accepting us.
-void ReportSettingsMenuHostAt(fo4hdr::GameLifecycleEvent event)
+// either started or given up; log once if it gave up after accepting us, and say in
+// the game's own corner message why no menu opens.
+void ReportSettingsMenuHostAt(fo4hdr::GameLifecycleEvent event, bool succeeded)
 {
-    const auto gameStarted = event == fo4hdr::GameLifecycleEvent::PostLoadGame ||
-        event == fo4hdr::GameLifecycleEvent::NewGame;
+    const auto gameStarted = succeeded && (event == fo4hdr::GameLifecycleEvent::PostLoadGame ||
+        event == fo4hdr::GameLifecycleEvent::NewGame);
     if (!gameStarted || g_settingsMenuHostChecked.exchange(true, std::memory_order_acq_rel)) return;
-    if (const auto* reason = fo4hdr::SettingsMenuHostUnavailableReason())
-        REX::WARN("settings_menu host_unavailable reason={}", reason);
+    const auto* const reason = fo4hdr::SettingsMenuHostUnavailableReason();
+    if (reason != nullptr) REX::WARN("settings_menu host_unavailable reason={}", reason);
+    const auto* const text = fo4hdr::MissingMenuText(g_settingsMenuRegistration.load(std::memory_order_acquire),
+        reason != nullptr, g_firstStart.load(std::memory_order_acquire));
+    if (text != nullptr) RE::SendHUDMessage::ShowHUDMessage(text, nullptr, false, false);
 }
 
 bool NeedsLifecycleCollection(fo4hdr::GameLifecycleEvent event, bool succeeded,
@@ -930,7 +937,7 @@ void ObserveLifecycleImpl(F4SE::MessagingInterface::Message* message)
         REX::W32::GetCurrentThreadId());
 
     RegisterSettingsMenuAt(event);
-    ReportSettingsMenuHostAt(event);
+    ReportSettingsMenuHostAt(event, succeeded);
     ScheduleLifecycleCollection(event, succeeded, ShouldRegisterUi(event, succeeded));
 }
 
@@ -1012,6 +1019,8 @@ namespace {
 }
 
 }  // namespace
+
+void ReportFirstStart() noexcept { g_firstStart.store(true, std::memory_order_release); }
 
 bool InitializeGameStateObserver(
     const void* messagingInterface,

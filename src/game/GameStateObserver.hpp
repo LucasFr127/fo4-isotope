@@ -24,6 +24,10 @@ using LifecycleDiagnosticsCallback =
     std::uint32_t pluginHandle,
     LifecycleDiagnosticsCallback diagnostics = nullptr) noexcept;
 
+// This start wrote the settings file, so the game may say that DearModdingUI is
+// missing. Later ones do not, as some players leave it out on purpose.
+void ReportFirstStart() noexcept;
+
 }  // namespace fo4hdr::game
 
 namespace fo4hdr {
