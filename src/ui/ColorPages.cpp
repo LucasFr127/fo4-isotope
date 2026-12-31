@@ -684,7 +684,7 @@ void AddHalation(SettingsPageBuilder& page)
 {
     if (!CurrentSettingsFrame().view->hostedHdr) return std::nullopt;
     return dmui::FieldFeedback{dmui::FieldFeedbackSeverity::kInfo,
-        "Needs DLSS, FSR or Native AA in Community Shaders. With its TAA there is no grain."};
+        "TAA removes the grain. DLSS, FSR and Native AA in Community Shaders keep it."};
 }
 
 }  // namespace

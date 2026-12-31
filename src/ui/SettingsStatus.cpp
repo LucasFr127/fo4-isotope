@@ -23,9 +23,8 @@ constexpr std::array<const char*, 13> kSdrModeReasonTexts{
     "SDR is shown because Windows HDR was off or no HDR display was found when the game "
         "started. On an SDR display, turn off Enable HDR. On an HDR display, turn on Use HDR "
         "in Windows display settings, then restart the game.",
-    "SDR is shown because the game's swap chain cannot carry HDR, for example in exclusive "
-        "fullscreen or with High FPS Physics Fix's sequential swap effect. Use borderless or "
-        "windowed mode with a flip or discard swap effect, then restart the game.",
+    "SDR is shown because another mod set up a swap chain that cannot carry HDR. If that mod is "
+        "High FPS Physics Fix, set SwapEffect=0 in its INI, then restart the game.",
     "SDR is shown because the graphics driver or another graphics mod refused the HDR "
         "swap chain. FO4Isotope.log names the failed check.",
     "SDR is shown because HDR resources could not be created on this swap chain, for "

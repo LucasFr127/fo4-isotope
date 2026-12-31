@@ -173,6 +173,7 @@ void TestSdrModeReasonText()
     FO4HDR_CHECK(text(SdrModeReason::enbDetected).contains("ENB"));
     FO4HDR_CHECK(text(SdrModeReason::configurationDefaults).contains("FO4Isotope.ini"));
     FO4HDR_CHECK(text(SdrModeReason::displayNotHdr10).contains("turn off Enable HDR"));
+    FO4HDR_CHECK(text(SdrModeReason::descriptorUnsupported).contains("SwapEffect=0"));
     for (const auto reason : {SdrModeReason::displayNotHdr10, SdrModeReason::descriptorUnsupported,
              SdrModeReason::hdrCandidateRejected, SdrModeReason::hdrInstallFailed})
     {
