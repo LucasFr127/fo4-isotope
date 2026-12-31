@@ -291,7 +291,8 @@ public:
             if (menu == fo4hdr::MenuCode::Loading)
             {
                 // Publish only plain lock-free state from the engine callback.
-                // Present applies the transition at its next frame boundary.
+                // The next shader bind or Present applies it. The renderer relies
+                // on the game opening this menu only between frames.
                 fo4hdr::PublishGraphicsPresentationBlocked(event.opening);
             }
             else if (menu == fo4hdr::MenuCode::Main && event.opening)

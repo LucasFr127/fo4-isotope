@@ -5,7 +5,6 @@
 #include "FrameTrace.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
 #include <bit>
-#include <exception>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -608,23 +607,42 @@ struct SharedSdrContextFixture : SharedPresentationContextFixture
     {
         BeginSdr();
         if (afterWriter) DrawOriginal(RenoDxShaderPass::lut, lut);
-        std::exception_ptr failure;
-        std::thread renderThread([&] {
-            try
-            {
-                if (!afterWriter) DrawOriginal(RenoDxShaderPass::lut, lut);
-                CompleteLoading();
-                FO4HDR_WARP_CHECK(SharedSdrFrameReady() != afterWriter);
-                FO4HDR_WARP_CHECK(PreparePresentFrame(chain.Get(), true) != afterWriter);
-                CheckOutputCode(QuantizeR10Unorm(EncodeSt2084Pq(203)));
-                CheckOutputCode(QuantizeR10Unorm(EncodeSt2084Pq(std::pow(0.5, 2.2) * 203)), 1);
-                CompletePresentFrame(!afterWriter, false);
-            }
-            catch (...) { failure = std::current_exception(); }
+        RunOnOtherThread([&] {
+            if (!afterWriter) DrawOriginal(RenoDxShaderPass::lut, lut);
+            CompleteLoading();
+            FO4HDR_WARP_CHECK(SharedSdrFrameReady() != afterWriter);
+            FO4HDR_WARP_CHECK(PreparePresentFrame(chain.Get(), true) != afterWriter);
+            CheckOutputCode(QuantizeR10Unorm(EncodeSt2084Pq(203)));
+            CheckOutputCode(QuantizeR10Unorm(EncodeSt2084Pq(std::pow(0.5, 2.2) * 203)), 1);
+            CompletePresentFrame(!afterWriter, false);
         });
-        renderThread.join();
-        if (failure) std::rethrow_exception(failure);
         FO4HDR_WARP_CHECK(!SharedSdrFrameReady());
+    }
+
+    // An autosave before travel draws a gameplay frame that the game never presents. The loading
+    // thread's frames follow it and must all show, also when that thread presented last.
+    void CheckLoadingAfterUnpresentedFrame(bool presentedLast)
+    {
+        PrepareScene();
+        DrawHud();
+        PresentEncodedUi(std::pow(0.5, 2.2));
+        PrepareScene();
+        ObserveQualifiedSettingsDrawThread();
+        DrawHud();
+        const auto unpresented = g_frame;
+        PublishGraphicsPresentationBlocked(true);
+        RunOnOtherThread([&] {
+            if (presentedLast) g_observedPresentThread = GetCurrentThreadId();
+            for (unsigned frame = 1; frame <= 3; ++frame)
+            {
+                g_activeSettings.uiPaperWhiteNits = 203;
+                DrawOriginal(RenoDxShaderPass::lut, lut);
+                CompleteLoading();
+                FO4HDR_WARP_CHECK(g_frame == unpresented + frame);
+                CheckSdrPresentation(std::pow(0.5, 2.2) * 203);
+            }
+        });
+        FO4HDR_WARP_CHECK(!g_gameplayReadyApplied.load() && g_referenceHealthy.load());
     }
 
     void WriteForeign(SdrForeignWrite operation, Texture& target)
@@ -1032,6 +1050,11 @@ void VerifySharedSdrFrame(Device& device)
     {
         SharedSdrContextFixture fixture(native);
         fixture.CheckGameplayReturnToMenu(false, pattern);
+    }
+    for (const bool presentedLast : {false, true})
+    {
+        SharedSdrContextFixture fixture(native);
+        fixture.CheckLoadingAfterUnpresentedFrame(presentedLast);
     }
     {
         SharedSdrContextFixture fixture(native);

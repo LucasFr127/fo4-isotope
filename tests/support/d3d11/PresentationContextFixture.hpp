@@ -191,6 +191,8 @@ struct ObservedConstantProbe
 void PrepareObservedProductionBindings(Device& device);
 // Runs a suite in each format that the game's scene targets can have in production HDR.
 void ForEachSceneFormat(const std::function<void()>& suite);
+// Rethrows what the work throws, because an exception that leaves its thread ends the process.
+void RunOnOtherThread(const std::function<void()>& work);
 Device CreateNativeContextDevice(Device& source);
 
 // Verifies the shader and b13 that a hooked draw forwards to the device.

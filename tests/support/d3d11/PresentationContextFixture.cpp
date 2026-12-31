@@ -10,7 +10,9 @@
 #include <array>
 #include <cstdint>
 #include <cstring>
+#include <exception>
 #include <filesystem>
+#include <thread>
 #include <utility>
 
 namespace fo4hdr::tests::gpu {
@@ -481,6 +483,17 @@ void ForEachSceneFormat(const std::function<void()>& suite)
         FO4HDR_WARP_CHECK(LatchScenePromotion(true, highPrecision) == highPrecision);
         suite();
     }
+}
+
+void RunOnOtherThread(const std::function<void()>& work)
+{
+    std::exception_ptr failure;
+    std::thread thread([&] {
+        try { work(); }
+        catch (...) { failure = std::current_exception(); }
+    });
+    thread.join();
+    if (failure) std::rethrow_exception(failure);
 }
 
 Device CreateNativeContextDevice(Device& source)
