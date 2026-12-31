@@ -26,7 +26,7 @@ namespace patch = fo4hdr::game::direct_call_patch;
 namespace vtable_slot = fo4hdr::game::vtable_slot;
 using fo4hdr::game::detail::Color;
 using fo4hdr::game::detail::FogShape;
-// Of everything in the sky alike, which CommonLib only names.
+// Of everything in the sky alike. CommonLib has no layout for Atmosphere, so all are taken by address.
 using UpdateSkyObject = void (*)(void* object, RE::Sky* sky, float seconds);
 
 constexpr std::size_t kUpdateSlot{2};

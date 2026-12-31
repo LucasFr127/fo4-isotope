@@ -887,7 +887,7 @@ void AddBasecurveWorkflow(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> BasecurveWorkflow& { return BaseCurve(settings).workflow; },
         kBasecurveWorkflows);
     workflow.isVisible = [] { return Shows(Shown::all); };
-    workflow.resolveDescription = [dots = IconText(DearModdingUI::FindPhosphorSlugGlyphOrZero("dots-three-outline"))] {
+    workflow.resolveDescription = [dots = IconText(kDotsIcon)] {
         const auto selected = static_cast<std::size_t>(BaseCurve(Draft()).workflow);
         return std::string{kWorkflowDescription} + "\n" + dots.data() + "\n" +
             kWorkflowDescriptions[std::min(selected, kBasecurveWorkflowCount - 1U)];

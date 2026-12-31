@@ -546,7 +546,7 @@
               "const": "https://github.com/Dear-Modding-FO4/commonlibf4.git"
             },
             "commit": {
-              "const": "2ac026b6b31a6ef517641be081b2a7b6b585a125"
+              "const": "731ed396a38e49b174dba7fb809102f8006e271a"
             },
             "path": { "const": "include/RE/IDs.h" }
           },
@@ -693,7 +693,7 @@
                       "const": "https://github.com/Dear-Modding-FO4/commonlibf4.git"
                     },
                     "commit": {
-                      "const": "2ac026b6b31a6ef517641be081b2a7b6b585a125"
+                      "const": "731ed396a38e49b174dba7fb809102f8006e271a"
                     },
                     "paths": {
                       "const": [
@@ -748,14 +748,14 @@
                   "field": {
                     "enum": [
                       "eyeAdaptSpeed",
-                      "bloomBlurRadius",
+                      "tonemapE",
                       "bloomThreshold",
                       "bloomScale",
-                      "receiveBloomThreshold",
-                      "white",
+                      "autoExposureMax",
+                      "autoExposureMin",
                       "sunlightScale",
                       "skyScale",
-                      "eyeAdaptStrength",
+                      "middleGray",
                       "cinematicSaturation",
                       "cinematicBrightness",
                       "cinematicContrast"

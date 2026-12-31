@@ -31,8 +31,8 @@ using SetupEffectGeometry = void (*)(RE::BSEffectShader*, RE::BSRenderPass*);
 // BSShader::SetupMaterial and SetupGeometry.
 constexpr std::size_t kSetupMaterialSlot{4};
 constexpr std::size_t kSetupGeometrySlot{7};
-// CommonLib keeps these of State's members private: whether the game draws the character light, and that
-// light's strengths, the rim's and then the fill's.
+// Where State keeps whether the game draws the character light, and that light's strengths, the rim's and then the
+// fill's.
 constexpr std::size_t kCharacterLightEnabled{0x60};
 constexpr std::size_t kCharacterLightParams{0x3D0};
 static_assert(sizeof(ShaderState) == 0x3F0);

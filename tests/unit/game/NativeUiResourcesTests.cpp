@@ -2,7 +2,7 @@
 #include "../UnitTestSuite.hpp"
 #include "TestHarness.hpp"
 #include "NativeUiResources.hpp"
-#include <array>
+#include <cstddef>
 #include <cstring>
 
 namespace fo4hdr::tests {
@@ -10,12 +10,13 @@ namespace {
 namespace policy = game::detail;
 struct Properties
 {
-    std::uint32_t width{640}, height{360}, format{24}, multiSample{};
-    bool copyable{}, supportUnorderedAccess{true}, allowMipGeneration{}, forceLinear{};
+    std::uint32_t width{640}, height{360}, format{24};
+    std::byte pad0C[4]{};
+    bool copyable{}, supportUnorderedAccess{true}, allowMipGeneration{};
+    std::byte pad13{};
     std::int32_t mipLevel{-1};
     std::uint32_t textureTarget{};
-    bool enableFastClear{};
-    std::array<std::uint8_t, 3> padding{0xA1, 0xB2, 0xC3};
+    std::byte pad1C[4]{std::byte{}, std::byte{0xA1}, std::byte{0xB2}, std::byte{0xC3}};
 };
 static_assert(sizeof(Properties) == 0x20);
 
@@ -58,7 +59,15 @@ void TestUnknownDescriptorsForwardOnce()
     auto wrong = source;
     wrong.format = 10;
     FO4HDR_CHECK(!policy::NativePauseProperties(wrong));
-    wrong = source; wrong.multiSample = 1;
+    for (auto& byte : wrong.pad0C)
+    {
+        wrong = source;
+        byte = std::byte{1};
+        FO4HDR_CHECK(!policy::NativePauseProperties(wrong));
+    }
+    wrong = source; wrong.pad13 = std::byte{1};
+    FO4HDR_CHECK(!policy::NativePauseProperties(wrong));
+    wrong = source; wrong.pad1C[0] = std::byte{1};
     FO4HDR_CHECK(!policy::NativePauseProperties(wrong));
     wrong = source; wrong.copyable = true;
     FO4HDR_CHECK(!policy::NativePauseProperties(wrong));

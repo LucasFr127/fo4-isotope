@@ -212,14 +212,14 @@ if ($Runtime -eq '1.10.163') {
     }
     $activeFieldOrder = @(
         "eyeAdaptSpeed",
-        "bloomBlurRadius",
+        "tonemapE",
         "bloomThreshold",
         "bloomScale",
-        "receiveBloomThreshold",
-        "white",
+        "autoExposureMax",
+        "autoExposureMin",
         "sunlightScale",
         "skyScale",
-        "eyeAdaptStrength",
+        "middleGray",
         "cinematicSaturation",
         "cinematicBrightness",
         "cinematicContrast"

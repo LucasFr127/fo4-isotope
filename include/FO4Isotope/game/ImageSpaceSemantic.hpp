@@ -8,14 +8,14 @@ namespace fo4hdr {
 struct ImageSpaceActiveData
 {
     float eyeAdaptSpeed{};
-    float bloomBlurRadius{};
+    float tonemapE{};
     float bloomThreshold{};
     float bloomScale{};
-    float receiveBloomThreshold{};
-    float white{};
+    float autoExposureMax{};
+    float autoExposureMin{};
     float sunlightScale{};
     float skyScale{};
-    float eyeAdaptStrength{};
+    float middleGray{};
     float cinematicSaturation{};
     float cinematicBrightness{};
     float cinematicContrast{};

@@ -40,16 +40,16 @@
   },
   "commonlib": {
     "repository": "https://github.com/Dear-Modding-FO4/commonlibf4.git",
-    "commit": "2ac026b6b31a6ef517641be081b2a7b6b585a125",
+    "commit": "731ed396a38e49b174dba7fb809102f8006e271a",
     "licenseSha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "exceptionsSha256": "27a35e0c9d21cab2f07081660c9389c6bb990c210341aedbd2980de272e4893d",
     "originalMitLicenseSha256": "7cf6f29361588eb812200ef1ae1926e774d36ec2d288fbae5ccc7bc6189c7b86",
     "commonlibSharedRepository": "https://github.com/Dear-Modding-FO4/commonlib-shared.git",
-    "commonlibSharedCommit": "12e1c6a45623f9740a3d866f359d547ef94b5096",
+    "commonlibSharedCommit": "5408d22adf937cc00e0ccd4bdeef66021172884d",
     "commonlibSharedLicenseSha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986",
     "commonlibSharedExceptionsSha256": "27a35e0c9d21cab2f07081660c9389c6bb990c210341aedbd2980de272e4893d",
     "dearModdingUiApiRepository": "https://github.com/Dear-Modding-FO4/DearModdingUI-API.git",
-    "dearModdingUiApiCommit": "ad51a32c684e705cee0e7f5a742746d03d071d7e",
+    "dearModdingUiApiCommit": "b6607d74b71057056c8a2820718f245405ebc86f",
     "dearModdingUiApiLicenseSha256": "605e9047a563c5c8396ffb18232aa4304ec56586aee537c45064c6fb425e44ad"
   },
   "xmake": {
@@ -83,7 +83,7 @@
       "addressLibraryFile": "version-1-10-163-0.bin",
       "addressLibrarySha256": "d849ae8989c54a2ceebbc587c2a77f62a44f74d0c42a42e0bed30d65118d3395",
       "observedAtUtc": "2026-11-05T19:19:47.0633774Z",
-      "runtimeManifestCanonicalSha256": "fa75b3b63add1b03467b086b922ea5877d035d18c43a0ad3a8487e1ba754b0b3"
+      "runtimeManifestCanonicalSha256": "96b9dd4b8c5278e10d7747f6f17e232fa7f5852cc087185f8b914e53d84f31b6"
     },
     "1.10.984": {
       "platform": "steam",
@@ -94,7 +94,7 @@
       "addressLibraryFile": "version-1-10-984-0.bin",
       "addressLibrarySha256": "c13545f2dab806b7d19c5aa83a0d7524337b5afc89af79460f9915020e049d75",
       "observedAtUtc": "2026-11-05T19:19:48.1380788Z",
-      "runtimeManifestCanonicalSha256": "4ac659b706afc61bb0f6c53e476f714b0b66fa8813eed91b462012fdb29b4a8e"
+      "runtimeManifestCanonicalSha256": "dce0456aaed4bbeda61fe63ea2a6cde2ea214d9ed614c20734c5ee62eba2f645"
     },
     "1.11.240": {
       "platform": "steam",
@@ -105,7 +105,7 @@
       "addressLibraryFile": "version-1-11-240-0.bin",
       "addressLibrarySha256": "65985cc2259384a13cffb538d74776e422e62b0cd3766485a000620242b72b06",
       "observedAtUtc": "2026-11-05T19:19:49.0305483Z",
-      "runtimeManifestCanonicalSha256": "c868c095aa5be37eceb7bfb0b69f0eb5ae7cb06d9250dcfc58ee624b34ed2959"
+      "runtimeManifestCanonicalSha256": "738290b55bd774311338fdbc76eca329dfa9cc30add882d2385ee663d0acdc2e"
     }
   },
   "aces2": {

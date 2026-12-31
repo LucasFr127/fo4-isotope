@@ -1045,7 +1045,7 @@ void AddToneMapper(SettingsPageBuilder& page)
             return settings.productionAlgorithm;
         }, sdr ? entries : std::span{kOperators});
     method.resolveDescription =
-        [sdr, dots = IconText(DearModdingUI::FindPhosphorSlugGlyphOrZero("dots-three-outline"))] {
+        [sdr, dots = IconText(kDotsIcon)] {
             return std::string{kMethodDescription} + "\n" + dots.data() + "\n" +
                 ToneMapperDescription(Draft().productionAlgorithm, sdr);
         };

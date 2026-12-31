@@ -154,8 +154,8 @@ inline constexpr std::string_view kF4seRuntimeFile = "f4se_1_10_163.dll";
 inline constexpr std::string_view kF4seRuntimeSha256 = "cd3a371db1542fe5d25ed1d6751f88396800110fd90669b4b2a5ca8fef45bcfd";
 inline constexpr std::string_view kAddressLibraryFile = "version-1-10-163-0.bin";
 inline constexpr std::string_view kAddressLibrarySha256 = "d849ae8989c54a2ceebbc587c2a77f62a44f74d0c42a42e0bed30d65118d3395";
-inline constexpr std::string_view kManifestSha256 = "fa75b3b63add1b03467b086b922ea5877d035d18c43a0ad3a8487e1ba754b0b3";
-inline constexpr std::string_view kCommonLibCommit = "2ac026b6b31a6ef517641be081b2a7b6b585a125";
+inline constexpr std::string_view kManifestSha256 = "96b9dd4b8c5278e10d7747f6f17e232fa7f5852cc087185f8b914e53d84f31b6";
+inline constexpr std::string_view kCommonLibCommit = "731ed396a38e49b174dba7fb809102f8006e271a";
 inline constexpr bool kHasNativeSceneComposite = true;
 inline constexpr std::array<std::uint32_t, 4> kNativeSceneCompositeDxbcHash{{
     0xf97c127cu, 0xd49c4526u, 0x1a87d341u, 0x2a3edc35u
@@ -207,14 +207,14 @@ inline constexpr std::size_t kImageSpacePrimitiveArraySizeOffset = 20;
 inline constexpr std::array<ImageSpaceActiveDataSemantic, 12>
     kImageSpaceActiveDataSemantics{{
     ImageSpaceActiveDataSemantic{"eyeAdaptSpeed", ""},
-    ImageSpaceActiveDataSemantic{"bloomBlurRadius", "Tonemap E"},
+    ImageSpaceActiveDataSemantic{"tonemapE", "Tonemap E"},
     ImageSpaceActiveDataSemantic{"bloomThreshold", ""},
     ImageSpaceActiveDataSemantic{"bloomScale", ""},
-    ImageSpaceActiveDataSemantic{"receiveBloomThreshold", "Auto Exposure Max"},
-    ImageSpaceActiveDataSemantic{"white", "Auto Exposure Min"},
+    ImageSpaceActiveDataSemantic{"autoExposureMax", "Auto Exposure Max"},
+    ImageSpaceActiveDataSemantic{"autoExposureMin", "Auto Exposure Min"},
     ImageSpaceActiveDataSemantic{"sunlightScale", ""},
     ImageSpaceActiveDataSemantic{"skyScale", ""},
-    ImageSpaceActiveDataSemantic{"eyeAdaptStrength", "Middle Gray"},
+    ImageSpaceActiveDataSemantic{"middleGray", "Middle Gray"},
     ImageSpaceActiveDataSemantic{"cinematicSaturation", ""},
     ImageSpaceActiveDataSemantic{"cinematicBrightness", ""},
     ImageSpaceActiveDataSemantic{"cinematicContrast", ""}

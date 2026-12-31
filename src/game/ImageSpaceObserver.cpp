@@ -756,14 +756,14 @@ constexpr auto kImageSpaceActiveDataOffsets = [] {
         baseData + offsetof(RE::ImageSpaceBaseData, cinematicData);
     return std::array<std::size_t, 12>{
         hdr + offsetof(RE::ImageSpaceBaseData::HDR, eyeAdaptSpeed),
-        hdr + offsetof(RE::ImageSpaceBaseData::HDR, bloomBlurRadius),
+        hdr + offsetof(RE::ImageSpaceBaseData::HDR, tonemapE),
         hdr + offsetof(RE::ImageSpaceBaseData::HDR, bloomThreshold),
         hdr + offsetof(RE::ImageSpaceBaseData::HDR, bloomScale),
-        hdr + offsetof(RE::ImageSpaceBaseData::HDR, receiveBloomThreshold),
-        hdr + offsetof(RE::ImageSpaceBaseData::HDR, white),
+        hdr + offsetof(RE::ImageSpaceBaseData::HDR, autoExposureMax),
+        hdr + offsetof(RE::ImageSpaceBaseData::HDR, autoExposureMin),
         hdr + offsetof(RE::ImageSpaceBaseData::HDR, sunlightScale),
         hdr + offsetof(RE::ImageSpaceBaseData::HDR, skyScale),
-        hdr + offsetof(RE::ImageSpaceBaseData::HDR, eyeAdaptStrength),
+        hdr + offsetof(RE::ImageSpaceBaseData::HDR, middleGray),
         cinematic +
             offsetof(RE::ImageSpaceBaseData::Cinematic, saturation),
         cinematic +
@@ -777,7 +777,7 @@ static_assert(
 static_assert(
     kImageSpaceActiveDataOffsets.size() ==
     fo4hdr::generated::og::kImageSpaceActiveDataSemantics.size());
-// The pin has no array-header accessors for the guarded metadata validation.
+// NiTArray keeps its members private, so the guarded copy of its header is read through this.
 struct ImageSpacePrimitiveArrayView
 {
     std::uintptr_t virtualTable{};
@@ -1082,9 +1082,9 @@ class ImageSpaceCollector
             "top_level_effect_count={} effects={} active_luts={} "
             "effect_semantics=pinned-commonlib active_field_names=commonlib "
             "xedit_alias_behavior=unverified current_eof_data=true "
-            "eye_adapt_speed={} bloom_blur_radius={} bloom_threshold={} "
-            "bloom_scale={} receive_bloom_threshold={} white={} "
-            "sunlight_scale={} sky_scale={} eye_adapt_strength={} "
+            "eye_adapt_speed={} tonemap_e={} bloom_threshold={} "
+            "bloom_scale={} auto_exposure_max={} auto_exposure_min={} "
+            "sunlight_scale={} sky_scale={} middle_gray={} "
             "cinematic_saturation={} cinematic_brightness={} "
             "cinematic_contrast={}",
             trigger,
@@ -1097,14 +1097,14 @@ class ImageSpaceCollector
             observed.imageSpaceEffectCount,
             observed.activeLutCount,
             observed.activeImageSpace.eyeAdaptSpeed,
-            observed.activeImageSpace.bloomBlurRadius,
+            observed.activeImageSpace.tonemapE,
             observed.activeImageSpace.bloomThreshold,
             observed.activeImageSpace.bloomScale,
-            observed.activeImageSpace.receiveBloomThreshold,
-            observed.activeImageSpace.white,
+            observed.activeImageSpace.autoExposureMax,
+            observed.activeImageSpace.autoExposureMin,
             observed.activeImageSpace.sunlightScale,
             observed.activeImageSpace.skyScale,
-            observed.activeImageSpace.eyeAdaptStrength,
+            observed.activeImageSpace.middleGray,
             observed.activeImageSpace.cinematicSaturation,
             observed.activeImageSpace.cinematicBrightness,
             observed.activeImageSpace.cinematicContrast);

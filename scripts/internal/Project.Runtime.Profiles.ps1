@@ -168,7 +168,7 @@ function Test-Fo4HdrImageSpaceCommonLibSource {
     return -not ($commonLibSource.repository -ne
             "https://github.com/Dear-Modding-FO4/commonlibf4.git" -or
         $commonLibSource.commit -ne
-            "2ac026b6b31a6ef517641be081b2a7b6b585a125" -or
+            "731ed396a38e49b174dba7fb809102f8006e271a" -or
         (Compare-Object `
             -ReferenceObject $expectedCommonLibPaths `
             -DifferenceObject @($commonLibSource.paths) `
@@ -269,16 +269,16 @@ function Assert-Fo4HdrImageSpaceActiveFields {
     param([psobject]$Profile)
     $expectedFields = [ordered]@{
         "eyeAdaptSpeed" = @{ xeditAlias = $null }
-        "bloomBlurRadius" = @{ xeditAlias = "Tonemap E" }
+        "tonemapE" = @{ xeditAlias = "Tonemap E" }
         "bloomThreshold" = @{ xeditAlias = $null }
         "bloomScale" = @{ xeditAlias = $null }
-        "receiveBloomThreshold" = @{
+        "autoExposureMax" = @{
             xeditAlias = "Auto Exposure Max"
         }
-        "white" = @{ xeditAlias = "Auto Exposure Min" }
+        "autoExposureMin" = @{ xeditAlias = "Auto Exposure Min" }
         "sunlightScale" = @{ xeditAlias = $null }
         "skyScale" = @{ xeditAlias = $null }
-        "eyeAdaptStrength" = @{ xeditAlias = "Middle Gray" }
+        "middleGray" = @{ xeditAlias = "Middle Gray" }
         "cinematicSaturation" = @{ xeditAlias = $null }
         "cinematicBrightness" = @{ xeditAlias = $null }
         "cinematicContrast" = @{ xeditAlias = $null }

@@ -236,14 +236,14 @@ void RunImageSpaceSemanticDataTests()
     fo4hdr::ImageSpaceActiveData decoded{};
     FO4HDR_CHECK(fo4hdr::DecodeImageSpaceActiveData(bytes, offsets, decoded));
     FO4HDR_CHECK(decoded.eyeAdaptSpeed == 1.25F);
-    FO4HDR_CHECK(decoded.bloomBlurRadius == 2.5F);
+    FO4HDR_CHECK(decoded.tonemapE == 2.5F);
     FO4HDR_CHECK(decoded.bloomThreshold == 3.75F);
     FO4HDR_CHECK(decoded.bloomScale == 5.0F);
-    FO4HDR_CHECK(decoded.receiveBloomThreshold == 6.25F);
-    FO4HDR_CHECK(decoded.white == 7.5F);
+    FO4HDR_CHECK(decoded.autoExposureMax == 6.25F);
+    FO4HDR_CHECK(decoded.autoExposureMin == 7.5F);
     FO4HDR_CHECK(decoded.sunlightScale == 8.75F);
     FO4HDR_CHECK(decoded.skyScale == 10.0F);
-    FO4HDR_CHECK(decoded.eyeAdaptStrength == 11.25F);
+    FO4HDR_CHECK(decoded.middleGray == 11.25F);
     FO4HDR_CHECK(decoded.cinematicSaturation == 12.5F);
     FO4HDR_CHECK(decoded.cinematicBrightness == 13.75F);
     FO4HDR_CHECK(decoded.cinematicContrast == 15.0F);
@@ -308,7 +308,7 @@ class SnapshotPublicationRace
             value.resourceGeneration == (value.generation ^ correlationMask) &&
             value.rendererWindowCount == static_cast<std::uint32_t>(value.generation) &&
             value.populatedRenderTargetCount == ~static_cast<std::uint32_t>(value.generation) &&
-            value.activeImageSpace.eyeAdaptStrength == static_cast<float>(value.generation) &&
+            value.activeImageSpace.middleGray == static_cast<float>(value.generation) &&
             fo4hdr::HasValidLutCount(value);
     }
 
@@ -370,7 +370,7 @@ class SnapshotPublicationRace
         value.resourceGeneration = generation ^ correlationMask;
         value.rendererWindowCount = static_cast<std::uint32_t>(generation);
         value.populatedRenderTargetCount = ~static_cast<std::uint32_t>(generation);
-        value.activeImageSpace.eyeAdaptStrength = static_cast<float>(generation);
+        value.activeImageSpace.middleGray = static_cast<float>(generation);
         value.activeLutCount = static_cast<std::uint32_t>(generation % 5);
         store.Update([&value](fo4hdr::GameHdrSnapshot& destination) noexcept { destination = value; });
     }

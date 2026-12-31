@@ -255,6 +255,8 @@ private:
         dmui::FieldFeedbackSeverity::kInfo;
 }
 
+// Phosphor's dots-three-outline.
+inline constexpr char32_t kDotsIcon{0xE204};
 // The host's icons are Phosphor private-use code points, three bytes in UTF-8;
 // every host font carries them, so one shows inside any text.
 [[nodiscard]] std::array<char, 4> IconText(char32_t glyph) noexcept;

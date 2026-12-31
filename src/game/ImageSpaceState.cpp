@@ -37,14 +37,14 @@ bool DecodeImageSpaceActiveData(
 
     destination = {
         .eyeAdaptSpeed = values[0],
-        .bloomBlurRadius = values[1],
+        .tonemapE = values[1],
         .bloomThreshold = values[2],
         .bloomScale = values[3],
-        .receiveBloomThreshold = values[4],
-        .white = values[5],
+        .autoExposureMax = values[4],
+        .autoExposureMin = values[5],
         .sunlightScale = values[6],
         .skyScale = values[7],
-        .eyeAdaptStrength = values[8],
+        .middleGray = values[8],
         .cinematicSaturation = values[9],
         .cinematicBrightness = values[10],
         .cinematicContrast = values[11]

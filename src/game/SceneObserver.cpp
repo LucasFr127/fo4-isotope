@@ -77,7 +77,7 @@ struct RecordCopy
         const auto* climate = sky->currentClimate;
         copy.climate = climate != nullptr;
         if (!climate) return true;
-        std::memcpy(copy.sunTimes.data(), climate->data, sizeof(copy.sunTimes));
+        copy.sunTimes = {climate->sunriseBegin, climate->sunriseEnd, climate->sunsetBegin, climate->sunsetEnd};
         copy.margin = ColorChangeMargin();
         return true;
     }

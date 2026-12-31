@@ -10,7 +10,7 @@
   "experimentalScreenUiObserver": {
     "scope": "screen-space-ui-encoded-entry",
     "abi": "void(UI*)",
-    "authorityGap": "Pinned CommonLibF4 owns UI, IMenu and BSScaleformRenderer layouts and the screen-space render reason, but has no named mapping for this screen-space submission routine. It names two of the four callers, Main::Swap and LoadingMenu::Render, but not the other two or any call site.",
+    "authorityGap": "Pinned CommonLibF4 owns UI, IMenu and BSScaleformRenderer layouts and the screen-space render reason, but has no named mapping for this screen-space submission routine. It names three of the four callers, Main::Swap, Main::DrawWorld_And_UI and LoadingMenu::Render, but not the fourth or any call site.",
     "evidenceQualification": "Static review of retained runtime-1.10.163 loaded text and exact Address Library mappings; live loaded fingerprints are checked before mutation.",
     "lifetime": "Each profiled direct call passes the UI singleton in RCX and ignores RAX. The callee prepares the screen target, iterates menus passing render reason 2 under the native stack lock, and submits the cursor. The shim only forwards UI* and retains no engine pointer.",
     "thread": "Synchronous entry scope on the observed current thread. Graphics independently requires the active immediate context and compatible Present thread before injection.",
@@ -107,7 +107,7 @@
   "nativeUiResources": {
     "scope": "dedicated-pause-blur-fp16",
     "abi": "void(RenderTargetManager*,int32_t,const RenderTargetProperties*,uint8_t)",
-    "authorityGap": "Pinned CommonLibF4 owns the target-manager and 0x20 properties layouts but has no named mappings for the initializer registration calls or registrar.",
+    "authorityGap": "Pinned CommonLibF4 owns the target-manager and 0x20 properties layouts and maps the registrar, RenderTargetManager::CreateRenderTarget, and the initializer, but not the registration calls inside it. Its lookup ends the game where an ID is missing, and it does not give out the numbers. So the manifest keeps them, and a missing one only leaves the hook off.",
     "evidenceQualification": "Static review of retained runtime-1.10.163 loaded-text image and Address Library mapping; exact loaded fingerprints are rechecked before mutation.",
     "lifetime": "Mode 1 copies all properties synchronously and creates dedicated native texture/RTV/SRV/UAV. Native manager reset releases them; its create callback repeats these registrations after device creation and resize. No descriptor or COM references are retained by the shim.",
     "thread": "Synchronous native renderer allocation lifetime; one nonoverlapping manager/thread pair per initializer invocation; later resets may use another thread.",
@@ -170,7 +170,7 @@
   "effectMaterial": {
     "scope": "light-effect-brightness",
     "abi": "void(BSEffectShader*,const BSShaderMaterial*)",
-    "authorityGap": "Pinned CommonLibF4 names the BSEffectShader vtable, SetupMaterial at slot 4 and the material's layout. It has no mapping for the function and no member for the technique that the shader keeps after its BSShader part.",
+    "authorityGap": "Pinned CommonLibF4 names the BSEffectShader vtable, SetupMaterial at slot 4, the material's layout and the technique that the shader keeps after its BSShader part. It maps the function too, but its lookup ends the game where that ID is missing, and it does not give out the number. So the manifest keeps the ID, and a missing one only leaves the hook off. It keeps the technique's offset, which the function's first bytes prove.",
     "evidenceQualification": "Static review of the exact 1.10.163 executable, its SteamStub .text decoded offline for analysis, and Address Library mapping: slot 4 of vtable ID 1203179, RVA 0x030996E8, holds this function and nothing else refers to it. SetupTechnique stores the technique at techniqueOffset, and the function's first instructions load it from there. It reads the material up to offset 0xB6 and neither stores nor passes on its pointer. Only two other shader classes record command buffers, so every effect draw calls it.",
     "lifetime": "The slot is swapped once, while it holds this function, before rendering starts. The game's function then runs with the caller's material or with a copy that lives for the call.",
     "thread": "Runs on whichever thread draws. The hook reads one atomic value and writes no shared state.",
@@ -205,7 +205,7 @@
   "characterLight": {
     "scope": "character-light-strengths",
     "abi": "void(BSDFLightShader*,BSRenderPass*)",
-    "authorityGap": "Pinned CommonLibF4 names the BSDFLightShader vtable and maps SetupGeometry, which is at slot 7, but its lookup ends the game where that ID is missing, and it does not give out the number. So the manifest keeps the ID, and a missing one only leaves the hook off. CommonLibF4 also keeps the strengths, at 0x3D0 in the shader manager's state, private.",
+    "authorityGap": "Pinned CommonLibF4 names the BSDFLightShader vtable and maps SetupGeometry, which is at slot 7, but its lookup ends the game where that ID is missing, and it does not give out the number. So the manifest keeps the ID, and a missing one only leaves the hook off. CommonLibF4 gives out the strengths, at 0x3D0 in the shader manager's state, through GetCharacterLightParams.",
     "evidenceQualification": "Static review of the exact 1.10.163 executable, its SteamStub .text decoded offline for analysis, and Address Library mapping: slot 7 of vtable ID 65824, RVA 0x0309C8A8, holds this function, and nothing else refers to it or calls it directly. Where the light's program has a constant for them, it copies the two strengths there at its end. Only the console's cl command reads them besides.",
     "lifetime": "The slot is swapped once, while it holds this function, before rendering starts. The strengths are changed for the call and put back after it.",
     "thread": "Runs on the thread that draws, for it fills the light's constants through the immediate context. The hook reads atomic values.",
@@ -243,7 +243,7 @@
   "skyUpdate": {
     "scope": "sky-fog-and-water-colors",
     "abi": "void(Atmosphere*,Sky*,float)",
-    "authorityGap": "Pinned CommonLibF4 names the Atmosphere vtable and the Sky's colors, fog distances, mode and objects. It has no layout for Atmosphere, Clouds and the sky's shader property, no mapping for Update or for the setting of the sun's glow in the fog, and no names for the places in the color table.",
+    "authorityGap": "Pinned CommonLibF4 names the Atmosphere vtable, the Sky's colors, fog distances, mode and objects, the layouts of Clouds and the sky's shader property, and most places in the color table. It has no layout for Atmosphere, no mapping for its Update or for the setting of the sun's glow in the fog, and no name for the water's place in the color table.",
     "evidenceQualification": "Static review of the exact 1.10.163 executable, its SteamStub .text decoded offline for analysis, and Address Library mapping: slot 2 of vtable ID 627676, RVA 0x02CBF5B8, holds this function and nothing else refers to it. Its first instruction tests the Sky in its second argument. It copies color entries 0, 7 and 8 for the dome, and entries 1, 12, 17 and 18 with the distances for the fog. Each update of the sky first fills the color table, the clouds' colors at cloudColorsOffset with their opacities, and the distances, and then calls it. The clouds' own Update, in the same slot of their vtable, later reads a color and an opacity for each of the layers counted at cloudCountOffset, 32 at most; the opacities follow the 32 colors. Sun, Stars and Moon, whose Update in the same slot also comes later, read entries 5 and 15, 6 and 16. The sun's writes its two to the color at propertyColorOffset of the shader property of its disc and of its glare, once it has checked the property's type, and nothing but itself reads the copies it keeps. Drawing the water reads entries 0, 7, 8 and 14. sunGlowSettingId is the game setting fDirectionalFogPower, whose value goes to the shaders of the composites and the water for every frame.",
     "lifetime": "The slot is swapped once, while it holds this function, before rendering starts. The hook changes the Sky it is given and its clouds during the call and keeps no pointer to either.",
     "thread": "Runs in the game's update of its sky: in play a job that starts after a frame is drawn and ends before the next one, and on the main thread when the game places the player, lets time pass or closes some menus. The hook also runs its change from the LUT pass, only on the main thread and only while the game does not update its sky.",
@@ -820,7 +820,7 @@
   "nativeLutObserver": {
     "scope": "synchronous-gamma-correct-lut-render",
     "abi": "void(ImageSpaceEffect*,BSTriShape*,ImageSpaceEffectParam*)",
-    "authorityGap": "Pinned CommonLibF4 names the GammaCorrectLUT secondary vtable, ImageSpaceEffect Render ABI and BSGraphics::Texture SRV layout but omits the Render target mapping and secondary-base offset. The same target and offset also qualify Render slot1 of the HDRTonemapBlendCinematic and HDRTonemapBlendCinematicFade secondary vtables, which FO4Isotope hooks as engine pass scopes. FO4Isotope also hooks Render slot1 of the TemporalAA, TemporalAAPipboy, TemporalAAPowerArmorPipboy, BokehDepthOfFieldPass4 and DistantBlur secondary vtables, which hold the same target and offset, and of the FXAA secondary vtable, whose own Render target fxaaTarget records.",
+    "authorityGap": "Pinned CommonLibF4 names the GammaCorrectLUT secondary vtable, the ImageSpaceEffect Render ABI, the BSGraphics::Texture SRV layout, the shared Render target as BSImagespaceShader::Render and the secondary-base offset, but its lookup ends the game where that ID is missing, and it does not give out the number. So the manifest keeps the ID and the offset that the live checks compare, and a missing one only leaves the hook off. The same target and offset also qualify Render slot1 of the HDRTonemapBlendCinematic and HDRTonemapBlendCinematicFade secondary vtables, which FO4Isotope hooks as engine pass scopes. FO4Isotope also hooks Render slot1 of the TemporalAA, TemporalAAPipboy, TemporalAAPowerArmorPipboy, BokehDepthOfFieldPass4 and DistantBlur secondary vtables, which hold the same target and offset, and of the FXAA secondary vtable, whose own Render target fxaaTarget records.",
     "evidenceQualification": "The exact OG 1.10.163 executable's code is encrypted on disk and no decoded text was retained. The live slot-target and RTTI-offset checks before mutation verify the GammaCorrectLUT and both tone-map slots. On 2026-11-06 the live checks passed in game, HDR gameplay with the tone-map and LUT engine pass scopes passed, and the temporal and depth-of-field scopes identified Community Shaders main passes. The on-disk .rdata is readable: the TemporalAA, TemporalAAPipboy, TemporalAAPowerArmorPipboy, DistantBlur and BokehDepthOfFieldPass4 secondary vtables ID753145/ID1164188/ID1322935/ID1367117/ID1260938 resolve to RVA0x0308CE58/RVA0x0308D0A8/RVA0x0308D208/RVA0x0308C738/RVA0x03094A28; their RTTI locators have offset0x118 and Render slot1 holds RVA0x028C8B30. The FXAA secondary vtable ID1298581 resolves to RVA0x0308CCD8; its RTTI locator RVA0x03259680 has offset0x118 and Render slot1 holds its own Render ID1231246/RVA0x02804B10. The live checks also verify these slots.",
     "lifetime": "native synchronous Render scope; bounded guarded copies; filename and NiTexture name plus rendererTexture agreement; same-draw SRV comparison required",
     "effectSubobjectOffset": 280,
@@ -1350,14 +1350,14 @@
     },
     "relocationSource": {
       "repository": "https://github.com/Dear-Modding-FO4/commonlibf4.git",
-      "commit": "2ac026b6b31a6ef517641be081b2a7b6b585a125",
+      "commit": "731ed396a38e49b174dba7fb809102f8006e271a",
       "path": "include/RE/IDs.h"
     },
     "imageSpaceProfile": {
       "sources": {
         "commonlib": {
           "repository": "https://github.com/Dear-Modding-FO4/commonlibf4.git",
-          "commit": "2ac026b6b31a6ef517641be081b2a7b6b585a125",
+          "commit": "731ed396a38e49b174dba7fb809102f8006e271a",
           "paths": [
             "include/RE/I/ImageSpaceManager.h",
             "include/RE/I/ImageSpaceBaseData.h",
@@ -1382,7 +1382,7 @@
           "field": "eyeAdaptSpeed"
         },
         {
-          "field": "bloomBlurRadius",
+          "field": "tonemapE",
           "xeditAlias": "Tonemap E"
         },
         {
@@ -1392,11 +1392,11 @@
           "field": "bloomScale"
         },
         {
-          "field": "receiveBloomThreshold",
+          "field": "autoExposureMax",
           "xeditAlias": "Auto Exposure Max"
         },
         {
-          "field": "white",
+          "field": "autoExposureMin",
           "xeditAlias": "Auto Exposure Min"
         },
         {
@@ -1406,7 +1406,7 @@
           "field": "skyScale"
         },
         {
-          "field": "eyeAdaptStrength",
+          "field": "middleGray",
           "xeditAlias": "Middle Gray"
         },
         {

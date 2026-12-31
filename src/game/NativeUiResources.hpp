@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #pragma once
 
+#include <bit>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <type_traits>
@@ -41,14 +43,15 @@ template <class Properties>
 [[nodiscard]] bool NativePauseTextureShape(const Properties& properties) noexcept
 {
     return properties.width != 0 && properties.height != 0 &&
-        static_cast<std::uint32_t>(properties.format) == 24 && properties.multiSample == 0 &&
+        static_cast<std::uint32_t>(properties.format) == 24 && std::bit_cast<std::uint32_t>(properties.pad0C) == 0 &&
         properties.mipLevel == -1 && properties.textureTarget == 0;
 }
+// Of pad1C only the first byte was ever a flag, and the game may leave anything in the others.
 template <class Properties>
 [[nodiscard]] bool NativePauseTextureFlags(const Properties& properties) noexcept
 {
     return !properties.copyable && properties.supportUnorderedAccess &&
-        !properties.allowMipGeneration && !properties.forceLinear && !properties.enableFastClear;
+        !properties.allowMipGeneration && properties.pad13 == std::byte{} && properties.pad1C[0] == std::byte{};
 }
 template <class Properties>
 [[nodiscard]] bool NativePauseProperties(const Properties& properties) noexcept

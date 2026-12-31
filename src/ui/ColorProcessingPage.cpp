@@ -198,7 +198,7 @@ void BuildColorProcessingPage(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> ColorProcessingMethod& { return settings.colorProcessing.method; }, entries);
     method.isVisible = OperatorSelected;
     method.resolveDescription =
-        [dots = IconText(DearModdingUI::FindPhosphorSlugGlyphOrZero("dots-three-outline")), sdr = page.Sdr()] {
+        [dots = IconText(kDotsIcon), sdr = page.Sdr()] {
             const auto& selected = Method(Draft().colorProcessing.method);
             const auto* description = sdr && selected.sdrDescription ? selected.sdrDescription : selected.description;
             return std::string{kMethodDescription} + "\n" + dots.data() + "\n" + description;
