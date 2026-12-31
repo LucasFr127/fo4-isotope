@@ -40,6 +40,9 @@ constexpr UINT kTiledSpecularSlot = 12;
 // The formats of the light buffers and the scene: the game's own, or FP16 where they are promoted.
 constexpr std::array kLightFormats{DXGI_FORMAT_R11G11B10_FLOAT, DXGI_FORMAT_R16G16B16A16_FLOAT};
 constexpr std::array kPaintFormats{DXGI_FORMAT_R8G8B8A8_UNORM_SRGB};
+// Emitted light: the game's own, or FP16 where Community Shaders' True PBR lets it exceed white.
+constexpr std::array kEmissiveFormats{
+    DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_FORMAT_R16G16B16A16_FLOAT};
 constexpr std::array kDepthFormats{
     DXGI_FORMAT_R24_UNORM_X8_TYPELESS, DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS, DXGI_FORMAT_R32_FLOAT};
 
@@ -142,7 +145,7 @@ struct Composite
     const Composite composite{SurfaceSize(views[kDiffuseSlot].Get(), kLightFormats), ViewportSize(context)};
     const std::array matches{composite.size != Extent{}, composite.region[0] >= 1.0F, composite.region[1] >= 1.0F,
         SurfaceSize(views[kSpecularSlot].Get(), kLightFormats) == composite.size,
-        SurfaceSize(views[kEmissiveSlot].Get(), kPaintFormats) == composite.size};
+        SurfaceSize(views[kEmissiveSlot].Get(), kEmissiveFormats) == composite.size};
     if (std::ranges::find(matches, false) != matches.end() || !WritesScene(context, composite.size))
         return std::nullopt;
     return composite;

@@ -25,14 +25,15 @@ struct GameSurfaces
     ComPtr<ID3D11ShaderResourceView> depth;
     ComPtr<ID3D11Buffer> indices;
 
-    GameSurfaces(ID3D11Device& gpu, DXGI_FORMAT light, UINT width = kWidth)
+    GameSurfaces(ID3D11Device& gpu, DXGI_FORMAT light, UINT width = kWidth,
+        DXGI_FORMAT emitted = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB)
     {
         constexpr UINT kDrawn = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
         const auto create = [&gpu, width](DXGI_FORMAT format) {
             return CreateSizedTexture(gpu, {width, kHeight, format, kDrawn});
         };
         albedo = create(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
-        emissive = create(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
+        emissive = create(emitted);
         diffuse = create(light);
         specular = create(light);
         scene = create(light);
@@ -129,10 +130,11 @@ struct GameSurfaces
 // A tone map after the frame's composites reads the light they drew with and the textures they read,
 // once a frame, beside both other stages and in SDR, and every borrowed slot returns. Another mod that draws a
 // picture of its own with that shader first, without the game's mask of materials, takes nothing from it.
-void CheckSurfacedDraws(LocalToneMappingDrawFixture& fixture, DXGI_FORMAT light, bool stages)
+void CheckSurfacedDraws(LocalToneMappingDrawFixture& fixture, DXGI_FORMAT light, bool stages,
+    DXGI_FORMAT emitted = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB)
 {
     auto& context = *fixture.device.context.Get();
-    const GameSurfaces game(*fixture.device.device.Get(), light);
+    const GameSurfaces game(*fixture.device.device.Get(), light, kWidth, emitted);
     fixture.NextFrame();
     game.Light(context, 0.75F);
     game.Composite(context);
@@ -218,6 +220,8 @@ void VerifySceneLightDraws(Device& device)
     fixture.Commit();
     CheckSurfacedDraws(fixture, DXGI_FORMAT_R16G16B16A16_FLOAT, false);
     CheckSurfacedDraws(fixture, DXGI_FORMAT_R11G11B10_FLOAT, false);
+    // Community Shaders' True PBR keeps emitted light in FP16.
+    CheckSurfacedDraws(fixture, DXGI_FORMAT_R11G11B10_FLOAT, false, DXGI_FORMAT_R16G16B16A16_FLOAT);
     CheckFogAndLamps(fixture, false);
     CheckManyLightPasses(fixture);
     g_activeSettings.localToneMapping.enabled = true;
