@@ -252,6 +252,12 @@ void CheckPageTakenOver()
     FO4HDR_CHECK(TakeOver(profiles, false, BuildColorsPage) && !TakeOver(profiles, false, BuildColorsPage));
     FO4HDR_CHECK(profiles.hdr.saturationPercent == 120.0 && profiles.hdr.splitTone == profiles.sdr.splitTone);
     FO4HDR_CHECK(profiles.hdr.saturationMethod == SaturationMethod::perceptual && profiles.hdr.exposureEv == 0.0);
+    // The window over the game has a Revert of its own.
+    const TestPage colors(BuildColorsPage);
+    CurrentSettingsFrame().opened = "the small window";
+    profiles.sdr.tint = 3.0;
+    FO4HDR_CHECK(CopyFromOtherOutput(colors.built, profiles.hdr, OtherOutputOf(profiles, {}, false))
+                     .text.ends_with("from when the small window opened."));
 }
 
 // Revert returns the page to when the menu opened, and with it loses what was changed there before the copy.
@@ -500,6 +506,9 @@ void CheckSwitchCommands()
     FO4HDR_CHECK(SelectionOf(FindActiveScene({.night = {.hdr = {{0, 1.0}}}}, {.night = 0.1})) == kNight);
     FO4HDR_CHECK(RunSceneCommand(scenes, {}, {SceneAction::select, kNight}, game) == kNight);
     FO4HDR_CHECK(RunSceneCommand(scenes, room, {}, game) == room);
+    auto withoutPlace = scenes;
+    FO4HDR_CHECK(RunSceneCommand(withoutPlace, place, {SceneAction::remove}, game) == SceneSelection{});
+    FO4HDR_CHECK(withoutPlace.places.size() == 1 && withoutPlace.places[0].record == game.room);
     FO4HDR_CHECK(RunSceneCommand(scenes, room, {SceneAction::remove}, game) == SceneSelection{});
     FO4HDR_CHECK(scenes.places.size() == 1 && scenes.places[0].name == "The Institute");
     // A room named like its place, and a place without a name.

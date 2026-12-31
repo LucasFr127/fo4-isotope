@@ -117,6 +117,26 @@ void CheckListChanges()
     page.draft.toneMapperParameters.agxContrast += 0.5;
     FO4HDR_CHECK(ReadPage(list, id, page, 2));
     FO4HDR_CHECK(!ReadPage(list, id, page, 2));
+    page.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+    FO4HDR_CHECK(ReadPage(list, id, page, 2) && !list.Contains(ListedId(id, "look")));
+}
+
+// The same for a page's last row, whose text changes and which then goes. The menu refuses a page that draws a row it
+// was not told about.
+void CheckLastRowListed()
+{
+    TestPage fog(BuildFogPage);
+    auto& last = fog.built.groups.back().settings.back();
+    std::string text{"One."};
+    bool shown = true;
+    last.descriptionNow = [&text] { return text; };
+    last.isVisible = [&shown] { return shown; };
+    SettingsList list;
+    FO4HDR_CHECK(ReadPage(list, "fog", fog) && list.Contains(ListedId("fog", last.id)));
+    text = "Two.";
+    FO4HDR_CHECK(ReadPage(list, "fog", fog) && list.Settings().at("fog").back().help == text);
+    shown = false;
+    FO4HDR_CHECK(ReadPage(list, "fog", fog) && !list.Contains(ListedId("fog", last.id)));
 }
 
 // The pages stand in the list side by side, and it can be emptied.
@@ -139,10 +159,12 @@ void CheckSearchWords()
         Ids{"temperature", "tint", "auto-white-balance", "light-source", "light-temperature", "light-tint"}));
     FO4HDR_CHECK((Found("colors", colors, "TUNGSTEN") == Ids{"light-source"}));
     FO4HDR_CHECK((Found("colors", colors, "vibrance") == Ids{"color-boost"}));
-    FO4HDR_CHECK(Found("colors", colors, "split toning").size() == 14 && Found("colors", colors, "gamma").size() == 9);
+    for (const auto* text : {"split toning", "color toning"}) FO4HDR_CHECK(Found("colors", colors, text).size() == 14);
+    for (const auto* text : {"lift", "gamma", "gain"}) FO4HDR_CHECK(Found("colors", colors, text).size() == 9);
     FO4HDR_CHECK((Found("colors", colors, "midtones hue") == Ids{"split-tone-midtones-hue"}));
     const TestPage perHue(BuildPerHuePage);
-    FO4HDR_CHECK(Found("per-hue", perHue, "hsl").size() == 23 && Found("per-hue", perHue, "master").empty());
+    for (const auto* text : {"hsl", "hsv", "color mixer"}) FO4HDR_CHECK(Found("per-hue", perHue, text).size() == 23);
+    FO4HDR_CHECK(Found("per-hue", perHue, "master").empty());
     const TestPage effects(BuildEffectsPage);
     for (const auto* text : {"depth of field", "DOF", "pipboy"})
         FO4HDR_CHECK((Found("effects", effects, text) == Ids{"distance-blur"}));
@@ -154,8 +176,15 @@ void CheckSearchWords()
     toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::dcf;
     for (const auto* text : {"roll-off", "roll off", "rolloff"})
         FO4HDR_CHECK(std::ranges::contains(Found("global-tone-mapping", toneMapping, text), "3dcf-highlight-roll-off"));
+    for (const auto* text : {"view transform", "look", "profile", "film simulation"})
+        FO4HDR_CHECK(std::ranges::contains(Found("global-tone-mapping", toneMapping, text), "method"));
+    // Method describes the selected tone mapper.
+    FO4HDR_CHECK(Found("global-tone-mapping", toneMapping, "gran turismo").empty());
+    toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+    FO4HDR_CHECK((Found("global-tone-mapping", toneMapping, "gran turismo") == Ids{"method"}));
     const TestPage fog(BuildFogPage);
-    for (const auto& [text, row] : {std::pair{"dehaze", "fog"}, {"volumetric", "god-rays"}, {"light shafts", "god-rays"}})
+    for (const auto& [text, row] : {std::pair{"haze", "fog"}, {"dehaze", "fog"}, {"volumetric", "god-rays"},
+             {"light shafts", "god-rays"}, {"sunbeams", "god-rays"}})
         FO4HDR_CHECK((Found("fog", fog, text) == Ids{row}));
 }
 
@@ -226,6 +255,27 @@ void CheckCategoriesWithReset()
     FO4HDR_CHECK(!colors.HasReset("white-balance"));
     colors.draft.lightTint = 4.0;
     FO4HDR_CHECK(colors.HasReset("white-balance"));
+}
+
+// A closed section says how many settings it would show, not those of the other tone mappers.
+void CheckCounts()
+{
+    TestPage toneMapping(BuildGlobalToneMappingPage);
+    toneMapping.draft.productionAlgorithm = ProductionToneMapperAlgorithm::gt7;
+    const auto& group = toneMapping.Group("tone-mapper-settings");
+    const auto shown = toneMapping.RowIds("tone-mapper-settings").size();
+    FO4HDR_CHECK(shown != 0 && shown < group.settings.size() && CountSettings(std::span{&group, 1}).shown == shown);
+}
+
+// Revert is there for what differs from when the menu opened, and shows it in the picture.
+void CheckRevert()
+{
+    TestPage sky(BuildSkyPage);
+    FO4HDR_CHECK(!RevertEnabled(sky.built));
+    sky.draft.sky.waterTint = 5.0;
+    FO4HDR_CHECK(RevertEnabled(sky.built) && !sky.commitRequested);
+    Revert(sky.built);
+    FO4HDR_CHECK(sky.draft.sky.waterTint == HdrSettings{}.sky.waterTint && sky.commitRequested && !RevertEnabled(sky.built));
 }
 
 // A panel offers one for changes in more than one of its sections. A subsection that holds all of them has its own.
@@ -342,6 +392,7 @@ void TestSettingsList()
 {
     CheckEveryList();
     CheckListChanges();
+    CheckLastRowListed();
     CheckListOfPages();
     CheckSearchWords();
     CheckChangedWord();
@@ -349,6 +400,8 @@ void TestSettingsList()
     CheckAllowedValues();
     CheckCategoriesWithReset();
     CheckPanelsWithReset();
+    CheckCounts();
+    CheckRevert();
     CheckResetAllTexts();
     CheckLinks();
     CheckLineBreaks();
