@@ -97,6 +97,14 @@ void DrawCategoryIcon(char32_t glyph, dmui::ui::Vec2 origin, dmui::ui::Vec2 box,
     return setting;
 }
 
+// Every edit publishes here, so lowering Peak Brightness takes the white levels along. On
+// Auto only the renderer lowers them: the settings stay for a brighter display.
+void RequestCommit(HdrSettings* draft, bool* requested) noexcept
+{
+    if (draft != nullptr && !draft->displayPeakAuto) LimitWhiteLevelsToPeak(*draft, draft->displayPeakNits);
+    if (requested != nullptr) *requested = true;
+}
+
 }  // namespace
 
 std::array<char, 4> IconText(char32_t glyph) noexcept
@@ -122,14 +130,7 @@ double DisplayPeakInUse() noexcept
     return PeakNitsInUse(*g_frame.draft, g_frame.view->display.usablePeakNits);
 }
 
-void RequestSettingsCommit() noexcept
-{
-    // Every edit publishes here, so lowering Peak Brightness takes the white levels along. On
-    // Auto only the renderer lowers them: the settings stay for a brighter display.
-    auto* draft = g_frame.draft;
-    if (draft != nullptr && !draft->displayPeakAuto) LimitWhiteLevelsToPeak(*draft, draft->displayPeakNits);
-    if (g_frame.commitRequested != nullptr) *g_frame.commitRequested = true;
-}
+void RequestSettingsCommit() noexcept { RequestCommit(g_frame.draft, g_frame.commitRequested); }
 
 float ResetButtonWidth() noexcept
 {
@@ -294,7 +295,11 @@ void PublishWhileDragging(const dmui::SettingEditEvent& edit)
 }
 
 bool SliderHeld() noexcept { return g_sliderHeld; }
-void EndSliderHold() noexcept { g_sliderHeld = false; }
+
+void DropSlider(HdrSettings& draft, bool& commitRequested) noexcept
+{
+    if (std::exchange(g_sliderHeld, false)) RequestCommit(&draft, &commitRequested);
+}
 
 SettingsPageBuilder::SettingsPageBuilder(BuiltSettingsPage& built,
     const HdrSettings& defaults, bool sdr) :

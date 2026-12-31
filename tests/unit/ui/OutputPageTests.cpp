@@ -90,6 +90,23 @@ void TestWhiteLevelsAtPeak()
     FO4HDR_CHECK(output.draft.uiPaperWhiteNits == 400.0);
 }
 
+// The menu drops a held slider that is no longer drawn. That publishes as the release would have, once.
+void TestDroppedSlider()
+{
+    TestPage output(BuildOutputPage);
+    output.draft.displayPeakAuto = false;
+    output.draft.uiPaperWhiteNits = 500.0;
+    const auto& peak = output.Row("display-peak");
+    (void)peak.binding.set(400.0);
+    peak.onEdit({400.0, true, false});
+    FO4HDR_CHECK(SliderHeld() && !output.commitRequested);
+    DropSlider(output.draft, output.commitRequested);
+    FO4HDR_CHECK(!SliderHeld() && output.commitRequested && output.draft.uiPaperWhiteNits == 400.0);
+    output.commitRequested = false;
+    DropSlider(output.draft, output.commitRequested);
+    FO4HDR_CHECK(!output.commitRequested);
+}
+
 // Pip-Boy Brightness ends the Brightness group in HDR and is all of it in SDR, which can only dim the screen. While
 // another's tone map is shown, the row says that it has no effect.
 void TestPipBoyRow(bool sdr)
@@ -145,6 +162,7 @@ void TestOutputPage()
     TestAutoPeakNote();
     TestUseReportedPeak();
     TestWhiteLevelsAtPeak();
+    TestDroppedSlider();
     TestPipBoyRow(false);
     TestPipBoyRow(true);
     TestPrecisionPage();

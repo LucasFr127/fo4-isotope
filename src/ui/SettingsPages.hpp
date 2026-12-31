@@ -311,10 +311,11 @@ void ResetCategory(std::span<const dmui::SettingGroup> groups);
 void PublishOnRelease(const dmui::SettingEditEvent& edit);
 // Commits each change while a slider moves.
 void PublishWhileDragging(const dmui::SettingEditEvent& edit);
-// Whether a slider that has moved is still held. The host reports its release only while its row draws, so a page that
-// closes or draws other rows ends the hold too.
+// Whether a slider that has moved is still held.
 [[nodiscard]] bool SliderHeld() noexcept;
-void EndSliderHold() noexcept;
+// Ends the hold in place of the release, which the host reports only to a row it draws, and publishes what waited for
+// that release.
+void DropSlider(HdrSettings& draft, bool& commitRequested) noexcept;
 
 template <class Option>
 [[nodiscard]] std::string ChoiceKey(std::span<const ChoiceEntry<Option>> entries, Option value)

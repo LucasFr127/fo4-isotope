@@ -41,6 +41,8 @@ struct SettingsMenuState
     bool developerMode{};
     bool menuActive{};
     bool overlayDemanded{};
+    // The panel with the slider that is held.
+    std::string heldPanel;
     // What the header's search box and Modified only ask for, on every page alike until the menu closes.
     dmui::SettingFilter filter;
     // What the host's status line and Health page last received.
@@ -151,6 +153,12 @@ dmui::Client& Client() noexcept
 [[nodiscard]] HdrSettings& ShownProfile(HdrSettingsProfiles& profiles) noexcept
 {
     return g_state.sdrProfile ? profiles.sdr : profiles.hdr;
+}
+
+void EndDrag() noexcept
+{
+    DropSlider(ShownProfile(g_state.draft), g_state.commitRequested);
+    EndBasecurveCurveDrag();
 }
 
 void EditScene(const SceneSelection& scene) noexcept
@@ -271,11 +279,14 @@ void DrawGroupReset(const BuiltSettingsPage& built, std::span<const dmui::Settin
     return DrawGroupLines(client, built, group);
 }
 
-// Under a panel's heading: its Reset, over every group on the panel, the first group's own
+// A panel's heading and, while it is open, its Reset, over every group on the panel, the first group's own
 // table and rows, then the subsections.
-[[nodiscard]] bool DrawPanelBody(dmui::Client& client, const BuiltSettingsPage& built,
-    std::span<dmui::SettingGroup> groups)
+[[nodiscard]] bool DrawPanelContent(dmui::Client& client, const BuiltSettingsPage& built,
+    std::span<dmui::SettingGroup> groups, std::size_t count)
 {
+    const auto heading = DrawGroupHeading(built, groups.front(), count);
+    if (!heading.drawn) return false;
+    if (!heading.open) return true;
     DrawGroupReset(built, groups);
     if (!DrawGroupLines(client, built, groups.front())) return false;
     for (auto& group : groups.subspan(1))
@@ -295,12 +306,18 @@ void DrawGroupReset(const BuiltSettingsPage& built, std::span<const dmui::Settin
     std::size_t count = 0;
     for (const auto& group : groups) count += HeadingCount(built, group);
     if (count == 0) return true;
-    auto& first = groups.front();
-    const dmui::ui::PanelScope panel{first.id.c_str()};
-    if (!panel) return true;
-    const auto heading = DrawGroupHeading(built, first, count);
-    if (!heading.drawn) return false;
-    return !heading.open || DrawPanelBody(client, built, groups);
+    const auto& id = groups.front().id;
+    const dmui::ui::PanelScope panel{id.c_str()};
+    if (!panel)
+    {
+        // Scrolled out of view, and with it a slider in hand, which ImGui then lets go of.
+        if (id == g_state.heldPanel) EndDrag();
+        return true;
+    }
+    const bool held = SliderHeld();
+    const bool drawn = DrawPanelContent(client, built, groups, count);
+    if (!held && SliderHeld()) g_state.heldPanel = id;
+    return drawn;
 }
 
 struct PageAction
@@ -644,7 +661,7 @@ void DrawColorPage(MenuPage& page, const SettingsMenuView& view)
 void DrawPage(MenuPage& page)
 {
     SettingsMenuView view;
-    if (!PrepareView(view)) return EndSliderHold();
+    if (!PrepareView(view)) return EndDrag();
     if (page.scenes) return DrawColorPage(page, view);
     auto& frame = CurrentSettingsFrame();
     frame = FrameFor(view, ShownProfile(g_state.draft), ShownProfile(g_state.session));
@@ -664,8 +681,7 @@ void ObservePageActivity(const dmui::PageActivity& activity) noexcept
     g_state.menuActive = activity.kind != dmui::PageActivityKind::kDeactivated;
     if (!g_state.menuActive) g_state.filter = {};
     // No slider drag outlasts its page.
-    EndSliderHold();
-    EndBasecurveCurveDrag();
+    EndDrag();
 }
 
 // Keeps the developer overlay on screen only while the exposure lock is held.
@@ -782,9 +798,9 @@ void InitializeSettingsMenu(const HdrSettingsProfiles& settings,
 void SelectSettingsMenuProfile(bool sdr) noexcept
 {
     if (sdr == g_state.sdrProfile) return;
+    EndDrag();
     g_state.session = g_state.draft;
     g_state.sdrProfile = sdr;
-    EndSliderHold();
 }
 
 void ConnectSettingsMenuRenderer(const SettingsMenuRenderer& renderer) noexcept

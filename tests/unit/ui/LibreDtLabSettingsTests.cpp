@@ -476,6 +476,7 @@ void CheckDragHoldsRange(TestPage& page)
     view.prepareView(view);
     FO4HDR_CHECK(Maximum(page, "base-curve-point-output") != found);
     output.onEdit({found, true, false});
+    DropSlider(page.draft, page.commitRequested);
     EndBasecurveCurveDrag();
     bend(60.0);
     FO4HDR_CHECK(Maximum(page, "base-curve-point-output") == found);
