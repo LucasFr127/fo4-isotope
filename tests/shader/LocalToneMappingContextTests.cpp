@@ -285,13 +285,15 @@ void VerifyLocalToneMappingSdrDraw(Device& device)
     fixture.CheckSentinels();
 }
 
-// Under dynamic resolution the tone map draws a region from the screen's top-left corner, here
-// its left half, whose viewport ends within a pixel. That draw asks Present for images of the region and
-// runs the stage on the next frame from the region's whole pixels alone, leaving out the brighter ones past it; the
-// coefficients past the region repeat its edge. A full-screen draw then asks for the screen again.
+// Under dynamic resolution the tone map draws a region from the screen's top-left corner, here its left half, whose
+// viewport ends within a pixel. That draw already runs the stage, on images of the region's whole pixels, leaving out
+// the brighter ones past them; the coefficients past the region repeat its edge. The reach is the one this frame
+// measures, not the full one of images that hold none yet. A full-screen draw goes back the same way.
 void VerifyLocalToneMappingReducedRegion(Device& device)
 {
     LocalToneMappingDrawFixture fixture(device);
+    // This display keeps the pull-downs, so the full reach shows in the gains.
+    g_activeSettings.displayPeakNits = 400.0;
     fixture.Commit();
     fixture.BindToneMap();
     fixture.BindSentinels();
@@ -300,40 +302,39 @@ void VerifyLocalToneMappingReducedRegion(Device& device)
     device.context->RSGetViewports(&viewports, &screen);
     constexpr unsigned kRegion = kWidth / 2;
     constexpr LocalToneMappingExtent kHalf{kRegion, kHeight};
-    constexpr LocalToneMappingExtent kScreen{kWidth, kHeight};
+    const auto game = SceneGame(1.0F);
+    const auto measured = [&game](unsigned width) {
+        return DrawGains(MeasuredReach(DrawBase(width), kDrawSettings, &game), false, 0.0, width);
+    };
     auto half = screen;
     half.Width = kRegion + 0.67F;
     device.context->RSSetViewports(1, &half);
-    FO4HDR_WARP_CHECK(fixture.DrawUnbound() && g_localToneMapping.requested == kHalf);
-    fixture.CheckSentinels();
-    fixture.Commit();
-    FO4HDR_WARP_CHECK(g_localToneMapping.region == kHalf);
-    fixture.NextFrame();
     FO4HDR_WARP_CHECK(fixture.DrawBound() && StatusIs(kActive));
+    FO4HDR_WARP_CHECK(g_localToneMapping.region == kHalf);
     fixture.CheckSentinels();
-    const auto region = DrawGains(FullReach(DrawBase(kRegion)), false, 0.0, kRegion);
+    const auto region = measured(kRegion);
     CheckDrawCoefficients(fixture, region, kRegion);
     // The model's gains over the whole screen differ there, so the brighter pixels stayed out.
-    const auto screenGains = DrawGains(FullReach(DrawBase()));
+    const auto screenGains = measured(kWidth);
     FO4HDR_WARP_CHECK(LargestChange(region, {screenGains.begin(), screenGains.begin() + kRegion}) > 0.1);
     const auto fit = ReadTexels<std::array<float, 2>>(
         *device.context.Get(), g_localToneMapping.coefficients.texture.Get(), {kRegion + 1, kHeight});
     FO4HDR_WARP_CHECK(fit[kRegion] == fit[kRegion - 1]);
     // Present commits every frame, and the images keep the region the draws keep asking for.
+    const auto images = g_localToneMapping.coefficients.texture;
     for (int frame = 0; frame < 3; ++frame)
     {
         fixture.Commit();
         fixture.NextFrame();
-        FO4HDR_WARP_CHECK(g_localToneMapping.region == kHalf && fixture.DrawBound() && StatusIs(kActive));
+        FO4HDR_WARP_CHECK(fixture.DrawBound() && StatusIs(kActive));
+        FO4HDR_WARP_CHECK(g_localToneMapping.coefficients.texture == images);
     }
 
     device.context->RSSetViewports(1, &screen);
     fixture.NextFrame();
-    FO4HDR_WARP_CHECK(fixture.DrawUnbound() && g_localToneMapping.requested == kScreen);
-    fixture.Commit();
-    fixture.NextFrame();
     FO4HDR_WARP_CHECK(fixture.DrawBound());
     CheckDrawCoefficients(fixture, screenGains);
+    FO4HDR_WARP_CHECK(LargestChange(screenGains, DrawGains(FullReach(DrawBase()))) > 0.1);
 }
 
 // The renderer's passes take mid grey from the game's exposure: twice the measured luminance
@@ -555,15 +556,54 @@ void VerifyHalationSdrRegion(Device& device)
     device.context->RSGetViewports(&viewports, &viewport);
     viewport.Width = static_cast<float>(kRegion);
     device.context->RSSetViewports(1, &viewport);
-    FO4HDR_WARP_CHECK(fixture.DrawUnbound());
-    fixture.Commit();
-    fixture.NextFrame();
     g_gameplayReadyApplied = false;
     FO4HDR_WARP_CHECK(fixture.DrawUnbound());
     g_gameplayReadyApplied = true;
     FO4HDR_WARP_CHECK(fixture.DrawLit() && LightIsGrey(fixture, kRegion));
     fixture.CheckSentinels();
     SetSdrModeActive(false);
+}
+
+// Images refused for another region leave the draw without the stage, and no later frame tries again.
+void VerifyRegionRefused(Device& device)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    fixture.Commit();
+    fixture.BindToneMap();
+    fixture.BindSentinels();
+    const D3D11_VIEWPORT half{0.0F, 0.0F, kWidth / 2.0F, kHeight, 0.0F, 1.0F};
+    device.context->RSSetViewports(1, &half);
+    const FailingDeviceCreation failure(
+        device.device.Get(), kDeviceCreateTexture2D, reinterpret_cast<void*>(&RefuseTexture2D));
+    const auto before = g_refusedTextures.load();
+    FO4HDR_WARP_CHECK(fixture.DrawUnbound());
+    const auto refused = g_refusedTextures.load();
+    FO4HDR_WARP_CHECK(refused > before);
+    fixture.CheckSentinels();
+    for (int frame = 0; frame < 2; ++frame)
+    {
+        fixture.Commit();
+        fixture.NextFrame();
+        FO4HDR_WARP_CHECK(StatusIs(kLocalToneMappingFailedStatus.text) && fixture.DrawUnbound());
+    }
+    FO4HDR_WARP_CHECK(g_refusedTextures.load() == refused);
+}
+
+// No frame goes without either stage where the picture's size changes.
+void VerifyHalationAtNewRegion(Device& device)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    SetHalation(true);
+    fixture.Commit();
+    fixture.BindToneMap();
+    fixture.BindScene(fixture.greyScene.srv.Get());
+    for (const unsigned width : {kWidth, kWidth / 2, kWidth})
+    {
+        const D3D11_VIEWPORT viewport{0.0F, 0.0F, static_cast<float>(width), kHeight, 0.0F, 1.0F};
+        device.context->RSSetViewports(1, &viewport);
+        FO4HDR_WARP_CHECK(fixture.DrawBoth() && LightIsGrey(fixture, width));
+        fixture.NextFrame();
+    }
 }
 
 // By day, Halation that only the night uses runs for no draw, but its images take the region the tone map draws.
@@ -1076,6 +1116,7 @@ void VerifyLocalToneMappingContext(Device& device)
     VerifyLocalToneMappingDraw(native);
     VerifyLocalToneMappingSdrDraw(native);
     VerifyLocalToneMappingReducedRegion(native);
+    VerifyRegionRefused(native);
     VerifyLocalToneMappingDrawGameKey(native);
     for (const Extent size : {Extent{64U, 1080U}, Extent{64U, 1440U}, Extent{64U, 2160U}, Extent{68U, 2164U}})
         VerifyGuideFromAverage(native, size);
@@ -1092,6 +1133,7 @@ void VerifyLocalToneMappingContext(Device& device)
         VerifyHalationFrame(native, {61U, 360U * block - 1U});
     VerifyHalationFrame(native, {689U, 719U});
     VerifyHalationSdrRegion(native);
+    VerifyHalationAtNewRegion(native);
     VerifyHalationWaitsAtRegion(native);
     for (const UINT rows : {48U, 1080U}) VerifyHalationCreationFailure(native, rows);
 }

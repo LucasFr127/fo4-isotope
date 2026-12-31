@@ -98,8 +98,8 @@ struct SceneAverage
 
 // Local Tone Mapping's images and shaders. They exist while the committed settings turn
 // the stage on, or Halation by day or at night, at the presentation's size and the region its tone
-// map draws. Present creates and releases them, so the first frame after a change draws
-// without the stage.
+// map draws. Present creates and releases them, and a tone map of another region makes them again for
+// its own draw.
 // shortcut: Halation alone keeps the fusion's images too, about 10 MB at 1440p; split them if
 // Halation without Local Tone Mapping becomes common.
 struct LocalToneMappingResources
@@ -110,7 +110,7 @@ struct LocalToneMappingResources
     // The pixels the tone map draws from the scene's top-left corner: the whole scene, or
     // the render size under dynamic resolution. The guide and its pyramid derive from it.
     LocalToneMappingExtent region{};
-    // The region the tone map last drew, which Present sizes the images to; until a draw
+    // The region the tone map last drew, which Present keeps the images at; until a draw
     // asks, the whole scene.
     LocalToneMappingExtent requested{};
     // The side of a guide block in pixels, from LocalToneMappingBlock or LocalToneMappingAveragedBlock.
@@ -255,6 +255,9 @@ inline constexpr std::uint32_t kLocalToneMappingFrameRows = 4;
 // from before serve.
 void CommitLocalToneMappingAtEndPresent(
     ID3D11Device*, const HdrSettings& active, LocalToneMappingExtent scene, std::uint64_t frame) noexcept;
+// Before a tone map that draws another region than the images have: makes them again for it, Halation's
+// too. False where they were refused, now or before.
+[[nodiscard]] bool ResizeLocalToneMapping(const HdrSettings& active, LocalToneMappingExtent region) noexcept;
 void SetLocalToneMappingStatus(const StatusMessage& status, std::uint64_t frame) noexcept;
 void ResetLocalToneMappingResources() noexcept;
 // Loads, fast travel and menus restart the reach's average: the next measurement replaces it.

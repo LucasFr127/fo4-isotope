@@ -284,6 +284,15 @@ void CommitLocalToneMappingAtEndPresent(
     if (!LocalToneMappingActive(active.localToneMapping)) resources.measured = resources.reachFollows = false;
 }
 
+bool ResizeLocalToneMapping(const HdrSettings& active, LocalToneMappingExtent region) noexcept
+{
+    const auto device = g_localToneMapping.device;
+    const auto scene = g_localToneMapping.scene;
+    if (!Prepared(device.Get(), scene, region, WantedBlock(active, scene, region))) return false;
+    CommitHalation(active);
+    return true;
+}
+
 void ResetLocalToneMappingResources() noexcept
 {
     g_localToneMapping = {};

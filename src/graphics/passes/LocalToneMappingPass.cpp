@@ -439,6 +439,17 @@ void PauseWhileLocked(Stages& stages) noexcept
     stages.fusion = false;
 }
 
+// Makes the images again where this draw has another region, and measures the reach that they lack in a run of its own.
+// Present does not, since each menu that pauses an upscaler changes the region, and one frame without the stages would
+// show as a blink. False where no stage can run.
+[[nodiscard]] bool FollowRegion(ID3D11DeviceContext* context, const GameInputs& inputs, Stages& stages) noexcept
+{
+    if (inputs.region == g_localToneMapping.region) return true;
+    if (!ResizeLocalToneMapping(g_activeSettings, inputs.region)) return false;
+    stages.halation = stages.halation && g_localToneMapping.halation.light.srv;
+    return stages.fusion ? RunStages(context, inputs, {.fusion = true}) : stages.halation;
+}
+
 // The stages that ran for the frame's first eligible tone map.
 [[nodiscard]] Stages PrepareToneMap(
     ID3D11DeviceContext* context, const DrawObservation& record, const ToneMapProgram& program) noexcept
@@ -452,15 +463,12 @@ void PauseWhileLocked(Stages& stages) noexcept
         return {};
     }
     PauseWhileLocked(stages);
-    auto& resources = g_localToneMapping;
-    // Another region waits for Present to size the images to it; the status stays waiting.
-    if (inputs.region != resources.region)
-    {
-        resources.requested = inputs.region;
-        return {};
-    }
     stages.halation = stages.halation && HalationActive(g_activeSettings);
-    if (!stages.Any() || !RunStages(context, inputs, stages)) return {};
+    auto& resources = g_localToneMapping;
+    // Present sizes what only the other half of the day needs.
+    resources.requested = inputs.region;
+    if (!stages.Any() || !FollowRegion(context, inputs, stages)) return {};
+    if (!RunStages(context, inputs, stages)) return {};
     resources.ranFrame = g_frame;
     resources.ranGeneration = g_evidence.resourceGeneration.load(std::memory_order_acquire);
     SetStatus(stages, kActiveStatus);
@@ -572,7 +580,10 @@ void PrepareNeonLight(
 {
     if (!SoftGlowSafe(context, record)) return nullptr;
     SoftGlowInput input;
-    if (!DrawRegion(context, record, input.size.picture) || !ReadBloom(context, program, input)) return nullptr;
+    ImageExtent region{};
+    if (!DrawRegion(context, record, region) || !ReadBloom(context, program, input)) return nullptr;
+    // Not the region, so that an upscaler's pause for a menu keeps the images.
+    input.size.picture = {g_presentation.width, g_presentation.height};
     if (SoftGlowActive(g_activeSettings)) return RunSoftGlow(context, input);
     // Present makes the images for the other half of the day.
     g_softGlow.requested = input.size;

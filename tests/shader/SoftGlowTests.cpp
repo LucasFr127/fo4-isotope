@@ -144,6 +144,8 @@ struct GlowFixture : SharedPresentationContextFixture
 {
     SoftGlowResources savedGlow{g_softGlow};
     GlowPicture frame;
+    // How much of the picture's size the tone map draws, as under dynamic resolution.
+    double drawn{1.0};
     Texture target, bloom;
 
     GlowFixture(Device& source, const GlowPicture& picture, const Plane& light) :
@@ -214,8 +216,8 @@ struct GlowFixture : SharedPresentationContextFixture
         CreatedShaderIdentity{.descriptor = FindShaderDescriptor(pass)}.Register(S_OK, &shader);
         auto& context = *device.context.Get();
         context.OMSetRenderTargets(1, target.rtv.GetAddressOf(), nullptr);
-        const D3D11_VIEWPORT viewport{
-            0.0F, 0.0F, static_cast<float>(frame.picture[0]), static_cast<float>(frame.picture[1]), 0.0F, 1.0F};
+        const D3D11_VIEWPORT viewport{0.0F, 0.0F, static_cast<float>(drawn * frame.picture[0]),
+            static_cast<float>(drawn * frame.picture[1]), 0.0F, 1.0F};
         context.RSSetViewports(1, &viewport);
         context.PSSetShader(shader, nullptr, 0);
         context.PSSetConstantBuffers(2, 1, constants.GetAddressOf());
@@ -351,6 +353,25 @@ void VerifySoftGlowSizeSlider(Device& device)
     const double wider = Reach(glowAt(2.0)) / Reach(glowAt(1.0));
     if (!(std::abs(wider - 2.0) <= 0.15)) std::cerr << "Soft Glow Size 200% reaches " << wider << " times as far\n";
     FO4HDR_WARP_CHECK(std::abs(wider - 2.0) <= 0.15);
+}
+
+// No frame goes without the glow where an upscaler has the same picture drawn smaller, or in full again for a menu.
+void VerifySoftGlowAtReducedSize(Device& device)
+{
+    constexpr GlowPicture kFrame{{640U, 360U}, {160U, 90U}};
+    GlowFixture fixture(device, kFrame, Lamp(kFrame, {0.5, 0.5}));
+    g_activeSettings.softGlowPercent = 100.0;
+    (void)fixture.Draw(RenoDxShaderPass::toneMapA);
+    fixture.Commit();
+    const auto image = g_softGlow.bloom.texture;
+    FO4HDR_WARP_CHECK(image != nullptr);
+    for (const double drawn : {1.0, 2.0 / 3.0, 0.5, 1.0})
+    {
+        fixture.drawn = drawn;
+        FO4HDR_WARP_CHECK(fixture.Draw(RenoDxShaderPass::toneMapA).Get() == g_softGlow.bloom.srv.Get());
+        fixture.Commit();
+        FO4HDR_WARP_CHECK(g_softGlow.bloom.texture == image);
+    }
 }
 
 // Production HDR draws the bright pass itself only while a setting changes it and there is bloom.
@@ -586,6 +607,7 @@ void VerifySoftGlow(Device& device)
     VerifyBrightPassInHdr(native);
     VerifyHookedSoftGlow(native);
     VerifySoftGlowSizeSlider(native);
+    VerifySoftGlowAtReducedSize(native);
     VerifySoftGlowKeepsLight(native);
     VerifySoftGlowSize(native);
     std::cout << "Soft glow: the bright pass, the levels against a separate model, their light and size checked\n";
