@@ -93,7 +93,8 @@ struct SceneLightConstants
     std::array<float, 2> depthScale{1.0F, 1.0F};
     // 1 with the lamp pass's textures, else 0.
     float lampPass{};
-    float unused{};
+    // 1 where the material tags have a texel for each pixel of the tone map, else 0.
+    float tagsFill{};
 };
 static_assert(sizeof(SceneLightConstants) == 48);
 

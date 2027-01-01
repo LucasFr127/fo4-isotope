@@ -8,6 +8,8 @@
 
 namespace fo4hdr {
 
+enum class SceneSurface : std::uint8_t;
+
 // Remembers the textures the game's deferred composites read, from any full-screen indexed triangle
 // that binds them as a composite does: by slot, format and size, which holds on every runtime, for
 // another mod's composite shaders and under dynamic resolution. Returns at once for any other draw
@@ -22,10 +24,10 @@ void ObserveLimitedFog() noexcept;
 // be told from ones that still have an earlier frame's bound. Returns at once while no setting needs them.
 void ObserveTiledLight(ID3D11DeviceContext* context) noexcept;
 
-// Whether the depth the composites read has a texel for each pixel of the tone map. An upscaler that runs in
-// between draws the depth at full size into the game's own texture and leaves the light as it was. Community
-// Shaders, and F4R Upscaling on 1.10.163, give the composites a smaller copy, which stays.
-[[nodiscard]] bool DepthFillsPicture(const std::array<std::uint32_t, 2>& region) noexcept;
+// Whether a texture the composites read has a texel for each pixel of the tone map. An upscaler that runs in between
+// draws the depth and the material tags at full size into the game's own textures. It leaves the light as it was, and
+// so any smaller copies that another mod gave the composites.
+[[nodiscard]] bool FillsPicture(SceneSurface surface, const std::array<std::uint32_t, 2>& region) noexcept;
 
 // Measures the light on this frame's surfaces for a tone map that draws `region` pixels; false when
 // the frame's surfaces are not all known or the pass could not run. The caller has checked that

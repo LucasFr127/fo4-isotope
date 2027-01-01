@@ -387,6 +387,64 @@ void VerifySceneLightAtHalfSize(Device& device)
     }
 }
 
+// Half of the picture is Community Shaders' True PBR, whose light comes with its paint, and half the game's own, all in
+// the same white light.
+struct MixedSurfaces
+{
+    static constexpr float kLevel = 0.75F;
+    ID3D11DeviceContext1& context;
+
+    void Fill(const Texture& texture, const std::array<FLOAT, 4>& value, UINT from, UINT to) const
+    {
+        const D3D11_RECT part{static_cast<LONG>(from), 0, static_cast<LONG>(to), static_cast<LONG>(kHeight)};
+        context.ClearView(texture.rtv.Get(), value.data(), &part, 1);
+    }
+    void Tag(const GameSurfaces& surfaces, UINT width) const
+    {
+        Fill(surfaces.material, {0.0F, 0.0F, 0.0F, 128.0F / 255.0F}, 0, width / 2U);
+        Fill(surfaces.material, {}, width / 2U, width);
+    }
+    void Compose(const GameSurfaces& surfaces, UINT width) const
+    {
+        constexpr std::array<FLOAT, 4> kPaint{0.35F, 0.30F, 0.24F, 0.0F};
+        constexpr float kThird = kLevel / 3.0F;
+        Fill(surfaces.albedo, kPaint, 0, width);
+        Fill(surfaces.diffuse, {kPaint[0] * kThird, kPaint[1] * kThird, kPaint[2] * kThird, 1.0F}, 0, width / 2U);
+        Fill(surfaces.diffuse, {kThird, kThird, kThird, 1.0F}, width / 2U, width);
+        Tag(surfaces, width);
+    }
+};
+
+// An upscaler redraws the material tags over the full size of the game's texture and leaves the light in its corner.
+// The measured light stays the same, as it does where the composites read small copies.
+void VerifyTagsAfterUpscaling(Device& device)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    auto& context = *device.context.Get();
+    const MixedSurfaces mixed{*g_rendererDevice.activeContext1.Get()};
+    g_activeSettings.localToneMapping.enabled = false;
+    g_activeSettings.autoWhiteBalancePercent = 100.0;
+    fixture.Commit();
+    for (const UINT drawn : {kWidth / 2U, kWidth * 3U / 4U})
+        for (const UINT width : {kWidth, drawn})
+        {
+            const GameSurfaces game(*device.device.Get(), DXGI_FORMAT_R11G11B10_FLOAT, width);
+            mixed.Compose(game, drawn);
+            game.Composite(context, static_cast<float>(drawn));
+            mixed.Tag(game, width);
+            fixture.BindToneMap();
+            const D3D11_VIEWPORT screen{0.0F, 0.0F, kWidth, kHeight, 0.0F, 1.0F};
+            context.RSSetViewports(1, &screen);
+            FO4HDR_WARP_CHECK(fixture.DrawSurfaced());
+            FO4HDR_WARP_CHECK(std::abs(MeasuredLight(device).red - std::log2(MixedSurfaces::kLevel)) <= 0.03F);
+            const auto color = MeasuredLight(device, 2);
+            FO4HDR_WARP_CHECK(std::abs(color.red - 1.0F) <= 0.02F && std::abs(color.blue - 1.0F) <= 0.02F);
+            fixture.Commit();
+            fixture.NextFrame();
+            RestartSceneLight();
+        }
+}
+
 // Under dynamic resolution the composites and the tone map draw the same part of their textures, whose edge lies within
 // a pixel. Each pixel of the tone map still reads its own of the surfaces.
 void VerifySceneLightAtReducedSize(Device& device)
@@ -483,6 +541,7 @@ void VerifySceneLightContext(Device& device)
     VerifyEveryStageTogether(native);
     VerifyStagesReadyForNight(native);
     VerifySceneLightAtHalfSize(native);
+    VerifyTagsAfterUpscaling(native);
     VerifySceneLightAtReducedSize(native);
     VerifySceneLightWithoutSurfaces(native);
 }

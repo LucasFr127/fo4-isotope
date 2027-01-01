@@ -110,8 +110,8 @@ struct LitCells
 {
     const auto& tubes = g_neonTubes;
     const auto& drawn = g_sceneLight.surfaces.region;
-    const bool depthFills =
-        DepthFillsPicture({static_cast<std::uint32_t>(region[0]), static_cast<std::uint32_t>(region[1])});
+    const bool depthFills = FillsPicture(
+        SceneSurface::depth, {static_cast<std::uint32_t>(region[0]), static_cast<std::uint32_t>(region[1])});
     NeonLightConstants values{.picture = tubes.picture,
         .strength = static_cast<float>(g_activeSettings.lighting.neonSurfaceLightPercent / 100.0),
         .tubes = cells.tubes.first,

@@ -32,6 +32,8 @@ cbuffer Fo4HdrSceneLightConstants : register(b0)
     float2 Fo4HdrDepthScale;
     // 1 in a frame with the lamp pass's light, else 0.
     float Fo4HdrLampPass;
+    // 1 where the material tags have a texel for each pixel the tone map draws, as an upscaler leaves them, else 0.
+    float Fo4HdrTagsFill;
 }
 
 // One group of 32 by 32 threads takes 3 by 3 pixels a thread, spread evenly over the picture.
@@ -54,9 +56,10 @@ groupshared float3 gs_color[kSide * kSide];
 float3 LightAt(uint2 position)
 {
     const int3 texel = int3(position, 0);
+    const int3 tagTexel = Fo4HdrTagsFill != 0.0f ? int3((float2(position) + 0.5f) / Fo4HdrSceneLightScale, 0) : texel;
     float3 light = 3.0f * (Fo4HdrSurfaceDiffuse.Load(texel).rgb + Fo4HdrTiledDiffuse.Load(texel).rgb);
     [branch]
-    if (Fo4HdrLightHoldsPaint(Fo4HdrSurfaceMaterial.Load(texel).a))
+    if (Fo4HdrLightHoldsPaint(Fo4HdrSurfaceMaterial.Load(tagTexel).a))
     {
         const float3 paint = Fo4HdrSurfaceAlbedo.Load(texel).rgb;
         light = all(paint > kFo4HdrDarkestPaint) ? light / paint : 0.0f;

@@ -28,7 +28,8 @@ using Microsoft::WRL::ComPtr;
 constexpr double kFollowSeconds = 1.0;
 constexpr double kColorFollowSeconds = 3.0;
 
-// The slots the game's composites read. The first reads the albedo, the second the depth.
+// The slots the game's composites read: the first the albedo, the second the depth. The game binds both for the first
+// already, so the textures remembered are its own, even where an upscaler swaps copies in for the second.
 constexpr UINT kAlbedoSlot = 0;
 constexpr UINT kMaterialSlot = 3;
 constexpr UINT kEmissiveSlot = 4;
@@ -296,9 +297,10 @@ void ObserveTiledLight(ID3D11DeviceContext* context) noexcept
     if (std::ranges::find(written, pair) == written.end()) surfaces.writtenPairs[surfaces.writtenPairCount++] = pair;
 }
 
-bool DepthFillsPicture(const std::array<std::uint32_t, 2>& region) noexcept
+bool FillsPicture(SceneSurface surface, const std::array<std::uint32_t, 2>& region) noexcept
 {
-    const auto size = TextureSize(g_sceneLight.surfaces.View(SceneSurface::depth));
+    auto* const view = g_sceneLight.surfaces.View(surface);
+    const auto size = view != nullptr ? TextureSize(view) : Extent{};
     return size.width >= region[0] && size.height >= region[1];
 }
 
@@ -321,8 +323,9 @@ bool MeasureSceneLight(ID3D11DeviceContext* context, const std::array<std::uint3
         .colorBlend = Blend(now, kColorFollowSeconds),
         .whiteBalance = static_cast<float>(g_activeSettings.autoWhiteBalancePercent / 100.0),
         .fog = light.surfaces.Fog(),
-        .depthScale = DepthFillsPicture(region) ? std::array{1.0F, 1.0F} : scale,
-        .lampPass = light.surfaces.View(SceneSurface::tiledDiffuse) ? 1.0F : 0.0F};
+        .depthScale = FillsPicture(SceneSurface::depth, region) ? std::array{1.0F, 1.0F} : scale,
+        .lampPass = light.surfaces.View(SceneSurface::tiledDiffuse) ? 1.0F : 0.0F,
+        .tagsFill = FillsPicture(SceneSurface::material, region) ? 1.0F : 0.0F};
     if (!PublishConstants(context, values)) return false;
     context->CSSetConstantBuffers(0, 1, light.constants.GetAddressOf());
     context->CSSetUnorderedAccessViews(0, 1, light.uav.GetAddressOf(), nullptr);
