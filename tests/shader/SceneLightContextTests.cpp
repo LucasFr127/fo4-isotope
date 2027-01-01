@@ -18,22 +18,23 @@ namespace {
 // The textures the game's deferred composites read, at the screen's size and in its formats.
 struct GameSurfaces
 {
-    Texture albedo, emissive, diffuse, specular, scene, menu;
+    Texture albedo, material, emissive, diffuse, specular, scene, menu;
     // What the lamp pass writes, and whether the composites have it bound.
     Texture tiledDiffuse, tiledSpecular;
     bool tiled{};
     ComPtr<ID3D11ShaderResourceView> depth;
     ComPtr<ID3D11Buffer> indices;
 
-    GameSurfaces(ID3D11Device& gpu, DXGI_FORMAT light, UINT width = kWidth,
-        DXGI_FORMAT emitted = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB)
+    // truePbr: as with Community Shaders' True PBR, which keeps emitted light in FP16.
+    GameSurfaces(ID3D11Device& gpu, DXGI_FORMAT light, UINT width = kWidth, bool truePbr = false)
     {
         constexpr UINT kDrawn = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
         const auto create = [&gpu, width](DXGI_FORMAT format) {
             return CreateSizedTexture(gpu, {width, kHeight, format, kDrawn});
         };
         albedo = create(DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
-        emissive = create(emitted);
+        material = create(DXGI_FORMAT_R8G8B8A8_UNORM);
+        emissive = create(truePbr ? DXGI_FORMAT_R16G16B16A16_FLOAT : DXGI_FORMAT_R8G8B8A8_UNORM_SRGB);
         diffuse = create(light);
         specular = create(light);
         scene = create(light);
@@ -60,6 +61,15 @@ struct GameSurfaces
     {
         const std::array<FLOAT, 4> third{level / 3.0F, level / 3.0F, level / 3.0F, 1.0F};
         context.ClearRenderTargetView(diffuse.rtv.Get(), third.data());
+    }
+
+    // Surfaces of True PBR, whose light comes with their paint in it.
+    void LightPainted(ID3D11DeviceContext& context, float level) const
+    {
+        constexpr std::array<FLOAT, 4> kPaint{0.25F, 0.25F, 0.25F, 0.0F}, kTag{0.0F, 0.0F, 0.0F, 128.0F / 255.0F};
+        context.ClearRenderTargetView(albedo.rtv.Get(), kPaint.data());
+        context.ClearRenderTargetView(material.rtv.Get(), kTag.data());
+        Light(context, kPaint[0] * level);
     }
 
     // A compute pass that writes two textures. No program is needed for the hook to see it.
@@ -90,7 +100,7 @@ struct GameSurfaces
     void Draw(ID3D11DeviceContext& context, bool first, const Texture& target, float width = kWidth) const
     {
         std::array<ID3D11ShaderResourceView*, 13> views{first ? albedo.srv.Get() : nullptr, nullptr, nullptr,
-            nullptr, emissive.srv.Get(), diffuse.srv.Get(), specular.srv.Get(), first ? nullptr : depth.Get()};
+            material.srv.Get(), emissive.srv.Get(), diffuse.srv.Get(), specular.srv.Get(), first ? nullptr : depth.Get()};
         if (tiled) views[11] = tiledDiffuse.srv.Get();
         if (tiled) views[12] = tiledSpecular.srv.Get();
         const D3D11_VIEWPORT viewport{0.0F, 0.0F, width, kHeight, 0.0F, 1.0F};
@@ -130,13 +140,14 @@ struct GameSurfaces
 // A tone map after the frame's composites reads the light they drew with and the textures they read,
 // once a frame, beside both other stages and in SDR, and every borrowed slot returns. Another mod that draws a
 // picture of its own with that shader first, without the game's mask of materials, takes nothing from it.
-void CheckSurfacedDraws(LocalToneMappingDrawFixture& fixture, DXGI_FORMAT light, bool stages,
-    DXGI_FORMAT emitted = DXGI_FORMAT_R8G8B8A8_UNORM_SRGB)
+void CheckSurfacedDraws(
+    LocalToneMappingDrawFixture& fixture, DXGI_FORMAT light, bool stages, bool truePbr = false)
 {
     auto& context = *fixture.device.context.Get();
-    const GameSurfaces game(*fixture.device.device.Get(), light, kWidth, emitted);
+    const GameSurfaces game(*fixture.device.device.Get(), light, kWidth, truePbr);
     fixture.NextFrame();
-    game.Light(context, 0.75F);
+    if (truePbr) game.LightPainted(context, 0.75F);
+    else game.Light(context, 0.75F);
     game.Composite(context);
     fixture.BindToneMap();
     ID3D11ShaderResourceView* noMask{};
@@ -220,8 +231,7 @@ void VerifySceneLightDraws(Device& device)
     fixture.Commit();
     CheckSurfacedDraws(fixture, DXGI_FORMAT_R16G16B16A16_FLOAT, false);
     CheckSurfacedDraws(fixture, DXGI_FORMAT_R11G11B10_FLOAT, false);
-    // Community Shaders' True PBR keeps emitted light in FP16.
-    CheckSurfacedDraws(fixture, DXGI_FORMAT_R11G11B10_FLOAT, false, DXGI_FORMAT_R16G16B16A16_FLOAT);
+    CheckSurfacedDraws(fixture, DXGI_FORMAT_R11G11B10_FLOAT, false, true);
     CheckFogAndLamps(fixture, false);
     CheckManyLightPasses(fixture);
     g_activeSettings.localToneMapping.enabled = true;

@@ -4,9 +4,14 @@
 // Contrast turns around the level this finds, the mean in stops over every lit surface alike, so
 // that neither a lamp nor a dark corner decides it alone. Auto White Balance takes the mean color of
 // the light, which the paint of a brown street or a blue room cannot mislead.
+#include "SurfacePaint.hlsli"
+
 Texture2D<float4> Fo4HdrSurfaceDiffuse : register(t0);
 // The light of the game's lamp pass, null in a frame without it.
 Texture2D<float4> Fo4HdrTiledDiffuse : register(t1);
+Texture2D<float4> Fo4HdrSurfaceAlbedo : register(t2);
+// Its alpha is the material tag.
+Texture2D<float4> Fo4HdrSurfaceMaterial : register(t3);
 RWStructuredBuffer<float4> Fo4HdrSceneLight : register(u0);
 
 cbuffer Fo4HdrSceneLightConstants : register(b0)
@@ -34,7 +39,6 @@ static const uint kSide = 32u;
 static const uint kTaps = 3u;
 // The sky and unlit surfaces get less light than this.
 static const float kUnlit = 0.003f;
-static const float3 kLuminance = float3(0.2126f, 0.7152f, 0.0722f);
 // With fewer lit pixels, a hundredth of all, the last measurement stays.
 static const float kEnough = 92.0f;
 
@@ -46,6 +50,20 @@ static const float kBrightest = 8.0f;
 groupshared float2 gs_light[kSide * kSide];
 groupshared float3 gs_color[kSide * kSide];
 
+// The light on a surface, or none where its paint is too dark in a channel to tell it.
+float3 LightAt(uint2 position)
+{
+    const int3 texel = int3(position, 0);
+    float3 light = 3.0f * (Fo4HdrSurfaceDiffuse.Load(texel).rgb + Fo4HdrTiledDiffuse.Load(texel).rgb);
+    [branch]
+    if (Fo4HdrLightHoldsPaint(Fo4HdrSurfaceMaterial.Load(texel).a))
+    {
+        const float3 paint = Fo4HdrSurfaceAlbedo.Load(texel).rgb;
+        light = all(paint > kFo4HdrDarkestPaint) ? light / paint : 0.0f;
+    }
+    return light;
+}
+
 // Stores the gains that bring light of this color, at luminance 1, toward white by the strength, then
 // the color. The game multiplies a surface by its light per channel, so dividing by the light gives the
 // surface its own color back. Each gain bends toward one stop at most: eyes do not take strongly colored
@@ -55,7 +73,7 @@ void WriteWhiteBalance(float3 color)
 {
     const float3 gains = exp2(-tanh(log2(max(color, 1.0e-4f)) * Fo4HdrWhiteBalanceStrength));
     const float2 pixel = 1.0f / Fo4HdrSceneLightRegion;
-    Fo4HdrSceneLight[1] = float4(gains / dot(color * gains, kLuminance), pixel.x);
+    Fo4HdrSceneLight[1] = float4(gains / dot(color * gains, kFo4HdrPaintLuminance), pixel.x);
     Fo4HdrSceneLight[2] = float4(color, pixel.y);
 }
 
@@ -71,9 +89,8 @@ void main(uint3 id : SV_GroupThreadID, uint index : SV_GroupIndex)
     {
         const uint2 cell = id.xy * kTaps + uint2(tap % kTaps, tap / kTaps);
         const uint2 texel = (2u * cell + 1u) * Fo4HdrSceneLightRegion / (2u * kSide * kTaps);
-        const float3 light =
-            3.0f * (Fo4HdrSurfaceDiffuse.Load(int3(texel, 0)).rgb + Fo4HdrTiledDiffuse.Load(int3(texel, 0)).rgb);
-        const float level = dot(light, kLuminance);
+        const float3 light = LightAt(texel);
+        const float level = dot(light, kFo4HdrPaintLuminance);
         // Infinity and NaN fail the second test.
         const bool lit = level > kUnlit && level < 65504.0f;
         sum += lit ? float2(log2(level), 1.0f) : 0.0f;
@@ -109,7 +126,7 @@ void main(uint3 id : SV_GroupThreadID, uint index : SV_GroupIndex)
         const float held = measured ? last.x : log2(0.18f);
         const float level = enough ? sum.x / sum.y : held;
         const float3 heldColor = measured ? Fo4HdrSceneLight[2].rgb : 1.0f;
-        const float3 lightColor = enough ? color / dot(color, kLuminance) : heldColor;
+        const float3 lightColor = enough ? color / dot(color, kFo4HdrPaintLuminance) : heldColor;
         Fo4HdrSceneLight[0] = float4(measured ? lerp(held, level, Fo4HdrSceneLightBlend) : level,
             Fo4HdrSceneLightScale, Fo4HdrFogDrawn);
         WriteWhiteBalance(measured ? lerp(heldColor, lightColor, Fo4HdrSceneLightColorBlend) : lightColor);

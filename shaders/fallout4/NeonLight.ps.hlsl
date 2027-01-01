@@ -2,12 +2,15 @@
 // Adds the light that neon tubes cast (NeonLight.cs.hlsl) to the surfaces behind them, in their own paint.
 
 #include "NeonLight.hlsli"
+#include "SurfacePaint.hlsli"
 
-// The light, then its luminance times the distance of the surface it is for; the game's depth, paint and light.
+// The light, then its luminance times the distance of the surface it is for; the game's depth, paint,
+// light and, in alpha, material tag.
 Texture2D<float4> NeonCast : register(t0);
 Texture2D<float> NeonSurfaceDepth : register(t1);
 Texture2D<float4> NeonSurfacePaint : register(t2);
 Texture2D<float4> NeonSurfaceLight : register(t3);
+Texture2D<float4> NeonSurfaceMaterial : register(t4);
 SamplerState NeonLinearClamp : register(s0);
 
 // In units, how far a surface may lie before or behind the one the light is for; at twice that it gets none.
@@ -44,8 +47,10 @@ float4 main(float4 position : SV_POSITION0) : SV_Target0
     {
         const int3 texel = int3(position.xy * NeonLightSurfaceScale, 0);
         // The game stores a third of the light that the paint gets.
-        const float lit = 3.0f * dot(NeonSurfaceLight.Load(texel).rgb, kNeonLuminance);
-        light = share / (1.0f + lit / kDaylight) * NeonSurfacePaint.Load(texel).rgb * cast.rgb;
+        const float3 paint = NeonSurfacePaint.Load(texel).rgb;
+        const float lit = Fo4HdrLightOnPaint(3.0f * dot(NeonSurfaceLight.Load(texel).rgb, kNeonLuminance), paint,
+            Fo4HdrLightHoldsPaint(NeonSurfaceMaterial.Load(texel).a));
+        light = share / (1.0f + lit / kDaylight) * paint * cast.rgb;
     }
     else
         discard;

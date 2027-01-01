@@ -70,6 +70,8 @@ struct SurfaceBinding
     bool fogApart{}, fogLimited{};
     // The share of the light and highlights that the game's lamp pass wrote.
     float tiledShare{};
+    // Whether the light textures hold the light times the paint, as on Community Shaders' True PBR surfaces.
+    bool lightHoldsPaint{};
     // Auto White Balance's gains.
     Color balance{1.0F, 1.0F, 1.0F};
 };
@@ -199,8 +201,12 @@ private:
         const auto times = [](const Color& color, float share) {
             return Color{color[0] * share, color[1] * share, color[2] * share};
         };
-        const auto light = [times](float share) {
-            return [times, share](const LitPixel& pixel) { return times(pixel.light, share / 3.0F); };
+        const auto light = [times, painted = binding.lightHoldsPaint](float share) {
+            return [=](const LitPixel& pixel) {
+                auto stored = times(pixel.light, share / 3.0F);
+                if (painted) std::ranges::transform(stored, pixel.albedo, stored.begin(), std::multiplies{});
+                return stored;
+            };
         };
         const auto highlights = [times](float share) {
             return [times, share](const LitPixel& pixel) { return times(pixel.highlights, share); };
@@ -210,7 +216,7 @@ private:
             Surface(binding, scale, [](const LitPixel& pixel) { return pixel.emitted; }),
             Surface(binding, depthScale,
                 [](const LitPixel& pixel) { return Color{pixel.depth, pixel.depth, pixel.depth}; }),
-            Surface(binding, scale, light(tiled)), Surface(binding, scale, highlights(tiled)),
+            Surface(binding, scale, light(tiled)), Surface(binding, scale, highlights(tiled)), Texture{},
             Surface(binding, 1U, [](const LitPixel& pixel) { return pixel.scene; })};
         const auto texelsPerPixel = static_cast<float>(scale);
         const float fog = (binding.fogApart ? 2.0F : 1.0F) * (binding.fogLimited ? -1.0F : 1.0F);
@@ -469,6 +475,32 @@ void VerifyLightControls(Device& device)
         const auto whole = row.Draw(program, state);
         state.surfaces->tiledShare = 0.75F;
         FO4HDR_WARP_CHECK(Difference(row.Draw(program, state), whole) <= 1.0e-5);
+    }
+}
+
+// A surface whose light comes with its paint in it takes the change that the same one of the game's takes. Metal, which
+// has no paint, keeps its highlights under Light Contrast.
+void VerifyLightThatHoldsPaint(Device& device)
+{
+    constexpr LightControls kControls{.lamps = 1.5F, .highlights = 0.5F, .contrast = 0.5F};
+    constexpr Color kGlint{1.0F, 0.8F, 0.6F};
+    LitRow metal{};
+    for (auto& pixel : metal) pixel = {.scene = kGlint, .light = {0.02F, 0.02F, 0.02F}, .highlights = kGlint};
+    SceneRow row(device);
+    for (const auto& program : EveryToneMap(*device.device.Get()))
+    {
+        auto state = Controlled(kLitRow, kControls);
+        const auto game = row.Draw(program, state);
+        for (const float tag : {128.0F, 129.0F, 130.0F, 131.0F})
+        {
+            state.tag = tag / 255.0F;
+            state.surfaces->lightHoldsPaint = true;
+            FO4HDR_WARP_CHECK(Difference(row.Draw(program, state), game) <= 2.0e-4);
+        }
+        auto bare = Controlled(metal, {.contrast = 1.0F});
+        bare.tag = 128.0F / 255.0F;
+        bare.surfaces->lightHoldsPaint = true;
+        FO4HDR_WARP_CHECK(Difference(row.Draw(program, bare), row.Draw(program, {.surfaces = SurfaceBinding{metal}})) <= 1.0e-5);
     }
 }
 
@@ -769,6 +801,7 @@ void VerifyOverflowedLight(Device& device)
     constexpr float kInfinity = std::numeric_limits<float>::infinity();
     pixels[2].highlights = {kInfinity, 1.7F, 1.4F};
     pixels[3].light = {kInfinity, 8.0F, 8.0F};
+    pixels[6].emitted = {kInfinity, 1.0F, 1.0F};
     SceneRow row(device);
     const auto programs = EveryToneMap(*device.device.Get());
     const auto shown = row.Draw(programs[0], Controlled(pixels, {.lamps = 1.0F}));
@@ -811,6 +844,12 @@ void VerifyBrokenPixelsStayDark(Device& device)
         }
 }
 
+// As in SceneSurface.
+struct PaintedSurface
+{
+    Texture albedo, material;
+};
+
 // The measuring pass on a texture, one run after another.
 class LightMeter
 {
@@ -833,14 +872,15 @@ public:
     }
 
     // tiled: the light of the game's lamp pass, in a frame with one.
-    [[nodiscard]] MeasuredValues Measure(
-        const Texture& diffuse, const SceneLightConstants& constants, const Texture& tiled = {})
+    [[nodiscard]] MeasuredValues Measure(const Texture& diffuse, const SceneLightConstants& constants,
+        const Texture& tiled = {}, const PaintedSurface& painted = {})
     {
         auto& context = *device_.context.Get();
         const auto buffer = CreateConstantBuffer(*device_.device.Get(), constants);
         context.CSSetShader(shader_.Get(), nullptr, 0);
         context.CSSetConstantBuffers(0, 1, buffer.GetAddressOf());
-        const std::array inputs{diffuse.srv.Get(), tiled.srv.Get()};
+        const std::array inputs{diffuse.srv.Get(), tiled.srv.Get(),
+            painted.albedo.srv.Get(), painted.material.srv.Get()};
         context.CSSetShaderResources(0, static_cast<UINT>(inputs.size()), inputs.data());
         context.CSSetUnorderedAccessViews(0, 1, output_.GetAddressOf(), nullptr);
         context.Dispatch(1, 1, 1);
@@ -885,6 +925,15 @@ template <class Get>
         const float value = level(x, y);
         return Color{value, value, value};
     });
+}
+
+// A material mask that holds one tag.
+[[nodiscard]] Texture Tagged(Device& device, float tag)
+{
+    const std::vector<Float4> texels(std::size_t{kMeterWidth} * kMeterHeight, Float4{0.0F, 0.0F, 0.0F, tag});
+    const D3D11_SUBRESOURCE_DATA data{texels.data(), kMeterWidth * static_cast<UINT>(sizeof(Float4)), 0};
+    return CreateSizedTexture(*device.device.Get(),
+        {kMeterWidth, kMeterHeight, DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &data});
 }
 
 // Light over eight stops with unlit rows and a few columns of broken values.
@@ -951,6 +1000,55 @@ void VerifySceneLightMeasure(Device& device)
     redrawn.lampPass = 1.0F;
     const auto depth = meter.Measure(picture, redrawn)[3];
     FO4HDR_WARP_CHECK(depth.red == 0.25F && depth.green == 2.0F && depth.blue == 1.0F);
+}
+
+// A row of paint that holds no blue at all, among two others. The light on it is far brighter than the rest.
+[[nodiscard]] bool TooDark(UINT y) { return y % 4U == 1U; }
+
+[[nodiscard]] Color PaintAt(UINT x, UINT y)
+{
+    if (TooDark(y)) return {0.3F, 0.3F, 0.0F};
+    return x % 2U == 0U ? Color{0.05F, 0.1F, 0.4F} : Color{0.5F, 0.3F, 0.15F};
+}
+
+[[nodiscard]] Color LightAt(UINT x)
+{
+    const float level = 0.1F + 0.01F * static_cast<float>(x);
+    return {0.9F * level, level, 1.3F * level};
+}
+
+// What True PBR stores of that light, as ColoredLightImage takes it.
+[[nodiscard]] Color PaintedLightAt(UINT x, UINT y)
+{
+    Color light = TooDark(y) ? Color{50.0F, 50.0F, 50.0F} : LightAt(x);
+    std::ranges::transform(light, PaintAt(x, y), light.begin(), std::multiplies{});
+    return light;
+}
+
+[[nodiscard]] bool SameLight(const MeasuredValues& found, const MeasuredValues& wanted)
+{
+    const auto same = [](float value, float reference) { return std::abs(value - reference) <= 1.0e-3F; };
+    return std::ranges::equal(std::span{found}.first<3>(), std::span{wanted}.first<3>(),
+        [same](const Float4& a, const Float4& b) { return same(a.red, b.red) && same(a.blue, b.blue); });
+}
+
+// On surfaces whose light comes with their paint in it, the level and the color are those of the light alone. Paint
+// too dark to tell, as on metal, does not count. The game's surfaces never lose theirs.
+void VerifyMeasureWithoutPaint(Device& device)
+{
+    const SceneLightConstants constants{.region = {kMeteredSide, kMeteredSide}, .whiteBalance = 1.0F};
+    const auto plain = ColoredLightImage(device, [](UINT x, UINT) { return LightAt(x); });
+    const auto held = ColoredLightImage(device, PaintedLightAt);
+    const auto albedo = ColoredLightImage(device, [](UINT x, UINT y) {
+        const auto [red, green, blue] = PaintAt(x, y);
+        return Color{3.0F * red, 3.0F * green, 3.0F * blue};
+    });
+    const auto measure = [&](const Texture& light, float tag) {
+        return LightMeter(device).Measure(light, constants, {}, {albedo, Tagged(device, tag / 255.0F)});
+    };
+    const auto wanted = LightMeter(device).Measure(plain, constants);
+    FO4HDR_WARP_CHECK(SameLight(measure(plain, 0.0F), wanted));
+    for (const float tag : {128.0F, 131.0F}) FO4HDR_WARP_CHECK(SameLight(measure(held, tag), wanted));
 }
 
 [[nodiscard]] double Luma(const Rgb& color) { return 0.2126 * color[0] + 0.7152 * color[1] + 0.0722 * color[2]; }
@@ -1034,12 +1132,14 @@ void VerifySceneLight(Device& device)
     VerifyFadeEnds(device);
     VerifyPipBoyBrightness(device);
     VerifyLightControls(device);
+    VerifyLightThatHoldsPaint(device);
     VerifyHalationOfControlledLight(device);
     VerifyLightControlsInFog(device);
     VerifyLightControlsLeaveTheRest(device);
     VerifyOverflowedLight(device);
     VerifyBrokenPixelsStayDark(device);
     VerifySceneLightMeasure(device);
+    VerifyMeasureWithoutPaint(device);
     VerifyAutoWhiteBalanceMeasure(device);
     VerifyAutoWhiteBalance(device);
     VerifySceneLightContext(device);

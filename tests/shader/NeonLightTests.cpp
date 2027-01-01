@@ -34,6 +34,8 @@ struct Wall
     Color paint{1.0, 1.0, 1.0};
     // The luminance of the game's light on white paper there.
     double daylight{};
+    // The material tag of its pixels, which Community Shaders' True PBR takes for light with the paint in it.
+    double tag{};
     // Whether the depth has a texel for each pixel of the tone map, however large the game drew.
     bool depthFillsPicture{};
     // What the depth holds in the right half in place of a wall there.
@@ -157,10 +159,13 @@ struct NeonLightFixture : NeonFixture
     // What the game's composites leave behind for a tone map.
     void Compose(const Wall& wall)
     {
-        const auto third = static_cast<float>(wall.daylight / 3.0);
-        const auto dark = Uniform({}), light = Uniform({third, third, third, 0.0F});
-        const auto paint = Uniform(Pack(wall.paint, 0.0));
-        g_sceneLight.surfaces = {.views = {paint.srv, light.srv, dark.srv, dark.srv, Depth(wall).srv},
+        auto lit = Color{1.0, 1.0, 1.0};
+        if (wall.tag > 127.0) lit = wall.paint;
+        for (auto& channel : lit) channel *= wall.daylight / 3.0;
+        const auto dark = Uniform({}), light = Uniform(Pack(lit, 0.0));
+        const auto paint = Uniform(Pack(wall.paint, 0.0)), material = Uniform(Pack({}, wall.tag / 255.0));
+        g_sceneLight.surfaces = {
+            .views = {paint.srv, light.srv, dark.srv, dark.srv, Depth(wall).srv, {}, {}, material.srv},
             .region = {static_cast<float>(view[0]), static_cast<float>(view[1])}, .frame = g_frame,
             .generation = g_evidence.resourceGeneration.load()};
     }
@@ -201,7 +206,13 @@ struct NeonLightFixture : NeonFixture
     // The game goes on as after its last draw, with the scene and its depth as targets.
     void EndWorld(const NeonDraw& draw)
     {
+        // The last of the slots that the light's own draw takes.
+        constexpr UINT kLastSlot = 4;
+        device.context->PSSetShaderResources(kLastSlot, 1, noise.srv.GetAddressOf());
         LightNeonSurfaces();
+        ComPtr<ID3D11ShaderResourceView> last;
+        device.context->PSGetShaderResources(kLastSlot, 1, &last);
+        FO4HDR_WARP_CHECK(last.Get() == noise.srv.Get());
         ComPtr<ID3D11Buffer> frame;
         UINT first{}, count{};
         g_rendererDevice.activeContext1->PSGetConstantBuffers1(12, 1, &frame, &first, &count);
@@ -350,6 +361,8 @@ void VerifyFadingLight(Device& device)
     };
     const double usual = beside({});
     FO4HDR_WARP_CHECK(usual > 0.5 && Near(beside({.daylight = 0.5}), 0.5 * usual, 0.01));
+    for (const double tag : {0.0, 129.0})
+        FO4HDR_WARP_CHECK(Near(beside({.paint = {0.3, 0.2, 0.1}, .daylight = 0.5, .tag = tag}), 0.1 * usual, 0.01));
     // Seen from ten times as far, so that light from such a distance still falls into this small picture.
     fixture.SetUnits(1.0);
     for (const auto& [behind, share] : {std::pair{29.0, 1.0}, std::pair{45.0, 0.5}})

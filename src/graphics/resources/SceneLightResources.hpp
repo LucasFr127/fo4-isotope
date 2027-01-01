@@ -29,9 +29,11 @@ enum class SceneSurface : std::uint8_t
     // The light and the highlights of plain lamps where the game lights them together in a compute pass, as
     // it does with 40 or more in view. The composites add them to the other two.
     tiledDiffuse,
-    tiledSpecular
+    tiledSpecular,
+    // Its alpha is the material tag.
+    material
 };
-inline constexpr std::size_t kSceneSurfaceCount{static_cast<std::size_t>(SceneSurface::tiledSpecular) + 1};
+inline constexpr std::size_t kSceneSurfaceCount{static_cast<std::size_t>(SceneSurface::material) + 1};
 // Those that every frame with composites has.
 inline constexpr std::size_t kSteadySurfaceCount{static_cast<std::size_t>(SceneSurface::depth) + 1};
 

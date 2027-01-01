@@ -30,6 +30,7 @@ constexpr double kColorFollowSeconds = 3.0;
 
 // The slots the game's composites read. The first reads the albedo, the second the depth.
 constexpr UINT kAlbedoSlot = 0;
+constexpr UINT kMaterialSlot = 3;
 constexpr UINT kEmissiveSlot = 4;
 constexpr UINT kDiffuseSlot = 5;
 constexpr UINT kSpecularSlot = 6;
@@ -40,6 +41,7 @@ constexpr UINT kTiledSpecularSlot = 12;
 // The formats of the light buffers and the scene: the game's own, or FP16 where they are promoted.
 constexpr std::array kLightFormats{DXGI_FORMAT_R11G11B10_FLOAT, DXGI_FORMAT_R16G16B16A16_FLOAT};
 constexpr std::array kPaintFormats{DXGI_FORMAT_R8G8B8A8_UNORM_SRGB};
+constexpr std::array kMaterialFormats{DXGI_FORMAT_R8G8B8A8_UNORM};
 // Emitted light: the game's own, or FP16 where Community Shaders' True PBR lets it exceed white.
 constexpr std::array kEmissiveFormats{
     DXGI_FORMAT_R8G8B8A8_UNORM_SRGB, DXGI_FORMAT_R16G16B16A16_FLOAT};
@@ -185,6 +187,8 @@ void RememberComposite(const Composite& composite, const BoundViews& views) noex
     Remember(SceneSurface::diffuse, views[kDiffuseSlot]);
     Remember(SceneSurface::specular, views[kSpecularSlot]);
     Remember(SceneSurface::emissive, views[kEmissiveSlot]);
+    if (SurfaceSize(views[kMaterialSlot].Get(), kMaterialFormats) == composite.size)
+        Remember(SceneSurface::material, views[kMaterialSlot]);
     // The second composite may leave another texture of this format in the first one's slot.
     if (g_sceneLight.surfaces.View(SceneSurface::albedo) == nullptr &&
         SurfaceSize(views[kAlbedoSlot].Get(), kPaintFormats) == composite.size)
@@ -323,7 +327,8 @@ bool MeasureSceneLight(ID3D11DeviceContext* context, const std::array<std::uint3
     context->CSSetConstantBuffers(0, 1, light.constants.GetAddressOf());
     context->CSSetUnorderedAccessViews(0, 1, light.uav.GetAddressOf(), nullptr);
     const std::array inputs{
-        light.surfaces.View(SceneSurface::diffuse), light.surfaces.View(SceneSurface::tiledDiffuse)};
+        light.surfaces.View(SceneSurface::diffuse), light.surfaces.View(SceneSurface::tiledDiffuse),
+        light.surfaces.View(SceneSurface::albedo), light.surfaces.View(SceneSurface::material)};
     context->CSSetShaderResources(0, static_cast<UINT>(inputs.size()), inputs.data());
     context->CSSetShader(light.measure.Get(), nullptr, 0);
     context->Dispatch(1, 1, 1);

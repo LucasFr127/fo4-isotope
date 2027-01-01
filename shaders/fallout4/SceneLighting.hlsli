@@ -3,6 +3,7 @@
 #define FO4HDR_SCENE_LIGHTING_HLSLI
 
 #include "LiveSettingsConstants.hlsli"
+#include "SurfacePaint.hlsli"
 
 // Lamp Brightness, Highlight Strength or Light Contrast is off its default.
 static const uint kFo4HdrSurfaceLights = 1u;
@@ -117,7 +118,8 @@ float Fo4HdrMaximumChannel(float3 color)
 // What the light controls change in the picture where a surface shows. The game draws glass, smoke and effects over
 // the surfaces without a trace of how much they hide, so they are taken to hide as much as the scene falls short of
 // the surface in fog.
-float3 Fo4HdrSurfaceChange(float3 scene, float2 surfacePixel, float depth, float3 emitted, float4 measured)
+float3 Fo4HdrSurfaceChange(
+    float3 scene, float2 surfacePixel, float depth, float3 emitted, float4 measured, bool holdsPaint)
 {
     const int3 texel = int3(surfacePixel, 0);
     float3 diffuse = Fo4HdrSurfaceDiffuse.Load(texel).rgb;
@@ -131,11 +133,15 @@ float3 Fo4HdrSurfaceChange(float3 scene, float2 surfacePixel, float depth, float
     // The bounds keep an overflowed light finite where its control is at the default.
     const float3 light = 3.0f * min(diffuse, 65504.0f);
     specular = min(specular, 65504.0f);
+    const float3 albedo = Fo4HdrSurfaceAlbedo.Load(texel).rgb;
+    const float received = Fo4HdrLightOnPaint(dot(light, kFo4HdrPaintLuminance), albedo, holdsPaint);
+    // Metal keeps its highlights, since nothing tells how much light falls on it.
+    const float known = holdsPaint ? saturate(dot(albedo, kFo4HdrPaintLuminance) / kFo4HdrDarkestPaint) : 1.0f;
     // Two stops at most, so that a lamp's own surroundings and a pitch-dark corner stay in range.
-    const float level = clamp(exp2(Fo4HdrLightContrast *
-        (log2(max(dot(light, float3(0.2126f, 0.7152f, 0.0722f)), 1.0e-4f)) - measured.x)), 0.25f, 4.0f);
+    const float level = clamp(
+        exp2(Fo4HdrLightContrast * known * (log2(max(received, 1.0e-4f)) - measured.x)), 0.25f, 4.0f);
     const float shine = level * (1.0f + Fo4HdrHighlightStrengthChange);
-    const float3 paint = Fo4HdrSurfaceAlbedo.Load(texel).rgb * light;
+    const float3 paint = holdsPaint ? light : albedo * light;
     float3 surface = paint + specular + emitted;
     float3 change = (level - 1.0f) * paint + (shine - 1.0f) * specular + Fo4HdrLampBrightnessChange * emitted;
     [branch]
@@ -157,7 +163,7 @@ float3 Fo4HdrSurfaceChange(float3 scene, float2 surfacePixel, float depth, float
 }
 
 // What Lamp Brightness, Highlight Strength and Light Contrast change in the picture at a pixel.
-float3 Fo4HdrLightChange(float3 scene, float2 pixel, float4 measured)
+float3 Fo4HdrLightChange(float3 scene, float2 pixel, float tag, float4 measured)
 {
     const float2 surfacePixel = pixel * measured.yz;
     const float depth = Fo4HdrDepthAt(pixel);
@@ -167,11 +173,12 @@ float3 Fo4HdrLightChange(float3 scene, float2 pixel, float4 measured)
     [branch]
     if (depth < 1.0f)
     {
-        const float3 emitted = Fo4HdrSurfaceEmissive.Load(int3(surfacePixel, 0)).rgb;
+        const float3 emitted = min(Fo4HdrSurfaceEmissive.Load(int3(surfacePixel, 0)).rgb, 65504.0f);
         // Lamp Brightness alone leaves whatever emits nothing as it is, which is nearly all of most pictures.
         [branch]
         if (any(emitted != 0.0f) || Fo4HdrLightContrast != 0.0f || Fo4HdrHighlightStrengthChange != 0.0f)
-            change = Fo4HdrSurfaceChange(scene, surfacePixel, depth, emitted, measured);
+            change = Fo4HdrSurfaceChange(
+                scene, surfacePixel, depth, emitted, measured, Fo4HdrLightHoldsPaint(tag));
     }
     return change;
 }
@@ -187,7 +194,7 @@ float3 Fo4HdrApplyLightControls(float3 scene, float2 pixel, float tag)
     {
         // One share stands for all channels, so behind smoke of another color a lamp can lose more of one
         // than the scene holds. The game's curve breaks on negative light.
-        result = max(scene + Fo4HdrLightChange(scene, pixel, measured), 0.0f);
+        result = max(scene + Fo4HdrLightChange(scene, pixel, tag, measured), 0.0f);
     }
     return result;
 }
