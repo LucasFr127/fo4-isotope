@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -171,13 +172,14 @@ struct HistogramFixture : SharedPresentationContextFixture
         return Bind(output == Output::sdr ? RenoDxShaderPass::toneMapA : RenoDxShaderPass::lut);
     }
 
-    [[nodiscard]] bool Bind(RenoDxShaderPass pass)
+    // toneMapped: whether the frame's tone map has drawn, without which the game's shader draws HDR's LUT pass.
+    [[nodiscard]] bool Bind(RenoDxShaderPass pass, bool toneMapped = true)
     {
         ResetShaderRegistry();
         ++g_frame;
         g_heartbeat.BeginFrame(g_evidence.resourceGeneration.load(), g_frame);
         const bool sdr = output == Output::sdr;
-        if (!sdr) g_heartbeat.Observe(RenoDxShaderPass::toneMapA);
+        if (!sdr && toneMapped) g_heartbeat.Observe(RenoDxShaderPass::toneMapA);
         auto& context = *device.context.Get();
         auto* shader = hudShader.Get();
         CreatedShaderIdentity{.descriptor = FindShaderDescriptor(pass)}.Register(S_OK, &shader);
@@ -319,11 +321,11 @@ struct HistogramFixture : SharedPresentationContextFixture
 }
 
 // A column of this height is right at this distance from the nearest level of the picture: tall at the level, nothing
-// three columns away from all of them, and anything between.
+// where none of them is among the six neighbors on either side, and anything between.
 [[nodiscard]] bool RightHeight(UINT height, double distance)
 {
     if (distance < 0.75) return height > kGraph[1] / 2U;
-    return distance < 4.5 || height == 0U;
+    return distance < 8.5 || height == 0U;
 }
 
 void CheckColumns(const std::vector<UINT>& heights, const std::vector<double>& levels)
@@ -414,23 +416,80 @@ void CheckPictureKept(Device& device, Output output)
     FO4HDR_WARP_CHECK(fixture.Picture() == unmeasured);
 }
 
+// A picture with this gray in 1 texel of 32 and a dark one in the rest.
+void FillWithSpeck(HistogramFixture& fixture, float gray)
+{
+    fixture.Fill([gray](UINT column) {
+        const float value = column < 3U ? gray : 0.02F;
+        return Float4{value, value, value, 1.0F};
+    });
+}
+
+// The column of that gray, where the dark one has the tallest.
+[[nodiscard]] std::size_t SpeckColumn(const std::vector<UINT>& heights)
+{
+    const auto most = std::ranges::max_element(heights) - heights.begin();
+    FO4HDR_WARP_CHECK(heights[static_cast<std::size_t>(most)] > kGraph[1] - 2U);
+    std::size_t speck{};
+    for (std::ptrdiff_t column = 0; column < std::ssize(heights); ++column)
+        if (std::abs(column - most) > 8 && heights[static_cast<std::size_t>(column)] > heights[speck])
+            speck = static_cast<std::size_t>(column);
+    return speck;
+}
+
+// The speck's share of the picture, where all columns alike would have 1: its column keeps 23% of its own level.
+constexpr double kSpeckShare{256.0 / 32.0 * 0.2303};
+// How high a column is for a share.
+[[nodiscard]] double HeightOf(double share) { return kGraph[1] * (1.0 - std::exp(-0.45 * share)); }
+
 // A column is as high as its share of the picture makes it, for the main curve, which counts all channels, as for red's,
 // and in SDR too, where only strips are drawn and counted. SDR's dither spreads a level over two columns.
 void CheckHeights(Device& device, Output output, std::uint32_t curve)
 {
     HistogramFixture fixture(device, output);
-    fixture.Fill([](UINT column) { return column < 3U ? Float4{1.0F, 1.0F, 1.0F, 1.0F} : Float4{0.02F, 0.02F, 0.02F, 1.0F}; });
+    FillWithSpeck(fixture, 1.0F);
     const auto heights = fixture.Measured(curve);
-    const auto most = std::ranges::max_element(heights) - heights.begin();
-    FO4HDR_WARP_CHECK(heights[static_cast<std::size_t>(most)] > kGraph[1] - 2U);
-    UINT least{};
-    for (std::ptrdiff_t column = 0; column < std::ssize(heights); ++column)
-        if (std::abs(column - most) > 4) least = std::max(least, heights[static_cast<std::size_t>(column)]);
-    // A column holds 3/8 of its own level, and a level that 1 in 32 texels has then has 3 times the even share.
-    const auto height = [](double share) { return kGraph[1] * (1.0 - std::exp(-0.45 * share)); };
-    std::cout << "Histogram: 1 texel in 32 is " << least << " of " << kGraph[1] << " rows high\n";
-    FO4HDR_WARP_CHECK(least < height(3.0) + 2.0);
-    FO4HDR_WARP_CHECK(least > height(output == Output::sdr ? 2.0 : 3.0) - 2.0);
+    const auto speck = heights[SpeckColumn(heights)];
+    std::cout << "Histogram: 1 texel in 32 is " << speck << " of " << kGraph[1] << " rows high\n";
+    FO4HDR_WARP_CHECK(speck < HeightOf(kSpeckShare) + 2.0);
+    FO4HDR_WARP_CHECK(speck > HeightOf((output == Output::sdr ? 0.9 : 1.0) * kSpeckShare) - 2.0);
+}
+
+// A new picture moves the columns by the time that has gone, in however many frames, so that samples which change with
+// every frame leave them steady. For another curve they are right at once.
+void CheckSteadyColumns(Device& device)
+{
+    using Clock = std::chrono::steady_clock;
+    HistogramFixture fixture(device, Output::hdr);
+    FillWithSpeck(fixture, 0.3F);
+    const auto late = fixture.Measured(1);
+    FillWithSpeck(fixture, 1.0F);
+    const auto start = Clock::now();
+    const auto early = fixture.Measured(0);
+    const auto measured = Clock::now();
+    const auto from = SpeckColumn(early);
+    const auto to = SpeckColumn(late);
+    FO4HDR_WARP_CHECK(early[to] == 0U);
+    FO4HDR_WARP_CHECK(late[from] == 0U);
+    FillWithSpeck(fixture, 0.3F);
+    for (int frame = 0; frame < 4; ++frame)
+    {
+        Sleep(40);
+        const auto moved = [](const Clock::duration& gone) {
+            return 1.0 - std::exp(-std::chrono::duration<double>(gone).count() / 0.2);
+        };
+        const double least = moved(Clock::now() - measured);
+        const auto heights = fixture.Measured(0);
+        const double most = moved(Clock::now() - start);
+        const auto between = [](UINT height, double low, double high) {
+            return height > low - 1.0 && height < high + 1.0;
+        };
+        const bool follows = between(heights[to], HeightOf(least * kSpeckShare), HeightOf(most * kSpeckShare)) &&
+            between(heights[from], HeightOf((1.0 - most) * kSpeckShare), HeightOf((1.0 - least) * kSpeckShare));
+        if (!follows) std::cerr << "Histogram: " << heights[from] << " and " << heights[to] << " rows after " << least
+                                << " to " << most << " of the way\n";
+        FO4HDR_WARP_CHECK(follows);
+    }
 }
 
 // What the same pass draws later in the frame is not counted.
@@ -443,6 +502,19 @@ void CheckFirstDraw(Device& device)
     context.PSSetShaderResources(0, 1, fixture.scene.srv.GetAddressOf());
     context.Draw(3, 0);
     FO4HDR_WARP_CHECK(fixture.Columns() == first);
+}
+
+// A picture that the game's own shader draws is not counted.
+void CheckGameDraw(Device& device)
+{
+    HistogramFixture fixture(device, Output::hdr);
+    RequestToneCurveHistogram(0);
+    fixture.EndPresent();
+    (void)fixture.Bind(RenoDxShaderPass::lut, false);
+    fixture.device.context->Draw(3, 0);
+    FO4HDR_WARP_CHECK(ToneCurveHistogram() == nullptr);
+    fixture.Draw();
+    FO4HDR_WARP_CHECK(ToneCurveHistogram() != nullptr);
 }
 
 // The game also tone maps pictures that are no scene, without its mask; they are not counted.
@@ -516,7 +588,9 @@ void VerifyToneCurveHistogram(Device& source)
         CheckPictureKept(device, output);
         for (const std::uint32_t curve : {0U, 1U}) CheckHeights(device, output, curve);
     }
+    CheckSteadyColumns(device);
     CheckFirstDraw(device);
+    CheckGameDraw(device);
     CheckOtherPicture(device);
     CheckHistogramLifetime(device);
     CheckNeutralSdr(device);

@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <cstring>
 #include <type_traits>
@@ -37,6 +38,9 @@ constexpr ImageExtent kGraphSize{256U, 128U};
 constexpr ImageExtent kHdrPicture{512U, 288U};
 // SDR's tone map reads other images texel by texel and can only be drawn at full size. This many strips of it are enough.
 constexpr UINT kStrips{20};
+// The columns are a mean over about this long. Temporal AA shifts every picture by part of a pixel, and the samples of
+// one alone would make them tremble.
+constexpr double kFollowSeconds{0.2};
 // A page leaves the graph out while its section is folded or while its search hides it.
 constexpr std::uint32_t kFramesKept{60};
 
@@ -49,8 +53,10 @@ struct HistogramConstants
     float white{1.0F};
     float top{1.0F};
     float texels{1.0F};
+    float blend{1.0F};
+    std::array<float, 3> unused{};
 };
-static_assert(sizeof(HistogramConstants) == 32);
+static_assert(sizeof(HistogramConstants) == 48);
 
 struct HistogramResources
 {
@@ -66,8 +72,11 @@ struct HistogramResources
     ComPtr<ID3D11RenderTargetView> target;
     ComPtr<ID3D11ShaderResourceView> view;
     ComputeImage counts;
+    ComputeImage shares;
     ComputeImage graph;
     std::uint64_t ranFrame{};
+    // When the shares last moved; 0 lets the next picture replace them.
+    std::int64_t counter{};
     bool measured{};
 };
 
@@ -87,6 +96,13 @@ std::atomic<bool> g_measures{};
         SUCCEEDED(device->CreateShaderResourceView(resources.picture.Get(), nullptr, &resources.view));
 }
 
+[[nodiscard]] bool CreateColumns(ID3D11Device* device, HistogramResources& resources) noexcept
+{
+    return CreateComputeImage(device, kCountsSize, DXGI_FORMAT_R32_UINT, resources.counts) &&
+        CreateComputeImage(device, {kGraphSize[0], 1U}, DXGI_FORMAT_R32_FLOAT, resources.shares) &&
+        CreateComputeImage(device, kGraphSize, DXGI_FORMAT_R8G8B8A8_UNORM, resources.graph);
+}
+
 [[nodiscard]] bool CreateStates(ID3D11Device* device, HistogramResources& resources) noexcept
 {
     const D3D11_RASTERIZER_DESC strips{.FillMode = D3D11_FILL_SOLID, .CullMode = D3D11_CULL_NONE,
@@ -104,8 +120,7 @@ void Create(ID3D11Device* device, const ImageExtent& size, bool sdr) noexcept
     HistogramResources resources{.size = size};
     const bool made = CreatePicture(
                           device, resources, sdr ? DXGI_FORMAT_R11G11B10_FLOAT : DXGI_FORMAT_R16G16B16A16_FLOAT) &&
-        CreateComputeImage(device, kCountsSize, DXGI_FORMAT_R32_UINT, resources.counts) &&
-        CreateComputeImage(device, kGraphSize, DXGI_FORMAT_R8G8B8A8_UNORM, resources.graph) &&
+        CreateColumns(device, resources) &&
         CreateDynamicConstants(device, sizeof(OperatorConstants), resources.operatorConstants) &&
         CreateDynamicConstants(device, sizeof(HistogramConstants), resources.constants) && CreateStates(device, resources);
     if (made) g_histogram = std::move(resources);
@@ -140,10 +155,22 @@ template <class Constants>
     return constants;
 }
 
+// By the time since the shares last moved, whatever the frame rate.
+[[nodiscard]] float Blend() noexcept
+{
+    LARGE_INTEGER now{};
+    LARGE_INTEGER frequency{};
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&frequency);
+    const auto gone = static_cast<double>(now.QuadPart - std::exchange(g_histogram.counter, now.QuadPart));
+    return static_cast<float>(1.0 - std::exp(-gone / (static_cast<double>(frequency.QuadPart) * kFollowSeconds)));
+}
+
 [[nodiscard]] HistogramConstants ConstantsFor(const ImageExtent& size, bool sdr) noexcept
 {
     const UINT blocks = (size[1] + kBlock - 1U) / kBlock;
-    HistogramConstants constants{.size = size, .rowStep = sdr ? std::max(blocks / kStrips, 1U) : 1U, .curve = g_shownCurve};
+    HistogramConstants constants{.size = size, .rowStep = sdr ? std::max(blocks / kStrips, 1U) : 1U,
+        .curve = g_shownCurve, .blend = Blend()};
     UINT rows{};
     for (UINT top = 0; top < size[1]; top += kBlock * constants.rowStep) rows += std::min(size[1] - top, kBlock);
     constants.texels = static_cast<float>(size[0]) * static_cast<float>(rows);
@@ -183,11 +210,11 @@ void CountPicture(ID3D11DeviceContext* context, const HistogramConstants& counte
     context->CSSetShaderResources(0, 1, g_histogram.view.GetAddressOf());
     context->Dispatch(groups(counted.size[0], kBlock), groups(counted.size[1], kBlock * counted.rowStep), 1);
     // The counts can be read once they are no output any more.
-    const std::array<ID3D11UnorderedAccessView*, 2> outputs{nullptr, g_histogram.graph.uav.Get()};
+    const std::array<ID3D11UnorderedAccessView*, 2> outputs{g_histogram.shares.uav.Get(), g_histogram.graph.uav.Get()};
     context->CSSetUnorderedAccessViews(0, static_cast<UINT>(outputs.size()), outputs.data(), nullptr);
     context->CSSetShaderResources(1, 1, g_histogram.counts.srv.GetAddressOf());
     context->CSSetShader(g_histogram.paint.Get(), nullptr, 0);
-    context->Dispatch(groups(kGraphSize[0], kBlock), groups(kGraphSize[1], kBlock), 1);
+    context->Dispatch(kGraphSize[0], 1, 1);
 }
 
 // The part of our image that SDR's tone map fills, as it does of its own target; false for a draw that is not the scene's.
@@ -240,7 +267,7 @@ void Measure(ID3D11DeviceContext* context, const ImageExtent& region, const Draw
 
 void RequestToneCurveHistogram(std::uint32_t curve) noexcept
 {
-    g_shownCurve = curve;
+    if (std::exchange(g_shownCurve, curve) != curve) g_histogram.counter = 0;
     g_framesLeft = kFramesKept;
 }
 
