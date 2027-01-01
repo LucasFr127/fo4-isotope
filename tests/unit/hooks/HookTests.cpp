@@ -300,13 +300,15 @@ void TestImageHoldsPointer()
     cells.back() = &cells;
     FO4HDR_CHECK(ImageHoldsPointer(image, &cells));
 
-    // A module's variables lie behind its headers and code, each a region of its own.
+    // A module's variables lie behind its headers and code, each a region of its own. One of them may still hold the
+    // address of an earlier test's local variable, which can have been this one's. No such address is odd.
     const auto executable = LoadedPe32PlusImage(GetModuleHandleW(nullptr));
-    std::memcpy(g_protectedData.data(), &cells.back(), sizeof(cells.back()));
-    FO4HDR_CHECK(ImageHoldsPointer(executable, &cells));
+    const void* odd = reinterpret_cast<const std::byte*>(&cells) + 1;
+    std::memcpy(g_protectedData.data(), &odd, sizeof(odd));
+    FO4HDR_CHECK(ImageHoldsPointer(executable, odd));
     DWORD original{};
     FO4HDR_CHECK(VirtualProtect(g_protectedData.data(), g_protectedData.size(), PAGE_NOACCESS, &original));
-    FO4HDR_CHECK(!ImageHoldsPointer(executable, &cells));
+    FO4HDR_CHECK(!ImageHoldsPointer(executable, odd));
     FO4HDR_CHECK(VirtualProtect(g_protectedData.data(), g_protectedData.size(), original, &original));
 }
 
