@@ -826,7 +826,6 @@ void SelectSettingsMenuProfile(bool sdr) noexcept
 {
     if (sdr == g_state.sdrProfile) return;
     EndDrag();
-    g_state.session = g_state.draft;
     g_state.sdrProfile = sdr;
     g_state.listed = false;
 }
