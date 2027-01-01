@@ -662,6 +662,32 @@ void VerifyHalationAtNewRegion(Device& device)
     }
 }
 
+// A menu that pauses an upscaler brings back the whole scene with its guide block. Both stages have their images at
+// once, and the programs are the ones that Present made at the start.
+void VerifyProgramsStay(Device& device)
+{
+    constexpr LocalToneMappingExtent kScene{64U, 1440U};
+    constexpr LocalToneMappingExtent kUpscaled{42U, 960U};
+    const LocalToneMappingResources saved{g_localToneMapping};
+    auto* gpu = device.device.Get();
+    HdrSettings settings;
+    settings.localToneMapping.enabled = settings.halation = true;
+    const auto takes = [&](LocalToneMappingExtent region, UINT block) {
+        return ResizeLocalToneMapping(settings, region) && g_localToneMapping.block == block &&
+            g_localToneMapping.halation.light.srv != nullptr;
+    };
+    ResetLocalToneMappingResources();
+    CommitLocalToneMappingAtEndPresent(gpu, settings, kScene, 1);
+    const auto start = g_localToneMapping;
+    FO4HDR_WARP_CHECK(takes(kUpscaled, 3U));
+    const auto programs = g_localToneMapping.programs;
+    FO4HDR_WARP_CHECK(takes(kScene, 4U) && g_localToneMapping.programs == programs);
+    const auto& menu = g_localToneMapping;
+    FO4HDR_WARP_CHECK(menu.prepare == start.prepare && menu.measure == start.measure &&
+        menu.halation.guide == start.halation.guide && menu.halation.gather == start.halation.gather);
+    g_localToneMapping = saved;
+}
+
 // By day, Halation that only the night uses runs for no draw, but its images take the region the tone map draws.
 void VerifyHalationWaitsAtRegion(Device& device)
 {
@@ -1173,6 +1199,7 @@ void VerifyLocalToneMappingContext(Device& device)
     VerifyLocalToneMappingSdrDraw(native);
     VerifyLocalToneMappingReducedRegion(native);
     VerifyShadowReachGoesOn(native);
+    VerifyProgramsStay(native);
     VerifyRegionRefused(native);
     VerifyLocalToneMappingDrawGameKey(native);
     for (const Extent size : {Extent{64U, 1080U}, Extent{64U, 1440U}, Extent{64U, 2160U}, Extent{68U, 2164U}})

@@ -64,10 +64,19 @@ using Microsoft::WRL::ComPtr;
             device, {tiles[0], tiles[1] + kLocalToneMappingFrameRows}, DXGI_FORMAT_R32_FLOAT, resources.brackets);
 }
 
-[[nodiscard]] bool CreateShader(
-    ID3D11Device* device, std::span<const std::byte> bytecode, ComPtr<ID3D11ComputeShader>& shader) noexcept
+[[nodiscard]] bool CreateShader(LocalToneMappingResources& resources, std::span<const std::byte> bytecode,
+    ComPtr<ID3D11ComputeShader>& shader) noexcept
 {
-    return SUCCEEDED(device->CreateComputeShader(bytecode.data(), bytecode.size(), nullptr, &shader));
+    const auto made = std::ranges::find_if(
+        resources.programs, [&](const auto& program) { return program.first == bytecode.data(); });
+    if (made != resources.programs.end())
+    {
+        shader = made->second;
+        return true;
+    }
+    if (FAILED(resources.device->CreateComputeShader(bytecode.data(), bytecode.size(), nullptr, &shader))) return false;
+    resources.programs.emplace_back(bytecode.data(), shader);
+    return true;
 }
 
 // A compute pass from its build-time bytecode.
@@ -97,7 +106,7 @@ constexpr LocalShader kShaders[]{
 {
     auto* device = resources.device.Get();
     const auto create = [&](const LocalShader& shader) {
-        return CreateShader(device, shader.bytecode, resources.*shader.destination);
+        return CreateShader(resources, shader.bytecode, resources.*shader.destination);
     };
     const LocalShader prepare{kPrepareShaders[resources.block - 1U], &LocalToneMappingResources::prepare};
     // Without them the guide reads the scene's pixels.
@@ -117,7 +126,7 @@ constexpr std::array<std::span<const std::byte>, kLocalToneMappingMaximumBlock> 
     generated::kLocalToneMappingPrepareHalationBlock5Cs, generated::kLocalToneMappingPrepareHalationBlock6Cs,
     generated::kLocalToneMappingPrepareHalationBlock7Cs, generated::kLocalToneMappingPrepareHalationBlock8Cs};
 
-[[nodiscard]] bool CreateHalation(const LocalToneMappingResources& stage, HalationResources& halation) noexcept
+[[nodiscard]] bool CreateHalation(LocalToneMappingResources& stage, HalationResources& halation) noexcept
 {
     auto* device = stage.device.Get();
     const auto blocks = Divided(stage.scene, stage.block);
@@ -128,10 +137,10 @@ constexpr std::array<std::span<const std::byte>, kLocalToneMappingMaximumBlock> 
         CreateComputeImage(device, stage.sizes[0], DXGI_FORMAT_R16G16_FLOAT, halation.source),
         CreateComputeImage(device, points, DXGI_FORMAT_R16G16_FLOAT, halation.light),
         CreateComputeImage(device, points, DXGI_FORMAT_R16G16_FLOAT, halation.rows),
-        CreateShader(device, kHalationGuideShaders[stage.block - 1U], halation.guide),
-        CreateShader(device, generated::kHalationGatherCs, halation.gather),
-        CreateShader(device, generated::kHalationBlurRowsCs, halation.blurRows),
-        CreateShader(device, generated::kHalationBlurColumnsCs, halation.blurColumns)};
+        CreateShader(stage, kHalationGuideShaders[stage.block - 1U], halation.guide),
+        CreateShader(stage, generated::kHalationGatherCs, halation.gather),
+        CreateShader(stage, generated::kHalationBlurRowsCs, halation.blurRows),
+        CreateShader(stage, generated::kHalationBlurColumnsCs, halation.blurColumns)};
     return AllOf(created);
 }
 
@@ -146,6 +155,7 @@ void Name(ID3D11DeviceChild* object, const char (&name)[Size]) noexcept
 {
     LocalToneMappingResources candidate;
     candidate.device = device;
+    if (g_localToneMapping.device.Get() == device) candidate.programs = g_localToneMapping.programs;
     candidate.scene = scene;
     candidate.region = region;
     candidate.block = block;

@@ -10,7 +10,9 @@
 #include <wrl/client.h>
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 namespace fo4hdr {
@@ -98,8 +100,8 @@ struct SceneAverage
 
 // Local Tone Mapping's images and shaders. They exist while the committed settings turn
 // the stage on, or Halation by day or at night, at the presentation's size and the region its tone
-// map draws. Present creates and releases them, and a tone map of another region makes them again for
-// its own draw.
+// map draws. Present creates and releases them, and a tone map of another region makes the images again
+// for its own draw.
 // shortcut: Halation alone keeps the fusion's images too, about 10 MB at 1440p; split them if
 // Halation without Local Tone Mapping becomes common.
 struct LocalToneMappingResources
@@ -136,6 +138,9 @@ struct LocalToneMappingResources
     LocalToneMappingImage brackets;
     Microsoft::WRL::ComPtr<ID3D11Buffer> constants;
     Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler;
+    // Every program made so far, by its bytecode. They outlast the images, because the driver compiles each one, and a
+    // menu that pauses an upscaler would hold up the frame.
+    std::vector<std::pair<const std::byte*, Microsoft::WRL::ComPtr<ID3D11ComputeShader>>> programs;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> prepare;
     // The guide pass from the game's average, for blocks of 4 and 8 pixels. Null for any other.
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> prepareAverage;
