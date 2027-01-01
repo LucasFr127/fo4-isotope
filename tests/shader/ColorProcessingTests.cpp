@@ -3,7 +3,9 @@
 #include "ShaderTestSuite.hpp"
 #include "d3d11/GpuHarness.hpp"
 #include "reference/ShaderPixels.hpp"
+#include "reference/ToneCurveReference.hpp"
 #include "OperatorConstants.hpp"
+#include "ToneCurveLanes.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
@@ -17,6 +19,7 @@
 #include <iostream>
 #include <limits>
 #include <ranges>
+#include <vector>
 
 namespace fo4hdr::tests::gpu {
 namespace {
@@ -133,25 +136,25 @@ Row Draw(const GradeSite& site, const std::array<Float4, kWidth>& colors, const 
     return row;
 }
 
-// HDR b13 for one operator at the test peak: no grade, neutral controls, Color Processing off.
-OperatorConstants SiteConstants(ProductionToneMapperAlgorithm algorithm)
+// HDR b13 for one operator, at the test peak unless another is given: no grade, neutral controls, Color Processing off.
+OperatorConstants SiteConstants(ProductionToneMapperAlgorithm algorithm, float peak = kPeak)
 {
     using enum ProductionToneMapperAlgorithm;
     constexpr std::array modes{aces2, agX, gt7, openDrt, spektrafilm, sigmoid, flim};
     OperatorConstants constants{};
     constants.mode = static_cast<std::uint32_t>(std::ranges::find(modes, algorithm) - modes.begin()) + 1U;
-    constants.displayPeakNits = kPeak;
+    constants.displayPeakNits = peak;
     constants.neutralImageControls = kAllImageControls;
     constants.sceneReferenceWhiteNits = kWhite;
     constants.uiTransportWhiteNits = kWhite;
     constants.vanillaColorGradingStrength = 0.0F;
-    const auto shaper = OperatorLutShaperParameters(algorithm, kPeak);
+    const auto shaper = OperatorLutShaperParameters(algorithm, peak);
     constants.operatorShaperAngleGain = shaper[0];
     constants.operatorShaperBias = shaper[1];
     constants.operatorShaperParameters = {shaper[2], shaper[3]};
     HdrSettings values{};
     values.productionAlgorithm = algorithm;
-    values.displayPeakNits = kPeak;
+    values.displayPeakNits = peak;
     FO4HDR_WARP_CHECK(ApplyOperatorLanes(values, false, constants));
     return constants;
 }
@@ -546,6 +549,131 @@ void VerifyGamutExpansionSteps(const GradeSite& site, ProductionToneMapperAlgori
     }
 }
 
+struct CurveCase
+{
+    const char* name;
+    ToneCurveSettings settings;
+    float fadeToBlack{};
+};
+
+// The model's curves on the operator's nits for a display with this peak.
+[[nodiscard]] Rgb CurvedNits(const Rgb& own, const CurveCase& test, double peak)
+{
+    const auto narrow = Bt709(own);
+    const auto scale = ToneCurveScale::UpTo(peak);
+    auto curved = CurvedColor({narrow[0] / kWhite, narrow[1] / kWhite, narrow[2] / kWhite}, test.settings, scale);
+    const auto black = CurvedColor({}, test.settings, scale);
+    for (std::size_t channel = 0; channel < 3; ++channel) curved[channel] -= test.fadeToBlack * black[channel];
+    const auto wide = ConvertBt709ToBt2020({curved[0], curved[1], curved[2]});
+    Rgb result{std::max(wide.red, 0.0) * kWhite, std::max(wide.green, 0.0) * kWhite, std::max(wide.blue, 0.0) * kWhite};
+    const double dim = std::min(1.0, peak / std::max(Maximum(result), 1.0e-6));
+    for (auto& channel : result) channel *= dim;
+    return result;
+}
+
+// Main curves alone and with the channels', lifted black, partial and whole fades, and a dusk between two full sets.
+[[nodiscard]] std::vector<CurveCase> CurveCases()
+{
+    const auto contrast = CurveOf({{0.0, 0.0}, {25.0, 18.0}, {75.0, 80.0}, {100.0, 98.0}, {200.0, 170.0}});
+    const auto lifted = CurveOf({{0.0, 12.0}, {60.0, 60.0}, {200.0, 190.0}});
+    const auto raised = CurveOf({{0.0, 0.0}, {40.0, 55.0}, {200.0, 200.0}});
+    const auto full = CurveOf({{0.0, 3.0}, {10.0, 8.0}, {30.0, 34.0}, {55.0, 50.0}, {80.0, 84.0}, {100.0, 100.0},
+        {150.0, 140.0}, {200.0, 185.0}});
+    const auto night = CurveOf({{0.0, 6.0}, {5.0, 9.0}, {20.0, 15.0}, {45.0, 40.0}, {70.0, 60.0}, {95.0, 90.0},
+        {130.0, 120.0}, {200.0, 170.0}});
+    return {{"main", {.curves = {contrast}}},
+        {"main without saturation", {.curves = {contrast}, .saturationPercent = 0.0}},
+        {"lifted", {.curves = {lifted}, .saturationPercent = 35.0}},
+        {"red and blue", {.curves = {ToneCurve{}, raised, ToneCurve{}, lifted}}},
+        {"all", {.curves = {contrast, lifted, raised, contrast}, .saturationPercent = 60.0}, 0.25F},
+        {"faded out", {.curves = {lifted, raised, contrast, lifted}}, 1.0F},
+        {"dusk", {.curves = {full, ToneCurve{}, ToneCurve{}, night}, .nightCurves = {night, lifted, ToneCurve{}, full},
+            .nightShare = 0.375}, 0.25F}};
+}
+
+void CheckCurvedPixel(const CurveCase& test, const Rgb& result, const Rgb& expected)
+{
+    const bool matches = std::ranges::equal(
+        result, expected, [](double actual, double wanted) { return Near(actual, wanted, 5.0e-4); });
+    if (!matches) std::cerr << "Tone Curve, " << test.name << ": actual=" << result[0] << ' ' << result[1] << ' '
+                            << result[2] << " expected=" << expected[0] << ' ' << expected[1] << ' ' << expected[2]
+                            << '\n';
+    FO4HDR_WARP_CHECK(matches);
+}
+
+// The curves match their model after what the pass makes without them, and no color passes the peak. Straight ones leave
+// every bit, and so does Curve Saturation alone.
+void CheckCurveCases(const GradeSite& site, const std::array<Float4, kWidth>& scene, OperatorConstants constants)
+{
+    const double peak = constants.displayPeakNits;
+    const auto own = Draw(site, scene, constants);
+    constants.toneCurve = ComputeToneCurveShaderConstants({.saturationPercent = 0.0}, peak);
+    FO4HDR_WARP_CHECK(Draw(site, scene, constants) == own);
+    for (const auto& test : CurveCases())
+    {
+        constants.toneCurve = ComputeToneCurveShaderConstants(test.settings, peak);
+        constants.toneCurve.fadeToBlack = test.fadeToBlack;
+        const auto result = Draw(site, scene, constants);
+        for (std::size_t index = 0; index < kWidth; ++index)
+        {
+            CheckCurvedPixel(test, result[index], CurvedNits(own[index], test, peak));
+            FO4HDR_WARP_CHECK(Maximum(result[index]) <= peak * (1.0 + 1.0e-6));
+        }
+    }
+}
+
+// The scene's black, which some operators leave just above none, ends a fade as dark as it began.
+void CheckFadedBlack(const GradeSite& site, OperatorConstants constants)
+{
+    const auto own = Draw(site, kColors, constants);
+    constants.toneCurve = ComputeToneCurveShaderConstants(
+        {.curves = {CurveOf({{0.0, 12.0}, {60.0, 60.0}, {200.0, 190.0}})}}, constants.displayPeakNits);
+    FO4HDR_WARP_CHECK(Maximum(Draw(site, kColors, constants)[6]) > 1.0);
+    constants.toneCurve.fadeToBlack = 1.0F;
+    FO4HDR_WARP_CHECK(Maximum(Draw(site, kColors, constants)[6]) < 3.0 * Maximum(own[6]) + 1.0e-3);
+}
+
+void VerifyToneCurve(const GradeSite& site, ProductionToneMapperAlgorithm algorithm)
+{
+    const auto plain = SiteConstants(algorithm);
+    auto processed = plain;
+    SetColorProcessingLanes({.method = ColorProcessingMethod::maxRgb}, processed);
+    for (const auto* scene : {&kColors, &kBrightLights})
+        for (const auto& constants : {plain, processed}) CheckCurveCases(site, *scene, constants);
+    CheckFadedBlack(site, plain);
+}
+
+// On other displays the curves match their model too, and a point at 200% says where the peak itself goes.
+void VerifyToneCurvePeaks(const GradeSite& site)
+{
+    constexpr std::array<Float4, kWidth> brightest{{{1.0e4F, 1.0e4F, 1.0e4F, 1.0F}}};
+    for (const float peak : {400.0F, 2000.0F})
+    {
+        auto constants = SiteConstants(ProductionToneMapperAlgorithm::gt7, peak);
+        CheckCurveCases(site, kColors, constants);
+        FO4HDR_WARP_CHECK(Near(Maximum(Draw(site, brightest, constants)[0]), peak, 1.0e-3));
+        const ToneCurveSettings settings{.curves = {CurveOf({{0.0, 0.0}, {100.0, 100.0}, {200.0, 150.0}})}};
+        constants.toneCurve = ComputeToneCurveShaderConstants(settings, peak);
+        const double wanted = kWhite * ToneCurveLight(ToneCurveScale::UpTo(peak).Level(150.0));
+        const double shown = Maximum(Draw(site, brightest, constants)[0]);
+        std::cout << "Tone Curve at " << peak << " nits: 200% to 150% shows " << shown << " nits, expected " << wanted << '\n';
+        FO4HDR_WARP_CHECK(Near(shown, wanted, 2.0e-3));
+    }
+}
+
+// Gamut Expansion comes last, so it keeps the luminance that the curve gives a color.
+void VerifyToneCurveBeforeGamutExpansion(const GradeSite& site, ProductionToneMapperAlgorithm algorithm)
+{
+    auto constants = SiteConstants(algorithm);
+    constants.toneCurve =
+        ComputeToneCurveShaderConstants({.curves = {CurveOf({{0.0, 0.0}, {60.0, 40.0}, {200.0, 150.0}})}}, kPeak);
+    const auto own = Draw(site, kGamutColors, constants);
+    constants.gamutExpansion = 1.0F;
+    const auto result = Draw(site, kGamutColors, constants);
+    for (std::size_t index = 0; index < kWidth; ++index)
+        CheckExpandedPixel({"Tone Curve and", kGamutColors, own, result, 1.0}, index);
+}
+
 }  // namespace
 
 void VerifyColorProcessingSites(Device& device)
@@ -567,12 +695,15 @@ void VerifyColorProcessingSites(Device& device)
         const GradeSite affineSite{device, vertexShader.Get(), affine.Get(), pointSampler.Get(), lutSampler.Get(),
             table.srv.Get()};
         VerifyLpmCrosstalk(lutSite, algorithm);
+        if (algorithm == gt7) VerifyToneCurvePeaks(lutSite);
         for (const auto& site : {lutSite, affineSite})
         {
             VerifyColorProcessingMethods(site, algorithm, name);
             VerifyGamutExpansion(site, algorithm, name);
             VerifyGamutExpansionHues(site, algorithm, name);
             VerifyGamutExpansionSteps(site, algorithm, name);
+            VerifyToneCurve(site, algorithm);
+            VerifyToneCurveBeforeGamutExpansion(site, algorithm);
         }
     }
     CheckDebugMessages(device);

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
-// The INI's text for numbers and for the base curve's points, which PluginConfiguration.cpp
+// The INI's text for numbers and for the points of the base curve and the Tone Curve, which PluginConfiguration.cpp
 // reads and writes, and how it compares names. The names of its choices, the ToString
 // functions of PluginConfiguration.hpp, are defined beside them.
 #pragma once
 
 #include "FO4Isotope/config/BasecurveSettings.hpp"
+#include "FO4Isotope/config/ToneCurveSettings.hpp"
 
 #include <algorithm>
 #include <optional>
@@ -37,5 +38,10 @@ namespace fo4hdr {
 // rejects.
 [[nodiscard]] bool ParseBasecurveCurve(std::string_view text, BasecurveParameters& target);
 [[nodiscard]] std::string FormatBasecurveCurve(const BasecurveParameters& parameters);
+
+// A Tone Curve's points in the same form, in the menu's 0.001 steps. False, leaving target as it was, for a list that
+// IsValidToneCurve rejects or that does not end here.
+[[nodiscard]] bool ParseToneCurve(std::string_view text, double endPercent, ToneCurve& target);
+[[nodiscard]] std::string FormatToneCurve(const ToneCurve& curve);
 
 }  // namespace fo4hdr

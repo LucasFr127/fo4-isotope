@@ -3,8 +3,10 @@
 #include "LocalToneMappingDrawFixture.hpp"
 #include "LocalToneMappingTests.hpp"
 #include "ShaderTestSuite.hpp"
+#include "ToneCurveLanes.hpp"
 #include "d3d11/PresentationContextFixture.hpp"
 #include "passes/InPlaceGradePass.hpp"
+#include "passes/ToneCurveHistogramPass.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
 
 #include <DirectXPackedVector.h>
@@ -76,6 +78,7 @@ struct InPlaceFixture : SharedPresentationContextFixture
         g_activeSettings = {};
         g_activeSettings.saturationPercent = 120.0;
         g_activeSettings.vanillaColorGradingLuminancePercent = 80.0;
+        g_activeSettings.toneCurve.curves[0] = CurveOf({{0.0, 3.0}, {40.0, 30.0}, {100.0, 100.0}, {200.0, 170.0}});
         FO4HDR_WARP_CHECK(BuildReplacementShaders(this->device.device.Get()));
         g_presentation.colorDomainGeneration = g_evidence.resourceGeneration.load();
         g_presentation.width = kSize[0];
@@ -610,6 +613,27 @@ void VerifyElevenBitScene(InPlaceFixture& fixture, const Picture& expected)
     FO4HDR_WARP_CHECK(apart == 0U && std::abs(drift) < 0.1);
 }
 
+// The Tone Curve's histogram repeats the LUT's draw, which reads the copy, so the copy cannot wait while a page shows the
+// graph. The picture stays the same.
+void VerifyMeasuredDraw(InPlaceFixture& fixture)
+{
+    const auto drawn = DrawnPicture(fixture);
+    RequestToneCurveHistogram(0);
+    CommitToneCurveHistogramAtEndPresent(fixture.device.device.Get());
+    fixture.BeginFrame();
+    {
+        CallProbe probe(*fixture.record);
+        fixture.BindCopy();
+        fixture.DrawFullScreen();
+        FO4HDR_WARP_CHECK(!g_sceneCopyHeld && probe.counts.draws == 1);
+        fixture.BindLut();
+        fixture.DrawFullScreen();
+        FO4HDR_WARP_CHECK(probe.counts.draws == 3 && ToneCurveHistogram() != nullptr);
+    }
+    FO4HDR_WARP_CHECK(fixture.Read(fixture.scene) == drawn);
+    for (int frame = 0; frame < 60; ++frame) CommitToneCurveHistogramAtEndPresent(nullptr);
+}
+
 } // namespace
 
 void VerifyInPlaceGrade(Device& device)
@@ -629,6 +653,7 @@ void VerifyInPlaceGrade(Device& device)
         VerifyLastLut(fixture);
         VerifyOtherLuts(fixture);
         VerifyWhenTheCopyRuns(fixture);
+        VerifyMeasuredDraw(fixture);
         fixture.source = ElevenBitScene();
         elevenBits = DrawnPicture(fixture);
     }

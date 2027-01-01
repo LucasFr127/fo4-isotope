@@ -23,11 +23,12 @@ namespace fo4hdr::tests {
 namespace {
 
 using Build = void (*)(SettingsPageBuilder&);
-constexpr std::array<std::pair<const char*, Build>, 17> kPages{{{"output", BuildOutputPage},
+constexpr std::array<std::pair<const char*, Build>, 18> kPages{{{"output", BuildOutputPage},
     {"precision", BuildPrecisionPage}, {"compatibility", BuildCompatibilityPage},
     {"global-tone-mapping", BuildGlobalToneMappingPage}, {"color-processing", BuildColorProcessingPage},
-    {"local-tone-mapping", BuildLocalToneMappingPage}, {"luminance", BuildLuminancePage}, {"colors", BuildColorsPage},
-    {"per-hue", BuildPerHuePage}, {"split-tone", BuildSplitTonePage}, {"effects", BuildEffectsPage},
+    {"local-tone-mapping", BuildLocalToneMappingPage}, {"luminance", BuildLuminancePage},
+    {"tone-curve", BuildToneCurvePage}, {"colors", BuildColorsPage}, {"per-hue", BuildPerHuePage},
+    {"split-tone", BuildSplitTonePage}, {"effects", BuildEffectsPage},
     {"lighting", BuildLightingPage}, {"fog", BuildFogPage}, {"sky", BuildSkyPage}, {"grade", BuildGradePage},
     {"weather-response", BuildWeatherResponsePage}, {"renderer", BuildRendererPage}}};
 
@@ -188,6 +189,14 @@ void CheckSearchWords()
     for (const auto& [text, row] : {std::pair{"haze", "fog"}, {"dehaze", "fog"}, {"volumetric", "god-rays"},
              {"light shafts", "god-rays"}, {"sunbeams", "god-rays"}})
         FO4HDR_CHECK((Found("fog", fog, text) == Ids{row}));
+}
+
+void CheckCurveWords()
+{
+    const TestPage curves(BuildToneCurvePage);
+    for (const auto* text : {"S-curve", "RGB curves", "point curve"})
+        FO4HDR_CHECK(Found("tone-curve", curves, text).size() == 7);
+    FO4HDR_CHECK((Found("tone-curve", curves, "green curve") == Ids{"tone-curve-green"}));
 }
 
 // "Changed" finds what differs from its default, on every page alike.
@@ -397,6 +406,7 @@ void TestSettingsList()
     CheckLastRowListed();
     CheckListOfPages();
     CheckSearchWords();
+    CheckCurveWords();
     CheckChangedWord();
     CheckComparedDefaults();
     CheckAllowedValues();

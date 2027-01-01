@@ -13,6 +13,7 @@
 #include "../resources/LocalToneMappingResources.hpp"
 #include "../resources/ReplacementShaders.hpp"
 #include "../resources/SceneResources.hpp"
+#include "ToneCurveHistogramPass.hpp"
 
 #include <algorithm>
 #include <array>
@@ -121,10 +122,10 @@ HeldCopy g_held;
 
 // Whether FO4Isotope's LUT pass, with the grading method that needs no program of its own, is what comes next. The
 // hooks for copies and clears, which would need the copy that waits, are there only in production. A frame trace shows
-// the game's own draws.
+// the game's own draws, and the Tone Curve's histogram repeats the draw that reads the copy.
 [[nodiscard]] bool AwaitsOwnLut() noexcept
 {
-    const std::array awaits{g_configuration.productionRequested, !FrameTraceRequested(),
+    const std::array awaits{g_configuration.productionRequested, !FrameTraceRequested(), !MeasuresToneCurve(),
         g_replacements.lutInPlace != nullptr,
         g_activeSettings.colorGradingMethod == ColorGradingMethod::rgbRatio, SettingsShapePicture(),
         ReplacementSetMatchesConfiguration(), SceneAwaitsLut(g_heartbeat.Evaluate(

@@ -128,6 +128,10 @@ std::array g_pages{
                   .summary = "Brightness (Exposure), contrast, highlights, shadows and blacks.",
                   .icon = "circle-half", .sortKey = 100},
         &BuildLuminancePage, true},
+    MenuPage{{.id = "tone-curve", .name = "Tone Curve", .category = "color-management",
+                  .summary = "One curve for the brightness of every tone, and curves for red, green and blue.",
+                  .icon = "chart-line-up", .sortKey = 150},
+        &BuildToneCurvePage, true},
     MenuPage{{.id = "colors", .name = "Colors", .category = "color-management",
                   .summary = "White balance (warmer or cooler), saturation, density and color balance.",
                   .icon = "palette", .sortKey = 200},
@@ -205,6 +209,7 @@ void EndDrag() noexcept
     DropSlider(ShownProfile(g_state.draft), g_state.commitRequested);
     EndBasecurveCurveDrag();
     EndWheelDrag();
+    EndToneCurveDrag();
 }
 
 void EditScene(const SceneSelection& scene) noexcept

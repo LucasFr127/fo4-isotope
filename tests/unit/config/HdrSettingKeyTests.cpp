@@ -82,11 +82,11 @@ struct KeyValue
         ValidateProfileSettings(value.sdrSettings, true) == HdrSettingsValidationError::none;
 }
 
-// Another value for a point list, the two-point straight line, or for a number: 0 and 1 turn to the other, anything
+// Another value for a point list, a lower line to the same end, or for a number: 0 and 1 turn to the other, anything
 // else to 0. A switch shows the change and a number its clamp of it. Empty for a choice.
 [[nodiscard]] std::string_view OtherValue(std::string_view value)
 {
-    if (IsPointList(value)) return "0:0, 100:100";
+    if (IsPointList(value)) return value.ends_with("200:200") ? "0:0, 200:100" : "0:0, 100:50";
     if (!IsNumber(value)) return {};
     return value == "0" ? "1" : "0";
 }
@@ -158,10 +158,10 @@ void TestSettingKeysOwnTheirValues()
     const auto values = MovingValues(text, keys);
     for (std::size_t bit = 1; bit < keys.size(); bit *= 2)
         for (const bool set : {false, true}) CheckHalfMoves(text, keys, values, {bit, set});
-    // Among them CurvePoints, in the HDR and SDR profiles.
+    // Among them CurvePoints and the Tone Curve's four curves, in the HDR and SDR profiles.
     FO4HDR_CHECK(std::ranges::count_if(keys, [&text](const KeyValue& key) {
         return IsPointList(ValueOf(text, key));
-    }) == 2);
+    }) == 10);
     for (const auto* extreme : {"1000000000", "-1000000000"})
     {
         std::vector<std::string_view> extremes(keys.size());

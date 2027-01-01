@@ -492,14 +492,6 @@ void SetSceneLightStatus(bool found, std::uint32_t controls) noexcept
         g_sceneLightStatus = found || spared ? StatusMessage{} : kSceneLightMissingStatus;
 }
 
-// Another mod can draw a picture of its own with a tone map's shader, without the game's mask of materials. What runs
-// once a frame is not for that one.
-[[nodiscard]] bool DrawsGamePicture(ID3D11DeviceContext* context) noexcept
-{
-    ComPtr<ID3D11ShaderResourceView> mask;
-    context->PSGetShaderResources(3, 1, &mask);
-    return mask != nullptr;
-}
 
 // Whether the frame's surfaces and the light measured on them are ready for this draw.
 [[nodiscard]] bool PrepareSceneLight(ID3D11DeviceContext* context, const DrawObservation& record) noexcept
@@ -612,6 +604,13 @@ void BindStageViews(ID3D11DeviceContext* context, const StageViews& views) noexc
         surface(SceneSurface::tiledDiffuse), surface(SceneSurface::tiledSpecular)};
 }
 } // namespace
+
+bool DrawsGamePicture(ID3D11DeviceContext* context) noexcept
+{
+    ComPtr<ID3D11ShaderResourceView> mask;
+    context->PSGetShaderResources(3, 1, &mask);
+    return mask != nullptr;
+}
 
 ScopedLocalToneMappingDraw::ScopedLocalToneMappingDraw(
     ID3D11DeviceContext* context, const DrawObservation& record, bool replacementDraws) noexcept

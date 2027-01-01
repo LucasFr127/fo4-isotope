@@ -8,7 +8,7 @@
 // contribution before addition, and dither the stored color for its target's
 // precision. The SDR-mode variants instead keep the
 // game's own curve, or an operator's SDR table through its Color Processing in its place, and apply
-// project scene controls before it.
+// project scene controls before it and the Tone Curve after the scene filter.
 // See THIRD_PARTY_NOTICES.md for the retained MIT permission text.
 #ifndef FO4HDR_TONEMAP_BYPASS_COMMON_HLSLI
 #define FO4HDR_TONEMAP_BYPASS_COMMON_HLSLI
@@ -157,6 +157,12 @@ float3 Fo4HdrApplySceneFilter(
     filtered =
         cb2[2].zzzz * filtered + measuredExposure.xxxx;
 
+#if FO4HDR_SDR_SCENE_CONTROLS
+    // On the finished picture, as in HDR, but before the game fades it, so that a fade still ends in
+    // its own color. The game's contrast takes dark tones below black, which no SDR target stores.
+    [branch] if (Fo4HdrToneCurve.active != 0u)
+        filtered.rgb = Fo4HdrToneCurveColor(max(filtered.rgb, 0.0f), Fo4HdrToneCurve);
+#endif
 #if FO4HDR_HAS_FINAL_AFFINE
     filtered.rgb = Fo4HdrApplyFade(filtered.rgb, cb2[5].rgb, cb2[5].w);
 #endif
@@ -192,7 +198,7 @@ float3 Fo4HdrApplySdrToneCurve(float3 color)
         curved = Fo4HdrApplyColorProcessing(Fo4HdrOperatorLut, Fo4HdrOperatorSampler, color,
             Fo4HdrProductionMode, Fo4HdrOperatorShaperAngleGain, Fo4HdrOperatorShaperBias,
             1.0f, Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid, Fo4HdrFlim, Fo4HdrBasecurve, Fo4HdrDcf,
-            Fo4HdrGt7, Fo4HdrColorProcessing, false, 0.0f);
+            Fo4HdrGt7, Fo4HdrColorProcessing, false, 0.0f, Fo4HdrToneCurve);
     return curved;
 }
 #endif

@@ -17,6 +17,7 @@
 #include "FO4Isotope/tonemap/Flim.hpp"
 #include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
+#include "FO4Isotope/tonemap/ToneCurve.hpp"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -353,8 +354,11 @@ struct ToneMapConstants
     float bloomSaturationChange{};
     // The stops that Split Tone's tints add, shadows first (c227).
     Float4 splitToneBrightness{};
+    // The Tone Curve (c228-c309).
+    fo4hdr::ToneCurveShaderConstants toneCurve{};
 };
-static_assert(sizeof(ToneMapConstants) == 3648);
+static_assert(sizeof(ToneMapConstants) == 4960);
+static_assert(offsetof(ToneMapConstants, toneCurve) == 3648);
 static_assert(offsetof(ToneMapConstants, splitToneBrightness) == 3632);
 static_assert(offsetof(ToneMapConstants, autoExposurePlaces) == 3616);
 static_assert(offsetof(ToneMapConstants, bloomThresholdChange) == 3624);

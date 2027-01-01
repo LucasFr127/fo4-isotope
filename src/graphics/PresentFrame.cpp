@@ -17,6 +17,7 @@
 #include "passes/CharacterLightPass.hpp"
 #include "passes/EyeAdaptationPass.hpp"
 #include "passes/InPlaceGradePass.hpp"
+#include "passes/ToneCurveHistogramPass.hpp"
 #include "resources/PresentationResources.hpp"
 #include "resources/SceneResources.hpp"
 #include "resources/ReplacementShaders.hpp"
@@ -1098,6 +1099,7 @@ struct PresentFrame
             CommitNeonLightAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             CommitCharacterLightLevelAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
             CommitEyeAdaptationAtEndPresent(g_rendererDevice.activeDevice, g_activeSettings);
+            CommitToneCurveHistogramAtEndPresent(g_rendererDevice.activeDevice);
             PublishGameLightGains(g_activeSettings);
             PublishSkyChanges(g_activeSettings);
             PublishIdleGamePasses(g_activeSettings);

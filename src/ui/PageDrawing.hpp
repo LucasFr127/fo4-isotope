@@ -53,4 +53,7 @@ void DrawBasecurvePoints(const SettingRow& row, const std::string& id);
 // (ColorWheelDrawing.cpp).
 void DrawSplitToneWheels(const SettingGroup& group, const PageView& view);
 
+// The Tone Curve's graph, and beside it the settings of its table (ToneCurveGraph.cpp).
+void DrawToneCurve(const SettingGroup& group, const PageView& view);
+
 }  // namespace fo4hdr

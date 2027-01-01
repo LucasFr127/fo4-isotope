@@ -9,7 +9,7 @@
 // gamma-2.2 or sRGB grading curve, and insert the selected
 // production operator, through its Color Processing, exactly once before TAA. Apply a project-authored
 // grade-strength blend and BT.709 image controls
-// before that operator and Gamut Expansion after it. ACES 2.0, AgX, OpenDRT and spektrafilm use a device-scoped
+// before that operator and the Tone Curve and Gamut Expansion after it. ACES 2.0, AgX, OpenDRT and spektrafilm use a device-scoped
 // immutable FP16 operator LUT generated outside the hot path; GT7 and the others
 // evaluate per pixel from b13 constants. Every operator
 // publishes absolute linear BT.2020 and uses UI-white-relative BT.2020
@@ -117,7 +117,7 @@ float4 Fo4HdrGradeAndMapScene(float4 sceneSample)
             Fo4HdrOperatorShaperAngleGain,
             Fo4HdrOperatorShaperBias, Fo4HdrDisplayPeakNits,
             Fo4HdrOperatorShaperParameters, Fo4HdrSigmoid, Fo4HdrFlim, Fo4HdrBasecurve, Fo4HdrDcf,
-            Fo4HdrGt7, Fo4HdrColorProcessing, true, Fo4HdrGamutExpansion);
+            Fo4HdrGt7, Fo4HdrColorProcessing, true, Fo4HdrGamutExpansion, Fo4HdrToneCurve);
         // Match RenoDX's UI-relative intermediate. The temporal replacements
         // locally undo this scale before using their fixed scene-white history.
         result = absoluteBt2020Nits / Fo4HdrUiTransportWhiteNits;

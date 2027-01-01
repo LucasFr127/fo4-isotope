@@ -303,6 +303,20 @@ void VerifySettledInPlay()
     FO4HDR_CHECK(play.Observe(true, false) && !play.Observe(false, false));
 }
 
+void VerifyFadeToBlack()
+{
+    constexpr std::array black{0.0F, 0.0F, 0.0F};
+    FO4HDR_CHECK(FadeToBlack(0.0F, black) == 0.0F && FadeToBlack(0.25F, black) == 0.25F);
+    FO4HDR_CHECK(FadeToBlack(1.0F, black) == 1.0F && FadeToBlack(3.0F, black) == 1.0F);
+    // A white flash takes nothing to black, and a colored fade what its strongest channel leaves.
+    FO4HDR_CHECK(FadeToBlack(1.0F, {1.0F, 1.0F, 1.0F}) == 0.0F && FadeToBlack(1.0F, {2.0F, 0.0F, 0.0F}) == 0.0F);
+    FO4HDR_CHECK(FadeToBlack(0.5F, {0.25F, 0.0F, 0.5F}) == 0.25F);
+    constexpr auto none = std::numeric_limits<float>::quiet_NaN();
+    constexpr auto endless = std::numeric_limits<float>::infinity();
+    FO4HDR_CHECK(FadeToBlack(none, black) == 0.0F && FadeToBlack(1.0F, {none, none, none}) == 0.0F);
+    FO4HDR_CHECK(FadeToBlack(endless, black) == 0.0F && FadeToBlack(-1.0F, black) == 0.0F);
+}
+
 }  // namespace
 
 void RunNativeLutObservationTests()
@@ -318,6 +332,7 @@ void RunNativeLutObservationTests()
     VerifyUnavailableStates();
     VerifyBoundedNesting();
     VerifySettledInPlay();
+    VerifyFadeToBlack();
     SetNativeLutObserverStatus(NativeLutObserverStatus::unavailable);
 }
 

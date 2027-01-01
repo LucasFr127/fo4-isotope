@@ -201,7 +201,7 @@ std::int32_t OptionIndex(const ChoiceControl& control, const std::string& key) n
 
 SettingValue DefaultToCompare(const SettingRow& row, const SettingValue& shown, bool held)
 {
-    const bool changed = held || (row.hasReset && DiffersFromDefault(row));
+    const bool changed = row.hasReset && (held || DiffersFromDefault(row));
     if (!changed) return shown;
     return LookAlike(row, shown, row.defaultValue) ? AnotherValue(row, shown) : row.defaultValue;
 }
@@ -361,7 +361,8 @@ void SettingsPageBuilder::ResetOnly(std::string tooltip, std::string doneTooltip
 void SettingsPageBuilder::Table(SettingTable table)
 {
     auto& group = CurrentGroup();
-    for (auto& cell : group.settings) cell.isEnabled = table.enabled;
+    if (table.enabled)
+        for (auto& cell : group.settings) cell.isEnabled = table.enabled;
     group.table = std::move(table);
 }
 

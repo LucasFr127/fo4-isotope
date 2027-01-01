@@ -2,6 +2,8 @@
 // The Color Management and World settings that differ at night, in interiors and in places the user chose.
 #pragma once
 
+#include "FO4Isotope/config/ToneCurveSettings.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -20,6 +22,8 @@ struct SceneValue
 {
     std::size_t setting{};
     double value{};
+    // For one of the Tone Curve's curves, in place of a value.
+    ToneCurve curve{};
     bool operator==(const SceneValue&) const = default;
 };
 

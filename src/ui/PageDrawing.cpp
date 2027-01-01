@@ -244,7 +244,8 @@ void DrawGroup(const SettingGroup& group, const PageView& view)
 {
     if (!group.note.empty()) DrawLine({group.note, TextTone::muted});
     if (group.id == kSplitToneGroup) DrawSplitToneWheels(group, view);
-    if (group.table) DrawSettingTable(group, view);
+    if (group.id == kToneCurveGroup) DrawToneCurve(group, view);
+    else if (group.table) DrawSettingTable(group, view);
     if (group.textTable) DrawTextTable(group);
     if (group.id == kBasecurveCurveGroup) DrawBasecurveGraph();
     DrawRows(group, view);

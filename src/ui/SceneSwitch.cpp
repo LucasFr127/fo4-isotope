@@ -145,6 +145,7 @@ namespace {
 [[nodiscard]] bool Differs(const SceneUse& use)
 {
     auto& compared = CurrentSettingsFrame().compared;
+    if (use.differs) return use.differs(compared.other, compared.page);
     return use.text(compared.other) != use.text(compared.page);
 }
 
@@ -238,7 +239,10 @@ OtherOutput OtherOutputOf(const HdrSettingsProfiles& profiles, const SceneSelect
     if (own == nullptr)
         return {sdr ? profiles.hdr : profiles.sdr, sdr ? HdrSettings{} : DefaultSdrSettings(), name};
     *own = *OwnValues(profiles.scenes, selection, !sdr);
-    const auto& everyday = sdr ? profiles.sdr : profiles.hdr;
+    auto everyday = sdr ? profiles.sdr : profiles.hdr;
+    // A Tone Curve of HDR's is copied as it is on HDR's own display.
+    everyday.displayPeakAuto = profiles.hdr.displayPeakAuto;
+    everyday.displayPeakNits = profiles.hdr.displayPeakNits;
     return {SettingsInScene(everyday, scenes, SceneOf(scenes, selection), sdr),
         SettingsInScene(everyday, scenes, SceneAbove(scenes, selection), sdr), name};
 }

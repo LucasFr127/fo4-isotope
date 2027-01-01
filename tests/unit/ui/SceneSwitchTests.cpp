@@ -5,9 +5,11 @@
 #include "SettingsPages.hpp"
 #include "SettingsTestPage.hpp"
 #include "TestHarness.hpp"
+#include "ToneCurveLanes.hpp"
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <format>
 #include <optional>
 #include <string>
@@ -22,8 +24,8 @@ namespace {
 constexpr SceneSelection kNight{SceneLevel::night};
 constexpr SceneSelection kInterior{SceneLevel::interior};
 constexpr std::array kColorPages{
-    BuildLuminancePage, BuildColorsPage, BuildPerHuePage, BuildSplitTonePage, BuildLightingPage, BuildFogPage,
-    BuildSkyPage, BuildEffectsPage};
+    BuildLuminancePage, BuildToneCurvePage, BuildColorsPage, BuildPerHuePage, BuildSplitTonePage, BuildLightingPage,
+    BuildFogPage, BuildSkyPage, BuildEffectsPage};
 
 [[nodiscard]] GameScene InstituteBioScience()
 {
@@ -227,6 +229,23 @@ void CheckSceneTakenOver()
     FO4HDR_CHECK(TakeOver(profiles, true, kNight, BuildEffectsPage) == "HDR has no changed settings on this page.");
 }
 
+// HDR's curve for a scene comes over with white as it is on HDR's own display.
+void CheckSceneCurveTakenOver()
+{
+    HdrSettingsProfiles profiles{};
+    profiles.hdr.displayPeakAuto = false;
+    profiles.hdr.displayPeakNits = 400.0;
+    {
+        ScenePageVisit visit(profiles, {}, kNight, BuildToneCurvePage);
+        auto& curve = CurrentSettingsFrame().draft->toneCurve.curves[0];
+        curve = CurveOf({{0.0, 0.0}, {50.0, 40.0}, {200.0, 200.0}});
+    }
+    (void)TakeOver(profiles, true, kNight, BuildToneCurvePage);
+    const auto taken = SettingsInScene(profiles.sdr, profiles.scenes, {.night = 1.0}, true).toneCurve.curves[0];
+    FO4HDR_CHECK(taken.count == 3);
+    FO4HDR_CHECK(std::abs(taken.points[2].outputPercent - 92.8) < 0.1);
+}
+
 // The same on Everywhere; false where the button is disabled.
 bool TakeOver(HdrSettingsProfiles& profiles, bool sdr, void (*build)(SettingsPageBuilder&))
 {
@@ -295,7 +314,7 @@ void CheckNightRows()
         held += greyed(night);
         FO4HDR_CHECK(night.holdsRows == (greyed(night) != 0) && greyed(interior) == 0);
     }
-    FO4HDR_CHECK(rows == 124 && held == 15);
+    FO4HDR_CHECK(rows == 129 && held == 15);
 }
 
 // Another value the row takes than the one it has.
@@ -650,6 +669,7 @@ void TestSceneSwitch()
     CheckScenePages();
     CheckSceneRevert();
     CheckSceneTakenOver();
+    CheckSceneCurveTakenOver();
     CheckPageTakenOver();
     CheckTakenOverReverts();
     CheckNightRows();

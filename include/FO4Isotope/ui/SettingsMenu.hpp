@@ -148,6 +148,8 @@ struct SettingsMenuView
     SettingsDisplayView display;
     WeatherLutResponseView weatherLutResponse;
     SettingsPipboyView pipboy;
+    // Behind the Tone Curve's graph; null until a frame that shows it has been measured.
+    ID3D11ShaderResourceView* toneCurveHistogram{};
 };
 
 // Renderer entry points the menu calls on the render thread.
@@ -158,6 +160,8 @@ struct SettingsMenuRenderer
     bool (*draftApplied)(const HdrSettings&) noexcept;
     void (*requestExposure)(bool) noexcept;
     void (*requestPipboyObservation)(bool) noexcept;
+    // In each frame that shows the Tone Curve's graph, for the curve on it.
+    void (*requestToneCurveHistogram)(std::uint32_t curve) noexcept;
 };
 
 enum class SettingsMenuRegistration : std::uint8_t

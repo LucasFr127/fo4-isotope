@@ -254,7 +254,12 @@ void CheckColorControlsValidation()
                  Error::colorBalanceOutOfRange},
              Case{[](HdrSettings& s) {
                  s.colorBalance[2].slope = std::numeric_limits<double>::quiet_NaN();
-             }, Error::colorBalanceOutOfRange}})
+             }, Error::colorBalanceOutOfRange},
+             Case{[](HdrSettings& s) { s.toneCurve.saturationPercent = 100.01; }, Error::toneCurveOutOfRange},
+             Case{[](HdrSettings& s) { s.toneCurve.nightShare = 1.01; }, Error::toneCurveOutOfRange},
+             Case{[](HdrSettings& s) { s.toneCurve.curves[1].points[0].outputPercent = 101.0; },
+                 Error::toneCurveOutOfRange},
+             Case{[](HdrSettings& s) { s.toneCurve.nightCurves[3].count = 1; }, Error::toneCurveOutOfRange}})
     {
         HdrSettings candidate{};
         edit(candidate);

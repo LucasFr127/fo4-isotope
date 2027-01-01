@@ -12,6 +12,7 @@
 
 #include "PresentationPass.hpp"
 #include "EyeAdaptationPass.hpp"
+#include "ToneCurveHistogramPass.hpp"
 #include "../FrameTrace.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "../resources/PresentationResources.hpp"
@@ -181,6 +182,7 @@ SettingsMenuView UiSettingsSnapshot() noexcept
     result.display = UiDisplaySnapshot();
     result.weatherLutResponse = UiWeatherLutResponseSnapshot();
     result.pipboy = UiPipboySnapshot();
+    result.toneCurveHistogram = ToneCurveHistogram();
     return result;
 }
 
@@ -206,7 +208,8 @@ bool SettingsDraftApplied(const HdrSettings& draft) noexcept
 
 SettingsMenuRenderer PresentationSettingsMenuRenderer() noexcept
 {
-    return {RefreshSettingsView, SettingsDraftApplied, RequestExposure, RequestPipboyObservation};
+    return {RefreshSettingsView, SettingsDraftApplied, RequestExposure, RequestPipboyObservation,
+        RequestToneCurveHistogram};
 }
 
 void PresentationFocusLost() noexcept

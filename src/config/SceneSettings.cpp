@@ -11,6 +11,7 @@
 #include <complex>
 #include <format>
 #include <numbers>
+#include <utility>
 
 namespace fo4hdr {
 namespace {
@@ -34,7 +35,7 @@ struct Span
 
 void Apply(HdrSettings& settings, const SceneValueList& values) noexcept
 {
-    for (const auto& [setting, value] : values) SetSceneSettingValue(settings, setting, value);
+    for (const auto& value : values) SetSceneValue(settings, value);
 }
 
 // A number by day and at night.
@@ -76,20 +77,31 @@ void FadeTint(SplitToneTintSettings& tint, const SplitToneTintSettings& night, d
     if (tint.strengthPercent > 0.0) tint.hueDegrees = std::fmod(std::arg(mixed) / kDegrees + 360.0, 360.0);
 }
 
+// The numbers alone: tints and curves need more than one of them.
+void FadeNumbers(HdrSettings& settings, const SceneValueList& values, double share) noexcept
+{
+    for (const auto& value : values)
+    {
+        const auto fade = SceneSettingFade(value.setting);
+        const double day = SceneValueOf(settings, value.setting).value;
+        if (fade != SceneFade::curve) SetSceneValue(settings, {value.setting, Faded(fade, {day, value.value}, share)});
+    }
+}
+
 void FadeIn(HdrSettings& settings, const SceneValueList& values, double share) noexcept
 {
     if (values.empty() || share <= 0.0) return;
     const auto day = settings;
     Apply(settings, values);
     if (share >= 1.0) return;
-    const auto night = settings.splitTone;
-    settings = day;
-    for (const auto& [setting, value] : values)
-        SetSceneSettingValue(settings, setting,
-            Faded(SceneSettingFade(setting), {SceneSettingValue(day, setting), value}, share));
-    const double tintShare = TintShare({day.splitTone.amountPercent, night.amountPercent}, share);
-    for (std::size_t tone = 0; tone < night.tints.size(); ++tone)
-        FadeTint(settings.splitTone.tints[tone], night.tints[tone], tintShare);
+    const auto night = std::exchange(settings, day);
+    FadeNumbers(settings, values, share);
+    const double tintShare = TintShare({day.splitTone.amountPercent, night.splitTone.amountPercent}, share);
+    for (std::size_t tone = 0; tone < night.splitTone.tints.size(); ++tone)
+        FadeTint(settings.splitTone.tints[tone], night.splitTone.tints[tone], tintShare);
+    if (night.toneCurve.curves == day.toneCurve.curves) return;
+    settings.toneCurve.nightCurves = night.toneCurve.curves;
+    settings.toneCurve.nightShare = share;
 }
 
 void ApplyPlace(HdrSettings& settings, const SceneSettings& scenes, std::optional<std::size_t> index, bool sdr) noexcept
@@ -167,11 +179,11 @@ void KeepSceneEdit(SceneValueList& values, const SceneEdit& edit)
 {
     for (std::size_t setting = 0; setting < SceneSettingCount(); ++setting)
     {
-        const SceneValue value{setting, SceneSettingValue(edit.after, setting)};
-        if (value.value == SceneSettingValue(edit.before, setting)) continue;
+        const auto value = SceneValueOf(edit.after, setting);
+        if (value == SceneValueOf(edit.before, setting)) continue;
         const auto [held, after] = std::ranges::equal_range(values, setting, {}, &SceneValue::setting);
         const auto next = values.erase(held, after);
-        const bool follows = value.value == SceneSettingValue(edit.above, setting);
+        const bool follows = value == SceneValueOf(edit.above, setting);
         if (!follows || std::ranges::contains(edit.opened, value)) values.insert(next, value);
     }
 }

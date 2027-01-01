@@ -70,12 +70,12 @@ private:
         const auto& key = SceneSettingName(setting);
         const auto* text = Take(section.name, key.c_str());
         if (text == nullptr) return;
-        const auto [value, clamped] = ReadSceneSetting(setting, text);
+        const auto [value, clamped] = ReadSceneSetting(setting, text, section.sdr);
         const auto repaired = [&](ConfigurationRepairKind kind) {
             read_.repairs.push_back({kind, section.name, key, text});
         };
         if (clamped) repaired(ConfigurationRepairKind::clamped);
-        if (value) values.push_back({setting, *value});
+        if (value) values.push_back(*value);
         else repaired(ConfigurationRepairKind::defaulted);
     }
 

@@ -144,6 +144,8 @@ void VerifySceneBlur(Device& device);
 void VerifyFogComposites(Device& device);
 // The LUT pass on the scene's own texture, without the game's copy before it (InPlaceGradeTests.cpp).
 void VerifyInPlaceGrade(Device& device);
+// The levels of the picture before the Tone Curve, in every output (ToneCurveHistogramTests.cpp).
+void VerifyToneCurveHistogram(Device& device);
 void VerifySkyDome(Device& device);
 // What the tone maps do to the scene's light itself (SceneLightTests.cpp).
 void VerifySceneLight(Device& device);

@@ -58,7 +58,13 @@ struct NativeLutObservation
     bool pictureSettled{};
     // What SettledInPlay made of it.
     bool settledInPlay{};
+    // How far the game has faded this pass's picture to black (FadeToBlack).
+    float fadeToBlack{};
 };
+
+// How much of the picture a fade by this amount to this color takes to black, 0 to 1: none of it for a fade to white,
+// and none for numbers that are none.
+[[nodiscard]] float FadeToBlack(float amount, const std::array<float, 3>& color) noexcept;
 
 // Whether the picture was settled in the last frame without a menu that holds temporal AA off, as the
 // pause and crafting menus do.

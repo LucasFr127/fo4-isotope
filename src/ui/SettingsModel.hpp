@@ -127,6 +127,8 @@ struct SceneUse
     // Night can change it: a number that is cheap to change in small steps.
     bool fades{};
     std::function<void(HdrSettings& to, HdrSettings& from)> copy;
+    // For a setting whose text is the same for different values.
+    std::function<bool(HdrSettings& one, HdrSettings& other)> differs{};
 };
 
 // A line of a page: a setting with its control, or a text.

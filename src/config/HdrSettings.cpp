@@ -1013,6 +1013,14 @@ HdrSettingsValidationError ValidateHdrGrading(const HdrSettings& settings) noexc
     return std::ranges::find(inRange, false) == inRange.end();
 }
 
+// Night's curves count too: the settings of a dusk hold them.
+[[nodiscard]] bool ToneCurveInRange(const ToneCurveSettings& toneCurve) noexcept
+{
+    return InRange(toneCurve.saturationPercent, 0.0, 100.0) && InRange(toneCurve.nightShare, 0.0, 1.0) &&
+        std::ranges::all_of(toneCurve.curves, IsValidToneCurve) &&
+        std::ranges::all_of(toneCurve.nightCurves, IsValidToneCurve);
+}
+
 [[nodiscard]] HdrSettingsValidationError ValidateWorld(const HdrSettings& settings) noexcept
 {
     if (!LightingInRange(settings.lighting)) return HdrSettingsValidationError::lightingOutOfRange;
@@ -1082,6 +1090,7 @@ HdrSettingsValidationError ValidateProfileSettings(
         error != HdrSettingsValidationError::none) return error;
     if (const auto error = ValidateHdrGrading(settings);
         error != HdrSettingsValidationError::none) return error;
+    if (!ToneCurveInRange(settings.toneCurve)) return HdrSettingsValidationError::toneCurveOutOfRange;
     return ValidateWorld(settings);
 }
 
@@ -1135,6 +1144,7 @@ HdrSettings DefaultSdrSettings() noexcept
     settings.weatherGradeResponse.enabled = false;
     settings.bloomStrengthPercent = 100.0;
     settings.sdrOperatorWeatherResponse.fill(true);
+    settings.toneCurve.curves.fill(SdrStraightToneCurve());
     return settings;
 }
 
@@ -1161,8 +1171,8 @@ bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
     // Auto Exposure's Speed and Steady Exposure act before the tone map, on the level it reads, as do Bloom Threshold
     // and Bloom Saturation on its bloom.
     // Contrast Midpoint, Preserve Color, the Saturation method, Film Saturation, Density
-    // Range, all of Split Tone but its strengths, brightness and Amount, and both Preserve Luminance
-    // switches only shape another control, so alone they change nothing.
+    // Range, all of Split Tone but its strengths, brightness and Amount, both Preserve Luminance
+    // switches and Curve Saturation only shape another control, so alone they change nothing.
     const std::array neutral{
         settings.productionAlgorithm == ProductionToneMapperAlgorithm::native,
         settings.pipBoyBrightnessPercent == 100.0, settings.exposureEv == 0.0,
@@ -1179,7 +1189,8 @@ bool SdrSceneControlsNeutral(const HdrSettings& settings) noexcept
         SplitToneNeutral(settings.splitTone),
         settings.colorBalance == HdrSettings{}.colorBalance,
         !IsPerHueEffective(settings.perHue), !LocalToneMappingActive(settings.localToneMapping),
-        !HalationActive(settings), !SoftGlowActive(settings), ToneMapLightingNeutral(settings.lighting)};
+        !HalationActive(settings), !SoftGlowActive(settings), ToneMapLightingNeutral(settings.lighting),
+        !ToneCurveActive(settings.toneCurve)};
     return std::ranges::find(neutral, false) == neutral.end();
 }
 

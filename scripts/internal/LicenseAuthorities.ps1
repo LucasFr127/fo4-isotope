@@ -501,6 +501,7 @@ $Fo4HdrSourceSpdxPins = @{
         'src/ui/PageDrawing.cpp'
         'src/ui/SceneSwitchDrawing.cpp'
         'src/ui/SettingsMenu.cpp'
+        'src/ui/ToneCurveGraph.cpp'
     )
     'MIT' = @(
         'shaders/armor/EncodedComposition.cs.hlsl'

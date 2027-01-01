@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // Compiles the GPL-3.0-only DearModdingUI API headers; the CommonLib exceptions do not apply.
-// The connection to the menu, the settings that it knows, finds and draws, and what a page draws on a canvas.
+// The connection to the menu, the settings that it knows, finds and draws, and what the wheels and the Tone Curve's graph
+// draw alike.
 #pragma once
 
 #include "SettingsList.hpp"

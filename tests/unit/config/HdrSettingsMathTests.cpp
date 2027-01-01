@@ -151,8 +151,9 @@ void CheckSdrEditsWithoutEffect(const HdrSettings& sdr)
     auto midpoint = sdr;
     midpoint.contrastMidpointEv = 1.0;
     FO4HDR_CHECK(SdrSceneControlsNeutral(midpoint));
-    // Preserve Color, the Saturation method, Film Saturation, Density Range, all of Split Tone
-    // but its strengths and brightness, and Density's Preserve Luminance only shape a neutral control here.
+    // Preserve Color, the Saturation method, Film Saturation, Density Range, all of Split Tone but its
+    // strengths and brightness, Density's Preserve Luminance and Curve Saturation only shape a neutral
+    // control here.
     auto shaping = sdr;
     shaping.contrastPreserveColor = false;
     shaping.saturationMethod = SaturationMethod::perceptual;
@@ -166,6 +167,7 @@ void CheckSdrEditsWithoutEffect(const HdrSettings& sdr)
     shaping.splitTone.balance = -40.0;
     shaping.splitTone.smoothnessPercent = 20.0;
     shaping.splitTone.preserveLuminance = true;
+    shaping.toneCurve.saturationPercent = 0.0;
     FO4HDR_CHECK(SdrSceneControlsNeutral(shaping));
     // The game's own tone map reads the bloom that these change.
     auto bloom = sdr;
@@ -179,6 +181,8 @@ void CheckSdrEditsWithoutEffect(const HdrSettings& sdr)
              Edit{[](HdrSettings& s) { s.splitTone.tints[1].strengthPercent = 1.0; }},
              Edit{[](HdrSettings& s) { s.splitTone.tints[2].strengthPercent = 1.0; }},
              Edit{[](HdrSettings& s) { s.splitTone.tints[1].brightnessEv = -0.1; }},
+             Edit{[](HdrSettings& s) { s.toneCurve.curves[0].points[0].outputPercent = 10.0; }},
+             Edit{[](HdrSettings& s) { s.toneCurve.curves[3].points[1].outputPercent = 90.0; }},
              Edit{[](HdrSettings& s) { s.colorBalance[0].slope = 1.01; }},
              Edit{[](HdrSettings& s) { s.colorBalance[1].power = 0.99; }},
              Edit{[](HdrSettings& s) { s.colorBalance[2].offset = 0.001; }}})

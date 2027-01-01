@@ -21,6 +21,7 @@
 #include "LocalToneMappingPass.hpp"
 #include "NeonTubePass.hpp"
 #include "SceneLightPass.hpp"
+#include "ToneCurveHistogramPass.hpp"
 #include "UpscaledGrainPass.hpp"
 #include "../resources/SceneResources.hpp"
 #include "../resources/PresentationResources.hpp"
@@ -948,6 +949,7 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
     }
     {
         const ScopedLocalToneMappingDraw local(context, record, replaced);
+        MeasureToneCurveInput(context, record, draw, replaced);
         draw();
     }
     ObserveCompletedNativeDraw(context, record);
@@ -1020,6 +1022,7 @@ void ObserveCompletedNativeDraw(ID3D11DeviceContext* context, const DrawObservat
     }
     {
         const ScopedLocalToneMappingDraw local(context, record, replaced);
+        MeasureToneCurveInput(context, record, draw, replaced);
         draw();
     }
     // Pairs this frame's LUT with its tone map; the HDR path's observer does not run here.
@@ -1126,6 +1129,7 @@ void DrawAndObserve(DrawObservation& record, ID3D11DeviceContext* context, const
             const ScopedUiBackdropDraw backdrop(context, record);
             const ScopedFogLimit fog(context, draw.indexedTriangle);
             const ScopedHeldSceneRead scene(context, record, operatorBindings.UsesProductionOperator());
+            MeasureToneCurveInput(context, record, draw, operatorBindings.UsesProductionOperator());
             if (!GradeSceneInPlace(context, record, operatorBindings.UsesProductionOperator())) draw();
         }
         ObserveCompletedNativeDraw(context, record, unpaired);

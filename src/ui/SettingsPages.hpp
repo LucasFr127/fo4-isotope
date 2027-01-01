@@ -3,6 +3,7 @@
 #pragma once
 
 #include "SettingsModel.hpp"
+#include "FO4Isotope/tonemap/ToneCurve.hpp"
 
 #include <algorithm>
 #include <array>
@@ -427,6 +428,28 @@ void BuildPerHuePage(SettingsPageBuilder& page);
 void BuildSplitTonePage(SettingsPageBuilder& page);
 inline constexpr auto kSplitToneGroup = "split-tone";
 void EndWheelDrag() noexcept;
+// Its first group is a table: the four curves, then the input and output of the selected point, all drawn beside a graph
+// (ToneCurvePage.cpp, ToneCurveDrag.cpp, ToneCurveGraph.cpp).
+void BuildToneCurvePage(SettingsPageBuilder& page);
+inline constexpr auto kToneCurveGroup = "tone-curve";
+void EndToneCurveDrag() noexcept;
+// The curve on the graph, 0 for the main one, then red's, green's and blue's.
+[[nodiscard]] std::size_t SelectedToneCurve() noexcept;
+void SelectToneCurve(std::size_t curve) noexcept;
+[[nodiscard]] const ToneCurve& ShownToneCurve(std::size_t curve) noexcept;
+// The picture's scale: up to white in SDR, and up to the peak in use in HDR.
+[[nodiscard]] ToneCurveScale ToneCurveScaleInUse() noexcept;
+[[nodiscard]] std::size_t SelectedToneCurvePoint() noexcept;
+void SelectToneCurvePoint(std::size_t point) noexcept;
+// Moves the selected point as far towards this place as the points beside it let it, and returns where it then is.
+ToneCurvePoint MoveToneCurvePoint(const ToneCurvePoint& to) noexcept;
+// Adds a point on the curve and selects it; false where the curve is full or its points leave no room.
+bool AddToneCurvePoint(double inputPercent) noexcept;
+// Where another point has the most room; none on a full curve.
+[[nodiscard]] std::optional<double> WidestToneCurveGap() noexcept;
+// Every point but the ends.
+[[nodiscard]] bool ToneCurvePointRemovable(std::size_t point) noexcept;
+void RemoveToneCurvePoint(std::size_t point) noexcept;
 void BuildLightingPage(SettingsPageBuilder& page);
 void BuildFogPage(SettingsPageBuilder& page);
 void BuildSkyPage(SettingsPageBuilder& page);

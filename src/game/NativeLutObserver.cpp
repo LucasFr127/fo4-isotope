@@ -213,6 +213,17 @@ void ObserveSettledPicture(fo4hdr::NativeLutObservation& observation) noexcept
     } __except (EXCEPTION_EXECUTE_HANDLER) { observation.pictureSettled = false; }
 }
 
+// The tone map before this pass has mixed in this frame's fade.
+void ObserveFade(fo4hdr::NativeLutObservation& observation) noexcept
+{
+    __try {
+        const auto* manager = *g_manager;
+        if (!manager) return;
+        const auto& fade = manager->currentEOFData.modData;
+        observation.fadeToBlack = fo4hdr::FadeToBlack(fade.fadeAmount, {fade.fadeR, fade.fadeG, fade.fadeB});
+    } __except (EXCEPTION_EXECUTE_HANDLER) { observation.fadeToBlack = 0.0F; }
+}
+
 void RenderHook(RE::ImageSpaceEffect* effect, RE::BSTriShape* geometry,
     RE::ImageSpaceEffectParam* parameters) noexcept
 {
@@ -223,6 +234,7 @@ void RenderHook(RE::ImageSpaceEffect* effect, RE::BSTriShape* geometry,
         if (fo4hdr::GetNativeLutObserverStatus() == fo4hdr::NativeLutObserverStatus::ready &&
             !Observe(effect, observation)) observation = {};
         ObserveSettledPicture(observation);
+        ObserveFade(observation);
         fo4hdr::game::ObserveCharacterLight();
         fo4hdr::game::RefreshPausedSky();
         fo4hdr::game::ObserveScene();

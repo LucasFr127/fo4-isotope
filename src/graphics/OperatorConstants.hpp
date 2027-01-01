@@ -9,6 +9,7 @@
 #include "FO4Isotope/tonemap/Gt7.hpp"
 #include "FO4Isotope/tonemap/Halation.hpp"
 #include "FO4Isotope/tonemap/Sigmoid.hpp"
+#include "FO4Isotope/tonemap/ToneCurve.hpp"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -164,8 +165,11 @@ struct alignas(16) OperatorConstants
     float bloomSaturationChange{};
     // c227: the stops that Split Tone's shadow, midtone and highlight tints add to a color, then padding.
     std::array<float, 4> splitToneBrightness{};
+    // c228-c309: the Tone Curve.
+    ToneCurveShaderConstants toneCurve{};
 };
-static_assert(sizeof(OperatorConstants) == 3648);
+static_assert(sizeof(OperatorConstants) == 4960);
+static_assert(offsetof(OperatorConstants, toneCurve) == 3648);
 static_assert(offsetof(OperatorConstants, splitToneBrightness) == 3632);
 static_assert(offsetof(OperatorConstants, autoExposurePlaces) == 3616);
 static_assert(offsetof(OperatorConstants, bloomThresholdChange) == 3624);
@@ -372,6 +376,13 @@ template <class Constants>
 [[nodiscard]] inline bool ApplyHalationLanes(const HdrSettings& values, OperatorConstants& settings) noexcept
 {
     return !HalationActive(values) || StoreLanes(ComputeHalationShaderConstants(values), settings.halation);
+}
+
+// The Tone Curve's lanes, up to the display peak or, in SDR, to white.
+inline void SetToneCurveLanes(const HdrSettings& values, bool sdr, OperatorConstants& settings) noexcept
+{
+    settings.toneCurve = sdr ? ComputeSdrToneCurveShaderConstants(values.toneCurve) :
+        ComputeToneCurveShaderConstants(values.toneCurve, values.displayPeakNits);
 }
 
 // Lamp Brightness, Highlight Strength or Light Contrast is off its default.

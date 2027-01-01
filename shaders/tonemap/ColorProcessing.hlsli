@@ -4,7 +4,8 @@
 // Amount. MaxRGB follows ITU-R BT.2408-5 Annex 5 and SMPTE ST 2094-40 Annex B.4, with the
 // direct and indirect paths to white of T. Lottes, "Advanced Techniques and Optimization of
 // HDR Color Pipelines", GDC 2016; EVILS and LPM keep their upstreams' files and licences.
-// Gamut Expansion then moves HDR's saturated colors toward P3-D65.
+// HDR's Tone Curve runs next, and Gamut Expansion then moves saturated
+// colors toward P3-D65.
 #ifndef FO4ISOTOPE_COLOR_PROCESSING_HLSLI
 #define FO4ISOTOPE_COLOR_PROCESSING_HLSLI
 
@@ -12,6 +13,7 @@
 #include "ColorProcessingConstants.hlsli"
 #include "ColorProcessingEvils.hlsli"
 #include "ColorProcessingLpm.hlsli"
+#include "ToneCurve.hlsli"
 
 static const float3 kFo4HdrColorProcessingBt2020Luminance = float3(0.2627f, 0.6780f, 0.0593f);
 static const float3 kFo4HdrColorProcessingBt709Luminance = float3(0.2126f, 0.7152f, 0.0722f);
@@ -98,7 +100,8 @@ float3 Fo4HdrExpandGamut(float3 sceneBt2020, float3 bt2020Nits, float displayPea
 
 // The operator's result for scene-linear BT.709, in its own units, with the selected color
 // mode. wideGamut marks an HDR result in BT.2020 nits, where the modes keep BT.2020
-// chromaticity and Gamut Expansion runs last; SDR keeps BT.709. Black, non-finite colors,
+// chromaticity and the Tone Curve and Gamut Expansion follow; SDR keeps BT.709 and takes its
+// curve after the game's filter. Black, non-finite colors,
 // Tone Mapper and a zero Amount take the operator's own result, and a gray maps to the
 // operator's own gray.
 float3 Fo4HdrApplyColorProcessing(
@@ -111,7 +114,8 @@ float3 Fo4HdrApplyColorProcessing(
     float displayPeakNits, float2 shaperParameters,
     Fo4HdrSigmoidConstants sigmoid, Fo4HdrFlimConstants flim,
     Fo4HdrBasecurveConstants basecurve, Fo4HdrDcfConstants dcf, Fo4HdrGt7Constants gt7,
-    Fo4HdrColorProcessingConstants colorProcessing, bool wideGamut, float gamutExpansion)
+    Fo4HdrColorProcessingConstants colorProcessing, bool wideGamut, float gamutExpansion,
+    Fo4HdrToneCurveConstants toneCurve)
 {
     const float3 color = wideGamut ? Fo4HdrExpandPrimaries(sceneLinear) : sceneLinear;
     const float3 weights = wideGamut ? kFo4HdrColorProcessingBt2020Luminance : kFo4HdrColorProcessingBt709Luminance;
@@ -143,9 +147,14 @@ float3 Fo4HdrApplyColorProcessing(
             mapped = Fo4HdrColorProcessingLpm(color, gray, displayPeakNits, weights, colorProcessing.lpmCrosstalk);
         result = colorProcessing.amount < 1.0f ? lerp(result, mapped, colorProcessing.amount) : mapped;
     }
-    // Pass it color, which the calls above keep anyway: reading sceneLinear here would hold that
-    // through the operator too, which costs time even at an amount of 0.
-    if (wideGamut) result = Fo4HdrExpandGamut(color, result, displayPeakNits, gamutExpansion);
+    if (wideGamut)
+    {
+        [branch] if (toneCurve.active != 0u)
+            result = Fo4HdrToneCurveNits(result, displayPeakNits, toneCurve);
+        // Pass it color, which the calls above keep anyway: reading sceneLinear here would hold that
+        // through the operator too, which costs time even at an amount of 0.
+        result = Fo4HdrExpandGamut(color, result, displayPeakNits, gamutExpansion);
+    }
     return result;
 }
 

@@ -4,6 +4,7 @@
 
 #include "ColorWheel.hpp"
 #include "DeclaredSettings.hpp"
+#include "FO4Isotope/tonemap/ToneCurve.hpp"
 
 #include <algorithm>
 #include <array>
@@ -43,12 +44,10 @@ constexpr double kRingLevel{0.8};
 
 using Rgb = std::array<double, 3>;
 
-// sRGB's code.
+// sRGB's code, which a level up to white is.
 [[nodiscard]] std::uint8_t Coded(double light) noexcept
 {
-    const double bounded = std::clamp(light, 0.0, 1.0);
-    const double code = bounded <= 0.0031308 ? 12.92 * bounded : 1.055 * std::pow(bounded, 1.0 / 2.4) - 0.055;
-    return static_cast<std::uint8_t>(std::lround(255.0 * code));
+    return static_cast<std::uint8_t>(std::lround(255.0 * ToneCurveLevel(std::clamp(light, 0.0, 1.0))));
 }
 
 [[nodiscard]] Rgb DiscColor(const WheelColor& color) noexcept

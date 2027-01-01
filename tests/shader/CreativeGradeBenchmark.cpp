@@ -4,6 +4,7 @@
 #include "OperatorLutLattice.hpp"
 #include "PairedGpuTiming.hpp"
 #include "ShaderTestSuite.hpp"
+#include "ToneCurveLanes.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
 #include "FO4Isotope/config/ColorProcessingSettings.hpp"
@@ -233,7 +234,8 @@ void MeasureOperators(Device& device)
 }
 
 // Against Tone Mapper, all GT7 per pixel: MaxRGB at its defaults, on the indirect path, whose
-// grade maps only the gray at 100% and the color as well at 50%, and Gamut Expansion.
+// grade maps only the gray at 100% and the color as well at 50%, Gamut Expansion, and the Tone Curve
+// with its main curve alone and with all four.
 void MeasureColorProcessing(Device& device)
 {
     auto& gpu = *device.device.Get();
@@ -258,6 +260,14 @@ void MeasureColorProcessing(Device& device)
     auto expansion = DefaultGradeConstants();
     expansion.gamutExpansion = 1.0F;
     report("Gamut Expansion", expansion.gamutExpansion, expansion);
+    auto curved = DefaultGradeConstants();
+    fo4hdr::ToneCurveSettings curves{};
+    curves.curves[0] = CurveOf({{0.0, 0.0}, {25.0, 20.0}, {75.0, 80.0}, {100.0, 100.0}, {200.0, 200.0}});
+    curved.toneCurve = fo4hdr::ComputeToneCurveShaderConstants(curves, kBenchmarkPeak);
+    report("Main Curve", 1.0F, curved);
+    curves.curves.fill(curves.curves[0]);
+    curved.toneCurve = fo4hdr::ComputeToneCurveShaderConstants(curves, kBenchmarkPeak);
+    report("all four curves", 1.0F, curved);
 }
 
 }  // namespace

@@ -3,6 +3,7 @@
 #include "ShaderTestSuite.hpp"
 #include "d3d11/PresentationContextFixture.hpp"
 #include "d3d11/BorrowedFullscreenState.hpp"
+#include "ToneCurveLanes.hpp"
 #include "FO4Isotope/graphics/HdrRenderer.hpp"
 #include "GameLightGains.hpp"
 #include "HostedPresentation.hpp"
@@ -247,6 +248,37 @@ void CheckWeatherResponseConstants(Device& device)
     SetImageSpaceObservationReady(false);
     SetNativeLutObserverStatus(NativeLutObserverStatus::unavailable);
     g_activeDithering = savedDithering;
+}
+
+// In HDR a Tone Curve that lifts black needs the game's fade to black in every LUT draw, those that would share one set
+// of constants included. SDR's curve comes before the fade, and other curves leave black alone.
+void CheckFadedDrawConstants(Device& device)
+{
+    SdrOperatorFixture fixture(device, ProductionToneMapperAlgorithm::gt7);
+    FO4HDR_WARP_CHECK(PrepareSdrMode({.requested = true}, device.device.Get()));
+    SetNativeLutObserverStatus(NativeLutObserverStatus::ready);
+    auto& key = g_replacements.configurationKey;
+    const auto savedCurve = key.toneCurve;
+    auto* const shared = g_replacements.operatorConstants.Get();
+    const auto prepared = [&](const ToneCurve& curve, float fade, bool sdr) {
+        g_sdrModeActive.store(sdr);
+        key.toneCurve = ComputeToneCurveShaderConstants({.curves = {curve}}, 1000.0);
+        const NativeLutScope observed(NativeLutObservation{.fadeToBlack = fade});
+        auto* const constants = PrepareLutProfileDraw(device.context.Get(), {}, shared);
+        g_sdrModeActive.store(true);
+        return constants;
+    };
+    const auto lifted = CurveOf({{0.0, 10.0}, {200.0, 200.0}});
+    FO4HDR_WARP_CHECK(shared != nullptr && prepared(lifted, 0.5F, false) == g_replacements.lutProfileConstants.Get());
+    const auto& own = g_replacements.lutProfileKey;
+    FO4HDR_WARP_CHECK(own.toneCurve.fadeToBlack == 0.5F && own.lutProfilesActive == 1U);
+    for (std::size_t slot = 0; slot < own.lutProfileColorRemoval.size(); ++slot)
+        FO4HDR_WARP_CHECK(own.lutProfileLuminanceRemoval[slot] == own.perHuePlaneA[3] &&
+            own.lutProfileColorRemoval[slot] == own.perHuePlaneB[3]);
+    FO4HDR_WARP_CHECK(prepared(lifted, 0.0F, false) == shared && prepared(lifted, 0.5F, true) == shared);
+    FO4HDR_WARP_CHECK(prepared(CurveOf({{0.0, 0.0}, {50.0, 70.0}, {200.0, 200.0}}), 0.5F, false) == shared);
+    key.toneCurve = savedCurve;
+    SetNativeLutObserverStatus(NativeLutObserverStatus::unavailable);
 }
 
 // Drives end-Present commits until the worker's table publishes.
@@ -993,6 +1025,7 @@ void VerifySdrOperatorPresentation(Device& device)
     CheckRetainedOperatorBinding(device);
     CheckDitheredLutStore(device);
     CheckWeatherResponseConstants(device);
+    CheckFadedDrawConstants(device);
     CheckDeferredOperator(device);
     CheckProfileSwitchRetiresPendingTable(device);
     CheckRetainedTableAfterNativeCurve(device);

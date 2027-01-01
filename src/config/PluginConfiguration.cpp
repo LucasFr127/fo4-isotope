@@ -314,7 +314,12 @@ enum class SettingField : std::size_t
     crosstalkRed,
     crosstalkGreen,
     crosstalkBlue,
-    gamutExpansion
+    gamutExpansion,
+    toneCurve,
+    toneCurveRed,
+    toneCurveGreen,
+    toneCurveBlue,
+    toneCurveSaturation
 };
 
 // Which sections hold a key: a switch or HDR-only section, both an HDR
@@ -729,6 +734,11 @@ constexpr SettingKey kSettingKeys[]{
     {"Image", "Blacks", SettingField::blacks, SettingProfile::shared},
     {"Image", "Highlights", SettingField::highlights, SettingProfile::shared},
     {"Image", "Shadows", SettingField::shadows, SettingProfile::shared},
+    {"Image", "ToneCurve", SettingField::toneCurve, SettingProfile::shared},
+    {"Image", "ToneCurveRed", SettingField::toneCurveRed, SettingProfile::shared},
+    {"Image", "ToneCurveGreen", SettingField::toneCurveGreen, SettingProfile::shared},
+    {"Image", "ToneCurveBlue", SettingField::toneCurveBlue, SettingProfile::shared},
+    {"Image", "ToneCurveSaturation", SettingField::toneCurveSaturation, SettingProfile::shared},
     {"Image", "Saturation", SettingField::saturation, SettingProfile::shared},
     {"Image", "HighlightSaturation", SettingField::highlightSaturation, SettingProfile::shared},
     {"Image", "ShadowSaturation", SettingField::shadowSaturation, SettingProfile::shared},
@@ -1274,6 +1284,7 @@ constexpr SplitToneField kSplitToneFields[]{
         {SettingField::splitToneAmount, &split.amountPercent},
         {SettingField::splitToneBalance, &split.balance},
         {SettingField::splitToneSmoothness, &split.smoothnessPercent},
+        {SettingField::toneCurveSaturation, &configuration.toneCurve.saturationPercent},
         {SettingField::colorBalanceOffsetRed, &red.offset},
         {SettingField::colorBalanceOffsetGreen, &green.offset},
         {SettingField::colorBalanceOffsetBlue, &blue.offset},
@@ -1586,6 +1597,7 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::crosstalkGreen, {kMinimumLpmCrosstalk, 1.0}},
     {SettingField::crosstalkBlue, {kMinimumLpmCrosstalk, 1.0}},
     {SettingField::gamutExpansion, {0.0, 100.0}},
+    {SettingField::toneCurveSaturation, {0.0, 100.0}},
 };
 
 [[nodiscard]] constexpr std::array<double, 2> NumericRange(SettingField key) noexcept
@@ -1703,6 +1715,15 @@ bool* BooleanTarget(PluginConfiguration& parsed, SettingField key) noexcept
     if (key.field == SettingField::lightingNumber) return &(profile.lighting.*key.lightingNumber);
     if (key.field == SettingField::fogNumber) return &(profile.fog.*key.fogNumber);
     return key.field == SettingField::skyNumber ? &(profile.sky.*key.skyNumber) : nullptr;
+}
+
+// One of the Tone Curve's curves, or null.
+[[nodiscard]] ToneCurve* CurveTarget(HdrSettings& profile, SettingField field) noexcept
+{
+    using enum SettingField;
+    constexpr std::array<SettingField, kToneCurveCount> curves{toneCurve, toneCurveRed, toneCurveGreen, toneCurveBlue};
+    const auto found = std::ranges::find(curves, field);
+    return found == curves.end() ? nullptr : &profile.toneCurve.curves[static_cast<std::size_t>(found - curves.begin())];
 }
 
 [[nodiscard]] double* KeyNumber(PluginConfiguration& stored, const SettingKey& key, bool sdr) noexcept
@@ -1916,6 +1937,23 @@ template <typename Stock, std::size_t Count>
     return applied;
 }
 
+// Whether a list of points was taken; nullopt for a setting that is none.
+[[nodiscard]] std::optional<bool> ApplyPoints(HdrSettings& profile, SettingField field, bool sdr, std::string_view text)
+{
+    if (field == SettingField::basecurveCurve) return ParseBasecurveCurve(text, profile.toneMapperParameters.baseCurve);
+    auto* const curve = CurveTarget(profile, field);
+    if (curve == nullptr) return std::nullopt;
+    return ParseToneCurve(text, sdr ? kToneCurveWhitePercent : kToneCurvePeakPercent, *curve);
+}
+
+[[nodiscard]] std::optional<std::string> FormatPoints(HdrSettings& profile, SettingField field)
+{
+    if (field == SettingField::basecurveCurve) return FormatBasecurveCurve(profile.toneMapperParameters.baseCurve);
+    const auto* const curve = CurveTarget(profile, field);
+    if (curve == nullptr) return std::nullopt;
+    return FormatToneCurve(*curve);
+}
+
 [[nodiscard]] AppliedValue ApplySetting(PluginConfiguration& stored,
     const SettingKey& key, bool sdr, std::string_view text)
 {
@@ -1925,7 +1963,7 @@ template <typename Stock, std::size_t Count>
     auto& parameters = profile.toneMapperParameters;
     if (key.field == SettingField::basecurveWorkflow)
         return {.accepted = ParseStock(text, kBasecurveWorkflowIds, parameters.baseCurve.workflow)};
-    if (key.field == SettingField::basecurveCurve) return {.accepted = ParseBasecurveCurve(text, parameters.baseCurve)};
+    if (const auto taken = ApplyPoints(profile, key.field, sdr, text)) return {.accepted = *taken};
     if (key.field == SettingField::basecurveLook)
         return {.accepted = ParseStock(text, kBasecurveLookIds, parameters.baseCurve.look)};
     if (key.field == SettingField::dcfLook) return {.accepted = ParseStock(text, kDcfLookIds, parameters.dcf.look)};
@@ -1954,11 +1992,12 @@ template <typename Stock, std::size_t Count>
     const SettingKey& key, bool sdr)
 {
     if (const auto* number = KeyNumber(stored, key, sdr)) return FormatNumber(*number, IsPreciseNumber(key.field));
-    const auto& profile = Profile(stored, sdr);
+    auto& profile = Profile(stored, sdr);
+    if (auto points = FormatPoints(profile, key.field)) return std::move(*points);
     const auto& parameters = profile.toneMapperParameters;
     if (key.field == SettingField::basecurveWorkflow)
         return std::string(kBasecurveWorkflowIds[static_cast<std::size_t>(parameters.baseCurve.workflow)]);
-    if (key.field == SettingField::basecurveCurve) return FormatBasecurveCurve(parameters.baseCurve);
+
     if (key.field == SettingField::basecurveLook)
         return std::string(kBasecurveLookIds[static_cast<std::size_t>(parameters.baseCurve.look)]);
     if (key.field == SettingField::dcfLook) return std::string(kDcfLookIds[static_cast<std::size_t>(parameters.dcf.look)]);
@@ -1988,7 +2027,7 @@ constexpr auto kSceneKeys = [] {
 
 static_assert(std::ranges::all_of(kSceneKeys, [](const SettingKey* key) {
     return key->profile == SettingProfile::shared && KeyNumericRange(*key, false) == KeyNumericRange(*key, true);
-}), "a scene's text is read and written alike in both profiles");
+}), "a scene's numbers are read and written alike in both profiles");
 
 [[nodiscard]] double* SceneNumber(HdrSettings& profile, const SettingKey& key) noexcept
 {
@@ -2272,6 +2311,7 @@ SceneFade SceneSettingFade(std::size_t setting) noexcept
         std::array<SceneFade, kSceneKeys.size()> list{};
         HdrSettings profile{};
         std::ranges::transform(kSceneKeys, list.begin(), [&](const SettingKey* key) {
+            if (CurveTarget(profile, key->field) != nullptr) return SceneFade::curve;
             const bool held = std::ranges::contains(grain, key->field);
             if (held || SceneNumber(profile, *key) == nullptr) return SceneFade::fixed;
             if (std::ranges::contains(tints, key->field)) return SceneFade::tint;
@@ -2282,22 +2322,24 @@ SceneFade SceneSettingFade(std::size_t setting) noexcept
     return fades[setting];
 }
 
-double SceneSettingValue(const HdrSettings& settings, std::size_t setting) noexcept
+SceneValue SceneValueOf(const HdrSettings& settings, std::size_t setting) noexcept
 {
     // The accessors hand out mutable pointers, which this only reads.
     auto& profile = const_cast<HdrSettings&>(settings);
     const auto& key = *kSceneKeys[setting];
-    if (const auto* number = SceneNumber(profile, key)) return *number;
-    if (const auto* flag = ProfileBooleanTarget(profile, key.field)) return *flag ? 1.0 : 0.0;
-    return static_cast<double>(profile.saturationMethod);
+    if (const auto* curve = CurveTarget(profile, key.field)) return {.setting = setting, .curve = *curve};
+    if (const auto* number = SceneNumber(profile, key)) return {setting, *number};
+    if (const auto* flag = ProfileBooleanTarget(profile, key.field)) return {setting, *flag ? 1.0 : 0.0};
+    return {setting, static_cast<double>(profile.saturationMethod)};
 }
 
-void SetSceneSettingValue(HdrSettings& settings, std::size_t setting, double value) noexcept
+void SetSceneValue(HdrSettings& settings, const SceneValue& value) noexcept
 {
-    const auto& key = *kSceneKeys[setting];
-    if (auto* number = SceneNumber(settings, key)) *number = value;
-    else if (auto* flag = ProfileBooleanTarget(settings, key.field)) *flag = value != 0.0;
-    else settings.saturationMethod = static_cast<SaturationMethod>(value);
+    const auto& key = *kSceneKeys[value.setting];
+    if (auto* curve = CurveTarget(settings, key.field)) *curve = value.curve;
+    else if (auto* number = SceneNumber(settings, key)) *number = value.value;
+    else if (auto* flag = ProfileBooleanTarget(settings, key.field)) *flag = value.value != 0.0;
+    else settings.saturationMethod = static_cast<SaturationMethod>(value.value);
 }
 
 const std::string& SceneSettingName(std::size_t setting)
@@ -2312,18 +2354,18 @@ const std::string& SceneSettingName(std::size_t setting)
     return names[setting];
 }
 
-SceneSettingRead ReadSceneSetting(std::size_t setting, std::string_view text)
+SceneSettingRead ReadSceneSetting(std::size_t setting, std::string_view text, bool sdr)
 {
     PluginConfiguration parsed{};
-    const auto applied = ApplySetting(parsed, *kSceneKeys[setting], false, text);
+    const auto applied = ApplySetting(parsed, *kSceneKeys[setting], sdr, text);
     if (!applied.accepted) return {};
-    return {SceneSettingValue(parsed, setting), applied.clamped};
+    return {SceneValueOf(Profile(parsed, sdr), setting), applied.clamped};
 }
 
 std::string FormatSceneSetting(const SceneValue& value)
 {
     PluginConfiguration values{};
-    SetSceneSettingValue(values, value.setting, value.value);
+    SetSceneValue(values, value);
     return FormatSetting(values, *kSceneKeys[value.setting], false);
 }
 

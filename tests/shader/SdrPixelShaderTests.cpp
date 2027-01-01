@@ -8,6 +8,8 @@
 #include "reference/NativeGradeReference.hpp"
 #include "reference/OperatorLutTestSupport.hpp"
 #include "reference/ShaderReference.hpp"
+#include "reference/ToneCurveReference.hpp"
+#include "ToneCurveLanes.hpp"
 #include "FO4Isotope/tonemap/Basecurve.hpp"
 #include "FO4Isotope/tonemap/Dcf.hpp"
 #include "FO4Isotope/tonemap/Gt7.hpp"
@@ -94,24 +96,27 @@ NativeGradeRgb VanillaToneCurve(const NativeGradeRgb& exposed,
     return curved;
 }
 
-NativeGradeRgb VanillaFilter(const NativeGradeRgb& curved,
-    const ImageSpaceConstantsWithFinalAffine& cb2, bool finalAffine)
+NativeGradeRgb VanillaFilter(const NativeGradeRgb& curved, const ImageSpaceConstantsWithFinalAffine& cb2)
 {
     const auto& values = cb2.values;
     const double luminance = curved[0] * kFilterLuma[0] + curved[1] * kFilterLuma[1] +
         curved[2] * kFilterLuma[2];
     const std::array<double, 3> tint{values[3].red, values[3].green, values[3].blue};
-    const std::array<double, 3> fade{values[5].red, values[5].green, values[5].blue};
     NativeGradeRgb result{};
     for (std::size_t channel = 0; channel < 3; ++channel)
     {
         double value = values[2].red * (curved[channel] - luminance) + luminance;
         value += values[3].alpha * (luminance * tint[channel] - value);
-        value = values[2].blue * (values[2].alpha * value - kMeasuredExposure) + kMeasuredExposure;
-        if (finalAffine) value += values[5].alpha * (fade[channel] - value);
-        result[channel] = value;
+        result[channel] = values[2].blue * (values[2].alpha * value - kMeasuredExposure) + kMeasuredExposure;
     }
     return result;
+}
+
+// The B variants' color lerp, the game's fade.
+NativeGradeRgb VanillaFade(const NativeGradeRgb& color, const ImageSpaceConstantsWithFinalAffine& cb2)
+{
+    const auto& [red, green, blue, amount] = cb2.values[5];
+    return {std::lerp(color[0], red, amount), std::lerp(color[1], green, amount), std::lerp(color[2], blue, amount)};
 }
 
 std::array<Float4, kWidth> ReadPixels(Device& device, Texture& output)
@@ -195,6 +200,10 @@ struct SdrToneMapFixture
         const fo4hdr::Gt7Transform* gt7{};
         // The scene the expected value starts from.
         const std::array<Float4, kWidth>* scene{&kSdrScene};
+        // The Tone Curve as the settings' lanes carry it.
+        const fo4hdr::ToneCurveSettings* toneCurve{};
+        // The game's contrast around the measured exposure.
+        float gameContrast{0.9F};
     };
 
     // GPU filtering of the coefficient table adds subtexel interpolation error, and the base
@@ -209,7 +218,8 @@ struct SdrToneMapFixture
     void Run(const Case& test)
     {
         constexpr std::array names{"ToneMapASdr", "ToneMapBSdr", "ToneMapNewASdr", "ToneMapNewBSdr"};
-        const auto cb2 = SdrImageSpace(test.toeNumerator);
+        auto cb2 = SdrImageSpace(test.toeNumerator);
+        cb2.values[2].blue = test.gameContrast;
         const auto imageSpace = CreateConstantBuffer(*device.device.Get(), cb2);
         const auto settings = CreateConstantBuffer(*device.device.Get(), test.settings);
         auto* depthView = test.bypass ? bypassDepth.srv.Get() : depth.srv.Get();
@@ -252,7 +262,16 @@ struct SdrToneMapFixture
             const auto hues = fo4hdr::ApplyPerHue({exposed[0], exposed[1], exposed[2]}, *test.perHue);
             exposed = {hues.red, hues.green, hues.blue};
         }
-        return VanillaFilter(Mapped(test, cb2, exposed), cb2, finalAffine);
+        const auto filtered = Curved(test, VanillaFilter(Mapped(test, cb2, exposed), cb2));
+        return finalAffine ? VanillaFade(filtered, cb2) : filtered;
+    }
+
+    // A curve starts at black, also for what the filter takes below it and for what is no number.
+    [[nodiscard]] static NativeGradeRgb Curved(const Case& test, NativeGradeRgb filtered)
+    {
+        if (test.toneCurve == nullptr || !ToneCurveActive(*test.toneCurve)) return filtered;
+        for (auto& channel : filtered) channel = std::max(0.0, channel);
+        return CurvedColor(filtered, *test.toneCurve, {});
     }
 
     // The curve's or operator's output, before the filter.
@@ -434,6 +453,36 @@ void VerifySdrOperatorPixels(SdrToneMapFixture& fixture, ID3D11Device& d3d)
     VerifySdrLibreDtLabPixels(fixture, constants);
 }
 
+// The Tone Curve shapes the finished picture, after the game's filter and before its fade, with the game's own curve
+// and with an operator. Its lanes for a picture without one, and Curve Saturation alone, change nothing. A contrast of
+// the game's that takes dark tones below black leaves no color there brighter than the curve makes black.
+void VerifySdrToneCurve(SdrToneMapFixture& fixture)
+{
+    const auto contrast = CurveOf({{0.0, 0.0}, {25.0, 18.0}, {75.0, 80.0}, {100.0, 96.0}});
+    const auto lifted = CurveOf({{0.0, 12.0}, {60.0, 60.0}, {100.0, 90.0}});
+    const std::array<fo4hdr::ToneCurveSettings, 4> cases{{{.saturationPercent = 0.0}, {.curves = {contrast}},
+        {.curves = {lifted}, .saturationPercent = 0.0},
+        {.curves = {contrast, lifted, contrast, lifted}, .saturationPercent = 50.0}}};
+    const auto flim = fo4hdr::CreateSdrFlimTransform();
+    FO4HDR_WARP_CHECK(flim != nullptr);
+    if (flim == nullptr) return;
+    for (const auto& toneCurve : cases)
+    {
+        auto constants = NeutralSdrConstants();
+        constants.toneCurve = fo4hdr::ComputeSdrToneCurveShaderConstants(toneCurve);
+        fixture.Run({.label = "tone curve", .settings = constants, .toeNumerator = 0.02F, .bypass = false,
+            .toneCurve = &toneCurve});
+        fixture.Run({.label = "tone curve bypass", .settings = constants, .toeNumerator = 0.02F, .bypass = true,
+            .toneCurve = &toneCurve});
+        fixture.Run({.label = "tone curve below black", .settings = constants, .toeNumerator = 0.02F, .bypass = false,
+            .toneCurve = &toneCurve, .gameContrast = 1.75F});
+        constants.productionMode = 7U;
+        constants.displayPeakNits = kReferenceWhiteNits;
+        fixture.Run({.label = "tone curve after flim", .settings = constants, .toeNumerator = 0.02F, .bypass = false,
+            .flim = flim.get(), .toneCurve = &toneCurve});
+    }
+}
+
 void VerifySdrToneMapPixelShaders(Device& device, ID3D11VertexShader* vertexShader,
     ID3D11SamplerState* sampler)
 {
@@ -489,6 +538,7 @@ void VerifySdrToneMapPixelShaders(Device& device, ID3D11VertexShader* vertexShad
     SetImageControlLanes(combined, chain);
     fixture.Run({"combined controls", combined, 0.02F, false, nullptr, nullptr, nullptr, &chain});
     VerifySdrOperatorPixels(fixture, d3d);
+    VerifySdrToneCurve(fixture);
     // Each image control contains a channel of the raw scene that is not finite, White Balance
     // before it mixes that channel into the other two.
     fixture.scene = CreatePixelTexture(device, kBrokenScene);
@@ -506,6 +556,11 @@ void VerifySdrToneMapPixelShaders(Device& device, ID3D11VertexShader* vertexShad
     brokenChannels("broken channels, saturation", {.saturation = chain.saturation});
     brokenChannels("broken channels, density", {.densityExponent = chain.densityExponent});
     brokenChannels("broken channels, split tone", {.splitToneShadowGain = chain.splitToneShadowGain});
+    const fo4hdr::ToneCurveSettings lifted{.curves = {CurveOf({{0.0, 12.0}, {100.0, 90.0}})}};
+    auto curved = NeutralSdrConstants();
+    curved.toneCurve = fo4hdr::ComputeSdrToneCurveShaderConstants(lifted);
+    fixture.Run({.label = "broken channels, tone curve", .settings = curved, .toeNumerator = 0.02F, .bypass = false,
+        .scene = &kBrokenScene, .toneCurve = &lifted});
 }
 
 [[nodiscard]] Texture3D CreateUniformLut(ID3D11Device& device, Float4 code)

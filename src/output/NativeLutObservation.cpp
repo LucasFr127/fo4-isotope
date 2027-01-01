@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "FO4Isotope/output/NativeLutObservation.hpp"
 
+#include <algorithm>
 #include <atomic>
+#include <cmath>
 
 namespace fo4hdr {
 namespace {
@@ -115,6 +117,12 @@ std::uint32_t EligibleWeatherGradeSlots(
         }
     }
     return eligible;
+}
+
+float FadeToBlack(float amount, const std::array<float, 3>& color) noexcept
+{
+    const float share = amount * (1.0F - std::max({color[0], color[1], color[2]}));
+    return std::isfinite(share) ? std::clamp(share, 0.0F, 1.0F) : 0.0F;
 }
 
 const NativeLutObservation& CurrentNativeLutObservation() noexcept

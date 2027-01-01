@@ -11,6 +11,7 @@
 #include "FO4Isotope/config/LocalToneMappingSettings.hpp"
 #include "FO4Isotope/config/SkySettings.hpp"
 #include "FO4Isotope/config/SceneSettings.hpp"
+#include "FO4Isotope/config/ToneCurveSettings.hpp"
 #include "FO4Isotope/output/PerHue.hpp"
 #include "FO4Isotope/output/WeatherGradeResponse.hpp"
 
@@ -946,6 +947,8 @@ struct HdrSettings
     // The Tone Mapper group's Color Processing, in each profile. Outside toneMapperParameters,
     // so changing it never rebuilds the tone mapper's table.
     ColorProcessingSettings colorProcessing{};
+    // Outside them for the same reason.
+    ToneCurveSettings toneCurve{};
     bool operator==(const HdrSettings&) const = default;
 };
 
@@ -1102,6 +1105,7 @@ enum class HdrSettingsValidationError : std::uint8_t
     softGlowSizeOutOfRange,
     localToneMappingOutOfRange,
     colorProcessingOutOfRange,
+    toneCurveOutOfRange,
     distanceBlurStrengthOutOfRange,
     halationOutOfRange,
     filmGrainOutOfRange,

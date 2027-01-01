@@ -39,6 +39,10 @@ private:
     ID3D11SamplerState* previousSampler_{};
 };
 
+// Another mod can draw a picture of its own with a tone map's shader, without the game's mask of materials. What runs
+// once a frame is not for that one.
+[[nodiscard]] bool DrawsGamePicture(ID3D11DeviceContext* context) noexcept;
+
 // Follows the average that the game makes of its scene for the bloom, from the draw that makes it to the one that
 // reads it, both before the tone map. The guide pass takes it where it fits.
 void ObserveSceneAverage(ID3D11DeviceContext* context, const DrawObservation& record) noexcept;

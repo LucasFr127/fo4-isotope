@@ -5,6 +5,7 @@
 #include "SceneKeys.hpp"
 #include "SettingsPersistence.hpp"
 #include "TestHarness.hpp"
+#include "ToneCurveLanes.hpp"
 
 #include "FO4Isotope/config/HdrSettings.hpp"
 #include "FO4Isotope/config/SceneSettings.hpp"
@@ -259,10 +260,58 @@ void CheckHiddenTintsStayHidden()
     }
 }
 
-// A setting as something that can be measured: a tint is the color it makes.
+// A scene keeps curves as it does numbers, SDR's ending at white.
+void CheckSceneCurves()
+{
+    constexpr std::string_view text = "[Night]\nToneCurve=0:0, 50:40, 200:200\n[SdrNight]\nToneCurveRed=0:3, 100:90\n"
+        "[Interior]\nToneCurveBlue=0:0, 12.3456:20, 200:180\nToneCurveSaturation=70\n";
+    const auto parsed = ParseWith(text);
+    const auto& scenes = parsed.stored.scenes;
+    FO4HDR_CHECK(scenes.night.hdr.at(0).curve == CurveOf({{0.0, 0.0}, {50.0, 40.0}, {200.0, 200.0}}));
+    FO4HDR_CHECK(scenes.night.sdr.at(0).curve == CurveOf({{0.0, 3.0}, {100.0, 90.0}}));
+    FO4HDR_CHECK(ParsePluginConfiguration(RenderPluginConfiguration(parsed.stored)).stored.scenes == scenes);
+    FO4HDR_CHECK(HasIniLine(IniSection(RenderPluginConfiguration(parsed.stored), "Interior"),
+        "ToneCurveBlue=0:0, 12.346:20, 200:180"));
+    for (const auto* wrong : {"[Night]\nToneCurve=0:0, 100:100\n", "[SdrNight]\nToneCurve=0:0, 200:200\n"})
+    {
+        FO4HDR_CHECK(Scenes(wrong) == SceneSettings{});
+        FO4HDR_CHECK(ExtraRepairs(wrong, ConfigurationRepairKind::defaulted) == 1);
+    }
+}
+
+// By dusk the settings hold the day's curves and the night's, and a night without a curve of its own leaves the day's
+// alone.
+void CheckDuskCurves()
+{
+    HdrSettings day{};
+    day.toneCurve.curves[1] = CurveOf({{0.0, 0.0}, {200.0, 190.0}});
+    auto night = day.toneCurve.curves;
+    night[0] = CurveOf({{0.0, 0.0}, {50.0, 40.0}, {200.0, 200.0}});
+    const auto scenes = Scenes("[Night]\nToneCurve=0:0, 50:40, 200:200\n");
+    const auto at = [&](double share) { return SettingsInScene(day, scenes, {.night = share}, false); };
+    FO4HDR_CHECK(at(0.0) == day);
+    FO4HDR_CHECK((at(1.0).toneCurve == ToneCurveSettings{.curves = night}));
+    FO4HDR_CHECK((at(0.25).toneCurve ==
+        ToneCurveSettings{.curves = day.toneCurve.curves, .nightCurves = night, .nightShare = 0.25}));
+    FO4HDR_CHECK(ValidateHdrSettings(at(0.25)) == HdrSettingsValidationError::none);
+    const auto numbers = Scenes("[Night]\nShadows=-20\n");
+    FO4HDR_CHECK(SettingsInScene(day, numbers, {.night = 0.25}, false).toneCurve == day.toneCurve);
+}
+
+// What the shaders get for the level 0.5 from one of the Tone Curve's curves.
+[[nodiscard]] double CurveOutput(const HdrSettings& settings, std::size_t setting)
+{
+    std::size_t curve = 0;
+    for (std::size_t other = 0; other < setting; ++other) curve += SceneSettingFade(other) == SceneFade::curve;
+    const auto constants = ComputeToneCurveShaderConstants(settings.toneCurve, 1000.0);
+    return constants.active == 0U ? 0.5 : LaneCurve(constants, curve, 0.5);
+}
+
+// A setting as something that can be measured: a tint is the color it makes and a curve its output.
 [[nodiscard]] std::vector<double> Measured(const HdrSettings& settings, std::size_t setting)
 {
-    if (SceneSettingFade(setting) != SceneFade::tint) return {SceneSettingValue(settings, setting)};
+    if (SceneSettingFade(setting) == SceneFade::curve) return {CurveOutput(settings, setting)};
+    if (SceneSettingFade(setting) != SceneFade::tint) return {SceneValueOf(settings, setting).value};
     std::vector<double> colors;
     for (const auto& tint : settings.splitTone.tints)
     {
@@ -281,6 +330,16 @@ void CheckHiddenTintsStayHidden()
     return largest;
 }
 
+// A night with another value of this setting.
+[[nodiscard]] SceneValue NightValue(const HdrSettings& day, std::size_t setting)
+{
+    const auto fade = SceneSettingFade(setting);
+    if (fade == SceneFade::curve) return {.setting = setting, .curve = CurveOf({{0.0, 0.0}, {40.0, 60.0}, {200.0, 200.0}})};
+    const double value = SceneValueOf(day, setting).value;
+    const double other = fade == SceneFade::fixed ? 0.0 : value / 2.0;
+    return {setting, value == 0.0 ? 1.0 : other};
+}
+
 // Each step of dusk moves a setting that fades by a small part of its way, and leaves the others alone.
 void CheckEveryFade()
 {
@@ -291,10 +350,8 @@ void CheckEveryFade()
     {
         const bool fades = SceneSettingFade(setting) != SceneFade::fixed;
         fixed += !fades;
-        const double value = SceneSettingValue(day, setting);
-        const double other = fades ? value / 2.0 : 0.0;
         SceneSettings scenes{};
-        scenes.night.hdr = {{setting, value == 0.0 ? 1.0 : other}};
+        scenes.night.hdr = {NightValue(day, setting)};
         const auto at = [&](int step) {
             return Measured(SettingsInScene(day, scenes, {.night = step / 256.0}, false), setting);
         };
@@ -315,15 +372,14 @@ void CheckEveryFade()
 // Every setting a scene can hold has a value of its own: writing one changes no other.
 void CheckSceneSettingsAreApart()
 {
-    FO4HDR_CHECK(SceneSettingCount() == 124);
+    FO4HDR_CHECK(SceneSettingCount() == 129);
     for (std::size_t setting = 0; setting < SceneSettingCount(); ++setting)
     {
         HdrSettings changed{};
-        const auto value = SceneSettingValue(changed, setting) == 0.0 ? 1.0 : 0.0;
-        SetSceneSettingValue(changed, setting, value);
+        const auto value = SceneValueOf(changed, setting).value == 0.0 ? 1.0 : 0.0;
+        SetSceneValue(changed, {setting, value, SdrStraightToneCurve()});
         for (std::size_t other = 0; other < SceneSettingCount(); ++other)
-            FO4HDR_CHECK(
-                (SceneSettingValue(changed, other) != SceneSettingValue(HdrSettings{}, other)) == (other == setting));
+            FO4HDR_CHECK((SceneValueOf(changed, other) != SceneValueOf(HdrSettings{}, other)) == (other == setting));
     }
 }
 
@@ -358,6 +414,8 @@ void TestScenes()
     CheckActiveScene();
     CheckNightFade();
     CheckHiddenTintsStayHidden();
+    CheckSceneCurves();
+    CheckDuskCurves();
     CheckEveryFade();
     CheckSceneSettingsAreApart();
     CheckNightShare();

@@ -10,6 +10,7 @@
 #include <charconv>
 #include <cmath>
 #include <iterator>
+#include <optional>
 #include <ranges>
 #include <string_view>
 #include <system_error>
@@ -52,24 +53,37 @@ double CanonicalNumber(double value, bool precise)
     return precise ? value : ParseNumber(FormatNumber(value, false)).value_or(value);
 }
 
-bool ParseBasecurveCurve(std::string_view text, BasecurveParameters& target)
+namespace {
+
+// Pairs of numbers, Input:Output, separated by commas; nullopt for more than there is room for and for anything else.
+template <class Point, std::size_t Count>
+[[nodiscard]] std::optional<std::size_t> ParsePoints(std::string_view text, std::array<Point, Count>& points)
 {
-    auto parsed = target;
-    parsed.curvePoints = {};
-    parsed.curvePointCount = 0;
     std::string compact;
     std::ranges::copy_if(text, std::back_inserter(compact), [](char letter) { return letter != ' ' && letter != '\t'; });
+    std::size_t count = 0;
     for (const auto item : compact | std::views::split(','))
     {
         const std::string_view pair(item.begin(), item.end());
         const auto colon = pair.find(':');
-        if (colon == std::string_view::npos || parsed.curvePointCount == kMaximumBasecurvePoints) return false;
+        if (colon == std::string_view::npos || count == Count) return std::nullopt;
         const auto input = ParseNumber(pair.substr(0, colon));
         const auto output = ParseNumber(pair.substr(colon + 1));
-        if (!input || !output) return false;
-        parsed.curvePoints[parsed.curvePointCount++] = {*input, *output};
+        if (!input || !output) return std::nullopt;
+        points[count++] = {*input, *output};
     }
-    if (!IsValidBasecurveCurve(parsed)) return false;
+    return count;
+}
+
+}  // namespace
+
+bool ParseBasecurveCurve(std::string_view text, BasecurveParameters& target)
+{
+    auto parsed = target;
+    parsed.curvePoints = {};
+    const auto count = ParsePoints(text, parsed.curvePoints);
+    parsed.curvePointCount = count.value_or(0);
+    if (!count || !IsValidBasecurveCurve(parsed)) return false;
     target = parsed;
     return true;
 }
@@ -82,6 +96,31 @@ std::string FormatBasecurveCurve(const BasecurveParameters& parameters)
     for (const auto& point : parameters.curvePoints | std::views::take(parameters.curvePointCount))
         text += (text.empty() ? "" : ", ") + FormatNumber(point.inputPercent, true) + ':' +
             FormatNumber(point.outputPercent, true);
+    return text;
+}
+
+bool ParseToneCurve(std::string_view text, double endPercent, ToneCurve& target)
+{
+    ToneCurve parsed{.points = {}};
+    const auto count = ParsePoints(text, parsed.points);
+    if (!count || *count == 0U) return false;
+    parsed.count = *count;
+    for (auto& [input, output] : parsed.points)
+    {
+        input = CanonicalNumber(input, false);
+        output = CanonicalNumber(output, false);
+    }
+    if (!IsValidToneCurve(parsed) || ToneCurveEndPercent(parsed) != endPercent) return false;
+    target = parsed;
+    return true;
+}
+
+std::string FormatToneCurve(const ToneCurve& curve)
+{
+    std::string text;
+    for (const auto& point : curve.points | std::views::take(curve.count))
+        text += (text.empty() ? "" : ", ") + FormatNumber(point.inputPercent, false) + ':' +
+            FormatNumber(point.outputPercent, false);
     return text;
 }
 

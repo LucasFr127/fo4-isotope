@@ -51,14 +51,24 @@ struct LutProfileDraw
     LutDrawCheck check{};
 };
 
-// Each per-draw profile starts from the published key, with the draw's dither target and the film
-// grain's place.
+// How far the game has faded this draw's picture to black, where the Tone Curve lifts black and would leave the fade
+// gray. In SDR the curve comes before the fade.
+[[nodiscard]] float LiftedFade() noexcept
+{
+    const bool lifts = std::ranges::max(g_replacements.configurationKey.toneCurve.black) > 0.0F;
+    if (!lifts || g_sdrModeActive.load(std::memory_order_acquire)) return 0.0F;
+    return CurrentNativeLutObservation().fadeToBlack;
+}
+
+// Each per-draw profile starts from the published key, with the draw's dither target and fade and the
+// film grain's place.
 [[nodiscard]] OperatorConstants LutDrawKey() noexcept
 {
     auto key = g_replacements.configurationKey;
     key.ditherTarget = static_cast<std::uint32_t>(g_lutDrawDitherTarget);
     key.filmGrainOffset = g_filmGrain.offset;
     key.filmGrainScale = g_filmGrain.scale;
+    key.toneCurve.fadeToBlack = LiftedFade();
     return key;
 }
 }
@@ -568,6 +578,18 @@ LutProfileDraw ResolveLutProfileDraw(
 
 }
 
+// The constants that all draws share know no fade, so a draw that needs it takes the Fallback Grade in constants of its
+// own.
+ID3D11Buffer* PrepareFadedDraw(ID3D11DeviceContext* context, ID3D11Buffer* fallback) noexcept
+{
+    if (LiftedFade() == 0.0F) return fallback;
+    auto constants = LutDrawKey();
+    WeatherGradeResponseHold::Grades grades{};
+    grades.fill(EffectiveFallbackGrade(g_activeSettings));
+    (void)ApplyLutProfileGrades(grades, constants);
+    return UploadLutProfileConstants(context, constants, fallback);
+}
+
 ID3D11Buffer* PrepareLutProfileDraw(
     ID3D11DeviceContext* context, const DrawObservation& record,
     ID3D11Buffer* fallback) noexcept
@@ -595,7 +617,7 @@ ID3D11Buffer* PrepareLutProfileDraw(
     else
         ResetWeatherResponseHold();
     RecordShownWeatherResponseDrop(native, held, reason);
-    return constants;
+    return constants == fallback ? PrepareFadedDraw(context, fallback) : constants;
 }
 
 void ReportWeatherResponseDrops(GraphicsDiagnosticSink sink)

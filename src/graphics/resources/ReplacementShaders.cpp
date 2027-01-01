@@ -21,6 +21,7 @@
 #include "../HostedPresentation.hpp"
 #include "../LiveSettings.hpp"
 #include "../DrawObservation.hpp"
+#include "../passes/ToneCurveHistogramPass.hpp"
 #include <FO4Isotope/ShippingShaders.generated.hpp>
 #include <algorithm>
 #include <span>
@@ -181,6 +182,13 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
         !(SdrSceneControlsNeutral(g_activeSettings) && SdrGradeControlsNeutral(g_activeSettings));
 }
 
+// The Tone Curve's histogram repeats our tone map, so that one draws with neutral settings too.
+[[nodiscard]] bool SdrSceneNeutral(RenoDxShaderPass pass) noexcept
+{
+    const bool measured = IsToneMap(pass) && MeasuresToneCurve();
+    return !measured && SdrSceneControlsNeutral(g_activeSettings);
+}
+
 // True when the game's own shader draws the same picture.
 [[nodiscard]] bool SdrPassNeutral(RenoDxShaderPass pass) noexcept
 {
@@ -191,7 +199,7 @@ constexpr ReplacementProgram kHostedReplacementPrograms[]{
     case RenoDxShaderPass::bloomBright: return OptionalPassNeutral(pass);
     case RenoDxShaderPass::taa: return true;
     case RenoDxShaderPass::taa2: return !GrainReady();
-    default: return SdrSceneControlsNeutral(g_activeSettings);
+    default: return SdrSceneNeutral(pass);
     }
 }
 

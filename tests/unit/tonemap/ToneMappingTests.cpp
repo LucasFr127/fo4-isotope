@@ -8,6 +8,7 @@
 #include "FO4Isotope/config/PluginConfiguration.hpp"
 #include "FO4Isotope/output/Hdr10Color.hpp"
 #include "TestHarness.hpp"
+#include "ToneCurveLanes.hpp"
 
 #include <algorithm>
 #include <array>
@@ -534,6 +535,32 @@ void CheckBasecurvePoints()
     }
 }
 
+// The Tone Curve's points read and save alike, in 0.001 steps. A list that is no curve, or that ends where the other
+// profile's do, keeps the straight line.
+void CheckToneCurvePoints()
+{
+    const auto parsed = ParsePluginConfiguration("[Image]\nToneCurve=0:0,25.00049:20.5,  200 : 190\n"
+        "ToneCurveSaturation=30\n[SdrImage]\nToneCurveGreen=0:5, 100:100\n" + ProductionConfiguration());
+    FO4HDR_CHECK(parsed.valid && parsed.value.toneCurve.saturationPercent == 30.0);
+    FO4HDR_CHECK(parsed.value.toneCurve.curves[0] == CurveOf({{0.0, 0.0}, {25.0, 20.5}, {200.0, 190.0}}));
+    FO4HDR_CHECK(parsed.value.sdrSettings.toneCurve.curves[2] == CurveOf({{0.0, 5.0}, {100.0, 100.0}}));
+    const auto saved = RenderPluginConfiguration(parsed.stored);
+    for (const auto* line : {"\r\nToneCurve=0:0, 25:20.5, 200:190\r\n", "\r\nToneCurveSaturation=30\r\n",
+             "\r\nToneCurveGreen=0:5, 100:100\r\n"})
+        FO4HDR_CHECK(saved.contains(line));
+    FO4HDR_CHECK(!saved.contains("ToneCurveRed"));
+    const auto defaulted = static_cast<std::size_t>(ConfigurationRepairKind::defaulted);
+    for (const std::string_view invalid : {"0:0, 100:100", "5:0, 200:200", "0:0, 60:50, 70:40, 200:200",
+             "0:0, 50:50, 50.4:51, 200:200", "0:0, 200:210", "0:0; 200:200", "0:0, 50, 200:200", "200:200", "",
+             "0:0, 1:1, 2:2, 3:3, 4:4, 5:5, 6:6, 7:7, 200:200", "0:nan, 200:200"})
+    {
+        const auto rejected = ParsePluginConfiguration(
+            "[Image]\nToneCurveBlue=" + std::string(invalid) + "\n" + ProductionConfiguration());
+        FO4HDR_CHECK(rejected.valid && rejected.value.toneCurve == ToneCurveSettings{});
+        FO4HDR_CHECK(rejected.repairs.counts[defaulted] > 0U);
+    }
+}
+
 [[nodiscard]] double ParsedPeak(std::string_view peak)
 {
     auto text = ProductionConfiguration();
@@ -660,6 +687,7 @@ void TestProductionConfiguration()
     CheckBasecurveWorkflow();
     CheckFormerBasecurveNames();
     CheckBasecurvePoints();
+    CheckToneCurvePoints();
 
     // Basecurve's workflows are no Algorithm names of their own.
     for (const auto retiredOrUnknown : {
