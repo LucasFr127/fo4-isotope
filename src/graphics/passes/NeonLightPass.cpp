@@ -121,7 +121,8 @@ struct LitCells
     {
         const float pixels = region[axis];
         values.scenePerPixel[axis] = pixels / tubes.picture[axis];
-        values.surfaceScale[axis] = drawn[axis] / pixels;
+        // In whole pixels: an upscaler can have the surfaces drawn into a copy without the fraction.
+        values.surfaceScale[axis] = std::floor(drawn[axis]) / std::floor(pixels);
         values.depthScale[axis] = depthFills ? 1.0F : values.surfaceScale[axis];
         values.place[axis] = tubes.picture[axis] /
             (pixels * static_cast<float>(g_neonLight.size[axis] * kNeonLightCell));

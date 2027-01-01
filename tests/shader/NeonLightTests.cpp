@@ -610,7 +610,8 @@ void VerifyLightAfterWorld(Device& device)
     FO4HDR_WARP_CHECK(!g_neonTubes.scene);
 }
 
-// Under dynamic resolution the tone map's viewport can end within a pixel, too. Each pixel still takes its own paint.
+// Under dynamic resolution the tone map's viewport can end within a pixel, too, and an upscaler can have the surfaces
+// drawn into a copy of whole pixels. Each pixel still takes its own paint.
 void VerifyLightOnStripes(Device& device)
 {
     NeonLightFixture fixture(device);
@@ -623,23 +624,24 @@ void VerifyLightOnStripes(Device& device)
     const D3D11_SUBRESOURCE_DATA data{stripes.data(), kPicture[0] * static_cast<UINT>(sizeof(Vector)), 0};
     const auto paint = CreateSizedTexture(*fixture.device.device.Get(),
         {kPicture[0], kPicture[1], DXGI_FORMAT_R32G32B32A32_FLOAT, D3D11_BIND_SHADER_RESOURCE, &data});
-    const auto lit = [&](float past) {
+    const auto lit = [&](float past, float surfacesPast) {
         fixture.DrawWorld({.bars = {{.middle = {210.0, 75.0}, .length = 60.0, .width = 12.0}}}, {});
         g_sceneLight.surfaces.views[static_cast<std::size_t>(SceneSurface::albedo)] = paint.srv;
-        for (auto* size : {&g_neonTubes.picture, &g_sceneLight.surfaces.region})
-            for (float& edge : *size) edge += past;
+        for (float& edge : g_neonTubes.picture) edge += past;
+        for (float& edge : g_sceneLight.surfaces.region) edge += surfacesPast;
         fixture.BindToneMap();
         const D3D11_VIEWPORT viewport{0.0F, 0.0F, g_neonTubes.picture[0], g_neonTubes.picture[1], 0.0F, 1.0F};
         fixture.device.context->RSSetViewports(1, &viewport);
         fixture.device.context->Draw(3, 0);
         return fixture.Read();
     };
-    const auto wanted = lit(0.0F);
+    const auto wanted = lit(0.0F, 0.0F);
     const auto striped = 90U * kPicture[0] + 230U;
     FO4HDR_WARP_CHECK(wanted[striped][1] > 0.1F && wanted[striped + 1U][1] == 0.0F);
-    FO4HDR_WARP_CHECK(std::ranges::equal(lit(0.6F), wanted, [](const Vector& pixel, const Vector& other) {
-        return std::abs(pixel[1] - other[1]) <= 0.005F * other[1] + 1.0e-4F;
-    }));
+    for (const float surfacesPast : {0.6F, 0.0F})
+        FO4HDR_WARP_CHECK(std::ranges::equal(lit(0.6F, surfacesPast), wanted, [](const Vector& pixel, const Vector& other) {
+            return std::abs(pixel[1] - other[1]) <= 0.005F * other[1] + 1.0e-4F;
+        }));
 }
 
 // The picture that the game keeps for a menu is right for the setting its world was drawn with, which each world
