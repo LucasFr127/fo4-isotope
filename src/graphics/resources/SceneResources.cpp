@@ -379,7 +379,8 @@ bool HoldsNativeScene(DXGI_FORMAT format) noexcept
         g_hostedHdrActive.load(std::memory_order_acquire));
 }
 
-// F4R Upscaling on OG, and Community Shaders, draw the composite into reduced-size proxy targets of their own.
+// F4R Upscaling on OG, and Community Shaders, doodlum's Upscaling and Upscaling Custom, draw the composite into
+// reduced-size proxy targets of their own.
 bool NativeSceneTargetLayout(const D3D11_TEXTURE2D_DESC& description) noexcept
 {
     const std::array matches{HoldsNativeScene(description.Format), DrawnAndRead(description),

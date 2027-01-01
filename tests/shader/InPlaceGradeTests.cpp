@@ -301,7 +301,7 @@ struct Comparison
 }
 
 // In place of the copy and the LUT's draw comes one dispatch, with the same picture. The second texture keeps what it
-// held. Under dynamic resolution it covers the part of the textures that the draws do.
+// held. Where the draws cover only a part of the textures, so does the dispatch.
 void VerifySamePicture(InPlaceFixture& fixture)
 {
     const auto drawn = DrawnPicture(fixture);

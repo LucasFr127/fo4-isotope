@@ -201,7 +201,7 @@ void CheckRestartsFromFullReach(LocalToneMappingDrawFixture& fixture, const std:
 // that draw alone; later draws that frame bind none; every borrowed slot returns. The
 // first frame takes the full reach, the next the reach the first measured, and a restart
 // lets the next measurement replace the reach. The developer lock, a scene of another size, a
-// draw short of the screen and the switch turned off each leave the draw without the stage,
+// viewport away from the corner and the switch turned off each leave the draw without the stage,
 // and turned back on, or reset as a resize resets it, it starts again from the full reach.
 void VerifyLocalToneMappingDraw(Device& device)
 {

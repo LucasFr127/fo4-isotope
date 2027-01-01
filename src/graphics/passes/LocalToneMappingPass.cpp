@@ -401,7 +401,7 @@ void SetStatus(Stages stages, const StatusMessage& status) noexcept
     if (stages.fusion) SetLocalToneMappingStatus(status, g_frame);
 }
 
-// The stages whose images Present has made, when neither has run this frame and owned work is safe
+// The stages that have images, when neither has run this frame and owned work is safe
 // on this draw. Halation may wait among them for the other half of the day. Nothing here sets the
 // status.
 [[nodiscard]] Stages EligibleStages(ID3D11DeviceContext* context, const DrawObservation& record) noexcept

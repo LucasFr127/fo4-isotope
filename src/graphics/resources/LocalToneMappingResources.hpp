@@ -265,7 +265,7 @@ void CommitLocalToneMappingAtEndPresent(
 [[nodiscard]] bool ResizeLocalToneMapping(const HdrSettings& active, LocalToneMappingExtent region) noexcept;
 void SetLocalToneMappingStatus(const StatusMessage& status, std::uint64_t frame) noexcept;
 void ResetLocalToneMappingResources() noexcept;
-// Loads, fast travel and menus restart the reach's average: the next measurement replaces it.
+// Loads, fast travel and the main menu restart the reach's average: the next measurement replaces it.
 void RestartLocalToneMappingReach() noexcept;
 
 } // namespace fo4hdr
