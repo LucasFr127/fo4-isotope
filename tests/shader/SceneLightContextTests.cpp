@@ -223,6 +223,29 @@ void CheckManyLightPasses(LocalToneMappingDrawFixture& fixture)
     RestartSceneLight();
 }
 
+// A view too dark to measure keeps the last light, however long ago that was, but after a load nothing of it.
+void CheckDarkView(LocalToneMappingDrawFixture& fixture)
+{
+    auto& context = *fixture.device.context.Get();
+    const GameSurfaces game(*fixture.device.device.Get(), DXGI_FORMAT_R11G11B10_FLOAT);
+    const auto measure = [&](const std::array<FLOAT, 4>& stored) {
+        fixture.NextFrame();
+        context.ClearRenderTargetView(game.diffuse.rtv.Get(), stored.data());
+        game.Composite(context);
+        fixture.BindToneMap();
+        FO4HDR_WARP_CHECK(fixture.DrawSurfaced(false));
+        fixture.Commit();
+        return std::pair{MeasuredLight(fixture.device).red, MeasuredLight(fixture.device, 2).red};
+    };
+    const auto warm = measure({0.3F, 0.2F, 0.1F, 1.0F});
+    g_sceneLight.measuredCounter = 0;
+    FO4HDR_WARP_CHECK(warm.second > 1.2F && measure({}) == warm);
+    RestartSceneLight();
+    const auto [level, red] = measure({});
+    FO4HDR_WARP_CHECK(std::abs(level - std::log2(0.18F)) <= 1.0e-5F && red == 1.0F);
+    RestartSceneLight();
+}
+
 void VerifySceneLightDraws(Device& device)
 {
     LocalToneMappingDrawFixture fixture(device);
@@ -234,6 +257,7 @@ void VerifySceneLightDraws(Device& device)
     CheckSurfacedDraws(fixture, DXGI_FORMAT_R11G11B10_FLOAT, false, true);
     CheckFogAndLamps(fixture, false);
     CheckManyLightPasses(fixture);
+    CheckDarkView(fixture);
     g_activeSettings.localToneMapping.enabled = true;
     SetHalation(true);
     fixture.Commit();

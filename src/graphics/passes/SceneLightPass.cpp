@@ -327,6 +327,9 @@ bool MeasureSceneLight(ID3D11DeviceContext* context, const std::array<std::uint3
         .lampPass = light.surfaces.View(SceneSurface::tiledDiffuse) ? 1.0F : 0.0F,
         .tagsFill = FillsPicture(SceneSurface::material, region) ? 1.0F : 0.0F};
     if (!PublishConstants(context, values)) return false;
+    // After a load a view too dark to measure would otherwise keep the light of the place before.
+    constexpr std::array<UINT, 4> zero{};
+    if (!light.follows) context->ClearUnorderedAccessViewUint(light.uav.Get(), zero.data());
     context->CSSetConstantBuffers(0, 1, light.constants.GetAddressOf());
     context->CSSetUnorderedAccessViews(0, 1, light.uav.GetAddressOf(), nullptr);
     const std::array inputs{

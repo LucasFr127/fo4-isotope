@@ -137,7 +137,7 @@ inline constexpr StatusMessage kSceneLightMissingStatus{
 // settings need it.
 void CommitSceneLightAtEndPresent(ID3D11Device* device, const HdrSettings& active) noexcept;
 void ResetSceneLightResources() noexcept;
-// Loads, fast travel and menus: the next measurement replaces the last one.
+// Loads, fast travel and the main menu: the next measurement replaces the last one.
 void RestartSceneLight() noexcept;
 
 } // namespace fo4hdr
