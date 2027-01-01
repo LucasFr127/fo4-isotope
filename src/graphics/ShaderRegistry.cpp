@@ -145,6 +145,17 @@ template <std::size_t Count>
     return static_cast<std::size_t>(found - hashes.begin());
 }
 
+// Which of the game's neon tube shaders this program is. Community Shaders keeps negative vertex colors out of the two
+// that read them, and NeonTube.ps.hlsl does as well, so its programs take their places.
+[[nodiscard]] std::optional<std::size_t> FindNeonProgram(
+    const RuntimeProfile& profile, const DxbcIdentity& program) noexcept
+{
+    if (const auto index = FindProgram(profile.neonTubeShaderHashes, program)) return index;
+    if (program.Is({0xee704f3a, 0x78fd3d67, 0x0decb85d, 0x06e80e4b})) return 1;
+    if (program.Is({0xba5a0de1, 0x876c313a, 0x894cef70, 0x6bfadc78})) return 3;
+    return std::nullopt;
+}
+
 // The replaced shader that the running game's manifest names by this program, or null.
 [[nodiscard]] const RenoDxShaderDescriptor* FindManifestShader(
     const RuntimeProfile& profile, const DxbcIdentity& program) noexcept
@@ -257,7 +268,7 @@ void CreatedShaderIdentity::MatchManifest(const RuntimeProfile& profile, const D
     lateGameUiBackdrop = program.Is(profile.lateGameUiBackdropHash);
     nativeSceneComposite = profile.hasNativeSceneComposite && program.Is(profile.nativeSceneCompositeHash);
     copy = program.Is(profile.sceneCopyHash);
-    neonTube = FindProgram(profile.neonTubeShaderHashes, program);
+    neonTube = FindNeonProgram(profile, program);
     if (descriptor == nullptr) descriptor = FindManifestShader(profile, program);
 }
 

@@ -220,6 +220,14 @@ void CheckRecompiledIdentity()
     for (std::size_t index = 0; index < std::tuple_size_v<decltype(RuntimeProfile::neonTubeShaderHashes)>; ++index)
         FO4HDR_WARP_CHECK(
             matched([index](auto& profile) -> auto& { return profile.neonTubeShaderHashes[index]; }).neonTube == index);
+    // Community Shaders' programs for neon with vertex colors, plain and textured.
+    for (const auto& [program, shader] : {std::pair{DxbcChecksum{0xee704f3a, 0x78fd3d67, 0x0decb85d, 0x06e80e4b}, 1U},
+             std::pair{DxbcChecksum{0xba5a0de1, 0x876c313a, 0x894cef70, 0x6bfadc78}, 3U}})
+    {
+        CreatedShaderIdentity identity;
+        identity.MatchManifest(*ActiveRuntimeProfile(), {.program = program});
+        FO4HDR_WARP_CHECK(identity.neonTube == shader);
+    }
     FO4HDR_WARP_CHECK(
         matched([](auto& profile) -> auto& { return profile.lateGameUiCompositeHash; }).lateGameUiComposite);
     FO4HDR_WARP_CHECK(
