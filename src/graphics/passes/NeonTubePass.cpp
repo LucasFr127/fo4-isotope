@@ -41,6 +41,9 @@ constexpr float kFlatPixels{2.5F};
 constexpr float kWidePixels{35.0F};
 // The pixels from which on the widest tube's light on surfaces counts in full. From half of that it counts nothing.
 constexpr float kLightPixels{1.5F};
+// The Neon Brightness below which that light fades out. What lies behind a tube this dim shines through it and would
+// count as its light.
+constexpr float kDimNeon{0.1F};
 // The luminance of the game's blue neon signs, 3.6 times that of its red ones.
 constexpr float kBlueNeon{2.64F};
 
@@ -195,6 +198,7 @@ struct NeonWork
     if (lighting.neonSurfaceLightPercent > 0.0)
         use.lightShare = std::clamp(2.0F * pixels / kLightPixels - 1.0F, 0.0F, 1.0F);
     if (mesh.named) use.brightness = static_cast<float>(lighting.neonBrightnessPercent / 100.0);
+    use.lightShare *= std::min(use.brightness / kDimNeon, 1.0F);
     return use;
 }
 
@@ -252,8 +256,7 @@ void NoteLight(const NeonWork& work) noexcept
     }
     tubes.scene = work.target;
     tubes.picture = work.picture;
-    const bool anyColor = work.mesh.named && !IsSign(work.mesh);
-    tubes.shares[tubes.draw] = anyColor ? -work.use.lightShare : work.use.lightShare;
+    tubes.shares[tubes.draw] = work.mesh.named ? -work.use.lightShare : work.use.lightShare;
 }
 
 // Gives the draw its number in the images. They start again with each frame that has light to cast, because only its

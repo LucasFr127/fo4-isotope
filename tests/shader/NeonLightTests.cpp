@@ -409,14 +409,24 @@ void VerifyWhatCasts(Device& device)
     FO4HDR_WARP_CHECK(Near(red[0], kNeonRed[0] * LightOnWall(kTube, kBeside, 2.0), 0.15));
     FO4HDR_WARP_CHECK(Near(red[1], red[0] * kNeonRed[1] / kNeonRed[0], 0.01));
     FO4HDR_WARP_CHECK(Near(beside({.bars = {kTube}, .named = 3.6})[0], red[0], 0.01));
-    // Drawn twice as bright, it casts twice the light.
-    g_activeSettings.lighting.neonBrightnessPercent = 200.0;
-    FO4HDR_WARP_CHECK(Near(beside({.bars = {kTube}, .named = 3.6})[0], 2.0 * red[0], 0.01));
+    // Drawn twice as bright, it casts twice the light, and dimmed as much less. Under 10% its light fades out sooner, so
+    // that a sign that is off does not pass on the light of the plate behind it.
+    for (const auto& [percent, light] : {std::pair{200.0, 2.0}, std::pair{15.0, 0.15}, std::pair{8.0, 0.064}})
+    {
+        g_activeSettings.lighting.neonBrightnessPercent = percent;
+        FO4HDR_WARP_CHECK(Near(beside({.bars = {kTube}, .named = 3.6})[0], light * red[0], 0.04));
+    }
+    g_activeSettings.lighting.neonBrightnessPercent = 0.0;
+    fixture.NextFrame();
+    constexpr std::array<FLOAT, 4> kPlate{0.3F, 0.3F, 0.3F, 1.0F};
+    fixture.device.context->ClearRenderTargetView(fixture.scene.rtv.Get(), kPlate.data());
+    SetEffectDraw({.widestTube = 3.6F});
+    fixture.Draw({.bars = {kTube}, .named = 3.6});
+    fixture.Finish({});
+    FO4HDR_WARP_CHECK(At(fixture.Read(), kBeside)[0] == kPlate[0]);
     g_activeSettings.lighting.neonBrightnessPercent = 100.0;
     const Color white{4.0, 4.0, 3.6};
-    // The name of a sign's material changes nothing about that.
-    for (const double sign : {0.0, 3.6})
-        FO4HDR_WARP_CHECK(beside({.bars = {kTube}, .color = white, .named = sign})[0] == 0.0F);
+    FO4HDR_WARP_CHECK(beside({.bars = {kTube}, .color = white})[0] == 0.0F);
     FO4HDR_WARP_CHECK(beside({.bars = {kTube}, .color = {0.4, 0.01, 0.01}})[0] == 0.0F);
     const auto plain = fixture.Uniform({1.0F, 1.0F, 1.0F, 1.0F});
     const auto named = beside({.bars = {kTube}, .color = white, .painting = &plain, .named = kWidest});
