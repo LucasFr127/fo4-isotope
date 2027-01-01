@@ -241,6 +241,24 @@ private:
     ComPtr<ID3D11SamplerState> compute_, pixel_;
 };
 
+// Whether the world just drawn has neon that is to light something. Neon asks for images of its target's size before it
+// can be marked in them.
+[[nodiscard]] bool WantsLight() noexcept
+{
+    const auto& tubes = g_neonTubes;
+    const bool unmarked = tubes.requested != ImageExtent{} && tubes.requested != tubes.size;
+    return tubes.LitNow() || unmarked;
+}
+
+// Lights the world just drawn, in the target that its neon was drawn to.
+[[nodiscard]] bool LightWorld() noexcept
+{
+    auto* const context = g_rendererDevice.activeContext;
+    const auto* const record = FindDrawObservation(context);
+    const bool safe = record != nullptr && OwnedWorkSafe(context, *record);
+    return safe && AddNeonLight(context, {g_neonTubes.scene.Get(), g_neonTubes.picture});
+}
+
 } // namespace
 
 bool AddNeonLight(ID3D11DeviceContext* context, const NeonLightInput& input) noexcept
@@ -276,13 +294,9 @@ void LightNeonSurfaces() noexcept
 {
     // Present's thread owns the neon, so nothing is read before this check.
     if (GetCurrentThreadId() != g_observedPresentThread.load(std::memory_order_acquire)) return;
-    const auto& tubes = g_neonTubes;
-    if (!tubes.LitNow()) return;
-    auto* const context = g_rendererDevice.activeContext;
-    const auto* const record = FindDrawObservation(context);
-    if (record == nullptr || !OwnedWorkSafe(context, *record)) return;
-    if (AddNeonLight(context, {tubes.scene.Get(), tubes.picture}))
-        g_neonLight.keptPercent = g_activeSettings.lighting.neonSurfaceLightPercent;
+    // Without a look at the draws nothing tells whether any was neon.
+    const bool right = g_neonTubesActive.load(std::memory_order_acquire) && (!WantsLight() || LightWorld());
+    g_keptNeonLightPercent = right ? g_activeSettings.lighting.neonSurfaceLightPercent : 0.0;
 }
 
 } // namespace fo4hdr

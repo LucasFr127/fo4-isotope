@@ -530,7 +530,7 @@ void PrepareNeonLight(
     if (!AddNeonLight(context, {scene.Get(), {viewport.Width, viewport.Height}})) return;
     // The game took its average of the scene, and its picture for a menu, without this light.
     g_localToneMapping.average = {};
-    g_neonLight.keptPercent = 0.0;
+    g_keptNeonLightPercent = 0.0;
 }
 
 // What the frame's surfaces are for: first the light of neon on them, then the tone map's own controls. Whether the

@@ -73,11 +73,12 @@ struct NeonLightResources
     // The frame and resource generation it last ran in: once a frame.
     std::uint64_t ranFrame{};
     std::uint64_t ranGeneration{};
-    // The setting it ran with if that was before the game keeps its picture for a menu, else 0.
-    double keptPercent{};
 };
 
 extern NeonLightResources g_neonLight;
+// The setting for which the game's own picture of its last world is right. It outlives the resources, as the picture
+// that the game keeps for a menu does.
+extern double g_keptNeonLightPercent;
 
 [[nodiscard]] inline bool NeonLightActive(const HdrSettings& settings) noexcept
 {

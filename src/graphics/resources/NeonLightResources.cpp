@@ -14,6 +14,7 @@
 namespace fo4hdr {
 
 NeonLightResources g_neonLight;
+double g_keptNeonLightPercent{};
 
 namespace {
 using Microsoft::WRL::ComPtr;

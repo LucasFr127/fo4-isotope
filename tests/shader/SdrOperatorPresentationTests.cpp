@@ -865,12 +865,13 @@ void CheckSceneBehindMenus()
     FO4HDR_WARP_CHECK(drawn(0.0, {.lightContrastPercent = -25.0}));
     FO4HDR_WARP_CHECK(drawn(0.0, {.highlightStrengthPercent = 50.0}));
     FO4HDR_WARP_CHECK(drawn(0.0, {.neonSurfaceLightPercent = 50.0}));
-    // The game's own picture may have the light of neon in it, but only as strong as it was then.
-    g_neonLight.keptPercent = 50.0;
+    // The game's own picture may have the light of neon in it, but only as strong as it was then, also once it is off.
+    g_keptNeonLightPercent = 50.0;
     FO4HDR_WARP_CHECK(!drawn(0.0, {.neonSurfaceLightPercent = 50.0}));
     FO4HDR_WARP_CHECK(drawn(0.0, {.neonSurfaceLightPercent = 60.0}));
+    FO4HDR_WARP_CHECK(drawn(0.0, {}));
     FO4HDR_WARP_CHECK(drawn(0.0, {.lampBrightnessPercent = 200.0, .neonSurfaceLightPercent = 50.0}));
-    g_neonLight.keptPercent = 0.0;
+    g_keptNeonLightPercent = 0.0;
     FO4HDR_WARP_CHECK(!drawn(0.0, {.lightEffectsPercent = 250.0, .neonRoundnessPercent = 100.0,
         .rimLightPercent = 50.0, .fillLightPercent = 75.0, .characterLightFades = true}));
 }

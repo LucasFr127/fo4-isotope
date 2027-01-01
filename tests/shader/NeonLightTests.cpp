@@ -61,6 +61,7 @@ struct NeonLightFixture : NeonFixture
     NeonLightResources savedLight{g_neonLight};
     SceneLightResources savedSurfaces{g_sceneLight};
     std::array<std::uint32_t, 2> savedSize{g_presentation.width, g_presentation.height};
+    double savedKept{std::exchange(g_keptNeonLightPercent, 0.0)};
     ComPtr<ID3D11PixelShader> toneMap;
     ComPtr<ID3D11Buffer> toneMapConstants, computeConstants;
     Texture picture;
@@ -86,6 +87,7 @@ struct NeonLightFixture : NeonFixture
         g_sceneLight = savedSurfaces;
         g_presentation.width = savedSize[0];
         g_presentation.height = savedSize[1];
+        g_keptNeonLightPercent = savedKept;
     }
     NeonLightFixture(const NeonLightFixture&) = delete;
     NeonLightFixture& operator=(const NeonLightFixture&) = delete;
@@ -532,7 +534,7 @@ void VerifyLightWithWorld(Device& device)
         fixture.DrawWorld(draw, wall);
         fixture.EndWorld(draw);
         FO4HDR_WARP_CHECK(At(wanted, kBeside)[1] > 0.1F && fixture.Read() == wanted);
-        FO4HDR_WARP_CHECK(g_neonLight.keptPercent == 100.0);
+        FO4HDR_WARP_CHECK(g_keptNeonLightPercent == 100.0);
         g_localToneMapping.average.view = fixture.noise.srv;
         fixture.Finish(wall);
         FO4HDR_WARP_CHECK(fixture.Read() == wanted && g_localToneMapping.average.view != nullptr);
@@ -571,9 +573,9 @@ void VerifyLightAfterWorld(Device& device)
         prevent();
         const bool dark = OnlyTube(fixture.Read());
         // As a light that came with an earlier frame's world leaves it.
-        g_neonLight.keptPercent = 100.0;
+        g_keptNeonLightPercent = 100.0;
         fixture.Finish({});
-        return dark && g_neonLight.keptPercent == 0.0 && fixture.Read() == wanted;
+        return dark && g_keptNeonLightPercent == 0.0 && fixture.Read() == wanted;
     };
     FO4HDR_WARP_CHECK(waits([&] {
         ID3D11Buffer* none{};
@@ -584,6 +586,17 @@ void VerifyLightAfterWorld(Device& device)
         const auto thread = g_observedPresentThread.exchange(0U);
         LightNeonSurfaces();
         g_observedPresentThread = thread;
+    }));
+    // Nothing was drawn for this predicate, so the card would leave the light out.
+    const D3D11_QUERY_DESC anything{D3D11_QUERY_OCCLUSION_PREDICATE, 0};
+    ComPtr<ID3D11Predicate> predicate;
+    CheckHresult(fixture.device.device->CreatePredicate(&anything, &predicate), "Create neon light predicate");
+    fixture.device.context->Begin(predicate.Get());
+    fixture.device.context->End(predicate.Get());
+    FO4HDR_WARP_CHECK(waits([&] {
+        fixture.device.context->SetPredication(predicate.Get(), FALSE);
+        LightNeonSurfaces();
+        fixture.device.context->SetPredication(nullptr, FALSE);
     }));
     // Without neon in the frame there is nothing to do.
     fixture.NextFrame();
@@ -627,6 +640,59 @@ void VerifyLightOnStripes(Device& device)
     FO4HDR_WARP_CHECK(std::ranges::equal(lit(0.6F), wanted, [](const Vector& pixel, const Vector& other) {
         return std::abs(pixel[1] - other[1]) <= 0.005F * other[1] + 1.0e-4F;
     }));
+}
+
+// The picture that the game keeps for a menu is right for the setting its world was drawn with, which each world
+// settles anew. Where its neon still waits for the light, it is as at 0%.
+void VerifyKeptStrength(Device& device)
+{
+    const NeonDraw draw{.bars = {kTube}};
+    NeonLightFixture fixture(device);
+    const auto kept = [&](const auto& drawWorld) {
+        g_keptNeonLightPercent = 7.0;
+        drawWorld();
+        LightNeonSurfaces();
+        return g_keptNeonLightPercent;
+    };
+    // In the first frame with neon its images do not exist yet, which matters only to the light.
+    g_activeSettings.lighting = {.neonRoundnessPercent = 100.0};
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(kept([&] { fixture.DrawWorld(draw, {}); }) == 0.0);
+    ResetNeonTubeResources();
+    g_activeSettings.lighting = {.neonSurfaceLightPercent = 60.0};
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(kept([&] { fixture.DrawWorld(draw, {}); }) == 0.0);
+    FO4HDR_WARP_CHECK(kept([&] { fixture.DrawWorld(draw, {}); }) == 60.0);
+    const auto withoutNeon = [&] {
+        fixture.NextFrame();
+        fixture.Compose({});
+    };
+    FO4HDR_WARP_CHECK(kept(withoutNeon) == 60.0);
+    // Neon drawn while FO4Isotope does not shape the picture goes unseen.
+    FO4HDR_WARP_CHECK(kept([&] {
+        fixture.NextFrame();
+        g_neonTubesActive = false;
+        fixture.Draw(draw);
+        fixture.Compose({});
+    }) == 0.0);
+    // Far away neon lights nothing at any setting.
+    FO4HDR_WARP_CHECK(kept([&] {
+        fixture.NextFrame();
+        SetEffectDraw({.viewWidth = static_cast<float>(kWidest * kPicture[0] / 0.5)});
+        fixture.Draw(draw);
+        fixture.Compose({});
+    }) == 60.0);
+    // So at 0%, in one step and with the neon still marked for its shape, the game draws the scene behind a menu until
+    // the next world has no light.
+    const auto drawnBehindMenus = [] {
+        PublishGameLightGains(g_activeSettings);
+        return ReadGameLightGains().behindMenus;
+    };
+    FO4HDR_WARP_CHECK(!drawnBehindMenus());
+    g_activeSettings.lighting = {.neonRoundnessPercent = 100.0};
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(drawnBehindMenus());
+    FO4HDR_WARP_CHECK(kept([&] { fixture.DrawWorld(draw, {}); }) == 0.0 && !drawnBehindMenus());
 }
 
 // The scene twice as large, as an upscaler leaves it for the tone map.
@@ -685,6 +751,7 @@ void VerifyNeonLight(Device& device)
     VerifyLightWithoutTarget(native);
     VerifyLightWithWorld(native);
     VerifyLightAfterWorld(native);
+    VerifyKeptStrength(native);
     VerifyLightOnStripes(native);
     VerifyLightAfterUpscaling(native);
     std::cout << "Neon light: against a tube's exact light on a wall, what gets and casts it, and the game's state checked\n";

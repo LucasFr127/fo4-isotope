@@ -36,11 +36,11 @@ std::atomic<std::array<float, 2>> g_characterLightStrengths{};
     return unlit ? kCharacterLightOffStatus : StatusMessage{};
 }
 
-// The picture that the game keeps for a menu may have the light of neon in it already.
+// The picture that the game keeps for a menu has the light of neon as strong as it was then.
 [[nodiscard]] bool NeedsSceneBehindMenus(const HdrSettings& active) noexcept
 {
-    const bool kept = g_neonLight.keptPercent == active.lighting.neonSurfaceLightPercent;
-    return (SurfaceControls(active) & ~(kept ? kSurfaceNeonLight : 0U)) != 0U;
+    const bool kept = g_keptNeonLightPercent == active.lighting.neonSurfaceLightPercent;
+    return !kept || (SurfaceControls(active) & ~kSurfaceNeonLight) != 0U;
 }
 
 }  // namespace
