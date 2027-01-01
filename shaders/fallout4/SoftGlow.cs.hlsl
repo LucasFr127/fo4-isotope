@@ -3,6 +3,9 @@
 // Soft Glow: part of the game's finished bloom, spread over ever wider levels, whose sizes follow the
 // picture's height rather than its pixels. The levels are made with the filters of HalvedImage.hlsli's source, its 13
 // bilinear reads down and a 3 by 3 tent up.
+//
+// The bloom always covers the whole picture, also where dynamic resolution fills only a part of the scene's textures. The
+// tone maps' scale for it in cb2[4] says nothing about that: it makes up for texture coordinates that end at that part.
 
 #include "HalvedImage.hlsli"
 
@@ -19,14 +22,6 @@ cbuffer Fo4HdrSoftGlowConstants : register(b0)
     float Fo4HdrSoftGlowCoarserWeight;
     // Soft Glow as a fraction.
     float Fo4HdrSoftGlowAmount;
-    // 1 where the tone map keeps the bloom's scale in cb2[4].xy, 0 where it is in zw.
-    uint Fo4HdrSoftGlowScaleFirst;
-}
-
-// The tone map's own constants, bound at b2 as it reads them.
-cbuffer Fallout4ImageSpaceConstants : register(b2)
-{
-    float4 cb2[5];
 }
 
 uint2 ResultSize()
@@ -36,26 +31,9 @@ uint2 ResultSize()
     return size;
 }
 
-// The part of the bloom texture the picture covers.
-float2 BloomScale()
-{
-    return Fo4HdrSoftGlowScaleFirst != 0u ? cb2[4].xy : cb2[4].zw;
-}
-
 float3 Read(Texture2D<float4> image, float2 uv)
 {
     return image.SampleLevel(Fo4HdrLinearClamp, uv, 0.0f).rgb;
-}
-
-// A texel of a level from the finer image. `scale` is the part of that image the picture covers, and no
-// read leaves it.
-float3 Down(uint2 texel, float2 scale)
-{
-    float2 finer;
-    Fo4HdrSource.GetDimensions(finer.x, finer.y);
-    const float2 size = ResultSize();
-    const float2 center = (float2(texel) + 0.5f) / size * scale;
-    return Fo4HdrHalved(Fo4HdrSource, Fo4HdrLinearClamp, center, scale / size, scale - 0.5f / finer).rgb;
 }
 
 // A coarser level read through a tent as wide as three of its texels.
@@ -74,17 +52,16 @@ float3 Up(Texture2D<float4> coarser, float2 uv)
     return sum;
 }
 
-// The first level, from the bloom.
-[numthreads(8, 8, 1)]
-void mainFirst(uint3 id : SV_DispatchThreadID)
-{
-    Fo4HdrResult[id.xy] = float4(Down(id.xy, BloomScale()), 1.0f);
-}
-
+// A level from the finer one, the first from the bloom.
 [numthreads(8, 8, 1)]
 void mainDown(uint3 id : SV_DispatchThreadID)
 {
-    Fo4HdrResult[id.xy] = float4(Down(id.xy, 1.0f), 1.0f);
+    float2 finer;
+    Fo4HdrSource.GetDimensions(finer.x, finer.y);
+    const float2 size = ResultSize();
+    const float2 center = (float2(id.xy) + 0.5f) / size;
+    Fo4HdrResult[id.xy] =
+        float4(Fo4HdrHalved(Fo4HdrSource, Fo4HdrLinearClamp, center, 1.0f / size, 1.0f - 0.5f / finer).rgb, 1.0f);
 }
 
 // A level with the wider ones under it, each by its weight.
@@ -101,7 +78,7 @@ void mainUp(uint3 id : SV_DispatchThreadID)
 [numthreads(8, 8, 1)]
 void mainCombine(uint3 id : SV_DispatchThreadID)
 {
-    const float2 uv = (float2(id.xy) + 0.5f) / (float2(ResultSize()) * BloomScale());
+    const float2 uv = (float2(id.xy) + 0.5f) / float2(ResultSize());
     const float3 bloom = Fo4HdrSource.Load(int3(id.xy, 0)).rgb;
     Fo4HdrResult[id.xy] = float4((1.0f - Fo4HdrSoftGlowWeight * Fo4HdrSoftGlowAmount) * bloom +
         Fo4HdrSoftGlowAmount * Up(Fo4HdrCoarser, uv), 1.0f);

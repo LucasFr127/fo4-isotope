@@ -52,8 +52,7 @@ constexpr DXGI_FORMAT kFormat{DXGI_FORMAT_R16G16B16A16_FLOAT};
         std::span<const std::byte> bytecode;
         ComPtr<ID3D11ComputeShader> SoftGlowResources::*destination;
     };
-    const std::array programs{Program{generated::kSoftGlowFirstCs, &SoftGlowResources::first},
-        Program{generated::kSoftGlowDownCs, &SoftGlowResources::down},
+    const std::array programs{Program{generated::kSoftGlowDownCs, &SoftGlowResources::down},
         Program{generated::kSoftGlowUpCs, &SoftGlowResources::up},
         Program{generated::kSoftGlowCombineCs, &SoftGlowResources::combine}};
     return std::ranges::all_of(programs, [&](const Program& program) {

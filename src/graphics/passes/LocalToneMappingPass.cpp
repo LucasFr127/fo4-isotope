@@ -551,19 +551,15 @@ void PrepareNeonLight(
         OwnedWorkSafe(context, record);
 }
 
-// The game's bloom and constants for a tone map, as Soft Glow reads them.
+// The game's bloom for a tone map, as Soft Glow reads it.
 [[nodiscard]] bool ReadBloom(
     ID3D11DeviceContext* context, const ToneMapProgram& program, SoftGlowInput& input) noexcept
 {
-    input.scaleFirst = program.sceneSlot == 0U;
     context->PSGetShaderResources(program.BloomSlot(), 1, &input.bloom);
-    ConstantBufferRangeSlot(g_rendererDevice.activeContext1.Get(), ConstantBufferStage::pixel, 2)
-        .Get(&input.constants, &input.first, &input.count);
     D3D11_TEXTURE2D_DESC description{};
-    // Five registers, down to the bloom's scale.
-    const std::array valid{ViewTexture(input.bloom.Get(), description), input.constants != nullptr, input.count >= 5U};
+    const bool valid = ViewTexture(input.bloom.Get(), description);
     input.size.bloom = {description.Width, description.Height};
-    return AllOf(valid);
+    return valid;
 }
 
 // The bloom that takes the game's place in this draw; null keeps the game's.

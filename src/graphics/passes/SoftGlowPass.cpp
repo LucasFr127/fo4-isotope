@@ -6,8 +6,6 @@
 #include "../LiveSettings.hpp"
 #include "../RendererLifetime.hpp"
 #include "../d3d11/BorrowedComputeState.hpp"
-#include "../d3d11/ConstantBufferRanges.hpp"
-#include "../d3d11/ScopedD3D11ComputeConstantBuffer.hpp"
 #include "../hooks/ContextHooks.hpp"
 
 #include <wrl/client.h>
@@ -85,7 +83,7 @@ void Run(ID3D11DeviceContext* context, const Pass& pass) noexcept
 
 // Each level adds its own weight to the wider ones below it, and the last pair the widest one's too.
 [[nodiscard]] bool PublishConstants(
-    ID3D11DeviceContext* context, const Weights& weights, std::size_t widest, bool scaleFirst) noexcept
+    ID3D11DeviceContext* context, const Weights& weights, std::size_t widest) noexcept
 {
     const auto& glow = g_softGlow;
     for (std::size_t level = 0; level < widest; ++level)
@@ -97,8 +95,7 @@ void Run(ID3D11DeviceContext* context, const Pass& pass) noexcept
     }
     return Publish(context, glow.constants.Get(),
         {.weight = static_cast<float>(std::reduce(weights.begin(), weights.end())),
-            .amount = static_cast<float>(g_activeSettings.softGlowPercent / 100.0),
-            .scaleFirst = scaleFirst ? 1U : 0U});
+            .amount = static_cast<float>(g_activeSettings.softGlowPercent / 100.0)});
 }
 
 // Down to the widest level, back up through each, then into the bloom's own layout.
@@ -107,10 +104,9 @@ void DispatchLevels(ID3D11DeviceContext* context, ID3D11ShaderResourceView* bloo
     const auto& glow = g_softGlow;
     const auto& levels = glow.levels;
     auto* constants = glow.constants.Get();
-    Run(context, {glow.first.Get(), constants, {bloom}, levels[0].uav.Get(), glow.extents[0]});
-    for (std::size_t level = 1; level <= widest; ++level)
-        Run(context, {glow.down.Get(), constants, {levels[level - 1].srv.Get()}, levels[level].uav.Get(),
-            glow.extents[level]});
+    for (std::size_t level = 0; level <= widest; ++level)
+        Run(context, {glow.down.Get(), constants, {level == 0U ? bloom : levels[level - 1].srv.Get()},
+            levels[level].uav.Get(), glow.extents[level]});
     auto* wider = levels[widest].srv.Get();
     for (std::size_t level = widest; level-- > 0;)
     {
@@ -143,14 +139,8 @@ ID3D11ShaderResourceView* RunSoftGlow(ID3D11DeviceContext* context, const SoftGl
     const auto widest = WidestLevel(weights);
     // Owned calls bypass observation, and the context stays owned until the borrowed state is back.
     const ScopedPresentationContext presentation(context, PresentationScope::midFrame);
-    if (!presentation.Ready() || !PublishConstants(context, weights, widest, input.scaleFirst)) return nullptr;
-    auto* context1 = g_rendererDevice.activeContext1.Get();
-    // The general guard restores b0 only, so the game's b2 range has its own.
-    ScopedD3D11ComputeConstantBuffer gameConstants;
-    gameConstants.Capture(context, context1, 2);
-    const BorrowedComputeState borrowed(context, context1);
-    ConstantBufferRangeSlot(context1, ConstantBufferStage::compute, 2)
-        .Set(input.constants.GetAddressOf(), &input.first, &input.count);
+    if (!presentation.Ready() || !PublishConstants(context, weights, widest)) return nullptr;
+    const BorrowedComputeState borrowed(context, g_rendererDevice.activeContext1.Get());
     ComPtr<ID3D11SamplerState> gameSampler;
     context->CSGetSamplers(0, 1, &gameSampler);
     context->CSSetSamplers(0, 1, g_softGlow.sampler.GetAddressOf());

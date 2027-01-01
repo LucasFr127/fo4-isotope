@@ -15,6 +15,7 @@
 #include <iostream>
 #include <limits>
 #include <numeric>
+#include <utility>
 #include <vector>
 
 namespace fo4hdr::tests::gpu {
@@ -56,18 +57,11 @@ template <class Value>
     return plane;
 }
 
-// Half the size through 13 reads (Jimenez 2014), from the part of the finer image a picture covers.
-[[nodiscard]] Plane Lower(const Plane& finer, Extent size, std::array<double, 2> scale)
+// Half the size through 13 reads (Jimenez 2014).
+[[nodiscard]] Plane Lower(const Plane& finer, Extent size)
 {
     return MakePlane(size, [&](std::array<double, 2> uv) {
-        const auto read = [&](double x, double y) {
-            std::array<double, 2> at{};
-            const std::array offset{x, y};
-            for (std::size_t axis = 0; axis < at.size(); ++axis)
-                at[axis] = std::min((uv[axis] + offset[axis] / size[axis]) * scale[axis],
-                    scale[axis] - 0.5 / finer.size[axis]);
-            return finer.Read(at);
-        };
+        const auto read = [&](double x, double y) { return finer.Read({uv[0] + x / size[0], uv[1] + y / size[1]}); };
         double sum = 0.125 * read(0.0, 0.0);
         for (const double x : {-1.0, 1.0})
             for (const double y : {-1.0, 1.0}) sum += 0.125 * read(0.5 * x, 0.5 * y) + 0.03125 * read(x, y);
@@ -86,12 +80,11 @@ template <class Value>
     return sum;
 }
 
-// A picture, the bloom the game made for it and the part of that texture it covers.
+// A picture and the bloom the game made for it.
 struct GlowPicture
 {
     Extent picture;
     Extent bloom;
-    std::array<double, 2> scale{1.0, 1.0};
 };
 
 // Soft Glow and Soft Glow Size as fractions.
@@ -120,8 +113,8 @@ struct GlowCase
 {
     const auto halved = [](Extent size) { return Extent{(size[0] + 1U) / 2U, (size[1] + 1U) / 2U}; };
     const auto columns = static_cast<UINT>(std::lround(180.0 * frame.picture[0] / frame.picture[1]));
-    std::vector<Plane> levels{Lower(bloom, {columns, 180U}, frame.scale)};
-    while (levels.size() < 6U) levels.push_back(Lower(levels.back(), halved(levels.back().size), {1.0, 1.0}));
+    std::vector<Plane> levels{Lower(bloom, {columns, 180U})};
+    while (levels.size() < 6U) levels.push_back(Lower(levels.back(), halved(levels.back().size)));
     auto glow = levels.back();
     double spread = LevelWeight(levels.size() - 1, at.size);
     for (auto& value : glow.values) value *= spread;
@@ -134,8 +127,7 @@ struct GlowCase
         });
     }
     return MakePlane(frame.bloom, [&](std::array<double, 2> uv) {
-        return (1.0 - spread * at.amount) * bloom.Read(uv) +
-            at.amount * Tent(glow, {uv[0] / frame.scale[0], uv[1] / frame.scale[1]});
+        return (1.0 - spread * at.amount) * bloom.Read(uv) + at.amount * Tent(glow, uv);
     });
 }
 
@@ -199,8 +191,7 @@ struct GlowFixture : SharedPresentationContextFixture
         FO4HDR_WARP_CHECK(probe.calls == 1);
     }
 
-    // Draws tone map A, whose bloom is at t0 with its scale in cb2[4].zw, or New A, at t1 and in xy, and
-    // returns what the draw read there.
+    // Draws tone map A, whose bloom is at t0, or New A, at t1, and returns what the draw read there.
     [[nodiscard]] ComPtr<ID3D11ShaderResourceView> Draw(RenoDxShaderPass pass)
     {
         const bool newLayout = pass == RenoDxShaderPass::toneMapNewA;
@@ -208,9 +199,11 @@ struct GlowFixture : SharedPresentationContextFixture
         ++g_frame;
         g_heartbeat.BeginFrame(g_evidence.resourceGeneration.load(), g_frame);
         ImageSpaceConstants game{};
-        const std::array scale{static_cast<float>(frame.scale[0]), static_cast<float>(frame.scale[1])};
-        // The other pair would misplace the bloom.
-        game.values[4] = newLayout ? Float4{scale[0], scale[1], 0.3F, 0.3F} : Float4{0.3F, 0.3F, scale[0], scale[1]};
+        // The game's texture coordinates end at the drawn share. Its bloom always covers the whole picture, so a tone
+        // map gets the inverse for it, in the first two or, in A, in the last two values.
+        const auto share = static_cast<float>(drawn);
+        game.values[4] = newLayout ? Float4{1.0F / share, 1.0F / share, 1.0F, 1.0F} :
+            Float4{share, share, 1.0F / share, 1.0F / share};
         const auto constants = CreateConstantBuffer(*device.device.Get(), game);
         auto* shader = hudShader.Get();
         CreatedShaderIdentity{.descriptor = FindShaderDescriptor(pass)}.Register(S_OK, &shader);
@@ -265,23 +258,24 @@ private:
 {
     const double aspect = static_cast<double>(frame.picture[0]) / frame.picture[1];
     return MakePlane(frame.bloom, [&](std::array<double, 2> uv) {
-        const double x = (uv[0] / frame.scale[0] - place[0]) * aspect;
-        const double y = uv[1] / frame.scale[1] - place[1];
+        const double x = (uv[0] - place[0]) * aspect;
+        const double y = uv[1] - place[1];
         return std::hypot(x, y) < radius ? 4.0 : 0.0;
     });
 }
 
-// The frame's first tone map reads the bloom of the model, in both of the game's layouts, in a picture
-// that covers part of its bloom texture too, and every later one the game's own.
+// The frame's first tone map reads the bloom of the model, in both of the game's layouts, also where an upscaler has
+// the picture drawn at two thirds of its size, and every later one the game's own.
 void VerifyHookedSoftGlow(Device& device)
 {
-    constexpr GlowPicture kWhole{{320U, 180U}, {80U, 45U}};
-    constexpr GlowPicture kReduced{{640U, 300U}, {160U, 90U}, {0.75, 0.8}};
-    for (const auto& frame : {kWhole, kReduced})
+    constexpr GlowPicture kSmall{{320U, 180U}, {80U, 45U}};
+    constexpr GlowPicture kWide{{640U, 300U}, {160U, 90U}};
+    for (const auto& [frame, drawn] : {std::pair{kSmall, 1.0}, std::pair{kWide, 1.0}, std::pair{kWide, 2.0 / 3.0}})
         for (const auto pass : {RenoDxShaderPass::toneMapA, RenoDxShaderPass::toneMapNewA})
         {
             const auto light = Lamp(frame, {0.4, 0.55});
             GlowFixture fixture(device, frame, light);
+            fixture.drawn = drawn;
             g_activeSettings.softGlowPercent = 80.0;
             // The first draw asks Present for images of the bloom's size.
             FO4HDR_WARP_CHECK(fixture.Draw(pass).Get() == fixture.bloom.srv.Get());

@@ -25,8 +25,7 @@ struct SoftGlowConstants
     float weight{};
     float coarserWeight{1.0F};
     float amount{};
-    // 1 where the tone map keeps the bloom's scale in cb2[4].xy, 0 where it is in zw.
-    std::uint32_t scaleFirst{};
+    float unused{};
 };
 static_assert(sizeof(SoftGlowConstants) == 16);
 
@@ -56,7 +55,6 @@ struct SoftGlowResources
     std::array<Microsoft::WRL::ComPtr<ID3D11Buffer>, kSoftGlowLevels - 1> levelConstants;
     Microsoft::WRL::ComPtr<ID3D11Buffer> constants;
     Microsoft::WRL::ComPtr<ID3D11SamplerState> sampler;
-    Microsoft::WRL::ComPtr<ID3D11ComputeShader> first;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> down;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> up;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> combine;

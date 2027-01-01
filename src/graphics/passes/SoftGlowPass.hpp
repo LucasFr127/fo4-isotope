@@ -13,11 +13,6 @@ struct SoftGlowInput
 {
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> bloom;
     SoftGlowSize size{};
-    // The range of the tone map's ImageSpace constants, whose fifth register holds the bloom's scale.
-    Microsoft::WRL::ComPtr<ID3D11Buffer> constants;
-    UINT first{};
-    UINT count{};
-    bool scaleFirst{};
 };
 
 // Spreads part of the frame's bloom over wider levels and returns the texture that the tone map reads in
