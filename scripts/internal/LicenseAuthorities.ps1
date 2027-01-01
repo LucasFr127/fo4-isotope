@@ -495,6 +495,7 @@ $Fo4HdrSourceSpdxPins = @{
         'src/tonemap/film/FilmStocks.hpp'
         'src/tonemap/film/Halation.cpp'
         'src/ui/BasecurveGraph.cpp'
+        'src/ui/ColorWheelDrawing.cpp'
         'src/ui/DeclaredSettings.cpp'
         'src/ui/DeclaredSettings.hpp'
         'src/ui/PageDrawing.cpp'

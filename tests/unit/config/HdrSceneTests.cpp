@@ -228,15 +228,15 @@ void CheckActiveScene()
 void CheckNightFade()
 {
     const auto scenes = Scenes("[Night]\nShadows=-80\nLightTemperature=3250\nSplitToneShadowHue=230\n"
-        "SplitToneShadowStrength=40\n");
+        "SplitToneShadowStrength=40\nSplitToneShadowBrightnessEV=-0.5\n");
     HdrSettings day{};
-    day.splitTone.tints[0] = {.hueDegrees = 30.0, .strengthPercent = 40.0};
+    day.splitTone.tints[0] = {.hueDegrees = 30.0, .strengthPercent = 40.0, .brightnessEv = 0.25};
     const auto at = [&](double night) { return SettingsInScene(day, scenes, {.night = night}, false); };
     FO4HDR_CHECK(at(0.0) == day);
     FO4HDR_CHECK(at(1.0).shadows == -80.0 && at(1.0).lightTemperatureKelvin == 3250.0);
-    FO4HDR_CHECK(at(1.0).splitTone.tints[0].hueDegrees == 230.0);
+    FO4HDR_CHECK(at(1.0).splitTone.tints[0].hueDegrees == 230.0 && at(1.0).splitTone.tints[0].brightnessEv == -0.5);
     const auto dusk = at(0.5);
-    FO4HDR_CHECK(dusk.shadows == -40.0);
+    FO4HDR_CHECK(dusk.shadows == -40.0 && dusk.splitTone.tints[0].brightnessEv == -0.125);
     FO4HDR_CHECK(test::Approx(dusk.lightTemperatureKelvin, 6500.0 / 1.5, 1.0e-6));
     // Halfway, two equal tints 160 degrees apart leave a weak one between them, away from green.
     FO4HDR_CHECK(test::Approx(dusk.splitTone.tints[0].hueDegrees, 310.0, 1.0e-6));
@@ -244,18 +244,18 @@ void CheckNightFade()
     FO4HDR_CHECK(test::Approx(dusk.splitTone.tints[0].strengthPercent, halfway, 1.0e-6));
 }
 
-// Tints that Amount hides by day do not color the dusk.
+// Tints that Amount hides by day neither color the dusk nor change its brightness.
 void CheckHiddenTintsStayHidden()
 {
-    const auto scenes = Scenes("[Night]\nSplitToneAmount=100\nSplitToneShadowHue=230\n");
+    const auto scenes = Scenes("[Night]\nSplitToneAmount=100\nSplitToneShadowHue=230\nSplitToneShadowBrightnessEV=0\n");
     HdrSettings day{};
     day.splitTone.amountPercent = 0.0;
-    day.splitTone.tints[0] = {.hueDegrees = 30.0, .strengthPercent = 40.0};
+    day.splitTone.tints[0] = {.hueDegrees = 30.0, .strengthPercent = 40.0, .brightnessEv = 1.0};
     for (const double night : {1.0 / 256.0, 0.5, 1.0})
     {
         const auto tone = SettingsInScene(day, scenes, {.night = night}, false).splitTone;
         FO4HDR_CHECK(test::Approx(tone.amountPercent, 100.0 * night, 1.0e-9));
-        FO4HDR_CHECK(test::Approx(tone.tints[0].hueDegrees, 230.0, 1.0e-6));
+        FO4HDR_CHECK(test::Approx(tone.tints[0].hueDegrees, 230.0, 1.0e-6) && tone.tints[0].brightnessEv == 0.0);
     }
 }
 
@@ -267,7 +267,8 @@ void CheckHiddenTintsStayHidden()
     for (const auto& tint : settings.splitTone.tints)
     {
         const double turn = tint.hueDegrees * std::acos(-1.0) / 180.0;
-        colors.insert(colors.end(), {tint.strengthPercent * std::cos(turn), tint.strengthPercent * std::sin(turn)});
+        colors.insert(colors.end(), {tint.strengthPercent * std::cos(turn), tint.strengthPercent * std::sin(turn),
+            tint.brightnessEv});
     }
     return colors;
 }
@@ -314,7 +315,7 @@ void CheckEveryFade()
 // Every setting a scene can hold has a value of its own: writing one changes no other.
 void CheckSceneSettingsAreApart()
 {
-    FO4HDR_CHECK(SceneSettingCount() == 121);
+    FO4HDR_CHECK(SceneSettingCount() == 124);
     for (std::size_t setting = 0; setting < SceneSettingCount(); ++setting)
     {
         HdrSettings changed{};

@@ -6,6 +6,7 @@
 
 #include "FO4Isotope/config/HdrSettings.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -30,8 +31,8 @@ constexpr std::array<double, 3> kLuma{0.212500006, 0.715399981, 0.0720999986};
 }
 
 // Split Tone gains are HSV colors at value 1 and saturation 0.75 at 100%, scaled to
-// luminance 1, and Smoothness 75% widens the crossover from 4 to 4 * 2^0.5 stops; the other
-// Colors page values reach the shaders as set.
+// luminance 1, and Smoothness 75% widens the crossover from 4 to 4 * 2^0.5 stops; the
+// Colors page's values reach the shaders as set.
 void CheckColorControlsMath()
 {
     HdrSettings colors{};
@@ -90,15 +91,17 @@ void CheckSplitToneHues()
         left.splitToneHighlightGain == right.splitToneHighlightGain;
 }
 
-// Amount scales all three strengths. Below 0 the shadow and highlight tints trade hue and
-// strength while each Range stays with its tone, and at 0 no tint is left.
+// Amount scales all three strengths and brightness values. Below 0 the shadow and highlight tints
+// trade hue, strength and brightness while each Range stays with its tone, and at 0 no tint is left.
 void CheckSplitToneAmount()
 {
-    const SplitToneSettings split{.tints = {{{210.0, 80.0, 1.0}, {120.0, 60.0, -1.0}, {40.0, 40.0, 3.0}}}};
+    const SplitToneSettings split{
+        .tints = {{{210.0, 80.0, 1.0, 0.25}, {120.0, 60.0, -1.0, -0.125}, {40.0, 40.0, 3.0, 0.5}}}};
     auto swapped = split;
     swapped.amountPercent = -50.0;
     const auto math = SplitToneMath(swapped);
     FO4HDR_CHECK(SameTints(math, SplitToneMath({.tints = {{{40.0, 20.0}, {120.0, 30.0}, {210.0, 40.0}}}})));
+    FO4HDR_CHECK((math.splitToneBrightness == std::array{0.25, -0.0625, 0.125}));
     FO4HDR_CHECK((math.splitToneFades == std::array{0.75, 1.0, 1.25, 0.25}));
     auto removed = split;
     removed.amountPercent = 0.0;
@@ -106,7 +109,69 @@ void CheckSplitToneAmount()
     {
         removed.colorize = colorize;
         FO4HDR_CHECK(SameTints(SplitToneMath(removed), HdrSettingsMath{}));
+        FO4HDR_CHECK(SplitToneMath(removed).splitToneBrightness == HdrSettingsMath{}.splitToneBrightness);
     }
+}
+
+// A gray's brightness, in stops from the pivot, as the tints leave it.
+[[nodiscard]] double TonedStops(const HdrSettingsMath& math, double stops)
+{
+    const auto& fades = math.splitToneFades;
+    const auto weight = [](double share) {
+        const double t = std::clamp(share, 0.0, 1.0);
+        return t * t * (3.0 - 2.0 * t);
+    };
+    const double shadows = weight(fades[0] - stops * fades[3]);
+    const double highlights = weight(fades[2] + stops * fades[3]);
+    const auto& [shadow, midtone, highlight] = math.splitToneBrightness;
+    return stops + (shadows * shadow + highlights * highlight) / std::max(1.0, shadows + highlights) +
+        weight(1.0 - std::abs(stops) * fades[1]) * midtone;
+}
+
+// One of the 729 mixes of brightness and Range.
+[[nodiscard]] SplitToneSettings BrightnessMix(std::size_t mix)
+{
+    constexpr std::array brightness{-1.0, 0.0, 1.0};
+    constexpr std::array ranges{-2.0, 0.0, 4.0};
+    const auto next = [&mix](const auto& values) { return values[std::exchange(mix, mix / 3) % 3]; };
+    SplitToneSettings split{};
+    for (auto& tint : split.tints) tint.brightnessEv = next(brightness);
+    for (auto& tint : split.tints) tint.rangeEv = next(ranges);
+    return split;
+}
+
+// Whatever the brightness values, Ranges and Smoothness, no tone passes a brighter one.
+void CheckTonesKeepOrder()
+{
+    for (std::size_t mix = 0; mix < 729; ++mix)
+        for (const double smoothness : {0.0, 50.0, 100.0})
+        {
+            auto split = BrightnessMix(mix);
+            split.smoothnessPercent = smoothness;
+            const auto math = SplitToneMath(split);
+            double darker = TonedStops(math, -9.0);
+            for (double stops = -9.0 + 1.0 / 128.0; stops <= 9.0; stops += 1.0 / 128.0)
+            {
+                const double tone = TonedStops(math, stops);
+                FO4HDR_CHECK(tone > darker);
+                darker = tone;
+            }
+        }
+}
+
+// A value that is safe stays as it was set, and one that is not is held to its share. Brightness needs no strength, and
+// colorizes nothing.
+void CheckTintBrightness()
+{
+    const SplitToneSettings safe{.tints = {{{.brightnessEv = 1.0}, {}, {.brightnessEv = -0.25}}}, .colorize = true};
+    FO4HDR_CHECK((SplitToneMath(safe).splitToneBrightness == std::array{1.0, 0.0, -0.25}));
+    FO4HDR_CHECK(SplitToneBrightnessShare(safe) == 1.0);
+    const SplitToneSettings steep{.tints = {{{.brightnessEv = 1.0}, {.brightnessEv = -1.0}, {.brightnessEv = 1.0}}},
+        .smoothnessPercent = 0.0};
+    // The midtones fall by 1.5 stops a stop, of which the picture keeps 0.9.
+    const double share = SplitToneBrightnessShare(steep);
+    FO4HDR_CHECK(test::Approx(share, 0.6, 1.0e-3));
+    FO4HDR_CHECK(SplitToneMath(steep).splitToneBrightness[1] == -share);
 }
 
 // The midtone tint reaches as far as Smoothness lets the other two cross, moved by its Range,
@@ -140,7 +205,7 @@ void CheckColorizeGains()
     FO4HDR_CHECK(!untinted.splitToneColorize && SameTints(untinted, HdrSettingsMath{}));
 }
 
-// Each Colors page control rejects a value past its range.
+// Each control of the Colors and Split Tone pages rejects a value past its range.
 void CheckColorControlsValidation()
 {
     using Error = HdrSettingsValidationError;
@@ -172,6 +237,11 @@ void CheckColorControlsValidation()
                  Error::splitToneOutOfRange},
              Case{[](HdrSettings& s) { s.splitTone.tints[1].rangeEv = -2.01; },
                  Error::splitToneOutOfRange},
+             Case{[](HdrSettings& s) { s.splitTone.tints[0].brightnessEv = -1.01; },
+                 Error::splitToneOutOfRange},
+             Case{[](HdrSettings& s) {
+                 s.splitTone.tints[2].brightnessEv = std::numeric_limits<double>::quiet_NaN();
+             }, Error::splitToneOutOfRange},
              Case{[](HdrSettings& s) { s.splitTone.amountPercent = -100.01; },
                  Error::splitToneOutOfRange},
              Case{[](HdrSettings& s) { s.splitTone.balance = -100.01; },
@@ -225,16 +295,18 @@ void CheckSplitToneConfiguration()
     FO4HDR_CHECK((old.value.splitTone == SplitToneSettings{.tints = {{{200.0, 25.0}, {40.0}, {45.0, 35.0}}},
         .balance = 10.0, .smoothnessPercent = 60.0, .preserveLuminance = true}));
     const auto parsed = ParseWith("[SdrImage]\nSplitToneAmount=-60\nSplitToneMidtoneHue=300\nSplitToneMidtoneStrength=45\n"
-        "SplitToneShadowRangeEV=1.5\nSplitToneMidtoneRangeEV=-3\nSplitToneHighlightRangeEV=9\nSplitToneColorize=1\n");
+        "SplitToneShadowRangeEV=1.5\nSplitToneMidtoneRangeEV=-3\nSplitToneHighlightRangeEV=9\nSplitToneColorize=1\n"
+        "SplitToneShadowBrightnessEV=0.35\nSplitToneMidtoneBrightnessEV=-0.2\nSplitToneHighlightBrightnessEV=1.5\n");
     const auto& sdr = parsed.value.sdrSettings.splitTone;
-    FO4HDR_CHECK((sdr == SplitToneSettings{.tints = {{{210.0, 0.0, 1.5}, {300.0, 45.0, -2.0}, {40.0, 0.0, 4.0}}},
-        .amountPercent = -60.0, .colorize = true}));
+    FO4HDR_CHECK((sdr == SplitToneSettings{.tints = {{{210.0, 0.0, 1.5, 0.35}, {300.0, 45.0, -2.0, -0.2},
+        {40.0, 0.0, 4.0, 1.0}}}, .amountPercent = -60.0, .colorize = true}));
     FO4HDR_CHECK(parsed.value.splitTone == SplitToneSettings{});
-    FO4HDR_CHECK(RepairCount(parsed, ConfigurationRepairKind::clamped) == 2);
+    FO4HDR_CHECK(RepairCount(parsed, ConfigurationRepairKind::clamped) == 3);
     const auto saved = IniSection(parsed.text, "SdrImage");
     for (const auto* line : {"SplitToneAmount=-60", "SplitToneShadowRangeEV=1.5", "SplitToneMidtoneHue=300",
              "SplitToneMidtoneStrength=45", "SplitToneMidtoneRangeEV=-2", "SplitToneHighlightRangeEV=4",
-             "SplitToneColorize=1"})
+             "SplitToneShadowBrightnessEV=0.35", "SplitToneMidtoneBrightnessEV=-0.2",
+             "SplitToneHighlightBrightnessEV=1", "SplitToneColorize=1"})
         FO4HDR_CHECK(HasIniLine(saved, line));
     auto neutral = VanillaSdrSettings();
     neutral.splitTone = sdr;
@@ -250,6 +322,8 @@ void TestColorControls()
     CheckColorControlsMath();
     CheckSplitToneHues();
     CheckSplitToneAmount();
+    CheckTonesKeepOrder();
+    CheckTintBrightness();
     CheckSplitToneReach();
     CheckColorizeGains();
     CheckSplitToneConfiguration();

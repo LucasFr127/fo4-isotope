@@ -18,7 +18,8 @@ enum class SceneFade : std::uint8_t
     even,
     // Evenly in mired, as Temperature's slider moves.
     mired,
-    // A tint's hue and strength fade together, as the color they make.
+    // A tint's hue and strength fade together, as the color they make, and with its brightness by how much Amount
+    // shows of either.
     tint,
     // Night leaves it alone: a switch would jump in the middle of dusk, and each step of the grain's size or
     // color would rebuild its texture.

@@ -137,6 +137,7 @@ void AddPerHue(ToneMapConstants& settings)
     settings.splitToneHighlightGain = {1.08F, 1.0F, 0.88F, 1.0F};
     settings.splitToneMidtoneGain = {1.1F, 0.98F, 0.9F, 0.0F};
     settings.splitToneFades = {0.75F, 0.3F, 0.75F, 0.25F};
+    settings.splitToneBrightness = {0.25F, -0.125F, -0.25F, 0.0F};
     settings.colorAdaptationRow0 = {1.02F, -0.01F, -0.01F, 0.5F};
     settings.colorAdaptationRow1 = {0.0F, 1.0F, 0.0F, 0.5F};
     settings.colorAdaptationRow2 = {-0.01F, -0.01F, 0.98F, 0.0F};

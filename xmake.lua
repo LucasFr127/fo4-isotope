@@ -186,7 +186,8 @@ target("fo4hdr-core")
         "src/config/PluginConfiguration.cpp",
         "src/config/SceneConfiguration.cpp",
         "src/config/SceneSettings.cpp",
-        "src/config/SettingsPersistence.cpp")
+        "src/config/SettingsPersistence.cpp",
+        "src/config/SplitTone.cpp")
     add_packages("simpleini")
     add_files(
         "src/output/RenderPipelineContract.cpp",
@@ -265,7 +266,7 @@ if has_config("fo4hdr_build_tests") then
             "src/ui/DcfSettings.cpp", "src/ui/WeatherResponsePage.cpp", "src/ui/LocalToneMappingPage.cpp",
             "src/ui/ColorProcessingPage.cpp", "src/ui/LightingPage.cpp", "src/ui/FogPage.cpp",
             "src/ui/SkyPage.cpp", "src/ui/DiagnosticsPage.cpp", "src/ui/SceneSwitch.cpp",
-            "src/ui/SettingsList.cpp")
+            "src/ui/SettingsList.cpp", "src/ui/ColorWheel.cpp")
         add_files("src/graphics/OperatorLutWorker.cpp")
         add_files("src/graphics/d3d11/ContextQuerySafety.cpp",
             "src/graphics/d3d11/ScopedD3D11ComputeConstantBuffer.cpp")

@@ -88,12 +88,15 @@ enum class SettingField : std::size_t
     splitToneShadowHue,
     splitToneShadowStrength,
     splitToneShadowRange,
+    splitToneShadowBrightness,
     splitToneMidtoneHue,
     splitToneMidtoneStrength,
     splitToneMidtoneRange,
+    splitToneMidtoneBrightness,
     splitToneHighlightHue,
     splitToneHighlightStrength,
     splitToneHighlightRange,
+    splitToneHighlightBrightness,
     splitToneBalance,
     splitToneSmoothness,
     splitTonePreserveLuminance,
@@ -748,16 +751,22 @@ constexpr SettingKey kSettingKeys[]{
         SettingProfile::shared},
     {"Image", "SplitToneShadowRangeEV", SettingField::splitToneShadowRange,
         SettingProfile::shared},
+    {"Image", "SplitToneShadowBrightnessEV", SettingField::splitToneShadowBrightness,
+        SettingProfile::shared},
     {"Image", "SplitToneMidtoneHue", SettingField::splitToneMidtoneHue, SettingProfile::shared},
     {"Image", "SplitToneMidtoneStrength", SettingField::splitToneMidtoneStrength,
         SettingProfile::shared},
     {"Image", "SplitToneMidtoneRangeEV", SettingField::splitToneMidtoneRange,
+        SettingProfile::shared},
+    {"Image", "SplitToneMidtoneBrightnessEV", SettingField::splitToneMidtoneBrightness,
         SettingProfile::shared},
     {"Image", "SplitToneHighlightHue", SettingField::splitToneHighlightHue,
         SettingProfile::shared},
     {"Image", "SplitToneHighlightStrength", SettingField::splitToneHighlightStrength,
         SettingProfile::shared},
     {"Image", "SplitToneHighlightRangeEV", SettingField::splitToneHighlightRange,
+        SettingProfile::shared},
+    {"Image", "SplitToneHighlightBrightnessEV", SettingField::splitToneHighlightBrightness,
         SettingProfile::shared},
     {"Image", "SplitToneBalance", SettingField::splitToneBalance, SettingProfile::shared},
     {"Image", "SplitToneSmoothness", SettingField::splitToneSmoothness, SettingProfile::shared},
@@ -1229,16 +1238,19 @@ constexpr SplitToneField kSplitToneFields[]{
     {SettingField::splitToneShadowHue, 0, &SplitToneTintSettings::hueDegrees},
     {SettingField::splitToneShadowStrength, 0, &SplitToneTintSettings::strengthPercent},
     {SettingField::splitToneShadowRange, 0, &SplitToneTintSettings::rangeEv},
+    {SettingField::splitToneShadowBrightness, 0, &SplitToneTintSettings::brightnessEv},
     {SettingField::splitToneMidtoneHue, 1, &SplitToneTintSettings::hueDegrees},
     {SettingField::splitToneMidtoneStrength, 1, &SplitToneTintSettings::strengthPercent},
     {SettingField::splitToneMidtoneRange, 1, &SplitToneTintSettings::rangeEv},
+    {SettingField::splitToneMidtoneBrightness, 1, &SplitToneTintSettings::brightnessEv},
     {SettingField::splitToneHighlightHue, 2, &SplitToneTintSettings::hueDegrees},
     {SettingField::splitToneHighlightStrength, 2, &SplitToneTintSettings::strengthPercent},
     {SettingField::splitToneHighlightRange, 2, &SplitToneTintSettings::rangeEv},
+    {SettingField::splitToneHighlightBrightness, 2, &SplitToneTintSettings::brightnessEv},
 };
 
-// The Colors page's sliders, Local Tone Mapping's and Color Processing's, and the [Effects]
-// section's.
+// The Colors and Split Tone pages' sliders, Local Tone Mapping's and Color Processing's, and the
+// [Effects] section's.
 [[nodiscard]] double* ColorNumericTarget(HdrSettings& configuration, SettingField key) noexcept
 {
     auto& split = configuration.splitTone;
@@ -1525,12 +1537,15 @@ constexpr ConfigurationRange kConfigurationRanges[]{
     {SettingField::splitToneShadowHue, {0.0, kMaximumHueDegrees}},
     {SettingField::splitToneShadowStrength, {kMinimumColorPercent, kMaximumColorPercent}},
     {SettingField::splitToneShadowRange, {kMinimumSplitToneRangeEv, kMaximumSplitToneRangeEv}},
+    {SettingField::splitToneShadowBrightness, {-kMaximumSplitToneBrightnessEv, kMaximumSplitToneBrightnessEv}},
     {SettingField::splitToneMidtoneHue, {0.0, kMaximumHueDegrees}},
     {SettingField::splitToneMidtoneStrength, {kMinimumColorPercent, kMaximumColorPercent}},
     {SettingField::splitToneMidtoneRange, {kMinimumSplitToneRangeEv, kMaximumSplitToneRangeEv}},
+    {SettingField::splitToneMidtoneBrightness, {-kMaximumSplitToneBrightnessEv, kMaximumSplitToneBrightnessEv}},
     {SettingField::splitToneHighlightHue, {0.0, kMaximumHueDegrees}},
     {SettingField::splitToneHighlightStrength, {kMinimumColorPercent, kMaximumColorPercent}},
     {SettingField::splitToneHighlightRange, {kMinimumSplitToneRangeEv, kMaximumSplitToneRangeEv}},
+    {SettingField::splitToneHighlightBrightness, {-kMaximumSplitToneBrightnessEv, kMaximumSplitToneBrightnessEv}},
     {SettingField::splitToneSmoothness, {kMinimumColorPercent, kMaximumColorPercent}},
     {SettingField::colorBalanceOffsetRed, {kMinimumColorBalanceOffset, kMaximumColorBalanceOffset}},
     {SettingField::colorBalanceOffsetGreen, {kMinimumColorBalanceOffset, kMaximumColorBalanceOffset}},
@@ -2250,8 +2265,9 @@ SceneFade SceneSettingFade(std::size_t setting) noexcept
 {
     static const auto fades = [] {
         using enum SettingField;
-        constexpr std::array tints{splitToneShadowHue, splitToneShadowStrength, splitToneMidtoneHue,
-            splitToneMidtoneStrength, splitToneHighlightHue, splitToneHighlightStrength};
+        constexpr std::array tints{splitToneShadowHue, splitToneShadowStrength, splitToneShadowBrightness,
+            splitToneMidtoneHue, splitToneMidtoneStrength, splitToneMidtoneBrightness, splitToneHighlightHue,
+            splitToneHighlightStrength, splitToneHighlightBrightness};
         constexpr std::array grain{filmGrainSize, filmGrainColor};
         std::array<SceneFade, kSceneKeys.size()> list{};
         HdrSettings profile{};

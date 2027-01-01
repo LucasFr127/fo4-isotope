@@ -310,6 +310,7 @@ inline constexpr double kDefaultSplitToneHighlightHueDegrees{40.0};
 // A Split Tone tint's Range, in stops.
 inline constexpr double kMinimumSplitToneRangeEv{-2.0};
 inline constexpr double kMaximumSplitToneRangeEv{4.0};
+inline constexpr double kMaximumSplitToneBrightnessEv{1.0};
 // At 100% Split Tone tints middle gray to Oklab chroma 0.061 to 0.146 across hues,
 // close to the 0.063 to 0.126 of Unity's strongest split tone, and 0.066 to 0.069 at
 // its default hues.
@@ -817,6 +818,8 @@ struct SplitToneTintSettings
     double hueDegrees{};
     double strengthPercent{};
     double rangeEv{};
+    // Brightens its tone, whether or not it also tints it.
+    double brightnessEv{};
     bool operator==(const SplitToneTintSettings&) const = default;
 };
 
@@ -828,7 +831,7 @@ struct SplitToneSettings
     std::array<SplitToneTintSettings, kSplitToneTintCount> tints{{
         {kDefaultSplitToneShadowHueDegrees}, {kDefaultSplitToneMidtoneHueDegrees},
         {kDefaultSplitToneHighlightHueDegrees}}};
-    // Scales every strength; below 0 the shadow and highlight tints also trade places.
+    // Scales every strength and brightness; below 0 the shadow and highlight tints also trade places.
     double amountPercent{100.0};
     double balance{};
     double smoothnessPercent{kDefaultSplitToneSmoothnessPercent};
@@ -1162,6 +1165,8 @@ struct HdrSettingsMath
     // width: the shadows' of [0] - s * [3], the midtones' of 1 - |s| * [1] and the highlights'
     // of [2] + s * [3].
     std::array<double, 4> splitToneFades{0.5, 0.5, 0.5, 0.25};
+    // The stops that each tint's weight adds to a color, shadows first, held so that no tone passes a brighter one.
+    std::array<double, 3> splitToneBrightness{};
     std::array<double, 3> colorBalanceSlope{1.0, 1.0, 1.0};
     std::array<double, 3> colorBalanceOffset{};
     std::array<double, 3> colorBalancePower{1.0, 1.0, 1.0};
@@ -1194,6 +1199,10 @@ struct HdrSettingsMath
     const ToneMapperParameters& parameters) noexcept;
 [[nodiscard]] HdrSettingsMath DeriveHdrSettingsMath(
     const HdrSettings& settings) noexcept;
+// What a tint alone makes of a gray, as gains of luminance 1.
+[[nodiscard]] std::array<double, 3> SplitToneGain(double hueDegrees, double strengthPercent) noexcept;
+// The share of the tints' brightness that applies, 1 unless more would turn a tone brighter than one above it.
+[[nodiscard]] double SplitToneBrightnessShare(const SplitToneSettings& split) noexcept;
 // SDR profile: vanilla-neutral defaults for the creative controls, the Vanilla
 // tone curve and kDefaultSdrToneMapperParameters. Its output and grading-method
 // fields keep HDR defaults and are unused.

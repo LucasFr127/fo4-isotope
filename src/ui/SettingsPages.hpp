@@ -423,6 +423,10 @@ void BuildLocalToneMappingPage(SettingsPageBuilder& page);
 void BuildLuminancePage(SettingsPageBuilder& page);
 void BuildColorsPage(SettingsPageBuilder& page);
 void BuildPerHuePage(SettingsPageBuilder& page);
+// Its first group is a table with a line for each number of the tints, Hue and Strength first, under a wheel for each tint.
+void BuildSplitTonePage(SettingsPageBuilder& page);
+inline constexpr auto kSplitToneGroup = "split-tone";
+void EndWheelDrag() noexcept;
 void BuildLightingPage(SettingsPageBuilder& page);
 void BuildFogPage(SettingsPageBuilder& page);
 void BuildSkyPage(SettingsPageBuilder& page);

@@ -426,7 +426,8 @@ float3 Fo4HdrApplyDensity(float3 color)
 // Split Tone tints the shadows below its pivot and the highlights above it, then the midtones
 // around it, each faded by a smoothstep in stops. Where Ranges let the shadow and highlight
 // tints overlap past one full strength they share it, as adding both could drive a channel
-// negative.
+// negative. A tint's brightness fades with it, and the CPU holds it to what lets no tone pass a
+// brighter one.
 float3 Fo4HdrApplySplitTone(float3 color)
 {
     const float luminance = dot(color, kBt709Luma);
@@ -461,6 +462,8 @@ float3 Fo4HdrApplySplitTone(float3 color)
         else
             toned /= dot(gain, kBt709Luma);
     }
+    [branch] if (any(Fo4HdrSplitToneBrightness != 0.0f))
+        toned = Fo4HdrScaleLuminance(toned, exp2(dot(float3(ends.x, midtone, ends.y), Fo4HdrSplitToneBrightness)));
     return toned;
 }
 

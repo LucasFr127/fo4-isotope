@@ -12,7 +12,7 @@
 // Slot b13 is absent from the matched Fallout 4 shader family. This buffer
 // starts with a fixed 32-byte operator prefix followed by Image/Effects controls.
 // The native renderer owns validation,
-// publication, and preservation/restoration of this complete 3632-byte buffer.
+// publication, and preservation/restoration of this complete 3648-byte buffer.
 cbuffer Fo4HdrToneMapConstants : register(b13)
 {
     // c0: operator/transport prefix.
@@ -188,6 +188,10 @@ cbuffer Fo4HdrToneMapConstants : register(b13)
     float2 Fo4HdrAutoExposurePlaces;
     float Fo4HdrBloomThresholdChange;
     float Fo4HdrBloomSaturationChange;
+
+    // c227: the stops that Split Tone's shadow, midtone and highlight tints add to a color; 0 for none.
+    float3 Fo4HdrSplitToneBrightness;
+    float Fo4HdrSplitToneBrightnessPadding;
 }
 
 #endif

@@ -29,6 +29,9 @@ struct PageView
     void (*reveal)(const SettingLink& link){};
 };
 
+// The first column of a table, in lines of text, over which a table's wheels leave the same room.
+[[nodiscard]] constexpr float TableNameWidth(const PageView& view) noexcept { return view.window ? 4.75F : 6.0F; }
+
 void DrawPageMessages(const SettingsPage& page, const PageView& view);
 void DrawPageSections(const SettingsPage& page, const PageView& view);
 // Why no setting can act.
@@ -45,5 +48,9 @@ void DrawSceneCheckboxHelp();
 // (BasecurveGraph.cpp).
 void DrawBasecurveGraph();
 void DrawBasecurvePoints(const SettingRow& row, const std::string& id);
+
+// A wheel over each column of Split Tone's table, which edits the hue and the strength under it
+// (ColorWheelDrawing.cpp).
+void DrawSplitToneWheels(const SettingGroup& group, const PageView& view);
 
 }  // namespace fo4hdr

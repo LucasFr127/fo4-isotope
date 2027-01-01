@@ -162,8 +162,11 @@ struct alignas(16) OperatorConstants
     std::array<float, 2> autoExposurePlaces{};
     float bloomThresholdChange{};
     float bloomSaturationChange{};
+    // c227: the stops that Split Tone's shadow, midtone and highlight tints add to a color, then padding.
+    std::array<float, 4> splitToneBrightness{};
 };
-static_assert(sizeof(OperatorConstants) == 3632);
+static_assert(sizeof(OperatorConstants) == 3648);
+static_assert(offsetof(OperatorConstants, splitToneBrightness) == 3632);
 static_assert(offsetof(OperatorConstants, autoExposurePlaces) == 3616);
 static_assert(offsetof(OperatorConstants, bloomThresholdChange) == 3624);
 static_assert(offsetof(OperatorConstants, bloomSaturationChange) == 3628);
@@ -275,7 +278,8 @@ inline constexpr std::uint32_t kAllImageControls = 511U;
             same(&Lanes::saturationScale, &Lanes::highlightSaturationScale, &Lanes::colorBoost) &&
                 settings.colorBalanceSlope[3] == neutral.colorBalanceSlope[3]},
         std::pair{kSplitToneControl,
-            sameRgb(&Lanes::splitToneShadowGain, &Lanes::splitToneMidtoneGain, &Lanes::splitToneHighlightGain)},
+            sameRgb(&Lanes::splitToneShadowGain, &Lanes::splitToneMidtoneGain, &Lanes::splitToneHighlightGain,
+                &Lanes::splitToneBrightness)},
         std::pair{kColorAdaptationControl,
             sameRgb(&Lanes::colorAdaptationRow0, &Lanes::colorAdaptationRow1, &Lanes::colorAdaptationRow2)},
         std::pair{kNeonColorsControl, settings.colorAdaptationRow1[3] == neutral.colorAdaptationRow1[3]}};

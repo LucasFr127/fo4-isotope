@@ -351,8 +351,11 @@ struct ToneMapConstants
     std::array<float, 2> autoExposurePlaces{};
     float bloomThresholdChange{};
     float bloomSaturationChange{};
+    // The stops that Split Tone's tints add, shadows first (c227).
+    Float4 splitToneBrightness{};
 };
-static_assert(sizeof(ToneMapConstants) == 3632);
+static_assert(sizeof(ToneMapConstants) == 3648);
+static_assert(offsetof(ToneMapConstants, splitToneBrightness) == 3632);
 static_assert(offsetof(ToneMapConstants, autoExposurePlaces) == 3616);
 static_assert(offsetof(ToneMapConstants, bloomThresholdChange) == 3624);
 static_assert(offsetof(ToneMapConstants, bloomSaturationChange) == 3628);

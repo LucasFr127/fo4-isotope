@@ -36,6 +36,7 @@ namespace {
     chain.splitToneHighlightGain = math.splitToneHighlightGain;
     chain.splitToneReach = {split.tints[0].rangeEv,
         std::max(2.0 * std::exp2(chain.splitToneSmoothness) + split.tints[1].rangeEv, 0.5), split.tints[2].rangeEv};
+    chain.splitToneBrightness = math.splitToneBrightness;
     return chain;
 }
 
@@ -91,8 +92,9 @@ void CheckReleasedLook(const ColorTarget& target, bool preserveLuminance)
 
 // Three tints at full strength with their Ranges at both ends, the midtones alone, and a
 // negative Amount, multiplied, with Preserve Luminance and colorized, match the double model
-// with no channel below zero. Grays always keep their luminance, and every color does in the
-// last two. The last pixel can leave FP16's range, where containment costs luminance.
+// with no channel below zero, and so do tints with a brightness, with a strength and without one.
+// Without a brightness grays always keep their luminance, and every color does in the
+// last two modes. The last pixel can leave FP16's range, where containment costs luminance.
 void CheckTints(const ColorTarget& target)
 {
     constexpr std::array<Float4, kWidth> inputs{{
@@ -105,7 +107,10 @@ void CheckTints(const ColorTarget& target)
             .smoothnessPercent = 0.0},
         SplitToneSettings{.tints = {{{}, {120.0, 70.0, 1.0}, {}}}},
         SplitToneSettings{.tints = {{{0.0, 80.0, 1.5}, {240.0, 60.0}, {60.0, 90.0, -1.0}}},
-            .amountPercent = -60.0, .balance = 40.0, .smoothnessPercent = 100.0}};
+            .amountPercent = -60.0, .balance = 40.0, .smoothnessPercent = 100.0},
+        SplitToneSettings{.tints = {{{210.0, 40.0, 1.0, 0.75}, {120.0, 0.0, 0.0, -0.5}, {40.0, 70.0, 0.0, 1.0}}}},
+        SplitToneSettings{.tints = {{{.brightnessEv = -1.0}, {.brightnessEv = 1.0}, {.brightnessEv = -1.0}}},
+            .smoothnessPercent = 0.0}};
     for (auto split : looks)
         for (const int mode : {0, 1, 2})
         {
@@ -119,8 +124,39 @@ void CheckTints(const ColorTarget& target)
                 CheckPixelNear({"split tone tints", i}, row.actual[i],
                     ApplyImageControlChain(source, chain), 5.0e-5);
                 const bool gray = source == NativeGradeRgb{source[0], source[0], source[0]};
-                const bool keeps = mode != 0 || gray;
+                const bool brightens = chain.splitToneBrightness != NativeGradeRgb{};
+                const bool keeps = !brightens && (mode != 0 || gray);
                 if (keeps && i != kWidth - 1) FO4HDR_WARP_CHECK(KeepsLuminance(source, row.actual[i]));
+            }
+        }
+}
+
+// Over two stops around the pivot, where the tints' brightness pulls hardest against each other, a
+// brighter gray and a brighter color stay the brighter ones.
+void CheckBrightnessRises(const ColorTarget& target)
+{
+    constexpr std::size_t kSteps{64};
+    for (const double direction : {-1.0, 1.0})
+        for (const Float4 color : {Float4{1, 1, 1, 1}, Float4{1, 0.25F, 0.0625F, 1}})
+        {
+            const SplitToneSettings split{.tints = {{{.rangeEv = -1.0, .brightnessEv = direction},
+                {.brightnessEv = -direction}, {.rangeEv = -1.0, .brightnessEv = direction}}},
+                .smoothnessPercent = 0.0};
+            double darker = 0.0;
+            for (std::size_t step = 0; step < kSteps; step += kWidth)
+            {
+                std::array<Float4, kWidth> inputs{};
+                for (std::size_t i = 0; i < kWidth; ++i)
+                {
+                    const auto level = static_cast<float>(
+                        0.045 * std::exp2(4.0 * static_cast<double>(step + i) / static_cast<double>(kSteps)));
+                    inputs[i] = {color.red * level, color.green * level, color.blue * level, 1.0F};
+                }
+                for (const auto& pixel : RenderSplitTone(target, inputs, split).actual)
+                {
+                    FO4HDR_WARP_CHECK(pixel[0] > darker);
+                    darker = pixel[0];
+                }
             }
         }
 }
@@ -155,6 +191,7 @@ void VerifySplitTone(const ColorTarget& target)
     CheckReleasedLook(target, false);
     CheckReleasedLook(target, true);
     CheckTints(target);
+    CheckBrightnessRises(target);
     CheckColorizeCovers(target);
 }
 

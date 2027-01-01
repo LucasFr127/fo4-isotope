@@ -129,13 +129,17 @@ std::array g_pages{
                   .icon = "circle-half", .sortKey = 100},
         &BuildLuminancePage, true},
     MenuPage{{.id = "colors", .name = "Colors", .category = "color-management",
-                  .summary = "White balance (warmer or cooler), saturation, split tone, density and color balance.",
+                  .summary = "White balance (warmer or cooler), saturation, density and color balance.",
                   .icon = "palette", .sortKey = 200},
         &BuildColorsPage, true},
     MenuPage{{.id = "per-hue", .name = "Per Hue", .category = "color-management",
                   .summary = "Hue, saturation and brightness per color.",
                   .icon = "swatches", .sortKey = 300},
         &BuildPerHuePage, true},
+    MenuPage{{.id = "split-tone", .name = "Split Tone", .category = "color-management",
+                  .summary = "Tints and brightness of the shadows, midtones and highlights.",
+                  .icon = "circle-half-tilt", .sortKey = 350},
+        &BuildSplitTonePage, true},
     MenuPage{{.id = "effects", .name = "Effects", .category = "color-management",
                   .summary = "Auto exposure, bloom, soft glow, distance blur, film grain and halation.",
                   .icon = "sparkle", .sortKey = 400},
@@ -200,6 +204,7 @@ void EndDrag() noexcept
 {
     DropSlider(ShownProfile(g_state.draft), g_state.commitRequested);
     EndBasecurveCurveDrag();
+    EndWheelDrag();
 }
 
 void EditScene(const SceneSelection& scene) noexcept
@@ -845,6 +850,7 @@ const char* SettingsMenuHostUnavailableReason() noexcept
     }
 }
 
+dmui::Client& MenuClient() noexcept { return Client(); }
 const HdrSettings& ReadSettingsDraft() noexcept { return ShownProfile(g_state.draft); }
 const SceneSettings& ReadSceneSettings() noexcept
 {

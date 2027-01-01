@@ -815,7 +815,7 @@ void CheckLargeValues(const ColorTarget& target)
     values.densityPercent = 45.0;
     values.densityRange = -60.0;
     values.densityPreserveLuminance = true;
-    values.splitTone = {.tints = {{{200.0, 50.0, 1.5}, {120.0, 40.0, -0.5}, {50.0, 30.0, 2.5}}},
+    values.splitTone = {.tints = {{{200.0, 50.0, 1.5, 0.5}, {120.0, 40.0, -0.5, -0.25}, {50.0, 30.0, 2.5, 0.375}}},
         .amountPercent = 80.0, .balance = 20.0, .smoothnessPercent = 70.0, .preserveLuminance = true,
         .colorize = true};
     values.colorBalance = {{{0.01, 1.2, 0.9}, {-0.02, 0.8, 1.1}, {0.015, 1.5, 0.7}}};
@@ -874,7 +874,7 @@ void CheckLargeValues(const ColorTarget& target)
 }
 
 // Each three-value color lane and the values it must hold.
-[[nodiscard]] std::array<std::pair<std::array<float, 4>, std::array<double, 3>>, 12> VectorLanes(
+[[nodiscard]] std::array<std::pair<std::array<float, 4>, std::array<double, 3>>, 13> VectorLanes(
     const OperatorConstants& packed, const HdrSettingsMath& math, const PerHuePrepared& perHue)
 {
     const auto& adaptation = math.colorAdaptationBt709;
@@ -886,6 +886,7 @@ void CheckLargeValues(const ColorTarget& target)
         {packed.splitToneMidtoneGain, math.splitToneMidtoneGain},
         {packed.splitToneHighlightGain, math.splitToneHighlightGain},
         {packed.splitToneFades, {math.splitToneFades[0], math.splitToneFades[1], math.splitToneFades[2]}},
+        {packed.splitToneBrightness, math.splitToneBrightness},
         {packed.colorBalanceSlope, math.colorBalanceSlope},
         {packed.colorBalanceOffset, math.colorBalanceOffset},
         {packed.colorBalancePower, math.colorBalancePower},
@@ -930,7 +931,7 @@ struct ControlChange
     void (*apply)(OperatorConstants&);
 };
 
-constexpr std::array<ControlChange, 20> kControlChanges{{
+constexpr std::array<ControlChange, 21> kControlChanges{{
     {kShadowsControl, [](OperatorConstants& values) { values.shadowsEv = 0.1F; }},
     {kHighlightsControl, [](OperatorConstants& values) { values.highlightsEv = 0.1F; }},
     {kContrastControl, [](OperatorConstants& values) { values.contrastSlope = 1.1F; }},
@@ -948,6 +949,7 @@ constexpr std::array<ControlChange, 20> kControlChanges{{
     {kSplitToneControl, [](OperatorConstants& values) { values.splitToneShadowGain[2] = 1.1F; }},
     {kSplitToneControl, [](OperatorConstants& values) { values.splitToneMidtoneGain[1] = 1.1F; }},
     {kSplitToneControl, [](OperatorConstants& values) { values.splitToneHighlightGain[0] = 1.1F; }},
+    {kSplitToneControl, [](OperatorConstants& values) { values.splitToneBrightness[1] = 0.1F; }},
     {kColorBalanceControl, [](OperatorConstants& values) { values.colorBalanceSlope[1] = 1.1F; }},
     {kColorBalanceControl, [](OperatorConstants& values) { values.colorBalanceOffset[2] = 0.1F; }},
     {kColorBalanceControl, [](OperatorConstants& values) { values.colorBalancePower[0] = 1.1F; }}}};

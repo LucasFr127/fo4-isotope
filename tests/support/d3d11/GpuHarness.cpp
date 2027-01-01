@@ -425,6 +425,7 @@ void SetImageControlLanes(ToneMapConstants& settings, const ImageControlChain& c
     settings.splitToneFades = lane({0.5 + chain.splitToneReach[0] / crossover, 1.0 / chain.splitToneReach[1],
         0.5 + chain.splitToneReach[2] / crossover});
     settings.splitToneFades.alpha = static_cast<float>(1.0 / crossover);
+    settings.splitToneBrightness = lane(chain.splitToneBrightness);
 }
 
 void SetSigmoidLanes(ToneMapConstants& settings, const fo4hdr::SigmoidShaderConstants& sigmoid) noexcept

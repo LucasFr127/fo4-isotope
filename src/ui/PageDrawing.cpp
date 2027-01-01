@@ -204,7 +204,7 @@ void DrawLineName(const SettingTable& table, std::size_t line)
 void DrawSettingTable(const SettingGroup& group, const PageView& view)
 {
     const auto& table = *group.table;
-    std::vector<ui::Column> columns{{.label = table.lineHeader, .cell = ui::Units(6.0F)}};
+    std::vector<ui::Column> columns{{.label = table.lineHeader, .cell = ui::Units(TableNameWidth(view))}};
     for (const auto& column : table.columns) columns.push_back({.label = column});
     const ui::Disabled off{table.enabled && !table.enabled()};
     ui::Table lines{group.id + "-table", {.columns = columns}};
@@ -243,6 +243,7 @@ void DrawTextTable(const SettingGroup& group)
 void DrawGroup(const SettingGroup& group, const PageView& view)
 {
     if (!group.note.empty()) DrawLine({group.note, TextTone::muted});
+    if (group.id == kSplitToneGroup) DrawSplitToneWheels(group, view);
     if (group.table) DrawSettingTable(group, view);
     if (group.textTable) DrawTextTable(group);
     if (group.id == kBasecurveCurveGroup) DrawBasecurveGraph();

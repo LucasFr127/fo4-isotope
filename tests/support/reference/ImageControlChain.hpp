@@ -39,6 +39,8 @@ struct ImageControlChain
     // Stops the shadow edge moves up, the midtone tint ends from the pivot and the highlight
     // edge moves down.
     std::array<double, 3> splitToneReach{0, 2, 0};
+    // The stops that each tint adds, shadows first.
+    NativeGradeRgb splitToneBrightness{};
     double neonColors{};
 };
 

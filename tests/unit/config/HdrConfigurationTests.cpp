@@ -525,7 +525,7 @@ void TestFormerPerHueNames()
     FO4HDR_CHECK(ParseWith("[PerHue]\nAmount=45\n").value.perHue.strengthPercent == 45.0);
 }
 
-// The Colors page's keys load and render in both profiles; an unknown Saturation
+// The Colors and Split Tone pages' keys load and render in both profiles; an unknown Saturation
 // method falls back to Luminance.
 void TestColorControlConfiguration()
 {

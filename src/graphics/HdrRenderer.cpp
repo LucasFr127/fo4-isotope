@@ -412,6 +412,7 @@ void SetColorLanes(const HdrSettingsMath& math, OperatorConstants& settings) noe
     settings.splitToneMidtoneGain[3] = math.splitToneColorize ? 1.0F : 0.0F;
     std::ranges::transform(math.splitToneFades, settings.splitToneFades.begin(),
         [](double fade) { return static_cast<float>(fade); });
+    settings.splitToneBrightness = OperatorColorVector(math.splitToneBrightness);
     settings.colorBalanceSlope = OperatorColorVector(math.colorBalanceSlope);
     settings.colorBalanceSlope[3] = static_cast<float>(math.shadowSaturationScale - 1.0);
     settings.colorBalanceOffset = OperatorColorVector(math.colorBalanceOffset);

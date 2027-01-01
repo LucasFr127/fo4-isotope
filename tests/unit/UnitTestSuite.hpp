@@ -95,6 +95,7 @@ void TestRenamedSectionsLoad();
 void TestSettingsStatus();
 void TestSettingsPages();
 void TestColorsPage();
+void TestColorWheel();
 void TestOutputPage();
 void TestLibreDtLabSettingsPages();
 void TestLocalToneMappingPage();

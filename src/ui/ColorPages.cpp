@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
+#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -395,6 +395,8 @@ struct SettingsTable
     std::array<Row, Rows>& (*rows)(HdrSettings&);
     // The hue in degrees that a row is about, shown beside its name; null where the names say enough.
     double (*hue)(const Row& row, std::size_t index){};
+    // The rows stand side by side, each under what is drawn over it, and the numbers under each other.
+    bool sideBySide{};
 };
 
 constexpr SettingsTable<PerHueRegionSettings, kPerHueRegionCount, 3> kHueTable{
@@ -442,14 +444,20 @@ constexpr SettingsTable<ColorBalanceChannelSettings, kColorBalanceChannelCount, 
             return settings.colorBalance;
         }};
 
-constexpr SettingsTable<SplitToneTintSettings, kSplitToneTintCount, 3> kSplitToneTable{
-    "split-tone", "Split Tone", "Tone",
-    "Strength 0% removes a tint. Range moves where it fades out: positive values reach further.",
+constexpr SettingsTable<SplitToneTintSettings, kSplitToneTintCount, 4> kSplitToneTable{
+    kSplitToneGroup, "Split Tone", "",
+    "Drag a dot for hue and strength, or its ring for hue alone. Shift keeps the hue, Ctrl the strength, and Alt moves "
+    "finely.",
     {"split-tone-shadows", "split-tone-midtones", "split-tone-highlights"},
     {"Shadows", "Midtones", "Highlights"},
     {{{"hue", "Hue", "Hue of this tint.", &SplitToneTintSettings::hueDegrees, kHueDegrees, 1.0F},
-        {"strength", "Strength", "Strength of this tint. 0% removes it.",
+        {"strength", "Strength", "How strongly this tint colors its tones. 0% adds no color.",
             &SplitToneTintSettings::strengthPercent, kColorPercent, 0.5F},
+        {"brightness", "Brightness",
+            "Brightens or darkens these tones. +1 EV doubles their brightness, and 0 leaves them unchanged.",
+            &SplitToneTintSettings::brightnessEv,
+            {-kMaximumSplitToneBrightnessEv, kMaximumSplitToneBrightnessEv, "%+.2f EV", 1.0,
+                Publish::whileDragging}, 0.01F},
         {"range", "Range", "Where this tint fades out. Positive values reach further.",
             &SplitToneTintSettings::rangeEv,
             {kMinimumSplitToneRangeEv, kMaximumSplitToneRangeEv, "%+.1f EV", 1.0,
@@ -457,7 +465,7 @@ constexpr SettingsTable<SplitToneTintSettings, kSplitToneTintCount, 3> kSplitTon
     [](HdrSettings& settings) -> std::array<SplitToneTintSettings, kSplitToneTintCount>& {
         return settings.splitTone.tints;
     },
-    [](const SplitToneTintSettings& tint, std::size_t) { return tint.hueDegrees; }};
+    nullptr, true};
 
 [[nodiscard]] bool PerHueEnabled() noexcept { return Draft().perHue.enabled; }
 
@@ -502,22 +510,23 @@ void AddSettingsTable(SettingsPageBuilder& page, const SettingsTable<Row, Rows, 
     const char* icon, bool (*enabled)() noexcept = [] () noexcept { return true; })
 {
     page.Group(table.section, table.label, icon);
-    for (std::size_t row = 0; row < Rows; ++row)
-        for (const auto& column : table.columns)
-        {
-            std::array<char, 32> id{};
-            std::snprintf(id.data(), id.size(), "%s-%s", table.rowIds[row], column.suffix);
-            const auto label = std::string{table.rowNames[row]} + " " + column.label;
-            auto& cell = page.Number({id.data(), label.c_str(), column.description}, column.range,
-                [row, value = column.value, rows = table.rows](HdrSettings& settings) -> double& {
-                    return rows(settings)[row].*value;
-                });
-            std::get<SliderControl>(cell.control).dragSpeed = column.dragSpeed;
-        }
+    for (std::size_t cell = 0; cell < Rows * Columns; ++cell)
+    {
+        const auto row = table.sideBySide ? cell % Rows : cell / Columns;
+        const auto& column = table.columns[table.sideBySide ? cell / Rows : cell % Columns];
+        const auto id = std::string{table.rowIds[row]} + "-" + column.suffix;
+        const auto label = std::string{table.rowNames[row]} + " " + column.label;
+        auto& setting = page.Number({id.c_str(), label.c_str(), column.description}, column.range,
+            [row, value = column.value, rows = table.rows](HdrSettings& settings) -> double& {
+                return rows(settings)[row].*value;
+            });
+        std::get<SliderControl>(setting.control).dragSpeed = column.dragSpeed;
+    }
     page.Note(std::string{table.note} + " Drag a number, or hold Ctrl and click it to type.");
     SettingTable shown{.lineHeader = table.rowHeader, .lineNames = {table.rowNames.begin(), table.rowNames.end()},
         .enabled = enabled};
     for (const auto& column : table.columns) shown.columns.emplace_back(column.label);
+    if (table.sideBySide) std::swap(shown.lineNames, shown.columns);
     if (table.hue != nullptr)
         shown.hue = [&table](std::size_t row) { return table.hue(table.rows(Draft())[row], row); };
     page.Table(std::move(shown));
@@ -535,12 +544,20 @@ void AddDensity(SettingsPageBuilder& page)
         [](HdrSettings& settings) -> bool& { return settings.densityPreserveLuminance; });
 }
 
+[[nodiscard]] std::optional<RowNote> HeldBrightnessNote()
+{
+    const double share = SplitToneBrightnessShare(Draft().splitTone);
+    if (share >= 1.0) return std::nullopt;
+    return InfoNote(std::format("Brightness is held to {:.0f}%, since more would make dark tones brighter than light ones. "
+        "A higher Smoothness allows more.", 100.0 * share));
+}
+
 void AddSplitTone(SettingsPageBuilder& page)
 {
     AddSettingsTable(page, kSplitToneTable, "circle-half-tilt");
-    page.GroupAlsoCalled("split toning, color toning, color wheels");
+    page.GroupAlsoCalled("split toning, color toning, color grading, color wheels, three-way");
     (void)page.Number({"split-tone-amount", "Amount",
-        "Strength of all three tints. Negative values swap the shadow and highlight tints. 0% "
+        "Strength and brightness of all three tints. Negative values swap the shadow and highlight tints. 0% "
         "removes them."},
         {kMinimumImageAdjustment, kMaximumImageAdjustment, "%.0f%%", 1.0, Publish::whileDragging},
         [](HdrSettings& settings) -> double& { return settings.splitTone.amountPercent; });
@@ -549,17 +566,18 @@ void AddSplitTone(SettingsPageBuilder& page)
         "of the image as shadows."},
         kSignedAdjustment,
         [](HdrSettings& settings) -> double& { return settings.splitTone.balance; });
-    (void)page.Number({"split-tone-smoothness", "Smoothness",
+    page.Number({"split-tone-smoothness", "Smoothness",
         "How gradually the shadow tint gives way to the highlight tint."},
         kColorPercent,
-        [](HdrSettings& settings) -> double& { return settings.splitTone.smoothnessPercent; });
+        [](HdrSettings& settings) -> double& { return settings.splitTone.smoothnessPercent; })
+        .noteNow = HeldBrightnessNote;
     (void)page.Toggle({"split-tone-colorize", "Colorize",
         "Moves every color toward the tint and keeps its luminance. When off, the tints multiply "
         "the image."},
         [](HdrSettings& settings) -> bool& { return settings.splitTone.colorize; });
     // Colorize keeps luminance by itself.
     page.Toggle({"split-tone-preserve-luminance", "Preserve Luminance",
-        "Keeps each color's luminance, so the tints change only hue and saturation."},
+        "Keeps each color's luminance while it is tinted, so only Brightness changes it."},
         [](HdrSettings& settings) -> bool& { return settings.splitTone.preserveLuminance; })
         .isEnabled = [] { return !Draft().splitTone.colorize; };
 }
@@ -642,10 +660,15 @@ void BuildColorsPage(SettingsPageBuilder& page)
     AddImageControls(page, kSaturationControls);
     page.AlsoCalled("saturation", "vivid, dull");
     page.AlsoCalled("color-boost", "vibrance");
-    AddSplitTone(page);
     AddDensity(page);
     AddSettingsTable(page, kColorBalanceTable, "intersect-three");
-    page.GroupAlsoCalled("lift, gamma, gain, color wheels");
+    page.GroupAlsoCalled("lift, gamma, gain");
+}
+
+void BuildSplitTonePage(SettingsPageBuilder& page)
+{
+    page.Status(ColorSettingsMessages);
+    AddSplitTone(page);
 }
 
 void BuildEffectsPage(SettingsPageBuilder& page)

@@ -23,13 +23,13 @@ namespace fo4hdr::tests {
 namespace {
 
 using Build = void (*)(SettingsPageBuilder&);
-constexpr std::array<std::pair<const char*, Build>, 16> kPages{{{"output", BuildOutputPage},
+constexpr std::array<std::pair<const char*, Build>, 17> kPages{{{"output", BuildOutputPage},
     {"precision", BuildPrecisionPage}, {"compatibility", BuildCompatibilityPage},
     {"global-tone-mapping", BuildGlobalToneMappingPage}, {"color-processing", BuildColorProcessingPage},
     {"local-tone-mapping", BuildLocalToneMappingPage}, {"luminance", BuildLuminancePage}, {"colors", BuildColorsPage},
-    {"per-hue", BuildPerHuePage}, {"effects", BuildEffectsPage}, {"lighting", BuildLightingPage}, {"fog", BuildFogPage},
-    {"sky", BuildSkyPage}, {"grade", BuildGradePage}, {"weather-response", BuildWeatherResponsePage},
-    {"renderer", BuildRendererPage}}};
+    {"per-hue", BuildPerHuePage}, {"split-tone", BuildSplitTonePage}, {"effects", BuildEffectsPage},
+    {"lighting", BuildLightingPage}, {"fog", BuildFogPage}, {"sky", BuildSkyPage}, {"grade", BuildGradePage},
+    {"weather-response", BuildWeatherResponsePage}, {"renderer", BuildRendererPage}}};
 
 [[nodiscard]] bool ReadPage(SettingsList& list, const char* id, const TestPage& page, std::uint32_t build = 1)
 {
@@ -159,9 +159,11 @@ void CheckSearchWords()
         Ids{"temperature", "tint", "auto-white-balance", "light-source", "light-temperature", "light-tint"}));
     FO4HDR_CHECK((Found("colors", colors, "TUNGSTEN") == Ids{"light-source"}));
     FO4HDR_CHECK((Found("colors", colors, "vibrance") == Ids{"color-boost"}));
-    for (const auto* text : {"split toning", "color toning"}) FO4HDR_CHECK(Found("colors", colors, text).size() == 14);
     for (const auto* text : {"lift", "gamma", "gain"}) FO4HDR_CHECK(Found("colors", colors, text).size() == 9);
-    FO4HDR_CHECK((Found("colors", colors, "midtones hue") == Ids{"split-tone-midtones-hue"}));
+    const TestPage splitTone(BuildSplitTonePage);
+    for (const auto* text : {"split toning", "color toning", "color grading", "color wheels"})
+        FO4HDR_CHECK(Found("split-tone", splitTone, text).size() == 17);
+    FO4HDR_CHECK((Found("split-tone", splitTone, "midtones hue") == Ids{"split-tone-midtones-hue"}));
     const TestPage perHue(BuildPerHuePage);
     for (const auto* text : {"hsl", "hsv", "color mixer"}) FO4HDR_CHECK(Found("per-hue", perHue, text).size() == 23);
     FO4HDR_CHECK(Found("per-hue", perHue, "master").empty());

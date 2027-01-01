@@ -55,7 +55,7 @@ struct NightChange
 }
 
 // How far the tints have turned to the night's. Split Tone's Amount scales them, so tints that it hides by day must
-// not color the dusk.
+// not show at dusk.
 [[nodiscard]] double TintShare(const NightChange& amount, double share) noexcept
 {
     const double day = (1.0 - share) * std::abs(amount.day);
@@ -66,6 +66,7 @@ struct NightChange
 // Around the hue circle, the way from an orange tint to a blue one would pass through green.
 void FadeTint(SplitToneTintSettings& tint, const SplitToneTintSettings& night, double share) noexcept
 {
+    tint.brightnessEv = std::lerp(tint.brightnessEv, night.brightnessEv, share);
     if (tint.hueDegrees == night.hueDegrees && tint.strengthPercent == night.strengthPercent) return;
     const auto color = [](const SplitToneTintSettings& at, double weight) {
         return std::polar(at.strengthPercent * weight, at.hueDegrees * kDegrees);

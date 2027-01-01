@@ -219,8 +219,12 @@ void DrawDeclaredSetting(
     // The library reads the name of a failed row after the page is drawn.
     ui::detail::Record(ui::checked::Field(id.c_str(), memory, size, &options, &result), "field", row.id.c_str());
     Apply(row, result, value);
-    if (result.changed != 0U && SliderHeld()) g_heldRow = id;
+    // A wheel's or a graph's drag is none of this row's, wherever its own last one was.
+    if (!SliderHeld()) g_heldRow.clear();
+    else if (result.changed != 0U) g_heldRow = id;
 }
+
+bool KeyHeld(int key) noexcept { return (GetAsyncKeyState(key) & 0x8000) != 0; }
 
 dmui::Severity SeverityOf(StatusSeverity severity) noexcept
 {

@@ -16,7 +16,7 @@ namespace fo4hdr::tests {
 
 namespace {
 
-// The groups and rows on the Luminance, Colors, Per Hue, Effects and Grade pages.
+// The groups and rows on the Luminance, Colors, Per Hue, Split Tone, Effects and Grade pages.
 void TestColorPageStructure()
 {
     const TestPage luminance(BuildLuminancePage);
@@ -26,19 +26,28 @@ void TestColorPageStructure()
     FO4HDR_CHECK((luminance.RowIds("highlights-shadows") == Ids{"highlights", "shadows", "blacks"}));
 
     const TestPage colors(BuildColorsPage);
-    FO4HDR_CHECK((colors.GroupIds() ==
-        Ids{"white-balance", "saturation", "split-tone", "density", "color-balance"}));
+    FO4HDR_CHECK((colors.GroupIds() == Ids{"white-balance", "saturation", "density", "color-balance"}));
     FO4HDR_CHECK((colors.RowIds("saturation") == Ids{"saturation-method", "saturation",
         "color-boost", "highlight-saturation", "shadow-saturation", "film-saturation", "neon-colors"}));
     FO4HDR_CHECK((colors.RowIds("density") ==
         Ids{"density", "density-range", "density-preserve-luminance"}));
-    // The tints' table leads Split Tone's panel, above the rows the host draws, and Colorize stands
-    // above the row it disables.
-    FO4HDR_CHECK((colors.RowIdsUnderTable("split-tone") == Ids{"split-tone-amount", "split-tone-balance",
-        "split-tone-smoothness", "split-tone-colorize", "split-tone-preserve-luminance"}));
-    FO4HDR_CHECK(colors.RowIds("split-tone").size() == 14 && colors.LineCount("split-tone") == 8);
     FO4HDR_CHECK(colors.RowIdsUnderTable("color-balance").empty() && colors.LineCount("color-balance") == 3);
     FO4HDR_CHECK(colors.RowIds("color-balance").size() == 9);
+
+    // The tints' numbers lead their page, Hue and Strength first as the wheels over them take them, above the rows
+    // the host draws, and Colorize stands above the row it disables.
+    const TestPage splitTone(BuildSplitTonePage);
+    FO4HDR_CHECK((splitTone.GroupIds() == Ids{kSplitToneGroup}));
+    FO4HDR_CHECK((splitTone.RowIdsUnderTable(kSplitToneGroup) == Ids{"split-tone-amount", "split-tone-balance",
+        "split-tone-smoothness", "split-tone-colorize", "split-tone-preserve-luminance"}));
+    const auto rows = splitTone.RowIds(kSplitToneGroup);
+    FO4HDR_CHECK(rows.size() == 17 && splitTone.LineCount(kSplitToneGroup) == 9);
+    FO4HDR_CHECK((Ids{rows.begin(), rows.begin() + 6} == Ids{"split-tone-shadows-hue", "split-tone-midtones-hue",
+        "split-tone-highlights-hue", "split-tone-shadows-strength", "split-tone-midtones-strength",
+        "split-tone-highlights-strength"}));
+    const auto& table = *splitTone.Group(kSplitToneGroup).table;
+    FO4HDR_CHECK((table.columns == Ids{"Shadows", "Midtones", "Highlights"}));
+    FO4HDR_CHECK((table.lineNames == Ids{"Hue", "Strength", "Brightness", "Range"}));
 
     const TestPage perHue(BuildPerHuePage);
     FO4HDR_CHECK((perHue.GroupIds() == Ids{"master", "selection", "hues"}));
@@ -701,17 +710,20 @@ void TestSliderDependentsStayEnabled()
     luminance.ResetAll();
     FO4HDR_CHECK((luminance.draft == HdrSettings{}));
     TestPage colors(BuildColorsPage);
-    constexpr std::string_view shaping[]{"density-range", "density-preserve-luminance",
-        "split-tone-balance", "split-tone-smoothness", "split-tone-preserve-luminance"};
-    FO4HDR_CHECK(std::ranges::all_of(shaping,
-        [&](auto id) { return colors.Enabled(id) && !colors.Noted(id); }));
+    for (const auto* id : {"density-range", "density-preserve-luminance"})
+        FO4HDR_CHECK(colors.Enabled(id) && !colors.Noted(id));
     colors.draft.densityRange = 40.0;
     colors.draft.densityPreserveLuminance = true;
-    colors.draft.splitTone.balance = -30.0;
-    colors.draft.splitTone.smoothnessPercent = 85.0;
-    colors.draft.splitTone.preserveLuminance = true;
     colors.ResetAll();
     FO4HDR_CHECK((colors.draft == HdrSettings{}));
+    TestPage splitTone(BuildSplitTonePage);
+    for (const auto* id : {"split-tone-balance", "split-tone-smoothness", "split-tone-preserve-luminance"})
+        FO4HDR_CHECK(splitTone.Enabled(id) && !splitTone.Noted(id));
+    splitTone.draft.splitTone.balance = -30.0;
+    splitTone.draft.splitTone.smoothnessPercent = 85.0;
+    splitTone.draft.splitTone.preserveLuminance = true;
+    splitTone.ResetAll();
+    FO4HDR_CHECK((splitTone.draft == HdrSettings{}));
 }
 
 // Weather Response's sliders are disabled without a note while it is off, but
@@ -906,8 +918,8 @@ void TestToneMappingResetAll()
 // The groups of the color pages all start open.
 void TestOpenColorPages()
 {
-    for (const auto build : {BuildLuminancePage, BuildColorsPage, BuildPerHuePage, BuildLightingPage, BuildFogPage,
-             BuildSkyPage, BuildEffectsPage})
+    for (const auto build : {BuildLuminancePage, BuildColorsPage, BuildPerHuePage, BuildSplitTonePage,
+             BuildLightingPage, BuildFogPage, BuildSkyPage, BuildEffectsPage})
         FO4HDR_CHECK(FoldedGroups(TestPage(build)).empty());
 }
 
@@ -933,7 +945,7 @@ void TestResetAllEnabled()
 {
     for (const auto build : {BuildOutputPage, BuildPrecisionPage, BuildCompatibilityPage, BuildGlobalToneMappingPage,
              BuildColorProcessingPage, BuildLocalToneMappingPage, BuildLuminancePage, BuildColorsPage, BuildPerHuePage,
-             BuildLightingPage, BuildFogPage, BuildSkyPage, BuildEffectsPage, BuildGradePage,
+             BuildSplitTonePage, BuildLightingPage, BuildFogPage, BuildSkyPage, BuildEffectsPage, BuildGradePage,
              BuildWeatherResponsePage})
         for (const bool sdr : {false, true}) FO4HDR_CHECK(!TestPage(build, sdr).ResetAllEnabled());
 

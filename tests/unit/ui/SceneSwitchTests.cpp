@@ -22,8 +22,8 @@ namespace {
 constexpr SceneSelection kNight{SceneLevel::night};
 constexpr SceneSelection kInterior{SceneLevel::interior};
 constexpr std::array kColorPages{
-    BuildLuminancePage, BuildColorsPage, BuildPerHuePage, BuildLightingPage, BuildFogPage, BuildSkyPage,
-    BuildEffectsPage};
+    BuildLuminancePage, BuildColorsPage, BuildPerHuePage, BuildSplitTonePage, BuildLightingPage, BuildFogPage,
+    BuildSkyPage, BuildEffectsPage};
 
 [[nodiscard]] GameScene InstituteBioScience()
 {
@@ -158,7 +158,7 @@ void CheckScenePages()
     }
     {
         ScenePageVisit colors(profiles, {}, place, BuildColorsPage);
-        colors.Set("split-tone-shadows-strength", 20.0);
+        colors.Set("blue-slope", 1.2);
         // Light Source stores nothing of its own, so only its sliders count.
         colors.Set("light-source", std::string{"tungsten"});
         colors.Set("saturation-method", std::string{"perceptual"});
@@ -244,13 +244,13 @@ void CheckPageTakenOver()
     for (const auto build : kColorPages)
         FO4HDR_CHECK(!TakeOver(profiles, false, build) && !TakeOver(profiles, true, build));
     profiles.sdr.saturationPercent = 120.0;
-    profiles.sdr.splitTone.tints[1].strengthPercent = 12.0;
+    profiles.sdr.colorBalance[1].power = 1.2;
     profiles.sdr.saturationMethod = SaturationMethod::perceptual;
     profiles.sdr.exposureEv = 1.0;
     // Nothing is changed in HDR, so SDR keeps what it has.
     FO4HDR_CHECK(!TakeOver(profiles, true, BuildColorsPage) && profiles.sdr.saturationPercent == 120.0);
     FO4HDR_CHECK(TakeOver(profiles, false, BuildColorsPage) && !TakeOver(profiles, false, BuildColorsPage));
-    FO4HDR_CHECK(profiles.hdr.saturationPercent == 120.0 && profiles.hdr.splitTone == profiles.sdr.splitTone);
+    FO4HDR_CHECK(profiles.hdr.saturationPercent == 120.0 && profiles.hdr.colorBalance == profiles.sdr.colorBalance);
     FO4HDR_CHECK(profiles.hdr.saturationMethod == SaturationMethod::perceptual && profiles.hdr.exposureEv == 0.0);
     // The window over the game has a Revert of its own.
     const TestPage colors(BuildColorsPage);
@@ -295,7 +295,7 @@ void CheckNightRows()
         held += greyed(night);
         FO4HDR_CHECK(night.holdsRows == (greyed(night) != 0) && greyed(interior) == 0);
     }
-    FO4HDR_CHECK(rows == 121 && held == 15);
+    FO4HDR_CHECK(rows == 124 && held == 15);
 }
 
 // Another value the row takes than the one it has.
@@ -431,7 +431,7 @@ void CheckTableNotes()
     edit("red-offset", 0.02);
     FO4HDR_CHECK(notice("color-balance") == "1 value is different in Interior");
     edit("blue-power", 1.2);
-    FO4HDR_CHECK(notice("color-balance") == "2 values are different in Interior" && notice("split-tone").empty());
+    FO4HDR_CHECK(notice("color-balance") == "2 values are different in Interior");
 }
 
 // On Everywhere a row says what the scene the player is in uses instead.

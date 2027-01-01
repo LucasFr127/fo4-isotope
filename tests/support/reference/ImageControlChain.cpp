@@ -205,6 +205,13 @@ void ApplyChainSplitTone(NativeGradeRgb &color, const ImageControlChain &chain)
         ColorizeChain(color, chain, tints);
     else
         MultiplyChain(color, chain, tints);
+    if (chain.splitToneBrightness == NativeGradeRgb{})
+        return;
+    const double added = tints.shadow * chain.splitToneBrightness[0] + tints.midtone * chain.splitToneBrightness[1] +
+                         tints.highlight * chain.splitToneBrightness[2];
+    for (auto &channel : color)
+        channel *= std::exp2(added);
+    BoundChain(color);
 }
 
 // Neon Colors: above diffuse white a color's Oklab hue turns toward the one it has once each
@@ -275,6 +282,7 @@ ImageControlChain CombinedImageControlChain()
     chain.splitToneMidtoneGain = {1.125, 1.0, 0.75};
     chain.splitToneHighlightGain = {0.9375, 1.0, 1.125};
     chain.splitToneReach = {0.5, 3.0, 1.25};
+    chain.splitToneBrightness = {-0.375, 0.25, -0.5};
     chain.neonColors = 0.75;
     return chain;
 }
