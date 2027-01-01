@@ -564,6 +564,62 @@ void VerifyHalationSdrRegion(Device& device)
     SetSdrModeActive(false);
 }
 
+// The shadow exposure's reach, the darkness it comes from, the stops held back and the exposure they move with.
+using ShadowRows = std::array<float, kLocalToneMappingFrameRows>;
+
+[[nodiscard]] D3D11_BOX ShadowBox()
+{
+    D3D11_TEXTURE2D_DESC description{};
+    g_localToneMapping.brackets.texture->GetDesc(&description);
+    return {0, description.Height - kLocalToneMappingFrameRows, 0, 1, description.Height, 1};
+}
+
+[[nodiscard]] ShadowRows ReadShadowRows(Device& device)
+{
+    D3D11_TEXTURE2D_DESC description{};
+    g_localToneMapping.brackets.texture->GetDesc(&description);
+    const auto texels = ReadTexels<float>(*device.context.Get(), g_localToneMapping.brackets.texture.Get(),
+        {description.Width, description.Height});
+    ShadowRows rows{};
+    for (std::size_t row = 0; row < rows.size(); ++row)
+        rows[row] = texels[(ShadowBox().top + row) * description.Width];
+    return rows;
+}
+
+// While the game's exposure still adapts, the shadow exposure is on its way as well. In the first frame of another
+// region, here one with fewer rows of tiles above its values, it goes on from there by the time since the last frame,
+// rather than to where it is heading.
+void VerifyShadowReachGoesOn(Device& device)
+{
+    LocalToneMappingDrawFixture fixture(device);
+    SetHalation(true);
+    DrawHookedPicture(fixture, MakeHookedPicture({64U, 1440U}, GameExposure(1.0F)));
+    const ShadowRows between{0.5F, 1.0F, 0.5F, ReadShadowRows(device)[3]};
+    const auto box = ShadowBox();
+    device.context->UpdateSubresource(
+        g_localToneMapping.brackets.texture.Get(), 0, &box, between.data(), sizeof(float), 0);
+    const auto last = g_localToneMapping.measuredCounter;
+    const D3D11_VIEWPORT upscaled{0.0F, 0.0F, 42.0F, 960.0F, 0.0F, 1.0F};
+    device.context->RSSetViewports(1, &upscaled);
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(fixture.DrawBoth() && ShadowBox().top < box.top);
+    const auto kept = ReadShadowRows(device);
+    LARGE_INTEGER frequency{};
+    QueryPerformanceFrequency(&frequency);
+    const double seconds =
+        static_cast<double>(g_localToneMapping.measuredCounter - last) / static_cast<double>(frequency.QuadPart);
+    const double moved = 1.0 - std::exp(-seconds / 0.25);
+    // Where both are heading in this region.
+    RestartLocalToneMappingReach();
+    fixture.NextFrame();
+    FO4HDR_WARP_CHECK(fixture.DrawBoth());
+    const auto settled = ReadShadowRows(device);
+    FO4HDR_WARP_CHECK(std::abs(settled[1] - between[1]) > 0.3F && std::abs(settled[2] - between[2]) > 0.3F);
+    FO4HDR_WARP_CHECK(std::abs(kept[1] - std::lerp(between[1], settled[1], moved)) < 1.0e-3);
+    FO4HDR_WARP_CHECK(std::abs(kept[2] - between[2]) <= moved * std::abs(settled[2] - between[2]) + 1.0e-3);
+    FO4HDR_WARP_CHECK(std::abs(kept[0] - std::max(kept[1] - kept[2], 0.0F)) < 1.0e-4F);
+}
+
 // Images refused for another region leave the draw without the stage, and no later frame tries again.
 void VerifyRegionRefused(Device& device)
 {
@@ -1116,6 +1172,7 @@ void VerifyLocalToneMappingContext(Device& device)
     VerifyLocalToneMappingDraw(native);
     VerifyLocalToneMappingSdrDraw(native);
     VerifyLocalToneMappingReducedRegion(native);
+    VerifyShadowReachGoesOn(native);
     VerifyRegionRefused(native);
     VerifyLocalToneMappingDrawGameKey(native);
     for (const Extent size : {Extent{64U, 1080U}, Extent{64U, 1440U}, Extent{64U, 2160U}, Extent{68U, 2164U}})

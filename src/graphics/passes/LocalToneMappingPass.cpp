@@ -439,15 +439,50 @@ void PauseWhileLocked(Stages& stages) noexcept
     stages.fusion = false;
 }
 
+// What the lift of the shadows followed up to the last frame, and when that was.
+struct ShadowReach
+{
+    ComPtr<ID3D11Texture2D> brackets;
+    bool follows{};
+    std::int64_t counter{};
+};
+
+[[nodiscard]] UINT FirstFrameRow(ID3D11Texture2D* brackets) noexcept
+{
+    D3D11_TEXTURE2D_DESC description{};
+    brackets->GetDesc(&description);
+    return description.Height - kLocalToneMappingFrameRows;
+}
+
+// Lets the lift of the shadows go on in images of another region. Measured anew while the game's exposure still adapts,
+// the held stops would be at their end at once, and the lift gone before the exposure has come. The reach of the
+// highlights is per tile, so it starts again.
+void KeepShadowReach(ID3D11DeviceContext* context, const ShadowReach& last) noexcept
+{
+    const ScopedPresentationContext presentation(context, PresentationScope::midFrame);
+    if (!last.follows || !presentation.Ready()) return;
+    auto& resources = g_localToneMapping;
+    const UINT row = FirstFrameRow(last.brackets.Get());
+    const D3D11_BOX rows{0, row, 0, 1, row + kLocalToneMappingFrameRows, 1};
+    context->CopySubresourceRegion(resources.brackets.texture.Get(), 0, 0,
+        FirstFrameRow(resources.brackets.texture.Get()), 0, last.brackets.Get(), 0, &rows);
+    resources.measuredCounter = last.counter;
+}
+
 // Makes the images again where this draw has another region, and measures the reach that they lack in a run of its own.
 // Present does not, since each menu that pauses an upscaler changes the region, and one frame without the stages would
 // show as a blink. False where no stage can run.
 [[nodiscard]] bool FollowRegion(ID3D11DeviceContext* context, const GameInputs& inputs, Stages& stages) noexcept
 {
-    if (inputs.region == g_localToneMapping.region) return true;
+    auto& resources = g_localToneMapping;
+    if (inputs.region == resources.region) return true;
+    const ShadowReach last{resources.brackets.texture, resources.reachFollows, resources.measuredCounter};
     if (!ResizeLocalToneMapping(g_activeSettings, inputs.region)) return false;
-    stages.halation = stages.halation && g_localToneMapping.halation.light.srv;
-    return stages.fusion ? RunStages(context, inputs, {.fusion = true}) : stages.halation;
+    stages.halation = stages.halation && resources.halation.light.srv;
+    if (!stages.fusion) return stages.halation;
+    if (!RunStages(context, inputs, {.fusion = true})) return false;
+    KeepShadowReach(context, last);
+    return true;
 }
 
 // The stages that ran for the frame's first eligible tone map.
