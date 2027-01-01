@@ -20,7 +20,8 @@ namespace detail = fo4hdr::game::direct_call_patch;
 using ScreenSubmit = void (*)(RE::Interface3D::Renderer*, std::uint32_t);
 using ScreenUiSubmit = void (*)(RE::UI*);
 using CompositePass = void (*)(RE::BSRenderPass*, std::uint32_t, bool);
-using WorldDrawn = void (*)(RE::NiCamera*);
+using WorldDrawnPlace = fo4hdr::game::detail::WorldDrawnPlace<RE::NiCamera>;
+using WorldDrawn = WorldDrawnPlace::Function;
 using SetWorldDrawn = void (*)(WorldDrawn);
 template<class Submit>
 struct ObserverState
@@ -44,8 +45,7 @@ ObserverState<ScreenSubmit> g_armorObserver;
 ObserverState<ScreenUiSubmit> g_screenObserver;
 ObserverState<CompositePass> g_compositeObserver;
 ObserverState<SetWorldDrawn> g_worldDrawnObserver;
-// What the game itself runs once its world is drawn.
-std::atomic<WorldDrawn> g_gameWorldDrawn{};
+WorldDrawnPlace g_worldDrawnPlace;
 // Owners in kKeyIds order; installation requires only the HUD key.
 constexpr std::array kKeyOwners{fo4hdr::ArmorUiOwner::hud, fo4hdr::ArmorUiOwner::flatMenu,
     fo4hdr::ArmorUiOwner::powerArmor, fo4hdr::ArmorUiOwner::powerArmorRain,
@@ -248,24 +248,19 @@ void CompositePassHook(RE::BSRenderPass* pass, std::uint32_t technique, bool fla
 
 void WorldDrawnHook(RE::NiCamera* camera) noexcept
 {
-    const auto next = g_gameWorldDrawn.load(std::memory_order_acquire);
-    if (!next || next == &WorldDrawnHook) return;
-    fo4hdr::LightNeonSurfaces();
     try {
-        next(camera);
+        g_worldDrawnPlace.Run(camera, fo4hdr::LightNeonSurfaces);
     } catch (...) {
         g_worldDrawnObserver.installed.store(false, std::memory_order_release);
     }
 }
 
-// The game hands its function over again in every frame, right before it draws the world.
 void SetWorldDrawnHook(WorldDrawn function) noexcept
 {
     const auto next = g_worldDrawnObserver.next.load(std::memory_order_acquire);
     if (!next || next == &SetWorldDrawnHook) return;
-    const bool takes = function && g_worldDrawnObserver.installed.load(std::memory_order_acquire);
-    if (takes) g_gameWorldDrawn.store(function, std::memory_order_release);
-    next(takes ? &WorldDrawnHook : function);
+    const bool takes = g_worldDrawnObserver.installed.load(std::memory_order_acquire);
+    next(takes ? g_worldDrawnPlace.Take(function, &WorldDrawnHook) : function);
 }
 // Pinned RVAs give each call's offset inside its caller; IDs locate everything.
 template<std::size_t N>

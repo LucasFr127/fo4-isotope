@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: LicenseRef-FO4Isotope-GPL-3.0-or-later-with-CommonLibF4-Exceptions
 #include "../UnitTestSuite.hpp"
 #include "TestHarness.hpp"
+#include "ArmorUiObserver.hpp"
 #include "DirectCallPatch.hpp"
 #include <Windows.h>
 #include <cstring>
+#include <string>
 
 namespace fo4hdr::tests {
 namespace {
@@ -254,8 +256,43 @@ void RunCallQualificationTests()
     FO4HDR_CHECK(!hook::ReadCallTo(site, target, observed, unreadable));
     FO4HDR_CHECK(hook::TakeSiteMismatch().observedSize == 0);
 }
+// Stand-ins for the game's function at the end of its world and for the one that takes its place.
+struct Camera {};
+game::detail::WorldDrawnPlace<Camera> g_worldDrawn;
+std::string g_worldDrawnOrder;
+const Camera* g_worldDrawnCamera{};
+void GameWorldDrawn(Camera* camera)
+{
+    g_worldDrawnOrder += " game";
+    g_worldDrawnCamera = camera;
+}
+void OwnWorldDrawn(Camera* camera)
+{
+    g_worldDrawn.Run(camera, [] { g_worldDrawnOrder += " own"; });
+}
+
+// The game hands its function over in every frame, and ours runs first, each once.
+void RunWorldDrawnTests()
+{
+    Camera camera;
+    const auto run = [&camera](void (*handed)(Camera*)) {
+        g_worldDrawnOrder.clear();
+        g_worldDrawnCamera = nullptr;
+        handed(&camera);
+        return g_worldDrawnOrder == " own game" && g_worldDrawnCamera == &camera;
+    };
+    for (int frame = 0; frame < 2; ++frame) {
+        const auto handed = g_worldDrawn.Take(&GameWorldDrawn, &OwnWorldDrawn);
+        FO4HDR_CHECK(handed == &OwnWorldDrawn && run(handed));
+    }
+    // Another hook may pass ours back, or nothing.
+    FO4HDR_CHECK(run(g_worldDrawn.Take(&OwnWorldDrawn, &OwnWorldDrawn)));
+    FO4HDR_CHECK(g_worldDrawn.Take(nullptr, &OwnWorldDrawn) == nullptr);
+    FO4HDR_CHECK(run(&OwnWorldDrawn));
+}
 void RunDirectCallPatchTests()
 {
+    RunWorldDrawnTests();
     RunCallPatchOwnershipTests();
     RunCallForwardingTests();
     RunSiteMismatchTests();
