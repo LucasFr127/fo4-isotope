@@ -553,8 +553,7 @@ struct SharedSdrContextFixture : SharedPresentationContextFixture
     {
         CompleteVideo();
         bool foreignReady{true};
-        std::thread foreign([&] { foreignReady = SharedSdrFrameReady(); });
-        foreign.join();
+        RunOnOtherThread([&] { foreignReady = SharedSdrFrameReady(); });
         FO4HDR_WARP_CHECK(!foreignReady && SharedSdrFrameReady());
         CompleteVideo();
         device.context->CopyResource(proxy.staging.Get(), proxy.texture.Get());
@@ -619,16 +618,21 @@ struct SharedSdrContextFixture : SharedPresentationContextFixture
         FO4HDR_WARP_CHECK(!SharedSdrFrameReady());
     }
 
-    // An autosave before travel draws a gameplay frame that the game never presents. The loading
-    // thread's frames follow it and must all show, also when that thread presented last.
-    void CheckLoadingAfterUnpresentedFrame(bool presentedLast)
+    // A save behind a fade draws a frame that the game never presents. Should a loading screen follow
+    // it, all of its frames must show, whichever thread drew that one and whichever presented last.
+    void CheckLoadingAfterUnpresentedFrame(bool otherThread, bool presentedLast)
     {
-        PrepareScene();
-        DrawHud();
+        const auto drawFrame = [this] {
+            PrepareScene();
+            ObserveQualifiedSettingsDrawThread();
+            DrawHud();
+        };
+        drawFrame();
         PresentEncodedUi(std::pow(0.5, 2.2));
-        PrepareScene();
+        // With another thread drawing below, this marks a conflict that the next frame must not inherit.
         ObserveQualifiedSettingsDrawThread();
-        DrawHud();
+        if (otherThread) RunOnOtherThread(drawFrame);
+        else drawFrame();
         const auto unpresented = g_frame;
         PublishGraphicsPresentationBlocked(true);
         RunOnOtherThread([&] {
@@ -647,7 +651,7 @@ struct SharedSdrContextFixture : SharedPresentationContextFixture
 
     void WriteForeign(SdrForeignWrite operation, Texture& target)
     {
-        std::thread worker([&] {
+        RunOnOtherThread([&] {
             constexpr float black[]{0, 0, 0, 1};
             if (operation == SdrForeignWrite::copy)
             {
@@ -660,7 +664,6 @@ struct SharedSdrContextFixture : SharedPresentationContextFixture
             else
                 device.context->ClearUnorderedAccessViewFloat(target.uav.Get(), black);
         });
-        worker.join();
     }
 
     void CheckReadableSdrPresentation(double sceneCode, SdrPresent completion)
@@ -1051,11 +1054,9 @@ void VerifySharedSdrFrame(Device& device)
         SharedSdrContextFixture fixture(native);
         fixture.CheckGameplayReturnToMenu(false, pattern);
     }
-    for (const bool presentedLast : {false, true})
-    {
-        SharedSdrContextFixture fixture(native);
-        fixture.CheckLoadingAfterUnpresentedFrame(presentedLast);
-    }
+    for (const bool otherThread : {false, true})
+        for (const bool presentedLast : {false, true})
+            SharedSdrContextFixture(native).CheckLoadingAfterUnpresentedFrame(otherThread, presentedLast);
     {
         SharedSdrContextFixture fixture(native);
         fixture.CheckLoadingAndVideo();

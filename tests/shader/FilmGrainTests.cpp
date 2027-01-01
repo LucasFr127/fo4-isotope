@@ -712,10 +712,16 @@ void CheckSdrFrames(Device& device)
     FO4HDR_WARP_CHECK(std::ranges::all_of(codes, [](std::uint8_t code) { return code == 153U; }));
     if (codes.front() != 153U)
         std::cerr << "SDR film grain stored " << unsigned{codes.front()} << '\n';
-    // The game's own shader draws on loading screens and without the constants that place the grain.
-    g_gameplayReadyApplied = false;
+    // Play that ends within a frame leaves it our shader until Present. A loading screen takes the
+    // game's own at once, because the frame drawn before it is never presented.
+    PublishGraphicsLifecycle(false, false);
+    FO4HDR_WARP_CHECK(fixture.Draws(grain));
+    PublishGraphicsLifecycle(true, false);
+    PublishGraphicsPresentationBlocked(true);
     FO4HDR_WARP_CHECK(fixture.Draws(nullptr));
-    g_gameplayReadyApplied = true;
+    PublishGraphicsPresentationBlocked(false);
+    FO4HDR_WARP_CHECK(fixture.Draws(grain));
+    // The game's own also draws without the constants that place the grain.
     const auto constants = std::exchange(g_replacements.ditheredOperatorConstants[2], nullptr);
     FO4HDR_WARP_CHECK(fixture.Draws(nullptr));
     g_replacements.ditheredOperatorConstants[2] = constants;
@@ -895,6 +901,9 @@ void CheckHostedLutFrames(Device& device)
     }
     // The host's temporal AA shows no grain, so none appears behind a menu that holds it off.
     FO4HDR_WARP_CHECK(fixture.DrawsLut(plain, true, true));
+    // A loading screen takes the game's own shader at once here too.
+    PublishGraphicsPresentationBlocked(true);
+    FO4HDR_WARP_CHECK(fixture.DrawsLut(nullptr, true));
     FO4HDR_WARP_CHECK(!g_replacements.sdrSubstitutionDisabled);
 }
 
