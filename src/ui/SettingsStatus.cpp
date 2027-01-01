@@ -33,9 +33,9 @@ constexpr std::array<const char*, 14> kSdrModeReasonTexts{
         "example under another graphics mod. FO4Isotope.log names the failure.",
     "SDR is shown because Community Shaders presents the game and Enable HDR is off.",
     "SDR is shown because Community Shaders reports SDR output. On an SDR display, turn off "
-        "Enable HDR here. On an HDR display, turn on HDR in Windows and load HDR Display in "
-        "Community Shaders (Advanced > Load on startup), then restart the game in borderless or "
-        "windowed mode.",
+        "Enable HDR here. On an HDR display, turn on HDR in Windows and load HDR Display on "
+        "Community Shaders' Advanced page, then restart the game in borderless or windowed mode. If "
+        "it stays off, Community Shaders' Home page says which mod blocks it.",
     "SDR is shown because Community Shaders did not start. Update or reinstall it, or turn off "
         "Hosted Presentation, then restart the game.",
     "Community Shaders reports an HDR format this version of Isotope does not support, so "
