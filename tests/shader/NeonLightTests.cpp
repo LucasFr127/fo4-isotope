@@ -32,8 +32,8 @@ struct Wall
     // In units behind the tubes, in the picture's left half and in its right one.
     std::array<double, 2> behind{2.0, 2.0};
     Color paint{1.0, 1.0, 1.0};
-    // The luminance of the game's light on white paper there.
-    double daylight{};
+    // The luminance of the game's light on white paper there, and of what its lamp pass keeps apart from that.
+    double daylight{}, lamps{};
     // The material tag of its pixels, which Community Shaders' True PBR takes for light with the paint in it.
     double tag{};
     // Whether the depth has a texel for each pixel of the tone map, however large the game drew.
@@ -161,11 +161,12 @@ struct NeonLightFixture : NeonFixture
     {
         auto lit = Color{1.0, 1.0, 1.0};
         if (wall.tag > 127.0) lit = wall.paint;
-        for (auto& channel : lit) channel *= wall.daylight / 3.0;
-        const auto dark = Uniform({}), light = Uniform(Pack(lit, 0.0));
+        const auto stored = [&](double level) { return Uniform(Pack(Scaled(lit, level / 3.0), 0.0)); };
+        const auto dark = Uniform({}), light = stored(wall.daylight), lamps = stored(wall.lamps);
         const auto paint = Uniform(Pack(wall.paint, 0.0)), material = Uniform(Pack({}, wall.tag / 255.0));
         g_sceneLight.surfaces = {
-            .views = {paint.srv, light.srv, dark.srv, dark.srv, Depth(wall).srv, {}, {}, material.srv},
+            .views = {paint.srv, light.srv, dark.srv, dark.srv, Depth(wall).srv,
+                wall.lamps > 0.0 ? lamps.srv : nullptr, {}, material.srv},
             .region = {static_cast<float>(view[0]), static_cast<float>(view[1])}, .frame = g_frame,
             .generation = g_evidence.resourceGeneration.load()};
     }
@@ -207,7 +208,7 @@ struct NeonLightFixture : NeonFixture
     void EndWorld(const NeonDraw& draw)
     {
         // The last of the slots that the light's own draw takes.
-        constexpr UINT kLastSlot = 4;
+        constexpr UINT kLastSlot = 5;
         device.context->PSSetShaderResources(kLastSlot, 1, noise.srv.GetAddressOf());
         LightNeonSurfaces();
         ComPtr<ID3D11ShaderResourceView> last;
@@ -351,7 +352,8 @@ void VerifyLightOnWall(Device& device)
     }
 }
 
-// The light fades out where a wall lies 30 to 60 units behind the tube. By day it halves where the game's light is 0.5.
+// The light fades out where a wall lies 30 to 60 units behind the tube. It halves where the game's light is 0.5, by day
+// or from however many lamps.
 void VerifyFadingLight(Device& device)
 {
     NeonLightFixture fixture(device);
@@ -361,6 +363,7 @@ void VerifyFadingLight(Device& device)
     };
     const double usual = beside({});
     FO4HDR_WARP_CHECK(usual > 0.5 && Near(beside({.daylight = 0.5}), 0.5 * usual, 0.01));
+    FO4HDR_WARP_CHECK(Near(beside({.daylight = 0.1, .lamps = 0.4}), 0.5 * usual, 0.01));
     for (const double tag : {0.0, 129.0})
         FO4HDR_WARP_CHECK(Near(beside({.paint = {0.3, 0.2, 0.1}, .daylight = 0.5, .tag = tag}), 0.1 * usual, 0.01));
     // Seen from ten times as far, so that light from such a distance still falls into this small picture.

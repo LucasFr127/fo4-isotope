@@ -201,7 +201,7 @@ void DrawLight(ID3D11DeviceContext* context, const D3D11_VIEWPORT& viewport) noe
     const auto& surfaces = g_sceneLight.surfaces;
     const std::array inputs{light.mixed.srv.Get(), surfaces.View(SceneSurface::depth),
         surfaces.View(SceneSurface::albedo), surfaces.View(SceneSurface::diffuse),
-        surfaces.View(SceneSurface::material)};
+        surfaces.View(SceneSurface::material), surfaces.View(SceneSurface::tiledDiffuse)};
     context->OMSetRenderTargets(1, light.target.GetAddressOf(), nullptr);
     context->OMSetBlendState(light.additive.Get(), nullptr, D3D11_DEFAULT_SAMPLE_MASK);
     context->OMSetDepthStencilState(nullptr, 0);
