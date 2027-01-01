@@ -194,7 +194,7 @@ GameWindow g_window;
 // Callbacks cannot be unregistered, so the client lives for the process.
 dmui::Client& Client() noexcept
 {
-    static dmui::Client client{{.id = "fo4isotope", .name = "Isotope", .version = {1, 5}, .icon = "atom",
+    static dmui::Client client{{.id = "fo4isotope", .name = "Isotope", .version = {1, 6}, .icon = "atom",
         .onUnavailable = [](DMUI_UnavailableReason reason) { g_unavailable = reason; }}};
     return client;
 }
