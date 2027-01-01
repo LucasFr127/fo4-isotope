@@ -14,6 +14,7 @@
 #include "DxbcChecksum.hpp"
 #include "GraphicsDiagnostics.hpp"
 #include "RenoDxShaderIdentity.hpp"
+#include "resources/NeonTubeResources.hpp"
 #include "FO4Isotope/graphics/HdrRenderer.hpp"
 #include "FO4Isotope/hooks/HookOwnership.hpp"
 
@@ -145,17 +146,6 @@ template <std::size_t Count>
     return static_cast<std::size_t>(found - hashes.begin());
 }
 
-// Which of the game's neon tube shaders this program is. Community Shaders keeps negative vertex colors out of the two
-// that read them, and NeonTube.ps.hlsl does as well, so its programs take their places.
-[[nodiscard]] std::optional<std::size_t> FindNeonProgram(
-    const RuntimeProfile& profile, const DxbcIdentity& program) noexcept
-{
-    if (const auto index = FindProgram(profile.neonTubeShaderHashes, program)) return index;
-    if (program.Is({0xee704f3a, 0x78fd3d67, 0x0decb85d, 0x06e80e4b})) return 1;
-    if (program.Is({0xba5a0de1, 0x876c313a, 0x894cef70, 0x6bfadc78})) return 3;
-    return std::nullopt;
-}
-
 // The replaced shader that the running game's manifest names by this program, or null.
 [[nodiscard]] const RenoDxShaderDescriptor* FindManifestShader(
     const RuntimeProfile& profile, const DxbcIdentity& program) noexcept
@@ -187,6 +177,14 @@ std::optional<std::size_t> FindNeonTubeShader(ID3D11PixelShader* shader) noexcep
     for (std::size_t index = 0; index < g_neonTubeShaders.size(); ++index)
         if (g_neonTubeShaders[index].Find(shader)) return index;
     return std::nullopt;
+}
+
+bool FitsNeonProgram(ID3D11PixelShader* shader, std::size_t program) noexcept
+{
+    std::uint32_t programs{};
+    UINT size = sizeof(programs);
+    return SUCCEEDED(shader->GetPrivateData(kNeonProgramsRole, &size, &programs)) && size == sizeof(programs) &&
+        (programs >> program & 1U) != 0U;
 }
 
 [[nodiscard]] bool IsNativeSceneCompositeShader(ID3D11PixelShader* shader) noexcept
@@ -268,7 +266,7 @@ void CreatedShaderIdentity::MatchManifest(const RuntimeProfile& profile, const D
     lateGameUiBackdrop = program.Is(profile.lateGameUiBackdropHash);
     nativeSceneComposite = profile.hasNativeSceneComposite && program.Is(profile.nativeSceneCompositeHash);
     copy = program.Is(profile.sceneCopyHash);
-    neonTube = FindNeonProgram(profile, program);
+    neonTube = FindProgram(profile.neonTubeShaderHashes, program);
     if (descriptor == nullptr) descriptor = FindManifestShader(profile, program);
 }
 
@@ -280,6 +278,7 @@ void CreatedShaderIdentity::Observe(const void* bytecode, std::size_t length, bo
     const auto crc32 = ComputeRenoDxShaderCrc32(container);
     descriptor = FindRenoDxFallout4Shader(crc32);
     if (const auto* profile = ActiveRuntimeProfile()) MatchManifest(*profile, program);
+    neonPrograms = neonTube ? 0U : NeonProgramsFor(container);
     if (developerMode)
     {
         diagnosticCrc = crc32;
@@ -307,6 +306,11 @@ void CreatedShaderIdentity::AttachNativeSceneRole(ID3D11PixelShader* shader) con
     (void)shader->SetPrivateData(kNativeSceneCompositeShaderRole, sizeof(role), &role);
 }
 
+void CreatedShaderIdentity::AttachNeonPrograms(ID3D11PixelShader* shader) const
+{
+    if (neonPrograms != 0U) (void)shader->SetPrivateData(kNeonProgramsRole, sizeof(neonPrograms), &neonPrograms);
+}
+
 bool CreatedShaderIdentity::Listed() const noexcept
 {
     const std::array roles{
@@ -322,6 +326,7 @@ void CreatedShaderIdentity::Register(HRESULT result, ID3D11PixelShader** shader)
         (void)created->SetPrivateData(kFrameTraceShaderCrc, sizeof(diagnosticCrc), &diagnosticCrc);
     AttachPipboyRole(created);
     AttachNativeSceneRole(created);
+    AttachNeonPrograms(created);
     if (descriptor != nullptr)
     {
         g_registeredPasses.fetch_or(RenoDxShaderBit(descriptor->pass), std::memory_order_acq_rel);

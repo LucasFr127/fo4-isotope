@@ -211,6 +211,20 @@ void CheckWhereNeonIsNamed()
         FO4HDR_CHECK(NeonNameOf(technique) == NeonName::none);
 }
 
+// Where the game puts an effect does not change its shader; anything else about it does.
+void CheckNeonShaders()
+{
+    constexpr std::array<std::uint32_t, 4> techniques{0x20U, 0x21U, 0x24U, 0x25U};
+    constexpr std::uint32_t skinned{0x2}, sky{0x40000}, decal{0x10000000}, merged{0x20000000};
+    for (std::size_t index = 0; index < techniques.size(); ++index)
+        for (const auto place : {0U, skinned, sky, decal, merged, skinned | decal | merged})
+            FO4HDR_CHECK(NeonShaderOf(techniques[index] | place) == index);
+    constexpr auto known = skinned | sky | decal | merged | 0x25U;
+    for (std::uint32_t bit = 1; bit != 0U; bit <<= 1U)
+        if ((bit & known) == 0U) FO4HDR_CHECK(!NeonShaderOf(0x20U | bit) && !NeonShaderOf(0x25U | bit));
+    for (const std::uint32_t technique : {0U, 0x1U, 0x4U, 0x5U, merged}) FO4HDR_CHECK(!NeonShaderOf(technique));
+}
+
 // Only the strength of the game's description changes, and only in the copy.
 void CheckGodRays()
 {
@@ -350,6 +364,7 @@ void RunGameLightsTests()
     CheckSceneFreeze();
     CheckMist();
     CheckNamedNeon();
+    CheckNeonShaders();
     CheckWhereNeonIsNamed();
     CheckGodRays();
     CheckDistanceBlurMode();

@@ -26,6 +26,8 @@ inline constexpr GUID kPipboyScreenShaderRole{0x626617e9, 0x64b7, 0x4725,
     {0xaa, 0x26, 0x94, 0xf4, 0x62, 0x95, 0x13, 0x72}};
 inline constexpr GUID kNativeSceneCompositeShaderRole{0x42fd9fa0, 0x72b4, 0x4693,
     {0x86, 0x17, 0x3d, 0xb2, 0xb6, 0x5e, 0x90, 0x0a}};
+inline constexpr GUID kNeonProgramsRole{0xc1f5a9d3, 0x6e27, 0x4b8e,
+    {0xb0, 0x4c, 0x71, 0xd9, 0x2a, 0x38, 0x5f, 0xe6}};
 inline constexpr GUID kFrameTraceShaderCrc{0xa9074e87, 0xf4b9, 0x4398,
     {0x9a, 0xb4, 0xa0, 0x42, 0x7a, 0xcb, 0x7f, 0x56}};
 [[nodiscard]] const RenoDxShaderDescriptor* FindShaderDescriptor(RenoDxShaderPass pass) noexcept;
@@ -44,6 +46,8 @@ struct BoundShaderIdentity
 [[nodiscard]] bool IsCopyShader(ID3D11PixelShader* shader) noexcept;
 // Which of the game's neon tube shaders this is, in the order of RuntimeProfile::neonTubeShaderHashes.
 [[nodiscard]] std::optional<std::size_t> FindNeonTubeShader(ID3D11PixelShader* shader) noexcept;
+// Whether that one of our neon programs can be drawn in place of another mod's shader.
+[[nodiscard]] bool FitsNeonProgram(ID3D11PixelShader* shader, std::size_t program) noexcept;
 void ResetShaderRegistry() noexcept;
 
 struct CreatedShaderIdentity
@@ -54,6 +58,8 @@ struct CreatedShaderIdentity
     bool nativeSceneComposite{};
     bool copy{};
     std::optional<std::size_t> neonTube;
+    // NeonProgramsFor.
+    std::uint32_t neonPrograms{};
     PipboyScreenShader pipboyRole{};
     std::uint32_t diagnosticCrc{};
 
@@ -70,6 +76,7 @@ private:
     void RecordKnownShader() const;
     void AttachPipboyRole(ID3D11PixelShader* shader) const;
     void AttachNativeSceneRole(ID3D11PixelShader* shader) const;
+    void AttachNeonPrograms(ID3D11PixelShader* shader) const;
 };
 
 }  // namespace fo4hdr

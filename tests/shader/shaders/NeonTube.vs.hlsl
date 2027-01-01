@@ -68,3 +68,21 @@ float4 mainStandIn() : SV_Target0
 {
     return float4(0.0f, 8.0f, 0.0f, 1.0f);
 }
+
+// The same with the inputs of the game's shaders, as another mod's versions of them have.
+float4 mainForeign(NeonVertex input) : SV_Target0
+{
+    return mainStandIn();
+}
+
+float4 mainForeignVertexColor(NeonColorVertex input) : SV_Target0
+{
+    return mainStandIn();
+}
+
+// A second output, as for blending with two sources.
+void mainForeignTwoTargets(NeonVertex input, out float4 color : SV_Target0, out float4 blocked : SV_Target1)
+{
+    color = mainStandIn();
+    blocked = 0.0f;
+}

@@ -192,7 +192,9 @@ void SetupEffectGeometryHook(RE::BSEffectShader* shader, RE::BSRenderPass* pass)
     if (gains.neonTubes)
     {
         auto effect = PlaceInView(*pass, gains.neonPlaces);
-        effect.widestTube = fo4hdr::game::detail::NamedTubeWidth(EffectName(*pass, Technique(shader)));
+        const auto technique = Technique(shader);
+        effect.widestTube = fo4hdr::game::detail::NamedTubeWidth(EffectName(*pass, technique));
+        effect.neonShader = fo4hdr::game::detail::NeonShaderOf(technique);
         fo4hdr::SetEffectDraw(effect);
     }
     next(shader, pass);

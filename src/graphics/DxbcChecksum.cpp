@@ -7,6 +7,8 @@
 #include <bit>
 #include <cstring>
 #include <new>
+#include <ranges>
+#include <string_view>
 #include <vector>
 
 namespace fo4hdr {
@@ -166,6 +168,70 @@ std::vector<std::byte> RebuildContainer(
     return rebuilt;
 }
 
+// A signature holds the number of its elements, one more word, and 24 bytes for each element: where its name lies, the
+// semantic's index, the system value, the type and the register, then a byte of the channels it has.
+constexpr std::size_t kSignatureHeaderSize = 8;
+constexpr std::size_t kElementSize = 24;
+
+struct SignatureElement
+{
+    std::string_view name;
+    std::array<std::uint32_t, 4> place{};
+    std::uint32_t channels{};
+};
+
+// What a chunk holds, or nothing without one.
+std::span<const std::byte> FindChunk(std::span<const std::byte> container, std::uint32_t tag) noexcept
+{
+    const auto count = ReadChunkCount(container).value_or(0);
+    for (std::uint32_t index = 0; index < count; ++index)
+    {
+        const auto chunk = ReadChunk(container, index);
+        if (chunk && ReadWord(container, chunk->offset) == tag)
+            return container.subspan(chunk->offset, chunk->size).subspan(kChunkHeaderSize);
+    }
+    return {};
+}
+
+std::size_t ElementCount(std::span<const std::byte> signature) noexcept
+{
+    if (signature.size() < kSignatureHeaderSize) return 0;
+    const std::size_t count = ReadWord(signature, 0);
+    return count <= (signature.size() - kSignatureHeaderSize) / kElementSize ? count : 0;
+}
+
+SignatureElement ReadElement(std::span<const std::byte> signature, std::size_t index) noexcept
+{
+    const auto element = signature.subspan(kSignatureHeaderSize + kElementSize * index, kElementSize);
+    const auto text = signature.subspan((std::min)(std::size_t{ReadWord(element, 0)}, signature.size()));
+    const auto length = static_cast<std::size_t>(std::ranges::find(text, std::byte{}) - text.begin());
+    return {.name = {reinterpret_cast<const char*>(text.data()), length},
+        .place = {ReadWord(element, 4), ReadWord(element, 8), ReadWord(element, 12), ReadWord(element, 16)},
+        .channels = std::to_integer<std::uint32_t>(element[20])};
+}
+
+// Direct3D does not tell capital letters in a semantic's name from small ones.
+bool Feeds(const SignatureElement& given, const SignatureElement& wanted) noexcept
+{
+    constexpr auto small = [](char letter) {
+        return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
+    };
+    return given.place == wanted.place && (given.channels & wanted.channels) == wanted.channels &&
+        std::ranges::equal(given.name, wanted.name, {}, small, small);
+}
+
+// Whether one signature has every element of another, which has some.
+bool Covers(std::span<const std::byte> given, std::span<const std::byte> wanted) noexcept
+{
+    const auto elements = [](std::span<const std::byte> signature) {
+        return std::views::iota(std::size_t{}, ElementCount(signature)) |
+            std::views::transform([signature](std::size_t index) { return ReadElement(signature, index); });
+    };
+    return ElementCount(wanted) != 0 && std::ranges::all_of(elements(wanted), [&](const SignatureElement& element) {
+        return std::ranges::any_of(elements(given), [&](const SignatureElement& other) { return Feeds(other, element); });
+    });
+}
+
 }  // namespace
 
 DxbcChecksum ComputeDxbcChecksum(std::span<const std::byte> container) noexcept
@@ -201,6 +267,14 @@ DxbcIdentity IdentifyDxbc(std::span<const std::byte> container) noexcept
     if (container.size() < kChecksumEnd || ReadWord(container, 0) != Tag("DXBC")) return identity;
     std::memcpy(identity.stored.emplace().data(), container.data() + sizeof(std::uint32_t), sizeof(DxbcChecksum));
     return identity;
+}
+
+bool TakesPlaceOf(std::span<const std::byte> shader, std::span<const std::byte> other) noexcept
+{
+    constexpr auto kInputs = Tag("ISGN"), kOutputs = Tag("OSGN");
+    const auto written = FindChunk(shader, kOutputs), otherWritten = FindChunk(other, kOutputs);
+    return Covers(FindChunk(other, kInputs), FindChunk(shader, kInputs)) && Covers(otherWritten, written) &&
+        ElementCount(written) == ElementCount(otherWritten);
 }
 
 std::optional<DxbcChecksum> ComputeDxbcProgramChecksum(

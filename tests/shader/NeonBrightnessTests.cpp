@@ -6,6 +6,7 @@
 #include <array>
 #include <cmath>
 #include <iostream>
+#include <optional>
 #include <vector>
 
 namespace fo4hdr::tests::gpu {
@@ -163,6 +164,58 @@ void VerifyWithLightEffects(Device& device)
     }
 }
 
+// Another mod's version of a neon shader, which no manifest names.
+template <std::size_t Size>
+[[nodiscard]] ComPtr<ID3D11PixelShader> CreateForeign(ID3D11Device& gpu, const std::array<std::byte, Size>& bytecode)
+{
+    auto shader = CreatePixelShader(gpu, bytecode);
+    CreatedShaderIdentity identity;
+    identity.Observe(bytecode.data(), bytecode.size(), false);
+    auto* created = shader.Get();
+    identity.Register(S_OK, &created);
+    FO4HDR_WARP_CHECK(!FindNeonTubeShader(created));
+    return shader;
+}
+
+// Where the game asks for neon, it is drawn as the game's is, if its inputs are the same. Anywhere else it stays.
+void VerifyForeignShaders(Device& device)
+{
+    NeonFixture fixture(device);
+    TurnOn(fixture);
+    SetBrightness(fixture, 200.0);
+    auto& gpu = *device.device.Get();
+    const auto plain = CreateForeign(gpu, generated::test::kNeonTubeForeignPs);
+    const auto colored = CreateForeign(gpu, generated::test::kNeonTubeForeignVertexColorPs);
+    const auto painting = fixture.Paint({});
+    const std::array draws{NeonDraw{}, NeonDraw{.vertexColor = &kFull}, NeonDraw{.painting = &painting},
+        NeonDraw{.vertexColor = &kFull, .painting = &painting}};
+    const auto drawn = [&](std::size_t index, std::optional<std::size_t> asked, double named = kSign) {
+        fixture.NextFrame();
+        SetEffectDraw({.widestTube = static_cast<float>(named), .neonShader = asked});
+        fixture.Draw(draws[index]);
+        return fixture.Read();
+    };
+    std::array<std::vector<Vector>, 4> own;
+    for (std::size_t index = 0; index < draws.size(); ++index) own[index] = drawn(index, std::nullopt);
+    fixture.gameShaders = {plain, colored, plain, colored};
+    for (std::size_t index = 0; index < draws.size(); ++index)
+    {
+        FO4HDR_WARP_CHECK(drawn(index, index) == own[index] && !fixture.DrewStandIn());
+        // A mesh in two draws, of which the game's word comes before the first. Only a name tells textured neon.
+        fixture.Clear();
+        device.context->Draw(6, 0);
+        FO4HDR_WARP_CHECK(fixture.DrewStandIn() == (index >= kTexturedNeonShader));
+        (void)drawn(index, std::nullopt);
+        FO4HDR_WARP_CHECK(fixture.DrewStandIn());
+        // The one with vertex colors needs an input that the other does not have, and the fog in another place.
+        (void)drawn(index, index ^ 1U);
+        FO4HDR_WARP_CHECK(fixture.DrewStandIn());
+    }
+    // A texture alone does not make neon.
+    (void)drawn(2, 2U, 0.0);
+    FO4HDR_WARP_CHECK(fixture.DrewStandIn());
+}
+
 // At 100% nothing of it exists. The night's setting has the programs made by day. Without roundness the images go.
 void VerifyResources(Device& device)
 {
@@ -194,6 +247,7 @@ void VerifyNeonBrightness(Device& device)
     VerifyRoundAndBright(native);
     VerifyAnywhere(native);
     VerifyWithLightEffects(native);
+    VerifyForeignShaders(native);
     VerifyResources(native);
     std::cout << "Neon brightness: colors against the game's formula, whole tubes, at any distance, without images\n";
 }

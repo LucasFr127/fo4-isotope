@@ -3,6 +3,7 @@
 #include "NeonTubeResources.hpp"
 
 #include "ReplacementShaders.hpp"
+#include "../DxbcChecksum.hpp"
 #include "../GraphicsDiagnostics.hpp"
 #include "../LiveSettings.hpp"
 #include "../RendererLifetime.hpp"
@@ -153,6 +154,14 @@ void FitResources(ID3D11Device* device) noexcept
 }
 
 } // namespace
+
+std::uint32_t NeonProgramsFor(std::span<const std::byte> shader) noexcept
+{
+    std::uint32_t programs{};
+    for (std::size_t index = 0; index < kTubeShaders.size(); ++index)
+        if (TakesPlaceOf(kTubeShaders[index], shader)) programs |= 1U << index;
+    return programs;
+}
 
 bool NeonTubeResources::LitNow() const noexcept
 {

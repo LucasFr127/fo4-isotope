@@ -2,6 +2,7 @@
 
 #include "ShaderTestSuite.hpp"
 #include "d3d11/PresentationContextFixture.hpp"
+#include "resources/NeonTubeResources.hpp"
 #include "FO4Isotope/ShippingShaders.generated.hpp"
 #include "FO4Isotope/TestShaders.generated.hpp"
 #include "FO4Isotope/runtime/RuntimeProfile.hpp"
@@ -13,6 +14,8 @@
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <span>
+#include <vector>
 
 namespace fo4hdr::tests::gpu {
 namespace {
@@ -220,20 +223,38 @@ void CheckRecompiledIdentity()
     for (std::size_t index = 0; index < std::tuple_size_v<decltype(RuntimeProfile::neonTubeShaderHashes)>; ++index)
         FO4HDR_WARP_CHECK(
             matched([index](auto& profile) -> auto& { return profile.neonTubeShaderHashes[index]; }).neonTube == index);
-    // Community Shaders' programs for neon with vertex colors, plain and textured.
-    for (const auto& [program, shader] : {std::pair{DxbcChecksum{0xee704f3a, 0x78fd3d67, 0x0decb85d, 0x06e80e4b}, 1U},
-             std::pair{DxbcChecksum{0xba5a0de1, 0x876c313a, 0x894cef70, 0x6bfadc78}, 3U}})
-    {
-        CreatedShaderIdentity identity;
-        identity.MatchManifest(*ActiveRuntimeProfile(), {.program = program});
-        FO4HDR_WARP_CHECK(identity.neonTube == shader);
-    }
     FO4HDR_WARP_CHECK(
         matched([](auto& profile) -> auto& { return profile.lateGameUiCompositeHash; }).lateGameUiComposite);
     FO4HDR_WARP_CHECK(
         matched([](auto& profile) -> auto& { return profile.lateGameUiBackdropHash; }).lateGameUiBackdrop);
     FO4HDR_WARP_CHECK(
         matched([](auto& profile) -> auto& { return profile.nativeSceneCompositeHash; }).nativeSceneComposite);
+}
+
+// What a shader of ours may stand in for: one with every input it has, in its place, and the same target.
+void CheckWhatTakesItsPlace()
+{
+    const std::span<const std::byte> ours{generated::kNeonTubeVertexColor}, theirs{generated::test::kNeonTubeForeignVertexColorPs};
+    FO4HDR_WARP_CHECK(TakesPlaceOf(ours, theirs) && NeonProgramsFor(theirs) == 0b1010U);
+    FO4HDR_WARP_CHECK(NeonProgramsFor(generated::test::kNeonTubeForeignPs) == 0b0101U);
+    for (const std::span<const std::byte> other :
+        {std::span<const std::byte>{generated::test::kNeonTubeForeignTwoTargetsPs}, {generated::test::kNeonTubeStandInPs}, {}})
+        FO4HDR_WARP_CHECK(NeonProgramsFor(other) == 0U);
+    // An element's words past its chunk's tag and size and the two before the elements: a name, an index, a system
+    // value, a type and a register, then the channels.
+    for (const auto* const tag : {"ISGN", "OSGN"})
+        for (const std::size_t word : {0U, 1U, 2U, 3U, 4U, 5U})
+        {
+            std::vector<std::byte> changed(theirs.begin(), theirs.end());
+            const auto name = std::as_bytes(std::span{tag, 4U});
+            const auto chunk = std::ranges::search(changed, name).begin();
+            FO4HDR_WARP_CHECK(chunk != changed.end());
+            chunk[16 + 4 * static_cast<std::ptrdiff_t>(word)] ^= std::byte{1};
+            FO4HDR_WARP_CHECK(!TakesPlaceOf(ours, changed));
+            chunk[16 + 4 * static_cast<std::ptrdiff_t>(word)] ^= std::byte{1};
+            FO4HDR_WARP_CHECK(TakesPlaceOf(ours, changed));
+        }
+    for (std::size_t size = 0; size < theirs.size(); size += 4U) (void)TakesPlaceOf(ours, theirs.first(size));
 }
 
 // The lists that hold a shader's address: its pass, both late UI roles, the copy and the neon tubes.
@@ -356,6 +377,7 @@ void VerifySkyDome(Device& device)
     CheckSkyDither(device);
     CheckManifestIdentity();
     CheckRecompiledIdentity();
+    CheckWhatTakesItsPlace();
     CheckFreedShaders(device);
     CheckPassOutlivesItsShader(device);
     CheckDebugMessages(device);

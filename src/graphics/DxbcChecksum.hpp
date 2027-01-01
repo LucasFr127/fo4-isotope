@@ -32,4 +32,8 @@ struct DxbcIdentity
 };
 [[nodiscard]] DxbcIdentity IdentifyDxbc(std::span<const std::byte> container) noexcept;
 
+// Whether a pixel shader can be drawn in place of another one: whatever feeds that one feeds it as well, and both write
+// to the same targets. False for a malformed container.
+[[nodiscard]] bool TakesPlaceOf(std::span<const std::byte> shader, std::span<const std::byte> other) noexcept;
+
 }  // namespace fo4hdr

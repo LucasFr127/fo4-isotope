@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 #include <utility>
 
@@ -33,6 +34,7 @@ void DrawSceneBehindMenus() noexcept;
 namespace detail {
 
 // Technique bits of the game's effect shader.
+inline constexpr std::uint32_t kVertexColorEffect{0x1};
 inline constexpr std::uint32_t kTexturedEffect{0x4};
 inline constexpr std::uint32_t kAdditiveEffect{0x20};
 // Fire, frost and the like over a lit mesh, such as a creature. That draw keeps the mesh's own material, which holds
@@ -42,6 +44,8 @@ inline constexpr std::uint32_t kLitEffect{0x400};
 inline constexpr std::uint32_t kSoftEffect{0x1000};
 inline constexpr std::uint32_t kPaletteEffect{0x2000};
 inline constexpr std::uint32_t kReflectingEffect{0x80000};
+// Skinned meshes, the sky, decals and merged meshes, for which the pixel shader is the same.
+inline constexpr std::uint32_t kPlacedEffect{0x2U | 0x40000U | 0x10000000U | 0x20000000U};
 
 // Fire, sparks, lasers and neon are added to the picture as they are. Smoke is blended, dust and fog
 // beams take the scene's light, and glass reflects.
@@ -80,6 +84,15 @@ enum class NeonName : std::uint8_t
 {
     if (!GivesLight(technique)) return NeonName::none;
     return (technique & kTexturedEffect) != 0 ? NeonName::texture : NeonName::material;
+}
+
+// Which of the game's neon tube shaders it draws the effect with, in the order of RuntimeProfile::neonTubeShaderHashes.
+// No other of its effect shaders has these techniques, and another mod's version of one keeps the technique.
+[[nodiscard]] constexpr std::optional<std::size_t> NeonShaderOf(std::uint32_t technique) noexcept
+{
+    constexpr std::uint32_t kKinds = kVertexColorEffect | kTexturedEffect;
+    if ((technique & ~(kPlacedEffect | kKinds)) != kAdditiveEffect) return std::nullopt;
+    return ((technique & kTexturedEffect) != 0 ? 2U : 0U) + ((technique & kVertexColorEffect) != 0 ? 1U : 0U);
 }
 
 struct NamedNeon

@@ -12,6 +12,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace fo4hdr {
 
@@ -117,6 +118,9 @@ extern NeonTubeResources g_neonTubes;
 {
     return settings.lighting.neonRoundnessPercent > 0.0 || settings.lighting.neonSurfaceLightPercent > 0.0;
 }
+
+// Which of NeonTubeResources::programs can be drawn in place of this pixel shader, a bit for each.
+[[nodiscard]] std::uint32_t NeonProgramsFor(std::span<const std::byte> shader) noexcept;
 
 // Whether neon draws need a look at all; any thread's draws read it.
 extern std::atomic<bool> g_neonTubesActive;

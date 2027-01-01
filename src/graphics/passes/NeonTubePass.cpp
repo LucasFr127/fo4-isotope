@@ -111,8 +111,9 @@ struct NeonWork
     return texels.SampleDesc.Count == 1 ? ImageExtent{texels.Width, texels.Height} : ImageExtent{};
 }
 
-// Which of the game's neon tube shaders is bound.
-[[nodiscard]] std::optional<std::size_t> TubeShader(DrawObservation& record) noexcept
+// Which of the game's neon tube shaders is bound, or stood in for by another mod's.
+[[nodiscard]] std::optional<std::size_t> TubeShader(
+    ID3D11DeviceContext* context, DrawObservation& record, const EffectDraw& effect) noexcept
 {
     if (record.expectedBoundShader == nullptr) return std::nullopt;
     if (record.neonShader != record.expectedBoundShader)
@@ -120,14 +121,22 @@ struct NeonWork
         record.neonShader = record.expectedBoundShader;
         record.neonTube = FindNeonTubeShader(record.neonShader);
     }
+    if (record.neonTube || !effect.neonShader) return record.neonTube;
+    // The record holds no reference, so a shader that is no longer bound may be gone.
+    ComPtr<ID3D11PixelShader> bound;
+    context->PSGetShader(&bound, nullptr, nullptr);
+    // The game binds a shader for one technique, so the answer holds for the draws that follow under this bind.
+    if (bound.Get() == record.neonShader && FitsNeonProgram(bound.Get(), *effect.neonShader))
+        record.neonTube = effect.neonShader;
     return record.neonTube;
 }
 
 // What to draw round, or nothing. Flames, lamp glow and screens have the textured shaders, too, so there only a name
 // tells neon.
-[[nodiscard]] std::optional<NeonTubeMesh> FindNeon(DrawObservation& record, const EffectDraw& effect) noexcept
+[[nodiscard]] std::optional<NeonTubeMesh> FindNeon(
+    ID3D11DeviceContext* context, DrawObservation& record, const EffectDraw& effect) noexcept
 {
-    const auto shader = TubeShader(record);
+    const auto shader = TubeShader(context, record, effect);
     if (!shader) return std::nullopt;
     const bool named = effect.widestTube > 0.0F;
     if (*shader >= kTexturedNeonShader && !named) return std::nullopt;
@@ -467,7 +476,7 @@ void SetEffectDraw(const EffectDraw& effect) noexcept { t_effect = effect; }
 
 void DrawNeonTube(ID3D11DeviceContext* context, DrawObservation& record, const DrawInvocation& draw) noexcept
 {
-    const auto neon = FindNeon(record, std::exchange(t_effect, {}));
+    const auto neon = FindNeon(context, record, std::exchange(t_effect, {}));
     if (neon)
     {
         const ScopedNeonTubeDraw tube(context, record, draw, *neon);

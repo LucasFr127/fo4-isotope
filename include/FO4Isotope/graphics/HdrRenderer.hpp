@@ -8,6 +8,7 @@
 #include "FO4Isotope/output/RenderPipelineContract.hpp"
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string_view>
@@ -231,6 +232,8 @@ struct EffectDraw
     float widestTube{};
     // The part of the picture it lies in, as shares: the left and the upper edge, then the right and the lower one.
     std::array<float, 4> area{0.0F, 0.0F, 1.0F, 1.0F};
+    // Which of RuntimeProfile::neonTubeShaderHashes the game draws it with, whoever made the shader that is bound.
+    std::optional<std::size_t> neonShader;
 };
 // For that draw alone.
 void SetEffectDraw(const EffectDraw& effect) noexcept;
