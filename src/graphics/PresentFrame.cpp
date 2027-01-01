@@ -117,8 +117,7 @@ void ApplyGraphicsLifecycleBeforeDraw(ID3D11DeviceContext* context) noexcept
     if (SharedSdrFrameHasNativeWriter(context))
     {
         // Later publications belong to Present's rejection of the already-started frame. But a
-        // loading menu opens only between frames, so an earlier writer, such as an autosave,
-        // drew one that is never presented.
+        // loading menu opens between frames, so whatever was drawn before it is never presented.
         const bool loadingOpened = publication.presentationBlocked &&
             g_gameplayReadyApplied.load(std::memory_order_acquire);
         if (!loadingOpened) return;
